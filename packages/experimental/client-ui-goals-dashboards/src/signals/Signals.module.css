@@ -1,0 +1,196 @@
+/* At 390px the table rows stack: each cell shows its column name before its value. */
+
+.column {
+  box-sizing: border-box;
+  width: min(960px, 100%);
+  max-width: 100%;
+  min-width: 0;
+  margin-inline: auto;
+  padding-inline: 40px;
+  padding-bottom: 80px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.inset { padding-top: 28px; }
+
+:global([data-platform='darwin']) .inset {
+  padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));
+}
+
+.heading,
+.notice,
+.toolbar,
+.meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.heading {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.title {
+  margin: 0;
+  min-width: 0;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 28px;
+}
+
+button.iconButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+}
+
+.notice { margin-bottom: 12px; }
+.toolbar { margin: 12px 0; justify-content: space-between; }
+
+.filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter select {
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--dsw-alias-interactive-bg-hover);
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.filter select:focus-visible,
+.details summary:focus-visible {
+  outline: 2px solid var(--dsw-alias-label-primary);
+  outline-offset: 2px;
+}
+
+.failureBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  text-align: center;
+}
+
+.failure {
+  margin: 0;
+  min-width: 0;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.muted,
+.empty {
+  margin: 4px 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--dsw-alias-interactive-bg-hover);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.storyTitle {
+  margin: 0;
+  font-weight: 500;
+}
+
+.subTitle {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.details summary { cursor: pointer; }
+
+.bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.meter progress {
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  accent-color: var(--dsw-alias-label-primary);
+}
+
+@media (max-width: 640px) {
+  .column {
+    padding-inline: 20px;
+    padding-bottom: 56px;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+  }
+
+  .table tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .table td {
+    padding: 4px 0;
+    border-bottom: 0;
+  }
+
+  .table td::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--dsw-alias-label-tertiary);
+    font-size: 12px;
+  }
+}

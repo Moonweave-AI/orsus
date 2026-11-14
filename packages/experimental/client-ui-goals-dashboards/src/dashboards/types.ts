@@ -1,5 +1,47 @@
 /** Dashboard page responses. Actor-only ledger details stay on the Host. */
 
+/** One task status a dashboard metric may filter. */
+export type DashboardTaskStatus =
+  | 'draft' | 'queued' | 'running' | 'waiting' | 'paused' | 'failed' | 'rework' | 'review' | 'done' | 'cancelled'
+
+/** Chart series a line, bar, or pie card reads. */
+export type DashboardChartSource = 'task-status' | 'objectives'
+
+/** What a metric card counts or reads. */
+export type DashboardMetricSource =
+  | { readonly kind: 'tasks'; readonly status?: DashboardTaskStatus | undefined }
+  | { readonly kind: 'objective'; readonly objectiveId: string }
+
+/** One stored card. The `kind` tag selects the remaining fields. */
+export type DashboardCard =
+  | { readonly kind: 'metric'; readonly id: string; readonly title: string; readonly source: DashboardMetricSource }
+  | { readonly kind: 'line' | 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
+  | { readonly kind: 'task-list' | 'burndown' | 'workload' | 'workforce' | 'signal-radar'; readonly id: string; readonly title: string }
+  | {
+    readonly kind: 'agent-summary'
+    readonly id: string
+    readonly title: string
+    readonly body: string
+    readonly authorId: string
+    readonly generatedAt: string
+    readonly sources: readonly string[]
+  }
+  | { readonly kind: 'embedded-page'; readonly id: string; readonly title: string; readonly pageId: string }
+
+/** Card document stored in one revision. */
+export interface DashboardDocument {
+  readonly cards: readonly DashboardCard[]
+}
+
+/** Arguments of `rewriteSummary`. */
+export interface RewriteRequest {
+  readonly pageId: string
+  readonly expectedHeadId: string
+  readonly cardId: string
+  readonly body: string
+  readonly sources: readonly string[]
+}
+
 /** One dashboard page the caller can currently read. */
 export interface DashboardPageSummary {
   readonly id: string

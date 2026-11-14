@@ -8,12 +8,14 @@
   "include": [
     "src/client",
     "src/dashboards",
+    "src/signals",
     "src/css-modules.d.ts"
   ],
   "exclude": [
     "src/dashboards/controller.ts",
     "src/dashboards/document.ts",
-    "src/dashboards/project.ts"
+    "src/dashboards/project.ts",
+    "src/signals/controller.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

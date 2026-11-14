@@ -1,5 +1,5 @@
 ---
-description: "阅读仪表盘页面，以及随页面保存的指标、图表、编制、信号和 Agent 摘要卡片。"
+description: "阅读仪表盘页面，并查看本周信号故事的相关度、路由到的常驻智能体和提案状态。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-仪表盘阅读保存在普通空间内容页上的卡片。每次读取都检查调用者当前的访问权。指标、图表、任务、燃尽、负荷、编制、信号、Agent 摘要或嵌入页面卡片会略去调用者不能看的内容。页面可以创建一份空仪表盘。卡片编辑和例行重写留在 Host。
+仪表盘阅读保存在普通空间内容页上的卡片，每次读取都检查调用者当前的访问权。信号雷达是同一插件里的第二个 Web 主面板：一个表格，列出故事、相关度及其构成、每个故事被路由到的常驻智能体，以及发给查看者的提案状态。Host 分别在 `dashboardPage` 和 `signalsPage` 下提供它们。
 
 ## 目录
 
@@ -25,9 +25,51 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-把 Host 插件与 Space、space-peer-auth、objectives、signals、workforce 和 residents 一起挂载。在带有 slots、locale、layout、renderer 和 sidebar 的 Web 组合中挂载它的 `/client` 入口。配置里没有空间标识：每个页面都属于调用者的空间。`maxCards` 默认为 24，`maxTitleLength` 为 80，`maxSummaryLength` 为 4000，`maxSources` 为 16，`taskSampleLimit` 为 200，`storySampleLimit` 为 20。部署需要更大的文档或样本时，在 cordis.yml 里调高对应上限。
+把 Host 插件与 Space、space-peer-auth、objectives、signals、human-inbox、workforce 和 residents 一起挂载；缺少任一服务会在加载时失败。在带有 slots、locale、layout、renderer 和 sidebar 的 Web 组合中挂载它的 `/client` 入口，即可加入仪表盘和信号雷达两个侧边栏入口。每个浏览器页面等待自己的 Remote 命名空间（`dashboardPage` 或 `signalsPage`），在 Host 控制器挂载之前保持空闲。
+
+### 仪表盘
+
+仪表盘页面不需要空间标识：每个页面都属于调用者的空间。`maxCards` 默认为 24，`maxTitleLength` 为 80，`maxSummaryLength` 为 4000，`maxSources` 为 16，`taskSampleLimit` 为 200，`storySampleLimit` 为 20。部署需要更大的文档或样本时，在 cordis.yml 里调高对应上限。
 
 页面列出调用者能读的仪表盘，打开第一份，并在刷新或切换选择时重新加载。创建会写入一份空卡片文档。一般的重新加载失败会保留上一份页面。认证或授权失败会撤下它。卸载或更换端口会中止上一次请求。
+
+### 信号雷达
+
+雷达需要 Host 上已加载 [`signals`](../signals/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、[`resident`](../resident/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
+  config:
+    signals:
+      spaceId: space-1
+      windowDays: 7
+      storyLimit: 100
+```
+
+每次调用都需要通过 `space-peer-auth` 登录、且在配置空间内处于活跃状态的人类成员。`space-peer-auth` 在其精确一元允许列表中列出 `signalsPage/listStories`。其他调用者会看到请其登录，或此空间无法查看信号的提示。
+
+#### 配置
+
+仅 `signals.spaceId` 必填，雷达的其余可调项位于 `signals` 之下。
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `spaceId` | 必填 | 其活跃人类成员可读取此 Host 故事的空间。信号存储没有逐记录的空间标识，因此部署将整个存储绑定到一个空间。 |
+| `windowDays` | 7 | 按故事最近活动时间从当前向前计算的天数。 |
+| `storyLimit` | 100 | 一次调用最多返回的故事数。 |
+| `signalPreviewLimit` | 3 | 每个故事下最多列出的信号数。 |
+| `inboxScanLimit` | 500 | 为查找引用故事的提案而扫描的收件箱事项上限。 |
+
+#### 页面内容
+
+| 列 | 内容 |
+|---|---|
+| 故事 | 标题、信号数量、最近活动；`untrusted` 故事显示未验证来源提示；展开后可见三项相关度构成、匹配的目标标识、来源和最近的信号。 |
+| 相关度 | 上次评分时存储的 `cosine * credibility * novelty` 的进度条和百分比。 |
+| 路由到 | 其监视职责收到该故事的常驻智能体。查看者无权读取的常驻智能体不显示。 |
+| 提案 | 待决定、已采纳、已拒绝、已过期或无：取发给查看者、依据触发器为 `signal:<storyId>` 的最新提案收件箱事项。 |
+
+最低相关度筛选会把下限发送给 Host。由消息派生的故事，或其信号已无法读取的故事不显示；页面会说明被隐藏的数量。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -39,7 +81,25 @@ kind: "package-reference"
 
 卡片放在内容页修订正文里，媒体类型是 `application/vnd.cantilune.dashboard+json`。本包不新增页面类型。已保存数据库视图类型 `dashboard` 不变，仍然不存 config。Host 解析器是 Space 解析器的副本，因此本包在运行时不依赖账本实现。契约测试比较二者。`local-user`、`account` 或 `agent` 主体可以调用。`automation` 不可以。重写摘要的例行任务必须出示已验证的成员 Peer。
 
-侧栏条目是 `dashboards`，顺序 14。目标和信号由同包的兄弟工作放在各自文件里；本分支只注册仪表盘。原生控件保留键盘访问。卡片网格在 390px 时收成一列。macOS 内边距把窗口控件留白加到页面原有的 28px 上边距上。悬停样式只在设备支持悬停时生效。
+侧栏条目是 `dashboards`，顺序 14；雷达的条目是 `signals`，顺序 12。原生控件保留键盘访问。卡片网格在 390px 时收成一列。macOS 内边距把窗口控件留白加到页面原有的 28px 上边距上。悬停样式只在设备支持悬停时生效。
+
+Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间。`listStories` 先核验成员，再读取 `ctx.signals.stories()`，解析每个故事的信号，并从 `ctx.humanInbox` 读取查看者的提案事项。它不改变任何状态，也不新增存储。故事和信号标题来自订阅源、Webhook 和外部智能体；页面只把它们当作文本渲染，从不渲染为链接或标记。
+
+由消息派生的故事被隐藏，因为故事标题复制自其第一条信号，而消息信号只有章程授予其账号或会话权限的常驻智能体才可读取。人设页权限决定查看者能看到哪些被路由到的常驻智能体，因此雷达不会泄露有哪些常驻智能体存在。
+
+提案关联是一项约定：提案事项在 `basis.trigger` 中以 `signal:<storyId>` 指明所属故事。发布此类事项的重新规划提案服务属于另一个工作包。
+
+| 文件 | 职责 |
+|---|---|
+| [`src/index.ts`](src/index.ts) | Host 入口：合并后的配置与两个控制器挂载 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：两个页面的注册 |
+| [`src/signals/controller.ts`](src/signals/controller.ts) | 信号雷达控制器及其配置 |
+| [`src/signals/types.ts`](src/signals/types.ts) | 传输类型和 `signalsPage` 错误码 |
+| [`src/signals/mount.ts`](src/signals/mount.ts) | 词典、主面板和侧边栏注册 |
+| [`src/signals/port.ts`](src/signals/port.ts) | `signalsPage` Remote 命名空间的类型视图 |
+| [`src/signals/Signals.tsx`](src/signals/Signals.tsx) | 页面组件 |
+| [`src/signals/model.ts`](src/signals/model.ts) | 失败键、筛选项和数字格式化 |
+| [`src/signals/locales.ts`](src/signals/locales.ts) | 中英文文案 |
 
 </details>
 
@@ -47,14 +107,15 @@ kind: "package-reference"
 ## 进一步探索
 
 - [Space](../../workspace/space/README.zh.md) 保存内容页和修订正文。
-- [空间对等认证](../space-peer-auth/README.zh.md) 拥有精确一元证明允许列表。
-- [目标](../objectives/README.zh.md)、[信号](../signals/README.zh.md) 和 [编制](../workforce/README.zh.md) 拥有卡片所汇总的记录。
+- [空间对等认证](../space-peer-auth/README.zh.md) 拥有精确一元证明允许列表和已核验的成员身份。
+- [目标](../objectives/README.zh.md)、[信号](../signals/README.zh.md) 和 [编制](../workforce/README.zh.md) 拥有卡片所汇总的记录；信号还拥有故事、评分与路由。
+- [人类收件箱](../human-inbox/README.zh.md) 保存提案事项。
 - [实验包](../README.zh.md) 说明孵化状态。
 
 <a id="model-experience"></a>
 ## 模型体验
 
-无。这个浏览器插件不注册面向模型的输入。
+无。这个插件不注册面向模型的输入。
 
 #### KV Cache effect
 
@@ -70,7 +131,14 @@ kind: "package-reference"
 - 任务样本停在 `taskSampleLimit`，信号卡停在 `storySampleLimit`。卡片会说明样本已截断。
 - 编制行只统计角色页位于调用者空间内且当前可读的常驻成员。
 - 卡片 id、标题、作者和来源 id 共用 `maxTitleLength`。标识更长的部署应调高这个上限。
-- 目标和信号从兄弟分支并入本插件。本分支的入口只挂载仪表盘。
+
+信号雷达：
+
+- **只读**——页面在打开、点击刷新和更改筛选时加载，不会跟随新故事更新。
+- **单一空间**——存储没有记录级空间，因此由一个空间拥有此 Host 的所有故事。
+- **不含消息故事**——含消息派生信号的故事只计数，从不显示。
+- **提案关联**——仅当收件箱事项带有 `signal:<storyId>` 触发器时才显示提案状态。
+- **Host 窗口**——窗口按 Host 时钟计算。
 
 <a id="dev-note"></a>
 ### 开发备注
@@ -78,6 +146,6 @@ kind: "package-reference"
 <details>
 <summary>维护者工作上下文 — 点击展开</summary>
 
-Host 和浏览器入口使用分开的编译配置。控制器通过注入的注册表读取 Space，并按错误名称识别账本错误。它不导入账本实现。不要往领域模式里加 `dashboard` 页面类型；旧读者会拒绝整条记录。扁平的已保存视图类型 `dashboard` 仍然是没有 config 的视图。
+Host 和浏览器入口使用分开的编译配置。控制器通过注入的注册表读取 Space，并按错误名称识别账本错误。它不导入账本实现。不要往领域模式里加 `dashboard` 页面类型；旧读者会拒绝整条记录。扁平的已保存视图类型 `dashboard` 仍然是没有 config 的视图。本包与同一能力的其他页面共享目录，各自位于独立的 `src/<页面>` 文件夹。
 
 </details>

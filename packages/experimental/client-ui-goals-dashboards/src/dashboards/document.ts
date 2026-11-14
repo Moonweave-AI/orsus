@@ -6,6 +6,9 @@
  */
 
 import { z } from 'zod'
+import type { DashboardCard, DashboardDocument, DashboardTaskStatus } from './types.ts'
+
+export type { DashboardCard, DashboardChartSource, DashboardDocument, DashboardMetricSource, DashboardTaskStatus } from './types.ts'
 
 /** Media type of a dashboard card document. */
 export const DASHBOARD_MEDIA_TYPE = 'application/vnd.cantilune.dashboard+json'
@@ -13,10 +16,7 @@ export const DASHBOARD_MEDIA_TYPE = 'application/vnd.cantilune.dashboard+json'
 /** Task statuses a metric card may count. Mirrors the ledger task statuses without importing that module. */
 export const DASHBOARD_TASK_STATUSES = [
   'draft', 'queued', 'running', 'waiting', 'paused', 'failed', 'rework', 'review', 'done', 'cancelled',
-] as const
-
-/** One task status a dashboard metric may filter. */
-export type DashboardTaskStatus = typeof DASHBOARD_TASK_STATUSES[number]
+] as const satisfies readonly DashboardTaskStatus[]
 
 /** Bounds for one dashboard document. Callers pass deployment limits; the defaults match the client plugin. */
 export interface DashboardLimits {
@@ -36,35 +36,6 @@ export const DEFAULT_DASHBOARD_LIMITS: DashboardLimits = {
   maxTitleLength: 80,
   maxSummaryLength: 4000,
   maxSources: 16,
-}
-
-/** Chart series a line, bar, or pie card reads. */
-export type DashboardChartSource = 'task-status' | 'objectives'
-
-/** What a metric card counts or reads. */
-export type DashboardMetricSource =
-  | { readonly kind: 'tasks'; readonly status?: DashboardTaskStatus }
-  | { readonly kind: 'objective'; readonly objectiveId: string }
-
-/** One stored card. The `kind` tag selects the remaining fields. */
-export type DashboardCard =
-  | { readonly kind: 'metric'; readonly id: string; readonly title: string; readonly source: DashboardMetricSource }
-  | { readonly kind: 'line' | 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
-  | { readonly kind: 'task-list' | 'burndown' | 'workload' | 'workforce' | 'signal-radar'; readonly id: string; readonly title: string }
-  | {
-    readonly kind: 'agent-summary'
-    readonly id: string
-    readonly title: string
-    readonly body: string
-    readonly authorId: string
-    readonly generatedAt: string
-    readonly sources: readonly string[]
-  }
-  | { readonly kind: 'embedded-page'; readonly id: string; readonly title: string; readonly pageId: string }
-
-/** Card document stored in one revision. */
-export interface DashboardDocument {
-  readonly cards: readonly DashboardCard[]
 }
 
 /** The revision text is not a dashboard document. `reason` is the only caller-facing detail. */

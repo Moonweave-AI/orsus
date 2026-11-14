@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Dashboards",
-    "description": "Read dashboard pages and the cards stored with them."
+    "title": "Dashboards and signal radar",
+    "description": "Read dashboard pages and see this week's signal stories with their relevance, routing, and proposal state."
   }
 }

@@ -10,18 +10,23 @@
     "src/dashboards/controller.ts",
     "src/dashboards/document.ts",
     "src/dashboards/project.ts",
-    "src/dashboards/types.ts"
+    "src/dashboards/types.ts",
+    "src/signals/controller.ts",
+    "src/signals/types.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
+    { "path": "../../core/agent" },
     { "path": "../../typert/protocol" },
-    { "path": "../space-peer-auth/tsconfig.host.json" },
-    { "path": "../objectives" },
-    { "path": "../signals" },
-    { "path": "../workforce" },
-    { "path": "../resident" },
+    { "path": "../../util/time" },
+    { "path": "../../util/values" },
     { "path": "../../workspace/space" },
-    { "path": "../../util/values" }
+    { "path": "../human-inbox" },
+    { "path": "../objectives" },
+    { "path": "../resident" },
+    { "path": "../signals" },
+    { "path": "../space-peer-auth/tsconfig.host.json" },
+    { "path": "../workforce" }
   ]
 }

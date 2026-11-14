@@ -14,14 +14,14 @@ import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import {
-  DASHBOARD_MEDIA_TYPE, DashboardDocumentError, parseDashboardDocument, serializeDashboardDocument, type DashboardDocument,
+  DASHBOARD_MEDIA_TYPE, DashboardDocumentError, parseDashboardDocument, serializeDashboardDocument,
   type DashboardLimits,
 } from './document.ts'
 import { projectCards, type ProjectInput, type ProjectObjective, type ProjectStory, type ProjectTask } from './project.ts'
-import type { DashboardPageSummary, DashboardView } from './types.ts'
+import type { DashboardDocument, DashboardPageSummary, DashboardView, RewriteRequest } from './types.ts'
 
 /** Dashboard tunables after validation. */
-export interface Config {
+export interface DashboardsConfig {
   /** Most cards stored in one dashboard. */
   readonly maxCards: number
   /** Longest title, id, author, or source id. */
@@ -50,14 +50,6 @@ export const Config = z.object({
 export const inject = ['spaceRegistry', 'verifiedSpaceMember', 'objectives', 'signals', 'workforce', 'residents']
 
 const PRINCIPAL_KINDS = new Set(['local-user', 'account', 'agent'])
-
-interface RewriteRequest {
-  readonly pageId: string
-  readonly expectedHeadId: string
-  readonly cardId: string
-  readonly body: string
-  readonly sources: readonly string[]
-}
 
 interface WorkforceCounts {
   readonly counts: readonly { readonly state: string; readonly count: number }[]
@@ -92,7 +84,7 @@ export class DashboardsController extends TypertRemoteService {
    * @param ctx - Host context with Space, objectives, signals, workforce, and residents.
    * @param config - validated dashboard limits.
    */
-  constructor(ctx: Context, private readonly config: Config) {
+  constructor(ctx: Context, private readonly config: DashboardsConfig) {
     super(ctx, 'dashboardPage')
   }
 
@@ -156,7 +148,7 @@ export class DashboardsController extends TypertRemoteService {
    */
   @Remote
   async save(
-    request: { readonly pageId: string; readonly expectedHeadId: string; readonly document: unknown },
+    request: { readonly pageId: string; readonly expectedHeadId: string; readonly document: DashboardDocument },
     signal: AbortSignal,
   ): Promise<DashboardView> {
     signal.throwIfAborted()
@@ -248,7 +240,7 @@ export class DashboardsController extends TypertRemoteService {
     }
   }
 
-  private documentText(document: unknown): string {
+  private documentText(document: DashboardDocument): string {
     let text: string
     try {
       const encoded = JSON.stringify(document)

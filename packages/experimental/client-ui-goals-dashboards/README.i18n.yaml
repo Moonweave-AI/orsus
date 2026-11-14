@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/client-ui-goals-dashboards/README.md
+/:
+  en: 8b7e349e5252e4f4
+  zh: a0b1587f9ab75758
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards:
+  en: 0a6e047c737db752
+  zh: 93de641ed72cf36a
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/summary:
+  en: 016c1ae030c1494a
+  zh: 4e98096c5fbbad2b
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 1db86285abf6c499
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package:
+  en: 4fed9cd79db369b0
+  zh: ad70cc1a11a2df29
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/dashboards:
+  en: b2a9a7ec84f788dc
+  zh: 1e0aeb5beae3e8b5
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/signal-radar:
+  en: f3f9c013d5d58e11
+  zh: 4a2ac8acb73678de
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/signal-radar/configuration:
+  en: e8f55c7f1e1c357e
+  zh: 7b5ca2d289808bee
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/signal-radar/what-the-page-shows:
+  en: c6734ac9ee241011
+  zh: bc1cec356d59c52f
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/understand-the-implementation:
+  en: 7c1e504b249d9389
+  zh: 04b22ce982001de6
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/further-exploration:
+  en: e637ff35d2cfbfbe
+  zh: 433db374894368da
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/model-experience:
+  en: c7b98fd4f93a5fa3
+  zh: 4e31442f903d9b1b
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/model-experience/kv-cache-effect:
+  en: 4f0eadf94828e66e
+  zh: 97d3eb3e79199354
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work:
+  en: 99d82d98684610bc
+  zh: 1b30b3f385d65a13
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work/dev-note:
+  en: 955615432094cbc8
+  zh: e63b64ed4c5cad8b

@@ -43,7 +43,7 @@ export type DashboardChartSource = 'task-status' | 'objectives'
 
 /** What a metric card counts or reads. */
 export type DashboardMetricSource =
-  | { readonly kind: 'tasks'; readonly status?: DashboardTaskStatus }
+  | { readonly kind: 'tasks'; readonly status?: DashboardTaskStatus | undefined }
   | { readonly kind: 'objective'; readonly objectiveId: string }
 
 /** One stored card. The `kind` tag selects the remaining fields. */

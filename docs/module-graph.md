@@ -270,6 +270,7 @@ flowchart TD
     pkg_experimental_client_ui_claude_code_mods["experimental-client-ui-claude-code-mods"]
     pkg_experimental_client_ui_command_palette["experimental-client-ui-command-palette"]
     pkg_experimental_client_ui_cot_translation["experimental-client-ui-cot-translation"]
+    pkg_experimental_client_ui_goals_dashboards["experimental-client-ui-goals-dashboards"]
     pkg_experimental_client_ui_home_inbox["experimental-client-ui-home-inbox"]
     pkg_experimental_client_ui_messages["experimental-client-ui-messages"]
     pkg_experimental_client_ui_org["experimental-client-ui-org"]
@@ -1685,6 +1686,13 @@ flowchart TD
   pkg_experimental_watchdog --> pkg_session_query
   pkg_experimental_watchdog --> pkg_storage_domain
   pkg_experimental_watchdog --> pkg_typert_protocol
+  pkg_experimental_client_ui_goals_dashboards --> pkg_agent
+  pkg_experimental_client_ui_goals_dashboards --> pkg_experimental_human_inbox
+  pkg_experimental_client_ui_goals_dashboards --> pkg_experimental_resident
+  pkg_experimental_client_ui_goals_dashboards --> pkg_experimental_signals
+  pkg_experimental_client_ui_goals_dashboards --> pkg_experimental_space_peer_auth
+  pkg_experimental_client_ui_goals_dashboards --> pkg_space
+  pkg_experimental_client_ui_goals_dashboards --> pkg_typert_protocol
   pkg_experimental_client_ui_space_chat --> pkg_experimental_agent_bus
   pkg_experimental_client_ui_space_chat --> pkg_experimental_org
   pkg_experimental_client_ui_space_chat --> pkg_experimental_resident
@@ -2084,5 +2092,6 @@ flowchart TD
 | [`experimental-space-chat`](../packages/experimental/space-chat) | `experimental` | [`agent`](../packages/core/agent), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-duty`](../packages/experimental/duty), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | `experimental` | [`agent`](../packages/core/agent), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-workforce`](../packages/experimental/workforce), [`tools`](../packages/core/tools) |
 | [`experimental-watchdog`](../packages/experimental/watchdog) | `experimental` | [`agent`](../packages/core/agent), [`api-remote-access`](../packages/api/remote-access), [`client-connection`](../packages/client/connection), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-duty`](../packages/experimental/duty), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-resident`](../packages/experimental/resident), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
+| [`experimental-client-ui-goals-dashboards`](../packages/experimental/client-ui-goals-dashboards) | `experimental` | [`agent`](../packages/core/agent), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-resident`](../packages/experimental/resident), [`experimental-signals`](../packages/experimental/signals), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`space`](../packages/workspace/space), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-client-ui-space-chat`](../packages/experimental/client-ui-space-chat) | `experimental` | [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-space-chat`](../packages/experimental/space-chat), [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth), [`space`](../packages/workspace/space), [`typert-protocol`](../packages/typert/protocol) |
 <!-- END GENERATED module-graph:packages -->

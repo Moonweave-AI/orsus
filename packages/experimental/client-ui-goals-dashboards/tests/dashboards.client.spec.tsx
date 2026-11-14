@@ -8,7 +8,7 @@ import { makeTranslate, registerDomSnapshotSerializer } from '@moonweaveai/dsh-c
 import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { DashboardCard, Dashboards } from '../src/dashboards/Dashboards.tsx'
 import { en, zh } from '../src/dashboards/locales.ts'
-import { port, summary, view } from './support.ts'
+import { port, summary, view } from './support.client.ts'
 
 registerDomSnapshotSerializer()
 afterEach(cleanup)

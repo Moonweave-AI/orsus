@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import * as plugin from '../src/index.ts'
-import { Config, DashboardsController } from '../src/dashboards/controller.ts'
+import { Config, DashboardsController, type DashboardsConfig } from '../src/dashboards/controller.ts'
 import { DASHBOARD_MEDIA_TYPE } from '../src/dashboards/document.ts'
 import type { DashboardCard } from '../src/dashboards/document.ts'
 import type { DashboardCardView } from '../src/dashboards/types.ts'
@@ -87,7 +87,8 @@ class Ledger {
     if (this.createError !== undefined) throw this.createError
     const page = this.add({
       spaceId: input.spaceId, title: input.title, kind: input.kind, mediaType: input.mediaType,
-      text: input.text ?? null, parentId: input.parentId ?? null, actorId: input.actorId,
+      text: input.text ?? null, parentId: input.parentId ?? null,
+      ...input.actorId === undefined ? {} : { actorId: input.actorId },
     })
     return { page }
   }
@@ -119,7 +120,7 @@ class Ledger {
       assigneeAgentId: patch.assigneeAgentId ?? null,
       text: patch.text ?? null,
       parentId: patch.parentId ?? null,
-      actorId: patch.actorId,
+      ...patch.actorId === undefined ? {} : { actorId: patch.actorId },
     }
     this.pages.push(page)
     return page
@@ -129,9 +130,9 @@ class Ledger {
 function fixture(options: {
   invocation?: boolean
   member?: { spaceId: string; principalId: string } | null
-  kind?: string
-  active?: boolean
-  config?: Partial<Config>
+  kind?: string | undefined
+  active?: boolean | undefined
+  config?: Partial<DashboardsConfig>
 } = {}) {
   const ctx = new Context()
   roots.push(ctx)
@@ -445,7 +446,7 @@ describe('dashboard Host adapter', () => {
     const { controller, ledger } = fixture()
     const page = board(ledger, [{ kind: 'task-list', id: 'old', title: 'Old' }])
     const head = page.headRevisionId
-    const next = { cards: [{ kind: 'task-list', id: 'next', title: 'Next' }] }
+    const next = { cards: [{ kind: 'task-list' as const, id: 'next', title: 'Next' }] }
     const saved = await controller.save({ pageId: page.id, expectedHeadId: head, document: next }, signal())
     expect(saved.cards).toMatchObject([{ id: 'next', kind: 'task-list' }])
     expect(saved.page.headRevisionId).not.toBe(head)
@@ -468,14 +469,14 @@ describe('dashboard Host adapter', () => {
   it('rejects a document that is not JSON and a circular value', async () => {
     const { controller, ledger } = fixture()
     const page = board(ledger, [])
-    await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: undefined }, signal()))
+    await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: undefined as never }, signal()))
       .rejects.toMatchObject({ code: 'dashboard/invalid-document', details: { reason: 'json' } })
     const circular: { self?: unknown } = {}
     circular.self = circular
-    await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: circular }, signal()))
+    await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: circular as never }, signal()))
       .rejects.toMatchObject({ details: { reason: 'json' } })
     await expect(controller.save({
-      pageId: page.id, expectedHeadId: page.headRevisionId, document: { cards: [{ kind: 'nope' }] },
+      pageId: page.id, expectedHeadId: page.headRevisionId, document: { cards: [{ kind: 'nope' }] } as never,
     }, signal())).rejects.toMatchObject({ details: { reason: 'schema' } })
     const native = JSON.stringify
     let calls = 0
@@ -582,7 +583,7 @@ describe('dashboard Host adapter', () => {
       { maxCards: 0 }, { maxCards: 101 }, { maxCards: 1.5 }, { maxSources: -1 }, { taskSampleLimit: 0 }, { storySampleLimit: 201 },
     ]
     for (const input of invalid) {
-      expect(() => Config(input as Config)).toThrow()
+      expect(() => Config(input as never)).toThrow()
     }
     const ctx = new Context()
     roots.push(ctx)
@@ -593,12 +594,15 @@ describe('dashboard Host adapter', () => {
     ctx.provide('workforce', { records: () => [] } as never)
     ctx.provide('residents', { get: () => undefined } as never)
     const objectives = ctx.objectives
-    const fiber = ctx.plugin(plugin, Config({}))
+    ctx.provide('humanInbox', { list: () => [] } as never)
+    const fiber = ctx.plugin(plugin, plugin.Config({ signals: { spaceId: 'space-1' } }))
     await fiber.await()
     expect(ctx.get('dashboardPage')).toBeInstanceOf(DashboardsController)
+    expect(ctx.get('signalsPage')).toBeInstanceOf(plugin.SignalsController)
     expect(ctx.objectives).toBe(objectives)
     expect(plugin.name).toBe('client-ui-goals-dashboards')
     await fiber.dispose()
     expect(ctx.get('dashboardPage')).toBeUndefined()
+    expect(ctx.get('signalsPage')).toBeUndefined()
   })
 })

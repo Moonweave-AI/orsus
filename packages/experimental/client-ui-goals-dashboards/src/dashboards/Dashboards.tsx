@@ -170,13 +170,15 @@ function cardBody(card: DashboardCardView, t: DashboardTranslate): ReactNode {
   }
 }
 
+type ChartCard = Extract<DashboardCardView, { kind: 'line' | 'bar' | 'pie' }>
+
 function metric(card: Extract<DashboardCardView, { kind: 'metric' }>, t: DashboardTranslate): ReactNode {
   if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
   if (card.status === 'missing' || card.value === null) return <p>{t('metricMissing')}</p>
   return <p>{card.value}</p>
 }
 
-function line(card: Extract<DashboardCardView, { kind: 'line' }>, t: DashboardTranslate): ReactNode {
+function line(card: ChartCard, t: DashboardTranslate): ReactNode {
   if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
   const points = linePoints(card.points)
   return (
@@ -191,7 +193,7 @@ function line(card: Extract<DashboardCardView, { kind: 'line' }>, t: DashboardTr
   )
 }
 
-function bar(card: Extract<DashboardCardView, { kind: 'bar' }>, t: DashboardTranslate): ReactNode {
+function bar(card: ChartCard, t: DashboardTranslate): ReactNode {
   if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
   const max = Math.max(0, ...card.points.map(point => point.value))
   return (
@@ -208,7 +210,7 @@ function bar(card: Extract<DashboardCardView, { kind: 'bar' }>, t: DashboardTran
   )
 }
 
-function pie(card: Extract<DashboardCardView, { kind: 'pie' }>, t: DashboardTranslate): ReactNode {
+function pie(card: ChartCard, t: DashboardTranslate): ReactNode {
   if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
   const total = card.points.reduce((sum, point) => sum + point.value, 0)
   return (

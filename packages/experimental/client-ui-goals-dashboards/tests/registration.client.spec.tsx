@@ -9,7 +9,8 @@ import { apply, inject } from '../src/client/index.ts'
 import { Dashboards } from '../src/dashboards/Dashboards.tsx'
 import { en } from '../src/dashboards/locales.ts'
 import { PANEL_ID } from '../src/dashboards/mount.ts'
-import { port } from './support.ts'
+import { port } from './support.client.ts'
+import { port as signalsPort } from './signals.support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -22,7 +23,7 @@ async function setup() {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
-  runtime.remote.provideNamespaces({ dashboardPage: scripted })
+  runtime.remote.provideNamespaces({ dashboardPage: scripted, signalsPage: signalsPort() })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -38,11 +39,11 @@ async function setup() {
 describe('dashboard browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'remote.dashboardPage'])
-    const main = runtime.slots.entries('main')
+    expect(inject).toEqual(['slots', 'locale', 'remote.dashboardPage', 'remote.signalsPage'])
+    const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
     expect(main[0]).toMatchObject({ component: Dashboards, locale: 'dashboards', options: { key: PANEL_ID } })
-    const sidebar = runtime.slots.entries('sidebar.panellist')
+    const sidebar = runtime.slots.entries('sidebar.panellist').filter(entry => entry.options !== undefined && 'id' in entry.options && entry.options.id === PANEL_ID)
     expect(sidebar).toHaveLength(1)
     expect(sidebar[0]).toMatchObject({ component: IconDataOutlineRegular })
     expect(sidebar[0]?.options).toMatchObject({ id: PANEL_ID, order: 14 })

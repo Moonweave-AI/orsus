@@ -1,7 +1,7 @@
 /** Failure copy and chart geometry. */
 import { describe, expect, it } from 'vitest'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { RemoteError, type RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import { en, zh } from '../src/dashboards/locales.ts'
 import { barWidth, failureKey, linePoints, pieShare, taskStatusLabel, withdrawsPage, workforceStateLabel } from '../src/dashboards/model.ts'
 import type { DashboardTranslate } from '../src/dashboards/model.ts'
@@ -23,7 +23,7 @@ describe('dashboard presentation model', () => {
       ['gateway/internal', 'error.transport'],
     ] as const
     for (const [code, key] of cases) {
-      expect(failureKey(new RemoteError(code, 'secret stack', {} as never))).toBe(key)
+      expect(failureKey(new RemoteError(code, 'secret stack', {} as never) as RemoteFailure)).toBe(key)
       expect(en[key]).not.toContain('secret')
     }
     expect(withdrawsPage('error.unauthenticated')).toBe(true)

@@ -112,15 +112,16 @@ function projectCard(card: DashboardCard, input: ProjectInput): DashboardCardVie
 }
 
 function metric(card: Extract<DashboardCard, { kind: 'metric' }>, input: ProjectInput): DashboardCardView {
-  if (card.source.kind === 'tasks') {
-    const status = card.source.status
+  const { source } = card
+  if (source.kind === 'tasks') {
+    const status = source.status
     const tasks = status === undefined ? input.tasks : input.tasks.filter(task => task.status === status)
     return { id: card.id, title: card.title, kind: 'metric', value: tasks.length, status: 'ok' }
   }
   if (input.objectivesStatus === 'unavailable') {
     return { id: card.id, title: card.title, kind: 'metric', value: null, status: 'unavailable' }
   }
-  const found = input.objectives.find(row => row.id === card.source.objectiveId)
+  const found = input.objectives.find(row => row.id === source.objectiveId)
   return {
     id: card.id, title: card.title, kind: 'metric',
     value: found === undefined ? null : found.progress,
@@ -145,7 +146,9 @@ function chart(card: Extract<DashboardCard, { kind: 'line' | 'bar' | 'pie' }>, i
   return { id: card.id, title: card.title, kind: card.kind, points, status: 'ok', truncated: input.tasksTruncated }
 }
 
-function lanes(input: ProjectInput): { id: string; name: string; open: number; unassigned?: boolean }[] {
+type Lane = { id: string; name: string; open: number; unassigned?: boolean }
+
+function lanes(input: ProjectInput): Lane[] {
   const counts = new Map<string, number>()
   let unassigned = 0
   for (const task of input.tasks) {
@@ -153,7 +156,7 @@ function lanes(input: ProjectInput): { id: string; name: string; open: number; u
     if (task.assigneeId === null) unassigned += 1
     else counts.set(task.assigneeId, (counts.get(task.assigneeId) ?? 0) + 1)
   }
-  const rows = input.lanes.map(lane => ({ id: lane.id, name: lane.name, open: counts.get(lane.id) ?? 0 }))
+  const rows: Lane[] = input.lanes.map(lane => ({ id: lane.id, name: lane.name, open: counts.get(lane.id) ?? 0 }))
   for (const [id, open] of counts) {
     if (input.lanes.some(lane => lane.id === id)) continue
     rows.push({ id, name: input.memberName(id), open })
