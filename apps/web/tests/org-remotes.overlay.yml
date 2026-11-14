@@ -1,0 +1,9 @@
+- insert:
+    - id: org-test-resident
+      name: '@moonweaveai/dsh-experimental-resident'
+    - id: org-test-inbox
+      name: '@moonweaveai/dsh-experimental-human-inbox'
+    - id: org-test-space-peer
+      name: '@moonweaveai/dsh-experimental-space-peer-auth'
+    - id: org-test-inbox-pages
+      name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'

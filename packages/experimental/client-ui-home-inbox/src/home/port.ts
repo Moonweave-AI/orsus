@@ -15,10 +15,3 @@ export interface HomePort {
    */
   getToday(signal?: AbortSignal): Promise<RemoteResult<HomeView>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Home namespace, present when the Host mounts the Home controller. */
-    home: HomePort
-  }
-}

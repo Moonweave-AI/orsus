@@ -67,6 +67,8 @@ A package that turns an out-of-level action into a draft posts a `draft` item wi
 
 Host controllers must pass the authenticated human identity to `list` and `decide`. Before returning an item, its audit, or a change notification to a human, the controller must verify that the human is a recipient.
 
+When a human's access may be revoked during a queued decision, the Host controller passes a synchronous authority check to `decide`. Inbox checks it at transaction admission before reading or modifying the item, including before expiring it.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

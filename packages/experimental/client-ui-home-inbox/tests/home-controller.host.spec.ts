@@ -309,6 +309,17 @@ describe('residents', () => {
     expect(view.residents[0]).toMatchObject({ name: 'Resident ok', role: 'Analyst', activationsToday: 0 })
   })
 
+  it('checks current persona access after a delayed ledger read', async () => {
+    const { controller, ledger, assertPageAction } = fixture({ residents: [resident('visible')] })
+    const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
+    ledger.mockReturnValueOnce(read.promise)
+    const pending = controller.getToday(signal())
+    expect(ledger).toHaveBeenCalledTimes(1)
+    assertPageAction.mockImplementation(() => { throw new SpaceStateError('page/forbidden', 'withdrawn') })
+    read.resolve([])
+    expect((await pending).residents).toEqual([])
+  })
+
   it('does not hide a failure other than a refused persona read', async () => {
     const { controller } = fixture({ residents: [resident('ok')], brokenPersona: true })
     await expect(controller.getToday(signal())).rejects.toThrow('registry offline')

@@ -108,6 +108,7 @@ export class SpaceScreenStore {
   private identityGeneration = 0
   private memberSignIn: AbortController | undefined
   private memberPeerLease: SpaceMemberPeerLease | undefined
+  private memberAccessPending = true
   private projectFileNoticeSerial = 0
   private contentNavigationGeneration = 0
   private readonly actorDrafts = new Map<string, Pick<SpaceScreen,
@@ -180,6 +181,8 @@ export class SpaceScreenStore {
    */
   invalidateReferenceAccess(reason: string | null): void {
     if (reason !== null && !contentReferenceAccessChanged(reason)) return
+    this.memberAccessPending = true
+    ++this.refreshGeneration
     this.replace({ ...this.screen, referenceAccessVersion: (this.screen.referenceAccessVersion ?? 0) + 1 })
   }
 
@@ -203,6 +206,11 @@ export class SpaceScreenStore {
         this.fail(listed.error.message)
         return
       }
+      if (this.memberPeerLease !== undefined && !listed.value.spaces.some(space => space.id === this.screen.spaceId)) {
+        this.clearMemberSignIn()
+        await this.refresh()
+        return
+      }
       const spaceId = this.screen.spaceId ?? listed.value.spaces[0]?.id ?? null
       if (spaceId === null) {
         this.replace({ ...EMPTY, actorId: this.screen.actorId, memberName: this.screen.memberName, status: 'ready',
@@ -217,6 +225,13 @@ export class SpaceScreenStore {
         this.fail(snapshot.error.message)
         return
       }
+      if (this.memberPeerLease !== undefined && !snapshot.value.members.some(member =>
+        member.spaceId === spaceId && member.principalId === this.screen.actorId && member.status === 'active',
+      )) {
+        this.clearMemberSignIn()
+        await this.refresh()
+        return
+      }
       for (const page of snapshot.value.pages) this.documentPages.set(page.id, page)
       const pageId =
         this.screen.pageId !== null && snapshot.value.pages.some(page => page.id === this.screen.pageId)
@@ -229,6 +244,7 @@ export class SpaceScreenStore {
       if (generation !== this.refreshGeneration) return
       const avatars = await this.avatarsFor(snapshot.value.agents, bindings.ok ? bindings.value.bindings : [], snapshot.value.principals)
       if (generation !== this.refreshGeneration) return
+      this.memberAccessPending = false
       this.replace({
         status: 'ready',
         referenceAccessVersion: this.screen.referenceAccessVersion ?? 0,
@@ -2089,6 +2105,7 @@ export class SpaceScreenStore {
           this.clearMemberSignIn()
           void this.refresh()
         }, { once: true })
+        this.memberAccessPending = true
         this.memberPeerLease = bound
       } catch {
         await this.failMemberSignIn(attempt, peer.bindingFailureMessage())
@@ -2107,7 +2124,15 @@ export class SpaceScreenStore {
    * @returns display keys for matching pages, empty without a bound member.
    */
   async searchMemberPages(query: string, signal: AbortSignal): Promise<ReadonlySet<string>> {
-    return await this.memberPeerLease?.search(query, signal) ?? new Set()
+    return this.memberAccessPending ? new Set() : (await this.memberPeerLease?.search(query, signal) ?? new Set())
+  }
+
+  /**
+   * Read the active verified member lease.
+   * @returns the lease lifetime while the signed-in member is bound.
+   */
+  memberPeerSignal(): AbortSignal | undefined {
+    return this.memberAccessPending ? undefined : this.memberPeerLease?.signal
   }
 
   /** Withdraw pending sign-in and clear any member selected through a bound connection. */
@@ -3692,4 +3717,5 @@ export class SpaceScreenStore {
 }
 
 /** Plain commands injected into the space presentation. */
-export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'>
+export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
+  | 'memberPeerSignal'>

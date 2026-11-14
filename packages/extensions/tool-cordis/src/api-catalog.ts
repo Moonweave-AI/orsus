@@ -2287,11 +2287,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['InboxItemInvalid when `source` or `incidentId` is malformed, a recipient is empty, or the title is blank.', 'InboxClosed when the inbox is shutting down.'],
       },
       {
-        signature: 'decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem>',
+        signature: 'decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean): Promise<HumanInboxItem>',
         description: 'Settle an open item and append its audit entry in the same transaction. Agents can never decide; the actor must be a human the item is addressed to.',
-        parameters: [{ name: 'id', description: 'item to settle.' }, { name: 'decision', description: '`approved` or `rejected` for decision kinds, `done` for the others.' }, { name: 'actor', description: 'the deciding member.' }, { name: 'note', description: 'optional explanation recorded in the audit entry.' }],
+        parameters: [{ name: 'id', description: 'item to settle.' }, { name: 'decision', description: '`approved` or `rejected` for decision kinds, `done` for the others.' }, { name: 'actor', description: 'the deciding member.' }, { name: 'note', description: 'optional explanation recorded in the audit entry.' }, { name: 'authorize', description: 'optional synchronous check of the actor\'s current authority at transaction admission.' }],
         returns: 'the settled item.',
-        throws: ['InboxItemNotFound when no item has that id.', 'InboxDecisionForbidden when the actor is an agent or not a recipient.', 'InboxDecisionInvalid when the decision does not apply to the item kind.', 'InboxItemNotOpen when the item is already final, including by expiry.'],
+        throws: ['InboxItemNotFound when no item has that id.', 'InboxDecisionForbidden when the authority check fails or the actor is not a human recipient.', 'InboxDecisionInvalid when the decision does not apply to the item kind.', 'InboxItemNotOpen when the item is already final, including by expiry.'],
       },
       {
         signature: 'get(id: InboxItemId): HumanInboxItem | undefined',
