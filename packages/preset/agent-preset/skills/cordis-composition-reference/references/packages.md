@@ -188,6 +188,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@moonweaveai/dsh-experimental-a2a` | yes | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a peer client |
 | `@moonweaveai/dsh-experimental-agent-bus` | yes | Envelopes, threads, and delivery limits between resident agents, circles, and humans |
 | `@moonweaveai/dsh-experimental-agent-team` | yes | Implicit-root Agent Teams roster, direct peer messaging, and shared task DAG |
 | `@moonweaveai/dsh-experimental-api-messages` | yes | Authenticated message source status and history management |

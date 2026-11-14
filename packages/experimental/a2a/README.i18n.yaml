@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/a2a/README.md
+/:
+  en: 8112d817e0205f80
+  zh: 03b0d995837f7890
+/moonweaveai-dsh-experimental-a2a:
+  en: 9e2b5a2016be036d
+  zh: 176a8a635a8e8816
+/moonweaveai-dsh-experimental-a2a/summary:
+  en: 3ef943808334b3ce
+  zh: 9e2e1feb86eb40e1
+/moonweaveai-dsh-experimental-a2a/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 97c8bce6f125b5b5
+/moonweaveai-dsh-experimental-a2a/use-this-package:
+  en: b4b55e31e7bc272e
+  zh: db1441a83cf1bd48
+/moonweaveai-dsh-experimental-a2a/use-this-package/endpoint:
+  en: b27b8d0733322bb6
+  zh: aa9b3b84da44d8dd
+/moonweaveai-dsh-experimental-a2a/use-this-package/client-service:
+  en: 4df4ab7541d7ccec
+  zh: 52c9cb54115c6aaa
+/moonweaveai-dsh-experimental-a2a/understand-the-implementation:
+  en: 5d0185680f11e27e
+  zh: 49f8e3daa1b87fd1
+/moonweaveai-dsh-experimental-a2a/further-exploration:
+  en: 6837f63538727094
+  zh: 8a1d078f36d3425c
+/moonweaveai-dsh-experimental-a2a/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-dsh-experimental-a2a/model-experience/external-a2a-message:
+  en: 970a52d40fcda115
+  zh: d9f7fb5d63cb8488
+/moonweaveai-dsh-experimental-a2a/model-experience/external-a2a-message/what-the-model-sees:
+  en: ef2a19a8c7548970
+  zh: 6fe6f46787e2d520
+/moonweaveai-dsh-experimental-a2a/model-experience/external-a2a-message/what-the-model-sees/envelope-content:
+  en: 466466211109de0a
+  zh: 16013ce88e4ea77c
+/moonweaveai-dsh-experimental-a2a/model-experience/external-a2a-message/token-effect:
+  en: 9a4eea5b8315d49f
+  zh: 14d37b424bc116ea
+/moonweaveai-dsh-experimental-a2a/model-experience/external-a2a-message/kv-cache-effect:
+  en: 87edfb923355fbf6
+  zh: 74a796d4dc0e2034
+/moonweaveai-dsh-experimental-a2a/known-limitations-and-deferred-work:
+  en: 5d58d3fd6787834a
+  zh: 86a7a69e4298d8a5
+/moonweaveai-dsh-experimental-a2a/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

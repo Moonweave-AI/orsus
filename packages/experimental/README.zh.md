@@ -91,6 +91,7 @@ kind: "package-group"
 | [`tool-workforce`](tool-workforce/README.zh.md) | 供模型起草需求单、提议离职并读取劳动力状态的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.workforce` |
 | [`rituals`](rituals/README.zh.md) | 仪式模板与调度：站会、周会、月会、迭代、作战室与复盘 | `ctx.rituals` |
 | [`objectives`](objectives/README.zh.md) | 目标树：北极星、目标与关键结果，关键结果的取值跟随绑定的记录 | `ctx.objectives` |
+| [`a2a`](a2a/README.zh.md) | 基于智能体总线的 A2A v1.0 适配器：Agent Card、SendMessage、GetTask、CancelTask、ListTasks，以及调用外部智能体的客户端 | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
 | [`claude-code-mods`](claude-code-mods/README.zh.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.zh.md) | 在提示框上方绘制模组树并把按钮点击发回的 Web 横幅 | — |

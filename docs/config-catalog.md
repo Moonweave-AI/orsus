@@ -973,6 +973,99 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-data-tree -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-a2a -->
+<a id="moonweaveaidsh-experimental-a2a"></a>
+
+## `@moonweaveai/dsh-experimental-a2a`
+
+- `inject`: `storageDomain` · `residents` · `agentBus`
+- `source`: [`packages/experimental/a2a/src/config.ts:65`](../packages/experimental/a2a/src/config.ts)
+
+```ts config-catalog
+/** Adapter configuration. Misconfiguration fails when the plugin loads. */
+export interface Config {
+  /** Bus budget account charged for tasks. */
+  readonly budgetRef: string
+  /** Residents served over A2A. */
+  readonly residents: ExposedResident[]
+  /** Authorized callers. Required when `server` is set. */
+  readonly callers: CallerConfig[]
+  /** Longest accepted message text. */
+  readonly maxTextChars: number
+  /** Most messages one task keeps. */
+  readonly maxMessagesPerTask: number
+  /** Most non-terminal tasks one caller may hold. */
+  readonly maxOpenTasksPerCaller: number
+  /** `ListTasks` page size when the caller names none. */
+  readonly defaultPageSize: number
+  /** Largest `ListTasks` page size. */
+  readonly maxPageSize: number
+  /** HTTP listener of the A2A endpoint. Required when `residents` or `callers` are set. */
+  readonly server?: ServerConfig | undefined
+  /** Signs Agent Cards when set. */
+  readonly cardSigning?: CardSigningConfig | undefined
+  /** External agents the client may call. */
+  readonly peers: PeerConfig[]
+  /** Time one peer call may take. */
+  readonly peerTimeoutMs: number
+  /** Largest accepted peer response body. */
+  readonly peerMaxResponseBytes: number
+}
+
+/** One resident reachable over A2A. */
+export interface ExposedResident {
+  /** Resident id. The resident must exist when the plugin loads. */
+  readonly id: string
+  /** Card description; the charter purpose when absent. */
+  readonly description?: string | undefined
+}
+
+/** One external agent allowed to call the endpoint. */
+export interface CallerConfig {
+  /** Stable caller id matching {@link IDENTIFIER_PATTERN}. */
+  readonly id: string
+  /** Lowercase hex SHA-256 of the caller's bearer token. The token itself is never configured. */
+  readonly tokenSha256: string
+}
+
+/** The HTTP listener. Absent means the adapter serves in-process only. */
+export interface ServerConfig {
+  /** Interface the listener binds. The default accepts connections from this machine only. */
+  readonly host: string
+  /** TCP port; 0 asks the operating system for a free port. */
+  readonly port: number
+  /** Path prefix. The endpoint of resident `r` is `<basePath>/r`. */
+  readonly basePath: string
+  /** Externally reachable origin written into Agent Cards. */
+  readonly publicUrl: string
+  /** Largest accepted request body. */
+  readonly maxBodyBytes: number
+  /** Time a request may take to arrive completely. */
+  readonly requestTimeoutMs: number
+  /** Whether an Agent Card is served without authentication. */
+  readonly publicCard: boolean
+}
+
+/** Key file that signs Agent Cards. */
+export interface CardSigningConfig {
+  /** `kid` of the signature. */
+  readonly keyId: string
+  /** Path of a PEM-encoded P-256 private key, read once when the plugin loads. */
+  readonly privateKeyFile: string
+}
+
+/** One external A2A agent that this deployment may call. */
+export interface PeerConfig {
+  /** Name used by the caller of the client. */
+  readonly name: string
+  /** JSON-RPC endpoint. `https:` is required except for a loopback host. */
+  readonly url: string
+  /** Name of the environment variable that holds the peer's bearer token. */
+  readonly bearerTokenEnv?: string | undefined
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-a2a -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-agent-bus -->
 <a id="moonweaveaidsh-experimental-agent-bus"></a>
 

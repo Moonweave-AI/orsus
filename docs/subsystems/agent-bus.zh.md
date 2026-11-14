@@ -37,6 +37,43 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxa2apeers--a2apeerclient"></a>
+
+### `ctx.a2aPeers` — `A2aPeerClient`
+
+Service of calls to configured external A2A agents. Sending a message is an outbound external send: the caller classifies it as `external-send` under `ctx.autonomy` and obtains approval before calling.
+
+```ts cordis-catalog
+/**
+ * Send one message to a peer.
+ * @param peer - name of a configured peer.
+ * @param message - text and optional continuation.
+ * @returns the task the peer returned.
+ * @throws A2aError `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`, or `peer-response-invalid`.
+ */
+sendMessage(peer: string, message: PeerMessage): Promise<PeerTaskResult>
+
+/**
+ * Read one task from a peer.
+ * @param peer - name of a configured peer.
+ * @param taskId - task id the peer returned.
+ * @returns the task.
+ * @throws A2aError as {@link A2aPeerClient.sendMessage} does.
+ */
+getTask(peer: string, taskId: string): Promise<PeerTaskResult>
+
+/**
+ * Ask a peer to cancel one task.
+ * @param peer - name of a configured peer.
+ * @param taskId - task id the peer returned.
+ * @returns the task after the request.
+ * @throws A2aError as {@link A2aPeerClient.sendMessage} does.
+ */
+cancelTask(peer: string, taskId: string): Promise<PeerTaskResult>
+```
+
+Source: [`packages/experimental/a2a/src/client.ts`](../../packages/experimental/a2a/src/client.ts)
+
 <a id="ctxagentbus--agentbusservice"></a>
 
 ### `ctx.agentBus` — `AgentBusService`

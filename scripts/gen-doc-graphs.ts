@@ -1129,6 +1129,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores the north star, objectives, and key results, and refreshes bound key results from registered resolvers.',
   },
   {
+    key: 'a2aPeers',
+    pkg: 'experimental-a2a',
+    title: 'A2A peer client',
+    mode: 'core',
+    note: 'Sends messages to configured external A2A agents and marks every answer untrusted.',
+  },
+  {
     key: 'spaceMemberSearch',
     pkg: 'experimental-space-peer-auth',
     title: 'Space member search',

@@ -91,6 +91,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`tool-workforce`](tool-workforce/README.md) | Model tools to draft requisitions, propose offboarding, and read workforce state | registers tools on `ctx.tools`; consumes `ctx.workforce` |
 | [`rituals`](rituals/README.md) | Ritual templates and scheduling: stand-up, weekly and monthly review, sprint, war room, and retrospective | `ctx.rituals` |
 | [`objectives`](objectives/README.md) | Objective tree: north star, objectives, and key results whose values follow bound records | `ctx.objectives` |
+| [`a2a`](a2a/README.md) | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a client for external agents | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
 | [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.md) | The Web band that draws a mod's tree above the prompt and sends button clicks back | — |

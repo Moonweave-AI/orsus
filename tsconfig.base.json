@@ -431,6 +431,8 @@
       "@moonweaveai/dsh-experimental-rituals/types": ["./packages/experimental/rituals/src/types.ts"],
       "@moonweaveai/dsh-experimental-objectives": ["./packages/experimental/objectives/src"],
       "@moonweaveai/dsh-experimental-objectives/types": ["./packages/experimental/objectives/src/types.ts"],
+      "@moonweaveai/dsh-experimental-a2a": ["./packages/experimental/a2a/src"],
+      "@moonweaveai/dsh-experimental-a2a/types": ["./packages/experimental/a2a/src/types.ts"],
       "@moonweaveai/dsh-experimental-resident-profile-controller": ["./packages/experimental/resident-profile-controller/src"],
       "@moonweaveai/dsh-experimental-resident-profile-controller/types": ["./packages/experimental/resident-profile-controller/src/types.ts"],
       "@moonweaveai/dsh-experimental-space-peer-auth": ["./packages/experimental/space-peer-auth/src"],
