@@ -127,9 +127,41 @@
     "P5-B5",
     "P5-B6",
     "U4-0",
-    "U4-1"
+    "U4-1",
+    "P5-B4",
+    "U4-2",
+    "U4-3",
+    "P6-B1"
   ],
-  "inProgress": {},
+  "inProgress": {
+    "U4-6": {
+      "branch": "org/U4/U4-6",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "P6-B2": {
+      "branch": "org/P6/P6-B2",
+      "base": "P4-B3 feature commit",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "U4-4": {
+      "branch": "org/U4/U4-4",
+      "base": "org/P5/P5-B1",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "U4-5": {
+      "branch": "org/U4/U4-5",
+      "base": "org/P5/P5-B1",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "P6-B4": {
+      "branch": "org/P6/P6-B4 (ADV-01..05) + org/P6/P6-B4-part2 (ADV-06..10)",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "P6-B5": {
+      "branch": "org/P6/P6-B5",
+      "implementer": "cursor grok-4.7-xhigh"
+    }
+  },
   "parked": {
     "P2-Q1": {
       "condition": "4",
@@ -436,7 +468,27 @@
     "P2-B9 stage 3 merged: independent re-review no blocking findings; build:artifacts, typecheck, build:check, doc-sync run on merged tip.",
     "P2-B4b and P4-B1 merged after independent re-review (no blocking); build:artifacts, typecheck, build:check, doc-sync green on merged tip.",
     "Merged P5-B2 (signals), P5-B3 (objectives), P4-B2 (role templates/assembly), P4-B4 (scorecards) into org/integration after independent review (Codex/Cursor) with no blocking findings; gates on P4-B4 merged tip: build:artifacts, typecheck, build:check, doc-sync 43/43, workforce tests 663 pass at 100% coverage.",
-    "Merged P5-B6, P5-B5, U4-0, U4-1 into org/integration (P5-B6 fast-forward; U4-1 conflicts in space-peer-auth protocol allowlist and READMEs resolved as union). Commands run: gen-cordis-catalog, gen-doc-graphs, gen-config-catalog, gen-module-graph, gen-plugin-packages, gen-tool-catalog, gen-persistence-catalog, gen-client-catalog, verify-translation-pairing --write on packages/experimental/README.md and space-peer-auth/README.md; on final tip build:artifacts, typecheck, build:check, doc-sync 43/43 all exit 0; vitest on mcp-client, a2a, client-ui-org, client-ui-goals-dashboards, space-peer-auth, workforce: 47 files, 833 tests pass."
+    "Merged P5-B6, P5-B5, U4-0, U4-1 into org/integration (P5-B6 fast-forward; U4-1 conflicts in space-peer-auth protocol allowlist and READMEs resolved as union). Commands run: gen-cordis-catalog, gen-doc-graphs, gen-config-catalog, gen-module-graph, gen-plugin-packages, gen-tool-catalog, gen-persistence-catalog, gen-client-catalog, verify-translation-pairing --write on packages/experimental/README.md and space-peer-auth/README.md; on final tip build:artifacts, typecheck, build:check, doc-sync 43/43 all exit 0; vitest on mcp-client, a2a, client-ui-org, client-ui-goals-dashboards, space-peer-auth, workforce: 47 files, 833 tests pass.",
+    {
+      "date": "2026-11-14",
+      "event": "P5-B4 merged into org/integration after Codex re-review: no blocking findings; gates on branch: signals vitest 193 tests 100%, build:artifacts, typecheck, build:check, doc-sync green. U4-6 started from org/U4/U4-2 (Cursor)."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "U4-2 (dashboards; contains U4-3 signal radar) merged into org/integration after fix of objective-card Space binding and Codex re-review with no blocking findings; package vitest 168 tests 100%; integration gates build:artifacts, typecheck, build:check green; doc-sync 42/43 then repository-references fixed."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "P6-B1 merged into org/integration after Codex re-review with no blocking findings; merge needed capability-seams pairing re-record and three lint fixes. Integration gates: build:artifacts, typecheck, build:check, doc-sync (43 gates) green; memory-sqlite and resident vitest 470 tests passed; Python SDK projection test passed on branch with a uv CPython 3.12 venv. P6-B2 started from the P4-B3 feature commit to remove the wait on P4-B3 finalization."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "P5-B1 automations pushed by Cursor (98 tests, 100% coverage; build:artifacts, typecheck, build:check, doc-sync green on branch); Codex review started. U4-4 and U4-5 started from the P5-B1 branch to remove the wait on its merge."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Per the owner ruling of 2026-11-13 (model-backed gates run last and do not block building), P6-B4 (split in two parallel halves) and P6-B5 started before gate G5. Heavy-gate lock raised to two concurrent slots. U4-6 built and sent to independent review."
+    }
   ],
   "extra": {
     "clock-port-1": {

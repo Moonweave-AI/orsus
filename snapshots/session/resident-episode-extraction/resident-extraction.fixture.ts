@@ -62,7 +62,7 @@ export function apply(ctx: Context): void {
       }))
       await result.promise
       const { items } = await ctx.get('memory')!.listCurrent(id, { limit: 10 })
-      if (items[0]?.statement !== 'Ada recorded the sample.') throw new Error('The recorded episode fact is missing.')
+      if (items[0]?.statement !== 'Ada recorded the sample.' || items[0].entity !== 'Ada' || items[0].predicate !== 'sample-status') throw new Error('The recorded episode fact is missing.')
     } finally {
       stop()
       signal.removeEventListener('abort', cancel)

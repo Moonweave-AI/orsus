@@ -9199,13 +9199,25 @@ importers:
 
   packages/experimental/client-ui-goals-dashboards:
     dependencies:
+      '@moonweaveai/dsh-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
+      '@moonweaveai/dsh-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
       '@moonweaveai/dsh-api-gateway':
         specifier: workspace:*
         version: link:../../api/gateway
@@ -9230,18 +9242,30 @@ importers:
       '@moonweaveai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
       '@moonweaveai/dsh-experimental-objectives':
         specifier: workspace:*
         version: link:../objectives
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/dsh-experimental-signals':
+        specifier: workspace:*
+        version: link:../signals
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-experimental-workforce':
+        specifier: workspace:*
+        version: link:../workforce
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
-      '@moonweaveai/dsh-util-values':
-        specifier: workspace:*
-        version: link:../../util/values
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -10365,12 +10389,24 @@ importers:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
       '@moonweaveai/dsh-home-paths':
         specifier: workspace:*
         version: link:../../util/home-paths
+      '@moonweaveai/dsh-jobs':
+        specifier: workspace:*
+        version: link:../../jobs/jobs
+      '@moonweaveai/dsh-jobs-local':
+        specifier: workspace:*
+        version: link:../../jobs/jobs-local
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -10380,6 +10416,15 @@ importers:
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/dsh-session-persistence':
+        specifier: workspace:*
+        version: link:../../session/session-persistence
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       '@moonweaveai/dsh-util-time':
         specifier: workspace:*
         version: link:../../util/time
@@ -10982,12 +11027,24 @@ importers:
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-org':
+        specifier: workspace:*
+        version: link:../org
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
+      '@moonweaveai/dsh-project-graph':
+        specifier: workspace:*
+        version: link:../../workspace/project-graph
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain

@@ -15,6 +15,12 @@
       "path": "../duty"
     },
     {
+      "path": "../org"
+    },
+    {
+      "path": "../human-inbox"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {
@@ -34,6 +40,12 @@
     },
     {
       "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../workspace/project-graph"
+    },
+    {
+      "path": "../../workspace/space"
     }
   ]
 }

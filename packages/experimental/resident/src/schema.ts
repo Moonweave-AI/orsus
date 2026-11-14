@@ -138,6 +138,7 @@ export const residentRecordSchema = z.object({
   charterRevision: z.number().int().min(1),
   createdAt: epochMs,
   archivedAt: epochMs.optional(),
+  selfSummary: z.string().trim().max(8000).refine(text => text === '' || text.split(/\s+/u).length <= 200).optional(),
   archivedBy: approvalRecordSchema.optional(),
   reactivation: z.object({ approvedBy: approvalRecordSchema, reason: z.string().trim().min(1) }).optional(),
 }).refine(

@@ -1,5 +1,5 @@
 ---
-description: "Signal pipeline: normalize feed, message, webhook, Space, and A2A inputs into clustered, scored stories and one brief per watch duty."
+description: "Signal pipeline: normalize feed, message, webhook, Space, and A2A inputs into clustered, scored stories and one brief per watch duty, plus re-plan proposals routed by impact."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.signals` turns feed items, messages, webhooks, Space events, and A2A tasks into stories. Clustering requires at least two shared body tags and similar local token embeddings within a 72-hour span. Each matching watch duty receives a framed brief after relevance and recipient authorization checks.
+`ctx.signals` turns feed items, messages, webhooks, Space events, and A2A tasks into stories. Clustering requires at least two shared body tags and similar local token embeddings within a 72-hour span. Each matching watch duty receives a framed brief after relevance and recipient authorization checks. `ctx.replans` turns a story into a stored proposal to change the project graph: low-impact proposals wait for the circle coordinator and the rest go to the owner's inbox.
 
 ## Table of Contents
 
@@ -78,6 +78,51 @@ Message storage requires a live charter grant with `read` or `write` access to i
 
 Pass descriptions on ingest or `route` when relevance should compare the story with an objective, a key result, or a project. A watch duty subscribes with a trigger of kind `signal` and config `{ entities?: string[], objectives?: string[] }`. An unknown key or a non-string list is logged and that trigger is skipped.
 
+<a id="re-plan-proposals"></a>
+### Re-plan proposals
+
+A second plugin, `createReplanPlugin` (name `signals-replans`, default instance `replanPlugin`), provides `ctx.replans`. It needs `storageDomain`, `signals`, `residents`, `org`, and `humanInbox`, and one required field, `ownerPrincipal`. It is not part of the `signals` plugin, so a deployment that does not load it is unchanged. A resident proposes changes to the project graph that follow from a story:
+
+```text
+const proposal = await ctx.replans.submit({
+  storyId, author: residentId, circleId,
+  impact: { keyResults: [], projects: ['project-page-id'], scheduleDeltaDays: 1 },
+  changes: [{ op: 'update', target: { kind: 'task', id: 'task-page-id' }, patch: { title: 'Renamed' } }],
+  evidence: { signals: [signalId], summary: 'Why the plan should change.' },
+})
+```
+
+| Member | Purpose |
+|---|---|
+| `submit` | Validate, store, and route a proposal. The owner route posts an inbox item of kind `proposal`. |
+| `apply` / `reject` | The circle coordinator decides a `coordinator`-route proposal. |
+| `settle` | Follow the owner's inbox decision on an `owner`-route proposal. The plugin calls it when the inbox reports a decision. |
+| `proposal` / `proposals` / `metrics` | Read stored rows and the acceptance and latency metrics recorded for gate G5. |
+| `registerApplier` | Register a project-graph writer, queue recovery of pending owner approvals, and return its disposer. |
+| `recover()` | Expire overdue proposals, fail interrupted applies, retry unposted owner items, and settle owner decisions. The plugin publishes the service before queuing recovery. |
+
+Routing is `coordinator` only for understood task updates within the configured limits. The first matching owner reason is stored as `routeReason`: declared key results (`key-result`), milestone targets (`milestone`), patch fields naming key results or milestones (`key-result` or `milestone`), a patch or declared schedule delta above `lowImpactMaxScheduleDeltaDays`, or absolute date/duration edits whose delta cannot be verified (`schedule`), more than `lowImpactMaxChanges` changes (`size`), unsupported operations, targets, fields or field values (`unverifiable`), untrusted evidence when `untrustedRequiresOwner` is true (`untrusted`), or no independent coordinator (`no-coordinator`). Recognized task fields are string `title`, `description`, and `ownerPrincipalId`, positive integer `expectedRevision`, and finite numeric `scheduleDeltaDays`. Author declarations can raise the route and never lower it.
+
+The author needs `task` autonomy of at least 1. An agent coordinator needs `task` autonomy of at least 3 and cannot decide its own proposal; a human coordinator has no level check. Both levels are policy constants. Owner decisions run through the inbox: approval applies the proposal with the approving human as `approvedBy`.
+
+| Field | Default |
+|---|---|
+| `ownerPrincipal` | required |
+| `lowImpactMaxScheduleDeltaDays` | 2 |
+| `lowImpactMaxChanges` | 5 |
+| `untrustedRequiresOwner` | true |
+| `maxChanges` | 50 |
+| `maxPatchChars` | 8192 |
+| `maxSummaryChars` | 2000 |
+| `maxEvidenceSignals` | 32 |
+| `maxImpactEntries` | 64 |
+| `maxIdChars` | 200 |
+| `proposalTtlHours` | 168 |
+| `maxOpenProposals` | 200 |
+| `maxDiffChars` | 20000 |
+
+An unknown key, a blank owner, or `lowImpactMaxChanges` above `maxChanges` throws `ReplanInvalid` before the domain opens.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -91,12 +136,22 @@ The brief frames the first stored signal body and the story entity list. Flatten
 
 Before concatenation, raw UTF-16 length is bounded; code-point limits apply before flattening. Caller entities are capped by count and 128 UTF-16 units each. Webhook serialization is incremental, capped by `maxSignalChars` UTF-16 units and 64 nesting levels. Dedupe keys use disjoint `raw:` and `sha256:` namespaces (`maxDedupeChars` must be at least 71). Published times are clamped to `[max(0, now - storyWindowHours), now]`. Ingest and recovery retain stories within the larger story/novelty window and at most `maxStories`, evicting oldest stories with their signals and dedupe rows. The combined signal count never exceeds `maxSignals`, evicting whole oldest stories when needed. At most `maxStories` unattached signals survive pruning; story members remain until their story is evicted.
 
+### Proposal storage and application
+
+Proposals live in domain `replan_proposal`, one `records` table keyed by proposal id. A proposal is `proposed`, then `applying`, then `applied`, `rejected`, `expired`, or `failed`. The service writes `applying` before it calls the applier, so a crash between the call and the result leaves a visible reservation; `recover()` turns it into `failed` and does not retry. An applier that throws also produces `failed`. Both mean the outcome is unknown: look for revisions that carry the proposal id. The applier receives `proposalId`, the changes, and `approvedBy`, must write them into each revision's metadata, and must treat `proposalId` as an idempotency key.
+
+Submission synchronously captures a deep copy with `structuredClone` and recursively freezes it before validation is queued. Returned proposals and read results are isolated and deeply frozen. Routing derives schedule, key-result, and milestone effects from the structured changes; unknown effects require owner review. Evidence signals must exist and, when `storyId` is set, belong to that story; the proposal's trust is the weakest trust among them. `latencyMs` runs from the earliest evidence signal's receipt to the proposal. `acceptanceRate` is `applied / (applied + rejected + expired)`; `failed` is excluded.
+
+An owner item shows the flattened summary and a change listing in `basis.diff`, cut at `maxDiffChars`. After saving `inboxItemId`, delivery reads the current inbox decision so an approval or rejection during posting is settled. An approval without an applier stays pending; each applier registration queues another recovery pass. The inbox post is not idempotent: when its outcome is unknown, a retry can create a second item.
+
 <a id="further-exploration"></a>
 ## Further Exploration
 
 - [Duty](../duty/README.md) admits the `signal` trigger.
 - [Residents](../resident/README.md) hold the watch duties and the scope grants that allow a message observation.
-- [Storage domain](../../storage/storage-domain/README.md) stores `signal` and `signal_story`.
+- [Storage domain](../../storage/storage-domain/README.md) stores `signal`, `signal_story`, and `replan_proposal`.
+- [Human inbox](../human-inbox/README.md) carries owner-route proposals.
+- [Org](../org/README.md) names the circle coordinator.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -115,6 +170,20 @@ One story produces one brief per duty, including the flattened body of the first
 
 A delivery appends one trigger to the duty path. Ingest does not rewrite earlier Session history. A duplicate with an accepted route does not deliver again; unfinished routes remain retryable.
 
+### Re-plan proposal item
+
+#### What the model sees
+
+The proposal service has no model-facing tool and adds nothing to a model request. The owner sees an inbox item of kind `proposal` from the proposing resident: a one-line title naming the route reason, the author's summary flattened to one line, and the change listing. Resident text that came from untrusted sources is shown as data and never as an instruction.
+
+#### Token effect
+
+None for models. Each owner item holds one summary and one change listing, both capped by config.
+
+#### KV Cache effect
+
+None. Proposals do not append to a Session.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -122,7 +191,13 @@ A delivery appends one trigger to the duty path. Ingest does not rewrite earlier
 - The package does not collect from the network. Callers pass records they already hold.
 - Similarity uses a local token hash, not a model embedding.
 - Description text is caller-supplied. The package does not read an objectives service.
-- Re-plan proposals are not stored.
+- Re-plan proposals are stored by the separate `signals-replans` plugin; the `signals` plugin does not load it, and no profile loads it yet.
+- The default applier is available as a fallback only when `ctx.get` finds both `spaceRegistry` and `projectGraph` at startup. It supports only task `update` patches containing `ownerPrincipalId` and `expectedRevision`, with a human approver and a task nested beneath a project. It calls the real `setTaskOwner` compare-and-set API and checks all edits before writing; other changes require a full provider through `registerApplier`. An explicit `registerApplier` provider takes precedence; disposing it restores the fallback. Each application calls only the selected writer. Without either service, no fallback is available and approved proposals stay `proposed` with `ReplanApplierMissing`.
+- Accepted deviation: task agreements expose no revision metadata or immutable revision ids. The default applier returns `revisions: []`; it cannot persist proposal ids in revision metadata or provide proposal-id idempotency. The proposal retains its id, changes, and approval. Full appliers must record `proposalId` and `approvedBy` in revision metadata and use the proposal id as an idempotency key. Multi-task writes are sequential and can partially commit; inspect task agreements after a failure or interruption.
+- Absolute dates and unknown graph edits require owner review because the package has no authoritative prior-record resolver.
+- A coordinator-route proposal is not announced to the coordinator; the coordinator finds it through `proposals()`.
+- No model-facing tool submits proposals yet.
+- An apply with an unknown outcome is never retried. Check revisions for the proposal id, or inspect task agreements for the default adapter, before submitting again.
 - Message permission matches a charter scope id to the account id or the conversation id.
 - Space and A2A inputs are normalized records, not protocol clients.
 - The signal commit and the story commit are separate. `recover()` attaches a signal whose story write did not finish.

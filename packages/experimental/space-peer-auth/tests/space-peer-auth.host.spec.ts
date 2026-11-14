@@ -147,6 +147,22 @@ async function boot(web = false) {
   }
   await ctx.plugin(GoalsFixture)
   await ctx.plugin(ResidentProfileFixture)
+  class SignalsFixture extends TypertRemoteService {
+    constructor(owner: Context) { super(owner, 'signalsPage') }
+
+    @Remote
+    listStories() {
+      const invocation = this.ctx.invocation
+      return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
+    }
+
+    @Remote
+    ingest() {
+      const invocation = this.ctx.invocation
+      return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
+    }
+  }
+  await ctx.plugin(SignalsFixture)
   const plugin = ctx.plugin(SpacePeerAuth)
   await plugin.await()
 
@@ -550,5 +566,19 @@ describe('Space peer authentication', () => {
     await vi.waitFor(() => { expect(peer.signal.aborted).toBe(true) })
     expect(logger).toHaveBeenCalledWith(expect.objectContaining({ message: 'fixture cleanup failure' }))
     expect(JSON.stringify(logger.mock.calls)).not.toContain(proof)
+  })
+
+  it('allows only the exact signal radar read route and revokes its proof on membership removal', async () => {
+    const { ctx, login, member } = await boot()
+    const fetch = workerFetch(ctx)
+    const proof = await exchange(fetch, login.token)
+    const allowed = await rawCall(fetch, 'signalsPage/listStories', {}, proof)
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toMatchObject({ result: { ok: true, value: { principalId: member.principalId } } })
+    expect(await (await rawCall(fetch, 'signalsPage/ingest', {}, proof)).json())
+      .toMatchObject({ result: { ok: true, value: null } })
+    expect((await rawCall(fetch, 'signalsPage/listStories', {})).status).toBe(401)
+    await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
+    expect((await rawCall(fetch, 'signalsPage/listStories', {}, proof)).status).toBe(401)
   })
 })

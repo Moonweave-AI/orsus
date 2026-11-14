@@ -126,3 +126,17 @@ it('disposes a prepared maintenance Agent if its queued job changed before the a
     await domain.close()
   }
 })
+
+it('retains explicit single-valued predicate metadata from extraction output', async () => {
+  const { parseExtractionOutput } = await import('../src/episodes.ts')
+  const { SessionId, SessionSeq } = await import('@moonweaveai/dsh-session')
+  const { ResidentId } = await import('../src/index.ts')
+  const result = parseExtractionOutput({
+    id: ExtractionId('metadata'), resident: ResidentId('ada'), session: SessionId('work'),
+    from: SessionSeq(0), to: SessionSeq(2), limits: config,
+  }, JSON.stringify({ summary: 'Ada changed her preference.', commitments: [], facts: [{
+    statement: 'Ada prefers tea.', entities: ['Ada'], entity: 'Ada', predicate: 'preferred-drink',
+    validFrom: '2026-11-08T00:00:00Z',
+  }] }))
+  expect(result?.facts).toMatchObject([{ entity: 'Ada', predicate: 'preferred-drink', trust: 'untrusted' }])
+})

@@ -83,6 +83,7 @@ interface ManagedThreadSetup {
  * unloads; their records stay open and the next call resumes them.
  */
 export class ResidentThreads {
+  private readonly maintenanceQueue = new Map<string, Promise<void>>()
   private readonly queues = new Map<string, Promise<undefined>>()
   private readonly handles = new Map<SessionId, AgentHandle>()
   private readonly timers = new Map<SessionId, TimerHandle>()
@@ -159,30 +160,58 @@ export class ResidentThreads {
   }
 
   /**
-   * Open the daily extraction thread with its restricted model setup.
+   * Await earlier maintenance leases and open the daily thread with its restricted model setup.
+   * Cancellation rejects queued admission promptly without letting later callers bypass earlier leases.
    * @param residentId - resident that owns the thread.
    * @param day - UTC date of the maintenance day.
    * @param owner - factory caller whose teardown waits for the extraction worker.
    * @param model - configured extraction route and token limit.
    * @param signal - cancellation owned by the extraction worker.
    * @param setup - installs the maintenance-only tool and turn restrictions.
-   * @returns the managed Agent handle. The extraction worker releases it after the job.
+   * @returns the managed Agent handle. Disposing it releases admission for the next extraction or consolidation.
    */
   async openExtraction(
     residentId: ResidentId, day: string, owner: Context, model: AgentOptions, signal: AbortSignal,
     setup: (ctx: Context, agent: Agent) => void,
   ): Promise<AgentHandle> {
-    return await this.open(residentId, TopicKey(`maintenance:${day}`), {
-      kind: 'maintenance', owner, model, signal, setup: (ctx, agent) => {
-        setup(ctx, agent)
-        return { commit: () => {
-          signal.throwIfAborted()
-          this.activeResident(residentId)
-          this.ownedAgents.add(agent)
-          this.extractionAgents.add(agent)
-        } }
-      },
+    const key = JSON.stringify([residentId, day])
+    const previous = this.maintenanceQueue.get(key) ?? Promise.resolve()
+    const release = Promise.withResolvers<void>()
+    const tail = previous.then(() => release.promise)
+    this.maintenanceQueue.set(key, tail)
+    void tail.then(() => {
+      if (this.maintenanceQueue.get(key) === tail) this.maintenanceQueue.delete(key)
     })
+    const cancelled = Promise.withResolvers<never>()
+    const onAbort = () => { cancelled.reject(signal.reason) }
+    try {
+      signal.throwIfAborted()
+      signal.addEventListener('abort', onAbort, { once: true })
+      try {
+        await Promise.race([previous, cancelled.promise])
+      } finally {
+        signal.removeEventListener('abort', onAbort)
+      }
+      signal.throwIfAborted()
+      const handle = await this.open(residentId, TopicKey(`maintenance:${day}`), {
+        kind: 'maintenance', owner, model, signal, setup: (ctx, agent) => {
+          setup(ctx, agent)
+          return { commit: () => {
+            signal.throwIfAborted()
+            this.activeResident(residentId)
+            this.ownedAgents.add(agent)
+            this.extractionAgents.add(agent)
+          } }
+        },
+      })
+      let closing: Promise<void> | undefined
+      return { ...handle, dispose: () => closing ??= handle.dispose().finally(() => {
+        release.resolve()
+      }) }
+    } catch (error: unknown) {
+      release.resolve()
+      throw error
+    }
   }
 
   /**
@@ -396,6 +425,7 @@ export class ResidentThreads {
       () => this.disposed ? undefined : this.resident(residentId),
       this.options.resident,
       this.options.humanDisplayName,
+      () => this.options.domain.table('residents').get(residentId)?.selfSummary ?? '',
     ))
   }
 

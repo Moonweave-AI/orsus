@@ -76,7 +76,7 @@ describe('duplicate folding', () => {
 describe('decay', () => {
   it('multiplies the weight of old unused facts down to the floor and then stops counting them', async () => {
     const home = await tempHome()
-    const { memory, clock } = await mount({ dshHome: home, path: 'm.sqlite' })
+    const { memory, clock } = await mount({ dshHome: home, path: 'm.sqlite', decayAfterDays: 30 })
     const path = join(home, 'm.sqlite')
     clock.set(day(1))
     await memory.remember(write('old unused fact'))
@@ -88,7 +88,7 @@ describe('decay', () => {
 
   it('spares facts that are recent, recently recalled, or already invalid', async () => {
     const home = await tempHome()
-    const { memory, clock } = await mount({ dshHome: home, path: 'm.sqlite' })
+    const { memory, clock } = await mount({ dshHome: home, path: 'm.sqlite', decayAfterDays: 30 })
     const path = join(home, 'm.sqlite')
     clock.set(day(1))
     await memory.remember(write('recalled fact'))
@@ -105,7 +105,7 @@ describe('decay', () => {
   })
 
   it('ranks a decayed fact below an equally relevant one', async () => {
-    const { memory, clock } = await mount()
+    const { memory, clock } = await mount({ decayAfterDays: 30 })
     clock.set(day(1))
     await memory.remember(write('standing order alpha', { validFrom: day(1) }))
     clock.set(day(36))

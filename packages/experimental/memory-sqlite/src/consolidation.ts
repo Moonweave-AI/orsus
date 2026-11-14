@@ -1,0 +1,123 @@
+/** Conservative alias discovery and structured valid-time conflict resolution inside the caller's transaction. */
+
+import type { DatabaseSync } from 'node:sqlite'
+import { FactId, TRUST_LEVELS, type ResidentId } from '@moonweaveai/dsh-experimental-memory'
+import { entityKey } from './search.ts'
+
+function normalized(text: string): string {
+  return entityKey(text.normalize('NFC').replace(/\s+/gu, ' '))
+}
+
+function nameSimilarity(left: string, right: string): number {
+  const a = [...left]
+  let cells = [...right].map((char, index) => ({ char, distance: index + 1 }))
+  for (const [i, leftChar] of a.entries()) {
+    let diagonal = i
+    let across = i + 1
+    cells = cells.map(({ char, distance: up }) => {
+      across = Math.min(across + 1, up + 1, diagonal + (leftChar === char ? 0 : 1))
+      diagonal = up
+      return { char, distance: across }
+    })
+  }
+  const distance = cells.reduce((_, cell) => cell.distance, a.length)
+  return 1 - distance / Math.max(a.length, cells.length, 1)
+}
+
+/**
+ * Discover aliases from at least two distinct, alone-attributable current statements, then resolve explicit predicates.
+ * Equal timestamps and equal trust remain unresolved. Facts without both metadata fields are never inferred to conflict.
+ * @param db - connection in the caller's write transaction.
+ * @param resident - resident whose names and facts may change.
+ * @param at - pass instant; future facts are excluded.
+ * @param threshold - minimum normalized name similarity, in [0, 1].
+ * @returns ids invalidated by structured conflicts; alias links retain original entity names and fact rows.
+ */
+export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: number, threshold: number): FactId[] {
+  const rows = db.prepare(`SELECT f.id, f.statement, f.entity, f.predicate, f.valid_from, f.trust,
+    e.entity_key FROM facts f LEFT JOIN fact_entities e ON e.fact_id = f.id
+    WHERE f.resident = ? AND f.invalid_at IS NULL AND f.valid_from <= ? ORDER BY f.valid_from DESC, f.id`)
+    .all(resident, at)
+  const attributed = new Map<string, { statement: string; names: Set<string> }>()
+  for (const row of rows) {
+    if (row['entity_key'] === null) continue
+    const id = String(row['id'])
+    const fact = attributed.get(id) ?? { statement: normalized(String(row['statement'])), names: new Set<string>() }
+    fact.names.add(String(row['entity_key']))
+    attributed.set(id, fact)
+  }
+  const evidence = new Map<string, Set<string>>()
+  for (const { names, statement } of attributed.values()) {
+    for (const name of names) {
+      const statements = evidence.get(name) ?? new Set<string>()
+      // Co-occurrence, even across duplicate rows, cannot establish identity.
+      if (names.size === 1) statements.add(statement)
+      evidence.set(name, statements)
+    }
+  }
+  const ordered = [...evidence].sort(([left], [right]) => left < right ? -1 : 1)
+  const aliases = db.prepare('SELECT name, aliases FROM entities WHERE resident = ?').all(resident)
+  const links = new Map<string, Set<string>>()
+  const neighbors = (name: string): Set<string> => {
+    const group = links.get(name) ?? new Set<string>()
+    links.set(name, group)
+    return group
+  }
+  const link = (name: string, other: string) => {
+    neighbors(name).add(other)
+    neighbors(other).add(name)
+  }
+  for (const row of aliases) {
+    for (const alias of JSON.parse(String(row['aliases'])) as string[]) link(String(row['name']), alias)
+  }
+  for (const [i, [name, statements]] of ordered.entries()) {
+    for (const [other, otherStatements] of ordered.slice(i + 1)) {
+      if (nameSimilarity(name, other) < threshold) continue
+      const shared = [...statements].filter(statement => otherStatements.has(statement)
+        && !(statement.includes(normalized(name)) && statement.includes(normalized(other))))
+      if (shared.length < 2) continue
+      link(name, other)
+    }
+  }
+  const canonical = new Map<string, string>()
+  for (const name of links.keys()) {
+    if (canonical.has(name)) continue
+    const group = new Set([name])
+    for (const member of group) {
+      for (const alias of neighbors(member)) group.add(alias)
+    }
+    const members = [...group].sort()
+    const head = members.reduce(smallest => smallest)
+    for (const member of members) {
+      canonical.set(member, head)
+      db.prepare('UPDATE entities SET aliases = ? WHERE resident = ? AND name = ?')
+        .run(JSON.stringify(members.filter(alias => alias !== member)), resident, member)
+    }
+  }
+  const facts = new Map(rows.map(row => [String(row['id']), row]))
+  const groups = new Map<string, Array<(typeof rows)[number]>>()
+  for (const row of facts.values()) {
+    if (row['entity'] === null || row['predicate'] === null) continue
+    const entity = normalized(String(row['entity']))
+    const key = JSON.stringify([canonical.get(entity) ?? entity, normalized(String(row['predicate']))])
+    const group = groups.get(key) ?? []
+    group.push(row)
+    groups.set(key, group)
+  }
+  const invalidated: FactId[] = []
+  for (const group of groups.values()) {
+    group.sort((a, b) => Number(b['valid_from']) - Number(a['valid_from'])
+      || TRUST_LEVELS.indexOf(a['trust'] as typeof TRUST_LEVELS[number])
+      - TRUST_LEVELS.indexOf(b['trust'] as typeof TRUST_LEVELS[number]))
+    const winner = group.reduce(first => first)
+    for (const loser of group.slice(1)) {
+      if (normalized(String(loser['statement'])) === normalized(String(winner['statement']))) continue
+      if (loser['valid_from'] === winner['valid_from'] && loser['trust'] === winner['trust']) continue
+      const id = FactId(String(loser['id']))
+      db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = \'system:consolidation\', invalid_reason = ? WHERE id = ?')
+        .run(Number(winner['valid_from']), `contradicted by ${String(winner['id'])}`, id)
+      invalidated.push(id)
+    }
+  }
+  return invalidated
+}
