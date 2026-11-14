@@ -58,6 +58,7 @@ async function boot(
   const clock = createFakeClock(new Date('2026-11-10T09:00:00.000Z'))
   await mountMemoryStorageDomain(ctx, { media })
   const residents: ResidentService = {
+    validateCharter: async () => undefined,
     get: id => id === scoutId ? {
       id, name: 'Scout', state: 'active', charterRevision: 1, createdAt: clock.now().getTime(),
       charter: {

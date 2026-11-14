@@ -48,7 +48,8 @@ Load the package as a plugin; it registers the `MemoryService` of [`dsh-experime
 | `consolidationTimeZone` | `UTC` | IANA zone that the rule is evaluated in |
 | `candidateLimit` | `200` | Candidates each of the text and vector indexes contributes to one recall |
 | `recencyHalfLifeDays` | `30` | Age at which the recency term of the recall blend halves |
-| `decayAfterDays` | `30` | A fact decays only when it was created and last recalled at least this long before the pass |
+| `aliasSimilarity` | `0.85` | Minimum normalized name similarity, with two distinct, alone-attributable statements required |
+| `decayAfterDays` | `60` | A fact decays only when it was created and last recalled at least this long before the pass |
 | `decayFactor` | `0.5` | Multiplier applied to the recall weight of a decaying fact |
 | `decayFloor` | `0.1` | Lowest recall weight decay reaches |
 | `embedding` | off | `{ model, dimensions }` enables the vector index; it also needs an embedder supplied by code |
@@ -75,9 +76,11 @@ The text index uses the `trigram` tokenizer. Words of three or more characters m
 
 ### Consolidation
 
-`consolidate(resident, window)` runs in one transaction. It folds current duplicates of the same resident, trust, whitespace- and case-normalized statement, and entity set, when one member of the group was created inside the window: the fact valid earliest survives, and each other member is invalidated at its own `validFrom`, so it never held, by `system:consolidation`. It then multiplies the recall weight of current facts by `decayFactor`, down to `decayFloor`, when they were created and last recalled at least `decayAfterDays` before `window.to`; decay is not limited to the window. No model runs, so `invalidated` is always empty and no self-summary is written.
+`consolidate(resident, window)` commits alias discovery, structured conflict invalidations, duplicate folding, and decay in one transaction. Similar entity names become aliases only when they meet `aliasSimilarity` and share at least two distinct current statements, each attributed to exactly one candidate entity; a statement mentioning both names never supplies identity evidence; existing aliases and original entity names remain. Facts with both `entity` and `predicate` metadata conflict when their normalized subject and predicate match but their statements differ: newer `validFrom` wins, then higher trust; equal-time equal-trust conflicts remain unresolved. Future facts are excluded from conflict evidence. Extraction-provided `supersedes` still applies atomically at write time. Current duplicates with the same trust, normalized statement, and entity set fold when any member was created in the window; the earliest-valid fact survives. Unused facts decay after 60 days by default, bounded by `decayFloor`.
 
-At every occurrence of `consolidationCron` the provider consolidates each resident that has facts. The window starts at the previous pass of this process (the epoch after a restart) and ends at the pass; a resident whose pass fails is logged and skipped, and the next occurrence is still scheduled. The default `systemClock` allows the process to exit while a timer is pending. Disposal cancels the timer and waits for a pass in progress.
+Optional `consolidationSummary` enables a logged, tool-free maintenance turn with explicit `provider`, `model`, `maxOutputTokens` (default 512), `maxInputChars` (24000), and `maxFacts` (200). It reads current facts without marking them recalled, clears prior maintenance context, and persists a nonempty summary of at most 200 words for resident identity only after flushing the completed turn. Invalid, interrupted, or failed output retains the prior summary; the SQL pass remains committed. Resident maintenance and Session services must be available when the pass runs; jobs, Session persistence, and LLM services are required at load.
+
+At each `consolidationCron` occurrence, the provider registers one unowned cancellable `memory-consolidation` job per non-archived registered resident (or each resident with facts when no registry is composed) when `ctx.jobs` is available. Without jobs, the model-free pass runs directly for existing compositions; summary mode requires jobs. Failures are logged per resident and other residents continue. Disposal cancels and drains work before closing SQLite. Each pass starts at the previous process-local pass (the epoch after restart).
 
 ### Vector index
 
@@ -100,7 +103,7 @@ All tables are `STRICT`.
 | Table | Holds |
 |---|---|
 | `meta`, `schema_migrations` | The stored schema version and one row per applied step |
-| `facts` | `id`, `resident`, `statement`, `valid_from`, `invalid_at`, `source_session`, `source_seq`, `trust`, `created_at`, `invalidated_by`, `invalid_reason`, plus `recall_weight` and `last_used_at` for decay |
+| `facts` | `id`, `resident`, `statement`, `valid_from`, `invalid_at`, `source_session`, `source_seq`, `trust`, `created_at`, `invalidated_by`, `invalid_reason`,, nullable `entity` and `predicate` metadata, plus `recall_weight` and `last_used_at` for decay |
 | `fact_entities` | One row per entity of a fact, in order, with the original text and the matching key |
 | `entities` | One row per resident and entity key, with the alias list as JSON |
 | `episodes` | Resident, Session range, summary, `created_at`, and the commitments as JSON |
@@ -143,11 +146,11 @@ Missing directories are created `0o700` and a missing file `0o600`; an existing 
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as this package adds nothing to a model request; the packages that recall or write memory for a resident own what the model sees. With `embedding` configured, fact statements and recall text go to the supplied embedder as embedding requests outside any conversation.
+None, as this package adds nothing to a conversation request; with summary mode enabled, bounded current facts enter a separate tool-free maintenance request whose output updates resident identity; the packages that recall or write memory for a resident own what the model sees. With `embedding` configured, fact statements and recall text go to the supplied embedder as embedding requests outside any conversation.
 
 #### KV Cache effect
 
-No direct effect; recalled facts enter a request only through the consuming packages, which own any prefix changes.
+Summary mode changes the persisted `resident:identity` context after a successful turn. Recalled facts enter ordinary requests through their consumers.
 
 ## Known Limitations and Deferred Work
 
@@ -155,7 +158,6 @@ No direct effect; recalled facts enter a request only through the consuming pack
 
 - **No embedding service** — the harness has no embeddings API, so `embedding` in a `cordis.yml` row fails at load unless code supplies a `MemoryEmbedder` through the constructor; a composition file alone cannot enable the vector index.
 - **Vector search is a scan** — recall compares the query with every current vector of the resident in the process, without an approximate index, and facts written before `embedding` was enabled have no vector and are not backfilled.
-- **Consolidation needs no model and finds less** — it folds exact duplicates and decays unused facts. It does not detect contradictions, which resolve through `supersedes` at write time, and it writes no self-summary.
 - **Episodes cannot be read back** — `recordEpisode` stores the summary and indexes it, but `ctx.memory` has no episode query.
 - **Recording time is kept for facts only** — `created_at` records when a fact was written; the time of an invalidation is not stored, and queries select valid time only.
 - **Short words miss the text index** — the `trigram` tokenizer needs three characters, so a two-character word finds facts only through an entity match, and any substring of a word matches.

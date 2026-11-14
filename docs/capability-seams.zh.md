@@ -334,6 +334,7 @@ flowchart LR
   svc_residentBindings["ctx.residentBindings<br/>Resident Session ownership"]
   pkg_experimental_human_inbox["experimental-human-inbox"]
   svc_residentTriage["ctx.residentTriage<br/>Restricted resident triage Sessions"]
+  svc_residentMaintenance["ctx.residentMaintenance<br/>Resident maintenance admission"]
   svc_duties["ctx.duties<br/>Duty admission service"]
   pkg_experimental_agent_bus["experimental-agent-bus"]
   svc_agentBus["ctx.agentBus<br/>Agent envelope bus"]
@@ -350,15 +351,18 @@ flowchart LR
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   pkg_experimental_tool_workforce["experimental-tool-workforce"]
+  svc_scorecards["ctx.scorecards<br/>Resident scorecards"]
+  svc_roleTemplates["ctx.roleTemplates<br/>Role templates"]
   svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_rituals["experimental-rituals"]
   svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
   pkg_experimental_signals["experimental-signals"]
   svc_signals["ctx.signals<br/>Signal pipeline"]
-  pkg_experimental_automations["experimental-automations"]
-  svc_automations["ctx.automations<br/>Automation engine"]
+  svc_replans["ctx.replans<br/>Re-plan proposals"]
   pkg_experimental_objectives["experimental-objectives"]
   svc_objectives["ctx.objectives<br/>Objective tree service"]
+  pkg_experimental_a2a["experimental-a2a"]
+  svc_a2aPeers["ctx.a2aPeers<br/>A2A peer client"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
   pkg_experimental_autonomy["experimental-autonomy"]
@@ -423,11 +427,11 @@ flowchart LR
   pkg_data_sources --> svc_dataTree
   pkg_data_tree --> svc_dataTree
   pkg_desktop_host --> svc_desktopFeedProvider
+  pkg_experimental_a2a --> svc_a2aPeers
   pkg_experimental_agent_bus --> svc_agentBus
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
   pkg_experimental_api_speech_to_text --> svc_speechController
-  pkg_experimental_automations --> svc_automations
   pkg_experimental_autonomy --> svc_autonomy
   pkg_experimental_autonomy --> svc_autonomyCaps
   pkg_experimental_browser_use_chrome_devtools_mcp --> svc_browserUse
@@ -452,11 +456,13 @@ flowchart LR
   pkg_experimental_resident --> svc_residentBindings
   pkg_experimental_resident --> svc_residentCharters
   pkg_experimental_resident --> svc_residentControls
+  pkg_experimental_resident --> svc_residentMaintenance
   pkg_experimental_resident --> svc_residentMemory
   pkg_experimental_resident --> svc_residentToolPolicy
   pkg_experimental_resident --> svc_residentTriage
   pkg_experimental_resident --> svc_residents
   pkg_experimental_rituals --> svc_rituals
+  pkg_experimental_signals --> svc_replans
   pkg_experimental_signals --> svc_signals
   pkg_experimental_space_chat --> svc_spaceChat
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
@@ -465,6 +471,8 @@ flowchart LR
   pkg_experimental_task_market --> svc_taskMarket
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
+  pkg_experimental_workforce --> svc_roleTemplates
+  pkg_experimental_workforce --> svc_scorecards
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_worktree --> svc_worktrees
   pkg_feed_collector --> svc_desktopFeedProvider
@@ -659,6 +667,7 @@ flowchart LR
   svc_residentBindings --> pkg_experimental_human_inbox
   svc_residentCharters --> pkg_experimental_tool_resident
   svc_residentControls --> pkg_experimental_watchdog
+  svc_residentMaintenance --> pkg_experimental_memory_sqlite
   svc_residentMemory --> pkg_experimental_tool_memory
   svc_residentToolPolicy --> pkg_experimental_autonomy
   svc_residentTriage --> pkg_experimental_duty
@@ -883,6 +892,7 @@ flowchart LR
 | `ctx.residents` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | - | - | 在 resident 存储领域中拥有常驻 agent 身份和只追加的章程修订；只通过对修订号的比较并交换修改章程。 |
 | `ctx.residentBindings` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | 即使常驻 agent 已归档，仍读取确切的已存储绑定，供 Host 调用方另行核验当前权限。 |
 | `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | 解析配置的模型，并通过没有工具的 Agent 打开同一个每日分流 Session。 |
+| `ctx.residentMaintenance` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-memory-sqlite`](../packages/experimental/memory-sqlite) | - | 按居民串行化隔离的维护轮次，并在准入下一个之前释放每个维护 Agent。 |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | 让触发事件经过六阶段准入管线进入常驻 agent 工作线程，并把每个决定追加到 duty_ledger 存储领域。 |
 | `ctx.agentBus` | `core` | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus), [`experimental-task-market`](../packages/experimental/task-market) | - | 保存总线线程和信封，把每封信封投递为来源是 bus_envelope 的用户消息，并在有向边重复或 token 预算用尽时冻结线程。 |
 | `ctx.spaceChat` | `core` | [`experimental-space-chat`](../packages/experimental/space-chat) | - | - | - | 保存聊天频道和消息，把被提及和被职责覆盖的发言投递为来源是 chat 的用户消息，镜像符合条件的总线信封，并把卡片操作发回总线。 |
@@ -891,11 +901,14 @@ flowchart LR
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | 为人类收件人排队，并在同一事务提交条目变更与审计记录。常驻审批应答器在批准前检查确切的 Session 绑定。 |
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-task-market`](../packages/experimental/task-market) | - | 把圈子、角色、任命和整合决策分别存在各自的领域中，并把第二轮仍未解决的异议投递到人类收件箱。 |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | - | 保存需求单和常驻成员生命周期记录，执行同一张转换表和审批守卫，并向人工收件箱投递审批条目。 |
+| `ctx.scorecards` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 每个评审周期根据已注册的指标来源给在岗常驻成员评分，将结果记为评审，并在连续两张评分卡低于目标后启动改进。 |
+| `ctx.roleTemplates` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 保存带版本的岗位模板并提供每个模板的最新版本；工作力组装器用一个模板和一张需求单组装常驻成员。 |
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | 保存任务征集记录，记录投标信封，把任务授予得分最高的投标，并在项目图上以比较并交换方式写入唯一的任务负责人。 |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | 保存仪式定义和运行记录，安排各次发生，并通过职责准入与人类收件箱投递各阶段。 |
 | `ctx.signals` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | 把信息流、消息、webhook、Space 与 A2A 输入归一成故事，并为每个匹配的值守职责投递一份成型的信号简报。 |
-| `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | 保存自动化规则和运行记录，在每个动作之前重新检查授权人，并在批准后把 a2a-call 的常驻成员作为 A2A 客户端的 actor 传入。 |
+| `ctx.replans` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | 保存常驻成员对项目图的修改提案，按影响路由给圈子协调人或负责人收件箱，并通过已注册的应用方写入已决定的提案。 |
 | `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | 保存北极星、目标与关键结果，并通过已注册的解析器刷新已绑定的关键结果。 |
+| `ctx.a2aPeers` | `core` | [`experimental-a2a`](../packages/experimental/a2a) | - | - | - | 向已配置的外部 A2A 智能体发送消息，并把每个答复标记为不可信。 |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | 在当前一元连接上已验证的成员权限内搜索当前可读的 Space 页面，并返回页面标识。 |
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 保存经所有者确认的自治上限，只会降低常驻 Agent 的等级，直到所有者解除。 |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 持久地冻结和解除常驻线程，并在重启后保留待处理输入。 |

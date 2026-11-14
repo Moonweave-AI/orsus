@@ -6,12 +6,13 @@
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { DEFAULT_URGENCY_PHRASES, InboxUrgencyRejected, InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { HumanInboxService, NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
+import { RoleId } from '@moonweaveai/dsh-experimental-org'
 import type { OrgService } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
 import {
-  ApprovalInvalid, ApprovalReplayed, AssemblerUnavailable, HireLimitReached, IllegalWorkforceTransition,
+  ApprovalInvalid, ApprovalReplayed, AssemblerUnavailable, AssemblyRefused, HireLimitReached, IllegalWorkforceTransition,
   OffboardingIncomplete, OffboardingNotDue, RequisitionAlreadyAssembled, RequisitionInvalid, RequisitionNotApproved,
   RequisitionNotFound, RequisitionNotPending, ReviewerProtected, SelfApproval, StaleApproval,
   WorkforceAuthorityWidened, WorkforceClosed, WorkforceInvalid, WorkforceNotAuthorized, WorkforceProposalNotFound,
@@ -54,6 +55,8 @@ export interface WorkforceLimits {
   readonly overloadDays: number
   /** Minutes between capability-gap scans when a gap source is present. */
   readonly gapScanMinutes: number
+  /** Below-target review periods an improvement lasts before `failed-improvement` offboarding is due. */
+  readonly scorecardImprovementPeriods: number
 }
 
 /** A task call without bids, as the task market reports it. */
@@ -248,13 +251,24 @@ export class WorkforceProvider implements WorkforceService {
         this.assertHireCapacity(requisition.circleId, now, 0)
         await this.domains.record.transaction((tx) => { tx.table('assemblies').put(id, requisition) })
       }
-      const residentId = await assembler.assemble(structuredClone(requisition), structuredClone(requisition.approval))
+      let residentId: ResidentId
+      try {
+        residentId = await assembler.assemble(structuredClone(requisition), structuredClone(requisition.approval))
+      } catch (error) {
+        if (!(error instanceof AssemblyRefused)) throw error
+        const rejected: Requisition = { ...requisition, state: 'rejected', cancellation: { at: now, reason: error.reason } }
+        await this.domains.requisition.transaction((tx) => { tx.table('requisitions').put(id, rejected) })
+        await this.domains.record.transaction((tx) => { tx.table('assemblies').delete(id) })
+        this.notify({ subject: { kind: 'requisition', id }, from: 'assembly', to: 'rejected' })
+        throw error
+      }
       const entry: WorkforceHistoryEntry = {
         kind: 'transition', seq: 1, from: 'requisition', to: 'assembly', at: now, by: requisition.approval.by,
         note: 'assembled from the approved requisition',
         ...requisition.approval.inboxItemId === undefined ? {} : { approvalRequestId: requisition.approval.inboxItemId },
       }
-      const roleId = this.options.org.roles(requisition.circleId).find(role => role.name === requisition.role)?.id
+      const seatedRole = this.options.residents.get(residentId)?.charter.role?.roleId
+      const roleId = seatedRole === undefined ? undefined : RoleId(seatedRole)
       const record: WorkforceRecord = {
         residentId, state: 'assembly', hiredAt: now, since: now, role: requisition.role, circleId: requisition.circleId,
         kind: requisition.kind, requisitionId: id, history: [entry],
@@ -370,12 +384,39 @@ export class WorkforceProvider implements WorkforceService {
   }
 
   /** @inheritDoc */
+  rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void> {
+    return this.serial(async () => {
+      const proposal = this.domains.record.table('proposals').get(id)
+      if (proposal === undefined) throw new WorkforceProposalNotFound(id)
+      if (by.kind !== 'human' || by.principal !== this.options.limits.ownerPrincipal) {
+        throw new WorkforceNotAuthorized('only the owner may reject a proposal')
+      }
+      if (proposal.state !== 'pending') throw new ApprovalReplayed(id)
+      await this.domains.record.transaction((tx) => { tx.table('proposals').delete(id) })
+    })
+  }
+
+  /** @inheritDoc */
   offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord> {
     const input = structuredClone(approval)
     return this.serial(async () => {
       const proposal = this.domains.record.table('proposals').get(id)
       if (proposal?.type !== 'offboarding') throw new WorkforceProposalNotFound(id)
+      if (proposal.state === 'executed') {
+        const record = this.requireRecord(proposal.residentId)
+        const transition = record.history[proposal.recordSeq]
+        if (input.requestId !== proposal.inboxItemId || input.principal !== this.options.limits.ownerPrincipal) {
+          throw new ApprovalInvalid('the retry must use the original request and owner')
+        }
+        if (record.state !== 'offboarding' || record.history.length !== proposal.recordSeq + 1
+          || transition?.kind !== 'transition' || transition.approvalRequestId !== input.requestId
+          || transition.by.kind !== 'human' || transition.by.principal !== input.principal) {
+          throw new ApprovalReplayed(proposal.id)
+        }
+        return this.finishOffboarding(record)
+      }
       const record = this.checkApproval(proposal, input)
+      this.assertReasonDue(record, proposal.reason)
       const now = this.now()
       const offboarding = this.withTransition(
         record, 'offboarding', { kind: 'human', principal: input.principal }, now, 'offboarding approved', input.requestId,
@@ -657,9 +698,10 @@ export class WorkforceProvider implements WorkforceService {
       }
       case 'failed-improvement': {
         const startSeq = record.history.reduce((seq, entry) => entry.kind === 'transition' ? entry.seq : seq, 0)
-        if (record.state !== 'improvement' || !record.history.some(entry => entry.kind === 'review'
-          && entry.outcome === 'below' && entry.seq > startSeq)) {
-          throw new OffboardingNotDue('the resident needs a below-target review in the current improvement period')
+        const below = record.history.filter(entry => entry.kind === 'review' && entry.outcome === 'below' && entry.seq > startSeq).length
+        const needed = this.options.limits.scorecardImprovementPeriods
+        if (record.state !== 'improvement' || below < needed) {
+          throw new OffboardingNotDue(`the resident needs ${String(needed)} below-target reviews in the current improvement period`)
         }
         return
       }

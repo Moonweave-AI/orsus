@@ -332,6 +332,7 @@ flowchart LR
   svc_residentBindings["ctx.residentBindings<br/>Resident Session ownership"]
   pkg_experimental_human_inbox["experimental-human-inbox"]
   svc_residentTriage["ctx.residentTriage<br/>Restricted resident triage Sessions"]
+  svc_residentMaintenance["ctx.residentMaintenance<br/>Resident maintenance admission"]
   svc_duties["ctx.duties<br/>Duty admission service"]
   pkg_experimental_agent_bus["experimental-agent-bus"]
   svc_agentBus["ctx.agentBus<br/>Agent envelope bus"]
@@ -348,15 +349,18 @@ flowchart LR
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   pkg_experimental_tool_workforce["experimental-tool-workforce"]
+  svc_scorecards["ctx.scorecards<br/>Resident scorecards"]
+  svc_roleTemplates["ctx.roleTemplates<br/>Role templates"]
   svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_rituals["experimental-rituals"]
   svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
   pkg_experimental_signals["experimental-signals"]
   svc_signals["ctx.signals<br/>Signal pipeline"]
-  pkg_experimental_automations["experimental-automations"]
-  svc_automations["ctx.automations<br/>Automation engine"]
+  svc_replans["ctx.replans<br/>Re-plan proposals"]
   pkg_experimental_objectives["experimental-objectives"]
   svc_objectives["ctx.objectives<br/>Objective tree service"]
+  pkg_experimental_a2a["experimental-a2a"]
+  svc_a2aPeers["ctx.a2aPeers<br/>A2A peer client"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
   pkg_experimental_autonomy["experimental-autonomy"]
@@ -421,11 +425,11 @@ flowchart LR
   pkg_data_sources --> svc_dataTree
   pkg_data_tree --> svc_dataTree
   pkg_desktop_host --> svc_desktopFeedProvider
+  pkg_experimental_a2a --> svc_a2aPeers
   pkg_experimental_agent_bus --> svc_agentBus
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
   pkg_experimental_api_speech_to_text --> svc_speechController
-  pkg_experimental_automations --> svc_automations
   pkg_experimental_autonomy --> svc_autonomy
   pkg_experimental_autonomy --> svc_autonomyCaps
   pkg_experimental_browser_use_chrome_devtools_mcp --> svc_browserUse
@@ -450,11 +454,13 @@ flowchart LR
   pkg_experimental_resident --> svc_residentBindings
   pkg_experimental_resident --> svc_residentCharters
   pkg_experimental_resident --> svc_residentControls
+  pkg_experimental_resident --> svc_residentMaintenance
   pkg_experimental_resident --> svc_residentMemory
   pkg_experimental_resident --> svc_residentToolPolicy
   pkg_experimental_resident --> svc_residentTriage
   pkg_experimental_resident --> svc_residents
   pkg_experimental_rituals --> svc_rituals
+  pkg_experimental_signals --> svc_replans
   pkg_experimental_signals --> svc_signals
   pkg_experimental_space_chat --> svc_spaceChat
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
@@ -463,6 +469,8 @@ flowchart LR
   pkg_experimental_task_market --> svc_taskMarket
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
+  pkg_experimental_workforce --> svc_roleTemplates
+  pkg_experimental_workforce --> svc_scorecards
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_worktree --> svc_worktrees
   pkg_feed_collector --> svc_desktopFeedProvider
@@ -657,6 +665,7 @@ flowchart LR
   svc_residentBindings --> pkg_experimental_human_inbox
   svc_residentCharters --> pkg_experimental_tool_resident
   svc_residentControls --> pkg_experimental_watchdog
+  svc_residentMaintenance --> pkg_experimental_memory_sqlite
   svc_residentMemory --> pkg_experimental_tool_memory
   svc_residentToolPolicy --> pkg_experimental_autonomy
   svc_residentTriage --> pkg_experimental_duty
@@ -881,6 +890,7 @@ flowchart LR
 | `ctx.residents` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | - | - | Owns resident identities and append-only charter revisions in the resident storage domain; changes the charter only by compare-and-set on the revision. |
 | `ctx.residentBindings` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | Reads the exact stored resident binding even when the resident is archived, so Host consumers can check current authority separately. |
 | `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | Resolves the configured model and opens the same daily Resident Session under an Agent with no tools. |
+| `ctx.residentMaintenance` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-memory-sqlite`](../packages/experimental/memory-sqlite) | - | Serializes isolated maintenance turns per resident and releases each maintenance Agent before admitting the next. |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | Runs trigger events through the six-stage admission pipeline into resident work threads and appends every decision to the duty_ledger storage domain. |
 | `ctx.agentBus` | `core` | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus), [`experimental-task-market`](../packages/experimental/task-market) | - | Stores bus threads and envelopes, delivers each envelope as a bus_envelope user message, and freezes a thread when a directed edge repeats or the token budget is exceeded. |
 | `ctx.spaceChat` | `core` | [`experimental-space-chat`](../packages/experimental/space-chat) | - | - | - | Stores chat channels and messages, delivers mentioned and duty-covered posts as a chat user message, mirrors qualifying bus envelopes, and sends card actions back to the bus. |
@@ -889,11 +899,14 @@ flowchart LR
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval. |
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-task-market`](../packages/experimental/task-market) | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | - | Stores requisitions and resident lifecycle records, enforces one transition table and the approval guards, and posts approval items to the human inbox. |
+| `ctx.scorecards` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards. |
+| `ctx.roleTemplates` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Stores versioned role templates and serves the latest of each; the workforce assembler composes a resident from one template and its requisition. |
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | Stores task calls, records bid envelopes, awards the highest-scoring bid, and compare-and-set the single task owner on the project graph. |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox. |
 | `ctx.signals` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | Normalizes feed, message, webhook, Space, and A2A inputs into stories and delivers one framed signal brief per matching watch duty. |
-| `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | Stores automation rules and runs, rechecks the authorizer before each action, and passes an a2a-call resident as the A2A client actor after approval. |
+| `ctx.replans` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | Stores resident proposals to change the project graph, routes them by impact to the circle coordinator or the owner inbox, and writes decided ones through a registered applier. |
 | `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | Stores the north star, objectives, and key results, and refreshes bound key results from registered resolvers. |
+| `ctx.a2aPeers` | `core` | [`experimental-a2a`](../packages/experimental/a2a) | - | - | - | Sends messages to configured external A2A agents and marks every answer untrusted. |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | Searches current readable Space pages for the member verified on the active unary connection and returns page identities. |
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Stores owner-confirmed autonomy ceilings that only lower a resident level until the owner releases them. |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Freezes and releases resident threads durably and keeps pending input across restarts. |

@@ -95,6 +95,7 @@ async function boot(options: {
   const inbox = options.inbox ?? recordingInbox()
   if (options.realInbox === true) {
     const residents: ResidentService = {
+      validateCharter: async () => undefined,
       provision: vi.fn<ResidentService['provision']>(),
       get: () => undefined,
       list: () => [],
@@ -498,4 +499,21 @@ describe('plugin wiring', () => {
     const circle = await ctx.storageDomain.open(circleDomainSpec)
     await circle.close()
   })
+})
+
+
+it('assigns only vacant seats and preserves an earlier queued assignment', async () => {
+  const { org, clock } = await boot()
+  const { role } = await circleWithRole(org)
+  const first = org.assign(role.id, human)
+  const second = org.assignVacant(role.id, agent)
+  await expect(first).resolves.toMatchObject({ member: human })
+  await expect(second).rejects.toBeInstanceOf(OrgAssignmentInvalid)
+  expect(org.assignments(role.id)).toEqual([await first])
+  await clock.advance(1)
+  await org.endAssignment(role.id)
+  const seated = await org.assignVacant(role.id, agent)
+  expect(org.assignments(role.id).at(-1)).toEqual(seated)
+  await expect(org.assignVacant(role.id, human)).rejects.toBeInstanceOf(OrgAssignmentInvalid)
+  await expect(org.assignVacant(RoleId('missing'), human)).rejects.toBeInstanceOf(OrgRoleNotFound)
 })

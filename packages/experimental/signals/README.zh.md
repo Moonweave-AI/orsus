@@ -1,5 +1,5 @@
 ---
-description: "信号管道：把信息流、消息、webhook、Space 与 A2A 输入归一成聚类、打分后的故事，并向每个关注职责投递一份简报。"
+description: "信号管道：把信息流、消息、webhook、Space 与 A2A 输入归一成聚类、打分后的故事，并向每个关注职责投递一份简报，另有按影响路由的重新规划提案。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.signals` 把信息流、消息、webhook、Space 事件与 A2A 任务归为故事。聚类要求至少两个共同正文标签，以及在 72 小时时间跨度内相似的本地词元嵌入。每个匹配的关注职责在相关度与接收者授权检查后收到带外框的简报。
+`ctx.signals` 把信息流、消息、webhook、Space 事件与 A2A 任务归为故事。聚类要求至少两个共同正文标签，以及在 72 小时时间跨度内相似的本地词元嵌入。每个匹配的关注职责在相关度与接收者授权检查后收到带外框的简报。`ctx.replans` 把故事变成对项目图的已存修改提案：低影响提案等待圈子协调人，其余提案进入负责人的收件箱。
 
 ## 目录
 
@@ -78,6 +78,51 @@ kind: "package-reference"
 
 入库或调用 `route` 时传入描述，相关度才会把故事与目标、关键结果或项目作比较。关注职责用种类为 `signal` 的触发订阅，配置为 `{ entities?: string[], objectives?: string[] }`。未知键或非字符串列表会被记入日志，该触发被跳过。
 
+<a id="re-plan-proposals"></a>
+### 重新规划提案
+
+第二个插件 `createReplanPlugin`（名称 `signals-replans`，默认实例 `replanPlugin`）提供 `ctx.replans`。它需要 `storageDomain`、`signals`、`residents`、`org` 和 `humanInbox`，并有一个必填字段 `ownerPrincipal`。它不属于 `signals` 插件，因此不加载它的部署不受影响。常驻成员据故事提出对项目图的修改：
+
+```text
+const proposal = await ctx.replans.submit({
+  storyId, author: residentId, circleId,
+  impact: { keyResults: [], projects: ['project-page-id'], scheduleDeltaDays: 1 },
+  changes: [{ op: 'update', target: { kind: 'task', id: 'task-page-id' }, patch: { title: 'Renamed' } }],
+  evidence: { signals: [signalId], summary: 'Why the plan should change.' },
+})
+```
+
+| 成员 | 作用 |
+|---|---|
+| `submit` | 校验、存储并路由提案。负责人路线向收件箱投递种类为 `proposal` 的条目。 |
+| `apply` / `reject` | 圈子协调人决定 `coordinator` 路线的提案。 |
+| `settle` | 跟随负责人在收件箱对 `owner` 路线提案的决定。收件箱报告决定时插件会调用它。 |
+| `proposal` / `proposals` / `metrics` | 读取已存的行，以及为门禁 G5 记录的采纳率与延迟指标。 |
+| `registerApplier` | 注册项目图写入方，排队恢复待处理的负责人批准，并返回撤销函数。 |
+| `recover()` | 使逾期提案过期，把中断的应用标为失败，重试尚未投递的负责人条目，并结算负责人决定。插件先发布服务，再排队恢复。 |
+
+只有可理解且未超出配置限制的任务更新才走 `coordinator` 路线。首个匹配的负责人原因存为 `routeReason`：声明的关键结果（`key-result`），里程碑目标（`milestone`），补丁字段涉及关键结果或里程碑（`key-result` 或 `milestone`），补丁或声明的日程偏移超过 `lowImpactMaxScheduleDeltaDays`，或无法核实偏移的绝对日期、时长编辑（`schedule`），修改数超过 `lowImpactMaxChanges`（`size`），不支持的操作、目标、字段或字段值（`unverifiable`），证据不受信任且 `untrustedRequiresOwner` 为 true（`untrusted`），或没有独立协调人（`no-coordinator`）。可识别的任务字段为字符串 `title`、`description`、`ownerPrincipalId`，正整数 `expectedRevision`，以及有限数值 `scheduleDeltaDays`。作者声明只能提高路线要求，不能降低。
+
+作者的 `task` 自治级别至少为 1。智能体协调人的 `task` 自治级别至少为 3，且不能决定自己的提案；人类协调人没有级别检查。这两个级别是策略常量。负责人的决定经由收件箱：批准后以批准的人类作为 `approvedBy` 应用提案。
+
+| 字段 | 默认值 |
+|---|---|
+| `ownerPrincipal` | 必填 |
+| `lowImpactMaxScheduleDeltaDays` | 2 |
+| `lowImpactMaxChanges` | 5 |
+| `untrustedRequiresOwner` | true |
+| `maxChanges` | 50 |
+| `maxPatchChars` | 8192 |
+| `maxSummaryChars` | 2000 |
+| `maxEvidenceSignals` | 32 |
+| `maxImpactEntries` | 64 |
+| `maxIdChars` | 200 |
+| `proposalTtlHours` | 168 |
+| `maxOpenProposals` | 200 |
+| `maxDiffChars` | 20000 |
+
+未知键、空白负责人，或 `lowImpactMaxChanges` 大于 `maxChanges`，会在打开域之前抛出 `ReplanInvalid`。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -91,12 +136,22 @@ kind: "package-reference"
 
 拼接前先限制原始 UTF-16 长度，压平前再检查码点限制。调用方实体受数量上限和每项 128 个 UTF-16 单元限制。Webhook 增量序列化受 `maxSignalChars` 个 UTF-16 单元与 64 层嵌套限制。去重键使用互不重合的 `raw:` 与 `sha256:` 命名空间（`maxDedupeChars` 至少为 71）。发布时间夹在 `[max(0, now - storyWindowHours), now]` 内。入库与恢复只保留故事窗口和新颖度窗口中较大者范围内、最多 `maxStories` 条故事，按最早时间淘汰故事及其信号和去重行。信号总数不超过 `maxSignals`，必要时按最早时间淘汰整个故事。清理后最多保留 `maxStories` 条未挂接信号；故事成员保留至其故事被淘汰。
 
+### 提案存储与应用
+
+提案存储于域 `replan_proposal`，只有一张以提案 id 为键的 `records` 表。提案先是 `proposed`，然后是 `applying`，最后是 `applied`、`rejected`、`expired` 或 `failed`。服务在调用应用方之前写入 `applying`，因此调用与结果之间发生崩溃会留下可见的预留；`recover()` 把它变为 `failed`，不会重试。应用方抛出异常同样产生 `failed`。两者都表示结果未知：应查找携带该提案 id 的修订。应用方收到 `proposalId`、修改列表和 `approvedBy`，必须把它们写入每个修订的元数据，并把 `proposalId` 当作幂等键。
+
+提交时先同步用 `structuredClone` 深拷贝输入并递归冻结，再排队验证。返回的提案及读取结果均为隔离的深度冻结副本。路由从结构化修改推导日程、关键结果与里程碑影响；未知影响需要负责人审核。证据信号必须存在，且设置了 `storyId` 时必须属于该故事；提案的信任取其中最弱的信任。`latencyMs` 从最早证据信号的接收时间算到提案创建。`acceptanceRate` 为 `applied / (applied + rejected + expired)`，不含 `failed`。
+
+负责人条目显示压平后的摘要，以及 `basis.diff` 中按 `maxDiffChars` 截断的修改清单。收件箱投递不是幂等的：结果未知时重试可能产生第二个条目。
+
 <a id="further-exploration"></a>
 ## 延伸阅读
 
 - [职责](../duty/README.zh.md) 接纳 `signal` 触发。
 - [常驻成员](../resident/README.zh.md) 持有关注职责，以及允许读取消息观察的范围授权。
-- [存储域](../../storage/storage-domain/README.zh.md) 保存 `signal` 与 `signal_story`。
+- [存储域](../../storage/storage-domain/README.zh.md) 保存 `signal`、`signal_story` 与 `replan_proposal`。
+- [人类收件箱](../human-inbox/README.zh.md) 承载负责人路线的提案。
+- [组织](../org/README.zh.md) 指明圈子协调人。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -115,6 +170,20 @@ kind: "package-reference"
 
 一次投递向职责路径追加一条触发。入库不会改写更早的会话历史。已有接纳记录的重复去重键不会再次投递；未完成的路由仍可重试。
 
+### 重新规划提案条目
+
+#### 模型看到什么
+
+提案服务没有面向模型的工具，也不向模型请求添加任何内容。负责人看到来自提出提案的常驻成员、种类为 `proposal` 的收件箱条目：一行写明路线原因的标题、压平为一行的作者摘要，以及修改清单。来自不受信任来源的常驻成员文本被当作数据展示，从不作为指令。
+
+#### Token 效果
+
+对模型没有影响。每个负责人条目包含一份摘要和一份修改清单，二者都受配置限制。
+
+#### KV Cache 效果
+
+无。提案不向 Session 追加内容。
+
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -122,7 +191,13 @@ kind: "package-reference"
 - 本包不从网络采集。调用方传入自己已经持有的记录。
 - 相似度使用本地词元哈希，不是模型嵌入。
 - 描述文本由调用方提供。本包不读取目标服务。
-- 不存储重新计划提案。
+- 重新规划提案由独立的 `signals-replans` 插件存储；`signals` 插件不加载它，目前也没有 profile 加载它。
+- 默认应用方仅作为后备，在启动时通过 `ctx.get` 同时找到 `spaceRegistry` 与 `projectGraph` 时可用。它只支持包含 `ownerPrincipalId` 和 `expectedRevision` 的任务 `update` 补丁，要求人类批准者，且任务必须位于项目之下。它调用真实的 `setTaskOwner` 比较并交换 API，写入前检查所有修改；其他修改需通过 `registerApplier` 注册完整提供方。通过 `registerApplier` 显式注册的提供方优先；撤销后恢复后备应用方。每次应用仅调用选中的写入方。缺少任一服务时没有后备应用方，已批准的提案保持 `proposed`，并报告 `ReplanApplierMissing`。
+- 已接受的偏差：任务协议不提供修订元数据或不可变修订 id。默认应用方返回 `revisions: []`，无法把提案 id 写入修订元数据，也不提供提案 id 幂等性。提案保留自身 id、修改和批准记录。完整应用方必须在修订元数据中记录 `proposalId`、`approvedBy`，并以提案 id 为幂等键。多任务写入按顺序执行，可能部分提交；失败或中断后应检查任务协议。
+- 本包没有权威旧记录解析器，因此绝对日期与未知项目图编辑需要负责人审核。
+- 协调人路线的提案不会通知协调人；协调人通过 `proposals()` 找到它。
+- 目前没有面向模型的工具来提交提案。
+- 结果未知的应用不会自动重试。再次提交前，先查找含提案 id 的修订；使用默认适配器时则检查任务协议。
 - 消息权限把章程范围 id 与账号 id 或会话 id 比对。
 - Space 与 A2A 的输入是归一后的记录，不是协议客户端。
 - 信号提交与故事提交是分开的。`recover()` 挂接故事写入未完成的信号。
