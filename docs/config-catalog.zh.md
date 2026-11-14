@@ -1328,13 +1328,53 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
 
-- `source`: [`packages/experimental/client-ui-goals-dashboards/src/goals/controller.ts:10`](../packages/experimental/client-ui-goals-dashboards/src/goals/controller.ts)
+- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject])`
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:26`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
+/** Goals Space binding, dashboard limits, and the signal radar tunables under `signals`. */
+export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig
+
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
-export interface Config {
+export interface GoalsConfig {
   /** Space whose verified members may read this Host's shared objectives. */
   readonly spaceId: string
+}
+
+/** Dashboard tunables after validation. */
+export interface DashboardsConfig {
+  /** Most cards stored in one dashboard. */
+  readonly maxCards: number
+  /** Longest title, id, author, or source id. */
+  readonly maxTitleLength: number
+  /** Longest agent-summary body. */
+  readonly maxSummaryLength: number
+  /** Most source pages on one agent-summary card. */
+  readonly maxSources: number
+  /** Most readable tasks aggregated into one response. */
+  readonly taskSampleLimit: number
+  /** Most stories copied into one signal-radar card. */
+  readonly storySampleLimit: number
+}
+
+/** Plugin configuration of this controller after defaults are applied. */
+export interface SignalsControllerConfig {
+  /** Signal radar tunables. */
+  readonly signals: SignalsConfig
+}
+
+/** Tunables of the signal radar, set under `signals` in the plugin configuration. */
+export interface SignalsConfig {
+  /** Space whose active human members may read this Host's signal stories. */
+  spaceId: string
+  /** Length of the radar window in days, counted back from now by a story's last activity. */
+  windowDays: number
+  /** Most stories returned by one call. */
+  storyLimit: number
+  /** Most signals previewed under one story. */
+  signalPreviewLimit: number
+  /** Most inbox items scanned per call to find proposals that cite stories. */
+  inboxScanLimit: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->

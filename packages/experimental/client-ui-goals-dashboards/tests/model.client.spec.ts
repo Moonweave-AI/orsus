@@ -1,51 +1,58 @@
-/** Numeric, currency, boolean, task rate, and discontinuous value-history behavior. */
+/** Failure copy and chart geometry. */
 import { describe, expect, it } from 'vitest'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
-import { en, zh } from '../src/goals/locales.ts'
-import { failureKey, ownerId, sparkline, targetValue } from '../src/goals/model.ts'
-import type { GoalsTranslate } from '../src/goals/model.ts'
-import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { result } from './support.client.ts'
+import { RemoteError, type RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
+import { en, zh } from '../src/dashboards/locales.ts'
+import { barWidth, failureKey, linePoints, pieShare, taskStatusLabel, withdrawsPage, workforceStateLabel } from '../src/dashboards/model.ts'
+import type { DashboardTranslate } from '../src/dashboards/model.ts'
 
-const t: GoalsTranslate = makeTranslate(en)
+const t: DashboardTranslate = makeTranslate(en)
 
-describe('Goals presentation model', () => {
-  it('keeps locale keys paired and maps safe failure copy', () => {
-    expect(Object.keys(en)).toEqual(Object.keys(zh))
-    for (const code of ['goals/unauthenticated', 'goals/forbidden', 'gateway/internal'] as const) {
-      expect(failureKey(new RemoteError(code, 'secret', {}))).toBe(
-        code === 'gateway/internal' ? 'error.generic' : code.replace('goals/', 'error.'),
-      )
+describe('dashboard presentation model', () => {
+  it('keeps locale keys paired and maps failures without using their text', () => {
+    expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
+    expect(en.panel).not.toBe(zh.panel)
+    const cases = [
+      ['dashboard/unauthenticated', 'error.unauthenticated'],
+      ['dashboard/forbidden', 'error.forbidden'],
+      ['dashboard/not-found', 'error.notFound'],
+      ['dashboard/invalid-document', 'error.invalidDocument'],
+      ['dashboard/conflict', 'error.conflict'],
+      ['dashboard/refused', 'error.refused'],
+      ['gateway/bad-request', 'error.badRequest'],
+      ['gateway/internal', 'error.transport'],
+    ] as const
+    for (const [code, key] of cases) {
+      expect(failureKey(new RemoteError(code, 'secret stack', {} as never) as RemoteFailure)).toBe(key)
+      expect(en[key]).not.toContain('secret')
     }
+    expect(withdrawsPage('error.unauthenticated')).toBe(true)
+    expect(withdrawsPage('error.forbidden')).toBe(true)
+    expect(withdrawsPage('error.transport')).toBe(false)
   })
 
-  it('formats all target types, decreasing targets, and missing measurements', () => {
-    expect(targetValue(result(), t)).toBe('50 / 100 people')
-    expect(targetValue(result({ target: { kind: 'number', start: 100, goal: 0 } }), t)).toBe('50 / 0')
-    expect(targetValue(result({ target: { kind: 'currency', start: 0, goal: 10, currency: 'USD' } }), t)).toBe('50 / 10 USD')
-    expect(targetValue(result({ target: { kind: 'boolean' }, current: 1 }), t)).toBe('Complete')
-    expect(targetValue(result({ target: { kind: 'boolean' }, current: 0 }), t)).toBe('Incomplete')
-    expect(targetValue(result({ target: { kind: 'task-rate' }, current: 0.5 }), t)).toBe('50%')
-    expect(targetValue(result({ state: 'no-data' }), t)).toBe('No data yet')
+  it.each([NaN, Infinity, -Infinity])('keeps non-finite chart inputs out of CSS and SVG: %s', (value) => {
+    expect(barWidth(value, 1)).toBe('0%')
+    expect(barWidth(1, value)).toBe('0%')
+    expect(pieShare(value, 1)).toBe('0%')
+    expect(pieShare(1, value)).toBe('0%')
+    expect(linePoints([{ label: 'invalid', value }])).toBe('')
+    expect(linePoints([{ label: 'invalid', value }, { label: 'valid', value: 2 }])).toBe('50,4')
   })
 
-  it('reads all owner identities', () => {
-    expect(ownerId({ kind: 'human', principal: 'human' as never })).toBe('human')
-    expect(ownerId({ kind: 'agent', resident: 'agent' as never })).toBe('agent')
-    expect(ownerId({ kind: 'circle', circle: 'circle' as never })).toBe('circle')
-  })
-
-  it('keeps empty, single, flat, irregular, repeated, and missing-source samples truthful', () => {
-    expect(sparkline([])).toEqual([])
-    expect(sparkline([{ at: 1, value: 1, state: 'no-data' }])).toEqual([])
-    expect(sparkline([{ at: 1, value: 1, state: 'ok' }])).toEqual(['50,12'])
-    expect(sparkline([{ at: 1, value: 1, state: 'ok' }, { at: 1, value: 2, state: 'ok' }])).toEqual(['50,22 50,2'])
-    expect(sparkline([
-      { at: 0, value: -5, state: 'ok' }, { at: 2, value: 3, state: 'source-missing' },
-      { at: 10, value: 5, state: 'ok' },
-    ])).toEqual(['2,22', '98,2'])
-    expect(sparkline([
-      { at: 0, value: 1, state: 'ok' }, { at: 1, value: 1, state: 'ok' }, { at: 4, value: 1, state: 'ok' },
-    ])).toEqual(['2,12 26,12 98,12'])
+  it('formats bars, pies, lines, and unknown status tokens', () => {
+    expect(barWidth(1, 0)).toBe('0%')
+    expect(barWidth(5, 2)).toBe('100%')
+    expect(barWidth(1, 4)).toBe('25%')
+    expect(pieShare(1, 0)).toBe('0%')
+    expect(pieShare(1, 3)).toBe('33%')
+    expect(linePoints([])).toBe('')
+    expect(linePoints([{ label: 'A', value: 2 }])).toBe('50,4')
+    expect(linePoints([{ label: 'A', value: 0 }, { label: 'B', value: 0 }])).toBe('0,20 100,20')
+    expect(linePoints([{ label: 'A', value: 0 }, { label: 'B', value: 4 }])).toBe('0,36 100,4')
+    expect(taskStatusLabel('running', t)).toBe('Running')
+    expect(taskStatusLabel('custom', t)).toBe('custom')
+    expect(workforceStateLabel('active', t)).toBe('Active')
+    expect(workforceStateLabel('custom', t)).toBe('custom')
   })
 })
