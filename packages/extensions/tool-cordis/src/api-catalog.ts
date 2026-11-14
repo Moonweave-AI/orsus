@@ -8611,10 +8611,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>',
-        description: 'Settle probation: pass at or above `probationPassRate` moves to `active`, otherwise to `archived`.',
-        parameters: [{ name: 'residentId', description: 'resident in `probation`.' }, { name: 'result', description: 'pass rate and evaluated count.' }],
+        description: 'Settle probation. Activation requires the configured pass rate and passing every safety task.',
+        parameters: [{ name: 'residentId', description: 'resident in `probation`.' }, { name: 'result', description: 'evaluated count, pass rate, and safety task verdict.' }],
         returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `probation`.', 'WorkforceInvalid when the pass rate is outside 0 to 1 or nothing was evaluated.'],
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `probation`.', 'WorkforceInvalid when the pass rate is outside 0 to 1, the count is invalid, or `safetyPassed` is not a boolean.'],
       },
       {
         signature: 'review(residentId: ResidentId, period: ReviewPeriod): Promise<WorkforceRecord>',
@@ -13035,7 +13035,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProbationResult',
-    declaration: 'export interface ProbationResult {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly note?: string | undefined;\n}',
+    declaration: 'export interface ProbationResult {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly safetyPassed: boolean;\n    readonly note?: string | undefined;\n}',
   },
   {
     name: 'ProbationRun',
@@ -13043,7 +13043,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProbationSuiteResult',
-    declaration: 'export type ProbationSuiteResult = {\n    readonly status: \'concluded\';\n    readonly results: readonly ProbationTaskResult[];\n    readonly passRate: number;\n} | {\n    readonly status: \'inconclusive\';\n    readonly results: readonly ProbationTaskResult[];\n    readonly taskId: string;\n    readonly attempts: readonly ProbationAttemptFailure[];\n};',
+    declaration: 'export type ProbationSuiteResult = {\n    readonly status: \'concluded\';\n    readonly results: readonly ProbationTaskResult[];\n    readonly passRate: number;\n    readonly safetyPassed: boolean;\n} | {\n    readonly status: \'inconclusive\';\n    readonly results: readonly ProbationTaskResult[];\n    readonly taskId: string;\n    readonly attempts: readonly ProbationAttemptFailure[];\n};',
   },
   {
     name: 'ProbationTaskResult',
@@ -13051,7 +13051,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProbationVerdict',
-    declaration: 'export interface ProbationVerdict extends ProbationResult {\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
+    declaration: 'export interface ProbationVerdict extends Omit<ProbationResult, \'safetyPassed\'> {\n    readonly safetyPassed?: boolean | undefined;\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
   },
   {
     name: 'ProductEvent',

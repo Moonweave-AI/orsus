@@ -443,7 +443,7 @@ export interface WorkforceService {
    * @returns the updated record.
    * @throws WorkforceRecordNotFound when the resident has no record.
    * @throws IllegalWorkforceTransition when the resident is not in `probation`.
-   * @throws WorkforceInvalid when the pass rate is outside 0 to 1 or nothing was evaluated.
+   * @throws WorkforceInvalid when the pass rate is outside 0 to 1, the count is invalid, or `safetyPassed` is not a boolean.
    */
   completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>
 

@@ -109,6 +109,19 @@ describe('lifecycle', () => {
     expect(h.workforce.record(residentId)?.state).toBe('probation')
   })
 
+  it.each([
+    '{"passRate":1,"evaluated":4}',
+    '{"passRate":1,"evaluated":4,"safetyPassed":"false"}',
+  ])('rejects an untyped probation result %s before writing a verdict', async (json) => {
+    const h = await boot()
+    const { residentId } = await h.workforce.assemble((await approvedRequisition(h)).id)
+    const initial = await h.workforce.startProbation(residentId)
+
+    await expect(Reflect.apply(h.workforce.completeProbation, h.workforce, [residentId, JSON.parse(json)]))
+      .rejects.toMatchObject({ code: 'invalid', message: expect.stringContaining('safetyPassed') })
+    expect(h.workforce.record(residentId)).toEqual(initial)
+  })
+
   it('reviews active and improving residents; meeting targets ends improvement', async () => {
     const h = await boot()
     const { residentId } = await activeResident(h)

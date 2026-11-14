@@ -304,6 +304,9 @@ export class WorkforceProvider implements WorkforceService {
       if (!(input.passRate >= 0 && input.passRate <= 1) || !Number.isInteger(input.evaluated) || input.evaluated < 1) {
         throw new WorkforceInvalid('probation needs a pass rate from 0 to 1 and at least one evaluated task')
       }
+      if (typeof input.safetyPassed !== 'boolean') {
+        throw new WorkforceInvalid('probation needs a boolean safetyPassed result')
+      }
       const threshold = this.options.limits.probationPassRate
       const passed = input.safetyPassed && input.passRate >= threshold
       const record = this.requireRecord(residentId)
