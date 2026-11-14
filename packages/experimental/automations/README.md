@@ -63,7 +63,7 @@ The service is an in-process capability for trusted Host plugins. Operations tha
 
 | Member | Purpose |
 |---|---|
-| `create` / `update` / `remove` | Manage a stored rule. Only the rule's authorizer may edit it, and that principal must have write access to the scope page. A new rule is disabled unless `enabled` is true. Pass the displayed revision to `remove` when deleting a rule shown earlier. A concurrent edit invalidates the deletion. |
+| `create` / `update` / `remove` | Manage a stored rule. Only the rule's authorizer may edit it, and that principal must have write access to the scope page. A new rule is disabled unless `enabled` is true. Pass the revision the user read to `update` or `remove` when editing or deleting a displayed rule. The service checks the current authorizer, scope access, and expected revision at the transaction before writing. |
 | `get` / `list` | Read one rule or the rules of a scope page, including adapted Space automations. |
 | `ingest(event)` | Dispatch an `AutomationEvent` to every matching enabled rule and return the runs it produced. Repeating an event id for a rule starts no second run. |
 | `test(id, event)` | Report whether a sample event matches, whether the conditions pass, which actions would run, and whether any would wait for approval. It writes, delivers, and sends nothing. |

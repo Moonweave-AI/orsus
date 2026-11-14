@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  AutomationClosed, AutomationForbidden, AutomationId, AutomationInvalid, AutomationLimitExceeded, AutomationNotFound, AutomationRunId,
+  AutomationClosed, AutomationForbidden, AutomationId, AutomationInvalid, AutomationLimitExceeded, AutomationNotFound,
+  AutomationRevisionConflict, AutomationRunId,
   createA2aCallExecutor, type AutomationAction, type AutomationRun, type ExternalExecutor,
 } from '../src/index.ts'
 import { ada, bootEngine, contexts, createRule, event, MINUTE, record, ruleInput, SCOPE, setStatus, START, type EngineHarness } from './harness.ts'
@@ -92,6 +93,34 @@ describe('rule storage', () => {
     ])
     expect(results.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected'])
     expect(h.engine.get(rule.id)?.revision).toBe(2)
+  })
+
+  it('refuses a stale caller revision even when no other edit is queued', async () => {
+    const h = await bootEngine()
+    const rule = await createRule(h)
+    const next = await h.engine.update(rule.id, { name: 'New name' }, { principal: ada }, rule.revision)
+    await expect(h.engine.update(rule.id, { name: 'Stale name' }, { principal: ada }, rule.revision))
+      .rejects.toBeInstanceOf(AutomationRevisionConflict)
+    expect(h.engine.get(rule.id)?.name).toBe(next.name)
+  })
+
+  it('does not apply an edit after scope write access is revoked', async () => {
+    const h = await bootEngine()
+    const rule = await createRule(h)
+    const edit = h.engine.update(rule.id, { name: 'Revoked edit' }, { principal: ada }, rule.revision)
+    h.space.denied.add(`${ada}:${SCOPE}:write`)
+    await expect(edit).rejects.toBeInstanceOf(AutomationForbidden)
+    expect(h.engine.get(rule.id)?.revision).toBe(rule.revision)
+  })
+
+  it('does not recreate a rule deleted ahead of a queued edit', async () => {
+    const h = await bootEngine()
+    const rule = await createRule(h)
+    const removal = h.engine.remove(rule.id, { principal: ada }, rule.revision)
+    const edit = h.engine.update(rule.id, { name: 'Removed' }, { principal: ada }, rule.revision)
+    await expect(edit).rejects.toBeInstanceOf(AutomationNotFound)
+    await removal
+    expect(h.engine.get(rule.id)).toBeUndefined()
   })
 
   it('voids an approval when an external action changes and keeps it when they do not', async () => {

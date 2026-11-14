@@ -440,6 +440,7 @@ export interface AutomationsService {
    * @param editor - the editing principal; it must be the authorizer.
    * @returns the stored rule at revision 1.
    * @throws AutomationInvalid when a field violates the rule limits.
+   * @throws AutomationRevisionConflict when the stored rule revision differs.
    * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
    * @throws AutomationLimitExceeded when a configured count is reached.
    */
@@ -450,12 +451,14 @@ export interface AutomationsService {
    * @param id - stored rule id.
    * @param patch - fields to replace.
    * @param editor - the editing principal; it must be the authorizer.
+   * @param expectedRevision - revision the caller read before editing. Defaults to the revision observed at call time.
    * @returns the stored rule at its next revision.
    * @throws AutomationNotFound when no stored rule has the id, including a legacy id.
    * @throws AutomationInvalid when a field violates the rule limits.
+   * @throws AutomationRevisionConflict when the stored rule revision differs.
    * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
    */
-  update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor): Promise<AutomationRule>
+  update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor, expectedRevision?: number): Promise<AutomationRule>
 
   /**
    * Delete a stored rule. Its runs stay.
@@ -463,7 +466,7 @@ export interface AutomationsService {
    * @param editor - the editing principal; it must be the authorizer.
    * @param expectedRevision - revision the caller approved for deletion. Defaults to the revision observed when deletion starts.
    * @throws AutomationNotFound when no stored rule has the id.
-   * @throws AutomationInvalid when the stored revision differs from the expected revision.
+   * @throws AutomationRevisionConflict when the stored revision differs from the expected revision.
    * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
    */
   remove(id: AutomationId, editor: AutomationEditor, expectedRevision?: number): Promise<void>
