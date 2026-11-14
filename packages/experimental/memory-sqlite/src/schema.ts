@@ -13,7 +13,7 @@ import { MemorySqliteError } from './errors.ts'
  * Schema version this build writes. It only increases: a new release appends one {@link Migration} to
  * {@link MIGRATIONS} and raises this constant by one. A file with a larger stored version is refused, never opened.
  */
-export const MEMORY_SQLITE_SCHEMA_VERSION = 2
+export const MEMORY_SQLITE_SCHEMA_VERSION = 3
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
@@ -103,6 +103,12 @@ export const MIGRATIONS: readonly Migration[] = [
           fact_ids    TEXT NOT NULL
         ) STRICT;
       `)
+    },
+  },
+  {
+    version: 3,
+    up(db) {
+      db.exec('ALTER TABLE facts ADD COLUMN entity TEXT; ALTER TABLE facts ADD COLUMN predicate TEXT;')
     },
   },
 ]

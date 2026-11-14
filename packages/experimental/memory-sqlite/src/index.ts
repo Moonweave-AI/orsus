@@ -15,12 +15,15 @@ import {
   type MemoryExtraction, type MemoryExtractionReceipt, type MemoryFact, type MemoryItem,
   type MemoryPage, type MemoryPageRequest, type MemoryWrite, type RecallQuery, type RecallSpec, type ResidentId,
 } from '@moonweaveai/dsh-experimental-memory'
+import { consolidationJob } from './consolidation-job.ts'
+import { consolidateSummary, type ConsolidationSummaryConfig } from './consolidation-summary.ts'
 import { MemorySqliteError } from './errors.ts'
 import { openMemoryDatabase, type JournalMode } from './schema.ts'
 import { blendRelevance, entityKey, ftsQuery, recencyScore, unitVector } from './search.ts'
 import { ConsolidationSchedule, nextOccurrence, systemClock, type CronRule, type MemoryClock } from './schedule.ts'
 import { MemoryStore, type DecayPolicy, type RecallPlan, type StoredVector } from './store.ts'
 
+export type { ConsolidationSummaryConfig } from './consolidation-summary.ts'
 export { MemorySqliteError } from './errors.ts'
 export type { MemorySqliteErrorCode } from './errors.ts'
 export { MEMORY_SQLITE_SCHEMA_VERSION } from './schema.ts'
@@ -90,12 +93,16 @@ export interface Config {
   candidateLimit?: number
   /** Age in days at which the recency term of the recall blend halves. Defaults to 30. */
   recencyHalfLifeDays?: number
-  /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 30. */
+  /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 60. */
   decayAfterDays?: number
   /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each pass. Defaults to 0.5. */
   decayFactor?: number
   /** Lowest recall weight decay reaches, in [0.01, 1]. Defaults to 0.1. */
   decayFloor?: number
+  /** Minimum name similarity for alias discovery supported by two distinct, alone-attributable statements. Defaults to 0.85. */
+  aliasSimilarity?: number
+  /** Enable logged self-summary maintenance turns; requires jobs and resident maintenance services. */
+  consolidationSummary?: ConsolidationSummaryConfig | undefined
   /** Enables the vector index through the named model route; omitted, no vector table exists. */
   embedding?: EmbeddingConfig | undefined
 }
@@ -108,6 +115,8 @@ interface ResolvedConfig {
   readonly candidateLimit: number
   readonly recencyHalfLifeDays: number
   readonly decay: DecayPolicy
+  readonly summary: ConsolidationSummaryConfig | undefined
+  readonly aliasSimilarity: number
   readonly embedding: EmbeddingConfig | undefined
 }
 
@@ -121,10 +130,12 @@ function resolveConfig(config: Config): ResolvedConfig {
     candidateLimit: config.candidateLimit ?? 200,
     recencyHalfLifeDays: config.recencyHalfLifeDays ?? 30,
     decay: {
-      afterMs: (config.decayAfterDays ?? 30) * MS_PER_DAY,
+      afterMs: (config.decayAfterDays ?? 60) * MS_PER_DAY,
       factor: config.decayFactor ?? 0.5,
       floor: config.decayFloor ?? 0.1,
     },
+    summary: config.consolidationSummary,
+    aliasSimilarity: config.aliasSimilarity ?? 0.85,
     embedding: config.embedding,
   }
 }
@@ -137,7 +148,8 @@ function extractionDigest({ episode, facts }: MemoryExtraction): string {
   return createHash('sha256').update(JSON.stringify([
     episode.resident, episode.session, episode.fromSeq, episode.toSeq, episode.summary,
     episode.commitments.map(item => [item.to, item.what, item.due?.toISOString()]),
-    facts.map(fact => [fact.statement, fact.entities, fact.validFrom.toISOString(), fact.trust, fact.supersedes]),
+    facts.map(fact => [fact.statement, fact.entities, fact.validFrom.toISOString(), fact.trust, fact.supersedes,
+      ...(fact.entity === undefined && fact.predicate === undefined ? [] : [fact.entity, fact.predicate])]),
   ])).digest('hex')
 }
 
@@ -161,9 +173,16 @@ export class SqliteMemory extends MemoryService {
     consolidationTimeZone: z.string().default('UTC'),
     candidateLimit: z.number().step(1).min(1).default(200),
     recencyHalfLifeDays: z.number().min(1).default(30),
-    decayAfterDays: z.number().min(1).default(30),
+    decayAfterDays: z.number().min(1).default(60),
     decayFactor: z.number().min(0.01).max(1).default(0.5),
     decayFloor: z.number().min(0.01).max(1).default(0.1),
+    aliasSimilarity: z.number().min(0).max(1).default(0.85),
+    consolidationSummary: z.union([z.object({
+      provider: z.string().min(1).required(), model: z.string().min(1).required(),
+      maxOutputTokens: z.number().step(1).min(1).default(512),
+      maxInputChars: z.number().step(1).min(256).default(24000),
+      maxFacts: z.number().step(1).min(1).default(200),
+    }), z.const(undefined)]),
     embedding: z.union([
       z.object({ model: z.string().min(1).required(), dimensions: z.number().step(1).min(1).required() }),
       z.const(undefined),
@@ -209,6 +228,15 @@ export class SqliteMemory extends MemoryService {
     } catch (cause: unknown) {
       throw new MemorySqliteError(`memory-sqlite: consolidationCron "${this.config.cron.expression}" in zone "${this.config.cron.timeZone}" is not a valid five-field rule`, 'MEMORY_SQLITE_CONFIG', { cause })
     }
+    if (this.config.summary !== undefined) {
+      for (const service of ['jobs', 'sessions', 'sessionPersistence', 'llm'] as const) {
+        if (ctx.get(service) === undefined) {
+          throw new MemorySqliteError(`Self-summary requires ctx.${service}; load it before memory-sqlite.`, 'MEMORY_SQLITE_CONFIG')
+        }
+      }
+    }
+    const jobs = ctx.get('jobs')
+    if (jobs !== undefined) ctx.effect(() => jobs.attachController('memory-consolidation'), 'memorySqlite.jobs')
     const db = openMemoryDatabase(this.config.location, this.config.journalMode, embedding !== undefined)
     this.store = new MemoryStore(db)
     this.schedule = new ConsolidationSchedule(
@@ -261,20 +289,29 @@ export class SqliteMemory extends MemoryService {
   }
 
   /**
-   * Fold duplicates and decay unused facts of one resident in one transaction. Duplicates are current facts with the
-   * same resident, trust, whitespace- and case-normalized statement, and entity set; the earliest-valid one survives.
-   * Decay multiplies the recall weight of current facts that were created and last recalled before
-   * `window.to - decayAfterDays`; it is not limited to the window. No model runs, so contradictions are resolved by
-   * `supersedes` at write time and `invalidated` is empty, and no self-summary is written.
+   * Commit alias discovery, explicit predicate conflict invalidations, duplicate folding, and decay atomically.
+   * An optional maintenance turn publishes the summary afterwards; a rejected turn retains the prior summary
+   * while the SQL pass remains committed. The report is returned only after all enabled work completes.
    * @inheritDoc
    */
-  // oxlint-disable-next-line typescript/require-await -- async turns synchronous SQL failures into rejections
   async consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport> {
+    return await this.track(this.consolidateResident(resident, window, this.abort.signal))
+  }
+
+  private async consolidateResident(
+    resident: ResidentId, window: ConsolidationWindow, signal: AbortSignal,
+  ): Promise<ConsolidationReport> {
+    signal.throwIfAborted()
     const from = window.from.getTime()
     const to = window.to.getTime()
-    if (!(from < to)) throw new MemoryError('memory: the consolidation window is empty, reversed, or has an invalid date', 'MEMORY_INVALID_REQUEST')
-    const { merged, decayed } = this.store.consolidate(resident, from, to, this.config.decay)
-    return { resident, window, merged, invalidated: [], decayed }
+    if (!(from < to)) throw new MemoryError('memory: the consolidation window is empty, reversed, or has an invalid date',
+      'MEMORY_INVALID_REQUEST')
+    const result = this.store.consolidate(resident, from, to, this.config.decay, this.config.aliasSimilarity)
+    const summary = this.config.summary
+    if (summary === undefined) return { resident, window, ...result }
+    const facts = this.store.listCurrent(resident, to, summary.maxFacts, undefined).facts
+    const selfSummary = await consolidateSummary(this.ctx, resident, window.to, summary, facts, signal)
+    return { resident, window, ...result, selfSummary }
   }
 
   /** @inheritDoc */
@@ -385,9 +422,14 @@ export class SqliteMemory extends MemoryService {
 
   private async consolidateAll(at: Date): Promise<void> {
     const window = { from: this.lastWindowEnd, to: at }
-    for (const resident of this.store.residents()) {
+    const registry = this.ctx.get('residents')
+    const residents = registry === undefined ? this.store.residents()
+      : registry.list().filter(resident => resident.state !== 'archived').map(resident => resident.id)
+    for (const resident of residents) {
       try {
-        await this.consolidate(resident, window)
+        await consolidationJob(this.ctx, resident, this.abort.signal, signal => this.config.summary === undefined
+          ? this.consolidate(resident, window)
+          : this.track(this.consolidateResident(resident, window, signal)))
       } catch (error: unknown) {
         this.ctx.logger.warn(`memory-sqlite: consolidating resident "${resident}" failed: ${String(error)}`)
       }

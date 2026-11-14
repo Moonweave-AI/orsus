@@ -9,7 +9,7 @@ import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol
 import { Goals } from '../src/goals/Goals.tsx'
 import { en, zh } from '../src/goals/locales.ts'
 import type { GoalsView } from '../src/goals/types.ts'
-import { node, port, result, view } from './support.client.ts'
+import { node, port, result, view } from './goals.support.client.ts'
 
 registerDomSnapshotSerializer()
 afterEach(cleanup)

@@ -1,102 +1,657 @@
-/** Space isolation, data minimization, cancellation, and Host plugin lifecycle. */
+/** Viewer checks, document writes, and read-only card aggregates. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { ObjectiveNode } from '@moonweaveai/dsh-experimental-objectives'
 import * as plugin from '../src/index.ts'
-import { Config, GoalsController } from '../src/goals/controller.ts'
-import { hostNode } from './support.host.ts'
+import { Config, DashboardsController, type DashboardsConfig } from '../src/dashboards/controller.ts'
+import { GoalsController } from '../src/goals/controller.ts'
+import { DASHBOARD_MEDIA_TYPE } from '../src/dashboards/document.ts'
+import type { DashboardCard } from '../src/dashboards/document.ts'
+import type { DashboardCardView } from '../src/dashboards/types.ts'
 
 const roots: Context[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })
 
-function fixture(options: { invocation?: boolean; memberSpace?: string | null; roots?: readonly ObjectiveNode[] } = {}) {
-  const ctx = new Context()
-  roots.push(ctx)
-  ctx.root.accessor('invocation', { get: () => options.invocation === false ? undefined : { peer: {} } })
-  const member = options.memberSpace === null ? undefined : { spaceId: options.memberSpace ?? 'space' }
-  ctx.provide('verifiedSpaceMember', vi.fn(() => member) as never)
-  const tree = vi.fn(() => options.roots ?? [])
-  const northStar = vi.fn((): { title: string; statement: string; setBy: string } | undefined => undefined)
-  ctx.provide('objectives', { tree, northStar } as never)
-  const controller = new GoalsController(ctx, Config({ spaceId: 'space' }))
-  return { ctx, controller, tree, northStar }
+const signal = (): AbortSignal => new AbortController().signal
+const at = '2026-01-02T03:04:05.006Z'
+
+function named(name: string, code?: string): Error {
+  const error = new Error(code ?? name)
+  error.name = name
+  if (code !== undefined) Object.assign(error, { code })
+  return error
 }
 
-const signal = (): AbortSignal => new AbortController().signal
+class Ledger {
+  readonly pages: {
+    id: string
+    spaceId: string
+    title: string
+    kind: string
+    mediaType: string
+    lifecycle: string
+    headRevisionId: string
+    status: string | null
+    assigneeAgentId: string | null
+    text: string | null
+    parentId: string | null
+    actorId?: string
+  }[] = []
 
-describe('Goals Host adapter', () => {
-  it.each([{ invocation: false }, { memberSpace: null }])('requires a verified invocation: %j', async (options) => {
-    const { controller, tree, northStar } = fixture(options)
-    await expect(controller.getTree(signal())).rejects.toMatchObject({ code: 'goals/unauthenticated' })
-    expect(tree).not.toHaveBeenCalled()
-    expect(northStar).not.toHaveBeenCalled()
+  readonly members: { spaceId: string; principalId: string; status: string }[] = []
+  readonly principals = new Map<string, { kind: string; displayName?: string }>()
+  readonly denial = new Map<string, unknown>()
+  readonly passes = new Map<string, number>()
+  createError: unknown
+  seq = 0
+
+  listPages(spaceId: string) {
+    return this.pages.filter(page => page.spaceId === spaceId)
+  }
+
+  getPage(id: string) {
+    return this.pages.find(page => page.id === id)
+  }
+
+  listRevisions(pageId: string) {
+    const page = this.getPage(pageId)
+    return page === undefined ? [] : [{ id: page.headRevisionId, text: page.text }]
+  }
+
+  listMembers(spaceId: string) {
+    return this.members.filter(member => member.spaceId === spaceId)
+  }
+
+  getPrincipal(id: string) {
+    return this.principals.get(id)
+  }
+
+  assertPageAction(pageId: string, _actorId: string, action: 'read' | 'write'): void {
+    const key = `${pageId}:${action}`
+    if (!this.denial.has(key)) return
+    const left = this.passes.get(key) ?? 0
+    if (left > 0) {
+      this.passes.set(key, left - 1)
+      return
+    }
+    throw this.denial.get(key)
+  }
+
+  async createPage(input: {
+    spaceId: string
+    title: string
+    kind: string
+    mediaType: string
+    text?: string | null
+    parentId?: string | null
+    actorId?: string
+  }) {
+    if (this.createError !== undefined) throw this.createError
+    const page = this.add({
+      spaceId: input.spaceId, title: input.title, kind: input.kind, mediaType: input.mediaType,
+      text: input.text ?? null, parentId: input.parentId ?? null,
+      ...input.actorId === undefined ? {} : { actorId: input.actorId },
+    })
+    return { page }
+  }
+
+  async appendRevision(pageId: string, expectedHeadId: string, body: { text?: string | null }, options: {
+    mediaType?: string
+    preconditions?: { authorize?: () => void }
+  }) {
+    options.preconditions?.authorize?.()
+    const page = this.getPage(pageId)
+    if (page === undefined) throw named('SpaceStateError', 'page/not-found')
+    if (page.headRevisionId !== expectedHeadId) throw named('SpaceRevisionConflictError')
+    page.headRevisionId = `rev-${String(this.seq++)}`
+    page.text = body.text ?? null
+    if (options.mediaType !== undefined) page.mediaType = options.mediaType
+    return { id: page.headRevisionId }
+  }
+
+  add(patch: Partial<Ledger['pages'][number]> & { spaceId?: string; title?: string }): Ledger['pages'][number] {
+    const page = {
+      id: patch.id ?? `page-${String(this.seq++)}`,
+      spaceId: patch.spaceId ?? 'space',
+      title: patch.title ?? 'Page',
+      kind: patch.kind ?? 'content',
+      mediaType: patch.mediaType ?? 'text/plain',
+      lifecycle: patch.lifecycle ?? 'active',
+      headRevisionId: patch.headRevisionId ?? `rev-${String(this.seq++)}`,
+      status: patch.status ?? null,
+      assigneeAgentId: patch.assigneeAgentId ?? null,
+      text: patch.text ?? null,
+      parentId: patch.parentId ?? null,
+      ...patch.actorId === undefined ? {} : { actorId: patch.actorId },
+    }
+    this.pages.push(page)
+    return page
+  }
+}
+
+function fixture(options: {
+  invocation?: boolean
+  member?: { spaceId: string; principalId: string } | null
+  kind?: string | undefined
+  active?: boolean | undefined
+  signalsSpaceId?: string
+  objectivesSpaceId?: string
+  config?: Partial<DashboardsConfig>
+} = {}) {
+  const ctx = new Context()
+  roots.push(ctx)
+  const ledger = new Ledger()
+  ledger.members.push({
+    spaceId: 'space', principalId: options.member?.principalId ?? 'human', status: options.active === false ? 'removed' : 'active',
+  })
+  ledger.principals.set(options.member?.principalId ?? 'human', { kind: options.kind ?? 'local-user', displayName: 'Ada' })
+  const services = {
+    tree: vi.fn(() => [] as { objective: { id: string; title: string }; progress: number; children: never[] }[]),
+    stories: vi.fn(() => [] as {
+      id: string
+      title: string
+      score: { relevance: number; cosine: number; credibility: number; novelty: number }
+      signals: string[]
+      routedDuties: string[]
+      embedding?: number[]
+    }[]),
+    signal: vi.fn((_id: string): { messageScope: object | undefined } | undefined => ({ messageScope: undefined })),
+    records: vi.fn(() => [] as { residentId: string; state: string }[]),
+    get: vi.fn((_id: string) => undefined as { charter: { personaPage: { spaceId: string; pageId: string } } } | undefined),
+    member: vi.fn(() => options.member === null ? undefined : options.member ?? { spaceId: 'space', principalId: 'human' }),
+  }
+  ctx.root.accessor('invocation', { get: () => options.invocation === false ? undefined : { peer: {} } })
+  ctx.provide('spaceRegistry', ledger as never)
+  ctx.provide('verifiedSpaceMember', services.member as never)
+  ctx.provide('objectives', { tree: services.tree } as never)
+  ctx.provide('signals', { stories: services.stories, signal: services.signal } as never)
+  ctx.provide('workforce', { records: services.records } as never)
+  ctx.provide('residents', { get: services.get } as never)
+  const controller = new DashboardsController(ctx, {
+    ...Config(options.config ?? {}),
+    spaceId: options.objectivesSpaceId ?? 'space',
+    signals: { spaceId: options.signalsSpaceId ?? 'space', windowDays: 7, storyLimit: 100, signalPreviewLimit: 3, inboxScanLimit: 500 },
+  })
+  return { ctx, ledger, controller, services }
+}
+
+function board(ledger: Ledger, cards: readonly DashboardCard[], patch: Partial<Ledger['pages'][number]> = {}) {
+  return ledger.add({
+    title: 'Board', kind: 'content', mediaType: DASHBOARD_MEDIA_TYPE, text: JSON.stringify({ cards }), ...patch,
+  })
+}
+
+describe('dashboard Host adapter', () => {
+  it.each([{ invocation: false }, { member: null }] as const)('requires a verified invocation: %j', async (options) => {
+    const { controller, services } = fixture(options)
+    await expect(controller.list(signal())).rejects.toMatchObject({ code: 'dashboard/unauthenticated' })
+    expect(services.tree).not.toHaveBeenCalled()
   })
 
-  it('rejects another Space before reading objectives', async () => {
-    const { controller, tree, northStar } = fixture({ memberSpace: 'other' })
-    await expect(controller.getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
-    expect(tree).not.toHaveBeenCalled()
-    expect(northStar).not.toHaveBeenCalled()
+  it.each([
+    { active: false, kind: 'local-user', reason: 'inactive-member' },
+    { kind: 'automation', reason: 'principal-kind' },
+    { kind: 'missing', reason: 'principal-kind' },
+  ])('rejects $reason', async (options) => {
+    const { controller, ledger } = fixture({ kind: options.kind === 'missing' ? 'local-user' : options.kind, active: options.active })
+    if (options.kind === 'missing') ledger.principals.clear()
+    await expect(controller.get({ pageId: 'page' }, signal())).rejects.toMatchObject({
+      code: 'dashboard/forbidden', details: { reason: options.reason },
+    })
   })
 
-  it('rechecks membership on every call', async () => {
-    const { ctx, controller, tree } = fixture()
-    await expect(controller.getTree(signal())).resolves.toEqual({ roots: [] })
-    vi.mocked(ctx.verifiedSpaceMember).mockReturnValue(undefined)
-    await expect(controller.getTree(signal())).rejects.toMatchObject({ code: 'goals/unauthenticated' })
-    expect(tree).toHaveBeenCalledTimes(1)
-  })
-
-  it('projects recursive trees without binding definitions, history actors, or north star actors', async () => {
-    const child = hostNode()
-    const root = { ...hostNode(), children: [child] }
-    const { controller, northStar } = fixture({ roots: [root] })
-    northStar.mockReturnValue({ title: 'Aim', statement: 'Purpose', setBy: 'secret' })
-    const view = await controller.getTree(signal())
-    expect(view.northStar).toEqual({ title: 'Aim', statement: 'Purpose' })
-    expect(view.roots[0]?.children[0]?.id).toBe(child.objective.id)
-    const measurement = view.roots[0]?.keyResults[0]
-    expect(measurement).toMatchObject({ current: 50, progress: 0.5 })
-    expect(measurement).not.toHaveProperty('binding')
-    expect(measurement).not.toHaveProperty('setBy')
-    expect(measurement?.history[0]).toEqual({ at: 1, value: 0, state: 'ok' })
-  })
-
-  it('stops cancellation before reads, during projection, and after the last read', async () => {
-    const aborted = new AbortController()
-    aborted.abort()
-    const { controller, tree } = fixture()
-    await expect(controller.getTree(aborted.signal)).rejects.toBeDefined()
-    expect(tree).not.toHaveBeenCalled()
-    for (const rows of [[], [hostNode()]]) {
-      const active = new AbortController()
-      tree.mockImplementationOnce(() => { active.abort(); return rows })
-      await expect(controller.getTree(active.signal)).rejects.toBeDefined()
+  it('lets an account or agent member read and rechecks membership on the next call', async () => {
+    for (const kind of ['account', 'agent'] as const) {
+      const { controller, ledger, services } = fixture({ kind })
+      board(ledger, [])
+      await expect(controller.list(signal())).resolves.toHaveLength(1)
+      services.member.mockReturnValue(undefined)
+      await expect(controller.list(signal())).rejects.toMatchObject({ code: 'dashboard/unauthenticated' })
     }
   })
 
-  it('propagates read failures without returning partial success', async () => {
-    const { controller, tree } = fixture()
-    tree.mockImplementationOnce(() => { throw new Error('storage unavailable') })
-    await expect(controller.getTree(signal())).rejects.toThrow('storage unavailable')
+  it('lists only readable active dashboards in the caller space', async () => {
+    const { controller, ledger } = fixture()
+    const visible = board(ledger, [], { title: 'Visible' })
+    board(ledger, [], { title: 'Hidden' })
+    ledger.denial.set(`${ledger.pages[1]!.id}:read`, named('SpaceStateError', 'page/forbidden'))
+    board(ledger, [], { lifecycle: 'trashed', title: 'Old' })
+    ledger.add({ title: 'Note', kind: 'content', mediaType: 'text/plain' })
+    ledger.add({ title: 'Foreign', spaceId: 'other', mediaType: DASHBOARD_MEDIA_TYPE })
+    const rows = await controller.list(signal())
+    expect(rows).toEqual([{ id: visible.id, title: 'Visible', headRevisionId: visible.headRevisionId }])
   })
 
-  it.each([{}, { spaceId: '' }, { spaceId: ' padded' }, { spaceId: 'two words' }])('rejects invalid Space config %j', (input) => {
-    expect(() => Config(input as Config)).toThrow()
+  it('projects cards the caller can read and drops hidden titles', async () => {
+    const { controller, ledger, services } = fixture()
+    const shown = ledger.add({ title: 'Shown', kind: 'content' })
+    const secret = ledger.add({ title: 'Secret', kind: 'content' })
+    const other = ledger.add({ title: 'Other', kind: 'content', spaceId: 'other' })
+    const trashed = ledger.add({ title: 'Trashed', kind: 'content', lifecycle: 'trashed' })
+    ledger.denial.set(`${secret.id}:read`, named('SpaceStateError', 'page/not-found'))
+    const persona = ledger.add({ title: 'Persona', kind: 'content' })
+    const blockedPersona = ledger.add({ title: 'Blocked persona', kind: 'content' })
+    ledger.denial.set(`${blockedPersona.id}:read`, named('SpaceStateError', 'forbidden'))
+    ledger.add({ title: 'Run', kind: 'task', status: 'running', assigneeAgentId: 'human' })
+    ledger.add({ title: 'Queued', kind: 'task', status: 'queued', assigneeAgentId: 'outsider' })
+    ledger.add({ title: 'Open', kind: 'task', status: 'waiting', assigneeAgentId: null })
+    ledger.add({ title: 'Done', kind: 'task', status: 'done', assigneeAgentId: 'human' })
+    ledger.add({ title: 'Stop', kind: 'task', status: 'cancelled', assigneeAgentId: null })
+    const hiddenTask = ledger.add({ title: 'Hidden task', kind: 'task', status: 'draft' })
+    ledger.denial.set(`${hiddenTask.id}:read`, named('SpaceStateError', 'page/forbidden'))
+    ledger.add({ title: 'Blank', kind: 'task', status: null })
+    ledger.add({ title: 'Old task', kind: 'task', status: 'running', lifecycle: 'trashed' })
+    ledger.principals.set('outsider', { kind: 'agent' })
+    services.tree.mockReturnValue([{
+      objective: { id: 'root', title: 'Root' }, progress: 0.25, children: [{
+        objective: { id: 'child', title: 'Child' }, progress: 0.5, children: [],
+      }],
+    }] as never)
+    services.records.mockReturnValue([
+      { residentId: 'kept', state: 'active' },
+      { residentId: 'kept', state: 'probation' },
+      { residentId: 'foreign', state: 'active' },
+      { residentId: 'gone', state: 'active' },
+      { residentId: 'blocked', state: 'dormant' },
+    ])
+    services.get.mockImplementation((id) => {
+      if (id === 'kept') return { charter: { personaPage: { spaceId: 'space', pageId: persona.id } } }
+      if (id === 'foreign') return { charter: { personaPage: { spaceId: 'other', pageId: persona.id } } }
+      if (id === 'blocked') return { charter: { personaPage: { spaceId: 'space', pageId: blockedPersona.id } } }
+      return undefined
+    })
+    services.stories.mockReturnValue([{
+      id: 'story', title: 'Story', signals: ['public'], embedding: [1], score: { relevance: 1, cosine: 2, credibility: 3, novelty: 4 },
+      routedDuties: ['kept\u001fduty', 'kept\u001fother', 'blocked\u001fduty', 'foreign\u001fduty', 'gone\u001fduty'],
+    }])
+    const page = board(ledger, [
+      { kind: 'metric', id: 'running', title: 'Running', source: { kind: 'tasks', status: 'running' } },
+      { kind: 'metric', id: 'child', title: 'Child metric', source: { kind: 'objective', objectiveId: 'child' } },
+      { kind: 'metric', id: 'missing', title: 'Missing metric', source: { kind: 'objective', objectiveId: 'nope' } },
+      { kind: 'line', id: 'line', title: 'Line', source: 'task-status' },
+      { kind: 'bar', id: 'bar', title: 'Bar', source: 'objectives' },
+      { kind: 'task-list', id: 'tasks', title: 'Tasks' },
+      { kind: 'burndown', id: 'burn', title: 'Burn' },
+      { kind: 'workload', id: 'load', title: 'Load' },
+      { kind: 'workforce', id: 'staff', title: 'Staff' },
+      { kind: 'signal-radar', id: 'radar', title: 'Radar' },
+      {
+        kind: 'agent-summary', id: 'sum', title: 'Sum', body: 'Body', authorId: 'old', generatedAt: at,
+        sources: [shown.id, secret.id, other.id, trashed.id, 'absent'],
+      },
+      { kind: 'embedded-page', id: 'embed', title: 'Embed', pageId: shown.id },
+    ])
+    ledger.members.push({ spaceId: 'space', principalId: 'former', status: 'removed' })
+    ledger.members.push({ spaceId: 'space', principalId: 'quiet', status: 'active' })
+    const view = await controller.get({ pageId: page.id }, signal())
+    expect(view.page).toEqual({ id: page.id, title: 'Board', headRevisionId: page.headRevisionId })
+    expect(view.cards.find(card => card.id === 'running')).toMatchObject({ value: 1, status: 'ok' })
+    expect(view.cards.find(card => card.id === 'child')).toMatchObject({ value: 0.5, status: 'ok' })
+    expect(view.cards.find(card => card.id === 'missing')).toMatchObject({ status: 'missing', value: null })
+    expect(view.cards.find(card => card.id === 'line')).toMatchObject({
+      points: [
+        { label: 'queued', value: 1 }, { label: 'running', value: 1 }, { label: 'waiting', value: 1 },
+        { label: 'done', value: 1 }, { label: 'cancelled', value: 1 },
+      ],
+      status: 'ok',
+    })
+    expect(view.cards.find(card => card.id === 'bar')).toMatchObject({ points: [{ label: 'Root', value: 0.25 }] })
+    expect(view.cards.find(card => card.id === 'burn')).toMatchObject({ remaining: 3, done: 1, truncated: false })
+    expect(view.cards.find(card => card.id === 'load')).toMatchObject({
+      lanes: [
+        { id: 'human', name: 'Ada', open: 1 },
+        { id: 'quiet', name: 'quiet', open: 0 },
+        { id: 'outsider', name: 'outsider', open: 1 },
+        { id: '', open: 1, unassigned: true },
+      ],
+    })
+    expect(view.cards.find(card => card.id === 'staff')).toMatchObject({
+      counts: [{ state: 'active', count: 1 }, { state: 'probation', count: 1 }], status: 'ok',
+    })
+    expect(view.cards.find(card => card.id === 'radar')).toEqual({
+      id: 'radar', title: 'Radar', kind: 'signal-radar', status: 'ok', truncated: false,
+      stories: [{
+        id: 'story', title: 'Story', relevance: 1, cosine: 2, credibility: 3, novelty: 4, routedResidents: ['kept'],
+      }],
+    })
+    const summary = view.cards.find(card => card.id === 'sum')
+    if (summary?.kind !== 'agent-summary') throw new Error('summary missing')
+    expect(summary.sources).toEqual([
+      { id: shown.id, access: 'visible', title: 'Shown' },
+      { id: secret.id, access: 'denied' },
+      { id: other.id, access: 'missing' },
+      { id: trashed.id, access: 'missing' },
+      { id: 'absent', access: 'missing' },
+    ])
+    expect(view.cards.find(card => card.id === 'embed')).toMatchObject({ access: 'visible', pageTitle: 'Shown' })
+    expect(JSON.stringify(view)).not.toContain('Secret')
+    expect(JSON.stringify(view)).not.toContain('embedding')
   })
 
-  it('mounts and removes the controller without replacing objectives', async () => {
+  it('withholds message-derived and missing-signal stories before applying the sample limit', async () => {
+    const { controller, ledger, services } = fixture({ config: { storySampleLimit: 1 } })
+    const score = { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }
+    services.stories.mockReturnValue([
+      { id: 'message', title: 'Private message body', signals: ['public', 'message'], score, routedDuties: [] },
+      { id: 'missing', title: 'Deleted signal title', signals: ['missing'], score, routedDuties: [] },
+      { id: 'public', title: 'Public story', signals: ['public'], score, routedDuties: [] },
+    ])
+    services.signal.mockImplementation(id => id === 'missing' ? undefined : { messageScope: id === 'message' ? {} : undefined })
+    const page = board(ledger, [{ kind: 'signal-radar', id: 'radar', title: 'Radar' }])
+    const result = await controller.get({ pageId: page.id }, signal())
+    expect(result.cards).toMatchObject([{ status: 'ok', truncated: false, stories: [{ id: 'public' }] }])
+    expect(JSON.stringify(result)).not.toContain('Private message body')
+    expect(JSON.stringify(result)).not.toContain('Deleted signal title')
+  })
+
+  it.each([{ signalsSpaceId: 'other' }, { kind: 'agent' }])('withholds the signal store from an unauthorized dashboard viewer: %j', async (options) => {
+    const { controller, ledger, services } = fixture(options)
+    const page = board(ledger, [{ kind: 'signal-radar', id: 'radar', title: 'Radar' }])
+    expect((await controller.get({ pageId: page.id }, signal())).cards).toMatchObject([
+      { status: 'unavailable', stories: [] },
+    ])
+    expect(services.stories).not.toHaveBeenCalled()
+  })
+
+  it('withholds objectives bound to another Space from a dashboard viewer', async () => {
+    const { controller, ledger, services } = fixture({ objectivesSpaceId: 'other' })
+    services.tree.mockReturnValue([{ objective: { id: 'root', title: 'Secret objective' }, progress: 0.5, children: [] }])
+    const page = board(ledger, [
+      { kind: 'metric', id: 'obj', title: 'Obj', source: { kind: 'objective', objectiveId: 'root' } },
+      { kind: 'pie', id: 'pie', title: 'Pie', source: 'objectives' },
+    ])
+    const view = await controller.get({ pageId: page.id }, signal())
+    expect(view.cards).toMatchObject([{ status: 'unavailable' }, { status: 'unavailable' }])
+    expect(JSON.stringify(view)).not.toContain('Secret objective')
+    expect(services.tree).not.toHaveBeenCalled()
+  })
+
+  it('turns objective, workforce, and signal failures into unavailable cards', async () => {
+    const { controller, ledger, services } = fixture()
+    services.tree.mockImplementation(() => { throw new Error('objectives down') })
+    services.records.mockImplementation(() => { throw new Error('workforce down') })
+    services.stories.mockImplementation(() => { throw new Error('signals down') })
+    const page = board(ledger, [
+      { kind: 'metric', id: 'obj', title: 'Obj', source: { kind: 'objective', objectiveId: 'root' } },
+      { kind: 'pie', id: 'pie', title: 'Pie', source: 'objectives' },
+      { kind: 'workforce', id: 'staff', title: 'Staff' },
+      { kind: 'signal-radar', id: 'radar', title: 'Radar' },
+    ])
+    const view = await controller.get({ pageId: page.id }, signal())
+    const statusOf = (card: DashboardCardView): string => (
+      card.kind === 'metric' || card.kind === 'pie' || card.kind === 'workforce' || card.kind === 'signal-radar'
+        ? card.status
+        : ''
+    )
+    expect(view.cards.map(statusOf)).toEqual([
+      'unavailable', 'unavailable', 'unavailable', 'unavailable',
+    ])
+  })
+
+  it('caps task and story samples', async () => {
+    const { controller, ledger, services } = fixture({ config: { taskSampleLimit: 1, storySampleLimit: 1 } })
+    ledger.add({ title: 'Hidden', kind: 'task', status: 'running' })
+    ledger.denial.set(`${ledger.pages[0]!.id}:read`, named('SpaceStateError', 'page/forbidden'))
+    ledger.add({ title: 'First', kind: 'task', status: 'running', assigneeAgentId: 'human' })
+    ledger.add({ title: 'Second', kind: 'task', status: 'queued', assigneeAgentId: 'human' })
+    services.stories.mockReturnValue([
+      { id: 'one', title: 'One', signals: ['one'], score: { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }, routedDuties: [] },
+      { id: 'two', title: 'Two', signals: ['two'], score: { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }, routedDuties: [] },
+    ])
+    const page = board(ledger, [
+      { kind: 'task-list', id: 'tasks', title: 'Tasks' },
+      { kind: 'signal-radar', id: 'radar', title: 'Radar' },
+    ])
+    const view = await controller.get({ pageId: page.id }, signal())
+    expect(view.cards.find(card => card.id === 'tasks')).toMatchObject({
+      truncated: true, tasks: [{ title: 'First' }],
+    })
+    expect(view.cards.find(card => card.id === 'radar')).toMatchObject({ truncated: true, stories: [{ id: 'one' }] })
+  })
+
+  it.each(['missing', 'other', 'plain', 'trashed', 'denied'] as const)('hides an unreadable dashboard as not found: %s', async (kind) => {
+    const { controller, ledger } = fixture()
+    const page = board(ledger, [], {
+      title: 'Secret board',
+      spaceId: kind === 'other' ? 'other' : 'space',
+      mediaType: kind === 'plain' ? 'text/plain' : DASHBOARD_MEDIA_TYPE,
+      lifecycle: kind === 'trashed' ? 'trashed' : 'active',
+    })
+    if (kind === 'denied') ledger.denial.set(`${page.id}:read`, named('SpaceStateError', 'page/forbidden'))
+    const pageId = kind === 'missing' ? 'absent' : page.id
+    await expect(controller.get({ pageId }, signal())).rejects.toMatchObject({ code: 'dashboard/not-found' })
+    await expect(controller.get({ pageId }, signal())).rejects.toThrow('The dashboard page is unavailable.')
+  })
+
+  it.each([
+    ['{', 'json'],
+    ['{"cards":[{}]}', 'schema'],
+    [JSON.stringify({ cards: [{ kind: 'task-list', id: 'a', title: 'A' }, { kind: 'task-list', id: 'a', title: 'B' }] }), 'duplicate'],
+  ] as const)('rejects stored text %s as %s', async (text, reason) => {
+    const { controller, ledger } = fixture()
+    const page = board(ledger, [])
+    page.text = text
+    await expect(controller.get({ pageId: page.id }, signal())).rejects.toMatchObject({
+      code: 'dashboard/invalid-document', details: { reason },
+    })
+  })
+
+  it('rejects an empty revision and rethrows a parser failure that is not a document error', async () => {
+    const { controller, ledger } = fixture()
+    const empty = board(ledger, [])
+    empty.text = null
+    await expect(controller.get({ pageId: empty.id }, signal())).rejects.toMatchObject({ details: { reason: 'empty' } })
+    const page = board(ledger, [])
+    const parse = vi.spyOn(JSON, 'parse').mockImplementation(() => { throw new TypeError('boom') })
+    try {
+      await expect(controller.get({ pageId: page.id }, signal())).rejects.toThrow(TypeError)
+    } finally {
+      parse.mockRestore()
+    }
+  })
+
+  it('creates an empty dashboard and refuses a bad title or parent', async () => {
+    const { controller, ledger } = fixture()
+    await expect(controller.create({ title: 1 as never }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(controller.create({ title: '   ' }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(controller.create({ title: 'x'.repeat(81) }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(controller.create({ title: 'Ok', parentId: '' }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    const solo = await controller.create({ title: 'Solo' }, signal())
+    expect(ledger.getPage(solo.id)?.parentId).toBeNull()
+    const created = await controller.create({ title: 'Ops', parentId: 'parent' }, signal())
+    expect(created.title).toBe('Ops')
+    const stored = ledger.getPage(created.id)
+    expect(stored).toMatchObject({ mediaType: DASHBOARD_MEDIA_TYPE, parentId: 'parent', actorId: 'human', text: '{"cards":[]}' })
+    await expect(controller.get({ pageId: created.id }, signal())).resolves.toMatchObject({ cards: [] })
+  })
+
+  it.each([
+    [named('SpaceStateError', 'page/forbidden'), 'dashboard/forbidden'],
+    [named('SpaceStateError', 'forbidden'), 'dashboard/forbidden'],
+    [named('SpaceStateError', 'space/not-member'), 'dashboard/forbidden'],
+    [named('SpaceStateError', 'page/not-found'), 'dashboard/not-found'],
+    [named('SpaceStateError', 'page/locked'), 'dashboard/refused'],
+    [named('SpaceRevisionConflictError'), 'dashboard/conflict'],
+  ] as const)('maps ledger create failures', async (error, code) => {
+    const { controller, ledger } = fixture()
+    ledger.createError = error
+    await expect(controller.create({ title: 'Ops' }, signal())).rejects.toMatchObject({ code })
+  })
+
+  it('rethrows ledger failures that are not Space state errors', async () => {
+    const { controller, ledger } = fixture()
+    ledger.createError = new Error('disk')
+    await expect(controller.create({ title: 'Ops' }, signal())).rejects.toThrow('disk')
+    ledger.createError = null
+    await expect(controller.create({ title: 'Ops' }, signal())).rejects.toBeNull()
+    ledger.createError = { code: 'page/forbidden' }
+    await expect(controller.create({ title: 'Ops' }, signal())).rejects.toEqual({ code: 'page/forbidden' })
+    ledger.createError = { name: 'SpaceStateError', code: 1 }
+    await expect(controller.create({ title: 'Ops' }, signal())).rejects.toEqual({ name: 'SpaceStateError', code: 1 })
+  })
+
+  it('saves a document when the caller still holds the head and can write', async () => {
+    const { controller, ledger } = fixture()
+    const page = board(ledger, [{ kind: 'task-list', id: 'old', title: 'Old' }])
+    const head = page.headRevisionId
+    const next = { cards: [{ kind: 'task-list' as const, id: 'next', title: 'Next' }] }
+    const saved = await controller.save({ pageId: page.id, expectedHeadId: head, document: next }, signal())
+    expect(saved.cards).toMatchObject([{ id: 'next', kind: 'task-list' }])
+    expect(saved.page.headRevisionId).not.toBe(head)
+    ledger.denial.set(`${page.id}:write`, named('SpaceStateError', 'page/forbidden'))
+    await expect(controller.save({ pageId: page.id, expectedHeadId: saved.page.headRevisionId, document: next }, signal()))
+      .rejects.toMatchObject({ code: 'dashboard/forbidden', details: { reason: 'write' } })
+  })
+
+  it('reports a head conflict and a write that passes the first check then fails', async () => {
+    const { controller, ledger } = fixture()
+    const page = board(ledger, [])
+    await expect(controller.save({ pageId: page.id, expectedHeadId: 'stale', document: { cards: [] } }, signal()))
+      .rejects.toMatchObject({ code: 'dashboard/conflict' })
+    ledger.denial.set(`${page.id}:write`, named('SpaceStateError', 'page/locked'))
+    ledger.passes.set(`${page.id}:write`, 1)
+    await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: { cards: [] } }, signal()))
+      .rejects.toMatchObject({ code: 'dashboard/refused', details: { reason: 'page/locked' } })
+  })
+
+  it('rejects a document that is not JSON and a circular value', async () => {
+    const { controller, ledger } = fixture()
+    const page = board(ledger, [])
+    await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: undefined as never }, signal()))
+      .rejects.toMatchObject({ code: 'dashboard/invalid-document', details: { reason: 'json' } })
+    const circular: { self?: unknown } = {}
+    circular.self = circular
+    await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: circular as never }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'json' } })
+    await expect(controller.save({
+      pageId: page.id, expectedHeadId: page.headRevisionId, document: { cards: [{ kind: 'nope' }] } as never,
+    }, signal())).rejects.toMatchObject({ details: { reason: 'schema' } })
+    const native = JSON.stringify
+    let calls = 0
+    const stringify = vi.spyOn(JSON, 'stringify').mockImplementation((value: unknown) => {
+      calls += 1
+      if (calls === 1) throw new Error('explode')
+      if (calls === 3) throw new Error('later')
+      return native(value)
+    })
+    try {
+      await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: { cards: [] } }, signal()))
+        .rejects.toThrow('explode')
+      calls = 1
+      await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: { cards: [] } }, signal()))
+        .rejects.toThrow('later')
+    } finally {
+      stringify.mockRestore()
+    }
+  })
+
+  it('rewrites one summary as the authenticated member and leaves other cards', async () => {
+    const { controller, ledger } = fixture({ kind: 'agent' })
+    const page = board(ledger, [
+      { kind: 'task-list', id: 'tasks', title: 'Tasks' },
+      { kind: 'agent-summary', id: 'sum', title: 'Sum', body: 'old', authorId: 'previous', generatedAt: at, sources: [] },
+    ])
+    const rewritten = await controller.rewriteSummary({
+      pageId: page.id, expectedHeadId: page.headRevisionId, cardId: 'sum', body: 'new', sources: ['source'],
+    }, signal())
+    const summary = rewritten.cards.find(card => card.id === 'sum')
+    expect(summary).toMatchObject({ body: 'new', authorId: 'human', sources: [{ id: 'source', access: 'missing' }] })
+    expect(summary?.kind === 'agent-summary' && summary.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+    expect(rewritten.cards.find(card => card.id === 'tasks')).toMatchObject({ kind: 'task-list' })
+    await expect(controller.rewriteSummary({
+      pageId: page.id, expectedHeadId: rewritten.page.headRevisionId, cardId: 'tasks', body: 'x', sources: [],
+    }, signal())).rejects.toMatchObject({ code: 'dashboard/refused', details: { reason: 'card-kind' } })
+    await expect(controller.rewriteSummary({
+      pageId: page.id, expectedHeadId: rewritten.page.headRevisionId, cardId: 'absent', body: 'x', sources: [],
+    }, signal())).rejects.toMatchObject({ code: 'dashboard/not-found', details: { reason: 'card' } })
+    await expect(controller.rewriteSummary({
+      pageId: page.id, expectedHeadId: rewritten.page.headRevisionId, cardId: 'sum', body: 'x'.repeat(4001), sources: [],
+    }, signal())).rejects.toMatchObject({ code: 'dashboard/invalid-document' })
+  })
+
+  it('propagates an access check that is not a denial', async () => {
+    const { controller, ledger } = fixture()
+    const task = ledger.add({ title: 'Locked', kind: 'task', status: 'running' })
+    ledger.denial.set(`${task.id}:read`, new Error('locked'))
+    const page = board(ledger, [{ kind: 'task-list', id: 'tasks', title: 'Tasks' }])
+    await expect(controller.get({ pageId: page.id }, signal())).rejects.toThrow('locked')
+  })
+
+  it('stops when the signal aborts before or during a read', async () => {
+    const { controller, ledger, services } = fixture()
+    const page = board(ledger, [])
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(controller.list(aborted.signal)).rejects.toThrow()
+    await expect(controller.get({ pageId: page.id }, aborted.signal)).rejects.toThrow()
+    await expect(controller.create({ title: 'Ops' }, aborted.signal)).rejects.toThrow()
+    const during = new AbortController()
+    const original = ledger.listPages.bind(ledger)
+    ledger.listPages = (spaceId) => {
+      during.abort()
+      return original(spaceId)
+    }
+    await expect(controller.list(during.signal)).rejects.toThrow()
+    services.tree.mockImplementation(() => {
+      during.abort()
+      return [{ objective: { id: 'root', title: 'Root' }, progress: 1, children: [] }]
+    })
+    const again = new AbortController()
+    services.tree.mockImplementation(() => {
+      again.abort()
+      return [{ objective: { id: 'root', title: 'Root' }, progress: 1, children: [] }]
+    })
+    await expect(controller.get({ pageId: page.id }, again.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    services.records.mockImplementation(() => { throw named('AbortError') })
+    await expect(controller.get({ pageId: page.id }, signal())).rejects.toMatchObject({ name: 'AbortError' })
+    services.records.mockReturnValue([])
+    services.stories.mockImplementation(() => { throw named('AbortError') })
+    await expect(controller.get({ pageId: page.id }, signal())).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('aborts after a write and before the follow-up read', async () => {
+    const { controller, ledger } = fixture()
+    const page = board(ledger, [])
+    const active = new AbortController()
+    const original = ledger.appendRevision.bind(ledger)
+    ledger.appendRevision = async (...args) => {
+      const revision = await original(...args)
+      active.abort()
+      return revision
+    }
+    await expect(controller.save({ pageId: page.id, expectedHeadId: page.headRevisionId, document: { cards: [] } }, active.signal))
+      .rejects.toThrow()
+  })
+
+  it('rejects invalid limits and mounts without replacing the objective service', async () => {
+    expect(Config({})).toMatchObject({
+      maxCards: 24, maxTitleLength: 80, maxSummaryLength: 4000, maxSources: 16, taskSampleLimit: 200, storySampleLimit: 20,
+    })
+    const invalid = [
+      { maxCards: 0 }, { maxCards: 101 }, { maxCards: 1.5 }, { maxSources: -1 }, { taskSampleLimit: 0 }, { storySampleLimit: 201 },
+    ]
+    for (const input of invalid) {
+      expect(() => Config(input as never)).toThrow()
+    }
     const ctx = new Context()
     roots.push(ctx)
-    ctx.provide('objectives', { tree: () => [], northStar: () => undefined } as never)
+    ctx.provide('spaceRegistry', new Ledger() as never)
     ctx.provide('verifiedSpaceMember', (() => undefined) as never)
+    ctx.provide('objectives', { tree: () => [] } as never)
+    ctx.provide('signals', { stories: () => [] } as never)
+    ctx.provide('workforce', { records: () => [] } as never)
+    ctx.provide('residents', { get: () => undefined } as never)
     const objectives = ctx.objectives
-    const fiber = ctx.plugin(plugin, { spaceId: 'space' })
+    ctx.provide('humanInbox', { list: () => [] } as never)
+    const fiber = ctx.plugin(plugin, plugin.Config({ spaceId: 'space-1', signals: { spaceId: 'space-1' } }))
     await fiber.await()
     expect(ctx.get('goalsPage')).toBeInstanceOf(GoalsController)
+    expect(ctx.get('dashboardPage')).toBeInstanceOf(DashboardsController)
+    expect(ctx.get('signalsPage')).toBeInstanceOf(plugin.SignalsController)
     expect(ctx.objectives).toBe(objectives)
+    expect(plugin.name).toBe('client-ui-goals-dashboards')
     await fiber.dispose()
     expect(ctx.get('goalsPage')).toBeUndefined()
-    expect(plugin.name).toBe('client-ui-goals-dashboards')
+    expect(ctx.get('dashboardPage')).toBeUndefined()
+    expect(ctx.get('signalsPage')).toBeUndefined()
   })
 })

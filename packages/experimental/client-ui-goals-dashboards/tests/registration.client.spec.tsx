@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
-/** Browser registration of the organization-chart main panel and its sidebar entry. */
+/** Browser registration of the dashboard main panel and its sidebar entry. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
+import { IconDataOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { apply, inject } from '../src/client/index.ts'
-import { Goals } from '../src/goals/Goals.tsx'
-import { IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import { en } from '../src/goals/locales.ts'
-import { PANEL_ID } from '../src/goals/mount.ts'
+import { Dashboards } from '../src/dashboards/Dashboards.tsx'
+import { en } from '../src/dashboards/locales.ts'
+import { PANEL_ID } from '../src/dashboards/mount.ts'
 import { port } from './support.client.ts'
+import { port as goalsPort } from './goals.support.client.ts'
+import { port as signalsPort } from './signals.support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -22,7 +24,7 @@ async function setup() {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
-  runtime.remote.provideNamespaces({ goalsPage: scripted })
+  runtime.remote.provideNamespaces({ goalsPage: goalsPort(), dashboardPage: scripted, signalsPage: signalsPort() })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -35,27 +37,23 @@ async function setup() {
   return { runtime, handle, scripted }
 }
 
-describe('Goals browser plugin', () => {
+describe('dashboard browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'remote.goalsPage'])
-    const main = runtime.slots.entries('main')
+    expect(inject).toEqual(['slots', 'locale', 'remote.goalsPage', 'remote.dashboardPage', 'remote.signalsPage'])
+    const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
-    expect(main[0]).toMatchObject({
-      component: Goals,
-      locale: 'goals',
-      options: { key: PANEL_ID },
-    })
-    const sidebar = runtime.slots.entries('sidebar.panellist')
+    expect(main[0]).toMatchObject({ component: Dashboards, locale: 'dashboards', options: { key: PANEL_ID } })
+    const sidebar = runtime.slots.entries('sidebar.panellist').filter(entry => entry.options !== undefined && 'id' in entry.options && entry.options.id === PANEL_ID)
     expect(sidebar).toHaveLength(1)
-    expect(sidebar[0]).toMatchObject({ component: IconGoalOutlineRegular })
-    expect(sidebar[0]?.options).toMatchObject({ id: PANEL_ID, order: 10 })
+    expect(sidebar[0]).toMatchObject({ component: IconDataOutlineRegular })
+    expect(sidebar[0]?.options).toMatchObject({ id: PANEL_ID, order: 14 })
     const entry = sidebar[0]
     const label = entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
       ? (entry.options.label as () => string)()
       : undefined
-    expect(label).toBe(en['panel'])
-    expect(runtime.ctx.locale.bind('goals')('panel')).toBe(en['panel'])
+    expect(label).toBe(en.panel)
+    expect(runtime.ctx.locale.bind('dashboards')('panel')).toBe(en.panel)
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
     expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
@@ -65,11 +63,11 @@ describe('Goals browser plugin', () => {
     const { runtime, scripted } = await setup()
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByRole('heading', { level: 1 })
-    expect(scripted.getTree).toHaveBeenCalledTimes(1)
+    expect(scripted.list).toHaveBeenCalledTimes(1)
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {
-    const { container } = render(<IconGoalOutlineRegular size={16} />)
+    const { container } = render(<IconDataOutlineRegular size={16} />)
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
   })
 })

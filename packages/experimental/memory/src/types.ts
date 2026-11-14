@@ -34,6 +34,9 @@ export interface MemoryWrite {
   readonly statement: string
   /** Names the statement is about; providers match entities exactly, case-insensitively. */
   readonly entities: readonly string[]
+  /** Explicit subject and single-valued predicate; both are required for conflict detection. */
+  readonly entity?: string
+  readonly predicate?: string
   readonly validFrom: Date
   readonly source: MemorySource
   readonly trust: Trust
@@ -49,6 +52,9 @@ export interface MemoryFact {
   readonly id: FactId
   readonly statement: string
   readonly entities: readonly string[]
+  /** Explicit subject and single-valued predicate; both are required for conflict detection. */
+  readonly entity?: string
+  readonly predicate?: string
   /** First instant at which the fact holds. */
   readonly validFrom: Date
   /** First instant at which the fact no longer holds; absent while it has not been invalidated. */

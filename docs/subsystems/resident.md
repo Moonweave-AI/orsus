@@ -215,6 +215,46 @@ Types: [SessionId](core.md)
 
 Source: [`packages/experimental/resident/src/controls-types.ts`](../../packages/experimental/resident/src/controls-types.ts)
 
+<a id="ctxresidentmaintenance--residentmaintenance"></a>
+
+### `ctx.residentMaintenance` — `ResidentMaintenance`
+
+Shared Host admission for episode extraction and consolidation.
+
+```ts cordis-catalog
+/**
+ * Read the durable summary without opening a Session.
+ * @param id - resident to read.
+ * @returns the summary, empty before the first successful consolidation.
+ */
+readSummary(id: ResidentId): string
+
+/**
+ * Replace a summary after checking the resident and the 200-word limit. Rejection writes nothing.
+ * @param id - resident to update.
+ * @param summary - plain summary text, at most 200 whitespace-separated words and 8000 characters.
+ * @returns after the replacement is durable.
+ */
+async writeSummary(id: ResidentId, summary: string): Promise<void>
+
+/**
+ * Await earlier maintenance leases, run one isolated turn, and dispose its Agent before releasing admission.
+ * @param id - owning resident.
+ * @param day - UTC maintenance date.
+ * @param request - model, scope, cancellation, and restrictions installed before Agent publication.
+ * @param run - operation using the admitted Agent; must honor request cancellation.
+ * @returns the operation's result after releasing the Agent.
+ */
+async run<T>(id: ResidentId, day: string, request: MaintenanceRequest, run: (agent: Agent) => Promise<T>): Promise<T>
+
+/** Stop admission, cancel the active turn, and drain all operations before resident storage closes. */
+async close(): Promise<void>
+```
+
+Types: [Agent](core.md)
+
+Source: [`packages/experimental/resident/src/maintenance.ts`](../../packages/experimental/resident/src/maintenance.ts)
+
 <a id="ctxresidentmemory--residentmemorylink-abstract-seam"></a>
 
 ### `ctx.residentMemory` — `ResidentMemoryLink` (abstract seam)

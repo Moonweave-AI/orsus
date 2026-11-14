@@ -1049,6 +1049,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Resolves the configured model and opens the same daily Resident Session under an Agent with no tools.',
   },
   {
+    key: 'residentMaintenance',
+    pkg: 'experimental-resident',
+    title: 'Resident maintenance admission',
+    mode: 'core',
+    consumers: ['experimental-memory-sqlite'],
+    note: 'Serializes isolated maintenance turns per resident and releases each maintenance Agent before admitting the next.',
+  },
+  {
     key: 'duties',
     pkg: 'experimental-duty',
     title: 'Duty admission service',
@@ -1148,6 +1156,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Signal pipeline',
     mode: 'core',
     note: 'Normalizes feed, message, webhook, Space, and A2A inputs into stories and delivers one framed signal brief per matching watch duty.',
+  },
+  {
+    key: 'replans',
+    pkg: 'experimental-signals',
+    title: 'Re-plan proposals',
+    mode: 'core',
+    note: 'Stores resident proposals to change the project graph, routes them by impact to the circle coordinator or the owner inbox, and writes decided ones through a registered applier.',
   },
   {
     key: 'objectives',
