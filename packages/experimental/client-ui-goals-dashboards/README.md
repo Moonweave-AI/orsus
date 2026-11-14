@@ -74,6 +74,8 @@ The minimum-relevance filter sends the floor to the Host. Stories derived from m
 
 ### Automation editor
 
+Sign in to Space before opening the editor. A change in member identity or permissions clears the loaded rules, draft, and run history.
+
 The editor needs [`automations`](../automations/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). Nest its settings under `automations`. A null `automations.spaceId` uses the Goals `spaceId`, so a deployment that only sets `spaceId` and `signals.spaceId` still loads.
 
 ```yaml

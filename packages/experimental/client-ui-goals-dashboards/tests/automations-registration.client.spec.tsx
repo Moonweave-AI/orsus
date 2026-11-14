@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 /** Browser registration of the automation editor and its sidebar entry. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { act, cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { IconListPenOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { registerPages as apply, pagesInject as inject } from '../src/client/pages.ts'
-import { Automations } from '../src/automations/Automations.tsx'
 import { en } from '../src/automations/locales.ts'
 import { PANEL_ID } from '../src/automations/mount.ts'
 import { port } from './automations.support.client.ts'
@@ -25,6 +24,16 @@ async function setup() {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
+  const lifetime = new AbortController()
+  let access: { signal: AbortSignal | undefined; revision: number } = { signal: lifetime.signal, revision: 0 }
+  const listeners = new Set<() => void>()
+  runtime.ctx.provide('uiSpaceMemberAccess', {
+    getSnapshot: () => access,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  })
   runtime.remote.provideNamespaces({
     automationsPage: scripted, dashboardPage: dashboardsPort(), goalsPage: goalsPort(), signalsPage: signalsPort(),
   })
@@ -37,7 +46,11 @@ async function setup() {
     'sidebar.panellist': { kind: 'list', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, scripted }
+  const switchMember = (signal?: AbortSignal): void => {
+    access = { signal, revision: access.revision + 1 }
+    for (const listener of listeners) listener()
+  }
+  return { runtime, handle, scripted, lifetime, switchMember }
 }
 
 describe('automation editor browser plugin', () => {
@@ -46,7 +59,7 @@ describe('automation editor browser plugin', () => {
     expect(inject).toContain('remote.automationsPage')
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
-    expect(main[0]).toMatchObject({ component: Automations, locale: 'automations', options: { key: PANEL_ID } })
+    expect(main[0]).toMatchObject({ locale: 'automations', options: { key: PANEL_ID } })
     const sidebar = runtime.slots.entries('sidebar.panellist').filter(entry => entry.options !== undefined && 'id' in entry.options && entry.options.id === PANEL_ID)
     expect(sidebar).toHaveLength(1)
     expect(sidebar[0]).toMatchObject({ component: IconListPenOutlineRegular })
@@ -63,6 +76,22 @@ describe('automation editor browser plugin', () => {
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByRole('heading', { level: 1, name: en.panel })
     expect(scripted.list).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears the editor on access loss and loads again for the next verified member', async () => {
+    const { runtime, scripted, lifetime, switchMember } = await setup()
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByRole('heading', { level: 1, name: en.panel })
+    await act(async () => {
+      lifetime.abort()
+      switchMember(lifetime.signal)
+    })
+    await slot.view.findByText(en['error.unauthenticated'])
+    expect(slot.view.queryByRole('heading', { level: 1, name: en.panel })).toBeNull()
+    await act(async () => { switchMember() })
+    await act(async () => { switchMember(new AbortController().signal) })
+    await slot.view.findByRole('heading', { level: 1, name: en.panel })
+    expect(scripted.list).toHaveBeenCalledTimes(2)
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {

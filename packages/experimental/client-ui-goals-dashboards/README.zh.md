@@ -74,6 +74,8 @@ kind: "package-reference"
 
 ### 自动化编辑器
 
+请先登录 Space 再打开编辑器。成员身份或权限变化会清除已加载的规则、草稿和运行记录。
+
 编辑器需要 Host 上已加载的 [`automations`](../automations/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。把它的设置放在 `automations` 之下。`automations.spaceId` 为 null 时使用目标页的 `spaceId`，因此只配置了 `spaceId` 和 `signals.spaceId` 的部署仍能加载。
 
 ```yaml
