@@ -506,6 +506,43 @@ describe('knowledge questions', () => {
     expect(text).not.toContain('owned fact statement')
   })
 
+  it('drops sources revoked while retrieval is pending before logging or returning', async () => {
+    const f = await fixture()
+    const append = vi.spyOn(sessionApi, 'appendPluginRecord')
+    let revoked = false
+    vi.spyOn(f.space, 'sessionBindings').mockImplementation(() => revoked ? [] : [binding('owned', f.spaceId)])
+    const resolve = f.space.resolveReadableRevision.bind(f.space)
+    vi.spyOn(f.space, 'resolveReadableRevision').mockImplementation((...args) => revoked ? undefined : resolve(...args))
+    f.searchSessions.mockResolvedValue({ items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'owned session snippet', seq: 4 } })] })
+    f.recall.mockImplementation(async () => {
+      revoked = true
+      return [fact({ id: 'ok', statement: 'owned fact statement', source: { session: 'owned', seq: 3 } })]
+    })
+    const answer = await f.ask()
+    expect(answer.citations).toEqual([])
+    expect(JSON.stringify(append.mock.calls)).not.toMatch(/public evidence|owned session snippet|owned fact statement/)
+  })
+
+  it('rejects a write when source access is revoked while page creation is pending', async () => {
+    const f = await fixture()
+    let revoked = false
+    vi.spyOn(f.space, 'sessionBindings').mockImplementation(() => revoked ? [] : [binding('owned', f.spaceId)])
+    f.searchSessions.mockResolvedValue({ items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'owned session snippet', seq: 4 } })] })
+    const answer = await f.ask()
+    expect(answer.citations.length).toBeGreaterThan(0)
+    const create = f.space.createPage.bind(f.space)
+    const pages = vi.spyOn(f.space, 'createPage').mockImplementation((input, authorize) => {
+      revoked = true
+      return create(input, authorize)
+    })
+    f.use(f.alicePeer)
+    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+    f.use(f.alicePeer)
+    const task = await f.controller.makeTask({ threadId: answer.threadId }, f.signal())
+    expect(pages).toHaveBeenCalledTimes(2)
+    expect(f.space.resolveReadableRevision(task.pageId, 'owner')?.text ?? '').not.toContain('owned session snippet')
+  })
+
   it('hides missing threads and another member’s thread', async () => {
     const f = await fixture()
     const answer = await f.ask()

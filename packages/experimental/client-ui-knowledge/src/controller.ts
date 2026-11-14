@@ -103,7 +103,7 @@ export class KnowledgeController extends TypertRemoteService {
     signal.throwIfAborted()
     this.authenticate()
     try {
-      return this.remember(asker, question, stored)
+      return this.remember(asker, question, this.recheck(asker, stored))
     } catch (error) {
       if (isAbort(error) || error instanceof RemoteError) throw error
       throw unavailable()
@@ -247,9 +247,9 @@ export class KnowledgeController extends TypertRemoteService {
     if (thread.principalId !== asker.principalId) throw notFound()
     if (thread.spaceId !== asker.spaceId) throw notFound()
     signal.throwIfAborted()
-    let citations: KnowledgeCitation[]
+    let citations: StoredCitation[]
     try {
-      citations = this.refilter(thread, asker)
+      citations = this.recheck(asker, thread.citations)
     } catch (error) {
       if (isAbort(error) || error instanceof RemoteError) throw error
       throw unavailable()
@@ -263,10 +263,13 @@ export class KnowledgeController extends TypertRemoteService {
         kind,
         bodyKind: 'prose',
         mediaType: 'text/markdown',
-        text: pageBody(thread.question, citations),
+        text: pageBody(thread.question, citations.map(present)),
         actorId: asker.principalId,
         ...(kind === 'task' ? { status: 'draft' as const } : {}),
-      }, () => { this.authenticate() })
+      }, () => {
+        this.authenticate()
+        if (!sameCitations(citations, this.recheck(asker, citations))) throw sourceChanged()
+      })
       return { pageId: created.page.id }
     } catch (error) {
       if (isAbort(error) || error instanceof RemoteError) throw error
@@ -275,10 +278,10 @@ export class KnowledgeController extends TypertRemoteService {
     }
   }
 
-  private refilter(thread: StoredThread, asker: VerifiedSpaceMember): KnowledgeCitation[] {
+  private recheck(asker: VerifiedSpaceMember, stored: readonly StoredCitation[]): StoredCitation[] {
     const allowed = allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)
-    const citations: KnowledgeCitation[] = []
-    for (const citation of thread.citations) {
+    const citations: StoredCitation[] = []
+    for (const citation of stored) {
       if (citation.kind === 'page') {
         const text = this.pinnedText(citation.pageId, asker.principalId, citation.revisionId)
         if (text === undefined) continue
@@ -288,13 +291,8 @@ export class KnowledgeController extends TypertRemoteService {
         })
         continue
       }
-      if (citation.kind === 'session') {
-        if (!allowed.has(citation.sessionId)) continue
-        citations.push(citation)
-        continue
-      }
-      if (!allowed.has(citation.sourceSessionId)) continue
-      citations.push({ kind: 'fact', factId: citation.factId, excerpt: citation.excerpt })
+      const sessionId = citation.kind === 'session' ? citation.sessionId : citation.sourceSessionId
+      if (allowed.has(sessionId)) citations.push(citation)
     }
     return citations
   }
@@ -357,6 +355,10 @@ function factCitation(item: MemoryItem, allowed: ReadonlySet<string>, excerptCha
   if (typeof session !== 'string' || !allowed.has(session)) return undefined
   if (item.statement.trim().length === 0 || item.id.length === 0) return undefined
   return { kind: 'fact', factId: item.id, sourceSessionId: session, excerpt: item.statement.slice(0, excerptChars) }
+}
+
+function sameCitations(a: readonly StoredCitation[], b: readonly StoredCitation[]): boolean {
+  return a.length === b.length && a.every((item, index) => JSON.stringify(item) === JSON.stringify(b[index]))
 }
 
 function present(citation: StoredCitation): KnowledgeCitation {
@@ -427,6 +429,10 @@ function unavailable(): RemoteError<'knowledge/unavailable'> {
 
 function forbidden(): RemoteError<'knowledge/forbidden'> {
   return new RemoteError('knowledge/forbidden', 'The page cannot be created.', {})
+}
+
+function sourceChanged(): RemoteError<'knowledge/unavailable'> {
+  return new RemoteError('knowledge/unavailable', 'Knowledge answers are unavailable.', {})
 }
 
 function notFound(): RemoteError<'knowledge/not-found'> {
