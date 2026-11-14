@@ -24,6 +24,8 @@ Every `space/changed` event gets its own `dedupeKey`, so two changes of one page
 
 ## Admission pipeline
 
+`DutyDeliveryOptions` accepts `{ deferredRedelivery: 'caller' }`: no Duty timer is registered for a deferral, and the caller owns retry and restart recovery. Without options, Duty retries at quiet-hours end.
+
 `deliver(event)` runs the stages in order and stops at the first drop or deferral. It collects `StageRecord` outcomes (`pass`, `skip`, `drop`, `defer`, or `coalesce`) by stage name (`normalize`, `route`, `rule-filter`, `triage`, `admission`, `execute`) and writes them with the decision.
 
 1. **normalize.** An event without an id, kind, origin source, valid trust level, string `dedupeKey`, valid `occurredAt` date, or array payload is dropped with `invalid-event`.
@@ -112,9 +114,10 @@ registerSource(source: TriggerSource): () => void
 /**
  * Submit an event to the admission pipeline.
  * @param event - incoming trigger event.
+ * @param options - caller-owned deferred retries; omit for Duty-owned timers.
  * @returns final admission decision.
  */
-deliver(event: TriggerEvent): Promise<AdmissionDecision>
+deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>
 
 /**
  * Read duty ledger records for a resident within a date range.

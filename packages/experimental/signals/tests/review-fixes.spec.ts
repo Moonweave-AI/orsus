@@ -77,7 +77,7 @@ it('retries unresolved delivery on recover and marks only an exact accepted duty
     config: { relevanceThreshold: 0.1 },
     residents: [resident({ id: 'ada', duties: [watchDuty('watch', { entities: ['acme'] })] })],
   })
-  h.decide = () => { throw new Error('offline') }
+  h.decide = event => ({ decision: 'dropped', eventId: event.id, reason: 'paused' })
   const result = await h.signals.ingestFeed(feed('one'), {
     descriptions: [{ id: 'goal', kind: 'objective', text: 'Acme storage release Acme shipped the storage release #acme #storage' }],
   })
@@ -202,4 +202,84 @@ it('evicts whole stories to bound total signals even when the story-count cap ha
   expect(h.signals.signals()).toHaveLength(1)
   expect(h.signals.stories()).toHaveLength(1)
   expect(h.signals.story(first.story.id)).toBeUndefined()
+})
+
+it('keeps the earliest retry, contains retry failures, and never retries an uncertain delivery', async () => {
+  const { createFakeClock } = await import('@moonweaveai/dsh-agent-loop-testkit')
+  const clock = createFakeClock(START)
+  const h = await boot({
+    clock, config: { relevanceThreshold: 0 },
+    residents: [resident({ id: 'ada', duties: [watchDuty('watch', { entities: ['acme'] })] })],
+  })
+  let delay = 2000
+  h.decide = event => ({
+    decision: 'deferred', eventId: event.id, residentId: h.residents[0]!.id, dutyId: DutyId('watch'),
+    until: new Date(clock.now().getTime() + delay), reason: 'quiet-hours',
+  })
+  const first = await h.signals.ingestFeed(feed('retry'))
+  delay = 1000
+  await h.signals.route(first.story.id)
+  delay = 3000
+  await h.signals.route(first.story.id)
+  expect(h.events).toHaveLength(3)
+  h.decide = () => { throw new Error('transport lost after dispatch') }
+  await clock.advance(1000)
+  await h.signals.recover()
+  expect(h.events).toHaveLength(4)
+  expect(h.reported).toHaveLength(1)
+  const failure = h.reported[0]
+  expect(failure).toBeInstanceOf(Error)
+  if (!(failure instanceof Error)) throw new Error('Expected a reported failure')
+  expect(failure.message).toContain('automatic retry suppressed')
+  await clock.advance(3000)
+  await h.signals.ingestFeed(feed('retry'))
+  expect(h.events).toHaveLength(4)
+})
+
+it.each(['removed', 'broken'])('contains a deferred retry whose story is %s', async (state) => {
+  const { createFakeClock } = await import('@moonweaveai/dsh-agent-loop-testkit')
+  const clock = createFakeClock(START)
+  const h = await boot({
+    clock, config: { relevanceThreshold: 0 },
+    residents: [resident({ id: 'ada', duties: [watchDuty('watch', { entities: ['acme'] })] })],
+  })
+  h.decide = event => ({
+    decision: 'deferred', eventId: event.id, residentId: h.residents[0]!.id, dutyId: DutyId('watch'),
+    until: new Date(clock.now().getTime() + 1000), reason: 'quiet-hours',
+  })
+  const first = await h.signals.ingestFeed(feed('retry'))
+  const table = openDomain(h.ctx, 'signal_story').table('records')
+  if (state === 'removed') await table.delete(first.story.id)
+  else await table.put(first.story.id, { ...first.story, signals: [] })
+  await clock.advance(1000)
+  await expect.poll(() => state === 'removed' || h.reported.length === 1).toBe(true)
+  expect(h.events).toHaveLength(1)
+  if (state === 'broken') {
+    const failure = h.reported[0]
+    expect(failure).toBeInstanceOf(Error)
+    if (!(failure instanceof Error)) throw new Error('Expected a reported failure')
+    expect(failure.message).toContain('no signals')
+  }
+})
+
+it('does not arm a retry when shutdown starts during admission', async () => {
+  const { createFakeClock } = await import('@moonweaveai/dsh-agent-loop-testkit')
+  const clock = createFakeClock(START)
+  const h = await boot({
+    clock, config: { relevanceThreshold: 0 },
+    residents: [resident({ id: 'ada', duties: [watchDuty('watch', { entities: ['acme'] })] })],
+  })
+  let closing: Promise<void> | undefined
+  h.decide = (event) => {
+    closing = h.signals.close()
+    return {
+      decision: 'deferred', eventId: event.id, residentId: h.residents[0]!.id, dutyId: DutyId('watch'),
+      until: new Date(clock.now().getTime() + 1000), reason: 'quiet-hours',
+    }
+  }
+  await h.signals.ingestFeed(feed('closing'))
+  await closing
+  await clock.advance(1000)
+  expect(h.events).toHaveLength(1)
+  expect(h.reported).toEqual([])
 })

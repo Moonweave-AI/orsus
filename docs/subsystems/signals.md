@@ -18,7 +18,7 @@ Story membership requires at least two shared body tags, anchor overlap and cent
 
 `relevance = cosine * credibility * novelty`. Credibility belongs to the primary source whose body is briefed; later sources cannot raise its weight. The stored score retains its components and matched description ids.
 
-Watch duties subscribe to `signal` with `{ entities?: string[], objectives?: string[] }`. Invalid subscriptions are reported and skipped. Events name one resident and `targetDutyId`. Only exact-duty acceptance marks `routedDuties`; duplicate ingest and `recover()` retry unfinished routes. Recovery preserves stored scores. Delivery and marking are separate commits, so a crash between them can repeat a brief.
+Watch duties subscribe to `signal` with `{ entities?: string[], objectives?: string[] }`. Invalid subscriptions are reported and skipped. Events name one resident and `targetDutyId`. Multiple matching subscriptions of one duty cause one attempt. `routedDuties` stores reservations committed before admission; definite rejection or deferral releases them, while exceptions keep them to suppress uncertain retries. Signals owns quiet-hours timers; startup recovery retries unreserved routes with stored scores. See the [delivery guarantees](../../packages/experimental/signals/README.md#known-limitations-and-deferred-work).
 
 ## Failures
 
@@ -117,7 +117,7 @@ route(id: StoryId, descriptions?: readonly ScoreDescription[]): Promise<RouteRes
 /**
  * Prune expired records, attach orphan signals, and retry unfinished duty routes.
  * Signal and story writes commit separately. Orphans are scored with no descriptions;
- * existing stories keep their stored scores during routing recovery.
+ * existing stories keep their stored scores during routing recovery. Reserved duties are never retried.
  * @returns how many signals were attached.
  */
 recover(): Promise<number>

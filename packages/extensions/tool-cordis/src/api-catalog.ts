@@ -1512,9 +1512,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'unregister disposer that stops the source.',
       },
       {
-        signature: 'deliver(event: TriggerEvent): Promise<AdmissionDecision>',
+        signature: 'deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>',
         description: 'Submit an event to the admission pipeline.',
-        parameters: [{ name: 'event', description: 'incoming trigger event.' }],
+        parameters: [{ name: 'event', description: 'incoming trigger event.' }, { name: 'options', description: 'caller-owned deferred retries; omit for Duty-owned timers.' }],
         returns: 'final admission decision.',
       },
       {
@@ -4654,7 +4654,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'recover(): Promise<number>',
-        description: 'Prune expired records, attach orphan signals, and retry unfinished duty routes. Signal and story writes commit separately. Orphans are scored with no descriptions; existing stories keep their stored scores during routing recovery.',
+        description: 'Prune expired records, attach orphan signals, and retry unfinished duty routes. Signal and story writes commit separately. Orphans are scored with no descriptions; existing stories keep their stored scores during routing recovery. Reserved duties are never retried.',
         parameters: [],
         returns: 'how many signals were attached.',
       },
@@ -10450,6 +10450,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DshEnvironmentKey',
     declaration: 'export type DshEnvironmentKey = `${typeof DSH_ENV_PREFIX}${string}`;',
+  },
+  {
+    name: 'DutyDeliveryOptions',
+    declaration: 'export interface DutyDeliveryOptions {\n    readonly deferredRedelivery: \'caller\';\n}',
   },
   {
     name: 'DutyId',

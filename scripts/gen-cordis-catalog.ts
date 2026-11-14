@@ -1114,6 +1114,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   InboxPageResult: 'approval.md',
   NewInboxItem: 'approval.md',
   AdmissionDecision: 'duty.md',
+  DutyDeliveryOptions: 'duty.md',
   DutyLedgerRange: 'duty.md',
   DutyLedgerRecord: 'duty.md',
   AgentBusService: 'agent-bus.md',

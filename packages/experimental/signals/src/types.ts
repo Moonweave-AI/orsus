@@ -204,7 +204,7 @@ export interface SignalStory {
   readonly trust: TriggerTrust
   readonly sources: readonly string[]
   readonly score: StoredScore
-  /** `${residentId}\\u001f${dutyId}` keys already given a trigger for this story. */
+  /** `${residentId}\\u001f${dutyId}` keys reserved before delivery; unknown outcomes remain reserved. */
   readonly routedDuties: readonly string[]
 }
 
@@ -330,7 +330,7 @@ export interface SignalsService {
   /**
    * Prune expired records, attach orphan signals, and retry unfinished duty routes.
    * Signal and story writes commit separately. Orphans are scored with no descriptions;
-   * existing stories keep their stored scores during routing recovery.
+   * existing stories keep their stored scores during routing recovery. Reserved duties are never retried.
    * @returns how many signals were attached.
    */
   recover(): Promise<number>

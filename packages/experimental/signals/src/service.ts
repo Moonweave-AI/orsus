@@ -7,7 +7,7 @@
  */
 
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import type { Clock } from '@moonweaveai/dsh-util-time'
+import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { TriggerEventId, type DutyService } from '@moonweaveai/dsh-experimental-duty'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import {
@@ -67,6 +67,7 @@ export interface SignalsEngineOptions {
 
 /** Stores signals and stories, scores them, and delivers one trigger per watch duty. */
 export class SignalsEngine implements SignalsService {
+  private readonly deferredTimers = new Map<StoryId, { timer: TimerHandle; until: number }>()
   private closed = false
   private shutdown: Promise<void> | undefined
   private tail: Promise<unknown> = Promise.resolve()
@@ -168,6 +169,8 @@ export class SignalsEngine implements SignalsService {
   close(): Promise<void> {
     if (this.shutdown !== undefined) return this.shutdown
     this.closed = true
+    for (const { timer } of this.deferredTimers.values()) this.options.clock.clearTimeout(timer)
+    this.deferredTimers.clear()
     this.shutdown = this.tail.then(() => undefined)
     return this.shutdown
   }
@@ -328,17 +331,23 @@ export class SignalsEngine implements SignalsService {
       return { story: saved, score, routed: [], routeFailures: [] }
     }
     const text = this.brief(saved)
+    const selected = new Set<string>()
     const fresh = scan.subscriptions.filter((subscription) => {
       const key = dutyKey(subscription.residentId, subscription.dutyId)
-      return this.canReadStory(subscription.residentId, saved)
-        && !saved.routedDuties.includes(key)
-        && subscriptionMatches(subscription, saved.entities, score.matchedDescriptionIds)
+      if (selected.has(key) || saved.routedDuties.includes(key)
+        || !this.canReadStory(subscription.residentId, saved)
+        || !subscriptionMatches(subscription, saved.entities, score.matchedDescriptionIds)) return false
+      selected.add(key)
+      return true
     })
     if (fresh.length === 0) return { story: saved, score, routed: [], routeFailures: [] }
     const routed: RouteReceipt[] = []
     const routeFailures: RouteFailure[] = []
     for (const subscription of fresh) {
       const eventId = this.mint('evt-')
+      const key = dutyKey(subscription.residentId, subscription.dutyId)
+      // Reserve before the external effect: an interrupted or rejected promise has an unknown delivery outcome.
+      saved = await this.putStory({ ...saved, routedDuties: [...saved.routedDuties, key] })
       try {
         const decision = await this.options.duties.deliver({
           id: TriggerEventId(eventId),
@@ -351,12 +360,14 @@ export class SignalsEngine implements SignalsService {
           targets: [subscription.residentId],
           targetDutyId: subscription.dutyId,
           topicHint: saved.id,
-        })
-        if ((decision.decision === 'activated' || decision.decision === 'coalesced')
-          && decision.residentId === subscription.residentId && decision.dutyId === subscription.dutyId) {
-          saved = await this.putStory({
-            ...saved, routedDuties: [...saved.routedDuties, dutyKey(subscription.residentId, subscription.dutyId)],
-          })
+        }, { deferredRedelivery: 'caller' })
+        if ((decision.decision !== 'activated' && decision.decision !== 'coalesced')
+          || decision.residentId !== subscription.residentId || decision.dutyId !== subscription.dutyId) {
+          saved = await this.putStory({ ...saved, routedDuties: saved.routedDuties.filter(item => item !== key) })
+          if (decision.decision === 'deferred'
+            && decision.residentId === subscription.residentId && decision.dutyId === subscription.dutyId) {
+            this.scheduleDeferred(saved.id, decision.until)
+          }
         }
         routed.push({
           residentId: subscription.residentId,
@@ -368,11 +379,30 @@ export class SignalsEngine implements SignalsService {
         routeFailures.push({
           residentId: subscription.residentId,
           dutyId: subscription.dutyId,
-          message: failureText(error),
+          message: `Delivery outcome unknown; automatic retry suppressed: ${failureText(error)}`,
         })
       }
     }
     return { story: saved, score, routed, routeFailures }
+  }
+
+  private scheduleDeferred(id: StoryId, until: Date): void {
+    if (this.closed) return
+    const previous = this.deferredTimers.get(id)
+    if (previous !== undefined) {
+      if (previous.until <= until.getTime()) return
+      this.options.clock.clearTimeout(previous.timer)
+    }
+    const timer = this.options.clock.setTimeout(() => {
+      this.deferredTimers.delete(id)
+      void this.enqueue(async () => {
+        const story = this.storyDomain.table('records').get(id)
+        if (story === undefined) return
+        const result = await this.routeStory(story, [], true)
+        for (const failure of result.routeFailures) this.options.report(new SignalsInvalid(failure.message))
+      }).catch((error: unknown) => { this.options.report(error) })
+    }, Math.max(0, until.getTime() - this.now()))
+    this.deferredTimers.set(id, { timer, until: until.getTime() })
   }
 
   private brief(story: SignalStory): string {

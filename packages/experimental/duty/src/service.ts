@@ -18,7 +18,7 @@ import { evaluateAdmissionCheck } from './admission.ts'
 import { deriveTopicKey, executeAdmission } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import type {
-  AdmissionDecision, DutyLedgerRange, DutyLedgerRecord, DutyService, PauseTarget,
+  AdmissionDecision, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyService, PauseTarget,
   StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
   TriggerEvent, TriggerSource,
 } from './types.ts'
@@ -206,11 +206,11 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     return Promise.resolve(results.slice(0, limit))
   }
 
-  async deliver(event: TriggerEvent): Promise<AdmissionDecision> {
+  async deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision> {
     if (this.closed) {
       return { decision: 'dropped', eventId: event.id, reason: 'triage-noop', message: 'Duty admission is shutting down.' }
     }
-    const delivery = this.deliverEvent(event)
+    const delivery = this.deliverEvent(event, options)
     this.deliveries.add(delivery)
     try {
       return await delivery
@@ -219,7 +219,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     }
   }
 
-  private async deliverEvent(event: TriggerEvent): Promise<AdmissionDecision> {
+  private async deliverEvent(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision> {
     const startTimeMs = this.options.clock.now().getTime()
     const stageOutcomes: Record<string, StageRecord> = {}
 
@@ -254,7 +254,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
     // Process first candidate (or evaluate across candidates)
     const candidate = candidates[0] as CandidateDuty
-    const decision = await this.evaluateCandidate(event, candidate, stageOutcomes, startTimeMs)
+    const decision = await this.evaluateCandidate(event, candidate, stageOutcomes, startTimeMs, options)
     return decision
   }
 
@@ -263,6 +263,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     candidate: CandidateDuty,
     stageOutcomes: Record<string, StageRecord>,
     startTimeMs: number,
+    options: DutyDeliveryOptions | undefined,
   ): Promise<AdmissionDecision> {
     const { residentId, duty } = candidate
     let resident: ReturnType<ResidentService['get']> | undefined
@@ -298,7 +299,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     )
 
     if (ruleResult.outcome !== 'pass') {
-      return this.recordRuleRejection(event, residentId, duty.id, ruleResult, stageOutcomes, startTimeMs)
+      return this.recordRuleRejection(event, residentId, duty.id, ruleResult, stageOutcomes, startTimeMs, options)
     }
     stageOutcomes['rule-filter'] = { status: 'pass' }
 
@@ -345,7 +346,9 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       || currentResident.charterRevision !== resident.charterRevision) {
       const message = 'The resident or duty is no longer available for this triage decision.'
       stageOutcomes.admission = { status: 'drop', detail: message }
-      const decision: AdmissionDecision = { decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason: 'no-route', message }
+      const decision: AdmissionDecision = {
+        decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason: 'no-route', message,
+      }
       await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision, triageRef)
       return decision
     }
@@ -354,7 +357,9 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     if (!topic.valid || topic.kind !== 'work') {
       const message = 'Duty admission requires a work thread topic.'
       stageOutcomes.triage = { status: 'drop', detail: message }
-      const decision: AdmissionDecision = { decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason: 'triage-noop', message }
+      const decision: AdmissionDecision = {
+        decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason: 'triage-noop', message,
+      }
       await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision, triageRef)
       return decision
     }
@@ -363,7 +368,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       event, residentId, currentDuty, currentResident.charter, this, admissionTime, this.options.globalDailyActivationCap,
     )
     if (currentRule.outcome !== 'pass') {
-      return this.recordRuleRejection(event, residentId, duty.id, currentRule, stageOutcomes, startTimeMs, triageRef)
+      return this.recordRuleRejection(event, residentId, duty.id, currentRule, stageOutcomes, startTimeMs, options, triageRef)
     }
 
     // Stage 5: Admission Checks
@@ -429,6 +434,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     ruleResult: Exclude<RuleFilterResult, { outcome: 'pass' }>,
     stageOutcomes: Record<string, StageRecord>,
     startTimeMs: number,
+    options: DutyDeliveryOptions | undefined,
     triageRef?: TriageDecision['triageRef'],
   ): Promise<AdmissionDecision> {
     if (ruleResult.outcome === 'defer') {
@@ -442,7 +448,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
         reason: 'quiet-hours',
       }
       await this.recordLedgerEntry(event, residentId, dutyId, stageOutcomes, startTimeMs, decision, triageRef)
-      this.scheduleDeferredRedelivery(event, ruleResult.until)
+      if (options?.deferredRedelivery !== 'caller') this.scheduleDeferredRedelivery(event, ruleResult.until)
       return decision
     }
 

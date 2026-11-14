@@ -62,7 +62,7 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | Method | Purpose |
 |---|---|
 | `registerSource(source)` | Registers an external or timer-based `TriggerSource`, returning a disposer to stop it. |
-| `deliver(event)` | Ingests a `TriggerEvent` into the 6-stage admission pipeline and returns the `AdmissionDecision`. |
+| `deliver(event, options?)` | Runs admission. Omit options for Duty-owned quiet-hours timers; `{ deferredRedelivery: 'caller' }` returns the deferral without a timer, leaving retry and recovery to the caller. |
 | `pause(target, reason, actor)` | Stores a pause for `'all'`, a resident, or a circle on behalf of `actor`. |
 | `resume(target, actor)` | Deletes the stored pause for the target. |
 | `isPaused(resident)` | Returns whether `'all'` or the resident is paused. |

@@ -247,7 +247,7 @@ describe('routing', () => {
     expect(reported.message).toContain('was ignored')
   })
 
-  it('leaves failed deliveries unmarked and retries them', async () => {
+  it('reserves uncertain deliveries and suppresses automatic retries', async () => {
     const h = await boot({
       config: { relevanceThreshold: 0 },
       residents: [
@@ -256,16 +256,20 @@ describe('routing', () => {
       ],
     })
     h.decide = (event) => {
+      expect(h.signals.stories()[0]?.routedDuties.length).toBeGreaterThan(0)
       if (event.targets?.[0] === h.residents[0]?.id) throw new Error('down')
       throw 'nope'
     }
     const created = await h.signals.ingestFeed(feed('a'))
     expect(created.routed).toEqual([])
-    expect(created.routeFailures.map(failure => failure.message)).toEqual(['down', 'story write failed'])
-    expect(created.story.routedDuties).toHaveLength(0)
+    expect(created.routeFailures.map(failure => failure.message)).toEqual([
+      'Delivery outcome unknown; automatic retry suppressed: down',
+      'Delivery outcome unknown; automatic retry suppressed: story write failed',
+    ])
+    expect(created.story.routedDuties).toHaveLength(2)
     const again = await h.signals.ingestFeed(feed('b'))
-    expect(again.routeFailures).toHaveLength(2)
-    expect(h.events).toHaveLength(4)
+    expect(again.routeFailures).toHaveLength(0)
+    expect(h.events).toHaveLength(2)
   })
 })
 

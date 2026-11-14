@@ -24,6 +24,8 @@ Duty 子系统决定一个事件是否唤醒常驻 agent。`ctx.duties` 接收�
 
 ## 准入管线
 
+`DutyDeliveryOptions` 接受 `{ deferredRedelivery: 'caller' }`：延期不登记 Duty 定时器，由调用方负责重试和重启恢复。省略选项时，Duty 在静默时段结束后重投。
+
 `deliver(event)` 按顺序运行各阶段，并在第一次丢弃或推迟时停止。它按阶段名（`normalize`、`route`、`rule-filter`、`triage`、`admission`、`execute`）收集 `StageRecord` 结果（`pass`、`skip`、`drop`、`defer` 或 `coalesce`），并将其与决定一同写入账本。
 
 1. **normalize。** 缺少 id、kind、origin source、有效 trust 级别、字符串 `dedupeKey`、有效 `occurredAt` 日期或数组 payload 的事件，以 `invalid-event` 丢弃。
@@ -112,9 +114,10 @@ registerSource(source: TriggerSource): () => void
 /**
  * Submit an event to the admission pipeline.
  * @param event - incoming trigger event.
+ * @param options - caller-owned deferred retries; omit for Duty-owned timers.
  * @returns final admission decision.
  */
-deliver(event: TriggerEvent): Promise<AdmissionDecision>
+deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>
 
 /**
  * Read duty ledger records for a resident within a date range.

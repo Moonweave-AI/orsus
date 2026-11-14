@@ -87,7 +87,7 @@ Membership requires a span within `storyWindowHours`, at least two shared anchor
 
 `relevance = cosine * credibility * novelty`. Cosine compares the centroid with description texts; an empty list scores 0. Credibility uses the first source, whose body appears in the brief, so later sources cannot increase its weight. Novelty is `1` minus the strongest cosine against another story inside `noveltyWindowDays`.
 
-The brief frames the first stored signal body and the story entity list. Flattening strips tags and control characters; `<` becomes fullwidth. Events name both the resident and `targetDutyId`. Only an exact `activated` or `coalesced` decision writes `routedDuties`, after delivery returns. Failed or rejected attempts remain retryable on duplicate ingest or recovery. Recovery preserves stored scores; delivery followed by a crash before marking may be retried with the same duty dedupe key.
+The brief frames the first stored signal body and the story entity list. Flattening strips tags and control characters; `<` becomes fullwidth. Events name both the resident and `targetDutyId`. Matching subscriptions are collapsed per resident/duty. Before calling Duty, Signals durably reserves that pair in `routedDuties`. An exact `activated` or `coalesced` decision keeps the reservation; a definite rejection or deferral releases it. Signals owns quiet-hours retries, preserves stored scores, and rechecks subscriptions and permissions. Startup recovery retries unreserved stories, including interrupted quiet-hours waits.
 
 Before concatenation, raw UTF-16 length is bounded; code-point limits apply before flattening. Caller entities are capped by count and 128 UTF-16 units each. Webhook serialization is incremental, capped by `maxSignalChars` UTF-16 units and 64 nesting levels. Dedupe keys use disjoint `raw:` and `sha256:` namespaces (`maxDedupeChars` must be at least 71). Published times are clamped to `[max(0, now - storyWindowHours), now]`. Ingest and recovery retain stories within the larger story/novelty window and at most `maxStories`, evicting oldest stories with their signals and dedupe rows. The combined signal count never exceeds `maxSignals`, evicting whole oldest stories when needed. At most `maxStories` unattached signals survive pruning; story members remain until their story is evicted.
 
@@ -129,7 +129,7 @@ A delivery appends one trigger to the duty path. Ingest does not rewrite earlier
 - The model brief is the first stored signal's flattened body plus the entity list, not a synthesis of every source.
 - Online clustering does not merge two stories that already exist.
 - Past `maxSignalsPerStory`, a further match increments `overflow` and is not stored.
-- Delivery and route marking are separate commits; recovery can repeat a delivery after a crash. Duty cooldown dedupe limits repeats but does not guarantee exactly-once delivery.
+- Reservations provide at-most-once delivery while a story is retained. A crash or exception after reservation can lose a brief; unknown outcomes stay reserved and return a route failure rather than retrying automatically. Inspect the duty ledger and work Session before deciding on manual recovery. Evicted stories and their dedupe records are no longer remembered.
 - The reduction fixture is a small curated release-watch feed of recorded public excerpts with editorial body tags, not a general-feed accuracy estimate.
 
 <a id="dev-note"></a>

@@ -18,7 +18,7 @@
 
 `relevance = cosine * credibility * novelty`。可信度属于简报正文所属的首个来源；后续来源不能提高其权重。已存分数保留各分量和匹配的描述 id。
 
-关注职责用 `signal` 及 `{ entities?: string[], objectives?: string[] }` 订阅。无效订阅会被报告并跳过。事件指定一个常驻成员与 `targetDutyId`。只有精确职责接纳后才标记 `routedDuties`；重复入库与 `recover()` 重试未完成的路由。恢复保留已存分数。投递与标记分别提交，因此两者之间的崩溃可能重复简报。
+关注职责用 `signal` 及 `{ entities?: string[], objectives?: string[] }` 订阅。无效订阅会被报告并跳过。事件指定一个常驻成员与 `targetDutyId`。同一职责的多条匹配订阅仅尝试一次。`routedDuties` 保存准入前提交的预留；明确拒绝或延期释放预留，异常则保留预留以抑制结果未知的重试。Signals 管理静默时段定时器；启动恢复用已存分数重试未预留路由。参见[投递保证](../../packages/experimental/signals/README.zh.md#known-limitations-and-deferred-work)。
 
 ## 失败
 
@@ -117,7 +117,7 @@ route(id: StoryId, descriptions?: readonly ScoreDescription[]): Promise<RouteRes
 /**
  * Prune expired records, attach orphan signals, and retry unfinished duty routes.
  * Signal and story writes commit separately. Orphans are scored with no descriptions;
- * existing stories keep their stored scores during routing recovery.
+ * existing stories keep their stored scores during routing recovery. Reserved duties are never retried.
  * @returns how many signals were attached.
  */
 recover(): Promise<number>

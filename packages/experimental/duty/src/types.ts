@@ -65,6 +65,12 @@ export interface TriggerEvent {
   readonly topicHint?: string | undefined
 }
 
+/** Options controlling who retries quiet-hours deferrals. */
+export interface DutyDeliveryOptions {
+  /** `caller` suppresses Duty timers; omission leaves redelivery with Duty. */
+  readonly deferredRedelivery: 'caller'
+}
+
 /**
  * An event producer that registers with the duty service as an effect.
  */
@@ -242,9 +248,10 @@ export interface DutyService {
   /**
    * Submit an event to the admission pipeline.
    * @param event - incoming trigger event.
+   * @param options - caller-owned deferred retries; omit for Duty-owned timers.
    * @returns final admission decision.
    */
-  deliver(event: TriggerEvent): Promise<AdmissionDecision>
+  deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>
 
   /**
    * Read duty ledger records for a resident within a date range.
