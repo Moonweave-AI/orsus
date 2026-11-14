@@ -357,6 +357,7 @@ flowchart LR
   svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
   pkg_experimental_signals["experimental-signals"]
   svc_signals["ctx.signals<br/>Signal pipeline"]
+  svc_replans["ctx.replans<br/>Re-plan proposals"]
   pkg_experimental_objectives["experimental-objectives"]
   svc_objectives["ctx.objectives<br/>Objective tree service"]
   pkg_experimental_a2a["experimental-a2a"]
@@ -459,6 +460,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residentTriage
   pkg_experimental_resident --> svc_residents
   pkg_experimental_rituals --> svc_rituals
+  pkg_experimental_signals --> svc_replans
   pkg_experimental_signals --> svc_signals
   pkg_experimental_space_chat --> svc_spaceChat
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
@@ -900,6 +902,7 @@ flowchart LR
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | 保存任务征集记录，记录投标信封，把任务授予得分最高的投标，并在项目图上以比较并交换方式写入唯一的任务负责人。 |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | 保存仪式定义和运行记录，安排各次发生，并通过职责准入与人类收件箱投递各阶段。 |
 | `ctx.signals` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | 把信息流、消息、webhook、Space 与 A2A 输入归一成故事，并为每个匹配的值守职责投递一份成型的信号简报。 |
+| `ctx.replans` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | 保存常驻成员对项目图的修改提案，按影响路由给圈子协调人或负责人收件箱，并通过已注册的应用方写入已决定的提案。 |
 | `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | 保存北极星、目标与关键结果，并通过已注册的解析器刷新已绑定的关键结果。 |
 | `ctx.a2aPeers` | `core` | [`experimental-a2a`](../packages/experimental/a2a) | - | - | - | 向已配置的外部 A2A 智能体发送消息，并把每个答复标记为不可信。 |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | 在当前一元连接上已验证的成员权限内搜索当前可读的 Space 页面，并返回页面标识。 |

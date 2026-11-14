@@ -156,7 +156,7 @@ function providePorts(ctx: Context, harness: Harness): void {
   }
   const residents: ResidentService = {
     provision: () => Promise.reject(new Error('unused')),
-    get: () => undefined,
+    get: id => harness.residents.find(item => item.id === id),
     list: () => harness.residents,
     amendCharter: () => Promise.reject(new Error('unused')),
     openThread: () => Promise.reject(new Error('unused')),

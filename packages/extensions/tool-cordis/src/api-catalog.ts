@@ -3635,6 +3635,78 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'replans',
+    summary: 'Re-plan proposals provided at `ctx.replans`.',
+    description: 'Re-plan proposals provided at `ctx.replans`.',
+    methods: [
+      {
+        signature: 'submit(input: NewReplanProposal): Promise<ReplanProposal>',
+        description: 'Capture a deep-frozen copy before queuing validation and storage, then route it. Owner-route proposals post an inbox item of kind `proposal`.',
+        parameters: [{ name: 'input', description: 'author, circle, impact, changes, and evidence.' }],
+        returns: 'the stored proposal, with `inboxItemId` set on the owner route.',
+        throws: ['ReplanInvalid when a field violates the rules.', 'ReplanNotPermitted when the author is archived, unknown, or below autonomy level 1 for `task`.', 'ReplanLimitExceeded when `maxOpenProposals` proposals already wait.', 'ReplanInboxUndelivered when the owner item was not posted. The proposal stays stored; `recover()` retries.', 'ReplanClosed when the service is shutting down.'],
+      },
+      {
+        signature: 'apply(id: ProposalId, actor: MemberRef): Promise<ReplanProposal>',
+        description: 'Apply a coordinator-route proposal. The actor must currently fill the circle\'s coordinator role. Owner-route proposals are applied through ReplanService.settle after the owner approves.',
+        parameters: [{ name: 'id', description: 'proposal to apply.' }, { name: 'actor', description: 'member requesting the apply.' }],
+        returns: 'the proposal in state `applied`, or `failed` when the applier threw.',
+        throws: ['ReplanNotFound when no proposal has that id.', 'ReplanNotProposed when the state is not `proposed`.', 'ReplanExpired when the proposal passed `expiresAt`; it is stored as `expired`.', 'ReplanNotPermitted when the route is `owner`, the actor is not the coordinator, is the author, or is an agent below autonomy level 3 for `task`.', 'ReplanApplierMissing when no applier is registered. The proposal stays `proposed`.', 'ReplanClosed when the service is shutting down.'],
+      },
+      {
+        signature: 'reject(id: ProposalId, actor: MemberRef): Promise<ReplanProposal>',
+        description: 'Reject a coordinator-route proposal. Same permission rules as ReplanService.apply.',
+        parameters: [{ name: 'id', description: 'proposal to reject.' }, { name: 'actor', description: 'member rejecting it.' }],
+        returns: 'the proposal in state `rejected`.',
+        throws: ['ReplanNotFound, ReplanNotProposed, ReplanExpired, ReplanNotPermitted, or ReplanClosed as for `apply`.'],
+      },
+      {
+        signature: 'settle(id: ProposalId): Promise<ReplanProposal>',
+        description: 'Follow the owner\'s inbox decision on an owner-route proposal: approved applies it, rejected or expired records that. An item still open changes nothing.',
+        parameters: [{ name: 'id', description: 'proposal whose inbox item to read.' }],
+        returns: 'the proposal after the settlement.',
+        throws: ['ReplanNotFound when no proposal has that id.', 'ReplanNotProposed when the state is not `proposed`.', 'ReplanNotPermitted when the route is `coordinator`, or the inbox has no item for it.', 'ReplanApplierMissing when the owner approved and no applier is registered. The proposal stays `proposed`.', 'ReplanClosed when the service is shutting down.'],
+      },
+      {
+        signature: 'proposal(id: ProposalId): ReplanProposal | undefined',
+        description: 'Read one proposal.',
+        parameters: [{ name: 'id', description: 'proposal id.' }],
+        returns: 'an isolated, deep-frozen proposal, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'proposals(): readonly ReplanProposal[]',
+        description: 'Read every proposal.',
+        parameters: [],
+        returns: 'isolated, deep-frozen proposals ordered by `createdAt`, then id.',
+      },
+      {
+        signature: 'metrics(): ReplanMetrics',
+        description: 'Compute acceptance and latency over stored proposals.',
+        parameters: [],
+        returns: 'the metrics recorded for gate G5.',
+      },
+      {
+        signature: 'registerApplier(applier: ReplanApplier): () => void',
+        description: 'Register the writer of project-graph changes and queue recovery of pending owner approvals.',
+        parameters: [{ name: 'applier', description: 'the explicit writer. One is allowed at a time and takes precedence over the default adapter.' }],
+        returns: 'disposer that removes it and restores the default adapter, if available.',
+        throws: ['ReplanInvalid when an explicit applier is already registered.'],
+      },
+      {
+        signature: 'recover(): Promise<number>',
+        description: 'Expire proposals past their deadline, mark interrupted applies `failed`, retry unposted owner items, and settle owner decisions.',
+        parameters: [],
+        returns: 'how many proposals changed.',
+      },
+      {
+        signature: 'close(): Promise<void>',
+        description: 'Reject later calls. The caller closes the domain after this resolves.',
+        parameters: [],
+        returns: 'when queued work has finished.',
+      },
+    ],
+  },
+  {
     key: 'residentBindings',
     summary: 'Read the exact stored resident thread binding.',
     description: 'Read the exact stored resident thread binding.',
@@ -11831,10 +11903,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type KeyResultBinding = {\n    readonly kind: \'manual\';\n} | {\n    readonly kind: \'task-rate\';\n    readonly scope: ScopeRef;\n} | {\n    readonly kind: \'record-aggregate\';\n    readonly source: BindingSourceId;\n    readonly op: AggregateOp;\n    readonly property?: string | undefined;\n    readonly filter?: Readonly<Record<string, FilterValue>> | undefined;\n};',
   },
   {
-    name: 'KeyResultId',
-    declaration: 'export type KeyResultId = Branded<\'KeyResultId\'>;',
-  },
-  {
     name: 'KeyResultPatch',
     declaration: 'export interface KeyResultPatch {\n    readonly title?: string;\n    readonly target?: KeyResultTarget;\n    readonly weight?: number;\n    readonly binding?: KeyResultBinding;\n}',
   },
@@ -12499,6 +12567,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n}',
   },
   {
+    name: 'NewReplanProposal',
+    declaration: 'export interface NewReplanProposal {\n    readonly storyId?: StoryId;\n    readonly author: ResidentId;\n    readonly circleId: CircleId;\n    readonly impact: ReplanImpact;\n    readonly changes: readonly ReplanChange[];\n    readonly evidence: ReplanEvidence;\n}',
+  },
+  {
     name: 'NewRitual',
     declaration: 'export interface NewRitual {\n    readonly kind: RitualKind;\n    readonly circleId?: CircleId | undefined;\n    readonly schedule: RitualSchedule;\n    readonly participants: readonly MemberRef[];\n    readonly facilitator: MemberRef;\n    readonly pageTemplate: string;\n    readonly facilitatorDelayMinutes?: number | undefined;\n}',
   },
@@ -13135,6 +13207,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PropertyValueResult = {\n    readonly previewId: string;\n    readonly stored: false;\n} | {\n    readonly previewId: null;\n    readonly stored: true;\n};',
   },
   {
+    name: 'ProposalId',
+    declaration: 'export type ProposalId = Branded<\'ProposalId\'>;',
+  },
+  {
+    name: 'ProposalInboxItemId',
+    declaration: 'export type ProposalInboxItemId = Branded<\'InboxItemId\'>;',
+  },
+  {
     name: 'ProposalReason',
     declaration: 'export interface ProposalReason {\n    readonly kind: OffboardingReasonKind;\n    readonly detail: string;\n}',
   },
@@ -13429,6 +13509,62 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RenderedDocumentBytes',
     declaration: 'export interface RenderedDocumentBytes extends WorkspaceFileBytes {\n    readonly missingFonts: string[];\n    readonly generation: OfficeToPdfGeneration;\n}',
+  },
+  {
+    name: 'ReplanApplier',
+    declaration: 'export interface ReplanApplier {\n    apply(request: ReplanApplyRequest): Promise<ReplanReceipt>;\n}',
+  },
+  {
+    name: 'ReplanApplyRequest',
+    declaration: 'export interface ReplanApplyRequest {\n    readonly proposalId: ProposalId;\n    readonly changes: readonly ReplanChange[];\n    readonly approvedBy: MemberRef;\n    readonly route: ReplanRoute;\n}',
+  },
+  {
+    name: 'ReplanChange',
+    declaration: 'export interface ReplanChange {\n    readonly op: ReplanOp;\n    readonly target: ReplanTarget;\n    readonly patch: Readonly<Record<string, JsonValue>>;\n}',
+  },
+  {
+    name: 'ReplanEvidence',
+    declaration: 'export interface ReplanEvidence {\n    readonly signals: readonly SignalId[];\n    readonly summary: string;\n}',
+  },
+  {
+    name: 'ReplanImpact',
+    declaration: 'export interface ReplanImpact {\n    readonly keyResults: readonly KeyResultId[];\n    readonly projects: readonly string[];\n    readonly scheduleDeltaDays: number;\n}',
+  },
+  {
+    name: 'ReplanMetrics',
+    declaration: 'export interface ReplanMetrics {\n    readonly submitted: number;\n    readonly applied: number;\n    readonly rejected: number;\n    readonly expired: number;\n    readonly failed: number;\n    readonly acceptanceRate?: number;\n    readonly latencySamples: number;\n    readonly latencyP50Ms?: number;\n    readonly latencyMaxMs?: number;\n}',
+  },
+  {
+    name: 'ReplanOp',
+    declaration: 'export type ReplanOp = (typeof REPLAN_OPS)[number];',
+  },
+  {
+    name: 'ReplanProposal',
+    declaration: 'export interface ReplanProposal {\n    readonly id: ProposalId;\n    readonly storyId?: StoryId;\n    readonly author: ResidentId;\n    readonly circleId: CircleId;\n    readonly impact: ReplanImpact;\n    readonly changes: readonly ReplanChange[];\n    readonly evidence: ReplanEvidence;\n    readonly state: ReplanState;\n    readonly route: ReplanRoute;\n    readonly routeReason: ReplanRouteReason;\n    readonly createdAt: number;\n    readonly expiresAt: number;\n    readonly latencyMs: number;\n    readonly inboxItemId?: ProposalInboxItemId;\n    readonly decidedBy?: MemberRef;\n    readonly decidedAt?: number;\n    readonly receipt?: ReplanReceipt;\n    readonly failure?: string;\n}',
+  },
+  {
+    name: 'ReplanReceipt',
+    declaration: 'export interface ReplanReceipt {\n    readonly revisions: readonly string[];\n}',
+  },
+  {
+    name: 'ReplanRoute',
+    declaration: 'export type ReplanRoute = \'coordinator\' | \'owner\';',
+  },
+  {
+    name: 'ReplanRouteReason',
+    declaration: 'export type ReplanRouteReason = (typeof REPLAN_ROUTE_REASONS)[number];',
+  },
+  {
+    name: 'ReplanState',
+    declaration: 'export type ReplanState = (typeof REPLAN_STATES)[number];',
+  },
+  {
+    name: 'ReplanTarget',
+    declaration: 'export interface ReplanTarget {\n    readonly kind: ReplanTargetKind;\n    readonly id: string;\n}',
+  },
+  {
+    name: 'ReplanTargetKind',
+    declaration: 'export type ReplanTargetKind = (typeof REPLAN_TARGET_KINDS)[number];',
   },
   {
     name: 'ReplayEnvelope',
