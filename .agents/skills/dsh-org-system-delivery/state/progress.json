@@ -131,7 +131,10 @@
     "P5-B4",
     "U4-2",
     "U4-3",
-    "P6-B1"
+    "P6-B1",
+    "inbox-urgency-closure",
+    "rehire-approval-closure",
+    "cross-circle-drill"
   ],
   "inProgress": {
     "U4-6": {
@@ -514,6 +517,10 @@
     {
       "date": "2026-11-14",
       "event": "The owner approved using existing page share permission to widen private page visibility and total model input plus output token limits per automation trigger, including triage and retries with the existing resident cost budget retained. Focused repair, replay and Web branches remain under test. No new manifest package has been accepted."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Inbox urgency and original-audit rehire retry fixes published. The keyless G3 walkthrough now exercises true Bus causality through persisted Agent Sessions; G2/G3 stay open for the real trial and model evidence. This batch does not change the accepted manifest total."
     }
   ],
   "extra": {
@@ -1532,15 +1539,15 @@
     "doc-sync-fix": "merged; doc-sync 43/43 on integration; families.spec lists all 72 experimental packages",
     "inbox-urgency-closure": {
       "branch": "org/integration",
-      "status": "Independent review approved. Lead passed 73 Inbox tests with 100% changed source coverage, one keyless approval replay, 7 artifact and 2 aggregate gates, and the documentation website and catalog checks. The state-record format was corrected and repository references rechecked."
+      "status": "Landed in org/integration. Independent review, 73 Inbox tests with 100% coverage, one keyless replay, 7 artifact and 2 aggregate gates. 42 doc-sync gates passed before correction to the progress-file references; the failed repository references gate passed after correction."
     },
     "rehire-approval-closure": {
       "branch": "org/P4/rehire-approval-closure",
-      "status": "Standalone audited retry fix; independent review and Lead 327 tests/100% service coverage passed. Integration gates pending."
+      "status": "Landed in org/integration. Independent review, Lead 327 tests and 100% service coverage; 7 artifact, 2 aggregate, 21 doc-quick, 5 push typecheck gates."
     },
     "browser-remote-closure": {
       "branch": "org/P6/browser-remote-closure",
-      "status": "Five standard namespaces boot in built Web and unbound Inbox is rejected. Authenticated browser path and benchmark pending."
+      "status": "Narrow Home, Inbox and Planner candidate with verified Space lease revision, protected-response recheck and uniform Inbox access errors. Exact signed-in real Web test pending. Org and Workforce await explicit Space ownership decision."
     },
     "signal-gate-replay": {
       "branch": "org/P5/signal-gate-replay",
@@ -1548,7 +1555,7 @@
     },
     "cross-circle-drill": {
       "branch": "org/P3/cross-circle-drill",
-      "status": "Keyless simulation under construction. G2 real trial is deferred."
+      "status": "Keyless simulation uses real Session causality: 3 circles, 8 residents, 15 tasks with unique award and independent acceptance. Model, bids, evidence and costs scripted. Independent review and Lead 34 tests, 100% Bus service coverage, 7 artifact, 2 aggregate gates. G2/G3 live gates remain open."
     },
     "docs-closure": {
       "branch": "org/P6/docs-closure",
@@ -1560,15 +1567,15 @@
     },
     "knowledge-private-create": {
       "branch": "org/P5/knowledge-private-create",
-      "status": "Private page publication and owner-approved existing share permission change being tested."
+      "status": "New private publication, owner-approved share enforcement, exact read on retry and durable deletion tombstone independently reviewed. 379 tests and one skip, plus seven scoped SQLite cases; full integration coverage and consumer pending."
     },
     "inbox-stable-approval": {
       "branch": "org/P5/inbox-stable-approval",
-      "status": "Recovery-safe trusted owner approval creation under development."
+      "status": "Independent review approved. 78 tests and 100% provider coverage. Direct Row and audit operation exact retry digests in typed Host surface. Needs production Automations outbox and uniform Inbox Remote absence handling."
     },
     "autonomy-seat-inject": {
       "branch": "org/P6/autonomy-seat-inject",
-      "status": "Actual organization profile loader found missing service injection. Scoped fix under development."
+      "status": "Actual Loader source and provider withdrawal fixes independently approved. 112 tests and 100% changed file. Shipped Headless now boots and executes test flow; aligning smoke with current approval draft behavior before integration."
     }
   },
   "approvedDecisions": {
