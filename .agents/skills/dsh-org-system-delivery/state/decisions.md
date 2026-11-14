@@ -106,3 +106,8 @@ The owner ruled that the checks blocked by money or real time (the 14-day trial 
 
 - Work package: P5-B7. The earlier Lead decision that deferred the command-palette contribution and kept Session and memory retrieval denied is withdrawn, because an independent review showed the P5-B7 design requires the palette question mode, Session and memory retrieval filtered by the asker, and the "save as page" and "make task" actions.
 - Decision: the Host provider moves out of `resident` into a new package `client-ui-knowledge` whose `.` entry is the Host controller (Remote namespace `knowledgePage`) and whose `./client` entry contributes the palette question mode. This uses only standard export keys and keeps Host-only types out of the client program. The manifest path `packages/experimental/resident/templates/knowledge*` still holds the role template; the new package is an additional path.
+
+### Owner answers on 2026-11-14: private Space pages and automation budgets
+
+- P5-B7: require the existing page share permission when widening a private page through `setAudience`. Document the authorization change.
+- P5-B1: count the model input and output tokens for each automation trigger, including its triage and retries. Also apply the current Resident cost budget. Defer a model request when the provider cannot support pre-dispatch reservation and accounting.
