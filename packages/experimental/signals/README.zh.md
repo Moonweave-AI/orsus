@@ -192,7 +192,7 @@ const proposal = await ctx.replans.submit({
 - 相似度使用本地词元哈希，不是模型嵌入。
 - 描述文本由调用方提供。本包不读取目标服务。
 - 重新规划提案由独立的 `signals-replans` 插件存储；`signals` 插件不加载它，目前也没有 profile 加载它。
-- 默认应用方仅在启动时通过 `ctx.get` 同时找到 `spaceRegistry` 与 `projectGraph` 时注册。它只支持包含 `ownerPrincipalId` 和 `expectedRevision` 的任务 `update` 补丁，要求人类批准者，且任务必须位于项目之下。它调用真实的 `setTaskOwner` 比较并交换 API，写入前检查所有修改；其他修改需通过 `registerApplier` 注册完整提供方。缺少任一服务时不注册应用方，已批准的提案保持 `proposed`，并报告 `ReplanApplierMissing`。
+- 默认应用方仅作为后备，在启动时通过 `ctx.get` 同时找到 `spaceRegistry` 与 `projectGraph` 时可用。它只支持包含 `ownerPrincipalId` 和 `expectedRevision` 的任务 `update` 补丁，要求人类批准者，且任务必须位于项目之下。它调用真实的 `setTaskOwner` 比较并交换 API，写入前检查所有修改；其他修改需通过 `registerApplier` 注册完整提供方。通过 `registerApplier` 显式注册的提供方优先；撤销后恢复后备应用方。每次应用仅调用选中的写入方。缺少任一服务时没有后备应用方，已批准的提案保持 `proposed`，并报告 `ReplanApplierMissing`。
 - 已接受的偏差：任务协议不提供修订元数据或不可变修订 id。默认应用方返回 `revisions: []`，无法把提案 id 写入修订元数据，也不提供提案 id 幂等性。提案保留自身 id、修改和批准记录。完整应用方必须在修订元数据中记录 `proposalId`、`approvedBy`，并以提案 id 为幂等键。多任务写入按顺序执行，可能部分提交；失败或中断后应检查任务协议。
 - 本包没有权威旧记录解析器，因此绝对日期与未知项目图编辑需要负责人审核。
 - 协调人路线的提案不会通知协调人；协调人通过 `proposals()` 找到它。

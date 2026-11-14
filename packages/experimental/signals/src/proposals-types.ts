@@ -287,9 +287,9 @@ export interface ReplanService {
 
   /**
    * Register the writer of project-graph changes and queue recovery of pending owner approvals.
-   * @param applier - the writer. One is allowed at a time.
-   * @returns disposer that removes it.
-   * @throws ReplanInvalid when an applier is already registered.
+   * @param applier - the explicit writer. One is allowed at a time and takes precedence over the default adapter.
+   * @returns disposer that removes it and restores the default adapter, if available.
+   * @throws ReplanInvalid when an explicit applier is already registered.
    */
   registerApplier(applier: ReplanApplier): () => void
 

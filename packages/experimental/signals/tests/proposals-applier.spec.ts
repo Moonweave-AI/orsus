@@ -50,6 +50,35 @@ it('automatically writes a real task agreement and retains the proposal approval
   expect(h.ctx.projectGraph.taskRevision({ spaceId: space.id, projectId: project.projectId, actorId: 'owner' }, task.page.id)).toBe(2)
 })
 
+it('uses a later provider exclusively and restores the fallback when its fiber unloads', async () => {
+  const { h, registry, space, task, proposal, change } = await fixture()
+  const actor = { kind: 'human' as const, principal: 'owner' }
+  h.coordinator.current = actor
+  const fallbackWrite = vi.spyOn(h.ctx.projectGraph, 'setTaskOwner')
+  const apply = vi.fn(() => Promise.resolve({ revisions: ['custom-revision'] }))
+  const provider = await h.ctx.plugin({
+    name: 'custom-replan-applier',
+    inject: ['replans'],
+    apply: (ctx) => { ctx.effect(() => ctx.replans.registerApplier({ apply })) },
+  })
+
+  expect(await h.replans.apply(proposal.id, actor)).toMatchObject({
+    state: 'applied', receipt: { revisions: ['custom-revision'] },
+  })
+  await h.replans.recover()
+  expect(apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ proposalId: proposal.id }))
+  expect(fallbackWrite).not.toHaveBeenCalled()
+
+  await provider.dispose()
+  const next = await h.replans.submit(proposalFor((await h.space('b')).signal!.id, { changes: [change] }))
+  expect(await h.replans.apply(next.id, actor)).toMatchObject({ state: 'applied', receipt: { revisions: [] } })
+  await h.replans.recover()
+  expect(apply).toHaveBeenCalledTimes(1)
+  expect(fallbackWrite).toHaveBeenCalledTimes(1)
+  expect(registry.snapshot(space.id, 'owner').taskMeta.find(row => row.pageId === task.page.id))
+    .toMatchObject({ ownerPrincipalId: 'new-owner', revision: 2 })
+})
+
 it('rejects unsupported edits before writing any task', async () => {
   const { applier, request, change, registry, space, task } = await fixture()
   const patches: ReplanChange['patch'][] = [{}, { ownerPrincipalId: '' }, { ownerPrincipalId: 'x', expectedRevision: '1' },

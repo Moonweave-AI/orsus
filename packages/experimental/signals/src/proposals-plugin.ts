@@ -158,7 +158,9 @@ export async function applyReplans(ctx: Context, config: ReplanConfig): Promise<
 }
 
 function engineOptions(config: ReplanConfig, options: ReplanPluginOptions, ctx: Context): ReplanEngineOptions {
+  const fallbackApplier = defaultReplanApplier(ctx)
   return {
+    ...(fallbackApplier === undefined ? {} : { fallbackApplier }),
     clock: options.clock,
     ids: options.ids ?? randomUUID,
     signals: ctx.signals,
@@ -202,8 +204,6 @@ async function start(ctx: Context, config: ReplanConfig, options: ReplanPluginOp
       engine.settle(target.id).catch((error: unknown) => { ctx.logger.warn(error) })
     })
     yield ctx.provide('replans', engine)
-    const applier = defaultReplanApplier(ctx)
-    if (applier !== undefined) yield engine.registerApplier(applier)
   }, 'signals.replans')
   engine.recover().catch((error: unknown) => { ctx.logger.warn(error) })
 }

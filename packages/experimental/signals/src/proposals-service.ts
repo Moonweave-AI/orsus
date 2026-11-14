@@ -36,6 +36,8 @@ export const AUTHOR_MIN_LEVEL = 1
 
 /** Clock, id source, ports, and the validated tunables. */
 export interface ReplanEngineOptions {
+  /** Used only when no explicit applier is registered; absent means no fallback writer. */
+  readonly fallbackApplier?: ReplanApplier
   readonly clock: Clock
   /** Mints raw id text. Blank text is rejected before a write. Values must be unique. */
   readonly ids: () => string
@@ -354,7 +356,7 @@ export class ReplanEngine implements ReplanService {
   }
 
   private async execute(proposal: ReplanProposal, approvedBy: MemberRef): Promise<ReplanProposal> {
-    const applier = this.applier
+    const applier = this.applier ?? this.options.fallbackApplier
     if (applier === undefined) throw new ReplanApplierMissing()
     const reserved = await this.put({ ...proposal, state: 'applying', decidedBy: approvedBy, decidedAt: this.now() })
     let receipt
