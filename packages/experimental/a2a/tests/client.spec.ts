@@ -99,7 +99,7 @@ describe('A2aPeers', () => {
     await expect(unreachable.getTask('nobody', 'r')).rejects.toMatchObject({ code: 'peer-unknown' })
     await expect(client(fakeFetch(() => json({})), {}).getTask('secured', 'r')).rejects.toMatchObject({ code: 'peer-credential-missing' })
     await expect(client(fakeFetch(() => json({})), { PEER_TOKEN: '' }).getTask('secured', 'r')).rejects.toMatchObject({ code: 'peer-credential-missing' })
-    const failure = await unreachable.getTask('secured', 'r').then(() => undefined, (error: Error) => error)
+    const failure = await unreachable.getTask('secured', 'r').then(() => undefined, (error: unknown) => error instanceof Error ? error : undefined)
     expect(failure).toMatchObject({ code: 'peer-unreachable' })
     expect(failure?.message).not.toContain('secret-token')
     const odd = client(fakeFetch(() => { throw 'string failure' }))
