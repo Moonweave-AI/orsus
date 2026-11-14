@@ -62,6 +62,8 @@ A non-integer or non-positive value fails when the loader validates the config. 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+`revokeResident` durably denies resident sends and delivery and removes thread subscriptions; `restoreResident` permits new work without restoring old subscriptions. Host-only `handoff` stores a notification under a durable operation key and rejects conflicting reuse. It honors thread and pair limits. A failed delivery retries the retained envelope; an interrupted delivery receipt can cause repeated delivery.
+
 Domains `bus_thread` and `bus_envelope` are separate. A transaction never writes both. `bus_thread` stores `id`, `topic`, `participants`, `starter`, `budgetRef`, `state` (`open`, `frozen`, or `closed`), `tokensUsed`, `createdAt`, and the freeze reason when the thread is frozen. `bus_envelope` stores the envelope plus delivery receipts and token charges.
 
 For each resident recipient the service calls `ctx.residents.openThread(recipient, topicKey)` with topic key `bus:` plus the thread id, then queues the framed message. A running agent receives it with `steer`. An idle agent receives it with `followup`, which wakes a resumed session. A human recipient gets an inbox item from `ctx.humanInbox`. `hop` starts at 0. A reply uses the causing envelope's hop plus one and sets `causedBy` from that envelope.

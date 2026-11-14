@@ -62,6 +62,8 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+`handoffAssignment` 比较完整的原始未结束任职，在同一事务中结束原任职、任命继任者并写入回执。重放原请求不会改变后续席位变更；不同请求或并发所有权变更会被拒绝，且不写入。
+
 ### 存储
 
 四个领域各自有一张 `records` 表：`circle`、`role`、`assignment` 和 `decision_record`。一次写入只使用该领域自己的事务。创建圈子不会写入角色领域；它把铸出的协调者角色 id 存在圈子上。同一角色的任命历史留在任命领域中，键为角色 id 和 `since`。

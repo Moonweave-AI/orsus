@@ -1,0 +1,318 @@
+/** Task extension traffic through the real SDK and ToolRuntime, without sockets or subprocesses. */
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { InMemoryTransport, specTypeSchemas, Client, type JSONRPCMessage, type Transport } from '@modelcontextprotocol/client'
+import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import ToolRuntime from '@moonweaveai/dsh-tools'
+import { ToolCallId } from '@moonweaveai/dsh-llm'
+import { apply, Config } from '../src/index.ts'
+import { startConnection, resolveReconnectPolicy } from '../src/connection.ts'
+import { installTasks, TASKS_EXTENSION } from '../src/tasks.ts'
+
+const { mockTransport } = vi.hoisted(() => ({ mockTransport: vi.fn<() => Transport>() }))
+vi.mock('../src/transport.ts', () => ({ createTransport: mockTransport }))
+
+const base = {
+  taskId: 'opaque-task', status: 'working', createdAt: '2026-07-28T00:00:00Z',
+  lastUpdatedAt: '2026-07-28T00:00:00Z', ttlMs: null, pollIntervalMs: 1,
+}
+const output = { content: [{ type: 'text', text: 'finished' }] }
+
+async function fixture(
+  states: Record<string, unknown>[],
+  options: { timeout?: number; declared?: boolean; seed?: object; failCancel?: boolean } = {},
+) {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(ToolRuntime)
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+  mockTransport.mockReturnValue(clientTransport)
+  const seen: JSONRPCMessage[] = []
+  const errors: string[] = []
+  ctx.logger.warn = (message: unknown) => { errors.push(String(message)) }
+  serverTransport.onmessage = (message) => {
+    seen.push(message)
+    if (!('method' in message) || !('id' in message)) return
+    let result: Record<string, unknown>
+    switch (message.method) {
+      case 'server/discover':
+        result = { supportedVersions: ['2026-07-28'], capabilities: {
+          tools: {}, ...options.declared === false ? {} : { extensions: { [TASKS_EXTENSION]: {} } },
+        }, ttlMs: 0, cacheScope: 'private', _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'tasks', version: '1' } } }
+        break
+      case 'tools/list':
+        result = { tools: [{ name: 'work', inputSchema: { type: 'object' } }], ttlMs: 0, cacheScope: 'private' }
+        break
+      case 'tools/call': result = { ...base, ...options.seed, resultType: 'task' }; break
+      case 'tasks/get': result = { ...base, ...states.shift() }; break
+      case 'tasks/cancel':
+        if (options.failCancel) {
+          void serverTransport.send({ jsonrpc: '2.0', id: message.id, error: { code: -32603, message: 'cancel failed' } })
+          return
+        }
+        result = {}
+        break
+      default: result = {}
+    }
+    void serverTransport.send({ jsonrpc: '2.0', id: message.id, result: { resultType: 'complete', ...result } })
+  }
+  await serverTransport.start()
+  onTestFinished(() => serverTransport.close())
+  const handle = startConnection(ctx, {
+    transport: 'stdio', serverName: 'tasks', command: '', args: [], env: {}, cwd: '',
+    toolCallTimeoutMs: options.timeout ?? 5000, taskPollIntervalMs: 1, failOnStartupError: true,
+  }, resolveReconnectPolicy({ enabled: false }, 'tasks'))
+  onTestFinished(() => handle.dispose())
+  expect(await handle.ready).toEqual({})
+  const execute = (signal = new AbortController().signal) => ctx.tools.execute({
+    name: 'mcp__tasks__work', arguments: {}, callId: ToolCallId('tasks'), signal,
+  })
+  return { execute, seen, errors, handle }
+}
+
+describe('MCP Tasks extension', () => {
+  it('polls to final output and sends version and extension metadata on every request', async () => {
+    const { execute, seen } = await fixture([{ status: 'working' }, { status: 'completed', result: output }])
+    const result = await execute()
+    if (result.isError) throw new Error(JSON.stringify(result))
+    expect(result).toMatchObject({ isError: false, value: output })
+    expect(seen.filter(message => 'method' in message && message.method === 'tasks/get')).toHaveLength(2)
+    for (const message of seen) {
+      if (!('method' in message) || !('id' in message)) continue
+      expect(message.params?._meta).toMatchObject({
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities': { extensions: { [TASKS_EXTENSION]: {} } },
+      })
+    }
+  })
+
+  it('declines task elicitation once per key via tasks/update', async () => {
+    const input = { status: 'input_required', inputRequests: { consent: { method: 'elicitation/create', params: {} } } }
+    const { execute, seen } = await fixture([input, input, { status: 'completed', result: output }])
+    expect((await execute()).isError).toBe(false)
+    const updates = seen.filter(message => 'method' in message && message.method === 'tasks/update')
+    expect(updates).toHaveLength(1)
+    const response = { action: 'decline' }
+    expect(specTypeSchemas.ElicitResult['~standard'].validate(response)).not.toHaveProperty('issues')
+    expect(updates[0]).toMatchObject({ params: {
+      taskId: base.taskId, inputResponses: { consent: { action: 'decline' } },
+    } })
+  })
+
+  it.each([
+    { status: 'failed', error: { code: -32000, message: 'remote failure' } },
+    { status: 'cancelled' },
+    { status: 'completed', result: { content: 'invalid' } },
+    { status: 'completed', result: { content: [], isError: true } },
+    { status: 'invented' },
+    { status: 'input_required', inputRequests: { roots: { method: 'roots/list' } } },
+    { taskId: 'another-task' },
+    { pollIntervalMs: 2 ** 32 },
+  ])('contains invalid or unsuccessful task state %j', async (state) => {
+    const { execute } = await fixture([state])
+    expect((await execute()).isError).toBe(true)
+  })
+
+  it('uses the configured fallback interval when the server omits one', async () => {
+    const { execute } = await fixture([{ status: 'working', pollIntervalMs: undefined },
+      { status: 'completed', result: output }], { seed: { pollIntervalMs: undefined } })
+    expect((await execute()).isError).toBe(false)
+  })
+
+  it('rejects undeclared task support', async () => {
+    const { execute, seen } = await fixture([], { declared: false })
+    expect((await execute()).isError).toBe(true)
+    expect(seen.some(message => 'method' in message && message.method === 'tasks/get')).toBe(false)
+  })
+
+  it('rejects malformed task handles', async () => {
+    const { execute } = await fixture([], { seed: { taskId: '' } })
+    expect((await execute()).isError).toBe(true)
+  })
+
+  it('cancels the remote task when the caller aborts while polling', async () => {
+    const { execute, seen } = await fixture([])
+    const controller = new AbortController()
+    const execution = execute(controller.signal)
+    await vi.waitFor(() => { expect(seen.some(message => 'method' in message && message.method === 'tasks/get')).toBe(true) })
+    controller.abort()
+    expect((await execution).isError).toBe(true)
+    await vi.waitFor(() => { expect(seen.some(message => 'method' in message && message.method === 'tasks/cancel')).toBe(true) })
+  })
+
+  it('reports an unknown remote outcome when cancellation fails', async () => {
+    const { execute, errors } = await fixture([], { timeout: 20, failCancel: true })
+    expect((await execute()).isError).toBe(true)
+    await vi.waitFor(() => { expect(errors.some(message => message.includes('remote outcome is unknown'))).toBe(true) })
+  })
+
+  it('uses the original tool deadline for the entire polling lifetime', async () => {
+    const { execute, seen } = await fixture([], { timeout: 20 })
+    expect((await execute()).isError).toBe(true)
+    await vi.waitFor(() => { expect(seen.some(message => 'method' in message && message.method === 'tasks/cancel')).toBe(true) })
+  })
+})
+
+
+async function adapter(options: {
+  stream?: boolean
+  failCancel?: boolean
+  failSend?: boolean
+  holdCancel?: Promise<void>
+  silent?: boolean
+  failTaskSend?: boolean
+} = {}) {
+  const received: JSONRPCMessage[] = []
+  const sent: JSONRPCMessage[] = []
+  const report = vi.fn()
+  const transport: Transport = {
+    ...options.stream === undefined ? {} : { hasPerRequestStream: options.stream },
+    start: async () => {}, close: async () => {},
+    onmessage: (message) => { received.push(message) },
+    onclose: vi.fn(),
+    send: async (message) => {
+      sent.push(message)
+      if (options.failSend || (options.failTaskSend && 'method' in message && message.method.startsWith('tasks/'))) {
+        throw new Error('send failed')
+      }
+      if ('method' in message && message.method === 'tasks/cancel') await options.holdCancel
+      if (!options.silent && 'method' in message && 'id' in message && message.method.startsWith('tasks/')) {
+        queueMicrotask(() => transport.onmessage?.(options.failCancel && message.method === 'tasks/cancel'
+          ? { jsonrpc: '2.0', id: message.id, error: { code: -32603, message: 'cancel failed' } }
+          : { jsonrpc: '2.0', id: message.id, result: { resultType: 'complete', ...base } }))
+      }
+    },
+  }
+  const client = new Client({ name: 'tasks-adapter-test', version: '1' })
+  vi.spyOn(client, 'getServerCapabilities').mockReturnValue({ extensions: { [TASKS_EXTENSION]: {} } })
+  const stop = installTasks(client, transport, 1, 100, report)
+  onTestFinished(stop)
+  const controller = new AbortController()
+  await transport.send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {} }, { requestSignal: controller.signal })
+  return { transport, stop, controller, received, sent, report }
+}
+
+describe('Tasks transport lifecycle', () => {
+  it('rejects admission while disposal drains an existing task', async () => {
+    const acknowledgement: PromiseWithResolvers<void> = Promise.withResolvers()
+    const { transport, stop, received, sent } = await adapter({ holdCancel: acknowledgement.promise })
+    transport.onmessage?.({ jsonrpc: '2.0', id: 1, result: { resultType: 'task', ...base } })
+    const stopping = stop()
+    await expect(transport.send({ jsonrpc: '2.0', id: 2, method: 'tools/call' })).rejects.toThrow('stopping')
+    acknowledgement.resolve()
+    await stopping
+    expect(received).toEqual([])
+    expect(sent.filter(message => 'method' in message && message.method === 'tools/call')).toHaveLength(1)
+  })
+
+  it('cancels on per-request stream abort and reports a failed acknowledgement', async () => {
+    const { transport, controller, stop, report, sent } = await adapter({ stream: true, failCancel: true })
+    transport.onmessage?.({ jsonrpc: '2.0', id: 1, result: { resultType: 'task', ...base } })
+    controller.abort()
+    await stop()
+    expect(report).toHaveBeenCalledOnce()
+    expect(sent.some(message => 'method' in message && message.method === 'tasks/cancel')).toBe(true)
+  })
+
+  it('stops polling when the underlying transport closes', async () => {
+    const { transport, stop, sent } = await adapter()
+    transport.onmessage?.({ jsonrpc: '2.0', id: 1, result: { resultType: 'task', ...base } })
+    transport.onclose?.()
+    await stop()
+    expect(sent.some(message => 'method' in message && message.method === 'tasks/cancel')).toBe(false)
+  })
+
+  it('passes ordinary results and unrelated notifications through without polling', async () => {
+    const { transport, received } = await adapter()
+    const notification = { jsonrpc: '2.0', method: 'notifications/message' } as const
+    const ordinary = { jsonrpc: '2.0', id: 1, result: { resultType: 'complete', ...output } } as const
+    transport.onmessage?.(notification)
+    transport.onmessage?.(ordinary)
+    transport.onmessage?.({ jsonrpc: '2.0', id: 'unrelated-id', error: { code: -32603, message: 'unrelated' } })
+    transport.onmessage?.({ jsonrpc: '2.0', id: 99, error: { code: -32603, message: 'unrelated' } })
+    expect(received).toHaveLength(4)
+  })
+
+  it('passes responses with an undefined id through without polling', async () => {
+    const { transport, received, sent } = await adapter()
+    const response: JSONRPCMessage = { jsonrpc: '2.0', id: undefined, error: { code: -32700, message: 'Parse error' } }
+    transport.onmessage?.(response)
+    expect(received).toEqual([response])
+    expect(sent).toHaveLength(1)
+  })
+
+  it('ignores duplicate handles while one driver owns the response', async () => {
+    const { transport, stop, sent } = await adapter()
+    const handle = { jsonrpc: '2.0', id: 1, result: { resultType: 'task', ...base } } as const
+    transport.onmessage?.(handle)
+    transport.onmessage?.(handle)
+    await stop()
+    expect(sent.filter(message => 'method' in message && message.method === 'tasks/cancel')).toHaveLength(1)
+  })
+
+  it('cleans up an outgoing request whose transport send fails', async () => {
+    await expect(adapter({ failSend: true })).rejects.toThrow('send failed')
+  })
+
+  it('handles an already aborted per-request stream without retaining its request', async () => {
+    const { transport, controller, received } = await adapter()
+    controller.abort()
+    await transport.send({ jsonrpc: '2.0', id: 2, method: 'tools/call' }, { requestSignal: controller.signal })
+    transport.onmessage?.({ jsonrpc: '2.0', id: 2, error: { code: -32603, message: 'late' } })
+    expect(received).toHaveLength(1)
+  })
+
+  it('forwards cancellation of an ordinary non-task request', async () => {
+    const { transport, sent } = await adapter()
+    await transport.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: {} })
+    await transport.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 1 } })
+    expect(sent.at(-1)).toMatchObject({ method: 'notifications/cancelled' })
+  })
+
+  it('times out a task poll and reports cancellation acknowledgement timeout', async () => {
+    const { transport, received, report } = await adapter({ silent: true })
+    transport.onmessage?.({ jsonrpc: '2.0', id: 1, result: { resultType: 'task', ...base } })
+    await vi.waitFor(() => { expect(received).toHaveLength(1) })
+    expect(received[0]).toHaveProperty('error')
+    expect(report).toHaveBeenCalledOnce()
+  })
+
+  it('contains polling send failures and reports failed remote cancellation', async () => {
+    const { transport, received, report } = await adapter({ failTaskSend: true })
+    transport.onmessage?.({ jsonrpc: '2.0', id: 1, result: { resultType: 'task', ...base } })
+    await vi.waitFor(() => { expect(received).toHaveLength(1) })
+    expect(received[0]).toHaveProperty('error')
+    expect(report).toHaveBeenCalledOnce()
+  })
+
+  it('settles cancellation acknowledgement waits when the transport closes', async () => {
+    const acknowledgement: PromiseWithResolvers<void> = Promise.withResolvers()
+    const { transport, stop, sent, report } = await adapter({ holdCancel: acknowledgement.promise })
+    transport.onmessage?.({ jsonrpc: '2.0', id: 1, result: { resultType: 'task', ...base } })
+    const stopped = stop()
+    await vi.waitFor(() => {
+      expect(sent.some(message => 'method' in message && message.method === 'tasks/cancel')).toBe(true)
+    })
+    transport.onclose?.()
+    await stopped
+    acknowledgement.resolve()
+    expect(report).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Tasks polling configuration', () => {
+  it('resolves the minimum polling interval from configuration', () => {
+    expect(Config({ transport: 'stdio', serverName: 'tasks', command: 'fixture' }).taskPollIntervalMs).toBe(1000)
+  })
+
+  it.each([0, -1, 0.5, Number.NaN, 2 ** 32])('rejects polling interval %s before registration', async (taskPollIntervalMs) => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await expect(apply(ctx, {
+      transport: 'stdio', serverName: 'tasks', command: '', args: [], env: {}, cwd: '',
+      toolCallTimeoutMs: 1000, failOnStartupError: false, taskPollIntervalMs,
+    })).rejects.toThrow('taskPollIntervalMs')
+    expect(() => Config({ transport: 'stdio', serverName: 'tasks', command: 'fixture', taskPollIntervalMs })).toThrow()
+  })
+})

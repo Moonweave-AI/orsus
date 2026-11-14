@@ -54,6 +54,29 @@ export interface FreezeReceipt {
  */
 export interface ResidentControlService {
   /**
+   * Durably deny new threads and tool calls, cancel and drain every bound live Agent.
+   * Repeating this operation retains the freeze, including for archived residents.
+   * Failures after the freeze is committed keep admissions excluded; the caller must retry draining writers.
+   * @param residentId - identity to exclude.
+   * @param reason - nonempty operator explanation.
+   */
+  freezeResident(residentId: ResidentId, reason: string): Promise<void>
+  /**
+   * Release admission exclusion after verifying the persona editor.
+   * The caller owns consumption of a fresh workflow approval and restoration of new grants.
+   * Rejection keeps admission exclusion intact.
+   * @param residentId - restored identity.
+   * @param approval - approval judged against the current persona page.
+   */
+  releaseResident(residentId: ResidentId, approval: ApprovalRef): Promise<void>
+  /**
+   * Read durable admission exclusion.
+   * @param residentId - identity to inspect.
+   * @returns whether new work is denied.
+   */
+  isResidentFrozen(residentId: ResidentId): boolean
+
+  /**
    * Freeze one exact thread and stop its running turn without discarding pending input.
    * The freeze is stored before the turn is cancelled, so a failed cancel leaves the freeze in force.
    * Repeating the call for a frozen thread changes nothing and reports `alreadyFrozen`.

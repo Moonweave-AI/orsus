@@ -4,10 +4,11 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
+import { residentBindingForSession } from './binding.ts'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
-import { ResidentArchived, ResidentNotFound } from './errors.ts'
+import { ResidentArchived, ResidentNotFound, ResidentInputInvalid } from './errors.ts'
 import { ResidentControlsClosed, ThreadFreezeStale, ThreadNotFrozen } from './controls-errors.ts'
 import type { FreezeReceipt, FreezeThreadRequest, ResidentControlService, ThreadFreezeRecord } from './controls-types.ts'
 import type { residentDomainSpec } from './schema.ts'
@@ -47,6 +48,38 @@ export class ResidentControls implements ResidentControlService {
   async dispose(): Promise<void> {
     this.closed = true
     await Promise.all(this.queues.values())
+  }
+
+  /** @inheritdoc */
+  async freezeResident(residentId: ResidentId, reason: string): Promise<void> {
+    this.assertOpen()
+    if (!reason.trim()) throw new ResidentInputInvalid([{ path: 'reason', message: 'a freeze reason is required' }])
+    if (this.options.resident(residentId) === undefined) throw new ResidentNotFound(residentId)
+    await this.options.domain.table('admission_freezes').put(residentId, reason)
+    const agents = this.options.ctx.get('agents')
+    const pending: Promise<void>[] = []
+    for (const agent of agents?.list() ?? []) {
+      const binding = residentBindingForSession({
+        boundResidentId: id => this.options.domain.table('resident_thread').get(id)?.residentId,
+      }, agent.session, id => this.options.ctx.get('sessions')?.get(id))
+      if (binding?.residentId !== residentId) continue
+      agent.cancel({ kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON }, { keepInbox: true })
+      pending.push(agent.whenIdle())
+    }
+    await Promise.all(pending)
+  }
+
+  /** @inheritdoc */
+  async releaseResident(residentId: ResidentId, approval: ApprovalRef): Promise<void> {
+    this.assertOpen()
+    await this.options.verifyEditor(residentId, approval)
+    this.assertOpen()
+    await this.options.domain.table('admission_freezes').delete(residentId)
+  }
+
+  /** @inheritdoc */
+  isResidentFrozen(residentId: ResidentId): boolean {
+    return this.options.domain.table('admission_freezes').get(residentId) !== undefined
   }
 
   /** @inheritdoc */

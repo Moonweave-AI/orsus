@@ -50,6 +50,8 @@ kind: "package-reference"
 | 方法 | 作用 |
 |---|---|
 | `createAccount({ id, owner, daily, monthly, breakerRate })` | 保存一个账户。`owner.kind` 为 `resident`、`circle`、`project` 或 `global`。每个付款方一个账户。 |
+| `closeAccount(id)` / `reopenAccount(id)` | 幂等关闭或重新开放准入，保留账户 id、限额、分录及熔断历史。关闭期间仍接受延迟的 `recordUsage` 入账。 |
+| `assertAdmissible(id)` | 对关闭账户以 `BUDGET_ACCOUNT_CLOSED` 拒绝准入。常驻成员的步骤准入钩子在接纳下一次模型步骤前执行此检查。重新开放所需审批由调用者负责。 |
 | `getAccount(id)` / `accountFor(owner)` | 按 id 或付款方读取账户。 |
 | `isTripped(id, at?)` | 熔断窗口内、最近一次人工重置之后的模型花费高于 `breakerRate` 时为 true。 |
 | `state(id, at?)` | 返回该时刻的熔断、日与月花费。 |

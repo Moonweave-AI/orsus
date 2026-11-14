@@ -91,10 +91,49 @@ describe('offboarding', () => {
     expect(failure).toBeInstanceOf(OffboardingIncomplete)
     expect(failure).toMatchObject({ step: 'export-facts', residentId, cause: new Error('disk full') })
     expect(h.workforce.record(residentId)?.state).toBe('offboarding')
-    await expect(h.workforce.offboard(proposal.id, approval)).rejects.toBeInstanceOf(ApprovalReplayed)
+    await expect(h.workforce.offboard(proposal.id, approval)).rejects.toBeInstanceOf(OffboardingIncomplete)
+    await expect(h.workforce.offboard(proposal.id, { ...approval, principal: 'someone-else' })).rejects.toBeInstanceOf(ApprovalInvalid)
+    await expect(h.workforce.offboard(proposal.id, { ...approval, requestId: 'other' })).rejects.toBeInstanceOf(ApprovalInvalid)
+    failing = false
+    await expect(h.workforce.offboard(proposal.id, approval)).resolves.toMatchObject({ state: 'archived' })
+    expect(h.workforce.record(residentId)?.history.filter(entry => entry.kind === 'transition' && entry.to === 'offboarding')).toHaveLength(1)
+    await expect(h.workforce.resumeOffboarding(residentId)).rejects.toBeInstanceOf(IllegalWorkforceTransition)
+  })
+
+  it('finishes an incomplete offboarding through resumeOffboarding', async () => {
+    const h = await boot()
+    const { residentId } = await activeResident(h)
+    let failing = true
+    h.workforce.registerOffboarder({
+      name: 'export-facts', run: () => failing ? Promise.reject(new Error('disk full')) : Promise.resolve(),
+    })
+    const proposal = await h.workforce.proposeOffboarding(residentId, { kind: 'other', detail: 'Done.' }, owner)
+    await expect(h.workforce.offboard(proposal.id, await ownerApproves(h, proposal.inboxItemId)))
+      .rejects.toBeInstanceOf(OffboardingIncomplete)
     failing = false
     await expect(h.workforce.resumeOffboarding(residentId)).resolves.toMatchObject({ state: 'archived' })
-    await expect(h.workforce.resumeOffboarding(residentId)).rejects.toBeInstanceOf(IllegalWorkforceTransition)
+  })
+
+  it.each(['open', 'approved', 'rejected'] as const)('lets the owner dismiss a pending proposal with an %s item', async (state) => {
+    const h = await boot()
+    const { residentId } = await activeResident(h)
+    const proposal = await h.workforce.proposeOffboarding(residentId, { kind: 'other', detail: 'Done.' }, owner)
+    if (state !== 'open') await h.inbox.decide(InboxItemId(proposal.inboxItemId), state, owner)
+    const before = h.workforce.record(residentId)
+    await expect(h.workforce.rejectProposal(proposal.id, assistant)).rejects.toMatchObject({ code: 'not-authorized' })
+    await expect(h.workforce.rejectProposal(proposal.id, { kind: 'human', principal: 'other' })).rejects.toMatchObject({ code: 'not-authorized' })
+    await h.workforce.rejectProposal(proposal.id, owner)
+    expect(h.workforce.proposal(proposal.id)).toBeUndefined()
+    expect(h.workforce.record(residentId)).toEqual(before)
+    await expect(h.workforce.rejectProposal(proposal.id, owner)).rejects.toBeInstanceOf(WorkforceProposalNotFound)
+  })
+
+  it('refuses to dismiss an executed proposal', async () => {
+    const h = await boot()
+    const { residentId } = await activeResident(h)
+    const proposal = await h.workforce.proposeOffboarding(residentId, { kind: 'other', detail: 'Done.' }, owner)
+    await h.workforce.offboard(proposal.id, await ownerApproves(h, proposal.inboxItemId))
+    await expect(h.workforce.rejectProposal(proposal.id, owner)).rejects.toBeInstanceOf(ApprovalReplayed)
   })
 
   describe('guard: cannot dismiss the reviewer', () => {

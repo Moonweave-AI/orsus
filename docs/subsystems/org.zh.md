@@ -255,6 +255,17 @@ roles(circleId: CircleId): readonly Role[]
 assign(roleId: RoleId, member: MemberRef): Promise<Assignment>
 
 /**
+ * Transfer one seat only while its original assignment is still current.
+ * A durable receipt returns the original result on replay, even after later seat changes.
+ * A concurrent change before the first successful transfer, even away and back to the expected member, rejects without writing.
+ * @param expected - exact open assignment that was approved for handoff.
+ * @param member - successor of the assignment.
+ * @returns successor assignment, with the previous assignment closed atomically.
+ * @throws OrgAssignmentInvalid when the expected assignment is stale or the clock has not advanced.
+ */
+handoffAssignment(expected: Assignment, member: MemberRef): Promise<Assignment>
+
+/**
  * Assign a vacant role atomically, leaving an incumbent unchanged on failure.
  * @param roleId - role to fill.
  * @param member - member to seat.

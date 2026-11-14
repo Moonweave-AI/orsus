@@ -13,7 +13,8 @@ import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
 import {
   ApprovalInvalid, ApprovalReplayed, AssemblerUnavailable, AssemblyRefused, HireLimitReached, IllegalWorkforceTransition,
-  OffboardingIncomplete, OffboardingNotDue, RequisitionAlreadyAssembled, RequisitionInvalid, RequisitionNotApproved,
+  OffboardingIncomplete, OffboardingProviderUnavailable, OffboardingNotDue, RequisitionAlreadyAssembled, RequisitionInvalid,
+  RequisitionNotApproved,
   RequisitionNotFound, RequisitionNotPending, ReviewerProtected, SelfApproval, StaleApproval,
   WorkforceAuthorityWidened, WorkforceClosed, WorkforceInvalid, WorkforceNotAuthorized, WorkforceProposalNotFound,
   WorkforceRecordNotFound, WorkforceReviewNotApplicable,
@@ -384,11 +385,37 @@ export class WorkforceProvider implements WorkforceService {
   }
 
   /** @inheritDoc */
+  rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void> {
+    return this.serial(async () => {
+      const proposal = this.domains.record.table('proposals').get(id)
+      if (proposal === undefined) throw new WorkforceProposalNotFound(id)
+      if (by.kind !== 'human' || by.principal !== this.options.limits.ownerPrincipal) {
+        throw new WorkforceNotAuthorized('only the owner may reject a proposal')
+      }
+      if (proposal.state !== 'pending') throw new ApprovalReplayed(id)
+      await this.domains.record.transaction((tx) => { tx.table('proposals').delete(id) })
+    })
+  }
+
+  /** @inheritDoc */
   offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord> {
     const input = structuredClone(approval)
     return this.serial(async () => {
       const proposal = this.domains.record.table('proposals').get(id)
       if (proposal?.type !== 'offboarding') throw new WorkforceProposalNotFound(id)
+      if (proposal.state === 'executed') {
+        const record = this.requireRecord(proposal.residentId)
+        const transition = record.history[proposal.recordSeq]
+        if (input.requestId !== proposal.inboxItemId || input.principal !== this.options.limits.ownerPrincipal) {
+          throw new ApprovalInvalid('the retry must use the original request and owner')
+        }
+        if (record.state !== 'offboarding' || record.history.length !== proposal.recordSeq + 1
+          || transition?.kind !== 'transition' || transition.approvalRequestId !== input.requestId
+          || transition.by.kind !== 'human' || transition.by.principal !== input.principal) {
+          throw new ApprovalReplayed(proposal.id)
+        }
+        return this.finishOffboarding(record)
+      }
       const record = this.checkApproval(proposal, input)
       this.assertReasonDue(record, proposal.reason)
       const now = this.now()
@@ -822,6 +849,9 @@ export class WorkforceProvider implements WorkforceService {
   }
 
   private async finishOffboarding(record: WorkforceRecord): Promise<WorkforceRecord> {
+    if (this.offboarders.length === 0) {
+      throw new OffboardingIncomplete(record.residentId, 'resident-offboarding', new OffboardingProviderUnavailable())
+    }
     for (const step of [...this.offboarders]) {
       try {
         await step.run(structuredClone(record))

@@ -41,6 +41,8 @@ export type BudgetEntryReason = 'model-usage' | 'human-reset'
 export interface BudgetAccount {
   /** Account id. */
   readonly id: BudgetAccountId
+  /** Closed accounts reject new spending admission; absent means open for existing records. */
+  readonly closed?: boolean | undefined
   /** Payer this account belongs to. */
   readonly owner: BudgetOwner
   /** Daily spend cap in micros. Spend above this is reported by {@link BudgetService.state}. */
@@ -151,6 +153,31 @@ export interface BudgetService {
    * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
    */
   createAccount(input: BudgetAccountInput): Promise<BudgetAccount>
+
+  /**
+   * Close spending admission idempotently, retaining the account id and all usage history.
+   * Delayed accounting through `recordUsage` remains accepted.
+   * @param id - account to close.
+   * @returns the closed account.
+   * @throws BudgetError when the account is missing or the service has stopped.
+   */
+  closeAccount(id: BudgetAccountId): Promise<BudgetAccount>
+
+  /**
+   * Reopen spending admission idempotently without resetting spend or breaker history.
+   * The caller owns approval of the new engagement.
+   * @param id - account to reopen.
+   * @returns the open account.
+   * @throws BudgetError when the account is missing or the service has stopped.
+   */
+  reopenAccount(id: BudgetAccountId): Promise<BudgetAccount>
+
+  /**
+   * Refuse new spending on a closed or missing account. Accounting of admitted work uses `recordUsage` instead.
+   * @param id - account admitting work.
+   * @throws BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_ACCOUNT_NOT_FOUND`, or `BUDGET_CLOSED`.
+   */
+  assertAdmissible(id: BudgetAccountId): void
 
   /**
    * Read one account.

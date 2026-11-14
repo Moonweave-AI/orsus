@@ -272,3 +272,12 @@ export class OffboardingIncomplete extends WorkforceError {
     super(`Offboarding of resident '${residentId}' stopped at step '${step}'; resume it after fixing the cause.`, { cause })
   }
 }
+
+/** No cleanup provider is available; leave the resident in offboarding until the deployment installs one. */
+export class OffboardingProviderUnavailable extends WorkforceError {
+  readonly code = 'offboarding-provider-unavailable'
+
+  constructor() {
+    super('No offboarding provider is registered; configure the offboarding dependencies before resuming.')
+  }
+}

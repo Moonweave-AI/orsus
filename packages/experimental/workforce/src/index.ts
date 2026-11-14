@@ -21,6 +21,7 @@ import { ExperimentProvider } from './experiments.ts'
 import type { ExperimentService } from './experiments-types.ts'
 import { experimentDomainSpec } from './experiments-schema.ts'
 import { requisitionDomainSpec, workforceRecordDomainSpec } from './schema.ts'
+import { registerOffboarding } from './offboarding.ts'
 import { ScorecardProvider } from './scorecard.ts'
 import { scorecardDomainSpec } from './scorecard-schema.ts'
 import type { ScorecardService } from './scorecard-types.ts'
@@ -30,6 +31,11 @@ import type { WorkforceService } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
+export * from './offboarding-integrity.ts'
+export * from './offboarding.ts'
+export * from './offboarding-schema.ts'
+export * from './offboarding-handoffs.ts'
+export * from './offboarding-host.ts'
 export * from './schema.ts'
 export * from './scorecard-types.ts'
 export * from './scorecard-errors.ts'
@@ -298,6 +304,12 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     yield ctx.provide('scorecards', scorecards)
     yield ctx.provide('experiments', experiments)
   }, 'workforce.service')
+  await ctx.inject(['workforce', 'workforceOffboardingHost', 'budget', 'duties', 'residents'], async (scope) => {
+    await registerOffboarding(scope, {
+      workforce: scope.workforce, host: scope.workforceOffboardingHost,
+      budget: scope.budget, duties: scope.duties, residents: scope.residents,
+    })
+  })
   if (config.assembly !== undefined) {
     const assembly = ctx.plugin(createAssemblyPlugin({ ownerPrincipal: config.ownerPrincipal }), config.assembly)
     ctx.effect(() => assembly.dispose, 'workforce.assembly-owner')

@@ -10,7 +10,7 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { ZodType } from 'zod'
 import {
   CharterProposalNotFound, CharterRevisionConflict, ResidentArchived, ResidentInputInvalid, ResidentLimitReached, ResidentNotFound,
-  ResidentChartersClosed, ResidentSessionUnbound, ResidentStoreInvalid,
+  ResidentChartersClosed, ResidentSessionUnbound, ResidentStoreInvalid, ResidentReactivationFailed,
 } from './errors.ts'
 import type { CharterResolver } from './charter-resolvers.ts'
 import { CharterResolvers } from './charter-resolvers.ts'
@@ -328,6 +328,42 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
 
   archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {
     return this.serialized(id, () => this.retire(id, approval))
+  }
+
+  /** @inheritdoc */
+  reactivate(id: ResidentId, request: { readonly approvedBy: ApprovalRef; readonly reason: string }): Promise<ResidentView> {
+    const input = structuredClone(request)
+    return this.serialized(id, async () => {
+      let view: ResidentView
+      try {
+        const record = this.domain.table('residents').get(id)
+        if (record === undefined) throw new ResidentNotFound(id)
+        const charter = this.currentCharter(record)
+        await this.validator.checkProvision(charter, input.approvedBy)
+        const reactivation = { approvedBy: storeApproval(input.approvedBy), reason: input.reason.trim() }
+        if (record.state !== 'archived') {
+          if (JSON.stringify(record.reactivation) === JSON.stringify(reactivation)) return toView(record, charter)
+          throw new ResidentInputInvalid([{ path: 'state', message: 'only archived residents may be reactivated' }])
+        }
+        if (record.archivedBy?.requestId === input.approvedBy.requestId
+          || record.reactivation?.approvedBy.requestId === input.approvedBy.requestId) {
+          throw new ResidentInputInvalid([{ path: 'approvedBy.requestId', message: 'reactivation requires a fresh approval' }])
+        }
+        const { archivedAt: _at, archivedBy: _by, ...retained } = record
+        const updated = parseRecord(residentRecordSchema, { ...retained, state: 'probation', reactivation })
+        await this.domain.transaction((tx) => {
+          let live = 0
+          for (const [, row] of tx.table('residents').entries()) if (row.state !== 'archived') live += 1
+          if (live >= this.maxResidents) throw new ResidentLimitReached(this.maxResidents)
+          tx.table('residents').put(id, updated)
+        })
+        view = toView(updated, charter)
+      } catch (cause) {
+        throw new ResidentReactivationFailed(id, cause)
+      }
+      this.notify({ kind: 'reactivated', resident: view })
+      return view
+    })
   }
 
   private async retire(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {

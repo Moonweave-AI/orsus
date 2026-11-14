@@ -62,6 +62,8 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+`revokeResident` 持久拒绝常驻成员发送与接收消息并移除线程订阅；`restoreResident` 允许新工作，但不恢复旧订阅。仅供 Host 使用的 `handoff` 以持久操作键保存通知，并拒绝冲突重用。它遵守线程和成员对限制。发送失败时重试已保留的信封；发送回执写入中断可能造成重复投递。
+
 域 `bus_thread` 和 `bus_envelope` 彼此分开。一个事务不会同时写两者。`bus_thread` 保存 `id`、`topic`、`participants`、`starter`、`budgetRef`、`state`（`open`、`frozen` 或 `closed`）、`tokensUsed`、`createdAt`，以及冻结时的原因。`bus_envelope` 保存信封、投递回执和 token 记账。
 
 对每个常驻接收者，服务以主题键 `bus:` 加线程 id 调用 `ctx.residents.openThread(recipient, topicKey)`，然后放入固定框的消息。正在运行的 Agent 用 `steer` 接收。空闲的 Agent 用 `followup` 接收，从而唤醒已恢复的会话。人类接收者从 `ctx.humanInbox` 得到一条收件箱事项。`hop` 从 0 开始。回复使用引发它的信封的 hop 加一，并把 `causedBy` 设为那封信封。

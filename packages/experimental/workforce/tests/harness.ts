@@ -60,6 +60,7 @@ export interface SetupOptions {
   readonly urgencyPhrases?: readonly string[]
   readonly limits?: Partial<WorkforceLimits>
   readonly withGapSource?: boolean
+  readonly withOffboarder?: boolean
   readonly withAssembler?: boolean
   /** Replaces inbox operations the service calls, to simulate a lost or inconsistent inbox. */
   readonly inboxPatch?: Partial<Pick<HumanInboxProvider, 'get' | 'audit' | 'decide' | 'post'>>
@@ -116,6 +117,7 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
     logger: { warn: message => warnings.push(message) },
     ...options.withGapSource === true ? { gapSource: { capabilityGaps: () => gaps.current } } : {},
   })
+  if (options.withOffboarder !== false) workforce.registerOffboarder({ name: 'fixture-cleanup', run: async () => undefined })
   if (options.withAssembler !== false) {
     let n = 0
     const assembler: WorkforceAssembler = {

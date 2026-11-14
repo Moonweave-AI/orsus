@@ -143,7 +143,11 @@ The first admitted trigger runs version A and the second runs version B. Settlem
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+`registerOffboarding` journals original Session digests and CAS tokens before handoff, then runs draft export, revocation, budget closure and archival. Install `createOffboardingHostPlugin` over the actual lifecycle, Space, memory, bus and JSONL providers; configure its positive `factPageSize`, circle destinations, resident-to-Space principal resolver and newly approved grant resolver. The adapter includes future commitments, transfers each obligation with an atomic receipt, creates an independently private librarian draft, and revokes pending decisions, charter scopes, Space access and bus subscriptions. Shared provider secrets remain stored. Failures retain admission exclusion and the original journal. The assembler calls `workforceOffboarding.reassemble` after consuming a new rehire approval; only explicitly approved memberships, grants and bus access return.
+
 Requisitions, signals, and daily circle load live in domain `requisition`. Resident records and proposals live in domain `workforce_record`. A transaction never spans the two. A record's `history` holds every transition with its time, actor, and the inbox item that authorized it, and review entries between them.
+
+**Session integrity.** `captureOffboardingGenerations` and `verifyOffboardingGenerations` read every canonical JSONL generation, including compressed files. Changed bytes, added or removed generations, unreadable artifacts, and concurrent writes refuse verification with `OffboardingIntegrityFailed`. The integrating offboarder must exclude writers, resolve every resident Session directory through its persistence provider, and retain the original snapshot durably across retries. The registered offboarder uses these helpers before and after cleanup.
 
 **Approval.** A standing requisition needs the owner. A temporary requisition lasts at most `temporaryMaxDays`, asks for read access only, and sets a daily cost limit within `temporaryMaxDailyCostUsd`; the circle coordinator may also approve it. An approval settles one revision: `decide` carries the revision the decider reviewed, and a revision after that makes the earlier approval `StaleApproval`. A decision already recorded in the inbox by the same person is adopted, so a crash between the inbox write and the requisition write is repaired by repeating `decide`.
 
@@ -151,7 +155,7 @@ Requisitions, signals, and daily circle load live in domain `requisition`. Resid
 
 **Intake.** `scanCapabilityGaps` records one `capability-gap` signal for each task call without bids. `recordLoad` records a circle's active threads per member; the third consecutive UTC day above `overloadThreadsPerMember` raises one `overload` signal. A workforce resident drafts a requisition with `signalId`, which marks the signal `drafted`.
 
-**Assembly and offboarding steps.** The service commits an intent in `workforce_record.assemblies` before provisioning; success replaces it with a resident record. Retry `assemble` after failure or restart; the assembler must return the same resident for the same requisition. Rehire atomically consumes approval, commits `assembly`, and saves a `rehires` entry before calling the assembler. Repeat `rehire` with the same approval after failure. Reassembly must be idempotent and must never restore access while the record is `archived`. Pending rehire blocks probation. `registerOffboarder` adds idempotent steps that run in order; failure leaves `offboarding` until `resumeOffboarding` succeeds.
+**Assembly and offboarding steps.** The service commits an intent in `workforce_record.assemblies` before provisioning; success replaces it with a resident record. Retry `assemble` after failure or restart; the assembler must return the same resident for the same requisition. Rehire atomically consumes approval, commits `assembly`, and saves a `rehires` entry before calling the assembler. Repeat `rehire` with the same approval after failure. Reassembly must be idempotent and must never restore access while the record is `archived`. Pending rehire blocks probation. `registerOffboarder` adds idempotent steps that run in order; failure leaves `offboarding` until `resumeOffboarding` or `offboard` with the original owner and request succeeds. `rejectProposal(id, by)` lets the owner dismiss a pending proposal by removing it, even when its inbox item is already closed; the resident record stays unchanged.
 
 **Role assembly.** `RoleAssembler` pins the template version in `role_template.assembly_progress` on the first attempt, so a later registration does not change a retry. It then runs these steps in order, and each step looks up its own earlier output before acting: gate on approval, ensure the registry role, create the persona page, provision the resident in `probation` with the template's duties, autonomy, and budget, assign the role seat, and open the budget account (`budget-<residentId>`, daily cap, monthly cap, and breaker in micros). A failure wraps the cause in `AssemblyStepFailed`; the service keeps the intent, so `assemble` resumes at the failed step.
 
@@ -206,12 +210,13 @@ A charter amendment changes the identity prefix of a later model request, so a p
 - Rehire keeps the resident's original `kind` and `expiresAt`.
 - A failed requisition write after the inbox accepted its item leaves an open inbox item that no requisition refers to.
 - Offboarding of a temporary resident also needs the owner's approval.
+- Deployment-specific offboarding identities and fresh-grant decisions remain Host inputs.
 - The package registers no metric source. The Space, budget, duty, inbox, bus, and watchdog packages register theirs on `ctx.scorecards`; a metric without one is `no-source`, and a resident with no measured metric gets no card.
 - The scorecard routine is a timer in this plugin, not a duty owned by a workforce assistant resident.
 - Scorecard periods align to the Unix epoch. Changing `scorecardPeriodDays` leaves earlier cards in place, and two cards count as consecutive only when one period ends where the next begins.
 - A run scores only the latest full period. Periods that passed while the Host was off get no card.
 - An `exhausted` card informs; no code proposes offboarding or tells the owner.
-- Probation runs and the offboarding steps belong to later packages that register on this service.
+- Probation runs belong to a later package that registers on this service.
 - `RoleAssembler.reassemble` throws `ReassemblyUnavailable`; rehire needs an assembler from a later package.
 - Seed templates use schedule triggers only, and templates for roles outside the standard evaluation classes choose the nearest class.
 - Persona pages are created as `content` pages with the owner as actor.

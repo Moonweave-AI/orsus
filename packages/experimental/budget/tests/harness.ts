@@ -4,7 +4,8 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import { mountAgentLoopTestDependencies, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { createMessage, type TokenUsage } from '@moonweaveai/dsh-llm'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import SessionStore, { type Session, type SessionId } from '@moonweaveai/dsh-session'
@@ -19,6 +20,8 @@ import type { UsageTotals } from '../src/usage.ts'
 /** Mutable clock and log for a directly constructed ledger. */
 export interface OpenLedger {
   readonly ctx: Context
+  readonly accounts: Domain<typeof budgetAccountDomainSpec>
+  readonly entries: Domain<typeof budgetEntryDomainSpec>
   readonly service: BudgetServiceImpl
   readonly bindings: Map<string, ResidentId>
   readonly errors: string[]
@@ -55,6 +58,8 @@ export async function openLedger(minutes = 15): Promise<OpenLedger> {
   return {
     ctx,
     service,
+    accounts,
+    entries,
     bindings,
     errors,
     get clockMs() { return state.clockMs },
@@ -78,14 +83,18 @@ export interface MountedBudget {
 /**
  * Load storage, sessions, the token meter, and the budget plugin.
  * @param minutes - breaker window passed through the loader schema.
+ * @param loopDependencies - include production AgentLoop prerequisites when true; otherwise mount sessions and projections only.
  * @returns the context and the session-to-resident map.
  */
-export async function mountBudget(minutes = 15): Promise<MountedBudget> {
+export async function mountBudget(minutes = 15, loopDependencies = false): Promise<MountedBudget> {
   const ctx = new Context()
   const bindings = new Map<string, ResidentId>()
   await mountMemoryStorageDomain(ctx)
-  await ctx.plugin(SessionStore)
-  await ctx.plugin(SessionProjectionRegistry)
+  if (loopDependencies) await mountAgentLoopTestDependencies(ctx)
+  else {
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+  }
   await ctx.plugin(TokenMeter)
   await ctx.plugin({
     name: 'test-resident-bindings',

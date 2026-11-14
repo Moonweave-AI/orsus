@@ -59,8 +59,9 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 | `validateCharter(draft)` | Checks references and autonomy rules before a role or persona page is allocated, without writing or granting approval. `provision` checks again, including approval. |
 | `amendCharter(id, patch, expectedRevision, approval?)` | Replaces the patched charter fields after validating the result. It succeeds only when `expectedRevision` is the current revision, and then appends revision `expectedRevision + 1`. |
 | `archive(id, approval)` | Validates `approval`, marks the resident `archived`, and records `approval` as `archivedBy` with `archivedAt`; its charter and revisions stay readable. |
+| `reactivate(id, { approvedBy, reason })` | Restore an archived identity in probation at its latest applied charter, keeping memory and Session associations. Repeat the same approval and reason safely; external grants require new approvals. Failure throws `ResidentReactivationFailed` and leaves archival intact. |
 | `registerCharterResolver(resolver)` | Adds a provider's answers about the objects charters name and about who may approve; returns a function that removes it. |
-| `onChange(listener)` | Reports `provisioned`, `charter-amended`, and `archived` after each change is durable, and returns a function that removes the subscription. |
+| `onChange(listener)` | Reports `provisioned`, `charter-amended`, `archived`, and `reactivated` after each change is durable, and returns a function that removes the subscription. |
 | `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). |
 
 `ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately. `residentBindingForSession` follows live `parentSession` links to the nearest binding for tool authorization; missing parents and cycles refuse authorization. Exact binding reads and cap writes do not follow parents.
@@ -115,6 +116,8 @@ A Host or test that needs another time source loads `createResidentPlugin({ cloc
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
+
+`residentControls.freezeResident` durably excludes new threads, cancels and drains live bound Agents including descendants, and blocks Session reuse and tool execution until editor-approved `releaseResident`. Thread bindings, memory and Session files remain intact. `CommitmentLedger.open` includes every deadline; `handoff` transfers the responsible member with an atomic replay receipt while retaining the counterparty and Session evidence.
 
 <details>
 <summary>Implementation internals — click to expand</summary>
@@ -188,7 +191,7 @@ These are current package constraints, not a task backlog.
 - **Approvals are checked at call time** — a principal whose rights change after validation still has its recorded approval; the registry keeps no approval ledger of its own.
 - **Duty autonomy has no per-class check** — a duty may name any level up to the highest the charter grants; the effective level per action class is the minimum of the two when an action runs.
 - **Single-process writes** — change listeners and compare-and-set serialize within one Host process only; the storage domain provides no cross-process write ordering.
-- **No state changes besides archiving** — a resident keeps the state it was provisioned in until it is archived; archiving cannot be undone.
+- **Reactivation restores identity only** — callers separately approve and restore external grants; the registry does not reopen a budget account or resume duties.
 - **Revisions have no read API** — `get` serves the current charter only; earlier revisions stay in storage.
 - **Storage grows with history** — charter revisions are append-only and never pruned, and each transaction works on copies of the `residents` and `charter_revisions` tables, so write cost grows with the number of residents and revisions.
 

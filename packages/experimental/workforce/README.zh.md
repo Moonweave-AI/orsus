@@ -143,7 +143,11 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+`registerOffboarding` 在交接前记录原始 Session 摘要和 CAS 令牌，随后执行草稿导出、权限撤销、预算关闭和归档。通过实际的生命周期、Space、记忆、总线及 JSONL 提供方安装 `createOffboardingHostPlugin`，配置正整数 `factPageSize`、圈子目标、常驻成员到 Space 主体的解析器，以及新批准权限的解析器。适配器包含未来到期的承诺，为每项义务以原子回执完成转交，创建具有独立私有权限的知识管理员草稿，并撤销待决审批、章程范围、Space 访问及总线订阅。共享提供方密钥继续保留。失败时保留准入冻结和原始日志。组装器消耗新的复聘批准后调用 `workforceOffboarding.reassemble`，只恢复明确获批的成员资格、授权和总线访问。
+
 需求单、信号和圈子每日负载存放在域 `requisition`。常驻成员记录和提案存放在域 `workforce_record`。事务从不跨越这两个域。记录的 `history` 保存每次转换的时间、操作者和授权它的收件箱条目，其间穿插评审条目。
+
+**Session 完整性。** `captureOffboardingGenerations` 与 `verifyOffboardingGenerations` 读取所有规范命名的 JSONL 代际，包括压缩文件。字节变化、新增或删除代际、无法读取的文件及并发写入均以 `OffboardingIntegrityFailed` 拒绝验证。集成这些函数的离职步骤必须排除写入者，通过持久化提供方解析该常驻成员的每个 Session 目录，并在重试期间持久保留原始快照。注册的离职处理器在清理前后调用这些辅助函数。
 
 **审批。** 常任需求单需要所有者。临时需求单最长 `temporaryMaxDays`，只申请读取权限，并设置不超过 `temporaryMaxDailyCostUsd` 的每日成本上限；圈子协调者也可批准。一次批准只对应一个修订：`decide` 携带决定者所审阅的修订，之后若有新修订，早先的批准会变为 `StaleApproval`。同一个人已在收件箱中记录的决定会被采纳，因此收件箱写入与需求单写入之间发生崩溃时，重复调用 `decide` 即可修复。
 
@@ -151,7 +155,7 @@ kind: "package-reference"
 
 **信号采集。** `scanCapabilityGaps` 为每个无人投标的任务招标记录一个 `capability-gap` 信号。`recordLoad` 记录圈子每名成员的活跃线程数；连续第三个 UTC 日高于 `overloadThreadsPerMember` 时，产生一个 `overload` 信号。劳动力常驻成员用 `signalId` 起草需求单，会把该信号标记为 `drafted`。
 
-**组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一批准重试 `rehire`。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 成功。
+**组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一批准重试 `rehire`。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 或原所有者携原请求重试 `offboard` 成功。`rejectProposal(id, by)` 允许所有者删除待处理提案，即使其收件箱条目已关闭；成员记录保持不变。
 
 **角色组装。** `RoleAssembler` 在第一次尝试时把模板版本固定在 `role_template.assembly_progress` 中，因此之后注册新版本不会改变重试。随后按序执行以下步骤，每一步在行动前先查找自己早先的产出：校验批准、确保注册表角色存在、创建人设页面、以模板的职责、自主度和预算在 `probation` 状态开通常驻成员、指派角色席位、开通预算账户（`budget-<residentId>`，每日上限、月度上限和熔断阈值以 micros 计）。失败时原因被包装为 `AssemblyStepFailed`；服务保留意图，因此 `assemble` 从失败的步骤继续。
 
@@ -206,12 +210,13 @@ kind: "package-reference"
 - 重新招募保留常驻成员原来的 `kind` 和 `expiresAt`。
 - 收件箱已接受条目后需求单写入失败，会留下一个无需求单引用的打开条目。
 - 临时常驻成员的离职同样需要所有者批准。
+- 部署特定的离职身份及新授权决策仍由 Host 输入。
 - 本包不注册任何指标来源。Space、预算、职责、收件箱、总线和看门狗各包应把自己的来源注册到 `ctx.scorecards`；没有来源的指标为 `no-source`，没有任何已测指标的成员不会得到评分卡。
 - 评分卡例程是本插件中的定时器，而不是由劳动力助理常驻成员负责的职责。
 - 评分卡周期按 Unix 纪元对齐。修改 `scorecardPeriodDays` 不会改动已有评分卡，只有一个周期的结束恰是下一个周期的开始时，两张评分卡才算连续。
 - 每次运行只给最近一个完整周期评分。Host 关闭期间经过的周期不会补评。
 - `exhausted` 评分卡只提供信息；没有代码会提议离职或通知所有者。
-- 试用期运行和离职步骤属于之后注册到本服务的包。
+- 试用期运行属于之后注册到本服务的包。
 - `RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`；复聘需要后续包提供的组装器。
 - 种子模板只使用定时触发器；标准评测类别之外的角色，其模板选用最接近的类别。
 - 人设页面以 `content` 类型创建，操作者为所有者。

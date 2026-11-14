@@ -305,17 +305,28 @@ proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef
 /**
  * Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`.
  * A failing step leaves the resident in `offboarding`; call {@link WorkforceService.resumeOffboarding}.
+ * Repeat with the same owner and request to resume an incomplete offboarding.
  * @param id - the offboarding proposal.
  * @param approval - the owner's approval, whose `requestId` is the proposal's inbox item.
  * @returns the archived record.
  * @throws WorkforceProposalNotFound when no offboarding proposal has that id.
  * @throws ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.
- * @throws ApprovalReplayed when the proposal was already executed.
+ * @throws ApprovalReplayed when execution finished or the offboarding record changed.
  * @throws StaleApproval when the resident's record changed after the proposal.
  * @throws OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.
  * @throws OffboardingIncomplete when an offboarder fails.
  */
 offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>
+
+/**
+ * Dismiss a pending proposal, including one whose inbox item is already closed. Removes the stored proposal.
+ * @param id - proposal to reject.
+ * @param by - the human owner.
+ * @returns when removal is committed; the resident record is unchanged.
+ * @throws WorkforceNotAuthorized when the caller is not the owner.
+ * @throws ApprovalReplayed when execution has already begun.
+ */
+rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>
 
 /**
  * Re-run the offboarders for a resident left in `offboarding`, then archive it.
@@ -434,4 +445,122 @@ registerOffboarder(offboarder: WorkforceOffboarder): () => void
 Types: [ApprovalRef](resident.md) · [CircleId](agent-bus.md) · [MemberRef](resident.md) · [ResidentId](resident.md)
 
 Source: [`packages/experimental/workforce/src/types.ts`](../../packages/experimental/workforce/src/types.ts)
+
+<a id="ctxworkforceoffboarding--workforceoffboarding"></a>
+
+### `ctx.workforceOffboarding` — `WorkforceOffboarding`
+
+Runs one resident lifecycle at a time, with a durable baseline and replay keys retained across Host restarts.
+
+```ts cordis-catalog
+/**
+ * Finish handoffs, export, revocation and logical archival without altering Session generations.
+ * Failures leave the workforce record in offboarding and retain the original digest baseline.
+ * @param record - approved and committed offboarding record.
+ */
+run(record: WorkforceRecord): Promise<void>
+
+/**
+ * Restore the same identity from the latest charter, retaining memory and Sessions; use from the assembler's reassemble.
+ * Workforce must have consumed this approval into assembly first. Failure keeps admissions frozen; retry uses the same approval.
+ * @param record - committed assembly record.
+ * @param approval - newly consumed human approval.
+ */
+reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>
+
+/** Wait for admitted orchestration calls before closing the journal. */
+async drain(): Promise<void>
+```
+
+Types: [ApprovalRef](resident.md)
+
+Source: [`packages/experimental/workforce/src/offboarding.ts`](../../packages/experimental/workforce/src/offboarding.ts)
+
+<a id="ctxworkforceoffboardinghost--offboardinghost"></a>
+
+### `ctx.workforceOffboardingHost` — `OffboardingHost`
+
+Deployment adapters. Every method is required; unsupported cleanup must reject, never count as completed. Implementations must persist deduplication using `key`, and reject mismatched retries.
+
+```ts cordis-catalog
+/**
+ * Freeze all new admissions and drain writers; the freeze survives restart and remains until an approved rehire.
+ * @param resident - identity whose admissions and writers to exclude.
+ */
+freezeAndDrain(resident: ResidentId): Promise<void>
+
+/**
+ * Complete, read-only inventory including detached and historical Sessions, while writers remain excluded.
+ * @param resident - identity whose Session associations to resolve.
+ * @returns every associated Session directory without opening a writable Session.
+ */
+sessions(resident: ResidentId): Promise<readonly OffboardingSessionDirectory[]>
+
+/**
+ * Read the coordinator or explicitly approved successor. Reject a missing or inactive successor.
+ * @param record - approved offboarding record.
+ * @returns member receiving the open obligations and seats.
+ */
+successor(record: WorkforceRecord): Promise<MemberRef>
+
+/**
+ * Enumerate every open task, commitment (including future deadlines), and occupied organizational seat.
+ * @param resident - current owner whose obligations to capture.
+ * @returns complete inventory with original ownership CAS tokens.
+ */
+work(resident: ResidentId): Promise<readonly OffboardingWork[]>
+
+/**
+ * Persist one `handoff` notification under the supplied deduplication key before transferring ownership.
+ * @param key - durable notification deduplication key.
+ * @param work - obligation being transferred.
+ * @param from - original owner.
+ * @param to - approved successor.
+ */
+notifyHandoff(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void>
+
+/**
+ * Atomically replace the expected owner and revision at the owning service. Replay of this key returns success.
+ * A concurrent ownership change rejects; never overwrite it or turn it into a completed handoff.
+ * @param key - durable transfer receipt key, committed atomically with the ownership write.
+ * @param work - original obligation and CAS token.
+ * @param from - expected owner.
+ * @param to - approved successor.
+ */
+transfer(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void>
+
+/**
+ * Create a draft for librarian review using only current facts whose source is currently readable by the circle.
+ * Recheck read and copy rights at publication; retain source references and trust labels. Never publish automatically.
+ * @param key - durable draft deduplication key.
+ * @param record - resident and circle whose readable knowledge to stage.
+ */
+exportKnowledgeDraft(key: string, record: WorkforceRecord): Promise<void>
+
+/**
+ * Revoke credential grants, Space grants, bus subscriptions, pending approvals, and duty triggers durably.
+ * @param key - durable revocation operation key.
+ * @param resident - identity whose authorization to revoke.
+ */
+revoke(key: string, resident: ResidentId): Promise<void>
+
+/**
+ * Restore only grants covered by this new approval; no historical grant is implicitly restored.
+ * @param key - durable grant operation key.
+ * @param resident - rehired identity.
+ * @param approval - newly consumed approval; reject grants it does not cover.
+ */
+approveFreshGrants(key: string, resident: ResidentId, approval: ApprovalRef): Promise<void>
+
+/**
+ * Release the durable admission freeze after restoration; rejection must leave all admission exclusion intact.
+ * @param resident - restored identity whose admissions may resume.
+ * @param approval - newly consumed rehire approval, verified by the adapter before release.
+ */
+unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>
+```
+
+Types: [ApprovalRef](resident.md) · [MemberRef](resident.md) · [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/offboarding.ts`](../../packages/experimental/workforce/src/offboarding.ts)
 <!-- END GENERATED cordis-surface -->
