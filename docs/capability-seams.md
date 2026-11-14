@@ -351,6 +351,8 @@ flowchart LR
   svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_rituals["experimental-rituals"]
   svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
+  pkg_experimental_objectives["experimental-objectives"]
+  svc_objectives["ctx.objectives<br/>Objective tree service"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
   pkg_experimental_autonomy["experimental-autonomy"]
@@ -437,6 +439,7 @@ flowchart LR
   pkg_experimental_memory_sqlite --> svc_memoryExtractionEvidence
   pkg_experimental_messages --> svc_wechatFeedOnboarding
   pkg_experimental_messages --> svc_wechatMessageFeedProvider
+  pkg_experimental_objectives --> svc_objectives
   pkg_experimental_org --> svc_org
   pkg_experimental_ptc_runtime_python --> svc_ptcRuntime
   pkg_experimental_resident --> svc_residentBindings
@@ -882,6 +885,7 @@ flowchart LR
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | - | Stores requisitions and resident lifecycle records, enforces one transition table and the approval guards, and posts approval items to the human inbox. |
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | Stores task calls, records bid envelopes, awards the highest-scoring bid, and compare-and-set the single task owner on the project graph. |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox. |
+| `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | Stores the north star, objectives, and key results, and refreshes bound key results from registered resolvers. |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | Searches current readable Space pages for the member verified on the active unary connection and returns page identities. |
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Stores owner-confirmed autonomy ceilings that only lower a resident level until the owner releases them. |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | Freezes and releases resident threads durably and keeps pending input across restarts. |

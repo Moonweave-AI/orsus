@@ -20,6 +20,168 @@ A circle's `coordinatorRole` is minted when the circle is stored. `createRole` w
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxobjectives--objectivesservice"></a>
+
+### `ctx.objectives` — `ObjectivesService`
+
+Provides `ctx.objectives`: the north star, objective tree, and key results with bound values.
+
+```ts cordis-catalog
+/**
+ * Read the north star.
+ * @returns the north star, or `undefined` before one is set.
+ */
+northStar(): NorthStar | undefined
+
+/**
+ * Write the north star.
+ * @param input - title and statement.
+ * @param actor - who writes. An agent cannot overwrite a north star a human set.
+ * @returns the stored north star.
+ * @throws ObjectivesInvalid for blank or oversized text, ObjectivesAuthorityDenied, ObjectivesClosed.
+ */
+setNorthStar(input: NewNorthStar, actor: MemberRef): Promise<NorthStar>
+
+/**
+ * Read one objective.
+ * @param id - objective id.
+ * @returns the objective, or `undefined`.
+ */
+objective(id: ObjectiveId): Objective | undefined
+
+/**
+ * List every objective in creation order.
+ * @returns every objective.
+ */
+objectives(): readonly Objective[]
+
+/**
+ * Create an objective.
+ * @param input - fields of the new objective.
+ * @returns the stored objective.
+ * @throws ObjectivesInvalid, ObjectiveNotFound for a missing parent, ObjectiveDepthExceeded, ObjectivesLimitExceeded, ObjectivesClosed.
+ */
+createObjective(input: NewObjective): Promise<Objective>
+
+/**
+ * Change an objective.
+ * @param id - objective id.
+ * @param patch - fields to change.
+ * @returns the stored objective.
+ * @throws ObjectiveNotFound, ObjectivesInvalid, ObjectiveCycle, ObjectiveDepthExceeded, ObjectivesClosed.
+ */
+updateObjective(id: ObjectiveId, patch: ObjectivePatch): Promise<Objective>
+
+/**
+ * Delete an objective that has no child objective and no key result.
+ * @param id - objective id.
+ * @throws ObjectiveNotFound, ObjectivesInvalid when it still has children or key results, ObjectivesClosed.
+ */
+removeObjective(id: ObjectiveId): Promise<void>
+
+/**
+ * Read one key result.
+ * @param id - key result id.
+ * @returns the key result with its progress, or `undefined`.
+ */
+keyResult(id: KeyResultId): KeyResultView | undefined
+
+/**
+ * List the key results of an objective.
+ * @param objectiveId - objective id.
+ * @returns its key results in creation order.
+ * @throws ObjectiveNotFound.
+ */
+keyResults(objectiveId: ObjectiveId): readonly KeyResultView[]
+
+/**
+ * Create a key result.
+ * @param input - fields of the new key result.
+ * @param actor - who defines it. Recorded as `setBy`.
+ * @returns the stored key result.
+ * @throws ObjectivesInvalid, ObjectiveNotFound, ObjectivesLimitExceeded, ObjectivesClosed.
+ */
+createKeyResult(input: NewKeyResult, actor: MemberRef): Promise<KeyResultView>
+
+/**
+ * Change the definition of a key result.
+ * @param id - key result id.
+ * @param patch - fields to change.
+ * @param actor - who changes it. An agent cannot change the target, weight, or binding a human set.
+ * @returns the stored key result.
+ * @throws KeyResultNotFound, ObjectivesInvalid, ObjectivesAuthorityDenied, ObjectivesClosed.
+ */
+updateKeyResult(id: KeyResultId, patch: KeyResultPatch, actor: MemberRef): Promise<KeyResultView>
+
+/**
+ * Record the value of a manual key result.
+ * @param id - key result id.
+ * @param value - new value. A boolean key result takes 0 or 1.
+ * @param actor - who measured it.
+ * @returns the stored key result.
+ * @throws KeyResultNotFound, KeyResultBound for a bound key result, ObjectivesInvalid, ObjectivesClosed.
+ */
+recordValue(id: KeyResultId, value: number, actor: MemberRef): Promise<KeyResultView>
+
+/**
+ * Delete a key result.
+ * @param id - key result id.
+ * @param actor - who deletes it. An agent cannot delete a key result a human defined.
+ * @throws KeyResultNotFound, ObjectivesAuthorityDenied, ObjectivesClosed.
+ */
+removeKeyResult(id: KeyResultId, actor: MemberRef): Promise<void>
+
+/**
+ * Compute the progress of an objective from its key results.
+ * @param id - objective id.
+ * @returns a number between 0 and 1.
+ * @throws ObjectiveNotFound.
+ */
+progress(id: ObjectiveId): number
+
+/**
+ * Build the objective trees with progress and key results.
+ * @returns the top-level objectives, each with its children.
+ */
+tree(): readonly ObjectiveNode[]
+
+/**
+ * Register the resolver for one binding kind.
+ * @param kind - binding kind the resolver serves.
+ * @param resolver - the resolver.
+ * @returns a disposer that removes it.
+ * @throws ObjectivesInvalid when the kind already has a resolver.
+ */
+registerResolver(kind: ResolvableBindingKind, resolver: ObjectiveBindingResolver): () => void
+
+/**
+ * Recompute one bound key result. A resolver failure is reported in the outcome, not thrown.
+ * @param id - key result id.
+ * @returns what the refresh did.
+ * @throws KeyResultNotFound, ObjectivesClosed.
+ */
+refresh(id: KeyResultId): Promise<RefreshOutcome>
+
+/**
+ * Recompute every bound key result.
+ * @returns one outcome per bound key result.
+ * @throws ObjectivesClosed.
+ */
+refreshAll(): Promise<readonly RefreshOutcome[]>
+
+/**
+ * Recompute the key results that a change in records affects. Adapters call it when matching records change.
+ * @param change - source or scope that changed.
+ * @returns one outcome per affected key result.
+ * @throws ObjectivesClosed.
+ */
+notifyChanged(change: BindingChange): Promise<readonly RefreshOutcome[]>
+```
+
+Types: [MemberRef](resident.md)
+
+Source: [`packages/experimental/objectives/src/types.ts`](../../packages/experimental/objectives/src/types.ts)
+
 <a id="ctxorg--orgservice"></a>
 
 ### `ctx.org` — `OrgService`

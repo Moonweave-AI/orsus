@@ -1122,6 +1122,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox.',
   },
   {
+    key: 'objectives',
+    pkg: 'experimental-objectives',
+    title: 'Objective tree service',
+    mode: 'core',
+    note: 'Stores the north star, objectives, and key results, and refreshes bound key results from registered resolvers.',
+  },
+  {
     key: 'spaceMemberSearch',
     pkg: 'experimental-space-peer-auth',
     title: 'Space member search',

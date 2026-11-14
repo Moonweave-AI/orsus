@@ -1733,6 +1733,35 @@ export interface QQMediaConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-messages -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-objectives -->
+<a id="moonweaveaidsh-experimental-objectives"></a>
+
+## `@moonweaveai/dsh-experimental-objectives`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/objectives/src/index.ts:37`](../packages/experimental/objectives/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the objective service. */
+export interface Config {
+  /** Minutes between refreshes of every bound key result. */
+  refreshMinutes: number
+  /** Most bound key results resolved at the same time. */
+  refreshConcurrency: number
+  /** Seconds a resolver may take before its read is aborted. */
+  resolveTimeoutSeconds: number
+  /** Most levels of the objective tree. */
+  maxDepth: number
+  /** Most objectives the workspace may hold. */
+  maxObjectives: number
+  /** Most key results one objective may hold. */
+  maxKeyResultsPerObjective: number
+  /** Most history points kept per key result. */
+  maxHistory: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-objectives -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-org -->
 <a id="moonweaveaidsh-experimental-org"></a>
 
