@@ -125,9 +125,7 @@ export class ScorecardProvider implements ScorecardService {
   private closed = false
   private routineActive = false
   private readonly closedError = new WorkforceClosed()
-  /** Rejects with {@link closedError} when the provider closes, so an in-flight source read stops waiting. */
-  private readonly aborted: Promise<never>
-  private abort!: () => void
+  private readonly cancellation = new AbortController()
 
   /**
    * @param domain - open `scorecard` domain on an atomic backend, owned by the caller.
@@ -139,9 +137,6 @@ export class ScorecardProvider implements ScorecardService {
     private readonly options: ScorecardProviderOptions,
   ) {
     assertLimits(options.limits)
-    this.aborted = new Promise<never>((_resolve, reject) => { this.abort = () => { reject(this.closedError) } })
-    // The rejection is consumed only by reads in flight; mark it handled for the case that none is.
-    this.aborted.catch(() => undefined)
     this.timer = options.clock.setInterval(() => this.routine(), options.limits.checkMinutes * 60_000)
   }
 
@@ -152,7 +147,7 @@ export class ScorecardProvider implements ScorecardService {
   async close(): Promise<void> {
     this.closed = true
     this.options.clock.clearInterval(this.timer)
-    this.abort()
+    this.cancellation.abort()
     await this.tail
   }
 
@@ -308,7 +303,9 @@ export class ScorecardProvider implements ScorecardService {
       throw new ScorecardSourceFailed(metric, residentId, error)
     }
     const { value, sample } = reading
-    if (!Number.isFinite(value) || value < 0) throw new ScorecardReadingInvalid(metric, residentId, 'the value must be a non-negative number')
+    if (!Number.isFinite(value) || value < 0) {
+      throw new ScorecardReadingInvalid(metric, residentId, 'the value must be a non-negative number')
+    }
     if (RATE_METRICS.includes(metric) && value > 1) throw new ScorecardReadingInvalid(metric, residentId, 'a rate must be from 0 to 1')
     if (!Number.isInteger(sample) || sample < 0) {
       throw new ScorecardReadingInvalid(metric, residentId, 'the sample must be a non-negative whole number')
@@ -322,12 +319,15 @@ export class ScorecardProvider implements ScorecardService {
     let expire!: (error: Error) => void
     const timeout = new Promise<never>((_resolve, reject) => { expire = reject })
     const timer = this.options.clock.setTimeout(() => { expire(new Error(`no reading within ${String(seconds)} seconds`)) }, seconds * 1000)
-    const read = source.read(residentId, window)
-    // A read abandoned by the timeout may still reject later.
-    read.catch(() => undefined)
+    const { signal } = this.cancellation
+    let cancel!: () => void
+    const aborted = new Promise<never>((_resolve, reject) => { cancel = () => { reject(this.closedError) } })
+    signal.addEventListener('abort', cancel, { once: true })
     try {
-      return await Promise.race([read, timeout, this.aborted])
+      const read = source.read(residentId, window)
+      return await Promise.race([read, timeout, aborted])
     } finally {
+      signal.removeEventListener('abort', cancel)
       this.options.clock.clearTimeout(timer)
     }
   }

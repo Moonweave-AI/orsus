@@ -505,6 +505,7 @@ export interface WorkforceService {
    * @throws ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.
    * @throws ApprovalReplayed when the proposal was already executed.
    * @throws StaleApproval when the resident's record changed after the proposal.
+   * @throws OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.
    * @throws OffboardingIncomplete when an offboarder fails.
    */
   offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>

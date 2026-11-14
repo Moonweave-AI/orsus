@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getEventListeners } from 'node:events'
 import type { Context } from '@moonweaveai/cordis'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -19,6 +20,7 @@ const boot = async (...args: Parameters<typeof scorecardSetup>): Promise<Scoreca
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
 })
 
@@ -182,7 +184,9 @@ describe('no evidence and source failures', () => {
     const first = await h.scorecards.run()
     expect(first.applied.map(card => card.residentId)).toEqual([fine.residentId])
     expect(first.failed).toHaveLength(1)
-    expect(first.failed[0]).toMatchObject({ residentId: broken.residentId, error: { code: 'scorecard-source-failed', metric: 'peerFeedback' } })
+    expect(first.failed[0]).toMatchObject({
+      residentId: broken.residentId, error: { code: 'scorecard-source-failed', metric: 'peerFeedback' },
+    })
     expect(first.failed[0]?.error.cause).toEqual(new Error('no reading for peerFeedback'))
     expect(h.warnings.some(message => message.includes(broken.residentId))).toBe(true)
     expect(h.scorecards.cards(broken.residentId)).toEqual([])
@@ -515,6 +519,62 @@ describe('sources, listeners, and lifecycle', () => {
     const serve = (h: ScorecardHarness, read: (id: ResidentId, metric: ScorecardMetric) => Promise<MetricReading>): void => {
       for (const metric of SCORECARD_METRICS) h.scorecards.registerSource(metric, { read: id => read(id, metric) })
     }
+
+    it.each(['success', 'rejection', 'synchronous throw', 'timeout', 'close'] as const)(
+      'releases the read timer and cancellation listener after %s', async (outcome) => {
+        const h = await boot({ sourceTimeoutSeconds: 1 }, {}, false)
+        const { residentId } = await activeResident(h)
+        await endOfPeriod(h)
+        const added = vi.spyOn(AbortSignal.prototype, 'addEventListener')
+        const timers = vi.spyOn(h.options.clock, 'setTimeout')
+        const cleared = vi.spyOn(h.options.clock, 'clearTimeout')
+        const failure = new Error('source unavailable')
+        h.scorecards.registerSource('peerFeedback', {
+          read: () => {
+            if (outcome === 'synchronous throw') throw failure
+            if (outcome === 'rejection') return Promise.reject(failure)
+            if (outcome === 'success') return Promise.resolve(GOOD.peerFeedback)
+            return hang()
+          },
+        })
+        const running = h.scorecards.run()
+        await flush()
+        const signal = added.mock.contexts[0]
+        if (!(signal instanceof AbortSignal)) throw new Error('no source cancellation signal registered')
+        if (outcome === 'timeout' || outcome === 'close') {
+          expect(getEventListeners(signal, 'abort')).toHaveLength(1)
+          if (outcome === 'timeout') await h.clock.advance(1000)
+          else await h.scorecards.close()
+        }
+        const result = await running
+        if (outcome === 'success') expect(result.applied).toHaveLength(1)
+        else if (outcome === 'close') expect(result).toMatchObject({ applied: [], failed: [] })
+        else {
+          expect(result.failed).toMatchObject([{ residentId, error: { code: 'scorecard-source-failed' } }])
+          expect(h.scorecards.cards(residentId)).toEqual([])
+          if (outcome !== 'timeout') expect(result.failed[0]?.error.cause).toBe(failure)
+        }
+        expect(cleared).toHaveBeenCalledTimes(timers.mock.calls.length)
+        for (const result of timers.mock.results) expect(cleared).toHaveBeenCalledWith(result.value)
+        expect(getEventListeners(signal, 'abort')).toEqual([])
+        await h.clock.advance(1000)
+        await flush()
+      },
+    )
+
+    it('retains no cancellation listeners across successful periods', async () => {
+      const h = await boot()
+      await activeResident(h)
+      const added = vi.spyOn(AbortSignal.prototype, 'addEventListener')
+      for (let period = 0; period < 3; period++) {
+        await endOfPeriod(h)
+        expect((await h.scorecards.run()).applied).toHaveLength(1)
+        const signal = added.mock.contexts[0]
+        if (!(signal instanceof AbortSignal)) throw new Error('no source cancellation signal registered')
+        expect(getEventListeners(signal, 'abort')).toEqual([])
+      }
+      expect(added).toHaveBeenCalledTimes(3 * SCORECARD_METRICS.length)
+    })
 
     it('fails only the resident whose source times out', async () => {
       const h = await boot({ sourceTimeoutSeconds: 5 }, {}, false)

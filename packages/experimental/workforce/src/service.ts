@@ -378,6 +378,7 @@ export class WorkforceProvider implements WorkforceService {
       const proposal = this.domains.record.table('proposals').get(id)
       if (proposal?.type !== 'offboarding') throw new WorkforceProposalNotFound(id)
       const record = this.checkApproval(proposal, input)
+      this.assertReasonDue(record, proposal.reason)
       const now = this.now()
       const offboarding = this.withTransition(
         record, 'offboarding', { kind: 'human', principal: input.principal }, now, 'offboarding approved', input.requestId,
