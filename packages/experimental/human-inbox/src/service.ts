@@ -79,6 +79,9 @@ export class HumanInboxProvider implements HumanInboxService {
     private readonly domain: Domain<typeof inboxItemDomainSpec>,
     private readonly options: HumanInboxProviderOptions,
   ) {
+    if (options.urgencyPhrases.some(phrase => comparable(phrase).trim().length === 0)) {
+      throw new TypeError('Human inbox urgency phrases must contain visible text.')
+    }
     this.sweepTimer = options.clock.setInterval(
       () => this.expireDue().catch((error: unknown) => {
         this.ctx.logger.warn(`human-inbox: expiry sweep failed: ${String(error)}`)

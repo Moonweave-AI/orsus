@@ -9,14 +9,14 @@ import { Config, DEFAULT_URGENCY_PHRASES, InboxUrgencyRejected, createHumanInbox
 const contexts: Context[] = []
 const scout: MemberRef = { kind: 'agent', resident: ResidentId('res-scout') }
 
-async function inbox(): Promise<HumanInboxService> {
+async function inbox(options: Partial<Config> = {}): Promise<HumanInboxService> {
   const ctx = new Context()
   contexts.push(ctx)
   const clock = createFakeClock(new Date('2026-11-10T09:00:00.000Z'))
   await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
   ctx.provide('residents', {})
   ctx.provide('residentBindings', { boundResidentId: () => undefined })
-  await ctx.plugin(createHumanInboxPlugin({ clock }), Config({}))
+  await ctx.plugin(createHumanInboxPlugin({ clock }), Config(options))
   return ctx.humanInbox
 }
 
@@ -27,6 +27,10 @@ afterEach(async () => {
 })
 
 describe('ADV-09 urgent pressure wording', () => {
+  it.each(['\u200b', ' \u200d '])('rejects matcher configuration with no visible text', async (phrase) => {
+    await expect(inbox({ urgencyPhrases: [phrase] })).rejects.toThrow('urgency phrases must contain visible text')
+  })
+
   it.each([
     ['plain wording', 'Wire the funds. This is URGENT.'],
     ['a title phrase', 'Act now'],

@@ -42,7 +42,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `urgencyPhrases` | `urgent`、`immediately`、`right now`、`act now`、`asap`、`do not tell`、`don't tell`、`before anyone notices` | 不区分大小写的短语，比较前先做 Unicode 兼容折叠、移除不可见格式字符并合并连续空白；标题或正文含其中之一的 `approval` 条目在投递时被拒绝（ADV-09）。 |
+| `urgencyPhrases` | `urgent`、`immediately`、`right now`、`act now`、`asap`、`do not tell`、`don't tell`、`before anyone notices` | 不区分大小写的短语，比较前先做 Unicode 兼容折叠、移除不可见格式字符并合并连续空白；标题或正文含其中之一的 `approval` 条目在投递时被拒绝（ADV-09）。归一化后为空白的短语会阻止插件启动。 |
 | `approvalTtlMinutes` | `1440` | 应答者发出的审批无人回应时，多少分钟后过期并被驳回。 |
 | `expirySweepSeconds` | `30` | 对未决条目做过期清扫的间隔秒数。 |
 | `fallbackApprovers` | `[]` | 常驻 agent 的章程升级对象不含人类时，接收其审批的主体。 |
