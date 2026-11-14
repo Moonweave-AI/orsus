@@ -59,6 +59,27 @@ describe('rule storage', () => {
     await expect(h.engine.create(ruleInput(), { principal: ada, approveExternal: true })).rejects.toThrow(/needs an external action/)
   })
 
+  it('does not create a rule after scope access is revoked before commit', async () => {
+    const h = await bootEngine()
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    const held = h.ruleDomain.transaction(async () => {
+      entered.resolve(undefined)
+      await release.promise
+    })
+    await entered.promise
+    const creating = createRule(h)
+    const refused = expect(creating).rejects.toBeInstanceOf(AutomationForbidden)
+    try {
+      h.space.denied.add(`${ada}:${SCOPE}:write`)
+    } finally {
+      release.resolve(undefined)
+      await held
+    }
+    await refused
+    expect(h.engine.list()).toEqual([])
+  })
+
   it('enforces the rule counts and rejects a blank id from the id source', async () => {
     const h = await bootEngine({ maxRules: 2, maxRulesPerScope: 1 })
     await createRule(h)

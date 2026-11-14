@@ -665,7 +665,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create a rule. A new rule is disabled unless `enabled` is true.',
         parameters: [{ name: 'input', description: 'rule fields.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }],
         returns: 'the stored rule at revision 1.',
-        throws: ['AutomationInvalid when a field violates the rule limits.', 'AutomationRevisionConflict when the stored rule revision differs.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.', 'AutomationLimitExceeded when a configured count is reached.'],
+        throws: ['AutomationInvalid when a field violates the rule limits.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.', 'AutomationLimitExceeded when a configured count is reached.'],
       },
       {
         signature: 'update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor, expectedRevision?: number): Promise<AutomationRule>',

@@ -183,6 +183,7 @@ export class AutomationsEngine implements AutomationsService {
       updatedAt: now,
     }
     await this.ruleDomain.transaction((tx) => {
+      this.assertEditor(editor, rule.authorizer, rule.scopePage)
       const rules = [...tx.table('rules').entries()].map(([, row]) => row)
       if (rules.length >= this.options.maxRules) throw new AutomationLimitExceeded('automation rules', this.options.maxRules)
       if (rules.filter(row => row.scopePage === rule.scopePage).length >= this.options.maxRulesPerScope) {

@@ -440,7 +440,6 @@ export interface AutomationsService {
    * @param editor - the editing principal; it must be the authorizer.
    * @returns the stored rule at revision 1.
    * @throws AutomationInvalid when a field violates the rule limits.
-   * @throws AutomationRevisionConflict when the stored rule revision differs.
    * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
    * @throws AutomationLimitExceeded when a configured count is reached.
    */
