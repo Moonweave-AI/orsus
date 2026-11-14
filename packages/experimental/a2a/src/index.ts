@@ -181,6 +181,7 @@ async function start(ctx: Context, config: Config, options: A2aPluginOptions): P
     listener = await listen({ gateway, server, callers: config.callers, report })
   } catch (error: unknown) {
     gateway.stop()
+    await gateway.drain()
     await tasks.close()
     throw error
   }

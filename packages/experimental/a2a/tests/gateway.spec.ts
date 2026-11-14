@@ -242,7 +242,7 @@ describe('agent replies', () => {
     const gateway = await gatewayOver(h)
     const task = ok<{ task: A2aTask }>(await sendMessage(gateway, alice, 'x', 'hi')).task
     const tasks = gateway['deps'].tasks.table('task')
-    const stored = tasks.get(task.id as never)!
+    const stored = tasks.get(A2aTaskId(task.id))!
     await tasks.put(stored.id, { ...stored, state: 'TASK_STATE_SUBMITTED' })
     await h.bus.send(h.ada, { to: callerMember(alice), act: 'inform', content: 'working', threadId: task.contextId as never })
     await gateway.drain()
@@ -337,7 +337,7 @@ describe('envelope routing', () => {
   }
 
   function storedEnvelopeId(gateway: A2aGateway, task: A2aTask): BusEnvelope['id'] {
-    return gateway['deps'].tasks.table('task').get(task.id as never)!.messages[0]!.envelopeId as BusEnvelope['id']
+    return gateway['deps'].tasks.table('task').get(A2aTaskId(task.id))!.messages[0]!.envelopeId as BusEnvelope['id']
   }
 
   it('applies a thread answer without causedBy to the only unfinished task', async () => {
@@ -408,15 +408,27 @@ describe('envelope routing', () => {
     gateway.stop()
   })
 
-  it('drops an answer that was queued before the gateway stopped', async () => {
-    const h = await setup()
-    const task = await open(h)
-    const gateway = h.runtime!.gateway!
+  it('persists an answer that was queued before the gateway stopped', async () => {
+    const h = await setup({ a2a: false })
+    const gateway = await gatewayOver(h)
+    const task = ok<{ task: A2aTask }>(await sendMessage(gateway, alice, 'm1', 'hello')).task
     h.bus.onEnvelope(() => { gateway.stop() })
     await h.bus.send(h.ada, { to: callerMember(alice), act: 'inform', content: 'late', threadId: task.contextId as never })
     await gateway.drain()
-    const stored = gateway['deps'].tasks.table('task').get(task.id as never)!
-    expect(stored.messages).toHaveLength(1)
+    const stored = gateway['deps'].tasks.table('task').get(A2aTaskId(task.id))!
+    expect(stored.messages.map((message: StoredMessage) => message.text)).toEqual(['hello', 'late'])
+  })
+
+  it('ignores an envelope callback delivered after the gateway stopped', async () => {
+    const h = await setup({ a2a: false })
+    const gateway = await gatewayOver(h)
+    const task = ok<{ task: A2aTask }>(await sendMessage(gateway, alice, 'm1', 'hello')).task
+    gateway.stop()
+    h.bus.onEnvelope((envelope) => { gateway['observe'](envelope) })
+    await h.bus.send(h.ada, { to: callerMember(alice), act: 'inform', content: 'too late', threadId: task.contextId as never })
+    await gateway.drain()
+    const stored = gateway['deps'].tasks.table('task').get(A2aTaskId(task.id))!
+    expect(stored.messages.map((message: StoredMessage) => message.text)).toEqual(['hello'])
   })
 
   it('names a frozen thread even when it has no stored reason', async () => {

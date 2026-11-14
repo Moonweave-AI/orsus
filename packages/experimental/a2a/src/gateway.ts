@@ -85,7 +85,8 @@ export class A2aGateway {
 
   /**
    * Stop admitting calls, detach from the bus, and refuse later calls.
-   * Admitted calls keep running; {@link A2aGateway.drain} awaits them. Stored tasks stay until the domain closes.
+   * Admitted calls and queued envelopes keep running; {@link A2aGateway.drain} awaits them.
+   * Later envelopes are ignored. Stored tasks stay until the domain closes.
    */
   stop(): void {
     this.stopped = true
@@ -415,6 +416,7 @@ export class A2aGateway {
    * @param envelope - stored envelope.
    */
   private observe(envelope: BusEnvelope): void {
+    if (this.stopped) return
     const from = envelope.from
     if (from.kind !== 'agent') return
     for (const receipt of envelope.delivery.receipts) {
@@ -429,7 +431,6 @@ export class A2aGateway {
   }
 
   private async applyEnvelope(callerId: string, resident: ResidentId, envelope: BusEnvelope): Promise<void> {
-    if (this.stopped) return
     const task = this.replyTarget(callerId, resident, envelope)
     if (task === undefined) return
     const now = this.deps.clock.now().getTime()
