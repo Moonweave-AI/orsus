@@ -15,6 +15,8 @@ export interface GoalsInjected {
 /** Goals component's injected port and localized copy. */
 export interface GoalsProps extends GoalsInjected {
   readonly t: GoalsTranslate
+  /** Aborted when the member or their current permissions change. */
+  readonly accessSignal?: AbortSignal
 }
 
 type Load =
@@ -28,25 +30,26 @@ type Load =
  * @param props - read-only Remote port and translator.
  * @returns localized Goals page.
  */
-export function Goals({ port, t }: GoalsProps): ReactNode {
+export function Goals({ port, t, accessSignal }: GoalsProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     setLoad(current => current.status === 'loading' ? current : { ...current, busy: true })
     const fail = (failure: GoalsKey): void => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       setLoad(current => current.status === 'ready' && failure === 'error.generic'
         ? { ...current, busy: false, failure }
         : { status: 'failed', busy: false, failure })
     }
-    void port.getTree(controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.getTree(signal).then((result) => {
+      if (signal.aborted) return
       if (result.ok) setLoad({ status: 'ready', view: result.value, busy: false })
       else fail(failureKey(result.error))
     }, () => { fail('error.generic') })
     return () => { controller.abort() }
-  }, [port, attempt])
+  }, [port, attempt, accessSignal])
   const reload = (): void => { setAttempt(value => value + 1) }
   if (load.status === 'loading') {
     return <div className={`${css.page} ${css.loading}`} role="status" aria-label={t('loading')}><StateDot state="ongoing" /></div>

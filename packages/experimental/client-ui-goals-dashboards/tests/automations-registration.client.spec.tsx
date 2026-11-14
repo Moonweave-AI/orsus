@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /** Browser registration of the automation editor and its sidebar entry. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { IconListPenOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { registerPages as apply, pagesInject as inject } from '../src/client/pages.ts'
 import { en } from '../src/automations/locales.ts'
 import { PANEL_ID } from '../src/automations/mount.ts'
-import { port } from './automations.support.client.ts'
+import { card, list, ok, port } from './automations.support.client.ts'
 import { port as dashboardsPort } from './support.client.ts'
 import { port as goalsPort } from './goals.support.client.ts'
 import { port as signalsPort } from './signals.support.client.ts'
@@ -92,6 +92,46 @@ describe('automation editor browser plugin', () => {
     await act(async () => { switchMember(new AbortController().signal) })
     await slot.view.findByRole('heading', { level: 1, name: en.panel })
     expect(scripted.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('aborts an in-flight read on revocation and discards its late result', async () => {
+    const { runtime, scripted, lifetime, switchMember } = await setup()
+    const old = Promise.withResolvers<Awaited<ReturnType<typeof scripted.list>>>()
+    const fresh = Promise.withResolvers<Awaited<ReturnType<typeof scripted.list>>>()
+    scripted.list.mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise)
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    const signal = scripted.list.mock.calls[0]?.[0]
+    expect(signal?.aborted).toBe(false)
+    lifetime.abort()
+    expect(signal?.aborted).toBe(true)
+    await act(async () => { switchMember(new AbortController().signal) })
+    await act(async () => { old.resolve(await port().list()) })
+    expect(slot.view.queryByRole('heading', { level: 1, name: en.panel })).toBeNull()
+    await act(async () => { fresh.resolve(await port().list()) })
+    await slot.view.findByRole('heading', { level: 1, name: en.panel })
+  })
+
+  it('cancels history and an in-flight mutation when a member loses access', async () => {
+    const { runtime, scripted, lifetime } = await setup()
+    scripted.list.mockResolvedValueOnce(ok(list({ rules: [card()] })))
+    const history = Promise.withResolvers<Awaited<ReturnType<typeof scripted.history>>>()
+    const deletion = Promise.withResolvers<Awaited<ReturnType<typeof scripted.deleteRule>>>()
+    scripted.history.mockReturnValueOnce(history.promise)
+    scripted.deleteRule.mockReturnValueOnce(deletion.promise)
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.change(await slot.view.findByRole('combobox', { name: en.chooseRule }), { target: { value: 'rule-1' } })
+    const historySignal = scripted.history.mock.calls[0]?.[1]
+    fireEvent.click(slot.view.getByRole('button', { name: en.remove }))
+    const deleteSignal = scripted.deleteRule.mock.calls[0]?.[1]
+    expect(historySignal?.aborted).toBe(false)
+    expect(deleteSignal?.aborted).toBe(false)
+    lifetime.abort()
+    expect(historySignal?.aborted).toBe(true)
+    expect(deleteSignal?.aborted).toBe(true)
+    await act(async () => {
+      history.resolve(await port().history({ id: 'rule-1' }))
+      deletion.resolve(await port().deleteRule({ id: 'rule-1', expectedRevision: 2 }))
+    })
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {
