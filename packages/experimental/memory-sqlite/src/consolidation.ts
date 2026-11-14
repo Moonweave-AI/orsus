@@ -26,7 +26,8 @@ function nameSimilarity(left: string, right: string): number {
 
 /**
  * Discover aliases from at least two distinct, alone-attributable current statements, then resolve explicit predicates.
- * Equal timestamps and equal trust remain unresolved. Facts without both metadata fields are never inferred to conflict.
+ * Equal timestamps and equal trust remain unresolved.
+ * An untrusted winner never invalidates a more trusted fact. Facts without both metadata fields are never inferred to conflict.
  * @param db - connection in the caller's write transaction.
  * @param resident - resident whose names and facts may change.
  * @param at - pass instant; future facts are excluded.
@@ -113,6 +114,8 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
     for (const loser of group.slice(1)) {
       if (normalized(String(loser['statement'])) === normalized(String(winner['statement']))) continue
       if (loser['valid_from'] === winner['valid_from'] && loser['trust'] === winner['trust']) continue
+      // Untrusted content never retires a more trusted fact, however often or recently it is repeated.
+      if (winner['trust'] === 'untrusted' && loser['trust'] !== 'untrusted') continue
       const id = FactId(String(loser['id']))
       db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = \'system:consolidation\', invalid_reason = ? WHERE id = ?')
         .run(Number(winner['valid_from']), `contradicted by ${String(winner['id'])}`, id)

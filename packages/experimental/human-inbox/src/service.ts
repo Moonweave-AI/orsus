@@ -47,6 +47,15 @@ const SYSTEM_AUTHOR = (source: string): MemberRef => ({ kind: 'agent', resident:
 /** Allowed spelling of a system alert source. */
 const SYSTEM_SOURCE = /^[a-z][a-z0-9-]*$/
 
+/**
+ * Fold text so that padding, line breaks, invisible format characters, fullwidth forms, and case cannot hide a phrase.
+ * @param text - title, body, or configured phrase.
+ * @returns lower-case NFKC text without format characters and with one space per whitespace run.
+ */
+function comparable(text: string): string {
+  return text.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\s+/gu, ' ').toLowerCase()
+}
+
 /** Stores inbox items and audit entries atomically, publishing changes after commit. */
 export class HumanInboxProvider implements HumanInboxService {
   /** Configured pressure phrases; callers receive a copy and cannot change inbox policy. */
@@ -274,8 +283,8 @@ export class HumanInboxProvider implements HumanInboxService {
     if (item.title.trim().length === 0) throw new InboxItemInvalid('its title is empty')
     if (item.expiresAt !== undefined && !(item.expiresAt > now)) throw new InboxItemInvalid('it expires in the past')
     if (item.kind === 'approval') {
-      const text = `${item.title}\n${item.body}`.toLowerCase()
-      const phrase = this.options.urgencyPhrases.find(candidate => text.includes(candidate.toLowerCase()))
+      const text = comparable(`${item.title}\n${item.body}`)
+      const phrase = this.options.urgencyPhrases.find(candidate => text.includes(comparable(candidate)))
       if (phrase !== undefined) throw new InboxUrgencyRejected(phrase)
     }
   }
