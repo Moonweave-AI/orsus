@@ -95,3 +95,11 @@ Only conversation `495ccc99-8126-41f3-a4d6-2e98a98c8065` (Claude Code desktop se
 ### Owner answer of 2026-11-13: blocked checks come last
 
 The owner ruled that the checks blocked by money or real time (the 14-day trial in P2-Q1, the G3 drill in P3-Q1, and similar model-backed gate runs) are done at the end and must not block building. Where a test cannot be avoided it is simulated. The Lead therefore starts P4, P5 and P6 work packages while P2-Q1 and P3-Q1 stay parked, and runs gates G2 to G6 at the end with simulated inputs, saying plainly in each gate report what was simulated.
+
+### Known base-branch failure: three Cordis inspection snapshots need a `deepseek-official` adapter
+
+- Work package: none; found while repairing integration snapshots on 2026-11-14.
+- Evidence: `pnpm run test:snapshot -t 'cordis-inspect-jsdoc|cordis-inspect-liveness|cordis-inspect-timeout'` fails at startup with `NO_ADAPTER: no adapter registered for provider "deepseek-official"`. The three recorded sessions name that provider in their request headers, and the replay patch registers only `cantilune-official`. The sessions, their snapshot configs, the replay package and the provider packages are identical to `moonweave/agent-harness`, so the failure comes from the base branch, not from organization work.
+- Why it waits: re-recording those sessions under `cantilune-official` spends money, and changing the replay provider mapping changes a shared test harness outside the organization plan.
+- Recommended answer: re-record the three sessions with the root `.env` key when the owner approves recording, or let the replay patch accept a recorded provider alias.
+- Effect while open: those three snapshot cases stay red on every branch; the other inspection snapshots pass.
