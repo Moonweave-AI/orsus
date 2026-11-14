@@ -126,6 +126,13 @@ function sameBinding(a: KeyResultBinding, b: KeyResultBinding): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
+interface RefreshLane {
+  /** Settles, never rejecting, when the run in progress ends. */
+  readonly running: Promise<void>
+  /** The coalesced follow-up that starts after `running`. */
+  queued?: Promise<RefreshOutcome>
+}
+
 interface MutableNode {
   readonly objective: Objective
   readonly progress: number
@@ -137,17 +144,22 @@ interface MutableNode {
 export class ObjectivesEngine implements ObjectivesService {
   private closed = false
   private ticking = false
-  private refreshSeq = 0
+  /** Start order of refreshes. Seeded from the clock so a restarted service orders after sequence numbers it stored earlier. */
+  private refreshSeq: number
   private timer: TimerHandle | undefined
   private readonly resolvers = new Map<ResolvableBindingKind, ObjectiveBindingResolver>()
   private readonly inflight = new Set<Promise<unknown>>()
   private readonly controllers = new Set<AbortController>()
+  /** One lane per key result id: the run in progress and at most one coalesced follow-up. Removed when idle. */
+  private readonly lanes = new Map<KeyResultId, RefreshLane>()
 
   /**
    * @param domain - open objective domain.
    * @param options - clock, ids, tunables, and failure sink.
    */
-  constructor(private readonly domain: ObjectiveDomain, private readonly options: ObjectivesEngineOptions) {}
+  constructor(private readonly domain: ObjectiveDomain, private readonly options: ObjectivesEngineOptions) {
+    this.refreshSeq = options.clock.now().getTime()
+  }
 
   /** Start the refresh interval. Call it once before the service is provided. A refresh never delays the clock tick. */
   arm(): void {
@@ -514,11 +526,36 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   private refreshOne(row: KeyResult): Promise<RefreshOutcome> {
+    const lane = this.lanes.get(row.id)
+    if (lane === undefined) return this.startRun(row)
+    lane.queued ??= lane.running.then(() => this.runQueued(row.id))
+    this.track(lane.queued)
+    return lane.queued
+  }
+
+  private startRun(row: KeyResult): Promise<RefreshOutcome> {
     const work = this.refreshRow(row)
+    const lane: RefreshLane = { running: work.then(() => undefined, () => undefined) }
+    this.lanes.set(row.id, lane)
+    const release = (): void => { if (this.lanes.get(row.id) === lane && lane.queued === undefined) this.lanes.delete(row.id) }
+    void lane.running.then(release)
+    this.track(work)
+    return work
+  }
+
+  /** Runs the coalesced follow-up on the key result as stored when the previous run ended. */
+  private runQueued(id: KeyResultId): Promise<RefreshOutcome> {
+    this.assertOpen()
+    const live = this.domain.table('key_results').get(id)
+    this.lanes.delete(id)
+    if (live === undefined) return Promise.resolve({ id, status: 'superseded' })
+    return this.startRun(live)
+  }
+
+  private track(work: Promise<unknown>): void {
     this.inflight.add(work)
     const done = (): void => { this.inflight.delete(work) }
     work.then(done, done)
-    return work
   }
 
   private async refreshRow(row: KeyResult): Promise<RefreshOutcome> {

@@ -3,6 +3,7 @@ import {
   appendHistory, applyReading, BindingInvalidReading, KeyResultId, keyResultProgress, ObjectiveId, weightedProgress,
   type BindingReading, type KeyResult, type KeyResultTarget, type KeyResultView,
 } from '../src/index.ts'
+import { MAX_SAMPLE_SKEW_MS } from '../src/types.ts'
 import { ada } from './harness.ts'
 
 function kr(target: KeyResultTarget, current: number, patch: Partial<KeyResult> = {}): KeyResult {
@@ -87,15 +88,21 @@ describe('applyReading', () => {
     const advanced = applyReading(ok, { value: 10, sampledAt: 300 }, ctx(400))
     expect(advanced?.changed).toBe(false)
     expect(advanced?.next).toMatchObject({ current: 10, lastSampledAt: 300, history: [] })
-    expect(applyReading(advanced!.next, { value: 1, sampledAt: 200 }, ctx(401, 401, 2))).toBeUndefined()
+    expect(applyReading(advanced!.next, { value: 1, sampledAt: 200 }, ctx(401, 401, 2))).toMatchObject({
+      changed: false, next: { current: 10, lastSampledAt: 300 },
+    })
   })
 
   it('still advances the refresh stamp for an identical value and sample time, and never replaces a value at an equal time', () => {
     const ok = kr(target, 4, { lastSampledAt: 100, lastRefreshStartedAt: 50, lastRefreshSeq: 1 })
     const same = applyReading(ok, { value: 4, sampledAt: 100 }, ctx(400, 300, 2))
     expect(same).toMatchObject({ changed: false, next: { lastRefreshStartedAt: 300, lastRefreshSeq: 2, updatedAt: 1 } })
-    expect(applyReading(ok, { value: 9, sampledAt: 100 }, ctx(400))).toBeUndefined()
-    expect(applyReading(ok, { value: 9, sampledAt: 99 }, ctx(400))).toBeUndefined()
+    expect(applyReading(ok, { value: 9, sampledAt: 100 }, ctx(400, 310, 3))).toMatchObject({
+      changed: false, next: { current: 4, lastRefreshStartedAt: 310, lastRefreshSeq: 3 },
+    })
+    expect(applyReading(ok, { value: 9, sampledAt: 99 }, ctx(400, 320, 4))).toMatchObject({
+      changed: false, next: { current: 4, lastRefreshStartedAt: 320, lastRefreshSeq: 4 },
+    })
   })
 
   it('accepts an equal sample time again once the key result is not ok', () => {
@@ -124,6 +131,26 @@ describe('applyReading', () => {
     const held = kr(target, 4, { state: 'source-missing', lastRefreshStartedAt: 100, lastRefreshSeq: 1 })
     const confirmed = applyReading(held, { missing: true }, ctx(310, 300, 2))
     expect(applyReading(confirmed!.next, { value: 1, sampledAt: 80 }, ctx(320, 150, 1))).toBeUndefined()
+  })
+
+  it('advances the stamp for a dropped sample, so an older refresh cannot rewrite the state afterwards', () => {
+    const stored = kr(target, 10, { lastSampledAt: 200, lastRefreshStartedAt: 100, lastRefreshSeq: 1 })
+    const dropped = applyReading(stored, { value: 10, sampledAt: 80 }, ctx(310, 300, 3))
+    expect(dropped?.next).toMatchObject({ lastRefreshStartedAt: 300, lastRefreshSeq: 3 })
+    expect(applyReading(dropped!.next, { missing: true }, ctx(320, 150, 2))).toBeUndefined()
+    const conflicting = applyReading(stored, { value: 9, sampledAt: 200 }, ctx(310, 300, 3))
+    expect(conflicting?.next).toMatchObject({ current: 10, lastRefreshStartedAt: 300 })
+    expect(applyReading(conflicting!.next, { denominator: 0 }, ctx(320, 150, 2))).toBeUndefined()
+  })
+
+  it('distrusts a stored start later than the clock and resets it', () => {
+    const parked = kr(target, 10, { lastRefreshStartedAt: 20_000, lastRefreshSeq: 9 })
+    const reset = applyReading(parked, { denominator: 0 }, ctx(15_000, 16_000, 1))
+    expect(reset?.next).toMatchObject({ state: 'no-data', lastRefreshStartedAt: 15_000, lastRefreshSeq: 1 })
+  })
+
+  it('checks the sample time against the later of the write time and the refresh start', () => {
+    expect(applyReading(base, { value: 1, sampledAt: 100 + MAX_SAMPLE_SKEW_MS }, ctx(0, 100, 1))?.next).toMatchObject({ state: 'ok' })
   })
 
   it('ignores any reading from a refresh that started before the committed one, ordering ties by start sequence', () => {

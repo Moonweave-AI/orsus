@@ -32,7 +32,9 @@ function scripted(reading: () => BindingReading | Promise<BindingReading>): Scri
   }
 }
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+interface Deferred<T> { promise: Promise<T>; resolve: (value: T) => void }
+
+function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((r) => { resolve = r })
   return { promise, resolve }
@@ -145,7 +147,7 @@ describe('refreshing a bound key result', () => {
     h.objectives.registerResolver('record-aggregate', scripted(() => reading))
     await h.objectives.refresh(k.id)
     reading = { value: 99, sampledAt: 50 }
-    expect(await h.objectives.refresh(k.id)).toMatchObject({ status: 'superseded' })
+    expect(await h.objectives.refresh(k.id)).toMatchObject({ status: 'unchanged' })
     expect(h.objectives.keyResult(k.id)?.current).toBe(10)
   })
 
@@ -227,54 +229,136 @@ describe('ordering of readings', () => {
     expect(await h.objectives.refresh(k.id)).toMatchObject({ status: 'changed' })
     expect(h.objectives.keyResult(k.id)).toMatchObject({ current: 3, state: 'ok' })
   })
-
-  it('does not let a slower, older refresh turn a newer value into no-data', async () => {
-    const h = await boot()
-    const k = await bound(h)
-    const slow = deferred<BindingReading>()
-    let calls = 0
-    const fast: BindingReading = { value: 40, sampledAt: 50 }
-    h.objectives.registerResolver('record-aggregate', { resolve: () => (calls++ === 0 ? slow.promise : Promise.resolve(fast)) })
-    const first = h.objectives.refresh(k.id)
-    await h.clock.advance(5)
-    expect(await h.objectives.refresh(k.id)).toMatchObject({ status: 'changed' })
-    slow.resolve({ denominator: 0 })
-    expect(await first).toMatchObject({ status: 'superseded' })
-    expect(h.objectives.keyResult(k.id)).toMatchObject({ state: 'ok', current: 40, progress: 0.4 })
-  })
 })
 
-describe('ordering of overlapping refreshes', () => {
-  it('orders two refreshes that start at the same clock instant by start order', async () => {
+describe('serialized refreshes', () => {
+  function tracked(h: Harness): { readonly gates: Deferred<BindingReading>[]; readonly peak: () => number; readonly calls: () => number } {
+    const gates: Deferred<BindingReading>[] = []
+    let active = 0
+    let peak = 0
+    h.objectives.registerResolver('record-aggregate', {
+      resolve: async () => {
+        const gate = deferred<BindingReading>()
+        gates.push(gate)
+        active++
+        peak = Math.max(peak, active)
+        try { return await gate.promise } finally { active-- }
+      },
+    })
+    return { gates, peak: () => peak, calls: () => gates.length }
+  }
+
+  it('never overlaps two resolver reads for one key result, so a slow older refresh cannot overwrite a newer value', async () => {
     const h = await boot()
     const k = await bound(h)
-    const gates = [deferred<BindingReading>(), deferred<BindingReading>()]
-    let calls = 0
-    h.objectives.registerResolver('record-aggregate', { resolve: () => gates[calls++]!.promise })
+    const probe = tracked(h)
     const first = h.objectives.refresh(k.id)
+    await h.clock.advance(5)
     const second = h.objectives.refresh(k.id)
-    gates[1]!.resolve({ value: 40, sampledAt: 10 })
+    await Promise.resolve()
+    expect(probe.calls()).toBe(1)
+    probe.gates[0]!.resolve({ value: 40, sampledAt: 50 })
+    expect(await first).toMatchObject({ status: 'changed' })
+    await vi.waitFor(() => { expect(probe.calls()).toBe(2) })
+    probe.gates[1]!.resolve({ denominator: 0 })
     expect(await second).toMatchObject({ status: 'changed' })
-    gates[0]!.resolve({ denominator: 0 })
-    expect(await first).toMatchObject({ status: 'superseded' })
-    expect(h.objectives.keyResult(k.id)).toMatchObject({ state: 'ok', current: 40 })
+    expect(probe.peak()).toBe(1)
+    expect(h.objectives.keyResult(k.id)).toMatchObject({ state: 'no-data', current: 40 })
   })
 
-  it('keeps the watermark moving when a later refresh confirms the stored state', async () => {
+  it('coalesces refreshes requested while one runs into a single follow-up run', async () => {
     const h = await boot()
     const k = await bound(h)
-    const slow = deferred<BindingReading>()
-    let calls = 0
-    const readings: BindingReading[] = [{ missing: true }, { missing: true }]
-    const next = (): Promise<BindingReading> => Promise.resolve(readings.shift()!)
-    h.objectives.registerResolver('record-aggregate', { resolve: () => (calls++ === 0 ? slow.promise : next()) })
-    const old = h.objectives.refresh(k.id)
-    await h.clock.advance(5)
-    expect(await h.objectives.refresh(k.id)).toMatchObject({ status: 'changed' })
-    await h.clock.advance(5)
-    slow.resolve({ value: 1, sampledAt: 1 })
-    expect(await old).toMatchObject({ status: 'superseded' })
-    expect(h.objectives.keyResult(k.id)).toMatchObject({ state: 'source-missing' })
+    const probe = tracked(h)
+    const first = h.objectives.refresh(k.id)
+    const second = h.objectives.refresh(k.id)
+    const third = h.objectives.refresh(k.id)
+    const fourth = h.objectives.refresh(k.id)
+    probe.gates[0]!.resolve({ value: 1, sampledAt: 1 })
+    await first
+    await vi.waitFor(() => { expect(probe.calls()).toBe(2) })
+    probe.gates[1]!.resolve({ value: 2, sampledAt: 2 })
+    const outcomes = await Promise.all([second, third, fourth])
+    expect(outcomes.map(o => o.status)).toEqual(['changed', 'changed', 'changed'])
+    expect(probe.calls()).toBe(2)
+    expect(h.objectives.keyResult(k.id)?.current).toBe(2)
+  })
+
+  it('serializes per key result only and releases the lane once idle', async () => {
+    const h = await boot()
+    const o = await objective(h)
+    const a = await keyResult(h, o.id, { binding: { ...sumAmount, property: 'a' } })
+    const b = await keyResult(h, o.id, { binding: { ...sumAmount, property: 'b' } })
+    const probe = tracked(h)
+    const both = [h.objectives.refresh(a.id), h.objectives.refresh(b.id)]
+    expect(probe.calls()).toBe(2)
+    for (const gate of probe.gates) gate.resolve({ value: 3, sampledAt: 1 })
+    await Promise.all(both)
+    const again = h.objectives.refresh(a.id)
+    expect(probe.calls()).toBe(3)
+    probe.gates[2]!.resolve({ value: 4, sampledAt: 2 })
+    await again
+    expect(h.objectives.keyResult(a.id)?.current).toBe(4)
+  })
+
+  it('runs the follow-up on the key result as stored, and supersedes it when the key result was removed', async () => {
+    const h = await boot()
+    const k = await bound(h)
+    const probe = tracked(h)
+    const first = h.objectives.refresh(k.id)
+    const queued = h.objectives.refresh(k.id)
+    await h.objectives.removeKeyResult(k.id, ada)
+    probe.gates[0]!.resolve({ value: 1, sampledAt: 1 })
+    expect(await first).toMatchObject({ status: 'superseded' })
+    expect(await queued).toMatchObject({ id: k.id, status: 'superseded' })
+    expect(probe.calls()).toBe(1)
+  })
+
+  it('rejects a queued refresh when the service closes while it waits', async () => {
+    const { engine, k } = await boundRaw()
+    const gate = deferred<BindingReading>()
+    const resolver = { resolve: vi.fn(() => gate.promise) }
+    engine.registerResolver('record-aggregate', resolver)
+    const first = engine.refresh(k.id).then(() => 'resolved', (error: unknown) => error)
+    const queued = engine.refresh(k.id).then(() => 'resolved', (error: unknown) => error)
+    const closing = engine.close()
+    gate.resolve({ value: 1, sampledAt: 1 })
+    await closing
+    expect(await first).toBeInstanceOf(ObjectivesClosed)
+    expect(await queued).toBeInstanceOf(ObjectivesClosed)
+    expect(resolver.resolve).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a reading from a refresh that started before the stamp stored by another writer', async () => {
+    const { engine, domain, clock, k } = await boundRaw()
+    const gate = deferred<BindingReading>()
+    engine.registerResolver('record-aggregate', { resolve: () => gate.promise })
+    const running = engine.refresh(k.id)
+    await domain.transaction((tx) => {
+      const live = tx.table('key_results').get(k.id)!
+      tx.table('key_results').put(k.id, { ...live, lastRefreshStartedAt: clock.now().getTime() + 5, lastRefreshSeq: 1 })
+    })
+    await clock.advance(10)
+    gate.resolve({ value: 1, sampledAt: 1 })
+    expect(await running).toMatchObject({ status: 'superseded' })
+    expect(engine.keyResult(k.id)).toMatchObject({ state: 'no-data' })
+  })
+
+  it('keeps refreshAll within the concurrency limit while a key result has a queued follow-up', async () => {
+    const h = await boot({ config: { refreshConcurrency: 2 } })
+    const o = await objective(h)
+    const ids: KeyResultId[] = []
+    for (let i = 0; i < 5; i++) ids.push((await keyResult(h, o.id, { binding: { ...sumAmount, property: `p${i}` } })).id)
+    const probe = tracked(h)
+    const direct = h.objectives.refresh(ids[0]!)
+    const all = h.objectives.refreshAll()
+    for (let released = 0; released < 6; released++) {
+      await vi.waitFor(() => { expect(probe.calls()).toBeGreaterThan(released) })
+      probe.gates[released]!.resolve({ value: released, sampledAt: released + 1 })
+    }
+    await Promise.all([direct, all])
+    expect(probe.peak()).toBeLessThanOrEqual(2)
+    expect(probe.calls()).toBe(6)
   })
 })
 

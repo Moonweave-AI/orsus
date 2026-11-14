@@ -112,19 +112,22 @@ function readingShape(keyResult: KeyResult, reading: BindingReading, now: number
  * A refresh is stale when it started before the newest committed refresh, ordered by start time and then start sequence;
  * its reading is ignored. Every fresh reading advances that stored stamp, even when nothing visible changes.
  * The stored start time never exceeds `now`, so a clock set back cannot park the stamp in the future.
- * A value sampled before the newest stored sample is ignored; an equal sample time never replaces a stored value.
+ * A value sampled before the newest stored sample is not applied, and an equal sample time never replaces a stored value;
+ * both still advance the stored refresh stamp. A stored start time later than `now` is a clock set back and is not trusted.
  * An equal value with a newer sample time only advances the stored sample time.
  * @param keyResult - key result at the time of the write.
  * @param reading - what the resolver returned.
  * @param context - write time, refresh start stamp, and history limit.
- * @returns the key result to store and whether its value or state changed, or `undefined` when the reading is stale.
+ * @returns the key result to store and whether its value or state changed,
+ *   or `undefined` when the refresh started before the newest committed one.
  * @throws BindingInvalidReading when the reading is not one of the exact shapes or its numbers are out of range.
  */
 export function applyReading(keyResult: KeyResult, reading: BindingReading, context: ReadingContext): AppliedReading | undefined {
   const { now, startedAt, startedSeq, maxHistory } = context
-  const shape = readingShape(keyResult, reading, now)
+  const shape = readingShape(keyResult, reading, Math.max(now, startedAt))
   const { lastRefreshStartedAt: storedAt, lastRefreshSeq: storedSeq } = keyResult
-  if (storedAt !== undefined && (startedAt < storedAt || (startedAt === storedAt && startedSeq < (storedSeq ?? 0)))) return undefined
+  const trusted = storedAt !== undefined && storedAt <= now
+  if (trusted && (startedAt < storedAt || (startedAt === storedAt && startedSeq < (storedSeq ?? 0)))) return undefined
   const stamped = { ...keyResult, lastRefreshStartedAt: Math.min(startedAt, now), lastRefreshSeq: startedSeq }
   if (shape === 'missing') {
     const changed = keyResult.state !== 'source-missing'
@@ -136,9 +139,9 @@ export function applyReading(keyResult: KeyResult, reading: BindingReading, cont
   }
   const { value, sampledAt } = reading as { readonly value: number; readonly sampledAt: number }
   const { lastSampledAt } = keyResult
-  if (lastSampledAt !== undefined && sampledAt < lastSampledAt) return undefined
+  if (lastSampledAt !== undefined && sampledAt < lastSampledAt) return { next: stamped, changed: false }
   const same = keyResult.state === 'ok' && keyResult.current === value
-  if (!same && keyResult.state === 'ok' && sampledAt === lastSampledAt) return undefined
+  if (!same && keyResult.state === 'ok' && sampledAt === lastSampledAt) return { next: stamped, changed: false }
   if (same) return { next: { ...stamped, lastSampledAt: sampledAt }, changed: false }
   return {
     next: {
