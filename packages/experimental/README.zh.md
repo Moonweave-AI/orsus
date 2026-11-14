@@ -73,6 +73,7 @@ kind: "package-group"
 | [`client-ui-resident`](client-ui-resident/README.zh.md) | 常驻智能体的档案与记忆页：章程、职责、自主权矩阵、线程、事实、更正和章程草稿 | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.zh.md) | 首页：到期任务、等待决定的事项、最新简报，以及常驻智能体状态和每日预算 | — |
 | [`client-ui-org`](client-ui-org/README.zh.md) | 组织图：圈子、成员、角色、心跳、自主权，以及常驻智能体档案入口 | — |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 目标树、按类型显示的关键结果进度、负责人身份和数值历史 | — |
 | [`client-ui-space-chat`](client-ui-space-chat/README.zh.md) | 聊天页：频道、带移交、冻结、升级操作的结构化总线卡片，以及消息转任务 | — |
 | [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 空间已保存视图类型的渲染器插槽与安装提示 | — |
 | [`client-ui-command-palette`](client-ui-command-palette/README.zh.md) | Web 全局命令面板：跳转、新建、命令与搜索 | `ctx.commandPalette` |

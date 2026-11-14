@@ -34,6 +34,7 @@ export const spacePeerUnaryEndpoints = [
   'workforcePage/resumeOffboarding',
   'workforcePage/proposeRehire',
   'workforcePage/decideProposal',
+  'goalsPage/getTree',
   'chatPage/listChannels',
   'chatPage/getTimeline',
   'chatPage/post',

@@ -1321,6 +1321,22 @@ export interface CotTranslationPreferences {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-cot-translation -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->
+<a id="moonweaveaidsh-experimental-client-ui-goals-dashboards"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
+
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/goals/controller.ts:10`](../packages/experimental/client-ui-goals-dashboards/src/goals/controller.ts)
+
+```ts config-catalog
+/** Goals configuration after validation. Objectives have no per-record Space identity. */
+export interface Config {
+  /** Space whose verified members may read this Host's shared objectives. */
+  readonly spaceId: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
 <a id="moonweaveaidsh-experimental-client-ui-home-inbox"></a>
 
