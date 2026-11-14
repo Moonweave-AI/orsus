@@ -87,11 +87,11 @@ export class AssemblyStepFailed extends WorkforceError {
   }
 }
 
-/** Reassembly of an archived resident belongs to the rehire work and is not available yet. */
+/** Reassembly has no restoration delegate, or the offboarding provider is not installed. */
 export class ReassemblyUnavailable extends WorkforceError {
   readonly code = 'reassembly-unavailable'
 
   constructor() {
-    super('Reassembly of an archived resident is not available; the offboarding and rehire package provides it.')
+    super('Reassembly is unavailable because no offboarding restoration delegate is installed.')
   }
 }

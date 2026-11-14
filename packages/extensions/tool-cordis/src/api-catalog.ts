@@ -8887,6 +8887,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Release the durable admission freeze after restoration; rejection must leave all admission exclusion intact.',
         parameters: [{ name: 'resident', description: 'restored identity whose admissions may resume.' }, { name: 'approval', description: 'newly consumed rehire approval, verified by the adapter before release.' }],
       },
+      {
+        signature: 'blockOffboardingAdmissions(): Promise<void>',
+        description: 'Pause duties and freeze admissions for every workforce record still in `offboarding`. A record without a human offboarding approval rejects with `OffboardingFailed` and leaves later records untouched.',
+        parameters: [],
+      },
     ],
   },
   {

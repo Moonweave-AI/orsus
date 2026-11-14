@@ -9,8 +9,8 @@ import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { MemberRef, ResidentView, ScopeGrant } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  AssemblyConfig, Config, SEED_ROLE_TEMPLATES, assemblyInject, assemblyName, createAssemblyPlugin, createWorkforcePlugin,
-  roleTemplateDomainSpec, type RequisitionDraft,
+  AssemblyConfig, Config, ReassemblyUnavailable, SEED_ROLE_TEMPLATES, WorkforceOffboarding, assemblyInject, assemblyName,
+  createAssemblyPlugin, createWorkforcePlugin, roleTemplateDomainSpec, type RequisitionDraft,
 } from '../src/index.ts'
 import { readScope } from './harness.ts'
 
@@ -336,5 +336,34 @@ describe('resuming assembly when the owner decides', () => {
     await h.inbox.decide(InboxItemId(provisioningItem(h)?.id ?? ''), 'approved', owner)
     await owned.dispose()
     expect(h.warnings.filter(line => line.includes('resuming assembly'))).toEqual([])
+  })
+
+  it('restores a rehired resident through workforce.rehire when offboarding is installed', async () => {
+    const h = await host()
+    await start(h)
+    await vi.waitFor(() => { expect(h.ctx.get('roleTemplates')).toBeDefined() })
+    h.ctx.workforce.registerOffboarder({ name: 'test', run: async () => undefined })
+    const drafted = await h.ctx.workforce.draftRequisition(owner, { ...draft(h), kind: 'standing', expiresAt: undefined })
+    const approved = await h.ctx.workforce.decide(drafted.id, 'approved', owner, undefined, 1)
+    const assembled = await h.ctx.workforce.assemble(approved.id)
+    await h.ctx.workforce.startProbation(assembled.residentId)
+    const active = await h.ctx.workforce.completeProbation(assembled.residentId, { passRate: 1, evaluated: 4, note: 'passed' })
+    const offboarding = await h.ctx.workforce.proposeOffboarding(active.residentId, { kind: 'other', detail: 'Retire' }, owner)
+    await h.inbox.decide(InboxItemId(offboarding.inboxItemId), 'approved', owner)
+    await h.ctx.workforce.offboard(offboarding.id, { kind: 'human', principal: 'owner', at: h.clock.now(), requestId: offboarding.inboxItemId })
+    expect(h.ctx.workforce.record(active.residentId)?.state).toBe('archived')
+    const rehire = await h.ctx.workforce.proposeRehire(active.residentId, 'Return', owner)
+    await h.inbox.decide(InboxItemId(rehire.inboxItemId), 'approved', owner)
+    const approval = { kind: 'human' as const, principal: 'owner', at: h.clock.now(), requestId: rehire.inboxItemId }
+    await expect(h.ctx.workforce.rehire(active.residentId, approval)).rejects.toEqual(new ReassemblyUnavailable())
+    expect(h.ctx.workforce.record(active.residentId)?.state).toBe('assembly')
+    const restore = vi.fn(async () => undefined)
+    const provider: WorkforceOffboarding = Object.assign(Object.create(WorkforceOffboarding.prototype), { reassemble: restore })
+    h.ctx.provide('workforceOffboarding', provider)
+    await expect(h.ctx.workforce.rehire(active.residentId, approval)).resolves.toMatchObject({ state: 'assembly' })
+    expect(restore).toHaveBeenCalledWith(
+      expect.objectContaining({ state: 'assembly', residentId: active.residentId }),
+      expect.objectContaining({ requestId: approval.requestId, principal: 'owner', kind: 'human' }),
+    )
   })
 })

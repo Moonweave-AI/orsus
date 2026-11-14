@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/workforce-offboarding-restart/guide.md
+/:
+  en: bd5c97c849778018
+  zh: 24997bef8f809bf8
+/workforce-offboarding-restart-and-credential-grants:
+  en: 6c424dd0fdcdf21e
+  zh: e92a0fc4bd85d862
+/workforce-offboarding-restart-and-credential-grants/change:
+  en: 7add821206ba5dbe
+  zh: fa71f00355c99ec1
+/workforce-offboarding-restart-and-credential-grants/migration:
+  en: aacc86caa3a61c79
+  zh: 74ed3ea3ec1bc0b6

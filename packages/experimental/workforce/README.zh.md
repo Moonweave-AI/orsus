@@ -124,7 +124,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`registerOffboarding` 在交接前记录原始 Session 摘要和 CAS 令牌，随后执行草稿导出、权限撤销、预算关闭和归档。通过实际的生命周期、Space、记忆、总线及 JSONL 提供方安装 `createOffboardingHostPlugin`，配置正整数 `factPageSize`、圈子目标、常驻成员到 Space 主体的解析器，以及新批准权限的解析器。适配器包含未来到期的承诺，为每项义务以原子回执完成转交，创建具有独立私有权限的知识管理员草稿，并撤销待决审批、章程范围、Space 访问及总线订阅。共享提供方密钥继续保留。失败时保留准入冻结和原始日志。组装器消耗新的复聘批准后调用 `workforceOffboarding.reassemble`，只恢复明确获批的成员资格、授权和总线访问。
+`registerOffboarding` 在交接前记录原始 Session 摘要和 CAS 令牌，随后执行草稿导出、权限撤销、预算关闭和归档。通过实际的生命周期、Space、记忆、总线及 JSONL 提供方安装 `createOffboardingHostPlugin`，配置正整数 `factPageSize`、圈子目标、常驻成员到 Space 主体的解析器，以及新批准权限的解析器。Host 发布之前，它会暂停职责并冻结所有劳动力记录仍为 `offboarding` 的常驻成员的准入，因此在该转换之后、冻结之前重启不会准入该成员。适配器包含未来到期的承诺，为每项义务以原子回执完成转交，创建具有独立私有权限的知识管理员草稿，并撤销待决审批、章程范围、Space 访问、总线订阅，以及域 `workforce_credential_grant` 中该常驻成员的凭证授权。已撤销的授权 id 保持撤销。复聘只安装新批准列出的凭证名称，每个名称使用新的 id。共享提供方密钥继续保留。失败时保留准入冻结和原始日志。已安装 `workforceOffboarding` 时，`RoleAssembler.reassemble` 调用 `workforceOffboarding.reassemble`；未安装时抛出 `ReassemblyUnavailable`。该调用发生在服务消耗新的复聘批准之后；只恢复明确获批的成员资格、章程范围、凭证名称和总线访问。
 
 需求单、信号和圈子每日负载存放在域 `requisition`。常驻成员记录和提案存放在域 `workforce_record`。事务从不跨越这两个域。记录的 `history` 保存每次转换的时间、操作者和授权它的收件箱条目，其间穿插评审条目。
 
@@ -196,7 +196,6 @@ kind: "package-reference"
 - 每次运行只给最近一个完整周期评分。Host 关闭期间经过的周期不会补评。
 - `exhausted` 评分卡只提供信息；没有代码会提议离职或通知所有者。
 - 试用期运行属于之后注册到本服务的包。
-- `RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`；复聘需要后续包提供的组装器。
 - 种子模板只使用定时触发器；标准评测类别之外的角色，其模板选用最接近的类别。
 - 人设页面以 `content` 类型创建，操作者为所有者。
 

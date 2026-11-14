@@ -8,7 +8,9 @@ import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-space'
 import { RoleAssembler } from './assembly.ts'
+import { ReassemblyUnavailable } from './assembly-errors.ts'
 import { AssemblyRefused } from './errors.ts'
+import type {} from './offboarding.ts'
 import { openChecked } from './assembly-open.ts'
 import { RoleTemplateRegistry } from './assembly-registry.ts'
 import { roleTemplateDomainSpec } from './assembly-schema.ts'
@@ -122,6 +124,11 @@ async function startAssembly(ctx: Context, config: AssemblyConfig, options: Asse
     budget: ctx.budget,
     inbox: ctx.humanInbox,
     personas,
+    restore: (record, approval) => {
+      const provider = ctx.get('workforceOffboarding')
+      if (provider === undefined) return Promise.reject(new ReassemblyUnavailable())
+      return provider.reassemble(record, approval)
+    },
   })
   const resumes = new Set<Promise<void>>()
   const resume = (itemTrigger: string | undefined): void => {

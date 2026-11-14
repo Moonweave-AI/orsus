@@ -39,6 +39,7 @@ export function fakeInbox(): FakeInbox {
     failPosts: false,
     listeners: new Set(),
     postSystemAlert: () => Promise.reject(new Error('unused')),
+    revokeResident: () => Promise.resolve(),
     decide: () => Promise.reject(new Error('unused')),
     list: () => ({ items: [], total: 0 }),
     post: (item) => {

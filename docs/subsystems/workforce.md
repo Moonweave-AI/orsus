@@ -56,7 +56,7 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 
 `RoleAssembler` is the `WorkforceAssembler` that the optional `assembly` config block registers. It pins the template version in `assembly_progress`, then ensures the registry role, creates the persona page, provisions the resident in `probation`, assigns the role seat, and opens the budget account. Each step finds its own earlier output, so a retry after `AssemblyStepFailed` resumes where it stopped.
 
-`ResidentService.provision` needs a human approval. An owner decision recorded in the inbox is used as is. When an agent coordinator approved a temporary requisition, assembly posts one approval item to the owner, keyed by requisition id and revision, and throws `ProvisioningApprovalPending` until the owner decides. A rejection throws `AssemblyRefused`: the requisition becomes terminal `rejected`, its headcount slot is released, and the reason is stored in `cancellation`. A replayed, stale, or foreign decision throws `ProvisioningApprovalInvalid`. `RoleAssembler.reassemble` throws `ReassemblyUnavailable`.
+`ResidentService.provision` needs a human approval. An owner decision recorded in the inbox is used as is. When an agent coordinator approved a temporary requisition, assembly posts one approval item to the owner, keyed by requisition id and revision, and throws `ProvisioningApprovalPending` until the owner decides. A rejection throws `AssemblyRefused`: the requisition becomes terminal `rejected`, its headcount slot is released, and the reason is stored in `cancellation`. A replayed, stale, or foreign decision throws `ProvisioningApprovalInvalid`. `RoleAssembler.reassemble` calls `workforceOffboarding.reassemble` when that provider is installed, and throws `ReassemblyUnavailable` when it is not.
 
 ## Provider seams
 
@@ -558,6 +558,12 @@ approveFreshGrants(key: string, resident: ResidentId, approval: ApprovalRef): Pr
  * @param approval - newly consumed rehire approval, verified by the adapter before release.
  */
 unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>
+
+/**
+ * Pause duties and freeze admissions for every workforce record still in `offboarding`.
+ * A record without a human offboarding approval rejects with `OffboardingFailed` and leaves later records untouched.
+ */
+blockOffboardingAdmissions(): Promise<void>
 ```
 
 Types: [ApprovalRef](resident.md) · [MemberRef](resident.md) · [ResidentId](resident.md)

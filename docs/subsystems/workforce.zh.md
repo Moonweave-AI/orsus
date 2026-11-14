@@ -56,7 +56,7 @@
 
 `RoleAssembler` 是可选 `assembly` 配置块所注册的 `WorkforceAssembler`。它把模板版本固定在 `assembly_progress` 中，然后确保注册表角色存在、创建人设页面、以 `probation` 状态开通常驻成员、指派角色席位并开通预算账户。每一步都会查找自己早先的产出，因此 `AssemblyStepFailed` 之后的重试从停下的步骤继续。
 
-`ResidentService.provision` 需要真人批准。收件箱中记录的所有者决定直接使用。代理协调者批准临时需求单时，组装向所有者投递一个审批条目（以需求单 id 和修订为键），并抛出 `ProvisioningApprovalPending`，直到所有者决定。拒绝会抛出 `AssemblyRefused`：需求单进入终态 `rejected`，释放其编制名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。`RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`。
+`ResidentService.provision` 需要真人批准。收件箱中记录的所有者决定直接使用。代理协调者批准临时需求单时，组装向所有者投递一个审批条目（以需求单 id 和修订为键），并抛出 `ProvisioningApprovalPending`，直到所有者决定。拒绝会抛出 `AssemblyRefused`：需求单进入终态 `rejected`，释放其编制名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。已安装 `workforceOffboarding` 时，`RoleAssembler.reassemble` 调用 `workforceOffboarding.reassemble`；未安装时抛出 `ReassemblyUnavailable`。
 
 ## 提供者接口
 
@@ -558,6 +558,12 @@ approveFreshGrants(key: string, resident: ResidentId, approval: ApprovalRef): Pr
  * @param approval - newly consumed rehire approval, verified by the adapter before release.
  */
 unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>
+
+/**
+ * Pause duties and freeze admissions for every workforce record still in `offboarding`.
+ * A record without a human offboarding approval rejects with `OffboardingFailed` and leaves later records untouched.
+ */
+blockOffboardingAdmissions(): Promise<void>
 ```
 
 Types: [ApprovalRef](resident.zh.md) · [MemberRef](resident.zh.md) · [ResidentId](resident.zh.md)

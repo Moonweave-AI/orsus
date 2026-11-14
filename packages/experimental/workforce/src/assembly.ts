@@ -50,6 +50,13 @@ export interface AssemblerOptions {
   readonly budget: Pick<BudgetService, 'accountFor' | 'createAccount'>
   readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'audit' | 'list'>
   readonly personas: PersonaPageWriter
+  /**
+   * Restore an archived resident after rehire commits `assembly`.
+   * Absent, {@link RoleAssembler.reassemble} rejects with `ReassemblyUnavailable`.
+   * @param record - the committed assembly record.
+   * @param approval - the human approval consumed for the rehire.
+   */
+  readonly restore?: (record: WorkforceRecord, approval: ApprovalRef) => Promise<void>
 }
 
 /** Trigger text that ties a provisioning approval item to one requisition and, after expiry, one attempt. */
@@ -143,8 +150,10 @@ export class RoleAssembler implements WorkforceAssembler {
   }
 
   /** @inheritDoc */
-  reassemble(_record: WorkforceRecord, _approval: ApprovalRef): Promise<void> {
-    return Promise.reject(new ReassemblyUnavailable())
+  reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void> {
+    const restore = this.options.restore
+    if (restore === undefined) return Promise.reject(new ReassemblyUnavailable())
+    return restore(record, approval)
   }
 
   private async pinTemplate(requisition: Requisition): Promise<AssemblyProgress> {

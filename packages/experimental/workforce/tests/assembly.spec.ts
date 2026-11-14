@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { InboxItemId, InboxUrgencyRejected } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
@@ -468,11 +468,21 @@ describe('provisioning approval checks', () => {
 })
 
 describe('reassembly', () => {
-  it('is unavailable until the rehire package provides it', async () => {
+  it('rejects reassembly when no restoration delegate is installed', async () => {
     const h = await boot()
     const record = await h.workforce.assemble((await approvedRequisition(h)).id)
     await expect(h.assembler.reassemble(record, { kind: 'human', principal: 'owner', at: new Date(0), requestId: 'x' }))
       .rejects.toEqual(new ReassemblyUnavailable())
+  })
+
+  it('calls the restoration delegate with the assembly record and approval', async () => {
+    const h = await boot()
+    const record = await h.workforce.assemble((await approvedRequisition(h)).id)
+    const approval = { kind: 'human' as const, principal: 'owner', at: new Date(0), requestId: 'x' }
+    const restore = vi.fn(async () => undefined)
+    const assembler = assemblerWith(h, options => ({ ...options, restore }))
+    await assembler.reassemble(record, approval)
+    expect(restore).toHaveBeenCalledWith(record, approval)
   })
 })
 
