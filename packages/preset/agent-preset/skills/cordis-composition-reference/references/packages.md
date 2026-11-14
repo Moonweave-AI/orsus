@@ -206,7 +206,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
 | `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home, Inbox, and Planner: today's tasks, inbox decisions, and time blocks stored as two date properties |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
-| `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization chart: circles with members, roles, heartbeat, and a resident profile entry |
+| `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization chart and Workforce page: circles with members and roles, requisitions, probation, scorecards, offboarding, and rehire |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | no | Web resident profile and memory page: charter, duties, autonomy matrix, threads, and current facts with human corrections |
 | `@moonweaveai/dsh-experimental-client-ui-space-chat` | yes | Web chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion |
 | `@moonweaveai/dsh-experimental-client-ui-space-views` | no | Web renderer slot for Space saved view kinds, with an install notice for kinds no plugin renders |
