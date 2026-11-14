@@ -18,7 +18,7 @@ import { AutonomyConfigInvalid, AutonomyPolicySeatMissing } from './errors.ts'
 import { registerAutonomyEnforcement } from './enforcement.ts'
 import { createHumanInboxPort } from './inbox.ts'
 import { AutonomyServiceImpl } from './service.ts'
-import type { AutonomyService } from './types.ts'
+import type { AutonomyActionRecord, AutonomyService } from './types.ts'
 
 export * from './caps-schema.ts'
 export * from './caps-types.ts'
@@ -149,5 +149,15 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Action classification, turn context, and the inbox seam of the autonomy matrix. */
     autonomy: AutonomyService
+  }
+
+  interface Events {
+    /**
+     * A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft
+     * without running. Observers must not block: the tool denial does not wait for them.
+     * @param record - the drafted action, including the model's arguments.
+     * @mode emit
+     */
+    'autonomy/untrusted-send-drafted'(record: AutonomyActionRecord): void
   }
 }

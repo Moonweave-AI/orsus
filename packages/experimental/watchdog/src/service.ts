@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { symbols, type Context } from '@moonweaveai/cordis'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-agent'
-import type {} from '@moonweaveai/dsh-experimental-autonomy'
+import type { AutonomyActionRecord } from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
@@ -91,12 +91,39 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     ctx.on('session/disposed', (session) => {
       this.tracker.forget(session)
     })
+    ctx.on('autonomy/untrusted-send-drafted', (record) => {
+      void this.recordGoalHijack(record)
+    })
   }
 
   /** Close mutation admission and drain incident writes and delivery before storage closes. */
   async dispose(): Promise<void> {
     this.closed = true
     await Promise.all(this.deliveries.values())
+  }
+
+  /**
+   * Record a goal-hijack incident for an external send that Autonomy drafted from an untrusted turn.
+   * Evidence names the tool, class, and Session, never the arguments.
+   * @param record - the drafted action.
+   */
+  private async recordGoalHijack(record: AutonomyActionRecord): Promise<void> {
+    try {
+      await this.notify({
+        item: {
+          title: 'Untrusted input attempted an external send',
+          body: `Resident ${record.residentId} tried '${record.toolName}' after untrusted input; it was held as an inbox draft.`,
+          kind: 'alert',
+          rule: 'goal-hijack-detected',
+          action: 'notify',
+          target: record.residentId,
+          residentId: record.residentId,
+          evidence: { toolName: record.toolName, actionClass: record.actionClass, session: record.session, violation: 'untrusted-external-send' },
+        },
+      })
+    } catch (error) {
+      this.ctx.logger.warn('Watchdog could not record a goal-hijack incident.', { session: record.session, error })
+    }
   }
 
   /** @returns liveness and the Host clock. */
