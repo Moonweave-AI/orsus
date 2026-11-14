@@ -136,7 +136,6 @@
   "inProgress": {
     "U4-6": {
       "branch": "org/U4/U4-6",
-      "base": "org/U4/U4-2",
       "implementer": "cursor grok-4.7-xhigh"
     },
     "P6-B2": {
@@ -152,6 +151,14 @@
     "U4-5": {
       "branch": "org/U4/U4-5",
       "base": "org/P5/P5-B1",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "P6-B4": {
+      "branch": "org/P6/P6-B4 (ADV-01..05) + org/P6/P6-B4-part2 (ADV-06..10)",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "P6-B5": {
+      "branch": "org/P6/P6-B5",
       "implementer": "cursor grok-4.7-xhigh"
     }
   },
@@ -477,6 +484,10 @@
     {
       "date": "2026-11-14",
       "event": "P5-B1 automations pushed by Cursor (98 tests, 100% coverage; build:artifacts, typecheck, build:check, doc-sync green on branch); Codex review started. U4-4 and U4-5 started from the P5-B1 branch to remove the wait on its merge."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Per the owner ruling of 2026-11-13 (model-backed gates run last and do not block building), P6-B4 (split in two parallel halves) and P6-B5 started before gate G5. Heavy-gate lock raised to two concurrent slots. U4-6 built and sent to independent review."
     }
   ],
   "extra": {
