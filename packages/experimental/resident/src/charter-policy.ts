@@ -35,7 +35,7 @@ export function protectedAmong(fields: readonly CharterField[]): ProtectedField[
  * @param charter - the charter to check.
  * @returns every violation, with the autonomy matrix before the duties.
  */
-export function autonomyIssues(charter: CharterDraft): CharterIssue[] {
+export function autonomyIssues(charter: Pick<CharterDraft, 'autonomy' | 'duties'>): CharterIssue[] {
   const issues: CharterIssue[] = []
   for (const action of ACTION_CLASSES) {
     const cap = AUTONOMY_CAPS[action]

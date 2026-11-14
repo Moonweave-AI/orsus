@@ -44,7 +44,8 @@ Re-plan proposals provided at `ctx.replans`.
 
 ```ts cordis-catalog
 /**
- * Validate and store a proposal, then route it. Owner-route proposals post an inbox item of kind `proposal`.
+ * Capture a deep-frozen copy before queuing validation and storage, then route it.
+ * Owner-route proposals post an inbox item of kind `proposal`.
  * @param input - author, circle, impact, changes, and evidence.
  * @returns the stored proposal, with `inboxItemId` set on the owner route.
  * @throws ReplanInvalid when a field violates the rules.
@@ -96,13 +97,13 @@ settle(id: ProposalId): Promise<ReplanProposal>
 /**
  * Read one proposal.
  * @param id - proposal id.
- * @returns the proposal, or `undefined` when none has that id.
+ * @returns an isolated, deep-frozen proposal, or `undefined` when none has that id.
  */
 proposal(id: ProposalId): ReplanProposal | undefined
 
 /**
  * Read every proposal.
- * @returns proposals ordered by `createdAt`, then id.
+ * @returns isolated, deep-frozen proposals ordered by `createdAt`, then id.
  */
 proposals(): readonly ReplanProposal[]
 
@@ -113,7 +114,7 @@ proposals(): readonly ReplanProposal[]
 metrics(): ReplanMetrics
 
 /**
- * Register the writer of project-graph changes.
+ * Register the writer of project-graph changes and queue recovery of pending owner approvals.
  * @param applier - the writer. One is allowed at a time.
  * @returns disposer that removes it.
  * @throws ReplanInvalid when an applier is already registered.
@@ -121,7 +122,7 @@ metrics(): ReplanMetrics
 registerApplier(applier: ReplanApplier): () => void
 
 /**
- * Expire proposals past their deadline, mark interrupted applies `failed`, and retry owner items not yet posted.
+ * Expire proposals past their deadline, mark interrupted applies `failed`, retry unposted owner items, and settle owner decisions.
  * @returns how many proposals changed.
  */
 recover(): Promise<number>

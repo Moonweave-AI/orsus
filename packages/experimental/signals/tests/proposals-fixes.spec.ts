@@ -1,8 +1,10 @@
+import type { JsonValue } from '@moonweaveai/dsh-util-values'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReplanEngine } from '../src/proposals-service.ts'
+import type { ProposalDomain } from '../src/proposals-service.ts'
 import { classify } from '../src/proposals-impact.ts'
 import { KeyResultId, ReplanClosed, ReplanInvalid, type ReplanChange } from '../src/index.ts'
-import { contexts, openDomain } from './harness.ts'
+import { contexts } from './harness.ts'
 import { bootReplans, proposalFor, COORDINATOR, OWNER } from './proposals-harness.ts'
 
 afterEach(async () => {
@@ -15,7 +17,7 @@ const policy = { lowImpactMaxScheduleDeltaDays: 2, lowImpactMaxChanges: 5, untru
 const none = { keyResults: [], scheduleDeltaDays: 0 }
 
 describe('change-derived routing', () => {
-  it.each([
+  it.each<[Readonly<Record<string, JsonValue>>, string]>([
     [{ scheduleDeltaDays: 40 }, 'schedule'],
     [{ scheduleDeltaDays: -40 }, 'schedule'],
     [{ dueAt: '2030-01-01' }, 'schedule'],
@@ -28,7 +30,7 @@ describe('change-derived routing', () => {
     [{ expectedRevision: 1.5 }, 'unverifiable'],
     [{ expectedRevision: '1' }, 'unverifiable'],
     [{ title: 1 }, 'unverifiable'],
-  ] as const)('does not allow declared zero impact to hide %j', (patch, reason) => {
+  ])('does not allow declared zero impact to hide %j', (patch, reason) => {
     const changes: ReplanChange[] = [{ op: 'update', target: { kind: 'task', id: 't' }, patch }]
     expect(classify(none, changes, 'internal', policy)).toEqual({ route: 'owner', reason })
   })
@@ -89,12 +91,23 @@ describe('decision delivery and recovery', () => {
   })
 
   it('retries an approval after restart when an applier registers', async () => {
-    const h = await bootReplans({ withApplier: false })
+    let domain: ProposalDomain | undefined
+    const h = await bootReplans({
+      withApplier: false,
+      prepare: async (ctx) => {
+        const open = ctx.storageDomain.open.bind(ctx.storageDomain)
+        vi.spyOn(ctx.storageDomain, 'open').mockImplementation(async (spec, migration) => {
+          const opened = await open(spec, migration)
+          if (spec.name === 'replan_proposal') domain = opened as ProposalDomain
+          return opened
+        })
+      },
+    })
     const proposal = await h.replans.submit(proposalFor((await h.space('a')).signal!.id, { impact: ownerImpact }))
     h.inbox.settle(proposal.inboxItemId!, 'approved', { kind: 'human', principal: OWNER }, false)
     const original = h.replans as ReplanEngine
     await original.close()
-    const restarted = new ReplanEngine(openDomain(h.ctx, 'replan_proposal'), {
+    const restarted = new ReplanEngine(domain!, {
       clock: h.clock, ids: () => 'restart', signals: h.signals, residents: h.ctx.residents, org: h.ctx.org,
       inbox: h.inbox, ownerPrincipal: OWNER, policy,
       limits: { maxChanges: 50, maxPatchChars: 8192, maxSummaryChars: 2000, maxEvidenceSignals: 32, maxImpactEntries: 64, maxIdChars: 200 },
