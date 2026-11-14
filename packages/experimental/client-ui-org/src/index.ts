@@ -32,7 +32,7 @@ export const Config = z.intersect([chartConfig, workforceConfig])
 
 /**
  * Mount the organization-chart controller under the `orgChart` Remote namespace and the Workforce controller under
- * `workforce`.
+ * `workforcePage`.
  * @param ctx - Host context.
  * @param config - validated plugin configuration.
  */

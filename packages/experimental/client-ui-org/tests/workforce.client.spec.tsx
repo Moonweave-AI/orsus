@@ -301,6 +301,16 @@ describe('residents', () => {
     expect(screen.queryByRole('region', { name: /Newbie/ })).toBeNull()
   })
 
+  it('localizes the knowledge export preview title in Chinese', async () => {
+    const translated = makeTranslate(zh)
+    render(<Workforce port={port()} t={translated} />)
+    await screen.findByRole('heading', { level: 1 })
+    fireEvent.click(screen.getByRole('tab', { name: zh['tab.residents'] }))
+    fireEvent.click(await screen.findByRole('button', { name: zh['resident.open'].replace('{name}', 'Analyst') }))
+    click(zh['offboarding.start'])
+    expect(await screen.findByText(zh['offboarding.exportPage'].replace('{title}', zh['offboarding.exportTitle'].replace('{name}', 'Analyst')))).toBeTruthy()
+  })
+
   it('shows an empty list message', async () => {
     await open(port({ residents: () => Promise.resolve(ok([])) }), en['tab.residents'])
     expect(screen.getByText(en['residents.empty'])).toBeTruthy()
@@ -334,7 +344,7 @@ describe('residents', () => {
   })
 
   it('resumes an offboarding that was approved but did not finish', async () => {
-    const stuck = resident({ state: 'offboarding', offboarding: proposal({ state: 'approved' }) })
+    const stuck = resident({ state: 'offboarding', offboarding: proposal({ state: 'approved', canDecide: false }) })
     const scripted = port({ residents: () => Promise.resolve(ok([stuck])) })
     await open(scripted, en['tab.residents'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
@@ -471,6 +481,17 @@ describe('archive and rehire', () => {
     type(en['rehire.detail'].replace('{name}', 'Retired'), 'why')
     click(en['rehire.propose'])
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.hireLimit'])
+  })
+
+  it('keeps rejection available after approval fails as stale', async () => {
+    const scripted = port({ archived: () => Promise.resolve(ok([archived({ rehire: proposal({ type: 'rehire', state: 'approved' }) })])) })
+    scripted.decideProposal.mockImplementationOnce(() => Promise.resolve(refused('stale-approval')))
+    await open(scripted, en['tab.archived'])
+    click(en['decision.approve'])
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.stale'])
+    click(en['decision.reject'])
+    await waitFor(() => { expect(scripted.decideProposal).toHaveBeenLastCalledWith({ proposalId: 'prop-1', decision: 'rejected' }) })
+    await waitFor(() => { expect(scripted.listArchived).toHaveBeenCalledTimes(2) })
   })
 
   it('decides a pending rehire request in place', async () => {

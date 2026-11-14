@@ -175,7 +175,7 @@ export class WorkforceController extends TypertRemoteService {
   async listResidents(signal: AbortSignal): Promise<readonly WorkforceResidentView[]> {
     signal.throwIfAborted()
     const member = this.authenticate()
-    const pending = this.pending(member, ['open', 'approved'])
+    const pending = this.pending(member, ['open', 'approved'], true)
     const views: WorkforceResidentView[] = []
     for (const record of this.ctx.workforce.records()) {
       if (record.state === 'archived') continue
@@ -232,7 +232,7 @@ export class WorkforceController extends TypertRemoteService {
       name: resident.name,
       handoff: this.handoffTarget(record),
       knowledgeExport: {
-        title: `Handover: ${resident.name}`,
+        title: resident.name,
         accountabilities: [...charter.accountabilities],
         duties: charter.duties.length,
         kpis: charter.kpis.map(kpi => kpi.metric),
@@ -275,7 +275,7 @@ export class WorkforceController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.authenticate()
     const { record } = this.target(member, request.residentId)
-    const approved = this.pending(member, ['approved']).some(row => row.proposal.type === 'offboarding'
+    const approved = this.pending(member, ['approved'], true).some(row => row.proposal.type === 'offboarding'
       && row.proposal.residentId === record.residentId)
     if (!approved) throw forbidden('no approved offboarding request addressed to the member')
     const archived = await this.guard(() => this.ctx.workforce.resumeOffboarding(record.residentId))
@@ -303,7 +303,8 @@ export class WorkforceController extends TypertRemoteService {
 
   /**
    * Decide an offboarding or rehire proposal as a recipient of its inbox item. Approval is recorded in the inbox
-   * under the member and then executes the offboarding or rehire; a decision already recorded by the same member is adopted.
+   * under the member and then executes the offboarding or rehire. Stale approvals leave the inbox unchanged.
+   * Rejection dismisses a pending proposal even when its inbox item is already closed.
    * @param request - proposal id, decision, and optional note.
    * @param signal - cancels the call when the page unmounts.
    * @returns whether the proposal executed or was declined, and the resident's state.
@@ -323,8 +324,13 @@ export class WorkforceController extends TypertRemoteService {
     if (item === undefined || !item.to.includes(member.principalId)) throw forbidden('the proposal is not addressed to the member')
     const actor = humanRef(member)
     if (request.decision === 'rejected') {
-      await this.guard(() => this.ctx.humanInbox.decide(itemId, 'rejected', actor, note))
+      if (item.state === 'open') await this.guard(() => this.ctx.humanInbox.decide(itemId, 'rejected', actor, note))
+      await this.guard(() => this.ctx.workforce.rejectProposal(proposal.id, actor))
       return { result: 'rejected', state: record.state }
+    }
+    if (proposal.state === 'pending' && (record.history.length !== proposal.recordSeq
+      || (proposal.type === 'offboarding' ? !canTransition(record.state, 'offboarding') : record.state !== 'archived'))) {
+      throw refused('stale-approval')
     }
     if (item.state === 'open') await this.guard(() => this.ctx.humanInbox.decide(itemId, 'approved', actor, note))
     const approval: ApprovalRef = { kind: 'human', principal: member.principalId, at: new Date(), requestId: itemId }
@@ -499,16 +505,20 @@ export class WorkforceController extends TypertRemoteService {
 
   /**
    * Proposals addressed to the member whose inbox item is in one of `states`. The proposal id is read from the
-   * item's trigger; the workforce service holds no listing of its own.
+   * item's trigger; the workforce service holds no listing of its own. When requested, include executed
+   * offboarding proposals whose resident is still in offboarding so the member can resume them.
    */
-  private pending(member: VerifiedSpaceMember, states: readonly InboxItemState[]): readonly PendingProposal[] {
+  private pending(member: VerifiedSpaceMember, states: readonly InboxItemState[], includeOffboarding = false): readonly PendingProposal[] {
     const page = this.ctx.humanInbox.list(member.principalId, undefined, { limit: this.config.workforce.inboxScanLimit, states })
     const rows: PendingProposal[] = []
     for (const item of page.items) {
       const match = TRIGGER.exec(item.basis.trigger ?? '')
       if (match?.[2] === undefined) continue
       const proposal = this.ctx.workforce.proposal(WorkforceProposalId(match[2]))
-      if (proposal?.state === 'pending' && proposal.inboxItemId === item.id) rows.push({ proposal, item })
+      if (proposal === undefined || proposal.inboxItemId !== item.id) continue
+      const resuming = includeOffboarding && proposal.type === 'offboarding' && proposal.state === 'executed'
+        && this.ctx.workforce.record(proposal.residentId)?.state === 'offboarding'
+      if (proposal.state === 'pending' || resuming) rows.push({ proposal, item })
     }
     return rows
   }
@@ -532,7 +542,7 @@ function proposalView(row: PendingProposal): WorkforceProposalView {
     inboxItemId: row.proposal.inboxItemId,
     detail: row.proposal.reason.detail,
     state: row.item.state === 'approved' ? 'approved' : 'open',
-    canDecide: true,
+    canDecide: row.proposal.state === 'pending',
   }
 }
 

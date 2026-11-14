@@ -91,6 +91,8 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
+批准前会核对当前成员记录，再关闭收件箱条目。过期的待处理提案仍可驳回，即使收件箱条目已经批准；已执行但尚未完成的离职可继续执行。
+
 Host 入口 `apply` 把 `OrgChartController` 挂到 `orgChart` 命名空间，把 `WorkforceController` 挂到 `workforcePage`；后者不能叫 `workforce`，因为那是编制服务自己的名称。`getChart` 从 `ctx.verifiedSpaceMember` 读取已核验成员，再从 `ctx.org` 组装圈子，从空间注册表取名称，从职责台账、`ctx.duties.isPaused` 和现场 Agent 注册表推导心跳，并从各常驻智能体章程读取自主权。它不改变任何状态。`WorkforceController` 把 `ctx.workforce` 和 `ctx.humanInbox` 适配给已登录成员：编制服务没有申请列表，所以它从成员的收件箱读取待处理的离职和复聘申请，并把服务拒绝以 `workforce/refused` 及服务的错误码报告。浏览器半部渲染返回的视图，并把每次失败的调用映射为带「重试」按钮的本地化提示。
 
 本包把 Host 与 Client 编译面分开。`src/chart/types.ts` 中的线上类型没有值导入，双方共用；`src/chart/controller.ts` 仅 Host 使用。
@@ -158,7 +160,7 @@ Host 入口 `apply` 把 `OrgChartController` 挂到 `orgChart` 命名空间，�
 - **离职预览来自章程** — 预览从常驻智能体章程推导导出和撤销内容。未完成任务和承诺的数量、总线订阅以及指定继任者的交接，需要编制服务尚未提供的读取接口；交接对象是圈子协调人。
 - **仅显示收件箱条目编号** — 需求单显示其收件箱条目编号；页面不会跳转到收件箱。
 - **不在常驻档案中** — 评分卡显示在编制页面；`resident.profile` 槽位由另一个包拥有。
-- **待处理申请经由收件箱** — 离职和复聘申请通过扫描成员收件箱中至多 `workforce.inboxScanLimit` 条目找到，因此不是接收人的成员看不到它们。
+- **待处理申请经由收件箱** — 离职和复聘申请通过扫描成员收件箱中至多 `workforce.inboxScanLimit` 条目找到，不翻页。非收件人看不到申请；收件人超过该上限的较早申请也无法在本页查看或执行。
 
 <a id="dev-note"></a>
 ### 开发备注

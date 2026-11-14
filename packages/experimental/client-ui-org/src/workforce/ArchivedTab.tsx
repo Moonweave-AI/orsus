@@ -68,7 +68,7 @@ function ArchivedRow({ port, t, row, onChanged }: TabProps & { readonly row: Wor
 }
 
 /**
- * Show one pending offboarding or rehire request with approve and decline buttons that decide it in the inbox.
+ * Show a pending offboarding or rehire request with approval and dismissal, including after inbox approval.
  * @param props - the port, translator, proposal, and reload callback.
  * @returns the request summary and its buttons.
  */
@@ -89,9 +89,7 @@ export function ProposalDecision({ port, t, proposal, onChanged }: TabProps & { 
         ? (
           <div className={css.inline}>
             <Button variant="primary" size="sm" disabled={action.busy} onClick={() => { decide('approved') }}>{t('decision.approve')}</Button>
-            {proposal.state === 'open'
-              ? <Button variant="outline" size="sm" disabled={action.busy} onClick={() => { decide('rejected') }}>{t('decision.reject')}</Button>
-              : null}
+            <Button variant="outline" size="sm" disabled={action.busy} onClick={() => { decide('rejected') }}>{t('decision.reject')}</Button>
           </div>
         )
         : null}

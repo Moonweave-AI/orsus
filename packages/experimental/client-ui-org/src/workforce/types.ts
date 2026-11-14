@@ -259,7 +259,7 @@ export interface WorkforceOffboardingPreview {
   readonly handoff: WorkforceHandoffTarget
   /** Title of the draft knowledge page and the charter sections it will contain. */
   readonly knowledgeExport: {
-    /** Draft page title. */
+    /** Resident name used by the client to localize the draft page title. */
     readonly title: string
     /** Accountabilities exported. */
     readonly accountabilities: readonly string[]

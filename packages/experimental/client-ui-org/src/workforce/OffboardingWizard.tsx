@@ -71,7 +71,7 @@ export function OffboardingWizard({ port, t, residentId, onDone, onCancel }: {
             </p>
             <h3 className={css.subTitle}>{t('offboarding.export')}</h3>
             <p className={css.body}>
-              {t('offboarding.exportPage', { title: view.knowledgeExport.title })}
+              {t('offboarding.exportPage', { title: t('offboarding.exportTitle', { name: view.knowledgeExport.title }) })}
             </p>
             <p className={css.rowSub}>
               <span>{t('offboarding.exportAccountabilities', { count: view.knowledgeExport.accountabilities.length })}</span>

@@ -78,7 +78,7 @@ function proposal(id: string, residentId: string, patch: Partial<WorkforcePropos
   return {
     id: WorkforceProposalId(id), type: 'offboarding', residentId: ResidentId(residentId),
     reason: { kind: 'other', detail: `why ${id}` }, proposedBy: { kind: 'human', principal: 'x' }, inboxItemId: `inbox-${id}`,
-    recordSeq: 1, state: 'pending', createdAt: 5, ...patch,
+    recordSeq: 0, state: 'pending', createdAt: 5, ...patch,
   } as never
 }
 
@@ -120,6 +120,7 @@ function fixture(options: Options = {}) {
     proposal: vi.fn((id: string) => proposals.find(row => row.id === id)),
     proposeOffboarding: vi.fn((residentId: string) => Promise.resolve(proposal('prop-new', residentId))),
     proposeRehire: vi.fn((residentId: string) => Promise.resolve(proposal('prop-re', residentId, { type: 'rehire' }))),
+    rejectProposal: vi.fn(() => Promise.resolve()),
     offboard: vi.fn((_id: string, _approval: unknown) => Promise.resolve(record('r1', { state: 'archived' }))),
     rehire: vi.fn((_id: string, _approval: unknown) => Promise.resolve(record('r1', { state: 'assembly' }))),
     resumeOffboarding: vi.fn((_id: string) => Promise.resolve(record('r1', { state: 'archived' }))),
@@ -506,7 +507,7 @@ describe('offboarding', () => {
     const preview = await controller.previewOffboarding({ residentId: 'r1' }, signal())
     expect(preview).toEqual({
       residentId: 'r1', name: 'Resident r1', handoff: { name: 'Coordinator', kind: 'agent' },
-      knowledgeExport: { title: 'Handover: Resident r1', accountabilities: ['Triage', 'Report'], duties: 2, kpis: ['accuracy', 'speed'] },
+      knowledgeExport: { title: 'Resident r1', accountabilities: ['Triage', 'Report'], duties: 2, kpis: ['accuracy', 'speed'] },
       revocations: {
         scopes: [{ kind: 'space-page', id: 'page-1', access: 'write' }], duties: 2,
         budget: { dailyTokenLimit: 100, dailyCostLimitUsd: 5 },
@@ -565,9 +566,20 @@ describe('offboarding', () => {
       .rejects.toMatchObject({ details: { reason: 'offboarding-incomplete' } })
   })
 
+  it('shows an executed offboarding as resumable without proposal decision buttons', async () => {
+    const { controller } = fixture({
+      records: [record('r1', { state: 'offboarding' })], residents: [resident('r1')],
+      proposals: [proposal('p1', 'r1', { state: 'executed' })],
+      items: [item('inbox-p1', { basis: { trigger: 'workforce:offboarding:p1' }, state: 'approved' })],
+    })
+    expect((await controller.listResidents(signal()))[0]).toMatchObject({
+      state: 'offboarding', offboarding: { id: 'p1', state: 'approved', canDecide: false },
+    })
+  })
+
   it('resumes only for a member holding an approved offboarding request for that resident', async () => {
     const allowed = fixture({
-      ...base, proposals: [proposal('p1', 'r1')],
+      ...base, records: [record('r1', { state: 'offboarding' })], proposals: [proposal('p1', 'r1', { state: 'executed' })],
       items: [item('inbox-p1', { basis: { trigger: 'workforce:offboarding:p1' }, state: 'approved' })],
     })
     expect(await allowed.controller.resumeOffboarding({ residentId: 'r1' }, signal())).toEqual({ result: 'executed', state: 'archived' })
@@ -622,11 +634,51 @@ describe('rehire and proposal decisions', () => {
     expect(workforce.rehire).toHaveBeenCalledWith('r1', expect.objectContaining({ requestId: 'inbox-p1' }))
   })
 
+  it.each(['approved', 'rejected'] as const)('dismisses a pending proposal with a closed %s inbox item', async (state) => {
+    const { controller, inbox, workforce } = fixture({
+      ...archived, proposals: [proposal('p1', 'r1', { type: 'rehire' })], items: [item('inbox-p1', { state })],
+    })
+    await expect(controller.decideProposal({ proposalId: 'p1', decision: 'rejected' }, signal()))
+      .resolves.toEqual({ result: 'rejected', state: 'archived' })
+    expect(inbox.decide).not.toHaveBeenCalled()
+    expect(workforce.rejectProposal).toHaveBeenCalledWith('p1', { kind: 'human', principal: ME })
+  })
+
+  it.each([
+    { type: 'offboarding', state: 'active', recordSeq: 1 },
+    { type: 'offboarding', state: 'archived', recordSeq: 0 },
+    { type: 'rehire', state: 'active', recordSeq: 0 },
+    { type: 'rehire', state: 'archived', recordSeq: 1 },
+  ] as const)('leaves stale $type approval open for dismissal ($state, $recordSeq)', async ({ type, state, recordSeq }) => {
+    const { controller, inbox, workforce } = fixture({
+      records: [record('r1', { state })], residents: [resident('r1')],
+      proposals: [proposal('p1', 'r1', { type, recordSeq })], items: [item('inbox-p1')],
+    })
+    await expect(controller.decideProposal({ proposalId: 'p1', decision: 'approved' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'stale-approval' } })
+    expect(inbox.decide).not.toHaveBeenCalled()
+    expect(workforce.offboard).not.toHaveBeenCalled()
+    expect(workforce.rehire).not.toHaveBeenCalled()
+    await controller.decideProposal({ proposalId: 'p1', decision: 'rejected' }, signal())
+    expect(workforce.rejectProposal).toHaveBeenCalled()
+  })
+
+  it('retries an executed offboarding without closing the inbox again', async () => {
+    const { controller, inbox, workforce } = fixture({
+      records: [record('r1', { state: 'offboarding' })], residents: [resident('r1')],
+      proposals: [proposal('p1', 'r1', { state: 'executed' })], items: [item('inbox-p1', { state: 'approved' })],
+    })
+    await controller.decideProposal({ proposalId: 'p1', decision: 'approved' }, signal())
+    expect(workforce.offboard).toHaveBeenCalled()
+    expect(inbox.decide).not.toHaveBeenCalled()
+  })
+
   it('records a rejection in the inbox without executing', async () => {
     const { controller, inbox, workforce } = fixture({ ...archived, proposals: [proposal('p1', 'r1', { type: 'rehire' })], items: [item('inbox-p1')] })
     expect(await controller.decideProposal({ proposalId: 'p1', decision: 'rejected' }, signal())).toEqual({ result: 'rejected', state: 'archived' })
     expect(inbox.decide).toHaveBeenCalledWith('inbox-p1', 'rejected', { kind: 'human', principal: ME }, undefined)
     expect(workforce.rehire).not.toHaveBeenCalled()
+    expect(workforce.rejectProposal).toHaveBeenCalledWith('p1', { kind: 'human', principal: ME })
   })
 
   it('reports inbox refusals and workforce refusals as typed failures', async () => {

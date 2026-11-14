@@ -91,6 +91,8 @@ A decision made here is recorded in the inbox under the member, so it appears in
 <details>
 <summary>Implementation internals — click to expand</summary>
 
+Approval checks the current record before closing the inbox item. A stale pending proposal can be dismissed even if its inbox item is already approved; an executed offboarding that has not finished offers Resume.
+
 The Host entry `apply` mounts `OrgChartController` on the `orgChart` namespace and `WorkforceController` on `workforcePage`; the latter cannot be named `workforce` because that is the workforce service's own name. `getChart` reads the verified member from `ctx.verifiedSpaceMember`, then assembles circles from `ctx.org`, names from the Space registry, heartbeat from the duty ledger, `ctx.duties.isPaused`, and the live Agent registry, and autonomy from each resident charter. It changes no state. `WorkforceController` adapts `ctx.workforce` and `ctx.humanInbox` to the signed-in member: it reads pending offboarding and rehire requests from the member's inbox, since the workforce service has no listing of them, and reports service refusals as `workforce/refused` with the service's error code. The browser half renders the returned view and maps every failed call to a localized notice with a Retry button.
 
 The package keeps the Host and Client compiler faces apart. The wire types in `src/chart/types.ts` have no value imports and are shared; `src/chart/controller.ts` is Host-only.
@@ -158,7 +160,7 @@ None.
 - **Offboarding preview from the charter** — the preview derives export and revocations from the resident's charter. Open task and commitment counts, bus subscriptions, and the handoff of a named successor need readers the workforce service does not expose yet; the handoff target is the circle coordinator.
 - **Inbox item id only** — a requisition shows its inbox item id; the page does not navigate to Inbox.
 - **Not on the resident profile** — scorecards appear on the Workforce page; the `resident.profile` slot is owned by another package.
-- **Pending requests via the inbox** — offboarding and rehire requests are found by scanning up to `workforce.inboxScanLimit` of the member's inbox items, so a member who is not a recipient does not see them.
+- **Pending requests via the inbox** — offboarding and rehire requests are found by scanning up to `workforce.inboxScanLimit` of the member's inbox items, without pagination. Non-recipients and recipients whose older requests fall beyond that limit cannot see or execute those requests here.
 
 <a id="dev-note"></a>
 ### Dev Note

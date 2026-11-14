@@ -44,7 +44,7 @@ export function archived(patch: Partial<WorkforceArchivedView> = {}): WorkforceA
 export function preview(patch: Partial<WorkforceOffboardingPreview> = {}): WorkforceOffboardingPreview {
   return {
     residentId: 'res-1', name: 'Analyst', handoff: { name: 'Lead', kind: 'agent' },
-    knowledgeExport: { title: 'Handover: Analyst', accountabilities: ['Triage'], duties: 2, kpis: ['accuracy'] },
+    knowledgeExport: { title: 'Analyst', accountabilities: ['Triage'], duties: 2, kpis: ['accuracy'] },
     revocations: { scopes: [{ kind: 'space-page', id: 'page-1', access: 'write' }], duties: 2, budget: { dailyCostLimitUsd: 5 } },
     ...patch,
   }
