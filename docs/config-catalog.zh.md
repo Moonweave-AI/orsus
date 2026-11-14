@@ -1281,16 +1281,22 @@ export interface HomeConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-org`
 
-- `source`: [`packages/experimental/client-ui-org/src/index.ts:19`](../packages/experimental/client-ui-org/src/index.ts)
+- `source`: [`packages/experimental/client-ui-org/src/index.ts:28`](../packages/experimental/client-ui-org/src/index.ts)
 
 ```ts config-catalog
-/** Organization-chart tunables. */
-export type PluginConfig = OrgChartControllerConfig
+/** Organization-chart and Workforce tunables. */
+export type PluginConfig = OrgChartControllerConfig & WorkforceControllerConfig
 
 /** Plugin configuration after defaults are applied. */
 export interface OrgChartControllerConfig {
   /** Organization-chart data tunables. */
   readonly orgChart: OrgChartConfig
+}
+
+/** Plugin configuration of this controller after defaults are applied. */
+export interface WorkforceControllerConfig {
+  /** Workforce page tunables. */
+  readonly workforce: WorkforceConfig
 }
 
 /** Tunables of the organization-chart data, set under `orgChart` in the plugin configuration. */
@@ -1299,6 +1305,18 @@ export interface OrgChartConfig {
   ledgerReadLimit: number
   /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
   budgetNearPercent: number
+}
+
+/** Tunables of the Workforce page, set under `workforce` in the plugin configuration. */
+export interface WorkforceConfig {
+  /** Most inbox items scanned per call to find pending offboarding and rehire proposals. */
+  inboxScanLimit: number
+  /** Most requisitions returned by one list call. */
+  requisitionLimit: number
+  /** Longest accepted text field of a requisition or proposal, in UTF-16 code units. */
+  maxTextLength: number
+  /** Most entries accepted in one list field of a requisition. */
+  maxListItems: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->

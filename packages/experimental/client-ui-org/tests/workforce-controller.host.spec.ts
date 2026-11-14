@@ -1,0 +1,674 @@
+/** Host tests for the Workforce controller: authorization, visibility, requisitions, lifecycle views, offboarding, and rehire. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { InboxDecisionForbidden, InboxItemNotOpen, InboxItemId, type HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
+import { CircleId, OrgCircleNotFound } from '@moonweaveai/dsh-experimental-org'
+import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
+import {
+  OffboardingIncomplete, RequisitionId, RequisitionNotFound, StaleApproval, WorkforceProposalId,
+  type Requisition, type WorkforceProposal, type WorkforceRecord,
+} from '@moonweaveai/dsh-experimental-workforce'
+import { SpaceStateError } from '@moonweaveai/dsh-space'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import * as plugin from '../src/index.ts'
+import {
+  Config, WorkforceController, type WorkforceControllerConfigInput,
+} from '../src/workforce/controller.ts'
+import WorkforceControllerDefault from '../src/workforce/controller.ts'
+import type { WorkforceRequisitionInput } from '../src/workforce/types.ts'
+
+vi.mock('@moonweaveai/dsh-experimental-space-peer-auth', () => ({ verifiedSpaceMember: vi.fn() }))
+
+const SPACE = 'space-1'
+const ME = 'principal-me'
+const OWNER = 'principal-owner'
+const roots: Context[] = []
+
+beforeEach(() => {
+  vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: ME } as never)
+})
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
+  vi.mocked(peerAuth.verifiedSpaceMember).mockReset()
+})
+
+function resident(id: string, patch: { spaceId?: string; name?: string } = {}): ResidentView {
+  return {
+    id, name: patch.name ?? `Resident ${id}`, state: 'active', charterRevision: 1, createdAt: 0,
+    charter: {
+      residentId: ResidentId(id), revision: 1, role: { title: 'Analyst' }, purpose: '',
+      domains: [], accountabilities: ['Triage', 'Report'], duties: [{ name: 'd1' }, { name: 'd2' }],
+      autonomy: {}, budget: { dailyCostLimitUsd: 5, dailyTokenLimit: 100 },
+      scopes: [{ scope: { kind: 'space-page', id: 'page-1' }, access: 'write' }],
+      escalation: [], quietHours: [], presetId: 'p',
+      personaPage: { spaceId: patch.spaceId ?? SPACE, pageId: `persona-${id}` },
+      kpis: [{ metric: 'accuracy', target: 0.9 }, { metric: 'speed' }],
+    },
+  } as never
+}
+
+function record(id: string, patch: Partial<WorkforceRecord> = {}): WorkforceRecord {
+  return {
+    residentId: ResidentId(id), state: 'active', role: 'Analyst', circleId: CircleId('c1'), kind: 'standing',
+    requisitionId: RequisitionId('rq-0'), hiredAt: 1, since: 2, history: [], ...patch,
+  } as never
+}
+
+function requisition(id: string, patch: Record<string, unknown> = {}): Requisition {
+  return {
+    id: RequisitionId(id), state: 'requisition', role: 'Analyst', circleId: CircleId('c1'), purpose: 'Analyze', accountabilities: ['a'],
+    skills: ['s'], tools: ['t'], scopes: [{ scope: { kind: 'space-page', id: 'p1' }, access: 'read' }],
+    kpis: [{ metric: 'm', target: 1 }, { metric: 'n' }], budget: { dailyCostLimitUsd: 2, dailyTokenLimit: 9 },
+    justification: 'Needed', kind: 'standing', draftedBy: { kind: 'human', principal: ME }, revision: 1, createdAt: 10,
+    request: { revision: 1, inboxItemId: `inbox-${id}` }, ...patch,
+  } as never
+}
+
+function item(id: string, patch: Partial<HumanInboxItem> = {}): HumanInboxItem {
+  return {
+    id: InboxItemId(id), kind: 'approval', to: [ME], from: { kind: 'human', principal: 'x' }, title: 't', body: 'b',
+    basis: {}, section: 'approval', state: 'open', createdAt: 1, ...patch,
+  } as never
+}
+
+function proposal(id: string, residentId: string, patch: Partial<WorkforceProposal> = {}): WorkforceProposal {
+  return {
+    id: WorkforceProposalId(id), type: 'offboarding', residentId: ResidentId(residentId),
+    reason: { kind: 'other', detail: `why ${id}` }, proposedBy: { kind: 'human', principal: 'x' }, inboxItemId: `inbox-${id}`,
+    recordSeq: 1, state: 'pending', createdAt: 5, ...patch,
+  } as never
+}
+
+interface Options {
+  readonly requisitions?: readonly Requisition[]
+  readonly records?: readonly WorkforceRecord[]
+  readonly proposals?: readonly WorkforceProposal[]
+  readonly items?: readonly HumanInboxItem[]
+  readonly residents?: readonly ResidentView[]
+  readonly config?: WorkforceControllerConfigInput
+  readonly invocation?: object | undefined
+  readonly inactive?: boolean
+  readonly principalKind?: string | undefined
+  readonly deniedPersona?: readonly string[]
+  readonly brokenPersona?: boolean
+  readonly coordinator?: unknown
+  readonly coordinatorError?: Error
+}
+
+function fixture(options: Options = {}) {
+  const ctx = new Context()
+  roots.push(ctx)
+  const invocation = 'invocation' in options ? options.invocation : { peer: {} }
+  ctx.root.accessor('invocation', { get: () => invocation })
+  const records = options.records ?? []
+  const proposals = options.proposals ?? []
+  const requisitions = options.requisitions ?? []
+  const items = options.items ?? []
+  const workforce = {
+    requisitions: vi.fn((_filter?: object) => requisitions),
+    requisition: vi.fn((id: string) => requisitions.find(row => row.id === id)),
+    draftRequisition: vi.fn((_by: unknown, draft: { role: string }) => Promise.resolve(requisition('rq-new', { role: draft.role }))),
+    decide: vi.fn((id: string, decision: 'approved' | 'rejected') => Promise.resolve(requisition(id, {
+      state: decision === 'approved' ? 'assembly' : 'rejected',
+      approval: { decision, by: { kind: 'human', principal: ME }, at: 20, revision: 1 },
+    }))),
+    records: vi.fn(() => records),
+    record: vi.fn((id: string) => records.find(row => row.residentId === id)),
+    proposal: vi.fn((id: string) => proposals.find(row => row.id === id)),
+    proposeOffboarding: vi.fn((residentId: string) => Promise.resolve(proposal('prop-new', residentId))),
+    proposeRehire: vi.fn((residentId: string) => Promise.resolve(proposal('prop-re', residentId, { type: 'rehire' }))),
+    offboard: vi.fn((_id: string, _approval: unknown) => Promise.resolve(record('r1', { state: 'archived' }))),
+    rehire: vi.fn((_id: string, _approval: unknown) => Promise.resolve(record('r1', { state: 'assembly' }))),
+    resumeOffboarding: vi.fn((_id: string) => Promise.resolve(record('r1', { state: 'archived' }))),
+  }
+  ctx.provide('workforce', workforce as never)
+  const inbox = {
+    get: vi.fn((id: string) => items.find(row => row.id === id)),
+    list: vi.fn((_principal: string, _section: unknown, page: { states: readonly string[] }) => ({
+      items: items.filter(row => page.states.includes(row.state)), total: items.length,
+    })),
+    decide: vi.fn((_id: string, _decision: string, _actor: unknown, _note?: string) => Promise.resolve(item('x'))),
+  }
+  ctx.provide('humanInbox', inbox as never)
+  ctx.provide('org', {
+    circles: () => [{ id: 'c1', name: 'Circle One' }, { id: 'c2', name: 'Circle Two' }],
+    circle: (id: string) => id === 'c1' ? { id, name: 'Circle One' } : undefined,
+    coordinatorOf: () => {
+      if (options.coordinatorError !== undefined) throw options.coordinatorError
+      return options.coordinator ?? { kind: 'agent', resident: 'coord' }
+    },
+  } as never)
+  const residents = options.residents ?? []
+  ctx.provide('residents', { get: (id: string) => residents.find(row => row.id === id) } as never)
+  ctx.provide('spaceRegistry', {
+    listMembers: () => options.inactive === true ? [] : [{ principalId: ME, status: 'active' }, { principalId: 'gone', status: 'removed' }],
+    getPrincipal: (id: string) => {
+      if (id === ME) return options.principalKind === 'none' ? undefined : { kind: options.principalKind ?? 'local-user', displayName: 'Me' }
+      if (id === OWNER) return { kind: 'account', displayName: 'Owner' }
+      return undefined
+    },
+    assertPageAction: (pageId: string) => {
+      if (options.brokenPersona === true) throw new Error('registry offline')
+      if (options.deniedPersona?.some(id => pageId === `persona-${id}`) === true) throw new SpaceStateError('page/forbidden', 'denied')
+    },
+  } as never)
+  ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
+  const controller = new WorkforceController(ctx, Config({ ...options.config }))
+  return { controller, workforce, inbox }
+}
+
+const signal = () => new AbortController().signal
+const aborted = () => { const controller = new AbortController(); controller.abort(); return controller.signal }
+
+function draft(patch: Record<string, unknown> = {}): WorkforceRequisitionInput {
+  return {
+    role: 'Analyst', circleId: 'c1', purpose: 'Analyze', accountabilities: ['a'], skills: [], tools: ['t'],
+    scopes: [{ kind: 'space-page', id: 'p1', access: 'read' }], kpis: [{ metric: 'm', target: 2 }, { metric: 'n' }],
+    budget: { dailyCostLimitUsd: 3, dailyTokenLimit: 10 }, justification: 'Needed', kind: 'standing', ...patch,
+  } as never
+}
+
+describe('plugin entry', () => {
+  it('exposes the host plugin, the default export, and combined config defaults', () => {
+    expect(WorkforceControllerDefault).toBe(WorkforceController)
+    expect(plugin.WorkforceController).toBe(WorkforceController)
+    expect(plugin.Config({})).toMatchObject({
+      orgChart: { ledgerReadLimit: 1000 },
+      workforce: { inboxScanLimit: 500, requisitionLimit: 200, maxTextLength: 2000, maxListItems: 50 },
+    })
+    expect(() => plugin.Config({ workforce: { inboxScanLimit: 0 } })).toThrow()
+    expect(WorkforceController.inject).toContain('workforce')
+  })
+})
+
+describe('authorization', () => {
+  it('refuses a call outside a Remote invocation', async () => {
+    const { controller } = fixture({ invocation: undefined })
+    await expect(controller.listCircles(signal())).rejects.toMatchObject({ code: 'workforce/unauthenticated' })
+  })
+
+  it('refuses a Peer without a verified Space member', async () => {
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
+    const { controller } = fixture()
+    const failure = await controller.listCircles(signal()).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(RemoteError)
+    expect(failure).toMatchObject({ code: 'workforce/unauthenticated', details: { reason: 'authenticated Space member peer is required' } })
+  })
+
+  it('refuses a member that is no longer active in the Space', async () => {
+    const { controller } = fixture({ inactive: true })
+    await expect(controller.listCircles(signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+  })
+
+  it.each(['none', 'agent'])('refuses a missing or non-human principal (%s)', async (kind) => {
+    const { controller } = fixture({ principalKind: kind })
+    await expect(controller.listCircles(signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+  })
+
+  it('stops an aborted call before any work', async () => {
+    const { controller, workforce } = fixture()
+    for (const call of [
+      () => controller.listCircles(aborted()),
+      () => controller.listRequisitions({}, aborted()),
+      () => controller.createRequisition(draft(), aborted()),
+      () => controller.decideRequisition({ requisitionId: 'x', decision: 'approved', revision: 1 }, aborted()),
+      () => controller.listResidents(aborted()),
+      () => controller.listArchived(aborted()),
+      () => controller.previewOffboarding({ residentId: 'r1' }, aborted()),
+      () => controller.startOffboarding({ residentId: 'r1', reason: 'other', detail: 'd' }, aborted()),
+      () => controller.resumeOffboarding({ residentId: 'r1' }, aborted()),
+      () => controller.proposeRehire({ residentId: 'r1', detail: 'd' }, aborted()),
+      () => controller.decideProposal({ proposalId: 'p', decision: 'approved' }, aborted()),
+    ]) await expect(call()).rejects.toBeDefined()
+    expect(workforce.draftRequisition).not.toHaveBeenCalled()
+  })
+})
+
+describe('circles and requisition list', () => {
+  it('lists circles in registry order', async () => {
+    const { controller } = fixture()
+    expect(await controller.listCircles(signal())).toEqual([{ id: 'c1', name: 'Circle One' }, { id: 'c2', name: 'Circle Two' }])
+  })
+
+  it('shows a requisition to its human drafter and to inbox recipients, and hides it from others', async () => {
+    const { controller } = fixture({
+      requisitions: [
+        requisition('mine', { draftedBy: { kind: 'human', principal: ME } }),
+        requisition('addressed', { draftedBy: { kind: 'agent', resident: 'r9' } }),
+        requisition('foreign', { draftedBy: { kind: 'human', principal: 'other' }, circleId: CircleId('gone') }),
+        requisition('agent-hidden', { draftedBy: { kind: 'agent', resident: 'r9' } }),
+      ],
+      items: [
+        item('inbox-addressed'),
+        item('inbox-foreign', { to: ['someone'] }),
+        item('inbox-agent-hidden', { to: ['someone'] }),
+      ],
+      residents: [resident('r9', { name: 'Nine' })],
+    })
+    const rows = await controller.listRequisitions({ state: 'requisition' }, signal())
+    expect(rows.map(row => row.id)).toEqual(['mine', 'addressed'])
+    expect(rows[0]).toMatchObject({
+      circleName: 'Circle One', draftedBy: 'Me', canDecide: false, revision: 1, inboxItemId: 'inbox-mine',
+      kpis: [{ metric: 'm', target: 1 }, { metric: 'n' }], budget: { dailyCostLimitUsd: 2, dailyTokenLimit: 9 },
+      scopes: [{ kind: 'space-page', id: 'p1', access: 'read' }],
+    })
+    expect(rows[0]).not.toHaveProperty('expiresAt')
+    expect(rows[0]).not.toHaveProperty('decision')
+    expect(rows[1]).toMatchObject({ draftedBy: 'Nine', canDecide: true })
+  })
+
+  it('names unknown agent and human drafters by id and marks closed items as undecidable', async () => {
+    const { controller } = fixture({
+      requisitions: [
+        requisition('a', { draftedBy: { kind: 'agent', resident: 'ghost' }, state: 'requisition', circleId: CircleId('gone'), budget: {} }),
+        requisition('b', { draftedBy: { kind: 'human', principal: 'stranger' }, request: { revision: 1, inboxItemId: 'inbox-b' } }),
+      ],
+      items: [item('inbox-a', { state: 'approved' }), item('inbox-b')],
+    })
+    const rows = await controller.listRequisitions({}, signal())
+    expect(rows.map(row => [row.draftedBy, row.canDecide])).toEqual([['ghost', false], ['stranger', true]])
+    expect(rows[0]).toMatchObject({ circleName: 'gone', budget: {} })
+  })
+
+  it('maps decisions, notes, expiry, and cancellations and stops at the list limit', async () => {
+    const { controller } = fixture({
+      requisitions: [
+        requisition('done', {
+          state: 'assembly', kind: 'temporary', expiresAt: 99,
+          approval: { decision: 'approved', by: { kind: 'human', principal: OWNER }, note: 'ok', at: 30, revision: 1 },
+        }),
+        requisition('cancelled', {
+          state: 'rejected',
+          approval: { decision: 'approved', by: { kind: 'human', principal: OWNER }, at: 31, revision: 1 },
+          cancellation: { at: 40, reason: 'expired' },
+        }),
+        requisition('third'),
+      ],
+      items: [item('inbox-done'), item('inbox-cancelled'), item('inbox-third')],
+      config: { workforce: { requisitionLimit: 2 } },
+    })
+    const rows = await controller.listRequisitions({}, signal())
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({
+      expiresAt: 99, decision: { decision: 'approved', by: 'Owner', note: 'ok', at: 30 }, canDecide: false,
+    })
+    expect(rows[1]).toMatchObject({ cancellation: { at: 40, reason: 'expired' } })
+    expect(rows[1]?.decision).not.toHaveProperty('note')
+  })
+})
+
+describe('creating and deciding requisitions', () => {
+  it('drafts a requisition as the member and returns it', async () => {
+    const { controller, workforce } = fixture({ items: [item('inbox-rq-new')] })
+    const created = await controller.createRequisition(draft({ kind: 'temporary', expiresAt: 5 }), signal())
+    expect(created).toMatchObject({ id: 'rq-new', canDecide: true })
+    expect(workforce.draftRequisition).toHaveBeenCalledWith({ kind: 'human', principal: ME }, {
+      role: 'Analyst', circleId: 'c1', purpose: 'Analyze', accountabilities: ['a'], skills: [], tools: ['t'],
+      scopes: [{ scope: { kind: 'space-page', id: 'p1' }, access: 'read' }],
+      kpis: [{ metric: 'm', target: 2 }, { metric: 'n' }], budget: { dailyCostLimitUsd: 3, dailyTokenLimit: 10 },
+      justification: 'Needed', kind: 'temporary', expiresAt: 5,
+    })
+  })
+
+  it('omits unset optional fields from the draft', async () => {
+    const { controller, workforce } = fixture({ items: [item('inbox-rq-new')] })
+    await controller.createRequisition({
+      role: 'R', circleId: 'c1', purpose: 'P', justification: 'J', kind: 'standing',
+    } as never, signal())
+    expect(workforce.draftRequisition.mock.calls[0]?.[1]).toEqual({
+      role: 'R', circleId: 'c1', purpose: 'P', accountabilities: [], skills: [], tools: [], scopes: [], kpis: [], budget: {},
+      justification: 'J', kind: 'standing',
+    })
+  })
+
+  it.each([
+    ['a missing role', { role: undefined }],
+    ['a blank purpose', { purpose: '' }],
+    ['an over-long justification', { justification: 'x'.repeat(2001) }],
+    ['an unknown kind', { kind: 'forever' }],
+    ['an unknown access', { scopes: [{ kind: 'space-page', id: 'p', access: 'admin' }] }],
+    ['too many tools', { tools: Array.from({ length: 51 }, (_, index) => `t${String(index)}`) }],
+  ])('rejects %s before calling the service', async (_name, patch) => {
+    const { controller, workforce } = fixture()
+    await expect(controller.createRequisition(draft(patch), signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+    expect(workforce.draftRequisition).not.toHaveBeenCalled()
+  })
+
+  it('reports a service refusal as a typed Remote failure', async () => {
+    const { controller, workforce } = fixture()
+    workforce.draftRequisition.mockRejectedValue(new RequisitionNotFound(RequisitionId('x')))
+    await expect(controller.createRequisition(draft(), signal())).rejects.toMatchObject({
+      code: 'workforce/refused', details: { reason: 'requisition-not-found' },
+    })
+  })
+
+  it('lets an unexpected failure propagate unchanged', async () => {
+    const { controller, workforce } = fixture()
+    const boom = new Error('disk')
+    workforce.draftRequisition.mockRejectedValue(boom)
+    await expect(controller.createRequisition(draft(), signal())).rejects.toBe(boom)
+  })
+
+  it('settles a visible requisition under the member and the reviewed revision', async () => {
+    const { controller, workforce } = fixture({ requisitions: [requisition('rq-1')], items: [item('inbox-rq-1')] })
+    const settled = await controller.decideRequisition({ requisitionId: 'rq-1', decision: 'approved', revision: 1, note: ' ok ' }, signal())
+    expect(settled).toMatchObject({ state: 'assembly', decision: { decision: 'approved', by: 'Me' } })
+    expect(workforce.decide).toHaveBeenCalledWith('rq-1', 'approved', { kind: 'human', principal: ME }, ' ok ', 1)
+    await controller.decideRequisition({ requisitionId: 'rq-1', decision: 'rejected', revision: 1 }, signal())
+    expect(workforce.decide).toHaveBeenLastCalledWith('rq-1', 'rejected', { kind: 'human', principal: ME }, undefined, 1)
+  })
+
+  it('reports a stale revision as a refusal', async () => {
+    const { controller, workforce } = fixture({ requisitions: [requisition('rq-1')], items: [item('inbox-rq-1')] })
+    workforce.decide.mockRejectedValue(new StaleApproval('changed'))
+    await expect(controller.decideRequisition({ requisitionId: 'rq-1', decision: 'approved', revision: 1 }, signal()))
+      .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'stale-approval' } })
+  })
+
+  it('treats an unknown requisition and one the member cannot see alike', async () => {
+    const { controller, workforce } = fixture({
+      requisitions: [requisition('hidden', { draftedBy: { kind: 'human', principal: 'other' } })],
+      items: [item('inbox-hidden', { to: ['other'] })],
+    })
+    for (const id of ['hidden', 'nope']) {
+      await expect(controller.decideRequisition({ requisitionId: id, decision: 'approved', revision: 1 }, signal()))
+        .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'requisition-not-found' } })
+    }
+    expect(workforce.decide).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ requisitionId: '', decision: 'approved', revision: 1 }],
+    [{ requisitionId: 'x'.repeat(2001), decision: 'approved', revision: 1 }],
+    [{ requisitionId: 'rq', decision: 'maybe', revision: 1 }],
+    [{ requisitionId: 'rq', decision: 'approved', revision: 0 }],
+    [{ requisitionId: 'rq', decision: 'approved', revision: 1.5 }],
+    [{ requisitionId: 'rq', decision: 'approved', revision: 1, note: '  ' }],
+    [{ requisitionId: 'rq', decision: 'approved', revision: 1, note: 5 }],
+  ])('rejects the malformed decision %j', async (request) => {
+    const { controller } = fixture()
+    await expect(controller.decideRequisition(request as never, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+})
+
+describe('residents and archive', () => {
+  const reviews = [
+    { kind: 'review', seq: 2, period: '2026-W44', outcome: 'meets', at: 1 },
+    { kind: 'review', seq: 3, period: '2026-W45', outcome: 'below', at: 2, note: 'slow' },
+    { kind: 'transition', seq: 4, from: 'active', to: 'improvement', at: 3, by: { kind: 'system' } },
+    { kind: 'review', seq: 5, period: '2026-W46', outcome: 'below', at: 4 },
+  ]
+
+  it('shows lifecycle details, scorecard streak, improvement, and pending offboarding', async () => {
+    const { controller, inbox } = fixture({
+      records: [
+        record('r1', {
+          state: 'improvement', since: 7, expiresAt: 70, kind: 'temporary',
+          probation: { passRate: 0.8, evaluated: 5, passed: true, threshold: 0.75, note: 'fine' } as never,
+          improvement: { targets: ['faster'], startedAt: 8 }, history: reviews as never,
+        }),
+        record('r2', { state: 'probation', probation: { passRate: 0.5, evaluated: 2, passed: false, threshold: 0.75 } as never }),
+        record('r3', { state: 'archived' }),
+        record('r4'),
+        record('r5'),
+      ],
+      residents: [resident('r1'), resident('r2'), resident('r3'), resident('r4', { spaceId: 'other' }), resident('r5')],
+      deniedPersona: ['r5'],
+      proposals: [
+        proposal('p1', 'r1', { state: 'pending' }),
+        proposal('p-done', 'r2', { state: 'executed' }),
+        proposal('p-mismatch', 'r2', { inboxItemId: 'elsewhere' }),
+      ],
+      items: [
+        item('inbox-p1', { basis: { trigger: 'workforce:offboarding:p1' }, state: 'approved' }),
+        item('inbox-p-done', { basis: { trigger: 'workforce:offboarding:p-done' } }),
+        item('inbox-p-mismatch', { basis: { trigger: 'workforce:offboarding:p-mismatch' } }),
+        item('inbox-ghost', { basis: { trigger: 'workforce:offboarding:ghost' } }),
+        item('inbox-other', { basis: { trigger: 'something else' } }),
+        item('inbox-none'),
+      ],
+    })
+    const rows = await controller.listResidents(signal())
+    expect(inbox.list).toHaveBeenCalledWith(ME, undefined, { limit: 500, states: ['open', 'approved'] })
+    expect(rows.map(row => row.residentId)).toEqual(['r1', 'r2'])
+    expect(rows[0]).toMatchObject({
+      name: 'Resident r1', circleName: 'Circle One', state: 'improvement', kind: 'temporary', since: 7, expiresAt: 70,
+      probation: { passRate: 0.8, evaluated: 5, passed: true, threshold: 0.75, note: 'fine' },
+      improvement: { targets: ['faster'], startedAt: 8 },
+      scorecard: { consecutiveBelow: 2, periods: [
+        { period: '2026-W44', outcome: 'meets', at: 1 },
+        { period: '2026-W45', outcome: 'below', at: 2, note: 'slow' },
+        { period: '2026-W46', outcome: 'below', at: 4 },
+      ] },
+      offboarding: { id: 'p1', type: 'offboarding', state: 'approved', inboxItemId: 'inbox-p1', detail: 'why p1', canDecide: true },
+    })
+    expect(rows[1]).toMatchObject({ scorecard: { periods: [], consecutiveBelow: 0 } })
+    expect(rows[1]).not.toHaveProperty('offboarding')
+    expect(rows[1]).not.toHaveProperty('improvement')
+    expect(rows[1]?.probation).not.toHaveProperty('note')
+  })
+
+  it('reports an open proposal as open', async () => {
+    const { controller } = fixture({
+      records: [record('r1')], residents: [resident('r1')], proposals: [proposal('p1', 'r1')],
+      items: [item('inbox-p1', { basis: { trigger: 'workforce:offboarding:p1' } })],
+    })
+    expect((await controller.listResidents(signal()))[0]?.offboarding).toMatchObject({ state: 'open' })
+  })
+
+  it('lets an unexpected persona-page failure propagate', async () => {
+    const { controller } = fixture({ records: [record('r1')], residents: [resident('r1')], brokenPersona: true })
+    await expect(controller.listResidents(signal())).rejects.toThrow('registry offline')
+  })
+
+  it('lists archived residents with their archive date and pending rehire', async () => {
+    const { controller } = fixture({
+      records: [
+        record('r1', { state: 'archived', since: 9, history: [
+          { kind: 'transition', seq: 1, from: 'active', to: 'offboarding', at: 20, by: { kind: 'system' } },
+          { kind: 'transition', seq: 2, from: 'offboarding', to: 'archived', at: 30, by: { kind: 'system' } },
+          { kind: 'review', seq: 3, period: 'x', outcome: 'meets', at: 31 },
+        ] as never }),
+        record('r2', { state: 'archived', since: 9 }),
+        record('r3', { state: 'archived' }),
+        record('r4'),
+      ],
+      residents: [resident('r1'), resident('r2'), resident('r4')],
+      proposals: [proposal('rh', 'r1', { type: 'rehire' }), proposal('off', 'r2')],
+      items: [
+        item('inbox-rh', { basis: { trigger: 'workforce:rehire:rh' } }),
+        item('inbox-off', { basis: { trigger: 'workforce:offboarding:off' } }),
+      ],
+    })
+    const rows = await controller.listArchived(signal())
+    expect(rows).toEqual([
+      {
+        residentId: 'r1', name: 'Resident r1', role: 'Analyst', circleName: 'Circle One', archivedAt: 30,
+        rehire: { id: 'rh', type: 'rehire', inboxItemId: 'inbox-rh', detail: 'why rh', state: 'open', canDecide: true },
+      },
+      { residentId: 'r2', name: 'Resident r2', role: 'Analyst', circleName: 'Circle One', archivedAt: 9 },
+    ])
+  })
+})
+
+describe('offboarding', () => {
+  const base = { records: [record('r1')], residents: [resident('r1')] }
+
+  it('previews handoff, export, and revocations without changing anything', async () => {
+    const { controller, workforce } = fixture({
+      ...base,
+      coordinator: { kind: 'agent', resident: 'coord' },
+      residents: [resident('r1'), resident('coord', { name: 'Coordinator' })],
+    })
+    const preview = await controller.previewOffboarding({ residentId: 'r1' }, signal())
+    expect(preview).toEqual({
+      residentId: 'r1', name: 'Resident r1', handoff: { name: 'Coordinator', kind: 'agent' },
+      knowledgeExport: { title: 'Handover: Resident r1', accountabilities: ['Triage', 'Report'], duties: 2, kpis: ['accuracy', 'speed'] },
+      revocations: {
+        scopes: [{ kind: 'space-page', id: 'page-1', access: 'write' }], duties: 2,
+        budget: { dailyTokenLimit: 100, dailyCostLimitUsd: 5 },
+      },
+    })
+    expect(workforce.proposeOffboarding).not.toHaveBeenCalled()
+  })
+
+  it('previews a resident whose charter sets no budget limits', async () => {
+    const bare = resident('r1')
+    const none = { ...bare, charter: { ...bare.charter, budget: {} } } as ResidentView
+    const { controller } = fixture({ records: [record('r1')], residents: [none] })
+    expect((await controller.previewOffboarding({ residentId: 'r1' }, signal())).revocations.budget).toEqual({})
+  })
+
+  it('names a human coordinator and reports no target when the resident coordinates itself', async () => {
+    const human = fixture({ ...base, coordinator: { kind: 'human', principal: OWNER } })
+    expect((await human.controller.previewOffboarding({ residentId: 'r1' }, signal())).handoff).toEqual({ name: 'Owner', kind: 'human' })
+    const self = fixture({ ...base, coordinator: { kind: 'agent', resident: 'r1' } })
+    expect((await self.controller.previewOffboarding({ residentId: 'r1' }, signal())).handoff).toEqual({})
+  })
+
+  it('reports no target for a circle without a coordinator and propagates other failures', async () => {
+    const none = fixture({ ...base, coordinatorError: new OrgCircleNotFound(CircleId('c1')) })
+    expect((await none.controller.previewOffboarding({ residentId: 'r1' }, signal())).handoff).toEqual({})
+    const broken = fixture({ ...base, coordinatorError: new Error('db') })
+    await expect(broken.controller.previewOffboarding({ residentId: 'r1' }, signal())).rejects.toThrow('db')
+  })
+
+  it('refuses a preview for a resident that cannot be offboarded or is not visible', async () => {
+    const dormantOnly = fixture({ records: [record('r1', { state: 'probation' })], residents: [resident('r1')] })
+    await expect(dormantOnly.controller.previewOffboarding({ residentId: 'r1' }, signal()))
+      .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'illegal-transition' } })
+    const foreign = fixture({ records: [record('r1')], residents: [resident('r1', { spaceId: 'other' })] })
+    await expect(foreign.controller.previewOffboarding({ residentId: 'r1' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'record-not-found' } })
+    const unknown = fixture({ residents: [resident('r1')] })
+    await expect(unknown.controller.previewOffboarding({ residentId: 'r1' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'record-not-found' } })
+    await expect(unknown.controller.previewOffboarding({ residentId: '' }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+
+  it('proposes offboarding as the member', async () => {
+    const { controller, workforce } = fixture(base)
+    const view = await controller.startOffboarding({ residentId: 'r1', reason: 'role-removed', detail: ' gone ' }, signal())
+    expect(workforce.proposeOffboarding).toHaveBeenCalledWith('r1', { kind: 'role-removed', detail: ' gone ' }, { kind: 'human', principal: ME })
+    expect(view).toEqual({ id: 'prop-new', type: 'offboarding', inboxItemId: 'inbox-prop-new', detail: 'why prop-new', state: 'open', canDecide: true })
+  })
+
+  it('rejects a blank offboarding detail and reports service refusals', async () => {
+    const { controller, workforce } = fixture(base)
+    await expect(controller.startOffboarding({ residentId: 'r1', reason: 'other', detail: ' ' }, signal()))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
+    workforce.proposeOffboarding.mockRejectedValue(new OffboardingIncomplete(ResidentId('r1'), 'step', new Error('x')))
+    await expect(controller.startOffboarding({ residentId: 'r1', reason: 'other', detail: 'd' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'offboarding-incomplete' } })
+  })
+
+  it('resumes only for a member holding an approved offboarding request for that resident', async () => {
+    const allowed = fixture({
+      ...base, proposals: [proposal('p1', 'r1')],
+      items: [item('inbox-p1', { basis: { trigger: 'workforce:offboarding:p1' }, state: 'approved' })],
+    })
+    expect(await allowed.controller.resumeOffboarding({ residentId: 'r1' }, signal())).toEqual({ result: 'executed', state: 'archived' })
+    expect(allowed.workforce.resumeOffboarding).toHaveBeenCalledWith('r1')
+    const open = fixture({
+      ...base, proposals: [proposal('p1', 'r1')],
+      items: [item('inbox-p1', { basis: { trigger: 'workforce:offboarding:p1' }, state: 'open' })],
+    })
+    await expect(open.controller.resumeOffboarding({ residentId: 'r1' }, signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+    const rehire = fixture({
+      ...base, proposals: [proposal('p1', 'r1', { type: 'rehire' }), proposal('p2', 'r2')],
+      items: [
+        item('inbox-p1', { basis: { trigger: 'workforce:rehire:p1' }, state: 'approved' }),
+        item('inbox-p2', { basis: { trigger: 'workforce:offboarding:p2' }, state: 'approved' }),
+      ],
+    })
+    await expect(rehire.controller.resumeOffboarding({ residentId: 'r1' }, signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+    expect(rehire.workforce.resumeOffboarding).not.toHaveBeenCalled()
+  })
+})
+
+describe('rehire and proposal decisions', () => {
+  const archived = { records: [record('r1', { state: 'archived' })], residents: [resident('r1')] }
+
+  it('proposes a rehire as the member', async () => {
+    const { controller, workforce } = fixture(archived)
+    const view = await controller.proposeRehire({ residentId: 'r1', detail: 'back' }, signal())
+    expect(workforce.proposeRehire).toHaveBeenCalledWith('r1', 'back', { kind: 'human', principal: ME })
+    expect(view).toMatchObject({ id: 'prop-re', type: 'rehire', state: 'open' })
+    await expect(controller.proposeRehire({ residentId: 'r1', detail: '' }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+
+  it('approves an open offboarding request in the inbox, then executes it', async () => {
+    const { controller, inbox, workforce } = fixture({
+      ...archived, records: [record('r1')], proposals: [proposal('p1', 'r1')], items: [item('inbox-p1')],
+    })
+    const outcome = await controller.decideProposal({ proposalId: 'p1', decision: 'approved', note: 'go' }, signal())
+    expect(outcome).toEqual({ result: 'executed', state: 'archived' })
+    expect(inbox.decide).toHaveBeenCalledWith('inbox-p1', 'approved', { kind: 'human', principal: ME }, 'go')
+    const [id, approval] = workforce.offboard.mock.calls[0] as [string, { kind: string; principal: string; requestId: string; at: Date }]
+    expect(id).toBe('p1')
+    expect(approval).toMatchObject({ kind: 'human', principal: ME, requestId: 'inbox-p1' })
+    expect(approval.at).toBeInstanceOf(Date)
+  })
+
+  it('adopts an approval already recorded in the inbox without deciding twice', async () => {
+    const { controller, inbox, workforce } = fixture({
+      ...archived, proposals: [proposal('p1', 'r1', { type: 'rehire' })], items: [item('inbox-p1', { state: 'approved' })],
+    })
+    expect(await controller.decideProposal({ proposalId: 'p1', decision: 'approved' }, signal())).toEqual({ result: 'executed', state: 'assembly' })
+    expect(inbox.decide).not.toHaveBeenCalled()
+    expect(workforce.rehire).toHaveBeenCalledWith('r1', expect.objectContaining({ requestId: 'inbox-p1' }))
+  })
+
+  it('records a rejection in the inbox without executing', async () => {
+    const { controller, inbox, workforce } = fixture({ ...archived, proposals: [proposal('p1', 'r1', { type: 'rehire' })], items: [item('inbox-p1')] })
+    expect(await controller.decideProposal({ proposalId: 'p1', decision: 'rejected' }, signal())).toEqual({ result: 'rejected', state: 'archived' })
+    expect(inbox.decide).toHaveBeenCalledWith('inbox-p1', 'rejected', { kind: 'human', principal: ME }, undefined)
+    expect(workforce.rehire).not.toHaveBeenCalled()
+  })
+
+  it('reports inbox refusals and workforce refusals as typed failures', async () => {
+    const { controller, inbox, workforce } = fixture({ ...archived, records: [record('r1')], proposals: [proposal('p1', 'r1')], items: [item('inbox-p1')] })
+    inbox.decide.mockRejectedValueOnce(new InboxItemNotOpen(InboxItemId('inbox-p1'), 'approved'))
+    await expect(controller.decideProposal({ proposalId: 'p1', decision: 'rejected' }, signal()))
+      .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'inbox-item-not-open' } })
+    inbox.decide.mockRejectedValueOnce(new InboxDecisionForbidden(InboxItemId('inbox-p1')))
+    await expect(controller.decideProposal({ proposalId: 'p1', decision: 'approved' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'inbox-decision-forbidden' } })
+    workforce.offboard.mockRejectedValueOnce(new StaleApproval('changed'))
+    await expect(controller.decideProposal({ proposalId: 'p1', decision: 'approved' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'stale-approval' } })
+  })
+
+  it('refuses an unknown proposal, one addressed to someone else, and a missing inbox item', async () => {
+    const { controller, inbox } = fixture({
+      ...archived, records: [record('r1')],
+      proposals: [proposal('p1', 'r1'), proposal('p2', 'r1', { inboxItemId: 'inbox-missing' })],
+      items: [item('inbox-p1', { to: ['someone'] })],
+    })
+    await expect(controller.decideProposal({ proposalId: 'zzz', decision: 'approved' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'proposal-not-found' } })
+    await expect(controller.decideProposal({ proposalId: 'p1', decision: 'approved' }, signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+    await expect(controller.decideProposal({ proposalId: 'p2', decision: 'approved' }, signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+    expect(inbox.decide).not.toHaveBeenCalled()
+  })
+
+  it('refuses a proposal about a resident the member cannot see', async () => {
+    const { controller } = fixture({
+      records: [record('r1')], residents: [resident('r1', { spaceId: 'other' })], proposals: [proposal('p1', 'r1')], items: [item('inbox-p1')],
+    })
+    await expect(controller.decideProposal({ proposalId: 'p1', decision: 'approved' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'record-not-found' } })
+  })
+
+  it.each([
+    [{ proposalId: '', decision: 'approved' }],
+    [{ proposalId: 'p', decision: 'nah' }],
+    [{ proposalId: 'p', decision: 'approved', note: '' }],
+  ])('rejects the malformed proposal decision %j', async (request) => {
+    const { controller } = fixture()
+    await expect(controller.decideProposal(request as never, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+})

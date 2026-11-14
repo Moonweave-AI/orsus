@@ -9305,6 +9305,9 @@ importers:
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
       '@moonweaveai/dsh-experimental-org':
         specifier: workspace:*
         version: link:../org
@@ -9314,6 +9317,9 @@ importers:
       '@moonweaveai/dsh-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/dsh-experimental-workforce':
+        specifier: workspace:*
+        version: link:../workforce
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space

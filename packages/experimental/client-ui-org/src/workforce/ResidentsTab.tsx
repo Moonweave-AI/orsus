@@ -1,0 +1,119 @@
+import { useState, type ReactNode } from 'react'
+import { Button, Tag } from '@moonweaveai/dsh-client-ui-primitives'
+import { useAction } from './actions.ts'
+import { ProposalDecision, type TabProps } from './ArchivedTab.tsx'
+import { OffboardingWizard } from './OffboardingWizard.tsx'
+import { OFFBOARDABLE, STATE_TONE, formatDate, type WorkforceTranslate } from './model.ts'
+import type { WorkforceResidentView, WorkforceScorecardView } from './types.ts'
+import css from './Workforce.module.css'
+
+/**
+ * List residents with their lifecycle state. A row opens probation result, scorecard, improvement targets, and the
+ * offboarding controls.
+ * @param props - the port, translator, rows, and reload callback.
+ * @returns the resident list.
+ */
+export function ResidentsTab({ port, t, rows, onChanged }: TabProps & { readonly rows: readonly WorkforceResidentView[] }): ReactNode {
+  const [openId, setOpenId] = useState<string>()
+  if (rows.length === 0) return <p className={css.empty}>{t('residents.empty')}</p>
+  return (
+    <ul className={css.list}>
+      {rows.map(row => (
+        <li key={row.residentId}>
+          <button
+            type="button"
+            className={css.row}
+            aria-expanded={row.residentId === openId}
+            aria-label={t('resident.open', { name: row.name })}
+            onClick={() => { setOpenId(openId === row.residentId ? undefined : row.residentId) }}
+          >
+            <p className={css.rowTitle}>
+              <span>{row.name}</span>
+              <span className={css.role}>{row.role}</span>
+            </p>
+            <p className={css.rowSub}>
+              <Tag tone={STATE_TONE[row.state]}>{t(`state.${row.state}`)}</Tag>
+              <span>{row.circleName}</span>
+              <span>{t(`requisition.kind.${row.kind}`)}</span>
+              {row.expiresAt === undefined ? null : <span>{t('resident.until', { date: formatDate(row.expiresAt) })}</span>}
+            </p>
+          </button>
+          {row.residentId === openId ? <ResidentDetail port={port} t={t} row={row} onChanged={onChanged} /> : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ResidentDetail({ port, t, row, onChanged }: TabProps & { readonly row: WorkforceResidentView }): ReactNode {
+  const [offboarding, setOffboarding] = useState(false)
+  const resume = useAction()
+  const canOffboard = OFFBOARDABLE.includes(row.state) && row.offboarding === undefined
+  return (
+    <section className={css.card} aria-label={t('resident.detail', { name: row.name })}>
+      {row.probation === undefined ? null : (
+        <p className={css.body}>
+          {t(row.probation.passed ? 'probation.passed' : 'probation.failed', {
+            percent: Math.round(row.probation.passRate * 100),
+            count: row.probation.evaluated,
+            threshold: Math.round(row.probation.threshold * 100),
+          })}
+          {row.probation.note === undefined ? '' : ` · ${row.probation.note}`}
+        </p>
+      )}
+      <Scorecard t={t} card={row.scorecard} />
+      {row.improvement === undefined ? null : (
+        <div>
+          <h3 className={css.subTitle}>{t('improvement.title', { date: formatDate(row.improvement.startedAt) })}</h3>
+          <ul className={css.bullets}>
+            {row.improvement.targets.map(target => <li key={target}>{target}</li>)}
+          </ul>
+        </div>
+      )}
+      {row.offboarding === undefined ? null : <ProposalDecision port={port} t={t} proposal={row.offboarding} onChanged={onChanged} />}
+      {row.state === 'offboarding' && row.offboarding?.state === 'approved'
+        ? (
+          <div className={css.inline}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={resume.busy}
+              onClick={() => { resume.run(() => port.resumeOffboarding({ residentId: row.residentId }), onChanged) }}
+            >
+              {t('offboarding.resume')}
+            </Button>
+          </div>
+        )
+        : null}
+      {resume.failure === undefined ? null : <p className={css.failure} role="alert">{t(resume.failure)}</p>}
+      {canOffboard && !offboarding
+        ? (
+          <div className={css.inline}>
+            <Button variant="outline" size="sm" onClick={() => { setOffboarding(true) }}>{t('offboarding.start')}</Button>
+          </div>
+        )
+        : null}
+      {offboarding
+        ? <OffboardingWizard port={port} t={t} residentId={row.residentId} onDone={onChanged} onCancel={() => { setOffboarding(false) }} />
+        : null}
+    </section>
+  )
+}
+
+function Scorecard({ t, card }: { readonly t: WorkforceTranslate; readonly card: WorkforceScorecardView }): ReactNode {
+  if (card.periods.length === 0) return <p className={css.empty}>{t('scorecard.empty')}</p>
+  return (
+    <div>
+      <h3 className={css.subTitle}>{t('scorecard.title')}</h3>
+      <ul className={css.bullets}>
+        {card.periods.map(period => (
+          <li key={period.period}>
+            {t(period.outcome === 'meets' ? 'scorecard.meets' : 'scorecard.below', { period: period.period })}
+            {period.note === undefined ? '' : ` · ${period.note}`}
+          </li>
+        ))}
+      </ul>
+      {card.consecutiveBelow < 2 ? null : <p className={css.failure}>{t('scorecard.twoBelow', { count: card.consecutiveBelow })}</p>}
+    </div>
+  )
+}
