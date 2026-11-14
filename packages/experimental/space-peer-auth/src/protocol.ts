@@ -23,6 +23,7 @@ export const spacePeerUnaryEndpoints = [
   'planner/getView',
   'planner/place',
   'orgChart/getChart',
+  'signalsPage/listStories',
   'chatPage/listChannels',
   'chatPage/getTimeline',
   'chatPage/post',

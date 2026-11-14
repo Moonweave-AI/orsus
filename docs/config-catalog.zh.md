@@ -1230,6 +1230,39 @@ export interface CotTranslationPreferences {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-cot-translation -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->
+<a id="moonweaveaidsh-experimental-client-ui-goals-dashboards"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
+
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:16`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+
+```ts config-catalog
+/** Signal radar tunables. */
+export type PluginConfig = SignalsControllerConfig
+
+/** Plugin configuration of this controller after defaults are applied. */
+export interface SignalsControllerConfig {
+  /** Signal radar tunables. */
+  readonly signals: SignalsConfig
+}
+
+/** Tunables of the signal radar, set under `signals` in the plugin configuration. */
+export interface SignalsConfig {
+  /** Space whose active human members may read this Host's signal stories. */
+  spaceId: string
+  /** Length of the radar window in days, counted back from now by a story's last activity. */
+  windowDays: number
+  /** Most stories returned by one call. */
+  storyLimit: number
+  /** Most signals previewed under one story. */
+  signalPreviewLimit: number
+  /** Most inbox items scanned per call to find proposals that cite stories. */
+  inboxScanLimit: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
 <a id="moonweaveaidsh-experimental-client-ui-home-inbox"></a>
 

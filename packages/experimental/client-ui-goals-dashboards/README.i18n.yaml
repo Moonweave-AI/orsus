@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/client-ui-goals-dashboards/README.md
+/:
+  en: c8f32aa1cccde912
+  zh: 0082e3f2dc107641
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards:
+  en: 0a6e047c737db752
+  zh: 93de641ed72cf36a
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/summary:
+  en: 789e60cf0ff1880a
+  zh: d64afc03be1c0ca3
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package:
+  en: abb7959613a4d76c
+  zh: fbe5e02a390f8357
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/configuration:
+  en: fe7a1492c9824e88
+  zh: 7957002352939c24
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/what-the-page-shows:
+  en: bfebcc522b89df9e
+  zh: 6122ab17c08949b6
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/understand-the-implementation:
+  en: 0036b0ceeb9a868f
+  zh: 52d77d87c4ab7bb6
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/further-exploration:
+  en: 7a13084836db2da9
+  zh: 8f741aedddf9964b
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/model-experience:
+  en: 9e307e415af62ba9
+  zh: dd701077ca55e86b
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/model-experience/kv-cache-effect:
+  en: 4f0eadf94828e66e
+  zh: 4f8a6ec170ebbfb6
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work:
+  en: 138419d933f340f1
+  zh: 63995dcd6a854bce
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work/dev-note:
+  en: 531e43efb0f577a4
+  zh: 73bc00f9b7a2e96e
