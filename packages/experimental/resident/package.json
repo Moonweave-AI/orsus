@@ -49,6 +49,7 @@
     "@moonweaveai/dsh-llm": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*"
@@ -80,6 +81,7 @@
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-storage-json": "workspace:*",
+    "@moonweaveai/dsh-storage-sqlite": "workspace:*",
     "@moonweaveai/dsh-system-prompt": "workspace:*",
     "@moonweaveai/dsh-tools": "workspace:*"
   }

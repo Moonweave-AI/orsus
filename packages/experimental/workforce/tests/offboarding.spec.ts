@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { InboxItemId, InboxUrgencyRejected } from '@moonweaveai/dsh-experimental-human-inbox'
 import { ResidentArchived } from '@moonweaveai/dsh-experimental-resident'
@@ -70,22 +70,27 @@ describe('offboarding', () => {
     })
     expect(h.workforce.record(residentId)?.state).toBe('active')
     expect(h.workforce.proposal(proposal.id)?.state).toBe('pending')
+    await expect(h.workforce.rejectProposal(proposal.id, owner)).rejects.toMatchObject({ step: 'release-admission', residentId })
+    expect(h.workforce.proposal(proposal.id)?.state).toBe('pending')
   })
 
-  it('denies thread admission after a reboot between the durable freeze and the Workforce transition', async () => {
+  it.each(['retry', 'abandon'] as const)('keeps an exact fence through restart, then can %s the signed approval', async (decision) => {
     const disk = await makeDisk()
     let host = await bootHost(disk)
     const resident = await host.ctx.residents.provision(provisionRequest('Ada', { charter: charterDraft() }), charterApproval)
     let interrupt = true
-    const h = await boot({
+    const options = {
+      media: disk.media,
       withAssembler: false,
       getResidentControls: () => ({
-        freezeResident: async (id, reason) => {
-          await host.ctx.residentControls.freezeResident(id, reason)
+        releaseOffboardingFence: (id, fence) => host.ctx.residentControls.releaseOffboardingFence(id, fence),
+        fenceOffboarding: async (id, fence) => {
+          await host.ctx.residentControls.fenceOffboarding(id, fence)
           if (interrupt) throw new Error('interrupted before the Workforce transition')
         },
       }),
-    })
+    } satisfies NonNullable<Parameters<typeof setup>[0]>
+    let h = await boot(options)
     h.workforce.registerAssembler({ assemble: async () => resident.id, reassemble: async () => undefined })
     await activeResident(h)
     const proposal = await h.workforce.proposeOffboarding(resident.id, { kind: 'other', detail: 'Retire.' }, owner)
@@ -99,19 +104,54 @@ describe('offboarding', () => {
     expect(h.workforce.record(resident.id)?.state).toBe('active')
     expect(h.workforce.proposal(proposal.id)?.state).toBe('pending')
 
+    await h.ctx.fiber.dispose()
     await stopHost(host.ctx)
     host = await bootHost(disk)
+    h = await boot(options)
+    await h.workforce.rejectProposal(competing.id, owner)
     expect(host.ctx.residentControls.isResidentFrozen(resident.id)).toBe(true)
     await expect(host.ctx.residents.openThread(resident.id, TopicKey('after-restart'))).rejects.toBeInstanceOf(ResidentArchived)
+    await host.ctx.residentControls.releaseResident(resident.id, charterApproval)
+    expect(host.ctx.residentControls.isResidentFrozen(resident.id)).toBe(true)
+
+    if (decision === 'abandon') {
+      await host.ctx.residentControls.freezeResident(resident.id, 'existing editor pause')
+      await h.workforce.rejectProposal(proposal.id, owner)
+      expect(h.workforce.proposal(proposal.id)).toBeUndefined()
+      expect(h.workforce.record(resident.id)?.state).toBe('active')
+      expect(host.ctx.residentControls.isResidentFrozen(resident.id)).toBe(true)
+      await host.ctx.residentControls.releaseResident(resident.id, charterApproval)
+      expect(host.ctx.residentControls.isResidentFrozen(resident.id)).toBe(false)
+      await expect(host.ctx.residents.openThread(resident.id, TopicKey('after-abandon'))).resolves.toBeDefined()
+      return
+    }
 
     interrupt = false
     await Promise.all([
       expect(h.workforce.offboard(proposal.id, approval)).resolves.toMatchObject({ state: 'archived' }),
-      expect(h.workforce.offboard(competing.id, competingApproval)).rejects.toBeInstanceOf(StaleApproval),
+      expect(h.workforce.offboard(competing.id, competingApproval)).rejects.toBeInstanceOf(WorkforceProposalNotFound),
     ])
-    expect(h.workforce.proposal(competing.id)?.state).toBe('pending')
+    expect(h.workforce.proposal(competing.id)).toBeUndefined()
     expect(h.workforce.record(resident.id)?.history.filter(entry => entry.kind === 'transition' && entry.to === 'offboarding'))
       .toHaveLength(1)
+  })
+
+  it('releases only the approved operation fence when the removed role returns during drain', async () => {
+    const releaseOffboardingFence = vi.fn(async () => undefined)
+    const fenceOffboarding = vi.fn(async () => undefined)
+    const h = await boot({ getResidentControls: () => ({ fenceOffboarding, releaseOffboardingFence }) })
+    const { residentId } = await activeResident(h)
+    const role = [...h.roles.values()][0]!
+    h.roles.delete(role.id)
+    const proposal = await h.workforce.proposeOffboarding(residentId, { kind: 'role-removed', detail: 'Merged.' }, owner)
+    const approval = await ownerApproves(h, proposal.inboxItemId)
+    fenceOffboarding.mockImplementationOnce(async () => { h.roles.set(role.id, role) })
+
+    await expect(h.workforce.offboard(proposal.id, approval)).rejects.toBeInstanceOf(OffboardingNotDue)
+    expect(releaseOffboardingFence).toHaveBeenCalledOnce()
+    expect(releaseOffboardingFence).toHaveBeenCalledWith(residentId, proposal.inboxItemId)
+    expect(h.workforce.record(residentId)?.state).toBe('active')
+    expect(h.workforce.proposal(proposal.id)?.state).toBe('pending')
   })
 
   it('refuses a persisted early failed-improvement proposal without consuming it or changing the resident', async () => {

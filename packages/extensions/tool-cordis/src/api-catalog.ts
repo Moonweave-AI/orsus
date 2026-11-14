@@ -3818,6 +3818,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'residentId', description: 'restored identity.' }, { name: 'approval', description: 'approval judged against the current persona page.' }],
       },
       {
+        signature: 'fenceOffboarding(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void>',
+        description: 'Persist the approved operation\'s admission fence before draining its bound live Agents. The same owner can retry; an existing fence belonging to another owner rejects.',
+        parameters: [{ name: 'residentId', description: 'identity to exclude.' }, { name: 'owner', description: 'request identity resolved by the Workforce workflow.' }],
+      },
+      {
+        signature: 'releaseOffboardingFence(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void>',
+        description: 'Remove only this workflow\'s exact fence after cancellation or completed restoration. A missing or differently owned fence is unaffected, as are editor freezes.',
+        parameters: [{ name: 'residentId', description: 'identity whose workflow fence may be removed.' }, { name: 'owner', description: 'request identity resolved by the Workforce workflow.' }],
+      },
+      {
         signature: 'isResidentFrozen(residentId: ResidentId): boolean',
         description: 'Read durable admission exclusion.',
         parameters: [{ name: 'residentId', description: 'identity to inspect.' }],
@@ -8704,24 +8714,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>',
-        description: 'Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`. A failing step leaves the resident in `offboarding`; call WorkforceService.resumeOffboarding. Repeat with the same owner and request to resume an incomplete offboarding.',
+        description: 'Freeze Resident admission durably before committing `offboarding`, then run the registered offboarders and archive. Retry with the same owner and request if the approval is still pending after a failed attempt. Call WorkforceService.resumeOffboarding or retry the approved request after a committed transition.',
         parameters: [{ name: 'id', description: 'the offboarding proposal.' }, { name: 'approval', description: 'the owner\'s approval, whose `requestId` is the proposal\'s inbox item.' }],
         returns: 'the archived record.',
-        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when execution finished or the offboarding record changed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.', 'OffboardingIncomplete when an offboarder fails.'],
+        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when execution finished or the offboarding record changed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.', 'OffboardingIncomplete when the Resident freeze or an offboarder fails.'],
       },
       {
         signature: 'rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>',
-        description: 'Dismiss a pending proposal, including one whose inbox item is already closed. Removes the stored proposal.',
+        description: 'Dismiss a pending proposal, including one whose inbox item is already closed. Releases its offboarding fence before removal.',
         parameters: [{ name: 'id', description: 'proposal to reject.' }, { name: 'by', description: 'the human owner.' }],
         returns: 'when removal is committed; the resident record is unchanged.',
-        throws: ['WorkforceNotAuthorized when the caller is not the owner.', 'ApprovalReplayed when execution has already begun.'],
+        throws: ['WorkforceNotAuthorized when the caller is not the owner.', 'ApprovalReplayed when the offboarding transition or rehire approval is already committed.', 'OffboardingIncomplete when the Resident provider cannot release an offboarding fence.'],
       },
       {
         signature: 'resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>',
         description: 'Re-run the offboarders for a resident left in `offboarding`, then archive it.',
         parameters: [{ name: 'residentId', description: 'resident in `offboarding`.' }],
         returns: 'the archived record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `offboarding`.', 'OffboardingIncomplete when an offboarder fails.'],
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `offboarding`.', 'OffboardingIncomplete when the Resident freeze or an offboarder fails.'],
       },
       {
         signature: 'proposeRehire(residentId: ResidentId, detail: string, by: MemberRef): Promise<WorkforceProposal>',
@@ -8835,9 +8845,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Deployment adapters. Every method is required; unsupported cleanup must reject, never count as completed. Implementations must persist deduplication using `key`, and reject mismatched retries.',
     methods: [
       {
-        signature: 'freezeAndDrain(resident: ResidentId): Promise<void>',
+        signature: 'freezeAndDrain(resident: ResidentId, owner: OffboardingFenceOwner): Promise<void>',
         description: 'Freeze all new admissions and drain writers; the freeze survives restart and remains until an approved rehire.',
-        parameters: [{ name: 'resident', description: 'identity whose admissions and writers to exclude.' }],
+        parameters: [{ name: 'resident', description: 'identity whose admissions and writers to exclude.' }, { name: 'owner', description: 'exact approved request that may later release this fence.' }],
       },
       {
         signature: 'sessions(resident: ResidentId): Promise<readonly OffboardingSessionDirectory[]>',
@@ -8883,9 +8893,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'key', description: 'durable grant operation key.' }, { name: 'resident', description: 'rehired identity.' }, { name: 'approval', description: 'newly consumed approval; reject grants it does not cover.' }],
       },
       {
-        signature: 'unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>',
+        signature: 'unfreeze(resident: ResidentId, owner: OffboardingFenceOwner, approval: ApprovalRef): Promise<void>',
         description: 'Release the durable admission freeze after restoration; rejection must leave all admission exclusion intact.',
-        parameters: [{ name: 'resident', description: 'restored identity whose admissions may resume.' }, { name: 'approval', description: 'newly consumed rehire approval, verified by the adapter before release.' }],
+        parameters: [{ name: 'resident', description: 'restored identity whose admissions may resume.' }, { name: 'owner', description: 'exact request whose fence may be removed.' }, { name: 'approval', description: 'newly consumed rehire approval, verified by the adapter before release.' }],
       },
       {
         signature: 'blockOffboardingAdmissions(): Promise<void>',
@@ -12834,6 +12844,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ObjectJsonSchema',
     declaration: 'export type ObjectJsonSchema = JsonSchemaNode & {\n    type: \'object\';\n};',
+  },
+  {
+    name: 'OffboardingFenceOwner',
+    declaration: 'export type OffboardingFenceOwner = Branded<\'OffboardingFenceOwner\'>;',
   },
   {
     name: 'OffboardingReasonKind',

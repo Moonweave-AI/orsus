@@ -227,6 +227,19 @@ describe('durable offboarding orchestration', () => {
     await h.provider.reassemble(h.current.record, approved)
     expect(h.calls).toEqual(['freeze', 'reactivate', 'reopen-budget', 'fresh-grants', 'unfreeze'])
     expect(h.residents.reactivate).toHaveBeenCalledWith(resident, { approvedBy: approved, reason: 'approved workforce rehire' })
+    expect(h.host.freezeAndDrain).toHaveBeenCalledWith(resident, approval.requestId)
+    expect(h.host.unfreeze).toHaveBeenCalledWith(resident, approval.requestId, approved)
+  })
+
+  it('uses the rehire approval as the fence owner for a resident archived directly from probation', async () => {
+    const h = await fixture()
+    const approved = { ...approval, requestId: 'new-rehire-after-probation' }
+    h.current.record = assembly({ ...h.current.record, history: [{
+      kind: 'transition', seq: 1, from: 'probation', to: 'archived', at: 1000, by: { kind: 'system' },
+    }] }, approved)
+    await h.provider.reassemble(h.current.record, approved)
+    expect(h.host.freezeAndDrain).toHaveBeenCalledWith(resident, approved.requestId)
+    expect(h.host.unfreeze).toHaveBeenCalledWith(resident, approved.requestId, approved)
   })
 
   it('rejects unconsumed, foreign, stale, and nonhuman rehire approvals before restoration', async () => {

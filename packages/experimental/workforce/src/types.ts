@@ -514,12 +514,13 @@ export interface WorkforceService {
   offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>
 
   /**
-   * Dismiss a pending proposal, including one whose inbox item is already closed. Removes the stored proposal.
+   * Dismiss a pending proposal, including one whose inbox item is already closed. Releases its offboarding fence before removal.
    * @param id - proposal to reject.
    * @param by - the human owner.
    * @returns when removal is committed; the resident record is unchanged.
    * @throws WorkforceNotAuthorized when the caller is not the owner.
-   * @throws ApprovalReplayed when execution has already begun.
+   * @throws ApprovalReplayed when the offboarding transition or rehire approval is already committed.
+   * @throws OffboardingIncomplete when the Resident provider cannot release an offboarding fence.
    */
   rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>
 

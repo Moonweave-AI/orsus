@@ -119,7 +119,7 @@ A Host or test that needs another time source loads `createResidentPlugin({ cloc
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`residentControls.freezeResident` durably excludes new threads, cancels and drains live bound Agents including descendants, and blocks Session reuse and tool execution until editor-approved `releaseResident`. Thread bindings, memory and Session files remain intact. `CommitmentLedger.open` includes every deadline; `handoff` transfers the responsible member with an atomic replay receipt while retaining the counterparty and Session evidence.
+`residentControls.freezeResident` durably excludes new threads, cancels and drains live bound Agents including descendants, and blocks Session reuse and tool execution until editor-approved `releaseResident`. Workforce offboarding holds a separate durable admission fence tied to its approval request. Releasing an editor freeze leaves that fence in force. Thread bindings, memory and Session files remain intact. `CommitmentLedger.open` includes every deadline; `handoff` transfers the responsible member with an atomic replay receipt while retaining the counterparty and Session evidence.
 
 <details>
 <summary>Implementation internals — click to expand</summary>
