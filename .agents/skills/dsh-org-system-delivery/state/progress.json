@@ -142,7 +142,8 @@
     "browser-remote-closure",
     "space-member-access",
     "duty-final-admission",
-    "U4-6"
+    "U4-6",
+    "P6-B4"
   ],
   "inProgress": {
     "P6-B2": {
@@ -159,11 +160,6 @@
       "branch": "org/U4/U4-5",
       "base": "org/P5/P5-B1",
       "implementer": "cursor grok-4.7-xhigh"
-    },
-    "P6-B4": {
-      "branch": "org/P6/adversarial-closure",
-      "implementer": "cursor grok-4.7-xhigh",
-      "priorBranch": "org/P6/P6-B4 (ADV-01..05) + org/P6/P6-B4-part2 (ADV-06..10)"
     },
     "P6-B5": {
       "branch": "org/P6/P6-B5",
@@ -548,7 +544,8 @@
       "date": "2026-11-14",
       "event": "The owner authorized dedicated system archive evidence for failed probation. Positive activation and failed archival must converge with the current Resident state and preserve human offboarding rules. Candidate production runner and permissions remain under development."
     },
-    "2026-11-14: U4-6 app center merged after clean Codex re-review; typecheck and doc-sync pass on tip after regenerating catalogs. Placeholder cards for webhook/A2A/info-source/connector/project-sync wait for P5-B1."
+    "2026-11-14: U4-6 app center merged after clean Codex re-review; typecheck and doc-sync pass on tip after regenerating catalogs. Placeholder cards for webhook/A2A/info-source/connector/project-sync wait for P5-B1.",
+    "2026-11-14: P6-B4 adversarial suite merged (ADV-01, ADV-02, ADV-03 n/a, ADV-05 real sandbox); ADV-04 deferred until P6-B2 and the per-resident MCP allow list; tip passes typecheck and doc-sync."
   ],
   "extra": {
     "clock-port-1": {
