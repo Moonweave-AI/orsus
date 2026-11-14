@@ -9,9 +9,11 @@ import type {} from '@moonweaveai/dsh-space'
  * @param registry - Space page access owner.
  * @param member - verified requester.
  * @param resident - resident roster entry.
- * @returns whether the resident is visible to this member.
+ * @returns whether the resident is visible to this member and its state is available to project.
  */
-export function canReadResident(registry: Context['spaceRegistry'], member: VerifiedSpaceMember, resident: ResidentView): boolean {
+export function canReadResident(
+  registry: Context['spaceRegistry'], member: VerifiedSpaceMember, resident: ResidentView,
+): resident is ResidentView & { readonly state: Exclude<ResidentView['state'], 'archived'> } {
   if (resident.state === 'archived' || resident.charter.personaPage.spaceId !== member.spaceId) return false
   try {
     registry.assertPageAction(resident.charter.personaPage.pageId, member.principalId, 'read')
