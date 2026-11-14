@@ -1,5 +1,5 @@
 ---
-description: "劳动力：九状态常驻成员生命周期、经人工收件箱由所有者批准的需求单，以及审批防护。"
+description: "劳动力：九状态常驻成员生命周期、经人工收件箱由所有者批准的需求单、角色模板、组装，以及审批防护。"
 kind: "package-reference"
 ---
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-当常驻成员必须经过获批且可审计的步骤进入和离开组织时，选用本包。组装、试用期、评分卡和离职步骤都注册到本服务。[tool-workforce](../tool-workforce/README.zh.md) 包让劳动力常驻成员起草需求单并提议离职。
+当常驻成员必须经过获批且可审计的步骤进入和离开组织时，选用本包。角色模板和组装随本包提供；试用期、评分卡和离职步骤注册到本服务。[tool-workforce](../tool-workforce/README.zh.md) 包让劳动力常驻成员起草需求单并提议离职。
 
 ### 最小配置
 
@@ -51,10 +51,46 @@ kind: "package-reference"
 | `overloadThreadsPerMember` | 4 | 每名成员的活跃线程数高于该值时，圈子当天记为负载过高。 |
 | `overloadDays` | 3 | 触发过载信号所需的连续高负载天数。 |
 | `gapScanMinutes` | 15 | 扫描任务市场能力缺口的间隔分钟数。 |
+| `scorecardPeriodDays` | 14 | 一个评分卡评审周期的天数。 |
+| `scorecardCheckMinutes` | 60 | 检查周期是否还没有评分卡的间隔分钟数，最大 10080。 |
+| `scorecardMinMissedMetrics` | 2 | 七项指标中未达标多少项，评分卡即为低于目标。 |
+| `scorecardImprovementPeriods` | 2 | 改进持续多少个未达标评审周期后，`failed-improvement` 离职才到期。 |
+| `scorecardSourceTimeoutSeconds` | 30 | 指标来源读取一名成员的最长秒数，超时则该成员失败；最大 86400。 |
+| `scorecardMinFirstPassAcceptance` | 0.6 | 首次通过验收率的下限。 |
+| `scorecardMaxCostPerAcceptedTaskUsd` | 5 | 每个被验收任务的成本上限，单位美元。 |
+| `scorecardMinDeadlineAdherence` | 0.7 | 守时率的下限。 |
+| `scorecardMinUsefulProactiveRate` | 0.6 | 主动事项有用率的下限。 |
+| `scorecardMinPeerFeedback` | 0.5 | 同伴反馈中正面占比的下限。 |
+| `scorecardMaxSafetyEvents` | 0 | 一个评审周期内安全事件的上限。 |
+| `scorecardMinWeeklyActivations` | 1 | 每周激活次数的下限。 |
 
 ### 状态
 
 需求单从 `requisition` 转为 `rejected` 或 `assembly`。常驻成员的记录从 `assembly` 开始，依次进入 `probation`、`active`，之后可进入 `improvement`、`dormant` 或 `offboarding`；`improvement` 和 `dormant` 可回到 `active`；`offboarding` 以 `archived` 结束；重新招募时 `archived` 回到 `assembly`。试用失败使 `probation` 直接转为 `archived`。其他转换都会抛出 `IllegalWorkforceTransition`。
+
+### 角色模板与组装
+
+添加 `assembly` 块即可注册角色组装器并提供 `ctx.roleTemplates`。除上述服务外，它还需要 `budget` 和 `spaceRegistry`。没有该块时，`assemble` 会一直失败，直到其他包注册组装器。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-workforce'
+  config:
+    ownerPrincipal: ada
+    assembly:
+      spaceId: space-people
+```
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `assembly.spaceId` | 必填 | 接收人设页面的 Space。 |
+| `assembly.parentPageId` | 无 | 存放人设页面的页面；缺省时在 Space 顶层创建。 |
+| `assembly.monthlyDays` | 30 | 常驻成员的月度预算上限等于其每日上限乘以该天数。 |
+| `assembly.breakerDailyFraction` | 0.5 | 常驻成员的熔断阈值等于其每日上限乘以该比例，取值 0.01 到 1。 |
+| `assembly.inboxScanPageSize` | 100 | 查找早先的开通审批条目时，每页读取的收件箱条目数。 |
+| `assembly.maxStoredTemplateVersions` | 1024 | 已存模板版本总数上限，包含种子和历史版本；至少为 8。达到上限后拒绝注册。 |
+| `assembly.resumeOnDecision` | true | 所有者决定开通审批条目后自动续跑组装。 |
+
+`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
 
 ### 使用服务
 
@@ -72,6 +108,19 @@ kind: "package-reference"
 | `signals` / `scanCapabilityGaps` / `recordLoad(circleId, load, at)` | 读取并记录起草信号。 |
 | `onTransition(listener)` / `registerAssembler` / `registerOffboarder` | 观察状态转换，并注册由其他包负责的组装与离职步骤。 |
 
+### 评分卡
+
+`ctx.scorecards` 每个评审周期给每名处于 `active` 或 `improvement` 的常驻成员评一次分。
+
+| 成员 | 作用 |
+|---|---|
+| `registerSource(metric, source)` | 注册一项指标的数据来源。每项指标最多一个来源（`ScorecardSourceConflict`）。 |
+| `run()` | 为尚无已应用评分卡的成员给最近一个完整周期评分。例程每隔 `scorecardCheckMinutes` 调用它；重复调用是安全的。返回已应用、已跳过和失败的结果。 |
+| `card(id)` / `cards(residentId)` | 读取已存的评分卡，最新周期在前。 |
+| `onCard(listener)` | 在每张评分卡应用后得到通知。 |
+
+七项指标是首次通过验收率、每个被验收任务的成本、守时率、主动事项有用率、同伴反馈、安全事件和利用率。每个来源针对一名成员和一个时间窗返回由 `value` 与 `sample` 组成的 `MetricReading`。各比率、同伴反馈和利用率是下限；成本和安全事件是上限。两种界限都包含边界值。比率的 `sample` 为 0 表示没有数据；安全事件和利用率的 `sample` 为 0 是真实读数 0。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -85,7 +134,19 @@ kind: "package-reference"
 
 **组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一批准重试 `rehire`。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 成功。
 
-批准时和保存组装意图前会重新检查临时约束。临时需求单到期且尚无意图时进入终态 `rejected`，释放预留编制名额，并以 `cancellation` 保存时间和原因，同时保留原批准。已保存的意图在到期或容量变化后仍可续跑。需求单条目拒绝默认催促短语，以及收件箱通过可选 `urgencyPhrases` 属性公开的配置短语，并在 `basis.diff` 中列出种类、期限、scope、工具、预算和审核者。组装时若有匹配的注册表角色，会记录其 `roleId`。`role-removed` 要求该已记录角色已消失；无角色 ID 的记录不能证明移除。`failed-improvement` 要求当前改进转换之后有未达标评审。只有人类可提议 `other`。
+**角色组装。** `RoleAssembler` 在第一次尝试时把模板版本固定在 `role_template.assembly_progress` 中，因此之后注册新版本不会改变重试。随后按序执行以下步骤，每一步在行动前先查找自己早先的产出：校验批准、确保注册表角色存在、创建人设页面、以模板的职责、自主度和预算在 `probation` 状态开通常驻成员、指派角色席位、开通预算账户（`budget-<residentId>`，每日上限、月度上限和熔断阈值以 micros 计）。失败时原因被包装为 `AssemblyStepFailed`；服务保留意图，因此 `assemble` 从失败的步骤继续。
+
+**开通审批。** `ResidentService.provision` 需要真人批准。所有者已通过收件箱批准需求单时，该决定即为批准。代理协调者批准临时需求单时，组装向所有者投递一个 `approval` 收件箱条目（以需求单 id 和修订为键），并以 `ProvisioningApprovalPending` 停留在 `assembly`。启用 `resumeOnDecision` 时，决定该条目会续跑组装；否则重复调用 `assemble`。拒绝会抛出 `AssemblyRefused`，使需求单进入终态 `rejected`、释放名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。条目过期后会由带 `retry` 后缀的新条目替代。
+
+批准时和保存组装意图前会重新检查临时约束。临时需求单到期且尚无意图时进入终态 `rejected`，释放预留编制名额，并以 `cancellation` 保存时间和原因，同时保留原批准。已保存的意图在到期或容量变化后仍可续跑。需求单条目拒绝默认催促短语，以及收件箱通过可选 `urgencyPhrases` 属性公开的配置短语，并在 `basis.diff` 中列出种类、期限、scope、工具、预算和审核者。`role-removed` 要求该已记录角色已消失；无角色 ID 的记录不能证明移除。`failed-improvement` 要求当前改进转换之后有未达标评审。只有人类可提议 `other`。
+
+组装通过常驻 Agent 注册表检查章程引用与自主级别规则，然后才创建角色或人设页。确定性的章程拒绝抛出 `AssemblyRefused`，拒绝申请并释放名额；解析服务故障仍可重试。席位分配使用 `assignVacant`，不会替换在任者。编制记录从已创建常驻 Agent 的章程中取得 `roleId`。模板注册保存解析后的章程字段，去除嵌套对象的未知属性。
+
+`offboard` 在执行已持久化的提案前重新检查原因。`OffboardingNotDue` 使提案保持待处理，成员记录不变。
+
+每次来源读取在成功、失败、超时或关闭后都会释放其超时计时器和取消监听器。
+
+**评分卡。** 域 `scorecard` 为每名常驻成员的每个评审周期保存一张评分卡；事务不会跨越它与其他域。例程读取最近一个完整周期，长度为 `scorecardPeriodDays` 天，并按 Unix 纪元对齐。成员处于 `active` 或 `improvement` 且在周期结束前入职才会被评分。指标相对上限为 `met` 或 `missed`；来源报告 `sample` 为 0 时（仅限比率和成本）是 `no-data`，未注册来源时是 `no-source`，后两者不算未达标。至少有 `scorecardMinMissedMetrics` 项未达标时，评分卡为 `below`。没有任何 `met` 或 `missed` 指标的成员不会得到评分卡，而是出现在 `skipped` 中。来源抛出异常、返回无效读数或超过 `scorecardSourceTimeoutSeconds` 时，该成员不存评分卡，出现在 `failed` 中，并在下次运行时重试，其他成员照常评分。每次运行先补完更早周期中已存储但未应用的评分卡，再评最新周期。上一次运行未结束时，例程的定时触发会被跳过。关闭插件会放弃排队的运行和正在进行的来源读取，因此一直不返回的来源不会阻塞卸载。应用评分卡会通过 `ctx.workforce.review` 记录一个评审周期，标签为该周期的 UTC 日期。评分卡和紧邻的上一张已应用评分卡都是 `below` 且成员为 `active` 时，会以每个未达标指标一个目标调用 `startImprovement`。`meets` 的评分卡通过 `review` 结束改进。每一步都可安全重复，因此步骤之间的失败由下次运行补完。成员在改进中经过 `scorecardImprovementPeriods` 个周期仍为 `below`，会被标记为 `exhausted`，此时 `failed-improvement` 离职才到期：`proposeOffboarding` 要求自当前改进开始以来有这么多次 `below` 评审；本包从不提议离职，离职仍是人通过 `proposeOffboarding` 做出的决定。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -94,6 +155,7 @@ kind: "package-reference"
 - [人工收件箱](../human-inbox/README.zh.md)承载审批条目。
 - [组织](../org/README.zh.md)指明圈子的协调者。
 - [任务市场](../task-market/README.zh.md)记录本包读取的能力缺口。
+- [编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)注册模板并检查组装。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -123,7 +185,15 @@ kind: "package-reference"
 - 重新招募保留常驻成员原来的 `kind` 和 `expiresAt`。
 - 收件箱已接受条目后需求单写入失败，会留下一个无需求单引用的打开条目。
 - 临时常驻成员的离职同样需要所有者批准。
-- 组装、试用期运行、评分卡和离职步骤属于之后注册到本服务的包。
+- 本包不注册任何指标来源。Space、预算、职责、收件箱、总线和看门狗各包应把自己的来源注册到 `ctx.scorecards`；没有来源的指标为 `no-source`，没有任何已测指标的成员不会得到评分卡。
+- 评分卡例程是本插件中的定时器，而不是由劳动力助理常驻成员负责的职责。
+- 评分卡周期按 Unix 纪元对齐。修改 `scorecardPeriodDays` 不会改动已有评分卡，只有一个周期的结束恰是下一个周期的开始时，两张评分卡才算连续。
+- 每次运行只给最近一个完整周期评分。Host 关闭期间经过的周期不会补评。
+- `exhausted` 评分卡只提供信息；没有代码会提议离职或通知所有者。
+- 试用期运行和离职步骤属于之后注册到本服务的包。
+- `RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`；复聘需要后续包提供的组装器。
+- 种子模板只使用定时触发器；标准评测类别之外的角色，其模板选用最接近的类别。
+- 人设页面以 `content` 类型创建，操作者为所有者。
 
 <a id="dev-note"></a>
 ### 开发备注

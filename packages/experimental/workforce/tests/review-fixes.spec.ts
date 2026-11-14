@@ -168,6 +168,9 @@ it('requires role absence, a review after improvement starts, and a human propos
   await expect(h.workforce.proposeOffboarding(resident.residentId, reason, assistant))
     .rejects.toMatchObject({ code: 'offboarding-not-due' })
   await h.workforce.review(resident.residentId, { label: 'after', outcome: 'below' })
+  await expect(h.workforce.proposeOffboarding(resident.residentId, reason, assistant))
+    .rejects.toMatchObject({ code: 'offboarding-not-due' })
+  await h.workforce.review(resident.residentId, { label: 'after-2', outcome: 'below' })
   await expect(h.workforce.proposeOffboarding(resident.residentId, reason, assistant)).resolves.toMatchObject({ state: 'pending' })
 })
 

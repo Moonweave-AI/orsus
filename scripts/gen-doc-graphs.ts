@@ -1108,6 +1108,20 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores requisitions and resident lifecycle records, enforces one transition table and the approval guards, and posts approval items to the human inbox.',
   },
   {
+    key: 'scorecards',
+    pkg: 'experimental-workforce',
+    title: 'Resident scorecards',
+    mode: 'core',
+    note: 'Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards.',
+  },
+  {
+    key: 'roleTemplates',
+    pkg: 'experimental-workforce',
+    title: 'Role templates',
+    mode: 'core',
+    note: 'Stores versioned role templates and serves the latest of each; the workforce assembler composes a resident from one template and its requisition.',
+  },
+  {
     key: 'taskMarket',
     pkg: 'experimental-task-market',
     title: 'Task market',

@@ -2,7 +2,7 @@
 
 English | [中文](workforce.zh.md)
 
-The workforce subsystem governs the lifecycle of resident agents: a requisition asks for a new resident, the owner approves it through the human inbox, and the resident then moves through probation, active work, improvement, dormancy, offboarding, and archive, with rehire as the way back. `ctx.workforce` is the service. The [package reference](../../packages/experimental/workforce/README.md) records configuration, guards, and limits, and [tool-workforce](../../packages/experimental/tool-workforce/README.md) exposes drafting and reading to a resident. Requisitions and drafting signals live in domain `requisition`; resident records and proposals live in domain `workforce_record`.
+The workforce subsystem governs the lifecycle of resident agents: a requisition asks for a new resident, the owner approves it through the human inbox, and the resident then moves through probation, active work, improvement, dormancy, offboarding, and archive, with rehire as the way back. `ctx.workforce` is the service. The [package reference](../../packages/experimental/workforce/README.md) records configuration, guards, and limits, and [tool-workforce](../../packages/experimental/tool-workforce/README.md) exposes drafting and reading to a resident. Requisitions and drafting signals live in domain `requisition`; resident records and proposals live in domain `workforce_record`; scorecards live in domain `scorecard`.
 
 ## Identities
 
@@ -47,6 +47,17 @@ Offboarding and rehire use a `WorkforceProposal` and an `ApprovalRef` whose `req
 
 A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) or an `overload` from `recordLoad`. A requisition drafted with `signalId` marks the signal `drafted`.
 
+## Scorecards
+
+`ctx.scorecards` is a second service of the workforce plugin. Every `scorecardPeriodDays` days it scores each `active` or `improvement` resident on seven metrics: first-pass acceptance, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. Owning packages register one `MetricSource` per metric; a metric without a source is `no-source`. Cards live in domain `scorecard`, one per resident and period. Applying a card records a `review` period; two consecutive `below` cards on an `active` resident call `startImprovement` with one target per missed metric. A resident still below after `scorecardImprovementPeriods` periods is marked `exhausted`, which informs the owner's decision but never proposes offboarding. See the [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) for scoring and recovery rules.
+## Role templates and assembly
+
+`ctx.roleTemplates` (`RoleTemplateService`) stores versioned `RoleTemplate` records in domain `role_template`: preset, persona text, skills, default duties, autonomy and budget, and an evaluation set. Charter fields are judged by the resident charter schema. A new version needs a higher `version`, and a role name (`normalizeRoleName`) belongs to one template id. Eight seed templates register at start.
+
+`RoleAssembler` is the `WorkforceAssembler` that the optional `assembly` config block registers. It pins the template version in `assembly_progress`, then ensures the registry role, creates the persona page, provisions the resident in `probation`, assigns the role seat, and opens the budget account. Each step finds its own earlier output, so a retry after `AssemblyStepFailed` resumes where it stopped.
+
+`ResidentService.provision` needs a human approval. An owner decision recorded in the inbox is used as is. When an agent coordinator approved a temporary requisition, assembly posts one approval item to the owner, keyed by requisition id and revision, and throws `ProvisioningApprovalPending` until the owner decides. A rejection throws `AssemblyRefused`: the requisition becomes terminal `rejected`, its headcount slot is released, and the reason is stored in `cancellation`. A replayed, stale, or foreign decision throws `ProvisioningApprovalInvalid`. `RoleAssembler.reassemble` throws `ReassemblyUnavailable`.
+
 ## Provider seams
 
 `registerAssembler` takes a `WorkforceAssembler` that provisions approved requisitions after an assembly intent commits. Rehire commits `assembly` and consumes approval before reassembly. Both callbacks tolerate repetition after failure or restart; reassembly must never restore access while the record is archived. See the [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) for recovery. `registerOffboarder` takes `WorkforceOffboarder` steps that run in order after an approved offboarding and before `archived`. `onTransition` reports each committed transition.
@@ -58,6 +69,97 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxroletemplates--roletemplateservice"></a>
+
+### `ctx.roleTemplates` — `RoleTemplateService`
+
+Role template Service Definition. The provider stores every registered version; consumers read the latest version for assembly and evaluation, and author new versions.
+
+```ts cordis-catalog
+/**
+ * Read one template.
+ * @param id - template id.
+ * @param version - version to read; omitted, the latest.
+ * @returns the template, or `undefined` when the id or version is unknown.
+ */
+get(id: RoleTemplateId, version?: number): RoleTemplate | undefined
+
+/**
+ * Read the latest template that serves a role title.
+ * @param role - role title, compared by {@link normalizeRoleName}.
+ * @returns the template, or `undefined` when none serves the role.
+ */
+forRole(role: string): RoleTemplate | undefined
+
+/**
+ * Read the latest version of every template.
+ * @returns templates ordered by name.
+ */
+list(): readonly RoleTemplate[]
+
+/**
+ * Store a template version. Earlier versions stay readable by `get`, so a resident assembled from them
+ * keeps a resolvable reference.
+ * @param template - the new version.
+ * @returns the stored template.
+ * @throws TemplateInvalid when a field violates the stored schema or a charter rule.
+ * @throws TemplateConflict when the version is not above the stored versions, or another id already serves the name.
+ */
+register(template: RoleTemplate): Promise<RoleTemplate>
+```
+
+Source: [`packages/experimental/workforce/src/assembly-types.ts`](../../packages/experimental/workforce/src/assembly-types.ts)
+
+<a id="ctxscorecards--scorecardservice"></a>
+
+### `ctx.scorecards` — `ScorecardService`
+
+The `ctx.scorecards` Service Definition.
+
+```ts cordis-catalog
+/**
+ * Register the source of one metric; at most one source serves a metric.
+ * @param metric - the metric it measures.
+ * @param source - the source.
+ * @returns disposer that removes it.
+ * @throws ScorecardSourceConflict when the metric already has a source.
+ */
+registerSource(metric: ScorecardMetric, source: MetricSource): () => void
+
+/**
+ * Score the latest full period for every active and improving resident that has no applied card for it.
+ * The biweekly routine calls this on a timer; calling it again within the period is safe.
+ * @returns what was applied, skipped, and failed.
+ * @throws WorkforceClosed when the service is closed.
+ */
+run(): Promise<ScorecardRun>
+
+/**
+ * Read one card.
+ * @param id - card to read.
+ * @returns the card, or `undefined`.
+ */
+card(id: ScorecardId): Scorecard | undefined
+
+/**
+ * Read a resident's cards, newest period first.
+ * @param residentId - the resident.
+ * @returns the cards.
+ */
+cards(residentId: ResidentId): readonly Scorecard[]
+
+/**
+ * Observe applied cards.
+ * @param listener - called after each card is applied; its failure is logged and does not stop the run.
+ * @returns disposer that removes the listener.
+ */
+onCard(listener: ScorecardListener): () => void
+```
+
+Types: [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/scorecard-types.ts`](../../packages/experimental/workforce/src/scorecard-types.ts)
 
 <a id="ctxworkforce--workforceservice"></a>
 
@@ -210,6 +312,7 @@ proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef
  * @throws ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.
  * @throws ApprovalReplayed when the proposal was already executed.
  * @throws StaleApproval when the resident's record changed after the proposal.
+ * @throws OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.
  * @throws OffboardingIncomplete when an offboarder fails.
  */
 offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>
