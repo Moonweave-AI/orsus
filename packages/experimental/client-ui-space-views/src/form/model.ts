@@ -37,6 +37,22 @@ export function formSettings(config: unknown): FormSettings | null {
 }
 
 /**
+ * Read saved settings while keeping the Host’s rule authorizer out of client requests.
+ * @param config - saved view configuration.
+ * @returns settings visible to the editor and the optional Host authorizer.
+ */
+export function savedFormSettings(config: unknown): { settings: FormSettings; automationAuthorizer?: string } | null {
+  if (isRecord(config) && 'automationAuthorizer' in config) {
+    const { automationAuthorizer, ...body } = config
+    const settings = formSettings(body)
+    if (settings === null || !isId(automationAuthorizer)) return null
+    return { settings, automationAuthorizer }
+  }
+  const settings = formSettings(config)
+  return settings === null ? null : { settings }
+}
+
+/**
  * Keep configured properties this form can store. Other ids are counted and omitted.
  * @param settings - saved form settings.
  * @param properties - property definitions of the form's database.
@@ -46,15 +62,24 @@ export function formFields(
   settings: FormSettings,
   properties: readonly { readonly id: string; readonly name: string; readonly type: string }[],
 ): { readonly fields: readonly FormField[]; readonly unavailable: number } {
-  const byId = new Map(properties.map(property => [property.id, property]))
+  const byId = new Map(writableFormFields(properties).map(property => [property.id, property]))
   const fields: FormField[] = []
   let unavailable = 0
   for (const id of settings.fields) {
     const property = byId.get(id)
-    if (property === undefined || id.startsWith('$') || !WRITABLE.has(property.type)) unavailable += 1
+    if (property === undefined) unavailable += 1
     else fields.push({ id: property.id, name: property.name, type: property.type })
   }
   return { fields, unavailable }
+}
+
+/**
+ * List writable database properties available to a form author.
+ * @param properties - property definitions of the form's database.
+ * @returns eligible properties in database order.
+ */
+export function writableFormFields(properties: readonly FormField[]): FormField[] {
+  return properties.filter(property => !property.id.startsWith('$') && WRITABLE.has(property.type))
 }
 
 /** Title and fields accepted for storage, or the reason the request was refused. */

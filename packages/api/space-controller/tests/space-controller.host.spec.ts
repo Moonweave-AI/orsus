@@ -1116,6 +1116,25 @@ it('stores a typed view configuration through saveView and refuses a kind withou
 })
 
 
+it('refuses form rule bindings on generic saveView while preserving ordinary view fields', async () => {
+  const { controller, space } = await boot()
+  const { space: created } = await controller.createSpace({ title: 'Forms' })
+  const { page } = await controller.createPage({
+    spaceId: created.id, title: 'Responses', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain',
+  })
+  await controller.defineDatabase({ actorId: 'owner', pageId: page.id, properties: [{ name: 'Note', type: 'text' }] })
+  const base = {
+    spaceId: created.id, databasePageId: page.id, kind: 'form', name: 'Response',
+    filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
+  }
+  const config = { fields: [], submitter: 'members', onSubmit: ['other'], automationAuthorizer: 'owner' }
+  const stored = await space.saveView({ ...base, config }, undefined, 'owner')
+  const edit = { ...base, viewId: stored.id, name: 'Renamed', actorId: 'owner' }
+  await expect(controller.saveView({ ...edit, config })).rejects.toMatchObject({ code: 'space/forbidden' })
+  await expect(controller.saveView({ ...edit, config: null })).resolves.toMatchObject({ view: { name: 'Renamed', config } })
+  await expect(controller.saveView({ ...base, actorId: 'owner' })).resolves.toMatchObject({ view: { config: null } })
+})
+
 it('binds edit, move, and restore confirmation to the displayed head and payload', async () => {
   const { controller, space } = await boot()
   const created = await controller.createSpace({ title: 'Confirmed changes' })

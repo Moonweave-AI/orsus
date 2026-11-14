@@ -45,6 +45,8 @@ export const spacePeerUnaryEndpoints = [
   'chatPage/reassign',
   'chatPage/freeze',
   'chatPage/escalate',
+  'form/getEditor',
+  'form/saveSettings',
   'form/submit',
 ] as const
 

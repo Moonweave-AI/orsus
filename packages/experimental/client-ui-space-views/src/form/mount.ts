@@ -4,6 +4,7 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-space-views/remote'
 import { FormView } from './FormView.tsx'
 import { en, FORM_NS, zh, type SpaceFormKey } from './locales.ts'
 import type { FormPort } from './port.ts'
@@ -41,10 +42,25 @@ export async function submitForm(ctx: ClientContext, request: FormSubmitRequest,
  */
 export function registerFormView(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(FORM_NS, { zh, en }), 'client-ui-space-views: form dictionaries')
-  ctx.slots.inject('space.view', () => ctx.slots.register({
-    name: 'space.view', key: FORM_VIEW_KIND, locale: FORM_NS,
-    inject: () => ({ submit: (request: FormSubmitRequest, signal: AbortSignal) => submitForm(ctx, request, signal) }),
-  }, FormView))
+  ctx.inject(['slots', 'uiSpaceMemberAccess', 'remote.form'], (scope) => {
+    const port = scope.get('remote.form') as ClientContext['remote']['form']
+    const access = scope.uiSpaceMemberAccess
+    scope.slots.inject('space.view', () => scope.slots.register({
+      name: 'space.view', key: FORM_VIEW_KIND, locale: FORM_NS,
+      inject: () => ({
+        submit: (request: FormSubmitRequest, signal: AbortSignal) => submitForm(scope, request, signal),
+        access,
+        loadEditor: async (viewId, signal) => {
+          const result = await port.getEditor({ viewId }, signal)
+          return result.ok ? result.value : null
+        },
+        saveSettings: async (request, signal) => {
+          const result = await port.saveSettings(request, signal)
+          return result.ok ? result.value : null
+        },
+      }),
+    }, FormView))
+  })
 }
 
 /**
@@ -66,6 +82,8 @@ function failureCode(code: string): Exclude<FormFailureCode, 'form/invalid'> {
     case 'form/not-found':
     case 'form/conflict':
     case 'form/cancelled':
+    case 'form/rate-limited':
+    case 'form/outcome-unknown':
     case 'form/unavailable':
       return code
     default:

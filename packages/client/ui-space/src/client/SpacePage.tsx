@@ -707,9 +707,6 @@ export function SpacePage({
                   }}
                   onCell={(pageId, propertyId, text, expectedText) => store.setCell(pageId, propertyId, text, expectedText)}
                   onOpen={openPage}
-                  onSubmit={(title, values) => {
-                    void store.submitRow(title, values)
-                  }}
                   onView={(patch) => {
                     void store.saveDatabaseView(patch)
                   }}

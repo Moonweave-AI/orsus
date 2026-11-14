@@ -2352,6 +2352,7 @@ export class SpaceController extends TypertRemoteService {
    * Create or update a named view without replacing other views.
    * A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config`
    * keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.
+   * The verified Space form editor owns saved form configuration.
    * @param request - view fields.
    * @returns the stored view.
    */
@@ -2372,8 +2373,13 @@ export class SpaceController extends TypertRemoteService {
     readonly filterEquals: string | null
     readonly sortPropertyId: string | null
     readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }> {
-    return { view: await this.registry.saveView({ ...request, groupPropertyId: request.groupPropertyId ?? null },
-      request.viewId, request.actorId) }
+    const { config, ...fields } = request
+    if (fields.kind === 'form' && config !== undefined && config !== null) {
+      throw new RemoteError('space/forbidden', 'Use the form settings editor to configure this form.', {})
+    }
+    return { view: await this.registry.saveView({ ...fields,
+      ...(fields.kind === 'form' || config === undefined ? {} : { config }),
+      groupPropertyId: fields.groupPropertyId ?? null }, fields.viewId, fields.actorId) }
   }
 
   /**

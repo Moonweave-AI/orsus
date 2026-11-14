@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-将本包作为 Web 客户端插件和 Host 插件启用。Host 在 `ctx.form` 上提供 `form/submit`。表单一节中的每项上限都有默认值。浏览器一侧注册视图时不等待该服务，并在有人提交时读取 `remote.form`。哪些类型可以保存由空间账本决定，见[已保存视图类型](../../workspace/space/README.zh.md#saved-view-kinds)。
+将本包作为 Web 客户端插件和 Host 插件启用。Client 挂载生成的 `form` Remote。Host 在这个命名空间中处理回复提交和表单设置。表单一节中的每项上限都有默认值。哪些类型可以保存由空间账本决定，见[已保存视图类型](../../workspace/space/README.zh.md#saved-view-kinds)。
 
 ### 注册渲染器
 
@@ -124,16 +124,16 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
 
 ### 表单视图
 
-`form` 渲染器使用 `space-form` 词典，注册在键 `form` 下。提交时先用 `createPage` 在表单所属数据库下创建内容页，再用 `setProperty` 写入每个字段，两次都以登录成员的身份进行。控制器不调用 Space 的 `submitForm`，也不传入空参与者或宿主的 `owner` 标记。标记以纯文本存储和显示。
+`form` 渲染器使用 `space-form` 词典，注册在键 `form` 下。提交时先用 `createPage` 在表单所属数据库下创建内容页，再用 `setProperty` 写入每个字段，两次都以登录成员的身份进行。已保存的表单使用已验证的成员连接。数据库的表格视图仍通过 Space 添加普通行。标记以纯文本存储和显示。
 
 | 部分 | 行为 |
 |---|---|
-| 配置 | `null` 表示仅成员、一个标题、不运行自动化。其他值必须恰好是 `{ fields, submitter, onSubmit }`。已保存的重复标识按顺序只保留一次。无法使用的配置显示提示并且不提交。一次提交里的重复字段会被拒绝。 |
+| 配置 | 在**表单设置**中选择可见字段、谁可以提交，以及由你授权并匹配此表单的规则。新建表单默认只有标题、仅成员可提交，无自动化。 |
 | 谁可以提交 | `members` 允许有效的所有者、管理员或成员。`guests` 和 `public-link` 也允许有效访客。`public-link` 不接受未登录的调用者。创建页面前，Space 会再次检查对该数据库的写入权限。 |
 | 字段 | 显示的属性类型为 text、number、select、multi-select、status、date、person、checkbox、url、email、phone 和 member。其他已配置标识，包括 `$` 字段以及 formula、rollup、file、relation 和 button，只计数并省略。人员和成员的回答是纯文本。空文本省略。制表符、换行和回车可以保留；其他控制字符会被拒绝。 |
-| 一次回复 | 在回复完整保存或标题冲突之前，浏览器保持同一个请求标识。同一标识和同一标题延续同一页面。该标识配上不同标题会冲突，并且不会新建页面。页面存在之前的拒绝不会写入任何内容。 |
-| 自动化 | 每个被接受的字段都存储之后，控制器列出范围包含新页面的、已启用的原生 `form.submitted` 规则。只有当每一条这样的规则都列在 `onSubmit` 中时才调用 `ingest`。否则跳过摄入，提示说明自动化没有运行。事件标识就是请求标识，信任级别是 `untrusted`，`data` 只携带 `formPageId`。未知的祖先，或长于 `maxScopeDepth` 的链路，都算在范围内。 |
-| 失败 | 字段没有存下、页面已存在之后取消，或自动化出错，都会保留页面并且不摄入。已输入的文字留在表单里。再次提交使用同一个请求标识；标题冲突之后会开始一个新标识。 |
+| 一次回复 | 未收到结果时，使用相同视图、标题、字段和请求标识重试。Space 回执返回已知结果，有未确定的执行结果时会拒绝重复执行。 |
+| 自动化 | 所有已接受的字段保存后，Host 仅提交选择的原生规则。旧版已保存的选择需要由规则的当前授权人在**表单设置**中重新保存后才会运行。引擎检查规则触发器、作用范围、条件和授权人的当前权限。事件使用已保存的回复页面标识，信任级别为 `untrusted`，并携带表单视图标识。 |
+| 失败 | 回复存在但字段未全保存或操作在等待批准时，状态会说明结果，并可打开已保存的回复。如果上次结果无法确认，请在开始新的回复前检查数据库。 |
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-space-views'
@@ -142,7 +142,9 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
     maxFieldChars: 8000
     maxFields: 40
     maxAutomations: 10
-    maxScopeDepth: 16
+    maxSubmissionsPerWindow: 30
+    submissionWindowMs: 60000
+    maxConcurrentSubmissions: 3
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -151,9 +153,11 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
 | `maxFieldChars` | 8000 | 单个字段在去掉两端空白之前的最多字符数。 |
 | `maxFields` | 40 | 已配置字段的最多数量，也是一次提交中字段的最多数量。 |
 | `maxAutomations` | 10 | 表单上保存的自动化标识的最多数量。 |
-| `maxScopeDepth` | 16 | 判断规则是否在范围内时最多向上走的祖先数。 |
+| `maxSubmissionsPerWindow` | 30 | 一位成员在一个窗口内最多可开始的提交数，重试也计入。 |
+| `submissionWindowMs` | 60000 | 该窗口的毫秒长度。 |
+| `maxConcurrentSubmissions` | 3 | 一位成员同时最多可运行的提交数。 |
 
-`form/submit` 在 Space 对等一元允许列表上，因此已验证成员的证明能到达控制器。已保存表单的字段或自动化列表超过这些上限时，会在创建页面之前被拒绝。
+`form/submit` 在 Space 对等一元允许列表上，因此已验证成员的证明能到达控制器。已保存表单的字段或自动化列表超过这些上限时，会在创建页面之前被拒绝。成员超过频率或并发上限时，会在任何读写之前以 `form/rate-limited` 被拒绝；计数保存在宿主进程内存中，按空间和成员区分。
 
 ### 安装提示
 
@@ -204,7 +208,6 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | [`src/calendar/locales.ts`](src/calendar/locales.ts) | 日历中英文文案 |
 | [`src/form/controller.ts`](src/form/controller.ts) | `form/submit`：成员复查、页面、字段和自动化计划 |
 | [`src/form/failure.ts`](src/form/failure.ts) | 把 Space 失败映射为表单远程错误 |
-| [`src/form/plan.ts`](src/form/plan.ts) | 范围遍历和 `onSubmit` 允许列表 |
 | [`src/form/model.ts`](src/form/model.ts) | 配置、可写字段和提交检查 |
 | [`src/form/mount.ts`](src/form/mount.ts) | `registerFormView`；用户提交时读取 `remote.form` |
 | [`src/form/FormView.tsx`](src/form/FormView.tsx) | 表单、提示，以及在完整保存前保留的回答 |

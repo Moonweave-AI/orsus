@@ -233,9 +233,6 @@ async function database(options: DatabaseOptions = {}) {
         onOpen={(id) => {
           openedPageId = id
         }}
-        onSubmit={(title, values) => {
-          commit(() => controller.submitForm({ actorId: 'owner', databasePageId: page.id, title, values }))
-        }}
         onView={(patch) => {
           commit(async () => {
             const saved = await controller.saveView({ actorId: 'owner',
@@ -553,7 +550,7 @@ it('submits dated records through a saved Form and opens them in Timeline and Ca
   await host.controller.submitForm({ databasePageId: host.page.id, actorId: 'owner', title: 'Unscheduled measurement', values: [] })
   host.refresh()
 
-  const createView = async (kind: 'calendar' | 'form' | 'timeline', name: string): Promise<void> => {
+  const createView = async (kind: 'calendar' | 'timeline', name: string): Promise<void> => {
     fireEvent.click(screen.getByRole('button', { name: en['database.saveView'] }))
     fireEvent.change(screen.getByRole('textbox', { name: en['database.viewName'] }), { target: { value: name } })
     fireEvent.click(screen.getByRole('button', { name: en[`view.${kind}`] }))
@@ -581,39 +578,14 @@ it('submits dated records through a saved Form and opens them in Timeline and Ca
 
   await createView('timeline', 'Measurement timeline')
   expect(screen.getByText(en['calendar.empty'])).toBeDefined()
-  await createView('form', 'Record a measurement')
-  expect(screen.queryByLabelText('Created at')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Run analysis' })).toBeNull()
-  const title = screen.getByRole('textbox', { name: en['title.placeholder'] })
-  const reading = screen.getByRole('spinbutton', { name: 'Reading' })
-  const measuredOn = screen.getByLabelText('Measured on')
-  const checked = screen.getByRole('checkbox', { name: 'Checked' })
-  const submit = screen.getByRole('button', { name: en['database.submit'] })
-  expect(submit).toHaveProperty('disabled', true)
-  const record = async (name: string, date: string, number: string, verified: boolean): Promise<void> => {
-    fireEvent.change(title, { target: { value: name } })
-    fireEvent.change(reading, { target: { value: number } })
-    fireEvent.blur(reading)
-    fireEvent.change(measuredOn, { target: { value: date } })
-    fireEvent.blur(measuredOn)
-    if (verified) fireEvent.click(checked)
-    await act(async () => { fireEvent.click(submit); await host.settled() })
-    expect(title).toHaveProperty('value', '')
-    expect(reading).toHaveProperty('value', '')
-    expect(measuredOn).toHaveProperty('value', '')
-    expect(checked).toHaveProperty('checked', false)
-    expect(submit).toHaveProperty('disabled', true)
-  }
-  await record('Later observation', laterDate, '8', false)
-  await record('Earlier observation', earlierDate, '4', true)
-  const earlier = snapshot().pages.find(page => page.parentId === host.page.id && page.title === 'Earlier observation')!
-  const dateProperty = definition().properties.find(property => property.name === 'Measured on')!
-  const [readingProperty, checkedProperty] = host.definition.database.properties
-  expect(snapshot().propertyValues.filter(value => value.pageId === earlier.id)).toEqual(expect.arrayContaining([
-    expect.objectContaining({ propertyId: dateProperty.id, text: earlierDate }),
-    expect.objectContaining({ propertyId: readingProperty?.id, text: '4' }),
-    expect.objectContaining({ propertyId: checkedProperty?.id, text: 'true' }),
-  ]))
+  const measuredOn = definition().properties.find(property => property.name === 'Measured on')
+  if (measuredOn === undefined) throw new Error('Measurement date property is missing')
+  const record = async (title: string, date: string) => host.controller.submitForm({
+    actorId: 'owner', databasePageId: host.page.id, title, values: [{ propertyId: measuredOn.id, text: date }],
+  })
+  await record('Later observation', laterDate)
+  const { page: earlier } = await record('Earlier observation', earlierDate)
+  host.refresh()
 
   fireEvent.click(screen.getByRole('tab', { name: 'Measurement timeline' }))
   const timeline = screen.getByRole('list')

@@ -1549,10 +1549,10 @@ export interface SpaceChatClientConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-space-views`
 
-- `source`: [`packages/experimental/client-ui-space-views/src/form/controller.ts:19`](../packages/experimental/client-ui-space-views/src/form/controller.ts)
+- `source`: [`packages/experimental/client-ui-space-views/src/form/controller.ts:17`](../packages/experimental/client-ui-space-views/src/form/controller.ts)
 
 ```ts config-catalog
-/** Validated limits for titles, fields, listed automations, and the scope walk. */
+/** Validated limits for titles, fields, listed automations, and admission. */
 export interface FormConfig {
   /** Most characters in a title. The raw title and the trimmed title must both fit. At most 300. */
   readonly maxTitleChars: number
@@ -1562,8 +1562,12 @@ export interface FormConfig {
   readonly maxFields: number
   /** Most automation ids stored on the form. */
   readonly maxAutomations: number
-  /** Most ancestors walked while deciding whether a rule is in scope. */
-  readonly maxScopeDepth: number
+  /** Most submissions one member may start in one window, counting retries. */
+  readonly maxSubmissionsPerWindow: number
+  /** Length in milliseconds of the admission window. */
+  readonly submissionWindowMs: number
+  /** Most submissions one member may have running at once. */
+  readonly maxConcurrentSubmissions: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-views -->

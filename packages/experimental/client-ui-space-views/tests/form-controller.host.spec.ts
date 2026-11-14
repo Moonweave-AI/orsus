@@ -1,12 +1,12 @@
-/** Form submission rechecks the signed-in member and withholds automations that were not listed. */
+/** Form submission authorizes the signed-in member and returns an exact response receipt. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { brandString, type Branded } from '@moonweaveai/dsh-brand'
 import {
-  AutomationClosed, AutomationId, AutomationInvalid, type AutomationRuleView,
+  AutomationClosed, AutomationId, AutomationInvalid, AutomationRunId, type AutomationRuleView, type AutomationRun,
 } from '@moonweaveai/dsh-experimental-automations'
 import { spacePeerUnaryEndpoints } from '../../space-peer-auth/src/protocol.ts'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import { NativeCommandError, SpaceStateError } from '@moonweaveai/dsh-space'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { api } from '../../../client/ui-space/tests/space-api.ts'
 import * as plugin from '../src/index.ts'
@@ -50,6 +50,8 @@ interface Options {
   readonly rules?: readonly AutomationRuleView[]
   readonly listError?: Error
   readonly ingestError?: Error
+  readonly outcome?: AutomationRun['outcome']
+  readonly authorizer?: Member
   readonly abortInProperty?: boolean
   readonly listed?: boolean
   readonly limits?: Partial<FormConfig>
@@ -110,7 +112,7 @@ function fixture(options: Options = {}) {
     members: options.listed === false || member === undefined ? [] : [member],
     views: [{
       id: VIEW, spaceId: options.viewSpace ?? SPACE, databasePageId: DB, kind: options.kind ?? 'form',
-      config: 'config' in options ? options.config : { fields: [NOTE], submitter: 'members', onSubmit: ['listed'] },
+      config: 'config' in options ? options.config : { fields: [NOTE], submitter: 'members', onSubmit: ['listed'], automationAuthorizer: ME },
     }],
     databases: options.database === false ? [] : [{
       pageId: DB, spaceId: options.databaseSpace ?? SPACE,
@@ -121,19 +123,47 @@ function fixture(options: Options = {}) {
     }],
     pages, propertyValues: values,
   }))
-  ctx.provide('spaceRegistry', { snapshot, assertPageAction, createPage, setProperty } as never)
-  const ingest = vi.fn(async (event: object) => {
-    void event
+  type RunCommand = Context['spaceRegistry']['runNativeCommand']
+  type Receipt = Awaited<ReturnType<RunCommand>>
+  const receipts = new Map<string, { digest: string; result?: Receipt }>()
+  const runNativeCommand: RunCommand = async (command, authorize, execute, precondition) => {
+    authorize()
+    const key = JSON.stringify([command.spaceId, command.actorId, command.requestId])
+    const digest = JSON.stringify(command.input)
+    const existing = receipts.get(key)
+    if (existing !== undefined) {
+      if (existing.digest !== digest) throw new NativeCommandError('command/request-conflict', command.requestId, 'Conflict.')
+      if (existing.result === undefined) throw new NativeCommandError('command/outcome-unknown', command.requestId, 'Pending.')
+      authorize(existing.result)
+      return existing.result
+    }
+    await precondition?.()
+    const receipt: { digest: string; result?: Receipt } = { digest }
+    receipts.set(key, receipt)
+    try {
+      receipt.result = await execute()
+      return receipt.result
+    } catch (error) {
+      throw new NativeCommandError('command/outcome-unknown', command.requestId, 'Pending.', error)
+    }
+  }
+  const saveView = vi.fn(async () => undefined)
+  const listMembers = () => options.authorizer === undefined ? snapshot().members : [options.authorizer]
+  ctx.provide('spaceRegistry', { snapshot, listMembers, assertPageAction, createPage, setProperty, runNativeCommand, saveView } as never)
+  const ingest = vi.fn(async (_event: object, _selected: readonly AutomationId[]): Promise<readonly AutomationRun[]> => {
     if (options.ingestError !== undefined) throw options.ingestError
-    return []
+    return options.outcome === undefined ? [] : [{
+      id: AutomationRunId('run'), ruleId: AutomationId('listed'), ruleRevision: 1,
+      eventId: 'form:page-1', eventKind: 'form.submitted', startedAt: 0, outcome: options.outcome, receipts: [],
+    }]
   })
   const list = vi.fn(() => {
     if (options.listError !== undefined) throw options.listError
     return options.rules ?? [rule()]
   })
-  ctx.provide('automations', { list, ingest } as never)
+  ctx.provide('automations', { list, get: (id: string) => list().find(item => item.id === id), ingest } as never)
   const controller = new FormController(ctx, plugin.Config(options.limits ?? {}))
-  return { controller, snapshot, assertPageAction, createPage, setProperty, ingest, list, created, ctx }
+  return { controller, snapshot, assertPageAction, createPage, setProperty, saveView, ingest, list, created, ctx }
 }
 
 function request(patch: Partial<FormSubmitRequest> = {}): FormSubmitRequest {
@@ -171,7 +201,7 @@ describe('authorization', () => {
       const allowed = fixture({ member: guest, config: { fields: [NOTE], submitter, onSubmit: ['listed'] } })
       const saved = await allowed.controller.submit(request(), signal())
       expect(saved.pageId).toBe('page-1')
-      expect(allowed.createPage).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'guest-1', text: null, parentId: DB }))
+      expect(allowed.createPage).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'guest-1', text: null, parentId: DB }), expect.any(Function))
     }
   })
 
@@ -241,7 +271,7 @@ describe('validation', () => {
     expect(saved.automations).toBe('none')
     expect(createPage).toHaveBeenCalledWith(expect.objectContaining({
       actorId: ME, title: '<script>alert(1)</script>', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain',
-    }))
+    }), expect.any(Function))
     expect(setProperty).toHaveBeenCalledWith('page-1', NOTE, 'hello<img alt="x">', ME, null, null)
     await expect(controller.submit(request({ title: 'bad\u0000' }), signal())).rejects.toMatchObject({
       code: 'form/invalid', details: { reason: 'title' },
@@ -251,14 +281,15 @@ describe('validation', () => {
 })
 
 describe('records and automations', () => {
-  it('reuses one request id for the same title and conflicts when the title changes', async () => {
+  it('replays one response and refuses another payload under the same request id', async () => {
     const host = fixture({ rules: [] })
     const first = await host.controller.submit(request(), signal())
     const second = await host.controller.submit(request(), signal())
-    expect(second.pageId).toBe(first.pageId)
+    expect(second).toEqual(first)
     expect(host.created).toHaveLength(1)
     expect(host.setProperty).toHaveBeenCalledTimes(1)
     await expect(host.controller.submit(request({ title: 'Other' }), signal())).rejects.toMatchObject({ code: 'form/conflict' })
+    await expect(host.controller.submit(request({ fields: [] }), signal())).rejects.toMatchObject({ code: 'form/conflict' })
     expect(host.created).toHaveLength(1)
   })
 
@@ -273,7 +304,7 @@ describe('records and automations', () => {
     expect(await preview.controller.submit(request(), signal())).toMatchObject({ unstored: [NOTE] })
     expect(preview.ingest).not.toHaveBeenCalled()
     const blown = fixture({ propertyError: new Error('disk') })
-    await expect(blown.controller.submit(request(), signal())).rejects.toThrow('disk')
+    await expect(blown.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
     const cancelled = new AbortController()
     const during = fixture({
       properties: [{ id: NOTE, name: 'Note', type: 'text' }, { id: 'count', name: 'Count', type: 'number' }],
@@ -291,62 +322,87 @@ describe('records and automations', () => {
     expect(during.ingest).not.toHaveBeenCalled()
   })
 
-  it('ingests one listed form rule and withholds when another rule would also match', async () => {
-    const host = fixture()
+  it('passes only the saved rule ids and excludes response text from the event', async () => {
+    const host = fixture({ outcome: 'succeeded' })
     const saved = await host.controller.submit(request({ title: 'Secret title' }), signal())
-    expect(saved.automations).toBe('ran')
+    expect(saved.automations).toBe('succeeded')
     expect(host.ingest).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'req-1', kind: 'form.submitted', pageId: saved.pageId, actor: ME, trust: 'untrusted', data: { formPageId: VIEW },
-    }))
-    const call = host.ingest.mock.calls[0]
-    expect(call).toBeDefined()
-    if (call === undefined) throw new Error('ingest')
-    expect(JSON.stringify(call[0])).not.toContain('Secret title')
-    const extra = fixture({ rules: [rule(), rule({ id: AutomationId('extra'), trigger: { kind: 'form.submitted' } })] })
-    expect(await extra.controller.submit(request(), signal())).toMatchObject({ automations: 'withheld' })
-    expect(extra.ingest).not.toHaveBeenCalled()
-    const open = fixture({
-      config: { fields: [NOTE], submitter: 'members', onSubmit: [] },
-      rules: [rule({ id: AutomationId('extra'), trigger: { kind: 'form.submitted' } })],
-    })
-    expect(await open.controller.submit(request(), signal())).toMatchObject({ automations: 'withheld' })
-    const legacy = fixture({ rules: [rule({ origin: { kind: 'space-button', triggerId: 't', agentId: 'a' } })] })
-    expect(await legacy.controller.submit(request(), signal())).toMatchObject({ automations: 'none' })
-    const disabled = fixture({ rules: [rule({ enabled: false })] })
-    expect(await disabled.controller.submit(request(), signal())).toMatchObject({ automations: 'none' })
-    const otherForm = fixture({ rules: [rule({ trigger: { kind: 'form.submitted', formPageId: 'other-view' } })] })
-    expect(await otherForm.controller.submit(request(), signal())).toMatchObject({ automations: 'none' })
-    const out = fixture({ rules: [rule({ scopePage: 'outside' })], pages: [{ id: DB, parentId: null }] })
-    expect(await out.controller.submit(request(), signal())).toMatchObject({ automations: 'none' })
-    const created = fixture({ rules: [rule({ trigger: { kind: 'record.created' } })] })
-    expect(await created.controller.submit(request(), signal())).toMatchObject({ automations: 'none' })
+      id: `form:${saved.pageId}`, kind: 'form.submitted', pageId: saved.pageId, actor: ME, trust: 'untrusted', data: { formPageId: VIEW },
+    }), ['listed'])
+    expect(JSON.stringify(host.ingest.mock.calls[0]?.[0])).not.toContain('Secret title')
   })
 
-  it('reports an automation failure without claiming the rules ran', async () => {
+  it.each([
+    ['skipped', 'incomplete'], ['denied', 'incomplete'], ['failed', 'incomplete'],
+    ['pending-approval', 'pending-approval'], ['running', 'unknown'],
+  ] as const)('reports a %s run as %s', async (outcome, automations) => {
+    await expect(fixture({ outcome }).controller.submit(request(), signal())).resolves.toMatchObject({ automations })
+  })
+
+  it('reports unknown execution without attempting another dispatch', async () => {
     const closed = fixture({ ingestError: new AutomationClosed() })
-    expect(await closed.controller.submit(request(), signal())).toMatchObject({ automations: 'failed' })
+    await expect(closed.controller.submit(request(), signal())).resolves.toMatchObject({ automations: 'unknown' })
+    await expect(closed.controller.submit(request(), signal())).resolves.toMatchObject({ automations: 'unknown' })
+    expect(closed.ingest).toHaveBeenCalledTimes(1)
     const invalid = fixture({ ingestError: new AutomationInvalid('event') })
-    expect(await invalid.controller.submit(request(), signal())).toMatchObject({ automations: 'failed' })
-    const listed = fixture({ listError: new AutomationClosed() })
-    expect(await listed.controller.submit(request(), signal())).toMatchObject({ automations: 'failed' })
-    expect(listed.ingest).not.toHaveBeenCalled()
+    await expect(invalid.controller.submit(request(), signal())).resolves.toMatchObject({ automations: 'unknown' })
     const blown = fixture({ ingestError: new Error('rules down') })
-    await expect(blown.controller.submit(request(), signal())).rejects.toThrow('rules down')
-    const listBlown = fixture({ listError: new Error('list down') })
-    await expect(listBlown.controller.submit(request(), signal())).rejects.toThrow('list down')
+    await expect(blown.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
+    await expect(blown.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
+    expect(blown.ingest).toHaveBeenCalledTimes(1)
   })
 
-  it('treats an unknown ancestor as in scope and skips a field that is already stored', async () => {
-    const unknown = fixture({
-      rules: [rule({ id: AutomationId('extra'), scopePage: 'hidden', trigger: { kind: 'form.submitted' } })],
-      pages: [],
-      config: { fields: [NOTE], submitter: 'members', onSubmit: ['listed'] },
+  it('preserves a legacy form response without dispatching its unverified rules', async () => {
+    const legacy = fixture({ config: { fields: [NOTE], submitter: 'members', onSubmit: ['listed'] } })
+    await expect(legacy.controller.submit(request(), signal())).resolves.toMatchObject({ pageId: 'page-1', automations: 'incomplete' })
+    expect(legacy.ingest).not.toHaveBeenCalled()
+  })
+
+  it.each(['removed', 'guest'] as const)('does not dispatch when the binding authorizer becomes %s', async (state) => {
+    const authorizer = { spaceId: SPACE, principalId: ME, role: 'member', status: 'active' }
+    const host = fixture({ authorizer })
+    host.setProperty.mockImplementationOnce(async () => {
+      if (state === 'removed') authorizer.status = state
+      else authorizer.role = state
+      return { stored: true, previewId: null }
     })
-    expect(await unknown.controller.submit(request(), signal())).toMatchObject({ automations: 'withheld' })
+    await expect(host.controller.submit(request(), signal())).resolves.toMatchObject({ pageId: 'page-1', automations: 'incomplete' })
+    expect(host.ingest).not.toHaveBeenCalled()
+  })
+
+  it('does not dispatch when the submitting member loses access during field storage', async () => {
+    const member = { spaceId: SPACE, principalId: ME, role: 'member', status: 'active' }
+    const host = fixture({ member })
+    host.setProperty.mockImplementationOnce(async () => {
+      member.status = 'removed'
+      return { stored: true, previewId: null }
+    })
+    await expect(host.controller.submit(request(), signal())).resolves.toMatchObject({
+      pageId: 'page-1', automations: 'incomplete',
+    })
+    expect(host.ingest).not.toHaveBeenCalled()
+    await expect(host.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/forbidden' })
+  })
+
+  it('does not rewrite a field whose text is already stored', async () => {
     const stored = fixture({ values: [{ pageId: 'page-1', propertyId: NOTE, text: 'body' }] })
     await stored.controller.submit(request(), signal())
     expect(stored.setProperty).not.toHaveBeenCalled()
     expect(stored.ingest).toHaveBeenCalled()
+  })
+
+  it('offers only matching rules the current database editor authorizes and saves chosen settings', async () => {
+    const host = fixture({ rules: [rule(), rule({ id: AutomationId('another'), authorizer: 'another' }),
+      rule({ id: AutomationId('different-view'), trigger: { kind: 'form.submitted', formPageId: 'different' } })] })
+    await expect(host.controller.getEditor({ viewId: VIEW }, signal())).resolves.toMatchObject({ rules: [{ id: 'listed', name: 'Save' }] })
+    const settings = { fields: [NOTE], submitter: 'guests', onSubmit: ['listed'] } as const
+    await expect(host.controller.saveSettings({ viewId: VIEW, settings }, signal())).resolves.toEqual(settings)
+    expect(host.saveView).toHaveBeenCalledWith(expect.objectContaining({ config: { ...settings, automationAuthorizer: ME } }), VIEW, ME)
+    await expect(host.controller.saveSettings({ viewId: VIEW, settings: { ...settings, onSubmit: ['another'] } }, signal()))
+      .rejects.toMatchObject({ code: 'form/invalid' })
+    await expect(host.controller.getEditor({ viewId: 'other' }, signal())).rejects.toMatchObject({ code: 'form/not-found' })
+    await expect(host.controller.saveSettings({ viewId: VIEW, settings: { ...settings, automationAuthorizer: 'another' } as never }, signal()))
+      .rejects.toMatchObject({ code: 'form/invalid' })
   })
 
   it('returns the created page when the attempt is cancelled after the page exists and before fields', async () => {
@@ -366,7 +422,7 @@ describe('records and automations', () => {
     const saved = await host.controller.submit(request({ fields: [] }), signal())
     expect(saved).toMatchObject({ automations: 'none', unstored: [], aborted: false })
     expect(host.setProperty).not.toHaveBeenCalled()
-    expect(host.createPage).toHaveBeenCalledWith(expect.objectContaining({ title: 'Hello', actorId: ME, text: null }))
+    expect(host.createPage).toHaveBeenCalledWith(expect.objectContaining({ title: 'Hello', actorId: ME, text: null }), expect.any(Function))
   })
 
   it('cancels after the form is read and before a page exists', async () => {
@@ -389,11 +445,11 @@ describe('records and automations', () => {
     expect(host.createPage).not.toHaveBeenCalled()
   })
 
-  it('maps a failed page creation and lets an unexpected failure through', async () => {
+  it('reports uncertain execution when page creation throws after reservation', async () => {
     const missing = fixture({ createError: new SpaceStateError('page/not-found', 'gone') })
-    await expect(missing.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/not-found' })
+    await expect(missing.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
     const down = fixture({ createError: new Error('create down') })
-    await expect(down.controller.submit(request(), signal())).rejects.toThrow('create down')
+    await expect(down.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
   })
 })
 
@@ -403,12 +459,12 @@ describe('plugin', () => {
     expect(plugin.name).toBe('client-ui-space-views')
     expect(plugin.inject).toEqual(['spaceRegistry', 'automations', 'verifiedSpaceMember'])
     expect(plugin.Config({})).toMatchObject({
-      maxTitleChars: 200, maxFieldChars: 8000, maxFields: 40, maxAutomations: 10, maxScopeDepth: 16,
+      maxTitleChars: 200, maxFieldChars: 8000, maxFields: 40, maxAutomations: 10,
     })
     expect(plugin.Config(undefined)).toMatchObject({ maxTitleChars: 200, maxFields: 40 })
     for (const input of [
       { maxTitleChars: 0 }, { maxTitleChars: 1.5 }, { maxTitleChars: 301 }, { maxFieldChars: 0 },
-      { maxFields: 0 }, { maxAutomations: -1 }, { maxScopeDepth: 65 },
+      { maxFields: 0 }, { maxAutomations: -1 },
     ]) expect(() => plugin.Config(input)).toThrow()
     expect(formFailure(new SpaceStateError('forbidden', 'no')).code).toBe('form/forbidden')
     expect(formFailure(new SpaceStateError('page/revision-conflict', 'no')).code).toBe('form/conflict')
@@ -467,7 +523,7 @@ describe('Space ledger', () => {
         viewId: form.id, requestId: 'req-real', title: '<script>alert(1)</script>',
         fields: [{ propertyId, text: 'hello<img alt="x">' }],
       }, signal())
-      expect(saved.automations).toBe('withheld')
+      expect(saved.automations).toBe('none')
       expect(ingest).not.toHaveBeenCalled()
       const again = await controller.submit({
         viewId: form.id, requestId: 'req-real', title: '<script>alert(1)</script>',
@@ -500,5 +556,78 @@ describe('Space ledger', () => {
       await ctx.fiber.dispose()
       await host.dispose()
     }
+  })
+})
+
+describe('automation event identity', () => {
+  it('gives two members who share a request id distinct events and does not dispatch a retried response again', async () => {
+    const member = { spaceId: SPACE, principalId: ME, role: 'member', status: 'active' }
+    const host = fixture({ member, authorizer: { ...member } })
+    await host.controller.submit(request(), signal())
+    member.principalId = 'person-2'
+    await host.controller.submit(request(), signal())
+    member.principalId = ME
+    await host.controller.submit(request(), signal())
+    const ids = host.ingest.mock.calls.map(call => (call[0] as { id: string }).id)
+    expect(ids).toEqual(['form:page-1', 'form:page-2'])
+  })
+})
+
+describe('admission limits', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('refuses over the window limit before reading Space, and admits again when the window passes', async () => {
+    vi.useFakeTimers()
+    const host = fixture({ limits: { maxSubmissionsPerWindow: 2, submissionWindowMs: 1000 } })
+    await host.controller.submit(request({ requestId: 'a' }), signal())
+    await host.controller.submit(request({ requestId: 'b' }), signal())
+    const reads = host.snapshot.mock.calls.length
+    await expect(host.controller.submit(request({ requestId: 'c' }), signal())).rejects.toMatchObject({ code: 'form/rate-limited' })
+    expect(host.snapshot.mock.calls.length).toBe(reads)
+    expect(host.created).toHaveLength(2)
+    vi.advanceTimersByTime(1001)
+    await host.controller.submit(request({ requestId: 'c' }), signal())
+    expect(host.created).toHaveLength(3)
+  })
+
+  it('counts each member separately', async () => {
+    const member = { spaceId: SPACE, principalId: ME, role: 'member', status: 'active' }
+    const host = fixture({ member, limits: { maxSubmissionsPerWindow: 1 } })
+    await host.controller.submit(request(), signal())
+    member.principalId = 'person-2'
+    await host.controller.submit(request({ requestId: 'x' }), signal())
+    member.principalId = ME
+    await expect(host.controller.submit(request({ requestId: 'y' }), signal())).rejects.toMatchObject({ code: 'form/rate-limited' })
+  })
+
+  it('refuses a submission over the concurrency limit and frees the slot when one fails', async () => {
+    const host = fixture({ limits: { maxConcurrentSubmissions: 1 } })
+    let release: (() => void) | undefined
+    host.createPage.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => { resolve({ page: { id: 'slow' } }) }
+    }))
+    const first = host.controller.submit(request({ requestId: 'a' }), signal())
+    await expect(host.controller.submit(request({ requestId: 'b' }), signal())).rejects.toMatchObject({ code: 'form/rate-limited' })
+    expect(host.createPage).toHaveBeenCalledTimes(1)
+    release?.()
+    await first
+    host.createPage.mockRejectedValueOnce(new Error('down'))
+    await expect(host.controller.submit(request({ requestId: 'c' }), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
+    await host.controller.submit(request({ requestId: 'd' }), signal())
+    expect(host.createPage).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the slot count of a running submission when another one finishes first', async () => {
+    const host = fixture({ limits: { maxConcurrentSubmissions: 2 } })
+    let release: (() => void) | undefined
+    host.createPage.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => { resolve({ page: { id: 'slow' } }) }
+    }))
+    const slow = host.controller.submit(request({ requestId: 'a' }), signal())
+    await host.controller.submit(request({ requestId: 'b' }), signal())
+    await host.controller.submit(request({ requestId: 'c' }), signal())
+    const last = host.controller.submit(request({ requestId: 'd' }), signal())
+    release?.()
+    await Promise.all([slow, last])
   })
 })
