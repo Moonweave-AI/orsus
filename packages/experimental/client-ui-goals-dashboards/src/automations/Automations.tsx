@@ -122,6 +122,11 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
   useEffect(() => () => { mutation.current?.abort() }, [])
 
   const reload = (): void => { setAttempt(value => value + 1) }
+  const discard = (): void => {
+    settle()
+    setNotice(undefined)
+    setAttempt(value => value + 1)
+  }
   const changeDraft = (next: EditorDraft): void => {
     if (!edited.current) baseRevision.current = viewRef.current?.rules.find(rule => rule.id === selectedRef.current)?.revision
     edited.current = true
@@ -249,6 +254,7 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
       <header className={css.heading}>
         <h1>{t('panel')}</h1>
         <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('refresh')}</Button>
+        <Button variant="outline" size="sm" onClick={discard} disabled={busy}>{t('discard')}</Button>
       </header>
       <p className={css.summary}>{t('pluginSummary')}</p>
       {failure === undefined ? null : <p className={css.failure} role="alert">{t(failure)}</p>}

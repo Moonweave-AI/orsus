@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationAction, AutomationRuleView, AutomationTrigger } from '@moonweaveai/dsh-experimental-automations/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { evaluateCondition } from '@moonweaveai/dsh-experimental-automations'
 import { compileDraft } from '../src/automations/compile.ts'
 import { draftFromRule } from '../src/automations/draft-from-rule.ts'
 import { engineAction, engineCondition, engineTrigger } from '../src/automations/engine.ts'
@@ -84,6 +85,50 @@ describe('stored rules become drafts', () => {
     const drafted = draftFromRule(rule({ actions }))
     expect(drafted.actions.map(row => row.kind)).toEqual(actions.map(action => action.kind))
     expect(compileDraft(drafted, limits)).toBeDefined()
+  })
+})
+
+describe('numeric conditions survive an unrelated save', () => {
+  const snapshot = (text: string) => ({
+    id: 'r', spaceId: 's', parentId: null, title: 't', status: null, assignee: null, dueAt: null, labels: [],
+    creator: null, properties: { p: text },
+  })
+  const pass = (condition: Parameters<typeof evaluateCondition>[0], text: string) => evaluateCondition(
+    condition,
+    { record: snapshot(text), event: { id: 'e', kind: 'record.created', actor: 'user', at: 1, trust: 'verified', data: {} } as never, now: 0 },
+  )
+
+  it.each([1e-7, -0, 1e21, 123456789012345680000, 5e-324, 1.7976931348623157e308, -1.5e-10, 2, 0.1])(
+    'keeps %s numeric through the draft and compilation', (value) => {
+      for (const op of ['eq', 'neq'] as const) {
+        const stored = { kind: 'property', propertyId: 'p', op, value } as const
+        const drafted = { ...draftFromRule(rule({ name: 'Renamed', conditions: stored })), name: 'Other' }
+        const compiled = compileDraft(drafted, limits)?.conditions.of[0]
+        expect(compiled).toMatchObject({ op })
+        expect((compiled as { value: unknown }).value === value).toBe(true)
+        for (const text of [String(value), `${String(value)}0`, '02', '0.00000010', '1E21']) {
+          expect(pass(engineCondition({ kind: 'all', of: [compiled!] }), text))
+            .toBe(pass(engineCondition({ kind: 'all', of: [stored] }), text))
+        }
+      }
+    },
+  )
+
+  it('keeps the exponent text the evaluator compares against', () => {
+    const stored = { kind: 'property', propertyId: 'p', op: 'eq', value: 1e-7 } as const
+    const compiled = compileDraft(draftFromRule(rule({ conditions: stored })), limits)!.conditions
+    expect(pass(compiled, '0.00000010')).toBe(true)
+    expect(compileDraft(draftFromRule(rule({ conditions: { ...stored, value: '1e-7' } })), limits)!.conditions.of[0])
+      .toMatchObject({ value: '1e-7' })
+  })
+
+  it('compiles a numeric row whose text is no longer a number as text', () => {
+    const drafted = draftFromRule(rule({ conditions: { kind: 'property', propertyId: 'p', op: 'eq', value: 2 } }))
+    const row = drafted.conditions[0]!
+    const blank = { ...drafted, conditions: [{ ...row, fields: { ...row.fields, value: '' } }] }
+    expect(compileDraft(blank, limits)?.conditions.of[0]).toMatchObject({ value: '' })
+    const huge = { ...drafted, conditions: [{ ...row, fields: { ...row.fields, value: '1e999' } }] }
+    expect(compileDraft(huge, limits)?.conditions.of[0]).toMatchObject({ value: '1e999' })
   })
 })
 

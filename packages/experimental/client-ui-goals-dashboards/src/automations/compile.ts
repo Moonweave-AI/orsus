@@ -298,7 +298,7 @@ function propertyValue(
     return value === undefined ? { ok: false } : { ok: true, value }
   }
   if (raw.length > max) return { ok: false }
-  const number = (op === 'eq' || op === 'neq') && numeric === NUMBER_VALUE ? finite(raw) : undefined
+  const number = (op === 'eq' || op === 'neq') && numeric === NUMBER_VALUE ? jsNumber(raw) : undefined
   return { ok: true, value: number ?? raw }
 }
 
@@ -400,6 +400,13 @@ function integer(text: string | undefined, min: number, max: number): number | u
   const value = Number(text)
   if (!Number.isSafeInteger(value) || value < min || value > max) return undefined
   return value
+}
+
+/** Parse the text `String(number)` writes, including exponent form, or any other finite JS number text. */
+function jsNumber(text: string): number | undefined {
+  if (text.trim() === '') return undefined
+  const value = Number(text)
+  return Number.isFinite(value) ? value : undefined
 }
 
 function finite(text: string): number | undefined {

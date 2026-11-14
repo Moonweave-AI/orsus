@@ -152,6 +152,19 @@ describe('editing', () => {
     expect(scripted.save.mock.calls[1]?.[0]).toMatchObject({ expectedRevision: 3 })
   })
 
+  it('discards the stale draft and its base revision on request', async () => {
+    const scripted = await open(port(() => Promise.resolve(ok(list({ rules: [saved({ id: 'rule-1', revision: 2 })] })))))
+    fireEvent.change(control(en.chooseRule), { target: { value: 'rule-1' } })
+    fireEvent.change(control(en.name), { target: { value: 'Mine' } })
+    scripted.list.mockImplementation(() => Promise.resolve(ok(list({ rules: [saved({ id: 'rule-1', revision: 3, draft: draft({ name: 'Theirs' }) })] }))))
+    fireEvent.click(button(en.discard))
+    await waitFor(() => { expect(control(en.name)).toHaveProperty('value', 'Theirs') })
+    fireEvent.click(button(en.save))
+    await waitFor(() => { expect(scripted.save).toHaveBeenCalled() })
+    expect(scripted.save.mock.calls[0]?.[0]).toMatchObject({ expectedRevision: 3 })
+    expect(en['error.conflict']).toContain(en.discard.split(' ')[0]!)
+  })
+
   it('tells the user to refresh after a new rule fails without a verdict', async () => {
     const scripted = await open()
     fireEvent.change(control(en.name), { target: { value: 'Name' } })
