@@ -17,7 +17,9 @@ interface MemberScopedPanel {
  * @param Panel - browser panel with effects owned by its React mount.
  * @returns a stable slot component accepting the panel props and member access.
  */
-export function memberPanel<Props extends MemberScopedPanel>(Panel: ComponentType<Props>): ComponentType<Props & MemberPanelAccess> {
+export function memberPanel<Props extends MemberScopedPanel>(
+  Panel: ComponentType<Props>,
+): (props: Props & MemberPanelAccess) => ReactElement {
   return function MemberPanel(props): ReactElement {
     const { memberAccess, signInMessage } = props
     const access = useSyncExternalStore(memberAccess.subscribe, memberAccess.getSnapshot)
