@@ -48,6 +48,8 @@ kind: "package-reference"
 
 ### 使用服务
 
+`ctx.residentControls` 对确切的 `{ sessionId, residentId }` 绑定持久保存冻结限制。`freezeThread` 先保存限制，再以 `keepInbox: true` 取消正在运行的轮次；冻结线程拒绝打开、恢复和执行工具。`releaseThread(sessionId, approval)` 要求通过验证的当前人格页面人类编辑者批准。验证失败时保留冻结。`frozenThreads` 和 `isFrozen` 读取限制；`escalationRecipients` 和 `authorizedHumans` 解析当前获授权的人类收件人。 仅在冻结记录仍存在时，待处理输入才会在 maintenance 和 dispose 后保留。
+
 `ctx.residents` 是本包导出的 `ResidentService` 类型。 本包还为记忆工具提供 `ctx.residentMemory`。它通过持久化的线程绑定查询指定的 Session ID，并为每个常驻 agent 与事实组合记录一条待处理的遗忘请求。请求需要支持精确查询的记忆 provider，且该事实必须归调用者所有并在当前时刻成立。后续审批在撤回事实前必须重新核验归属与有效期。
 
 | 调用 | 结果 |
@@ -60,7 +62,7 @@ kind: "package-reference"
 | `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended` 与 `archived`，并返回移除订阅的函数。 |
 | `openThread(id, topic)` | 返回该常驻 agent 在 `topic` 上打开的线程的 Agent，见[工作线程](#work-threads)。 |
 
-`ctx.residentBindings.boundResidentId(session)` 读取指定 Session 的已存储线程绑定。即使常驻 agent 已归档，它也会返回绑定中的 ID，供 Host 调用方另行核验当前权限。
+`ctx.residentBindings.boundResidentId(session)` 读取指定 Session 的已存储线程绑定。即使常驻 agent 已归档，它也会返回绑定中的 ID，供 Host 调用方另行核验当前权限。 `residentBindingForSession` 沿在线 `parentSession` 链查找最近绑定，用于工具授权；父 Session 缺失或父链成环时拒绝授权。精确绑定读取与上限写入不会沿父链查找。
 
 `ctx.residentCharters` 是注册表提供的 `ResidentCharterService`。
 

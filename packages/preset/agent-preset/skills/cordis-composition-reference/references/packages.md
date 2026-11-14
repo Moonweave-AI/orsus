@@ -218,6 +218,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-inspector` | yes | Experimental cross-realm CDP hub for Host debugging and Client Runtime inspection |
 | `@moonweaveai/dsh-experimental-memory-sqlite` | yes | Experimental SQLite provider for ctx.memory: valid-time facts, entities, episodes, FTS5 recall, and an optional vector index |
 | `@moonweaveai/dsh-experimental-messages` | yes | Experimental local message stream: authorized import, durable journal, and read-only query tools |
+| `@moonweaveai/dsh-experimental-objectives` | yes | Objective tree: north star, objectives, and key results whose values follow bound records |
 | `@moonweaveai/dsh-experimental-org` | yes | Circles, roles, assignments, and integrative decision records |
 | `@moonweaveai/dsh-experimental-ptc-runtime-python` | yes | CPython subprocess implementation of the Cantilune PTC execution seam |
 | `@moonweaveai/dsh-experimental-resident` | yes | Resident agent identities with revisioned charters over the domain data form |
@@ -234,9 +235,11 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-tool-agent-team` | yes | Scoped model-facing Agent Teams tools over ctx.agentTeams |
 | `@moonweaveai/dsh-experimental-tool-memory` | yes | Experimental model tools memory_recall, memory_remember, and memory_request_forget over a resident's ctx.memory |
 | `@moonweaveai/dsh-experimental-tool-resident` | no | Model tools to read a resident charter and propose revisions |
+| `@moonweaveai/dsh-experimental-tool-workforce` | no | Model tools to draft requisitions, propose offboarding, and read workforce state |
 | `@moonweaveai/dsh-experimental-tool-worktree` | no | Model tool that creates and enters a new Git worktree |
 | `@moonweaveai/dsh-experimental-translator` | yes | Machine translation with reusable Session results |
 | `@moonweaveai/dsh-experimental-watchdog` | yes | Watchdog: independent monitor process and restricted Host control interface for liveness, stuck turns, repeated calls, and spend |
+| `@moonweaveai/dsh-experimental-workforce` | yes | Resident lifecycle state machine, requisitions, and owner approval guards |
 | `@moonweaveai/dsh-experimental-worktree` | yes | Creates a named Git worktree and changes the calling Session working directory |
 | `@moonweaveai/dsh-hooks-claude-code` | yes | Bridge plugin: run a Claude Code hooks.json / settings hook config on the Cantilune interception seams |
 | `@moonweaveai/dsh-hooks-codex` | yes | Bridge plugin: run a Codex hooks.json hook config on the Cantilune interception seams |

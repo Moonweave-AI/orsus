@@ -29,8 +29,8 @@ export function createWatchdogHostClient(options: WatchdogHostClientOptions): Wa
   })
   async function call<M extends WatchdogMethod>(
     method: M,
-    request?: Parameters<WatchdogControlApi[M]>[0],
-  ): Promise<Awaited<ReturnType<WatchdogControlApi[M]>>> {
+    request?: Parameters<NonNullable<WatchdogControlApi[M]>>[0],
+  ): Promise<Awaited<ReturnType<NonNullable<WatchdogControlApi[M]>>>> {
     let result: Awaited<ReturnType<typeof transport.call>>
     try {
       result = await transport.call(`watchdog/${method}`, request === undefined ? {} : { request })
@@ -38,7 +38,7 @@ export function createWatchdogHostClient(options: WatchdogHostClientOptions): Wa
       throw new WatchdogTransportError(method, 'Host request failed', { cause: error })
     }
     if (!result.ok) throw new WatchdogTransportError(method, `Gateway refused the call (${result.error.code})`)
-    const schema: ZodType<Awaited<ReturnType<WatchdogControlApi[M]>>> = responseSchemas[method]
+    const schema: ZodType<Awaited<ReturnType<NonNullable<WatchdogControlApi[M]>>>> = responseSchemas[method]
     const parsed = schema.safeParse(result.value)
     if (!parsed.success) throw new WatchdogTransportError(method, 'Host answered with an unexpected result', { cause: parsed.error })
     return parsed.data
@@ -46,6 +46,7 @@ export function createWatchdogHostClient(options: WatchdogHostClientOptions): Wa
 
   return {
     heartbeat: () => call('heartbeat'),
+    queryCapabilities: () => call('queryCapabilities'),
     queryActiveTurns: () => call('queryActiveTurns'),
     queryDutyLedger: request => call('queryDutyLedger', request),
     queryBudgetRates: request => call('queryBudgetRates', request),
@@ -54,5 +55,8 @@ export function createWatchdogHostClient(options: WatchdogHostClientOptions): Wa
     pauseAdmissions: request => call('pauseAdmissions', request),
     lowerAutonomy: request => call('lowerAutonomy', request),
     notify: request => call('notify', request),
+    enforceFreezeThread: request => call('enforceFreezeThread', request),
+    enforceLowerAutonomy: request => call('enforceLowerAutonomy', request),
+    deliverNotification: request => call('deliverNotification', request),
   }
 }

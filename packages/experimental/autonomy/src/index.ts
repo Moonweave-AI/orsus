@@ -5,10 +5,14 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
+import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-storage-domain'
 import type { PrincipalId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-working-directory'
+import { AutonomyCaps } from './caps.ts'
+import { autonomyCapDomainSpec } from './caps-schema.ts'
 import { DEFAULT_MERGE_DEPLOY_PATTERNS } from './classifier.ts'
 import { AutonomyConfigInvalid, AutonomyPolicySeatMissing } from './errors.ts'
 import { registerAutonomyEnforcement } from './enforcement.ts'
@@ -16,6 +20,9 @@ import { createHumanInboxPort } from './inbox.ts'
 import { AutonomyServiceImpl } from './service.ts'
 import type { AutonomyService } from './types.ts'
 
+export * from './caps-schema.ts'
+export * from './caps-types.ts'
+export * from './caps.ts'
 export * from './classifier.ts'
 export * from './enforcement.ts'
 export * from './errors.ts'
@@ -27,7 +34,9 @@ export * from './types.ts'
 export const name = 'autonomy'
 
 /** Services the gate needs before it starts. */
-export const inject = ['tools', 'sessions', 'residentBindings', 'residentCharters', 'workingDirectory']
+export const inject = [
+  'tools', 'sessions', 'storageDomain', 'residentBindings', 'residentCharters', 'residentControls', 'residents', 'workingDirectory',
+]
 
 /** Deployment settings of the autonomy gate. */
 export interface Config {
@@ -49,14 +58,51 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxArgumentChars: z.number().step(1).min(16).default(2000),
 })
 
+/** Same-process dependencies of an autonomy plugin built by {@link createAutonomyPlugin}. */
+export interface AutonomyPluginOptions {
+  /** Time source of cap timestamps. */
+  readonly clock: Clock
+}
+
+/** A Cordis plugin object serving `ctx.autonomy` and `ctx.autonomyCaps`. */
+export interface AutonomyPlugin {
+  /** Cordis plugin name. */
+  readonly name: typeof name
+  /** Services the gate needs before it starts. */
+  readonly inject: typeof inject
+  /** Loader config. */
+  readonly Config: typeof Config
+  /**
+   * Start the gate.
+   * @param ctx - host context.
+   * @param config - validated settings.
+   * @returns after the services are provided.
+   */
+  apply(ctx: Context, config: Config): Promise<void>
+}
+
 /**
- * Provide `ctx.autonomy` and install resident tool policy.
+ * Build the autonomy plugin over an explicit clock; the module itself is the plugin over `systemClock`.
+ * @param options - same-process dependencies.
+ * @returns a plugin object with the module's name, inject list, and Config.
+ */
+export function createAutonomyPlugin(options: AutonomyPluginOptions): AutonomyPlugin {
+  return { name, inject, Config, apply: (ctx, config) => start(ctx, config, options) }
+}
+
+/**
+ * Provide `ctx.autonomy` and `ctx.autonomyCaps`, and install resident tool policy.
  * @param ctx - host context.
  * @param config - validated settings.
+ * @returns after the caps domain is open and the services are provided.
  * @throws AutonomyConfigInvalid when a `mergeDeployPatterns` entry is not a valid regular expression.
  * @throws AutonomyPolicySeatMissing when the resident plugin did not mount `residentToolPolicy`.
  */
-export function apply(ctx: Context, config: Config): void {
+export function apply(ctx: Context, config: Config): Promise<void> {
+  return start(ctx, config, { clock: systemClock })
+}
+
+function start(ctx: Context, config: Config, options: AutonomyPluginOptions): Promise<void> {
   for (const pattern of config.mergeDeployPatterns) {
     try {
       new RegExp(pattern, 'i')
@@ -65,12 +111,30 @@ export function apply(ctx: Context, config: Config): void {
     }
   }
   if (ctx.get('residentToolPolicy') === undefined) throw new AutonomyPolicySeatMissing()
+  return mount(ctx, config, options)
+}
+
+async function mount(ctx: Context, config: Config, options: AutonomyPluginOptions): Promise<void> {
+  const domain = await ctx.storageDomain.open(autonomyCapDomainSpec)
+  const caps = new AutonomyCaps({
+    domain,
+    clock: options.clock,
+    resident: id => ctx.residents.get(id),
+    boundResident: session => ctx.residentBindings.boundResidentId(session),
+    verifyEditor: (id, approval) => ctx.residentControls.verifyEditor(id, approval),
+  })
+  ctx.effect(function* () {
+    yield () => domain.close()
+    yield () => caps.dispose()
+  }, 'autonomy.caps')
   const service = new AutonomyServiceImpl(
     config.mergeDeployPatterns,
     session => ctx.sessions.get(session.id) === session,
+    resident => caps.capOf(resident),
   )
   ctx.effect(() => service.registerWriteScope(agent => [ctx.workingDirectory.get(agent.session)]))
   ctx.provide('autonomy', service)
+  ctx.provide('autonomyCaps', caps)
   ctx.inject(['humanInbox', 'residents'], (inboxCtx) => {
     const recipients = (resident: ResidentId): readonly PrincipalId[] =>
       inboxCtx.residents.get(resident)?.charter.escalation.flatMap(member => member.kind === 'human' ? [member.principal] : []) ?? []

@@ -63,6 +63,7 @@ function recordingInbox(): Recording {
         return stored
       },
       decide: () => Promise.reject(new Error('unused')),
+      postSystemAlert: () => Promise.reject(new Error('unused')),
       get: () => undefined,
       list: () => ({ items: [], total: 0 }),
       audit: () => [],

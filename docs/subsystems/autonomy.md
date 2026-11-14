@@ -158,4 +158,45 @@ inbox(): AutonomyInboxPort | undefined
 Types: [ActionClass](resident.md) · [Agent](core.md) · [Charter](resident.md) · [Session](session.md) · [ToolDefinition](tools.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
+
+<a id="ctxautonomycaps--autonomycapservice"></a>
+
+### `ctx.autonomyCaps` — `AutonomyCapService`
+
+Persistent cap that limits every action class of one resident to level 1 (draft for human review). The cap applies at every autonomy evaluation, so it also invalidates approvals granted before it.
+
+```ts cordis-catalog
+/**
+ * Store a level 1 cap after rechecking the observed Session and resident. Repeating the call for a
+ * capped resident changes nothing.
+ * @param request - resident, observed Session, reason, and optional incident id.
+ * @returns the stored cap and whether it already existed.
+ * @throws AutonomyCapStale when the Session is not bound to that resident, or the resident is missing or archived.
+ * @throws AutonomyCapsClosed when the autonomy plugin unloads.
+ */
+lower(request: LowerAutonomyRequest): Promise<AutonomyCapReceipt>
+
+/**
+ * Remove a cap after verifying that the approval comes from an editor of the resident's persona page.
+ * @param residentId - capped resident.
+ * @param approval - human approval judged against the resident's current persona page.
+ * @returns the removed cap.
+ * @throws AutonomyNotCapped when the resident has no cap.
+ * @throws CharterApprovalRejected when the approval's principal may not approve; the cap stays.
+ * @throws CharterVerificationFailed when the approval cannot be checked; the cap stays.
+ * @throws AutonomyCapsClosed when the autonomy plugin unloads.
+ */
+release(residentId: ResidentId, approval: ApprovalRef): Promise<AutonomyCapRecord>
+
+/**
+ * Read a resident's cap.
+ * @param residentId - resident to look up.
+ * @returns the cap, or undefined when the resident is not capped.
+ */
+capOf(residentId: ResidentId): AutonomyCapRecord | undefined
+```
+
+Types: [ApprovalRef](resident.md) · [ResidentId](resident.md)
+
+Source: [`packages/experimental/autonomy/src/caps-types.ts`](../../packages/experimental/autonomy/src/caps-types.ts)
 <!-- END GENERATED cordis-surface -->

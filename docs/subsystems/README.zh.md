@@ -69,6 +69,7 @@
 | [org.md](org.zh.md) | 组织注册表：圈子、角色、任命，以及 `ctx.org` 上的整合决策 |
 | [signals.md](signals.zh.md) | 信号管道：信息流、消息、webhook、Space 与 A2A 输入聚类为已评分的故事，每个关注职责一份简报 |
 | [budget.md](budget.zh.md) | 预算账本：`budget_account` 与 `budget_entry`、按账户生效的花费速率熔断，以及 `ctx.budget.isTripped` |
+| [workforce.md](workforce.zh.md) | 常驻成员生命周期：九个状态与一张转换表、需求单、经收件箱的所有者审批、审批防护，以及 `ctx.workforce` 上的起草信号 |
 | [watchdog.md](watchdog.zh.md) | 受限监控控制接口：`watchdog.*` 方法、事件记录、线程冻结与自主性下调 |
 | [storage.md](storage.zh.md) | 存储子系统：后端约定（`StorageBackend`）、`StorageForms`、`DomainSpec`/`Domain`、`domain/changed` |
 | [workspace.md](workspace.zh.md) | 工作区注册表：`Workspace`/`WorkspaceId`、注册与解析、与会话 `cwd` 的关系 |

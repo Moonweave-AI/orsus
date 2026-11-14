@@ -3,11 +3,11 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/watchdog.md
 /watchdog:
-  en: 1872116aeb4f97df
-  zh: a0a9c6595874d4a3
+  en: c1c35749d2a5631b
+  zh: e6fd5c6842a6a701
 /watchdog/control-interface:
-  en: 5c796c442252a730
-  zh: 4ca378e3dbcf51ac
+  en: 5b5a15d67fafa27f
+  zh: 4ed1a8b6562329b8
 /watchdog/incidents:
-  en: 7c211ad3995dae21
-  zh: 1dbeddb4720ccfb7
+  en: d5e7a6297d8a8357
+  zh: 37d4e6a6055e68fe

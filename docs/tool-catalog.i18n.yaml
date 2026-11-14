@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: 370a950a40afa970
-  zh: 51f1ff66024b1b9b
+  en: 3f483422ab123cf0
+  zh: 792ab2a74a031616
 /tool-schema-catalog/moonweaveai-dsh-cantilune-tools:
   en: 739df9ce474aafe9
   zh: 739df9ce474aafe9
@@ -453,8 +453,20 @@
   en: d6c618a954146695
   zh: 25cb3f520ae89e4a
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-resident/resident-charter-read:
-  en: 8d7fdac0be2664fc
-  zh: cd365417adb979f3
+  en: fd6918fd63679f8d
+  zh: dcb74b5da874a837
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-workforce:
+  en: 59b0124e946c4916
+  zh: 59b0124e946c4916
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-workforce/workforce-draft-requisition:
+  en: 7aec2945f1dfca58
+  zh: 8389167c72760cca
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-workforce/workforce-propose-offboarding:
+  en: 63f1c8d12d8cecb9
+  zh: bac244110efcb532
+/tool-schema-catalog/moonweaveai-dsh-experimental-tool-workforce/workforce-read:
+  en: a8b5c1e96e395662
+  zh: 16edc6ca5898ebe6
 /tool-schema-catalog/moonweaveai-dsh-experimental-tool-agent-bus:
   en: 5e8bdc2453df14e7
   zh: 5e8bdc2453df14e7

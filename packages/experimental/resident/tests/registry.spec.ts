@@ -335,3 +335,13 @@ describe('restart', () => {
     expect(next.charterRevision).toBe(3)
   })
 })
+
+it('requires tool-policy dependencies and refuses an unresolved triage route', async () => {
+  const { ctx } = await bootStorage(await makeRoot())
+  await expect(residentPlugin.apply(ctx, Config({ requireToolPolicy: true })))
+    .rejects.toThrow('Resident tool policy requires ctx.tools and ctx.sessions.')
+  await ctx.plugin(residentPlugin, Config({}))
+  await expect(ctx.residentTriage.resolveModel({ model: 'mock' })).rejects.toThrow('Resident triage needs an LLM runtime')
+  await expect(ctx.residentTriage.resolveModel({ provider: 'mock', model: 'mock' }))
+    .rejects.toThrow('Resident triage needs an LLM runtime')
+})

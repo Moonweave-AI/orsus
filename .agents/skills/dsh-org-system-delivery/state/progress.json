@@ -117,18 +117,30 @@
     "P3-B4",
     "U3-1",
     "P3-B5",
-    "U3-4"
+    "U3-4",
+    "P2-B4b",
+    "P4-B1"
   ],
   "inProgress": {
-    "P2-B4b": {
-      "branch": "org/P2/P2-B4b",
-      "worktree": "../cantilune-org-worktrees/P2-B4b",
-      "note": "Follow-up: Host schedule dispatch and duty schedule adapter; builder started"
+    "P5-B2": {
+      "branch": "org/P5/P5-B2",
+      "worktree": "../P5-B2",
+      "note": "in build/review"
     },
-    "P2-B9-stage3": {
-      "branch": "org/P2/P2-B9-stage3",
-      "worktree": "../cantilune-org-worktrees/P2-B9s3",
-      "note": "Follow-up: watchdog enforced controls (resident freeze, autonomy L1 cap, inbox alerts); builder started"
+    "P5-B3": {
+      "branch": "org/P5/P5-B3",
+      "worktree": "../P5-B3",
+      "note": "in build/review"
+    },
+    "P4-B2": {
+      "branch": "org/P4/P4-B2",
+      "worktree": "../P4-B2",
+      "note": "in build/review"
+    },
+    "P4-B4": {
+      "branch": "org/P4/P4-B4",
+      "worktree": "../P4-B4",
+      "note": "in build/review"
     }
   },
   "parked": {
@@ -136,20 +148,23 @@
       "condition": "4",
       "evidence": "G2 is a 14-day trial of three duties against real feeds, the configured key, and the owner's Space. The protocol says this trial uses real time. Running it spends money, which this run is not allowed to do.",
       "decision": "Authorize the spend for the three-duty trial, or keep it parked until you do.",
-      "recommendation": "Keep it parked until you set a spend cap. Do not invent trial results."
+      "recommendation": "Keep it parked until you set a spend cap. Do not invent trial results.",
+      "note": "Deferred to the end by owner decision of 2026-11-13; does not block later work."
     },
     "P3-Q1": {
       "condition": "stop condition 4 (spends money) and the unmet G2 trial result",
       "evidence": "all P3-Q1 dependencies merged; G3 needs the G2 trial result and a recorded or live model drill",
       "decisionNeeded": "open the trial and approve a recorded drill run",
-      "recommended": "open the trial when ready, then approve one recorded drill run"
+      "recommended": "open the trial when ready, then approve one recorded drill run",
+      "note": "Deferred to the end by owner decision of 2026-11-13; does not block later work."
     }
   },
   "uiBar": "2026-11-12 owner rejected the Home text column: it is plain text and not comparable to Claude's product UI. The bar is the craft already in chat bubbles and the plugins page: one focal filled surface, two-line rows, an icon control, short times, solid status dots. No bordered card grid, no font-weight above 500. Every client screen needs real light, dark, empty, and 390px screenshots shown in the owner conversation before review.",
   "gates": {
     "G0": "passed (owner instruction 2026-11-08)",
     "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync",
-    "G2": "not passed. On 2026-11-12 the unit, adversarial, and snapshot checks passed. The 14-day trial stays parked under stop condition 4. P3 code packages with finished dependencies started anyway; G3 stays closed until a real trial result exists. Veto inline to stop those branches."
+    "G2": "not passed. On 2026-11-12 the unit, adversarial, and snapshot checks passed. The 14-day trial stays parked under stop condition 4. P3 code packages with finished dependencies started anyway; G3 stays closed until a real trial result exists. Veto inline to stop those branches.",
+    "G3": "deferred by owner to the end; simulated drill when run"
   },
   "log": [
     "2026-11-10 Owner requested stopping after the next checkpoint. B2 finished focused verification and a clean local checkpoint. The phase remains at 25 of 80 manifest packages. No further package integration was started.",
@@ -429,7 +444,10 @@
     "2026-11-13 Merged U3-1 and P3-B5 after Codex and builder fixes and independent approval. Checks on the merged tip: build:artifacts, typecheck 5/5, build:check 2/2, doc-sync 43/43. Follow-ups: U3-1 rejected-post notice after channel switch and non-idempotent post on remount; no screenshots or GIFs for U3-1, U3-2, U3-3, U3-5 (ffmpeg now installed); rituals pre-read providers and action sink not registered by any package yet.",
     "2026-11-13 P3-Q1 parked: G3 needs the G2 trial result and a model-backed drill. P4 to P6 blocked behind it. U3-4 started.",
     "2026-11-13 Owner kept the trial off. Started follow-up work P2-B4b and P2-B9 stage 3 while G3 stays parked.",
-    "2026-11-13 Merged U3-4 after independent approval and fixes (date validity, cap counting, focus). Checks on merged tip: build:artifacts, typecheck 5/5, build:check 2/2, doc-sync 43/43, space-views vitest 232 pass. All P3 packages are done except parked P3-Q1. The P2-B4b and P2-B9 stage 3 builders were lost on a restart; their worktrees hold partial work."
+    "2026-11-13 Merged U3-4 after independent approval and fixes (date validity, cap counting, focus). Checks on merged tip: build:artifacts, typecheck 5/5, build:check 2/2, doc-sync 43/43, space-views vitest 232 pass. All P3 packages are done except parked P3-Q1. The P2-B4b and P2-B9 stage 3 builders were lost on a restart; their worktrees hold partial work.",
+    "2026-11-13 Owner decision: the blocked checks (G2 trial, G3 drill and the model-backed gate runs) are done last and no longer block building; where a test is unavoidable it is simulated. P4 to P6 build proceeds; gates G2 to G6 run at the end with simulated inputs.",
+    "P2-B9 stage 3 merged: independent re-review no blocking findings; build:artifacts, typecheck, build:check, doc-sync run on merged tip.",
+    "P2-B4b and P4-B1 merged after independent re-review (no blocking); build:artifacts, typecheck, build:check, doc-sync green on merged tip."
   ],
   "extra": {
     "clock-port-1": {

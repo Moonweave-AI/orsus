@@ -71,3 +71,35 @@ export type AutonomyDenialCode =
 
 /** Tool error `name` of every autonomy denial. */
 export const AUTONOMY_DENIAL_NAME = 'AutonomyDenied'
+
+/** The cap request names a Session that is not bound to a live resident, or the resident differs. Nothing was stored. */
+export class AutonomyCapStale extends AutonomyError {
+  readonly code = 'cap-stale'
+
+  /**
+   * @param resident - resident the requester observed.
+   * @param session - Session the requester observed.
+   */
+  constructor(readonly resident: string, readonly session: string) {
+    super(`Session '${session}' is not bound to live resident '${resident}'; read the binding again.`)
+  }
+}
+
+/** The resident has no cap to release. */
+export class AutonomyNotCapped extends AutonomyError {
+  readonly code = 'not-capped'
+
+  /** @param resident - resident without a cap. */
+  constructor(readonly resident: string) {
+    super(`Resident '${resident}' has no autonomy cap.`)
+  }
+}
+
+/** The autonomy plugin is unloading, so caps accept no further changes. */
+export class AutonomyCapsClosed extends AutonomyError {
+  readonly code = 'caps-closed'
+
+  constructor() {
+    super('Autonomy caps are closed because the autonomy plugin is unloading.')
+  }
+}

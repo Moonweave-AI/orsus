@@ -135,6 +135,86 @@ Types: [SessionId](core.md)
 
 Source: [`packages/experimental/resident/src/service.ts`](../../packages/experimental/resident/src/service.ts)
 
+<a id="ctxresidentcontrols--residentcontrolservice"></a>
+
+### `ctx.residentControls` — `ResidentControlService`
+
+Resident-owned restrictions on one resident thread plus approval and recipient checks that reuse the resident's charter resolvers.
+
+While a thread is frozen no Agent opens or resumes on its Session, `execute-tool` is denied, and a turn that starts on a live Agent is cancelled with its inbox kept. The freeze survives restart.
+
+```ts cordis-catalog
+/**
+ * Freeze one exact thread and stop its running turn without discarding pending input.
+ * The freeze is stored before the turn is cancelled, so a failed cancel leaves the freeze in force.
+ * Repeating the call for a frozen thread changes nothing and reports `alreadyFrozen`.
+ * @param request - exact Session, observed owner, reason, and optional incident id.
+ * @returns the stored freeze and whether a turn was cancelled.
+ * @throws ThreadFreezeStale when the Session is not bound to that resident or the resident is missing or archived.
+ * @throws ResidentControlsClosed when the resident plugin unloads.
+ */
+freezeThread(request: FreezeThreadRequest): Promise<FreezeReceipt>
+
+/**
+ * Lift a freeze after verifying that the approval comes from an editor of the resident's persona page.
+ * @param sessionId - Session of the frozen thread.
+ * @param approval - human approval judged against the resident's current persona page.
+ * @returns the removed freeze record.
+ * @throws CharterApprovalRejected when the approval's principal may not approve; the freeze stays.
+ * @throws CharterVerificationFailed when the approval cannot be checked; the freeze stays.
+ * @throws ThreadNotFrozen when the Session has no freeze.
+ * @throws ResidentControlsClosed when the resident plugin unloads.
+ */
+releaseThread(sessionId: SessionId, approval: ApprovalRef): Promise<ThreadFreezeRecord>
+
+/**
+ * Read the freezes of one resident.
+ * @param residentId - resident whose frozen threads to list.
+ * @returns freezes ordered by `frozenAt`, then Session id.
+ */
+frozenThreads(residentId: ResidentId): readonly ThreadFreezeRecord[]
+
+/**
+ * Whether a Session is frozen.
+ * @param sessionId - Session to look up.
+ * @returns true while its freeze record exists.
+ */
+isFrozen(sessionId: SessionId): boolean
+
+/**
+ * Verify that an approval comes from a human editor of the resident's persona page. Archived residents
+ * are accepted so their restrictions can be released.
+ * @param residentId - resident whose persona page judges the approval.
+ * @param approval - approval to judge.
+ * @throws ResidentNotFound when no resident has that id.
+ * @throws CharterApprovalRejected when the approval's principal may not approve.
+ * @throws CharterVerificationFailed when the check cannot run.
+ */
+verifyEditor(residentId: ResidentId, approval: ApprovalRef): Promise<void>
+
+/**
+ * Keep the principals that the registered charter resolvers currently confirm as human members.
+ * @param principals - candidate principals.
+ * @returns the confirmed principals in input order.
+ * @throws CharterVerificationFailed when no resolver implements the check or one fails.
+ */
+authorizedHumans(principals: readonly PrincipalId[]): Promise<readonly PrincipalId[]>
+
+/**
+ * The humans in the resident's current charter escalation that resolvers still confirm.
+ * @param residentId - resident whose escalation to read.
+ * @returns confirmed principals; empty when the escalation names no confirmed human.
+ * @throws ResidentNotFound when no resident has that id.
+ * @throws ResidentArchived when the resident is archived.
+ * @throws CharterVerificationFailed when no resolver implements the check or one fails.
+ */
+escalationRecipients(residentId: ResidentId): Promise<readonly PrincipalId[]>
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/experimental/resident/src/controls-types.ts`](../../packages/experimental/resident/src/controls-types.ts)
+
 <a id="ctxresidentmemory--residentmemorylink-abstract-seam"></a>
 
 ### `ctx.residentMemory` — `ResidentMemoryLink` (abstract seam)

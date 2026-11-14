@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-watchdog/runner
  */
 
+import { randomUUID } from 'node:crypto'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import {
   evaluateExternalSendRate,
@@ -15,7 +16,11 @@ import {
   type TargetedRuleResult,
 } from './rules.ts'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ActiveTurnInfo, ControlAck, RecordedAck, WatchdogHostClient, WatchdogNotificationItem } from './types.ts'
+import {
+  WatchdogIncidentId,
+  type WatchdogEnforcementMethod, type ActiveTurnInfo, type ControlAck, type EnforcementAck,
+  type WatchdogHostClient, type WatchdogNotificationItem,
+} from './types.ts'
 
 function turnKey(turn: ActiveTurnInfo): string {
   return turn.turnId
@@ -53,8 +58,12 @@ export class WatchdogRunner {
   private pass: Promise<void> | undefined
   private lastHeartbeatAt: number
   private hostDown = false
+  private enforcementMethods = new Set<WatchdogEnforcementMethod>()
   private readonly handledTurns = new Map<string, Set<string>>()
+  private readonly notifiedTurns = new Map<string, Set<string>>()
   private readonly pausedResidents = new Set<string>()
+  /** Incident alerts the Host has not acknowledged; each keeps its id so a retry cannot duplicate the incident. */
+  private readonly unsentAlerts = new Map<WatchdogIncidentId, WatchdogNotificationItem>()
 
   /**
    * @param client - connection to the Host.
@@ -90,6 +99,7 @@ export class WatchdogRunner {
     const now = this.options.clock.now().getTime()
     const tripped: RuleEvaluationResult[] = []
     if (!(await this.checkHeartbeat(now, tripped))) return tripped
+    await this.resendAlerts()
     const turns = await this.guarded(() => this.client.queryActiveTurns())
     if (turns !== undefined) await this.checkTurns(turns, now, tripped)
     await this.checkSpend(tripped)
@@ -99,6 +109,9 @@ export class WatchdogRunner {
   private async checkHeartbeat(now: number, tripped: RuleEvaluationResult[]): Promise<boolean> {
     const probe = await this.guarded(() => this.client.heartbeat())
     if (probe?.alive === true) {
+      const capabilities = this.client.queryCapabilities
+      const methods = capabilities === undefined ? [] : await this.guarded(() => capabilities.call(this.client))
+      this.enforcementMethods = new Set(methods ?? this.enforcementMethods)
       this.lastHeartbeatAt = probe.timestamp
       this.hostDown = false
       return true
@@ -108,9 +121,10 @@ export class WatchdogRunner {
     this.hostDown = true
     tripped.push(result)
     this.options.onIncident(result)
-    await this.guarded(() => this.client.notify({
-      item: this.item(result, 'Host heartbeat missing', `No Host heartbeat for ${String(result.evidence['elapsedMs'])} ms`),
-    }))
+    const incidentId = WatchdogIncidentId(randomUUID())
+    const item = { ...this.item(result, 'Host heartbeat missing',
+      `No Host heartbeat for ${String(result.evidence['elapsedMs'])} ms`), incidentId }
+    if (!(await this.sendAlert(item))) this.unsentAlerts.set(incidentId, item)
     if (this.options.restartOnHeartbeatTimeout) this.options.onRestartRequested()
     return false
   }
@@ -119,6 +133,9 @@ export class WatchdogRunner {
     const live = new Set(turns.map(turnKey))
     for (const key of this.handledTurns.keys()) {
       if (!live.has(key)) this.handledTurns.delete(key)
+    }
+    for (const key of this.notifiedTurns.keys()) {
+      if (!live.has(key)) this.notifiedTurns.delete(key)
     }
     for (const turn of turns) {
       for (const stuck of evaluateStuckTurns([turn], now, this.options.stuckTurnMinutes)) {
@@ -132,14 +149,20 @@ export class WatchdogRunner {
         const result: TargetedRuleResult = residentId === undefined
           ? { ...sends, action: 'cancel-turn', target: turn.sessionId }
           : { ...sends, target: residentId }
-        const title = residentId === undefined
-          ? 'External sends above rate limit'
-          : 'External sends above rate limit; autonomy cap recorded, not enforced'
+        const title = 'External sends above rate limit'
         await this.intervene(turn, result, title, tripped, () => residentId === undefined
           ? this.cancelRequest(turn, result)
-          : this.client.lowerAutonomy({ residentId, toLevel: 1, reason: `Watchdog: ${sends.rule}` }))
+          : this.lowerAutonomy(turn, residentId, sends.rule))
       }
     }
+  }
+
+  private lowerAutonomy(turn: ActiveTurnInfo, residentId: ResidentId, rule: string): Promise<EnforcementAck> {
+    const params = { residentId, toLevel: 1 as const, reason: `Watchdog: ${rule}` }
+    if (this.enforcementMethods.has('enforceLowerAutonomy') && this.client.enforceLowerAutonomy !== undefined) {
+      return this.client.enforceLowerAutonomy({ ...params, sessionId: turn.residentSessionId ?? turn.sessionId })
+    }
+    return this.client.lowerAutonomy(params)
   }
 
   private cancelRequest(turn: ActiveTurnInfo, result: RuleEvaluationResult): Promise<ControlAck> {
@@ -153,16 +176,21 @@ export class WatchdogRunner {
     result: TargetedRuleResult,
     title: string,
     tripped: RuleEvaluationResult[],
-    request: () => Promise<ControlAck | RecordedAck>,
+    request: () => Promise<ControlAck | EnforcementAck>,
   ): Promise<void> {
     const rules = this.handledTurns.get(turnKey(turn)) ?? new Set<string>()
     if (rules.has(result.rule)) return
     const ack = await this.guarded(request)
-    if (ack === undefined || ('accepted' in ack && !ack.accepted)) return
-    rules.add(result.rule)
-    this.handledTurns.set(turnKey(turn), rules)
-    // A recorded-only request had no effect, so the incident must not claim the remediation.
-    await this.record('recorded' in ack ? { ...result, action: 'notify' } : result, title, tripped)
+    if (ack === undefined || ('accepted' in ack && !ack.accepted) || ('recorded' in ack && !ack.recorded)) return
+    if (!('enforced' in ack) || ack.enforced) {
+      rules.add(result.rule)
+      this.handledTurns.set(turnKey(turn), rules)
+    }
+    const notified = this.notifiedTurns.get(turnKey(turn)) ?? new Set<string>()
+    if (notified.has(result.rule)) return
+    notified.add(result.rule)
+    this.notifiedTurns.set(turnKey(turn), notified)
+    await this.record('enforced' in ack && !ack.enforced ? { ...result, action: 'notify' } : result, title, tripped, turn.residentId)
   }
 
   private async checkSpend(tripped: RuleEvaluationResult[]): Promise<void> {
@@ -181,18 +209,40 @@ export class WatchdogRunner {
       const ack = await this.guarded(() => this.client.pauseAdmissions({ target: ResidentId(id), reason: `Watchdog: ${result.rule}` }))
       if (ack?.accepted !== true) continue
       this.pausedResidents.add(id)
-      await this.record(result, 'Spending rate above budget', tripped)
+      await this.record(result, 'Spending rate above budget', tripped, ResidentId(id))
     }
   }
 
-  private async record(result: TargetedRuleResult, title: string, tripped: RuleEvaluationResult[]): Promise<void> {
+  private async record(
+    result: TargetedRuleResult, title: string, tripped: RuleEvaluationResult[], residentId?: ResidentId,
+  ): Promise<void> {
     tripped.push(result)
     this.options.onIncident(result)
-    await this.guarded(() => this.client.notify({ item: this.item(result, title, `${title}: ${result.target}`) }))
+    const incidentId = WatchdogIncidentId(randomUUID())
+    const item = { ...this.item(result, title, `${title}: ${result.target}`, residentId), incidentId }
+    if (!(await this.sendAlert(item))) this.unsentAlerts.set(incidentId, item)
   }
 
-  private item(result: RuleEvaluationResult, title: string, body: string): WatchdogNotificationItem {
-    return { title, body, kind: 'alert', rule: result.rule, action: result.action, evidence: result.evidence, target: result.target }
+  private async resendAlerts(): Promise<void> {
+    for (const [incidentId, item] of [...this.unsentAlerts]) {
+      if (await this.sendAlert(item)) this.unsentAlerts.delete(incidentId)
+    }
+  }
+
+  private async sendAlert(item: WatchdogNotificationItem): Promise<boolean> {
+    const deliver = this.client.deliverNotification?.bind(this.client)
+    if (this.enforcementMethods.has('deliverNotification') && deliver !== undefined) {
+      const ack = await this.guarded(() => deliver({ item }))
+      return ack?.enforced === true
+    }
+    return await this.guarded(() => this.client.notify({ item })) !== undefined
+  }
+
+  private item(result: RuleEvaluationResult, title: string, body: string, residentId?: ResidentId): WatchdogNotificationItem {
+    return {
+      title, body, kind: 'alert', rule: result.rule, action: result.action, evidence: result.evidence, target: result.target,
+      ...residentId === undefined ? {} : { residentId },
+    }
   }
 
   private async guarded<T>(request: () => Promise<T>): Promise<T | undefined> {

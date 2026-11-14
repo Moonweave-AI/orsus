@@ -13,7 +13,7 @@ import RemoteAccess from '@moonweaveai/dsh-api-remote-access'
 import type { WebRoute, WebServer } from '@moonweaveai/dsh-host-webserver'
 
 export const WATCHDOG_FIXTURE_TOKEN = 'a'.repeat(64)
-export async function mountWatchdogTransportHost() {
+export async function mountWatchdogTransportHost(listen = true) {
   const ctx = new Context()
   ctx.provide('credentials', {
     readRecord: async () => undefined,
@@ -47,12 +47,15 @@ export async function mountWatchdogTransportHost() {
     })
   })
   ctx.effect(() => () => new Promise<void>((resolve, reject) => {
+    if (!server.listening) { resolve(); return }
     server.close((error) => { if (error) reject(error); else resolve() })
   }))
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
+  if (listen) {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+  }
   const address = server.address()
-  if (address === null || typeof address === 'string') throw new Error('missing fixture TCP address')
+  if (listen && (address === null || typeof address === 'string')) throw new Error('missing fixture TCP address')
   await ctx.plugin(SessionStore)
   await ctx.plugin(WatchdogFixtureSessionQuery)
   await ctx.plugin(Connection)
@@ -60,7 +63,7 @@ export async function mountWatchdogTransportHost() {
   await ctx.plugin(RemoteAccess)
   await ctx.plugin(TypertGateway)
   await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
-  const url = `http://127.0.0.1:${address.port}`
+  const url = `http://127.0.0.1:${address !== null && typeof address !== 'string' ? address.port : 1}`
   return {
     ctx,
     url,

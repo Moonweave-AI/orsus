@@ -5,6 +5,7 @@ import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@
 import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
 import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import AgentRegistry from '@moonweaveai/dsh-agent'
 import type { UserMessage } from '@moonweaveai/dsh-llm'
 import { DutyId, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import type { Charter, CronWindow, DutySpec, MemberRef, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
@@ -92,6 +93,7 @@ describe('Duty Admission Subsystem', () => {
     clock = createFakeClock(new Date('2026-11-10T10:00:00.000Z'))
     await mountMemoryStorageDomain(ctx, { media })
     await ctx.plugin(SessionStore)
+    await ctx.plugin(AgentRegistry)
     await ctx.plugin(JsonlSessionPersistence, { root: (await makeDisk()).sessions, compression: 'none' })
     ctx.provide('residentTriage', {
       resolveModel: ({ provider = 'fixture', model }) => Promise.resolve({ provider, model }),
@@ -118,6 +120,7 @@ describe('Duty Admission Subsystem', () => {
     })
 
     const residentServiceMock: Partial<ResidentService> = {
+      onChange: () => () => {},
       get: (id: ResidentId) => mockResidents.get(id),
       list: () => [...mockResidents.values()],
       threads: (id: ResidentId) => mockThreads.get(id) ?? [],
@@ -1623,6 +1626,7 @@ describe('Duty Admission Subsystem', () => {
     await mountMemoryStorageDomain(freshCtx, { media: freshMedia })
 
     await freshCtx.plugin(SessionStore)
+    await freshCtx.plugin(AgentRegistry)
     freshCtx.provide('residents', ctx.residents)
     freshCtx.provide('residentTriage', ctx.residentTriage)
     freshCtx.provide('sessionPersistence', ctx.sessionPersistence)

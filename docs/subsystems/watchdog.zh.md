@@ -2,15 +2,15 @@
 
 [English](watchdog.md) | 中文
 
-watchdog 子系统让独立的监控进程停止卡住、循环或超支的 resident 工作。`ctx.watchdog` 运行在 Host 内，向一个受限 Peer 提供九个 `watchdog.*` Remote 方法；[包契约](../../packages/experimental/watchdog/README.zh.md)记录配置、规则与限制。监控进程只读取 Session 标识、事件时间和工具参数摘要，不会追加 Session 事件。
+watchdog 子系统让独立的监控进程停止卡住、循环或超支的 resident 工作。`ctx.watchdog` 运行在 Host 内，向一个受限 Peer 提供受限的 `watchdog.*` Remote 方法；[包契约](../../packages/experimental/watchdog/README.zh.md)记录配置、规则与限制。监控进程只读取 Session 标识、事件时间和工具参数摘要，不会追加 Session 事件。
 
 ## 控制接口
 
-监控进程在回环地址上使用专用、可撤销的 bearer 凭据认证。Connection 将其作为仅限这九个方法的私有 Peer 接纳，Gateway 在每次调用前复核该授权。浏览器所有者无法进入控制器，该凭据也无法访问其他端点。`cancelTurn` 携带观察到的 `sessionId`、`turnId` 和 `lastEventSeq`；之后出现新事件或轮次被替换时返回 `accepted: false`。
+监控进程在回环地址上使用专用、可撤销的 bearer 凭据认证。Connection 将其作为仅限已声明方法的私有 Peer 接纳，Gateway 在每次调用前复核该授权。浏览器所有者无法进入控制器，该凭据也无法访问其他端点。`cancelTurn` 携带观察到的 `sessionId`、`turnId` 和 `lastEventSeq`；之后出现新事件或轮次被替换时返回 `accepted: false`。
 
 ## 事件记录
 
-`notify` 将 `WatchdogIncident` 存入 `watchdog_incident` 域并发出 `watchdog/alert`。`freezeThread` 与 `lowerAutonomy` 保存各自记录并发出 `watchdog/thread-frozen` 与 `watchdog/autonomy-lowered`；目前没有包消费这些事件，因此这三个方法返回 `{ recorded: true, enforced: false }`，不改变其他状态。`pauseAdmissions` 接受一个常驻智能体 id，并以 `watchdog` 执行者身份调用 `ctx.duties.pause`；它与 `cancelTurn` 是仅有的会改变 Host 状态的方法。
+`freezeThread` 与 `lowerAutonomy` 记录请求并返回 `{ recorded: true, enforced: false }`。`enforceFreezeThread` 与 `enforceLowerAutonomy` 通过 Resident 与 Autonomy 持久保存限制，只有所有者确认后才确认强制执行。`queryCapabilities` 声明可用的所有者操作。发现查询失败时，监视器保留上次成功发现的能力，并在后续巡检中重试未确认的上限；每个轮次的每条规则只通知一次。`notify` 记录事件；`deliverNotification` 只有在 Human Inbox 存储告警后才确认送达。`pauseAdmissions` 以 `watchdog` 执行者调用 Duty，`cancelTurn` 取消确切的已观测轮次。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -28,24 +28,57 @@ Host-side service behind the control interface.
 
 ```ts cordis-catalog
 /**
+ * Report which enforcement operations this Host supports.
+ * @returns supported operations; a missing operation means the monitor must not rely on it.
+ */
+queryCapabilities(): Promise<readonly WatchdogEnforcementMethod[]>
+
+/**
+ * Freeze a resident thread after owner confirmation.
+ * @param params - thread to freeze with the incident and owner confirmation.
+ * @returns enforcement acknowledgement; failures remain pending.
+ */
+enforceFreezeThread(params: EnforceFreezeThreadParams): Promise<EnforcementAck>
+
+/**
+ * Lower a resident's autonomy ceiling after owner confirmation.
+ * @param params - resident, new level, incident and owner confirmation.
+ * @returns enforcement acknowledgement; failures remain pending.
+ */
+enforceLowerAutonomy(params: EnforceLowerAutonomyParams): Promise<EnforcementAck>
+
+/**
+ * Deliver one watchdog notification to the human inbox, idempotent by incident id.
+ * @param params - notification with a stable incident id for retries.
+ * @returns delivery confirmation; failures remain pending.
+ */
+deliverNotification(params: NotifyParams): Promise<EnforcementAck & { incidentId: WatchdogIncidentId }>
+
+/**
  * Read recorded incidents, oldest first.
  * @returns every recorded incident.
  */
 listIncidents(): readonly WatchdogIncident[]
 
 /**
- * Whether a thread is frozen.
+ * Whether a thread is frozen: Resident's freeze for a resident Session, or the watchdog's request record otherwise.
  * @param threadId - thread to look up.
- * @returns true while the freeze record exists.
+ * @returns true while the freeze stands.
  */
 isThreadFrozen(threadId: string): boolean
 
 /**
- * Autonomy level a resident was clamped to, if any.
+ * Autonomy level Autonomy currently caps a resident to, if any.
  * @param residentId - resident to look up.
- * @returns the clamped level, or undefined when no clamp is recorded.
+ * @returns the capped level, or undefined when the resident is not capped or Autonomy is not mounted.
  */
 loweredAutonomy(residentId: ResidentId): 1 | undefined
+
+/**
+ * Retry every incident whose alert is still pending.
+ * @returns how many alerts were delivered and how many stay pending.
+ */
+retryPendingAlerts(): Promise<{ readonly delivered: number; readonly pending: number }>
 ```
 
 Types: [ResidentId](resident.zh.md)
@@ -60,11 +93,12 @@ Source: [`packages/experimental/watchdog/src/types.ts`](../../packages/experimen
 
 #### `watchdog/alert` — emit
 
-A watchdog incident needs a person. The inbox plugin turns it into an `alert` item.
+The watchdog stored a new incident. Human Inbox delivery is attempted by the watchdog itself, so this event is an observation point and not the delivery path.
 
 ```ts cordis-catalog
 /**
- * A watchdog incident needs a person. The inbox plugin turns it into an `alert` item.
+ * The watchdog stored a new incident. Human Inbox delivery is attempted by the watchdog itself, so this
+ * event is an observation point and not the delivery path.
  * @param item - the notification, with its incident id.
  * @mode emit
  */
@@ -77,12 +111,12 @@ Source: [`packages/experimental/watchdog/src/index.ts`](../../packages/experimen
 
 #### `watchdog/autonomy-lowered` — emit
 
-The watchdog clamped a resident to autonomy level 1; autonomy enforcement must honor the cap.
+A level 1 cap request was recorded or Autonomy confirmed it. Use the method acknowledgement for enforcement.
 
 ```ts cordis-catalog
 /**
- * The watchdog clamped a resident to autonomy level 1; autonomy enforcement must honor the cap.
- * @param residentId - clamped resident.
+ * A level 1 cap request was recorded or Autonomy confirmed it. Use the method acknowledgement for enforcement.
+ * @param residentId - capped resident.
  * @param reason - why it was clamped.
  * @mode emit
  */
@@ -97,12 +131,12 @@ Source: [`packages/experimental/watchdog/src/index.ts`](../../packages/experimen
 
 #### `watchdog/thread-frozen` — emit
 
-The watchdog froze a thread; owners of that thread must start no further turns on it.
+A freeze request was recorded or Resident confirmed a freeze. Use the method acknowledgement for enforcement.
 
 ```ts cordis-catalog
 /**
- * The watchdog froze a thread; owners of that thread must start no further turns on it.
- * @param threadId - frozen thread or topic key.
+ * A freeze request was recorded or Resident confirmed a freeze. Use the method acknowledgement for enforcement.
+ * @param threadId - frozen Session id or other thread key.
  * @param reason - why it was frozen.
  * @mode emit
  */

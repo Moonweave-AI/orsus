@@ -12,12 +12,13 @@ A `TriggerSource` has a `kind`, a `describe()` text, and `start(emit)`, which re
 
 ## Trigger source adapters
 
-Three adapters in `packages/experimental/duty/src/sources` produce events: heartbeat, webhook, and space-event. Scheduled (cron or fixed-rate) triggers are not available yet, and a duty `schedule` trigger spec receives no events. The Host composes the adapters; none reads duty configuration on its own.
+Four adapters in `packages/experimental/duty/src/sources` produce events: heartbeat, schedule, webhook, and space-event. The Host composes the adapters; none reads duty configuration on its own.
 
 | Adapter | Entry point | Trust | Emits |
 |---|---|---|---|
 | `webhook` | `createDutyWebhookRule(duties, { id, kind, source, verified, maxEventBytes })` | `untrusted`, `verified` only when the Host sets `verified` | One untargeted event per authenticated delivery of the named adapter instance. A serialized event over `maxEventBytes` UTF-8 bytes throws `DutyWebhookEventTooLargeError` and never reaches admission. |
 | `space-event` | `createDutySpaceEventSource(host, { clock, reasons, residentFor })` | `internal` | An untargeted event per configured `space/changed` reason (only values of the exported `SPACE_CHANGE_REASONS`; others fail at construction), and an event targeted at the mentioned resident per `space/comment-mentioned`. |
+| `schedule` | `registerDutySchedules(duties, host, { owner, entries, onError, flush })` | `internal` | One event per occurrence of a duty `schedule` trigger (`cron` with `timeZone`, or `everyMinutes`, plus `jitterMinutes`), targeted at the owning resident with `origin.ref` set to the trigger's rule key so routing activates only that duty. The Host `ScheduleDispatchService` stores the timing durably, delivers only the latest missed occurrence per trigger after a restart, fixes jitter per trigger and nominal occurrence, and redelivers an unacknowledged occurrence. `dedupeKey` is `[resident, duty, index, scheduledAt]`. A delivery that throws goes to `onError` and is rethrown, so the provider logs it and keeps the occurrence pending. An invalid trigger config throws `DutyScheduleTriggerError` from `refresh()`. Quiet-hours deferral returns a durable `retryAt` to Host without creating a Duty timer; Host retains the same nominal occurrence across restarts. Only activated, coalesced, and terminal dropped outcomes settle it. The adapter retains each admitted decision until `flush(sessionId, eventId, signal)` succeeds, so a failed flush retries persistence without reapplying dedupe, cooldown, or daily caps. The plugin calls `sessions.flush(session)` immediately after admission; false or rejection leaves the occurrence pending. Dispatch waits for admission, flush, and error reporting are abortable when the registration unloads. Host pins the nominal occurrence durably before delivery, so restart redelivers it even if newer occurrences are due. A crash before cursor persistence can repeat the trigger. Settlement does not wait for the agent loop to log the queued message. |
 | `heartbeat` | `createDutyHeartbeatSource({ clock, residents, providers, ledger, minutes, jitterMinutes, random, onError })` | `internal` | One event per resident every `minutes` ± `jitterMinutes` (defaults 30 and 5) when the agenda from the code-side providers is non-empty. |
 
 Every `space/changed` event gets its own `dedupeKey`, so two changes of one page are never collapsed by admission. `space/changed` names no actor, so a resident's own writes can re-trigger a duty that subscribes to the reason they cause; admission cooldown and daily caps are the only limit. Webhook invocations run independently, so a delivery waiting for triage does not block others. Agenda text from heartbeat providers can come from user-written records and is untrusted. An empty heartbeat agenda calls `ledger.recordNoop`, which writes `dropped/triage-noop` without admission or a model call. A provider or ledger failure goes to `onError`, skips that beat, and the next beat is still scheduled; an `onError` throw is swallowed. A stopped and restarted source, or a `sync()` during an in-flight beat, still runs one chain per resident. `sync()` adds heartbeats for residents created after `start`. The [trigger source cookbook](../cookbook/writing-a-trigger-source.md) shows how to add a source.
@@ -39,7 +40,7 @@ Every `space/changed` event gets its own `dedupeKey`, so two changes of one page
 
 Duty admission derives `eventId` and the admitted `dutyId` from the decision inputs, copies the producer `source` and optional `ref` from the event origin, and records the validated `trust`. Historical messages can omit these fields and still display as user messages. Older producers copied the entire origin, which could supply arbitrary fields. A consumer making trust decisions must verify that the metadata came from current Duty admission and treat unverifiable messages as untrusted.
 
-A deferred decision also arms an in-memory timer that calls `deliver` again with the same event at the end of the quiet-hours window. Timers, dedupe times, and activation counts live in memory only; a restart clears them.
+By default, a deferred decision arms an in-memory timer that calls `deliver` again at the end of quiet hours. `deliver(event, { deferredRedelivery: 'caller' })` leaves retries to the caller; the schedule adapter uses this option. Timers, dedupe times, and activation counts live in memory only; a restart clears them.
 
 ## Decisions
 
@@ -88,6 +89,10 @@ The brief routine is the built-in brief duty: the Host starts one schedule per h
 | `maxConcurrentThreads` | `2` | Open work threads per resident. |
 | `ledgerRetentionDays` | `90` | Ledger retention. |
 | `memoryRecallLimit` | `10` | Facts recalled on cold activation. |
+
+## Known Limitations and Deferred Work
+
+- **Scheduled trigger loss.** After Session flush succeeds, settlement can advance before the agent loop appends the queued trigger from its in-memory inbox. A crash in this window can lose the trigger; this accepted at-most-once limitation is the same as for Session reminders. Flush acknowledges current Session state, not durable trigger delivery.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

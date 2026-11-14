@@ -91,3 +91,7 @@ Only conversation `495ccc99-8126-41f3-a4d6-2e98a98c8065` (Claude Code desktop se
 - Evidence: every dependency package of P3-Q1 is merged. G3 requires the G2 trial result, and the owner kept the trial off on 2026-11-12. The drill needs recorded or live model responses; recording spends money.
 - Why it waits: P4 and later phases may start only after G3 passes, so P4 to P6 are blocked behind this entry.
 - Recommended answer: open the 14-day trial in P2-Q1 when the owner is ready, then approve one recorded drill run with the root `.env` key. Until then the Lead keeps finishing P3 follow-up work (U3-4, P2-B4b, P2-B9 stage 3, embeddings similarity, screenshots and GIFs).
+
+### Owner answer of 2026-11-13: blocked checks come last
+
+The owner ruled that the checks blocked by money or real time (the 14-day trial in P2-Q1, the G3 drill in P3-Q1, and similar model-backed gate runs) are done at the end and must not block building. Where a test cannot be avoided it is simulated. The Lead therefore starts P4, P5 and P6 work packages while P2-Q1 and P3-Q1 stay parked, and runs gates G2 to G6 at the end with simulated inputs, saying plainly in each gate report what was simulated.

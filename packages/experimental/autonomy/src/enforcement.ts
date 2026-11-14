@@ -5,6 +5,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/dsh-agent'
+import { residentBindingForSession } from '@moonweaveai/dsh-experimental-resident'
 import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { RUN_CODE_NAME, type PostToolDecision, type PreToolDecision, type ToolExecution } from '@moonweaveai/dsh-tools'
 import { AUTONOMY_DENIAL_NAME, type AutonomyDenialCode } from './errors.ts'
@@ -57,10 +58,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   function charterOf(agent: Agent): Charter | null | undefined
   function charterOf(agent: Agent, resident?: ResidentId): Charter | null | undefined {
     try {
-      const bound = resident ?? ctx.residentBindings.boundResidentId(agent.id)
-      if (bound === undefined) return undefined
-      const charter = ctx.residentCharters.charterForSession(agent.id)
-      return charter.residentId === bound ? charter : null
+      const binding = residentBindingForSession(ctx.residentBindings, agent.session, id => ctx.sessions.get(id))
+      if (binding === undefined) return resident === undefined ? undefined : null
+      if (resident !== undefined && binding.residentId !== resident) return null
+      const charter = ctx.residentCharters.charterForSession(binding.sessionId)
+      return charter.residentId === binding.residentId ? charter : null
     } catch (error) {
       ctx.logger.warn(`autonomy: resident authority lookup failed for '${agent.id}': ${String(error)}`)
       return null

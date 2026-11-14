@@ -1070,8 +1070,8 @@ export interface Config {
 
 ## `@moonweaveai/dsh-experimental-autonomy`
 
-- `inject`: `tools` · `sessions` · `residentBindings` · `residentCharters` · `workingDirectory`
-- `source`: [`packages/experimental/autonomy/src/index.ts:33`](../packages/experimental/autonomy/src/index.ts)
+- `inject`: `tools` · `sessions` · `storageDomain` · `residentBindings` · `residentCharters` · `residentControls` · `residents` · `workingDirectory`
+- `source`: [`packages/experimental/autonomy/src/index.ts:42`](../packages/experimental/autonomy/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the autonomy gate. */
@@ -1375,7 +1375,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:51`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:55`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -1735,6 +1735,35 @@ export interface QQMediaConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-messages -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-objectives -->
+<a id="moonweaveaidsh-experimental-objectives"></a>
+
+## `@moonweaveai/dsh-experimental-objectives`
+
+- `inject`: `storageDomain`
+- `source`: [`packages/experimental/objectives/src/index.ts:37`](../packages/experimental/objectives/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the objective service. */
+export interface Config {
+  /** Minutes between refreshes of every bound key result. */
+  refreshMinutes: number
+  /** Most bound key results resolved at the same time. */
+  refreshConcurrency: number
+  /** Seconds a resolver may take before its read is aborted. */
+  resolveTimeoutSeconds: number
+  /** Most levels of the objective tree. */
+  maxDepth: number
+  /** Most objectives the workspace may hold. */
+  maxObjectives: number
+  /** Most key results one objective may hold. */
+  maxKeyResultsPerObjective: number
+  /** Most history points kept per key result. */
+  maxHistory: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-objectives -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-org -->
 <a id="moonweaveaidsh-experimental-org"></a>
 
@@ -1827,7 +1856,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:56`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:59`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2164,7 +2193,7 @@ export type PaidTranslationProvider = 'cantilune-account' | 'cantilune-official'
 ## `@moonweaveai/dsh-experimental-watchdog`
 
 - `inject`: `typert` · `storageDomain` · `connection` · `sessionQuery` · `sessions`
-- `source`: [`packages/experimental/watchdog/src/index.ts:66`](../packages/experimental/watchdog/src/index.ts)
+- `source`: [`packages/experimental/watchdog/src/index.ts:70`](../packages/experimental/watchdog/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the Host-side watchdog plugin. */
@@ -2175,9 +2204,48 @@ export interface Config {
   tokenEnv: string
   /** Host environment variable containing the credential's Unix expiry in milliseconds. */
   tokenExpiresAtEnv: string
+  /** Principals that receive Host-wide alerts after the resident directory confirms them as human members. */
+  operators?: string[] | undefined
+  /** Seconds between retries of alerts that Human Inbox has not yet confirmed. */
+  alertRetrySeconds?: number | undefined
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-watchdog -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
+<a id="moonweaveaidsh-experimental-workforce"></a>
+
+## `@moonweaveai/dsh-experimental-workforce`
+
+- `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
+- `source`: [`packages/experimental/workforce/src/index.ts:41`](../packages/experimental/workforce/src/index.ts)
+
+```ts config-catalog
+/** Configuration of the workforce plugin. */
+export interface Config {
+  /** Human principal who decides standing requisitions and every offboarding and rehire. */
+  ownerPrincipal: string
+  /** Days a resident may stay dormant before offboarding for dormancy is due. */
+  dormancyRetentionDays: number
+  /** Longest engagement of a temporary resident, in days. */
+  temporaryMaxDays: number
+  /** Highest daily cost limit a temporary requisition may request, in US dollars. */
+  temporaryMaxDailyCostUsd: number
+  /** Lowest probation pass rate, from 0 to 1, that activates a resident. */
+  probationPassRate: number
+  /** Hires and rehires allowed in any 7 days. */
+  maxHiresPerWeek: number
+  /** Non-archived residents allowed in one circle. */
+  maxHeadcountPerCircle: number
+  /** Active threads per member above which a circle counts as loaded for the day. */
+  overloadThreadsPerMember: number
+  /** Consecutive loaded days that raise an overload signal. */
+  overloadDays: number
+  /** Minutes between capability-gap scans when the task market is loaded. */
+  gapScanMinutes: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-worktree -->
 <a id="moonweaveaidsh-experimental-worktree"></a>
@@ -3625,7 +3693,7 @@ export interface Config {
 ## `@moonweaveai/dsh-schedule`
 
 - `inject`: `agents` · `sessions` · `storageDomain` · `sessionController` · `sessionPersistence`
-- `source`: [`packages/schedule/schedule/src/index.ts:72`](../packages/schedule/schedule/src/index.ts)
+- `source`: [`packages/schedule/schedule/src/index.ts:77`](../packages/schedule/schedule/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the Host Schedule domain. */
@@ -5618,6 +5686,7 @@ export interface Config {
 | `@moonweaveai/dsh-experimental-space-peer-auth` | `connection` · `spaceRegistry` | [`packages/experimental/space-peer-auth/src/index.ts`](../packages/experimental/space-peer-auth/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |
+| `@moonweaveai/dsh-experimental-tool-workforce` | `tools` · `workforce` · `residentBindings` | [`packages/experimental/tool-workforce/src/index.ts`](../packages/experimental/tool-workforce/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-worktree` | `tools` · `worktrees` | [`packages/experimental/tool-worktree/src/index.ts`](../packages/experimental/tool-worktree/src/index.ts) |
 | `@moonweaveai/dsh-fs-observation-policy` | — | [`packages/fs/fs-observation-policy/src/index.ts`](../packages/fs/fs-observation-policy/src/index.ts) |
 | `@moonweaveai/dsh-fs-ssh` | `ssh` · `sandboxPolicy` | [`packages/ssh/fs-ssh/src/index.ts`](../packages/ssh/fs-ssh/src/index.ts) |

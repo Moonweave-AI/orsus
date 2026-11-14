@@ -45,7 +45,7 @@ export const inboxAuditEntrySchema: z.ZodType<InboxAuditEntry> = z.object({
   seq: z.number().int().positive(),
   itemId,
   action: z.enum(INBOX_AUDIT_ACTIONS),
-  actor: z.union([memberRef, z.object({ kind: z.literal('system') })]),
+  actor: z.union([memberRef, z.object({ kind: z.literal('system'), source: z.string().min(1).optional() })]),
   at: epochMs,
   note: z.string().optional(),
 })

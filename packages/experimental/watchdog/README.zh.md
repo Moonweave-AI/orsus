@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-看门狗在 Host 进程之外监视常驻工作。监视进程轮询 Host 的存活状态、运行中的轮次和花费。它取消卡住或循环的轮次，对超支的常驻智能体暂停准入，在外部发送过多后请求限制自主级别，并将获准的干预记录为 `watchdog_incident`。Host 侧的 `ctx.watchdog` 提供只读查询和五个控制操作。监视器收到 Session 标识、时间和工具参数摘要，无法通过此服务读取消息内容或凭据，也无法向 Session 追加事件。Host 侧的 `installBusLoopDetector` 观察 `ctx.agentBus` 因果链，并通过总线冻结陷入循环的线程。
+看门狗在 Host 进程之外监视常驻工作。监视进程轮询 Host 的存活状态、运行中的轮次和花费。它取消卡住或循环的轮次，对超支的常驻智能体暂停准入，在外部发送过多后请求限制自主级别，并将获准的干预记录为 `watchdog_incident`。Host 侧的 `ctx.watchdog` 提供只读查询和受限控制操作。监视器收到 Session 标识、时间和工具参数摘要，无法通过此服务读取消息内容或凭据，也无法向 Session 追加事件。Host 侧的 `installBusLoopDetector` 观察 `ctx.agentBus` 因果链，并通过总线冻结陷入循环的线程。
 
 ## 目录
 
@@ -37,6 +37,8 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
+| `operators` | `[]` | 接收 Host 全局警报的明确获授权人类候选主体。 |
+| `alertRetrySeconds` | `60` | 重试待处理警报的间隔秒数，必须是正整数。 |
 | `externalSendTools` | `[]` | 计为外部发送的工具名称。 |
 | `tokenEnv` | `DSH_WATCHDOG_TOKEN` | 存放凭据的大写 `DSH_WATCHDOG_` 环境变量。Harness 子进程会从继承的环境中移除它。 |
 | `tokenExpiresAtEnv` | `DSH_WATCHDOG_TOKEN_EXPIRES_AT` | 存放凭据到期时间的 Host 环境变量。 |
@@ -83,7 +85,7 @@ kind: "package-reference"
 
 ### Host 服务
 
-`ctx.watchdog` 实现了受限的 `watchdog.*` Remote 命名空间提供的九个方法。只存储记录的方法返回 `{ recorded: true, enforced: false }`。
+`ctx.watchdog` 提供受限的 `watchdog.*` Remote 方法。现有 `freezeThread`、`lowerAutonomy` 和 `notify` 保留仅记录的确认响应。`queryCapabilities()` 声明新增的所有者确认操作；监视器只在 Host 声明支持时使用。旧 Host 保留仅记录的行为。
 
 | 方法 | 作用 |
 |---|---|
@@ -92,10 +94,18 @@ kind: "package-reference"
 | `queryDutyLedger({ residentId, windowMinutes, limit })` | 读取一名常驻智能体过去 1–1440 分钟的准入结果和已测费用，最多 100 条。费用未知或 Duty 服务不可用时使用 `null`。结果标明是否截断。 |
 | `queryBudgetRates({ windowMinutes })` | 比较每名常驻智能体的已测费用小计与每日预算。结果包含未测记录数，并标明是否截断。返回的记录均未测时，小计为 `null`。 |
 | `cancelTurn({ sessionId, turnId, lastEventSeq })` | 根据观测中的确切 Session、轮次和事件序号取消，并保留智能体收件箱。出现后续事件或轮次被替换时返回 `accepted: false`。第一个事件的序号使用 `0`。 |
-| `freezeThread({ threadId })` | 存储请求并发出 `watchdog/thread-frozen`。返回 `{ recorded: true, enforced: false }`；没有任何包执行冻结。 |
+| `freezeThread({ threadId })` | 存储请求并发出 `watchdog/thread-frozen`。返回 `{ recorded: true, enforced: false }`；强制冻结请使用 `enforceFreezeThread`。 |
 | `pauseAdmissions({ target })` | 以 `watchdog` 参与者身份调用 `ctx.duties.pause`。`target` 是一个常驻智能体 id；拒绝 `'all'` 和 circle 目标。 |
-| `lowerAutonomy({ residentId })` | 存储级别 1 上限请求并发出 `watchdog/autonomy-lowered`。返回 `{ recorded: true, enforced: false }`；没有任何包执行该上限。 |
-| `notify({ item })` | 在 `watchdog_incident` 域中存储事件并发出 `watchdog/alert`。返回 `{ recorded: true, enforced: false, incidentId }`；没有任何组件把它投递到收件箱。 |
+| `lowerAutonomy({ residentId })` | 存储级别 1 上限请求并发出 `watchdog/autonomy-lowered`。返回 `{ recorded: true, enforced: false }`；强制执行上限请使用 `enforceLowerAutonomy`。 |
+| `notify({ item })` | 在 `watchdog_incident` 域中存储事件并发出 `watchdog/alert`。返回 `{ recorded: true, enforced: false, incidentId }`；投递失败时保持待重试。 |
+| `queryCapabilities()` | 声明支持的所有者确认操作，不改变心跳响应。 |
+| `enforceFreezeThread({ threadId, residentId })` | Resident 验证确切的 Session 绑定，持久保存冻结，并保留待处理输入取消轮次。 |
+| `enforceLowerAutonomy({ residentId, sessionId })` | Autonomy 验证已观测绑定并持久保存 L1 上限，在动作准入时复核。 |
+| `deliverNotification({ item })` | 按 id 只存储一次事件，并确认其 Human Inbox 投递。投递失败时保持待处理。 |
+
+所有者确认操作只在所有者确认后返回 `enforced: true`。所有者不可用或绑定失效时返回 `{ recorded: false, enforced: false }`；意外的所有者故障会拒绝调用。只有通过验证的当前人格页面人类编辑者，才能通过相应所有者服务解除 Resident 冻结或 Autonomy 上限。
+
+常驻智能体警报使用其当前章程升级对象中目前获授权的人类。Host 全局警报使用明确配置并经过授权检查的 `operators`。收件人授权为空或不可用时，投递保持待处理。Host 每隔 `alertRetrySeconds`（默认 60）秒重试待处理警报；Human Inbox 按事件 id 去重。关闭事件存储前会等待直接通知和定时重试结束。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -105,7 +115,7 @@ kind: "package-reference"
 
 Host 根据 Session 事件跟踪运行中轮次的标识、末尾事件序号和时间，以及工具参数摘要。SessionQuery 复核活动 Session 的确切游标，无需复制事件或计算投影。查找常驻智能体后，Host 再次复核游标和轮次，只返回看门狗字段。插件启动时已在运行的轮次，要到下一次 `turn/start` 才会被观察到。
 
-SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常量时间比较专用 bearer 令牌，并将九个一元调用路由保留给 Host 私有 Peer。Gateway 在分派前复核端点授权和凭据是否有效，控制器也要求调用来自同一个私有 Peer。以浏览器所有者身份认证的请求无法进入该控制器，看门狗凭据也无法访问 Host 的其他端点。请求体上限为 64 KiB。
+SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常量时间比较专用 bearer 令牌，并将确切的看门狗一元调用路由保留给 Host 私有 Peer。Gateway 在分派前复核端点授权和凭据是否有效，控制器也要求调用来自同一个私有 Peer。以浏览器所有者身份认证的请求无法进入该控制器，看门狗凭据也无法访问 Host 的其他端点。请求体上限为 64 KiB。
 
 `evaluateBusCausalLoop` 是针对一条线程实录的纯函数。`installBusLoopDetector` 通过 `ctx.effect` 注册监听器。监视器每个间隔执行一次巡检。它先探测心跳；Host 宕机期间跳过其余查询，并通过 `onIncident` 日志行为每次宕机记录一个事件，因为 Host 无法存储它。监视器会报告控制请求错误。如果下一次巡检仍触发规则，监视器会重试失败或被拒绝的干预。监视器只记录已获接受的干预，在轮次或常驻智能体脱离违规状态前会抑制重复干预。已测费用小计超过预算时可以触发熔断。预算为零时，任何已测的正数费用都会触发熔断。监视器只有在一次完整观测确认费用在预算内后，才会再次尝试暂停该常驻智能体。规则是 `rules.ts` 中的纯函数。`evaluateGoalHijack` 和 `evaluateRogueAgent` 实现 ADV-01 和 ADV-10 检查的前半部分；目前没有监视巡检调用它们。
 
@@ -137,18 +147,18 @@ SDK 通过回环地址调用 `POST /api/watchdog/<method>`。Connection 以常�
 
 这些是当前包的约束，不是任务积压列表：
 
-- **三个控制只存储记录。** `freezeThread`、`lowerAutonomy` 和 `notify` 写入一行表数据并发出 `watchdog/thread-frozen`、`watchdog/autonomy-lowered` 或 `watchdog/alert`。没有任何包消费这些事件，因此没有线程被冻结，没有自主级别上限生效，也不会产生收件箱条目。它们返回 `{ recorded: true, enforced: false }`，从不返回 `accepted: true`。只有 `cancelTurn` 和 `pauseAdmissions` 会改变 Host 状态。由 Resident、Autonomy 和 Human Inbox 执行是单独的后续工作。
+- **旧确认响应保留仅记录语义。** `freezeThread` 和 `lowerAutonomy` 记录请求但不执行限制。`notify` 尝试收件箱投递，同时保留仅记录的响应。请使用已声明支持的所有者确认操作获取执行或投递确认。
 - **总线环检测是词面相似且只看单条因果链。** 默认相似度是 token 与字符三元组计数的余弦，不是内容 embedding；设计要求 embedding，但此代码树中没有不经过付费模型路由的 embedding。词汇重合很少的改写会被漏掉；可提供 `contentSimilarity` 来改变这一点。每个尖端信封只比较一条 `causedBy` 链：分散在兄弟分支上，或在同一线程中以新的根信封重新开始的循环不会被计数。总线没有更窄的读取，因此检测器在每个回复信封上读取整条线程实录。
 - **只有 `agentBus.freeze` 会强制执行总线冻结。** 检测器调用的 `watchdog.freezeThread` 和 `notify` 只记录（`enforced: false`）。若总线拒绝冻结，线程继续运行，只有 `report` 会显示。检测器的可调项传给安装函数，不从 `cordis.yml` 读取；插件 Config 封装尚未提供。记住的线程超过 `maxTrackedThreads` 后，最旧的冻结时间会被丢弃，此后解冻的该线程会把窗口内旧的循环信封再次计入。
-- **外发超限只记录请求。** 外发超过限额的常驻智能体会得到一次 `lowerAutonomy` 请求，事件记录的动作是 `notify`，因为没有任何组件执行该上限。没有绑定的 Session 会被取消轮次。
+- **旧 Host 仅记录外发上限请求。** 未声明支持强制执行时，监视器将动作记录为 `notify`。后续巡检会重试未确认的上限，每个轮次的每条规则只通知一次；发现查询失败时保留上次已知能力。
 - **监视规则仍然不会冻结线程。** 没有监视巡检调用 `freezeThread` 或请求全局停止。Host 侧的 `installBusLoopDetector` 在安装后通过 `ctx.agentBus` 冻结；Host 插件的 `apply` 不会安装它。`evaluateGoalHijack` 和 `evaluateRogueAgent` 是没有任何监视巡检调用的规则函数，`global-stop` 只是动作名。ADV-01 与 ADV-10 测试是规则单元测试，不是端到端遏制。
-- **Host 宕机事件只存在于 stderr。** 宕机的 Host 无法存储事件，因此 `host-heartbeat-missing` 事件只出现在监视器的 `onIncident` 日志行中。
+- **宕机警报等待恢复。** 监视器在内存中保留带稳定事件 id 的未投递警报，并在恢复后重试。停止监视器会丢失这些未发送警报；Host 会持久重试已存储的事件。
 - **精确序号取消可能被拒绝。** 观测之后只要有事件到达，`cancelTurn` 就会拒绝，因此非常繁忙的循环轮次可能持续被拒绝，直到某次巡检观测到安静时刻。监视器每次巡检都会重试。
 - **取消原因不会归属。** Agent 取消原因没有供看门狗使用的自由文本字段，因此 `reason` 只出现在事件中，不出现在 Session 的 `turn/end` 记录中。
 - **暂停只覆盖一名常驻智能体。** `pauseAdmissions` 接受一个常驻智能体 id。v1 不提供暂停所有常驻智能体或某个 circle。
 - **单个失败的 Session 被跳过。** `queryActiveTurns` 记录读取失败的 Session 并返回其他 Session；该 Session 在下一次成功读取前不被观测。
 - **重启是一个信号。** `restartOnHeartbeatTimeout` 发送 `SIGTERM`；需要监督者重启进程。
-- **常驻智能体归属。** 活动轮次只有存在确切且未归档的常驻智能体绑定时才能确定归属。未绑定的 Session 或分叉超出外发限额时，该轮次会被取消。
+- **常驻智能体归属。** 子轮次沿 `parentSession` 查找最近的未归档常驻绑定。`residentSessionId` 标识用于强制执行上限的祖先 Session。没有常驻绑定的 Session 链会被取消轮次。
 
 <a id="dev-note"></a>
 ### 开发备注

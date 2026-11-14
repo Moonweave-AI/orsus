@@ -1,0 +1,4 @@
+- id: duty
+  name: cordis:schedule-duty
+  config:
+    triageModel: mock/mock

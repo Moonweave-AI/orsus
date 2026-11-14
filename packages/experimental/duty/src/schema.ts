@@ -76,7 +76,7 @@ const admissionDecisionSchema: z.ZodType<AdmissionDecision> = z.discriminatedUni
     eventId: triggerEventId,
     residentId,
     dutyId,
-    until: z.date(),
+    until: z.union([z.date(), z.iso.datetime({ precision: 3 }).transform(value => new Date(value))]),
     reason: z.literal('quiet-hours'),
   }),
   z.object({

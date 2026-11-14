@@ -6,8 +6,9 @@
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
-import type { Charter } from '@moonweaveai/dsh-experimental-resident/types'
+import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { ActionClassifier } from './classifier.ts'
+import type { AutonomyCapRecord } from './caps-types.ts'
 import { AutonomyInboxConflict } from './errors.ts'
 import type {
   ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService, AutonomyTurnToken,
@@ -53,8 +54,13 @@ export class AutonomyServiceImpl implements AutonomyService {
   /**
    * @param mergeDeployPatterns - validated shell merge/deploy pattern sources.
    * @param isLive - whether the Host store still owns this exact Session object.
+   * @param capOf - the stored level 1 cap of a resident, read at every evaluation; defaults to no caps.
    */
-  constructor(mergeDeployPatterns: readonly string[], private readonly isLive: (session: Session) => boolean) {
+  constructor(
+    mergeDeployPatterns: readonly string[],
+    private readonly isLive: (session: Session) => boolean,
+    private readonly capOf: (resident: ResidentId) => AutonomyCapRecord | undefined = () => undefined,
+  ) {
     this.classifier = new ActionClassifier(mergeDeployPatterns)
   }
 
@@ -189,6 +195,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     const turn = state?.limits
     const untrusted = state?.verified !== true
     const charterLevel = charter.autonomy[classification.actionClass]
+    const capLevel = this.capOf(charter.residentId)?.level
     return {
       available: state !== null,
       authority: state?.authority,
@@ -198,8 +205,9 @@ export class AutonomyServiceImpl implements AutonomyService {
       charterLevel,
       dutyLevel: turn?.duty?.autonomy,
       taskLevel: turn?.taskOverride,
+      capLevel,
       untrusted,
-      effectiveLevel: state === null ? 0 : effectiveLevel(charterLevel, [turn?.duty?.autonomy, turn?.taskOverride], untrusted),
+      effectiveLevel: state === null ? 0 : effectiveLevel(charterLevel, [turn?.duty?.autonomy, turn?.taskOverride, capLevel], untrusted),
     }
   }
 }
