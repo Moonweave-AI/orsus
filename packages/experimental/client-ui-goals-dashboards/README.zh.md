@@ -40,6 +40,7 @@ kind: "package-reference"
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
   config:
+    spaceId: space-1
     signals:
       spaceId: space-1
       windowDays: 7
@@ -50,7 +51,7 @@ kind: "package-reference"
 
 #### 配置
 
-仅 `signals.spaceId` 必填，雷达的其余可调项位于 `signals` 之下。
+插件要求顶层目标 `spaceId` 与 `signals.spaceId`，雷达的其余可调项位于 `signals` 之下。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
@@ -83,7 +84,7 @@ kind: "package-reference"
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-`dashboardPage` Remote 命名空间与 objectives、signals 和 workforce 分开。`list`、`get` 和 `create` 是浏览器方法。`save` 和 `rewriteSummary` 是留给后续编辑器和例行 duty 的 Host 方法。`rewriteSummary` 把已认证成员和当前时间写到一张 Agent 摘要卡上。不能读某个页面的调用者得到与页面不存在相同的结果。调用者不能读的任务、嵌入页和摘要来源会被略去，或标成拒绝并且不带标题。目标、信号和编制失败变成一张不可用卡片。已中止的读取仍然拒绝整次请求。
+`dashboardPage` Remote 命名空间与 objectives、signals 和 workforce 分开。`list`、`get` 和 `create` 是浏览器方法。`save` 和 `rewriteSummary` 是留给后续编辑器和例行 duty 的 Host 方法。`rewriteSummary` 把已认证成员和当前时间写到一张 Agent 摘要卡上。不能读某个页面的调用者得到与页面不存在相同的结果。调用者不能读的任务、嵌入页和摘要来源会被略去，或标成拒绝并且不带标题。目标卡片只为目标 `spaceId` 的成员读取共享目标，其他查看者看到不可用卡片。目标、信号和编制失败变成一张不可用卡片。已中止的读取仍然拒绝整次请求。
 
 卡片放在内容页修订正文里，媒体类型是 `application/vnd.cantilune.dashboard+json`。本包不新增页面类型。已保存数据库视图类型 `dashboard` 不变，仍然不存 config。Host 解析器是 Space 解析器的副本，因此本包在运行时不依赖账本实现。契约测试比较二者。`local-user`、`account` 或 `agent` 主体可以调用。`automation` 不可以。重写摘要的例行任务必须出示已验证的成员 Peer。
 

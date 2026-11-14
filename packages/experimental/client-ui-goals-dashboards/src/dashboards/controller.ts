@@ -17,6 +17,7 @@ import {
   DASHBOARD_MEDIA_TYPE, DashboardDocumentError, parseDashboardDocument, serializeDashboardDocument,
   type DashboardLimits,
 } from './document.ts'
+import type { GoalsConfig } from '../goals/controller.ts'
 import type { SignalsControllerConfig } from '../signals/controller.ts'
 import { SignalVisibility } from '../signals/visibility.ts'
 import { projectCards, type ProjectInput, type ProjectObjective, type ProjectStory, type ProjectTask } from './project.ts'
@@ -85,9 +86,9 @@ export class DashboardsController extends TypertRemoteService {
 
   /**
    * @param ctx - Host context with Space, objectives, signals, workforce, and residents.
-   * @param config - validated dashboard limits and signal-store Space binding.
+   * @param config - validated dashboard limits, objective Space binding, and signal-store Space binding.
    */
-  constructor(ctx: Context, private readonly config: DashboardsConfig & SignalsControllerConfig) {
+  constructor(ctx: Context, private readonly config: DashboardsConfig & GoalsConfig & SignalsControllerConfig) {
     super(ctx, 'dashboardPage')
     this.visibility = new SignalVisibility(ctx, config.signals.spaceId)
   }
@@ -273,7 +274,7 @@ export class DashboardsController extends TypertRemoteService {
 
   private gather(member: VerifiedSpaceMember, signal: AbortSignal): ProjectInput {
     const tasks = this.tasks(member, signal)
-    const objectives = this.objectives(signal)
+    const objectives = this.objectives(member, signal)
     const workforce = this.workforce(member, signal)
     const stories = this.stories(member, signal)
     return {
@@ -303,7 +304,10 @@ export class DashboardsController extends TypertRemoteService {
     return { tasks, truncated }
   }
 
-  private objectives(signal: AbortSignal): { readonly objectives: ProjectObjective[]; readonly objectivesStatus: 'ok' | 'unavailable' } {
+  private objectives(
+    member: VerifiedSpaceMember, signal: AbortSignal,
+  ): { readonly objectives: ProjectObjective[]; readonly objectivesStatus: 'ok' | 'unavailable' } {
+    if (member.spaceId !== this.config.spaceId) return { objectives: [], objectivesStatus: 'unavailable' }
     try {
       const objectives: ProjectObjective[] = []
       const walk = (nodes: readonly ObjectiveBranch[], root: boolean): void => {

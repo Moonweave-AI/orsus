@@ -134,6 +134,7 @@ function fixture(options: {
   kind?: string | undefined
   active?: boolean | undefined
   signalsSpaceId?: string
+  objectivesSpaceId?: string
   config?: Partial<DashboardsConfig>
 } = {}) {
   const ctx = new Context()
@@ -167,6 +168,7 @@ function fixture(options: {
   ctx.provide('residents', { get: services.get } as never)
   const controller = new DashboardsController(ctx, {
     ...Config(options.config ?? {}),
+    spaceId: options.objectivesSpaceId ?? 'space',
     signals: { spaceId: options.signalsSpaceId ?? 'space', windowDays: 7, storyLimit: 100, signalPreviewLimit: 3, inboxScanLimit: 500 },
   })
   return { ctx, ledger, controller, services }
@@ -348,6 +350,19 @@ describe('dashboard Host adapter', () => {
       { status: 'unavailable', stories: [] },
     ])
     expect(services.stories).not.toHaveBeenCalled()
+  })
+
+  it('withholds objectives bound to another Space from a dashboard viewer', async () => {
+    const { controller, ledger, services } = fixture({ objectivesSpaceId: 'other' })
+    services.tree.mockReturnValue([{ objective: { id: 'root', title: 'Secret objective' }, progress: 0.5, children: [] }])
+    const page = board(ledger, [
+      { kind: 'metric', id: 'obj', title: 'Obj', source: { kind: 'objective', objectiveId: 'root' } },
+      { kind: 'pie', id: 'pie', title: 'Pie', source: 'objectives' },
+    ])
+    const view = await controller.get({ pageId: page.id }, signal())
+    expect(view.cards).toMatchObject([{ status: 'unavailable' }, { status: 'unavailable' }])
+    expect(JSON.stringify(view)).not.toContain('Secret objective')
+    expect(services.tree).not.toHaveBeenCalled()
   })
 
   it('turns objective, workforce, and signal failures into unavailable cards', async () => {

@@ -40,6 +40,7 @@ The radar needs [`signals`](../signals/README.md), [`human-inbox`](../human-inbo
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
   config:
+    spaceId: space-1
     signals:
       spaceId: space-1
       windowDays: 7
@@ -50,7 +51,7 @@ Every call needs an active human member of the configured Space who signed in th
 
 #### Configuration
 
-Only `signals.spaceId` is required; the radar tunables live under `signals`.
+The plugin requires the top-level Goals `spaceId` and `signals.spaceId`; the radar tunables live under `signals`.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -83,7 +84,7 @@ The page reads on opening and on Refresh. Numeric and currency targets show curr
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The `dashboardPage` Remote namespace is separate from objectives, signals, and workforce. `list`, `get`, and `create` are the browser methods. `save` and `rewriteSummary` are Host methods for a later editor and for a routine duty. `rewriteSummary` stamps the authenticated member and the current time onto one agent-summary card. A caller who cannot read a page receives the same not-found result as a missing page. Tasks, embeds, and summary sources that the caller cannot read are omitted or marked denied without their titles. Objective, signal, and workforce failures become an unavailable card. An aborted read still rejects the whole request.
+The `dashboardPage` Remote namespace is separate from objectives, signals, and workforce. `list`, `get`, and `create` are the browser methods. `save` and `rewriteSummary` are Host methods for a later editor and for a routine duty. `rewriteSummary` stamps the authenticated member and the current time onto one agent-summary card. A caller who cannot read a page receives the same not-found result as a missing page. Tasks, embeds, and summary sources that the caller cannot read are omitted or marked denied without their titles. Objective cards read the shared objectives only for members of the Goals `spaceId`; other viewers see an unavailable card. Objective, signal, and workforce failures become an unavailable card. An aborted read still rejects the whole request.
 
 Cards live in the revision text of a content page whose media type is `application/vnd.cantilune.dashboard+json`. This package does not add a page kind. The saved database view kind `dashboard` is unchanged and still stores no config. The Host parser is a copy of the Space parser so this package does not take a runtime dependency on the ledger. A contract test compares them. Principals of kind `local-user`, `account`, or `agent` may call. `automation` may not. A routine that rewrites a summary must present a verified member peer.
 
