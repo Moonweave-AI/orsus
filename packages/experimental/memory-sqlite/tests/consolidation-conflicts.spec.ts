@@ -66,10 +66,10 @@ it('does not merge similar people from co-occurrence or one repeated observation
     await memory.remember(write('Shared observation', { entities: [name] }))
   }
   const alan = await memory.remember(write('Alan lives in Paris', {
-    entities: [names[0]!], entity: names[0], predicate: 'city', validFrom: day(1),
+    entities: [names[0]!], entity: names[0]!, predicate: 'city', validFrom: day(1),
   }))
   const alana = await memory.remember(write('Alana lives in Rome', {
-    entities: [names[1]!], entity: names[1], predicate: 'city', validFrom: day(2),
+    entities: [names[1]!], entity: names[1]!, predicate: 'city', validFrom: day(2),
   }))
   expect((await memory.consolidate(alice, { from: day(9), to: day(11) })).invalidated).toEqual([])
   expect((await memory.listCurrent(alice, { limit: 30 })).items.map(fact => fact.id)).toEqual(expect.arrayContaining([alan, alana]))

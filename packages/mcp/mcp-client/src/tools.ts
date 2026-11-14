@@ -22,6 +22,7 @@ import type { ContentBlock } from '@moonweaveai/dsh-llm'
 import type { ToolDefinition, ToolExecution, ToolExecutionResult } from '@moonweaveai/dsh-tools'
 import { assertSupportedJsonSchema } from '@moonweaveai/dsh-tools'
 import type { JsonSchemaNode } from '@moonweaveai/dsh-tools'
+import { TASKS_EXTENSION } from './tasks.ts'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 
 /** Resolved options relevant to tool bridging. */
@@ -134,7 +135,8 @@ export async function syncTools(
       description: tool.description ?? '',
       inputSchema: tool.inputSchema,
       outputSchema: tool.outputSchema,
-      taskRequired: tool.execution?.taskSupport === 'required',
+      taskRequired: tool.execution?.taskSupport === 'required'
+        && client.getServerCapabilities()?.extensions?.[TASKS_EXTENSION] === undefined,
       call: (args, execution) => client.callTool(
         { name: tool.name, arguments: args },
         { signal: execution.signal, timeout: opts.toolCallTimeoutMs, toolDefinition: tool },
@@ -204,7 +206,7 @@ export interface McpToolDefinitionOptions {
   inputSchema: Record<string, unknown>
   /** Advertised structured output schema, when present. */
   outputSchema?: unknown
-  /** Whether the upstream tool requires the unsupported task execution extension. */
+  /** Whether the upstream tool requires the unsupported legacy core Tasks protocol. */
   taskRequired?: boolean
   /**
    * Obtain one raw MCP result from the provider.

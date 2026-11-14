@@ -130,6 +130,22 @@ async function boot(web = false) {
   await ctx.plugin(TypertRegistry)
   await ctx.plugin(RemoteAccess)
   await ctx.plugin(Gateway)
+  class GoalsFixture extends TypertRemoteService {
+    constructor(owner: Context) { super(owner, 'goalsPage') }
+
+    @Remote
+    getTree() {
+      const invocation = this.ctx.invocation
+      return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
+    }
+
+    @Remote
+    write() {
+      const invocation = this.ctx.invocation
+      return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
+    }
+  }
+  await ctx.plugin(GoalsFixture)
   await ctx.plugin(ResidentProfileFixture)
   const plugin = ctx.plugin(SpacePeerAuth)
   await plugin.await()
@@ -332,6 +348,20 @@ describe('Space peer authentication', () => {
     for (const secret of [login.token, proof, second.token, secondProof]) expect(observed).not.toContain(secret)
     expect(observed).not.toContain('space-peer.bind')
     expect(observed).not.toContain('space-peer.unbind')
+  })
+
+  it('allows only the exact Goals read route and revokes its proof on membership removal', async () => {
+    const { ctx, login, member } = await boot()
+    const fetch = workerFetch(ctx)
+    const proof = await exchange(fetch, login.token)
+    const allowed = await rawCall(fetch, 'goalsPage/getTree', {}, proof)
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toMatchObject({ result: { ok: true, value: { principalId: member.principalId } } })
+    expect(await (await rawCall(fetch, 'goalsPage/write', {}, proof)).json())
+      .toMatchObject({ result: { ok: true, value: null } })
+    expect((await rawCall(fetch, 'goalsPage/getTree', {})).status).toBe(401)
+    await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
+    expect((await rawCall(fetch, 'goalsPage/getTree', {}, proof)).status).toBe(401)
   })
 
   it('keeps exact Host identity and denies non-unary or raw use of a bound Peer', async () => {

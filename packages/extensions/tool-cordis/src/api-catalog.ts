@@ -82,6 +82,34 @@ export interface TypeApiEntry {
 /** Every harness `ctx.<key>` service, sorted by key. */
 export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
+    key: 'a2aPeers',
+    summary: 'Service of calls to configured external A2A agents.',
+    description: 'Service of calls to configured external A2A agents. Every call passes the authorizer first; a denied call sends no request and throws `peer-denied`. The plugin\'s authorizer denies calls of a resident under an autonomy cap (`ctx.autonomyCaps`).',
+    methods: [
+      {
+        signature: 'sendMessage(peer: string, message: PeerMessage, options?: PeerCallOptions): Promise<PeerTaskResult>',
+        description: 'Send one message to a peer.',
+        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'message', description: 'text and optional continuation.' }, { name: 'options', description: 'calling resident.' }],
+        returns: 'the task the peer returned.',
+        throws: ['A2aError `peer-denied`, `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`, or `peer-response-invalid`.'],
+      },
+      {
+        signature: 'getTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>',
+        description: 'Read one task from a peer.',
+        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }, { name: 'options', description: 'calling resident.' }],
+        returns: 'the task.',
+        throws: ['A2aError as {@link A2aPeerClient.sendMessage} does.'],
+      },
+      {
+        signature: 'cancelTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>',
+        description: 'Ask a peer to cancel one task.',
+        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }, { name: 'options', description: 'calling resident.' }],
+        returns: 'the task after the request.',
+        throws: ['A2aError as {@link A2aPeerClient.sendMessage} does.'],
+      },
+    ],
+  },
+  {
     key: 'agentBus',
     summary: 'Agent bus Service Definition.',
     description: 'Agent bus Service Definition. The provider stores threads and envelopes and delivers them; tools and hosts call it on behalf of a member.',
@@ -8528,10 +8556,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>',
-        description: 'Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`. A failing step leaves the resident in `offboarding`; call WorkforceService.resumeOffboarding.',
+        description: 'Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`. A failing step leaves the resident in `offboarding`; call WorkforceService.resumeOffboarding. Repeat with the same owner and request to resume an incomplete offboarding.',
         parameters: [{ name: 'id', description: 'the offboarding proposal.' }, { name: 'approval', description: 'the owner\'s approval, whose `requestId` is the proposal\'s inbox item.' }],
         returns: 'the archived record.',
-        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when the proposal was already executed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.', 'OffboardingIncomplete when an offboarder fails.'],
+        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when execution finished or the offboarding record changed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.', 'OffboardingIncomplete when an offboarder fails.'],
+      },
+      {
+        signature: 'rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>',
+        description: 'Dismiss a pending proposal, including one whose inbox item is already closed. Removes the stored proposal.',
+        parameters: [{ name: 'id', description: 'proposal to reject.' }, { name: 'by', description: 'the human owner.' }],
+        returns: 'when removal is committed; the resident record is unchanged.',
+        throws: ['WorkforceNotAuthorized when the caller is not the owner.', 'ApprovalReplayed when execution has already begun.'],
       },
       {
         signature: 'resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>',
@@ -9594,8 +9629,36 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
+    name: 'A2aArtifact',
+    declaration: 'export interface A2aArtifact {\n    readonly artifactId: string;\n    readonly name?: string | undefined;\n    readonly parts: readonly A2aTextPart[];\n}',
+  },
+  {
+    name: 'A2aMessage',
+    declaration: 'export interface A2aMessage {\n    readonly messageId: string;\n    readonly contextId?: string | undefined;\n    readonly taskId?: string | undefined;\n    readonly role: A2aRole;\n    readonly parts: readonly A2aTextPart[];\n    readonly metadata?: Readonly<Record<string, unknown>> | undefined;\n}',
+  },
+  {
+    name: 'A2aRole',
+    declaration: 'export type A2aRole = \'ROLE_USER\' | \'ROLE_AGENT\';',
+  },
+  {
     name: 'A2aSignalInput',
     declaration: 'export interface A2aSignalInput {\n    readonly taskId: string;\n    readonly title: string;\n    readonly body: string;\n    readonly url?: string;\n    readonly publishedAt?: number;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
+    name: 'A2aTask',
+    declaration: 'export interface A2aTask {\n    readonly id: string;\n    readonly contextId: string;\n    readonly status: A2aTaskStatus;\n    readonly artifacts?: readonly A2aArtifact[] | undefined;\n    readonly history?: readonly A2aMessage[] | undefined;\n    readonly metadata?: Readonly<Record<string, unknown>> | undefined;\n}',
+  },
+  {
+    name: 'A2aTaskState',
+    declaration: 'export type A2aTaskState = (typeof A2A_TASK_STATES)[number];',
+  },
+  {
+    name: 'A2aTaskStatus',
+    declaration: 'export interface A2aTaskStatus {\n    readonly state: A2aTaskState;\n    readonly message?: A2aMessage | undefined;\n    readonly timestamp: string;\n}',
+  },
+  {
+    name: 'A2aTextPart',
+    declaration: 'export interface A2aTextPart {\n    readonly text: string;\n    readonly mediaType?: string | undefined;\n    readonly metadata?: Readonly<Record<string, unknown>> | undefined;\n}',
   },
   {
     name: 'AcceptanceConsumerId',
@@ -12658,8 +12721,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PeerAdmission = {\n    readonly peer: PeerScope;\n} | {\n    readonly rejection: 401 | 403;\n};',
   },
   {
+    name: 'PeerCallOptions',
+    declaration: 'export interface PeerCallOptions {\n    readonly actor?: ResidentId | undefined;\n}',
+  },
+  {
     name: 'PeerId',
     declaration: 'export type PeerId = Branded<\'PeerId\'>;',
+  },
+  {
+    name: 'PeerMessage',
+    declaration: 'export interface PeerMessage {\n    readonly text: string;\n    readonly taskId?: string | undefined;\n    readonly contextId?: string | undefined;\n}',
   },
   {
     name: 'PeerOptions',
@@ -12668,6 +12739,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PeerScope',
     declaration: 'export interface PeerScope {\n    readonly id: PeerId;\n    readonly ctx: Context;\n    readonly principal: Principal;\n    readonly signal: AbortSignal;\n    readonly interactions: \'answer\' | \'none\';\n    dispose(): Promise<void>;\n}',
+  },
+  {
+    name: 'PeerTaskResult',
+    declaration: 'export interface PeerTaskResult {\n    readonly trust: \'untrusted\';\n    readonly task: A2aTask;\n}',
   },
   {
     name: 'PendingModule',

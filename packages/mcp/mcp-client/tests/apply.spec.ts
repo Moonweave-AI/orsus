@@ -32,6 +32,7 @@ const { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotification
       mockSetNotificationHandler('notifications/tools/list_changed', options.listChanged.tools.onChanged)
     }
     getServerCapabilities = () => ({ tools: {} })
+    getProtocolEra = () => 'legacy'
     getInstructions(): string | undefined { return undefined }
   }
   return { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotificationHandler, MockClient }

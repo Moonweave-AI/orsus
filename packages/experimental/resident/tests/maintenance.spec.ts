@@ -1,5 +1,5 @@
 /** Summary persistence, identity publication, and serialized maintenance leases. */
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import SqliteMemory from '@moonweaveai/dsh-experimental-memory-sqlite'
 import { ResidentId, TopicKey } from '../src/index.ts'
 import { textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -147,4 +147,19 @@ it('rejects a cancelled queued caller before release and preserves all later lea
     releaseThird.resolve(undefined)
     await first
   }
+})
+
+it('cancels the admitted Agent when the request aborts during the operation', async () => {
+  const { ctx } = await bootHost(await makeDisk())
+  const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
+  const abort = new AbortController()
+  const result = ctx.residentMaintenance.run(resident.id, '2026-11-08', {
+    owner: ctx, model: { provider: 'mock', model: 'mock' }, signal: abort.signal, setup: () => undefined,
+  }, async (agent) => {
+    const cancel = vi.spyOn(agent, 'cancel')
+    abort.abort(new Error('stop'))
+    expect(cancel).toHaveBeenCalledWith({ kind: 'disposed' })
+    return 'finished'
+  })
+  expect(await result).toBe('finished')
 })

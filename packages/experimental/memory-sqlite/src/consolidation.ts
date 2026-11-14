@@ -87,7 +87,7 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
       for (const alias of neighbors(member)) group.add(alias)
     }
     const members = [...group].sort()
-    const head = members.reduce((smallest, member) => member < smallest ? member : smallest)
+    const head = members.reduce(smallest => smallest)
     for (const member of members) {
       canonical.set(member, head)
       db.prepare('UPDATE entities SET aliases = ? WHERE resident = ? AND name = ?')
