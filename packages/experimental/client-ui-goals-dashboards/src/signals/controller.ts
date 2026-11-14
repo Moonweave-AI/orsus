@@ -7,8 +7,6 @@
 
 import { Context } from '@moonweaveai/cordis'
 import type { HumanInboxItem, InboxItemState } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SignalRecord, SignalStory } from '@moonweaveai/dsh-experimental-signals'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
@@ -16,13 +14,12 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typer
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import z from '@moonweaveai/schemastery'
 import type {
-  SignalsListRequest, SignalsProposal, SignalsProposalState, SignalsRadarView, SignalsRoute, SignalsSignalView,
+  SignalsListRequest, SignalsProposal, SignalsProposalState, SignalsRadarView, SignalsSignalView,
   SignalsStoryView,
 } from './types.ts'
+import { SignalVisibility } from './visibility.ts'
 
 const DAY_MS = 86_400_000
-const HUMAN_PRINCIPAL_KINDS: readonly string[] = ['local-user', 'account']
-const DUTY_KEY_SEPARATOR = '\u001f'
 const PROPOSAL_TRIGGER = /^signal:(.+)$/
 
 /** Tunables of the signal radar, set under `signals` in the plugin configuration. */
@@ -93,6 +90,7 @@ interface FoundProposal {
  */
 export class SignalsController extends TypertRemoteService {
   static readonly inject = inject
+  private readonly visibility: SignalVisibility
 
   /**
    * @param ctx - Host context carrying the services in {@link inject}.
@@ -100,6 +98,7 @@ export class SignalsController extends TypertRemoteService {
    */
   constructor(ctx: Context, private readonly config: SignalsControllerConfig) {
     super(ctx, 'signalsPage')
+    this.visibility = new SignalVisibility(ctx, config.signals.spaceId)
   }
 
   /**
@@ -121,7 +120,7 @@ export class SignalsController extends TypertRemoteService {
     for (const story of this.ctx.signals.stories()) {
       signal.throwIfAborted()
       if (story.lastSeen < since) continue
-      const records = this.readable(story)
+      const records = this.visibility.readable(story)
       if (records === undefined) {
         withheld += 1
         continue
@@ -138,26 +137,9 @@ export class SignalsController extends TypertRemoteService {
     if (invocation === undefined) throw unauthenticated('invocation context is missing')
     const member = this.ctx.verifiedSpaceMember(invocation.peer)
     if (member === undefined) throw unauthenticated('authenticated Space member peer is required')
-    if (member.spaceId !== this.config.signals.spaceId) throw forbidden('this Space cannot read these signals')
-    const registry = this.ctx.spaceRegistry
-    const active = registry.listMembers(member.spaceId).some(row => row.principalId === member.principalId && row.status === 'active')
-    if (!active) throw forbidden('caller is not an active member of this Space')
-    const principal = registry.getPrincipal(member.principalId)
-    if (principal === undefined || !HUMAN_PRINCIPAL_KINDS.includes(principal.kind)) {
-      throw forbidden('caller is not an active human Space principal')
-    }
+    const denial = this.visibility.denial(member)
+    if (denial !== undefined) throw forbidden(denial)
     return member
-  }
-
-  /** The story's signals, or `undefined` when any is message-derived or can no longer be read. */
-  private readable(story: SignalStory): readonly SignalRecord[] | undefined {
-    const records: SignalRecord[] = []
-    for (const id of story.signals) {
-      const record = this.ctx.signals.signal(id)
-      if (record === undefined || record.messageScope !== undefined) return undefined
-      records.push(record)
-    }
-    return records
   }
 
   /**
@@ -199,40 +181,9 @@ export class SignalsController extends TypertRemoteService {
         scoredAt: score.scoredAt,
       },
       matched: [...score.matchedDescriptionIds],
-      routes: this.routes(story, member),
+      routes: this.visibility.routes(story, member),
       proposal: proposalView(proposal),
       signals: records.slice(0, this.config.signals.signalPreviewLimit).map(signalView),
-    }
-  }
-
-  /**
-   * Residents the story reached, grouped with their duties. A resident the member cannot read, whether unknown or
-   * outside the persona-page permission, is left out so the radar does not reveal who exists.
-   */
-  private routes(story: SignalStory, member: VerifiedSpaceMember): readonly SignalsRoute[] {
-    const duties = new Map<string, string[]>()
-    for (const key of story.routedDuties) {
-      const at = key.indexOf(DUTY_KEY_SEPARATOR)
-      const residentId = key.slice(0, at)
-      duties.set(residentId, [...duties.get(residentId) ?? [], key.slice(at + 1)])
-    }
-    const routes: SignalsRoute[] = []
-    for (const [residentId, dutyIds] of duties) {
-      const resident = this.visibleResident(member, residentId)
-      if (resident !== undefined) routes.push({ residentId, residentName: resident.name, dutyIds })
-    }
-    return routes
-  }
-
-  private visibleResident(member: VerifiedSpaceMember, residentId: string): ResidentView | undefined {
-    const resident = this.ctx.residents.get(ResidentId(residentId))
-    if (resident === undefined || resident.charter.personaPage.spaceId !== member.spaceId) return undefined
-    try {
-      this.ctx.spaceRegistry.assertPageAction(resident.charter.personaPage.pageId, member.principalId, 'read')
-      return resident
-    } catch (denied: unknown) {
-      if (denied instanceof Error && denied.name === 'SpaceStateError') return undefined
-      throw denied
     }
   }
 }

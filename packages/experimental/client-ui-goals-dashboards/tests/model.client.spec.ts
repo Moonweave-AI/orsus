@@ -31,6 +31,15 @@ describe('dashboard presentation model', () => {
     expect(withdrawsPage('error.transport')).toBe(false)
   })
 
+  it.each([NaN, Infinity, -Infinity])('keeps non-finite chart inputs out of CSS and SVG: %s', (value) => {
+    expect(barWidth(value, 1)).toBe('0%')
+    expect(barWidth(1, value)).toBe('0%')
+    expect(pieShare(value, 1)).toBe('0%')
+    expect(pieShare(1, value)).toBe('0%')
+    expect(linePoints([{ label: 'invalid', value }])).toBe('')
+    expect(linePoints([{ label: 'invalid', value }, { label: 'valid', value: 2 }])).toBe('50,4')
+  })
+
   it('formats bars, pies, lines, and unknown status tokens', () => {
     expect(barWidth(1, 0)).toBe('0%')
     expect(barWidth(5, 2)).toBe('100%')

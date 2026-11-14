@@ -67,33 +67,34 @@ export function workforceStateLabel(state: string, t: DashboardTranslate): strin
 }
 
 /**
- * Width of one bar relative to the largest value in its card.
+ * Width of one bar relative to the largest value in its card; non-finite inputs yield zero.
  * @param value - bar value.
  * @param max - largest value in the card. Zero yields a zero width.
  * @returns a CSS percentage.
  */
 export function barWidth(value: number, max: number): string {
-  if (max <= 0) return '0%'
-  return `${String(Math.min(100, value / max * 100))}%`
+  if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0) return '0%'
+  return `${String(Math.max(0, Math.min(100, value / max * 100)))}%`
 }
 
 /**
- * Share of one pie slice.
+ * Share of one pie slice, clamped to 0–100%; non-finite inputs yield zero.
  * @param value - slice value.
  * @param total - sum of the slices. Zero yields zero.
  * @returns a percentage rounded to the nearest integer.
  */
 export function pieShare(value: number, total: number): string {
-  if (total <= 0) return '0%'
-  return `${String(Math.round(value / total * 100))}%`
+  if (!Number.isFinite(value) || !Number.isFinite(total) || total <= 0) return '0%'
+  return `${String(Math.round(Math.max(0, Math.min(1, value / total)) * 100))}%`
 }
 
 /**
- * Lay a line series in a 100 by 40 view box. One sample stays visible at the center.
+ * Lay finite samples in a 100 by 40 view box. One sample stays visible at the center.
  * @param points - series values in stored order.
- * @returns a polyline `points` attribute, or an empty string when the series is empty.
+ * @returns a polyline `points` attribute, or an empty string when no finite samples remain.
  */
 export function linePoints(points: readonly DashboardPoint[]): string {
+  points = points.filter(point => Number.isFinite(point.value))
   if (points.length === 0) return ''
   const max = Math.max(...points.map(point => point.value))
   return points.map((point, index) => {

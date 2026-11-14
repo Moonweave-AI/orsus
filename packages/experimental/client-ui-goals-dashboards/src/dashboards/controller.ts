@@ -17,6 +17,8 @@ import {
   DASHBOARD_MEDIA_TYPE, DashboardDocumentError, parseDashboardDocument, serializeDashboardDocument,
   type DashboardLimits,
 } from './document.ts'
+import type { SignalsControllerConfig } from '../signals/controller.ts'
+import { SignalVisibility } from '../signals/visibility.ts'
 import { projectCards, type ProjectInput, type ProjectObjective, type ProjectStory, type ProjectTask } from './project.ts'
 import type { DashboardDocument, DashboardPageSummary, DashboardView, RewriteRequest } from './types.ts'
 
@@ -79,13 +81,15 @@ interface ObjectiveBranch {
  */
 export class DashboardsController extends TypertRemoteService {
   static readonly inject = inject
+  private readonly visibility: SignalVisibility
 
   /**
    * @param ctx - Host context with Space, objectives, signals, workforce, and residents.
-   * @param config - validated dashboard limits.
+   * @param config - validated dashboard limits and signal-store Space binding.
    */
-  constructor(ctx: Context, private readonly config: DashboardsConfig) {
+  constructor(ctx: Context, private readonly config: DashboardsConfig & SignalsControllerConfig) {
     super(ctx, 'dashboardPage')
+    this.visibility = new SignalVisibility(ctx, config.signals.spaceId)
   }
 
   /**
@@ -271,7 +275,7 @@ export class DashboardsController extends TypertRemoteService {
     const tasks = this.tasks(member, signal)
     const objectives = this.objectives(signal)
     const workforce = this.workforce(member, signal)
-    const stories = this.stories(signal)
+    const stories = this.stories(member, signal)
     return {
       tasks: tasks.tasks, tasksTruncated: tasks.truncated,
       objectives: objectives.objectives, objectivesStatus: objectives.objectivesStatus,
@@ -334,10 +338,14 @@ export class DashboardsController extends TypertRemoteService {
     }
   }
 
-  private stories(signal: AbortSignal): StoryRows {
+  private stories(member: VerifiedSpaceMember, signal: AbortSignal): StoryRows {
     try {
       signal.throwIfAborted()
-      const all = this.ctx.signals.stories()
+      if (this.visibility.denial(member) !== undefined) return { stories: [], storiesTruncated: false, storiesStatus: 'unavailable' }
+      const all = this.ctx.signals.stories().filter((story) => {
+        signal.throwIfAborted()
+        return this.visibility.readable(story) !== undefined
+      })
       const limited = all.slice(0, this.config.storySampleLimit)
       return {
         storiesStatus: 'ok',
@@ -345,10 +353,7 @@ export class DashboardsController extends TypertRemoteService {
         stories: limited.map(story => ({
           id: story.id, title: story.title, relevance: story.score.relevance, cosine: story.score.cosine,
           credibility: story.score.credibility, novelty: story.score.novelty,
-          routedResidents: story.routedDuties.flatMap((key) => {
-            const resident = key.split('\u001f')[0]
-            return resident === undefined || resident.length === 0 ? [] : [resident]
-          }),
+          routedResidents: this.visibility.routes(story, member).map(route => route.residentId),
         })),
       }
     } catch (error: unknown) {

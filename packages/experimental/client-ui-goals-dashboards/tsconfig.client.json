@@ -15,7 +15,8 @@
     "src/dashboards/controller.ts",
     "src/dashboards/document.ts",
     "src/dashboards/project.ts",
-    "src/signals/controller.ts"
+    "src/signals/controller.ts",
+    "src/signals/visibility.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

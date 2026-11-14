@@ -132,6 +132,7 @@ function fixture(options: {
   member?: { spaceId: string; principalId: string } | null
   kind?: string | undefined
   active?: boolean | undefined
+  signalsSpaceId?: string
   config?: Partial<DashboardsConfig>
 } = {}) {
   const ctx = new Context()
@@ -147,9 +148,11 @@ function fixture(options: {
       id: string
       title: string
       score: { relevance: number; cosine: number; credibility: number; novelty: number }
+      signals: string[]
       routedDuties: string[]
       embedding?: number[]
     }[]),
+    signal: vi.fn((_id: string): { messageScope: object | undefined } | undefined => ({ messageScope: undefined })),
     records: vi.fn(() => [] as { residentId: string; state: string }[]),
     get: vi.fn((_id: string) => undefined as { charter: { personaPage: { spaceId: string; pageId: string } } } | undefined),
     member: vi.fn(() => options.member === null ? undefined : options.member ?? { spaceId: 'space', principalId: 'human' }),
@@ -158,10 +161,13 @@ function fixture(options: {
   ctx.provide('spaceRegistry', ledger as never)
   ctx.provide('verifiedSpaceMember', services.member as never)
   ctx.provide('objectives', { tree: services.tree } as never)
-  ctx.provide('signals', { stories: services.stories } as never)
+  ctx.provide('signals', { stories: services.stories, signal: services.signal } as never)
   ctx.provide('workforce', { records: services.records } as never)
   ctx.provide('residents', { get: services.get } as never)
-  const controller = new DashboardsController(ctx, Config(options.config ?? {}))
+  const controller = new DashboardsController(ctx, {
+    ...Config(options.config ?? {}),
+    signals: { spaceId: options.signalsSpaceId ?? 'space', windowDays: 7, storyLimit: 100, signalPreviewLimit: 3, inboxScanLimit: 500 },
+  })
   return { ctx, ledger, controller, services }
 }
 
@@ -251,8 +257,8 @@ describe('dashboard Host adapter', () => {
       return undefined
     })
     services.stories.mockReturnValue([{
-      id: 'story', title: 'Story', embedding: [1], score: { relevance: 1, cosine: 2, credibility: 3, novelty: 4 },
-      routedDuties: ['resident\u001fduty', '\u001fduty', 'solo'],
+      id: 'story', title: 'Story', signals: ['public'], embedding: [1], score: { relevance: 1, cosine: 2, credibility: 3, novelty: 4 },
+      routedDuties: ['kept\u001fduty', 'kept\u001fother', 'blocked\u001fduty', 'foreign\u001fduty', 'gone\u001fduty'],
     }])
     const page = board(ledger, [
       { kind: 'metric', id: 'running', title: 'Running', source: { kind: 'tasks', status: 'running' } },
@@ -301,7 +307,7 @@ describe('dashboard Host adapter', () => {
     expect(view.cards.find(card => card.id === 'radar')).toEqual({
       id: 'radar', title: 'Radar', kind: 'signal-radar', status: 'ok', truncated: false,
       stories: [{
-        id: 'story', title: 'Story', relevance: 1, cosine: 2, credibility: 3, novelty: 4, routedResidents: ['resident', 'solo'],
+        id: 'story', title: 'Story', relevance: 1, cosine: 2, credibility: 3, novelty: 4, routedResidents: ['kept'],
       }],
     })
     const summary = view.cards.find(card => card.id === 'sum')
@@ -316,6 +322,31 @@ describe('dashboard Host adapter', () => {
     expect(view.cards.find(card => card.id === 'embed')).toMatchObject({ access: 'visible', pageTitle: 'Shown' })
     expect(JSON.stringify(view)).not.toContain('Secret')
     expect(JSON.stringify(view)).not.toContain('embedding')
+  })
+
+  it('withholds message-derived and missing-signal stories before applying the sample limit', async () => {
+    const { controller, ledger, services } = fixture({ config: { storySampleLimit: 1 } })
+    const score = { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }
+    services.stories.mockReturnValue([
+      { id: 'message', title: 'Private message body', signals: ['public', 'message'], score, routedDuties: [] },
+      { id: 'missing', title: 'Deleted signal title', signals: ['missing'], score, routedDuties: [] },
+      { id: 'public', title: 'Public story', signals: ['public'], score, routedDuties: [] },
+    ])
+    services.signal.mockImplementation(id => id === 'missing' ? undefined : { messageScope: id === 'message' ? {} : undefined })
+    const page = board(ledger, [{ kind: 'signal-radar', id: 'radar', title: 'Radar' }])
+    const result = await controller.get({ pageId: page.id }, signal())
+    expect(result.cards).toMatchObject([{ status: 'ok', truncated: false, stories: [{ id: 'public' }] }])
+    expect(JSON.stringify(result)).not.toContain('Private message body')
+    expect(JSON.stringify(result)).not.toContain('Deleted signal title')
+  })
+
+  it.each([{ signalsSpaceId: 'other' }, { kind: 'agent' }])('withholds the signal store from an unauthorized dashboard viewer: %j', async (options) => {
+    const { controller, ledger, services } = fixture(options)
+    const page = board(ledger, [{ kind: 'signal-radar', id: 'radar', title: 'Radar' }])
+    expect((await controller.get({ pageId: page.id }, signal())).cards).toMatchObject([
+      { status: 'unavailable', stories: [] },
+    ])
+    expect(services.stories).not.toHaveBeenCalled()
   })
 
   it('turns objective, workforce, and signal failures into unavailable cards', async () => {
@@ -347,8 +378,8 @@ describe('dashboard Host adapter', () => {
     ledger.add({ title: 'First', kind: 'task', status: 'running', assigneeAgentId: 'human' })
     ledger.add({ title: 'Second', kind: 'task', status: 'queued', assigneeAgentId: 'human' })
     services.stories.mockReturnValue([
-      { id: 'one', title: 'One', score: { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }, routedDuties: [] },
-      { id: 'two', title: 'Two', score: { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }, routedDuties: [] },
+      { id: 'one', title: 'One', signals: ['one'], score: { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }, routedDuties: [] },
+      { id: 'two', title: 'Two', signals: ['two'], score: { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }, routedDuties: [] },
     ])
     const page = board(ledger, [
       { kind: 'task-list', id: 'tasks', title: 'Tasks' },

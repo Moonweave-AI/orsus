@@ -131,7 +131,7 @@ None.
 
 - The browser page creates an empty dashboard and reads cards. It does not edit individual cards. `save` and `rewriteSummary` are Host methods.
 - Burndown and workload use the tasks the caller can read now. They are not a historical series.
-- Signal stories have no per-story access check. Reading the dashboard page is the check. Embeddings and proposal state are omitted.
+- Signal cards use the radar’s configured-Space and active-human checks, withhold message-derived or missing-signal stories, and omit residents whose persona pages the viewer cannot read. Embeddings and proposal state are omitted.
 - A task sample stops at `taskSampleLimit`, and a signal card stops at `storySampleLimit`. The card says the sample is capped.
 - Workforce rows count only residents whose persona page is in the caller's Space and readable now.
 - Card ids, titles, authors, and source ids share `maxTitleLength`. A deployment with longer ids raises that limit.
