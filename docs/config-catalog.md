@@ -1499,7 +1499,7 @@ export interface InspectorOptions {
 
 ## `@moonweaveai/dsh-experimental-memory-sqlite`
 
-- `source`: [`packages/experimental/memory-sqlite/src/index.ts:73`](../packages/experimental/memory-sqlite/src/index.ts)
+- `source`: [`packages/experimental/memory-sqlite/src/index.ts:76`](../packages/experimental/memory-sqlite/src/index.ts)
 
 ```ts config-catalog
 /** Provider configuration. */
@@ -1523,18 +1523,36 @@ export interface Config {
   candidateLimit?: number
   /** Age in days at which the recency term of the recall blend halves. Defaults to 30. */
   recencyHalfLifeDays?: number
-  /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 30. */
+  /** A fact must be created and last recalled at least this many days before the pass to decay. Defaults to 60. */
   decayAfterDays?: number
   /** Factor in [0.01, 1] multiplied into a decaying fact's recall weight at each pass. Defaults to 0.5. */
   decayFactor?: number
   /** Lowest recall weight decay reaches, in [0.01, 1]. Defaults to 0.1. */
   decayFloor?: number
+  /** Minimum name similarity for alias discovery supported by an identical fact. Defaults to 0.85. */
+  aliasSimilarity?: number
+  /** Enable logged self-summary maintenance turns; requires jobs and resident maintenance services. */
+  consolidationSummary?: ConsolidationSummaryConfig | undefined
   /** Enables the vector index through the named model route; omitted, no vector table exists. */
   embedding?: EmbeddingConfig | undefined
 }
 
 /** Supported SQLite journal modes; `wal` is the default and the others serve filesystems without shared memory. */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
+
+/** Explicit model route and bounded input for self-summary turns. */
+export interface ConsolidationSummaryConfig {
+  /** Provider id of the model route. */
+  readonly provider: string
+  /** Model id requested for self-summary turns. */
+  readonly model: string
+  /** Maximum output tokens for the summary turn. */
+  readonly maxOutputTokens: number
+  /** Maximum characters of the complete logged user prompt, including instructions. */
+  readonly maxInputChars: number
+  /** Maximum current facts included in the prompt. */
+  readonly maxFacts: number
+}
 
 /** Names the model route that embeds statements and queries, and the length of its vectors. */
 export interface EmbeddingConfig {
@@ -1854,7 +1872,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:59`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:61`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2216,7 +2234,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:41`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:64`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -2241,6 +2259,50 @@ export interface Config {
   overloadDays: number
   /** Minutes between capability-gap scans when the task market is loaded. */
   gapScanMinutes: number
+  /** Days in one scorecard review period. */
+  scorecardPeriodDays: number
+  /** Minutes between checks for a period without scorecards. */
+  scorecardCheckMinutes: number
+  /** Missed metrics, of seven, that make a scorecard below target. */
+  scorecardMinMissedMetrics: number
+  /** Below-target review periods an improvement lasts before failed-improvement offboarding is due. */
+  scorecardImprovementPeriods: number
+  /** Seconds a metric source may take to read one resident before that resident fails. */
+  scorecardSourceTimeoutSeconds: number
+  /** Lowest first-pass acceptance rate, from 0 to 1. */
+  scorecardMinFirstPassAcceptance: number
+  /** Highest cost per accepted task, in US dollars. */
+  scorecardMaxCostPerAcceptedTaskUsd: number
+  /** Lowest deadline adherence rate, from 0 to 1. */
+  scorecardMinDeadlineAdherence: number
+  /** Lowest useful-proactive rate, from 0 to 1. */
+  scorecardMinUsefulProactiveRate: number
+  /** Lowest positive share of peer feedback, from 0 to 1. */
+  scorecardMinPeerFeedback: number
+  /** Most safety events in one review period. */
+  scorecardMaxSafetyEvents: number
+  /** Fewest activations per week. */
+  scorecardMinWeeklyActivations: number
+  /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
+  assembly?: AssemblyConfig | undefined
+}
+
+/** Settings of resident assembly. The assembler is not registered while the block is absent. */
+export interface AssemblyConfig {
+  /** Space that receives persona pages. */
+  spaceId: string
+  /** Page under which persona pages are created; absent, they are created at the top of the Space. */
+  parentPageId?: string | undefined
+  /** A resident's monthly budget cap is its daily cap times this many days. */
+  monthlyDays: number
+  /** A resident's breaker threshold is its daily cap times this fraction, from 0.01 to 1. */
+  breakerDailyFraction: number
+  /** Inbox items read per page when looking for an earlier provisioning approval item. */
+  inboxScanPageSize: number
+  /** Maximum total stored template versions, including seeds and historical versions. */
+  maxStoredTemplateVersions: number
+  /** Resume assembly automatically when the owner decides a provisioning approval item. */
+  resumeOnDecision: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->

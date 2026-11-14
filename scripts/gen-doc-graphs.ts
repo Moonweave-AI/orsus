@@ -1049,6 +1049,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Resolves the configured model and opens the same daily Resident Session under an Agent with no tools.',
   },
   {
+    key: 'residentMaintenance',
+    pkg: 'experimental-resident',
+    title: 'Resident maintenance admission',
+    mode: 'core',
+    consumers: ['experimental-memory-sqlite'],
+    note: 'Serializes isolated maintenance turns per resident and releases each maintenance Agent before admitting the next.',
+  },
+  {
     key: 'duties',
     pkg: 'experimental-duty',
     title: 'Duty admission service',
@@ -1106,6 +1114,20 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     consumers: ['experimental-tool-workforce'],
     note: 'Stores requisitions and resident lifecycle records, enforces one transition table and the approval guards, and posts approval items to the human inbox.',
+  },
+  {
+    key: 'scorecards',
+    pkg: 'experimental-workforce',
+    title: 'Resident scorecards',
+    mode: 'core',
+    note: 'Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards.',
+  },
+  {
+    key: 'roleTemplates',
+    pkg: 'experimental-workforce',
+    title: 'Role templates',
+    mode: 'core',
+    note: 'Stores versioned role templates and serves the latest of each; the workforce assembler composes a resident from one template and its requisition.',
   },
   {
     key: 'taskMarket',

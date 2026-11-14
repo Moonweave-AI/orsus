@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/workforce.md
 /workforce:
-  en: 8d9ceee474f59290
-  zh: 79a6d48981e95ae3
+  en: a374278a6a113740
+  zh: 56a6766ab704d545
 /workforce/identities:
   en: f3c62e01135f7ba3
   zh: 7f06cf97aa126826
@@ -23,6 +23,12 @@
 /workforce/signals:
   en: bc36c3fad12fcf43
   zh: 5edff59cb42ef1bc
+/workforce/scorecards:
+  en: d41832c57589c99b
+  zh: c55136a94847d6c7
+/workforce/role-templates-and-assembly:
+  en: bdf1eb87a951b8e4
+  zh: 295705f77c7ce7e5
 /workforce/provider-seams:
   en: 947dbb7a4adcddab
   zh: a1cfafb37e219c3d

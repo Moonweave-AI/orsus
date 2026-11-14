@@ -92,7 +92,16 @@ describe('200-fact recall audit (G1 gate)', () => {
 
     const accuracy = correctRecalls / samples.length
     expect(accuracy).toBeGreaterThanOrEqual(0.85)
-  })
+    await memory.consolidate(alice, { from: day(1), to: day(31) })
+    let after = 0
+    for (let i = 0; i < samples.length; i++) {
+      const sample = samples[i]!
+      const results = await memory.recall({ resident: alice, text: sample.queryText,
+        entities: sample.entities, limit: 5 })
+      if (results.some(item => item.id === storedIds[i])) after++
+    }
+    expect(after / samples.length).toBeGreaterThanOrEqual(accuracy)
+  }, 30000)
 
   it('excludes a fact marked wrong from later recall at current time while remaining readable at earlier times', async () => {
     const { memory, clock } = await mount()

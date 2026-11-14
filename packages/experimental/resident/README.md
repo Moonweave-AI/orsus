@@ -56,6 +56,7 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 |---|---|
 | `provision({ name, charter, state? }, approval)` | Validates the charter and `approval`, creates the resident at charter revision 1, and records `approval` on it. The state is `active` unless `probation` is requested. |
 | `get(id)` / `list()` | Read residents with their current charter; `list` includes archived residents, ordered by creation time and then id. |
+| `validateCharter(draft)` | Checks references and autonomy rules before a role or persona page is allocated, without writing or granting approval. `provision` checks again, including approval. |
 | `amendCharter(id, patch, expectedRevision, approval?)` | Replaces the patched charter fields after validating the result. It succeeds only when `expectedRevision` is the current revision, and then appends revision `expectedRevision + 1`. |
 | `archive(id, approval)` | Validates `approval`, marks the resident `archived`, and records `approval` as `archivedBy` with `archivedAt`; its charter and revisions stay readable. |
 | `registerCharterResolver(resolver)` | Adds a provider's answers about the objects charters name and about who may approve; returns a function that removes it. |
@@ -73,6 +74,8 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 | `applyCharterProposal(id, approval)` | Checks human approval and applies the proposal if the base revision is still current. |
 
 Failures are `ResidentError` subclasses with a stable `code`: `not-found`, `archived`, `revision-conflict`, `limit-reached`, `input-invalid`, `threads-unavailable`, `threads-closed`, `store-invalid`, the thread failures `topic-invalid` and `thread-store-invalid`, and the charter failures `charter-invalid`, `approval-required`, `approval-rejected`, and `verification-failed` described below. A `CharterRevisionConflict` carries `expected` and `current`. Read the resident again and resubmit against `current`. A refused charter change leaves storage unchanged. An input that violates the stored record schemas, such as an empty name, rejects with `ResidentInputInvalid`, which lists every `{ path, message }` issue, before anything is written.
+
+`residentMaintenance` provides Host-only, serialized maintenance admission shared with episode extraction. Admission lasts until the Agent is disposed, so concurrent consolidation waits instead of colliding with extraction. `readSummary` and `writeSummary` access the durable optional resident self-summary (at most 200 whitespace-separated words and 8000 characters); writes reject archived residents. Ordinary thread identity reads the current persisted summary and logs it through `resident:identity`. Unloading residents aborts and drains admitted maintenance before closing storage.
 
 ### Charter validation and approvals
 

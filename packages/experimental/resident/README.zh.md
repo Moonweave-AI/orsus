@@ -56,6 +56,7 @@ kind: "package-reference"
 |---|---|
 | `provision({ name, charter, state? }, approval)` | 校验章程与 `approval`，以章程修订 1 创建常驻 agent，并在其上记录 `approval`。除非请求 `probation`，状态为 `active`。 |
 | `get(id)` / `list()` | 读取常驻 agent 及其当前章程；`list` 包含已归档的，按创建时间再按 id 排序。 |
+| `validateCharter(draft)` | 在分配角色或人设页之前检查引用与自主级别规则，不写入数据或授予审批。`provision` 会再次检查，包括审批。 |
 | `amendCharter(id, patch, expectedRevision, approval?)` | 校验结果后替换补丁中的章程字段。仅当 `expectedRevision` 是当前修订时才成功，成功后追加修订 `expectedRevision + 1`。 |
 | `archive(id, approval)` | 校验 `approval`，把常驻 agent 标记为 `archived`，并把 `approval` 连同 `archivedAt` 记为 `archivedBy`；其章程与各修订仍可读取。 |
 | `registerCharterResolver(resolver)` | 加入某个提供方对章程所指对象以及谁可以审批的回答；返回移除它的函数。 |
@@ -73,6 +74,8 @@ kind: "package-reference"
 | `applyCharterProposal(id, approval)` | 校验人工审批，并在基础版本仍为当前版本时使修订生效。 |
 
 失败是带稳定 `code` 的 `ResidentError` 子类：`not-found`、`archived`、`revision-conflict`、`limit-reached`、`input-invalid`、`threads-unavailable`、`threads-closed`、`store-invalid`，线程失败 `topic-invalid` 与 `thread-store-invalid`，以及下文说明的章程失败 `charter-invalid`、`approval-required`、`approval-rejected` 与 `verification-failed`。`CharterRevisionConflict` 携带 `expected` 与 `current`；请重新读取该常驻 agent，并针对 `current` 重新提交。被拒绝的章程修改不会改变存储。违反存储记录 schema 的输入（例如空名称）会在写入任何内容之前以 `ResidentInputInvalid` 拒绝，它列出每一个 `{ path, message }` 问题。
+
+`residentMaintenance` 为 Host 提供与片段提取共用的串行维护准入。准入持续到 Agent 释放，因此并发整合会等待片段提取完成。`readSummary` 和 `writeSummary` 读写 resident 的可选持久自我摘要（最多 200 个按空白分隔的词，且不超过 8000 个字符）；已归档 resident 的写入会被拒绝。普通线程身份读取当前持久摘要，并通过 `resident:identity` 记录。卸载 resident 时先中止并等待维护结束，再关闭存储。
 
 ### 章程校验与审批
 

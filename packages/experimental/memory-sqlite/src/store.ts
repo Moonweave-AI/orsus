@@ -12,6 +12,7 @@ import {
 } from '@moonweaveai/dsh-experimental-memory'
 import { MemorySqliteError } from './errors.ts'
 import { decodeVector, encodeVector, entityKey, similarity } from './search.ts'
+import { consolidateFacts } from './consolidation.ts'
 import { runInTransaction } from './schema.ts'
 
 type Row = Record<string, SQLOutputValue>
@@ -63,7 +64,7 @@ export interface DecayPolicy {
   readonly floor: number
 }
 
-const FACT_COLUMNS = `f.id, f.statement, f.valid_from, f.invalid_at, f.source_session, f.source_seq, f.trust, f.recall_weight,
+const FACT_COLUMNS = `f.id, f.entity, f.predicate, f.statement, f.valid_from, f.invalid_at, f.source_session, f.source_seq, f.trust, f.recall_weight,
   (SELECT json_group_array(e.entity ORDER BY e.position) FROM fact_entities e WHERE e.fact_id = f.id) AS entities_json`
 
 const HOLDS_AT = `f.resident = ? AND f.valid_from <= ? AND (f.invalid_at IS NULL OR f.invalid_at > ?)
@@ -74,6 +75,8 @@ function toFact(row: Row): MemoryFact {
   return {
     id: FactId(String(row['id'])),
     statement: String(row['statement']),
+    ...(row['entity'] === null ? {} : { entity: String(row['entity']) }),
+    ...(row['predicate'] === null ? {} : { predicate: String(row['predicate']) }),
     entities: JSON.parse(String(row['entities_json'])) as string[],
     validFrom: new Date(Number(row['valid_from'])),
     ...(invalidAt === null ? {} : { invalidAt: new Date(Number(invalidAt)) }),
@@ -115,8 +118,8 @@ export class MemoryStore {
       this.invalidateRow(write.supersedes, write.validFrom.getTime(), `superseded by ${id}`, actor, write.resident)
       this.assertSharesEntity(write.supersedes, write.entities)
     }
-    this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt)
+    this.db.prepare(`INSERT INTO facts (id, resident, statement, valid_from, source_session, source_seq, trust, created_at, entity, predicate)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, write.resident, write.statement, write.validFrom.getTime(), write.source.session, write.source.seq, write.trust, createdAt, write.entity ?? null, write.predicate ?? null)
     write.entities.forEach((entity, position) => {
       const key = entityKey(entity)
       this.db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)').run(id, position, entity, key)
@@ -433,7 +436,7 @@ export class MemoryStore {
   }
 
   /**
-   * Fold duplicate current facts into the earliest one and decay unused ones, in one transaction. Two current facts are
+   * Discover aliases, resolve explicit predicate conflicts, fold duplicates, and decay unused facts in one transaction. Two current facts are
    * duplicates when resident, trust, normalized statement, and entity set agree. The earliest-valid fact survives; each
    * other duplicate is invalidated at its own `validFrom`, so it never held, with the system job `consolidation`.
    * A group is examined when at least one member was created inside the window.
@@ -441,15 +444,18 @@ export class MemoryStore {
    * @param from - window start, epoch milliseconds, inclusive.
    * @param to - window end, epoch milliseconds, exclusive.
    * @param decay - decay settings; decay is not limited to the window because use is measured by recall time.
-   * @returns the number of folded duplicates and of decayed facts.
+   * @param aliasSimilarity - minimum name similarity with shared-fact evidence.
+   * @returns folded and decayed counts plus structured-conflict invalidations.
    */
   consolidate(
     resident: ResidentId,
     from: number,
     to: number,
     decay: DecayPolicy,
-  ): { merged: number; decayed: number } {
+    aliasSimilarity: number,
+  ): { merged: number; decayed: number; invalidated: FactId[] } {
     return runInTransaction(this.db, () => {
+      const invalidated = consolidateFacts(this.db, resident, to, aliasSimilarity)
       const rows = this.db.prepare(`SELECT ${FACT_COLUMNS}, f.created_at FROM facts f WHERE f.resident = ? AND f.invalid_at IS NULL
         ORDER BY f.valid_from, f.created_at, f.id`).all(resident)
       const inWindow = (row: Row): boolean => Number(row['created_at']) >= from && Number(row['created_at']) < to
@@ -457,7 +463,7 @@ export class MemoryStore {
       for (const row of rows) {
         const entities = (JSON.parse(String(row['entities_json'])) as string[]).map(entityKey).sort()
         const statement = String(row['statement']).normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase()
-        const key = JSON.stringify([row['trust'], statement, entities])
+        const key = JSON.stringify([row['trust'], statement, entities, row['entity'], row['predicate']])
         const group = groups.get(key)
         if (group === undefined) {
           groups.set(key, { survivor: row, duplicates: [], examined: inWindow(row) })
@@ -480,7 +486,7 @@ export class MemoryStore {
       const { changes } = this.db.prepare(`UPDATE facts SET recall_weight = MAX(?, recall_weight * ?)
         WHERE resident = ? AND invalid_at IS NULL AND created_at <= ? AND COALESCE(last_used_at, created_at) <= ? AND recall_weight > ?`)
         .run(decay.floor, decay.factor, resident, threshold, threshold, decay.floor)
-      return { merged, decayed: Number(changes) }
+      return { merged, decayed: Number(changes), invalidated }
     })
   }
 }

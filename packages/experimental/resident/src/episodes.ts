@@ -71,6 +71,8 @@ function replySchema(config: Attempt['limits']) {
       statement: text,
       entities: z.array(text).max(config.maxFacts),
       validFrom: date,
+      entity: text.optional(),
+      predicate: text.optional(),
       supersedes: text.optional().transform(value => value === undefined ? undefined : FactId(value)),
     })).max(config.maxFacts),
     commitments: z.array(z.strictObject({ to: text, what: text, due: date.optional() })).max(config.maxCommitments),
@@ -104,8 +106,9 @@ export function parseExtractionOutput(
       resident: job.resident, session: job.session, fromSeq: job.from, toSeq: job.to, summary,
       commitments: commitments.map(({ due, ...commitment }) => ({ ...commitment, ...(due === undefined ? {} : { due }) })),
     },
-    facts: facts.map(({ supersedes, ...fact }) => ({
-      ...fact, trust: 'untrusted' as const, ...(supersedes === undefined ? {} : { supersedes }),
+    facts: facts.map(({ supersedes, entity, predicate, ...fact }) => ({
+      ...fact, ...(entity === undefined ? {} : { entity }), ...(predicate === undefined ? {} : { predicate }),
+      trust: 'untrusted' as const, ...(supersedes === undefined ? {} : { supersedes }),
     })),
   }
 }

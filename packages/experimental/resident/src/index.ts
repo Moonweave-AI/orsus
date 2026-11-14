@@ -8,6 +8,7 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-tools'
+import { ResidentMaintenance } from './maintenance.ts'
 import { ResidentControls } from './controls.ts'
 import { ResidentEpisodes, type EpisodeExtractionConfig } from './episodes.ts'
 import { systemClock } from '@moonweaveai/dsh-util-time'
@@ -23,6 +24,7 @@ import type {} from './service.ts'
 import { ResidentThreads } from './threads.ts'
 import { ResidentToolPolicySeat } from './tool-policy.ts'
 
+export { ResidentMaintenance, type MaintenanceRequest } from './maintenance.ts'
 export { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 export { ResidentToolPolicySeat, type ResidentToolGuard, type ResidentToolPolicy } from './tool-policy.ts'
 export * from './charter-errors.ts'
@@ -165,6 +167,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     memory?: ResidentMemoryProvider
     registry?: ResidentRegistry
     episodes?: ResidentEpisodes
+    maintenance?: ResidentMaintenance
   } = {}
   const maintenance = extraction === undefined ? undefined : {
     config: extraction,
@@ -196,7 +199,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     yield triageOwner.dispose
     yield async () => {
       await Promise.all([
-        stopExtraction(), lifecycle.threads?.dispose(), lifecycle.controls?.dispose(), lifecycle.memory?.close(),
+        stopExtraction(), lifecycle.maintenance?.close(), lifecycle.threads?.dispose(), lifecycle.controls?.dispose(), lifecycle.memory?.close(),
         lifecycle.registry?.closeCharters(),
       ])
       lifecycle.registry?.dispose()
@@ -217,6 +220,8 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     extractionEnabled: extraction !== undefined,
     triageOwner: triageOwner.ctx,
   })
+  lifecycle.maintenance = new ResidentMaintenance(domain, threads)
+  ctx.provide('residentMaintenance', lifecycle.maintenance)
   lifecycle.threads = threads
   lifecycle.registry = registry
   lifecycle.memory = new ResidentMemoryProvider(ctx, domain)

@@ -44,6 +44,8 @@ export class InMemoryMemory extends MemoryService {
     }
     const id = FactId(`fact-${this.next++}`)
     this.rows.set(id, { resident: write.resident, fact: {
+      ...(write.entity === undefined ? {} : { entity: write.entity }),
+      ...(write.predicate === undefined ? {} : { predicate: write.predicate }),
       id, statement: write.statement, entities: write.entities, validFrom: write.validFrom, source: write.source, trust: write.trust,
     } })
     return id

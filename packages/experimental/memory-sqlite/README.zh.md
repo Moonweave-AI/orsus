@@ -48,7 +48,8 @@ kind: "package-reference"
 | `consolidationTimeZone` | `UTC` | 规则求值所用的 IANA 时区 |
 | `candidateLimit` | `200` | 一次召回中文本索引与向量索引各自贡献的候选数 |
 | `recencyHalfLifeDays` | `30` | 召回混合分中时近性项减半所需的年龄 |
-| `decayAfterDays` | `30` | 事实在整合前至少这么久之前创建且最后一次被召回，才会衰减 |
+| `aliasSimilarity` | `0.85` | 名称规范化后的最低相似度，同时要求共享事实证据 |
+| `decayAfterDays` | `60` | 事实在整合前至少这么久之前创建且最后一次被召回，才会衰减 |
 | `decayFactor` | `0.5` | 应用于衰减事实召回权重的乘数 |
 | `decayFloor` | `0.1` | 衰减所能达到的最低召回权重 |
 | `embedding` | 关闭 | `{ model, dimensions }` 启用向量索引；还需要由代码提供 embedder |
@@ -75,9 +76,11 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 
 ### 整合
 
-`consolidate(resident, window)` 在一个事务中运行。当同一 resident、可信等级、经空白与大小写规范化的语句和实体集合相同的当前重复事实中，有成员创建于时间窗内时，它会折叠这组重复：有效起点最早的事实保留，其余成员各自在自己的 `validFrom` 被 `system:consolidation` 失效，因此它们从未成立。随后，对创建且最后一次被召回都在 `window.to` 之前至少 `decayAfterDays` 的当前事实，把召回权重乘以 `decayFactor`，直到 `decayFloor`；衰减不限于时间窗。整个过程不运行模型，因此 `invalidated` 始终为空，也不会写入自我摘要。
+`consolidate(resident, window)` 在单个事务中提交别名发现、结构化冲突失效、重复折叠和衰减。相似实体名称仅在共享相同当前事实时成为别名；现有别名和原始实体名称保留。事实同时具备 `entity` 与 `predicate` 元数据，且规范化主体与谓词相同、语句不同时构成冲突：较新的 `validFrom` 优先，其次优先更高可信等级；时间与可信等级均相同的冲突保持未解决。未来事实不参与冲突证据。提取提供的 `supersedes` 仍在写入时原子应用。可信等级、规范化语句与实体集合相同的当前重复事实，只要有成员在时间窗内创建就会折叠，并保留最早生效的事实。未使用事实默认在 60 天后衰减，受 `decayFloor` 限制。
 
-在 `consolidationCron` 的每次触发时，provider 会整合每个拥有事实的 resident。时间窗起于本进程上一次整合（重启后为纪元），止于本次整合；某个 resident 整合失败时记录日志并跳过，下一次触发仍会被安排。默认的 `systemClock` 允许进程在定时器待触发时退出。释放时取消定时器，并等待进行中的整合完成。
+可选的 `consolidationSummary` 启用记录日志且不能调用工具的维护回合，明确配置 `provider`、`model`、`maxOutputTokens`（默认 512）、`maxInputChars`（24000）和 `maxFacts`（200）。它读取当前事实但不标记为已召回，清除先前维护上下文，并在完整回合刷新持久存储后保存不超过 200 词的非空摘要供 resident 身份使用。无效、中断或失败输出保留原摘要；SQL 整合仍已提交。运行整合时必须具备 resident 维护和 Session 服务；加载时需要 jobs、Session 持久化及 LLM 服务。
+
+每次 `consolidationCron` 触发时，若 `ctx.jobs` 可用，提供者为每个未归档的已注册 resident（未组合注册表时为每个拥有事实的 resident）注册一个无归属且可取消的 `memory-consolidation` 作业。没有 jobs 时，为兼容现有组合直接执行不调用模型的整合；摘要模式必须具备 jobs。失败按 resident 记录，其他 resident 继续执行。释放时先取消并等待工作结束，再关闭 SQLite。每个时间窗从本进程上一次整合开始（重启后为纪元起点）。
 
 ### 向量索引
 
@@ -100,7 +103,7 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 | 表 | 内容 |
 |---|---|
 | `meta`、`schema_migrations` | 已存储的 schema 版本，以及每个已应用步骤的一行记录 |
-| `facts` | `id`、`resident`、`statement`、`valid_from`、`invalid_at`、`source_session`、`source_seq`、`trust`、`created_at`、`invalidated_by`、`invalid_reason`，以及用于衰减的 `recall_weight` 与 `last_used_at` |
+| `facts` | `id`、`resident`、`statement`、`valid_from`、`invalid_at`、`source_session`、`source_seq`、`trust`、`created_at`、`invalidated_by`、`invalid_reason`、可空的 `entity` 和 `predicate` 元数据，以及用于衰减的 `recall_weight` 与 `last_used_at` |
 | `fact_entities` | 事实的每个实体一行，按顺序保存，含原文与匹配键 |
 | `entities` | 每个 resident 与实体键一行，别名列表为 JSON |
 | `episodes` | resident、Session 区间、摘要、`created_at`，以及 JSON 形式的承诺 |
@@ -143,11 +146,11 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 <a id="model-experience"></a>
 ## 模型体验
 
-无，因为本包不向模型请求添加任何内容；为 resident 召回或写入记忆的包负责模型可见的部分。配置 `embedding` 后，事实语句与召回文本会作为对话之外的嵌入请求发送给所提供的 embedder。
+无，因为本包不向对话请求添加任何内容；启用摘要模式时，有界的当前事实进入独立且不能调用工具的维护请求，其输出更新 resident 身份；为 resident 召回或写入记忆的包负责模型可见的部分。配置 `embedding` 后，事实语句与召回文本会作为对话之外的嵌入请求发送给所提供的 embedder。
 
 #### KV 缓存影响
 
-没有直接影响；召回的事实只通过消费包进入请求，由它们负责任何前缀变化。
+摘要模式在成功回合后改变持久的 `resident:identity` 上下文。召回事实通过消费包进入普通请求。
 
 ## 已知限制与后续工作
 
@@ -155,7 +158,6 @@ embedder 与替代时钟是构造函数选项而不是配置：子类把 `{ embe
 
 - **没有嵌入服务**——harness 没有 embeddings API，因此 `cordis.yml` 行中的 `embedding` 在加载时失败，除非代码通过构造函数提供 `MemoryEmbedder`；仅凭组合文件无法启用向量索引。
 - **向量检索是扫描**——召回在进程内把查询与该 resident 的每个当前向量比较，没有近似索引；在启用 `embedding` 之前写入的事实没有向量，也不会回填。
-- **整合不需要模型，也因此发现得更少**——它折叠完全重复的事实并衰减未使用的事实；它不检测矛盾（矛盾在写入时通过 `supersedes` 解决），也不写入自我摘要。
 - **episode 无法读回**——`recordEpisode` 存储并索引摘要，但 `ctx.memory` 没有 episode 查询。
 - **记录时间只保留给事实**——`created_at` 记录事实的写入时间；失效发生的时间不被存储，查询只选取有效时间。
 - **短词进不了文本索引**——`trigram` 分词器至少需要三个字符，因此两个字符的词只能通过实体匹配找到事实，而词的任意子串都会匹配。

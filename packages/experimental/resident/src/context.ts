@@ -17,6 +17,7 @@ export type ResidentDisplayNameResolver = (page: PageRef, principal: HumanPrinci
  * @param current - current charter for the bound resident, or undefined during teardown.
  * @param resident - looks up resident escalation targets.
  * @param humanName - optional Host resolver for scoped human display names.
+ * @param selfSummary - reads the persisted summary at request preparation.
  * @returns the disposer of the Agent-scoped context.
  */
 export function registerResidentIdentity(
@@ -24,6 +25,7 @@ export function registerResidentIdentity(
   current: () => ResidentView | undefined,
   resident: (id: ResidentId) => ResidentView | undefined,
   humanName: ResidentDisplayNameResolver | undefined,
+  selfSummary: () => string = () => '',
 ): () => void {
   const { systemPrompt } = agent.ctx
   let latest = ''
@@ -53,7 +55,7 @@ export function registerResidentIdentity(
         `Duties: ${JSON.stringify(duties)}`,
         `Autonomy: ${ACTION_CLASSES.map(action => `${action} L${charter.autonomy[action]}`).join(', ')}`,
         `Escalation: ${JSON.stringify(escalation)}`,
-        'Self-summary: ""',
+        `Self-summary: ${JSON.stringify(selfSummary())}`,
       ].join('\n')
       return latest
     },

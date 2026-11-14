@@ -18,8 +18,8 @@
   en: 114332a1422b0f22
   zh: c408f04fed4a2b6d
 /moonweaveai-dsh-experimental-memory-sqlite/use-this-package/configuration:
-  en: 970b1aa706a073d3
-  zh: f711142c50e99d55
+  en: abe2afeae74087d3
+  zh: ca360087f81f12be
 /moonweaveai-dsh-experimental-memory-sqlite/use-this-package/facts-and-time:
   en: 7296a3a45087d8e9
   zh: 0d877a9243545995
@@ -27,8 +27,8 @@
   en: 5cd0f7860525326c
   zh: 041052a5b0d7e439
 /moonweaveai-dsh-experimental-memory-sqlite/use-this-package/consolidation:
-  en: f484e22bdd4d81a0
-  zh: 8f797a9551b593cf
+  en: cadaef6d26b2f837
+  zh: 2357c8ae351ac00a
 /moonweaveai-dsh-experimental-memory-sqlite/use-this-package/vector-index:
   en: ed81985e88fa8d88
   zh: fa641c6f1157b71c
@@ -36,8 +36,8 @@
   en: 1f893680b5e593a5
   zh: c1f6e6cf08e8958e
 /moonweaveai-dsh-experimental-memory-sqlite/understand-the-implementation/schema:
-  en: 881309ac307fac24
-  zh: bf8caf6b53b842b2
+  en: e4ee581554a0e273
+  zh: 9caeee4b5ad03c4b
 /moonweaveai-dsh-experimental-memory-sqlite/understand-the-implementation/versions-and-migrations:
   en: 143e3ef3d66f4255
   zh: 0936d20e105de7e9
@@ -48,14 +48,14 @@
   en: c175c2c8ed63e39c
   zh: 701a05bc4925ed68
 /moonweaveai-dsh-experimental-memory-sqlite/model-experience:
-  en: 463100ab093a084b
-  zh: 4975df23258638df
+  en: 89943bf5ab981e84
+  zh: fc0c103b435f91c2
 /moonweaveai-dsh-experimental-memory-sqlite/model-experience/kv-cache-effect:
-  en: 3bc7cb64720f858a
-  zh: 91d6c4bea9fd66b0
+  en: 69f2bd083245c246
+  zh: cf656ceeb6891980
 /moonweaveai-dsh-experimental-memory-sqlite/known-limitations-and-deferred-work:
-  en: c50ba584647b088e
-  zh: 413a5c29e10d7d62
+  en: 34a5a82d61fdf9ef
+  zh: 1aab9739384c37e7
 /moonweaveai-dsh-experimental-memory-sqlite/known-limitations-and-deferred-work/dev-note:
   en: 0225ba087c5266f3
   zh: 4e706f1b2b984e63
