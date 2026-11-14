@@ -169,7 +169,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return undefined
   })
 
-  const disposeGuard = ctx.residentToolPolicy.register((exec, definition, resident, agent) => {
+  // `ctx.get` reads the seat without declaring it in `inject`, so hosts without the seat fail at start with AutonomyPolicySeatMissing.
+  // oxlint-disable-next-line typescript/no-non-null-assertion -- start() verified the seat before mounting
+  const disposeGuard = ctx.get('residentToolPolicy')!.register((exec, definition, resident, agent) => {
     const charter = charterOf(agent, resident)
     if (charter === null) return UNAVAILABLE
     if (exec.name === RUN_CODE_NAME) return UNSUPPORTED
