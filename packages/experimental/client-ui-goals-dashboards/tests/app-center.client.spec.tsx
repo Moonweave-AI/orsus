@@ -5,12 +5,20 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { AppCenter } from '../src/app-center/AppCenter.tsx'
+import { createAppCenterNotices } from '../src/app-center/notices.ts'
 import { appCenterGaps } from '../src/app-center/gaps.ts'
 import { en, zh } from '../src/app-center/locales.ts'
 import type { AppCenterPort } from '../src/app-center/port.ts'
 import type { AppCenterView } from '../src/app-center/types.ts'
 
-afterEach(() => { cleanup() })
+const notices = createAppCenterNotices()
+afterEach(() => { cleanup(); notices.dismiss() })
+
+/** Copy and tone of the notice the card published, in the English dictionary. */
+const announced = () => {
+  const notice = notices.get()
+  return notice === null ? null : { text: t(notice.key), tone: notice.tone }
+}
 
 const t = makeTranslate(en)
 const limits = { maxServers: 4, maxResidents: 4, maxSyncFields: 4 }
@@ -46,14 +54,14 @@ const pending = <T,>() => {
 describe('app center card', () => {
   it('shows the one-liner without calling the Host', () => {
     const scripted = port()
-    render(<AppCenter view="summary" port={scripted} t={t} />)
+    render(<AppCenter view="summary" port={scripted} notices={notices} t={t} />)
     expect(screen.getByText(en['summary'])).toBeTruthy()
     expect(scripted.read).not.toHaveBeenCalled()
   })
 
   it('loads the editor, then adds, edits, and saves a server and a field', async () => {
     const scripted = port()
-    render(<AppCenter view="page" port={scripted} t={t} />)
+    render(<AppCenter view="page" port={scripted} notices={notices} t={t} />)
     expect(screen.getByRole('status', { name: en['loading'] })).toBeTruthy()
     expect(await screen.findByRole('heading', { level: 1, name: en['title'] })).toBeTruthy()
     expect(screen.getByText(en['emptyServers'])).toBeTruthy()
@@ -70,10 +78,9 @@ describe('app center card', () => {
     fireEvent.click(removes[removes.length - 1]!)
     fireEvent.change(screen.getByLabelText(en['serverName']), { target: { value: 'bad name' } })
     fireEvent.click(screen.getByRole('button', { name: en['save'] }))
-    expect(screen.getByRole('alert').textContent).toBe(en['issue.server-name'])
+    expect(announced()).toEqual({ text: en['issue.server-name'], tone: 'failure' })
     expect(scripted.replace).not.toHaveBeenCalled()
     fireEvent.change(screen.getByLabelText(en['serverName']), { target: { value: 'files' } })
-    expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.change(screen.getByLabelText(en['actionClass']), { target: { value: 'nope' } })
     fireEvent.change(screen.getByLabelText(en['actionClass']), { target: { value: 'read' } })
     fireEvent.change(screen.getByLabelText(en['residents']), { target: { value: 'ada, beau' } })
@@ -88,7 +95,7 @@ describe('app center card', () => {
     })
     scripted.replace = vi.fn(async () => ok(saved))
     fireEvent.click(screen.getByRole('button', { name: en['save'] }))
-    expect((await screen.findByRole('status')).textContent).toBe(en['saved'])
+    await vi.waitFor(() => { expect(announced()).toEqual({ text: en['saved'], tone: 'success' }) })
     expect(scripted.replace).toHaveBeenCalledWith({
       expectedRevision: '2:ab',
       mcpServers: [{ serverName: 'files', actionClass: 'read', allowedResidents: ['ada', 'beau'] }],
@@ -103,7 +110,7 @@ describe('app center card', () => {
         { serverName: 'search', actionClass: 'task', allowedResidents: [] },
       ],
     })))
-    render(<AppCenter view="page" port={scripted} t={t} />)
+    render(<AppCenter view="page" port={scripted} notices={notices} t={t} />)
     await screen.findByDisplayValue('files')
     const names = screen.getAllByLabelText(en['serverName'])
     fireEvent.change(names[0]!, { target: { value: 'renamed' } })
@@ -113,16 +120,17 @@ describe('app center card', () => {
     fireEvent.change(screen.getByLabelText(en['serverName']), { target: { value: 'kept' } })
     scripted.replace = vi.fn(async () => fail(new RemoteError('app-center/conflict', 'x', { expected: '1', actual: '2' })))
     fireEvent.click(screen.getByRole('button', { name: en['save'] }))
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.conflict'])
+    await vi.waitFor(() => { expect(announced()).toEqual({ text: en['error.conflict'], tone: 'failure' }) })
     expect(screen.getByDisplayValue('kept')).toBeTruthy()
+    notices.dismiss()
     scripted.replace = vi.fn(async () => { throw new Error('down') })
     fireEvent.click(screen.getByRole('button', { name: en['save'] }))
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    await vi.waitFor(() => { expect(announced()).toEqual({ text: en['error.generic'], tone: 'failure' }) })
     expect(screen.getByDisplayValue('kept')).toBeTruthy()
   })
 
   it('shows a read-only withheld document and hides an empty gap list', async () => {
-    render(<AppCenter view="page" port={port(async () => ok(view({ writable: false, withheld: true, gaps: [] })))} t={t} />)
+    render(<AppCenter view="page" port={port(async () => ok(view({ writable: false, withheld: true, gaps: [] })))} notices={notices} t={t} />)
     expect(await screen.findByText(en['readOnly'])).toBeTruthy()
     expect(screen.getByText(en['withheld'])).toBeTruthy()
     expect(screen.queryByText(en['gapsHeading'])).toBeNull()
@@ -138,7 +146,7 @@ describe('app center card', () => {
     [new RemoteError('gateway/internal', 'x', {}), 'error.generic'],
   ] as const)('reports a failed first load (%#)', async (error, key) => {
     const scripted = port(async () => fail(error))
-    render(<AppCenter view="page" port={scripted} t={t} />)
+    render(<AppCenter view="page" port={scripted} notices={notices} t={t} />)
     expect((await screen.findByRole('alert')).textContent).toBe(en[key])
     scripted.read = vi.fn(async () => ok(view()))
     fireEvent.click(screen.getByRole('button', { name: en['retry'] }))
@@ -147,29 +155,30 @@ describe('app center card', () => {
 
   it('reports a rejected load, and a failed refresh keeps the draft', async () => {
     const rejected = port(async () => { throw new Error('down') })
-    const first = render(<AppCenter view="page" port={rejected} t={t} />)
+    const first = render(<AppCenter view="page" port={rejected} notices={notices} t={t} />)
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
     first.unmount()
     const scripted = port()
-    render(<AppCenter view="page" port={scripted} t={makeTranslate(zh)} />)
+    render(<AppCenter view="page" port={scripted} notices={notices} t={makeTranslate(zh)} />)
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(zh['title'])
     scripted.read = vi.fn(async () => fail(new RemoteError('app-center/forbidden', 'x', { reason: 'principal' })))
     fireEvent.click(screen.getByRole('button', { name: zh['refresh'] }))
-    expect((await screen.findByRole('alert')).textContent).toBe(zh['error.forbidden'])
+    await vi.waitFor(() => { expect(notices.get()).toMatchObject({ key: 'error.forbidden', tone: 'failure' }) })
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
   })
 
   it('ignores a read or save that finishes after the card unmounts', async () => {
     const reading = pending<RemoteResult<AppCenterView>>()
-    const first = render(<AppCenter view="page" port={port(() => reading.promise)} t={t} />)
+    const first = render(<AppCenter view="page" port={port(() => reading.promise)} notices={notices} t={t} />)
     first.unmount()
     reading.resolve(ok(view()))
     const rejecting = pending<RemoteResult<AppCenterView>>()
-    const second = render(<AppCenter view="page" port={port(() => rejecting.promise)} t={t} />)
+    const second = render(<AppCenter view="page" port={port(() => rejecting.promise)} notices={notices} t={t} />)
     second.unmount()
     rejecting.reject(new Error('down'))
     const saving = pending<RemoteResult<AppCenterView>>()
-    const third = render(<AppCenter view="page" port={port(async () => ok(view()), () => saving.promise)} t={t} />)
+    const third = render(<AppCenter view="page" port={port(async () => ok(view()), () => saving.promise)} notices={notices} t={t} />)
     await screen.findByRole('heading', { level: 1 })
     fireEvent.click(screen.getByRole('button', { name: en['addServer'] }))
     fireEvent.change(screen.getByLabelText(en['serverName']), { target: { value: 'files' } })
@@ -177,25 +186,47 @@ describe('app center card', () => {
     third.unmount()
     saving.resolve(ok(view()))
     const failing = pending<RemoteResult<AppCenterView>>()
-    const fourth = render(<AppCenter view="page" port={port(async () => ok(view()), () => failing.promise)} t={t} />)
+    const fourth = render(<AppCenter view="page" port={port(async () => ok(view()), () => failing.promise)} notices={notices} t={t} />)
     await screen.findByRole('button', { name: en['save'] })
     fireEvent.click(screen.getByRole('button', { name: en['save'] }))
     fourth.unmount()
     failing.reject(new Error('down'))
     await Promise.resolve()
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(notices.get()).toBeNull()
+  })
+
+  it('keeps rows added next to persisted rows separate when one is edited or removed', async () => {
+    const scripted = port(async () => ok(view({
+      mcpServers: [
+        { serverName: 'files', actionClass: 'read', allowedResidents: [] },
+        { serverName: 'search', actionClass: 'task', allowedResidents: [] },
+      ],
+    })))
+    render(<AppCenter view="page" port={scripted} notices={notices} t={t} />)
+    await screen.findByDisplayValue('files')
+    fireEvent.click(screen.getByRole('button', { name: en['addServer'] }))
+    const inputs = screen.getAllByLabelText(en['serverName'])
+    expect(inputs).toHaveLength(3)
+    fireEvent.change(inputs[2]!, { target: { value: 'added' } })
+    expect(screen.getByDisplayValue('files')).toBeTruthy()
+    expect(screen.getByDisplayValue('search')).toBeTruthy()
+    expect(screen.getAllByDisplayValue('added')).toHaveLength(1)
+    fireEvent.click(screen.getAllByRole('button', { name: en['remove'] })[2]!)
+    expect(screen.getAllByLabelText(en['serverName'])).toHaveLength(2)
+    expect(screen.getByDisplayValue('files')).toBeTruthy()
+    expect(screen.getByDisplayValue('search')).toBeTruthy()
   })
 
   it('drops a save that a newer save superseded', async () => {
     const first = pending<RemoteResult<AppCenterView>>()
     const scripted = port(async () => ok(view()), () => first.promise)
-    render(<AppCenter view="page" port={scripted} t={t} />)
+    render(<AppCenter view="page" port={scripted} notices={notices} t={t} />)
     await screen.findByRole('button', { name: en['save'] })
     fireEvent.click(screen.getByRole('button', { name: en['save'] }))
     scripted.replace = vi.fn(async () => ok(view({ revision: '3:cd' })))
     fireEvent.click(screen.getByRole('button', { name: en['save'] }))
     first.resolve(ok(view({ mcpServers: [{ serverName: 'stale', actionClass: 'read', allowedResidents: [] }] })))
-    expect((await screen.findByRole('status')).textContent).toBe(en['saved'])
+    await vi.waitFor(() => { expect(announced()).toEqual({ text: en['saved'], tone: 'success' }) })
     expect(screen.queryByDisplayValue('stale')).toBeNull()
   })
 })

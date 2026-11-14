@@ -82,7 +82,7 @@ The page reads on opening and on Refresh. Numeric and currency targets show curr
 
 The card is `app-center` on the Plugins page, order 48. It is not a Space-member route and is not on the space-peer-auth unary allowlist. A call is accepted only when the peer's principal kind is `owner`, the peer is still connected, space-peer-auth is mounted, and that lookup does not bind the peer to a Space member. Space member peers are also created with principal kind `owner`, so the member binding is the check that refuses them. A missing verifier refuses the call.
 
-The card stores two volatile lists on this plugin. An MCP row names a server, an action class, and the residents allowed to use it. It does not store a command, environment, header, URL, or token. Those stay on the MCP client. When autonomy is mounted, a tool named `mcp__<server>__…` uses the listed class, and a server that is not listed stays `external-send`. The resident list is saved and shown. It is not enforced, because the classifier does not receive the caller. A sync row names an external tool, a field, and the owning side, `space` or `external`. Nothing copies values between the two sides.
+The card stores two volatile lists on this plugin. An MCP row names a server, an action class, and the residents allowed to use it. It does not store a command, environment, header, URL, or token. Those stay on the MCP client. When autonomy is mounted, a tool registered by the MCP client for a listed server uses the listed class, and a server that is not listed stays `external-send`. The server comes from the `mcpServer` field the MCP client sets on the tool definition, never from the tool name. A non-empty resident list admits only those residents: the autonomy gate rejects a call from any other resident at every level, and an empty list admits every resident. The list applies to resident Agents; other Agents do not pass the autonomy gate. Save results appear in a toast that stays visible if you leave the Plugins page. A sync row names an external tool, a field, and the owning side, `space` or `external`. Nothing copies values between the two sides.
 
 Webhook rules, A2A exposure, information sources, and message connectors have no secret-free list or edit API here. The card shows a read-only notice for each and does not read their configuration. Connection secrets never reach the browser.
 
@@ -180,7 +180,7 @@ App center:
 
 - **Owner only** — Space members are refused even though their peer principal kind is `owner`. The card is not on the unary allowlist.
 - **No connection secrets** — commands, headers, tokens, and keys stay on the owning plugins and are not fields of this document.
-- **Allow-list is not enforced** — stored resident ids are not applied by the autonomy classifier.
+- **Allow-list needs autonomy** — resident ids are applied only while the autonomy plugin is mounted and only to resident Agents.
 - **Read-only integrations** — webhooks, A2A exposure, information sources, and message connectors have no secret-free list API on this branch.
 - **Declaration only** — a sync row names the owning side and does not run a sync.
 

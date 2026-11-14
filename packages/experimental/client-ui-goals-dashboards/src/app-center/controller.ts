@@ -42,7 +42,7 @@ export class AppCenterController extends TypertRemoteService {
     const owner = this.presentationFiber()
     ctx.inject(['settings'], scope => scope.effect(() => scope.settings.configure({ auto: false }, owner)))
     ctx.inject(['autonomy'], scope => scope.effect(function* () {
-      const stop = scope.autonomy.registerClassifier(call => classifyMcpTool(call.toolName, servers()))
+      const stop = scope.autonomy.registerClassifier(call => classifyMcpTool(call, servers()))
       yield () => { stop() }
     }))
   }

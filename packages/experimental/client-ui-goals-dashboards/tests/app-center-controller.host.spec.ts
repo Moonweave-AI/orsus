@@ -43,13 +43,24 @@ function settings(revision = 4): Settings {
   }
 }
 
+/** The fields of the autonomy classifier call that the app center reads. */
+interface ClassifierCallLike {
+  readonly toolName: string
+  readonly residentId: string
+  readonly tool?: { readonly mcpServer?: string }
+}
+
+const call = (mcpServer: string | undefined, residentId = 'ada'): ClassifierCallLike => ({
+  toolName: 'whatever', residentId, ...mcpServer === undefined ? {} : { tool: { mcpServer } },
+})
+
 function mount(options: {
   readonly appCenter?: Record<string, unknown>
   readonly invocation?: unknown
   readonly verifier?: unknown
   readonly settings?: Settings
   readonly autonomy?: {
-    readonly registerClassifier: (classify: (call: { readonly toolName: string }) => unknown) => unknown
+    readonly registerClassifier: (classify: (call: ClassifierCallLike) => unknown) => unknown
   }
   readonly entry?: unknown
 } = {}) {
@@ -90,19 +101,19 @@ describe('startup', () => {
   it('hides the generic form on the loader entry and classifies MCP tools from the live list', async () => {
     const service = settings()
     const stop = vi.fn()
-    const registerClassifier = vi.fn((_call: (call: { readonly toolName: string }) => unknown) => stop)
+    const registerClassifier = vi.fn((_call: (call: ClassifierCallLike) => unknown) => stop)
     const autonomy = { registerClassifier }
     const { ctx, config } = mount({ settings: service, autonomy, entry: { options: { id: 'own-entry' } } })
     await vi.waitFor(() => { expect(service.configure).toHaveBeenCalledWith({ auto: false }, ctx.fiber) })
     await vi.waitFor(() => { expect(registerClassifier).toHaveBeenCalledOnce() })
     const classify = registerClassifier.mock.calls[0]?.[0]
     if (classify === undefined) throw new Error('classifier was not registered')
-    expect(classify({ toolName: 'mcp__files__list' })).toEqual({ kind: 'class', actionClass: 'external-send' })
+    expect(classify(call('files'))).toEqual({ kind: 'class', actionClass: 'external-send' })
     setLive(config.appCenter.mcpServers, [row])
-    expect(classify({ toolName: 'mcp__files__list' })).toEqual({ kind: 'class', actionClass: 'read' })
-    expect(classify({ toolName: 'bash' })).toBeUndefined()
+    expect(classify(call('files'))).toEqual({ kind: 'class', actionClass: 'read' })
+    expect(classify(call(undefined))).toBeUndefined()
     setLive(config.appCenter.mcpServers, 'bad')
-    expect(classify({ toolName: 'mcp__files__list' })).toEqual({ kind: 'class', actionClass: 'external-send' })
+    expect(classify(call('files'))).toEqual({ kind: 'class', actionClass: 'external-send' })
     await ctx.fiber.dispose()
     expect(stop).toHaveBeenCalledOnce()
     expect(service.dispose).toHaveBeenCalledOnce()

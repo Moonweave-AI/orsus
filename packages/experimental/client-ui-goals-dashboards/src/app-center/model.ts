@@ -153,12 +153,22 @@ export function splitResidents(text: string): string[] {
 export function draftFrom(view: AppCenterView): AppCenterDraft {
   return {
     servers: view.mcpServers.map((row, index) => ({
-      key: `server-${index}`, serverName: row.serverName, actionClass: row.actionClass, residents: row.allowedResidents.join(', '),
+      key: `loaded-server-${index}`, serverName: row.serverName, actionClass: row.actionClass, residents: row.allowedResidents.join(', '),
     })),
     sync: view.syncFields.map((row, index) => ({
-      key: `sync-${index}`, tool: row.tool, field: row.field, owner: row.owner,
+      key: `loaded-sync-${index}`, tool: row.tool, field: row.field, owner: row.owner,
     })),
   }
+}
+
+/**
+ * Build the key of a row added in this browser session. Loaded rows use the `loaded-` prefix, so the two never collide.
+ * @param prefix - the row kind.
+ * @param count - a counter that increases for every added row.
+ * @returns a key unique among loaded and added rows.
+ */
+export function addedKey(prefix: 'server' | 'sync', count: number): string {
+  return `added-${prefix}-${count}`
 }
 
 /**

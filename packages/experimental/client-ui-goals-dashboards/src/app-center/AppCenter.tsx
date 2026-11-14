@@ -3,8 +3,9 @@ import { Button, Input, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PluginConfigViewProps } from '@moonweaveai/dsh-client-ui-plugin-manager/client'
 import type { AppCenterGap } from './gaps.ts'
 import type { AppCenterKey } from './locales.ts'
+import type { AppCenterNotices } from './notices.ts'
 import {
-  ACTION_LABEL, GAP_LABEL, OWNER_LABEL, actionChoice, blankServer, blankSync, draftFrom, failureKey, issueKey,
+  ACTION_LABEL, GAP_LABEL, OWNER_LABEL, actionChoice, addedKey, blankServer, blankSync, draftFrom, failureKey, issueKey,
   ownerChoice, requestFrom, type AppCenterDraft, type AppCenterTranslate, type ServerDraft, type SyncDraft,
 } from './model.ts'
 import { ACTION_CLASSES, OWNING_SIDES, type AppCenterLimits } from './policy.ts'
@@ -16,6 +17,8 @@ import css from './AppCenter.module.css'
 export interface AppCenterInjected {
   /** The `appCenterPage` Remote namespace. */
   readonly port: AppCenterPort
+  /** Holder of the save outcome that the overlay toast shows. */
+  readonly notices: AppCenterNotices
 }
 
 /** Props of the app center card: the Plugins page view, the port, and the translator. */
@@ -33,7 +36,6 @@ type Ready = {
   readonly gaps: readonly AppCenterGap[]
   readonly limits: AppCenterLimits
   readonly busy: boolean
-  readonly notice?: AppCenterKey
 }
 
 type Load =
@@ -47,24 +49,29 @@ type Load =
  * @param props - the Plugins page view, the Remote port, and the translator.
  * @returns the one-liner, a centered spinner, a failure, or the editor.
  */
-export function AppCenter({ view, port, t }: AppCenterProps): ReactNode {
+export function AppCenter({ view, port, notices, t }: AppCenterProps): ReactNode {
   if (view === 'summary') return <p className={css.summary}>{t('summary')}</p>
-  return <AppCenterPage port={port} t={t} />
+  return <AppCenterPage port={port} notices={notices} t={t} />
 }
 
-function AppCenterPage({ port, t }: { readonly port: AppCenterPort; readonly t: AppCenterTranslate }): ReactNode {
+function AppCenterPage({ port, notices, t }: {
+  readonly port: AppCenterPort
+  readonly notices: AppCenterNotices
+  readonly t: AppCenterTranslate
+}): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const keys = useRef(0)
+  const shown = useRef<Load['status']>('loading')
+  shown.current = load.status
   const saveCall = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => { saveCall.current?.abort() }, [])
   useEffect(() => {
     const controller = new AbortController()
     setLoad(current => current.status === 'loading' ? current : { ...current, busy: true })
     const fail = (key: AppCenterKey): void => {
-      setLoad(current => current.status === 'ready'
-        ? { ...current, busy: false, notice: key }
-        : { status: 'failed', key, busy: false })
+      setLoad(current => current.status === 'ready' ? { ...current, busy: false } : { status: 'failed', key, busy: false })
+      if (shown.current === 'ready') notices.publish(key, 'failure')
     }
     void port.read(controller.signal).then((result) => {
       if (controller.signal.aborted) return
@@ -75,7 +82,7 @@ function AppCenterPage({ port, t }: { readonly port: AppCenterPort; readonly t: 
       fail('error.generic')
     })
     return () => { controller.abort() }
-  }, [port, attempt])
+  }, [port, notices, attempt])
 
   if (load.status === 'loading') {
     return <div className={css.loading} role="status" aria-label={t('loading')}><StateDot state="ongoing" /></div>
@@ -89,15 +96,15 @@ function AppCenterPage({ port, t }: { readonly port: AppCenterPort; readonly t: 
     )
   }
   const locked = !load.writable || load.busy
-  const nextKey = (prefix: string): string => {
+  const nextKey = (prefix: 'server' | 'sync'): string => {
     keys.current += 1
-    return `${prefix}-${keys.current}`
+    return addedKey(prefix, keys.current)
   }
   const change = (draft: AppCenterDraft): void => { setLoad(cleared(load, { draft })) }
   const save = (): void => {
     const parsed = requestFrom(load.draft, load.revision, load.limits)
     if (!parsed.ok) {
-      setLoad({ ...load, notice: issueKey(parsed.issue) })
+      notices.publish(issueKey(parsed.issue), 'failure')
       return
     }
     saveCall.current?.abort()
@@ -107,13 +114,16 @@ function AppCenterPage({ port, t }: { readonly port: AppCenterPort; readonly t: 
     void port.replace({ expectedRevision: parsed.revision, ...parsed.value }, controller.signal).then((result) => {
       if (controller.signal.aborted) return
       if (!result.ok) {
-        setLoad({ ...load, busy: false, notice: failureKey(result.error) })
+        setLoad({ ...load, busy: false })
+        notices.publish(failureKey(result.error), 'failure')
         return
       }
-      setLoad({ ...readyFrom(result.value), notice: 'saved' })
+      setLoad(readyFrom(result.value))
+      notices.publish('saved', 'success')
     }, () => {
       if (controller.signal.aborted) return
-      setLoad({ ...load, busy: false, notice: 'error.generic' })
+      setLoad({ ...load, busy: false })
+      notices.publish('error.generic', 'failure')
     })
   }
   return (
@@ -124,11 +134,6 @@ function AppCenterPage({ port, t }: { readonly port: AppCenterPort; readonly t: 
           {t('refresh')}
         </Button>
       </header>
-      {load.notice === undefined ? null : (
-        <p className={load.notice === 'saved' ? css.muted : css.failure} role={load.notice === 'saved' ? 'status' : 'alert'}>
-          {t(load.notice)}
-        </p>
-      )}
       {load.withheld ? <p className={css.muted} role="status">{t('withheld')}</p> : null}
       {load.writable ? null : <p className={css.muted}>{t('readOnly')}</p>}
       <section className={css.section} aria-labelledby="app-center-servers">

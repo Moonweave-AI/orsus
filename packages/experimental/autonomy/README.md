@@ -58,7 +58,7 @@ Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denie
 | Method | Purpose |
 |---|---|
 | `declare(toolName, actionClass)` | Gives a tool its action class; the disposer removes it. |
-| `registerClassifier(classifier)` | Classifies dynamically, for example an MCP server's class from the app center; asked before declarations. |
+| `registerClassifier(classifier)` | Classifies dynamically, for example an MCP server's class from the app center; asked before declarations. The classifier receives the calling resident and the Agent's resolved definition. |
 | `registerWriteScope(resolver)` | Adds directories to lexical draft classification. |
 | `registerReadTool(tool)` | Attests one exact local read definition whose provider enforces its own read authorization. |
 | `readToolLease(tool)` | Returns the process-local identity of the current registration, if present. |

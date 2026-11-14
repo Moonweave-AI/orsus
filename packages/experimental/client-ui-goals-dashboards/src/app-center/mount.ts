@@ -2,10 +2,13 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
+import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { AppCenter, type AppCenterInjected } from './AppCenter.tsx'
+import { AppCenterToast, type AppCenterToastProps } from './AppCenterToast.tsx'
 import { en, NS, zh, type AppCenterKey } from './locales.ts'
+import { createAppCenterNotices } from './notices.ts'
 import './port.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
@@ -31,7 +34,12 @@ export const inject = ['slots', 'locale', 'remote.appCenterPage']
 export function registerAppCenter(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-goals-dashboards: app center dictionaries')
   const t = ctx.locale.bind(NS)
-  const injected = (): AppCenterInjected => ({ port: ctx.remote.appCenterPage })
+  const notices = createAppCenterNotices()
+  const injected = (): AppCenterInjected => ({ port: ctx.remote.appCenterPage, notices })
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'app-center.toast', locale: NS,
+    inject: (): Pick<AppCenterToastProps, 'notices'> => ({ notices }),
+  }, AppCenterToast))
   ctx.slots.inject('plugins.item', () => ctx.slots.register({
     name: 'plugins.item', id: ITEM_ID, order: ORDER, label: () => t('title'), locale: NS, inject: injected,
   }, AppCenter))

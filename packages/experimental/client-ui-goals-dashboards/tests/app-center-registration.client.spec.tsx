@@ -6,6 +6,7 @@ import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { apply, inject } from '../src/client/index.ts'
 import { AppCenter } from '../src/app-center/AppCenter.tsx'
+import { AppCenterToast } from '../src/app-center/AppCenterToast.tsx'
 import { en } from '../src/app-center/locales.ts'
 import { ITEM_ID, ORDER } from '../src/app-center/mount.ts'
 import { port as goalsPort } from './goals.support.client.ts'
@@ -41,6 +42,7 @@ async function setup() {
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
     'plugins.item': { kind: 'list', scope: 'root' },
+    'shell.overlay': { kind: 'list', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
   return { runtime, handle }
@@ -57,8 +59,14 @@ describe('app center browser plugin', () => {
     const options = entries[0]?.options
     const label = options !== undefined && 'label' in options && typeof options.label === 'function' ? options.label() : undefined
     expect(label).toBe(en['title'])
+    const overlays = runtime.slots.entries('shell.overlay')
+    expect(overlays).toHaveLength(1)
+    expect(overlays[0]).toMatchObject({ component: AppCenterToast, locale: 'appCenter' })
+    expect(overlays[0]?.options).toMatchObject({ id: 'app-center.toast' })
+    expect(overlays[0]?.inject?.()).toHaveProperty('notices.publish')
     await handle.dispose()
     expect(runtime.slots.entries('plugins.item')).toHaveLength(0)
+    expect(runtime.slots.entries('shell.overlay')).toHaveLength(0)
   })
 
   it('renders the summary and the page through the Plugins slot', async () => {

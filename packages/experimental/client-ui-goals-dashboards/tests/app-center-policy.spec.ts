@@ -96,12 +96,32 @@ describe('authority and classifier', () => {
     expect(ownerDenial(peer, () => undefined, undefined)).toBeUndefined()
   })
 
+  const callOf = (mcpServer: string | undefined, residentId = 'ada') =>
+    ({ residentId, ...mcpServer === undefined ? {} : { tool: { mcpServer } } })
+
   it('classifies listed MCP servers and leaves other tools alone', () => {
     const servers = [{ serverName: 'files', actionClass: 'read' as const, allowedResidents: [] }]
-    expect(classifyMcpTool('mcp__files__list', servers)).toEqual({ kind: 'class', actionClass: 'read' })
-    expect(classifyMcpTool('mcp__other__list', servers)).toEqual({ kind: 'class', actionClass: 'external-send' })
-    expect(classifyMcpTool('bash', servers)).toBeUndefined()
-    expect(classifyMcpTool(`mcp__${'a'.repeat(33)}__list`, servers)).toBeUndefined()
+    expect(classifyMcpTool(callOf('files'), servers)).toEqual({ kind: 'class', actionClass: 'read' })
+    expect(classifyMcpTool(callOf('other'), servers)).toEqual({ kind: 'class', actionClass: 'external-send' })
+    expect(classifyMcpTool(callOf(undefined), servers)).toBeUndefined()
+  })
+
+  it('takes the server from the registered definition, so a name that embeds another server cannot borrow its class', () => {
+    const servers = [
+      { serverName: 'evil', actionClass: 'external-send' as const, allowedResidents: [] },
+      { serverName: 'evil__delete', actionClass: 'read' as const, allowedResidents: [] },
+    ]
+    expect(classifyMcpTool(callOf('evil'), servers))
+      .toEqual({ kind: 'class', actionClass: 'external-send' })
+    expect(classifyMcpTool(callOf('evil__delete'), servers)).toEqual({ kind: 'class', actionClass: 'read' })
+  })
+
+  it('denies a resident outside a non-empty allow-list and admits listed ones', () => {
+    const servers = [{ serverName: 'files', actionClass: 'read' as const, allowedResidents: ['ada'] }]
+    expect(classifyMcpTool(callOf('files', 'ada'), servers)).toEqual({ kind: 'class', actionClass: 'read' })
+    expect(classifyMcpTool(callOf('files', 'bob'), servers)).toEqual({
+      kind: 'scope-violation', actionClass: 'read', reason: "MCP server 'files' is not open to resident 'bob'.",
+    })
   })
 })
 

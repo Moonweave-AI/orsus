@@ -45,7 +45,7 @@ export interface McpServerPolicy {
   readonly serverName: string
   /** Class applied to that server's tools. */
   readonly actionClass: McpActionClass
-  /** Resident ids allowed to use the server. Enforcement is not available on the classifier. */
+  /** Resident ids allowed to use the server. An empty list allows every resident; otherwise the autonomy gate denies other residents. */
   readonly allowedResidents: readonly string[]
 }
 

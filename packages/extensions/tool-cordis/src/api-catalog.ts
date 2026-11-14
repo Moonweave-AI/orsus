@@ -699,9 +699,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['AutonomyInboxConflict when a provider is already registered.'],
       },
       {
-        signature: 'classify(agent: Agent, toolName: string, input: unknown, charter: Charter): ActionClassification',
+        signature: 'classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification',
         description: 'Classify one call in the context of a Session.',
-        parameters: [{ name: 'agent', description: 'calling Agent, for write scope lookup.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }],
+        parameters: [{ name: 'agent', description: 'calling Agent, for write scope lookup.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'tool', description: 'the definition the Agent resolves for the name, when known.' }],
         returns: 'the class, or the scope violation.',
       },
       {
@@ -723,9 +723,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether the update was accepted for the current turn.',
       },
       {
-        signature: 'evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean): AutonomyEvaluation',
+        signature: 'evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation',
         description: 'Compute the effective level of one call.',
-        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'readTool', description: 'whether a live lease attests the exact resolved definition as read-only.' }],
+        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'readTool', description: 'whether a live lease attests the exact resolved definition as read-only.' }, { name: 'tool', description: 'the definition the Agent resolves for the name, when known.' }],
         returns: 'every level that went into the result.',
       },
       {
@@ -10356,7 +10356,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ClassifierCall',
-    declaration: 'export interface ClassifierCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly writeRoots: readonly string[];\n}',
+    declaration: 'export interface ClassifierCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly writeRoots: readonly string[];\n    readonly residentId: ResidentId;\n    readonly tool?: Readonly<ToolDefinition> | undefined;\n}',
   },
   {
     name: 'ClientArtifactBaseline',
@@ -15688,7 +15688,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolDefinition',
-    declaration: 'export interface ToolDefinition extends ToolSchema {\n    readonly output: ToolOutputDefinition;\n    execute(args: unknown, exec: ToolRunContext): Promise<unknown>;\n    projectContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    finalizeContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    timeoutMs?: number;\n    isConcurrencySafe?(args: unknown): boolean;\n    presentCall?(args: unknown): ToolCallView | undefined;\n    presentResult?(args: unknown, result: ToolResult): ToolResultView | undefined;\n}',
+    declaration: 'export interface ToolDefinition extends ToolSchema {\n    readonly output: ToolOutputDefinition;\n    execute(args: unknown, exec: ToolRunContext): Promise<unknown>;\n    projectContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    finalizeContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    timeoutMs?: number;\n    readonly mcpServer?: string;\n    isConcurrencySafe?(args: unknown): boolean;\n    presentCall?(args: unknown): ToolCallView | undefined;\n    presentResult?(args: unknown, result: ToolResult): ToolResultView | undefined;\n}',
   },
   {
     name: 'ToolDispatchExecution',

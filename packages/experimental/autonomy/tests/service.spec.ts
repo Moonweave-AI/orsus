@@ -80,6 +80,27 @@ describe('AutonomyServiceImpl', () => {
     expect(service.classify(agent, 't', {}, charter())).toEqual({ kind: 'class', actionClass: 'task' })
   })
 
+  it('hands classifiers the calling resident and the resolved definition', () => {
+    const service = make()
+    const agent = agentOf('s1')
+    const seen: { residentId: string; tool: unknown }[] = []
+    service.registerClassifier((call) => {
+      seen.push({ residentId: call.residentId, tool: call.tool })
+      return undefined
+    })
+    const tool: ToolDefinition = {
+      name: 't', description: 'MCP tool', parameters: {}, mcpServer: 'files',
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => Promise.resolve('ok'),
+    }
+    service.classify(agent, 't', {}, charter({}, 'bob'), tool)
+    service.evaluate(agent, 't', {}, charter({}, 'bob'), false, tool)
+    service.classify(agent, 't', {}, charter())
+    expect(seen).toEqual([
+      { residentId: 'bob', tool }, { residentId: 'bob', tool }, { residentId: 'ada', tool: undefined },
+    ])
+  })
+
   it('caps after an untrusted input until a verified one, ignoring internal inputs', () => {
     const service = make()
     const agent = agentOf('s1')
