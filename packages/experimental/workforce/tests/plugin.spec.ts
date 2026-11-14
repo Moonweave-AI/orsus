@@ -8,7 +8,8 @@ import type { TaskMarketService } from '@moonweaveai/dsh-experimental-task-marke
 import { CircleId } from '@moonweaveai/dsh-experimental-org'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  Config, apply, createWorkforcePlugin, inject, name, requisitionDomainSpec, scorecardDomainSpec, workforceRecordDomainSpec,
+  Config, apply, createWorkforcePlugin, experimentDomainSpec, inject, name, requisitionDomainSpec, scorecardDomainSpec,
+  workforceRecordDomainSpec,
 } from '../src/index.ts'
 
 const contexts: Context[] = []
@@ -76,6 +77,7 @@ describe('workforce plugin', () => {
       scorecardMaxCostPerAcceptedTaskUsd: 5, scorecardMinDeadlineAdherence: 0.7,
       scorecardMinUsefulProactiveRate: 0.6, scorecardMinPeerFeedback: 0.5,
       scorecardMaxSafetyEvents: 0, scorecardMinWeeklyActivations: 1,
+      experimentDays: 7, experimentCheckMinutes: 60, experimentLedgerLimit: 4096, experimentMaxAssignments: 4096,
     })
   })
 
@@ -89,6 +91,9 @@ describe('workforce plugin', () => {
     ['more missed metrics than metrics', { ownerPrincipal: 'o', scorecardMinMissedMetrics: 8 }],
     ['a source timeout above a day', { ownerPrincipal: 'o', scorecardSourceTimeoutSeconds: 86_401 }],
     ['a zero scorecard period', { ownerPrincipal: 'o', scorecardPeriodDays: 0 }],
+    ['zero experiment days', { ownerPrincipal: 'o', experimentDays: 0 }],
+    ['a zero ledger limit', { ownerPrincipal: 'o', experimentLedgerLimit: 0 }],
+    ['an experiment check past seven days', { ownerPrincipal: 'o', experimentCheckMinutes: 10_081 }],
   ])('rejects %s at load', (_name, input) => {
     expect(() => Config(input as never)).toThrow()
   })
@@ -141,11 +146,34 @@ describe('workforce plugin', () => {
     const clock = createFakeClock(new Date('2026-11-12T09:00:00.000Z'))
     await ctx.plugin(createWorkforcePlugin({ clock }), Config({ ownerPrincipal: 'owner' }))
     const scorecards = ctx.scorecards
+    const experiments = ctx.experiments
     expect(scorecards.cards(ResidentId('nobody'))).toEqual([])
+    expect(experiments.list()).toEqual([])
+    const measured = await scorecards.measure(ResidentId('nobody'), { from: 0, to: 1 })
+    expect(measured).toHaveLength(7)
+    expect(measured.every(item => item.status === 'no-source')).toBe(true)
     await clock.advance(60 * 60_000)
     expect(await scorecards.run()).toMatchObject({ applied: [], failed: [] })
     await ctx.fiber.dispose()
     await expect(scorecards.run()).rejects.toMatchObject({ code: 'closed' })
+    await expect(scorecards.measure(ResidentId('nobody'), { from: 0, to: 1 })).rejects.toMatchObject({ code: 'closed' })
+    expect(() => { experiments.list() }).toThrow(/closed/)
+  })
+
+  it('releases the scorecard and workforce domains when the experiment domain cannot be opened', async () => {
+    const ctx = await host()
+    const real = ctx.storageDomain.open.bind(ctx.storageDomain)
+    let opened = 0
+    ctx.storageDomain.open = (spec, migration) => {
+      opened += 1
+      return opened === 4 ? Promise.reject(new Error('experiment open failed')) : real(spec, migration)
+    }
+    await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('experiment open failed')
+    ctx.storageDomain.open = real
+    for (const spec of [requisitionDomainSpec, workforceRecordDomainSpec, scorecardDomainSpec, experimentDomainSpec]) {
+      const domain = await real(spec)
+      await domain.close()
+    }
   })
 
   it('releases both workforce domains when the scorecard domain cannot be opened', async () => {

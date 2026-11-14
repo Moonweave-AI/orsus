@@ -253,7 +253,7 @@ export class ScorecardProvider implements ScorecardService {
   ): Promise<Scorecard | 'skipped' | undefined> {
     // An existing card of this period is already applied or was just finished by the unapplied-card pass.
     if (this.domain.table('cards').get(scorecardId(record.residentId, periodIndex)) !== undefined) return undefined
-    const metrics = await this.measure(record.residentId, window)
+    const metrics = await this.readMetrics(record.residentId, window)
     if (!metrics.some(metric => metric.status === 'met' || metric.status === 'missed')) return 'skipped'
     const missed = metrics.filter(metric => metric.status === 'missed').length
     const card: Scorecard = {
@@ -266,7 +266,13 @@ export class ScorecardProvider implements ScorecardService {
     return this.apply(card, record)
   }
 
-  private async measure(residentId: ResidentId, window: ScorecardWindow): Promise<MetricResult[]> {
+  /** @inheritDoc */
+  async measure(residentId: ResidentId, window: ScorecardWindow): Promise<readonly MetricResult[]> {
+    if (this.closed) throw new WorkforceClosed()
+    return this.readMetrics(residentId, window)
+  }
+
+  private async readMetrics(residentId: ResidentId, window: ScorecardWindow): Promise<MetricResult[]> {
     const results: MetricResult[] = []
     for (const metric of SCORECARD_METRICS) {
       const limit = SPECS[metric].limit(this.options.limits)

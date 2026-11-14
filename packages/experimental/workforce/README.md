@@ -1,5 +1,5 @@
 ---
-description: "Workforce: the nine-state resident lifecycle, requisitions with owner approval through the human inbox, role templates, assembly, and approval guards."
+description: "Workforce: the nine-state resident lifecycle, requisitions with owner approval through the human inbox, role templates, assembly, approval guards, and charter and skill trials."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.workforce` governs how a resident is hired, evaluated, improved, put to sleep, offboarded, archived, and rehired. A requisition asks for a new resident and is approved through the human inbox. Every state change follows one closed transition table and writes history. Guards stop a requester from approving its own requisition, a resident from widening authority, and a resident from offboarding its reviewer.
+`ctx.workforce` governs how a resident is hired, evaluated, improved, put to sleep, offboarded, archived, and rehired. A requisition asks for a new resident and is approved through the human inbox. Every state change follows one closed transition table and writes history. Guards stop a requester from approving its own requisition, a resident from widening authority, and a resident from offboarding its reviewer. `ctx.experiments` runs two charter patches, or two skill names, on one duty for `experimentDays`, alternates them across admitted triggers, keeps the version that wins more scorecard metrics, restores the charter captured at the start when the versions tie or the sample cannot be compared, and records that result in the organization decision log.
 
 ## Table of Contents
 
@@ -63,6 +63,10 @@ The plugin needs `storageDomain`, `humanInbox`, `org`, and `residents`. It reads
 | `scorecardMinPeerFeedback` | 0.5 | Lowest positive share of peer feedback. |
 | `scorecardMaxSafetyEvents` | 0 | Most safety events in one review period. |
 | `scorecardMinWeeklyActivations` | 1 | Fewest activations per week. |
+| `experimentDays` | 7 | Days the two versions run before the trial keeps one. A whole number from 1 to 366. |
+| `experimentCheckMinutes` | 60 | Minutes between duty-ledger reads and settlement. A whole number from 1 to 10080. |
+| `experimentLedgerLimit` | 4096 | Most duty-ledger rows read for one resident in one check. One more row marks the page partial. |
+| `experimentMaxAssignments` | 4096 | Most triggers one trial records. A whole number from 2 to 100000. |
 
 ### States
 
@@ -118,8 +122,23 @@ Add an `assembly` block to register the role assembler and provide `ctx.roleTemp
 | `run()` | Score the latest full period for residents without an applied card. The routine calls it every `scorecardCheckMinutes`; calling it again is safe. Returns what was applied, skipped, and failed. |
 | `card(id)` / `cards(residentId)` | Read stored cards, newest period first. |
 | `onCard(listener)` | Observe each card after it is applied. |
+| `measure(residentId, window)` | Read one resident's seven metrics for a window. The read does not store a card or call `review`. |
 
 The seven metrics are first-pass acceptance rate, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. Each source returns a `MetricReading` of `value` and `sample` for one resident and window. Rates, peer feedback, and utilization are lower bounds; cost and safety events are upper bounds. Both bounds are inclusive. A `sample` of 0 means no data for a ratio. For safety events and utilization it is a real reading of 0.
+
+### Charter and skill trials
+
+`ctx.experiments` compares two versions of one duty for a resident whose workforce record is `active` or `improvement`. A resident and duty have at most one trial that is not yet `kept`.
+
+| Member | Purpose |
+|---|---|
+| `start(request)` | Store a trial. `request` is `charter` with two patches or `skill` with two skill names. A patch that changes autonomy, budget, scopes, or escalation needs a human approval on the request. |
+| `noteTrigger(trigger)` | Apply the next version for one admitted trigger. The same trigger id returns the first assignment. |
+| `run()` | Read the duty ledger, assign triggers the trial has not recorded, and settle a trial whose window has ended. The timer calls it every `experimentCheckMinutes`. |
+| `supplyApproval(id, approval)` | Store a human approval. When the trial is due or waiting on a protected field, apply the kept version and record the decision. |
+| `get(id)` / `list(residentId?)` | Read trials. `list` returns the oldest start first. |
+
+The first admitted trigger runs version A and the second runs version B. Settlement keeps the version that wins more of the seven scorecard metrics. A tie, or a metric that was not measured for both versions, restores the charter fields or the duty procedure captured at the start. The organization decision log then receives one accepted decision. A protected field changes only through `amendCharter` with the approval stored on the trial. A rejected approval leaves the trial `awaiting-approval` until `supplyApproval` provides one the resident registry accepts.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -148,6 +167,8 @@ Each source read releases its timeout and cancellation listener on success, fail
 
 **Scorecards.** Domain `scorecard` holds one card per resident and review period; transactions never span it and the other domains. The routine reads the latest full period of `scorecardPeriodDays` days aligned to the Unix epoch. A resident is scored when it is `active` or `improvement` and was hired before the period ended. A metric is `met` or `missed` against its limit, `no-data` when the source reports `sample` 0 (ratios and cost only), and `no-source` when none is registered; the last two never count as misses. A card is `below` when at least `scorecardMinMissedMetrics` metrics are missed. A resident with no `met` or `missed` metric gets no card and appears in `skipped`. A source that throws, returns an invalid reading, or takes longer than `scorecardSourceTimeoutSeconds` stores no card for that resident, appears in `failed`, and is retried at the next run; other residents are still scored. Each run first finishes cards of earlier periods that were stored but not applied, then scores the latest period. A routine tick is skipped while the previous run is unfinished. Closing the plugin abandons queued runs and the source read in flight, so a source that never answers cannot block unloading. Applying a card records a review period through `ctx.workforce.review`, labelled with the period's UTC dates. When the card and the immediately preceding applied card are both `below` and the resident is `active`, it calls `startImprovement` with one target per missed metric. A `meets` card ends improvement through `review`. Each step repeats safely, so a failure between steps is finished by the next run. A resident still `below` after `scorecardImprovementPeriods` periods in improvement is marked `exhausted`, and only then is `failed-improvement` offboarding due: `proposeOffboarding` needs that many `below` reviews since the current improvement began; the package never proposes offboarding, which stays a human decision through `proposeOffboarding`.
 
+**Charter and skill trials.** Domain `experiment` (version 1, table `trials`) stores one trial per row, apart from `workforce_record` and `scorecard`. The plugin timer calls `run` every `experimentCheckMinutes`. Each version's time in effect is scored with `ctx.scorecards.measure`. Safety events are summed; the other six metrics are averaged by sample. A utilization reading with sample 0 counts as 0, and a rate with no positive sample stays unmeasured. Charter amendments, decision-log writes, and trial updates are separate transactions, so a failure between them is finished by the next `run`. A duty-ledger page that is full or contains a malformed admitted trigger stops assignment, and settlement restores the charter captured at the start.
+
 <a id="further-exploration"></a>
 ## Further Exploration
 
@@ -164,15 +185,15 @@ Each source read releases its timeout and cancellation listener on success, fail
 
 #### What the model sees
 
-This package adds no prompt text, tool declaration, or Session event. [tool-workforce](../tool-workforce/README.md) exposes `workforce_draft_requisition`, `workforce_propose_offboarding`, and `workforce_read` to a resident.
+Applying a trial version amends the resident charter, so a later turn's `resident:identity` text can change. This package adds no tool declaration or Session event. [tool-workforce](../tool-workforce/README.md) exposes `workforce_draft_requisition`, `workforce_propose_offboarding`, and `workforce_read` to a resident.
 
 #### Token effect
 
-No model request gains tokens from this package.
+A later model request includes the amended `resident:identity` text, and that request's token count follows the new text. A trial adds no tool declaration.
 
 #### KV Cache effect
 
-This package does not change a model request, so it leaves an already reusable prompt prefix unchanged.
+A charter amendment changes the identity prefix of a later model request, so a previously reusable prompt prefix can miss. A turn that applies no trial version leaves that prefix as it was.
 
 ## Known Limitations and Deferred Work
 
@@ -194,6 +215,13 @@ This package does not change a model request, so it leaves an already reusable p
 - `RoleAssembler.reassemble` throws `ReassemblyUnavailable`; rehire needs an assembler from a later package.
 - Seed templates use schedule triggers only, and templates for roles outside the standard evaluation classes choose the nearest class.
 - Persona pages are created as `content` pages with the owner as actor.
+- A trial reads a duty activation after that activation is already in the ledger, unless the caller records it with `noteTrigger` first.
+- A duty-ledger page that is full or contains a malformed admitted trigger stops further assignment. The trial restores the charter captured at the start and still records an accepted decision.
+- A crash after the decision log opens a record and before the trial stores its id can leave an extra open decision. The next `run` opens another record and accepts it.
+- Skill versions are names on the duty procedure. This package does not register a skill.
+- When the versions tie, or a metric was not measured for both versions, the trial restores the charter captured at the start.
+- Protected charter fields change only through `amendCharter` and the human approval stored on the trial.
+- `ctx.scorecards.measure` reads one window for a trial and does not store a card or call `review`.
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -201,6 +229,6 @@ This package does not change a model request, so it leaves an already reusable p
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-None.
+Trial rows use a new domain named `experiment` so writes do not bump the in-flight `workforce_record` and `scorecard` schemas. That name is not in the settled identifier list. `ExperimentId` is the trial's branded id. Charter amendments, decision-log writes, and trial updates are not one transaction; `run` retries the step that did not finish.
 
 </details>

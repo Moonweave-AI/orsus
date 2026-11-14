@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import { experimentTrialSchema } from '../src/experiments-schema.ts'
+
+function trial(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'exp-1', residentId: 'resident-1', dutyId: 'duty-1', circleId: 'circle-1',
+    subject: { kind: 'charter', a: { purpose: 'A' }, b: { purpose: 'B' }, baseline: { purpose: 'Start' } },
+    startedAt: 10, endsAt: 20, state: 'running', assignments: [], truncated: false,
+    ...overrides,
+  }
+}
+
+describe('experiment records', () => {
+  it('stores a running charter trial and a kept skill trial', () => {
+    const running = experimentTrialSchema.parse(trial({
+      assignments: [{ triggerId: 't-1', variant: 'a', at: 11 }],
+      approval: { kind: 'human', principal: 'ada', at: 4, requestId: 'req-1' },
+    }))
+    expect(running.state).toBe('running')
+    expect(running.outcome).toBeUndefined()
+    expect(running.id).toBe('exp-1')
+    const kept = experimentTrialSchema.parse(trial({
+      state: 'kept',
+      subject: { kind: 'skill', a: 'alpha', b: 'beta', baseline: { skill: 'alpha' } },
+      outcome: {
+        comparison: 'winner', kept: 'a', reason: 'version A won', decisionId: 'dec-1',
+        metrics: [{ metric: 'utilization', a: 1, b: 0 }],
+      },
+    }))
+    expect(kept.outcome?.decisionId).toBe('dec-1')
+    expect(experimentTrialSchema.parse(trial({
+      subject: { kind: 'skill', a: 'alpha', b: 'beta', baseline: 'write it' },
+    })).subject).toMatchObject({ baseline: 'write it' })
+    expect(experimentTrialSchema.parse(trial({
+      state: 'settling',
+      outcome: { comparison: 'winner', kept: 'b', reason: 'version B won', metrics: [] },
+    })).state).toBe('settling')
+    expect(experimentTrialSchema.parse(trial({
+      state: 'awaiting-approval',
+      outcome: { comparison: 'tie', kept: 'baseline', reason: 'tied', metrics: [] },
+    })).state).toBe('awaiting-approval')
+    expect(experimentTrialSchema.parse(trial({
+      state: 'kept',
+      outcome: { comparison: 'inconclusive', kept: 'baseline', reason: 'unclear', decisionId: 'dec-2', metrics: [] },
+    })).outcome?.kept).toBe('baseline')
+  })
+
+  it('rejects a record that cannot be applied or compared again', () => {
+    expect(() => { experimentTrialSchema.parse(trial({ extra: true })) }).toThrow()
+    expect(() => { experimentTrialSchema.parse(trial({ endsAt: 10 })) }).toThrow(/endsAt/)
+    expect(() => { experimentTrialSchema.parse(trial({ endsAt: 9 })) }).toThrow(/endsAt/)
+    expect(() => {
+      experimentTrialSchema.parse(trial({ outcome: { comparison: 'tie', kept: 'baseline', reason: 'tied', metrics: [] } }))
+    }).toThrow(/running/)
+    expect(() => { experimentTrialSchema.parse(trial({ state: 'settling' })) }).toThrow(/outcome/)
+    expect(() => {
+      experimentTrialSchema.parse(trial({
+        state: 'kept', outcome: { comparison: 'winner', kept: 'a', reason: 'won', metrics: [] },
+      }))
+    }).toThrow(/decision/)
+    expect(() => {
+      experimentTrialSchema.parse(trial({
+        state: 'settling', outcome: { comparison: 'winner', kept: 'baseline', reason: 'won', metrics: [] },
+      }))
+    }).toThrow(/winner/)
+    expect(() => {
+      experimentTrialSchema.parse(trial({
+        state: 'settling', outcome: { comparison: 'tie', kept: 'a', reason: 'tied', metrics: [] },
+      }))
+    }).toThrow(/starting charter/)
+    expect(() => {
+      experimentTrialSchema.parse(trial({
+        state: 'settling', outcome: { comparison: 'inconclusive', kept: 'b', reason: 'unclear', metrics: [] },
+      }))
+    }).toThrow(/starting charter/)
+    expect(() => {
+      experimentTrialSchema.parse(trial({
+        subject: { kind: 'charter', a: { purpose: 1 }, b: { purpose: 'B' }, baseline: { purpose: 'S' } },
+      }))
+    }).toThrow()
+    expect(() => {
+      experimentTrialSchema.parse(trial({ subject: { kind: 'skill', a: 'bad\nname', b: 'beta', baseline: 'write' } }))
+    }).toThrow()
+    expect(() => { experimentTrialSchema.parse(trial({ subject: { kind: 'skill', a: '', b: 'beta', baseline: 'write' } })) }).toThrow()
+    expect(() => {
+      experimentTrialSchema.parse(trial({
+        state: 'settling',
+        outcome: { comparison: 'tie', kept: 'baseline', reason: '', metrics: [{ metric: 'utilization', a: -1 }] },
+      }))
+    }).toThrow()
+    expect(() => { experimentTrialSchema.parse(trial({ approval: { kind: 'human', principal: '', at: 1, requestId: 'r' } })) }).toThrow()
+  })
+})
