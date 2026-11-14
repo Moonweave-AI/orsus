@@ -351,6 +351,7 @@ flowchart LR
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   pkg_experimental_tool_workforce["experimental-tool-workforce"]
   svc_scorecards["ctx.scorecards<br/>Resident scorecards"]
+  svc_probation["ctx.probation<br/>Probation runner"]
   svc_roleTemplates["ctx.roleTemplates<br/>Role templates"]
   svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_rituals["experimental-rituals"]
@@ -359,6 +360,8 @@ flowchart LR
   svc_signals["ctx.signals<br/>Signal pipeline"]
   pkg_experimental_objectives["experimental-objectives"]
   svc_objectives["ctx.objectives<br/>Objective tree service"]
+  pkg_experimental_a2a["experimental-a2a"]
+  svc_a2aPeers["ctx.a2aPeers<br/>A2A peer client"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
   pkg_experimental_autonomy["experimental-autonomy"]
@@ -423,6 +426,7 @@ flowchart LR
   pkg_data_sources --> svc_dataTree
   pkg_data_tree --> svc_dataTree
   pkg_desktop_host --> svc_desktopFeedProvider
+  pkg_experimental_a2a --> svc_a2aPeers
   pkg_experimental_agent_bus --> svc_agentBus
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
@@ -464,6 +468,7 @@ flowchart LR
   pkg_experimental_task_market --> svc_taskMarket
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
+  pkg_experimental_workforce --> svc_probation
   pkg_experimental_workforce --> svc_roleTemplates
   pkg_experimental_workforce --> svc_scorecards
   pkg_experimental_workforce --> svc_workforce
@@ -893,11 +898,13 @@ flowchart LR
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-task-market`](../packages/experimental/task-market) | - | 把圈子、角色、任命和整合决策分别存在各自的领域中，并把第二轮仍未解决的异议投递到人类收件箱。 |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | - | 保存需求单和常驻成员生命周期记录，执行同一张转换表和审批守卫，并向人工收件箱投递审批条目。 |
 | `ctx.scorecards` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 每个评审周期根据已注册的指标来源给在岗常驻成员评分，将结果记为评审，并在连续两张评分卡低于目标后启动改进。 |
+| `ctx.probation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 通过显式的执行提供方，在隔离尝试中让试用期常驻成员完成固定的岗位评测任务，对每次运行评分，并报告套件通过率。 |
 | `ctx.roleTemplates` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 保存带版本的岗位模板并提供每个模板的最新版本；工作力组装器用一个模板和一张需求单组装常驻成员。 |
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | 保存任务征集记录，记录投标信封，把任务授予得分最高的投标，并在项目图上以比较并交换方式写入唯一的任务负责人。 |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | 保存仪式定义和运行记录，安排各次发生，并通过职责准入与人类收件箱投递各阶段。 |
 | `ctx.signals` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | 把信息流、消息、webhook、Space 与 A2A 输入归一成故事，并为每个匹配的值守职责投递一份成型的信号简报。 |
 | `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | 保存北极星、目标与关键结果，并通过已注册的解析器刷新已绑定的关键结果。 |
+| `ctx.a2aPeers` | `core` | [`experimental-a2a`](../packages/experimental/a2a) | - | - | - | 向已配置的外部 A2A 智能体发送消息，并把每个答复标记为不可信。 |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | 在当前一元连接上已验证的成员权限内搜索当前可读的 Space 页面，并返回页面标识。 |
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 保存经所有者确认的自治上限，只会降低常驻 Agent 的等级，直到所有者解除。 |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 持久地冻结和解除常驻线程，并在重启后保留待处理输入。 |

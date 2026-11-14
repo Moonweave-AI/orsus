@@ -32,7 +32,11 @@ async function host() {
   const templates = new RoleTemplateRegistry(domain, 100)
   await templates.seed(SEED_ROLE_TEMPLATES)
   ctx.provide('roleTemplates', templates)
-  ctx.provide('workforce', { record: () => record, completeProbation: vi.fn(async () => record) } as WorkforceService)
+  const workforce: Pick<WorkforceService, 'record' | 'completeProbation'> = {
+    record: () => record,
+    completeProbation: vi.fn(async () => record),
+  }
+  ctx.provide('workforce', workforce as WorkforceService)
   ctx.effect(() => () => domain.close(), 'probation.test.domain')
   return { ctx, root, domain, templates }
 }

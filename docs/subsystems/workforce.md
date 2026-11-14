@@ -70,6 +70,34 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxprobation--probationrunner"></a>
+
+### `ctx.probation` — `ProbationRunner`
+
+Owns evaluation runs and cancellation. One resident can have one in-flight suite per runner. The caller owns returned results; captured records are independent of deleted task homes.
+
+```ts cordis-catalog
+/**
+ * Run a resident's pinned role set, retrying each invalid attempt once in a fresh home.
+ * Live concluded results alone call completeProbation; replay and record only return evidence.
+ * Throws on wrong state, concurrent run, shutdown, or an uncertain completion write. A completion
+ * write failure must be reconciled by reading workforce.record before retrying; it is never retried here.
+ * @param residentId - resident whose workforce state must be probation.
+ * @returns suite verdict; invalid twice returns inconclusive and leaves probation unchanged.
+ */
+run(residentId: ResidentId): Promise<ProbationSuiteResult>
+
+/**
+ * Reject new work, cancel every running task, and await execution and home cleanup.
+ * @returns after all owned work settles; individual run failures stay on their returned promises.
+ */
+async close(): Promise<void>
+```
+
+Types: [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/probation.ts`](../../packages/experimental/workforce/src/probation.ts)
+
 <a id="ctxroletemplates--roletemplateservice"></a>
 
 ### `ctx.roleTemplates` — `RoleTemplateService`
@@ -91,6 +119,13 @@ get(id: RoleTemplateId, version?: number): RoleTemplate | undefined
  * @returns the template, or `undefined` when none serves the role.
  */
 forRole(role: string): RoleTemplate | undefined
+
+/**
+ * Read the historical template pinned during assembly of a requisition.
+ * @param requisitionId - requisition whose assembly progress records the template version.
+ * @returns the pinned template, or undefined when progress or that version is missing.
+ */
+forAssembly(requisitionId: RequisitionId): RoleTemplate | undefined
 
 /**
  * Read the latest version of every template.
@@ -305,17 +340,28 @@ proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef
 /**
  * Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`.
  * A failing step leaves the resident in `offboarding`; call {@link WorkforceService.resumeOffboarding}.
+ * Repeat with the same owner and request to resume an incomplete offboarding.
  * @param id - the offboarding proposal.
  * @param approval - the owner's approval, whose `requestId` is the proposal's inbox item.
  * @returns the archived record.
  * @throws WorkforceProposalNotFound when no offboarding proposal has that id.
  * @throws ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.
- * @throws ApprovalReplayed when the proposal was already executed.
+ * @throws ApprovalReplayed when execution finished or the offboarding record changed.
  * @throws StaleApproval when the resident's record changed after the proposal.
  * @throws OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.
  * @throws OffboardingIncomplete when an offboarder fails.
  */
 offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>
+
+/**
+ * Dismiss a pending proposal, including one whose inbox item is already closed. Removes the stored proposal.
+ * @param id - proposal to reject.
+ * @param by - the human owner.
+ * @returns when removal is committed; the resident record is unchanged.
+ * @throws WorkforceNotAuthorized when the caller is not the owner.
+ * @throws ApprovalReplayed when execution has already begun.
+ */
+rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>
 
 /**
  * Re-run the offboarders for a resident left in `offboarding`, then archive it.

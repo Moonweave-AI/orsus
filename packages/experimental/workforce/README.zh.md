@@ -144,7 +144,7 @@ kind: "package-reference"
 
 **信号采集。** `scanCapabilityGaps` 为每个无人投标的任务招标记录一个 `capability-gap` 信号。`recordLoad` 记录圈子每名成员的活跃线程数；连续第三个 UTC 日高于 `overloadThreadsPerMember` 时，产生一个 `overload` 信号。劳动力常驻成员用 `signalId` 起草需求单，会把该信号标记为 `drafted`。
 
-**组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一批准重试 `rehire`。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 成功。
+**组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一批准重试 `rehire`。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 或原所有者携原请求重试 `offboard` 成功。`rejectProposal(id, by)` 允许所有者删除待处理提案，即使其收件箱条目已关闭；成员记录保持不变。
 
 **角色组装。** `RoleAssembler` 在第一次尝试时把模板版本固定在 `role_template.assembly_progress` 中，因此之后注册新版本不会改变重试。随后按序执行以下步骤，每一步在行动前先查找自己早先的产出：校验批准、确保注册表角色存在、创建人设页面、以模板的职责、自主度和预算在 `probation` 状态开通常驻成员、指派角色席位、开通预算账户（`budget-<residentId>`，每日上限、月度上限和熔断阈值以 micros 计）。失败时原因被包装为 `AssemblyStepFailed`；服务保留意图，因此 `assemble` 从失败的步骤继续。
 

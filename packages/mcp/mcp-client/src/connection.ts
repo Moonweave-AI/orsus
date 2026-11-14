@@ -22,6 +22,7 @@ import type { ServerContext } from './server-context.ts'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import { createTransport } from './transport.ts'
 import { syncTools } from './tools.ts'
+import { DEFAULT_TASK_POLL_INTERVAL_MS, installTasks, TASKS_EXTENSION } from './tasks.ts'
 import type { ToolBridgeOptions, ToolDisposers } from './tools.ts'
 import type { Config } from './index.ts'
 
@@ -258,7 +259,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     const generation = new Client(
       { name: 'dsh-mcp-client', version: '0.0.1' },
       {
-        capabilities: {},
+        capabilities: { extensions: { [TASKS_EXTENSION]: {} } },
         versionNegotiation: { mode: 'auto' },
         listChanged: {
           tools: {
@@ -273,6 +274,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     let attemptSettled = false
     let closeObserved = false
     let transport: Transport | undefined
+    let stopTasks: (() => Promise<void>) | undefined
     const hasClosed = (): boolean => closeObserved
     client = generation
     closeClient = closeGeneration
@@ -285,6 +287,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     }
     /** Unattached probes close through their transport; attached clients must also report transport closure. */
     async function closeGeneration(): Promise<boolean> {
+      await stopTasks?.()
       const attached = generation.transport !== undefined
       try {
         await (attached ? generation.close() : transport?.close())
@@ -314,6 +317,13 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
       if (!isCurrent(generation)) {
         if (!await closeGeneration()) ctx.logger.error(incompleteDisposalMessage)
         return
+      }
+      if (generation.getProtocolEra() === 'modern') {
+        stopTasks = installTasks(
+          generation, transport, config.taskPollIntervalMs ?? DEFAULT_TASK_POLL_INTERVAL_MS, config.toolCallTimeoutMs,
+          error => ctx.logger.warn(`${label}: task cancellation failed; remote outcome is unknown: ${String(error)}`))
+      } else {
+        ctx.logger.warn(`${label}: negotiated legacy MCP; session initialization and core Tasks are deprecated in MCP 2026-07-28`)
       }
       const serverText = generation.getInstructions()?.trimEnd() ?? ''
       instructions = serverText ? `### MCP server: ${config.serverName}\n\n${serverText}` : ''
