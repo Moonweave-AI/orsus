@@ -85,8 +85,8 @@ export interface InboxDecisionRequest {
   readonly note?: string
 }
 
-/** Why one id in a batch was not settled. */
-export type InboxDecisionFailureCode = 'not-found' | 'not-open' | 'forbidden' | 'invalid' | 'closed'
+/** Why one id in a batch was not settled. Missing items and items outside the recipient's Inbox share `not-found`. */
+export type InboxDecisionFailureCode = 'not-found' | 'not-open' | 'invalid' | 'closed'
 
 /** One id the service refused. */
 export interface InboxDecisionFailure {

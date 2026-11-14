@@ -15,3 +15,10 @@ export interface OrgChartPort {
    */
   getChart(signal?: AbortSignal): Promise<RemoteResult<OrgChartView>>
 }
+
+declare module '@moonweaveai/dsh-api-gateway/client' {
+  interface ClientRemote {
+    /** Organization chart namespace, present when the Host mounts the chart controller. */
+    orgChart: OrgChartPort
+  }
+}

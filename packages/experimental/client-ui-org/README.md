@@ -25,7 +25,7 @@ This package adds the Organization page and the Workforce page. Each is a Web ma
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host half on a Host that loads [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`workforce`](../workforce/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Organization and Workforce entries to the sidebar. The browser plugin mounts the generated `remote.orgChart` and `remote.workforcePage` methods before registering the pages and withdraws them when it unloads. Mount the Host controllers to serve those requests.
+Mount the Host half on a Host that loads [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`workforce`](../workforce/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Organization and Workforce entries to the sidebar. The browser half waits for `remote.orgChart` and `remote.workforcePage`, so the pages stay idle until both controllers are mounted.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'

@@ -9315,6 +9315,9 @@ importers:
       '@moonweaveai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@moonweaveai/dsh-client-ui-space':
+        specifier: workspace:*
+        version: link:../../client/ui-space
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
@@ -9412,9 +9415,6 @@ importers:
       '@moonweaveai/dsh-api-gateway':
         specifier: workspace:*
         version: link:../../api/gateway
-      '@moonweaveai/dsh-api-remotes':
-        specifier: workspace:*
-        version: link:../../api/remotes
       '@moonweaveai/dsh-client-locale':
         specifier: workspace:*
         version: link:../../client/locale

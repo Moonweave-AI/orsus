@@ -39,9 +39,9 @@ export interface InboxControllerConfig {
 
 function failureCode(name: string): InboxDecisionFailure['code'] | undefined {
   switch (name) {
-    case 'InboxItemNotFound': return 'not-found'
+    case 'InboxItemNotFound':
+    case 'InboxDecisionForbidden': return 'not-found'
     case 'InboxItemNotOpen': return 'not-open'
-    case 'InboxDecisionForbidden': return 'forbidden'
     case 'InboxDecisionInvalid': return 'invalid'
     case 'InboxClosed': return 'closed'
     default: return undefined

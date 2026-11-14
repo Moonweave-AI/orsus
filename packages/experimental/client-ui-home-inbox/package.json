@@ -46,7 +46,8 @@
         "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-primitives",
         "@moonweaveai/dsh-client-ui-renderer",
-        "@moonweaveai/dsh-client-ui-sidebar"
+        "@moonweaveai/dsh-client-ui-sidebar",
+        "@moonweaveai/dsh-client-ui-space"
       ],
       "platform": "web"
     }
@@ -83,6 +84,7 @@
     "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
     "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/dsh-client-ui-space": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",

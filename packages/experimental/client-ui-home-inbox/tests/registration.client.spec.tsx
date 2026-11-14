@@ -1,19 +1,16 @@
 // @vitest-environment jsdom
 /** Browser registration of the Home main panel and its sidebar entry. */
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { pagesInject as inject, registerPages as apply } from '../src/client/pages.ts'
-import { Home } from '../src/home/Home.tsx'
 import { HomeIcon } from '../src/home/HomeIcon.tsx'
 import { en } from '../src/home/locales.ts'
 import { PANEL_ID } from '../src/home/mount.ts'
-import { Inbox } from '../src/inbox/Inbox.tsx'
 import { InboxIcon } from '../src/inbox/InboxIcon.tsx'
 import { en as inboxEn } from '../src/inbox/locales.ts'
 import { PANEL_ID as INBOX_PANEL } from '../src/inbox/mount.ts'
-import { Planner } from '../src/planner/Planner.tsx'
 import { PlannerIcon } from '../src/planner/PlannerIcon.tsx'
 import { en as plannerEn } from '../src/planner/locales.ts'
 import { PANEL_ID as PLANNER_PANEL } from '../src/planner/mount.ts'
@@ -30,6 +27,20 @@ async function setup() {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
+  let revision = 0
+  let snapshot = { signal: new AbortController().signal as AbortSignal | undefined, revision }
+  const listeners = new Set<() => void>()
+  const setMemberAccess = (signal: AbortSignal | undefined): void => {
+    snapshot = { signal, revision: ++revision }
+    for (const listener of listeners) listener()
+  }
+  runtime.ctx.provide('uiSpaceMemberAccess', {
+    getSnapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  })
   runtime.remote.provideNamespaces({
     home: scripted,
     inbox: {
@@ -50,18 +61,18 @@ async function setup() {
     'sidebar.panellist': { kind: 'list', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, scripted }
+  return { runtime, handle, scripted, setMemberAccess }
 }
 
 describe('home browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'remote.home', 'remote.inbox', 'remote.planner'])
+    expect(inject).toEqual(['slots', 'locale', 'uiSpaceMemberAccess', 'remote.home', 'remote.inbox', 'remote.planner'])
     const main = runtime.slots.entries('main')
     expect(main).toHaveLength(3)
-    expect(main.find(entry => entry.component === Home)).toMatchObject({ locale: 'home', options: { key: PANEL_ID } })
-    expect(main.find(entry => entry.component === Inbox)).toMatchObject({ locale: 'inbox', options: { key: INBOX_PANEL } })
-    expect(main.find(entry => entry.component === Planner)).toMatchObject({ locale: 'planner', options: { key: PLANNER_PANEL } })
+    expect(main).toContainEqual(expect.objectContaining({ locale: 'home', options: { key: PANEL_ID } }))
+    expect(main).toContainEqual(expect.objectContaining({ locale: 'inbox', options: { key: INBOX_PANEL } }))
+    expect(main).toContainEqual(expect.objectContaining({ locale: 'planner', options: { key: PLANNER_PANEL } }))
     const sidebar = runtime.slots.entries('sidebar.panellist')
     const homeEntry = sidebar.find(entry => entry.component === HomeIcon)
     const inboxEntry = sidebar.find(entry => entry.component === InboxIcon)
@@ -106,6 +117,24 @@ describe('home browser plugin', () => {
     const { runtime } = await setup()
     const slot = runtime.renderSlot('main', {}, { entryKey: PLANNER_PANEL })
     expect(await slot.view.findByText(plannerEn['unscheduled.empty'])).toBeTruthy()
+  })
+
+  it('withdraws a loaded panel and ignores a pending read from a superseded member revision', async () => {
+    const { runtime, scripted, setMemberAccess } = await setup()
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByText('Send the report')
+
+    let finish!: (value: Awaited<ReturnType<typeof scripted.getToday>>) => void
+    const pending = new Promise<Awaited<ReturnType<typeof scripted.getToday>>>((resolve) => { finish = resolve })
+    vi.mocked(scripted.getToday).mockReturnValueOnce(pending)
+    act(() => { setMemberAccess(new AbortController().signal) })
+    const lastRead = scripted.getToday.mock.lastCall
+    expect(lastRead?.[0]?.aborted).toBe(false)
+    act(() => { setMemberAccess(undefined) })
+    expect(lastRead?.[0]?.aborted).toBe(true)
+    await slot.view.findByText(en['error.unauthenticated'])
+    await act(async () => { finish(await port().getToday()) })
+    expect(slot.view.queryByText('Send the report')).toBeNull()
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {

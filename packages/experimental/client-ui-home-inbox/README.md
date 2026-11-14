@@ -25,7 +25,7 @@ This package adds the Home, Inbox, and Planner pages. Each is a Web main panel w
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home, Inbox, and Planner entries to the sidebar. The browser plugin mounts the generated `remote.home`, `remote.inbox`, and `remote.planner` methods before registering the pages and withdraws them when it unloads. Mount the Host controllers to serve those requests.
+Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home, Inbox, and Planner entries to the sidebar. The browser plugin mounts the generated `remote.home`, `remote.inbox`, and `remote.planner` methods before registering the pages and withdraws them when it unloads. Mount the Host controllers to serve those requests. Each page loads data while the current Space member lease is active. Changes to member access clear the page state and cancel its previous requests.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
@@ -81,7 +81,7 @@ Inbox is one reading column in the same measure as Home, not a card grid. The fo
 
 A row shows a checkbox, an avatar, the title, the body clamped to two lines, and the time. The focused item opens under the list in the same column: the body, a basis panel for the trigger, triage, facts, and diff when they were recorded, and the actions that kind accepts. An open approval, draft, requisition, or proposal offers Approve and Reject. Any other open kind offers Done. A cleared item offers no action. `j` and `k` move the focus, `a` approves, `r` rejects, and `e` marks done. Each key acts on the focused item, and only when that item accepts the decision. Checked rows enable Approve selected, Reject selected, and Done selected for the checked rows that accept that decision. The batch buttons do not send the note. A note typed on the focused item is passed to `decide` and stored on that item's audit row.
 
-`list` reads at most `home.inboxScanLimit` items, newest first, and the page says when older items were left out. `decide` calls `ctx.humanInbox.decide` once per id. That service writes the audit row in the same transaction as the new state. This page does not keep a second audit store. A refusal stays on that id and the batch continues. An empty, duplicate, or unknown decision is rejected before the inbox is called.
+`list` reads at most `home.inboxScanLimit` items, newest first, and the page says when older items were left out. `decide` calls `ctx.humanInbox.decide` once per id. That service writes the audit row in the same transaction as the new state. This page does not keep a second audit store. A refusal stays on that id and the batch continues. Missing items and items addressed to other members both return `not-found`. An empty, duplicate, or unknown decision is rejected before the inbox is called.
 
 ### What the Planner shows
 

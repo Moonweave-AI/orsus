@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在加载了 [`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 部分；缺少任一服务会在加载时失败。把本包作为 Web Client 插件启用，即可在侧边栏添加首页、收件箱和规划入口。浏览器插件先挂载生成的 `remote.home`、`remote.inbox` 和 `remote.planner` 方法，再注册页面；插件卸载时撤回这些方法。需要同时挂载 Host 控制器来处理请求。
+在加载了 [`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 部分；缺少任一服务会在加载时失败。把本包作为 Web Client 插件启用，即可在侧边栏添加首页、收件箱和规划入口。浏览器插件先挂载生成的 `remote.home`、`remote.inbox` 和 `remote.planner` 方法，再注册页面；插件卸载时撤回这些方法。需要同时挂载 Host 控制器来处理请求。页面只在当前 Space 成员凭据有效时加载数据。成员访问权限变更会清空页面缓存并取消旧请求。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
@@ -81,7 +81,7 @@ kind: "package-reference"
 
 一行包含复选框、头像、标题、最多两行的正文和时间。焦点事项在列表下方同一列中打开：正文、记录了触发、分诊、事实和差异时的依据面板，以及该种类接受的操作。未处理的审批、草稿、编制申请和方案提供批准和拒绝。其他未处理种类提供完成。已清除的事项不提供操作。`j` 和 `k` 移动焦点，`a` 批准，`r` 拒绝，`e` 标为完成。每个键只作用于焦点事项，并且仅当该事项接受这个决定时才生效。勾选的行会启用批准所选、拒绝所选和完成所选，且只发给接受该决定的已勾选行。批量按钮不发送备注。焦点事项上写下的备注会传给 `decide`，并记在该事项的审计行上。
 
-`list` 最多读取 `home.inboxScanLimit` 条事项，从新到旧，更早的事项被略去时页面会说明。`decide` 对每个标识调用一次 `ctx.humanInbox.decide`。该服务在写入新状态的同一事务中写入审计行。本页不另存一份审计记录。某一条被拒绝时，这一条留下失败结果，批次继续。空的、重复的或未知的决定会在调用收件箱之前被拒绝。
+`list` 最多读取 `home.inboxScanLimit` 条事项，从新到旧，更早的事项被略去时页面会说明。`decide` 对每个标识调用一次 `ctx.humanInbox.decide`。该服务在写入新状态的同一事务中写入审计行。本页不另存一份审计记录。某一条被拒绝时，批次继续。不存在或未发给当前成员的事项统一返回 `not-found`。空的、重复的或未知的决定会在调用收件箱之前被拒绝。
 
 ### 规划显示什么
 

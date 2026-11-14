@@ -270,10 +270,16 @@ describe('decide', () => {
     expect(audit('shut')).toEqual([])
   })
 
-  it('reports a forbidden, invalid, or closed decision without an audit row', async () => {
-    const forbidden = fixture({ items: [item('theirs', { to: [OTHER] })] })
-    const refused = await forbidden.controller.decide({ ids: ['theirs'], decision: 'rejected' }, signal())
-    expect(refused).toMatchObject({ failed: [{ code: 'forbidden' }] })
+  it('makes a foreign item indistinguishable from an absent item', async () => {
+    const { controller, audit } = fixture({ items: [item('theirs', { to: [OTHER], state: 'done' })] })
+    expect((await controller.list(signal())).items).toEqual([])
+    expect(await controller.decide({ ids: ['theirs', 'absent'], decision: 'rejected' }, signal())).toEqual({
+      settled: [], failed: [{ id: 'theirs', code: 'not-found' }, { id: 'absent', code: 'not-found' }],
+    })
+    expect(audit('theirs')).toEqual([])
+  })
+
+  it('reports invalid or closed decisions for the caller’s own Inbox item', async () => {
     const invalid = fixture({ items: [item('note', { kind: 'brief' })] })
     const invalidReport = await invalid.controller.decide({ ids: ['note'], decision: 'approved' }, signal())
     expect(invalidReport.failed).toEqual([{ id: 'note', code: 'invalid' }])
