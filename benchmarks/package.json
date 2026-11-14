@@ -46,7 +46,10 @@
     "@moonweaveai/dsh-token-meter": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
-    "zod": "^4.4.3"
+    "zod": "^4.4.3",
+    "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/dsh-experimental-duty": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"
