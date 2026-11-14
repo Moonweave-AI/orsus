@@ -40,6 +40,12 @@
     },
     {
       "path": "../../storage/storage-domain"
+    },
+    {
+      "path": "../../workspace/project-graph"
+    },
+    {
+      "path": "../../workspace/space"
     }
   ]
 }

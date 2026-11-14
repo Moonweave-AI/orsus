@@ -109,19 +109,19 @@ export type ReplanRoute = 'coordinator' | 'owner'
 
 /** Why a proposal took its route. */
 export const REPLAN_ROUTE_REASONS = [
-  'low-impact', 'key-result', 'milestone', 'schedule', 'size', 'untrusted', 'no-coordinator',
+  'low-impact', 'key-result', 'milestone', 'schedule', 'size', 'untrusted', 'unverifiable', 'no-coordinator',
 ] as const
 
 /**
  * `low-impact`: the circle coordinator decides. Every other value sends the proposal to the owner:
  * the changes affect a key result or a milestone, move the schedule past the limit, exceed the low-impact
- * change count, rest on untrusted evidence, or the circle has no coordinator.
+ * change count, rest on untrusted evidence, contain unverifiable edits, or the circle has no coordinator.
  */
 export type ReplanRouteReason = (typeof REPLAN_ROUTE_REASONS)[number]
 
 /** Revisions the apply port wrote. */
 export interface ReplanReceipt {
-  /** Revision ids that carry the proposal id in their metadata. */
+  /** Immutable revision ids carrying proposal metadata; empty for the default task-agreement adapter. */
   readonly revisions: readonly string[]
 }
 
@@ -178,10 +178,17 @@ export interface ReplanApplyRequest {
   readonly route: ReplanRoute
 }
 
-/** Writes project-graph changes. A provider registers it with {@link ReplanService.registerApplier}. */
+/**
+ * Writes project-graph changes. Full providers persist `proposalId` and `approvedBy` in revision metadata
+ * and use `proposalId` for idempotency. The default task-owner adapter is an accepted deviation:
+ * `setTaskOwner` exposes agreement compare-and-set only, without revision metadata or immutable revision ids.
+ * It returns an empty revision list, requires a human approver, and cannot recover an interrupted write.
+ * A provider registers it with {@link ReplanService.registerApplier}.
+ */
 export interface ReplanApplier {
   /**
-   * Write every change, putting `proposalId` and `approvedBy` into each revision's metadata.
+   * Write every change. Full providers put `proposalId` and `approvedBy` into each revision's metadata;
+   * the default adapter has the documented task-agreement limitation above.
    * @param request - changes and the authority they carry.
    * @returns the revisions written.
    */
@@ -209,7 +216,8 @@ export interface ReplanMetrics {
 /** Re-plan proposals provided at `ctx.replans`. */
 export interface ReplanService {
   /**
-   * Validate and store a proposal, then route it. Owner-route proposals post an inbox item of kind `proposal`.
+   * Capture a deep-frozen copy before queuing validation and storage, then route it.
+   * Owner-route proposals post an inbox item of kind `proposal`.
    * @param input - author, circle, impact, changes, and evidence.
    * @returns the stored proposal, with `inboxItemId` set on the owner route.
    * @throws ReplanInvalid when a field violates the rules.
@@ -261,13 +269,13 @@ export interface ReplanService {
   /**
    * Read one proposal.
    * @param id - proposal id.
-   * @returns the proposal, or `undefined` when none has that id.
+   * @returns an isolated, deep-frozen proposal, or `undefined` when none has that id.
    */
   proposal(id: ProposalId): ReplanProposal | undefined
 
   /**
    * Read every proposal.
-   * @returns proposals ordered by `createdAt`, then id.
+   * @returns isolated, deep-frozen proposals ordered by `createdAt`, then id.
    */
   proposals(): readonly ReplanProposal[]
 
@@ -278,7 +286,7 @@ export interface ReplanService {
   metrics(): ReplanMetrics
 
   /**
-   * Register the writer of project-graph changes.
+   * Register the writer of project-graph changes and queue recovery of pending owner approvals.
    * @param applier - the writer. One is allowed at a time.
    * @returns disposer that removes it.
    * @throws ReplanInvalid when an applier is already registered.
@@ -286,7 +294,7 @@ export interface ReplanService {
   registerApplier(applier: ReplanApplier): () => void
 
   /**
-   * Expire proposals past their deadline, mark interrupted applies `failed`, and retry owner items not yet posted.
+   * Expire proposals past their deadline, mark interrupted applies `failed`, retry unposted owner items, and settle owner decisions.
    * @returns how many proposals changed.
    */
   recover(): Promise<number>

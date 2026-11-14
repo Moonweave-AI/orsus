@@ -109,6 +109,7 @@ export async function bootReplans(options: {
   readonly residents?: ReturnType<typeof withAutonomy>[]
   readonly withApplier?: boolean
   readonly ids?: () => string
+  readonly prepare?: (ctx: Context) => Promise<void>
 } = {}): Promise<ReplanHarness> {
   const clock = movableClock(START.getTime())
   const base = await boot({
@@ -127,6 +128,7 @@ export async function bootReplans(options: {
   }
   base.ctx.provide('org', org as OrgService)
   base.ctx.provide('humanInbox', inbox)
+  await options.prepare?.(base.ctx)
   let n = 0
   await base.ctx.plugin(
     createReplanPlugin({ clock, ids: options.ids ?? (() => `p${n++}`) }),

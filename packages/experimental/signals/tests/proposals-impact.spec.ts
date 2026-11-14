@@ -102,7 +102,7 @@ describe('validateProposal', () => {
 
 describe('classify', () => {
   const none = { keyResults: [], scheduleDeltaDays: 0 }
-  const task = [{ op: 'update' as const, target: { kind: 'task' as const, id: 't' }, patch: { a: 1 } }]
+  const task = [{ op: 'update' as const, target: { kind: 'task' as const, id: 't' }, patch: { title: 'renamed' } }]
 
   it('keeps a small task edit on the coordinator route', () => {
     expect(classify(none, task, 'internal', policy)).toEqual({ route: 'coordinator', reason: 'low-impact' })

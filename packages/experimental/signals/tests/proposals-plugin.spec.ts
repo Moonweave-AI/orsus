@@ -128,7 +128,7 @@ describe('plugin wiring', () => {
     await expect(applyReplans(ctx, plainConfig({ extra: 1 }))).rejects.toBeInstanceOf(ReplanInvalid)
   })
 
-  it('closes the domain and rethrows when startup recovery fails, then starts once the clock is valid', async () => {
+  it('publishes before recovery and reports recovery failure for a later retry', async () => {
     const ctx = new Context()
     contexts.push(ctx)
     await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
@@ -155,8 +155,13 @@ describe('plugin wiring', () => {
     })
     await seeded.close()
     const config = ReplanConfig({ ownerPrincipal: OWNER })
-    await expect(createReplanPlugin({ clock: movableClock(-1) }).apply(ctx, config)).rejects.toBeInstanceOf(ReplanInvalid)
-    await createReplanPlugin({ clock: movableClock(START.getTime()) }).apply(ctx, config)
+    const clock = movableClock(-1)
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    await createReplanPlugin({ clock }).apply(ctx, config)
+    expect(ctx.replans).toBeDefined()
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith(expect.any(ReplanInvalid)) })
+    clock.set(START.getTime())
+    await ctx.replans.recover()
     expect(ctx.replans.proposal(ProposalId('p'))?.state).toBe('expired')
   })
 })

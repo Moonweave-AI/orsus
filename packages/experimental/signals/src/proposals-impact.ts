@@ -110,7 +110,8 @@ export function validateProposal(input: NewReplanProposal, limits: ProposalLimit
 
 /**
  * Choose who may decide a proposal. The changes are inspected as well as the declared impact, so a
- * proposal cannot reach the coordinator by under-declaring a milestone or key result.
+ * proposal cannot lower its route by under-declaring schedule, milestone, or key-result effects.
+ * Unrecognized fields and edits require owner review because their effects cannot be verified.
  * @param impact - declared impact.
  * @param changes - the proposed edits.
  * @param trust - weakest trust among the evidence signals.
@@ -125,8 +126,30 @@ export function classify(
 ): RouteDecision {
   if (impact.keyResults.length > 0) return { route: 'owner', reason: 'key-result' }
   if (changes.some(change => change.target.kind === 'milestone')) return { route: 'owner', reason: 'milestone' }
+  if (changes.some(change => Object.keys(change.patch).some(key => /key.?result/i.test(key)))) {
+    return { route: 'owner', reason: 'key-result' }
+  }
+  if (changes.some(change => Object.keys(change.patch).some(key => /milestone/i.test(key)))) {
+    return { route: 'owner', reason: 'milestone' }
+  }
+  // Absolute dates cannot establish a delta without the prior graph record. Owner review is required.
+  const deltas = changes.map(change => change.patch.scheduleDeltaDays)
+  if (deltas.some(delta => typeof delta === 'number' && Math.abs(delta) > policy.lowImpactMaxScheduleDeltaDays)) {
+    return { route: 'owner', reason: 'schedule' }
+  }
+  if (changes.some(change => Object.keys(change.patch).some(key => /date|due|start|end|schedule|duration/i.test(key)
+    && key !== 'scheduleDeltaDays'))) return { route: 'owner', reason: 'schedule' }
   if (Math.abs(impact.scheduleDeltaDays) > policy.lowImpactMaxScheduleDeltaDays) return { route: 'owner', reason: 'schedule' }
   if (changes.length > policy.lowImpactMaxChanges) return { route: 'owner', reason: 'size' }
+  if (changes.some(change => change.target.kind !== 'task' || change.op !== 'update'
+    || Object.entries(change.patch).some(([key, value]) => {
+      switch (key) {
+        case 'title': case 'description': case 'ownerPrincipalId': return typeof value !== 'string'
+        case 'expectedRevision': return typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1
+        case 'scheduleDeltaDays': return typeof value !== 'number' || !Number.isFinite(value)
+        default: return true
+      }
+    }))) return { route: 'owner', reason: 'unverifiable' }
   if (trust === 'untrusted' && policy.untrustedRequiresOwner) return { route: 'owner', reason: 'untrusted' }
   return { route: 'coordinator', reason: 'low-impact' }
 }

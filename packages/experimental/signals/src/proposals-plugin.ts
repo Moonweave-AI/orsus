@@ -12,6 +12,7 @@ import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-org'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import { defaultReplanApplier } from './proposals-applier.ts'
 import { ReplanInvalid } from './proposals-errors.ts'
 import { proposalDomainSpec } from './proposals-schema.ts'
 import { ReplanEngine, type ReplanEngineOptions } from './proposals-service.ts'
@@ -188,24 +189,21 @@ function engineOptions(config: ReplanConfig, options: ReplanPluginOptions, ctx: 
 async function start(ctx: Context, config: ReplanConfig, options: ReplanPluginOptions): Promise<void> {
   assertReplanConfig(config)
   const domain = await ctx.storageDomain.open(proposalDomainSpec)
-  try {
-    const engine = new ReplanEngine(domain, engineOptions(config, options, ctx))
-    await engine.recover()
-    ctx.effect(function* () {
-      yield async () => {
-        await engine.close()
-        await domain.close()
-      }
-      yield ctx.humanInbox.onChange((change) => {
-        if (change.item.kind !== 'proposal' || change.type === 'posted') return
-        const target = engine.proposals().find(row => row.inboxItemId === change.item.id)
-        if (target === undefined) return
-        engine.settle(target.id).catch((error: unknown) => { ctx.logger.warn(error) })
-      })
-      yield ctx.provide('replans', engine)
-    }, 'signals.replans')
-  } catch (error) {
-    await domain.close()
-    throw error
-  }
+  const engine = new ReplanEngine(domain, engineOptions(config, options, ctx))
+  ctx.effect(function* () {
+    yield async () => {
+      await engine.close()
+      await domain.close()
+    }
+    yield ctx.humanInbox.onChange((change) => {
+      if (change.item.kind !== 'proposal' || change.type === 'posted') return
+      const target = engine.proposals().find(row => row.inboxItemId === change.item.id)
+      if (target === undefined || target.state !== 'proposed') return
+      engine.settle(target.id).catch((error: unknown) => { ctx.logger.warn(error) })
+    })
+    yield ctx.provide('replans', engine)
+    const applier = defaultReplanApplier(ctx)
+    if (applier !== undefined) yield engine.registerApplier(applier)
+  }, 'signals.replans')
+  engine.recover().catch((error: unknown) => { ctx.logger.warn(error) })
 }

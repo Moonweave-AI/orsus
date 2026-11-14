@@ -98,10 +98,10 @@ const proposal = await ctx.replans.submit({
 | `apply` / `reject` | The circle coordinator decides a `coordinator`-route proposal. |
 | `settle` | Follow the owner's inbox decision on an `owner`-route proposal. The plugin calls it when the inbox reports a decision. |
 | `proposal` / `proposals` / `metrics` | Read stored rows and the acceptance and latency metrics recorded for gate G5. |
-| `registerApplier` | The project-graph writer registers here and returns its disposer. |
-| `recover()` | Expire overdue proposals, fail interrupted applies, and retry unposted owner items. The plugin calls it at start. |
+| `registerApplier` | Register a project-graph writer, queue recovery of pending owner approvals, and return its disposer. |
+| `recover()` | Expire overdue proposals, fail interrupted applies, retry unposted owner items, and settle owner decisions. The plugin publishes the service before queuing recovery. |
 
-Routing is `coordinator` only when none of these holds; the first that applies is stored as `routeReason`: the impact lists a key result (`key-result`), a change targets a milestone (`milestone`), `|scheduleDeltaDays|` is above `lowImpactMaxScheduleDeltaDays` (`schedule`), the proposal has more than `lowImpactMaxChanges` changes (`size`), the evidence is untrusted while `untrustedRequiresOwner` is true (`untrusted`), or the circle has no coordinator other than the author (`no-coordinator`). Every other proposal goes to the owner.
+Routing is `coordinator` only for understood task updates within the configured limits. The first matching owner reason is stored as `routeReason`: declared key results (`key-result`), milestone targets (`milestone`), patch fields naming key results or milestones (`key-result` or `milestone`), a patch or declared schedule delta above `lowImpactMaxScheduleDeltaDays`, or absolute date/duration edits whose delta cannot be verified (`schedule`), more than `lowImpactMaxChanges` changes (`size`), unsupported operations, targets, fields or field values (`unverifiable`), untrusted evidence when `untrustedRequiresOwner` is true (`untrusted`), or no independent coordinator (`no-coordinator`). Recognized task fields are string `title`, `description`, and `ownerPrincipalId`, positive integer `expectedRevision`, and finite numeric `scheduleDeltaDays`. Author declarations can raise the route and never lower it.
 
 The author needs `task` autonomy of at least 1. An agent coordinator needs `task` autonomy of at least 3 and cannot decide its own proposal; a human coordinator has no level check. Both levels are policy constants. Owner decisions run through the inbox: approval applies the proposal with the approving human as `approvedBy`.
 
@@ -140,9 +140,9 @@ Before concatenation, raw UTF-16 length is bounded; code-point limits apply befo
 
 Proposals live in domain `replan_proposal`, one `records` table keyed by proposal id. A proposal is `proposed`, then `applying`, then `applied`, `rejected`, `expired`, or `failed`. The service writes `applying` before it calls the applier, so a crash between the call and the result leaves a visible reservation; `recover()` turns it into `failed` and does not retry. An applier that throws also produces `failed`. Both mean the outcome is unknown: look for revisions that carry the proposal id. The applier receives `proposalId`, the changes, and `approvedBy`, must write them into each revision's metadata, and must treat `proposalId` as an idempotency key.
 
-The service also checks the changes, not only the declared impact: a milestone target routes to the owner even when `impact` omits it. `impact.scheduleDeltaDays` and `impact.keyResults` are the author's statements and are not computed from the patches. Evidence signals must exist and, when `storyId` is set, belong to that story; the proposal's trust is the weakest trust among them. `latencyMs` runs from the earliest evidence signal's receipt to the proposal. `acceptanceRate` is `applied / (applied + rejected + expired)`; `failed` is excluded.
+Submission synchronously captures a deep copy with `structuredClone` and recursively freezes it before validation is queued. Returned proposals and read results are isolated and deeply frozen. Routing derives schedule, key-result, and milestone effects from the structured changes; unknown effects require owner review. Evidence signals must exist and, when `storyId` is set, belong to that story; the proposal's trust is the weakest trust among them. `latencyMs` runs from the earliest evidence signal's receipt to the proposal. `acceptanceRate` is `applied / (applied + rejected + expired)`; `failed` is excluded.
 
-An owner item shows the flattened summary and a change listing in `basis.diff`, cut at `maxDiffChars`. The inbox post is not idempotent: when its outcome is unknown, a retry can create a second item.
+An owner item shows the flattened summary and a change listing in `basis.diff`, cut at `maxDiffChars`. After saving `inboxItemId`, delivery reads the current inbox decision so an approval or rejection during posting is settled. An approval without an applier stays pending; each applier registration queues another recovery pass. The inbox post is not idempotent: when its outcome is unknown, a retry can create a second item.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -192,11 +192,12 @@ None. Proposals do not append to a Session.
 - Similarity uses a local token hash, not a model embedding.
 - Description text is caller-supplied. The package does not read an objectives service.
 - Re-plan proposals are stored by the separate `signals-replans` plugin; the `signals` plugin does not load it, and no profile loads it yet.
-- No project-graph write seam exists. The graph provider must call `registerApplier`; until it does, `apply` and an approved `settle` throw `ReplanApplierMissing` and the proposal stays `proposed`.
-- Impact is declared by the author. Schedule shifts and key-result effects inside a patch are not computed.
+- The default applier registers only when `ctx.get` finds both `spaceRegistry` and `projectGraph` at startup. It supports only task `update` patches containing `ownerPrincipalId` and `expectedRevision`, with a human approver and a task nested beneath a project. It calls the real `setTaskOwner` compare-and-set API and checks all edits before writing; other changes require a full provider through `registerApplier`. Without either service, no applier registers and approved proposals stay `proposed` with `ReplanApplierMissing`.
+- Accepted deviation: task agreements expose no revision metadata or immutable revision ids. The default applier returns `revisions: []`; it cannot persist proposal ids in revision metadata or provide proposal-id idempotency. The proposal retains its id, changes, and approval. Full appliers must record `proposalId` and `approvedBy` in revision metadata and use the proposal id as an idempotency key. Multi-task writes are sequential and can partially commit; inspect task agreements after a failure or interruption.
+- Absolute dates and unknown graph edits require owner review because the package has no authoritative prior-record resolver.
 - A coordinator-route proposal is not announced to the coordinator; the coordinator finds it through `proposals()`.
 - No model-facing tool submits proposals yet.
-- An apply with an unknown outcome is never retried. Check the project graph for the proposal id before submitting again.
+- An apply with an unknown outcome is never retried. Check revisions for the proposal id, or inspect task agreements for the default adapter, before submitting again.
 - Message permission matches a charter scope id to the account id or the conversation id.
 - Space and A2A inputs are normalized records, not protocol clients.
 - The signal commit and the story commit are separate. `recover()` attaches a signal whose story write did not finish.

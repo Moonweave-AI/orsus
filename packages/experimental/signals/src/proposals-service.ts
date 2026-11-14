@@ -60,6 +60,18 @@ export interface ReplanEngineOptions {
   readonly report: (error: unknown) => void
 }
 
+function freezeDeep<T>(value: T): T {
+  if (value !== null && typeof value === 'object') {
+    for (const child of Object.values(value)) freezeDeep(child)
+    Object.freeze(value)
+  }
+  return value
+}
+
+function owned<T>(value: T): T {
+  return freezeDeep(structuredClone(value))
+}
+
 function sameMember(left: MemberRef, right: MemberRef): boolean {
   return left.kind === 'human'
     ? right.kind === 'human' && left.principal === right.principal
@@ -85,7 +97,8 @@ export class ReplanEngine implements ReplanService {
 
   /** @inheritDoc */
   submit(input: NewReplanProposal): Promise<ReplanProposal> {
-    return this.enqueue(() => this.create(validateProposal(input, this.options.limits)))
+    const captured = owned(input)
+    return this.enqueue(() => this.create(validateProposal(captured, this.options.limits)))
   }
 
   /** @inheritDoc */
@@ -114,13 +127,14 @@ export class ReplanEngine implements ReplanService {
   /** @inheritDoc */
   proposal(id: ProposalId): ReplanProposal | undefined {
     this.assertOpen()
-    return this.domain.table('records').get(id)
+    const row = this.domain.table('records').get(id)
+    return row === undefined ? undefined : owned(row)
   }
 
   /** @inheritDoc */
   proposals(): readonly ReplanProposal[] {
     this.assertOpen()
-    return this.list()
+    return owned(this.list())
   }
 
   /** @inheritDoc */
@@ -147,8 +161,10 @@ export class ReplanEngine implements ReplanService {
 
   /** @inheritDoc */
   registerApplier(applier: ReplanApplier): () => void {
+    this.assertOpen()
     if (this.applier !== undefined) throw new ReplanInvalid('a re-plan applier is already registered')
     this.applier = applier
+    this.recover().catch(this.options.report)
     return () => {
       if (this.applier === applier) this.applier = undefined
     }
@@ -282,7 +298,8 @@ export class ReplanEngine implements ReplanService {
     } catch (error) {
       throw new ReplanInboxUndelivered(proposal.id, failureText(error), error instanceof Error ? error : undefined)
     }
-    return this.put({ ...proposal, inboxItemId: item.id })
+    const delivered = await this.put({ ...proposal, inboxItemId: item.id })
+    return this.settleOrReport(delivered)
   }
 
   private reasonText(reason: ReplanRouteReason): string {
@@ -294,6 +311,7 @@ export class ReplanEngine implements ReplanService {
       case 'schedule': return 'moves the schedule past the coordinator limit'
       case 'size': return 'has more changes than the coordinator limit'
       case 'untrusted': return 'rests on untrusted evidence'
+      case 'unverifiable': return 'contains changes whose impact cannot be verified'
       case 'no-coordinator': return 'the circle has no independent coordinator'
       /* v8 ignore next -- closed ReplanRouteReason union exhaustiveness guard */
       default: return assertNever(reason)
@@ -431,9 +449,10 @@ export class ReplanEngine implements ReplanService {
   }
 
   private put(proposal: ReplanProposal): Promise<ReplanProposal> {
+    const captured = owned(proposal)
     return this.domain.transaction((tx) => {
-      tx.table('records').put(proposal.id, proposal)
-      return proposal
+      tx.table('records').put(captured.id, captured)
+      return captured
     })
   }
 
