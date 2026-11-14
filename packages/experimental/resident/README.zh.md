@@ -46,6 +46,16 @@ kind: "package-reference"
 
 省略 `episodeExtraction` 时关闭提取。启用后需要模型路由和支持原子写入的记忆提供方。符合条件的工作区间由禁止工具执行的每日维护 Session 处理。输入日志包含工作消息和工具结果的限长 JSON 摘录。无效回复不写入记忆。重启后可使用已完成并记录的回复，无需再次请求模型。 每个作业保留准入时的摘录限额。未完整持久化的实时来源等待刷新。作业完成后释放 Agent，并保留当天的维护 Session。 在触发记录能提供更高可信等级的证据前，自动提取的事实使用 `untrusted`。
 
+### 知识问答
+
+`knowledgeAssistantCharter` 创建 `knowledge-assistant` 角色，只提供只读范围和 L0/L1 自主级别，沿用普通创建与人类审批流程。从 `@moonweaveai/dsh-experimental-resident/knowledge-questions` 导入 `createKnowledgeQuestionPlugin(residentId)`（它不在包入口导出，避免 Client 程序加载 Host 连接类型），并与 `residents`、`spaceRegistry` 和 `verifiedSpaceMember` 一同挂载，即可提供 `ctx.knowledgeQuestions`。其 `KnowledgeConfig` 验证正整数配置 `maxQuestionChars`（4000）、`maxCitations`（5）和 `excerptChars`（2000）。
+
+受信任的 Host 代码通过实际已验证的 Peer 调用 `ask(peer, { question })`。提供者从该 Peer 绑定提问者，检查当前常驻 agent，并将章程中的精确页面范围与按提问者权限执行的普通 Space 搜索取交集。每条引用包含可读的精确修订和有长度限制的摘录；固定修订授权不会替换为当前头修订。发布前重新检查权限与认证。引用为空表示没有获准读取的匹配来源。`KnowledgeQuestionError.code` 区分缺少认证、问题格式错误和常驻 agent 不可用或不安全；调用者负责本地化展示及重新连接或配置指导。来源服务失败会直接传播，不返回回答，也不产生修改。
+
+每次调用都完成一个全新的、不可恢复的内存问答线程，不调用模型、工具，不创建 Session，不检索记忆，也不持久保存对话。回答是修订引用摘录，不是生成的综合文本。不安装公开 RPC 端点或命令面板贡献，也不提供保存为页面或创建任务操作。后续 UI 维护者需提供认证传输和独立的写入授权。
+
+Session 事件与记忆事实的检索默认拒绝。`KnowledgeAuthorizationAdapter` 是由所有者显式提供的授权接口；本包不提供宽松适配器或非页面检索实现。`allowsProtectedSource` 仅检查当前权限，不读取数据；提供策略不会增加检索功能或非页面引用。这些限制也防止常驻 agent 共享记忆进入特定提问者的回答。
+
 ### 使用服务
 
 `ctx.residentControls` 对确切的 `{ sessionId, residentId }` 绑定持久保存冻结限制。`freezeThread` 先保存限制，再以 `keepInbox: true` 取消正在运行的轮次；冻结线程拒绝打开、恢复和执行工具。`releaseThread(sessionId, approval)` 要求通过验证的当前人格页面人类编辑者批准。验证失败时保留冻结。`frozenThreads` 和 `isFrozen` 读取限制；`escalationRecipients` 和 `authorizedHumans` 解析当前获授权的人类收件人。 仅在冻结记录仍存在时，待处理输入才会在 maintenance 和 dispose 后保留。
