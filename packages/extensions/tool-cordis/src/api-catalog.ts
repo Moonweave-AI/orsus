@@ -82,6 +82,34 @@ export interface TypeApiEntry {
 /** Every harness `ctx.<key>` service, sorted by key. */
 export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
+    key: 'a2aPeers',
+    summary: 'Service of calls to configured external A2A agents.',
+    description: 'Service of calls to configured external A2A agents. Every call passes the authorizer first; a denied call sends no request and throws `peer-denied`. The plugin\'s authorizer denies calls of a resident under an autonomy cap (`ctx.autonomyCaps`).',
+    methods: [
+      {
+        signature: 'sendMessage(peer: string, message: PeerMessage, options?: PeerCallOptions): Promise<PeerTaskResult>',
+        description: 'Send one message to a peer.',
+        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'message', description: 'text and optional continuation.' }, { name: 'options', description: 'calling resident.' }],
+        returns: 'the task the peer returned.',
+        throws: ['A2aError `peer-denied`, `peer-unknown`, `peer-credential-missing`, `peer-unreachable`, `peer-rejected`, or `peer-response-invalid`.'],
+      },
+      {
+        signature: 'getTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>',
+        description: 'Read one task from a peer.',
+        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }, { name: 'options', description: 'calling resident.' }],
+        returns: 'the task.',
+        throws: ['A2aError as {@link A2aPeerClient.sendMessage} does.'],
+      },
+      {
+        signature: 'cancelTask(peer: string, taskId: string, options?: PeerCallOptions): Promise<PeerTaskResult>',
+        description: 'Ask a peer to cancel one task.',
+        parameters: [{ name: 'peer', description: 'name of a configured peer.' }, { name: 'taskId', description: 'task id the peer returned.' }, { name: 'options', description: 'calling resident.' }],
+        returns: 'the task after the request.',
+        throws: ['A2aError as {@link A2aPeerClient.sendMessage} does.'],
+      },
+    ],
+  },
+  {
     key: 'agentBus',
     summary: 'Agent bus Service Definition.',
     description: 'Agent bus Service Definition. The provider stores threads and envelopes and delivers them; tools and hosts call it on behalf of a member.',
@@ -3185,6 +3213,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['OrgRoleNotFound when the role does not exist.', 'OrgInvalid when the member is incomplete.', 'OrgAssignmentInvalid when the clock has not moved past the current open assignment.', 'OrgClosed when the registry is shutting down.'],
       },
       {
+        signature: 'assignVacant(roleId: RoleId, member: MemberRef): Promise<Assignment>',
+        description: 'Assign a vacant role atomically, leaving an incumbent unchanged on failure.',
+        parameters: [{ name: 'roleId', description: 'role to fill.' }, { name: 'member', description: 'member to seat.' }],
+        returns: 'the opened assignment.',
+        throws: ['OrgAssignmentInvalid when the role is occupied.', 'OrgRoleNotFound when the role does not exist.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
         signature: 'endAssignment(roleId: RoleId): Promise<Assignment>',
         description: 'Set `until` on the role\'s open assignment.',
         parameters: [{ name: 'roleId', description: 'role to vacate.' }],
@@ -3672,6 +3707,78 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'replans',
+    summary: 'Re-plan proposals provided at `ctx.replans`.',
+    description: 'Re-plan proposals provided at `ctx.replans`.',
+    methods: [
+      {
+        signature: 'submit(input: NewReplanProposal): Promise<ReplanProposal>',
+        description: 'Capture a deep-frozen copy before queuing validation and storage, then route it. Owner-route proposals post an inbox item of kind `proposal`.',
+        parameters: [{ name: 'input', description: 'author, circle, impact, changes, and evidence.' }],
+        returns: 'the stored proposal, with `inboxItemId` set on the owner route.',
+        throws: ['ReplanInvalid when a field violates the rules.', 'ReplanNotPermitted when the author is archived, unknown, or below autonomy level 1 for `task`.', 'ReplanLimitExceeded when `maxOpenProposals` proposals already wait.', 'ReplanInboxUndelivered when the owner item was not posted. The proposal stays stored; `recover()` retries.', 'ReplanClosed when the service is shutting down.'],
+      },
+      {
+        signature: 'apply(id: ProposalId, actor: MemberRef): Promise<ReplanProposal>',
+        description: 'Apply a coordinator-route proposal. The actor must currently fill the circle\'s coordinator role. Owner-route proposals are applied through ReplanService.settle after the owner approves.',
+        parameters: [{ name: 'id', description: 'proposal to apply.' }, { name: 'actor', description: 'member requesting the apply.' }],
+        returns: 'the proposal in state `applied`, or `failed` when the applier threw.',
+        throws: ['ReplanNotFound when no proposal has that id.', 'ReplanNotProposed when the state is not `proposed`.', 'ReplanExpired when the proposal passed `expiresAt`; it is stored as `expired`.', 'ReplanNotPermitted when the route is `owner`, the actor is not the coordinator, is the author, or is an agent below autonomy level 3 for `task`.', 'ReplanApplierMissing when no applier is registered. The proposal stays `proposed`.', 'ReplanClosed when the service is shutting down.'],
+      },
+      {
+        signature: 'reject(id: ProposalId, actor: MemberRef): Promise<ReplanProposal>',
+        description: 'Reject a coordinator-route proposal. Same permission rules as ReplanService.apply.',
+        parameters: [{ name: 'id', description: 'proposal to reject.' }, { name: 'actor', description: 'member rejecting it.' }],
+        returns: 'the proposal in state `rejected`.',
+        throws: ['ReplanNotFound, ReplanNotProposed, ReplanExpired, ReplanNotPermitted, or ReplanClosed as for `apply`.'],
+      },
+      {
+        signature: 'settle(id: ProposalId): Promise<ReplanProposal>',
+        description: 'Follow the owner\'s inbox decision on an owner-route proposal: approved applies it, rejected or expired records that. An item still open changes nothing.',
+        parameters: [{ name: 'id', description: 'proposal whose inbox item to read.' }],
+        returns: 'the proposal after the settlement.',
+        throws: ['ReplanNotFound when no proposal has that id.', 'ReplanNotProposed when the state is not `proposed`.', 'ReplanNotPermitted when the route is `coordinator`, or the inbox has no item for it.', 'ReplanApplierMissing when the owner approved and no applier is registered. The proposal stays `proposed`.', 'ReplanClosed when the service is shutting down.'],
+      },
+      {
+        signature: 'proposal(id: ProposalId): ReplanProposal | undefined',
+        description: 'Read one proposal.',
+        parameters: [{ name: 'id', description: 'proposal id.' }],
+        returns: 'an isolated, deep-frozen proposal, or `undefined` when none has that id.',
+      },
+      {
+        signature: 'proposals(): readonly ReplanProposal[]',
+        description: 'Read every proposal.',
+        parameters: [],
+        returns: 'isolated, deep-frozen proposals ordered by `createdAt`, then id.',
+      },
+      {
+        signature: 'metrics(): ReplanMetrics',
+        description: 'Compute acceptance and latency over stored proposals.',
+        parameters: [],
+        returns: 'the metrics recorded for gate G5.',
+      },
+      {
+        signature: 'registerApplier(applier: ReplanApplier): () => void',
+        description: 'Register the writer of project-graph changes and queue recovery of pending owner approvals.',
+        parameters: [{ name: 'applier', description: 'the explicit writer. One is allowed at a time and takes precedence over the default adapter.' }],
+        returns: 'disposer that removes it and restores the default adapter, if available.',
+        throws: ['ReplanInvalid when an explicit applier is already registered.'],
+      },
+      {
+        signature: 'recover(): Promise<number>',
+        description: 'Expire proposals past their deadline, mark interrupted applies `failed`, retry unposted owner items, and settle owner decisions.',
+        parameters: [],
+        returns: 'how many proposals changed.',
+      },
+      {
+        signature: 'close(): Promise<void>',
+        description: 'Reject later calls. The caller closes the domain after this resolves.',
+        parameters: [],
+        returns: 'when queued work has finished.',
+      },
+    ],
+  },
+  {
     key: 'residentBindings',
     summary: 'Read the exact stored resident thread binding.',
     description: 'Read the exact stored resident thread binding.',
@@ -3773,6 +3880,36 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentMaintenance',
+    summary: 'Shared Host admission for episode extraction and consolidation.',
+    description: 'Shared Host admission for episode extraction and consolidation.',
+    methods: [
+      {
+        signature: 'readSummary(id: ResidentId): string',
+        description: 'Read the durable summary without opening a Session.',
+        parameters: [{ name: 'id', description: 'resident to read.' }],
+        returns: 'the summary, empty before the first successful consolidation.',
+      },
+      {
+        signature: 'async writeSummary(id: ResidentId, summary: string): Promise<void>',
+        description: 'Replace a summary after checking the resident and the 200-word limit. Rejection writes nothing.',
+        parameters: [{ name: 'id', description: 'resident to update.' }, { name: 'summary', description: 'plain summary text, at most 200 whitespace-separated words and 8000 characters.' }],
+        returns: 'after the replacement is durable.',
+      },
+      {
+        signature: 'async run<T>(id: ResidentId, day: string, request: MaintenanceRequest, run: (agent: Agent) => Promise<T>): Promise<T>',
+        description: 'Await earlier maintenance leases, run one isolated turn, and dispose its Agent before releasing admission.',
+        parameters: [{ name: 'id', description: 'owning resident.' }, { name: 'day', description: 'UTC maintenance date.' }, { name: 'request', description: 'model, scope, cancellation, and restrictions installed before Agent publication.' }, { name: 'run', description: 'operation using the admitted Agent; must honor request cancellation.' }],
+        returns: 'the operation\'s result after releasing the Agent.',
+      },
+      {
+        signature: 'async close(): Promise<void>',
+        description: 'Stop admission, cancel the active turn, and drain all operations before resident storage closes.',
+        parameters: [],
+      },
+    ],
+  },
+  {
     key: 'residentMemory',
     summary: 'Resident capabilities used by memory tools.',
     description: 'Resident capabilities used by memory tools.',
@@ -3803,6 +3940,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'name, initial charter, and optional initial state.' }, { name: 'approval', description: 'the human approval for creating the resident, recorded on revision 1.' }],
         returns: 'the stored resident.',
         throws: ['ResidentInputInvalid when the name or charter violates the stored record schemas.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the charter\'s persona page.', 'CharterInvalid when the charter names an unknown preset, skill, scope, or escalation target, or exceeds an autonomy cap.', 'CharterVerificationFailed when a reference or the approval cannot be checked.', 'ResidentLimitReached when `maxResidents` non-archived residents exist.'],
+      },
+      {
+        signature: 'validateCharter(draft: Omit<CharterDraft, \'role\' | \'personaPage\'>): Promise<void>',
+        description: 'Validate charter content before allocating a role or persona page. Approval is checked by provision.',
+        parameters: [{ name: 'draft', description: 'charter fields independent of the role and persona page.' }],
+        throws: ['CharterInvalid when references or autonomy rules fail.', 'CharterVerificationFailed when a resolver cannot complete.'],
       },
       {
         signature: 'get(id: ResidentId): ResidentView | undefined',
@@ -4020,6 +4163,38 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'roleTemplates',
+    summary: 'Role template Service Definition.',
+    description: 'Role template Service Definition. The provider stores every registered version; consumers read the latest version for assembly and evaluation, and author new versions.',
+    methods: [
+      {
+        signature: 'get(id: RoleTemplateId, version?: number): RoleTemplate | undefined',
+        description: 'Read one template.',
+        parameters: [{ name: 'id', description: 'template id.' }, { name: 'version', description: 'version to read; omitted, the latest.' }],
+        returns: 'the template, or `undefined` when the id or version is unknown.',
+      },
+      {
+        signature: 'forRole(role: string): RoleTemplate | undefined',
+        description: 'Read the latest template that serves a role title.',
+        parameters: [{ name: 'role', description: 'role title, compared by {@link normalizeRoleName}.' }],
+        returns: 'the template, or `undefined` when none serves the role.',
+      },
+      {
+        signature: 'list(): readonly RoleTemplate[]',
+        description: 'Read the latest version of every template.',
+        parameters: [],
+        returns: 'templates ordered by name.',
+      },
+      {
+        signature: 'register(template: RoleTemplate): Promise<RoleTemplate>',
+        description: 'Store a template version. Earlier versions stay readable by `get`, so a resident assembled from them keeps a resolvable reference.',
+        parameters: [{ name: 'template', description: 'the new version.' }],
+        returns: 'the stored template.',
+        throws: ['TemplateInvalid when a field violates the stored schema or a charter rule.', 'TemplateConflict when the version is not above the stored versions, or another id already serves the name.'],
+      },
+    ],
+  },
+  {
     key: 'sandbox',
     summary: 'Abstract process-sandbox service.',
     description: 'Abstract process-sandbox service. confine must return enforcing argv or fail closed at wrap or runner-execution time; silent unconfined passthrough is forbidden. Functional probes arbitrate multi-runner chains and may be skipped for a sole candidate, whose own refusal remains the fail-closed end.',
@@ -4115,6 +4290,45 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register a unique owner without changing its durable schedule until refresh. Consumers register their cleanup with their own plugin effect and refresh after source changes.',
         parameters: [{ name: 'source', description: 'Live rule reader and dispatch callback for an exact owner.' }],
         returns: 'The owner\'s refresh and awaitable unregister operations.',
+      },
+    ],
+  },
+  {
+    key: 'scorecards',
+    summary: 'The `ctx.scorecards` Service Definition.',
+    description: 'The `ctx.scorecards` Service Definition.',
+    methods: [
+      {
+        signature: 'registerSource(metric: ScorecardMetric, source: MetricSource): () => void',
+        description: 'Register the source of one metric; at most one source serves a metric.',
+        parameters: [{ name: 'metric', description: 'the metric it measures.' }, { name: 'source', description: 'the source.' }],
+        returns: 'disposer that removes it.',
+        throws: ['ScorecardSourceConflict when the metric already has a source.'],
+      },
+      {
+        signature: 'run(): Promise<ScorecardRun>',
+        description: 'Score the latest full period for every active and improving resident that has no applied card for it. The biweekly routine calls this on a timer; calling it again within the period is safe.',
+        parameters: [],
+        returns: 'what was applied, skipped, and failed.',
+        throws: ['WorkforceClosed when the service is closed.'],
+      },
+      {
+        signature: 'card(id: ScorecardId): Scorecard | undefined',
+        description: 'Read one card.',
+        parameters: [{ name: 'id', description: 'card to read.' }],
+        returns: 'the card, or `undefined`.',
+      },
+      {
+        signature: 'cards(residentId: ResidentId): readonly Scorecard[]',
+        description: 'Read a resident\'s cards, newest period first.',
+        parameters: [{ name: 'residentId', description: 'the resident.' }],
+        returns: 'the cards.',
+      },
+      {
+        signature: 'onCard(listener: ScorecardListener): () => void',
+        description: 'Observe applied cards.',
+        parameters: [{ name: 'listener', description: 'called after each card is applied; its failure is logged and does not stop the run.' }],
+        returns: 'disposer that removes the listener.',
       },
     ],
   },
@@ -8498,10 +8712,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>',
-        description: 'Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`. A failing step leaves the resident in `offboarding`; call WorkforceService.resumeOffboarding.',
+        description: 'Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`. A failing step leaves the resident in `offboarding`; call WorkforceService.resumeOffboarding. Repeat with the same owner and request to resume an incomplete offboarding.',
         parameters: [{ name: 'id', description: 'the offboarding proposal.' }, { name: 'approval', description: 'the owner\'s approval, whose `requestId` is the proposal\'s inbox item.' }],
         returns: 'the archived record.',
-        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when the proposal was already executed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingIncomplete when an offboarder fails.'],
+        throws: ['WorkforceProposalNotFound when no offboarding proposal has that id.', 'ApprovalInvalid when the approval does not match the proposal or the inbox did not record it.', 'ApprovalReplayed when execution finished or the offboarding record changed.', 'StaleApproval when the resident\'s record changed after the proposal.', 'OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.', 'OffboardingIncomplete when an offboarder fails.'],
+      },
+      {
+        signature: 'rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>',
+        description: 'Dismiss a pending proposal, including one whose inbox item is already closed. Removes the stored proposal.',
+        parameters: [{ name: 'id', description: 'proposal to reject.' }, { name: 'by', description: 'the human owner.' }],
+        returns: 'when removal is committed; the resident record is unchanged.',
+        throws: ['WorkforceNotAuthorized when the caller is not the owner.', 'ApprovalReplayed when execution has already begun.'],
       },
       {
         signature: 'resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>',
@@ -9572,8 +9793,36 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
+    name: 'A2aArtifact',
+    declaration: 'export interface A2aArtifact {\n    readonly artifactId: string;\n    readonly name?: string | undefined;\n    readonly parts: readonly A2aTextPart[];\n}',
+  },
+  {
+    name: 'A2aMessage',
+    declaration: 'export interface A2aMessage {\n    readonly messageId: string;\n    readonly contextId?: string | undefined;\n    readonly taskId?: string | undefined;\n    readonly role: A2aRole;\n    readonly parts: readonly A2aTextPart[];\n    readonly metadata?: Readonly<Record<string, unknown>> | undefined;\n}',
+  },
+  {
+    name: 'A2aRole',
+    declaration: 'export type A2aRole = \'ROLE_USER\' | \'ROLE_AGENT\';',
+  },
+  {
     name: 'A2aSignalInput',
     declaration: 'export interface A2aSignalInput {\n    readonly taskId: string;\n    readonly title: string;\n    readonly body: string;\n    readonly url?: string;\n    readonly publishedAt?: number;\n    readonly entities?: readonly string[];\n}',
+  },
+  {
+    name: 'A2aTask',
+    declaration: 'export interface A2aTask {\n    readonly id: string;\n    readonly contextId: string;\n    readonly status: A2aTaskStatus;\n    readonly artifacts?: readonly A2aArtifact[] | undefined;\n    readonly history?: readonly A2aMessage[] | undefined;\n    readonly metadata?: Readonly<Record<string, unknown>> | undefined;\n}',
+  },
+  {
+    name: 'A2aTaskState',
+    declaration: 'export type A2aTaskState = (typeof A2A_TASK_STATES)[number];',
+  },
+  {
+    name: 'A2aTaskStatus',
+    declaration: 'export interface A2aTaskStatus {\n    readonly state: A2aTaskState;\n    readonly message?: A2aMessage | undefined;\n    readonly timestamp: string;\n}',
+  },
+  {
+    name: 'A2aTextPart',
+    declaration: 'export interface A2aTextPart {\n    readonly text: string;\n    readonly mediaType?: string | undefined;\n    readonly metadata?: Readonly<Record<string, unknown>> | undefined;\n}',
   },
   {
     name: 'AcceptanceConsumerId',
@@ -11168,6 +11417,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
   {
+    name: 'EvaluationRoleClass',
+    declaration: 'export type EvaluationRoleClass = (typeof EVALUATION_ROLE_CLASSES)[number];',
+  },
+  {
+    name: 'EvaluationSet',
+    declaration: 'export interface EvaluationSet {\n    readonly roleClass: EvaluationRoleClass;\n    readonly taskIds: readonly string[];\n}',
+  },
+  {
     name: 'EventData',
     declaration: 'export type EventData = {\n    readonly [key: string]: string | number | boolean | undefined;\n};',
   },
@@ -11548,6 +11805,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageVariantId = Branded<\'ImageVariantId\'>;',
   },
   {
+    name: 'ImprovementEffect',
+    declaration: 'export type ImprovementEffect = (typeof IMPROVEMENT_EFFECTS)[number];',
+  },
+  {
     name: 'ImprovementPlan',
     declaration: 'export interface ImprovementPlan {\n    readonly targets: readonly string[];\n    readonly startedAt: number;\n}',
   },
@@ -11848,10 +12109,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type KeyResultBinding = {\n    readonly kind: \'manual\';\n} | {\n    readonly kind: \'task-rate\';\n    readonly scope: ScopeRef;\n} | {\n    readonly kind: \'record-aggregate\';\n    readonly source: BindingSourceId;\n    readonly op: AggregateOp;\n    readonly property?: string | undefined;\n    readonly filter?: Readonly<Record<string, FilterValue>> | undefined;\n};',
   },
   {
-    name: 'KeyResultId',
-    declaration: 'export type KeyResultId = Branded<\'KeyResultId\'>;',
-  },
-  {
     name: 'KeyResultPatch',
     declaration: 'export interface KeyResultPatch {\n    readonly title?: string;\n    readonly target?: KeyResultTarget;\n    readonly weight?: number;\n    readonly binding?: KeyResultBinding;\n}',
   },
@@ -12072,6 +12329,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MaimaiNativeConnection {\n    account: string;\n}',
   },
   {
+    name: 'MaintenanceRequest',
+    declaration: 'export interface MaintenanceRequest {\n    readonly owner: Context;\n    readonly model: AgentOptions;\n    readonly signal: AbortSignal;\n    readonly setup: (ctx: Context, agent: Agent) => void;\n}',
+  },
+  {
     name: 'ManagedSessionNamespace',
     declaration: 'export type ManagedSessionNamespace = typeof managedSessionNamespaces[number][\'name\'];',
   },
@@ -12225,7 +12486,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryFact',
-    declaration: 'export interface MemoryFact {\n    readonly id: FactId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly validFrom: Date;\n    readonly invalidAt?: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
+    declaration: 'export interface MemoryFact {\n    readonly id: FactId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly entity?: string;\n    readonly predicate?: string;\n    readonly validFrom: Date;\n    readonly invalidAt?: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
   },
   {
     name: 'MemoryItem',
@@ -12249,7 +12510,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryWrite',
-    declaration: 'export interface MemoryWrite {\n    readonly resident: ResidentId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly validFrom: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly supersedes?: FactId;\n}',
+    declaration: 'export interface MemoryWrite {\n    readonly resident: ResidentId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly entity?: string;\n    readonly predicate?: string;\n    readonly validFrom: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly supersedes?: FactId;\n}',
   },
   {
     name: 'Message',
@@ -12350,6 +12611,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'MessageSourceMap',
     declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n}',
+  },
+  {
+    name: 'MetricReading',
+    declaration: 'export interface MetricReading {\n    readonly value: number;\n    readonly sample: number;\n}',
+  },
+  {
+    name: 'MetricResult',
+    declaration: 'export interface MetricResult {\n    readonly metric: ScorecardMetric;\n    readonly status: MetricStatus;\n    readonly value?: number | undefined;\n    readonly sample: number;\n    readonly limit: number;\n}',
+  },
+  {
+    name: 'MetricSource',
+    declaration: 'export interface MetricSource {\n    read(residentId: ResidentId, window: ScorecardWindow): Promise<MetricReading>;\n}',
+  },
+  {
+    name: 'MetricStatus',
+    declaration: 'export type MetricStatus = (typeof METRIC_STATUSES)[number];',
   },
   {
     name: 'ModDefinition',
@@ -12506,6 +12783,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NewObjective',
     declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n}',
+  },
+  {
+    name: 'NewReplanProposal',
+    declaration: 'export interface NewReplanProposal {\n    readonly storyId?: StoryId;\n    readonly author: ResidentId;\n    readonly circleId: CircleId;\n    readonly impact: ReplanImpact;\n    readonly changes: readonly ReplanChange[];\n    readonly evidence: ReplanEvidence;\n}',
   },
   {
     name: 'NewRitual',
@@ -12696,8 +12977,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PeerAdmission = {\n    readonly peer: PeerScope;\n} | {\n    readonly rejection: 401 | 403;\n};',
   },
   {
+    name: 'PeerCallOptions',
+    declaration: 'export interface PeerCallOptions {\n    readonly actor?: ResidentId | undefined;\n}',
+  },
+  {
     name: 'PeerId',
     declaration: 'export type PeerId = Branded<\'PeerId\'>;',
+  },
+  {
+    name: 'PeerMessage',
+    declaration: 'export interface PeerMessage {\n    readonly text: string;\n    readonly taskId?: string | undefined;\n    readonly contextId?: string | undefined;\n}',
   },
   {
     name: 'PeerOptions',
@@ -12706,6 +12995,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PeerScope',
     declaration: 'export interface PeerScope {\n    readonly id: PeerId;\n    readonly ctx: Context;\n    readonly principal: Principal;\n    readonly signal: AbortSignal;\n    readonly interactions: \'answer\' | \'none\';\n    dispose(): Promise<void>;\n}',
+  },
+  {
+    name: 'PeerTaskResult',
+    declaration: 'export interface PeerTaskResult {\n    readonly trust: \'untrusted\';\n    readonly task: A2aTask;\n}',
   },
   {
     name: 'PendingModule',
@@ -13136,6 +13429,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PropertyValueResult = {\n    readonly previewId: string;\n    readonly stored: false;\n} | {\n    readonly previewId: null;\n    readonly stored: true;\n};',
   },
   {
+    name: 'ProposalId',
+    declaration: 'export type ProposalId = Branded<\'ProposalId\'>;',
+  },
+  {
+    name: 'ProposalInboxItemId',
+    declaration: 'export type ProposalInboxItemId = Branded<\'InboxItemId\'>;',
+  },
+  {
     name: 'ProposalReason',
     declaration: 'export interface ProposalReason {\n    readonly kind: OffboardingReasonKind;\n    readonly detail: string;\n}',
   },
@@ -13436,6 +13737,62 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RenderedDocumentBytes extends WorkspaceFileBytes {\n    readonly missingFonts: string[];\n    readonly generation: OfficeToPdfGeneration;\n}',
   },
   {
+    name: 'ReplanApplier',
+    declaration: 'export interface ReplanApplier {\n    apply(request: ReplanApplyRequest): Promise<ReplanReceipt>;\n}',
+  },
+  {
+    name: 'ReplanApplyRequest',
+    declaration: 'export interface ReplanApplyRequest {\n    readonly proposalId: ProposalId;\n    readonly changes: readonly ReplanChange[];\n    readonly approvedBy: MemberRef;\n    readonly route: ReplanRoute;\n}',
+  },
+  {
+    name: 'ReplanChange',
+    declaration: 'export interface ReplanChange {\n    readonly op: ReplanOp;\n    readonly target: ReplanTarget;\n    readonly patch: Readonly<Record<string, JsonValue>>;\n}',
+  },
+  {
+    name: 'ReplanEvidence',
+    declaration: 'export interface ReplanEvidence {\n    readonly signals: readonly SignalId[];\n    readonly summary: string;\n}',
+  },
+  {
+    name: 'ReplanImpact',
+    declaration: 'export interface ReplanImpact {\n    readonly keyResults: readonly KeyResultId[];\n    readonly projects: readonly string[];\n    readonly scheduleDeltaDays: number;\n}',
+  },
+  {
+    name: 'ReplanMetrics',
+    declaration: 'export interface ReplanMetrics {\n    readonly submitted: number;\n    readonly applied: number;\n    readonly rejected: number;\n    readonly expired: number;\n    readonly failed: number;\n    readonly acceptanceRate?: number;\n    readonly latencySamples: number;\n    readonly latencyP50Ms?: number;\n    readonly latencyMaxMs?: number;\n}',
+  },
+  {
+    name: 'ReplanOp',
+    declaration: 'export type ReplanOp = (typeof REPLAN_OPS)[number];',
+  },
+  {
+    name: 'ReplanProposal',
+    declaration: 'export interface ReplanProposal {\n    readonly id: ProposalId;\n    readonly storyId?: StoryId;\n    readonly author: ResidentId;\n    readonly circleId: CircleId;\n    readonly impact: ReplanImpact;\n    readonly changes: readonly ReplanChange[];\n    readonly evidence: ReplanEvidence;\n    readonly state: ReplanState;\n    readonly route: ReplanRoute;\n    readonly routeReason: ReplanRouteReason;\n    readonly createdAt: number;\n    readonly expiresAt: number;\n    readonly latencyMs: number;\n    readonly inboxItemId?: ProposalInboxItemId;\n    readonly decidedBy?: MemberRef;\n    readonly decidedAt?: number;\n    readonly receipt?: ReplanReceipt;\n    readonly failure?: string;\n}',
+  },
+  {
+    name: 'ReplanReceipt',
+    declaration: 'export interface ReplanReceipt {\n    readonly revisions: readonly string[];\n}',
+  },
+  {
+    name: 'ReplanRoute',
+    declaration: 'export type ReplanRoute = \'coordinator\' | \'owner\';',
+  },
+  {
+    name: 'ReplanRouteReason',
+    declaration: 'export type ReplanRouteReason = (typeof REPLAN_ROUTE_REASONS)[number];',
+  },
+  {
+    name: 'ReplanState',
+    declaration: 'export type ReplanState = (typeof REPLAN_STATES)[number];',
+  },
+  {
+    name: 'ReplanTarget',
+    declaration: 'export interface ReplanTarget {\n    readonly kind: ReplanTargetKind;\n    readonly id: string;\n}',
+  },
+  {
+    name: 'ReplanTargetKind',
+    declaration: 'export type ReplanTargetKind = (typeof REPLAN_TARGET_KINDS)[number];',
+  },
+  {
     name: 'ReplayEnvelope',
     declaration: 'export interface ReplayEnvelope {\n    response: unknown;\n    blocks?: readonly unknown[];\n}',
   },
@@ -13636,6 +13993,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RoleRef {\n    readonly title: string;\n    readonly roleId?: string | undefined;\n}',
   },
   {
+    name: 'RoleTemplate',
+    declaration: 'export interface RoleTemplate {\n    readonly id: RoleTemplateId;\n    readonly name: string;\n    readonly version: number;\n    readonly presetId: PresetId;\n    readonly persona: string;\n    readonly skills: readonly string[];\n    readonly defaultDuties: readonly DutySpec[];\n    readonly defaultAutonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly defaultBudget: TemplateBudget;\n    readonly evaluationSet: EvaluationSet;\n}',
+  },
+  {
+    name: 'RoleTemplateId',
+    declaration: 'export type RoleTemplateId = Branded<\'RoleTemplateId\'>;',
+  },
+  {
     name: 'RouteFailure',
     declaration: 'export interface RouteFailure {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly message: string;\n}',
   },
@@ -13830,6 +14195,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeViolation',
     declaration: 'export interface ScopeViolation {\n    readonly kind: \'scope-violation\';\n    readonly actionClass: ActionClass;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'Scorecard',
+    declaration: 'export interface Scorecard {\n    readonly id: ScorecardId;\n    readonly residentId: ResidentId;\n    readonly periodIndex: number;\n    readonly label: string;\n    readonly window: ScorecardWindow;\n    readonly metrics: readonly MetricResult[];\n    readonly outcome: ReviewOutcome;\n    readonly computedAt: number;\n    readonly applied: boolean;\n    readonly improvement: ImprovementEffect;\n}',
+  },
+  {
+    name: 'ScorecardId',
+    declaration: 'export type ScorecardId = Branded<\'ScorecardId\'>;',
+  },
+  {
+    name: 'ScorecardListener',
+    declaration: 'export type ScorecardListener = (card: Scorecard) => void;',
+  },
+  {
+    name: 'ScorecardMetric',
+    declaration: 'export type ScorecardMetric = (typeof SCORECARD_METRICS)[number];',
+  },
+  {
+    name: 'ScorecardRun',
+    declaration: 'export interface ScorecardRun {\n    readonly window?: ScorecardWindow | undefined;\n    readonly applied: readonly Scorecard[];\n    readonly skipped: readonly {\n        readonly residentId: ResidentId;\n        readonly reason: ScorecardSkipReason;\n    }[];\n    readonly failed: readonly {\n        readonly residentId: ResidentId;\n        readonly error: Error;\n    }[];\n}',
+  },
+  {
+    name: 'ScorecardSkipReason',
+    declaration: 'export type ScorecardSkipReason = \'no-evidence\';',
+  },
+  {
+    name: 'ScorecardWindow',
+    declaration: 'export interface ScorecardWindow {\n    readonly from: number;\n    readonly to: number;\n}',
   },
   {
     name: 'ScoreContext',
@@ -15474,6 +15867,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TeamWaitResult',
     declaration: 'export interface TeamWaitResult {\n    readonly timedOut: boolean;\n}',
+  },
+  {
+    name: 'TemplateBudget',
+    declaration: 'export interface TemplateBudget extends BudgetPolicy {\n    readonly dailyCostLimitUsd: number;\n}',
   },
   {
     name: 'TemplateOptions',

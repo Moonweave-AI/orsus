@@ -21,6 +21,12 @@
       "path": "../task-market"
     },
     {
+      "path": "../budget"
+    },
+    {
+      "path": "../../workspace/space"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {

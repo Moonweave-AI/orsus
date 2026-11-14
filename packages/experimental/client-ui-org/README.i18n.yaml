@@ -3,32 +3,35 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-org/README.md
 /:
-  en: 7c68a8113aed9ba1
-  zh: 683b5203c3853b8f
+  en: 705e515b90b32d7d
+  zh: 21bf15d25bb010e3
 /moonweaveai-dsh-experimental-client-ui-org:
   en: 31692eb772b4b0c6
   zh: 7e5c67da34e2b94a
 /moonweaveai-dsh-experimental-client-ui-org/summary:
-  en: a61e286428a1bcfe
-  zh: 0230cc7671dbccd4
+  en: a7a5478e31c537b0
+  zh: a426da129803fa95
 /moonweaveai-dsh-experimental-client-ui-org/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-dsh-experimental-client-ui-org/use-this-package:
-  en: ee2200938d1b73b5
-  zh: b1af8f57f116c6e6
+  en: 0b3af0ec4e45d44e
+  zh: cdcebb43c242ff2f
 /moonweaveai-dsh-experimental-client-ui-org/use-this-package/configuration:
-  en: eff339d1e4f9eef4
-  zh: 808a2077d1a3934d
+  en: a04bcfdad2921314
+  zh: 6943cdb0a4f41570
 /moonweaveai-dsh-experimental-client-ui-org/use-this-package/what-the-page-shows:
-  en: 224aef06f877669d
-  zh: b899575cb611e54c
+  en: 085384fab3461c1a
+  zh: 099a9877cfb26e1d
+/moonweaveai-dsh-experimental-client-ui-org/use-this-package/what-the-workforce-page-shows:
+  en: 1d95c44d231c8a28
+  zh: bec610e749e81665
 /moonweaveai-dsh-experimental-client-ui-org/understand-the-implementation:
-  en: 47821f240ad32430
-  zh: 22182c8c5a255344
+  en: 13ad9ba21a731f0f
+  zh: b62a3bc07e4ddde6
 /moonweaveai-dsh-experimental-client-ui-org/further-exploration:
-  en: 3716fe0c352a9dbb
-  zh: b8c0f02eba749ab0
+  en: 6aea666353d7c845
+  zh: a5c5ffdc04b150fb
 /moonweaveai-dsh-experimental-client-ui-org/model-experience:
   en: 9e307e415af62ba9
   zh: 89c09ebfd79704e0
@@ -36,8 +39,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /moonweaveai-dsh-experimental-client-ui-org/known-limitations-and-deferred-work:
-  en: ea98c3655a2113da
-  zh: 065db6033b01adc1
+  en: 520d22fc36b1bd67
+  zh: afb272fa1b6c9de1
 /moonweaveai-dsh-experimental-client-ui-org/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

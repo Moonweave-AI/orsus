@@ -14,6 +14,9 @@
 /signal-pipeline/score-and-routing:
   en: c80e4621480d1a0a
   zh: a11f633f82cb974a
+/signal-pipeline/re-plan-proposals:
+  en: 5cfba5aa4e58dca8
+  zh: a4974638c5108fea
 /signal-pipeline/failures:
-  en: c964da196cf23af2
-  zh: 330e438af7e79c1e
+  en: cb6f5d9a51cc0468
+  zh: 4c38a2795af787c3
