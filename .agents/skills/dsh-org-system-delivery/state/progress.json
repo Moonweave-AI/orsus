@@ -1532,12 +1532,10 @@
     "doc-sync-fix": "merged; doc-sync 43/43 on integration; families.spec lists all 72 experimental packages",
     "inbox-urgency-closure": {
       "branch": "org/integration",
-      "commit": "25d8ca2f",
-      "status": "Independently approved. Lead: 73 Inbox tests and 100% focused coverage, one keyless approval replay, 7 artifact and 2 aggregate gates passed. Full doc-sync is running."
+      "status": "Independent review approved. Lead passed 73 Inbox tests with 100% changed source coverage, one keyless approval replay, 7 artifact and 2 aggregate gates, and the documentation website and catalog checks. The state-record format was corrected and repository references rechecked."
     },
     "rehire-approval-closure": {
       "branch": "org/P4/rehire-approval-closure",
-      "commit": "5391fc96",
       "status": "Standalone audited retry fix; independent review and Lead 327 tests/100% service coverage passed. Integration gates pending."
     },
     "browser-remote-closure": {
@@ -1546,7 +1544,6 @@
     },
     "signal-gate-replay": {
       "branch": "org/P5/signal-gate-replay",
-      "commit": "6428c983",
       "status": "Independently approved scripted replay; 8 inputs, high-priority p50 17 minutes, 3 applied/6 submitted. Live deployment and final property regressions pending."
     },
     "cross-circle-drill": {
@@ -1555,7 +1552,6 @@
     },
     "docs-closure": {
       "branch": "org/P6/docs-closure",
-      "commit": "2006c58f",
       "status": "Independently approved initial architecture and cookbook docs; documentation gates and final closeout pending."
     },
     "duty-final-admission": {
