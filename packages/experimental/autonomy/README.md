@@ -106,7 +106,7 @@ Unsupported actions remain drafts or denials even at L4. Resident `run_code` is 
 
 ### Seams
 
-`tools/pre-execute` handles drafts and approvals. `tools.guardBody()` checks the exact durable resident binding, current charter, live turn authority, and the resolved definition’s read registration. The policy denies without drafting when the Session has detached or a tracked turn’s latest committed event has yet to reach the autonomy observer. Each grant is spent at most once. A provider must own its registration and dispose it when the definition or its authority changes.
+`tools/pre-execute` handles drafts and approvals. `tools.guardBody()` checks the exact durable resident binding, current charter, live turn authority, and the resolved definition’s read registration. The policy denies without drafting when the Session has detached or a tracked turn’s latest committed event has yet to reach the autonomy observer. Each grant is spent at most once. A provider must own its registration and dispose it when the definition or its authority changes. When a draft is stored for an external send from a turn that carried untrusted input, the plugin emits `autonomy/untrusted-send-drafted` with the resident id, Session id, and tool name; the watchdog records it as an incident.
 
 <a id="further-exploration"></a>
 ## Further Exploration

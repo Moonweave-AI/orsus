@@ -92,13 +92,16 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
           ? deny('AUTONOMY_UNSUPPORTED', UNSUPPORTED)
           : deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human, and no inbox is available.`)
       }
+      const record = recordOf(exec, agent, evaluation)
+      let draft: Awaited<ReturnType<typeof inbox.postDraft>>
       try {
-        const draft = await inbox.postDraft(recordOf(exec, agent, evaluation))
-        return deny('AUTONOMY_DRAFTED', `Not executed: ${where}. It was saved as inbox draft ${draft} for a human to decide.`)
+        draft = await inbox.postDraft(record)
       } catch (error) {
         ctx.logger.warn(`autonomy: inbox draft for '${exec.name}' failed: ${String(error)}`)
         return deny('AUTONOMY_DRAFT_FAILED', `Not executed: ${where}. The inbox draft could not be stored.`)
       }
+      if (record.untrusted && record.actionClass === 'external-send') ctx.emit('autonomy/untrusted-send-drafted', record.residentId, record.session, record.toolName)
+      return deny('AUTONOMY_DRAFTED', `Not executed: ${where}. It was saved as inbox draft ${draft} for a human to decide.`)
     }
     if (level === 4) return next()
     if (level === 3) {
@@ -166,7 +169,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     return undefined
   })
 
-  const disposeGuard = ctx.residentToolPolicy.register((exec, definition, resident, agent) => {
+  // `ctx.get` reads the seat without declaring it in `inject`, so hosts without the seat fail at start with AutonomyPolicySeatMissing.
+  // oxlint-disable-next-line typescript/no-non-null-assertion -- start() verified the seat before mounting
+  const disposeGuard = ctx.get('residentToolPolicy')!.register((exec, definition, resident, agent) => {
     const charter = charterOf(agent, resident)
     if (charter === null) return UNAVAILABLE
     if (exec.name === RUN_CODE_NAME) return UNSUPPORTED

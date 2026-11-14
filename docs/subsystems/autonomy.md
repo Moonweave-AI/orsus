@@ -201,4 +201,30 @@ capOf(residentId: ResidentId): AutonomyCapRecord | undefined
 Types: [ApprovalRef](resident.md) · [ResidentId](resident.md)
 
 Source: [`packages/experimental/autonomy/src/caps-types.ts`](../../packages/experimental/autonomy/src/caps-types.ts)
+
+<a id="autonomy-events"></a>
+
+### `autonomy/*` events
+
+<a id="autonomyuntrusted-send-drafted--emit"></a>
+
+#### `autonomy/untrusted-send-drafted` — emit
+
+A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft without running. Observers must not block: the tool denial does not wait for them.
+
+```ts cordis-catalog
+/**
+ * A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft
+ * without running. Observers must not block: the tool denial does not wait for them.
+ * @param residentId - resident that attempted the send.
+ * @param sessionId - calling Session id.
+ * @param toolName - the drafted external-send tool.
+ * @mode emit
+ */
+'autonomy/untrusted-send-drafted'(residentId: ResidentId, sessionId: string, toolName: string): void
+```
+
+Types: [ResidentId](resident.md)
+
+Source: [`packages/experimental/autonomy/src/index.ts`](../../packages/experimental/autonomy/src/index.ts)
 <!-- END GENERATED cordis-surface -->

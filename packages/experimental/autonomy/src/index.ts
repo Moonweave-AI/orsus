@@ -159,4 +159,16 @@ declare module '@moonweaveai/cordis' {
     /** Action classification, turn context, and the inbox seam of the autonomy matrix. */
     autonomy: AutonomyService
   }
+
+  interface Events {
+    /**
+     * A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft
+     * without running. Observers must not block: the tool denial does not wait for them.
+     * @param residentId - resident that attempted the send.
+     * @param sessionId - calling Session id.
+     * @param toolName - the drafted external-send tool.
+     * @mode emit
+     */
+    'autonomy/untrusted-send-drafted'(residentId: ResidentId, sessionId: string, toolName: string): void
+  }
 }

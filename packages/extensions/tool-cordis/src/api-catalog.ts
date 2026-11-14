@@ -9161,6 +9161,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'key', description: 'the credential record the finished attempt was authorizing.' }, { name: 'settlement', description: 'how it ended, including the `failed` case its caller sees as a thrown error.' }],
   },
   {
+    name: 'autonomy/untrusted-send-drafted',
+    mode: 'emit',
+    signature: '\'autonomy/untrusted-send-drafted\'(residentId: ResidentId, sessionId: string, toolName: string): void',
+    summary: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft without running.',
+    description: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft without running. Observers must not block: the tool denial does not wait for them.',
+    parameters: [{ name: 'residentId', description: 'resident that attempted the send.' }, { name: 'sessionId', description: 'calling Session id.' }, { name: 'toolName', description: 'the drafted external-send tool.' }],
+  },
+  {
     name: 'cantilune-account/model-sign-in-required',
     mode: 'emit',
     signature: '\'cantilune-account/model-sign-in-required\'(): void',
