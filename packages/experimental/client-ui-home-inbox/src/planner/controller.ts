@@ -1,6 +1,6 @@
 /**
  * Host controller of the Planner page. A time block is two date property values. Dragging writes them with
- * `spaceRegistry.setProperty`. The page does not create property definitions and does not change `dueAt`.
+ * the authorized Space property writer. The page does not create property definitions and does not change `dueAt`.
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/planner/controller
  */
 
@@ -9,10 +9,11 @@ import type {} from '@moonweaveai/dsh-experimental-duty'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import type {} from '@moonweaveai/dsh-space'
+import { setAuthorizedSpaceProperty } from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import { blockOf, canonicalInstant } from './schedule.ts'
+import { canReadResident, currentResidentRows, type ResidentProjection } from '../current-residents.ts'
 import type { PlannerLane, PlannerPlaceRequest, PlannerPlacement, PlannerTask, PlannerView } from './types.ts'
 
 /** Host services the controller reads. The package inject already provides them. */
@@ -96,12 +97,14 @@ export class PlannerController extends TypertRemoteService {
     const now = new Date()
     const dayStart = new Date(now)
     dayStart.setHours(0, 0, 0, 0)
-    const snapshot = this.snapshot(member)
-    const lanes = await this.lanes(member, dayStart)
+    const projected = await this.lanes(member, dayStart)
     signal.throwIfAborted()
+    const current = this.authenticate()
+    const lanes = currentResidentRows(this.ctx.spaceRegistry, current, this.ctx.residents.list(), projected)
+    const snapshot = this.snapshot(current)
     return {
       generatedAt: now.getTime(),
-      tasks: this.tasks(member, snapshot),
+      tasks: this.tasks(current, snapshot),
       lanes,
       propertiesConfigured: this.propertyIds() !== undefined,
     }
@@ -111,7 +114,7 @@ export class PlannerController extends TypertRemoteService {
    * Write the block start and end onto the task's configured date properties.
    * A missing property or a property that is not type `date` fails before either write.
    * @param request - the task, the two instants, and the texts the page displayed.
-   * @param signal - cancels the call before the next write. A start already written stays written.
+   * @param signal - cancels pending writes when the member loses access. A committed start stays written.
    * @returns the canonical instants that were stored.
    */
   @Remote
@@ -120,16 +123,24 @@ export class PlannerController extends TypertRemoteService {
     const member = this.authenticate()
     const parsed = parsePlace(request)
     const snapshot = this.snapshot(member)
-    const row = snapshot.pages.find(item => item.id === parsed.pageId)
-    if (row === undefined || !eligible(row, snapshot, member.principalId)) throw invalidRequest('task')
-    let ids: { readonly start: string; readonly end: string }
+    const row = this.requirePlaceTask(snapshot, parsed.pageId, member.principalId)
     try {
-      ids = this.requireIds()
+      const ids = this.requireIds()
       this.requireDate(snapshot, row, ids.start)
       this.requireDate(snapshot, row, ids.end)
-      await this.writeProperty(parsed.pageId, ids.start, parsed.start, member.principalId, parsed.expectedStart)
+      const authorize = (propertyId: string): void => {
+        signal.throwIfAborted()
+        const current = this.authenticate()
+        if (current.spaceId !== member.spaceId || current.principalId !== member.principalId) {
+          throw unauthenticated('authenticated Space member peer changed')
+        }
+        const currentSnapshot = this.snapshot(current)
+        const currentTask = this.requirePlaceTask(currentSnapshot, parsed.pageId, current.principalId)
+        this.requireDate(currentSnapshot, currentTask, propertyId)
+      }
+      await this.writeProperty(parsed.pageId, ids.start, parsed.start, member.principalId, parsed.expectedStart, () => authorize(ids.start))
       signal.throwIfAborted()
-      await this.writeProperty(parsed.pageId, ids.end, parsed.end, member.principalId, parsed.expectedEnd)
+      await this.writeProperty(parsed.pageId, ids.end, parsed.end, member.principalId, parsed.expectedEnd, () => authorize(ids.end))
     } catch (error: unknown) {
       if (error instanceof RemoteError) throw error
       if (error instanceof Error && error.name === 'SpaceStateError') {
@@ -193,32 +204,29 @@ export class PlannerController extends TypertRemoteService {
     if (definition.type !== 'date') throw spaceFailure(`property '${propertyId}' is not a date`)
   }
 
-  private async writeProperty(pageId: string, propertyId: string, text: string, actorId: string, expected: string | null): Promise<void> {
-    const written = await this.ctx.spaceRegistry.setProperty(pageId, propertyId, text, actorId, expected)
+  private requirePlaceTask(snapshot: SnapshotRows, pageId: string, principalId: string): PageRow {
+    const row = snapshot.pages.find(item => item.id === pageId)
+    if (row === undefined || !eligible(row, snapshot, principalId)) throw invalidRequest('task')
+    return row
+  }
+
+  private async writeProperty(
+    pageId: string, propertyId: string, text: string, actorId: string, expected: string | null, authorize: () => void,
+  ): Promise<void> {
+    const written = await this.ctx.spaceRegistry[setAuthorizedSpaceProperty](pageId, propertyId, text, actorId, expected, null, authorize)
     if (!written.stored) {
       throw new RemoteError('planner/not-stored', 'property edit is waiting for confirmation', { previewId: written.previewId })
     }
   }
 
-  private async lanes(member: VerifiedSpaceMember, dayStart: Date): Promise<PlannerLane[]> {
+  private async lanes(member: VerifiedSpaceMember, dayStart: Date): Promise<ResidentProjection<PlannerLane>[]> {
     const limit = this.concurrencyLimit()
-    const rows: Promise<PlannerLane>[] = []
+    const rows: Promise<ResidentProjection<PlannerLane>>[] = []
     for (const resident of this.ctx.residents.list()) {
-      if (resident.state === 'archived' || resident.charter.personaPage.spaceId !== member.spaceId) continue
-      if (!this.canReadPersona(member, resident)) continue
-      rows.push(this.lane(resident, dayStart, limit))
+      if (!canReadResident(this.ctx.spaceRegistry, member, resident)) continue
+      rows.push(this.lane(resident, dayStart, limit).then(row => ({ resident, row })))
     }
     return await Promise.all(rows)
-  }
-
-  private canReadPersona(member: VerifiedSpaceMember, resident: ResidentView): boolean {
-    try {
-      this.ctx.spaceRegistry.assertPageAction(resident.charter.personaPage.pageId, member.principalId, 'read')
-      return true
-    } catch (denied: unknown) {
-      if (denied instanceof Error && denied.name === 'SpaceStateError') return false
-      throw denied
-    }
   }
 
   private async lane(resident: ResidentView, dayStart: Date, limit: number | undefined): Promise<PlannerLane> {

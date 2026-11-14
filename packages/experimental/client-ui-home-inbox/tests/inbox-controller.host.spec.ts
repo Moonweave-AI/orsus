@@ -71,6 +71,7 @@ interface Options {
   readonly residents?: Record<string, { name: string } | undefined>
   readonly principalError?: Error
   readonly residentError?: Error
+  readonly queuedDecision?: Promise<void>
   readonly onDecided?: (id: string) => void
 }
 
@@ -103,7 +104,9 @@ function fixture(options: Options = {}) {
       .toSorted((left, right) => right.createdAt - left.createdAt)
     return { items: matching.slice(page.offset ?? 0, (page.offset ?? 0) + page.limit), total: matching.length }
   })
-  const decide = vi.fn(async (id: string, decision: InboxDecision, actor: MemberRef, note?: string) => {
+  const decide = vi.fn(async (id: string, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean) => {
+    await options.queuedDecision
+    if (authorize?.() === false) throw named('InboxDecisionForbidden')
     const current = stored.get(id)
     if (current === undefined) throw named('InboxItemNotFound')
     if (actor.kind !== 'human' || !current.to.includes(actor.principal)) throw named('InboxDecisionForbidden')
@@ -243,7 +246,7 @@ describe('decide', () => {
     const { controller, decide, audit } = fixture({ items: [item('a1', { title: 'Buy paper' })] })
     const report = await controller.decide({ ids: ['a1'], decision: 'approved', note: '  ship it  ' }, signal())
     expect(report).toEqual({ settled: ['a1'], failed: [] })
-    expect(decide).toHaveBeenCalledWith('a1', 'approved', { kind: 'human', principal: ME }, 'ship it')
+    expect(decide).toHaveBeenCalledWith('a1', 'approved', { kind: 'human', principal: ME }, 'ship it', expect.any(Function))
     expect(audit('a1')).toEqual([{
       seq: 1, itemId: 'a1', action: 'approved', actor: { kind: 'human', principal: ME }, at: NOW.getTime(), note: 'ship it',
     }])
@@ -277,6 +280,18 @@ describe('decide', () => {
       settled: [], failed: [{ id: 'theirs', code: 'not-found' }, { id: 'absent', code: 'not-found' }],
     })
     expect(audit('theirs')).toEqual([])
+  })
+
+  it('refuses an already queued decision when the exact Space peer is no longer verified', async () => {
+    const queued = Promise.withResolvers<undefined>()
+    const { controller, audit, stored, decide } = fixture({ queuedDecision: queued.promise, items: [item('a1')] })
+    const pending = controller.decide({ ids: ['a1'], decision: 'approved' }, signal())
+    expect(decide).toHaveBeenCalledTimes(1)
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
+    queued.resolve(undefined)
+    await expect(pending).resolves.toEqual({ settled: [], failed: [{ id: 'a1', code: 'not-found' }] })
+    expect(audit('a1')).toEqual([])
+    expect(stored.get('a1')?.state).toBe('open')
   })
 
   it('reports invalid or closed decisions for the caller’s own Inbox item', async () => {
