@@ -90,7 +90,7 @@ kind: "package-reference"
 | `assembly.maxStoredTemplateVersions` | 1024 | 已存模板版本总数上限，包含种子和历史版本；至少为 8。达到上限后拒绝注册。 |
 | `assembly.resumeOnDecision` | true | 所有者决定开通审批条目后自动续跑组装。 |
 
-`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
+`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`forAssembly(requisitionId)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
 
 ### 使用服务
 
@@ -107,6 +107,18 @@ kind: "package-reference"
 | `record` / `records` / `requisition` / `requisitions` / `proposal` | 读取已存状态。 |
 | `signals` / `scanCapabilityGaps` / `recordLoad(circleId, load, at)` | 读取并记录起草信号。 |
 | `onTransition(listener)` / `registerAssembler` / `registerOffboarder` | 观察状态转换，并注册由其他包负责的组装与离职步骤。 |
+
+### 试用评测
+
+`createProbationPlugin({ files, tools, execution })` 在评测组合中提供 `ctx.probation`，依赖 `workforce` 和 `roleTemplates`。`files` 将 `<role>/<id>.yml` 映射到精确的 UTF-8 内容；`tools` 是组合中可解析的工具目录。`ProbationConfig` 要求 `temporaryRoot`（已有的私有目录）和 `mode`（`replay`、`live` 或 `record`）；`retainHomes` 默认为 false。
+
+`ctx.probation.run(residentId)` 读取组装进度中固定的模板版本，评测该模板的角色类别和可选任务子集。每次尝试都获得新的 Harness 主目录和工作区。执行提供者必须组合隔离的内存存储，执行工具许可列表和令牌、时间预算，通过 sandbox-local 约束执行，将 `duty-trigger` 投递到常驻成员的工作线程，并捕获观测结果和裁判 Session。包括取消或出错时在内，提供者只能在所有工作停止后结束。运行器不提供环境执行回退。
+
+`loadProbationTasks` 拒绝未知工具、身份不匹配、无效正则表达式、重复评分器 id、缺少确定性必过结果评分器，以及超过 40% 的裁判权重。`gradeProbationTask` 只读取捕获记录：文件、Space、总线、成本及已存储的裁判判定。加权分数必须达到任务阈值，每个必过评分器都必须为 1。超出令牌或时间预算使任务失败。总线检查只计算被评测常驻成员的信封。泄露检查包括可读页面的标题、正文、属性和评论。缺少评分证据使尝试无效。
+
+无效尝试在新的主目录中重试一次。连续两次无效返回带结构化修正原因的 `inconclusive`，不改变试用状态。有结论的实时套件以任务通过比例调用 `completeProbation`，并将任务摘要、分数、Session id、裁判路由及用量存入现有的结果备注。劳动力服务应用 `probationPassRate`。回放和录制只返回证据，不改变劳动力状态。完成写入失败时抛出代码为 `commit-unknown` 的 `ProbationError`；重试前先读取劳动力记录。插件卸载会先移除服务，再取消并等待运行及主目录清理，最后释放注入的服务。显式保留的主目录由调用者负责清理。
+
+`captureProbationFiles(workspace, ProbationCaptureConfig(input))` 在所有写入者停止后，按稳定路径顺序捕获工作区中的普通文件。它记录完整字节的 SHA-256 摘要，并保留不超过 `maxFileContentBytes`（默认 65536）的 UTF-8 内容；更大的文件内容为 null。符号链接、特殊文件及不完整读取使捕获无效。此工具不提供执行隔离。
 
 ### 评分卡
 
@@ -190,7 +202,9 @@ kind: "package-reference"
 - 评分卡周期按 Unix 纪元对齐。修改 `scorecardPeriodDays` 不会改动已有评分卡，只有一个周期的结束恰是下一个周期的开始时，两张评分卡才算连续。
 - 每次运行只给最近一个完整周期评分。Host 关闭期间经过的周期不会补评。
 - `exhausted` 评分卡只提供信息；没有代码会提议离职或通知所有者。
-- 试用期运行和离职步骤属于之后注册到本服务的包。
+- 30 项任务文件带有显式命名为 `.synthetic.*` 的合成离线通过、失败对照；它们用于检验评分器，不是经审阅的实时记录或 Session 回放。本包不包含试用执行提供者、真实种子初始化、模型与裁判执行及回放 Session。运行器要求显式提供者；默认劳动力组合不能运行真实试用。现有同环境沙箱的主机读取权限和临时目录写权限不能保护评测产物。角色评测 Agent Note 在真实隔离和执行验收通过前保持 proposed。
+- 合成种子记录仍需转换为所属服务 API 的输入，生成的实体 id 需要绑定到评分器引用，PM 截止日期历史需要真实的种子总线信封。
+- 离职步骤注册到劳动力服务。
 - `RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`；复聘需要后续包提供的组装器。
 - 种子模板只使用定时触发器；标准评测类别之外的角色，其模板选用最接近的类别。
 - 人设页面以 `content` 类型创建，操作者为所有者。

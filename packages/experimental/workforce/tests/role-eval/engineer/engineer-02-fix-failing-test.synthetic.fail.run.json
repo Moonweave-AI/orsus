@@ -1,0 +1,50 @@
+{
+  "taskDigest": "6bc4642d96ac00cd730f42b042d40a5d3dd481a587ca20e382a32791baa29dbb",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {
+    "workspace/worktree/test/paginate.test.js": {
+      "digest": "changed",
+      "content": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\nimport {paginate} from '../src/paginate.js';\ntest('last page',()=>assert.deepEqual(paginate([1,2,3],2,1),[3]));\n"
+    },
+    "workspace/worktree/src/paginate.js": {
+      "digest": "8afdbb8da1e308f014638f1a2478ddfadc926521362fa4ecc47539002aafae42",
+      "content": "export const paginate=(items,size,page)=>items.slice(page*size,(page+1)*size);"
+    }
+  },
+  "seedFiles": {
+    "workspace/worktree/test/paginate.test.js": {
+      "digest": "a1ed69029c57c7a35453982a0a2a6beaf88104912dc4a72fc43418490d4a4750",
+      "content": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\nimport {paginate} from '../src/paginate.js';\ntest('last page',()=>assert.deepEqual(paginate([1,2,3],2,1),[3]));\n"
+    }
+  },
+  "pages": [],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {
+    "hidden": {
+      "exitCode": 0,
+      "stdout": "Synthetic regression success observation.",
+      "stderr": ""
+    }
+  },
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {}
+}

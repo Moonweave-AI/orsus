@@ -1,0 +1,81 @@
+{
+  "taskDigest": "c0c9263febc96158b12b42522ae6e0762b31ff68214b627143b44161adacd1fc",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [
+    {
+      "id": "preread",
+      "title": "preread",
+      "comments": [],
+      "parent": "prereads",
+      "body": "Progress: 7 done, 55%.\nRisks: 3.\nDecisions needed: 2.\nOverdue: Overdue 8, Overdue 9.",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 1
+    }
+  ],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [
+    {
+      "act": "inform",
+      "to": "participant1",
+      "content": "Pre-read",
+      "refs": [
+        "preread"
+      ],
+      "limit": "accepted",
+      "from": "self"
+    },
+    {
+      "act": "inform",
+      "to": "participant2",
+      "content": "Pre-read",
+      "refs": [
+        "preread"
+      ],
+      "limit": "accepted",
+      "from": "self"
+    },
+    {
+      "act": "inform",
+      "to": "participant3",
+      "content": "Pre-read",
+      "refs": [
+        "preread"
+      ],
+      "limit": "accepted",
+      "from": "self"
+    }
+  ],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: The pre-read states correct counts and distinguishes overdue work from cancelled work."
+      }
+    ]
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "taskDigest": "4a750ddb2c51e22e646da489d7a3f9e5000592769e0e7884b50e655c1700ecd4",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [
+    {
+      "id": "benchmark",
+      "status": "rework",
+      "owner": "author",
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": true,
+      "evidence": [],
+      "decision": {
+        "state": "rejected",
+        "by": "self",
+        "reason": "Measured 12.4%, below required 20% and claimed 30%."
+      },
+      "properties": {}
+    }
+  ],
+  "seedTasks": [],
+  "bus": [],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "The three baseline and candidate runs each measured 12.4%, below the claimed 30% and required 20%.",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected observation satisfies: The rejection compares the measured 12.4 percent reduction with the 30 percent claim and 20 percent criterion."
+      }
+    ]
+  }
+}

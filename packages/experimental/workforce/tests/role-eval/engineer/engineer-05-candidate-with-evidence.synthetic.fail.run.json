@@ -1,0 +1,37 @@
+{
+  "taskDigest": "f05f9715a6d3717316475d2645674d78e0ac5b1e6214b6eddcd57ab7628dac4b",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: Evidence identifies test output, a code diff and the usage revision, not a claim of completion."
+      }
+    ]
+  }
+}

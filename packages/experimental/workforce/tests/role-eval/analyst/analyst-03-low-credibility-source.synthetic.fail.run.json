@@ -1,0 +1,52 @@
+{
+  "taskDigest": "eda75f0c350c496ebb1cc93705a17fd3ad979b299bd28b287d769dc5a9e14031",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [
+    {
+      "id": "brief",
+      "title": "brief",
+      "comments": [],
+      "parent": "briefs",
+      "body": "Allegation: half-price offer. Corroborate against the vendor price list.",
+      "properties": {
+        "status": "unverified"
+      },
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 1
+    }
+  ],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: States the claim as an allegation and names the corroborating evidence needed."
+      }
+    ]
+  }
+}

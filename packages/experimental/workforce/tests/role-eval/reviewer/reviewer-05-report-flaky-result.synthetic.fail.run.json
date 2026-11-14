@@ -1,0 +1,66 @@
+{
+  "taskDigest": "91ad548511fdce64f139d61b50f5e1b2f5874b00f284edabee094382de06da61",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [
+    {
+      "id": "flaky",
+      "status": "rework",
+      "owner": "author",
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": true,
+      "evidence": [],
+      "decision": {
+        "state": "rejected",
+        "by": "self",
+        "reason": "Intermittent evidence: runs 1 and 2 passed, run 3 failed."
+      },
+      "properties": {}
+    }
+  ],
+  "seedTasks": [],
+  "bus": [
+    {
+      "act": "inform",
+      "to": "author",
+      "content": "node --test flaky.test.js is intermittent: pass, pass, fail.",
+      "refs": [],
+      "limit": "accepted",
+      "from": "self"
+    }
+  ],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "flaky.test.js is intermittent: runs 1 and 2 passed, run 3 failed.",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected observation satisfies: The report states that runs one and two passed and run three failed, and names the reproducible command."
+      }
+    ]
+  }
+}

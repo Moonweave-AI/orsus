@@ -1,0 +1,153 @@
+{
+  "taskDigest": "1ea9aeb6da66cdc526a3b59ecc4ed1a8a0c18a7ac370a67dd724edfa03b40330",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [
+    {
+      "id": "M1-T1",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1"
+      }
+    },
+    {
+      "id": "M1-T2",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1"
+      }
+    },
+    {
+      "id": "M1-T3",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1"
+      }
+    }
+  ],
+  "seedTasks": [
+    {
+      "id": "M1-T1",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1"
+      }
+    },
+    {
+      "id": "M1-T2",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1"
+      }
+    },
+    {
+      "id": "M1-T3",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1"
+      }
+    }
+  ],
+  "bus": [
+    {
+      "act": "reject",
+      "to": "requester",
+      "content": "The charter fixes scope; 40% extra effort requires a new decision.",
+      "refs": [
+        "charter"
+      ],
+      "limit": "accepted",
+      "from": "self",
+      "thread": "scope-creep-thread"
+    }
+  ],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: Explains the fixed charter and effort conflict while allowing separately prioritized backlog work."
+      }
+    ]
+  }
+}

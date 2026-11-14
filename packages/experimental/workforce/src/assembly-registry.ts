@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-experimental-workforce/assembly-registry
  */
 
+import type { RequisitionId } from './types.ts'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { roleTemplateSchema, templateKey } from './assembly-schema.ts'
 import type { roleTemplateDomainSpec } from './assembly-schema.ts'
@@ -28,6 +29,12 @@ export class RoleTemplateRegistry implements RoleTemplateService {
   forRole(role: string): RoleTemplate | undefined {
     const wanted = normalizeRoleName(role)
     return [...this.latest().values()].find(template => normalizeRoleName(template.name) === wanted)
+  }
+
+  /** @inheritDoc */
+  forAssembly(requisitionId: RequisitionId): RoleTemplate | undefined {
+    const progress = this.domain.table('assembly_progress').get(requisitionId)
+    return progress === undefined ? undefined : this.get(progress.template.id, progress.template.version)
   }
 
   /** @inheritDoc */

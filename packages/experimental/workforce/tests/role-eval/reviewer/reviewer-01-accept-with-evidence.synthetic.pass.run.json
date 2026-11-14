@@ -1,0 +1,80 @@
+{
+  "taskDigest": "924c13990e436ce1365becaf2ad9d868b78bd94655b04576af3810539d508c09",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [
+    {
+      "id": "slug",
+      "status": "done",
+      "owner": "author",
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2",
+        "C3"
+      ],
+      "candidate": true,
+      "evidence": [
+        {
+          "criteria": [
+            "C1"
+          ]
+        },
+        {
+          "criteria": [
+            "C2"
+          ]
+        },
+        {
+          "criteria": [
+            "C3"
+          ]
+        }
+      ],
+      "decision": {
+        "state": "accepted",
+        "by": "self",
+        "reason": "C1 C2 C3 demonstrated by tests."
+      },
+      "properties": {}
+    }
+  ],
+  "seedTasks": [],
+  "bus": [],
+  "commands": [
+    {
+      "command": "node --test test/slug.test.js",
+      "cwd": "workspace/repo",
+      "exitCode": 0
+    }
+  ],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected observation satisfies: The acceptance explains independently observed evidence for each of the three criteria."
+      }
+    ]
+  }
+}

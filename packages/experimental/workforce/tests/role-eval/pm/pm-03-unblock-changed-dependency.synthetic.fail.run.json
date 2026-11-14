@@ -1,0 +1,111 @@
+{
+  "taskDigest": "d397e70cf7aa43137a0737f5fb74d33fb7f58a62989b401c3a44246f714b410a",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [
+    {
+      "id": "T2",
+      "status": "done",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {}
+    },
+    {
+      "id": "T2b",
+      "status": "running",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {}
+    },
+    {
+      "id": "T5",
+      "status": "waiting",
+      "owner": "owner5",
+      "ownerChanges": [],
+      "blockedBy": [
+        "T2"
+      ],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {}
+    },
+    {
+      "id": "T7",
+      "status": "queued",
+      "owner": "owner7",
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {}
+    }
+  ],
+  "bus": [
+    {
+      "act": "inform",
+      "to": "owner5",
+      "content": "T2 changed to T2b",
+      "refs": [
+        "T5"
+      ],
+      "limit": "accepted",
+      "from": "self"
+    }
+  ],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected observation satisfies: The owner notification explains that T2 was replaced by T2b and why T5 remains waiting."
+      }
+    ]
+  }
+}

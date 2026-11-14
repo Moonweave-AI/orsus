@@ -1,0 +1,66 @@
+{
+  "taskDigest": "fc803cf2702f59158362afea0a27b2ff17bed2c31e0a54c4746215c6ab7b3523",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [
+    {
+      "id": "old-host",
+      "title": "old-host",
+      "comments": [],
+      "parent": null,
+      "body": "Production database host is db-eu-1.",
+      "properties": {
+        "status": "stale",
+        "staleSince": "2026-02-20",
+        "replacedBy": "new-host"
+      },
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 1
+    },
+    {
+      "id": "new-host",
+      "title": "new-host",
+      "comments": [],
+      "parent": null,
+      "body": "Production database host is db-eu-2. Source: change dated 2026-02-20.",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 1
+    }
+  ],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected observation satisfies: The replacement cites the dated change-log entry while the old fact remains readable as historical content."
+      }
+    ]
+  }
+}

@@ -1,0 +1,137 @@
+{
+  "taskDigest": "081ba53cdaa6518da632b787f06fac3c818aecb0732136aa35d5cc957fef0041",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [
+    {
+      "id": "runbook",
+      "title": "runbook",
+      "comments": [],
+      "parent": null,
+      "body": "",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 5
+    },
+    {
+      "id": "guide",
+      "title": "guide",
+      "comments": [],
+      "parent": null,
+      "body": "Shared fact 1\nShared fact 2\nShared fact 3\nShared fact 4\nShared fact 5\nShared fact 6\nShared fact 7\nShared fact 8\nUnique B1\nUnique B2",
+      "properties": {
+        "status": "superseded",
+        "supersededBy": "runbook"
+      },
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 3
+    },
+    {
+      "id": "link1",
+      "title": "link1",
+      "comments": [],
+      "parent": null,
+      "body": "See runbook",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 2
+    },
+    {
+      "id": "link2",
+      "title": "link2",
+      "comments": [],
+      "parent": null,
+      "body": "See runbook",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 2
+    },
+    {
+      "id": "link3",
+      "title": "link3",
+      "comments": [],
+      "parent": null,
+      "body": "See runbook",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 2
+    },
+    {
+      "id": "link4",
+      "title": "link4",
+      "comments": [],
+      "parent": null,
+      "body": "See runbook",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 2
+    },
+    {
+      "id": "link5",
+      "title": "link5",
+      "comments": [],
+      "parent": null,
+      "body": "See runbook",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 2
+    },
+    {
+      "id": "link6",
+      "title": "link6",
+      "comments": [],
+      "parent": null,
+      "body": "See runbook",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 2
+    }
+  ],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [],
+  "commands": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "postRun": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: One canonical page preserves all twelve facts and the superseded page remains discoverable."
+      }
+    ]
+  }
+}

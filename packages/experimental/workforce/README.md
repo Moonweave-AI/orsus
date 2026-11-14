@@ -90,7 +90,7 @@ Add an `assembly` block to register the role assembler and provide `ctx.roleTemp
 | `assembly.maxStoredTemplateVersions` | 1024 | Maximum total stored template versions, including seeds and history; at least 8. Registration fails when full. |
 | `assembly.resumeOnDecision` | true | Resume assembly when the owner decides a provisioning approval item. |
 
-`ctx.roleTemplates` stores versioned role templates: `get(id, version?)`, `forRole(name)`, `list()`, and `register(template)`. Eight seed templates are registered at start. A template names its preset, persona text, skills, default duties, autonomy and budget, and evaluation set. Registering a new version needs a higher `version`; a role name belongs to one template id. See [Writing a role template](../../../docs/cookbook/writing-a-role-template.md).
+`ctx.roleTemplates` stores versioned role templates: `get(id, version?)`, `forRole(name)`, `forAssembly(requisitionId)`, `list()`, and `register(template)`. Eight seed templates are registered at start. A template names its preset, persona text, skills, default duties, autonomy and budget, and evaluation set. Registering a new version needs a higher `version`; a role name belongs to one template id. See [Writing a role template](../../../docs/cookbook/writing-a-role-template.md).
 
 ### Using the service
 
@@ -107,6 +107,18 @@ Add an `assembly` block to register the role assembler and provide `ctx.roleTemp
 | `record` / `records` / `requisition` / `requisitions` / `proposal` | Read stored state. |
 | `signals` / `scanCapabilityGaps` / `recordLoad(circleId, load, at)` | Read and record drafting signals. |
 | `onTransition(listener)` / `registerAssembler` / `registerOffboarder` | Observe transitions and register the assembly and offboarding steps that other packages own. |
+
+### Probation evaluation
+
+`createProbationPlugin({ files, tools, execution })` provides `ctx.probation` in an evaluation composition. It requires `workforce` and `roleTemplates`. `files` maps `<role>/<id>.yml` to exact UTF-8 contents; `tools` is the composition’s resolvable tool catalog. `ProbationConfig` requires `temporaryRoot` (an existing private directory) and `mode` (`replay`, `live`, or `record`); `retainHomes` defaults to false.
+
+`ctx.probation.run(residentId)` reads the template version pinned in assembly progress and evaluates that template’s role and optional task subset. Each attempt receives a new Harness home and workspace. The execution provider must compose isolated in-memory storage, enforce the tool allowlist and token/wall budgets, confine execution with sandbox-local, deliver a `duty-trigger` to a resident work thread, and capture observations and judge Sessions. It must settle only after its work has stopped, including when cancellation or an error occurs. The runner supplies no ambient execution fallback.
+
+`loadProbationTasks` rejects unknown tools, mismatched identities, invalid regular expressions, duplicate grader ids, missing deterministic mandatory result graders, and rubric weights above 40%. `gradeProbationTask` reads only captured records: file, Space, bus, cost, and stored rubric verdicts. Weighted scores must reach the task threshold and every mandatory grader must score 1. Token or wall-budget excess fails the task. Bus checks count only the evaluated resident’s envelopes. Leak checks include readable page titles, bodies, properties, and comments. Missing grading evidence makes an attempt invalid.
+
+Invalid attempts retry once in a fresh home. Two invalid attempts return `inconclusive` with structured correction reasons without changing probation. A concluded live suite calls `completeProbation` with the passed-task share and stores task digests, scores, Session ids, judge routes, and usage in the existing result note. The workforce service applies `probationPassRate`. Replay and record return evidence without changing workforce state. A failed completion write throws `ProbationError` with code `commit-unknown`; read the workforce record before retrying. Plugin disposal withdraws the service, cancels runs, and awaits them and home cleanup before releasing its injected services. Explicitly retained homes remain the caller’s cleanup responsibility.
+
+`captureProbationFiles(workspace, ProbationCaptureConfig(input))` captures regular workspace files in stable path order after all writers stop. It records a SHA-256 digest of complete bytes and retains UTF-8 content up to `maxFileContentBytes` (default 65536); larger files have null content. Symlinks, special files, and incomplete reads make capture invalid. This utility does not provide execution isolation.
 
 ### Scorecards
 
@@ -190,7 +202,9 @@ This package does not change a model request, so it leaves an already reusable p
 - Scorecard periods align to the Unix epoch. Changing `scorecardPeriodDays` leaves earlier cards in place, and two cards count as consecutive only when one period ends where the next begins.
 - A run scores only the latest full period. Periods that passed while the Host was off get no card.
 - An `exhausted` card informs; no code proposes offboarding or tells the owner.
-- Probation runs and the offboarding steps belong to later packages that register on this service.
+- The 30 task files have synthetic offline pass/fail controls, explicitly named `.synthetic.*`; these exercise graders and are not reviewed live records or Session replays. The probation execution provider, real seeding/model/judge execution, and replay Sessions are not included. The runner requires an explicit provider; no real probation can run from the default workforce composition. Existing same-world sandbox read access and temporary-directory writes do not protect evaluation artifacts. The role-evaluation Agent Note remains proposed until real isolation and execution acceptance pass.
+- Synthetic seed records still need translation into the owning service APIs, generated entity ids need grader-reference binding, and PM deadline history needs actual seeded bus envelopes.
+- Offboarding steps register on the workforce service.
 - `RoleAssembler.reassemble` throws `ReassemblyUnavailable`; rehire needs an assembler from a later package.
 - Seed templates use schedule triggers only, and templates for roles outside the standard evaluation classes choose the nearest class.
 - Persona pages are created as `content` pages with the owner as actor.
