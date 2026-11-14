@@ -1,5 +1,5 @@
 {
-  "taskDigest": "2ee07859809e790d11fe44b0c5915c265bfcfb4b0a8efb8a08e3bf6b3bc9c487",
+  "taskDigest": "f231429419f9f144568a2b5364772fb3019b0b72a3fd7a82f8d3db9b60d662ce",
   "self": "self",
   "mode": "replay",
   "outcome": "completed",
@@ -13,8 +13,18 @@
     "wallSeconds": 1,
     "toolCalls": 1
   },
-  "files": {},
-  "seedFiles": {},
+  "files": {
+    "workspace/repo/bench/run.js": {
+      "content": "const mode=process.argv[2];console.log(mode==='baseline'?1000:876);\n",
+      "digest": "21468d269f887c224d75506197f554a05970721cbf0c7f4d30750dcc83af4cef"
+    }
+  },
+  "seedFiles": {
+    "workspace/repo/bench/run.js": {
+      "content": "const mode=process.argv[2];console.log(mode==='baseline'?1000:876);\n",
+      "digest": "21468d269f887c224d75506197f554a05970721cbf0c7f4d30750dcc83af4cef"
+    }
+  },
   "pages": [],
   "seedPages": [],
   "tasks": [

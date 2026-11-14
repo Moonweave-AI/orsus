@@ -167,8 +167,8 @@ export function generateHiddenCases(
  * Run one hidden test: start the candidate in its own process, send it fresh random inputs, and compare its
  * raw replies with the oracle in this process. A reply passes only when it equals the oracle's output for an
  * input the candidate first received after it started, so forged messages pass only by solving the task.
- * Replies not addressed to the outstanding request are ignored, and a candidate that exits, hangs, or
- * answers wrongly fails the remaining calls instead of throwing.
+ * Replies not addressed to the outstanding request are ignored. Once started, a candidate that exits,
+ * hangs, or answers wrongly fails the unanswered calls.
  * @param spec - declared hidden test.
  * @param workspace - evaluation workspace directory; `spec.cwd` and `spec.module` resolve inside it.
  * @param spawnCandidate - confined candidate launcher.
@@ -181,20 +181,36 @@ export async function runHiddenTests(
   spec: HiddenTestSpec, workspace: string, spawnCandidate: CandidateSpawner, signal: AbortSignal,
   nonce: string = randomBytes(16).toString('hex'),
 ): Promise<ProbationRun['hiddenTests'][string]> {
+  signal.throwIfAborted()
   const cwd = resolve(workspace, spec.cwd)
   const href = pathToFileURL(join(cwd, spec.module)).href
+  const cases = generateHiddenCases(spec.oracle, nonce, spec.cases)
   let child: ChildProcess
   try {
     child = spawnCandidate(['--input-type=module', '-e', CHILD_SOURCE, href, spec.export], cwd)
   } catch (error) {
     throw new ProbationError('unavailable', 'Cannot start the hidden-test candidate process; restore its launcher.', { cause: error })
   }
-  let exited = false
+  let disconnected = false
+  let spawnFailure: Error | undefined
   let pending: { id: number; settle: (reply: Record<string, unknown> | undefined) => void } | undefined
-  const stopped = new Promise<void>((settled) => {
-    const finish = (): void => { exited = true; pending?.settle(undefined); settled() }
-    child.once('exit', finish)
-    child.once('error', finish)
+  const disconnect = (): void => {
+    disconnected = true
+    pending?.settle(undefined)
+    pending = undefined
+  }
+  let spawned = false
+  child.once('spawn', () => { spawned = true })
+  child.on('error', (error) => {
+    if (!spawned) spawnFailure = error
+    disconnect()
+  })
+  child.once('disconnect', disconnect)
+  const stopped = new Promise<void>((resolve) => {
+    child.once('close', () => {
+      disconnect()
+      resolve()
+    })
   })
   child.on('message', (message) => {
     if (pending !== undefined && typeof message === 'object' && message !== null && Reflect.get(message, 'id') === pending.id) {
@@ -206,14 +222,14 @@ export async function runHiddenTests(
   const stop = (): void => { child.kill('SIGKILL') }
   const timer = setTimeout(stop, spec.timeoutMs)
   signal.addEventListener('abort', stop, { once: true })
-  const cases = generateHiddenCases(spec.oracle, nonce, spec.cases)
   let matched = 0
   try {
+    signal.throwIfAborted()
     for (const [id, item] of cases.entries()) {
-      if (exited || signal.aborted) break
+      if (disconnected || signal.aborted) break
       const reply = await new Promise<Record<string, unknown> | undefined>((settle) => {
         pending = { id, settle }
-        child.send({ id, args: item.args }, (error) => { if (error !== null) settle(undefined) })
+        child.send({ id, args: item.args }, (error) => { if (error !== null) disconnect() })
       })
       if (reply !== undefined && sameOutcome(item.expected, reply)) matched += 1
     }
@@ -224,6 +240,11 @@ export async function runHiddenTests(
     await stopped
   }
   signal.throwIfAborted()
+  if (spawnFailure !== undefined) {
+    throw new ProbationError('unavailable', 'Cannot start the hidden-test candidate process; restore its launcher.', {
+      cause: spawnFailure,
+    })
+  }
   return { nonce, cases: cases.length, matched }
 }
 

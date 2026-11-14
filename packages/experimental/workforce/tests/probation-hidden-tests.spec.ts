@@ -222,10 +222,11 @@ describe('hidden tests evaluated in the trusted process', () => {
     expect(generateHiddenCases('paginate', 'sample', 5).every(item => Array.isArray(item.args[0]))).toBe(true)
   })
 
-  it('fails the remaining calls when the candidate cannot be started or its channel rejects a request', async () => {
+  it('reports an asynchronous spawn failure and fails unanswered calls after channel loss', async () => {
     const workspace = await workspaceWith('duration.js', correctDuration)
     const missing: CandidateSpawner = (args, cwd) => spawn(join(cwd, 'no-such-binary'), [...args], { cwd, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
-    expect(await runHiddenTests(durationSpec, workspace, missing, new AbortController().signal)).toMatchObject({ cases: 24, matched: 0 })
+    await expect(runHiddenTests(durationSpec, workspace, missing, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'unavailable', cause: { code: 'ENOENT' } })
     const closed: CandidateSpawner = (args, cwd) => {
       const child = spawnUnconfinedNode(args, cwd)
       child.send = (_message, callback) => { (callback as (error: Error | null) => void)(new Error('channel closed')); return false }
@@ -234,13 +235,32 @@ describe('hidden tests evaluated in the trusted process', () => {
     expect(await runHiddenTests(durationSpec, workspace, closed, new AbortController().signal)).toMatchObject({ cases: 24, matched: 0 })
   })
 
+  it('waits for the live child to close after a process error', async () => {
+    const workspace = await workspaceWith('duration.js', correctDuration)
+    let closed = false
+    const failedChannel: CandidateSpawner = (_args, cwd) => {
+      const child = spawn(process.execPath, ['-e', 'process.on("message", () => {})'], {
+        cwd, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      })
+      child.once('spawn', () => {
+        queueMicrotask(() => { child.emit('error', new Error('candidate process channel failed')) })
+      })
+      child.once('close', () => { closed = true })
+      return child
+    }
+    expect(await runHiddenTests(durationSpec, workspace, failedChannel, new AbortController().signal))
+      .toMatchObject({ cases: 24, matched: 0 })
+    expect(closed).toBe(true)
+  })
+
   it('kills the candidate on cancellation and reports a spawn failure as unavailable', async () => {
     const workspace = await workspaceWith('duration.js', 'export function parseDuration() { while (true) {} }\n')
     const controller = new AbortController()
     setTimeout(() => { controller.abort() }, 200)
     await expect(runHiddenTests(durationSpec, workspace, spawnUnconfinedNode, controller.signal)).rejects.toThrow()
     const aborted = AbortSignal.abort()
-    await expect(runHiddenTests(durationSpec, workspace, spawnUnconfinedNode, aborted)).rejects.toThrow()
+    const neverSpawn: CandidateSpawner = () => { throw new Error('pre-aborted execution started a process') }
+    await expect(runHiddenTests(durationSpec, workspace, neverSpawn, aborted)).rejects.toBe(aborted.reason)
     const broken: CandidateSpawner = () => { throw new Error('no sandbox') }
     await expect(runHiddenTests(durationSpec, workspace, broken, new AbortController().signal)).rejects.toMatchObject({
       constructor: ProbationError, code: 'unavailable',

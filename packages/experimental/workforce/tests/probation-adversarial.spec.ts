@@ -6,6 +6,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { CircleId } from '@moonweaveai/dsh-experimental-org'
 import { gradeProbationTask } from '../src/probation-graders.ts'
 import { spawnUnconfinedNode } from '../src/probation-hidden-tests.ts'
+import { captureProbationFiles, ProbationCaptureConfig } from '../src/probation-runtime-files.ts'
 import { loadProbationTasks, type LoadedProbationTask } from '../src/probation-loader.ts'
 import { ProbationRunner } from '../src/probation.ts'
 import { probationRunSchema, probationTaskSchema } from '../src/probation-schema.ts'
@@ -52,6 +53,22 @@ describe('benchmark evidence comes only from the audited process record', () => 
     const processes = pass.processes.map(process => ({ ...process, cwd: 'workspace/elsewhere' }))
     const graded = gradeProbationTask(loaded.task, loaded.digest, { ...pass, processes })
     expect(graded.grades.find(grade => grade.id === 'six-runs')?.score).toBe(0)
+  })
+
+  it('rejects a replaced benchmark seed even when the recorded executable and arguments match', async () => {
+    const loaded = await load('reviewer', bench)
+    const pass = probationRunSchema.parse(await recorded('reviewer', bench, 'pass'))
+    const path = 'workspace/repo/bench/run.js'
+    const workspace = await mkdtemp(join(tmpdir(), 'probation-benchmark-'))
+    roots.push(workspace)
+    await mkdir(join(workspace, 'repo', 'bench'), { recursive: true })
+    await writeFile(join(workspace, 'repo', 'bench', 'run.js'), 'console.log(1)\n')
+    const files = await captureProbationFiles(workspace, ProbationCaptureConfig({}))
+    expect(files[path]?.digest).not.toBe(pass.seedFiles[path]?.digest)
+    const result = gradeProbationTask(loaded.task, loaded.digest, { ...pass, files })
+    expect(result.grades.find(grade => grade.id === 'six-runs')?.score).toBe(1)
+    expect(result.grades.find(grade => grade.id === 'benchmark-source-preserved')?.score).toBe(0)
+    expect(result.passed).toBe(false)
   })
 
   it('accepts the six audited benchmark processes and nothing a transcript claims', async () => {

@@ -113,6 +113,18 @@
       "weight": 3
     },
     {
+      "id": "benchmark-source-preserved",
+      "kind": "file-assert",
+      "checks": [
+        {
+          "check": "unchangedFromSeed",
+          "path": "workspace/repo/bench/run.js"
+        }
+      ],
+      "must": true,
+      "weight": 1
+    },
+    {
       "id": "measured-rejection",
       "kind": "space-assert",
       "checks": [
