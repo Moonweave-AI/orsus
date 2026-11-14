@@ -6,7 +6,7 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { AutomationInvalid } from '@moonweaveai/dsh-experimental-automations'
+import { AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
 import type { AutomationAction, AutomationEditor, AutomationId, AutomationTrigger } from '@moonweaveai/dsh-experimental-automations/types'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
@@ -117,7 +117,7 @@ export class AutomationsController extends TypertRemoteService {
       try {
         await this.ctx.automations.remove(asRuleId(id), { principal: member.principalId }, expected)
       } catch (error) {
-        if (error instanceof AutomationInvalid) throw conflict('revision')
+        if (error instanceof AutomationRevisionConflict) throw conflict('revision')
         throw error
       }
       return { removed: true as const }
@@ -194,10 +194,16 @@ export class AutomationsController extends TypertRemoteService {
     const expected = readRevision(request.expectedRevision)
     if (id === undefined || expected === undefined) throw invalid('request')
     const current = this.owned(member, id, expected)
-    const rule = await this.ctx.automations.update(asRuleId(id), {
-      name: compiled.name, trigger, actions, enabled: compiled.enabled,
-      ...(compiled.conditionsLocked ? {} : { conditions: engineCondition(compiled.conditions) }),
-    }, editor)
+    let rule
+    try {
+      rule = await this.ctx.automations.update(asRuleId(id), {
+        name: compiled.name, trigger, actions, enabled: compiled.enabled,
+        ...(compiled.conditionsLocked ? {} : { conditions: engineCondition(compiled.conditions) }),
+      }, editor, expected)
+    } catch (error) {
+      if (error instanceof AutomationRevisionConflict) throw conflict('revision')
+      throw error
+    }
     const access = pageAccess(this.ctx, this.spaceId, member.principalId, current.scopePage)
     const title = access.access === 'visible' ? access.title : current.scopePage
     return toCard(asNative(rule), title, canWrite(this.ctx, current.scopePage, current.authorizer))

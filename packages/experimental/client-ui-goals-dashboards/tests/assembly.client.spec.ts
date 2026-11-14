@@ -5,7 +5,9 @@ import { apply, inject } from '../src/client/index.ts'
 
 const { contribution, registerPages, mount } = vi.hoisted(() => ({
   contribution: {},
-  registerPages: vi.fn(),
+  registerPages: vi.fn((ctx: Context) => {
+    if (ctx.get('remote.automationsPage') === undefined) throw new Error('namespace not available')
+  }),
   mount: vi.fn(),
 }))
 
@@ -17,15 +19,18 @@ vi.mock('../src/client/pages.ts', () => ({
 
 it('mounts the generated contribution before registering pages', async () => {
   const ctx = new Context()
+  ctx.provide('slots', {} as never)
+  ctx.provide('locale', {} as never)
   ctx.provide('remote', { $mount: mount } as never)
   let finish: (() => void) | undefined
   mount.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
-  expect(inject).toEqual(['remote', 'slots', 'locale'])
-  const applied = apply(ctx)
-  expect(mount).toHaveBeenCalledExactlyOnceWith(contribution)
+  expect(inject).toEqual(['remote'])
+  const plugin = ctx.plugin({ apply, inject })
+  await vi.waitFor(() => { expect(mount).toHaveBeenCalledExactlyOnceWith(contribution) })
   expect(registerPages).not.toHaveBeenCalled()
+  ctx.provide('remote.automationsPage', {})
   finish?.()
-  await applied
-  expect(registerPages).toHaveBeenCalledExactlyOnceWith(ctx)
+  await plugin.await()
+  await vi.waitFor(() => { expect(registerPages).toHaveBeenCalledTimes(1) })
   await ctx.fiber.dispose()
 })

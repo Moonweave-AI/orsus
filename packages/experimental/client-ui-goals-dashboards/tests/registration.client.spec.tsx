@@ -6,7 +6,6 @@ import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { IconDataOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { registerPages as apply, pagesInject as inject } from '../src/client/pages.ts'
-import { Dashboards } from '../src/dashboards/Dashboards.tsx'
 import { en } from '../src/dashboards/locales.ts'
 import { PANEL_ID } from '../src/dashboards/mount.ts'
 import { port } from './support.client.ts'
@@ -21,11 +20,11 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup() {
+async function setup(authenticated = true) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
-  const access = { signal: undefined, revision: 0 }
+  const access = { signal: authenticated ? new AbortController().signal : undefined, revision: 0 }
   runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.remote.provideNamespaces({
     goalsPage: goalsPort(), dashboardPage: scripted, signalsPage: signalsPort(), automationsPage: automationsPort(),
@@ -46,11 +45,11 @@ describe('dashboard browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
-      'slots', 'locale', 'remote.goalsPage', 'remote.dashboardPage', 'remote.signalsPage', 'remote.automationsPage', 'uiSpaceMemberAccess',
+      'slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess', 'remote.dashboardPage', 'remote.signalsPage', 'remote.automationsPage',
     ])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
-    expect(main[0]).toMatchObject({ component: Dashboards, locale: 'dashboards', options: { key: PANEL_ID } })
+    expect(main[0]).toMatchObject({ locale: 'dashboards', options: { key: PANEL_ID } })
     const sidebar = runtime.slots.entries('sidebar.panellist').filter(entry => entry.options !== undefined && 'id' in entry.options && entry.options.id === PANEL_ID)
     expect(sidebar).toHaveLength(1)
     expect(sidebar[0]).toMatchObject({ component: IconDataOutlineRegular })
@@ -71,6 +70,13 @@ describe('dashboard browser plugin', () => {
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByRole('heading', { level: 1 })
     expect(scripted.list).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the panel closed until a Space member signs in', async () => {
+    const { runtime } = await setup(false)
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByText(en['error.unauthenticated'])
+    expect(slot.view.queryByRole('heading', { level: 1 })).toBeNull()
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {
