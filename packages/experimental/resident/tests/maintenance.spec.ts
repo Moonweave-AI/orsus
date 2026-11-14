@@ -19,7 +19,7 @@ it('persists summaries across restart and logs them in resident identity', async
   await prompt(host.ctx, agent.id, 'Continue.')
   await host.ctx.sessions.flush(agent.session)
   const context = (await storedEvents(host.ctx, agent.id)).filter(event => event.type === 'user/message')
-  expect(JSON.stringify(context)).toContain('Self-summary: \\"I maintain the release plan.\\"')
+  expect(JSON.stringify(context)).toContain('I maintain the release plan.')
 })
 
 it('rejects missing, archived, oversized, and closed writes without replacing a summary', async () => {
@@ -40,20 +40,20 @@ it('rejects missing, archived, oversized, and closed writes without replacing a 
 it('holds admission until the prior maintenance operation releases its Agent', async () => {
   const host = await bootHost(await makeDisk())
   const resident = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
-  const admitted = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
+  const admitted = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
   const visits: string[] = []
   const request = { owner: host.ctx, model: { provider: 'mock', model: 'mock' },
     signal: new AbortController().signal, setup: () => undefined }
   const one = host.ctx.residentMaintenance.run(resident.id, '2026-11-08', request, async () => {
     visits.push('first')
-    admitted.resolve()
+    admitted.resolve(undefined)
     await release.promise
   })
   await admitted.promise
   const two = host.ctx.residentMaintenance.run(resident.id, '2026-11-08', request, async () => { visits.push('second') })
   expect(visits).toEqual(['first'])
-  release.resolve()
+  release.resolve(undefined)
   await Promise.all([one, two])
   expect(visits).toEqual(['first', 'second'])
   const abort = new AbortController()
@@ -67,15 +67,15 @@ it('queues episode extraction behind a consolidation maintenance lease', async (
   const host = await bootHost(disk, {
     config: { episodeExtraction: { provider: 'mock', model: 'mock', turnMinChars: 1, excerptMaxChars: 512,
       maxOutputTokens: 512, maxFacts: 2, maxCommitments: 2 } },
-    setup: async ctx => { await ctx.plugin(SqliteMemory, { path: ':memory:' }) },
+    setup: async (ctx) => { await ctx.plugin(SqliteMemory, { path: ':memory:' }) },
     script: [textResponse('Completed work.'), textResponse(JSON.stringify({ summary: 'Work complete.', facts: [], commitments: [] }))],
   })
   const resident = await host.ctx.residents.provision(provisionRequest('Ada'), approval)
-  const admitted = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
+  const admitted = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
   const lease = host.ctx.residentMaintenance.run(resident.id, '2026-11-08', {
     owner: host.ctx, model: { provider: 'mock', model: 'mock' }, signal: new AbortController().signal, setup: () => undefined,
-  }, async () => { admitted.resolve(); await release.promise })
+  }, async () => { admitted.resolve(undefined); await release.promise })
   await admitted.promise
   try {
     const work = await host.ctx.residents.openThread(resident.id, TopicKey('work/extraction'))
@@ -85,7 +85,7 @@ it('queues episode extraction behind a consolidation maintenance lease', async (
       .toEqual([expect.objectContaining({ state: 'queued' })])
     expect(host.adapter.requests).toHaveLength(1)
   } finally {
-    release.resolve()
+    release.resolve(undefined)
     await lease
   }
   await expect.poll(() => Object.values(disk.media.records('resident', 'episode_extraction_jobs')))
@@ -104,4 +104,47 @@ it('releases failed admission without discarding a queued maintenance caller', a
   const queued = ctx.residentMaintenance.run(resident.id, '2026-11-08', request, async () => 'admitted')
   await rejected
   expect(await queued).toBe('admitted')
+})
+
+it('rejects a cancelled queued caller before release and preserves all later lease ordering', async () => {
+  const { ctx } = await bootHost(await makeDisk())
+  const resident = await ctx.residents.provision(provisionRequest('Ada'), approval)
+  const request = { owner: ctx, model: { provider: 'mock', model: 'mock' },
+    signal: new AbortController().signal, setup: () => undefined }
+  const firstAdmitted = Promise.withResolvers<undefined>()
+  const releaseFirst = Promise.withResolvers<undefined>()
+  const thirdAdmitted = Promise.withResolvers<undefined>()
+  const releaseThird = Promise.withResolvers<undefined>()
+  const visits: number[] = []
+  const first = ctx.residentMaintenance.run(resident.id, '2026-11-08', request, async () => {
+    visits.push(1)
+    firstAdmitted.resolve(undefined)
+    await releaseFirst.promise
+  })
+  await firstAdmitted.promise
+  const abort = new AbortController()
+  const second = ctx.residentMaintenance.run(resident.id, '2026-11-08', { ...request, signal: abort.signal },
+    async () => { visits.push(2) })
+  const rejected = expect(second).rejects.toThrow('queued cancellation')
+  abort.abort(new Error('queued cancellation'))
+  try {
+    await rejected
+    const third = ctx.residentMaintenance.run(resident.id, '2026-11-08', request, async () => {
+      visits.push(3)
+      thirdAdmitted.resolve(undefined)
+      await releaseThird.promise
+    })
+    const fourth = ctx.residentMaintenance.run(resident.id, '2026-11-08', request, async () => { visits.push(4) })
+    expect(visits).toEqual([1])
+    releaseFirst.resolve(undefined)
+    await thirdAdmitted.promise
+    expect(visits).toEqual([1, 3])
+    releaseThird.resolve(undefined)
+    await Promise.all([first, third, fourth])
+    expect(visits).toEqual([1, 3, 4])
+  } finally {
+    releaseFirst.resolve(undefined)
+    releaseThird.resolve(undefined)
+    await first
+  }
 })

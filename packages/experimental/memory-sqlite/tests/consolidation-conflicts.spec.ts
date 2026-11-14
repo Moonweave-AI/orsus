@@ -35,6 +35,8 @@ it('discovers similar entity aliases only with shared facts and keeps manually c
   memory.setEntityAliases(alice, 'Cantilune', ['Harness'])
   await memory.remember(write('Shared deployment', { entities: ['Cantilune'] }))
   await memory.remember(write(' shared DEPLOYMENT ', { entities: ['Cantilun'] }))
+  await memory.remember(write('Second independent observation', { entities: ['Cantilune'] }))
+  await memory.remember(write('Second independent observation', { entities: ['Cantilun'] }))
   const target = await memory.remember(write('Unique detail', { entities: ['Cantilun'] }))
   await memory.remember(write('Other evidence', { entities: ['Cantiluna'] }))
   await memory.remember(write('Shared deployment', { entities: ['Unrelated'] }))
@@ -50,4 +52,27 @@ it('uses the 60-day unused default', async () => {
   await memory.remember(write('Old fact'))
   expect((await memory.consolidate(alice, { from: day(1), to: new Date(day(1).getTime() + 59 * 86400000) })).decayed).toBe(0)
   expect((await memory.consolidate(alice, { from: day(1), to: new Date(day(1).getTime() + 60 * 86400000) })).decayed).toBe(1)
+})
+
+it('does not merge similar people from co-occurrence or one repeated observation', async () => {
+  const { memory } = await mount()
+  const names = ['Alan Smith', 'Alana Smith']
+  await memory.remember(write('Alan Smith and Alana Smith attended the meeting', { entities: names }))
+  await memory.remember(write('Alan Smith and Alana Smith reviewed the plan', { entities: names }))
+  for (const name of names) {
+    await memory.remember(write('Alan Smith and Alana Smith signed the report', { entities: [name] }))
+    await memory.remember(write('Alan Smith and Alana Smith visited London', { entities: [name] }))
+    await memory.remember(write('Shared observation', { entities: [name] }))
+    await memory.remember(write('Shared observation', { entities: [name] }))
+  }
+  const alan = await memory.remember(write('Alan lives in Paris', {
+    entities: [names[0]!], entity: names[0], predicate: 'city', validFrom: day(1),
+  }))
+  const alana = await memory.remember(write('Alana lives in Rome', {
+    entities: [names[1]!], entity: names[1], predicate: 'city', validFrom: day(2),
+  }))
+  expect((await memory.consolidate(alice, { from: day(9), to: day(11) })).invalidated).toEqual([])
+  expect((await memory.listCurrent(alice, { limit: 30 })).items.map(fact => fact.id)).toEqual(expect.arrayContaining([alan, alana]))
+  expect((await memory.recall({ resident: alice, text: '', entities: [names[0]!], limit: 30 })).map(fact => fact.id))
+    .not.toContain(alana)
 })

@@ -10,21 +10,22 @@ function normalized(text: string): string {
 
 function nameSimilarity(left: string, right: string): number {
   const a = [...left]
-  const b = [...right]
-  let row = b.map((_, index) => index + 1)
-  row.unshift(0)
-  for (let i = 0; i < a.length; i++) {
-    const next = [i + 1]
-    for (let j = 0; j < b.length; j++) {
-      next.push(Math.min(next[j]! + 1, row[j + 1]! + 1, row[j]! + (a[i] === b[j] ? 0 : 1)))
-    }
-    row = next
+  let cells = [...right].map((char, index) => ({ char, distance: index + 1 }))
+  for (const [i, leftChar] of a.entries()) {
+    let diagonal = i
+    let across = i + 1
+    cells = cells.map(({ char, distance: up }) => {
+      across = Math.min(across + 1, up + 1, diagonal + (leftChar === char ? 0 : 1))
+      diagonal = up
+      return { char, distance: across }
+    })
   }
-  return 1 - row[b.length]! / Math.max(a.length, b.length, 1)
+  const distance = cells.reduce((_, cell) => cell.distance, a.length)
+  return 1 - distance / Math.max(a.length, cells.length, 1)
 }
 
 /**
- * Discover aliases only for similar names with an identical current statement, then resolve explicit predicates.
+ * Discover aliases from at least two distinct, alone-attributable current statements, then resolve explicit predicates.
  * Equal timestamps and equal trust remain unresolved. Facts without both metadata fields are never inferred to conflict.
  * @param db - connection in the caller's write transaction.
  * @param resident - resident whose names and facts may change.
@@ -37,32 +38,44 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
     e.entity_key FROM facts f LEFT JOIN fact_entities e ON e.fact_id = f.id
     WHERE f.resident = ? AND f.invalid_at IS NULL AND f.valid_from <= ? ORDER BY f.valid_from DESC, f.id`)
     .all(resident, at)
-  const evidence = new Map<string, Set<string>>()
+  const attributed = new Map<string, { statement: string; names: Set<string> }>()
   for (const row of rows) {
     if (row['entity_key'] === null) continue
-    const name = String(row['entity_key'])
-    const statements = evidence.get(name) ?? new Set<string>()
-    statements.add(normalized(String(row['statement'])))
-    evidence.set(name, statements)
+    const id = String(row['id'])
+    const fact = attributed.get(id) ?? { statement: normalized(String(row['statement'])), names: new Set<string>() }
+    fact.names.add(String(row['entity_key']))
+    attributed.set(id, fact)
   }
-  const names = [...evidence.keys()].sort()
+  const evidence = new Map<string, Set<string>>()
+  for (const { names, statement } of attributed.values()) {
+    for (const name of names) {
+      const statements = evidence.get(name) ?? new Set<string>()
+      // Co-occurrence, even across duplicate rows, cannot establish identity.
+      if (names.size === 1) statements.add(statement)
+      evidence.set(name, statements)
+    }
+  }
+  const ordered = [...evidence].sort(([left], [right]) => left < right ? -1 : 1)
   const aliases = db.prepare('SELECT name, aliases FROM entities WHERE resident = ?').all(resident)
   const links = new Map<string, Set<string>>()
+  const neighbors = (name: string): Set<string> => {
+    const group = links.get(name) ?? new Set<string>()
+    links.set(name, group)
+    return group
+  }
   const link = (name: string, other: string) => {
-    for (const [left, right] of [[name, other], [other, name]] as const) {
-      const group = links.get(left) ?? new Set<string>()
-      group.add(right)
-      links.set(left, group)
-    }
+    neighbors(name).add(other)
+    neighbors(other).add(name)
   }
   for (const row of aliases) {
     for (const alias of JSON.parse(String(row['aliases'])) as string[]) link(String(row['name']), alias)
   }
-  for (let i = 0; i < names.length; i++) {
-    const name = names[i]!
-    for (const other of names.slice(i + 1)) {
+  for (const [i, [name, statements]] of ordered.entries()) {
+    for (const [other, otherStatements] of ordered.slice(i + 1)) {
       if (nameSimilarity(name, other) < threshold) continue
-      if (![...evidence.get(name)!].some(statement => evidence.get(other)!.has(statement))) continue
+      const shared = [...statements].filter(statement => otherStatements.has(statement)
+        && !(statement.includes(normalized(name)) && statement.includes(normalized(other))))
+      if (shared.length < 2) continue
       link(name, other)
     }
   }
@@ -71,11 +84,12 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
     if (canonical.has(name)) continue
     const group = new Set([name])
     for (const member of group) {
-      for (const alias of links.get(member)!) group.add(alias)
+      for (const alias of neighbors(member)) group.add(alias)
     }
     const members = [...group].sort()
+    const head = members.reduce((smallest, member) => member < smallest ? member : smallest)
     for (const member of members) {
-      canonical.set(member, members[0]!)
+      canonical.set(member, head)
       db.prepare('UPDATE entities SET aliases = ? WHERE resident = ? AND name = ?')
         .run(JSON.stringify(members.filter(alias => alias !== member)), resident, member)
     }
@@ -95,13 +109,13 @@ export function consolidateFacts(db: DatabaseSync, resident: ResidentId, at: num
     group.sort((a, b) => Number(b['valid_from']) - Number(a['valid_from'])
       || TRUST_LEVELS.indexOf(a['trust'] as typeof TRUST_LEVELS[number])
       - TRUST_LEVELS.indexOf(b['trust'] as typeof TRUST_LEVELS[number]))
-    const winner = group[0]!
+    const winner = group.reduce(first => first)
     for (const loser of group.slice(1)) {
       if (normalized(String(loser['statement'])) === normalized(String(winner['statement']))) continue
       if (loser['valid_from'] === winner['valid_from'] && loser['trust'] === winner['trust']) continue
       const id = FactId(String(loser['id']))
-      db.prepare(`UPDATE facts SET invalid_at = ?, invalidated_by = 'system:consolidation', invalid_reason = ? WHERE id = ?`)
-        .run(winner['valid_from']!, `contradicted by ${String(winner['id'])}`, id)
+      db.prepare('UPDATE facts SET invalid_at = ?, invalidated_by = \'system:consolidation\', invalid_reason = ? WHERE id = ?')
+        .run(Number(winner['valid_from']), `contradicted by ${String(winner['id'])}`, id)
       invalidated.push(id)
     }
   }

@@ -156,3 +156,30 @@ describe('200-fact recall audit (G1 gate)', () => {
     expect(pastItem?.invalidAt).toEqual(day(10))
   })
 })
+
+it('preserves labelled recall while consolidation resolves metadata conflicts, folds duplicates, and decays unused rows', async () => {
+  const { memory, clock } = await mount({ decayAfterDays: 2 })
+  clock.set(day(1))
+  const stale = await memory.remember(write('Gateway port is 8080', { entities: ['Gateway'], entity: 'Gateway', predicate: 'port' }))
+  const duplicate = await memory.remember(write('Backups run nightly', { entities: ['Backup'] }))
+  const unused = await memory.remember(write('Legacy archive is offline', { entities: ['Archive'] }))
+  clock.set(day(2))
+  await memory.remember(write('Backups run nightly', { entities: ['Backup'], validFrom: day(2) }))
+  const current = await memory.remember(write('Gateway port is 9090', {
+    entities: ['Gateway'], entity: 'Gateway', predicate: 'port', validFrom: day(2),
+  }))
+  clock.set(day(10))
+  const queries = [
+    { text: 'Gateway port', entities: ['Gateway'], expected: current },
+    { text: 'Backups nightly', entities: ['Backup'], expected: duplicate },
+    { text: 'Legacy archive', entities: ['Archive'], expected: unused },
+  ]
+  const report = await memory.consolidate(alice, { from: day(1), to: day(10) })
+  expect(report).toMatchObject({ merged: 1, invalidated: [stale], decayed: 3 })
+  for (const { expected, ...query } of queries) {
+    const recalled = await memory.recall({ resident: alice, ...query, limit: 5 })
+    expect(recalled.map(fact => fact.id)).toContain(expected)
+    expect(recalled.map(fact => fact.id)).not.toContain(stale)
+  }
+  expect((await memory.recall({ resident: alice, text: 'Gateway port', asOf: day(1), limit: 5 })).map(fact => fact.id)).toContain(stale)
+})

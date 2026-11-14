@@ -48,7 +48,7 @@ Load the package as a plugin; it registers the `MemoryService` of [`dsh-experime
 | `consolidationTimeZone` | `UTC` | IANA zone that the rule is evaluated in |
 | `candidateLimit` | `200` | Candidates each of the text and vector indexes contributes to one recall |
 | `recencyHalfLifeDays` | `30` | Age at which the recency term of the recall blend halves |
-| `aliasSimilarity` | `0.85` | Minimum normalized name similarity, with shared-fact evidence |
+| `aliasSimilarity` | `0.85` | Minimum normalized name similarity, with two distinct, alone-attributable statements required |
 | `decayAfterDays` | `60` | A fact decays only when it was created and last recalled at least this long before the pass |
 | `decayFactor` | `0.5` | Multiplier applied to the recall weight of a decaying fact |
 | `decayFloor` | `0.1` | Lowest recall weight decay reaches |
@@ -76,7 +76,7 @@ The text index uses the `trigram` tokenizer. Words of three or more characters m
 
 ### Consolidation
 
-`consolidate(resident, window)` commits alias discovery, structured conflict invalidations, duplicate folding, and decay in one transaction. Similar entity names become aliases only with an identical current fact as evidence; existing aliases and original entity names remain. Facts with both `entity` and `predicate` metadata conflict when their normalized subject and predicate match but their statements differ: newer `validFrom` wins, then higher trust; equal-time equal-trust conflicts remain unresolved. Future facts are excluded from conflict evidence. Extraction-provided `supersedes` still applies atomically at write time. Current duplicates with the same trust, normalized statement, and entity set fold when any member was created in the window; the earliest-valid fact survives. Unused facts decay after 60 days by default, bounded by `decayFloor`.
+`consolidate(resident, window)` commits alias discovery, structured conflict invalidations, duplicate folding, and decay in one transaction. Similar entity names become aliases only when they meet `aliasSimilarity` and share at least two distinct current statements, each attributed to exactly one candidate entity; a statement mentioning both names never supplies identity evidence; existing aliases and original entity names remain. Facts with both `entity` and `predicate` metadata conflict when their normalized subject and predicate match but their statements differ: newer `validFrom` wins, then higher trust; equal-time equal-trust conflicts remain unresolved. Future facts are excluded from conflict evidence. Extraction-provided `supersedes` still applies atomically at write time. Current duplicates with the same trust, normalized statement, and entity set fold when any member was created in the window; the earliest-valid fact survives. Unused facts decay after 60 days by default, bounded by `decayFloor`.
 
 Optional `consolidationSummary` enables a logged, tool-free maintenance turn with explicit `provider`, `model`, `maxOutputTokens` (default 512), `maxInputChars` (24000), and `maxFacts` (200). It reads current facts without marking them recalled, clears prior maintenance context, and persists a nonempty summary of at most 200 words for resident identity only after flushing the completed turn. Invalid, interrupted, or failed output retains the prior summary; the SQL pass remains committed. Resident maintenance and Session services must be available when the pass runs; jobs, Session persistence, and LLM services are required at load.
 

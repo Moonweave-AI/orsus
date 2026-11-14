@@ -99,7 +99,7 @@ export interface Config {
   decayFactor?: number
   /** Lowest recall weight decay reaches, in [0.01, 1]. Defaults to 0.1. */
   decayFloor?: number
-  /** Minimum name similarity for alias discovery supported by an identical fact. Defaults to 0.85. */
+  /** Minimum name similarity for alias discovery supported by two distinct, alone-attributable statements. Defaults to 0.85. */
   aliasSimilarity?: number
   /** Enable logged self-summary maintenance turns; requires jobs and resident maintenance services. */
   consolidationSummary?: ConsolidationSummaryConfig | undefined

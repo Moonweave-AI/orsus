@@ -160,6 +160,7 @@ export class ResidentThreads {
 
   /**
    * Await earlier maintenance leases and open the daily thread with its restricted model setup.
+   * Cancellation rejects queued admission promptly without letting later callers bypass earlier leases.
    * @param residentId - resident that owns the thread.
    * @param day - UTC date of the maintenance day.
    * @param owner - factory caller whose teardown waits for the extraction worker.
@@ -177,8 +178,19 @@ export class ResidentThreads {
     const release = Promise.withResolvers<void>()
     const tail = previous.then(() => release.promise)
     this.maintenanceQueue.set(key, tail)
+    void tail.then(() => {
+      if (this.maintenanceQueue.get(key) === tail) this.maintenanceQueue.delete(key)
+    })
+    const cancelled = Promise.withResolvers<never>()
+    const onAbort = () => { cancelled.reject(signal.reason) }
     try {
-      await previous
+      signal.throwIfAborted()
+      signal.addEventListener('abort', onAbort, { once: true })
+      try {
+        await Promise.race([previous, cancelled.promise])
+      } finally {
+        signal.removeEventListener('abort', onAbort)
+      }
       signal.throwIfAborted()
       const handle = await this.open(residentId, TopicKey(`maintenance:${day}`), {
         kind: 'maintenance', owner, model, signal, setup: (ctx, agent) => {
@@ -194,11 +206,9 @@ export class ResidentThreads {
       let closing: Promise<void> | undefined
       return { ...handle, dispose: () => closing ??= handle.dispose().finally(() => {
         release.resolve()
-        if (this.maintenanceQueue.get(key) === tail) this.maintenanceQueue.delete(key)
       }) }
     } catch (error: unknown) {
       release.resolve()
-      if (this.maintenanceQueue.get(key) === tail) this.maintenanceQueue.delete(key)
       throw error
     }
   }
