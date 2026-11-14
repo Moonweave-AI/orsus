@@ -30,6 +30,7 @@ const { mockConnect, mockClose, mockListTools, mockCallTool, mockSetNotification
     connect = mockConnect
     close = mockClose
     getServerCapabilities = () => ({ tools: {} })
+    getProtocolEra = () => 'legacy'
     getInstructions(): string | undefined { return undefined }
     listResources = async () => ({ resources: [] })
     listTools = mockListTools

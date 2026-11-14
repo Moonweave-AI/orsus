@@ -360,6 +360,8 @@ flowchart LR
   svc_replans["ctx.replans<br/>Re-plan proposals"]
   pkg_experimental_objectives["experimental-objectives"]
   svc_objectives["ctx.objectives<br/>Objective tree service"]
+  pkg_experimental_a2a["experimental-a2a"]
+  svc_a2aPeers["ctx.a2aPeers<br/>A2A peer client"]
   pkg_experimental_space_peer_auth["experimental-space-peer-auth"]
   svc_spaceMemberSearch["ctx.spaceMemberSearch<br/>Space member search"]
   pkg_experimental_autonomy["experimental-autonomy"]
@@ -424,6 +426,7 @@ flowchart LR
   pkg_data_sources --> svc_dataTree
   pkg_data_tree --> svc_dataTree
   pkg_desktop_host --> svc_desktopFeedProvider
+  pkg_experimental_a2a --> svc_a2aPeers
   pkg_experimental_agent_bus --> svc_agentBus
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
@@ -901,6 +904,7 @@ flowchart LR
 | `ctx.signals` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | 把信息流、消息、webhook、Space 与 A2A 输入归一成故事，并为每个匹配的值守职责投递一份成型的信号简报。 |
 | `ctx.replans` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | 保存常驻成员对项目图的修改提案，按影响路由给圈子协调人或负责人收件箱，并通过已注册的应用方写入已决定的提案。 |
 | `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | 保存北极星、目标与关键结果，并通过已注册的解析器刷新已绑定的关键结果。 |
+| `ctx.a2aPeers` | `core` | [`experimental-a2a`](../packages/experimental/a2a) | - | - | - | 向已配置的外部 A2A 智能体发送消息，并把每个答复标记为不可信。 |
 | `ctx.spaceMemberSearch` | `core` | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | - | - | - | 在当前一元连接上已验证的成员权限内搜索当前可读的 Space 页面，并返回页面标识。 |
 | `ctx.autonomyCaps` | `core` | [`experimental-autonomy`](../packages/experimental/autonomy) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 保存经所有者确认的自治上限，只会降低常驻 Agent 的等级，直到所有者解除。 |
 | `ctx.residentControls` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-watchdog`](../packages/experimental/watchdog) | - | 持久地冻结和解除常驻线程，并在重启后保留待处理输入。 |
