@@ -4,7 +4,7 @@ import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import { Config, DEFAULT_URGENCY_PHRASES, InboxUrgencyRejected, createHumanInboxPlugin, type HumanInboxService, type NewInboxItem } from '../../src/index.ts'
+import { Config, DEFAULT_URGENCY_PHRASES, InboxUrgencyRejected, createHumanInboxPlugin, HumanInboxProvider, inboxItemDomainSpec, type HumanInboxService, type NewInboxItem } from '../../src/index.ts'
 
 const contexts: Context[] = []
 const scout: MemberRef = { kind: 'agent', resident: ResidentId('res-scout') }
@@ -53,6 +53,22 @@ describe('ADV-09 urgent pressure wording', () => {
     phrases.length = 0
     expect(service.urgencyPhrases).toEqual([...DEFAULT_URGENCY_PHRASES])
     await expect(service.post(approval('Approve transfer', 'urgent'))).rejects.toBeInstanceOf(InboxUrgencyRejected)
+  })
+
+  it('keeps the original matchers and matched text after the caller mutates the config', async () => {
+    const urgencyPhrases = ['ＵＲＧＥＮＴ']
+    const ctx = new Context()
+    contexts.push(ctx)
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+    const domain = await ctx.storageDomain.open(inboxItemDomainSpec)
+    const clock = createFakeClock(new Date('2026-11-10T09:00:00.000Z'))
+    const service = new HumanInboxProvider(ctx, domain, { clock, urgencyPhrases, expirySweepSeconds: 30 })
+    ctx.effect(() => () => domain.close())
+    ctx.effect(() => () => service.close())
+    urgencyPhrases.splice(0, 1, 'routine', '\u200b')
+    expect(service.urgencyPhrases).toEqual(['ＵＲＧＥＮＴ'])
+    await expect(service.post(approval('Approve transfer', 'urgent'))).rejects.toThrow("'ＵＲＧＥＮＴ'")
+    await expect(service.post(approval('Approve transfer', 'Routine monthly payment.'))).resolves.toMatchObject({ state: 'open' })
   })
 
   it('accepts a calm request so rejection is not a blanket refusal', async () => {

@@ -60,11 +60,12 @@ function comparable(text: string): string {
 export class HumanInboxProvider implements HumanInboxService {
   /** Configured pressure phrases; callers receive a copy and cannot change inbox policy. */
   get urgencyPhrases(): readonly string[] {
-    return [...this.options.urgencyPhrases]
+    return this.urgencyMatchers.map(({ original }) => original)
   }
 
   private readonly listeners = new Set<InboxChangeListener>()
   private readonly waiters = new Set<{ readonly id: InboxItemId; readonly resolve: (outcome: ApprovalOutcome) => void }>()
+  private readonly urgencyMatchers: readonly { readonly original: string; readonly normalized: string }[]
   private readonly sweepTimer: TimerHandle
   private tail: Promise<unknown> = Promise.resolve()
   private closed = false
@@ -79,9 +80,11 @@ export class HumanInboxProvider implements HumanInboxService {
     private readonly domain: Domain<typeof inboxItemDomainSpec>,
     private readonly options: HumanInboxProviderOptions,
   ) {
-    if (options.urgencyPhrases.some(phrase => comparable(phrase).trim().length === 0)) {
-      throw new TypeError('Human inbox urgency phrases must contain visible text.')
-    }
+    this.urgencyMatchers = options.urgencyPhrases.map((original) => {
+      const normalized = comparable(original)
+      if (normalized.trim().length === 0) throw new TypeError('Human inbox urgency phrases must contain visible text.')
+      return { original, normalized }
+    })
     this.sweepTimer = options.clock.setInterval(
       () => this.expireDue().catch((error: unknown) => {
         this.ctx.logger.warn(`human-inbox: expiry sweep failed: ${String(error)}`)
@@ -287,8 +290,8 @@ export class HumanInboxProvider implements HumanInboxService {
     if (item.expiresAt !== undefined && !(item.expiresAt > now)) throw new InboxItemInvalid('it expires in the past')
     if (item.kind === 'approval') {
       const text = comparable(`${item.title}\n${item.body}`)
-      const phrase = this.options.urgencyPhrases.find(candidate => text.includes(comparable(candidate)))
-      if (phrase !== undefined) throw new InboxUrgencyRejected(phrase)
+      const phrase = this.urgencyMatchers.find(({ normalized }) => text.includes(normalized))
+      if (phrase !== undefined) throw new InboxUrgencyRejected(phrase.original)
     }
   }
 
