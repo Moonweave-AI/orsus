@@ -47,6 +47,14 @@
 
 `WorkforceSignal` 要么是来自[任务市场](workspace.zh.md)的 `capability-gap`，要么是来自 `recordLoad` 的 `overload`。带 `signalId` 起草的需求单会把信号标记为 `drafted`。
 
+## 角色模板与组装
+
+`ctx.roleTemplates`（`RoleTemplateService`）把带版本的 `RoleTemplate` 记录存放在域 `role_template` 中：预设、人设文本、技能、默认职责、自主度与预算，以及评测集。章程字段由常驻成员章程 schema 校验。新版本需要更高的 `version`，一个角色名（`normalizeRoleName`）只属于一个模板 id。启动时注册八个种子模板。
+
+`RoleAssembler` 是可选 `assembly` 配置块所注册的 `WorkforceAssembler`。它把模板版本固定在 `assembly_progress` 中，然后确保注册表角色存在、创建人设页面、以 `probation` 状态开通常驻成员、指派角色席位并开通预算账户。每一步都会查找自己早先的产出，因此 `AssemblyStepFailed` 之后的重试从停下的步骤继续。
+
+`ResidentService.provision` 需要真人批准。收件箱中记录的所有者决定直接使用。代理协调者批准临时需求单时，组装向所有者投递一个审批条目（以需求单 id 和修订为键），并抛出 `ProvisioningApprovalPending`，直到所有者决定。拒绝会抛出 `AssemblyRefused`：需求单进入终态 `rejected`，释放其编制名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。`RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`。
+
 ## 提供者接口
 
 `registerAssembler` 接受 `WorkforceAssembler`，它在组装意图提交后为获批需求单创建常驻成员。复聘先提交 `assembly` 并消耗批准，再重新组装。两个回调都必须容忍失败或重启后的重复调用；记录仍为归档状态时，重新组装不得恢复权限。恢复方式见[包参考](../../packages/experimental/workforce/README.zh.md#understand-the-implementation)。`registerOffboarder` 接受 `WorkforceOffboarder` 步骤，在离职获批后、`archived` 之前按顺序运行。`onTransition` 报告每次已提交的转换。
@@ -58,6 +66,47 @@
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxroletemplates--roletemplateservice"></a>
+
+### `ctx.roleTemplates` — `RoleTemplateService`
+
+Role template Service Definition. The provider stores every registered version; consumers read the latest version for assembly and evaluation, and author new versions.
+
+```ts cordis-catalog
+/**
+ * Read one template.
+ * @param id - template id.
+ * @param version - version to read; omitted, the latest.
+ * @returns the template, or `undefined` when the id or version is unknown.
+ */
+get(id: RoleTemplateId, version?: number): RoleTemplate | undefined
+
+/**
+ * Read the latest template that serves a role title.
+ * @param role - role title, compared by {@link normalizeRoleName}.
+ * @returns the template, or `undefined` when none serves the role.
+ */
+forRole(role: string): RoleTemplate | undefined
+
+/**
+ * Read the latest version of every template.
+ * @returns templates ordered by name.
+ */
+list(): readonly RoleTemplate[]
+
+/**
+ * Store a template version. Earlier versions stay readable by `get`, so a resident assembled from them
+ * keeps a resolvable reference.
+ * @param template - the new version.
+ * @returns the stored template.
+ * @throws TemplateInvalid when a field violates the stored schema or a charter rule.
+ * @throws TemplateConflict when the version is not above the stored versions, or another id already serves the name.
+ */
+register(template: RoleTemplate): Promise<RoleTemplate>
+```
+
+Source: [`packages/experimental/workforce/src/assembly-types.ts`](../../packages/experimental/workforce/src/assembly-types.ts)
 
 <a id="ctxworkforce--workforceservice"></a>
 

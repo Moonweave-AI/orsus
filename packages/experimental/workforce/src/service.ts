@@ -11,7 +11,7 @@ import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
 import {
-  ApprovalInvalid, ApprovalReplayed, AssemblerUnavailable, HireLimitReached, IllegalWorkforceTransition,
+  ApprovalInvalid, ApprovalReplayed, AssemblerUnavailable, AssemblyRefused, HireLimitReached, IllegalWorkforceTransition,
   OffboardingIncomplete, OffboardingNotDue, RequisitionAlreadyAssembled, RequisitionInvalid, RequisitionNotApproved,
   RequisitionNotFound, RequisitionNotPending, ReviewerProtected, SelfApproval, StaleApproval,
   WorkforceAuthorityWidened, WorkforceClosed, WorkforceInvalid, WorkforceNotAuthorized, WorkforceProposalNotFound,
@@ -248,7 +248,17 @@ export class WorkforceProvider implements WorkforceService {
         this.assertHireCapacity(requisition.circleId, now, 0)
         await this.domains.record.transaction((tx) => { tx.table('assemblies').put(id, requisition) })
       }
-      const residentId = await assembler.assemble(structuredClone(requisition), structuredClone(requisition.approval))
+      let residentId: ResidentId
+      try {
+        residentId = await assembler.assemble(structuredClone(requisition), structuredClone(requisition.approval))
+      } catch (error) {
+        if (!(error instanceof AssemblyRefused)) throw error
+        const rejected: Requisition = { ...requisition, state: 'rejected', cancellation: { at: now, reason: error.reason } }
+        await this.domains.requisition.transaction((tx) => { tx.table('requisitions').put(id, rejected) })
+        await this.domains.record.transaction((tx) => { tx.table('assemblies').delete(id) })
+        this.notify({ subject: { kind: 'requisition', id }, from: 'assembly', to: 'rejected' })
+        throw error
+      }
       const entry: WorkforceHistoryEntry = {
         kind: 'transition', seq: 1, from: 'requisition', to: 'assembly', at: now, by: requisition.approval.by,
         note: 'assembled from the approved requisition',

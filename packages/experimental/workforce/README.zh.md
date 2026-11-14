@@ -1,5 +1,5 @@
 ---
-description: "劳动力：九状态常驻成员生命周期、经人工收件箱由所有者批准的需求单，以及审批防护。"
+description: "劳动力：九状态常驻成员生命周期、经人工收件箱由所有者批准的需求单、角色模板、组装，以及审批防护。"
 kind: "package-reference"
 ---
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-当常驻成员必须经过获批且可审计的步骤进入和离开组织时，选用本包。组装、试用期、评分卡和离职步骤都注册到本服务。[tool-workforce](../tool-workforce/README.zh.md) 包让劳动力常驻成员起草需求单并提议离职。
+当常驻成员必须经过获批且可审计的步骤进入和离开组织时，选用本包。角色模板和组装随本包提供；试用期、评分卡和离职步骤注册到本服务。[tool-workforce](../tool-workforce/README.zh.md) 包让劳动力常驻成员起草需求单并提议离职。
 
 ### 最小配置
 
@@ -55,6 +55,29 @@ kind: "package-reference"
 ### 状态
 
 需求单从 `requisition` 转为 `rejected` 或 `assembly`。常驻成员的记录从 `assembly` 开始，依次进入 `probation`、`active`，之后可进入 `improvement`、`dormant` 或 `offboarding`；`improvement` 和 `dormant` 可回到 `active`；`offboarding` 以 `archived` 结束；重新招募时 `archived` 回到 `assembly`。试用失败使 `probation` 直接转为 `archived`。其他转换都会抛出 `IllegalWorkforceTransition`。
+
+### 角色模板与组装
+
+添加 `assembly` 块即可注册角色组装器并提供 `ctx.roleTemplates`。除上述服务外，它还需要 `budget` 和 `spaceRegistry`。没有该块时，`assemble` 会一直失败，直到其他包注册组装器。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-workforce'
+  config:
+    ownerPrincipal: ada
+    assembly:
+      spaceId: space-people
+```
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `assembly.spaceId` | 必填 | 接收人设页面的 Space。 |
+| `assembly.parentPageId` | 无 | 存放人设页面的页面；缺省时在 Space 顶层创建。 |
+| `assembly.monthlyDays` | 30 | 常驻成员的月度预算上限等于其每日上限乘以该天数。 |
+| `assembly.breakerDailyFraction` | 0.5 | 常驻成员的熔断阈值等于其每日上限乘以该比例，取值 0.01 到 1。 |
+| `assembly.inboxScanPageSize` | 100 | 查找早先的开通审批条目时，每页读取的收件箱条目数。 |
+| `assembly.resumeOnDecision` | true | 所有者决定开通审批条目后自动续跑组装。 |
+
+`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
 
 ### 使用服务
 
@@ -85,6 +108,10 @@ kind: "package-reference"
 
 **组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一批准重试 `rehire`。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 成功。
 
+**角色组装。** `RoleAssembler` 在第一次尝试时把模板版本固定在 `role_template.assembly_progress` 中，因此之后注册新版本不会改变重试。随后按序执行以下步骤，每一步在行动前先查找自己早先的产出：校验批准、确保注册表角色存在、创建人设页面、以模板的职责、自主度和预算在 `probation` 状态开通常驻成员、指派角色席位、开通预算账户（`budget-<residentId>`，每日上限、月度上限和熔断阈值以 micros 计）。失败时原因被包装为 `AssemblyStepFailed`；服务保留意图，因此 `assemble` 从失败的步骤继续。
+
+**开通审批。** `ResidentService.provision` 需要真人批准。所有者已通过收件箱批准需求单时，该决定即为批准。代理协调者批准临时需求单时，组装向所有者投递一个 `approval` 收件箱条目（以需求单 id 和修订为键），并以 `ProvisioningApprovalPending` 停留在 `assembly`。启用 `resumeOnDecision` 时，决定该条目会续跑组装；否则重复调用 `assemble`。拒绝会抛出 `AssemblyRefused`，使需求单进入终态 `rejected`、释放名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。条目过期后会由带 `retry` 后缀的新条目替代。
+
 批准时和保存组装意图前会重新检查临时约束。临时需求单到期且尚无意图时进入终态 `rejected`，释放预留编制名额，并以 `cancellation` 保存时间和原因，同时保留原批准。已保存的意图在到期或容量变化后仍可续跑。需求单条目拒绝默认催促短语，以及收件箱通过可选 `urgencyPhrases` 属性公开的配置短语，并在 `basis.diff` 中列出种类、期限、scope、工具、预算和审核者。组装时若有匹配的注册表角色，会记录其 `roleId`。`role-removed` 要求该已记录角色已消失；无角色 ID 的记录不能证明移除。`failed-improvement` 要求当前改进转换之后有未达标评审。只有人类可提议 `other`。
 
 <a id="further-exploration"></a>
@@ -94,6 +121,7 @@ kind: "package-reference"
 - [人工收件箱](../human-inbox/README.zh.md)承载审批条目。
 - [组织](../org/README.zh.md)指明圈子的协调者。
 - [任务市场](../task-market/README.zh.md)记录本包读取的能力缺口。
+- [编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)注册模板并检查组装。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -123,7 +151,10 @@ kind: "package-reference"
 - 重新招募保留常驻成员原来的 `kind` 和 `expiresAt`。
 - 收件箱已接受条目后需求单写入失败，会留下一个无需求单引用的打开条目。
 - 临时常驻成员的离职同样需要所有者批准。
-- 组装、试用期运行、评分卡和离职步骤属于之后注册到本服务的包。
+- 试用期运行、评分卡和离职步骤属于之后注册到本服务的包。
+- `RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`；复聘需要后续包提供的组装器。
+- 种子模板只使用定时触发器；标准评测类别之外的角色，其模板选用最接近的类别。
+- 人设页面以 `content` 类型创建，操作者为所有者。
 
 <a id="dev-note"></a>
 ### 开发备注

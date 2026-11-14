@@ -1,5 +1,5 @@
 ---
-description: "Workforce: the nine-state resident lifecycle, requisitions with owner approval through the human inbox, and approval guards."
+description: "Workforce: the nine-state resident lifecycle, requisitions with owner approval through the human inbox, role templates, assembly, and approval guards."
 kind: "package-reference"
 ---
 
@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 
 ### When to choose it
 
-Choose it when residents must enter and leave the organization through approved, auditable steps. Assembly, probation, scorecards, and offboarding steps register on this service. The [tool-workforce](../tool-workforce/README.md) package lets a workforce resident draft requisitions and propose offboarding.
+Choose it when residents must enter and leave the organization through approved, auditable steps. Role templates and assembly come with this package; probation, scorecards, and offboarding steps register on this service. The [tool-workforce](../tool-workforce/README.md) package lets a workforce resident draft requisitions and propose offboarding.
 
 ### Minimal configuration
 
@@ -55,6 +55,29 @@ The plugin needs `storageDomain`, `humanInbox`, `org`, and `residents`. It reads
 ### States
 
 A requisition moves `requisition` to `rejected` or `assembly`. A resident's record starts at `assembly` and moves `probation`, `active`, and then `improvement`, `dormant`, or `offboarding`; `improvement` and `dormant` return to `active`; `offboarding` ends at `archived`; `archived` returns to `assembly` on rehire. A failed probation moves `probation` to `archived`. Any other move throws `IllegalWorkforceTransition`.
+
+### Role templates and assembly
+
+Add an `assembly` block to register the role assembler and provide `ctx.roleTemplates`. It needs `budget` and `spaceRegistry` besides the services above. Without the block, `assemble` fails until another package registers an assembler.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-workforce'
+  config:
+    ownerPrincipal: ada
+    assembly:
+      spaceId: space-people
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `assembly.spaceId` | required | Space that receives persona pages. |
+| `assembly.parentPageId` | none | Page that holds persona pages; absent, they are created at the top of the Space. |
+| `assembly.monthlyDays` | 30 | A resident's monthly budget cap is its daily cap times this many days. |
+| `assembly.breakerDailyFraction` | 0.5 | A resident's breaker threshold is its daily cap times this fraction, from 0.01 to 1. |
+| `assembly.inboxScanPageSize` | 100 | Inbox items read per page when looking for an earlier provisioning approval item. |
+| `assembly.resumeOnDecision` | true | Resume assembly when the owner decides a provisioning approval item. |
+
+`ctx.roleTemplates` stores versioned role templates: `get(id, version?)`, `forRole(name)`, `list()`, and `register(template)`. Eight seed templates are registered at start. A template names its preset, persona text, skills, default duties, autonomy and budget, and evaluation set. Registering a new version needs a higher `version`; a role name belongs to one template id. See [Writing a role template](../../../docs/cookbook/writing-a-role-template.md).
 
 ### Using the service
 
@@ -85,6 +108,10 @@ Requisitions, signals, and daily circle load live in domain `requisition`. Resid
 
 **Assembly and offboarding steps.** The service commits an intent in `workforce_record.assemblies` before provisioning; success replaces it with a resident record. Retry `assemble` after failure or restart; the assembler must return the same resident for the same requisition. Rehire atomically consumes approval, commits `assembly`, and saves a `rehires` entry before calling the assembler. Repeat `rehire` with the same approval after failure. Reassembly must be idempotent and must never restore access while the record is `archived`. Pending rehire blocks probation. `registerOffboarder` adds idempotent steps that run in order; failure leaves `offboarding` until `resumeOffboarding` succeeds.
 
+**Role assembly.** `RoleAssembler` pins the template version in `role_template.assembly_progress` on the first attempt, so a later registration does not change a retry. It then runs these steps in order, and each step looks up its own earlier output before acting: gate on approval, ensure the registry role, create the persona page, provision the resident in `probation` with the template's duties, autonomy, and budget, assign the role seat, and open the budget account (`budget-<residentId>`, daily cap, monthly cap, and breaker in micros). A failure wraps the cause in `AssemblyStepFailed`; the service keeps the intent, so `assemble` resumes at the failed step.
+
+**Provisioning approval.** `ResidentService.provision` needs a human approval. When the owner approved the requisition through the inbox, that decision is the approval. When an agent coordinator approved a temporary requisition, assembly posts one `approval` inbox item to the owner, keyed by requisition id and revision, and stays in `assembly` with `ProvisioningApprovalPending`. With `resumeOnDecision`, deciding the item resumes assembly; otherwise repeat `assemble`. A rejection throws `AssemblyRefused`, which moves the requisition to terminal `rejected`, frees the slot, and stores the reason in `cancellation`. A replayed, stale, or foreign decision throws `ProvisioningApprovalInvalid`. An expired item is replaced by one with a `retry` suffix.
+
 Temporary limits are checked again at approval and before an assembly intent is saved. An expired temporary requisition without an intent moves to terminal `rejected`, releases its headcount reservation, and stores `cancellation` with the time and reason while preserving the original approval. A saved intent remains resumable after expiry or changes in capacity. Requisition items reject default pressure phrases plus the inbox's configured phrases when exposed by its optional `urgencyPhrases` property and include kind, expiry, scopes, tools, budget, and reviewer in `basis.diff`. Assembly records the matching registry `roleId` when present. `role-removed` requires that recorded role to have disappeared; records without a role ID cannot establish removal. `failed-improvement` requires a below-target review after the current improvement transition. Only humans may propose `other`.
 
 <a id="further-exploration"></a>
@@ -94,6 +121,7 @@ Temporary limits are checked again at approval and before an assembly intent is 
 - [Human inbox](../human-inbox/README.md) carries the approval items.
 - [Organization](../org/README.md) names the coordinator of a circle.
 - [Task market](../task-market/README.md) records the capability gaps this package reads.
+- [Writing a role template](../../../docs/cookbook/writing-a-role-template.md) registers a template and checks an assembly.
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -123,7 +151,10 @@ This package does not change a model request, so it leaves an already reusable p
 - Rehire keeps the resident's original `kind` and `expiresAt`.
 - A failed requisition write after the inbox accepted its item leaves an open inbox item that no requisition refers to.
 - Offboarding of a temporary resident also needs the owner's approval.
-- Assembly, probation runs, scorecards, and the offboarding steps belong to later packages that register on this service.
+- Probation runs, scorecards, and the offboarding steps belong to later packages that register on this service.
+- `RoleAssembler.reassemble` throws `ReassemblyUnavailable`; rehire needs an assembler from a later package.
+- Seed templates use schedule triggers only, and templates for roles outside the standard evaluation classes choose the nearest class.
+- Persona pages are created as `content` pages with the owner as actor.
 
 <a id="dev-note"></a>
 ### Dev Note

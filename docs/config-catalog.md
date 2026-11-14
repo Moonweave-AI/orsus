@@ -2123,7 +2123,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:41`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:53`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -2148,6 +2148,24 @@ export interface Config {
   overloadDays: number
   /** Minutes between capability-gap scans when the task market is loaded. */
   gapScanMinutes: number
+  /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
+  assembly?: AssemblyConfig | undefined
+}
+
+/** Settings of resident assembly. The assembler is not registered while the block is absent. */
+export interface AssemblyConfig {
+  /** Space that receives persona pages. */
+  spaceId: string
+  /** Page under which persona pages are created; absent, they are created at the top of the Space. */
+  parentPageId?: string | undefined
+  /** A resident's monthly budget cap is its daily cap times this many days. */
+  monthlyDays: number
+  /** A resident's breaker threshold is its daily cap times this fraction, from 0.01 to 1. */
+  breakerDailyFraction: number
+  /** Inbox items read per page when looking for an earlier provisioning approval item. */
+  inboxScanPageSize: number
+  /** Resume assembly automatically when the owner decides a provisioning approval item. */
+  resumeOnDecision: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
