@@ -100,6 +100,8 @@ Cards live in the revision text of a content page whose media type is `applicati
 
 The sidebar entry is `dashboards`, order 14. The radar's entry is `signals`, order 12. Native controls keep keyboard access. The card grid collapses to one column at 390px. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
 
+The Client mounts this package’s generated Remote methods before registering the four pages.
+
 The Host entry `apply` mounts `SignalsController` on the `signalsPage` namespace and `AppCenterController` on `appCenterPage`. The app center namespace is separate from `ctx.settings` and from autonomy. `read` and `replace` are the browser methods. `replace` rechecks the local owner before `settings.mutate`. A conflict or a policy rejection writes nothing. The browser keeps the draft when a save fails. `listStories` verifies the member, reads `ctx.signals.stories()`, resolves each story's signals, and reads the viewer's proposal items from `ctx.humanInbox`. It changes no state and adds no storage. Story and signal titles come from feeds, webhooks, and external agents; the page renders them as text and never as links or markup.
 
 Message-derived stories are withheld because a story title is a copy of its first signal and a message signal is readable only by residents whose charter grants its account or conversation. Persona-page permission decides which routed residents the viewer sees, so the radar does not reveal which residents exist.

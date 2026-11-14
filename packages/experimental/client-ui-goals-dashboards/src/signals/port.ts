@@ -16,10 +16,3 @@ export interface SignalsPort {
    */
   listStories(request: SignalsListRequest, signal?: AbortSignal): Promise<RemoteResult<SignalsRadarView>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Signal radar namespace, present when the Host mounts the signals controller. */
-    signalsPage: SignalsPort
-  }
-}

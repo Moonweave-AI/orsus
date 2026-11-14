@@ -65,7 +65,10 @@ function AppCenterPage({ port, notices, t }: {
   const shown = useRef<Load['status']>('loading')
   shown.current = load.status
   const saveCall = useRef<AbortController | undefined>(undefined)
-  useEffect(() => () => { saveCall.current?.abort() }, [])
+  useEffect(() => () => {
+    saveCall.current?.abort()
+    saveCall.current = undefined
+  }, [port])
   useEffect(() => {
     const controller = new AbortController()
     setLoad(current => current.status === 'loading' ? current : { ...current, busy: true })
@@ -102,17 +105,18 @@ function AppCenterPage({ port, notices, t }: {
   }
   const change = (draft: AppCenterDraft): void => { setLoad(cleared(load, { draft })) }
   const save = (): void => {
+    if (locked || saveCall.current !== undefined) return
     const parsed = requestFrom(load.draft, load.revision, load.limits)
     if (!parsed.ok) {
       notices.publish(issueKey(parsed.issue), 'failure')
       return
     }
-    saveCall.current?.abort()
     const controller = new AbortController()
     saveCall.current = controller
     setLoad(cleared(load, { busy: true }))
     void port.replace({ expectedRevision: parsed.revision, ...parsed.value }, controller.signal).then((result) => {
       if (controller.signal.aborted) return
+      saveCall.current = undefined
       if (!result.ok) {
         setLoad({ ...load, busy: false })
         notices.publish(failureKey(result.error), 'failure')
@@ -122,6 +126,7 @@ function AppCenterPage({ port, notices, t }: {
       notices.publish('saved', 'success')
     }, () => {
       if (controller.signal.aborted) return
+      saveCall.current = undefined
       setLoad({ ...load, busy: false })
       notices.publish('error.generic', 'failure')
     })
@@ -169,7 +174,7 @@ function AppCenterPage({ port, notices, t }: {
         </section>
       )}
       <div className={css.toolbar}>
-        <Button variant="primary" size="sm" type="submit" disabled={!load.writable}>{t('save')}</Button>
+        <Button variant="primary" size="sm" type="submit" disabled={locked}>{t('save')}</Button>
       </div>
     </form>
   )

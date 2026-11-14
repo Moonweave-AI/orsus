@@ -7,7 +7,7 @@ import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import { Dashboards, type DashboardsInjected } from './Dashboards.tsx'
 import { en, zh, NS, type DashboardKey } from './locales.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

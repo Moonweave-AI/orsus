@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Browser registration of the app center Plugins card. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
@@ -13,6 +13,9 @@ import { port as goalsPort } from './goals.support.client.ts'
 import { port as dashboardsPort } from './support.client.ts'
 import { port as signalsPort } from './signals.support.client.ts'
 
+const contribution = vi.hoisted(() => ({ package: 'fixture-goals-dashboards', descriptors: [] }))
+vi.mock('@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote', () => ({ default: contribution }))
+
 const runtimes: SlotTestRuntime[] = []
 
 afterEach(async () => {
@@ -20,7 +23,7 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup() {
+async function setup(beforeRemoteMount?: (runtime: SlotTestRuntime) => void) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const read = async () => ({
@@ -44,14 +47,21 @@ async function setup() {
     'plugins.item': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
   })
+  vi.spyOn(runtime.remote, '$mount').mockImplementation(async () => {
+    beforeRemoteMount?.(runtime)
+    return async () => {}
+  })
   const handle = await runtime.mount({ inject: [...inject], apply })
   return { runtime, handle }
 }
 
 describe('app center browser plugin', () => {
   it('registers the Plugins card and removes it on dispose', async () => {
-    const { runtime, handle } = await setup()
-    expect(inject).toContain('remote.appCenterPage')
+    const { runtime, handle } = await setup((runtime) => {
+      expect(runtime.slots.entries('plugins.item')).toHaveLength(0)
+      expect(runtime.slots.entries('shell.overlay')).toHaveLength(0)
+    })
+    expect(runtime.remote.$mount).toHaveBeenCalledExactlyOnceWith(contribution)
     const entries = runtime.slots.entries('plugins.item')
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({ component: AppCenter, locale: 'appCenter' })

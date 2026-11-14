@@ -28,10 +28,3 @@ export interface DashboardsPort {
     signal?: AbortSignal,
   ): Promise<RemoteResult<DashboardPageSummary>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Dashboard pages in the caller's Space. */
-    dashboardPage: DashboardsPort
-  }
-}
