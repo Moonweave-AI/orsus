@@ -268,6 +268,7 @@ describe('schedule event routing', () => {
   }
   const unused = () => { throw new Error('Unexpected resident service call') }
   const residents: ResidentService = {
+    validateCharter: async () => undefined,
     get: () => view,
     list: () => [view],
     provision: unused,

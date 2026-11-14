@@ -56,6 +56,7 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 |---|---|
 | `provision({ name, charter, state? }, approval)` | Validates the charter and `approval`, creates the resident at charter revision 1, and records `approval` on it. The state is `active` unless `probation` is requested. |
 | `get(id)` / `list()` | Read residents with their current charter; `list` includes archived residents, ordered by creation time and then id. |
+| `validateCharter(draft)` | Checks references and autonomy rules before a role or persona page is allocated, without writing or granting approval. `provision` checks again, including approval. |
 | `amendCharter(id, patch, expectedRevision, approval?)` | Replaces the patched charter fields after validating the result. It succeeds only when `expectedRevision` is the current revision, and then appends revision `expectedRevision + 1`. |
 | `archive(id, approval)` | Validates `approval`, marks the resident `archived`, and records `approval` as `archivedBy` with `archivedAt`; its charter and revisions stay readable. |
 | `registerCharterResolver(resolver)` | Adds a provider's answers about the objects charters name and about who may approve; returns a function that removes it. |

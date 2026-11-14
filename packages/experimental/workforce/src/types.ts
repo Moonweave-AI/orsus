@@ -321,6 +321,8 @@ export interface WorkforceAssembler {
    * @param requisition - the approved requisition.
    * @param approval - the settlement that approved it.
    * @returns the resident id.
+   * @throws AssemblyRefused when provisioning was refused for good; the service then ends the requisition as `rejected`
+   *   with the reason as its cancellation and frees its slot. Any other failure leaves the intent for a retry.
    */
   assemble(requisition: Requisition, approval: RequisitionApproval): Promise<ResidentId>
 

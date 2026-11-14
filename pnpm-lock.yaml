@@ -12001,6 +12001,9 @@ importers:
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-experimental-budget':
+        specifier: workspace:*
+        version: link:../budget
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
@@ -12013,6 +12016,9 @@ importers:
       '@moonweaveai/dsh-experimental-task-market':
         specifier: workspace:*
         version: link:../task-market
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain

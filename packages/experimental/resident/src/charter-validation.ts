@@ -101,7 +101,12 @@ export class CharterValidator {
     if (verdict !== 'accepted') throw new CharterApprovalRejected(approval.principal, verdict)
   }
 
-  private async checkContent(charter: CharterDraft, changed: readonly CharterField[]): Promise<void> {
+  /**
+   * Validate content without an approval or allocated persona page.
+   * @param charter - content to validate.
+   * @param changed - fields whose references need checking.
+   */
+  async checkContent(charter: Omit<CharterDraft, 'role' | 'personaPage'>, changed: readonly CharterField[]): Promise<void> {
     const issues = autonomyIssues(charter)
     const answers = new Map<string, boolean>()
     for (const check of this.referenceChecks(charter, changed)) {
@@ -115,7 +120,7 @@ export class CharterValidator {
     if (issues.length > 0) throw new CharterInvalid(issues)
   }
 
-  private referenceChecks(charter: CharterDraft, changed: readonly CharterField[]): ReferenceCheck[] {
+  private referenceChecks(charter: Omit<CharterDraft, 'role' | 'personaPage'>, changed: readonly CharterField[]): ReferenceCheck[] {
     const checks: ReferenceCheck[] = []
     const scopeCheck = (scope: ScopeRef, path: string): ReferenceCheck => ({
       key: `scope:${scope.kind}:${scope.id}`,
