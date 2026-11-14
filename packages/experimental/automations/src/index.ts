@@ -20,7 +20,7 @@ import { createA2aCallExecutor } from './a2a-call.ts'
 import { createAutomationAutonomy } from './autonomy-gate.ts'
 import { createHttpExecutor, resolveConfiguredCredential } from './http-call.ts'
 import { createMcpCallExecutor } from './mcp-call.ts'
-import { ruleDomainSpec, runDomainSpec } from './schema.ts'
+import { ruleDomainSpec, runDomainMigration, runDomainSpec } from './schema.ts'
 import { AutomationsEngine } from './service.ts'
 import { fromMention, fromRecordEvent } from './space-events.ts'
 import { createSpacePort } from './space-port.ts'
@@ -178,7 +178,7 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
   const ruleDomain = await ctx.storageDomain.open(ruleDomainSpec)
   let runDomain: Awaited<ReturnType<typeof ctx.storageDomain.open<typeof runDomainSpec>>> | undefined
   try {
-    runDomain = await ctx.storageDomain.open(runDomainSpec)
+    runDomain = await ctx.storageDomain.open(runDomainSpec, runDomainMigration)
   } catch (error) {
     await ruleDomain.close()
     throw error

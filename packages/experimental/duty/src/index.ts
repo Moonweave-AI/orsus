@@ -12,7 +12,7 @@ import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@moonweaveai/dsh-schedule'
-import { dutyDomainSpec } from './schema.ts'
+import { dutyDomainMigration, dutyDomainSpec } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
 import { DutyTriage } from './triage.ts'
 import { flushScheduledTrigger } from './schedule-persistence.ts'
@@ -153,7 +153,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
   const model = await ctx.residentTriage.resolveModel(slash === -1 ? { model: config.triageModel } : {
     provider: config.triageModel.slice(0, slash), model: config.triageModel.slice(slash + 1),
   })
-  const domain = await ctx.storageDomain.open(dutyDomainSpec)
+  const domain = await ctx.storageDomain.open(dutyDomainSpec, dutyDomainMigration)
   let schedulesReady = Promise.resolve()
   ctx.effect(function* () {
     yield () => domain.close()

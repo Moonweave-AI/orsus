@@ -5,7 +5,7 @@
 
 import { z } from 'zod'
 import { SessionId } from '@moonweaveai/dsh-session'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { DutyId, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import { TriggerEventId } from './types.ts'
 import type {
@@ -132,9 +132,14 @@ export function pauseTargetKey(target: PauseTarget): string {
 export const dutyDomainSpec = defineDomain({
   name: 'duty_ledger',
   version: 2,
-  compatibleVersions: [1],
   tables: {
     ledger: domainTable<string, DutyLedgerRecord>(dutyLedgerRecordSchema),
     paused_targets: domainTable<string, StoredPauseRecord>(storedPauseRecordSchema),
   },
 })
+
+/** Version 2 only adds the `autonomy-cap` drop reason, so version 1 ledger rows carry over unchanged. */
+export const dutyDomainMigration = {
+  fromVersion: 1,
+  prepare: () => [],
+} satisfies NonNullable<Parameters<DomainFacility['open']>[1]>

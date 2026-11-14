@@ -22,7 +22,7 @@ export type AdmissionCheckResult =
  * @param maxConcurrentThreads - maximum concurrent open work threads allowed per resident.
  * @param tokensUsedToday - token count consumed by this resident today.
  * @param work - prospective work topic and other work topics being opened for this resident.
- * @param triggerBudget - optional ceiling from the trigger. Zero allows no spend.
+ * @param triggerBudget - optional token ceiling from the trigger. Zero allows no spend; a positive ceiling is enforced while the work runs.
  * @returns admission check result.
  */
 export function evaluateAdmissionCheck(
@@ -40,11 +40,11 @@ export function evaluateAdmissionCheck(
     return { outcome: 'drop', reason: 'paused', message: `Resident '${residentId}' or deployment is paused` }
   }
 
-  if (triggerBudget !== undefined && !(triggerBudget > tokensUsedToday)) {
+  if (triggerBudget !== undefined && !(triggerBudget > 0)) {
     return {
       outcome: 'drop',
       reason: 'token-cap',
-      message: `the trigger budget cap of ${triggerBudget} allows no further spend`,
+      message: `the trigger budget cap of ${triggerBudget} allows no spend`,
     }
   }
 

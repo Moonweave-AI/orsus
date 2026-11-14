@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createMessage } from '@moonweaveai/dsh-llm'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import { AutonomyDraftId, AutonomyInboxConflict, AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS, effectiveLevel } from '../src/index.ts'
 import { DutyId, WORKTREE, agentOf, charter, turnToken } from './harness.ts'
@@ -145,7 +146,7 @@ describe('AutonomyServiceImpl', () => {
     service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
     expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ dutyLevel: 0, taskLevel: 0, effectiveLevel: 0 })
     service.applyTriggerLimits(agent.session, { dutyId: DutyId('d1'), dutyAutonomy: 1, autonomyCap: 4, budgetCap: 2 })
-    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ dutyLevel: 1, taskLevel: 4, effectiveLevel: 1 })
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ dutyLevel: 0, taskLevel: 0, effectiveLevel: 0 })
     service.observeSessionEvent(agent.session, agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } }))
     service.disposeSession(agent.session)
     service.applyTriggerLimits(agent.session, { dutyId: DutyId('d1'), dutyAutonomy: 3, autonomyCap: 0, budgetCap: 0 })
@@ -171,5 +172,48 @@ describe('AutonomyServiceImpl', () => {
     expect(service.decideExternal({
       actionClass: 'read', trust: 'verified', standingApproval: true, freshApproval: false,
     }).outcome).toBe('allow')
+  })
+
+  it('keeps the strictest ceiling while a coalesced trigger shares the thread', () => {
+    const service = make()
+    const agent = agentOf('s2')
+    const wide = { dutyId: DutyId('d1'), dutyAutonomy: 1 as const, autonomyCap: 1 as const, budgetCap: 100 }
+    service.applyTriggerLimits(agent.session, { ...wide, autonomyCap: 0 })
+    service.applyTriggerLimits(agent.session, wide)
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 })).effectiveLevel).toBe(0)
+    service.applyTriggerLimits(agent.session, { ...wide, dutyId: DutyId('d2'), dutyAutonomy: 1, autonomyCap: 1 })
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ dutyId: 'd1', effectiveLevel: 0 })
+    service.observeSessionEvent(agent.session, agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } }))
+    service.applyTriggerLimits(agent.session, { ...wide, dutyAutonomy: 1, autonomyCap: 1 })
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 2 }))
+    expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 })).effectiveLevel).toBe(1)
+  })
+
+  it('stops every action once the tokens a trigger allowed are spent', () => {
+    const service = make()
+    const agent = agentOf('s3')
+    const write = () => service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 })).effectiveLevel
+    const message = (usage?: { inputTokens: number; outputTokens: number; totalTokens?: number }, chunk = false) => {
+      agent.session.append('step/start', { turn: 1, step: 1 })
+      const event = agent.session.append('assistant/message', {
+        turn: 1, step: 1, message: createMessage({ role: 'assistant', content: [], source: { kind: 'model', provider: 'mock', model: 'mock' } }),
+        stream: usage !== undefined && chunk ? [{ type: 'chunk', time: 0, chunk: { type: 'usage', usage } }] : [],
+        ...usage !== undefined && !chunk ? { usage } : {},
+      }, { surfaceOp: 'append' })
+      service.observeSessionEvent(agent.session, event)
+    }
+    service.applyTriggerLimits(agent.session, { dutyId: DutyId('d1'), dutyAutonomy: 1, autonomyCap: 1, budgetCap: 10 })
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 1 }))
+    message()
+    expect(write()).toBe(1)
+    message({ inputTokens: 3, outputTokens: 3 }, true)
+    expect(write()).toBe(1)
+    message({ inputTokens: 2, outputTokens: 2, totalTokens: 4 })
+    expect(write()).toBe(0)
+    service.applyTriggerLimits(agent.session, { dutyId: DutyId('d1'), dutyAutonomy: 1, autonomyCap: 1, budgetCap: 1000 })
+    expect(write()).toBe(0)
+    service.disposeSession(agent.session)
+    message({ inputTokens: 1, outputTokens: 1 })
   })
 })

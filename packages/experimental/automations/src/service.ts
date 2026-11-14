@@ -611,10 +611,26 @@ export class AutomationsEngine implements AutomationsService {
     if (!this.authorizerCanWrite(rule, pageId)) {
       return { index, kind: action.kind, status: 'denied', detail: 'the authorizer no longer has write access' }
     }
+    if (this.isClosed()) return { index, kind: action.kind, status: 'failed', detail: 'the service closed before the action ran' }
     const executor = this.executors.get(action.kind)
     if (executor === undefined) return { index, kind: action.kind, status: 'failed', detail: new AutomationNoExecutor(action.kind).message }
     const controller = new AbortController()
     this.controllers.add(controller)
+    const execution = (async () => await executor.run(action, {
+      ruleId: rule.id,
+      runId,
+      approver: rule.authorizer,
+      signal: controller.signal,
+      idempotencyKey,
+      ...(action.kind === 'a2a-call' ? { actor: action.actor } : {}),
+    }))()
+    // The executor keeps its slot in the drain set and its controller until it really settles, even after a timeout.
+    const settled = execution.then(() => undefined, () => undefined)
+    this.inflight.add(settled)
+    void settled.finally(() => {
+      this.inflight.delete(settled)
+      this.controllers.delete(controller)
+    })
     const { promise: limit, reject } = Promise.withResolvers<never>()
     const timer = this.options.clock.setTimeout(() => {
       controller.abort()
@@ -622,17 +638,7 @@ export class AutomationsEngine implements AutomationsService {
       reject(new AutomationExternalFailed(action.kind, `timed out after ${seconds} seconds; the remote outcome is uncertain`))
     }, this.options.externalTimeoutSeconds * SECOND_MS)
     try {
-      const detail = await Promise.race([
-        executor.run(action, {
-          ruleId: rule.id,
-          runId,
-          approver: rule.authorizer,
-          signal: controller.signal,
-          idempotencyKey,
-          ...(action.kind === 'a2a-call' ? { actor: action.actor } : {}),
-        }),
-        limit,
-      ])
+      const detail = await Promise.race([execution, limit])
       if (controller.signal.aborted) {
         return { index, kind: action.kind, status: 'failed', detail: 'the call was aborted; the remote outcome is uncertain' }
       }
@@ -641,7 +647,6 @@ export class AutomationsEngine implements AutomationsService {
       return { index, kind: action.kind, status: 'failed', detail: describe(error) }
     } finally {
       this.options.clock.clearTimeout(timer)
-      this.controllers.delete(controller)
     }
   }
 
@@ -678,6 +683,7 @@ export class AutomationsEngine implements AutomationsService {
     }
     if (this.isClosed()) return { ...base, status: 'failed', detail: 'the service closed before the action ran' }
     const decision = await this.decideExternal(row.approver, row.action, row.trust ?? 'internal', false, true)
+    if (this.isClosed()) return { ...base, status: 'failed', detail: 'the service closed before the action ran' }
     if (decision.outcome === 'deny') return this.autonomyDenied(row.action.kind, row.index, decision)
     if (decision.outcome === 'approval') {
       return { ...base, status: 'denied', detail: decision.detail ?? 'ctx.autonomy still requires approval' }

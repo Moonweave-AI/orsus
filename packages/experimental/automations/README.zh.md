@@ -110,14 +110,14 @@ kind: "package-reference"
 | `set-property`、`move`、`assign` | Space 以授权人身份对事件的记录执行修改。 |
 | `create-record` | Space 在 `parentId` 下或范围页面下创建一个 `content` 或 `task` 页面。 |
 | `notify` | 以授权人名义向所列人员发送一条收件箱 `reminder` 条目。 |
-| `ask-resident` | 通过 `ctx.duties.deliver` 向该常驻成员投递类型为 `automation` 的 `TriggerEvent`。事件带有包含 `autonomyCap` 和 `budgetCap` 的 `limits`。职责准入会丢弃不允许继续消耗的预算上限，并在 follow-up 之前通过 `ctx.autonomy` 装上自主级别上限。事件保留其信任级别，记录和事件文本被框定为数据。 |
+| `ask-resident` | 通过 `ctx.duties.deliver` 向该常驻成员投递类型为 `automation` 的 `TriggerEvent`。事件带有包含 `autonomyCap` 和 `budgetCap` 的 `limits`。职责准入会丢弃为 0 的预算上限，正的上限用完后 `ctx.autonomy` 不再允许任何动作，并在 follow-up 之前通过 `ctx.autonomy` 装上自主级别上限。事件保留其信任级别，记录和事件文本被框定为数据。 |
 | `mcp-call`、`http`、`a2a-call` | 见下文。 |
 
 每个数据、notify、ask-resident 和外部动作之前，引擎都会重新检查授权人能否写入事件的记录；事件没有记录时检查范围页面。Space 会在自己的写入队列内重复其检查。失去访问权限的授权人得到 `denied` 回执，且不会写入。Space 要求人工预览的属性修改会失败；自动化无法确认预览。
 
 ### 外部动作
 
-外部动作只有在 `ctx.autonomy` 对规则授权人放行后才会运行。动作类别是 `external-send`。允许级别 0 会拒绝该动作，已保存的摘要也不例外。更高的允许级别仍需要 `approveExternal: true` 保存的摘要，或一次新的收件箱批准。没有该批准时，引擎发布一条收件箱 `approval` 条目，回执为 `pending-approval`。执行器运行前，引擎会保存一条执行声明。完成提交失败时，恢复把远程结果记为不确定，并且不会再次发送，除非执行器设置了 `idempotent`，那时会用同一个 `idempotencyKey` 重试。每次调用都会收到规则 id、运行 id、授权人、该键和 `AbortSignal`。超时或中止会记录远程结果不确定。`a2a-call` 把动作中的常驻成员作为 `actor`，并把该信号传给 `ctx.a2aPeers.sendMessage`。`http` 动作只接受不含内嵌凭据的 `http` 和 `https` URL，且主机名必须在 `httpAllowedHosts` 上。`mcp-call` 使用公开工具名 `mcp__<server>__<tool>`。
+外部动作只有在 `ctx.autonomy` 对规则授权人放行后才会运行。动作类别是 `external-send`。允许级别 0 会拒绝该动作，已保存的摘要也不例外。更高的允许级别仍需要 `approveExternal: true` 保存的摘要，或一次新的收件箱批准。没有该批准时，引擎发布一条收件箱 `approval` 条目，回执为 `pending-approval`。执行器运行前，引擎会保存一条执行声明。完成提交失败时，恢复把远程结果记为不确定，并且不会再次发送，除非执行器设置了 `idempotent`，那时会用同一个 `idempotencyKey` 重试。每次调用都会收到规则 id、运行 id、授权人、该键和 `AbortSignal`。关闭开始后引擎不再启动调用，`close()` 会等待所有已启动的执行器结束，包括已超时的执行器。超时或中止会记录远程结果不确定。`a2a-call` 把动作中的常驻成员作为 `actor`，并把该信号传给 `ctx.a2aPeers.sendMessage`。`http` 动作只接受不含内嵌凭据的 `http` 和 `https` URL，且主机名必须在 `httpAllowedHosts` 上。`mcp-call` 使用公开工具名 `mcp__<server>__<tool>`。
 
 ### 现有 Space 自动化
 
@@ -133,7 +133,7 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 ### 存储
 
-`automation_rule` 域以版本 1 保存 `rules`。`automation_run` 域以版本 2 保存 `runs` 和以收件箱条目 id 为键的 `pending_external`。版本 2 能读取版本 1 的行。待批准行可以带上事件信任级别、页面 id 和执行声明。
+`automation_rule` 域以版本 1 保存 `rules`。`automation_run` 域以版本 2 保存 `runs` 和以收件箱条目 id 为键的 `pending_external`。打开版本 1 的存储时会运行显式迁移，保留其中的行。待批准行可以带上事件信任级别、页面 id 和执行声明。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -163,7 +163,7 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- `ctx.autonomy` 不存在时，无法装上限的 `ask-resident` 动作会被丢弃。正的 `budgetCap` 限制的是该常驻成员当天已经记录的词元；它不能阻止单个回合用掉超过剩余额度的词元。
+- `ctx.autonomy` 不存在时，无法装上限的 `ask-resident` 动作会被丢弃。正的 `budgetCap` 统计装上上限之后常驻成员助手消息报告的词元；用完后 `ctx.autonomy` 不再允许任何动作，但已在进行的模型响应仍会完成。
 - `ctx.a2aPeers` 仍对作为 `actor` 传入的常驻成员应用自己的 1 级上限。
 - `ctx.a2aPeers` 不存在时 `a2a-call` 失败。`ctx.tools` 没有 `execute` 时 `mcp-call` 失败。设置了凭据引用却无法解析密钥时，`http` 失败关闭。
 - Space 的属性自动化和按钮会被列出，但不能通过本服务编辑。

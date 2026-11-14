@@ -1013,6 +1013,56 @@ describe('authority, cascade, and interrupted external attempts', () => {
     expect(h.executors.calls).toHaveLength(0)
   })
 
+  it('does not start an external call when the service closes while ctx.autonomy decides', async () => {
+    const gate = Promise.withResolvers<{ outcome: 'allow' }>()
+    const h = await bootEngine({ autonomy: { decide: () => gate.promise } })
+    h.engine.registerExecutor('http', okExecutor(h, 'sent'))
+    await createRule(h, { actions: [http] }, true)
+    const running = h.engine.ingest(event())
+    await vi.waitFor(() => { expect(h.engine.runs()).toHaveLength(1) })
+    const closing = h.engine.close()
+    gate.resolve({ outcome: 'allow' })
+    await closing
+    expect(firstRun(await running).receipts[0]).toMatchObject({ status: 'failed', detail: 'the service closed before the action ran' })
+    expect(h.executors.calls).toHaveLength(0)
+  })
+
+  it('does not start an approved external call when the service closes while ctx.autonomy decides', async () => {
+    const gate = Promise.withResolvers<{ outcome: 'allow' }>()
+    const h = await bootEngine({
+      autonomy: { decide: request => request.freshApproval ? gate.promise : { outcome: 'approval' } },
+    })
+    h.engine.arm()
+    h.engine.registerExecutor('http', okExecutor(h, 'sent'))
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event({ id: 'asked' }))
+    h.inbox.settle('inbox-1', 'approved')
+    await vi.waitFor(() => { expect(h.inbox.items.get('inbox-1')?.state).toBe('approved') })
+    const closing = h.engine.close()
+    gate.resolve({ outcome: 'allow' })
+    await closing
+    expect(h.executors.calls).toHaveLength(0)
+    expect(h.runDomain.table('pending_external').get('inbox-1')?.claim).toBeUndefined()
+  })
+
+  it('keeps a timed-out executor in the drain set until it settles', async () => {
+    const h = await bootEngine({ externalTimeoutSeconds: 5 })
+    const release = Promise.withResolvers<string>()
+    h.engine.registerExecutor('http', { run: () => release.promise })
+    await createRule(h, { actions: [http] }, true)
+    const pending = h.engine.ingest(event())
+    await vi.waitFor(() => { expect(h.clock.pendingTimers).toBeGreaterThan(0) })
+    await h.clock.advance(5000)
+    expect(firstRun(await pending).receipts[0]?.detail).toContain('timed out')
+    let closed = false
+    const closing = h.engine.close().then(() => { closed = true })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(closed).toBe(false)
+    release.resolve('late')
+    await closing
+    expect(closed).toBe(true)
+  })
+
   it('bounds a create-record cascade by the source record', async () => {
     const h = await bootEngine({ maxFiresPerRecordInWindow: 2 })
     await createRule(h, { actions: [{ kind: 'create-record', title: 'Next', recordKind: 'content' }] })
@@ -1069,16 +1119,18 @@ describe('authority, cascade, and interrupted external attempts', () => {
   })
 
   it('records an external success that arrives after abort as uncertain', async () => {
-    const h = await bootEngine({ externalTimeoutSeconds: 5 })
+    const h = await bootEngine()
+    const started = Promise.withResolvers<undefined>()
     h.engine.registerExecutor('http', {
       run: (_action, context) => new Promise((resolve) => {
+        started.resolve(undefined)
         context.signal.addEventListener('abort', () => { resolve('late') })
       }),
     })
     await createRule(h, { actions: [http] }, true)
     const pending = h.engine.ingest(event())
-    await vi.waitFor(() => { expect(h.clock.pendingTimers).toBeGreaterThan(0) })
-    await h.clock.advance(5000)
+    await started.promise
+    await h.engine.close()
     const run = firstRun(await pending)
     expect(run.receipts[0]?.status).toBe('failed')
     expect(run.receipts[0]?.detail).toContain('remote outcome is uncertain')

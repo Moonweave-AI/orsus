@@ -5,7 +5,7 @@
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   ACTION_KINDS, AutomationId, AutomationRunId, HTTP_METHODS, MAX_NAME_CHARS, MEMBER_FIELDS, PROPERTY_OPS, TRIGGER_KINDS,
@@ -190,9 +190,14 @@ export const ruleDomainSpec = defineDomain({
 export const runDomainSpec = defineDomain({
   name: 'automation_run',
   version: 2,
-  compatibleVersions: [1],
   tables: {
     runs: domainTable<AutomationRunId, AutomationRun>(runSchema),
     pending_external: domainTable<string, PendingExternal>(pendingSchema),
   },
 })
+
+/** Version 2 only adds optional fields to `pending_external` rows, so version 1 rows carry over unchanged. */
+export const runDomainMigration = {
+  fromVersion: 1,
+  prepare: () => [],
+} satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
