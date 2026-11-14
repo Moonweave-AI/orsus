@@ -6,8 +6,9 @@ import { RoleId, type Circle, type OrgService } from '@moonweaveai/dsh-experimen
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { TaskMarketService } from '@moonweaveai/dsh-experimental-task-market'
 import { CircleId } from '@moonweaveai/dsh-experimental-org'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  Config, apply, createWorkforcePlugin, inject, name, requisitionDomainSpec, workforceRecordDomainSpec,
+  Config, apply, createWorkforcePlugin, inject, name, requisitionDomainSpec, scorecardDomainSpec, workforceRecordDomainSpec,
 } from '../src/index.ts'
 
 const contexts: Context[] = []
@@ -69,7 +70,10 @@ describe('workforce plugin', () => {
     expect(Config({ ownerPrincipal: 'owner' })).toEqual({
       ownerPrincipal: 'owner', dormancyRetentionDays: 45, temporaryMaxDays: 14, temporaryMaxDailyCostUsd: 5,
       probationPassRate: 0.75, maxHiresPerWeek: 2, maxHeadcountPerCircle: 12, overloadThreadsPerMember: 4,
-      overloadDays: 3, gapScanMinutes: 15,
+      overloadDays: 3, gapScanMinutes: 15, scorecardPeriodDays: 14, scorecardCheckMinutes: 60, scorecardMinMissedMetrics: 2,
+      scorecardImprovementPeriods: 2, scorecardMinFirstPassAcceptance: 0.6, scorecardMaxCostPerAcceptedTaskUsd: 5,
+      scorecardMinDeadlineAdherence: 0.7, scorecardMinUsefulProactiveRate: 0.6, scorecardMinPeerFeedback: 0.5,
+      scorecardMaxSafetyEvents: 0, scorecardMinWeeklyActivations: 1,
     })
   })
 
@@ -79,6 +83,9 @@ describe('workforce plugin', () => {
     ['a pass rate above 1', { ownerPrincipal: 'o', probationPassRate: 1.5 }],
     ['zero hires per week', { ownerPrincipal: 'o', maxHiresPerWeek: 0 }],
     ['a fractional retention', { ownerPrincipal: 'o', dormancyRetentionDays: 1.5 }],
+    ['a scorecard rate above 1', { ownerPrincipal: 'o', scorecardMinPeerFeedback: 1.5 }],
+    ['more missed metrics than metrics', { ownerPrincipal: 'o', scorecardMinMissedMetrics: 8 }],
+    ['a zero scorecard period', { ownerPrincipal: 'o', scorecardPeriodDays: 0 }],
   ])('rejects %s at load', (_name, input) => {
     expect(() => Config(input as never)).toThrow()
   })
@@ -124,6 +131,34 @@ describe('workforce plugin', () => {
     ctx.storageDomain.open = () => Promise.resolve(stub)
     await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('unsupported layout')
     expect(closed).toBe(1)
+  })
+
+  it('provides ctx.scorecards, scores on its timer, and withdraws it on dispose', async () => {
+    const ctx = await host()
+    const clock = createFakeClock(new Date('2026-11-12T09:00:00.000Z'))
+    await ctx.plugin(createWorkforcePlugin({ clock }), Config({ ownerPrincipal: 'owner' }))
+    const scorecards = ctx.scorecards
+    expect(scorecards.cards(ResidentId('nobody'))).toEqual([])
+    await clock.advance(60 * 60_000)
+    expect(await scorecards.run()).toMatchObject({ applied: [], failed: [] })
+    await ctx.fiber.dispose()
+    await expect(scorecards.run()).rejects.toMatchObject({ code: 'closed' })
+  })
+
+  it('releases both workforce domains when the scorecard domain cannot be opened', async () => {
+    const ctx = await host()
+    const real = ctx.storageDomain.open.bind(ctx.storageDomain)
+    let opened = 0
+    ctx.storageDomain.open = (spec, migration) => {
+      opened += 1
+      return opened === 3 ? Promise.reject(new Error('scorecard open failed')) : real(spec, migration)
+    }
+    await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('scorecard open failed')
+    ctx.storageDomain.open = real
+    for (const spec of [requisitionDomainSpec, workforceRecordDomainSpec, scorecardDomainSpec]) {
+      const domain = await real(spec)
+      await domain.close()
+    }
   })
 
   it('closes the first domain when the second cannot be opened, and leaves the layouts usable', async () => {

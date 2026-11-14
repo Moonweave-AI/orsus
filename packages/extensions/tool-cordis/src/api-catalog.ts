@@ -3914,6 +3914,45 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'scorecards',
+    summary: 'The `ctx.scorecards` Service Definition.',
+    description: 'The `ctx.scorecards` Service Definition.',
+    methods: [
+      {
+        signature: 'registerSource(metric: ScorecardMetric, source: MetricSource): () => void',
+        description: 'Register the source of one metric; at most one source serves a metric.',
+        parameters: [{ name: 'metric', description: 'the metric it measures.' }, { name: 'source', description: 'the source.' }],
+        returns: 'disposer that removes it.',
+        throws: ['ScorecardSourceConflict when the metric already has a source.'],
+      },
+      {
+        signature: 'run(): Promise<ScorecardRun>',
+        description: 'Score the latest full period for every active and improving resident that has no applied card for it. The biweekly routine calls this on a timer; calling it again within the period is safe.',
+        parameters: [],
+        returns: 'what was applied, skipped, and failed.',
+        throws: ['WorkforceClosed when the service is closed.'],
+      },
+      {
+        signature: 'card(id: ScorecardId): Scorecard | undefined',
+        description: 'Read one card.',
+        parameters: [{ name: 'id', description: 'card to read.' }],
+        returns: 'the card, or `undefined`.',
+      },
+      {
+        signature: 'cards(residentId: ResidentId): readonly Scorecard[]',
+        description: 'Read a resident\'s cards, newest period first.',
+        parameters: [{ name: 'residentId', description: 'the resident.' }],
+        returns: 'the cards.',
+      },
+      {
+        signature: 'onCard(listener: ScorecardListener): () => void',
+        description: 'Observe applied cards.',
+        parameters: [{ name: 'listener', description: 'called after each card is applied; its failure is logged and does not stop the run.' }],
+        returns: 'disposer that removes the listener.',
+      },
+    ],
+  },
+  {
     key: 'sessionController',
     summary: 'Host service backing the generated `ctx.remote.session` namespace.',
     description: 'Host service backing the generated `ctx.remote.session` namespace.',
@@ -11116,6 +11155,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ImageVariantId = Branded<\'ImageVariantId\'>;',
   },
   {
+    name: 'ImprovementEffect',
+    declaration: 'export type ImprovementEffect = (typeof IMPROVEMENT_EFFECTS)[number];',
+  },
+  {
     name: 'ImprovementPlan',
     declaration: 'export interface ImprovementPlan {\n    readonly targets: readonly string[];\n    readonly startedAt: number;\n}',
   },
@@ -11878,6 +11921,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'MessageSourceMap',
     declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n}',
+  },
+  {
+    name: 'MetricReading',
+    declaration: 'export interface MetricReading {\n    readonly value: number;\n    readonly sample: number;\n}',
+  },
+  {
+    name: 'MetricResult',
+    declaration: 'export interface MetricResult {\n    readonly metric: ScorecardMetric;\n    readonly status: MetricStatus;\n    readonly value?: number | undefined;\n    readonly sample: number;\n    readonly limit: number;\n}',
+  },
+  {
+    name: 'MetricSource',
+    declaration: 'export interface MetricSource {\n    read(residentId: ResidentId, window: ScorecardWindow): Promise<MetricReading>;\n}',
+  },
+  {
+    name: 'MetricStatus',
+    declaration: 'export type MetricStatus = (typeof METRIC_STATUSES)[number];',
   },
   {
     name: 'ModDefinition',
@@ -13266,6 +13325,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScopeViolation',
     declaration: 'export interface ScopeViolation {\n    readonly kind: \'scope-violation\';\n    readonly actionClass: ActionClass;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'Scorecard',
+    declaration: 'export interface Scorecard {\n    readonly id: ScorecardId;\n    readonly residentId: ResidentId;\n    readonly periodIndex: number;\n    readonly label: string;\n    readonly window: ScorecardWindow;\n    readonly metrics: readonly MetricResult[];\n    readonly outcome: ReviewOutcome;\n    readonly computedAt: number;\n    readonly applied: boolean;\n    readonly improvement: ImprovementEffect;\n}',
+  },
+  {
+    name: 'ScorecardId',
+    declaration: 'export type ScorecardId = Branded<\'ScorecardId\'>;',
+  },
+  {
+    name: 'ScorecardListener',
+    declaration: 'export type ScorecardListener = (card: Scorecard) => void;',
+  },
+  {
+    name: 'ScorecardMetric',
+    declaration: 'export type ScorecardMetric = (typeof SCORECARD_METRICS)[number];',
+  },
+  {
+    name: 'ScorecardRun',
+    declaration: 'export interface ScorecardRun {\n    readonly window?: ScorecardWindow | undefined;\n    readonly applied: readonly Scorecard[];\n    readonly skipped: readonly {\n        readonly residentId: ResidentId;\n        readonly reason: ScorecardSkipReason;\n    }[];\n    readonly failed: readonly {\n        readonly residentId: ResidentId;\n        readonly error: Error;\n    }[];\n}',
+  },
+  {
+    name: 'ScorecardSkipReason',
+    declaration: 'export type ScorecardSkipReason = \'no-evidence\';',
+  },
+  {
+    name: 'ScorecardWindow',
+    declaration: 'export interface ScorecardWindow {\n    readonly from: number;\n    readonly to: number;\n}',
   },
   {
     name: 'SearchFileMatches',

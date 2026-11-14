@@ -2,7 +2,7 @@
 
 [English](workforce.md) | 中文
 
-劳动力子系统管理常驻智能体的生命周期：需求单申请新的常驻成员，所有者经人工收件箱批准，之后该成员依次经历试用期、正常工作、改进、休眠、离职和归档，重新招募则是回头的路径。`ctx.workforce` 是这项服务。[包参考](../../packages/experimental/workforce/README.zh.md)记录配置、防护与限制，[tool-workforce](../../packages/experimental/tool-workforce/README.zh.md) 向常驻成员开放起草和读取。需求单与起草信号存放在域 `requisition`；常驻成员记录与提案存放在域 `workforce_record`。
+劳动力子系统管理常驻智能体的生命周期：需求单申请新的常驻成员，所有者经人工收件箱批准，之后该成员依次经历试用期、正常工作、改进、休眠、离职和归档，重新招募则是回头的路径。`ctx.workforce` 是这项服务。[包参考](../../packages/experimental/workforce/README.zh.md)记录配置、防护与限制，[tool-workforce](../../packages/experimental/tool-workforce/README.zh.md) 向常驻成员开放起草和读取。需求单与起草信号存放在域 `requisition`；常驻成员记录与提案存放在域 `workforce_record`；评分卡存放在域 `scorecard`。
 
 ## 标识
 
@@ -47,6 +47,10 @@
 
 `WorkforceSignal` 要么是来自[任务市场](workspace.zh.md)的 `capability-gap`，要么是来自 `recordLoad` 的 `overload`。带 `signalId` 起草的需求单会把信号标记为 `drafted`。
 
+## 评分卡
+
+`ctx.scorecards` 是劳动力插件的第二个服务。每隔 `scorecardPeriodDays` 天，它按七项指标给每名 `active` 或 `improvement` 的常驻成员评分：首次通过验收率、每个被验收任务的成本、守时率、主动事项有用率、同伴反馈、安全事件和利用率。各所属包为每项指标注册一个 `MetricSource`；没有来源的指标为 `no-source`。评分卡保存在域 `scorecard` 中，每名成员每个周期一张。应用评分卡会记录一个 `review` 周期；`active` 成员连续两张 `below` 评分卡时，会以每个未达标指标一个目标调用 `startImprovement`。成员在 `scorecardImprovementPeriods` 个周期后仍低于目标，会被标记为 `exhausted`，它为所有者的决定提供信息，但从不提议离职。评分与恢复规则见[包参考](../../packages/experimental/workforce/README.zh.md#understand-the-implementation)。
+
 ## 提供者接口
 
 `registerAssembler` 接受 `WorkforceAssembler`，它在组装意图提交后为获批需求单创建常驻成员。复聘先提交 `assembly` 并消耗批准，再重新组装。两个回调都必须容忍失败或重启后的重复调用；记录仍为归档状态时，重新组装不得恢复权限。恢复方式见[包参考](../../packages/experimental/workforce/README.zh.md#understand-the-implementation)。`registerOffboarder` 接受 `WorkforceOffboarder` 步骤，在离职获批后、`archived` 之前按顺序运行。`onTransition` 报告每次已提交的转换。
@@ -58,6 +62,56 @@
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxscorecards--scorecardservice"></a>
+
+### `ctx.scorecards` — `ScorecardService`
+
+The `ctx.scorecards` Service Definition.
+
+```ts cordis-catalog
+/**
+ * Register the source of one metric; at most one source serves a metric.
+ * @param metric - the metric it measures.
+ * @param source - the source.
+ * @returns disposer that removes it.
+ * @throws ScorecardSourceConflict when the metric already has a source.
+ */
+registerSource(metric: ScorecardMetric, source: MetricSource): () => void
+
+/**
+ * Score the latest full period for every active and improving resident that has no applied card for it.
+ * The biweekly routine calls this on a timer; calling it again within the period is safe.
+ * @returns what was applied, skipped, and failed.
+ * @throws WorkforceClosed when the service is closed.
+ */
+run(): Promise<ScorecardRun>
+
+/**
+ * Read one card.
+ * @param id - card to read.
+ * @returns the card, or `undefined`.
+ */
+card(id: ScorecardId): Scorecard | undefined
+
+/**
+ * Read a resident's cards, newest period first.
+ * @param residentId - the resident.
+ * @returns the cards.
+ */
+cards(residentId: ResidentId): readonly Scorecard[]
+
+/**
+ * Observe applied cards.
+ * @param listener - called after each card is applied; its failure is logged and does not stop the run.
+ * @returns disposer that removes the listener.
+ */
+onCard(listener: ScorecardListener): () => void
+```
+
+Types: [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/workforce/src/scorecard-types.ts`](../../packages/experimental/workforce/src/scorecard-types.ts)
 
 <a id="ctxworkforce--workforceservice"></a>
 

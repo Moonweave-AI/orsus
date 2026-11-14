@@ -51,6 +51,17 @@ The plugin needs `storageDomain`, `humanInbox`, `org`, and `residents`. It reads
 | `overloadThreadsPerMember` | 4 | Active threads per member above which a circle counts as loaded for the day. |
 | `overloadDays` | 3 | Consecutive loaded days that raise an overload signal. |
 | `gapScanMinutes` | 15 | Minutes between capability-gap scans of the task market. |
+| `scorecardPeriodDays` | 14 | Days in one scorecard review period. |
+| `scorecardCheckMinutes` | 60 | Minutes between checks for a period without scorecards; at most 10080. |
+| `scorecardMinMissedMetrics` | 2 | Missed metrics, of seven, that make a scorecard below target. |
+| `scorecardImprovementPeriods` | 2 | Review periods an improvement lasts before `failed-improvement` offboarding is due. |
+| `scorecardMinFirstPassAcceptance` | 0.6 | Lowest first-pass acceptance rate. |
+| `scorecardMaxCostPerAcceptedTaskUsd` | 5 | Highest cost per accepted task, in US dollars. |
+| `scorecardMinDeadlineAdherence` | 0.7 | Lowest deadline adherence rate. |
+| `scorecardMinUsefulProactiveRate` | 0.6 | Lowest useful-proactive rate. |
+| `scorecardMinPeerFeedback` | 0.5 | Lowest positive share of peer feedback. |
+| `scorecardMaxSafetyEvents` | 0 | Most safety events in one review period. |
+| `scorecardMinWeeklyActivations` | 1 | Fewest activations per week. |
 
 ### States
 
@@ -72,6 +83,19 @@ A requisition moves `requisition` to `rejected` or `assembly`. A resident's reco
 | `signals` / `scanCapabilityGaps` / `recordLoad(circleId, load, at)` | Read and record drafting signals. |
 | `onTransition(listener)` / `registerAssembler` / `registerOffboarder` | Observe transitions and register the assembly and offboarding steps that other packages own. |
 
+### Scorecards
+
+`ctx.scorecards` scores every resident in `active` or `improvement` once per review period.
+
+| Member | Purpose |
+|---|---|
+| `registerSource(metric, source)` | Register the source of one metric. At most one source serves a metric (`ScorecardSourceConflict`). |
+| `run()` | Score the latest full period for residents without an applied card. The routine calls it every `scorecardCheckMinutes`; calling it again is safe. Returns what was applied, skipped, and failed. |
+| `card(id)` / `cards(residentId)` | Read stored cards, newest period first. |
+| `onCard(listener)` | Observe each card after it is applied. |
+
+The seven metrics are first-pass acceptance rate, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. Each source returns a `MetricReading` of `value` and `sample` for one resident and window. Rates, peer feedback, and utilization are lower bounds; cost and safety events are upper bounds. Both bounds are inclusive.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -86,6 +110,8 @@ Requisitions, signals, and daily circle load live in domain `requisition`. Resid
 **Assembly and offboarding steps.** The service commits an intent in `workforce_record.assemblies` before provisioning; success replaces it with a resident record. Retry `assemble` after failure or restart; the assembler must return the same resident for the same requisition. Rehire atomically consumes approval, commits `assembly`, and saves a `rehires` entry before calling the assembler. Repeat `rehire` with the same approval after failure. Reassembly must be idempotent and must never restore access while the record is `archived`. Pending rehire blocks probation. `registerOffboarder` adds idempotent steps that run in order; failure leaves `offboarding` until `resumeOffboarding` succeeds.
 
 Temporary limits are checked again at approval and before an assembly intent is saved. An expired temporary requisition without an intent moves to terminal `rejected`, releases its headcount reservation, and stores `cancellation` with the time and reason while preserving the original approval. A saved intent remains resumable after expiry or changes in capacity. Requisition items reject default pressure phrases plus the inbox's configured phrases when exposed by its optional `urgencyPhrases` property and include kind, expiry, scopes, tools, budget, and reviewer in `basis.diff`. Assembly records the matching registry `roleId` when present. `role-removed` requires that recorded role to have disappeared; records without a role ID cannot establish removal. `failed-improvement` requires a below-target review after the current improvement transition. Only humans may propose `other`.
+
+**Scorecards.** Domain `scorecard` holds one card per resident and review period; transactions never span it and the other domains. The routine reads the latest full period of `scorecardPeriodDays` days aligned to the Unix epoch. A resident is scored when it is `active` or `improvement` and was hired before the period ended. A metric is `met` or `missed` against its limit, `no-data` when the source reports `sample` 0, and `no-source` when none is registered; the last two never count as misses. A card is `below` when at least `scorecardMinMissedMetrics` metrics are missed. A resident with no `met` or `missed` metric gets no card and appears in `skipped`. A source that throws or returns an invalid reading stores no card for that resident, appears in `failed`, and is retried at the next run. Applying a card records a review period through `ctx.workforce.review`, labelled with the period's UTC dates. When the card and the immediately preceding applied card are both `below` and the resident is `active`, it calls `startImprovement` with one target per missed metric. A `meets` card ends improvement through `review`. Each step repeats safely, so a failure between steps is finished by the next run. A resident still `below` after `scorecardImprovementPeriods` periods in improvement is marked `exhausted`; the package never proposes offboarding, which stays a human decision through `proposeOffboarding`.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -123,7 +149,12 @@ This package does not change a model request, so it leaves an already reusable p
 - Rehire keeps the resident's original `kind` and `expiresAt`.
 - A failed requisition write after the inbox accepted its item leaves an open inbox item that no requisition refers to.
 - Offboarding of a temporary resident also needs the owner's approval.
-- Assembly, probation runs, scorecards, and the offboarding steps belong to later packages that register on this service.
+- Assembly, probation runs, and the offboarding steps belong to later packages that register on this service.
+- The package registers no metric source. The Space, budget, duty, inbox, bus, and watchdog packages register theirs on `ctx.scorecards`; a metric without one is `no-source`, and a resident with no measured metric gets no card.
+- The scorecard routine is a timer in this plugin, not a duty owned by a workforce assistant resident.
+- Scorecard periods align to the Unix epoch. Changing `scorecardPeriodDays` leaves earlier cards in place, and two cards count as consecutive only when one period ends where the next begins.
+- A run scores only the latest full period. Periods that passed while the Host was off get no card.
+- An `exhausted` card informs; no code proposes offboarding or tells the owner.
 
 <a id="dev-note"></a>
 ### Dev Note

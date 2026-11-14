@@ -2123,7 +2123,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:41`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:51`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -2148,6 +2148,28 @@ export interface Config {
   overloadDays: number
   /** Minutes between capability-gap scans when the task market is loaded. */
   gapScanMinutes: number
+  /** Days in one scorecard review period. */
+  scorecardPeriodDays: number
+  /** Minutes between checks for a period without scorecards. */
+  scorecardCheckMinutes: number
+  /** Missed metrics, of seven, that make a scorecard below target. */
+  scorecardMinMissedMetrics: number
+  /** Review periods an improvement lasts before failed-improvement offboarding is due. */
+  scorecardImprovementPeriods: number
+  /** Lowest first-pass acceptance rate, from 0 to 1. */
+  scorecardMinFirstPassAcceptance: number
+  /** Highest cost per accepted task, in US dollars. */
+  scorecardMaxCostPerAcceptedTaskUsd: number
+  /** Lowest deadline adherence rate, from 0 to 1. */
+  scorecardMinDeadlineAdherence: number
+  /** Lowest useful-proactive rate, from 0 to 1. */
+  scorecardMinUsefulProactiveRate: number
+  /** Lowest positive share of peer feedback, from 0 to 1. */
+  scorecardMinPeerFeedback: number
+  /** Most safety events in one review period. */
+  scorecardMaxSafetyEvents: number
+  /** Fewest activations per week. */
+  scorecardMinWeeklyActivations: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->

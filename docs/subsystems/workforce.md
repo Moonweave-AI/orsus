@@ -2,7 +2,7 @@
 
 English | [中文](workforce.zh.md)
 
-The workforce subsystem governs the lifecycle of resident agents: a requisition asks for a new resident, the owner approves it through the human inbox, and the resident then moves through probation, active work, improvement, dormancy, offboarding, and archive, with rehire as the way back. `ctx.workforce` is the service. The [package reference](../../packages/experimental/workforce/README.md) records configuration, guards, and limits, and [tool-workforce](../../packages/experimental/tool-workforce/README.md) exposes drafting and reading to a resident. Requisitions and drafting signals live in domain `requisition`; resident records and proposals live in domain `workforce_record`.
+The workforce subsystem governs the lifecycle of resident agents: a requisition asks for a new resident, the owner approves it through the human inbox, and the resident then moves through probation, active work, improvement, dormancy, offboarding, and archive, with rehire as the way back. `ctx.workforce` is the service. The [package reference](../../packages/experimental/workforce/README.md) records configuration, guards, and limits, and [tool-workforce](../../packages/experimental/tool-workforce/README.md) exposes drafting and reading to a resident. Requisitions and drafting signals live in domain `requisition`; resident records and proposals live in domain `workforce_record`; scorecards live in domain `scorecard`.
 
 ## Identities
 
@@ -47,6 +47,10 @@ Offboarding and rehire use a `WorkforceProposal` and an `ApprovalRef` whose `req
 
 A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) or an `overload` from `recordLoad`. A requisition drafted with `signalId` marks the signal `drafted`.
 
+## Scorecards
+
+`ctx.scorecards` is a second service of the workforce plugin. Every `scorecardPeriodDays` days it scores each `active` or `improvement` resident on seven metrics: first-pass acceptance, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. Owning packages register one `MetricSource` per metric; a metric without a source is `no-source`. Cards live in domain `scorecard`, one per resident and period. Applying a card records a `review` period; two consecutive `below` cards on an `active` resident call `startImprovement` with one target per missed metric. A resident still below after `scorecardImprovementPeriods` periods is marked `exhausted`, which informs the owner's decision but never proposes offboarding. See the [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) for scoring and recovery rules.
+
 ## Provider seams
 
 `registerAssembler` takes a `WorkforceAssembler` that provisions approved requisitions after an assembly intent commits. Rehire commits `assembly` and consumes approval before reassembly. Both callbacks tolerate repetition after failure or restart; reassembly must never restore access while the record is archived. See the [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) for recovery. `registerOffboarder` takes `WorkforceOffboarder` steps that run in order after an approved offboarding and before `archived`. `onTransition` reports each committed transition.
@@ -58,6 +62,56 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxscorecards--scorecardservice"></a>
+
+### `ctx.scorecards` — `ScorecardService`
+
+The `ctx.scorecards` Service Definition.
+
+```ts cordis-catalog
+/**
+ * Register the source of one metric; at most one source serves a metric.
+ * @param metric - the metric it measures.
+ * @param source - the source.
+ * @returns disposer that removes it.
+ * @throws ScorecardSourceConflict when the metric already has a source.
+ */
+registerSource(metric: ScorecardMetric, source: MetricSource): () => void
+
+/**
+ * Score the latest full period for every active and improving resident that has no applied card for it.
+ * The biweekly routine calls this on a timer; calling it again within the period is safe.
+ * @returns what was applied, skipped, and failed.
+ * @throws WorkforceClosed when the service is closed.
+ */
+run(): Promise<ScorecardRun>
+
+/**
+ * Read one card.
+ * @param id - card to read.
+ * @returns the card, or `undefined`.
+ */
+card(id: ScorecardId): Scorecard | undefined
+
+/**
+ * Read a resident's cards, newest period first.
+ * @param residentId - the resident.
+ * @returns the cards.
+ */
+cards(residentId: ResidentId): readonly Scorecard[]
+
+/**
+ * Observe applied cards.
+ * @param listener - called after each card is applied; its failure is logged and does not stop the run.
+ * @returns disposer that removes the listener.
+ */
+onCard(listener: ScorecardListener): () => void
+```
+
+Types: [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/scorecard-types.ts`](../../packages/experimental/workforce/src/scorecard-types.ts)
 
 <a id="ctxworkforce--workforceservice"></a>
 

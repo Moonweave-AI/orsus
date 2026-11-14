@@ -51,6 +51,17 @@ kind: "package-reference"
 | `overloadThreadsPerMember` | 4 | 每名成员的活跃线程数高于该值时，圈子当天记为负载过高。 |
 | `overloadDays` | 3 | 触发过载信号所需的连续高负载天数。 |
 | `gapScanMinutes` | 15 | 扫描任务市场能力缺口的间隔分钟数。 |
+| `scorecardPeriodDays` | 14 | 一个评分卡评审周期的天数。 |
+| `scorecardCheckMinutes` | 60 | 检查周期是否还没有评分卡的间隔分钟数，最大 10080。 |
+| `scorecardMinMissedMetrics` | 2 | 七项指标中未达标多少项，评分卡即为低于目标。 |
+| `scorecardImprovementPeriods` | 2 | 改进持续多少个评审周期后，`failed-improvement` 离职才到期。 |
+| `scorecardMinFirstPassAcceptance` | 0.6 | 首次通过验收率的下限。 |
+| `scorecardMaxCostPerAcceptedTaskUsd` | 5 | 每个被验收任务的成本上限，单位美元。 |
+| `scorecardMinDeadlineAdherence` | 0.7 | 守时率的下限。 |
+| `scorecardMinUsefulProactiveRate` | 0.6 | 主动事项有用率的下限。 |
+| `scorecardMinPeerFeedback` | 0.5 | 同伴反馈中正面占比的下限。 |
+| `scorecardMaxSafetyEvents` | 0 | 一个评审周期内安全事件的上限。 |
+| `scorecardMinWeeklyActivations` | 1 | 每周激活次数的下限。 |
 
 ### 状态
 
@@ -72,6 +83,19 @@ kind: "package-reference"
 | `signals` / `scanCapabilityGaps` / `recordLoad(circleId, load, at)` | 读取并记录起草信号。 |
 | `onTransition(listener)` / `registerAssembler` / `registerOffboarder` | 观察状态转换，并注册由其他包负责的组装与离职步骤。 |
 
+### 评分卡
+
+`ctx.scorecards` 每个评审周期给每名处于 `active` 或 `improvement` 的常驻成员评一次分。
+
+| 成员 | 作用 |
+|---|---|
+| `registerSource(metric, source)` | 注册一项指标的数据来源。每项指标最多一个来源（`ScorecardSourceConflict`）。 |
+| `run()` | 为尚无已应用评分卡的成员给最近一个完整周期评分。例程每隔 `scorecardCheckMinutes` 调用它；重复调用是安全的。返回已应用、已跳过和失败的结果。 |
+| `card(id)` / `cards(residentId)` | 读取已存的评分卡，最新周期在前。 |
+| `onCard(listener)` | 在每张评分卡应用后得到通知。 |
+
+七项指标是首次通过验收率、每个被验收任务的成本、守时率、主动事项有用率、同伴反馈、安全事件和利用率。每个来源针对一名成员和一个时间窗返回由 `value` 与 `sample` 组成的 `MetricReading`。各比率、同伴反馈和利用率是下限；成本和安全事件是上限。两种界限都包含边界值。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -86,6 +110,8 @@ kind: "package-reference"
 **组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一批准重试 `rehire`。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 成功。
 
 批准时和保存组装意图前会重新检查临时约束。临时需求单到期且尚无意图时进入终态 `rejected`，释放预留编制名额，并以 `cancellation` 保存时间和原因，同时保留原批准。已保存的意图在到期或容量变化后仍可续跑。需求单条目拒绝默认催促短语，以及收件箱通过可选 `urgencyPhrases` 属性公开的配置短语，并在 `basis.diff` 中列出种类、期限、scope、工具、预算和审核者。组装时若有匹配的注册表角色，会记录其 `roleId`。`role-removed` 要求该已记录角色已消失；无角色 ID 的记录不能证明移除。`failed-improvement` 要求当前改进转换之后有未达标评审。只有人类可提议 `other`。
+
+**评分卡。** 域 `scorecard` 为每名常驻成员的每个评审周期保存一张评分卡；事务不会跨越它与其他域。例程读取最近一个完整周期，长度为 `scorecardPeriodDays` 天，并按 Unix 纪元对齐。成员处于 `active` 或 `improvement` 且在周期结束前入职才会被评分。指标相对上限为 `met` 或 `missed`；来源报告 `sample` 为 0 时是 `no-data`，未注册来源时是 `no-source`，后两者不算未达标。至少有 `scorecardMinMissedMetrics` 项未达标时，评分卡为 `below`。没有任何 `met` 或 `missed` 指标的成员不会得到评分卡，而是出现在 `skipped` 中。来源抛出异常或返回无效读数时，该成员不存评分卡，出现在 `failed` 中，并在下次运行时重试。应用评分卡会通过 `ctx.workforce.review` 记录一个评审周期，标签为该周期的 UTC 日期。评分卡和紧邻的上一张已应用评分卡都是 `below` 且成员为 `active` 时，会以每个未达标指标一个目标调用 `startImprovement`。`meets` 的评分卡通过 `review` 结束改进。每一步都可安全重复，因此步骤之间的失败由下次运行补完。成员在改进中经过 `scorecardImprovementPeriods` 个周期仍为 `below`，会被标记为 `exhausted`；本包从不提议离职，离职仍是人通过 `proposeOffboarding` 做出的决定。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -123,7 +149,12 @@ kind: "package-reference"
 - 重新招募保留常驻成员原来的 `kind` 和 `expiresAt`。
 - 收件箱已接受条目后需求单写入失败，会留下一个无需求单引用的打开条目。
 - 临时常驻成员的离职同样需要所有者批准。
-- 组装、试用期运行、评分卡和离职步骤属于之后注册到本服务的包。
+- 组装、试用期运行和离职步骤属于之后注册到本服务的包。
+- 本包不注册任何指标来源。Space、预算、职责、收件箱、总线和看门狗各包应把自己的来源注册到 `ctx.scorecards`；没有来源的指标为 `no-source`，没有任何已测指标的成员不会得到评分卡。
+- 评分卡例程是本插件中的定时器，而不是由劳动力助理常驻成员负责的职责。
+- 评分卡周期按 Unix 纪元对齐。修改 `scorecardPeriodDays` 不会改动已有评分卡，只有一个周期的结束恰是下一个周期的开始时，两张评分卡才算连续。
+- 每次运行只给最近一个完整周期评分。Host 关闭期间经过的周期不会补评。
+- `exhausted` 评分卡只提供信息；没有代码会提议离职或通知所有者。
 
 <a id="dev-note"></a>
 ### 开发备注
