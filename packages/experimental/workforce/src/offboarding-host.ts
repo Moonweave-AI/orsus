@@ -1,5 +1,6 @@
 /** Host implementation of offboarding over the owning Resident, Space, bus, memory and inbox services. */
 import { dirname } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { FiberState, type Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { assertNever } from '@moonweaveai/dsh-util-values'
@@ -420,7 +421,9 @@ export class ServiceOffboardingHost implements OffboardingHost {
     await this.services.credentials.install(resident, approval, grants.credentials)
     this.assertAvailable()
     const current = this.requireResident(resident)
-    await this.services.residents.amendCharter(resident, { scopes: grants.scopes }, current.charterRevision, approval)
+    if (!isDeepStrictEqual(current.charter.scopes, grants.scopes)) {
+      await this.services.residents.amendCharter(resident, { scopes: grants.scopes }, current.charterRevision, approval)
+    }
     this.assertAvailable()
     const spacePrincipal = this.services.spacePrincipal(resident)
     for (const membership of grants.memberships) {

@@ -558,3 +558,20 @@ it.each([undefined, 'unsupported'])('rejects persistence backends without usable
   await expect(createOffboardingHostPlugin(h.services).apply(h.ctx, { factPageSize: 2 }))
     .rejects.toMatchObject({ stage: 'session-log-paths-unavailable' })
 })
+
+it('does not revise an already restored charter when a later grant step needs retry', async () => {
+  const h = await fixture()
+  const scopes = [{ scope: { kind: 'space-page' as const, id: h.task.page.id }, access: 'write' as const }]
+  vi.mocked(h.services.freshGrants).mockResolvedValue({
+    scopes, memberships: [], bus: true, pages: [], credentials: [],
+  })
+  vi.mocked(h.services.residents.amendCharter).mockImplementation(async () => {
+    const restored = { ...h.view, charterRevision: 2, charter: { ...h.view.charter, revision: 2, scopes } }
+    vi.mocked(h.services.residents.get).mockReturnValue(restored)
+    return restored
+  })
+  vi.mocked(h.services.bus.restoreResident).mockRejectedValueOnce(new Error('bus unavailable'))
+  await expect(h.host.approveFreshGrants('rehire-retry', resident, approved)).rejects.toThrow('bus unavailable')
+  await h.host.approveFreshGrants('rehire-retry', resident, approved)
+  expect(h.services.residents.amendCharter).toHaveBeenCalledExactlyOnceWith(resident, { scopes }, 1, approved)
+})

@@ -128,11 +128,12 @@ it('commits rehire and consumes approval before restoring access, then resumes o
   const proposal = await h.workforce.proposeRehire(resident.residentId, 'Return', owner)
   const approval = await ownerApproves(h, proposal.inboxItemId)
   await h.workforce.close()
-  const resumed = restart(h)
+  let resumed = restart(h)
   let calls = 0
-  resumed.registerAssembler({
+  const attachAssembler = () => resumed.registerAssembler({
     assemble: () => Promise.reject(new Error('unexpected assembly')),
-    reassemble: (record) => {
+    reassemble: (record, authorized) => {
+      expect(authorized).toEqual(approval)
       calls += 1
       expect(record.state).toBe('assembly')
       expect(resumed.record(record.residentId)?.state).toBe('assembly')
@@ -141,11 +142,16 @@ it('commits rehire and consumes approval before restoring access, then resumes o
       return Promise.resolve()
     },
   })
+  attachAssembler()
   await expect(resumed.rehire(resident.residentId, approval)).rejects.toThrow('provisioning failed')
+  await resumed.close()
+  resumed = restart(h)
+  attachAssembler()
   await expect(resumed.startProbation(resident.residentId)).rejects.toMatchObject({ code: 'invalid' })
   await expect(resumed.rehire(resident.residentId, { ...approval, principal: 'stranger' }))
     .rejects.toMatchObject({ code: 'stale-approval' })
-  await expect(resumed.rehire(resident.residentId, approval)).resolves.toMatchObject({ state: 'assembly' })
+  await h.clock.advance(1000)
+  await expect(resumed.rehire(resident.residentId, { ...approval, at: h.clock.now() })).resolves.toMatchObject({ state: 'assembly' })
   await expect(resumed.rehire(resident.residentId, approval)).rejects.toMatchObject({ code: 'approval-replayed' })
   expect(calls).toBe(2)
 })
