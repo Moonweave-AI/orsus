@@ -17,7 +17,7 @@ import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as SpacePeerAuth from '../src/index.ts'
-import { spaceMemberSearchEndpoint, spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
+import { spaceMemberSearchEndpoint, spacePeerBindRoute, spacePeerProofHeader, spacePeerUnaryEndpoints, spacePeerUnbindRoute } from '../src/protocol.ts'
 
 // Exercise the Worker's proof and hash primitives while native scrypt provisions the fixtures.
 vi.mock('node:crypto', async (importOriginal) => {
@@ -146,6 +146,25 @@ async function boot(web = false) {
     }
   }
   await ctx.plugin(GoalsFixture)
+  class KnowledgeFixture extends TypertRemoteService {
+    constructor(owner: Context) { super(owner, 'knowledgePage') }
+
+    @Remote
+    ask() { return 'asked' }
+
+    @Remote
+    saveAsPage() { return 'saved' }
+
+    @Remote
+    makeTask() { return 'task' }
+
+    @Remote
+    askAll() {
+      const invocation = this.ctx.invocation
+      return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
+    }
+  }
+  await ctx.plugin(KnowledgeFixture)
   await ctx.plugin(ResidentProfileFixture)
   class SignalsFixture extends TypertRemoteService {
     constructor(owner: Context) { super(owner, 'signalsPage') }
@@ -378,6 +397,23 @@ describe('Space peer authentication', () => {
     expect((await rawCall(fetch, 'goalsPage/getTree', {})).status).toBe(401)
     await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
     expect((await rawCall(fetch, 'goalsPage/getTree', {}, proof)).status).toBe(401)
+  })
+
+  it('allows only the exact knowledge routes and revokes their proof on membership removal', async () => {
+    const { ctx, login, member } = await boot()
+    const fetch = workerFetch(ctx)
+    const proof = await exchange(fetch, login.token)
+    expect(spacePeerUnaryEndpoints.filter(endpoint => endpoint.startsWith('knowledgePage/'))).toEqual([
+      'knowledgePage/ask', 'knowledgePage/saveAsPage', 'knowledgePage/makeTask',
+    ])
+    expect(spacePeerUnaryEndpoints).not.toContain('knowledgePage/*')
+    expect(await (await rawCall(fetch, 'knowledgePage/ask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'asked' } })
+    expect(await (await rawCall(fetch, 'knowledgePage/saveAsPage', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'saved' } })
+    expect(await (await rawCall(fetch, 'knowledgePage/makeTask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'task' } })
+    expect(await (await rawCall(fetch, 'knowledgePage/askAll', {}, proof)).json()).toMatchObject({ result: { ok: true, value: null } })
+    expect((await rawCall(fetch, 'knowledgePage/ask', {})).status).toBe(401)
+    await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
+    expect((await rawCall(fetch, 'knowledgePage/ask', {}, proof)).status).toBe(401)
   })
 
   it('keeps exact Host identity and denies non-unary or raw use of a bound Peer', async () => {

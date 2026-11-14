@@ -20,6 +20,16 @@ const PREFIXES: Readonly<Record<string, PaletteSection>> = {
 }
 
 /**
+ * Whether a character selects a palette section.
+ * Mode prefixes cannot use these characters.
+ * @param prefix - one query character.
+ * @returns true when the character is `#`, `+`, `>`, or `?`.
+ */
+export function isSectionPrefix(prefix: string): boolean {
+  return Object.hasOwn(PREFIXES, prefix)
+}
+
+/**
  * Resolve a leading `#`, `+`, `>` or `?` into a section constraint.
  * @param query - raw input text.
  * @param active - filter pill in effect without a prefix.
@@ -27,7 +37,8 @@ const PREFIXES: Readonly<Record<string, PaletteSection>> = {
  */
 export function parseQuery(query: string, active: PaletteFilter): ParsedQuery {
   const trimmed = query.trimStart()
-  const section = Object.hasOwn(PREFIXES, trimmed.charAt(0)) ? PREFIXES[trimmed.charAt(0)] : undefined
+  const prefix = trimmed.charAt(0)
+  const section = isSectionPrefix(prefix) ? PREFIXES[prefix] : undefined
   if (section !== undefined) return { filter: section, text: trimmed.slice(1).trim() }
   return { filter: active, text: query.trim() }
 }

@@ -1,4 +1,4 @@
-/** Read-only knowledge-assistant charter consumed by the Host question provider. */
+/** Read-only knowledge-assistant charter. Question retrieval lives in client-ui-knowledge. */
 
 import type { CharterDraft, PageRef, ScopeRef } from '../types.ts'
 

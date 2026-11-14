@@ -48,13 +48,9 @@ When absent, `episodeExtraction` is disabled. An enabled block needs a model rou
 
 ### Knowledge questions
 
-`knowledgeAssistantCharter` creates the `knowledge-assistant` role with read-only scopes and L0/L1 autonomy for ordinary provisioning and human approval. Import `createKnowledgeQuestionPlugin` from `@moonweaveai/dsh-experimental-resident/src/templates/knowledge-provider.ts` and mount it beside `residents`, `spaceRegistry`, and `verifiedSpaceMember` to provide `ctx.knowledgeQuestions`. Client programs import resident vocabulary from `@moonweaveai/dsh-experimental-resident/types`. `KnowledgeConfig` validates positive integer `maxQuestionChars` (4000), `maxCitations` (5), and `excerptChars` (2000).
+`knowledgeAssistantCharter` creates the `knowledge-assistant` role with read-only scopes and observe/suggest autonomy (L0/L1) for ordinary provisioning and human approval. Question threads, the command-palette mode, authorized retrieval, and save-as-page or make-task writes live in `@moonweaveai/dsh-experimental-client-ui-knowledge`.
 
-Trusted Host code calls `ask(peer, { question })` with the actual verified Peer. The provider binds the asker from that Peer, checks the current resident, and intersects exact charter page scopes with ordinary Space search under the asker's permissions. Each citation contains an exact readable revision and a bounded excerpt; pinned access never substitutes the current head. Permission and authentication are rechecked before publication. Empty citations mean no permitted matching source. `KnowledgeQuestionError.code` distinguishes missing authentication, malformed questions, and unavailable or unsafe residents; callers own localized presentation and reconnect/configuration guidance. Source-service failures propagate without an answer or mutations.
-
-Each call completes a fresh, non-resumable in-memory question thread, with no model invocation, tools, Session creation, memory retrieval, or persisted transcript. Answers are extractive revision citations, not synthesized prose. No public RPC endpoint or command-palette contribution is installed. Save-as-page and make-task actions are absent. A future UI owner must supply authenticated transport and its own write authorization.
-
-Session-event and memory-fact retrieval is denied by default. `KnowledgeAuthorizationAdapter` is an explicit owner-supplied authorization port; no permissive adapter or non-page retrieval implementation is shipped. `allowsProtectedSource` checks only current permission and never reads data; supplying a policy does not add retrieval or non-page citations. These restrictions also keep resident-wide memory out of asker-specific answers.
+This package does not answer questions, search Sessions, recall memory, or create pages.
 
 ### Using the service
 

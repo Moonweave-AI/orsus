@@ -45,6 +45,7 @@ export function CommandPalette({ usePalette, close, setFilter, setQuery, setSele
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.nativeEvent.isComposing) return
+    if (state.mode !== null) return
     const last = rows.length - 1
     switch (event.key) {
       case 'ArrowDown':
@@ -103,69 +104,75 @@ export function CommandPalette({ usePalette, close, setFilter, setQuery, setSele
         <span className={css.escBadge} aria-hidden="true">{t('key.esc')}</span>
       </div>
 
-      <div className={css.categoryRow} role="tablist" aria-label={t('aria.filters')}>
-        {FILTERS.map(filter => (
-          <button
-            key={filter}
-            type="button"
-            role="tab"
-            tabIndex={-1}
-            aria-selected={state.filter === filter}
-            className={clsx(css.categoryPill, state.filter === filter && css.categoryPillActive)}
-            onClick={() => { setFilter(filter); input.current?.focus() }}
-          >
-            {filter === 'all' ? t('filter.all') : t(`section.${filter}`)}
-          </button>
-        ))}
-      </div>
-
-      {state.runFailed && <p role="alert" className={css.notice}>{t('error.run')}</p>}
-      {state.failedSources > 0 && <p role="status" className={css.notice}>{t('error.search')}</p>}
-
-      <div id={listId} className={css.list} role="listbox" aria-label={t('aria.results')}>
-        {rows.length === 0
-          ? (
-            <div className={css.empty} role="status">
-              <div className={css.emptyTitle}>{state.searching ? t('searching') : t('empty.title')}</div>
-              {!state.searching && <div className={css.emptyDesc}>{t('empty.description')}</div>}
-            </div>
-          )
-          : rows.map((row, index) => (
-            <Fragment key={row.id}>
-              {rows[index - 1]?.section !== row.section && (
-                <div className={css.sectionHeading} role="presentation">{t(`section.${row.section}`)}</div>
-              )}
-              <div
-                id={optionId(index)}
-                role="option"
-                aria-selected={index === state.selectedIndex}
-                className={clsx(css.item, index === state.selectedIndex && css.itemSelected)}
-                ref={(element) => { if (index === state.selectedIndex) element?.scrollIntoView?.({ block: 'nearest' }) }}
-                onClick={() => { void selectItem(row.id) }}
-                onPointerMove={() => { if (state.selectedIndex !== index) setSelectedIndex(index) }}
+      {state.mode !== null ? (
+        <div className={css.mode}>{state.mode.render({ text: state.mode.text, close })}</div>
+      ) : (
+        <>
+          <div className={css.categoryRow} role="tablist" aria-label={t('aria.filters')}>
+            {FILTERS.map(filter => (
+              <button
+                key={filter}
+                type="button"
+                role="tab"
+                tabIndex={-1}
+                aria-selected={state.filter === filter}
+                className={clsx(css.categoryPill, state.filter === filter && css.categoryPillActive)}
+                onClick={() => { setFilter(filter); input.current?.focus() }}
               >
-                <span className={css.itemIcon}><SectionIcon section={row.section} /></span>
-                <span className={css.itemText}>
-                  <span className={css.itemTitle}>{row.title}</span>
-                  {row.description !== undefined && <span className={css.itemDesc}>{row.description}</span>}
-                </span>
-                {row.keys.length > 0 && (
-                  <span className={css.shortcutKeys} aria-hidden="true">
-                    {row.keys.map(key => <kbd key={key} className={css.keyCap}>{key}</kbd>)}
-                  </span>
-                )}
-              </div>
-            </Fragment>
-          ))}
-        {state.searching && rows.length > 0 && <div className={css.sectionHeading} role="status">{t('searching')}</div>}
-      </div>
+                {filter === 'all' ? t('filter.all') : t(`section.${filter}`)}
+              </button>
+            ))}
+          </div>
 
-      <div className={css.footer} aria-hidden="true">
-        <span className={css.hint}><kbd className={css.keyCap}>↑↓</kbd>{t('hint.navigate')}</span>
-        <span className={css.hint}><kbd className={css.keyCap}>↵</kbd>{t('hint.select')}</span>
-        <span className={css.hint}><kbd className={css.keyCap}>{t('key.tab')}</kbd>{t('hint.filter')}</span>
-        <span className={css.hint}><kbd className={css.keyCap}>{t('key.esc')}</kbd>{t('hint.close')}</span>
-      </div>
+          {state.runFailed && <p role="alert" className={css.notice}>{t('error.run')}</p>}
+          {state.failedSources > 0 && <p role="status" className={css.notice}>{t('error.search')}</p>}
+
+          <div id={listId} className={css.list} role="listbox" aria-label={t('aria.results')}>
+            {rows.length === 0
+              ? (
+                <div className={css.empty} role="status">
+                  <div className={css.emptyTitle}>{state.searching ? t('searching') : t('empty.title')}</div>
+                  {!state.searching && <div className={css.emptyDesc}>{t('empty.description')}</div>}
+                </div>
+              )
+              : rows.map((row, index) => (
+                <Fragment key={row.id}>
+                  {rows[index - 1]?.section !== row.section && (
+                    <div className={css.sectionHeading} role="presentation">{t(`section.${row.section}`)}</div>
+                  )}
+                  <div
+                    id={optionId(index)}
+                    role="option"
+                    aria-selected={index === state.selectedIndex}
+                    className={clsx(css.item, index === state.selectedIndex && css.itemSelected)}
+                    ref={(element) => { if (index === state.selectedIndex) element?.scrollIntoView?.({ block: 'nearest' }) }}
+                    onClick={() => { void selectItem(row.id) }}
+                    onPointerMove={() => { if (state.selectedIndex !== index) setSelectedIndex(index) }}
+                  >
+                    <span className={css.itemIcon}><SectionIcon section={row.section} /></span>
+                    <span className={css.itemText}>
+                      <span className={css.itemTitle}>{row.title}</span>
+                      {row.description !== undefined && <span className={css.itemDesc}>{row.description}</span>}
+                    </span>
+                    {row.keys.length > 0 && (
+                      <span className={css.shortcutKeys} aria-hidden="true">
+                        {row.keys.map(key => <kbd key={key} className={css.keyCap}>{key}</kbd>)}
+                      </span>
+                    )}
+                  </div>
+                </Fragment>
+              ))}
+            {state.searching && rows.length > 0 && <div className={css.sectionHeading} role="status">{t('searching')}</div>}
+          </div>
+
+          <div className={css.footer} aria-hidden="true">
+            <span className={css.hint}><kbd className={css.keyCap}>↑↓</kbd>{t('hint.navigate')}</span>
+            <span className={css.hint}><kbd className={css.keyCap}>↵</kbd>{t('hint.select')}</span>
+            <span className={css.hint}><kbd className={css.keyCap}>{t('key.tab')}</kbd>{t('hint.filter')}</span>
+            <span className={css.hint}><kbd className={css.keyCap}>{t('key.esc')}</kbd>{t('hint.close')}</span>
+          </div>
+        </>
+      )}
     </Modal>
   )
 }

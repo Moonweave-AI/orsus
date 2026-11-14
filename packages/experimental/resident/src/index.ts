@@ -51,8 +51,6 @@ export * from './commitment-evidence.ts'
 export * from './commitments-promotion.ts'
 export * from './types.ts'
 export * from './templates/knowledge.ts'
-// The question provider stays at `src/templates/knowledge-provider.ts`.
-// Client programs import this entry, and that module imports the Host Connection service.
 
 /** Cordis plugin name. */
 export const name = 'resident'

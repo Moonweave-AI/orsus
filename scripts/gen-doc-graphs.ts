@@ -330,6 +330,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Validates bounded browser audio before provider dispatch.',
   },
   {
+    key: 'knowledgePage',
+    pkg: 'experimental-client-ui-knowledge',
+    title: 'Knowledge question Remote controller',
+    mode: 'core',
+    note: 'Answers from sources the verified Space member can read and writes pages or tasks under that member.',
+  },
+  {
     key: 'sessionController',
     pkg: 'api-session-controller',
     title: 'Host Session Remote controller',
