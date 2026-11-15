@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在挂载了 [`resident-profile-controller`](../resident-profile-controller/README.zh.md) 的 Host 上，把本包作为 Web Client 插件启用；Host 导出不做任何事，本包没有配置字段。插件等待 `remote.residentProfile` 服务，因此在没有该控制器的 Host 上保持闲置。
+在挂载了 [`resident-profile-controller`](../resident-profile-controller/README.zh.md) 的 Host 上，把本包作为 Web Client 插件启用；Host 导出不做任何事，本包没有配置字段。Client 入口挂载控制器生成的 `residentProfile` Remote 贡献，然后等待 `remote.residentProfile` 服务，因此在没有该控制器的 Host 上插槽保持无占用者。
 
 ### 显示档案
 
@@ -105,7 +105,7 @@ Client 导出通过 Cordis 效果注册语言词典和 `resident.profile` 的一
 <a id="known-limitations-and-deferred-work"></a>
 
 - **尚无页面挂载该插槽** — 知道哪些成员是常驻智能体的空间页面必须渲染 `resident.profile`；在此之前，本插件没有可见界面。
-- **Remote 命名空间** — `remote.residentProfile` 在本包中手写声明。控制器包尚未导出生成的 Remote 贡献，因此 Host 客户端装配必须先挂载该命名空间，本插件才能启动。
+- **Remote 命名空间** — `remote.residentProfile` 由控制器包生成的 `./remote` 贡献提供。Client 入口先挂载它，再注册插槽占用者；`src/client/port.ts` 中的类型视图在本包中手写声明。
 - **草稿保持惰性** — 在人类收件箱存在之前，草稿只保存而不走批准路由，页面也不列出待处理草稿。
 - **草稿字段** — 表单编辑使命、职责和自主权级别；其他章程字段不能在此编辑。
 - **更正只做失效** — 页面把事实标记为有误，但不写入替代事实。

@@ -25,7 +25,7 @@ This package adds the Chat page. It is a Web main panel with a sidebar entry and
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host half on a Host that loads [`space-chat`](../space-chat/README.md), [`agent-bus`](../agent-bus/README.md), [`resident`](../resident/README.md), [`org`](../org/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Chat entry to the sidebar. The browser half waits for `remote.chatPage`, so the page stays idle until the controller is mounted.
+Mount the Host half on a Host that loads [`space-chat`](../space-chat/README.md), [`agent-bus`](../agent-bus/README.md), [`resident`](../resident/README.md), [`org`](../org/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Chat entry to the sidebar. The browser half mounts the generated `chatPage` Remote contribution of this package, then waits for `remote.chatPage`, so the page stays idle until the Host controller is mounted.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
