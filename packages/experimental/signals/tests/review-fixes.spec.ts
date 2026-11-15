@@ -283,3 +283,22 @@ it('does not arm a retry when shutdown starts during admission', async () => {
   expect(h.events).toHaveLength(1)
   expect(h.reported).toEqual([])
 })
+
+it('cancels a pending deferred retry when the service closes', async () => {
+  const { createFakeClock } = await import('@moonweaveai/dsh-agent-loop-testkit')
+  const clock = createFakeClock(START)
+  const h = await boot({
+    clock, config: { relevanceThreshold: 0 },
+    residents: [resident({ id: 'ada', duties: [watchDuty('watch', { entities: ['acme'] })] })],
+  })
+  h.decide = event => ({
+    decision: 'deferred', eventId: event.id, residentId: h.residents[0]!.id, dutyId: DutyId('watch'),
+    until: new Date(clock.now().getTime() + 1000), reason: 'quiet-hours',
+  })
+  await h.signals.ingestFeed(feed('pending'))
+  expect(h.events).toHaveLength(1)
+  await h.signals.close()
+  await clock.advance(1000)
+  expect(h.events).toHaveLength(1)
+  expect(h.reported).toEqual([])
+})
