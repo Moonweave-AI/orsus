@@ -71,7 +71,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 
 ### Web 页面
 
-在当前树上，侧栏新增主页、收件箱、计划页、组织、常驻 agent、聊天和知识。`DSH_ORG_SPACE_ID` 指定 Space 后，目标、仪表盘、信号、自动化和应用中心也会出现。人力页面未挂载；见[已知限制与延期工作](#known-limitations-and-deferred-work)。
+在当前树上，侧栏新增主页、收件箱、计划页、组织、人力、常驻 agent、聊天和知识。`DSH_ORG_SPACE_ID` 指定 Space 后，目标、仪表盘、信号、自动化和应用中心也会出现。
 
 -----
 
@@ -116,7 +116,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 <a id="known-limitations-and-deferred-work"></a>
 
 - **仅可选启用** — 本包不属于安装自带集合，也没有任何已发布的 profile 启用它。
-- **人力页面未挂载** — `client-ui-org` 只挂载组织图；当前树上该包不注册人力页面。雇用、组装和离职通过 Host 服务和模型工具运行。`client-ui-goals-dashboards` 在 `DSH_ORG_SPACE_ID` 指定一个其成员可读取该 Host 目标和信号的 Space 之前保持禁用。
+- **目标页面需要 Space** — `client-ui-goals-dashboards` 在 `DSH_ORG_SPACE_ID` 指定一个其成员可读取该 Host 目标和信号的 Space 之前保持禁用。
 - **需要 Web profile** — Space 和 Connection 来自 Web 应用组合包。
 - **取代 `org-profile`** — 两个组合包不能同时选用。
 

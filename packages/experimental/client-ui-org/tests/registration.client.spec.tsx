@@ -54,7 +54,7 @@ async function setup() {
 describe('organization chart browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'uiSpaceMemberAccess', 'remote.orgChart'])
+    expect(inject).toEqual(['slots', 'locale', 'uiSpaceMemberAccess', 'remote.orgChart', 'remote.workforcePage'])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
     expect(main[0]).toMatchObject({

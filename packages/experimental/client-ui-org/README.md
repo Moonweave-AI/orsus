@@ -25,7 +25,7 @@ This package mounts the Organization Web panel and contains the experimental Wor
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). Enabling this package adds Organization to the sidebar. The browser plugin mounts the generated `remote.orgChart` methods before registering the page and withdraws them when it unloads. This package also contains the experimental Workforce implementation. Its Web entry awaits authorization that can be rechecked inside the owning write transactions.
+The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). The Workforce page also needs [`workforce`](../workforce/README.md) and [`human-inbox`](../human-inbox/README.md). Enabling this package adds Organization and Workforce to the sidebar. The browser plugin mounts the generated `remote.orgChart` and `remote.workforcePage` methods before registering the pages and withdraws them when it unloads.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'

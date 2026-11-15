@@ -71,7 +71,7 @@ Override any value through a user patch targeting the row id. A value outside a 
 
 ### Web pages
 
-On this tree the sidebar gains Home, Inbox, Planner, Org, Residents, Chat, and Knowledge. Goals, Dashboards, Signals, Automations, and the App center appear when `DSH_ORG_SPACE_ID` names a Space. The Workforce page is not mounted; see [Known Limitations and Deferred Work](#known-limitations-and-deferred-work).
+On this tree the sidebar gains Home, Inbox, Planner, Org, Workforce, Residents, Chat, and Knowledge. Goals, Dashboards, Signals, Automations, and the App center appear when `DSH_ORG_SPACE_ID` names a Space.
 
 -----
 
@@ -116,7 +116,7 @@ The bundle adds no request tokens by itself; the mounted packages add their tool
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Opt-in only** — the package is not part of the installation's bundled set and no shipped profile enables it.
-- **Workforce page is not mounted** — `client-ui-org` mounts the organization chart only; the Workforce page is not registered by that package on this tree. Hiring, assembly, and offboarding run through the Host services and the model tools. `client-ui-goals-dashboards` stays disabled until `DSH_ORG_SPACE_ID` names one Space whose members may read the Host's objectives and signals.
+- **Goals pages need a Space** — `client-ui-goals-dashboards` stays disabled until `DSH_ORG_SPACE_ID` names one Space whose members may read the Host's objectives and signals.
 - **Web profile required** — Space and Connection come from the Web application bundle.
 - **Replaces `org-profile`** — the two bundles cannot be selected together.
 

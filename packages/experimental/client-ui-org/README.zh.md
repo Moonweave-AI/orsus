@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-Web Host 需要 [`org`](../org/README.zh.md)、[`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。启用本包会在侧边栏添加「组织图」。浏览器插件在注册页面前挂载生成的 `remote.orgChart` 方法，卸载时撤回这些方法。编制界面的实验实现也在本包内，等待可在事务中复核的写入授权后再启用 Web 入口。
+Web Host 需要 [`org`](../org/README.zh.md)、[`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。人力页面还需要 [`workforce`](../workforce/README.zh.md) 和 [`human-inbox`](../human-inbox/README.zh.md)。启用本包会在侧边栏添加「组织图」和「人力」。浏览器插件在注册页面前挂载生成的 `remote.orgChart` 和 `remote.workforcePage` 方法，卸载时撤回这些方法。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'

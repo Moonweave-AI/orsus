@@ -1,9 +1,10 @@
 /** Register the package's Web pages once their Remote methods are available. */
 import type { Context } from '@moonweaveai/cordis'
 import { inject as chartInject, registerOrgChart } from '../chart/mount.ts'
+import { inject as workforceInject, registerWorkforce } from '../workforce/mount.ts'
 
 /** Browser services used when registering the pages. */
-export const pagesInject = chartInject
+export const pagesInject = [...new Set([...chartInject, ...workforceInject])]
 
 /**
  * Register the Web panels and their sidebar entries.
@@ -11,4 +12,5 @@ export const pagesInject = chartInject
  */
 export function registerPages(ctx: Context): void {
   registerOrgChart(ctx)
+  registerWorkforce(ctx)
 }

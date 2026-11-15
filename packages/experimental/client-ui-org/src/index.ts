@@ -8,7 +8,7 @@ import {
   Config as chartConfig, OrgChartController, type OrgChartControllerConfig,
 } from './chart/controller.ts'
 import {
-  Config as workforceConfig, type WorkforceControllerConfig,
+  Config as workforceConfig, WorkforceController, type WorkforceControllerConfig,
 } from './workforce/controller.ts'
 import z from '@moonweaveai/schemastery'
 
@@ -31,10 +31,11 @@ export type PluginConfig = OrgChartControllerConfig & WorkforceControllerConfig
 export const Config = z.intersect([chartConfig, workforceConfig])
 
 /**
- * Mount the organization chart under the `orgChart` Remote namespace.
+ * Mount the organization chart under `orgChart` and the Workforce page under `workforcePage`.
  * @param ctx - Host context.
  * @param config - validated plugin configuration.
  */
 export function apply(ctx: Context, config: PluginConfig): void {
   ctx.plugin(OrgChartController, config)
+  ctx.plugin(WorkforceController, config)
 }
