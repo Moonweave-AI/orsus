@@ -1,16 +1,10 @@
-/** Browser entry registering the Space saved-view renderer slot. */
+/** Browser entry for the Space saved-view renderers. */
 
-import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { registerSpaceViews } from './mount.ts'
-import { registerListView } from '../list/mount.ts'
-import { registerBoardView } from '../board/mount.ts'
-import { registerActivityView } from '../activity/mount.ts'
-import { registerGanttView } from '../gantt/mount.ts'
-import { registerWorkloadView } from '../workload/mount.ts'
-import { registerCalendarView } from '../calendar/mount.ts'
-import { registerFormView } from '../form/mount.ts'
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
+import remote from '@moonweaveai/dsh-experimental-client-ui-space-views/remote'
+import { inject as viewInject, registerViews } from './views.ts'
 
-export { inject } from './mount.ts'
 export type { SpaceViewOwnerProps, SpaceViewRow } from './slots.ts'
 export type { SpaceViewsKey } from './locales.ts'
 export { MemberPicker } from '../member/MemberPicker.tsx'
@@ -35,17 +29,14 @@ export { CalendarView, type CalendarViewProps, type CalendarOccurrence, type Cal
 export { registerFormView, FORM_VIEW_KIND } from '../form/mount.ts'
 export { FormView, type FormViewProps, type FormInjected } from '../form/FormView.tsx'
 
+/** Client Remote loader and the services used by the saved-view renderers. */
+export const inject = ['remote']
+
 /**
- * Register the Space views dictionaries and the saved-view dispatch slot on the Client Context.
- * @param ctx - Client Context with the declared `inject` services available.
+ * Mount the generated Host methods before registering saved views.
+ * @param ctx - browser plugin context.
  */
-export function apply(ctx: ClientContext): void {
-  registerSpaceViews(ctx)
-  registerListView(ctx)
-  registerBoardView(ctx)
-  registerActivityView(ctx)
-  registerGanttView(ctx)
-  registerWorkloadView(ctx)
-  registerCalendarView(ctx)
-  registerFormView(ctx)
+export async function apply(ctx: Context): Promise<void> {
+  await ctx.remote.$mount(remote)
+  ctx.inject(viewInject, registerViews)
 }

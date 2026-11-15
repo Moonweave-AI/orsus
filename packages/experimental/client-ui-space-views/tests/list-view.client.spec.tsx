@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { SpaceViewOwnerProps, SpaceViewRow } from '@moonweaveai/dsh-client-ui-space/client'
-import { apply as applyHost } from '../src/client/index.ts'
+import { registerViews as applyHost } from '../src/client/views.ts'
 import { ListView, type ListViewProps } from '../src/list/ListView.tsx'
 import { en, zh } from '../src/list/locales.ts'
 import { LIST_VIEW_KIND } from '../src/list/mount.ts'

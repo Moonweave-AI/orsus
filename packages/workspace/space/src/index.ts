@@ -4535,32 +4535,36 @@ export default class SpaceRegistry extends Service {
    * @param input - view fields.
    * @param viewId - existing view to update; omitted creates a view.
    * @param actorId - explicit remote writer; omitted only by already-authorized compound operations.
+   * @param authorize - current operation authorization, checked inside the view write queue.
    * @returns the stored view.
    */
-  async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>> {
-    if (actorId !== undefined) this.assertPageAction(input.databasePageId, actorId, 'write')
-    const existing = viewId === undefined ? undefined : this.requireView(viewId)
-    if (existing !== undefined && (existing.spaceId !== input.spaceId
-      || existing.databasePageId !== input.databasePageId)) throw new SpaceStateError('page/forbidden', 'a view cannot change its database')
-    const database = this.requireDatabases().get(input.databasePageId)
-    if (database === undefined || database.spaceId !== input.spaceId) throw new SpaceStateError('page/not-found',
-      'database does not exist in this space')
-    const id = viewId ?? randomUUID()
-    const kept = existing?.kind === input.kind ? existing.config : null
-    const config = input.config !== undefined ? input.config : kept
-    const carried = isDeepStrictEqual(config, kept)
-    const properties = new Set(database.properties.map(property => property.id))
-    const systemFields = new Set<string>(Object.values(databaseSystemFields))
-    const check = this.viewKinds.check(input.kind, config,
-      ref => carried || properties.has(ref) || systemFields.has(ref))
-    if (!check.ok) {
-      throw check.code === 'view/validator-failed'
-        ? new SpaceStateError(check.code, check.message, { cause: check.cause })
-        : new SpaceStateError(check.code, check.message)
-    }
-    const value = viewRecord.parse({ ...existing, ...input, config })
-    await this.requireViews().put(id, value)
-    return { id, ...value }
+  async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'>>, viewId?: string, actorId?: string, authorize?: () => void): Promise<Stored<ViewRecord>> {
+    return this.exclusive('views', async () => {
+      authorize?.()
+      if (actorId !== undefined) this.assertPageAction(input.databasePageId, actorId, 'write')
+      const existing = viewId === undefined ? undefined : this.requireView(viewId)
+      if (existing !== undefined && (existing.spaceId !== input.spaceId
+        || existing.databasePageId !== input.databasePageId)) throw new SpaceStateError('page/forbidden', 'a view cannot change its database')
+      const database = this.requireDatabases().get(input.databasePageId)
+      if (database === undefined || database.spaceId !== input.spaceId) throw new SpaceStateError('page/not-found',
+        'database does not exist in this space')
+      const id = viewId ?? randomUUID()
+      const kept = existing?.kind === input.kind ? existing.config : null
+      const config = input.config !== undefined ? input.config : kept
+      const carried = isDeepStrictEqual(config, kept)
+      const properties = new Set(database.properties.map(property => property.id))
+      const systemFields = new Set<string>(Object.values(databaseSystemFields))
+      const check = this.viewKinds.check(input.kind, config,
+        ref => carried || properties.has(ref) || systemFields.has(ref))
+      if (!check.ok) {
+        throw check.code === 'view/validator-failed'
+          ? new SpaceStateError(check.code, check.message, { cause: check.cause })
+          : new SpaceStateError(check.code, check.message)
+      }
+      const value = viewRecord.parse({ ...existing, ...input, config })
+      await this.requireViews().put(id, value)
+      return { id, ...value }
+    })
   }
 
   /**
@@ -4582,11 +4586,12 @@ export default class SpaceRegistry extends Service {
    * @param actorId - principal writing the value.
    * @param expectedText - displayed value, or null when no value has been stored.
    * @param previewId - reviewed operation, or null to request a preview when required.
+   * @param authorize - current operation authorization, checked inside the property queue and before storage.
    * @returns the stored outcome or pending preview.
    */
   async setProperty(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null,
-    previewId: string | null = null): Promise<PropertyValueResult> {
-    return this.setPropertyRecord(pageId, propertyId, text, actorId, expectedText, previewId)
+    previewId: string | null = null, authorize?: () => void): Promise<PropertyValueResult> {
+    return this.setPropertyRecord(pageId, propertyId, text, actorId, expectedText, previewId, authorize)
   }
 
   /**

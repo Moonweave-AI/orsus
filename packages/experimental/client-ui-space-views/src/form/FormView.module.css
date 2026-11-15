@@ -92,3 +92,11 @@
     background: var(--dsw-alias-bg-layer-2);
   }
 }
+
+.form fieldset {
+  display: grid;
+  gap: var(--dsw-gap-sm, 8px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

@@ -10,7 +10,6 @@
     "src/form/controller.ts",
     "src/form/failure.ts",
     "src/form/model.ts",
-    "src/form/plan.ts",
     "src/form/types.ts"
   ],
   "references": [
