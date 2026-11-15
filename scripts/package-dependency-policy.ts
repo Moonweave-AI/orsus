@@ -61,11 +61,15 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
 
 /** Runtime exports that require every consumer to resolve the provider's shared peer instance. */
 const PEER_REQUIRED_HOST_EXPORTS = {
+  // `instanceof` checks need automations' own class instance.
+  '@moonweaveai/dsh-experimental-automations': ['AutomationError'],
   // `instanceof` checks need the translator's own class instance.
   '@moonweaveai/dsh-experimental-translator': ['TranslationError'],
   '@moonweaveai/dsh-scope': ['carrierKeyOf', 'createScope', 'scopeOf', 'scopeTarget'],
   '@moonweaveai/dsh-session': ['SESSION_FORMAT_VERSION'],
   '@moonweaveai/dsh-session-persistence': ['SessionPersistenceNotFoundError'],
+  // `instanceof` checks need Space's own class instance.
+  '@moonweaveai/dsh-space': ['SpaceStateError'],
 } as const satisfies HostDependencyExports
 
 /** Exact import specifier to reviewed runtime exports. */
