@@ -1,18 +1,24 @@
 /** Browser entry registering the resident profile slot occupant. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { registerResidentProfile } from './mount.ts'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
+import remote from '@moonweaveai/dsh-experimental-resident-profile-controller/remote'
+import { inject as mountInject, registerResidentProfile } from './mount.ts'
 
-export { inject } from './mount.ts'
 export type { ResidentProfilePort } from './port.ts'
 export type { ResidentProfileOwnerProps } from './slots.ts'
 export type { ResidentProfileKey } from './locales.ts'
 export { ResidentProfile, type ResidentProfileInjected, type ResidentProfileProps } from '../profile/ResidentProfile.tsx'
 
+/** Services used to mount the generated methods and register the slot occupant. */
+export const inject = ['remote', 'slots', 'locale']
+
 /**
- * Register the resident profile dictionaries and the `resident.profile` slot occupant on the Client Context.
+ * Mount the generated `residentProfile` Remote contribution, then register the dictionaries and the
+ * `resident.profile` slot occupant on the Client Context.
  * @param ctx - Client Context with the declared `inject` services available.
  */
-export function apply(ctx: ClientContext): void {
-  registerResidentProfile(ctx)
+export async function apply(ctx: ClientContext): Promise<void> {
+  await ctx.remote.$mount(remote)
+  await ctx.inject(mountInject, registerResidentProfile)
 }

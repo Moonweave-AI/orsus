@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在挂载了 [`space-chat`](../space-chat/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`resident`](../resident/README.zh.md)、[`org`](../org/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 半部；缺少服务会在加载时失败。把本包作为 Web Client 插件启用后，侧栏会出现「聊天」。浏览器半部等待 `remote.chatPage`，因此在控制器挂载之前页面保持闲置。
+在挂载了 [`space-chat`](../space-chat/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`resident`](../resident/README.zh.md)、[`org`](../org/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 半部；缺少服务会在加载时失败。把本包作为 Web Client 插件启用后，侧栏会出现「聊天」。浏览器半部挂载本包生成的 `chatPage` Remote 贡献，然后等待 `remote.chatPage`，因此在 Host 控制器挂载之前页面保持闲置。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
