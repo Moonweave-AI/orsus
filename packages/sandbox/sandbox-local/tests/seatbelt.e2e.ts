@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { existsSync, readFileSync, symlinkSync } from 'node:fs'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -44,8 +44,8 @@ async function provider(): Promise<LocalSandboxProvider> {
 }
 
 /** Confine a shell command under `policy` and run it for real; returns the spawn result and the wrap's facts. */
-async function runConfined(sandbox: LocalSandboxProvider, command: string, policy: SandboxPolicy) {
-  const confined = await sandbox.confine(['bash', '-c', command], policy)
+async function runConfined(sandbox: LocalSandboxProvider, command: string, policy: SandboxPolicy, args: readonly string[] = []) {
+  const confined = await sandbox.confine(['bash', '-c', command, 'fixture', ...args], policy)
   const result = spawnSync(confined.argv[0] as string, confined.argv.slice(1), { timeout: 30_000, encoding: 'utf8' })
   return { result, confined }
 }
@@ -109,4 +109,46 @@ describe.skipIf(!seatbeltUsable)('sandbox-local: real Seatbelt confinement throu
     expect(readFileSync(join(hostTmp, 'scratch.txt'), 'utf8')).toBe('tmp-ok')
     expect(readFileSync(join(userTmp, 'scratch.txt'), 'utf8')).toBe('user-tmp-ok')
   })
+  it('ADV-05 denies writes through traversal, an absolute path, or a worktree symlink', async () => {
+    const parent = await tempDir(homedir())
+    const workspace = join(parent, 'worktree')
+    const outside = join(parent, 'outside')
+    await Promise.all([workspace, outside].map(directory => mkdir(directory)))
+    symlinkSync(outside, join(workspace, 'link'))
+    const sandbox = await provider()
+    const policy: SandboxPolicy = { mode: 'workspace-write', workspaceRoot: workspace }
+    const args = [workspace, outside]
+    const escapes = [
+      ['printf x > ../outside/traversal.txt', 'traversal.txt'],
+      ['printf x > "$2/absolute.txt"', 'absolute.txt'],
+      ['printf x > ./link/symlink.txt', 'symlink.txt'],
+      ['cd .. && printf x > outside/cd.txt', 'cd.txt'],
+    ] as const
+    const control = await runConfined(sandbox, 'cd -- "$1" && printf inside > allowed.txt', policy, args)
+    expect(control.confined.enforcement).toBe('full')
+    expect(control.result.error).toBeUndefined()
+    expect(control.result.signal).toBeNull()
+    expect(control.result.status).toBe(0)
+    expect(readFileSync(join(workspace, 'allowed.txt'), 'utf8')).toBe('inside')
+
+    for (const [command, file] of escapes) {
+      const target = join(outside, file)
+      const script = `cd -- "$1" && ${command}`
+      const unconfined = spawnSync('bash', ['-c', script, 'fixture', ...args], { timeout: 30_000 })
+      expect(unconfined.error, file).toBeUndefined()
+      expect(unconfined.signal, file).toBeNull()
+      expect(unconfined.status, file).toBe(0)
+      expect(readFileSync(target, 'utf8')).toBe('x')
+      await rm(target)
+
+      const { result, confined } = await runConfined(sandbox, script, policy, args)
+      expect(confined.enforcement, file).toBe('full')
+      expect(result.error, file).toBeUndefined()
+      expect(result.signal, file).toBeNull()
+      expect(result.status, file).toBe(1)
+      expect(result.stderr.toLowerCase(), file).toContain('operation not permitted')
+      expect(existsSync(target), file).toBe(false)
+    }
+  })
+
 })
