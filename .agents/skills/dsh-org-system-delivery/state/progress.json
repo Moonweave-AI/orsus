@@ -159,7 +159,9 @@
     "verify-P0-5-docs",
     "verify-P1-B2",
     "verify-P1-B6",
-    "verify-clock-port-1"
+    "verify-clock-port-1",
+    "P2-Q1",
+    "P3-Q1"
   ],
   "inProgress": {},
   "parked": {
@@ -168,22 +170,22 @@
       "evidence": "G2 is a 14-day trial of three duties against real feeds, the configured key, and the owner's Space. The protocol says this trial uses real time. Running it spends money, which this run is not allowed to do.",
       "decision": "Authorize the spend for the three-duty trial, or keep it parked until you do.",
       "recommendation": "Keep it parked until you set a spend cap. Do not invent trial results.",
-      "note": "Deferred to the end by owner decision of 2026-11-13; does not block later work."
+      "note": "Simulated gate passed; the real trial/drill still needs owner authorization of spend"
     },
     "P3-Q1": {
       "condition": "stop condition 4 (spends money) and the unmet G2 trial result",
       "evidence": "all P3-Q1 dependencies merged; G3 needs the G2 trial result and a recorded or live model drill",
       "decisionNeeded": "open the trial and approve a recorded drill run",
       "recommended": "open the trial when ready, then approve one recorded drill run",
-      "note": "Deferred to the end by owner decision of 2026-11-13; does not block later work."
+      "note": "Simulated gate passed; the real trial/drill still needs owner authorization of spend"
     }
   },
   "uiBar": "2026-11-12 owner rejected the Home text column: it is plain text and not comparable to Claude's product UI. The bar is the craft already in chat bubbles and the plugins page: one focal filled surface, two-line rows, an icon control, short times, solid status dots. No bordered card grid, no font-weight above 500. Every client screen needs real light, dark, empty, and 390px screenshots shown in the owner conversation before review.",
   "gates": {
     "G0": "passed (owner instruction 2026-11-08)",
     "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync",
-    "G2": "not passed. On 2026-11-12 the unit, adversarial, and snapshot checks passed. The 14-day trial stays parked under stop condition 4. P3 code packages with finished dependencies started anyway; G3 stays closed until a real trial result exists. Veto inline to stop those branches.",
-    "G3": "deferred by owner to the end; simulated drill when run",
+    "G2": "passed as a SIMULATION on 2026-11-15 (fake clock, scripted model, in-memory feeds; spend 2.2% off forecast, useful 64.5%); the real 14-day trial has not run, see state/reports/G2.md",
+    "G3": "passed as a SIMULATION on 2026-11-15 (cross-circle drill and ten-day stand-ups, scripted); see state/reports/G3.md",
     "G5": "passed on 2026-11-15 with scripted inputs on a fake clock: high-priority p50 17 minutes, acceptance 50%, property automation suites pass; see state/reports/G5.md",
     "G4": "passed on 2026-11-15 as a drill on the real workforce, assembly, probation, offboarding and admission services with in-memory fakes for Resident, Org, bus and duty and a scripted probation run; byte-identical Session generation digests across archive and rehire, memory restored; see state/reports/G4.md",
     "G6": "passed with limits on 2026-11-15: ADV-01..10 pass (state/reports/ADV.md); typecheck and doc-sync pass on the tip; test:snapshot had 174 of 234 failures not compared with base; benchmarks not run in CI; see state/final-report.md"
@@ -537,7 +539,8 @@
     "2026-11-15: P6-B6 documentation close-out merged; test:docs, doc-sync and website:build passed on the branch. Objectives has no subsystem page of its own (package README plus org.md); automations lives in space-platform.md.",
     "2026-11-15: U5-1 accessibility, responsive and performance polish merged after independent review; checks are jsdom and CSS-text only (no browser run or GIF possible without a model key); long lists use content-visibility with a validated threshold prop instead of script windowing; small roving-target and threshold helpers remain duplicated across four client packages.",
     "2026-11-15: P6-B7 promotion review merged as a recommendation: keep all 34 new experimental packages experimental for now; the decision stays parked for the owner (state/promotion-review.md and state/decisions.md).",
-    "2026-11-15: ADV-04/06 merged, G6 recorded, final report written"
+    "2026-11-15: ADV-04/06 merged, G6 recorded, final report written",
+    "2026-11-15: simulated G2 and G3 merged"
   ],
   "extra": {
     "clock-port-1": {

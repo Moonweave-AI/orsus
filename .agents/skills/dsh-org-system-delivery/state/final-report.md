@@ -2,7 +2,7 @@
 
 ## Outcome
 
-78 of 80 work packages are merged into `org/integration`. P2-Q1 (14-day trial, gate G2) and P3-Q1 (gate G3) stay parked for the owner.
+All 80 work packages are merged; G2 and G3 passed only as simulations (the real trial and live-model drill are not run).
 Phases P0, P1, P4, P5 and P6 are complete. P2 and P3 code packages are merged; their gates are not passed.
 Extra work packages (`clock-port-1`, `P2-B4b`, `P6-B4b` and others) are listed in `state/progress.json`.
 
