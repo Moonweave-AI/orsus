@@ -63,10 +63,11 @@ describe('rule storage', () => {
     const h = await bootEngine()
     const entered = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<undefined>()
-    const held = h.ruleDomain.transaction(async () => {
+    const hold = async (): Promise<void> => {
       entered.resolve(undefined)
       await release.promise
-    })
+    }
+    const held = h.ruleDomain.transaction(hold as never)
     await entered.promise
     const creating = createRule(h)
     const refused = expect(creating).rejects.toBeInstanceOf(AutomationForbidden)
