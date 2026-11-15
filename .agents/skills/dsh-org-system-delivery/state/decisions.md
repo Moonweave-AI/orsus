@@ -125,3 +125,11 @@ Record from the actual local built Web Host with isolated fixture data and zero 
 ### Owner answer on 2026-11-14: failed probation archival
 
 A verified failure bound to the exact probation cycle authorizes system archival. Fence admissions, stop the Agent, revoke permissions, then archive and record the audit. Normal human offboarding continues through its established approval.
+
+## Follow-up of 2026-11-15: enable the browser frame-time budgets in CI (P6-B5)
+
+The organization benchmarks enforce the Node cases (admission, heartbeat, bus) in CI. The browser view budgets (Inbox and org chart frame times) are measured and reported but not enforced, because their baselines come from five runs on one loaded laptop. Decision needed: after five runs on the `node 24 / benchmarks` CI runner, set `ORG_VIEWS_ENFORCE_BUDGETS=1` and keep or adjust the budgets as documented in `benchmarks/org/README.md`. Recommended answer: do it once the owner has a quiet runner window.
+
+## Follow-up of 2026-11-15: credential ledger rule and probation test timing
+
+The workforce credential ledger governs only names it has a record for. A sensitive credential name that was never granted to anyone stays readable by every resident until its first grant is issued, so a vault credential needs its first grant before it is exposed. Recommended answer: keep the rule and issue first grants during provisioning. Also, the probation test "leaves no descendant running after timeout settles" failed once under heavy load and passed on rerun; re-check it on a quiet machine or CI before treating it as stable.

@@ -151,13 +151,10 @@
     "U4-5",
     "U4-4",
     "P6-B3",
-    "P4-B5"
+    "P4-B5",
+    "P6-B5"
   ],
   "inProgress": {
-    "P6-B5": {
-      "branch": "org/P6/P6-B5",
-      "implementer": "cursor grok-4.7-xhigh"
-    },
     "P6-B6": {
       "branch": "org/P6/docs-closure"
     }
@@ -527,7 +524,8 @@
     "2026-11-15: U4-5 form view merged after independent review; the branch had merged integration forward and passed typecheck and doc-sync.",
     "2026-11-15: U4-4 automation editor merged after independent review; editor matches the final automations API.",
     "2026-11-15: P6-B3 duty experiments merged after independent review; duty admission unified on one gate with beforeDelivery hooks.",
-    "2026-11-15: P4-B5 offboarding admission and credential revocation merged after independent reviews; credential ledger governs managed names only (never-granted names stay readable until first grant)."
+    "2026-11-15: P4-B5 offboarding admission and credential revocation merged after independent reviews; credential ledger governs managed names only (never-granted names stay readable until first grant).",
+    "2026-11-15: P6-B5 organization benchmarks merged after independent review; Node cases gate in CI, browser frame-time budgets are reported only until recalibrated on the CI runner."
   ],
   "extra": {
     "clock-port-1": {
