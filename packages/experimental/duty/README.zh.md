@@ -134,7 +134,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 这些限制适用于 Duty 准入插件。
 
 - **日程触发丢失。** Session 刷盘成功后，确认可能在 agent 循环从内存收件箱追加排队触发之前推进。此窗口内崩溃可能丢失触发；这一已接受的至多一次限制与 Session 提醒相同。刷盘确认的是当前 Session 状态，而非触发已持久投递。
-- **Token 统计。** 服务缺少 token 用量统计，因此每日 token 上限未生效。`limits.budgetCap` 为 0 的触发会被丢弃。正的上限和 `limits.autonomyCap` 在 follow-up 之前通过 `ctx.autonomy` 装上，该服务统计常驻成员助手消息报告的 token，上限用完后不再允许任何动作；没有该服务时，触发以 `autonomy-cap` 丢弃。同一线程上的后续触发在回合结束前保持最严格的上限。
+- **Token 统计。** 服务缺少 token 用量统计，因此每日 token 上限未生效。`limits.budgetCap` 为 0 的触发会被丢弃。正的上限和 `limits.autonomyCap` 在 follow-up 之前通过 `ctx.autonomy` 装上，该服务统计常驻成员助手消息报告的 token，上限用完后不再允许任何动作；没有该服务时，触发以 `autonomy-cap` 丢弃。同一线程上的后续触发保持最严格的上限；在进行中的回合里到达的触发，其上限会保留到它排队的 follow-up 回合。
 - **可选集成。** 分流需要注册处理器。`InterruptionGate` 与简报例程是导出的库：由 Host 构造，经 `interruptionConfigForDuty` 传入 `digestOnlyDays`，并把 `post` 绑定到人类收件箱。目前尚无生成消息的工具提供 `value`、`urgency` 与 `confidence`。message-feedback 评分只有在 Host 以收件箱条目 id 调用 `recordRating` 时才会改变阈值。心跳设置只有在 Host 构造心跳源时才会传给它。定时触发器随 duty 插件启动；其余[触发源适配器](../../../docs/subsystems/duty.zh.md)需要 Host 注册。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty，冷却与每日上限是唯一的限制。心跳议程文本不可信。
 
 <a id="dev-note"></a>

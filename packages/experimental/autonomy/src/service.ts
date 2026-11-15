@@ -67,6 +67,8 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly scopes: { readonly resolve: WriteScopeResolver }[] = []
   private readonly sessions = new WeakMap<Session, SessionAutonomy>()
   private readonly pendingLimits = new WeakMap<Session, TurnAutonomy>()
+  /** Triggers installed during a live turn whose queued follow-up runs in a later turn. */
+  private readonly queuedTurns = new WeakMap<Session, number>()
   /** Token ceiling and spend of the trigger work that is still open on a Session. */
   private readonly budgets = new WeakMap<Session, { cap: number; spent: number }>()
   private readonly reads = new WeakMap<Readonly<ToolDefinition>, { readonly lease: symbol; readonly execute: object }>()
@@ -163,8 +165,13 @@ export class AutonomyServiceImpl implements AutonomyService {
       return
     }
     if (event.type === 'turn/end') {
-      this.pendingLimits.delete(session)
-      this.budgets.delete(session)
+      const queued = this.queuedTurns.get(session) ?? 0
+      // A trigger installed during this turn queued its work for the next turn, which keeps the ceilings.
+      if (queued > 0) this.queuedTurns.set(session, queued - 1)
+      else {
+        this.pendingLimits.delete(session)
+        this.budgets.delete(session)
+      }
       this.sessions.delete(session)
       return
     }
@@ -191,6 +198,7 @@ export class AutonomyServiceImpl implements AutonomyService {
    * @param session - the detached Session.
    */
   disposeSession(session: Session): void {
+    this.queuedTurns.delete(session)
     this.pendingLimits.delete(session)
     this.budgets.delete(session)
     this.sessions.delete(session)
@@ -221,6 +229,7 @@ export class AutonomyServiceImpl implements AutonomyService {
     this.budgets.set(session, { cap: existing === undefined || cap < existing.cap ? cap : existing.cap, spent })
     const token = this.turnToken(session)
     if (token === undefined) return true
+    this.queuedTurns.set(session, (this.queuedTurns.get(session) ?? 0) + 1)
     return this.bindTurn(session, token, turn)
   }
 

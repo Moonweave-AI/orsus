@@ -160,7 +160,8 @@ decideExternal?(input: ExternalAutonomyInput): ExternalAutonomyDecision
  * Remember ceilings for the Session and bind them when a turn is already open.
  * A later `turn/start` copies ceilings stored before the turn opened.
  * @param session - the resident Session the trigger will run on.
- * @param limits - duty and task ceilings. `budgetCap` counts tokens reported by assistant messages from this call on; once spent, every action evaluates to level 0.
+ * @param limits - duty and task ceilings. `budgetCap` counts tokens that assistant messages report from this call on;
+ * once spent, every action evaluates to level 0.
  * @returns false when a live turn rejected the binding.
  */
 applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean

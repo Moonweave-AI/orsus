@@ -86,22 +86,30 @@ describe('http executor', () => {
       },
     })
     await expect(after.built.run(call, context(late.signal))).rejects.toThrow(/uncertain/)
+    const declaredBody = new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(1)) } })
+    const declaredCancel = vi.spyOn(declaredBody, 'cancel')
     const declared = executor({
       fetch: () => {
-        const response = new Response('x', { status: 200 })
+        const response = new Response(declaredBody, { status: 200 })
         vi.spyOn(response.headers, 'get').mockImplementation(name => name === 'content-length' ? '100' : null)
         return Promise.resolve(response)
       },
     })
     await expect(declared.built.run(call, context())).rejects.toThrow(/response body/)
+    expect(declaredCancel).toHaveBeenCalledOnce()
+    let cancelled = false
     const stream = new ReadableStream({
-      start(controller) {
-        controller.enqueue(new Uint8Array(30))
-        controller.close()
-      },
+      start(controller) { controller.enqueue(new Uint8Array(30)) },
+      cancel() { cancelled = true },
     })
     const streamed = executor({ fetch: () => Promise.resolve(new Response(stream)) })
     await expect(streamed.built.run(call, context())).rejects.toThrow(/response body/)
+    expect(cancelled).toBe(true)
+    expect(stream.locked).toBe(false)
+    const failing = new ReadableStream({ pull(controller) { controller.error(new Error('stream broke')) } })
+    const errored = executor({ fetch: () => Promise.resolve(new Response(failing)) })
+    await expect(errored.built.run(call, context())).rejects.toThrow(/stream broke/)
+    expect(failing.locked).toBe(false)
     const empty = executor({ fetch: () => Promise.resolve(new Response(null, { status: 200 })) })
     await expect(empty.built.run({ kind: 'http', method: 'GET', url: 'https://example.com/x' }, context())).resolves.toBe('HTTP 200 ')
   })

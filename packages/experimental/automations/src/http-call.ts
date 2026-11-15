@@ -58,18 +58,26 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
 async function readLimited(response: Response, maxBodyBytes: number): Promise<string> {
   const declared = response.headers.get('content-length')
   if (declared !== null && Number(declared) > maxBodyBytes) {
+    await response.body?.cancel()
     throw new Error('the response body exceeds the configured limit')
   }
   if (response.body === null) return ''
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
-  for (;;) {
-    const next = await reader.read()
-    if (next.done) break
-    total += next.value.byteLength
-    if (total > maxBodyBytes) throw new Error('the response body exceeds the configured limit')
-    chunks.push(next.value)
+  try {
+    for (;;) {
+      const next = await reader.read()
+      if (next.done) break
+      total += next.value.byteLength
+      if (total > maxBodyBytes) {
+        await reader.cancel()
+        throw new Error('the response body exceeds the configured limit')
+      }
+      chunks.push(next.value)
+    }
+  } finally {
+    reader.releaseLock()
   }
   return Buffer.concat(chunks).toString('utf8')
 }

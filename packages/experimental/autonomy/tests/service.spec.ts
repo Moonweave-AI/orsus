@@ -185,8 +185,10 @@ describe('AutonomyServiceImpl', () => {
     service.applyTriggerLimits(agent.session, { ...wide, dutyId: DutyId('d2'), dutyAutonomy: 1, autonomyCap: 1 })
     expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 }))).toMatchObject({ dutyId: 'd1', effectiveLevel: 0 })
     service.observeSessionEvent(agent.session, agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } }))
-    service.applyTriggerLimits(agent.session, { ...wide, dutyAutonomy: 1, autonomyCap: 1 })
     service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 2 }))
+    service.observeSessionEvent(agent.session, agent.session.append('turn/end', { turn: 2, reason: { kind: 'completed' } }))
+    service.applyTriggerLimits(agent.session, { ...wide, dutyAutonomy: 1, autonomyCap: 1 })
+    service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn: 3 }))
     expect(service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 })).effectiveLevel).toBe(1)
   })
 
@@ -215,5 +217,24 @@ describe('AutonomyServiceImpl', () => {
     expect(write()).toBe(0)
     service.disposeSession(agent.session)
     message({ inputTokens: 1, outputTokens: 1 })
+  })
+
+  it('keeps the ceilings for the queued work of a trigger that arrived during a live turn', () => {
+    const service = make()
+    const agent = agentOf('s4')
+    const write = () => service.evaluate(agent, 'write', {}, charter({ 'write-domain': 4 })).effectiveLevel
+    const startTurn = (turn: number) => { service.observeSessionEvent(agent.session, agent.session.append('turn/start', { turn })) }
+    const endTurn = (turn: number) => {
+      service.observeSessionEvent(agent.session, agent.session.append('turn/end', { turn, reason: { kind: 'completed' } }))
+    }
+    startTurn(1)
+    expect(service.applyTriggerLimits(agent.session, { dutyId: DutyId('d1'), dutyAutonomy: 1, autonomyCap: 0, budgetCap: 100 })).toBe(true)
+    endTurn(1)
+    startTurn(2)
+    expect(write()).toBe(0)
+    endTurn(2)
+    startTurn(3)
+    expect(write()).toBe(1)
+    endTurn(3)
   })
 })
