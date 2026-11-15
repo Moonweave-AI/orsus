@@ -20,6 +20,22 @@ it('prefers the newer valid-from, then higher trust, without inferring missing m
   expect(future).toBeDefined()
 })
 
+it('never lets a newer untrusted fact invalidate a more trusted one, however often it repeats', async () => {
+  const { memory } = await mount()
+  const verified = await memory.remember(write('Account is 1234', { entity: 'Acme', predicate: 'account', validFrom: day(1), trust: 'verified' }))
+  const internal = await memory.remember(write('Account is 5678', { entity: 'Acme', predicate: 'account', validFrom: day(2) }))
+  const oldUntrusted = await memory.remember(write('Account is 1', { entity: 'Acme', predicate: 'account', validFrom: day(3), trust: 'untrusted' }))
+  for (const at of [4, 5, 6]) {
+    await memory.remember(write(`Account is 0099 (${at})`, { entity: 'Acme', predicate: 'account', validFrom: day(at), trust: 'untrusted' }))
+  }
+  const report = await memory.consolidate(alice, { from: day(9), to: day(11) })
+  expect(report.invalidated).toContain(oldUntrusted)
+  expect(report.invalidated).not.toContain(verified)
+  expect(report.invalidated).not.toContain(internal)
+  const current = (await memory.listCurrent(alice, { limit: 20 })).items.map(fact => fact.id)
+  expect(current).toEqual(expect.arrayContaining([verified, internal]))
+})
+
 it('retains equal-time equal-trust contradictions for review and roundtrips metadata', async () => {
   const { memory } = await mount()
   const one = await memory.remember(write('One', { entity: 'Ada', predicate: 'choice' }))
