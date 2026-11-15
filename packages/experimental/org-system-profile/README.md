@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce, duties, objectives, the task market, signals, rituals, automations, budgets, the agent bus, Space chat, A2A, and the workforce and bus tools. It also mounts the Web pages that activate on this tree: Home, Inbox, Planner, the command palette, and Space saved-view renderers. Defaults are conservative: no resident is hired without a human, no HTTP host is reachable from an automation, and A2A opens no listener.
+`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce, duties, objectives, the task market, signals, rituals, automations, budgets, the agent bus, Space chat, A2A, and the workforce and bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, Space saved-view renderers, and, when `DSH_ORG_SPACE_ID` is set, Goals, Dashboards, Signals, and Automations. Defaults are conservative: no resident is hired without a human, no HTTP host is reachable from an automation, and A2A opens no listener.
 
 ## Table of Contents
 
@@ -71,7 +71,7 @@ Override any value through a user patch targeting the row id. A value outside a 
 
 ### Web pages
 
-On this tree the sidebar gains Home, Inbox, and Planner. The pages for Org, Workforce, Residents, Chat, Knowledge, Goals, Dashboards, Signals, and Automations are not mounted yet; see [Known Limitations and Deferred Work](#known-limitations-and-deferred-work). Their Host services run, and model tools and resident threads use them.
+On this tree the sidebar gains Home, Inbox, Planner, Org, Residents, Chat, and Knowledge. Goals, Dashboards, Signals, Automations, and the App center appear when `DSH_ORG_SPACE_ID` names a Space. The Workforce page is not mounted; see [Known Limitations and Deferred Work](#known-limitations-and-deferred-work).
 
 -----
 
@@ -81,7 +81,7 @@ On this tree the sidebar gains Home, Inbox, and Planner. The pages for Org, Work
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Rows are listed after the services they inject, so a reader sees the dependency order; Cordis starts each row when its injected services exist. Rows whose services come from the Web application (`space-peer-auth`, `resident-profile-controller`, the Space-bound pages) stay pending on a profile without them, such as `headless`. A client package shares one row between its Host controller and its browser entry, so a page whose browser entry waits for a generated Remote that this tree does not mount makes the Web client report `web boot: N entries did not activate` and stop. That is why those rows are not inserted. The test [`profile.spec.ts`](tests/profile.spec.ts) keeps the `org-profile` rows identical, validates every row's resolved config against its package schema with and without the environment settings, and checks the order.
+The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Rows are listed after the services they inject, so a reader sees the dependency order; Cordis starts each row when its injected services exist. Rows whose services come from the Web application (`space-peer-auth`, `resident-profile-controller`, the Space-bound pages) stay pending on a profile without them, such as `headless`. A client package shares one row between its Host controller and its browser entry, and each page row mounts a generated Remote before it registers its page. The test [`profile.spec.ts`](tests/profile.spec.ts) keeps the `org-profile` rows identical, validates every row's resolved config against its package schema with and without the environment settings, and checks the order.
 
 | File | Role |
 |---|---|
@@ -116,7 +116,7 @@ The bundle adds no request tokens by itself; the mounted packages add their tool
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Opt-in only** — the package is not part of the installation's bundled set and no shipped profile enables it.
-- **Five pages are not mounted** — `client-ui-org` (Org, Workforce), `client-ui-resident` (Residents), `client-ui-space-chat` (Chat), `client-ui-knowledge` (Knowledge), and `client-ui-goals-dashboards` (Goals, Dashboards, Signals, Automation editor, App center) each wait for a generated Remote that is not mounted on this tree, and mounting one stops the whole Web client. [`cordis.patch.yml`](cordis.patch.yml) lists the rows to add; `client-ui-goals-dashboards` also needs `DSH_ORG_SPACE_ID`, one Space whose members may read the Host's objectives and signals.
+- **Workforce page is not mounted** — `client-ui-org` mounts the organization chart only; the Workforce page is not registered by that package on this tree. Hiring, assembly, and offboarding run through the Host services and the model tools. `client-ui-goals-dashboards` stays disabled until `DSH_ORG_SPACE_ID` names one Space whose members may read the Host's objectives and signals.
 - **Web profile required** — Space and Connection come from the Web application bundle.
 - **Replaces `org-profile`** — the two bundles cannot be selected together.
 

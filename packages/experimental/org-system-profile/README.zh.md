@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、预算、agent 总线、Space 聊天、A2A，以及人力与总线工具的 Host 服务。它还挂载当前树上能激活的 Web 页面：主页、收件箱、计划页、命令面板和 Space 已存视图渲染器。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
+`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、预算、agent 总线、Space 聊天、A2A，以及人力与总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板和 Space 已存视图渲染器；设置 `DSH_ORG_SPACE_ID` 后还有目标、仪表盘、信号和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
 
 ## 目录
 
@@ -71,7 +71,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 
 ### Web 页面
 
-在当前树上，侧栏新增主页、收件箱和计划页。组织、人力、常驻 agent、聊天、知识、目标、仪表盘、信号和自动化页面尚未挂载；见[已知限制与延期工作](#known-limitations-and-deferred-work)。它们的 Host 服务照常运行，模型工具和常驻线程会使用这些服务。
+在当前树上，侧栏新增主页、收件箱、计划页、组织、常驻 agent、聊天和知识。`DSH_ORG_SPACE_ID` 指定 Space 后，目标、仪表盘、信号、自动化和应用中心也会出现。人力页面未挂载；见[已知限制与延期工作](#known-limitations-and-deferred-work)。
 
 -----
 
@@ -81,7 +81,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。各行排在它们所注入的服务之后，读者可据此看到依赖顺序；Cordis 在注入的服务存在时启动每一行。服务来自 Web 应用的行（`space-peer-auth`、`resident-profile-controller` 和绑定 Space 的页面）在没有这些服务的 profile（例如 `headless`）上保持待定。客户端包的 Host 控制器和浏览器入口共用一行，因此若某页面的浏览器入口在等待当前树未挂载的生成 Remote，Web 客户端会报告 `web boot: N entries did not activate` 并停止。因此这些行没有插入。测试 [`profile.spec.ts`](tests/profile.spec.ts) 让 `org-profile` 的各行保持一致，在设置与不设置环境变量两种情况下用各包的 schema 验证每行解析后的配置，并检查顺序。
+本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。各行排在它们所注入的服务之后，读者可据此看到依赖顺序；Cordis 在注入的服务存在时启动每一行。服务来自 Web 应用的行（`space-peer-auth`、`resident-profile-controller` 和绑定 Space 的页面）在没有这些服务的 profile（例如 `headless`）上保持待定。客户端包的 Host 控制器和浏览器入口共用一行，每个页面行先挂载生成的 Remote 再注册页面。测试 [`profile.spec.ts`](tests/profile.spec.ts) 让 `org-profile` 的各行保持一致，在设置与不设置环境变量两种情况下用各包的 schema 验证每行解析后的配置，并检查顺序。
 
 | 文件 | 作用 |
 |---|---|
@@ -116,7 +116,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 <a id="known-limitations-and-deferred-work"></a>
 
 - **仅可选启用** — 本包不属于安装自带集合，也没有任何已发布的 profile 启用它。
-- **五个页面未挂载** — `client-ui-org`（组织、人力）、`client-ui-resident`（常驻 agent）、`client-ui-space-chat`（聊天）、`client-ui-knowledge`（知识）和 `client-ui-goals-dashboards`（目标、仪表盘、信号、自动化编辑器、应用中心）各自在等待当前树上未挂载的生成 Remote，挂载其中任何一个都会让整个 Web 客户端停止。[`cordis.patch.yml`](cordis.patch.yml) 列出了待添加的行；`client-ui-goals-dashboards` 还需要 `DSH_ORG_SPACE_ID`，即其成员可读取该 Host 的目标和信号的那一个 Space。
+- **人力页面未挂载** — `client-ui-org` 只挂载组织图；当前树上该包不注册人力页面。雇用、组装和离职通过 Host 服务和模型工具运行。`client-ui-goals-dashboards` 在 `DSH_ORG_SPACE_ID` 指定一个其成员可读取该 Host 目标和信号的 Space 之前保持禁用。
 - **需要 Web profile** — Space 和 Connection 来自 Web 应用组合包。
 - **取代 `org-profile`** — 两个组合包不能同时选用。
 

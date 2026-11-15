@@ -10913,9 +10913,24 @@ importers:
       '@moonweaveai/dsh-experimental-client-ui-command-palette':
         specifier: workspace:*
         version: link:../client-ui-command-palette
+      '@moonweaveai/dsh-experimental-client-ui-goals-dashboards':
+        specifier: workspace:*
+        version: link:../client-ui-goals-dashboards
       '@moonweaveai/dsh-experimental-client-ui-home-inbox':
         specifier: workspace:*
         version: link:../client-ui-home-inbox
+      '@moonweaveai/dsh-experimental-client-ui-knowledge':
+        specifier: workspace:*
+        version: link:../client-ui-knowledge
+      '@moonweaveai/dsh-experimental-client-ui-org':
+        specifier: workspace:*
+        version: link:../client-ui-org
+      '@moonweaveai/dsh-experimental-client-ui-resident':
+        specifier: workspace:*
+        version: link:../client-ui-resident
+      '@moonweaveai/dsh-experimental-client-ui-space-chat':
+        specifier: workspace:*
+        version: link:../client-ui-space-chat
       '@moonweaveai/dsh-experimental-client-ui-space-views':
         specifier: workspace:*
         version: link:../client-ui-space-views

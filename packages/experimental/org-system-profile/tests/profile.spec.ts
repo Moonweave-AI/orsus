@@ -76,15 +76,15 @@ describe('organization system profile bundle', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  it('mounts the Web pages that activate on this tree and defers the ones that wait for a generated Remote', () => {
+  it('mounts every organization page, keeping Goals and Dashboards behind the Space id', () => {
     const pages = rows.filter(entry => entry.id.startsWith('client-ui-')).map(entry => entry.id)
-    expect(pages).toEqual(['client-ui-command-palette', 'client-ui-home-inbox', 'client-ui-space-views'])
-    const source = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
-    const waiting = ['client-ui-org', 'client-ui-resident', 'client-ui-space-chat', 'client-ui-knowledge', 'client-ui-goals-dashboards']
-    for (const deferred of waiting) {
-      expect(source).toContain(`#   ${deferred} `)
-      expect(rows.some(entry => entry.id === deferred)).toBe(false)
-    }
+    expect(pages).toEqual([
+      'client-ui-knowledge', 'client-ui-home-inbox', 'client-ui-space-views', 'client-ui-org', 'client-ui-resident',
+      'client-ui-space-chat', 'client-ui-goals-dashboards',
+    ])
+    expect(row('command-palette').name).toBe('@moonweaveai/dsh-experimental-client-ui-command-palette')
+    expect(evaluate(row('client-ui-goals-dashboards').disabled, {})).toBe(true)
+    expect(evaluate(row('client-ui-goals-dashboards').disabled, { DSH_ORG_SPACE_ID: 'space-1' })).toBe(false)
   })
 
   describe.each([
