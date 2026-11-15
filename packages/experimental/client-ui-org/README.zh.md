@@ -70,7 +70,7 @@ kind: "package-reference"
 
 「今天」从 Host 时区的午夜开始。
 
-圈子选择器是 roving tabindex 列表：所选圈子是唯一的 Tab 停靠点，上、下、Home 和 End 选中并聚焦相邻圈子。列表带有可访问名称，被截断的圈子名以 `title` 保留完整文本，在常驻智能体档案中按 Esc 返回组织图。行、图标按钮和编制页字段显示 `:focus-visible` 焦点环。宽度低于 520px 时，两个页面使用 20px 栏边距和换行的行，375px 下没有横向滚动。编制页的申请表单、决定视图和离职向导可用 Esc 关闭；编制页签的行数超过 `longListThreshold`（正整数属性，默认 100，无效值抛出 `OrgConfigError`）时使用 `content-visibility: auto`。未做真实浏览器验证；jsdom 测试覆盖角色、标签和按键。
+圈子选择器是 roving tabindex 列表：所选圈子是唯一的 Tab 停靠点，上、下、Home 和 End 选中并聚焦相邻圈子。列表带有可访问名称，被截断的圈子名以 `title` 保留完整文本，在常驻智能体档案中按 Esc 返回组织图。行、图标按钮和编制页字段显示 `:focus-visible` 焦点环。宽度低于 520px 时，两个页面使用 20px 栏边距和换行的行，375px 下没有横向滚动。编制页的申请表单、决定视图和离职向导可用 Esc 关闭并把焦点交还打开它的控件。请求进行中、输入法组合期间以及在原生选择框中，Esc 被忽略。已输入内容时需要再按一次 Esc 才会放弃。在常驻智能体档案中，来自输入框或事实纠正编辑器的 Esc 不会离开档案。编制页签的行数超过 `longListThreshold`（正整数属性，默认 100，无效值抛出 `OrgConfigError`）时使用 `content-visibility: auto`。未做真实浏览器验证；jsdom 测试覆盖角色、标签和按键。
 
 ### 编制页面显示内容
 

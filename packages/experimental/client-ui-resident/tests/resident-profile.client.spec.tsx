@@ -389,6 +389,27 @@ describe('fact correction', () => {
     await act(async () => { finish(ok({ ok: true })); await Promise.resolve() })
   })
 
+  it('consumes Escape in the editor so a parent dialog or page does not also close, and skips handled Escape', async () => {
+    const scripted = port({ listFacts: facts([fact('f1')]) })
+    const outer = vi.fn()
+    render(
+      <div onKeyDown={outer}><ResidentProfile residentId={RESIDENT} port={scripted} t={makeTranslate(en)} /></div>,
+    )
+    await screen.findByRole('article')
+    await screen.findByText('Statement f1')
+    fireEvent.click(screen.getByRole('button', { name: en['facts.markWrongFor'].replace('{statement}', 'Statement f1') }))
+    const reason = screen.getByRole('textbox', { name: en['facts.reason'] })
+    outer.mockClear()
+    expect(fireEvent.keyDown(reason, { key: 'Escape' })).toBe(false)
+    expect(outer).not.toHaveBeenCalled()
+    await waitFor(() => { expect(screen.queryByRole('textbox', { name: en['facts.reason'] })).toBeNull() })
+    fireEvent.click(screen.getByRole('button', { name: en['facts.markWrongFor'].replace('{statement}', 'Statement f1') }))
+    const again = screen.getByRole('textbox', { name: en['facts.reason'] })
+    again.addEventListener('keydown', (event) => { event.preventDefault() })
+    fireEvent.keyDown(again, { key: 'Escape' })
+    expect(screen.getByRole('textbox', { name: en['facts.reason'] })).toBeTruthy()
+  })
+
   it('submits from the keyboard through the form', async () => {
     const scripted = port({ listFacts: facts([fact('f1')]) })
     const reason = await startCorrection(scripted)

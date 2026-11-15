@@ -2,6 +2,7 @@
 /** Organization chart: circle picker, one filled surface, member rows, profile entry, empty copy, and failures. */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
@@ -14,7 +15,8 @@ import {
 
 afterEach(() => {
   cleanup()
-  renderSlot.mockClear()
+  renderSlot.mockReset()
+  renderSlot.mockImplementation(() => 'resident profile')
 })
 
 type Port = ReturnType<typeof port>
@@ -388,5 +390,34 @@ describe('focus styling', () => {
       expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
       expect(sheet).toContain('@media (max-width: 520px)')
     }
+  })
+})
+
+describe('profile Escape handling', () => {
+  async function openProfile(slot: () => ReactNode) {
+    renderSlot.mockImplementation(slot as never)
+    await open(port())
+    fireEvent.click(screen.getByRole('button', { name: en['member.openProfile'].replace('{name}', 'Analyst') }))
+    return screen.getByRole('article')
+  }
+  const stillOpen = () => expect(screen.getByRole('button', { name: en['page.back'] })).toBeTruthy()
+
+  it.each(['textarea', 'input', 'select'])('keeps the profile open when Escape comes from a %s', async (tag) => {
+    await openProfile(() => createElement(tag, { 'data-testid': 'editor' }))
+    fireEvent.keyDown(screen.getByTestId('editor'), { key: 'Escape' })
+    stillOpen()
+  })
+
+  it('keeps the profile open when a child already handled Escape, or an input method is composing', async () => {
+    const article = await openProfile(() => createElement('button', {
+      'data-testid': 'child',
+      onKeyDown: (event: { preventDefault: () => void }) => { event.preventDefault() },
+    }))
+    fireEvent.keyDown(screen.getByTestId('child'), { key: 'Escape' })
+    stillOpen()
+    fireEvent.keyDown(article, { key: 'Escape', isComposing: true })
+    stillOpen()
+    fireEvent.keyDown(article, { key: 'Escape' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Product engineering')
   })
 })

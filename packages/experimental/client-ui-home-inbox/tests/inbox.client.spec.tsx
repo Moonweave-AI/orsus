@@ -347,6 +347,33 @@ describe('keyboard and accessibility', () => {
     expect(screen.getAllByRole('tab')[0]?.getAttribute('aria-selected')).toBe('true')
   })
 
+  it('leaves modified arrow keys to the browser on the tabs', async () => {
+    await open(port({}, many()))
+    const tabs = screen.getByRole('tablist')
+    for (const modifier of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+      expect(fireEvent.keyDown(tabs, { key: 'ArrowRight', ...modifier })).toBe(true)
+    }
+    expect(screen.getAllByRole('tab')[0]?.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('keeps the selection when Escape comes from a native select or text input, but not from a checkbox', async () => {
+    await open(port({}, many()))
+    fireEvent.click(screen.getByLabelText(en['list.selectAll']))
+    const article = screen.getByRole('article')
+    const select = document.createElement('select')
+    const text = document.createElement('input')
+    text.type = 'text'
+    article.append(select, text)
+    const count = en['batch.count'].replace('{count}', '3')
+    fireEvent.keyDown(select, { key: 'Escape' })
+    fireEvent.keyDown(text, { key: 'Escape' })
+    expect(screen.getByText(count)).toBeTruthy()
+    fireEvent.keyDown(screen.getByLabelText(en['list.selectAll']), { key: 'Escape' })
+    expect(screen.queryByText(count)).toBeNull()
+    select.remove()
+    text.remove()
+  })
+
   it('ignores tab arrows while a decision is in flight', async () => {
     const pending = Promise.withResolvers<ReturnType<typeof ok<{ settled: string[]; failed: [] }>>>()
     await open(port({ decide: () => pending.promise }, many()))

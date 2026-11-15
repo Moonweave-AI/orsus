@@ -148,9 +148,10 @@ export function Dashboards({ port, t, longListThreshold }: DashboardsProps): Rea
  * @returns one card.
  */
 export function DashboardCard({ card, t }: { readonly card: DashboardCardView; readonly t: DashboardTranslate }): ReactNode {
+  const headingId = `dashboard-card-${card.id}`
   return (
-    <section className={css.card} data-kind={card.kind} aria-label={card.title}>
-      <h2>{card.title}</h2>
+    <section className={css.card} data-kind={card.kind} aria-labelledby={headingId}>
+      <h2 id={headingId}>{card.title}</h2>
       <p>{t(`kind.${card.kind}`)}</p>
       {cardBody(card, t)}
     </section>

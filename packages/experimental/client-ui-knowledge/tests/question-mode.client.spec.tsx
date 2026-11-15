@@ -54,9 +54,10 @@ describe('failure keys', () => {
 describe('accessibility', () => {
   it('labels the answer as a polite live region and the citations as a list', async () => {
     render(<QuestionMode text="billing" port={port()} t={t} />)
+    expect(screen.getByRole('status', { name: en['aria.answer'] }).textContent).toBe('')
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
-    const region = await screen.findByRole('region', { name: en['aria.answer'] })
-    expect(region.getAttribute('aria-live')).toBe('polite')
+    const region = await screen.findByText('billing excerpt')
+    expect(region.closest('[role="status"]')?.getAttribute('aria-label')).toBe(en['aria.answer'])
     expect(screen.getByRole('list', { name: en['aria.citations'] }).children).toHaveLength(3)
   })
 
@@ -64,7 +65,7 @@ describe('accessibility', () => {
     const remote = port({ ask: vi.fn(async () => ({ ok: true as const, value: { ...answer, citations: [] } })) })
     render(<QuestionMode text="billing" port={remote} t={t} />)
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
-    await screen.findByRole('region', { name: en['aria.answer'] })
+    await screen.findByText('billing excerpt')
     expect(screen.queryByRole('list')).toBeNull()
     const sheet = readFileSync(resolve(import.meta.dirname, '../src/client/QuestionMode.module.css'), 'utf8')
     expect(sheet).toContain('overflow-wrap: anywhere')

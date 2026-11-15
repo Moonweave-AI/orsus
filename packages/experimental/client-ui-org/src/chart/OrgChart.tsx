@@ -94,7 +94,10 @@ export function OrgChart({ port, t, renderSlot }: OrgChartProps): ReactNode {
         className={css.column}
         aria-labelledby="org-chart-title"
         onKeyDown={(event) => {
-          if (event.key === 'Escape') { event.preventDefault(); setProfileId(undefined) }
+          if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
+          if ((event.target as HTMLElement).closest('input, textarea, select, [contenteditable]') !== null) return
+          event.preventDefault()
+          setProfileId(undefined)
         }}
       >
         <header className={`${css.heading} ${css.inset}`}>

@@ -34,11 +34,13 @@ exports[`dashboard reading > records the card layout 1`] = `
       role="group"
     >
       <section
-        aria-label="Open tasks"
+        aria-labelledby="dashboard-card-metric"
         class="card"
         data-kind="metric"
       >
-        <h2>
+        <h2
+          id="dashboard-card-metric"
+        >
           Open tasks
         </h2>
         <p>
@@ -49,11 +51,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Zero"
+        aria-labelledby="dashboard-card-zero"
         class="card"
         data-kind="metric"
       >
-        <h2>
+        <h2
+          id="dashboard-card-zero"
+        >
           Zero
         </h2>
         <p>
@@ -64,11 +68,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Blank metric"
+        aria-labelledby="dashboard-card-blank"
         class="card"
         data-kind="metric"
       >
-        <h2>
+        <h2
+          id="dashboard-card-blank"
+        >
           Blank metric
         </h2>
         <p>
@@ -79,11 +85,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Missing metric"
+        aria-labelledby="dashboard-card-gone"
         class="card"
         data-kind="metric"
       >
-        <h2>
+        <h2
+          id="dashboard-card-gone"
+        >
           Missing metric
         </h2>
         <p>
@@ -94,11 +102,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Down metric"
+        aria-labelledby="dashboard-card-down"
         class="card"
         data-kind="metric"
       >
-        <h2>
+        <h2
+          id="dashboard-card-down"
+        >
           Down metric
         </h2>
         <p>
@@ -109,11 +119,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Trend"
+        aria-labelledby="dashboard-card-line"
         class="card"
         data-kind="line"
       >
-        <h2>
+        <h2
+          id="dashboard-card-line"
+        >
           Trend
         </h2>
         <p>
@@ -128,11 +140,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         />
       </section>
       <section
-        aria-label="Flat"
+        aria-labelledby="dashboard-card-flat"
         class="card"
         data-kind="line"
       >
-        <h2>
+        <h2
+          id="dashboard-card-flat"
+        >
           Flat
         </h2>
         <p>
@@ -150,11 +164,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Empty line"
+        aria-labelledby="dashboard-card-empty-line"
         class="card"
         data-kind="line"
       >
-        <h2>
+        <h2
+          id="dashboard-card-empty-line"
+        >
           Empty line
         </h2>
         <p>
@@ -162,11 +178,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Line down"
+        aria-labelledby="dashboard-card-line-down"
         class="card"
         data-kind="line"
       >
-        <h2>
+        <h2
+          id="dashboard-card-line-down"
+        >
           Line down
         </h2>
         <p>
@@ -177,11 +195,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Bars"
+        aria-labelledby="dashboard-card-bar"
         class="card"
         data-kind="bar"
       >
-        <h2>
+        <h2
+          id="dashboard-card-bar"
+        >
           Bars
         </h2>
         <p>
@@ -228,11 +248,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Bars open"
+        aria-labelledby="dashboard-card-bar-open"
         class="card"
         data-kind="bar"
       >
-        <h2>
+        <h2
+          id="dashboard-card-bar-open"
+        >
           Bars open
         </h2>
         <p>
@@ -260,11 +282,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Bars down"
+        aria-labelledby="dashboard-card-bar-down"
         class="card"
         data-kind="bar"
       >
-        <h2>
+        <h2
+          id="dashboard-card-bar-down"
+        >
           Bars down
         </h2>
         <p>
@@ -275,11 +299,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Shares"
+        aria-labelledby="dashboard-card-pie"
         class="card"
         data-kind="pie"
       >
-        <h2>
+        <h2
+          id="dashboard-card-pie"
+        >
           Shares
         </h2>
         <p>
@@ -310,11 +336,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Empty pie"
+        aria-labelledby="dashboard-card-pie-zero"
         class="card"
         data-kind="pie"
       >
-        <h2>
+        <h2
+          id="dashboard-card-pie-zero"
+        >
           Empty pie
         </h2>
         <p>
@@ -334,11 +362,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Pie down"
+        aria-labelledby="dashboard-card-pie-down"
         class="card"
         data-kind="pie"
       >
-        <h2>
+        <h2
+          id="dashboard-card-pie-down"
+        >
           Pie down
         </h2>
         <p>
@@ -349,11 +379,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Tasks"
+        aria-labelledby="dashboard-card-tasks"
         class="card"
         data-kind="task-list"
       >
-        <h2>
+        <h2
+          id="dashboard-card-tasks"
+        >
           Tasks
         </h2>
         <p>
@@ -390,11 +422,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Open list"
+        aria-labelledby="dashboard-card-tasks-open"
         class="card"
         data-kind="task-list"
       >
-        <h2>
+        <h2
+          id="dashboard-card-tasks-open"
+        >
           Open list
         </h2>
         <p>
@@ -405,11 +439,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         />
       </section>
       <section
-        aria-label="Burn"
+        aria-labelledby="dashboard-card-burn"
         class="card"
         data-kind="burndown"
       >
-        <h2>
+        <h2
+          id="dashboard-card-burn"
+        >
           Burn
         </h2>
         <p>
@@ -440,11 +476,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Burn open"
+        aria-labelledby="dashboard-card-burn-open"
         class="card"
         data-kind="burndown"
       >
-        <h2>
+        <h2
+          id="dashboard-card-burn-open"
+        >
           Burn open
         </h2>
         <p>
@@ -472,11 +510,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Load"
+        aria-labelledby="dashboard-card-load"
         class="card"
         data-kind="workload"
       >
-        <h2>
+        <h2
+          id="dashboard-card-load"
+        >
           Load
         </h2>
         <p>
@@ -510,11 +550,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Load cap"
+        aria-labelledby="dashboard-card-load-cap"
         class="card"
         data-kind="workload"
       >
-        <h2>
+        <h2
+          id="dashboard-card-load-cap"
+        >
           Load cap
         </h2>
         <p>
@@ -540,11 +582,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Staff"
+        aria-labelledby="dashboard-card-staff"
         class="card"
         data-kind="workforce"
       >
-        <h2>
+        <h2
+          id="dashboard-card-staff"
+        >
           Staff
         </h2>
         <p>
@@ -572,11 +616,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Staff down"
+        aria-labelledby="dashboard-card-staff-down"
         class="card"
         data-kind="workforce"
       >
-        <h2>
+        <h2
+          id="dashboard-card-staff-down"
+        >
           Staff down
         </h2>
         <p>
@@ -587,11 +633,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Radar"
+        aria-labelledby="dashboard-card-radar"
         class="card"
         data-kind="signal-radar"
       >
-        <h2>
+        <h2
+          id="dashboard-card-radar"
+        >
           Radar
         </h2>
         <p>
@@ -626,11 +674,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Radar open"
+        aria-labelledby="dashboard-card-radar-open"
         class="card"
         data-kind="signal-radar"
       >
-        <h2>
+        <h2
+          id="dashboard-card-radar-open"
+        >
           Radar open
         </h2>
         <p>
@@ -641,11 +691,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         />
       </section>
       <section
-        aria-label="Radar down"
+        aria-labelledby="dashboard-card-radar-down"
         class="card"
         data-kind="signal-radar"
       >
-        <h2>
+        <h2
+          id="dashboard-card-radar-down"
+        >
           Radar down
         </h2>
         <p>
@@ -656,11 +708,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Summary"
+        aria-labelledby="dashboard-card-sum"
         class="card"
         data-kind="agent-summary"
       >
-        <h2>
+        <h2
+          id="dashboard-card-sum"
+        >
           Summary
         </h2>
         <p>
@@ -713,11 +767,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </ul>
       </section>
       <section
-        aria-label="Embed"
+        aria-labelledby="dashboard-card-embed"
         class="card"
         data-kind="embedded-page"
       >
-        <h2>
+        <h2
+          id="dashboard-card-embed"
+        >
           Embed
         </h2>
         <p>
@@ -728,11 +784,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Embed blank"
+        aria-labelledby="dashboard-card-embed-blank"
         class="card"
         data-kind="embedded-page"
       >
-        <h2>
+        <h2
+          id="dashboard-card-embed-blank"
+        >
           Embed blank
         </h2>
         <p>
@@ -743,11 +801,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Embed hide"
+        aria-labelledby="dashboard-card-embed-hide"
         class="card"
         data-kind="embedded-page"
       >
-        <h2>
+        <h2
+          id="dashboard-card-embed-hide"
+        >
           Embed hide
         </h2>
         <p>
@@ -758,11 +818,13 @@ exports[`dashboard reading > records the card layout 1`] = `
         </p>
       </section>
       <section
-        aria-label="Embed miss"
+        aria-labelledby="dashboard-card-embed-miss"
         class="card"
         data-kind="embedded-page"
       >
-        <h2>
+        <h2
+          id="dashboard-card-embed-miss"
+        >
           Embed miss
         </h2>
         <p>

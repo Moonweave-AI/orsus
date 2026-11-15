@@ -99,9 +99,11 @@ export function QuestionMode({ text, port, t }: {
       {phase === 'asking' && (
         <p className={css.status} role="status"><StateDot state="ongoing" />{t('asking')}</p>
       )}
+      <div role="status" aria-label={t('aria.answer')}>
+        {answer === undefined ? null : <p className={css.answer}>{answer.answer}</p>}
+      </div>
       {answer !== undefined && (
         <>
-          <p className={css.answer} role="region" aria-label={t('aria.answer')} aria-live="polite">{answer.answer}</p>
           {answer.citations.length > 0 && (
             <ul className={css.citations} aria-label={t('aria.citations')}>
               {answer.citations.map(citation => (

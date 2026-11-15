@@ -1,6 +1,7 @@
 /** Circle picker keyboard targets. */
 import { expect, it } from 'vitest'
-import { DEFAULT_LONG_LIST_THRESHOLD, OrgConfigError, pickerTarget, resolveLongListThreshold } from '../src/chart/navigation.ts'
+import { pickerTarget } from '../src/chart/navigation.ts'
+import { DEFAULT_LONG_LIST_THRESHOLD, OrgConfigError, resolveLongListThreshold } from '../src/workforce/long-list.ts'
 
 it('moves down and up, clamps at the ends, and supports Home and End', () => {
   expect(pickerTarget('ArrowDown', 0, 3)).toBe(1)

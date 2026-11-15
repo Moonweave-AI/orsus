@@ -226,7 +226,7 @@ function Loaded({
       if (event.target instanceof HTMLTextAreaElement) {
         event.preventDefault()
         event.currentTarget.focus()
-      } else if (some) {
+      } else if (some && !ownsEscape(event.target)) {
         event.preventDefault()
         onSelectVisible([])
       }
@@ -258,7 +258,7 @@ function Loaded({
     rowButtons.current.get(id)?.focus()
   }
   const onTabsKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (deciding) return
+    if (deciding || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
     const target = rovingTarget(event.key, INBOX_SECTIONS.indexOf(section), INBOX_SECTIONS.length, 'horizontal')
     const id = target === undefined ? undefined : INBOX_SECTIONS[target]
     if (id === undefined) return
@@ -360,6 +360,11 @@ function Loaded({
       )}
     </article>
   )
+}
+
+/** Whether the focused control uses Escape itself: a native select or a text-like input. */
+function ownsEscape(target: EventTarget): boolean {
+  return target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'checkbox')
 }
 
 function Batch({

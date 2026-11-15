@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Input, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import { useAction } from './actions.ts'
+import { useEscapeDismiss, useReturnFocus } from './dismiss.ts'
 import { failureKey, type WorkforceTranslate } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 import type { WorkforcePort } from './port.ts'
@@ -32,6 +33,8 @@ export function OffboardingWizard({ port, t, residentId, onDone, onCancel }: {
   const [reason, setReason] = useState<WorkforceOffboardingReason>('other')
   const [detail, setDetail] = useState('')
   const send = useAction()
+  const dismiss = useEscapeDismiss({ busy: send.busy, dirty: detail.trim() !== '', onDismiss: onCancel })
+  useReturnFocus()
   useEffect(() => {
     const controller = new AbortController()
     void port.previewOffboarding({ residentId }, controller.signal).then((result) => {
@@ -61,9 +64,10 @@ export function OffboardingWizard({ port, t, residentId, onDone, onCancel }: {
     <form
       className={css.card}
       aria-label={t('offboarding.title', { name: view.name })}
-      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onCancel() } }}
+      onKeyDown={dismiss.onKeyDown}
       onSubmit={(event) => { event.preventDefault(); submit() }}>
       <h2 className={css.cardTitle}>{t('offboarding.title', { name: view.name })}</h2>
+      {dismiss.confirming ? <p className={css.notice} role="status">{t('escape.confirm')}</p> : null}
       {step === 'review'
         ? (
           <>

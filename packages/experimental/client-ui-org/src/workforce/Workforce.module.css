@@ -251,3 +251,7 @@ button.row {
   content-visibility: auto;
   contain-intrinsic-size: auto 64px;
 }
+
+.panel[data-long='true'] .list > li :focus-visible {
+  outline-offset: -2px;
+}

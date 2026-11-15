@@ -6,7 +6,7 @@ import type { RemoteFailure, RemoteResult } from '@moonweaveai/dsh-typert-protoc
 import { ArchivedTab } from './ArchivedTab.tsx'
 import { RequisitionsTab } from './RequisitionsTab.tsx'
 import { ResidentsTab } from './ResidentsTab.tsx'
-import { resolveLongListThreshold } from '../chart/navigation.ts'
+import { resolveLongListThreshold } from './long-list.ts'
 import { failureKey, type WorkforceTranslate } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 import type { WorkforcePort } from './port.ts'

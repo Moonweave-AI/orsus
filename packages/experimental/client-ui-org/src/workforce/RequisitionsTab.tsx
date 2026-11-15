@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Button, IconPlusOutlineRegular, Input, SegmentedControl, Tag } from '@moonweaveai/dsh-client-ui-primitives'
+import { useEscapeDismiss, useReturnFocus } from './dismiss.ts'
 import { useAction } from './actions.ts'
 import { STATE_TONE, formatDate, parseScopes, splitList } from './model.ts'
 import type { TabProps } from './ArchivedTab.tsx'
@@ -68,6 +69,8 @@ function RequisitionDecision({ port, t, row, onChanged, onClose }: TabProps & {
 }): ReactNode {
   const [note, setNote] = useState('')
   const action = useAction()
+  const dismiss = useEscapeDismiss({ busy: action.busy, dirty: note.trim() !== '', onDismiss: onClose })
+  useReturnFocus()
   const decide = (decision: 'approved' | 'rejected'): void => {
     action.run(() => port.decideRequisition({
       requisitionId: row.id, decision, revision: row.revision, ...note.trim().length === 0 ? {} : { note: note.trim() },
@@ -78,9 +81,10 @@ function RequisitionDecision({ port, t, row, onChanged, onClose }: TabProps & {
     <section
       className={css.card}
       aria-label={t('requisition.decisionFor', { role: row.role })}
-      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}
+      onKeyDown={dismiss.onKeyDown}
     >
       <h2 className={css.cardTitle}>{row.role}</h2>
+      {dismiss.confirming ? <p className={css.notice} role="status">{t('escape.confirm')}</p> : null}
       <p className={css.body}>{row.purpose}</p>
       <dl className={css.facts}>
         <dt>{t('field.justification')}</dt><dd>{row.justification}</dd>
@@ -131,6 +135,9 @@ function RequisitionForm({ port, t, circles, onDone, onCancel }: Pick<TabProps, 
   const [kind, setKind] = useState<WorkforceRequisitionKind>('standing')
   const [invalid, setInvalid] = useState(false)
   const action = useAction()
+  const dirty = Object.values(fields).some(value => value.trim() !== '')
+  const dismiss = useEscapeDismiss({ busy: action.busy, dirty, onDismiss: onCancel })
+  useReturnFocus()
   const set = (name: keyof typeof fields) => (event: { readonly target: { readonly value: string } }): void => {
     setFields(current => ({ ...current, [name]: event.target.value }))
   }
@@ -164,9 +171,10 @@ function RequisitionForm({ port, t, circles, onDone, onCancel }: Pick<TabProps, 
     <form
       className={css.card}
       aria-label={t('form.title')}
-      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onCancel() } }}
+      onKeyDown={dismiss.onKeyDown}
       onSubmit={(event) => { event.preventDefault(); submit() }}>
       <h2 className={css.cardTitle}>{t('form.title')}</h2>
+      {dismiss.confirming ? <p className={css.notice} role="status">{t('escape.confirm')}</p> : null}
       <label className={css.field}>
         <span>{t('field.role')}</span>
         <Input value={fields.role} onChange={set('role')} />

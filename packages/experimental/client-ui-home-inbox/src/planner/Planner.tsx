@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import {
   Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
@@ -28,6 +28,9 @@ export interface PlannerProps extends PlannerInjected {
 
 type Mode = 'day' | 'week'
 
+/** Arm buttons by task id, so focus can return to the moved task after a placement. */
+const ArmButtons = createContext<Map<string, HTMLButtonElement>>(new Map())
+
 type Ready = {
   readonly status: 'ready'
   readonly view: PlannerView
@@ -54,6 +57,8 @@ export function Planner({ port, t, accessSignal }: PlannerProps): ReactNode {
   const [placing, setPlacing] = useState(false)
   const [notice, setNotice] = useState<FailureMessage | undefined>(undefined)
   const [armedId, setArmedId] = useState<string | undefined>(undefined)
+  const armButtons = useRef(new Map<string, HTMLButtonElement>())
+  const refocus = useRef<string | undefined>(undefined)
   const dragging = useRef<string | undefined>(undefined)
   const placingRef = useRef(false)
   const tasksRef = useRef<readonly PlannerTask[]>([])
@@ -123,6 +128,7 @@ export function Planner({ port, t, accessSignal }: PlannerProps): ReactNode {
 
   const placeArmed = (task: PlannerTask, day: Date, hour: number): void => {
     setArmedId(undefined)
+    refocus.current = task.id
     place(task, day, hour)
   }
   const beginDrag = (event: DragEvent<HTMLElement>, id: string): void => {
@@ -143,6 +149,12 @@ export function Planner({ port, t, accessSignal }: PlannerProps): ReactNode {
     if (task === undefined) return
     place(task, day, hour)
   }
+
+  useEffect(() => {
+    if (refocus.current === undefined || placing || load.status !== 'ready' || load.refreshing) return
+    armButtons.current.get(refocus.current)?.focus()
+    refocus.current = undefined
+  }, [load, placing])
 
   if (load.status === 'loading') {
     return (
@@ -166,24 +178,26 @@ export function Planner({ port, t, accessSignal }: PlannerProps): ReactNode {
     )
   }
   return (
-    <Loaded
-      load={load}
-      t={t}
-      anchor={anchor}
-      mode={mode}
-      placing={placing}
-      reload={reload}
-      onMode={setMode}
-      onShift={(direction) => { setAnchor(current => shiftAnchor(current, mode, direction)) }}
-      beginDrag={beginDrag}
-      endDrag={endDrag}
-      allowDrop={allowDrop}
-      dropOn={dropOn}
-      notice={notice}
-      armedId={placing ? undefined : armedId}
-      onArm={setArmedId}
-      placeArmed={placeArmed}
-    />
+    <ArmButtons.Provider value={armButtons.current}>
+      <Loaded
+        load={load}
+        t={t}
+        anchor={anchor}
+        mode={mode}
+        placing={placing}
+        reload={reload}
+        onMode={setMode}
+        onShift={(direction) => { setAnchor(current => shiftAnchor(current, mode, direction)) }}
+        beginDrag={beginDrag}
+        endDrag={endDrag}
+        allowDrop={allowDrop}
+        dropOn={dropOn}
+        notice={notice}
+        armedId={placing ? undefined : armedId}
+        onArm={setArmedId}
+        placeArmed={placeArmed}
+      />
+    </ArmButtons.Provider>
   )
 }
 
@@ -452,8 +466,10 @@ function ArmButton({ task, armed, t, onArm }: {
   readonly onArm: (id: string | undefined) => void
 }): ReactNode {
   const on = armed?.id === task.id
+  const buttons = useContext(ArmButtons)
   return (
     <Button
+      ref={(node) => { if (node === null) buttons.delete(task.id); else buttons.set(task.id, node) }}
       variant="ghost"
       size="sm"
       aria-pressed={on}

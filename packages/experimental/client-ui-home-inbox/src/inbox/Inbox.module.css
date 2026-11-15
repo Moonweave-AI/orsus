@@ -407,3 +407,7 @@ button.iconButton {
   content-visibility: auto;
   contain-intrinsic-size: auto 84px;
 }
+
+.list[data-long='true'] > .item :focus-visible {
+  outline-offset: -2px;
+}

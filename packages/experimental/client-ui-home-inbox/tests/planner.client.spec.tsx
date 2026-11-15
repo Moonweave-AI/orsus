@@ -353,6 +353,21 @@ describe('keyboard placement', () => {
     await waitFor(() => { expect(screen.queryByRole('status')).toBeNull() })
   })
 
+  it('returns focus to the moved task after a placement, and after a refused one', async () => {
+    const scripted = port()
+    await open(scripted)
+    fireEvent.click(move())
+    fireEvent.click(screen.getAllByRole('button', { name: /^Place Write the note at/ })[10]!)
+    await waitFor(() => { expect(scripted.getView).toHaveBeenCalledTimes(2) })
+    await waitFor(() => { expect(document.activeElement).toBe(move()) })
+    const refused = port({ place: () => Promise.resolve({ ok: false, error: new RemoteError('planner/invalid-request', 'no', { reason: 'order' }) }) })
+    cleanup()
+    await open(refused)
+    fireEvent.click(move())
+    fireEvent.click(screen.getAllByRole('button', { name: /^Place Write the note at/ })[3]!)
+    await waitFor(() => { expect(document.activeElement).toBe(move()) })
+  })
+
   it('toggles the selection off and cancels it with Escape', async () => {
     await open()
     fireEvent.click(move())

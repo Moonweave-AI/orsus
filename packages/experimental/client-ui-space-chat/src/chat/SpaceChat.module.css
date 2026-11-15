@@ -467,3 +467,7 @@ button.channel:focus-visible,
   content-visibility: auto;
   contain-intrinsic-size: auto 72px;
 }
+
+.messages[data-long='true'] > li :focus-visible {
+  outline-offset: -2px;
+}

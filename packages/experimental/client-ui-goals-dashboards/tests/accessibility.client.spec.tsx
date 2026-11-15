@@ -44,7 +44,9 @@ describe('Dashboards', () => {
     render(<Dashboards port={dashboardsPort()} t={makeTranslate(dashboardsEn)} longListThreshold={3} />)
     const group = await screen.findByRole('group', { name: dashboardsEn.cards })
     expect(group.getAttribute('data-long')).toBe('true')
-    expect(screen.getByRole('region', { name: 'Open tasks' })).toBeTruthy()
+    const card = screen.getByRole('region', { name: 'Open tasks' })
+    expect(card.getAttribute('aria-label')).toBeNull()
+    expect(card.getAttribute('aria-labelledby')).toBe(card.querySelector('h2')?.id)
     expect(screen.getByRole('img', { name: dashboardsEn['chart.line'].replace('{title}', 'Trend') })).toBeTruthy()
   })
 
