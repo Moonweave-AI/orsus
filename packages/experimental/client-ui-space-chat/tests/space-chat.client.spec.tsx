@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 /** Chat page: channel list, selection, narrow panes, thread loading, posting, and failures. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
@@ -420,5 +422,67 @@ describe('structured cards', () => {
     expect(screen.getAllByRole('group').length).toBe(5)
     const frozenGroup = screen.getByRole('group', { name: en['action.group'].replace('{act}', en['card.act.escalate']) })
     for (const button of within(frozenGroup).getAllByRole('button')) expect((button as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('keyboard and long timelines', () => {
+  const other = () => channel({ id: 'chan-2', name: 'Knowledge', scopeKind: 'project', projection: false, canConvert: false, members: [ME] })
+  const third = () => channel({ id: 'chan-3', name: 'Support', scopeKind: 'project', projection: false, canConvert: false, members: [ME] })
+  const rows = () => screen.getAllByRole('button').filter(node => node.getAttribute('aria-label')?.startsWith('Open '))
+
+  async function openMany() {
+    await open(port({ listChannels: () => Promise.resolve(ok(list({ channels: [channel(), other(), third()] }))) }))
+  }
+
+  it('keeps one tab stop in the channel list and moves it with arrow keys, Home, and End', async () => {
+    await openMany()
+    const nav = screen.getByRole('navigation', { name: en['page.channels'] })
+    expect(rows().map(node => node.tabIndex)).toEqual([0, -1, -1])
+    const list = nav.querySelector('ul')!
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    expect(rows().map(node => node.tabIndex)).toEqual([-1, 0, -1])
+    expect(document.activeElement).toBe(rows()[1])
+    fireEvent.keyDown(list, { key: 'End' })
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(rows()[2])
+    fireEvent.keyDown(list, { key: 'ArrowUp' })
+    fireEvent.keyDown(list, { key: 'Home' })
+    expect(document.activeElement).toBe(rows()[0])
+    expect(rows()[0]?.getAttribute('aria-current')).toBe('true')
+  })
+
+  it('ignores modified and unrelated keys and keeps selection until a row is opened', async () => {
+    await openMany()
+    const list = screen.getByRole('navigation', { name: en['page.channels'] }).querySelector('ul')!
+    fireEvent.keyDown(list, { key: 'ArrowDown', ctrlKey: true })
+    fireEvent.keyDown(list, { key: 'ArrowDown', metaKey: true })
+    fireEvent.keyDown(list, { key: 'ArrowDown', altKey: true })
+    fireEvent.keyDown(list, { key: 'q' })
+    expect(rows().map(node => node.tabIndex)).toEqual([0, -1, -1])
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    fireEvent.click(rows()[1]!)
+    expect(rows()[1]?.getAttribute('aria-current')).toBe('true')
+  })
+
+  it('marks long timelines and leaves short ones alone', async () => {
+    const many = Array.from({ length: 3 }, (_, index) => message({ id: `m${String(index)}`, content: `Line ${String(index)}` }))
+    const scripted = port({ getTimeline: () => Promise.resolve(ok(timeline({ messages: many }))) })
+    render(<SpaceChat port={scripted} t={makeTranslate(en)} longListThreshold={2} />)
+    await screen.findByText('Line 2')
+    expect(screen.getByRole('log').querySelector('ol')?.getAttribute('data-long')).toBe('true')
+    cleanup()
+    render(<SpaceChat port={scripted} t={makeTranslate(en)} longListThreshold={3} />)
+    await screen.findByText('Line 2')
+    expect(screen.getByRole('log').querySelector('ol')?.hasAttribute('data-long')).toBe(false)
+  })
+
+  it('rejects an invalid threshold and ships focus and long-list styles', () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(() => render(<SpaceChat port={port()} t={makeTranslate(en)} longListThreshold={0} />)).toThrow(/positive integer/)
+    quiet.mockRestore()
+    const sheet = readFileSync(resolve(import.meta.dirname, '../src/chat/SpaceChat.module.css'), 'utf8')
+    expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
+    expect(sheet).toContain('content-visibility: auto')
+    expect(sheet).toContain('@media (max-width')
   })
 })

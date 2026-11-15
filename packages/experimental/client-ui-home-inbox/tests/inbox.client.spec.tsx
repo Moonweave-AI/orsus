@@ -292,6 +292,138 @@ describe('decisions', () => {
   })
 })
 
+describe('keyboard and accessibility', () => {
+  const many = () => [row(), row({ id: 'a2', title: 'Second' }), row({ id: 'a3', title: 'Third' })]
+
+  it('keeps one tab stop in the list and labels it', async () => {
+    await open(port({}, many()))
+    expect(screen.getByRole('list', { name: en['list.label'] })).toBeTruthy()
+    const rows = screen.getAllByRole('button').filter(node => node.getAttribute('aria-label')?.includes('Analyst'))
+    expect(rows.map(node => node.tabIndex)).toEqual([0, -1, -1])
+    const boxes = screen.getAllByRole('checkbox').filter(node => node.getAttribute('aria-label')?.startsWith('Select ') && node.getAttribute('aria-label') !== en['list.selectAll'])
+    expect(boxes.map(node => node.tabIndex)).toEqual([0, -1, -1])
+  })
+
+  it('moves focus with arrow keys, Home, and End and clamps at the ends', async () => {
+    await open(port({}, many()))
+    const list = screen.getByRole('list', { name: en['list.label'] })
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+    expect(document.activeElement?.getAttribute('aria-label')).toContain('Second')
+    fireEvent.keyDown(list, { key: 'End' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Third')
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Third')
+    fireEvent.keyDown(list, { key: 'Home' })
+    fireEvent.keyDown(list, { key: 'ArrowUp' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Approve the purchase')
+  })
+
+  it('ignores modified keys and typing in the list, and unrelated keys', async () => {
+    await open(port({}, many()))
+    const list = screen.getByRole('list', { name: en['list.label'] })
+    fireEvent.keyDown(list, { key: 'ArrowDown', ctrlKey: true })
+    fireEvent.keyDown(list, { key: 'ArrowDown', metaKey: true })
+    fireEvent.keyDown(list, { key: 'ArrowDown', altKey: true })
+    fireEvent.keyDown(list, { key: 'q' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Approve the purchase')
+    fireEvent.keyDown(screen.getByLabelText(en['note.label']), { key: 'ArrowDown' })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Approve the purchase')
+  })
+
+  it('navigates tabs with arrow keys and keeps one tab stop', async () => {
+    await open(port({}, many()))
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map(node => node.tabIndex)).toEqual([0, -1, -1, -1])
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' })
+    expect(screen.getAllByRole('tab')[1]?.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(screen.getAllByRole('tab')[1])
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'End' })
+    expect(screen.getAllByRole('tab')[3]?.getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'Home' })
+    expect(screen.getAllByRole('tab')[0]?.getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'x' })
+    expect(screen.getAllByRole('tab')[0]?.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('leaves modified arrow keys to the browser on the tabs', async () => {
+    await open(port({}, many()))
+    const tabs = screen.getByRole('tablist')
+    for (const modifier of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+      expect(fireEvent.keyDown(tabs, { key: 'ArrowRight', ...modifier })).toBe(true)
+    }
+    expect(screen.getAllByRole('tab')[0]?.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('keeps the selection when Escape comes from a native select or text input, but not from a checkbox', async () => {
+    await open(port({}, many()))
+    fireEvent.click(screen.getByLabelText(en['list.selectAll']))
+    const article = screen.getByRole('article')
+    const select = document.createElement('select')
+    const text = document.createElement('input')
+    text.type = 'text'
+    article.append(select, text)
+    const count = en['batch.count'].replace('{count}', '3')
+    fireEvent.keyDown(select, { key: 'Escape' })
+    fireEvent.keyDown(text, { key: 'Escape' })
+    expect(screen.getByText(count)).toBeTruthy()
+    fireEvent.keyDown(screen.getByLabelText(en['list.selectAll']), { key: 'Escape' })
+    expect(screen.queryByText(count)).toBeNull()
+    select.remove()
+    text.remove()
+  })
+
+  it('ignores tab arrows while a decision is in flight', async () => {
+    const pending = Promise.withResolvers<ReturnType<typeof ok<{ settled: string[]; failed: [] }>>>()
+    await open(port({ decide: () => pending.promise }, many()))
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'a' })
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' })
+    expect(screen.getAllByRole('tab')[0]?.getAttribute('aria-selected')).toBe('true')
+    pending.resolve(ok({ settled: ['a1'], failed: [] }))
+    await waitFor(() => { expect(screen.getAllByRole('tab')[0]?.hasAttribute('disabled')).toBe(false) })
+  })
+
+  it('clears the selection with Escape and returns focus from the note field', async () => {
+    await open(port({}, many()))
+    fireEvent.click(screen.getByLabelText(en['list.selectAll']))
+    expect(screen.getByText(en['batch.count'].replace('{count}', '3'))).toBeTruthy()
+    const article = screen.getByRole('article')
+    fireEvent.keyDown(article, { key: 'Escape', ctrlKey: true })
+    expect(screen.getByText(en['batch.count'].replace('{count}', '3'))).toBeTruthy()
+    fireEvent.keyDown(article, { key: 'Escape' })
+    expect(screen.queryByText(en['batch.count'].replace('{count}', '3'))).toBeNull()
+    fireEvent.keyDown(article, { key: 'Escape' })
+    const note = screen.getByLabelText(en['note.label'])
+    note.focus()
+    fireEvent.keyDown(note, { key: 'Escape' })
+    expect(document.activeElement).toBe(article)
+  })
+
+  it('marks long lists for off-screen layout skipping and rejects an invalid threshold', async () => {
+    render(<Inbox port={port({}, many())} t={makeTranslate(en)} longListThreshold={2} />)
+    await screen.findByRole('tab', { name: /Important/ })
+    expect(screen.getByRole('list', { name: en['list.label'] }).getAttribute('data-long')).toBe('true')
+    cleanup()
+    render(<Inbox port={port({}, many())} t={makeTranslate(en)} longListThreshold={3} />)
+    await screen.findByRole('tab', { name: /Important/ })
+    expect(screen.getByRole('list', { name: en['list.label'] }).hasAttribute('data-long')).toBe(false)
+    cleanup()
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(() => render(<Inbox port={port()} t={makeTranslate(en)} longListThreshold={0} />)).toThrow(/positive integer/)
+    quiet.mockRestore()
+  })
+
+  it('gives each row title its full text and styles focus, narrow widths, and long lists', async () => {
+    await open(port({}, many()))
+    expect(document.querySelector('[title="Second"]')).not.toBeNull()
+    const sheet = readFileSync(resolve(import.meta.dirname, '../src/inbox/Inbox.module.css'), 'utf8')
+    expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
+    expect(sheet).toContain('content-visibility: auto')
+    expect(sheet).toContain('@media (max-width: 520px)')
+  })
+})
+
 describe('loading and failure', () => {
   it('centers a signed-out failure in the same stage as the first load', async () => {
     const pending = Promise.withResolvers<never>()

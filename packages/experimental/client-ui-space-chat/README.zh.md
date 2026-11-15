@@ -88,6 +88,11 @@ kind: "package-reference"
 
 键盘使用：消息列表是带可访问名称、可聚焦的滚动区域，「提到」列表在按 Escape、在外部点按或焦点离开时关闭。每个控件都是原生按钮、下拉框、文本框或表单。打开卡片操作会把焦点移到其第一个字段，按 Escape 或「取消」会把焦点还给打开它的按钮。操作完成后焦点移到其结果。成功使用 `role="status"`，拒绝和部分结果使用 `role="alert"`。
 
+
+### 无障碍与响应式行为
+
+频道列表只有一个 Tab 停靠点。上、下、Home 和 End 移动键盘光标，回车或点击打开频道。时间线是带名称的 log，提及菜单可用 Esc 关闭。焦点环使用 `:focus-visible`，宽度低于 520px 时列表和对话每次只显示一个。`Chat` 接受正整数属性 `longListThreshold`（默认 100，无效值抛出 `SpaceChatConfigError`）；超过时消息使用 `content-visibility: auto`，跳过屏幕外布局，消息仍在无障碍树中。未做真实浏览器验证；jsdom 测试覆盖角色、标签和按键。
+
 -----
 
 <a id="understand-the-implementation"></a>

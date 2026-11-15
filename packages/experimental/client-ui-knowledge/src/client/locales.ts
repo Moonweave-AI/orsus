@@ -8,6 +8,8 @@ export const NS = 'knowledge' as const
 /** Chinese dictionary and key source. */
 export const zh = {
   'aria.question': '知识提问',
+  'aria.answer': '回答',
+  'aria.citations': '引用',
   ask: '提问',
   asking: '正在提问',
   save: '保存为页面',
@@ -33,6 +35,8 @@ export type KnowledgeKey = keyof typeof zh
 /** English dictionary checked against the Chinese keys. */
 export const en = {
   'aria.question': 'Knowledge question',
+  'aria.answer': 'Answer',
+  'aria.citations': 'Citations',
   ask: 'Ask',
   asking: 'Asking',
   save: 'Save as page',

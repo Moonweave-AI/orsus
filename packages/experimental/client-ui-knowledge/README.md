@@ -41,6 +41,11 @@ An answer uses the one active `knowledge-assistant` resident in the asker's Spac
 
 A missing or non-integer value fails when the plugin loads.
 
+
+### Accessibility and responsive behavior
+
+The answer is a polite live region named Answer, and citations are a named list. Long answers and citations wrap, and the action buttons stack below 520px. Buttons show a `:focus-visible` ring. Escape is handled by the command palette dialog that hosts this panel. Real-browser verification is not recorded; jsdom tests cover roles, labels, and CSS rules.
+
 -----
 
 <a id="understand-the-implementation"></a>

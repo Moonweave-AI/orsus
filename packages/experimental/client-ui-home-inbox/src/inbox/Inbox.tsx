@@ -3,6 +3,7 @@ import { Button, IconRefreshOutlineRegular, IconUserOutlineRegular, StateDot } f
 import { formatTime } from '../home/model.ts'
 import css from './Inbox.module.css'
 import { avatarLetter, failureMessage, kindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
+import { resolveLongListThreshold, rovingTarget } from './navigation.ts'
 import type { InboxPort } from './port.ts'
 import {
   INBOX_SECTIONS, accepts, actionsFor, applicableIds, moveFocus, readingKey, type InboxDecisionName, type InboxSection,
@@ -19,6 +20,8 @@ export interface InboxInjected {
 export interface InboxProps extends InboxInjected {
   /** Current verified Space access, when the page belongs to the Web profile. */
   readonly accessSignal?: AbortSignal
+  /** Rows above which off-screen rows skip layout. Positive integer; defaults to 100. */
+  readonly longListThreshold?: number
   /** Translate in the Inbox namespace. */
   readonly t: InboxTranslate
 }
@@ -41,7 +44,8 @@ type Load =
  * @param props - the Remote port and the translator.
  * @returns the column, a centered spinner, or the same column with a retry.
  */
-export function Inbox({ port, t, accessSignal }: InboxProps): ReactNode {
+export function Inbox({ port, t, accessSignal, longListThreshold }: InboxProps): ReactNode {
+  const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [section, setSection] = useState<InboxSection>('important')
@@ -169,6 +173,7 @@ export function Inbox({ port, t, accessSignal }: InboxProps): ReactNode {
       note={note}
       deciding={deciding}
       reload={reload}
+      threshold={threshold}
       onSection={(next) => {
         setSection(next)
         setSelected([])
@@ -187,7 +192,7 @@ export function Inbox({ port, t, accessSignal }: InboxProps): ReactNode {
 }
 
 function Loaded({
-  load, t, section, focusId, selected, note, deciding, reload, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide,
+  load, t, section, focusId, selected, note, deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide,
 }: {
   readonly load: Ready
   readonly t: InboxTranslate
@@ -197,6 +202,7 @@ function Loaded({
   readonly note: string
   readonly deciding: boolean
   readonly reload: () => void
+  readonly threshold: number
   readonly onSection: (section: InboxSection) => void
   readonly onToggle: (id: string) => void
   readonly onSelectVisible: (ids: readonly string[]) => void
@@ -215,7 +221,18 @@ function Loaded({
   const counts = new Map(INBOX_SECTIONS.map(id => [id, view.items.filter(item => item.section === id).length]))
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.key === 'Escape') {
+      if (event.target instanceof HTMLTextAreaElement) {
+        event.preventDefault()
+        event.currentTarget.focus()
+      } else if (some && !ownsEscape(event.target)) {
+        event.preventDefault()
+        onSelectVisible([])
+      }
+      return
+    }
+    if (event.repeat) return
     if (event.target instanceof HTMLTextAreaElement) return
     const action = readingKey(event.key)
     if (action === undefined || busy) return
@@ -229,10 +246,31 @@ function Loaded({
     onDecide([focused.id], action, true)
   }
 
+  const rowButtons = useRef(new Map<string, HTMLButtonElement>())
+  const tabbableId = focused?.id ?? visibleIds[0]
+  const onListKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>): void => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.target instanceof HTMLTextAreaElement) return
+    const target = rovingTarget(event.key, visibleIds.findIndex(id => id === tabbableId), visibleIds.length, 'vertical')
+    const id = target === undefined ? undefined : visibleIds[target]
+    if (id === undefined) return
+    event.preventDefault()
+    onFocus(id)
+    rowButtons.current.get(id)?.focus()
+  }
+  const onTabsKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (deciding || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    const target = rovingTarget(event.key, INBOX_SECTIONS.indexOf(section), INBOX_SECTIONS.length, 'horizontal')
+    const id = target === undefined ? undefined : INBOX_SECTIONS[target]
+    if (id === undefined) return
+    event.preventDefault()
+    onSection(id)
+    document.getElementById(`inbox-tab-${id}`)?.focus()
+  }
+
   return (
     <article className={css.column} aria-labelledby={`inbox-tab-${section}`} tabIndex={0} onKeyDown={onKeyDown}>
       <header className={`${css.heading} ${css.inset}`}>
-        <div className={css.tabs} role="tablist" aria-label={t('page.title')}>
+        <div className={css.tabs} role="tablist" aria-label={t('page.title')} onKeyDown={onTabsKeyDown}>
           {INBOX_SECTIONS.map(id => (
             <button
               key={id}
@@ -242,6 +280,7 @@ function Loaded({
               id={`inbox-tab-${id}`}
               data-selected={section === id ? 'true' : undefined}
               aria-selected={section === id}
+              tabIndex={section === id ? 0 : -1}
               disabled={deciding}
               onClick={() => { onSection(id) }}
             >
@@ -284,7 +323,12 @@ function Loaded({
               />
             ) : null}
           </div>
-          <ul className={css.list}>
+          <ul
+            className={css.list}
+            aria-label={t('list.label')}
+            data-long={visible.length > threshold ? 'true' : undefined}
+            onKeyDown={onListKeyDown}
+          >
             {visible.map(item => (
               <Row
                 key={item.id}
@@ -292,6 +336,8 @@ function Loaded({
                 day={view.generatedAt}
                 t={t}
                 current={item.id === focusId}
+                tabbable={item.id === tabbableId}
+                buttons={rowButtons.current}
                 checked={selectedVisible.includes(item.id)}
                 onToggle={() => { onToggle(item.id) }}
                 onFocus={() => { onFocus(item.id) }}
@@ -314,6 +360,11 @@ function Loaded({
       )}
     </article>
   )
+}
+
+/** Whether the focused control uses Escape itself: a native select or a text-like input. */
+function ownsEscape(target: EventTarget): boolean {
+  return target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'checkbox')
 }
 
 function Batch({
@@ -351,12 +402,14 @@ function Batch({
 }
 
 function Row({
-  item, day, t, current, checked, onToggle, onFocus,
+  item, day, t, current, tabbable, buttons, checked, onToggle, onFocus,
 }: {
   readonly item: InboxRow
   readonly day: number
   readonly t: InboxTranslate
   readonly current: boolean
+  readonly tabbable: boolean
+  readonly buttons: Map<string, HTMLButtonElement>
   readonly checked: boolean
   readonly onToggle: () => void
   readonly onFocus: () => void
@@ -369,12 +422,15 @@ function Row({
         type="checkbox"
         className={css.check}
         checked={checked}
+        tabIndex={tabbable ? 0 : -1}
         aria-label={t('list.select', { title: item.title })}
         onChange={onToggle}
       />
       <button
         type="button"
         className={css.row}
+        tabIndex={tabbable ? 0 : -1}
+        ref={(node) => { if (node === null) buttons.delete(item.id); else buttons.set(item.id, node) }}
         data-current={current ? 'true' : undefined}
         aria-current={current ? 'true' : undefined}
         aria-label={t('list.open', { title: item.title, from: item.from })}
@@ -385,7 +441,7 @@ function Row({
         </span>
         <span className={css.text}>
           <span className={css.titleLine}>
-            <span className={css.title}>{item.title}</span>
+            <span className={css.title} title={item.title}>{item.title}</span>
             <span className={css.time}>{formatTime(item.createdAt, day)}</span>
           </span>
           <span className={css.summary}>{item.body.trim() === '' ? t('list.summaryEmpty') : item.body}</span>

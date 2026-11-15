@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import {
   Button, IconChevronLeftOutlineRegular, IconRefreshOutlineRegular, StateDot, Tooltip, type StateDotState,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-resident/client'
 import { failureMessage, formatTime, type FailureMessage, type OrgChartTranslate } from './model.ts'
+import { pickerTarget } from './navigation.ts'
 import type { OrgChartPort } from './port.ts'
 import type { OrgChartView, OrgCircleView, OrgHeartbeat, OrgMemberView } from './types.ts'
 import css from './OrgChart.module.css'
@@ -89,7 +90,16 @@ export function OrgChart({ port, t, renderSlot }: OrgChartProps): ReactNode {
   }
   if (profileId !== undefined) {
     return (
-      <article className={css.column} aria-labelledby="org-chart-title">
+      <article
+        className={css.column}
+        aria-labelledby="org-chart-title"
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
+          if ((event.target as HTMLElement).closest('input, textarea, select, [contenteditable]') !== null) return
+          event.preventDefault()
+          setProfileId(undefined)
+        }}
+      >
         <header className={`${css.heading} ${css.inset}`}>
           <h1 id="org-chart-title" className={css.title}>{t('panel')}</h1>
           <Tooltip label={t('page.back')} side="bottom">
@@ -147,20 +157,32 @@ function ChartBody({
 }): ReactNode {
   const [selectedId, setSelectedId] = useState(circles[0]?.id)
   const selected = circles.find(circle => circle.id === selectedId) ?? circles[0]
+  const buttons = useRef(new Map<string, HTMLButtonElement>())
   if (selected === undefined) return <p className={css.empty}>{t('page.empty')}</p>
+  const onPickerKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>): void => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    const target = pickerTarget(event.key, circles.findIndex(circle => circle.id === selected.id), circles.length)
+    const next = target === undefined ? undefined : circles[target]
+    if (next === undefined) return
+    event.preventDefault()
+    setSelectedId(next.id)
+    buttons.current.get(next.id)?.focus()
+  }
   return (
     <>
-      <ul className={css.picker}>
+      <ul className={css.picker} aria-label={t('circle.list')} onKeyDown={onPickerKeyDown}>
         {circles.map(circle => (
           <li key={circle.id}>
             <button
               type="button"
               className={css.row}
               aria-current={circle.id === selected.id ? 'true' : undefined}
+              tabIndex={circle.id === selected.id ? 0 : -1}
+              ref={(node) => { if (node === null) buttons.current.delete(circle.id); else buttons.current.set(circle.id, node) }}
               aria-label={t('circle.select', { name: circle.name })}
               onClick={() => { setSelectedId(circle.id) }}
             >
-              <p className={css.rowTitle}>{circle.name}</p>
+              <p className={css.rowTitle} title={circle.name}>{circle.name}</p>
               <p className={css.rowSub}>
                 <Heartbeat state={circle.heartbeat} warning={undefined} t={t} />
                 {circle.autonomyLevel === undefined ? null : <span>{t('autonomy.level', { level: circle.autonomyLevel })}</span>}
@@ -200,7 +222,7 @@ function CircleFocus({
       {circle.members.length === 0
         ? <p className={css.empty}>{t('circle.membersEmpty')}</p>
         : (
-          <ul className={css.members}>
+          <ul className={css.members} aria-label={t('circle.members', { name: circle.name })}>
             {circle.members.map(member => (
               <MemberRow key={`${member.roleId}:${member.id}`} member={member} generatedAt={generatedAt} t={t} onOpen={onOpen} />
             ))}

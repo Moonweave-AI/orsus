@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import { compileDraft } from './compile.ts'
 import {
   addAction, addCondition, blankDraft, editActionField, editActionKind, editApproval, editCombiner, editConditionField,
@@ -25,6 +26,8 @@ export interface AutomationsInjected {
 
 /** Props of the automation editor. */
 export interface AutomationsProps extends AutomationsInjected {
+  /** Runs above which off-screen runs skip layout. Positive integer; defaults to 100. */
+  readonly longListThreshold?: number
   /** Translate in the automation editor namespace. */
   readonly t: AutomationsTranslate
 }
@@ -43,7 +46,8 @@ type HistoryState =
  * @param props - the Remote port and translator.
  * @returns the editor, a centered spinner, or a load failure.
  */
-export function Automations({ port, t }: AutomationsProps): ReactNode {
+export function Automations({ port, t, longListThreshold }: AutomationsProps): ReactNode {
+  const threshold = resolveLongListThreshold(longListThreshold)
   const [gate, setGate] = useState<Gate>({ status: 'loading' })
   const [view, setView] = useState<AutomationList | undefined>(undefined)
   const [failure, setFailure] = useState<AutomationsKey | undefined>(undefined)
@@ -369,7 +373,7 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
           </select>
         </label>
         {draft.conditions.map((row, index) => (
-          <div className={css.row} key={`${row.kind}:${String(index)}`}>
+          <div className={css.row} key={`${row.kind}:${String(index)}`} role="group" aria-label={t('condition.row', { index: index + 1 })}>
             <label className={css.field}>
               <span>{t('conditions')}</span>
               <select
@@ -406,7 +410,7 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
       <section className={css.section}>
         <h2>{t('actions')}</h2>
         {draft.actions.map((row, index) => (
-          <div className={css.row} key={`${row.kind}:${String(index)}`}>
+          <div className={css.row} key={`${row.kind}:${String(index)}`} role="group" aria-label={t('action.row', { index: index + 1 })}>
             <label className={css.field}>
               <span>{t('actions')}</span>
               <select
@@ -462,7 +466,7 @@ export function Automations({ port, t }: AutomationsProps): ReactNode {
       {selected === 'new' ? null : (
         <section className={css.section}>
           <h2>{t('history')}</h2>
-          <History history={history} t={t} />
+          <History history={history} t={t} threshold={threshold} />
         </section>
       )}
     </article>
@@ -513,14 +517,18 @@ function TestResult({ result, t }: { readonly result: TestView; readonly t: Auto
   )
 }
 
-function History({ history, t }: { readonly history: HistoryState; readonly t: AutomationsTranslate }): ReactNode {
+function History({ history, t, threshold }: {
+  readonly history: HistoryState
+  readonly t: AutomationsTranslate
+  readonly threshold: number
+}): ReactNode {
   if (history.status === 'idle' || history.status === 'loading') {
     return <div role="status" aria-label={t('loading')}><StateDot state="ongoing" /></div>
   }
   if (history.status === 'failed') return <p className={css.failure} role="alert">{t(history.key)}</p>
   if (history.view.runs.length === 0) return <p>{t('historyEmpty')}</p>
   return (
-    <ul className={css.history}>
+    <ul className={css.history} aria-label={t('history')} data-long={longAttribute(history.view.runs.length, threshold)}>
       {history.view.runs.map(run => (
         <li className={css.historyItem} key={run.id}>
           <p>{formatTime(run.startedAt)} {t(outcomeKey(run.outcome))}</p>

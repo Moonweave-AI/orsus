@@ -156,3 +156,12 @@
     padding-inline: 0;
   }
 }
+
+.tree[data-long='true'] > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+}
+
+.tree[data-long='true'] > li :focus-visible {
+  outline-offset: -2px;
+}

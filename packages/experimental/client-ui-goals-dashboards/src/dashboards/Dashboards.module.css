@@ -142,3 +142,12 @@
     padding-bottom: 56px;
   }
 }
+
+.cards[data-long='true'] > section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+}
+
+.cards[data-long='true'] > section :focus-visible {
+  outline-offset: -2px;
+}

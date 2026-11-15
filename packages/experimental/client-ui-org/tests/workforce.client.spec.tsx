@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Workforce page: loading, tabs, requisition form and decision view, lifecycle details, offboarding wizard, archive, and rehire. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
@@ -537,5 +539,134 @@ describe('useAction', () => {
     leave()
     await act(async () => { late.resolve(Promise.reject(new Error('late')) as never); await Promise.resolve() })
     expect(rejecting.current.failure).toBeUndefined()
+  })
+})
+
+describe('keyboard and long lists', () => {
+  it('closes the requisition form and the decision view with Escape', async () => {
+    await open(port())
+    click(en['requisition.new'])
+    fireEvent.keyDown(screen.getByRole('form', { name: en['form.title'] }), { key: 'a' })
+    expect(screen.getByRole('form', { name: en['form.title'] })).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('form', { name: en['form.title'] }), { key: 'Escape' })
+    expect(screen.queryByRole('form', { name: en['form.title'] })).toBeNull()
+    click(en['requisition.open'].replace('{role}', 'Data analyst'))
+    const view = screen.getByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Data analyst') })
+    fireEvent.keyDown(view, { key: 'x' })
+    expect(view.isConnected).toBe(true)
+    fireEvent.keyDown(view, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Data analyst') })).toBeNull()
+  })
+
+  it('cancels the offboarding wizard with Escape', async () => {
+    await open(port(), en['tab.residents'])
+    click(en['resident.open'].replace('{name}', 'Analyst'))
+    click(en['offboarding.start'])
+    const form = await screen.findByRole('form', { name: en['offboarding.title'].replace('{name}', 'Analyst') })
+    fireEvent.keyDown(form, { key: 'a' })
+    expect(form.isConnected).toBe(true)
+    fireEvent.keyDown(form, { key: 'Escape' })
+    expect(screen.queryByRole('form', { name: en['offboarding.title'].replace('{name}', 'Analyst') })).toBeNull()
+  })
+
+  it('marks long lists, rejects an invalid threshold, and ships the style', async () => {
+    render(<Workforce port={port()} t={t} longListThreshold={1} />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.getByRole('tabpanel').hasAttribute('data-long')).toBe(false)
+    cleanup()
+    render(<Workforce port={port({ requisitions: () => Promise.resolve(ok([requisition(), requisition({ id: 'req-2', role: 'Second' })])) })} t={t} longListThreshold={1} />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.getByRole('tabpanel').getAttribute('data-long')).toBe('true')
+    cleanup()
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(() => render(<Workforce port={port()} t={t} longListThreshold={0} />)).toThrow(/positive integer/)
+    quiet.mockRestore()
+    const sheet = readFileSync(resolve(import.meta.dirname, '../src/workforce/Workforce.module.css'), 'utf8')
+    expect(sheet).toContain('content-visibility: auto')
+  })
+})
+
+describe('Escape discards safely', () => {
+  const formName = { name: en['form.title'] }
+
+  it('asks for a second Escape before discarding a dirty form, and any other key withdraws the first', async () => {
+    await open(port())
+    click(en['requisition.new'])
+    type(en['field.role'], 'Reviewer')
+    const form = screen.getByRole('form', formName)
+    fireEvent.keyDown(form, { key: 'Escape' })
+    expect(screen.getByText(en['escape.confirm'])).toBeTruthy()
+    fireEvent.keyDown(form, { key: 'a' })
+    expect(screen.queryByText(en['escape.confirm'])).toBeNull()
+    fireEvent.keyDown(form, { key: 'Escape' })
+    fireEvent.keyDown(form, { key: 'Escape' })
+    expect(screen.queryByRole('form', formName)).toBeNull()
+  })
+
+  it('ignores Escape that is composing, already handled, from a select, or while a request is in flight', async () => {
+    const hold = pending<ReturnType<typeof ok<ReturnType<typeof requisition>>>>()
+    const scripted = port()
+    scripted.createRequisition.mockImplementation(() => hold.promise)
+    await open(scripted)
+    click(en['requisition.new'])
+    type(en['field.role'], 'Reviewer')
+    type(en['field.purpose'], 'Review')
+    type(en['field.justification'], 'Overloaded')
+    const form = screen.getByRole('form', formName)
+    fireEvent.keyDown(form, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(screen.getAllByRole('combobox')[0]!, { key: 'Escape' })
+    expect(screen.queryByText(en['escape.confirm'])).toBeNull()
+    click(en['form.submit'])
+    fireEvent.keyDown(form, { key: 'Escape' })
+    fireEvent.keyDown(form, { key: 'Escape' })
+    expect(screen.getByRole('form', formName).isConnected).toBe(true)
+    expect(screen.queryByText(en['escape.confirm'])).toBeNull()
+    hold.resolve(ok(requisition()))
+    await waitFor(() => { expect(screen.queryByRole('form', formName)).toBeNull() })
+  })
+
+  it('treats a clean form as nothing to discard and returns focus to the opener', async () => {
+    await open(port())
+    const opener = screen.getByRole('button', { name: en['requisition.new'] })
+    opener.focus()
+    click(en['requisition.new'])
+    fireEvent.keyDown(screen.getByRole('form', formName), { key: 'Escape' })
+    expect(screen.queryByRole('form', formName)).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: en['requisition.new'] }))
+  })
+
+  it('does not move focus when the opener left the page before the form closed', async () => {
+    await open(port())
+    const detached = document.createElement('button')
+    document.body.append(detached)
+    detached.focus()
+    click(en['requisition.new'])
+    detached.remove()
+    fireEvent.keyDown(screen.getByRole('form', formName), { key: 'Escape' })
+    expect(screen.queryByRole('form', formName)).toBeNull()
+    expect(document.activeElement).not.toBe(detached)
+  })
+
+  it('requires a second Escape on a decision view with a note and on a wizard with detail', async () => {
+    await open(port())
+    click(en['requisition.open'].replace('{role}', 'Data analyst'))
+    const regionName = { name: en['requisition.decisionFor'].replace('{role}', 'Data analyst') }
+    type(en['decision.note'], 'Because')
+    fireEvent.keyDown(screen.getByRole('region', regionName), { key: 'Escape' })
+    expect(screen.getByRole('region', regionName)).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('region', regionName), { key: 'Escape' })
+    expect(screen.queryByRole('region', regionName)).toBeNull()
+    cleanup()
+    await open(port(), en['tab.residents'])
+    click(en['resident.open'].replace('{name}', 'Analyst'))
+    click(en['offboarding.start'])
+    const wizardName = { name: en['offboarding.title'].replace('{name}', 'Analyst') }
+    const wizard = await screen.findByRole('form', wizardName)
+    click(en['offboarding.next'])
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'details' } })
+    fireEvent.keyDown(wizard, { key: 'Escape' })
+    expect(screen.getByRole('form', wizardName)).toBeTruthy()
+    fireEvent.keyDown(wizard, { key: 'Escape' })
+    expect(screen.queryByRole('form', wizardName)).toBeNull()
   })
 })

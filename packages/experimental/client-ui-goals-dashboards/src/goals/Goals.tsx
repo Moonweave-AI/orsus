@@ -1,6 +1,7 @@
 /** Goals page with native disclosure navigation, typed progress, and accessible measurement history. */
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import { failureKey, ownerId, sparkline, targetValue, type GoalsTranslate } from './model.ts'
 import type { GoalsKey } from './locales.ts'
 import type { GoalsPort } from './port.ts'
@@ -14,6 +15,8 @@ export interface GoalsInjected {
 
 /** Goals component's injected port and localized copy. */
 export interface GoalsProps extends GoalsInjected {
+  /** Root objectives above which off-screen objectives skip layout. Positive integer; defaults to 100. */
+  readonly longListThreshold?: number
   readonly t: GoalsTranslate
 }
 
@@ -28,7 +31,8 @@ type Load =
  * @param props - read-only Remote port and translator.
  * @returns localized Goals page.
  */
-export function Goals({ port, t }: GoalsProps): ReactNode {
+export function Goals({ port, t, longListThreshold }: GoalsProps): ReactNode {
+  const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -71,7 +75,7 @@ export function Goals({ port, t }: GoalsProps): ReactNode {
             </section>
           )}
           {load.view.roots.length === 0 ? <p>{t('empty')}</p> : (
-            <ul className={css.tree}>
+            <ul className={css.tree} aria-label={t('tree')} data-long={longAttribute(load.view.roots.length, threshold)}>
               {load.view.roots.map(node => <Objective key={node.id} node={node} t={t} />)}
             </ul>
           )}

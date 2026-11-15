@@ -88,6 +88,11 @@ The page sits in the Space shell and adds no second application header. Its titl
 
 Keyboard use: the message list is a focusable scroll area with an accessible name, and the Mention list closes on Escape, on an outside press, or when focus leaves it. Every control is a native button, select, text field, or form. Opening a card action moves focus to its first field, and Escape or Cancel returns focus to the button that opened it. After an action finishes, focus moves to its result. Results use `role="status"` for success and `role="alert"` for refusals and partial results.
 
+
+### Accessibility and responsive behavior
+
+The channel list has one tab stop. Up, Down, Home, and End move the keyboard cursor, and Enter or click opens the channel. The timeline is a labelled log and the mention menu closes with Escape. Focus rings use `:focus-visible`, and below 520px only the list or the thread shows. `Chat` accepts a positive-integer `longListThreshold` prop (default 100; invalid values throw `SpaceChatConfigError`); above it, messages use `content-visibility: auto`, so off-screen layout is skipped while messages stay in the accessibility tree. Real-browser verification is not recorded; jsdom tests cover roles, labels, and keys.
+
 -----
 
 <a id="understand-the-implementation"></a>

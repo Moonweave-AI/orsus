@@ -331,3 +331,76 @@ describe('column stylesheet', () => {
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
   })
 })
+
+describe('keyboard placement', () => {
+  const move = () => screen.getByRole('button', { name: en['place.move'].replace('{title}', 'Write the note') })
+
+  it('places a task with the keyboard, then clears the selection', async () => {
+    const day = startOfDay(NOW)
+    const next = slotRange(day, 10)
+    const scripted = port()
+    await open(scripted)
+    expect(move().getAttribute('aria-pressed')).toBe('false')
+    expect(screen.queryByRole('button', { name: /^Place Write the note at/ })).toBeNull()
+    fireEvent.click(move())
+    expect(move().getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('status').textContent).toContain('Write the note')
+    const slots = screen.getAllByRole('button', { name: /^Place Write the note at/ })
+    expect(slots).toHaveLength(24)
+    fireEvent.click(slots[10]!)
+    await waitFor(() => { expect(scripted.place).toHaveBeenCalledTimes(1) })
+    expect(scripted.place.mock.calls[0]?.[0]).toMatchObject({ pageId: 'task-1', start: next.start, end: next.end })
+    await waitFor(() => { expect(screen.queryByRole('status')).toBeNull() })
+  })
+
+  it('returns focus to the moved task after a placement, and after a refused one', async () => {
+    const scripted = port()
+    await open(scripted)
+    fireEvent.click(move())
+    fireEvent.click(screen.getAllByRole('button', { name: /^Place Write the note at/ })[10]!)
+    await waitFor(() => { expect(scripted.getView).toHaveBeenCalledTimes(2) })
+    await waitFor(() => { expect(document.activeElement).toBe(move()) })
+    const refused = port({ place: () => Promise.resolve({ ok: false, error: new RemoteError('planner/invalid-request', 'no', { reason: 'order' }) }) })
+    cleanup()
+    await open(refused)
+    fireEvent.click(move())
+    fireEvent.click(screen.getAllByRole('button', { name: /^Place Write the note at/ })[3]!)
+    await waitFor(() => { expect(document.activeElement).toBe(move()) })
+  })
+
+  it('toggles the selection off and cancels it with Escape', async () => {
+    await open()
+    fireEvent.click(move())
+    fireEvent.click(move())
+    expect(move().getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(move())
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'a' })
+    expect(move().getAttribute('aria-pressed')).toBe('true')
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' })
+    expect(move().getAttribute('aria-pressed')).toBe('false')
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' })
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('can select a scheduled chip and offers slots in every week column', async () => {
+    const day = startOfDay(NOW)
+    const at = slotRange(day, 9)
+    await open(port({
+      getView: () => Promise.resolve(ok(view({
+        tasks: [task({ start: Date.parse(at.start), end: Date.parse(at.end), startText: at.start, endText: at.end })],
+      }))),
+    }))
+    fireEvent.click(move())
+    expect(move().getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: en['mode.week'] }))
+    expect(screen.getAllByRole('button', { name: /^Place Write the note at/ })).toHaveLength(24 * 7)
+  })
+
+  it('uses the Chinese labels and styles focus', async () => {
+    await open(port(), zh)
+    fireEvent.click(screen.getByRole('button', { name: zh['place.move'].replace('{title}', 'Write the note') }))
+    expect(screen.getByRole('status').textContent).toContain('Write the note')
+    const sheet = readFileSync(resolve(import.meta.dirname, '../src/planner/Planner.module.css'), 'utf8')
+    expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
+  })
+})

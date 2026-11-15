@@ -97,7 +97,10 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
   }
   const retry = (): void => { setRequest(previous => ({ after: previous.after, nonce: previous.nonce + 1 })) }
   const onKeyDown = (event: KeyboardEvent, fact: ResidentFactView): void => {
-    if (event.key === 'Escape' && !busy) close(fact)
+    if (event.key !== 'Escape' || busy || event.defaultPrevented) return
+    event.preventDefault()
+    event.stopPropagation()
+    close(fact)
   }
   const confirm = async (fact: ResidentFactView): Promise<void> => {
     setNotice(null); setCorrectionFailure(null)

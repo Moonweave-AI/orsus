@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Question mode, failure codes, and the palette registration. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
@@ -46,6 +48,29 @@ describe('failure keys', () => {
     expect(failureKey({ code: 'knowledge/forbidden' })).toBe('error.forbidden')
     expect(failureKey({ code: 'knowledge/not-found' })).toBe('error.notFound')
     expect(failureKey({ code: 'other/secret' })).toBe('error.generic')
+  })
+})
+
+describe('accessibility', () => {
+  it('labels the answer as a polite live region and the citations as a list', async () => {
+    render(<QuestionMode text="billing" port={port()} t={t} />)
+    expect(screen.getByRole('status', { name: en['aria.answer'] }).textContent).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    const region = await screen.findByText('billing excerpt')
+    expect(region.closest('[role="status"]')?.getAttribute('aria-label')).toBe(en['aria.answer'])
+    expect(screen.getByRole('list', { name: en['aria.citations'] }).children).toHaveLength(3)
+  })
+
+  it('omits the citation list for an answer without citations, and wraps long text at narrow widths', async () => {
+    const remote = port({ ask: vi.fn(async () => ({ ok: true as const, value: { ...answer, citations: [] } })) })
+    render(<QuestionMode text="billing" port={remote} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    await screen.findByText('billing excerpt')
+    expect(screen.queryByRole('list')).toBeNull()
+    const sheet = readFileSync(resolve(import.meta.dirname, '../src/client/QuestionMode.module.css'), 'utf8')
+    expect(sheet).toContain('overflow-wrap: anywhere')
+    expect(sheet).toContain('@media (max-width: 520px)')
+    expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
   })
 })
 

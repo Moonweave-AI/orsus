@@ -29,6 +29,8 @@ export interface ThreadProps {
   readonly onDeliveries: (messageId: string, deliveries: readonly ChatDeliveryView[]) => void
   /** Drop the kept delivery results of a message. */
   readonly onDismiss: (messageId: string) => void
+  /** Messages above which off-screen messages skip layout. */
+  readonly longListThreshold: number
 }
 
 type Load =
@@ -44,7 +46,7 @@ type Load =
  * @returns the thread surface.
  */
 export function Thread({
-  channel, viewerId, port, t, onBack, draft, onDraft, deliveries, onDeliveries, onDismiss,
+  channel, viewerId, port, t, onBack, draft, onDraft, deliveries, onDeliveries, onDismiss, longListThreshold,
 }: ThreadProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -116,7 +118,7 @@ export function Thread({
           {load.timeline.truncated ? <p className={css.hint}>{t('thread.truncated', { count: String(load.timeline.messages.length) })}</p> : null}
           <div ref={log} className={css.log} role="log" tabIndex={0} aria-label={t('thread.log', { name: channel.name })}>
             {load.timeline.messages.length === 0 ? <p className={css.empty}>{t('thread.empty')}</p> : (
-              <ol className={css.messages}>
+              <ol className={css.messages} data-long={load.timeline.messages.length > longListThreshold ? 'true' : undefined}>
                 {load.timeline.messages.map(message => (
                   <Message
                     key={message.id}
