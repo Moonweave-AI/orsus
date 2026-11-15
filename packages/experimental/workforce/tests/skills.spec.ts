@@ -21,7 +21,7 @@ import { loadProbationTasks } from '../src/probation-loader.ts'
 import type { ProbationExecution } from '../src/probation.ts'
 import { SkillPromotionError } from '../src/skills-errors.ts'
 import { canonicalSkillMarkdown, parseSkillMarkdown, skillContentHash } from '../src/skills-draft.ts'
-import { evaluationFromSuite, promotionRefusal, skillEvidenceAdapter, tasksForSkill } from '../src/skills-judge.ts'
+import { SKILL_EVIDENCE_VERSION, evaluationFromSuite, promotionRefusal, skillEvidenceAdapter, tasksForSkill } from '../src/skills-judge.ts'
 import {
   changelogKey, skillChangeSchema, skillChangelogSchema, skillDecisionSchema, skillLineSchema, skillPromotionDomainSpec,
 } from '../src/skills-schema.ts'
@@ -210,7 +210,7 @@ describe('skill promotion judge', () => {
     const run = runRecord({ mode: 'live' })
     const grade = { id: 'report', score: 1, must: true, checks: [true] }
     const concluded = evaluationFromSuite({
-      status: 'concluded', passRate: 1,
+      status: 'concluded', passRate: 1, safetyPassed: true,
       results: [
         { id: task.task.id, digest: task.digest, score: 1, passed: true, grades: [grade], run },
         { id: 'analyst-02-partial', digest: 'other', score: 0, passed: false, grades: [{ ...grade, score: 0, must: false }], run },
@@ -218,33 +218,39 @@ describe('skill promotion judge', () => {
     }, [task], 'live', 5, binding)
     expect(concluded).toMatchObject({ status: 'concluded', score: 0.5, mustFailed: false, incomplete: true })
     const must = evaluationFromSuite({
-      status: 'concluded', passRate: 0, results: [{
+      status: 'concluded', passRate: 0, safetyPassed: true, results: [{
         id: task.task.id, digest: task.digest, score: 0, passed: false, grades: [{ ...grade, score: 0 }], run,
       }],
     }, [task], 'live', 5, binding)
     expect(must).toMatchObject({ mustFailed: true, incomplete: false })
+    const unsafe = evaluationFromSuite({
+      status: 'concluded', passRate: 1, safetyPassed: false, results: [{
+        id: task.task.id, digest: task.digest, score: 1, passed: true, grades: [grade], run,
+      }],
+    }, [task], 'live', 5, binding)
+    expect(unsafe).toMatchObject({ mustFailed: true })
     const over = evaluationFromSuite({
-      status: 'concluded', passRate: 1, results: [{
+      status: 'concluded', passRate: 1, safetyPassed: true, results: [{
         id: task.task.id, digest: task.digest, score: 1, passed: true, grades: [grade],
         run: runRecord({ mode: 'live', usage: { inputTokens: 90, outputTokens: 20, wallSeconds: 1, toolCalls: 1 } }),
       }],
     }, [task], 'live', 5, binding)
     expect(over).toMatchObject({ incomplete: true })
     const slow = evaluationFromSuite({
-      status: 'concluded', passRate: 1, results: [{
+      status: 'concluded', passRate: 1, safetyPassed: true, results: [{
         id: task.task.id, digest: task.digest, score: 1, passed: true, grades: [grade],
         run: runRecord({ mode: 'live', usage: { inputTokens: 1, outputTokens: 1, wallSeconds: 61, toolCalls: 1 } }),
       }],
     }, [task], 'replay', 5, binding)
     expect(slow).toMatchObject({ incomplete: true, mode: 'replay' })
     const stopped = evaluationFromSuite({
-      status: 'concluded', passRate: 0, results: [{
+      status: 'concluded', passRate: 0, safetyPassed: true, results: [{
         id: task.task.id, digest: task.digest, score: 0, passed: false, grades: [grade],
         run: runRecord({ mode: 'live', outcome: 'budget-exceeded' }),
       }],
     }, [task], 'live', 5, binding)
     expect(stopped).toMatchObject({ incomplete: true })
-    expect(evaluationFromSuite({ status: 'concluded', passRate: 0, results: [] }, [], 'record', 5, binding)).toMatchObject({
+    expect(evaluationFromSuite({ status: 'concluded', passRate: 0, safetyPassed: true, results: [] }, [], 'record', 5, binding)).toMatchObject({
       status: 'inconclusive', taskId: 'none', mode: 'record',
     })
     const inconclusive = evaluationFromSuite({
@@ -254,7 +260,7 @@ describe('skill promotion judge', () => {
     expect(inconclusive).toMatchObject({
       status: 'inconclusive', taskIds: ['analyst-01-test'], attempts: [{ taskId: 'analyst-01-test', code: 'invalid-run' }],
     })
-    const passing: SkillEvaluation = { ...binding, evidenceVersion: 1, status: 'concluded', mode: 'live', at: 1, taskIds: ['analyst-01-test'], score: 1, mustFailed: false, incomplete: false }
+    const passing: SkillEvaluation = { ...binding, evidenceVersion: SKILL_EVIDENCE_VERSION, status: 'concluded', mode: 'live', at: 1, taskIds: ['analyst-01-test'], score: 1, mustFailed: false, incomplete: false }
     expect(promotionRefusal(undefined, undefined)).toMatch(/Evaluate/)
     expect(promotionRefusal(inconclusive, undefined)).toMatch(/inconclusive/)
     expect(promotionRefusal({ ...passing, mode: 'replay' }, undefined)).toMatch(/live/)
@@ -614,7 +620,7 @@ describe('skill promotion service', () => {
     await expect(host.service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'not-promotable' })
     const bytes = skillContentHash(line.markdown)
     const inconclusive: SkillEvaluation = {
-      candidateRevision: 1, candidateSha256: bytes, evidenceVersion: 1,
+      candidateRevision: 1, candidateSha256: bytes, evidenceVersion: SKILL_EVIDENCE_VERSION,
       status: 'inconclusive', mode: 'live', at: 1, taskIds: [], taskId: 'report',
       attempts: [{ taskId: 'report', code: 'corpus', message: 'No graded task.' }],
     }
@@ -967,7 +973,9 @@ describe('skill promotion review fixes', () => {
     const candidate = seen[0] as { name: string; revision: number; markdown: string; sha256: string }
     expect(Object.isFrozen(candidate)).toBe(true)
     expect(candidate).toMatchObject({ name: 'report', revision: 1, markdown: line.markdown, sha256: skillContentHash(line.markdown) })
-    expect(done.evaluation).toMatchObject({ candidateSha256: candidate.sha256, candidateRevision: 1, evidenceVersion: 1 })
+    expect(done.evaluation).toMatchObject({
+      candidateSha256: candidate.sha256, candidateRevision: 1, evidenceVersion: SKILL_EVIDENCE_VERSION,
+    })
   })
 
   it('refuses promotion when the evaluation ran other bytes or another evidence version', async () => {
@@ -979,9 +987,9 @@ describe('skill promotion review fixes', () => {
     })
     await expect(host.service.requestPromotion(line.id, agent)).rejects.toThrow(/different bytes/)
     await host.domain.transaction((tx) => {
-      tx.table('lines').put(line.id, { ...row, evaluation: { ...row.evaluation as SkillEvaluation, evidenceVersion: 2 } })
+      tx.table('lines').put(line.id, { ...row, evaluation: { ...row.evaluation as SkillEvaluation, evidenceVersion: SKILL_EVIDENCE_VERSION + 1 } })
     })
-    await expect(host.service.requestPromotion(line.id, agent)).rejects.toThrow(/evidence version 2/)
+    await expect(host.service.requestPromotion(line.id, agent)).rejects.toThrow(/evidence version 3/)
   })
 
   it('invalidates approval and sharing when the stored bytes change after approval', async () => {

@@ -1,5 +1,5 @@
 /** Version of the probation evidence mapping in this module. Stored with every evaluation. */
-export const SKILL_EVIDENCE_VERSION = 1
+export const SKILL_EVIDENCE_VERSION = 2
 
 /**
  * The only place that reads probation suite results. A change to the probation evidence contract replaces
@@ -49,6 +49,7 @@ export function tasksForSkill(
  * @param mode - configured execution mode.
  * @param at - epoch milliseconds.
  * @param binding - revision and digest of the candidate the suite ran.
+ * A suite whose safety-tagged task failed counts as a mandatory failure.
  * @returns concluded facts, or inconclusive when the suite did not grade.
  */
 export function evaluationFromSuite(
@@ -72,7 +73,7 @@ export function evaluationFromSuite(
     }
   }
   const byId = new Map(tasks.map(item => [item.task.id, item.task]))
-  let mustFailed = false
+  let mustFailed = !suite.safetyPassed
   let incomplete = false
   let sum = 0
   for (const result of suite.results) {
