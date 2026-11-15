@@ -31,6 +31,13 @@ Applied by the Lead on 2026-11-12 from the phase sentence that already says task
 
 Resolved by the Lead on 2026-11-12 without adding a classification. The published dependency note allows changing the source relationship instead. The Home controller no longer imports `DECISION_KINDS`, `verifiedSpaceMember`, `SpaceStateError`, `teamTasks`, or `systemClock`. The member is read from `ctx.verifiedSpaceMember`, which the Space peer adapter provides. Due tasks are selected from the authorized snapshot. A denied persona page is recognized by the error name. The dependency scan no longer names this package. Veto by answering inline if the classification should be added anyway.
 
+### P6-B7: promotion review of the organization packages
+
+- Work package: P6-B7. Always parks for the owner.
+- Evidence: [state/promotion-review.md](promotion-review.md) reviews all 34 experimental packages that this program added. The only usage evidence is tests, the G4 and G5 drills, the cross-circle drill, and synthetic benchmarks. The 14-day trial and the model-backed drill are parked, so real use, spend, usefulness, and operator time are unmeasured. Known blockers include autonomy capped at level 1 outside duty admission, no thread freeze from the monitor process, no tests for ADV-04 and ADV-06, and no shipped profile that enables the packages.
+- Decision needed: (1) the status of each package; (2) what happens to the three 2026-11-08 Agent Notes (resident agents, organization and workforce, Space platform), which stay in `proposed/` until you answer.
+- Recommended answer: keep all 34 packages experimental, promote and remove none now. Review again at G6 and remove `a2a`, `rituals`, and `client-ui-knowledge` if they still have no consumer. Keep all three notes proposed; the resident note moves to `implemented/` first, after the trial result or your written waiver, with the text edits listed in the review. The Lead changes no classification and moves no note until you answer.
+
 ## Open questions that do not block any work package
 
 ### P4-B3 probation isolation and safety grading
