@@ -1,4 +1,4 @@
-/** Required frame-time and main-thread budgets for the Inbox page (500 items) and the organization chart (120 circles). */
+/** Frame-time and main-thread measurements of the Inbox page (500 items) and the organization chart (120 circles); budgets are enforced only on a calibrated runner. */
 
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -10,8 +10,9 @@ import tsconfigPaths from 'vite-tsconfig-paths'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { recordTimings, type BenchmarkCase } from '../support/scaling-report.ts'
 import { median, nearestRank } from './view-support.client.ts'
-import { deriveViewBudgets, overBudget, ViewBudgetError, VIEW_BUDGETS_MS, VIEW_EXPECTATIONS_MS, VIEW_METRICS, type ViewMetricName } from './view-budgets.client.ts'
-import { CIRCLE_COUNT, INBOX_IMPORTANT_COUNT } from './synthetic-views.client.ts'
+import { deriveViewBudgets, overBudget, ViewBudgetError, VIEW_BASELINES_MS, VIEW_BUDGETS_ENFORCED, VIEW_BUDGETS_MS, VIEW_METRICS, type ViewMetricName } from './view-budgets.client.ts'
+import { applicableIds } from '../../packages/experimental/client-ui-home-inbox/src/inbox/sections.ts'
+import { CIRCLE_COUNT, INBOX_IMPORTANT_COUNT, syntheticInbox } from './synthetic-views.client.ts'
 
 const ROOT = join(import.meta.dirname, '..', '..')
 const INBOX = join(ROOT, 'packages', 'experimental', 'client-ui-home-inbox')
@@ -80,7 +81,8 @@ export function verdict(
 interface Harness {
   mount(kind: 'inbox' | 'org-chart'): void
   startFrames(): void
-  stopFrames(): { frames: number[]; decisions: { commitMs: number }[] }
+  decisionCount(): number
+  stopFrames(): { frames: number[]; decisions: { commitMs: number; ids: string[] }[] }
 }
 declare global { interface Window { orgViewsHarness: Harness } }
 
@@ -113,6 +115,9 @@ async function navigateInbox(page: Page, session: CDPSession): Promise<Sample> {
   // One checkbox per item plus the select-all box.
   expect(await page.getByRole('checkbox').count()).toBe(INBOX_IMPORTANT_COUNT + 1)
   await page.locator('article').focus()
+  const important = syntheticInbox().filter(row => row.section === 'important')
+  const title = page.locator('#inbox-detail-title')
+  // The reading cursor starts on row 0: `j` press n shows row n and the matching `k` presses return to row 0.
   const sweep = async (steps: number): Promise<number> => {
     let count = 0
     for (const key of ['j', 'k']) {
@@ -121,6 +126,9 @@ async function navigateInbox(page: Page, session: CDPSession): Promise<Sample> {
         await nextFrames(page)
         count += 1
       }
+      const expected = key === 'j' ? important[steps] : important[0]
+      expect(expected).toBeDefined()
+      expect(await title.textContent()).toBe(expected?.title)
     }
     return count
   }
@@ -143,10 +151,19 @@ async function decideInbox(page: Page, session: CDPSession): Promise<Sample> {
   await page.getByLabel('Select all').check()
   await nextFrames(page)
   await page.getByRole('button', { name: 'Approve selected' }).click()
-  await page.waitForFunction(() => window.orgViewsHarness.stopFrames().decisions.length === 1)
+  await page.waitForFunction(() => window.orgViewsHarness.decisionCount() === 1)
   const busy = await taskMs(session) - before
   const result = await page.evaluate(() => window.orgViewsHarness.stopFrames())
+  // Only items that accept approval are sent; the page then shows exactly the items that remain.
+  const important = syntheticInbox().filter(row => row.section === 'important')
+  const approvable = applicableIds(important, important.map(row => row.id), 'approved')
+  const remaining = important.filter(row => !approvable.includes(row.id))
+  expect(approvable.length).toBeGreaterThan(0)
+  expect(remaining.length).toBeGreaterThan(0)
   expect(result.decisions).toHaveLength(1)
+  expect(new Set(result.decisions[0]?.ids)).toEqual(new Set(approvable))
+  await expect.poll(() => page.getByRole('checkbox').count()).toBe(remaining.length + 1)
+  await page.getByRole('button', { name: `${remaining[0]?.title ?? ''}, from ${remaining[0]?.from ?? ''}`, exact: true }).waitFor()
   return { frames: frameStats(result.frames), taskPerStep: busy / 3, commitMs: result.decisions[0]?.commitMs ?? 0 }
 }
 
@@ -157,8 +174,11 @@ async function browseChart(page: Page, session: CDPSession): Promise<Sample> {
   expect(await page.getByRole('button', { name: /^View Circle/ }).count()).toBe(CIRCLE_COUNT)
   const click = async (first: number, count: number): Promise<number> => {
     for (let index = first; index < first + count; index += 1) {
-      await page.getByRole('button', { name: `View Circle ${index}`, exact: true }).click()
+      const row = page.getByRole('button', { name: `View Circle ${index}`, exact: true })
+      await row.click()
       await nextFrames(page)
+      expect(await row.getAttribute('aria-current')).toBe('true')
+      expect(await page.getByRole('heading', { level: 2, name: `Circle ${index}`, exact: true }).count()).toBe(1)
     }
     return count
   }
@@ -222,7 +242,7 @@ afterAll(async () => {
 })
 
 describe('organization views frame time', () => {
-  it('stays within the frame and main-thread budgets', async () => {
+  it('completes the measured interactions and reports timings against the candidate budgets', async () => {
     const inbox: Sample[] = []
     const decision: Sample[] = []
     const chart: Sample[] = []
@@ -242,8 +262,10 @@ describe('organization views frame time', () => {
       chartFrameP95: { ms: medians.chartFrameP95, ioShare: 0 },
       chartFrameMax: { ms: medians.chartFrameMax, ioShare: 0 },
       chartTaskPerStep: { ms: medians.chartTaskPerStep, cpuMs: medians.chartTaskPerStep },
-    }, VIEW_BUDGETS_MS)
-    expect(exceeded).toEqual([])
+    }, VIEW_BUDGETS_ENFORCED ? VIEW_BUDGETS_MS : {})
+    // Unenforced runs still print the metrics over budget so a calibration run can read them.
+    if (exceeded.length > 0) console.log(`view metrics over candidate budget: ${exceeded.join(', ')}`)
+    if (VIEW_BUDGETS_ENFORCED) expect(exceeded).toEqual([])
   })
 
   it('summarizes frame intervals by nearest rank', () => {
@@ -262,10 +284,10 @@ describe('organization views frame time', () => {
   })
 
   it('validates the budget table', () => {
-    expect(overBudget(VIEW_EXPECTATIONS_MS)).toEqual([])
+    expect(overBudget(VIEW_BASELINES_MS)).toEqual([])
     expect(overBudget({ ...VIEW_BUDGETS_MS, chartFrameMax: VIEW_BUDGETS_MS.chartFrameMax + 1 })).toEqual(['chartFrameMax'])
-    for (const name of VIEW_METRICS) expect(VIEW_BUDGETS_MS[name]).toBeGreaterThanOrEqual(VIEW_EXPECTATIONS_MS[name] * 2)
-    expect(() => deriveViewBudgets({ ...VIEW_EXPECTATIONS_MS, inboxFrameP95: 0 })).toThrow(ViewBudgetError)
-    expect(() => deriveViewBudgets({ ...VIEW_EXPECTATIONS_MS, chartTaskPerStep: Number.NaN })).toThrow(ViewBudgetError)
+    for (const name of VIEW_METRICS) expect(VIEW_BUDGETS_MS[name]).toBeGreaterThanOrEqual(VIEW_BASELINES_MS[name] * 4)
+    expect(() => deriveViewBudgets({ ...VIEW_BASELINES_MS, inboxFrameP95: 0 })).toThrow(ViewBudgetError)
+    expect(() => deriveViewBudgets({ ...VIEW_BASELINES_MS, chartTaskPerStep: Number.NaN })).toThrow(ViewBudgetError)
   })
 })

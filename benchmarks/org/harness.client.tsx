@@ -20,8 +20,11 @@ function translator(dictionary: Readonly<Record<string, string>>): (key: string,
     (dictionary[key] ?? key).replace(/\{(\w+)\}/g, (match, name: string) => name in (params ?? {}) ? String(params?.[name]) : match)
 }
 
-/** One completed batch decision: wall time from the decide call to the second animation frame after the list reload. */
-interface DecideRecord { readonly commitMs: number }
+/**
+ * One completed batch decision: wall time from the decide call to the second animation frame after the list reload,
+ * and the ids the controller sent to the port.
+ */
+interface DecideRecord { readonly commitMs: number; readonly ids: readonly string[] }
 
 const decisions: DecideRecord[] = []
 let frames: number[] = []
@@ -33,19 +36,22 @@ let root: Root | null = null
 function inboxPort(initial: readonly InboxRow[]): InboxPort {
   let rows = [...initial]
   let decidedAt: number | undefined
+  let decidedIds: readonly string[] = []
   return {
     list: () => {
       const view = { generatedAt: GENERATED_AT, items: rows, truncated: false }
       const started = decidedAt
+      const ids = decidedIds
       decidedAt = undefined
       if (started !== undefined) {
         // The list answers before React commits; two frames later the reloaded rows are on screen.
-        requestAnimationFrame(() => { requestAnimationFrame(() => { decisions.push({ commitMs: performance.now() - started }) }) })
+        requestAnimationFrame(() => { requestAnimationFrame(() => { decisions.push({ commitMs: performance.now() - started, ids }) }) })
       }
       return Promise.resolve({ ok: true, value: view })
     },
     decide: (request) => {
       decidedAt = performance.now()
+      decidedIds = request.ids
       const settled = new Set(request.ids)
       rows = rows.filter(row => !settled.has(row.id))
       return Promise.resolve({ ok: true, value: { settled: request.ids, failed: [] } })
@@ -81,6 +87,10 @@ export const harness = {
     decisions.length = 0
     last = performance.now()
     frameHandle = requestAnimationFrame(tick)
+  },
+  /** Read-only completion probe. @returns how many batch decisions have reached their post-reload frame. */
+  decisionCount(): number {
+    return decisions.length
   },
   /** Stop recording. @returns frame intervals in milliseconds and the batch decision commit times. */
   stopFrames(): { readonly frames: number[]; readonly decisions: DecideRecord[] } {
