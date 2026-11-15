@@ -96,6 +96,9 @@ interface Options {
   readonly brokenPersona?: boolean
   readonly coordinator?: unknown
   readonly coordinatorError?: Error
+  readonly nonOwner?: boolean
+  readonly roles?: Readonly<Record<string, readonly string[]>>
+  readonly assignments?: Readonly<Record<string, readonly { member: object; until?: number }[]>>
 }
 
 function fixture(options: Options = {}) {
@@ -136,6 +139,9 @@ function fixture(options: Options = {}) {
   ctx.provide('humanInbox', inbox as never)
   ctx.provide('org', {
     circles: () => [{ id: 'c1', name: 'Circle One' }, { id: 'c2', name: 'Circle Two' }],
+    isOwner: (principal: string) => options.nonOwner !== true && principal === ME,
+    roles: (circleId: string) => (options.roles?.[circleId] ?? []).map(id => ({ id })),
+    assignments: (roleId: string) => options.assignments?.[roleId] ?? [],
     circle: (id: string) => id === 'c1' ? { id, name: 'Circle One' } : undefined,
     coordinatorOf: () => {
       if (options.coordinatorError !== undefined) throw options.coordinatorError
@@ -157,7 +163,7 @@ function fixture(options: Options = {}) {
     },
   } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
-  const controller = new WorkforceController(ctx, Config({ ...options.config }))
+  const controller = new WorkforceController(ctx, Config({ spaceId: SPACE, ...options.config }))
   return { controller, workforce, inbox }
 }
 
@@ -261,7 +267,7 @@ describe('circles and requisition list', () => {
     expect(rows[1]).toMatchObject({ draftedBy: 'Nine', canDecide: true })
   })
 
-  it('names unknown agent and human drafters by id and marks closed items as undecidable', async () => {
+  it('omits requisitions from an unavailable circle and names a visible drafter by id', async () => {
     const { controller } = fixture({
       requisitions: [
         requisition('a', { draftedBy: { kind: 'agent', resident: 'ghost' }, state: 'requisition', circleId: CircleId('gone'), budget: {} }),
@@ -270,8 +276,8 @@ describe('circles and requisition list', () => {
       items: [item('inbox-a', { state: 'approved' }), item('inbox-b')],
     })
     const rows = await controller.listRequisitions({}, signal())
-    expect(rows.map(row => [row.draftedBy, row.canDecide])).toEqual([['ghost', false], ['stranger', true]])
-    expect(rows[0]).toMatchObject({ circleName: 'gone', budget: {} })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ draftedBy: 'stranger', canDecide: true })
   })
 
   it('maps decisions, notes, expiry, and cancellations and stops at the list limit', async () => {
@@ -392,6 +398,50 @@ describe('creating and deciding requisitions', () => {
   ])('rejects the malformed decision %j', async (request) => {
     const { controller } = fixture()
     await expect(controller.decideRequisition(request as never, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+})
+
+describe('organization access', () => {
+  it('lists only circles where the member owns the organization or holds an open human assignment', async () => {
+    const mine = { member: { kind: 'human', principal: ME } }
+    const cases: readonly (readonly [string, Options])[] = [
+      ['visible', { nonOwner: true, roles: { c1: ['r'], c2: ['r'] }, assignments: { r: [mine] } }],
+      ['ended', { nonOwner: true, roles: { c1: ['r'], c2: ['r'] }, assignments: { r: [{ ...mine, until: 9 }] } }],
+      ['agent', { nonOwner: true, roles: { c1: ['r'], c2: ['r'] }, assignments: { r: [{ member: { kind: 'agent', resident: 'x' } }] } }],
+      ['someone else', { nonOwner: true, roles: { c1: ['r'], c2: ['r'] }, assignments: { r: [{ member: { kind: 'human', principal: 'other' } }] } }],
+      ['no roles', { nonOwner: true }],
+    ]
+    const listed: Record<string, number> = {}
+    for (const [name, options] of cases) {
+      const { controller } = fixture(options)
+      listed[name] = (await controller.listCircles(signal())).length
+    }
+    expect(listed).toEqual({ visible: 2, ended: 0, agent: 0, 'someone else': 0, 'no roles': 0 })
+  })
+
+  it('accepts an account principal as an organization member', async () => {
+    const { controller } = fixture({ principalKind: 'account' })
+    expect(await controller.listCircles(signal())).toHaveLength(2)
+  })
+
+  it('refuses a member when the configured organization Space differs from the member Space', async () => {
+    const { controller } = fixture({ config: { spaceId: 'other-space' } })
+    await expect(controller.listCircles(signal())).rejects.toMatchObject({
+      code: 'workforce/forbidden', details: { reason: 'organization access is unavailable for this Space member' },
+    })
+  })
+
+  it('refuses a requisition naming a circle that is not available to the member', async () => {
+    const { controller, workforce } = fixture()
+    await expect(controller.createRequisition(draft({ circleId: 'c2' }), signal()))
+      .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'circle-not-found' } })
+    expect(workforce.draftRequisition).not.toHaveBeenCalled()
+  })
+
+  it('names the circle by id when it disappears after the draft was created', async () => {
+    const { controller, workforce } = fixture()
+    workforce.draftRequisition.mockResolvedValueOnce(requisition('rq-new', { circleId: CircleId('gone') }))
+    expect(await controller.createRequisition(draft(), signal())).toMatchObject({ circleId: 'gone', circleName: 'gone' })
   })
 })
 

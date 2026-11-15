@@ -6,7 +6,7 @@ import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
-import { apply, inject } from '../src/client/index.ts'
+import { registerViews as apply, inject } from '../src/client/views.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { api } from '../../../client/ui-space/tests/space-api.ts'
 import { SpaceViewHost } from '../src/client/SpaceViewHost.tsx'
@@ -35,6 +35,8 @@ async function setup() {
   runtimes.push(runtime)
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
+  const access = { signal: undefined, revision: 0 }
+  runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.slots.installLocale(locale)
   locale.setLocale('en')
   await runtime.declare({ 'space.database.view': { kind: 'single', scope: 'root' } })
@@ -105,7 +107,7 @@ describe('Space views browser plugin', () => {
 
   it('registers one disposable occupant and its dictionary', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale'])
+    expect(inject).toEqual(['slots', 'locale', 'uiSpaceMemberAccess'])
     const entries = () => runtime.slots.entries('space.database.view')
     expect(entries()).toHaveLength(1)
     expect(entries()[0]).toMatchObject({ component: SpaceViewHost, locale: 'space-views' })
@@ -115,6 +117,6 @@ describe('Space views browser plugin', () => {
   })
 
   it('keeps browser registration on slots and locale', () => {
-    expect(inject).toEqual(['slots', 'locale'])
+    expect(inject).toEqual(['slots', 'locale', 'uiSpaceMemberAccess'])
   })
 })

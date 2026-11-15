@@ -4,6 +4,7 @@
  */
 
 import { ResidentError } from './errors.ts'
+import type { ResidentId } from './types.ts'
 
 /** The Session is not bound to the observed resident, or that resident is missing or archived. Nothing was written. */
 export class ThreadFreezeStale extends ResidentError {
@@ -47,5 +48,15 @@ export class ResidentControlsClosed extends ResidentError {
 
   constructor() {
     super('Resident thread controls are closed because the resident plugin is unloading.')
+  }
+}
+
+/** A different approved operation already owns the resident's offboarding fence. */
+export class ResidentOffboardingFenceConflict extends ResidentError {
+  readonly code = 'offboarding-fence-conflict'
+
+  /** @param residentId - resident whose admission stays fenced. */
+  constructor(readonly residentId: ResidentId) {
+    super(`Resident '${residentId}' is fenced by another offboarding approval; resolve that approval before retrying.`)
   }
 }

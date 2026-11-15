@@ -217,16 +217,39 @@ describe('app center card', () => {
     expect(screen.getByDisplayValue('search')).toBeTruthy()
   })
 
-  it('drops a save that a newer save superseded', async () => {
+  it('holds one save until it settles, including a direct submit while pending', async () => {
     const first = pending<RemoteResult<AppCenterView>>()
-    const scripted = port(async () => ok(view()), () => first.promise)
+    const replace = vi.fn(() => first.promise)
+    const scripted = port(async () => ok(view()), replace)
     render(<AppCenter view="page" port={scripted} notices={notices} t={t} />)
-    await screen.findByRole('button', { name: en['save'] })
-    fireEvent.click(screen.getByRole('button', { name: en['save'] }))
-    scripted.replace = vi.fn(async () => ok(view({ revision: '3:cd' })))
-    fireEvent.click(screen.getByRole('button', { name: en['save'] }))
-    first.resolve(ok(view({ mcpServers: [{ serverName: 'stale', actionClass: 'read', allowedResidents: [] }] })))
+    const save = await screen.findByRole('button', { name: en['save'] })
+    fireEvent.click(save)
+    expect(save).toHaveProperty('disabled', true)
+    const form = save.closest('form')
+    expect(form).not.toBeNull()
+    fireEvent.submit(form!)
+    expect(replace).toHaveBeenCalledTimes(1)
+    first.resolve(ok(view({ revision: '3:cd' })))
     await vi.waitFor(() => { expect(announced()).toEqual({ text: en['saved'], tone: 'success' }) })
+    expect(save).toHaveProperty('disabled', false)
+  })
+
+  it('aborts a save from an obsolete port and ignores its late response', async () => {
+    const first = pending<RemoteResult<AppCenterView>>()
+    const replace = vi.fn((_request, signal?: AbortSignal) => {
+      expect(signal?.aborted).toBe(false)
+      return first.promise
+    })
+    const scripted = port(async () => ok(view()), replace)
+    const rendered = render(<AppCenter view="page" port={scripted} notices={notices} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['save'] }))
+    const current = port(async () => ok(view({ revision: '3:cd' })), async () => ok(view()))
+    rendered.rerender(<AppCenter view="page" port={current} notices={notices} t={t} />)
+    await vi.waitFor(() => { expect(screen.getByRole('button', { name: en['save'] })).toHaveProperty('disabled', false) })
+    expect(replace.mock.calls[0]?.[1]?.aborted).toBe(true)
+    first.resolve(ok(view({ mcpServers: [{ serverName: 'stale', actionClass: 'read', allowedResidents: [] }] })))
+    await first.promise
+    expect(announced()).toBeNull()
     expect(screen.queryByDisplayValue('stale')).toBeNull()
   })
 })

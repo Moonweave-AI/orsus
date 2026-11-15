@@ -60,7 +60,7 @@ export function port(answer: AutomationsPort['list'] = () => Promise.resolve(ok(
   return {
     list: vi.fn<AutomationsPort['list']>(answer),
     save: vi.fn<AutomationsPort['save']>(() => Promise.resolve(ok(card()))),
-    remove: vi.fn<AutomationsPort['remove']>(() => Promise.resolve(ok({ removed: true as const }))),
+    deleteRule: vi.fn<AutomationsPort['deleteRule']>(() => Promise.resolve(ok({ removed: true as const }))),
     test: vi.fn<AutomationsPort['test']>(() => Promise.resolve(ok(matched()))),
     history: vi.fn<AutomationsPort['history']>(() => Promise.resolve(ok(history()))),
   }

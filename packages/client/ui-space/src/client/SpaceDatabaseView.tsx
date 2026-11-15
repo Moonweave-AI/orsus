@@ -37,8 +37,8 @@ import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { SpacePageTitle } from './SpacePageTitle.tsx'
 import { SpaceIconPicker, SpaceIconValue } from './SpaceIconPicker.tsx'
 import type { SpaceTitleDraft, SpaceScreen } from './store.ts'
-type Kind = 'table' | 'board' | 'calendar' | 'list' | 'gallery' | 'timeline' | 'chart' | 'form' | 'dashboard'
-type CreateViewKind = Kind | 'activity'
+type Kind = 'table' | 'board' | 'calendar' | 'list' | 'gallery' | 'timeline' | 'chart' | 'dashboard'
+type CreateViewKind = Kind | 'form' | 'activity'
 type PropertyType = SpaceSnapshot['databases'][number]['properties'][number]['type']
 type Property = {
   icon?: string | null | undefined
@@ -138,13 +138,6 @@ export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfigura
   readonly titleDrafts: Readonly<Record<string, SpaceTitleDraft>>
   readonly onTitleDraft: (pageId: string, title: string, expectedTitle: string) => void
   readonly onDiscardTitleDraft: (pageId: string) => void
-  readonly onSubmit?: (
-    title: string,
-    values: readonly {
-      propertyId: string
-      text: string
-    }[],
-  ) => void
   readonly onView?: (patch: Filter) => void
   readonly t: Translate
 }
@@ -156,7 +149,6 @@ const KINDS: readonly Kind[] = [
   'calendar',
   'timeline',
   'chart',
-  'form',
   'dashboard',
 ]
 const CHART_TYPES = ['bar', 'line', 'donut'] as const
@@ -185,7 +177,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   const savedViews = props.queryRows === undefined ? views.filter(view => view.databasePageId === databaseId) : []
   const selected = savedViews.find(view => view.id === selectedViewId) ?? savedViews[0]
   const selectedRouted = selected !== undefined
-    && (!isLegacyViewKind(selected.kind) || props.viewRendererKinds?.includes(selected.kind) === true)
+    && (selected.kind === 'form' || !isLegacyViewKind(selected.kind) || props.viewRendererKinds?.includes(selected.kind) === true)
     ? selected
     : undefined
   const onView = (patch: Filter) => {
@@ -196,14 +188,17 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   const [menu, setMenu] = useState<'add' | 'filter' | 'sort' | 'group' | 'columns' | null>(null)
   const [newName, setNewName] = useState('')
   const [newKind, setNewKind] = useState<CreateViewKind>('table')
-  const createKinds: readonly CreateViewKind[] = props.viewRendererKinds?.includes('activity') === true
-    ? [...KINDS, 'activity']
-    : KINDS
+  const createKinds: readonly CreateViewKind[] = [
+    ...KINDS,
+    ...(['form', 'activity'] as const).filter(value => props.viewRendererKinds?.includes(value) === true),
+  ]
   const [creatingView, setCreatingView] = useState(false)
   const [search, setSearch] = useState('')
   const [queryKind, setQueryKind] = useState<Kind>('table')
   const [queryFilter, setQueryFilter] = useState<Filter>({ ...EMPTY_FILTER, showAssignee: true })
-  const kind = props.queryRows === undefined ? (selected !== undefined && isLegacyViewKind(selected.kind) ? selected.kind : 'table') : queryKind
+  const kind: Kind = props.queryRows === undefined
+    ? KINDS.find(value => value === selected?.kind) ?? 'table'
+    : queryKind
   const filter = props.queryRows === undefined ? selected ?? EMPTY_FILTER : queryFilter
   let rows = props.queryRows === undefined
     ? props.pages.filter(page => page.parentId === databaseId && page.lifecycle === 'active')
@@ -241,7 +236,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
     <section className={css.database} aria-label={t('database.title')}>
       <div className={css.topbar}>
         <div className={css.tabs} role="tablist" aria-label={t('view.label')}>
-          {props.queryRows === undefined ? null : KINDS.filter(value => value !== 'form').map(value => (
+          {props.queryRows === undefined ? null : KINDS.map(value => (
             <button key={value} type="button" role="tab" className={css.tab} aria-selected={queryKind === value}
               onClick={() => { setQueryKind(value) }}><ViewIcon kind={value} />{label(value, t)}</button>
           ))}
@@ -564,8 +559,6 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
   },
 ) {
   const { t, rows, properties, values, pages, members, kind, filter, onOpen, onCell, onButton, onRename, onConfigureButton } = props
-  const [draft, setDraft] = useState('')
-  const [formValues, setFormValues] = useState<Record<string, string>>({})
   const [month, setMonth] = useState(() => {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), 1)
@@ -635,53 +628,6 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
       </Button>
     </div>
   )
-  if (kind === 'form' && props.onSubmit !== undefined)
-    return (
-      <form
-        className={css.form}
-        onSubmit={(event) => {
-          event.preventDefault()
-          props.onSubmit?.(
-            draft,
-            Object.entries(formValues).map(([propertyId, text]) => ({ propertyId, text })),
-          )
-          setDraft('')
-          setFormValues({})
-        }}
-      >
-        <label>
-          {t('title.placeholder')}
-          <Input
-            required
-            value={draft}
-            onChange={(event) => {
-              setDraft(event.target.value)
-            }}
-          />
-        </label>
-        {properties
-          .filter(property => !isComputed(property.type) && property.type !== 'button')
-          .map(property => (
-            <label key={property.id}>
-              {property.name}
-              <Cell
-                property={property}
-                options={propertyOptions(property, values, pages, members)}
-                t={t}
-                value={formValues[property.id] ?? ''}
-                rawValue={formValues[property.id] ?? ''}
-                onCommit={(text) => {
-                  setFormValues(current => ({ ...current, [property.id]: text }))
-                  return true
-                }}
-              />
-            </label>
-          ))}
-        <Button type="submit" disabled={draft.trim() === ''}>
-          {t('database.submit')}
-        </Button>
-      </form>
-    )
   if (kind === 'table')
     return (
       <div className={css.tableScroll}>

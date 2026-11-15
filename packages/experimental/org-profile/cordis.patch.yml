@@ -33,3 +33,9 @@
 
     - id: resident-profile-controller
       name: '@moonweaveai/dsh-experimental-resident-profile-controller'
+
+    - id: command-palette
+      name: '@moonweaveai/dsh-experimental-client-ui-command-palette'
+
+    - id: client-ui-knowledge
+      name: '@moonweaveai/dsh-experimental-client-ui-knowledge'

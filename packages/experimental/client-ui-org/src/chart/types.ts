@@ -81,6 +81,8 @@ export interface OrgChartView {
 
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
+    /** The verified member cannot open this Host organization. */
+    'org-chart/forbidden': {}
     /** The call lacked a verified Space member Peer. */
     'org-chart/unauthenticated': {
       readonly reason: string

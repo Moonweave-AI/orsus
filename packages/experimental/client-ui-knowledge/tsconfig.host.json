@@ -8,17 +8,39 @@
   "files": [
     "src/index.ts",
     "src/controller.ts",
+    "src/storage.ts",
     "src/types.ts"
   ],
   "references": [
-    { "path": "../../../vendor/cordis" },
-    { "path": "../../../vendor/schemastery" },
-    { "path": "../../core/session" },
-    { "path": "../../session-query/session-query" },
-    { "path": "../../typert/protocol" },
-    { "path": "../../workspace/space" },
-    { "path": "../memory" },
-    { "path": "../resident" },
-    { "path": "../space-peer-auth/tsconfig.host.json" }
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../session-query/session-query"
+    },
+    {
+      "path": "../../typert/protocol"
+    },
+    {
+      "path": "../../workspace/space"
+    },
+    {
+      "path": "../memory"
+    },
+    {
+      "path": "../resident"
+    },
+    {
+      "path": "../space-peer-auth/tsconfig.host.json"
+    },
+    {
+      "path": "../../storage/storage-domain"
+    }
   ]
 }

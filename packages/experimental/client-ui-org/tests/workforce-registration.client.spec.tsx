@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { apply, inject } from '../src/client/index.ts'
+import { inject, registerWorkforce as apply } from '../src/workforce/mount.ts'
 import { Workforce } from '../src/workforce/Workforce.tsx'
 import { WorkforceIcon } from '../src/workforce/WorkforceIcon.tsx'
 import { en } from '../src/workforce/locales.ts'
@@ -40,7 +40,7 @@ async function setup() {
 describe('workforce browser plugin', () => {
   it('waits for both mounted Remote namespaces and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'remote.orgChart', 'remote.workforcePage'])
+    expect(inject).toEqual(['slots', 'locale', 'remote.workforcePage'])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
     expect(main[0]).toMatchObject({ component: Workforce, locale: 'workforce' })

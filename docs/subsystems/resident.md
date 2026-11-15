@@ -12,6 +12,8 @@ A `Charter` carries a `revision` that starts at 1 and grows by exactly 1 per ame
 
 `ApprovalRef` names the human principal, time, and request that approved an operation. The registry judges it through the registered charter resolvers, then records it on the charter revision it approves, or on the resident as `archivedBy` when archiving.
 
+`OffboardingFenceOwner` identifies the approved Workforce inbox request that owns an offboarding fence.
+
 ## Storage
 
 The `resident` domain has a `residents` table keyed by `ResidentId` and an append-only `charter_revisions` table keyed by `<residentId>:<revision>`. One resident record points at its current revision. Loading fails with `ResidentStoreInvalid` when a revision names no stored resident, when a resident's revisions 1 through current are not all stored, or when a key differs from the id in its record.
@@ -72,20 +74,20 @@ Remote `knowledgePage` controller.
 @Remote async ask(request: KnowledgeAskRequest, signal: AbortSignal): Promise<KnowledgeAnswer>
 
 /**
- * Create a content page from citations that are still readable.
+ * Create a private content page with readable references from the retained thread.
  * @param request - a single `threadId` field.
  * @param signal - cancellation for this call.
  * @returns the new page id.
- * @throws RemoteError when authentication, the thread, or page creation fails.
+ * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
  */
 @Remote saveAsPage(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
 
 /**
- * Create a draft task page from citations that are still readable.
+ * Create an unassigned private draft task with readable references from the retained thread.
  * @param request - a single `threadId` field.
  * @param signal - cancellation for this call.
  * @returns the new page id.
- * @throws RemoteError when authentication, the thread, or page creation fails.
+ * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
  */
 @Remote makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
 ```
@@ -198,6 +200,22 @@ freezeResident(residentId: ResidentId, reason: string): Promise<void>
  * @param approval - approval judged against the current persona page.
  */
 releaseResident(residentId: ResidentId, approval: ApprovalRef): Promise<void>
+
+/**
+ * Persist the approved operation's admission fence before draining its bound live Agents.
+ * The same owner can retry; an existing fence belonging to another owner rejects.
+ * @param residentId - identity to exclude.
+ * @param owner - request identity resolved by the Workforce workflow.
+ */
+fenceOffboarding(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void>
+
+/**
+ * Remove only this workflow's exact fence after cancellation or completed restoration.
+ * A missing or differently owned fence is unaffected, as are editor freezes.
+ * @param residentId - identity whose workflow fence may be removed.
+ * @param owner - request identity resolved by the Workforce workflow.
+ */
+releaseOffboardingFence(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void>
 
 /**
  * Read durable admission exclusion.

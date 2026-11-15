@@ -39,6 +39,8 @@ function controls(overrides: Partial<ResidentControlService> = {}): ResidentCont
   return {
     freezeResident: async () => { throw new Error('resident freeze not configured') },
     releaseResident: async () => { throw new Error('resident release not configured') },
+    fenceOffboarding: async () => { throw new Error('offboarding fence not configured') },
+    releaseOffboardingFence: async () => { throw new Error('offboarding fence release not configured') },
     isResidentFrozen: () => false,
     freezeThread: async () => { throw new Error('freeze not configured') },
     releaseThread: async () => { throw new Error('release not configured') },

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds the Organization page and the Workforce page. Each is a Web main panel with a sidebar entry and a Host controller: `orgChart` and `workforcePage`. The Organization page lists circles as two-line rows, shows the selected circle as one filled surface of members, roles, heartbeat, and autonomy, and opens a resident profile when a member who is a resident is clicked. The Workforce page drafts and decides requisitions, shows probation results, scorecards, and improvement targets, walks an offboarding, and lists archived residents for rehire.
+This package mounts the Organization Web panel and contains the experimental Workforce implementation. The Host serves the chart through `orgChart`. The Organization page lists circles as two-line rows, shows the selected circle as one filled surface of members, roles, heartbeat, and autonomy, and opens a resident profile when a member who is a resident is clicked. The Workforce page drafts and decides requisitions, shows probation results, scorecards, and improvement targets, walks an offboarding, and lists archived residents for rehire.
 
 ## Table of Contents
 
@@ -25,11 +25,12 @@ This package adds the Organization page and the Workforce page. Each is a Web ma
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host half on a Host that loads [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`workforce`](../workforce/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Organization and Workforce entries to the sidebar. The browser half waits for `remote.orgChart` and `remote.workforcePage`, so the pages stay idle until both controllers are mounted.
+The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). Enabling this package adds Organization to the sidebar. The browser plugin mounts the generated `remote.orgChart` methods before registering the page and withdraws them when it unloads. This package also contains the experimental Workforce implementation. Its Web entry awaits authorization that can be rechecked inside the owning write transactions.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'
   config:
+    spaceId: space-1
     orgChart:
       ledgerReadLimit: 1000
       budgetNearPercent: 90
@@ -40,14 +41,15 @@ Mount the Host half on a Host that loads [`org`](../org/README.md), [`resident`]
       maxListItems: 50
 ```
 
-Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller, and the page tells the member to sign in. `space-peer-auth` lists `orgChart/getChart` and every `workforcePage/*` method on its exact unary allowlist, so the signed-in member's proof reaches the controllers. The Workforce controller also requires an active human principal in the member's Space.
+The chart requires a current signed-in Space member whose Space matches the deployment binding and whose principal matches [`org`](../org/README.md) `ownerPrincipal`. The Host refuses organization data requests when `spaceId` is absent. The browser withdraws loaded content when the member identity or access ends.
 
 ### Configuration
 
-All fields are optional. The Organization page reads `orgChart`; the Workforce page reads `workforce`.
+The Organization page reads `spaceId` and `orgChart`. The experimental Workforce implementation reads `workforce`.
 
 | Field | Default | Meaning |
 |---|---|---|
+| `spaceId` | unbound | Space eligible to read this Host organization. |
 | `orgChart.ledgerReadLimit` | 1000 | Most duty ledger records read per resident for today's cost. |
 | `orgChart.budgetNearPercent` | 90 | Percent of the daily cost limit at which a resident shows the near-budget warning. |
 | `workforce.inboxScanLimit` | 500 | Most inbox items scanned per call to find pending offboarding and rehire requests. |
@@ -95,7 +97,7 @@ A decision made here is recorded in the inbox under the member, so it appears in
 
 Approval checks the current record before closing the inbox item. A stale pending proposal can be dismissed even if its inbox item is already approved; an executed offboarding that has not finished offers Resume.
 
-The Host entry `apply` mounts `OrgChartController` on the `orgChart` namespace and `WorkforceController` on `workforcePage`; the latter cannot be named `workforce` because that is the workforce service's own name. `getChart` reads the verified member from `ctx.verifiedSpaceMember`, then assembles circles from `ctx.org`, names from the Space registry, heartbeat from the duty ledger, `ctx.duties.isPaused`, and the live Agent registry, and autonomy from each resident charter. It changes no state. `WorkforceController` adapts `ctx.workforce` and `ctx.humanInbox` to the signed-in member: it reads pending offboarding and rehire requests from the member's inbox, since the workforce service has no listing of them, and reports service refusals as `workforce/refused` with the service's error code. The browser half renders the returned view and maps every failed call to a localized notice with a Retry button.
+The Host mounts the chart controller on `orgChart`. It reads the current member from `ctx.verifiedSpaceMember` and the organization owner from `ctx.org`. After duty-ledger reads, the controller filters member rows against current assignments and persona page access.
 
 The package keeps the Host and Client compiler faces apart. The wire types in `src/chart/types.ts` have no value imports and are shared; `src/chart/controller.ts` is Host-only.
 
@@ -153,6 +155,7 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
+- **Organization owner access** — opening the chart to ordinary circle members requires withdrawing loaded content when a circle assignment ends.
 - **No live updates** — the page loads on open and on Refresh; it does not follow org or resident changes.
 - **Recorded cost only** — the duty ledger has a cost field, but admission does not write it yet, so today's cost reads zero until a cost source exists.
 - **Scan limit** — a resident with more than `ledgerReadLimit` ledger records today can miss a cost that would trip the warning.

@@ -16,6 +16,8 @@ export interface SignalsInjected {
 export interface SignalsProps extends SignalsInjected {
   /** Translate in the signal radar namespace. */
   readonly t: SignalsTranslate
+  /** Aborted when the member or their current permissions change. */
+  readonly accessSignal?: AbortSignal
 }
 
 type Load =
@@ -30,12 +32,13 @@ type Load =
  * @param props - the Remote port and translator.
  * @returns the page, a centered spinner, or a failure with a retry.
  */
-export function Signals({ port, t }: SignalsProps): ReactNode {
+export function Signals({ port, t, accessSignal }: SignalsProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [filter, setFilter] = useState<string>('all')
   useEffect(() => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     const min = FILTERS.find(row => row.id === filter)?.min
     setLoad(current => current.status === 'loading' ? current : { ...current, busy: true })
     const fail = (key: SignalsKey): void => {
@@ -43,16 +46,16 @@ export function Signals({ port, t }: SignalsProps): ReactNode {
         ? { status: 'ready', view: current.view, busy: false, failure: key }
         : { status: 'failed', key, busy: false })
     }
-    void port.listStories(min === undefined ? {} : { minRelevance: min }, controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.listStories(min === undefined ? {} : { minRelevance: min }, signal).then((result) => {
+      if (signal.aborted) return
       if (result.ok) setLoad({ status: 'ready', view: result.value, busy: false })
       else fail(failureKey(result.error))
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       fail('error.generic')
     })
     return () => { controller.abort() }
-  }, [port, attempt, filter])
+  }, [port, attempt, filter, accessSignal])
   const reload = (): void => { setAttempt(value => value + 1) }
 
   if (load.status === 'loading') {

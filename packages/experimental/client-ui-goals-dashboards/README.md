@@ -74,6 +74,8 @@ The minimum-relevance filter sends the floor to the Host. Stories derived from m
 
 ### Automation editor
 
+Sign in to Space before opening the editor. A change in member identity or permissions clears the loaded rules, draft, and run history.
+
 The editor needs [`automations`](../automations/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). Nest its settings under `automations`. A null `automations.spaceId` uses the Goals `spaceId`, so a deployment that only sets `spaceId` and `signals.spaceId` still loads.
 
 ```yaml
@@ -90,7 +92,7 @@ The editor needs [`automations`](../automations/README.md), the Space registry, 
       maxConditions: 20
 ```
 
-Every call needs an active human member of that Space, kind `local-user` or `account`, who signed in through `space-peer-auth`. Agents are refused. The allowlist entries are `automationsPage/list`, `automationsPage/save`, `automationsPage/remove`, `automationsPage/test`, and `automationsPage/history`. Create sets the authorizer to the caller. Update, delete, and a dry run require that same caller to still authorize the rule and to be able to write its scope page. A reader who is not the authorizer can list the rule and read its history. History omits runs on records the caller cannot currently read. `authorizerActive` is false when the authorizer can no longer write the scope. A missing page, a page in another Space, an inactive page, and a page the caller cannot read are the same not-found result, so a probe does not confirm that a rule exists.
+Every call needs an active human member of that Space, kind `local-user` or `account`, who signed in through `space-peer-auth`. Agents are refused. The allowlist entries are `automationsPage/list`, `automationsPage/save`, `automationsPage/deleteRule`, `automationsPage/test`, and `automationsPage/history`. Create sets the authorizer to the caller. Update, delete, and a dry run require that same caller to still authorize the rule and to be able to write its scope page. A reader who is not the authorizer can list the rule and read its history. History omits runs on records the caller cannot currently read. `authorizerActive` is false when the authorizer can no longer write the scope. A missing page, a page in another Space, an inactive page, and a page the caller cannot read are the same not-found result, so a probe does not confirm that a rule exists.
 
 The page edits a flat draft. A nested condition tree stays locked and is stored unchanged until the authorizer unlocks it, which clears the rows. An update ignores a submitted scope page. `test` calls `ctx.automations.test` with one sample record and never calls `ingest`. A sample outside the rule's scope is an unmatched dry run. A rule that has not been saved cannot be tested. A legacy Space trigger is read-only. Refresh keeps an edited draft and the revision it started from, so Save reports a conflict instead of overwriting a newer revision. Discard changes and reload drops the draft and that revision. A stored numeric `eq` or `neq` value, including exponent form, stays a number when saved unless the value is retyped as non-numeric text. After a new rule fails without a verdict, the page asks the user to refresh before retrying.
 
@@ -129,6 +131,8 @@ Cards live in the revision text of a content page whose media type is `applicati
 
 The sidebar entry is `dashboards`, order 14. The radar's entry is `signals`, order 12. The editor's entry is `automations`, order 16. Native controls keep keyboard access. The card grid collapses to one column at 390px. The editor stacks fields and wraps history in the reading column. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
 
+The Client mounts this package’s generated Remote methods before registering the four pages.
+
 The Host entry `apply` mounts `SignalsController` on the `signalsPage` namespace and `AppCenterController` on `appCenterPage`. The app center namespace is separate from `ctx.settings` and from autonomy. `read` and `replace` are the browser methods. `replace` rechecks the local owner before `settings.mutate`. A conflict or a policy rejection writes nothing. The browser keeps the draft when a save fails. `listStories` verifies the member, reads `ctx.signals.stories()`, resolves each story's signals, and reads the viewer's proposal items from `ctx.humanInbox`. It changes no state and adds no storage. Story and signal titles come from feeds, webhooks, and external agents; the page renders them as text and never as links or markup.
 
 Message-derived stories are withheld because a story title is a copy of its first signal and a message signal is readable only by residents whose charter grants its account or conversation. Persona-page permission decides which routed residents the viewer sees, so the radar does not reveal which residents exist.
@@ -142,7 +146,7 @@ Sparklines plot persisted values against their sample times, break at missing-so
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the four controllers |
-| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the four pages and the app center card |
+| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the four pages and the app center card, after the generated Host Remote is mounted |
 | [`src/app-center/controller.ts`](src/app-center/controller.ts) | Owner-only app center controller and its settings writes |
 | [`src/app-center/policy.ts`](src/app-center/policy.ts) | MCP and field-ownership checks, with no secret fields |
 | [`src/app-center/mount.ts`](src/app-center/mount.ts) | Plugins page registration |

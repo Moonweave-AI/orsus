@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { apply, inject } from '../src/client/index.ts'
-import { Signals } from '../src/signals/Signals.tsx'
+import { registerPages as apply, pagesInject as inject } from '../src/client/pages.ts'
 import { SignalsIcon } from '../src/signals/SignalsIcon.tsx'
 import { en } from '../src/signals/locales.ts'
 import { PANEL_ID } from '../src/signals/mount.ts'
@@ -21,10 +20,12 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup() {
+async function setup(authenticated = true) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
+  const access = { signal: authenticated ? new AbortController().signal : undefined, revision: 0 }
+  runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.remote.provideNamespaces({
     signalsPage: scripted, dashboardPage: dashboardsPort(), goalsPage: goalsPort(), automationsPage: automationsPort(),
     appCenterPage: {
@@ -48,11 +49,11 @@ describe('signal radar browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
-      'slots', 'locale', 'remote.goalsPage', 'remote.dashboardPage', 'remote.signalsPage', 'remote.automationsPage', 'remote.appCenterPage',
+      'slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess', 'remote.dashboardPage', 'remote.signalsPage', 'remote.automationsPage', 'remote.appCenterPage',
     ])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
-    expect(main[0]).toMatchObject({ component: Signals, locale: 'signals' })
+    expect(main[0]).toMatchObject({ locale: 'signals' })
     const sidebar = runtime.slots.entries('sidebar.panellist').filter(entry => entry.options !== undefined && 'id' in entry.options && entry.options.id === PANEL_ID)
     expect(sidebar).toHaveLength(1)
     expect(sidebar[0]).toMatchObject({ component: SignalsIcon })
@@ -70,6 +71,13 @@ describe('signal radar browser plugin', () => {
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByRole('heading', { level: 1 })
     expect(scripted.listStories).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the panel closed until a Space member signs in', async () => {
+    const { runtime } = await setup(false)
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByText(en['error.unauthenticated'])
+    expect(slot.view.queryByRole('heading', { level: 1 })).toBeNull()
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {

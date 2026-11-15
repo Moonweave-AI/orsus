@@ -9,7 +9,7 @@ import { AppCenter, type AppCenterInjected } from './AppCenter.tsx'
 import { AppCenterToast, type AppCenterToastProps } from './AppCenterToast.tsx'
 import { en, NS, zh, type AppCenterKey } from './locales.ts'
 import { createAppCenterNotices } from './notices.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {

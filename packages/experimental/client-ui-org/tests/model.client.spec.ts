@@ -33,6 +33,7 @@ describe('heartbeat and autonomy', () => {
 describe('failure messages', () => {
   it('asks an unauthenticated caller to sign in and words every other failure generically', () => {
     expect(failureMessage(new RemoteError('org-chart/unauthenticated', 'x', { reason: 'r' }))).toEqual({ key: 'error.unauthenticated' })
+    expect(failureMessage(new RemoteError('org-chart/forbidden', 'x', {}))).toEqual({ key: 'error.forbidden' })
     expect(failureMessage(new RemoteError('gateway/internal', 'x', {}))).toEqual({ key: 'error.generic' })
   })
 })

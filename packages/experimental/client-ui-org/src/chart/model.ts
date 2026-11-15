@@ -44,5 +44,7 @@ export interface FailureMessage {
  * @returns the dictionary key for the notice.
  */
 export function failureMessage(error: RemoteFailure): FailureMessage {
-  return error.code === 'org-chart/unauthenticated' ? { key: 'error.unauthenticated' } : { key: 'error.generic' }
+  if (error.code === 'org-chart/unauthenticated') return { key: 'error.unauthenticated' }
+  if (error.code === 'org-chart/forbidden') return { key: 'error.forbidden' }
+  return { key: 'error.generic' }
 }

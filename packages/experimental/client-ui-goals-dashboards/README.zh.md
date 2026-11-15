@@ -74,6 +74,8 @@ kind: "package-reference"
 
 ### 自动化编辑器
 
+请先登录 Space 再打开编辑器。成员身份或权限变化会清除已加载的规则、草稿和运行记录。
+
 编辑器需要 Host 上已加载的 [`automations`](../automations/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。把它的设置放在 `automations` 之下。`automations.spaceId` 为 null 时使用目标页的 `spaceId`，因此只配置了 `spaceId` 和 `signals.spaceId` 的部署仍能加载。
 
 ```yaml
@@ -90,7 +92,7 @@ kind: "package-reference"
       maxConditions: 20
 ```
 
-每次调用都需要通过 `space-peer-auth` 登录、且在该空间内处于活跃状态的人类成员，主体种类为 `local-user` 或 `account`。智能体被拒绝。允许列表上的路由是 `automationsPage/list`、`automationsPage/save`、`automationsPage/remove`、`automationsPage/test` 和 `automationsPage/history`。创建把授权人设为调用者。更新、删除和干运行要求同一调用者仍是该规则的授权人，并且仍能写作用页面。不是授权人的读者可以列出规则并阅读运行记录。运行记录会略去调用者当前不能读取的记录上的运行。授权人不能再写作用页面时，`authorizerActive` 为 false。缺失的页面、另一个空间的页面、未激活的页面，以及调用者不能读的页面，都是同一种未找到结果，因此探测不能确认规则存在。
+每次调用都需要通过 `space-peer-auth` 登录、且在该空间内处于活跃状态的人类成员，主体种类为 `local-user` 或 `account`。智能体被拒绝。允许列表上的路由是 `automationsPage/list`、`automationsPage/save`、`automationsPage/deleteRule`、`automationsPage/test` 和 `automationsPage/history`。创建把授权人设为调用者。更新、删除和干运行要求同一调用者仍是该规则的授权人，并且仍能写作用页面。不是授权人的读者可以列出规则并阅读运行记录。运行记录会略去调用者当前不能读取的记录上的运行。授权人不能再写作用页面时，`authorizerActive` 为 false。缺失的页面、另一个空间的页面、未激活的页面，以及调用者不能读的页面，都是同一种未找到结果，因此探测不能确认规则存在。
 
 页面编辑一份扁平草稿。嵌套条件树保持锁定，并按已存储的树保存，直到授权人解锁；解锁会清空这些行。更新忽略提交的作用页面。`test` 对一条示例记录调用 `ctx.automations.test`，从不调用 `ingest`。落在规则范围之外的示例是一次不匹配的干运行。尚未保存的规则不能试运行。空间里的旧触发器只读。刷新会保留已编辑的草稿及其起始修订号，因此保存会报告冲突，而不会覆盖较新的修订。“放弃更改并重新加载”会丢弃草稿及其修订号。已存储的数值型 `eq` 或 `neq` 值（包括指数形式）在保存时仍是数值，除非用户把它改写成非数值文本。新建规则在没有结论就失败后，页面会要求用户先刷新再重试。
 
@@ -129,6 +131,8 @@ Webhook 规则、A2A 暴露、信息源和消息连接器在这里没有不含�
 
 侧栏条目是 `dashboards`，顺序 14；雷达的条目是 `signals`，顺序 12；编辑器的条目是 `automations`，顺序 16。原生控件保留键盘访问。卡片网格在 390px 时收成一列。编辑器把字段纵向排列，并让运行记录在阅读栏内换行。macOS 内边距把窗口控件留白加到页面原有的 28px 上边距上。悬停样式只在设备支持悬停时生效。
 
+Client 先挂载本包生成的 Remote 方法，再注册四个页面。
+
 Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间，并将 `AppCenterController` 挂载到 `appCenterPage`。应用中心命名空间与 `ctx.settings` 和自主权服务分开。`read` 和 `replace` 是浏览器方法。`replace` 在调用 `settings.mutate` 之前重新检查本机所有者。冲突或策略拒绝都不会写入。浏览器在保存失败时保留草稿。`listStories` 先核验成员，再读取 `ctx.signals.stories()`，解析每个故事的信号，并从 `ctx.humanInbox` 读取查看者的提案事项。它不改变任何状态，也不新增存储。故事和信号标题来自订阅源、Webhook 和外部智能体；页面只把它们当作文本渲染，从不渲染为链接或标记。
 
 由消息派生的故事被隐藏，因为故事标题复制自其第一条信号，而消息信号只有章程授予其账号或会话权限的常驻智能体才可读取。人设页权限决定查看者能看到哪些被路由到的常驻智能体，因此雷达不会泄露有哪些常驻智能体存在。
@@ -142,7 +146,7 @@ Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Host 入口：合并后的配置与四个控制器挂载 |
-| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：四个页面和应用中心卡片 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：生成的 Host Remote 挂载后注册四个页面和应用中心卡片 |
 | [`src/app-center/controller.ts`](src/app-center/controller.ts) | 仅所有者可用的应用中心控制器及其设置写入 |
 | [`src/app-center/policy.ts`](src/app-center/policy.ts) | MCP 与字段所属检查，不含密钥字段 |
 | [`src/app-center/mount.ts`](src/app-center/mount.ts) | 插件页注册 |

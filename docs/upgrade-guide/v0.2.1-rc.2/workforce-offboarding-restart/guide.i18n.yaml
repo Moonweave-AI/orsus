@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/workforce-offboarding-restart/guide.md
 /:
-  en: bd5c97c849778018
-  zh: 24997bef8f809bf8
+  en: 6e02e765ec21a5af
+  zh: 66e256dd16245492
 /workforce-offboarding-restart-and-credential-grants:
   en: 6c424dd0fdcdf21e
   zh: e92a0fc4bd85d862
 /workforce-offboarding-restart-and-credential-grants/change:
-  en: cb85d654d87c8741
-  zh: 65655fd0b2823aaa
+  en: 5b210b2fca48e459
+  zh: 0a1c3d177b30fa00
 /workforce-offboarding-restart-and-credential-grants/migration:
-  en: fa62307b0517ba03
-  zh: cdfb1d65a62be04a
+  en: 4f76d1069675b3d8
+  zh: 03b7066e9050a666

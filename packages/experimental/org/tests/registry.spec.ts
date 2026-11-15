@@ -137,6 +137,12 @@ function entry(member: MemberRef, text: string, resolved?: boolean): DecisionEnt
   return resolved === undefined ? { member, text } : { member, text, resolved }
 }
 
+it('matches only the principal configured as organization owner', async () => {
+  const { org } = await boot()
+  expect(org.isOwner('owner')).toBe(true)
+  expect(org.isOwner('another-member')).toBe(false)
+})
+
 describe('decision rounds', () => {
   it('counts standing objections, consent, and the other round kinds', () => {
     const rounds = [

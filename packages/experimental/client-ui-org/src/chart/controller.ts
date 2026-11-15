@@ -8,12 +8,13 @@ import { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-org'
-import type { Assignment, Circle, Role } from '@moonweaveai/dsh-experimental-org'
+import { CircleId, type Assignment, type Circle, type Role } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
+import { isOrganizationMember, organizationAccessConfig, type OrganizationAccessConfig } from '../organization-access.ts'
 import { peakAutonomy, worseHeartbeat } from './status.ts'
 import type {
   OrgAutonomyLevel, OrgChartView, OrgCircleView, OrgHeartbeat, OrgHeartbeatWarning, OrgMemberView, OrgRoleView,
@@ -28,13 +29,13 @@ export interface OrgChartConfig {
 }
 
 /** Plugin configuration after defaults are applied. */
-export interface OrgChartControllerConfig {
+export interface OrgChartControllerConfig extends OrganizationAccessConfig {
   /** Organization-chart data tunables. */
   readonly orgChart: OrgChartConfig
 }
 
 /** Configuration as written in cordis.yml. Every field may be omitted. */
-export interface OrgChartControllerConfigInput {
+export interface OrgChartControllerConfigInput extends OrganizationAccessConfig {
   readonly orgChart?: {
     readonly ledgerReadLimit?: number | null
     readonly budgetNearPercent?: number | null
@@ -42,12 +43,12 @@ export interface OrgChartControllerConfigInput {
 }
 
 /** Loader config validator. Absent fields use the defaults below. */
-export const Config = z.object({
+export const Config = z.intersect([organizationAccessConfig, z.object({
   orgChart: z.object({
     ledgerReadLimit: z.number().step(1).min(1).default(1000),
     budgetNearPercent: z.number().step(1).min(1).max(100).default(90),
   }).default({}),
-})
+})])
 
 /** Host services the controller reads. */
 export const inject = ['org', 'residents', 'duties', 'agents', 'verifiedSpaceMember', 'spaceRegistry']
@@ -84,7 +85,49 @@ export class OrgChartController extends TypertRemoteService {
       circles.push(await this.circleView(circle, member, dayStart))
     }
     signal.throwIfAborted()
-    return { generatedAt: now.getTime(), circles }
+    const current = this.authenticate()
+    if (current.spaceId !== member.spaceId || current.principalId !== member.principalId) {
+      throw unauthenticated('authenticated Space member peer changed')
+    }
+    return {
+      generatedAt: now.getTime(),
+      circles: circles.flatMap(row => this.refreshCircleAccess(row, current)),
+    }
+  }
+
+  private refreshCircleAccess(row: OrgCircleView, viewer: VerifiedSpaceMember): OrgCircleView[] {
+    const circle = this.ctx.org.circle(CircleId(row.id))
+    if (circle === undefined) return []
+    const parent = circle.parent === undefined ? undefined : this.ctx.org.circle(circle.parent)
+    const roles = this.ctx.org.roles(circle.id)
+    const assignments = new Map<string, Assignment | undefined>(roles.map(
+      role => [role.id, openAssignment(this.ctx.org.assignments(role.id))],
+    ))
+    const members = row.members.filter((member) => {
+      const assignment = assignments.get(member.roleId)?.member
+      if (member.kind === 'human') {
+        return assignment?.kind === 'human' && assignment.principal === member.id && this.isHumanMember(viewer, member.id)
+      }
+      if (assignment?.kind !== 'agent' || assignment.resident !== member.id) return false
+      const resident = this.ctx.residents.get(assignment.resident)
+      return resident !== undefined && resident.state !== 'archived' && resident.charter.personaPage.spaceId === viewer.spaceId
+        && this.canReadPersona(viewer, resident)
+    })
+    const heartbeat = members.reduce<OrgHeartbeat>((worst, member) => worseHeartbeat(worst, member.heartbeat ?? 'idle'), 'idle')
+    const levels = members.flatMap(member => member.autonomyLevel === undefined ? [] : [member.autonomyLevel])
+    const { autonomyLevel: _previousLevel, parentName: _previousParent, ...visible } = row
+    return [{
+      ...visible, members, heartbeat,
+      roles: row.roles.map(role => ({ ...role, filled: assignments.get(role.id) !== undefined })),
+      ...levels.length === 0 ? {} : { autonomyLevel: Math.max(...levels) as OrgAutonomyLevel },
+      ...parent === undefined ? {} : { parentName: parent.name },
+    }]
+  }
+
+  private isHumanMember(viewer: VerifiedSpaceMember, principalId: string): boolean {
+    const principal = this.ctx.spaceRegistry.getPrincipal(principalId)
+    return (principal?.kind === 'local-user' || principal?.kind === 'account')
+      && this.ctx.spaceRegistry.listMembers(viewer.spaceId).some(row => row.principalId === principalId && row.status === 'active')
   }
 
   private authenticate(): VerifiedSpaceMember {
@@ -92,6 +135,9 @@ export class OrgChartController extends TypertRemoteService {
     if (invocation === undefined) throw unauthenticated('invocation context is missing')
     const member = this.ctx.verifiedSpaceMember(invocation.peer)
     if (member === undefined) throw unauthenticated('authenticated Space member peer is required')
+    if (!isOrganizationMember(this.ctx.spaceRegistry, this.config, member) || !this.ctx.org.isOwner(member.principalId)) {
+      throw new RemoteError('org-chart/forbidden', 'Organization access is unavailable for this Space member.', {})
+    }
     return member
   }
 
@@ -133,6 +179,8 @@ export class OrgChartController extends TypertRemoteService {
   ): Promise<OrgMemberView | undefined> {
     const coordinator = assignment.roleId === circle.coordinatorRole
     if (assignment.member.kind === 'human') {
+      const principal = assignment.member.principal
+      if (!this.isHumanMember(viewer, principal)) return undefined
       return {
         kind: 'human',
         id: assignment.member.principal,

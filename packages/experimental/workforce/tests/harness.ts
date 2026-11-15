@@ -1,7 +1,7 @@
 /** In-memory host for workforce tests: real human inbox and storage domains, stubbed org and residents. */
 
 import { Context } from '@moonweaveai/cordis'
-import { createFakeClock, mountMemoryStorageDomain, type FakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
+import { createFakeClock, mountMemoryStorageDomain, type FakeClock, type MemoryStorageMedia } from '@moonweaveai/dsh-agent-loop-testkit'
 import { HumanInboxProvider, InboxItemId, inboxItemDomainSpec } from '@moonweaveai/dsh-experimental-human-inbox'
 import { CircleId, RoleId, type Circle, type Role, type OrgService } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
@@ -56,11 +56,13 @@ export interface Harness {
 }
 
 export interface SetupOptions {
+  readonly media?: MemoryStorageMedia
   readonly residentViews?: Map<string, ResidentView>
   readonly urgencyPhrases?: readonly string[]
   readonly limits?: Partial<WorkforceLimits>
   readonly withGapSource?: boolean
   readonly withOffboarder?: boolean
+  readonly getResidentControls?: import('../src/service.ts').WorkforceProviderOptions['getResidentControls']
   readonly withAssembler?: boolean
   /** Replaces inbox operations the service calls, to simulate a lost or inconsistent inbox. */
   readonly inboxPatch?: Partial<Pick<HumanInboxProvider, 'get' | 'audit' | 'decide' | 'post'>>
@@ -69,7 +71,7 @@ export interface SetupOptions {
 export async function setup(options: SetupOptions = {}): Promise<Harness> {
   const ctx = new Context()
   const clock = createFakeClock(new Date('2026-11-12T09:00:00.000Z'))
-  await mountMemoryStorageDomain(ctx)
+  await mountMemoryStorageDomain(ctx, options.media === undefined ? {} : { media: options.media })
   const warnings: string[] = []
   const coordinator = { current: lead }
   const charters = new Map<string, readonly ScopeGrant[]>([[String(assistant.kind === 'agent' ? assistant.resident : ''), [readScope]]])
@@ -114,6 +116,9 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
       ...options.inboxPatch,
     },
     residents,
+    getResidentControls: options.getResidentControls ?? (() => ({
+      fenceOffboarding: async () => undefined, releaseOffboardingFence: async () => undefined,
+    })),
     logger: { warn: message => warnings.push(message) },
     ...options.withGapSource === true ? { gapSource: { capabilityGaps: () => gaps.current } } : {},
   })

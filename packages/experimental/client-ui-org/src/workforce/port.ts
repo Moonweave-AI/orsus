@@ -102,7 +102,7 @@ export interface WorkforcePort {
 
 declare module '@moonweaveai/dsh-api-gateway/client' {
   interface ClientRemote {
-    /** Workforce page namespace, present when the Host mounts the workforce controller. */
+    /** Workforce page namespace when its owning Host and Client composition provides it. */
     workforcePage: WorkforcePort
   }
 }

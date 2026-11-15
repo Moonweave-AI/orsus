@@ -58,6 +58,12 @@ export class OrgRegistry implements OrgService {
   ) {}
 
   /** @inheritDoc */
+  isOwner(principal: string): boolean {
+    this.assertOpen()
+    return principal === this.options.ownerPrincipal
+  }
+
+  /** @inheritDoc */
   createCircle(input: NewCircle): Promise<Circle> {
     return this.serial(async () => {
       const name = requiredText(input.name, 'name')

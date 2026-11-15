@@ -15,6 +15,8 @@ import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import { QuestionMode } from '../src/client/QuestionMode.tsx'
 import type { KnowledgePort } from '../src/client/port.ts'
 
+vi.mock('@moonweaveai/dsh-experimental-client-ui-knowledge/remote', () => ({ default: {} }))
+
 afterEach(() => { cleanup() })
 
 function t(key: string, params?: Record<string, unknown>): string {
@@ -89,8 +91,8 @@ describe('question mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make task' }))
     expect(await screen.findByText('Task created.')).toBeTruthy()
     expect(remote.ask).toHaveBeenCalledWith({ question: 'billing' }, expect.any(AbortSignal))
-    expect(remote.saveAsPage).toHaveBeenCalledWith({ threadId: 'thread-1' })
-    expect(remote.makeTask).toHaveBeenCalledWith({ threadId: 'thread-1' })
+    expect(remote.saveAsPage).toHaveBeenCalledWith({ threadId: 'thread-1' }, undefined)
+    expect(remote.makeTask).toHaveBeenCalledWith({ threadId: 'thread-1' }, undefined)
   })
 
   it('shows an empty hint and disables Ask until there is text', () => {
@@ -218,15 +220,51 @@ describe('browser entry', () => {
         return () => {}
       },
     } as never)
-    ctx.provide('remote', { knowledgePage: remote } as never)
+    let revision = 1
+    const listeners = new Set<() => void>()
+    let lease = new AbortController()
+    let access = { signal: lease.signal, revision }
+    const replacement = (): void => {
+      access = { signal: lease.signal, revision: ++revision }
+      for (const listener of listeners) listener()
+    }
+    ctx.provide('uiSpaceMemberAccess', {
+      getSnapshot: () => access,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+    })
+    const unmount = vi.fn(async () => {})
+    const mount = vi.fn(async () => unmount)
+    ctx.provide('remote.knowledgePage', remote)
+    ctx.provide('remote', { knowledgePage: remote, $mount: mount } as never)
     const fiber = ctx.plugin({ name: 'knowledge-client-test', apply })
     await fiber.await()
-    expect(inject).toEqual(['locale', 'commandPalette', 'remote.knowledgePage'])
+    expect(inject).toEqual(['locale', 'commandPalette', 'remote', 'uiSpaceMemberAccess'])
+    expect(mount).toHaveBeenCalledOnce()
     expect(registered[0]).toMatchObject({ id: 'knowledge-question', prefix: '@' })
     const view = registered[0]?.render({ text: 'billing', close: () => {} })
     render(view)
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
     expect(await screen.findByText('billing excerpt')).toBeTruthy()
+    act(() => { replacement() })
+    expect(screen.queryByText('billing excerpt')).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    expect(await screen.findByText('billing excerpt')).toBeTruthy()
+    remote.ask = vi.fn(() => new Promise(() => {}))
+    act(() => { replacement() })
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    const pending = vi.mocked(remote.ask).mock.calls[0]?.[1]
+    act(() => { lease.abort(); replacement() })
+    expect(pending?.aborted).toBe(true)
+    expect(screen.queryByText('billing excerpt')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toMatch(/sign in/i)
+    act(() => { lease = new AbortController(); replacement() })
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeTruthy()
     await fiber.dispose()
+    expect(unmount).toHaveBeenCalledOnce()
   })
 })

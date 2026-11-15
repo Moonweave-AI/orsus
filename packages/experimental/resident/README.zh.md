@@ -126,7 +126,7 @@ Duty 通过没有工具的受限 Agent 打开每日分流 Session。普通打开
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`residentControls.freezeResident` 持久阻止新线程，取消并等待包括后代在内的已绑定活跃 Agent 停止，在编辑者批准 `releaseResident` 前阻止 Session 复用和工具执行。线程关联、记忆及 Session 文件保持完整。`CommitmentLedger.open` 包含所有截止时间，`handoff` 以原子重放回执转移责任成员，同时保留相对方和 Session 证据。
+`residentControls.freezeResident` 持久阻止新线程，取消并等待包括后代在内的已绑定活跃 Agent 停止，在编辑者批准 `releaseResident` 前阻止 Session 复用和工具执行。劳动力离职另有一项与审批请求绑定的持久准入冻结。解除编辑者的冻结不会解除这项离职冻结。线程关联、记忆及 Session 文件保持完整。`CommitmentLedger.open` 包含所有截止时间，`handoff` 以原子重放回执转移责任成员，同时保留相对方和 Session 证据。
 
 <details>
 <summary>实现细节——点击展开</summary>

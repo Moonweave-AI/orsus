@@ -13,10 +13,3 @@ export interface FormPort {
    */
   submit(request: FormSubmitRequest, signal?: AbortSignal): Promise<RemoteResult<FormSubmitResult>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Form submission for the signed-in Space member. */
-    form: FormPort
-  }
-}

@@ -1,7 +1,6 @@
 /** Form settings, field selection, and untrusted submission checks. */
 import { describe, expect, it } from 'vitest'
-import { formFields, formSettings, parseSubmit, submitterAllows } from '../src/form/model.ts'
-import { automationPlan, scopeIncludes, type RuleProbe } from '../src/form/plan.ts'
+import { formFields, formSettings, parseSubmit, savedFormSettings, submitterAllows } from '../src/form/model.ts'
 import type { FormLimits } from '../src/form/types.ts'
 
 const limits: FormLimits = { maxTitleChars: 200, maxFieldChars: 8, maxFields: 2 }
@@ -122,40 +121,16 @@ describe('parseSubmit', () => {
   })
 })
 
-describe('automation plan', () => {
-  const parent = new Map<string, string | null>([['page', 'db'], ['db', null]])
-  const parentOf = (id: string): string | null | undefined => parent.has(id) ? parent.get(id) ?? null : undefined
-  const rule = (patch: Partial<RuleProbe> = {}): RuleProbe => ({
-    id: 'listed', enabled: true, native: true, kind: 'form.submitted', formPageId: 'view', scopePage: 'db', ...patch,
-  })
-  const everyForm = (patch: Partial<RuleProbe> = {}): RuleProbe => {
-    const probe = rule(patch)
-    return { id: probe.id, enabled: probe.enabled, native: probe.native, kind: probe.kind, scopePage: probe.scopePage }
-  }
+describe('savedFormSettings', () => {
+  const body = { fields: ['a'], submitter: 'members', onSubmit: [] }
+  const binding = { authorizer: 'p', viewId: 'v', databasePageId: 'd', spaceId: 's' }
 
-  it('walks parents and fails closed when the chain is unknown or longer than the limit', () => {
-    expect(parentOf('missing')).toBeUndefined()
-    expect(parentOf('db')).toBeNull()
-    expect(scopeIncludes('page', 'page', parentOf, 16)).toBe(true)
-    expect(scopeIncludes('db', 'page', parentOf, 16)).toBe(true)
-    expect(scopeIncludes('nope', 'page', parentOf, 16)).toBe(false)
-    expect(scopeIncludes('nope', 'page', () => undefined, 16)).toBe(true)
-    expect(scopeIncludes('above', 'page', id => id === 'page' ? 'db' : id === 'db' ? 'root' : 'above', 1)).toBe(true)
-    const cycle = (id: string): string | null => id === 'page' ? 'db' : 'page'
-    expect(scopeIncludes('nope', 'page', cycle, 16)).toBe(false)
-  })
-
-  it('ingests only listed matching rules and withholds when another rule would also run', () => {
-    expect(automationPlan(['listed'], [rule()], 'page', 'view', parentOf, 16)).toBe('ingest')
-    const extra = everyForm({ id: 'extra' })
-    expect(automationPlan(['listed'], [rule(), extra], 'page', 'view', parentOf, 16)).toBe('withhold')
-    expect(automationPlan([], [everyForm({ id: 'extra' })], 'page', 'view', parentOf, 16)).toBe('withhold')
-    expect(automationPlan(['listed'], [], 'page', 'view', parentOf, 16)).toBe('none')
-    expect(automationPlan([], [rule({ enabled: false })], 'page', 'view', parentOf, 16)).toBe('none')
-    expect(automationPlan([], [rule({ native: false })], 'page', 'view', parentOf, 16)).toBe('none')
-    expect(automationPlan([], [everyForm({ kind: 'record.created' })], 'page', 'view', parentOf, 16)).toBe('none')
-    expect(automationPlan([], [rule({ formPageId: 'other' })], 'page', 'view', parentOf, 16)).toBe('none')
-    expect(automationPlan([], [rule({ scopePage: 'nope' })], 'page', 'view', parentOf, 16)).toBe('none')
-    expect(automationPlan(['other'], [rule()], 'page', 'view', parentOf, 16)).toBe('withhold')
+  it('reads the Host binding next to the visible settings and refuses a malformed binding or body', () => {
+    expect(savedFormSettings({ ...body, automationBinding: binding })).toEqual({ settings: body, automationBinding: binding })
+    expect(savedFormSettings({ ...body, automationBinding: { ...binding, spaceId: 1 } })).toBeNull()
+    expect(savedFormSettings({ ...body, automationBinding: null })).toBeNull()
+    expect(savedFormSettings({ fields: 'bad', automationBinding: binding })).toBeNull()
+    expect(savedFormSettings(body)).toEqual({ settings: body })
+    expect(savedFormSettings('bad')).toBeNull()
   })
 })

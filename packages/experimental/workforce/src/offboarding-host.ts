@@ -1,5 +1,6 @@
 /** Host implementation of offboarding over the owning Resident, Space, bus, memory and inbox services. */
 import { dirname } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { FiberState, type Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { assertNever } from '@moonweaveai/dsh-util-values'
@@ -14,7 +15,7 @@ import type { AgentBusService, ThreadId } from '@moonweaveai/dsh-experimental-ag
 import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { OrgService } from '@moonweaveai/dsh-experimental-org'
 import { CommitmentLedger, commitmentDomainSpec, commitmentRecordSchema,
-  type ResidentControlService, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
+  type OffboardingFenceOwner, type ResidentControlService, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { ScopeGrant } from '@moonweaveai/dsh-experimental-resident/types'
 import { z } from 'zod'
 import schema from '@moonweaveai/schemastery'
@@ -78,7 +79,7 @@ export interface OffboardingHostServices extends OffboardingHostConfig {
   readonly duties: Pick<DutyService, 'pause'>
   readonly credentials: ResidentCredentialGrants
   readonly residents: Pick<ResidentService, 'get' | 'threads' | 'amendCharter'>
-  readonly controls: Pick<ResidentControlService, 'freezeResident' | 'releaseResident' | 'isResidentFrozen' | 'verifyEditor'>
+  readonly controls: Pick<ResidentControlService, 'fenceOffboarding' | 'releaseOffboardingFence' | 'isResidentFrozen' | 'verifyEditor'>
   readonly org: Pick<OrgService, 'circles' | 'roles' | 'assignments' | 'handoffAssignment' | 'coordinatorOf'>
   readonly space: SpaceRegistry
   readonly bus: Pick<AgentBusService, 'handoff' | 'revokeResident' | 'restoreResident'>
@@ -131,8 +132,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
    * @inheritdoc
    * @returns the Host operation completion promise.
    */
-  freezeAndDrain(resident: ResidentId): ReturnType<OffboardingHost['freezeAndDrain']> {
-    return this.track(() => this.freezeAndDrainImpl(resident))
+  freezeAndDrain(resident: ResidentId, owner: OffboardingFenceOwner): ReturnType<OffboardingHost['freezeAndDrain']> {
+    return this.track(() => this.freezeAndDrainImpl(resident, owner))
   }
 
   /** @inheritdoc */
@@ -194,8 +195,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
    * @inheritdoc
    * @returns the Host operation completion promise.
    */
-  unfreeze(resident: ResidentId, approval: ApprovalRef): ReturnType<OffboardingHost['unfreeze']> {
-    return this.track(() => this.unfreezeImpl(resident, approval))
+  unfreeze(resident: ResidentId, owner: OffboardingFenceOwner, approval: ApprovalRef): ReturnType<OffboardingHost['unfreeze']> {
+    return this.track(() => this.unfreezeImpl(resident, owner, approval))
   }
 
   /**
@@ -223,8 +224,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
     if (this.closed || !this.available()) throw new OffboardingFailed('host-closed')
   }
 
-  private async freezeAndDrainImpl(resident: ResidentId): Promise<void> {
-    await this.services.controls.freezeResident(resident, 'approved workforce offboarding')
+  private async freezeAndDrainImpl(resident: ResidentId, owner: OffboardingFenceOwner): Promise<void> {
+    await this.services.controls.fenceOffboarding(resident, owner)
     this.assertAvailable()
     await this.services.logs.flush()
   }
@@ -376,7 +377,7 @@ export class ServiceOffboardingHost implements OffboardingHost {
         kind: 'human', principal: transition.by.principal,
       })
       this.assertAvailable()
-      await this.freezeAndDrainImpl(record.residentId)
+      await this.freezeAndDrainImpl(record.residentId, brandString<OffboardingFenceOwner>(transition.approvalRequestId))
     }
   }
 
@@ -421,7 +422,9 @@ export class ServiceOffboardingHost implements OffboardingHost {
     await this.services.credentials.install(resident, approval, grants.credentials)
     this.assertAvailable()
     const current = this.requireResident(resident)
-    await this.services.residents.amendCharter(resident, { scopes: grants.scopes }, current.charterRevision, approval)
+    if (!isDeepStrictEqual(current.charter.scopes, grants.scopes)) {
+      await this.services.residents.amendCharter(resident, { scopes: grants.scopes }, current.charterRevision, approval)
+    }
     this.assertAvailable()
     const spacePrincipal = this.services.spacePrincipal(resident)
     for (const membership of grants.memberships) {
@@ -436,8 +439,10 @@ export class ServiceOffboardingHost implements OffboardingHost {
     if (grants.bus) await this.services.bus.restoreResident(resident)
   }
 
-  private async unfreezeImpl(resident: ResidentId, approval: ApprovalRef): Promise<void> {
-    await this.services.controls.releaseResident(resident, approval)
+  private async unfreezeImpl(resident: ResidentId, owner: OffboardingFenceOwner, approval: ApprovalRef): Promise<void> {
+    await this.services.controls.verifyEditor(resident, approval)
+    this.assertAvailable()
+    await this.services.controls.releaseOffboardingFence(resident, owner)
   }
 
   private assertActiveSuccessor(member: MemberRef, circle: CircleId): void {

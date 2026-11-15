@@ -44,6 +44,7 @@
     "@moonweaveai/dsh-cmdline": "workspace:*",
     "@moonweaveai/dsh-pwsh-local": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-team": "workspace:*",
+    "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-webworker-packer": "workspace:*",
     "@moonweaveai/dsh-experimental-webworker-runtime": "workspace:*",
     "@moonweaveai/dsh-remote-mock": "workspace:*",

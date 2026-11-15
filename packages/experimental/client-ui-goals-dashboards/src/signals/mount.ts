@@ -4,10 +4,12 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import { memberPage } from '../client/member-page.ts'
 import { Signals, type SignalsInjected } from './Signals.tsx'
 import { SignalsIcon } from './SignalsIcon.tsx'
 import { en, NS, zh, type SignalsKey } from './locales.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -20,7 +22,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 export const PANEL_ID = 'signals' as MainPanelId
 
 /** Required browser services: slots, localized copy, and the mounted `signalsPage` Remote namespace. */
-export const inject = ['slots', 'locale', 'remote.signalsPage']
+export const inject = ['slots', 'locale', 'remote.signalsPage', 'uiSpaceMemberAccess']
 
 /**
  * Register the dictionary, the radar main panel, and its sidebar entry.
@@ -29,8 +31,10 @@ export const inject = ['slots', 'locale', 'remote.signalsPage']
 export function registerSignals(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-goals-dashboards: signal radar dictionaries')
   const t = ctx.locale.bind(NS)
-  const injected = (): SignalsInjected => ({ port: ctx.remote.signalsPage })
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Signals))
+  const Authorized = memberPage(ctx.uiSpaceMemberAccess, Signals, () => t('error.unauthenticated'))
+  const port = ctx.get('remote.signalsPage') as NonNullable<ClientContext['remote']['signalsPage']>
+  const injected = (): SignalsInjected => ({ port })
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 12, locale: NS, label: () => t('panel'),
   }, SignalsIcon))

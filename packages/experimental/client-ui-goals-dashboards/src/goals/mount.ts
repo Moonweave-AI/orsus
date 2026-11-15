@@ -5,9 +5,11 @@ import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import { memberPage } from '../client/member-page.ts'
 import { Goals, type GoalsInjected } from './Goals.tsx'
 import { en, zh, NS, type GoalsKey } from './locales.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -20,7 +22,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 export const PANEL_ID = 'goals' as MainPanelId
 
 /** Browser services required before Goals is mounted. */
-export const inject = ['slots', 'locale', 'remote.goalsPage']
+export const inject = ['slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess']
 
 /**
  * Register Goals, its dictionaries, and its sidebar entry through reversible contributions.
@@ -29,8 +31,10 @@ export const inject = ['slots', 'locale', 'remote.goalsPage']
 export function registerGoals(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-goals-dashboards: dictionaries')
   const t = ctx.locale.bind(NS)
-  const injected = (): GoalsInjected => ({ port: ctx.remote.goalsPage })
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Goals))
+  const Authorized = memberPage(ctx.uiSpaceMemberAccess, Goals, () => t('error.unauthenticated'))
+  const port = ctx.get('remote.goalsPage') as NonNullable<Context['remote']['goalsPage']>
+  const injected = (): GoalsInjected => ({ port })
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 10, locale: NS, label: () => t('panel'),
   }, IconGoalOutlineRegular))

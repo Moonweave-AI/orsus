@@ -1123,6 +1123,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   CharterResolver: 'resident.md',
   ForgetReceipt: 'resident.md',
   ForgetRequest: 'resident.md',
+  OffboardingFenceOwner: 'resident.md',
   ProvisionRequest: 'resident.md',
   ResidentId: 'resident.md',
   ResidentThreadRecord: 'resident.md',

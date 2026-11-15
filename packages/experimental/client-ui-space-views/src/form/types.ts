@@ -38,24 +38,44 @@ export interface FormFieldInput {
   readonly text: string
 }
 
+/** One rule that a form editor can select. */
+export interface FormRuleOption {
+  readonly id: string
+  readonly name: string
+}
+
+/** Current settings and available choices for the authorized form editor. */
+export interface FormEditor {
+  readonly settings: FormSettings
+  readonly rules: readonly FormRuleOption[]
+}
+
+/** Request to replace one saved form’s fields, submitter policy, and selected rules. */
+export interface SaveFormRequest {
+  readonly viewId: string
+  readonly settings: FormSettings
+}
+
 /** Wire request for `form/submit`. The caller does not choose the actor. */
 export interface FormSubmitRequest {
   /** Saved form view id in the signed-in member's space. */
   readonly viewId: string
   /**
-   * Identity of this attempt. Reuse it with the same title to continue one response.
-   * A different title with the same id conflicts and creates nothing new.
+   * Identity of this attempt. Retry a lost reply with the same view, title, and fields.
+   * Changing any of those arguments under the same id conflicts without creating another response.
    */
   readonly requestId: string
   readonly title: string
   readonly fields: readonly FormFieldInput[]
 }
 
+/** Summary of the selected rules’ receipts at submission time. */
+export type FormAutomationOutcome = 'none' | 'succeeded' | 'pending-approval' | 'incomplete' | 'unknown'
+
 /** What happened after a page existed. `unstored` lists fields that were not written. */
 export interface FormSubmitResult {
   readonly pageId: string
-  /** `none` ran nothing. `ran` ingested. `withheld` and `failed` did not ingest. */
-  readonly automations: 'none' | 'ran' | 'withheld' | 'failed'
+  readonly automations: FormAutomationOutcome
   readonly unstored: readonly string[]
   /** True when the attempt was cancelled after the page existed. Automations did not run. */
   readonly aborted: boolean
@@ -71,6 +91,7 @@ export type FormFailureCode =
   | 'form/rate-limited'
   | 'form/invalid'
   | 'form/unavailable'
+  | 'form/outcome-unknown'
 
 /** Result the browser view reads. Invalid requests keep the reason that selects the notice. */
 export type FormClientResult =
@@ -86,7 +107,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'form/forbidden': {}
     /** The view is missing, not a form, or not visible in this Space. */
     'form/not-found': {}
-    /** This request id already stored a different title. */
+    /** This request id already belongs to different arguments. */
     'form/conflict': {}
     /** The attempt was cancelled before a page existed. */
     'form/cancelled': {}
@@ -94,6 +115,8 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'form/rate-limited': {}
     /** The view or the submission failed validation. Nothing was written. */
     'form/invalid': { readonly reason: FormInvalidReason }
+    /** A previous attempt may have changed state without recording a completed receipt. */
+    'form/outcome-unknown': {}
     /** The host could not accept the attempt. `code` is the underlying failure code. */
     'form/unavailable': { readonly code: string }
   }

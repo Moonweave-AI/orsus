@@ -12,6 +12,8 @@
 
 `ApprovalRef` 指明批准某项操作的人类主体、时间与请求。注册表先通过已注册的章程解析器判定它，再把它记录在其所批准的章程修订上，归档时则记录在常驻 agent 上作为 `archivedBy`。
 
+`OffboardingFenceOwner` 标识持有离职准入冻结的已批准劳动力收件箱请求。
+
 ## 存储
 
 `resident` 领域有以 `ResidentId` 为键的 `residents` 表，以及以 `<residentId>:<revision>` 为键、只追加的 `charter_revisions` 表。一条常驻 agent 记录指向其当前修订。当某修订没有对应的已存常驻 agent、某常驻 agent 的修订 1 到当前修订未全部存在，或键与记录内的 id 不一致时，加载以 `ResidentStoreInvalid` 失败。
@@ -72,20 +74,20 @@ Remote `knowledgePage` controller.
 @Remote async ask(request: KnowledgeAskRequest, signal: AbortSignal): Promise<KnowledgeAnswer>
 
 /**
- * Create a content page from citations that are still readable.
+ * Create a private content page with readable references from the retained thread.
  * @param request - a single `threadId` field.
  * @param signal - cancellation for this call.
  * @returns the new page id.
- * @throws RemoteError when authentication, the thread, or page creation fails.
+ * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
  */
 @Remote saveAsPage(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
 
 /**
- * Create a draft task page from citations that are still readable.
+ * Create an unassigned private draft task with readable references from the retained thread.
  * @param request - a single `threadId` field.
  * @param signal - cancellation for this call.
  * @returns the new page id.
- * @throws RemoteError when authentication, the thread, or page creation fails.
+ * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
  */
 @Remote makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
 ```
@@ -198,6 +200,22 @@ freezeResident(residentId: ResidentId, reason: string): Promise<void>
  * @param approval - approval judged against the current persona page.
  */
 releaseResident(residentId: ResidentId, approval: ApprovalRef): Promise<void>
+
+/**
+ * Persist the approved operation's admission fence before draining its bound live Agents.
+ * The same owner can retry; an existing fence belonging to another owner rejects.
+ * @param residentId - identity to exclude.
+ * @param owner - request identity resolved by the Workforce workflow.
+ */
+fenceOffboarding(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void>
+
+/**
+ * Remove only this workflow's exact fence after cancellation or completed restoration.
+ * A missing or differently owned fence is unaffected, as are editor freezes.
+ * @param residentId - identity whose workflow fence may be removed.
+ * @param owner - request identity resolved by the Workforce workflow.
+ */
+releaseOffboardingFence(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void>
 
 /**
  * Read durable admission exclusion.

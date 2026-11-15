@@ -5,9 +5,11 @@ import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { IconListPenOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import { Automations, type AutomationsInjected } from './Automations.tsx'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import { memberPage } from '../client/member-page.ts'
+import { Automations } from './Automations.tsx'
 import { en, zh, NS, type AutomationsKey } from './locales.ts'
-import './port.ts'
+import type {} from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -20,7 +22,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 export const PANEL_ID = 'automations' as MainPanelId
 
 /** Browser services required before the editor is mounted. */
-export const inject = ['slots', 'locale', 'remote.automationsPage']
+export const inject = ['slots', 'locale', 'remote.automationsPage', 'uiSpaceMemberAccess']
 
 /**
  * Register the editor, its dictionaries, and its sidebar entry through reversible contributions.
@@ -29,10 +31,12 @@ export const inject = ['slots', 'locale', 'remote.automationsPage']
 export function registerAutomations(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-goals-dashboards: automation dictionaries')
   const t = ctx.locale.bind(NS)
-  const injected = (): AutomationsInjected => ({ port: ctx.remote.automationsPage })
+  const AuthorizedAutomations = memberPage(ctx.uiSpaceMemberAccess, Automations, () => t('error.unauthenticated'))
+  const port = ctx.get('remote.automationsPage') as NonNullable<Context['remote']['automationsPage']>
+  const injected = () => ({ port })
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: PANEL_ID, locale: NS, inject: injected,
-  }, Automations))
+  }, AuthorizedAutomations))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 16, locale: NS, label: () => t('panel'),
   }, IconListPenOutlineRegular))

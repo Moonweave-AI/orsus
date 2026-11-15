@@ -16,7 +16,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 }
 
 /** Required browser services for slots and localized copy. */
-export const inject = ['slots', 'locale']
+export const inject = ['slots', 'locale', 'uiSpaceMemberAccess']
 
 /**
  * Register the dictionaries and the occupant that dispatches a saved view to its kind's renderer.

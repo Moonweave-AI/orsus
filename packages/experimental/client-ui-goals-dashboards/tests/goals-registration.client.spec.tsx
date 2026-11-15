@@ -5,7 +5,6 @@ import { cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { PANEL_ID, inject, registerGoals as apply } from '../src/goals/mount.ts'
-import { Goals } from '../src/goals/Goals.tsx'
 import { IconGoalOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { en } from '../src/goals/locales.ts'
 import { port } from './goals.support.client.ts'
@@ -17,10 +16,12 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup() {
+async function setup(authenticated = true) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
+  const access = { signal: authenticated ? new AbortController().signal : undefined, revision: 0 }
+  runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.remote.provideNamespaces({ goalsPage: scripted })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
@@ -37,11 +38,10 @@ async function setup() {
 describe('Goals browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'remote.goalsPage'])
+    expect(inject).toEqual(['slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess'])
     const main = runtime.slots.entries('main')
     expect(main).toHaveLength(1)
     expect(main[0]).toMatchObject({
-      component: Goals,
       locale: 'goals',
       options: { key: PANEL_ID },
     })
@@ -65,6 +65,13 @@ describe('Goals browser plugin', () => {
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByRole('heading', { level: 1 })
     expect(scripted.getTree).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the panel closed until a Space member signs in', async () => {
+    const { runtime } = await setup(false)
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    await slot.view.findByText(en['error.unauthenticated'])
+    expect(slot.view.queryByRole('heading', { level: 1 })).toBeNull()
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {

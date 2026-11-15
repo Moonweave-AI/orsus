@@ -132,8 +132,7 @@
   color: var(--dsw-alias-label-primary);
   font-size: 13px;
 }
-.menu label,
-.form label {
+.menu label {
   display: grid;
   gap: 8px;
 }
@@ -370,18 +369,6 @@
   height: 18px;
   accent-color: var(--dsw-alias-brand-accent);
 }
-.form {
-  display: grid;
-  gap: 20px;
-  max-width: 520px;
-  margin: 20px auto;
-  padding: 24px;
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-lg);
-}
-.form .cell input {
-  border-color: var(--dsw-alias-border-l1);
-}
 .calendar {
   overflow-x: auto;
 }
@@ -491,9 +478,6 @@
   }
   .dashboard {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .form {
-    padding: 16px;
   }
 }
 .titleCell {

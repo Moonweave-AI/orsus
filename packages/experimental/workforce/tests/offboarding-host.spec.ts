@@ -1,4 +1,5 @@
 /** Host orchestration uses real Space and commitment ownership stores; memory and deployment identities are explicit ports. */
+import { brandString } from '@moonweaveai/dsh-brand'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@moonweaveai/cordis'
 import Include from '@moonweaveai/cordis-plugin-include'
@@ -6,7 +7,9 @@ import Loader from '@moonweaveai/cordis-plugin-loader'
 import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import SpaceRegistry from '@moonweaveai/dsh-space'
 import { FactId, type MemoryFact } from '@moonweaveai/dsh-experimental-memory'
-import { CommitmentLedger, commitmentDomainSpec, ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
+import {
+  CommitmentLedger, commitmentDomainSpec, ResidentId, type OffboardingFenceOwner, type ResidentView,
+} from '@moonweaveai/dsh-experimental-resident'
 import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '@moonweaveai/dsh-session'
 import { ThreadId } from '@moonweaveai/dsh-experimental-agent-bus'
 import { CircleId, RoleId, type MemberRef } from '@moonweaveai/dsh-experimental-org'
@@ -24,6 +27,7 @@ const contexts: Context[] = []
 afterEach(async () => { await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose())) })
 const resident = ResidentId('resident')
 const approved = { kind: 'human' as const, principal: 'owner', requestId: 'approval', at: new Date(1000) }
+const fence = brandString<OffboardingFenceOwner>(approved.requestId)
 const record: WorkforceRecord = { residentId: resident, state: 'offboarding', kind: 'standing', role: 'worker',
   circleId: CircleId('circle'), requisitionId: RequisitionId('req'), hiredAt: 0, since: 1000,
   history: [{ kind: 'transition', seq: 1, from: 'active', to: 'offboarding', at: 1000,
@@ -60,7 +64,7 @@ async function fixture() {
     duties: { pause: vi.fn(async () => undefined) },
     credentials,
     residents: { get: vi.fn(() => view), threads: vi.fn(() => []), amendCharter: vi.fn(async () => view) },
-    controls: { freezeResident: vi.fn(async () => undefined), releaseResident: vi.fn(async () => undefined),
+    controls: { fenceOffboarding: vi.fn(async () => undefined), releaseOffboardingFence: vi.fn(async () => undefined),
       isResidentFrozen: vi.fn(() => false), verifyEditor: vi.fn(async () => undefined) },
     org: { circles: () => [], roles: () => [{ id: RoleId('lead'), circleId: CircleId('circle'), name: 'lead',
       purpose: 'lead', accountabilities: [] }],
@@ -115,14 +119,14 @@ describe('service offboarding Host', () => {
 
   it('freezes admissions before flushing writers and releases only with the new approval', async () => {
     const h = await fixture()
-    await h.host.freezeAndDrain(resident)
-    expect(h.services.controls.freezeResident).toHaveBeenCalledWith(resident, 'approved workforce offboarding')
+    await h.host.freezeAndDrain(resident, fence)
+    expect(h.services.controls.fenceOffboarding).toHaveBeenCalledWith(resident, fence)
     expect(h.services.logs.flush).toHaveBeenCalledOnce()
-    await h.host.unfreeze(resident, approved)
-    expect(h.services.controls.releaseResident).toHaveBeenCalledWith(resident, approved)
-    vi.mocked(h.services.controls.freezeResident).mockRejectedValueOnce(new Error('freeze failed'))
+    await h.host.unfreeze(resident, fence, approved)
+    expect(h.services.controls.releaseOffboardingFence).toHaveBeenCalledWith(resident, fence)
+    vi.mocked(h.services.controls.fenceOffboarding).mockRejectedValueOnce(new Error('freeze failed'))
     vi.mocked(h.services.logs.flush).mockClear()
-    await expect(h.host.freezeAndDrain(resident)).rejects.toThrow('freeze failed')
+    await expect(h.host.freezeAndDrain(resident, fence)).rejects.toThrow('freeze failed')
     expect(h.services.logs.flush).not.toHaveBeenCalled()
   })
 
@@ -269,15 +273,15 @@ it('stops after dependency withdrawal and closes the journal after admitted work
   const h = await fixture()
   let available = true
   const host = new ServiceOffboardingHost(h.services, () => available)
-  vi.mocked(h.services.controls.freezeResident).mockImplementationOnce(async () => { available = false })
-  await expect(host.freezeAndDrain(resident)).rejects.toMatchObject({ stage: 'host-closed' })
+  vi.mocked(h.services.controls.fenceOffboarding).mockImplementationOnce(async () => { available = false })
+  await expect(host.freezeAndDrain(resident, fence)).rejects.toMatchObject({ stage: 'host-closed' })
   expect(h.services.logs.flush).not.toHaveBeenCalled()
   await expect(host.work(resident)).rejects.toMatchObject({ stage: 'host-closed' })
   available = true
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
-  vi.mocked(h.services.controls.freezeResident).mockImplementationOnce(async () => { entered.resolve(undefined); await release.promise })
-  const pending = host.freezeAndDrain(resident)
+  vi.mocked(h.services.controls.fenceOffboarding).mockImplementationOnce(async () => { entered.resolve(undefined); await release.promise })
+  const pending = host.freezeAndDrain(resident, fence)
   const outcome = pending.catch(error => error)
   await entered.promise
   const drain = host.drain()
@@ -480,7 +484,7 @@ it('freezes residents left in offboarding before the host is published', async (
   const other = ResidentId('still-active')
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
-  vi.mocked(h.services.controls.freezeResident).mockImplementation(async (id) => {
+  vi.mocked(h.services.controls.fenceOffboarding).mockImplementation(async (id) => {
     entered.resolve(undefined)
     await release.promise
     frozen.add(String(id))
@@ -524,7 +528,7 @@ it('refuses resident credential reads while startup reconciliation is pending an
   h.ctx.provide('residentBindings', { boundResidentId: () => resident } as never)
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
-  vi.mocked(h.services.controls.freezeResident).mockImplementation(async () => {
+  vi.mocked(h.services.controls.fenceOffboarding).mockImplementation(async () => {
     entered.resolve(undefined)
     await release.promise
   })
@@ -557,7 +561,7 @@ it.each([
   await expect(registerOffboardingHost(h.ctx, h.services)).rejects.toMatchObject({ stage: 'approval' })
   expect(h.ctx.get('workforceOffboardingHost')).toBeUndefined()
   expect(h.services.duties.pause).not.toHaveBeenCalled()
-  expect(h.services.controls.freezeResident).not.toHaveBeenCalled()
+  expect(h.services.controls.fenceOffboarding).not.toHaveBeenCalled()
 })
 
 it('does not publish the host when pausing duties fails', async () => {
@@ -567,7 +571,7 @@ it('does not publish the host when pausing duties fails', async () => {
   vi.mocked(h.services.duties.pause).mockRejectedValueOnce(new Error('pause failed'))
   await expect(registerOffboardingHost(h.ctx, h.services)).rejects.toThrow('pause failed')
   expect(h.ctx.get('workforceOffboardingHost')).toBeUndefined()
-  expect(h.services.controls.freezeResident).not.toHaveBeenCalled()
+  expect(h.services.controls.fenceOffboarding).not.toHaveBeenCalled()
   const reopened = await h.ctx.storageDomain.open(commitmentDomainSpec)
   await reopened.close()
   const grants = await h.ctx.storageDomain.open(credentialGrantDomainSpec)
@@ -590,4 +594,21 @@ it.each([undefined, 'unsupported'])('rejects persistence backends without usable
   }))
   await expect(createOffboardingHostPlugin(h.services).apply(h.ctx, { factPageSize: 2 }))
     .rejects.toMatchObject({ stage: 'session-log-paths-unavailable' })
+})
+
+it('does not revise an already restored charter when a later grant step needs retry', async () => {
+  const h = await fixture()
+  const scopes = [{ scope: { kind: 'space-page' as const, id: h.task.page.id }, access: 'write' as const }]
+  vi.mocked(h.services.freshGrants).mockResolvedValue({
+    scopes, memberships: [], bus: true, pages: [], credentials: [],
+  })
+  vi.mocked(h.services.residents.amendCharter).mockImplementation(async () => {
+    const restored = { ...h.view, charterRevision: 2, charter: { ...h.view.charter, revision: 2, scopes } }
+    vi.mocked(h.services.residents.get).mockReturnValue(restored)
+    return restored
+  })
+  vi.mocked(h.services.bus.restoreResident).mockRejectedValueOnce(new Error('bus unavailable'))
+  await expect(h.host.approveFreshGrants('rehire-retry', resident, approved)).rejects.toThrow('bus unavailable')
+  await h.host.approveFreshGrants('rehire-retry', resident, approved)
+  expect(h.services.residents.amendCharter).toHaveBeenCalledExactlyOnceWith(resident, { scopes }, 1, approved)
 })

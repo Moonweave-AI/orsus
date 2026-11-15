@@ -460,21 +460,25 @@ export interface AutomationsService {
    * @param id - stored rule id.
    * @param patch - fields to replace.
    * @param editor - the editing principal; it must be the authorizer.
+   * @param expectedRevision - revision the caller read before editing. Defaults to the revision observed at call time.
    * @returns the stored rule at its next revision.
    * @throws AutomationNotFound when no stored rule has the id, including a legacy id.
    * @throws AutomationInvalid when a field violates the rule limits.
+   * @throws AutomationRevisionConflict when the stored rule revision differs.
    * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
    */
-  update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor): Promise<AutomationRule>
+  update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor, expectedRevision?: number): Promise<AutomationRule>
 
   /**
    * Delete a stored rule. Its runs stay.
    * @param id - stored rule id.
    * @param editor - the editing principal; it must be the authorizer.
+   * @param expectedRevision - revision the caller approved for deletion. Defaults to the revision observed when deletion starts.
    * @throws AutomationNotFound when no stored rule has the id.
+   * @throws AutomationRevisionConflict when the stored revision differs from the expected revision.
    * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
    */
-  remove(id: AutomationId, editor: AutomationEditor): Promise<void>
+  remove(id: AutomationId, editor: AutomationEditor, expectedRevision?: number): Promise<void>
 
   /**
    * Read one rule, stored or adapted.
@@ -493,11 +497,15 @@ export interface AutomationsService {
   /**
    * Dispatch an event to every matching enabled stored rule. Legacy rules are skipped because Space runs them.
    * @param event - the occurrence.
+   * @param only - when present, only these rule ids are considered.
+   * @param authorize - when present, called with each matching rule id before it runs; false skips the rule.
    * @returns the runs started or recorded for it.
    * @throws AutomationInvalid when the event is malformed.
    * @throws AutomationClosed after the service closes.
    */
-  ingest(event: AutomationEvent): Promise<readonly AutomationRun[]>
+  ingest(
+    event: AutomationEvent, only?: readonly AutomationId[], authorize?: (ruleId: AutomationId) => boolean,
+  ): Promise<readonly AutomationRun[]>
 
   /**
    * Check what a rule would do for a sample event without writing, delivering, or sending anything.

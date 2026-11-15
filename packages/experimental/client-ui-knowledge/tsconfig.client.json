@@ -11,12 +11,32 @@
     "src/css-modules.d.ts"
   ],
   "references": [
-    { "path": "../../../vendor/cordis" },
-    { "path": "../../api/gateway/tsconfig.client.json" },
-    { "path": "../../client/locale/tsconfig.client.json" },
-    { "path": "../../client/ui-primitives" },
-    { "path": "../../client/ui-slots" },
-    { "path": "../../typert/protocol" },
-    { "path": "../client-ui-command-palette" }
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../api/gateway/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/locale/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-primitives"
+    },
+    {
+      "path": "../../client/ui-slots"
+    },
+    {
+      "path": "../../client/ui-space"
+    },
+    {
+      "path": "../../typert/protocol"
+    },
+    {
+      "path": "../client-ui-command-palette"
+    },
+    {
+      "path": "../../api/remotes/tsconfig.client.json"
+    }
   ]
 }

@@ -5,6 +5,7 @@
  * @module @moonweaveai/dsh-experimental-resident/src/threads
  */
 
+import { isResidentAdmissionFrozen } from './controls.ts'
 import { residentBindingForSession } from './binding.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
@@ -230,7 +231,7 @@ export class ResidentThreads {
     const denial = this.admissionReason(binding.residentId)
     if (denial !== undefined) return { allowed: false, reason: denial }
     if (this.options.resident(binding.residentId)?.state === 'archived'
-      || this.options.domain.table('admission_freezes').get(binding.residentId) !== undefined) {
+      || isResidentAdmissionFrozen(this.options.domain, binding.residentId)) {
       return { allowed: false, reason: 'Resident admissions are frozen.' }
     }
     const freeze = this.options.domain.table('thread_freezes').get(request.sessionId)
@@ -407,7 +408,7 @@ export class ResidentThreads {
       boundResidentId: id => this.options.domain.table('resident_thread').get(id)?.residentId,
     }, agent.session, id => this.options.ctx.get('sessions')?.get(id))
     return binding !== undefined && (this.options.domain.table('thread_freezes').get(binding.sessionId) !== undefined
-      || this.options.domain.table('admission_freezes').get(binding.residentId) !== undefined
+      || isResidentAdmissionFrozen(this.options.domain, binding.residentId)
       || this.options.resident(binding.residentId)?.state === 'archived'
       || this.admissionReason(binding.residentId) !== undefined)
   }
@@ -427,7 +428,7 @@ export class ResidentThreads {
   private activeResident(residentId: ResidentId): ResidentView {
     this.assertOpen()
     const resident = this.resident(residentId)
-    if (resident.state === 'archived' || this.options.domain.table('admission_freezes').get(residentId) !== undefined) {
+    if (resident.state === 'archived' || isResidentAdmissionFrozen(this.options.domain, residentId)) {
       throw new ResidentArchived(residentId, 'open a thread while admissions are frozen')
     }
     return resident

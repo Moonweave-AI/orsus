@@ -1,6 +1,7 @@
 /** Authorization, dry runs, and engine failure mapping for the automation editor. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import { AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
 import type { AutomationRun, AutomationRuleView } from '@moonweaveai/dsh-experimental-automations/types'
 import { Config, editorSpaceId } from '../src/automations/config.ts'
 import AutomationsController from '../src/automations/controller.ts'
@@ -73,7 +74,7 @@ function fixture(options: {
     get: vi.fn((id: string) => rules.find(rule => rule.id === id)),
     create: vi.fn(async (input: { authorizer: string; scopePage: string }) => ({ ...stored(), ...input, id: 'rule-new', revision: 1, updatedAt: 9 })),
     update: vi.fn(async (
-      _id: string, patch: Partial<AutomationRuleView>, _editor: { readonly approveExternal?: boolean },
+      _id: string, patch: Partial<AutomationRuleView>, _editor: { readonly approveExternal?: boolean }, _expectedRevision: number,
     ) => ({ ...stored(), ...patch, revision: 3 })),
     remove: vi.fn(async () => undefined),
     test: vi.fn(() => ({ matched: true, conditionsPassed: true, wouldRun: ['set-property'], needsApproval: false })),
@@ -184,9 +185,13 @@ describe('save and remove', () => {
     expect(hidden.scopeTitle).toBe('page-1')
     expect(opened.service.update.mock.calls[0]?.[1]).not.toHaveProperty('conditions')
     expect(opened.service.update.mock.calls[0]?.[1]).not.toHaveProperty('scopePage')
+    expect(opened.service.update.mock.calls[0]?.[3]).toBe(2)
+    opened.service.update.mockRejectedValueOnce(new AutomationRevisionConflict())
+    await expect(opened.controller.save({ id: 'rule-1', expectedRevision: 2, draft: draft() }, signal()))
+      .rejects.toMatchObject({ code: 'automationsPage/conflict', details: { reason: 'revision' } })
     await opened.controller.save({ id: 'rule-1', expectedRevision: 2, draft: draft({ approveExternal: true, actions: [{ kind: 'http', fields: { method: 'GET', url: 'https://example.test' } }] }) }, signal())
-    expect(opened.service.update.mock.calls[1]?.[1]).toHaveProperty('conditions')
-    expect(opened.service.update.mock.calls[1]?.[2]).toMatchObject({ approveExternal: true })
+    expect(opened.service.update.mock.calls[2]?.[1]).toHaveProperty('conditions')
+    expect(opened.service.update.mock.calls[2]?.[2]).toMatchObject({ approveExternal: true })
     await expect(opened.controller.save({ id: 'rule-1', draft: draft() }, signal())).rejects.toMatchObject({ details: { reason: 'request' } })
     await expect(opened.controller.save({ id: '  ', expectedRevision: 2, draft: draft() }, signal())).rejects.toMatchObject({ code: 'automationsPage/invalid' })
     await expect(opened.controller.save({ id: 'missing', expectedRevision: 2, draft: draft() }, signal())).rejects.toMatchObject({ details: { reason: 'rule' } })
@@ -209,14 +214,19 @@ describe('save and remove', () => {
 
   it('removes a matching native rule and maps an engine failure', async () => {
     const opened = fixture({ rules: [stored()] })
-    await expect(opened.controller.remove({ id: 'rule-1', expectedRevision: 2 }, signal())).resolves.toEqual({ removed: true })
+    await expect(opened.controller.deleteRule({ id: 'rule-1', expectedRevision: 2 }, signal())).resolves.toEqual({ removed: true })
+    expect(opened.service.remove).toHaveBeenCalledWith('rule-1', { principal: ME }, 2)
+    opened.service.remove.mockRejectedValueOnce(new AutomationRevisionConflict())
+    await expect(opened.controller.deleteRule({ id: 'rule-1', expectedRevision: 2 }, signal())).rejects.toMatchObject({
+      code: 'automationsPage/conflict', details: { reason: 'revision' },
+    })
     expect(opened.service.ingest).not.toHaveBeenCalled()
     opened.service.remove.mockRejectedValueOnce(named('AutomationNoExecutor', 'no-executor'))
-    await expect(opened.controller.remove({ id: 'rule-1', expectedRevision: 2 }, signal())).rejects.toMatchObject({ code: 'automationsPage/refused' })
-    await expect(opened.controller.remove({ id: 'rule-1', expectedRevision: 1.5 }, signal())).rejects.toMatchObject({ code: 'automationsPage/invalid' })
+    await expect(opened.controller.deleteRule({ id: 'rule-1', expectedRevision: 2 }, signal())).rejects.toMatchObject({ code: 'automationsPage/refused' })
+    await expect(opened.controller.deleteRule({ id: 'rule-1', expectedRevision: 1.5 }, signal())).rejects.toMatchObject({ code: 'automationsPage/invalid' })
     const active = new AbortController()
     opened.service.remove.mockImplementationOnce(async () => { active.abort() })
-    await expect(opened.controller.remove({ id: 'rule-1', expectedRevision: 2 }, active.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(opened.controller.deleteRule({ id: 'rule-1', expectedRevision: 2 }, active.signal)).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   it('rethrows an unexpected registry failure and treats a denied read as missing', async () => {

@@ -18,6 +18,8 @@ export interface OrgChartInjected {
 
 /** Props of the organization chart: the injected port, translator, and resident profile slot. */
 export interface OrgChartProps extends OrgChartInjected, PropsRenderSlots<'resident.profile'> {
+  /** Current verified Space access when mounted by the Web profile. */
+  readonly accessSignal?: AbortSignal
   /** Translate in the organization-chart namespace. */
   readonly t: OrgChartTranslate
 }
@@ -39,13 +41,15 @@ const DOT: Readonly<Record<OrgHeartbeat, StateDotState>> = { running: 'done', id
  * @param props - the Remote port, translator, and child slot renderer.
  * @returns the column, a centered spinner, or the same column with a retry.
  */
-export function OrgChart({ port, t, renderSlot }: OrgChartProps): ReactNode {
+export function OrgChart({ port, t, renderSlot, accessSignal }: OrgChartProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [profileId, setProfileId] = useState<string>()
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
   useEffect(() => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
+    if (signal.aborted) return
     setLoad((current) => {
       if (current.status === 'ready') return { status: 'ready', view: current.view, refreshing: true }
       if (current.status === 'failed') return { status: 'failed', message: current.message, refreshing: true }
@@ -56,16 +60,16 @@ export function OrgChart({ port, t, renderSlot }: OrgChartProps): ReactNode {
         ? { status: 'ready', view: current.view, refreshing: false, failure: key }
         : { status: 'failed', message: key, refreshing: false })
     }
-    void port.getChart(controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.getChart(signal).then((result) => {
+      if (signal.aborted) return
       if (result.ok) setLoad({ status: 'ready', view: result.value, refreshing: false })
       else message(failureMessage(result.error))
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       message({ key: 'error.generic' })
     })
     return () => { controller.abort() }
-  }, [port, attempt])
+  }, [port, attempt, accessSignal])
 
   if (load.status === 'loading') {
     return (

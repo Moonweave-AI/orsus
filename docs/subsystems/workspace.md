@@ -2041,6 +2041,7 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
  * Create or update a named view without replacing other views.
  * A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config`
  * keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.
+ * The verified Space form editor owns saved form configuration.
  * @param request - view fields.
  * @returns the stored view.
  */
@@ -3352,9 +3353,10 @@ async defineDatabase( pageId: string, properties: readonly { name: string; type:
  * @param input - view fields.
  * @param viewId - existing view to update; omitted creates a view.
  * @param actorId - explicit remote writer; omitted only by already-authorized compound operations.
+ * @param authorize - current operation authorization, checked inside the view write queue.
  * @returns the stored view.
  */
-async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>
+async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'>>, viewId?: string, actorId?: string, authorize?: () => void): Promise<Stored<ViewRecord>>
 
 /**
  * Add a saved-view kind that the Host accepts on write.
@@ -3373,9 +3375,10 @@ registerViewKind(kind: string, spec: ViewKindSpec): () => void
  * @param actorId - principal writing the value.
  * @param expectedText - displayed value, or null when no value has been stored.
  * @param previewId - reviewed operation, or null to request a preview when required.
+ * @param authorize - current operation authorization, checked inside the property queue and before storage.
  * @returns the stored outcome or pending preview.
  */
-async setProperty(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null, previewId: string | null = null): Promise<PropertyValueResult>
+async setProperty(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null, previewId: string | null = null, authorize?: () => void): Promise<PropertyValueResult>
 
 /**
  * Create or update a page-owned definition or an inherited database column.
