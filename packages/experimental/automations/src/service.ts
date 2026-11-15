@@ -264,11 +264,13 @@ export class AutomationsEngine implements AutomationsService {
   }
 
   /** @inheritDoc */
-  async ingest(event: AutomationEvent): Promise<readonly AutomationRun[]> {
+  async ingest(
+    event: AutomationEvent, only?: readonly AutomationId[], authorize?: (ruleId: AutomationId) => boolean,
+  ): Promise<readonly AutomationRun[]> {
     this.assertOpen()
     const parsed = eventSchema.safeParse(event)
     if (!parsed.success) throw new AutomationInvalid(`event: ${parsed.error.issues.map(issue => issue.message).join('; ')}`)
-    const work = this.finishIngest(parsed.data)
+    const work = this.finishIngest(parsed.data, only, authorize)
     this.inflight.add(work)
     try {
       return await work
@@ -277,12 +279,16 @@ export class AutomationsEngine implements AutomationsService {
     }
   }
 
-  private async finishIngest(event: AutomationEvent): Promise<readonly AutomationRun[]> {
+  private async finishIngest(
+    event: AutomationEvent, only?: readonly AutomationId[], authorize?: (ruleId: AutomationId) => boolean,
+  ): Promise<readonly AutomationRun[]> {
     const candidates = [...this.ruleDomain.table('rules').entries()].map(([, rule]) => rule)
-      .filter(rule => rule.enabled && rule.trigger.kind === event.kind
+      .filter(rule => (only === undefined || only.includes(rule.id)) && rule.enabled && rule.trigger.kind === event.kind
         && triggerMatches(rule.trigger, event, rule.id) && this.inScope(rule, event))
       .sort(byCreation)
-    const runs = await Promise.allSettled(candidates.map(rule => this.enqueue(rule.scopePage, () => this.runRule(rule.id, event))))
+    const runs = await Promise.allSettled(candidates.map(rule => this.enqueue(rule.scopePage, () => {
+      return authorize?.(rule.id) === false ? Promise.resolve(undefined) : this.runRule(rule.id, event)
+    })))
     return runs.flatMap((result) => {
       if (result.status === 'rejected') throw result.reason
       return result.value === undefined ? [] : [result.value]

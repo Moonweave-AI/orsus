@@ -69,7 +69,7 @@ kind: "package-reference"
 |---|---|
 | `create` / `update` / `remove` | 管理已存储规则。只有规则的授权人可以编辑，且该主体必须对范围页面有写权限。新规则默认停用，除非 `enabled` 为 true。 编辑或删除已显示的规则时，将用户看到的修订号传给 `update` 或 `remove`。事务写入前会检查当前授权人、范围页面权限和预期修订号。 |
 | `get` / `list` | 读取一条规则或某个范围页面的规则，包括适配后的 Space 自动化。 |
-| `ingest(event)` | 把 `AutomationEvent` 派发给所有匹配的已启用规则，并返回产生的运行记录。对同一规则重复同一事件 id 不会启动第二次运行。 |
+| `ingest(event, only?, authorize?)` | 把 `AutomationEvent` 派发给所有匹配的已启用规则，并返回产生的运行记录。`only` 限定考虑的规则，`authorize` 在每条匹配规则自己的队列内以规则 id 调用，返回 false 则跳过该规则。对同一规则重复同一事件 id 不会启动第二次运行。 |
 | `test(id, event)` | 报告样例事件是否匹配、条件是否通过、哪些动作会运行，以及是否有动作要等待批准。它不写入、不投递、不发送。 |
 | `runs({ ruleId, limit })` / `onRun` | 按从新到旧读取运行历史，或观察已存储运行的变化。 |
 | `registerExecutor(kind, executor)` | 注册一种外部动作的提供方。插件注册 `a2a-call`、`mcp-call` 和 `http`。每种类型一个执行器，返回注销函数。 |

@@ -97,11 +97,13 @@ list(scopePage?: string): readonly AutomationRuleView[]
 /**
  * Dispatch an event to every matching enabled stored rule. Legacy rules are skipped because Space runs them.
  * @param event - the occurrence.
+ * @param only - when present, only these rule ids are considered.
+ * @param authorize - when present, called with each matching rule id before it runs; false skips the rule.
  * @returns the runs started or recorded for it.
  * @throws AutomationInvalid when the event is malformed.
  * @throws AutomationClosed after the service closes.
  */
-ingest(event: AutomationEvent): Promise<readonly AutomationRun[]>
+ingest( event: AutomationEvent, only?: readonly AutomationId[], authorize?: (ruleId: AutomationId) => boolean, ): Promise<readonly AutomationRun[]>
 
 /**
  * Check what a rule would do for a sample event without writing, delivering, or sending anything.

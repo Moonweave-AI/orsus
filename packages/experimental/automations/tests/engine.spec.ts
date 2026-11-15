@@ -237,6 +237,19 @@ describe('matching and conditions', () => {
     expect(await h.engine.ingest(event({ pageId: 'ghost' }))).toHaveLength(0)
   })
 
+  it('dispatches only the listed rules and skips one the caller no longer authorizes', async () => {
+    const h = await bootEngine()
+    const first = await createRule(h, { name: 'first' })
+    const second = await createRule(h, { name: 'second' })
+    expect(await h.engine.ingest(event({ id: 'e-none' }), [])).toHaveLength(0)
+    const only = await h.engine.ingest(event({ id: 'e-only' }), [first.id])
+    expect(only.map(run => run.ruleId)).toEqual([first.id])
+    const authorize = vi.fn((id: string) => id !== second.id)
+    const runs = await h.engine.ingest(event({ id: 'e-authorize' }), [first.id, second.id], authorize)
+    expect(runs.map(run => run.ruleId)).toEqual([first.id])
+    expect(authorize).toHaveBeenCalledTimes(2)
+  })
+
   it('limits events without a record to their scope page', async () => {
     const h = await bootEngine()
     await createRule(h, { trigger: { kind: 'webhook', hook: 'h' }, actions: [{ kind: 'create-record', title: 'T', recordKind: 'content' }] })

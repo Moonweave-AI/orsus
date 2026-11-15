@@ -709,9 +709,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the matching rules.',
       },
       {
-        signature: 'ingest(event: AutomationEvent): Promise<readonly AutomationRun[]>',
+        signature: 'ingest( event: AutomationEvent, only?: readonly AutomationId[], authorize?: (ruleId: AutomationId) => boolean, ): Promise<readonly AutomationRun[]>',
         description: 'Dispatch an event to every matching enabled stored rule. Legacy rules are skipped because Space runs them.',
-        parameters: [{ name: 'event', description: 'the occurrence.' }],
+        parameters: [{ name: 'event', description: 'the occurrence.' }, { name: 'only', description: 'when present, only these rule ids are considered.' }, { name: 'authorize', description: 'when present, called with each matching rule id before it runs; false skips the rule.' }],
         returns: 'the runs started or recorded for it.',
         throws: ['AutomationInvalid when the event is malformed.', 'AutomationClosed after the service closes.'],
       },
