@@ -1,8 +1,9 @@
 /** Browser entry: the organization chart and the Workforce page. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { inject as chartInject, registerOrgChart } from '../chart/mount.ts'
-import { inject as workforceInject, registerWorkforce } from '../workforce/mount.ts'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
+import remote from '@moonweaveai/dsh-experimental-client-ui-org/remote'
+import { pagesInject, registerPages } from './pages.ts'
 
 export type { OrgChartKey } from '../chart/locales.ts'
 export type { OrgChartPort } from '../chart/port.ts'
@@ -11,14 +12,14 @@ export type { WorkforceKey } from '../workforce/locales.ts'
 export type { WorkforcePort } from '../workforce/port.ts'
 export { Workforce, type WorkforceInjected, type WorkforceProps } from '../workforce/Workforce.tsx'
 
-/** Required browser services. */
-export const inject = [...new Set([...chartInject, ...workforceInject])]
+/** Services used to mount the generated methods and register the pages. */
+export const inject = ['remote', 'slots', 'locale']
 
 /**
- * Register the organization chart on the Client Context.
- * @param ctx - Client Context with the declared `inject` services available.
+ * Mount the generated Remote contribution before making the pages available.
+ * @param ctx - Client Context that owns the Remote methods and panels.
  */
-export function apply(ctx: ClientContext): void {
-  registerOrgChart(ctx)
-  registerWorkforce(ctx)
+export async function apply(ctx: ClientContext): Promise<void> {
+  await ctx.remote.$mount(remote)
+  await ctx.inject(pagesInject, registerPages)
 }

@@ -74,6 +74,7 @@ interface Options {
   readonly deniedPersona?: readonly string[]
   readonly missingPersona?: readonly string[]
   readonly brokenPersona?: boolean
+  readonly owner?: string
   readonly principals?: Readonly<Record<string, string>>
 }
 
@@ -86,6 +87,7 @@ function fixture(options: Options = {}) {
   const roles = options.roles ?? []
   ctx.provide('org', {
     circles: () => circles,
+    isOwner: (principal: string) => principal === (options.owner ?? ME),
     circle: (id: string) => circles.find(row => row.id === id),
     roles: (circleId: string) => roles.filter(row => row.circleId === circleId),
     assignments: (roleId: string) => (options.assignments?.[roleId] ?? []).map(row => ({
@@ -116,13 +118,13 @@ function fixture(options: Options = {}) {
   })
   ctx.provide('spaceRegistry', {
     assertPageAction,
-    getPrincipal: (id: string) => {
-      const name = options.principals?.[id]
-      return name === undefined ? undefined : { displayName: name }
-    },
+    listMembers: () => [ME, 'ghost', ...Object.keys(options.principals ?? {})].map(principalId => ({ principalId, status: 'active' })),
+    getPrincipal: (id: string) => id === ME || id === 'ghost' || options.principals?.[id] !== undefined
+      ? { kind: 'local-user', displayName: options.principals?.[id] }
+      : undefined,
   } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
-  const controller = new OrgChartController(ctx, Config({ ...options.config }))
+  const controller = new OrgChartController(ctx, Config({ spaceId: SPACE, ...options.config }))
   return { controller, ctx, assertPageAction, ledger }
 }
 
@@ -140,6 +142,15 @@ describe('authorization', () => {
     const failure = await controller.getChart(signal()).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(RemoteError)
     expect(failure).toMatchObject({ code: 'org-chart/unauthenticated', details: { reason: 'authenticated Space member peer is required' } })
+  })
+
+  it('denies an unconfigured Space, a different Space, and a member other than the configured owner', async () => {
+    const noBinding = fixture({ config: { spaceId: null } })
+    const wrongBinding = fixture({ config: { spaceId: 'other-space' } })
+    const nonOwner = fixture({ owner: 'another-human' })
+    for (const { controller } of [noBinding, wrongBinding, nonOwner]) {
+      await expect(controller.getChart(signal())).rejects.toMatchObject({ code: 'org-chart/forbidden' })
+    }
   })
 
   it('stops for an aborted request before and after reading residents', async () => {
@@ -249,6 +260,24 @@ describe('circles', () => {
       missingPersona: ['r1'],
     })
     expect((await controller.getChart(signal())).circles[0]?.members).toEqual([])
+  })
+
+  it('removes a previously visible persona from the response when its ledger was already pending', async () => {
+    const { controller, ledger, assertPageAction } = fixture({
+      circles: [circle('c')],
+      roles: [role('coord-c', 'c')],
+      assignments: { 'coord-c': [{ member: { kind: 'agent', resident: 'r1' } }] },
+      residents: [resident('r1')],
+    })
+    const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
+    ledger.mockReturnValueOnce(read.promise)
+    const pending = controller.getChart(signal())
+    expect(ledger).toHaveBeenCalledTimes(1)
+    assertPageAction.mockImplementation(() => { throw new SpaceStateError('page/forbidden', 'withdrawn') })
+    read.resolve([])
+    const [current] = (await pending).circles
+    expect(current).toMatchObject({ members: [], heartbeat: 'idle' })
+    expect(current?.autonomyLevel).toBeUndefined()
   })
 
   it('rethrows a registry failure that is not a Space state error', async () => {

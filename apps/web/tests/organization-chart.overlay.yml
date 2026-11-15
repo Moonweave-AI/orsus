@@ -1,0 +1,13 @@
+- insert:
+    - id: org-test-resident
+      name: '@moonweaveai/dsh-experimental-resident'
+    - id: org-test-inbox
+      name: '@moonweaveai/dsh-experimental-human-inbox'
+    - id: org-test-space-peer
+      name: '@moonweaveai/dsh-experimental-space-peer-auth'
+    - id: org-test-registry
+      name: '@moonweaveai/dsh-experimental-org'
+      config:
+        ownerPrincipal: unavailable
+    - id: org-test-chart
+      name: '@moonweaveai/dsh-experimental-client-ui-org'
