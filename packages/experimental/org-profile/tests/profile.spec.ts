@@ -24,6 +24,7 @@ describe('organization profile bundle', () => {
     const inserted = parsed[0]!.insert!
     expect(inserted.map(entry => entry.id)).toEqual([
       'resident', 'autonomy', 'human-inbox', 'memory-sqlite', 'tool-memory', 'tool-resident', 'space-peer-auth', 'resident-profile-controller',
+      'command-palette', 'client-ui-knowledge',
     ])
     expect(Object.keys(manifest.dependencies!).sort()).toEqual(inserted.map(entry => entry.name).sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')

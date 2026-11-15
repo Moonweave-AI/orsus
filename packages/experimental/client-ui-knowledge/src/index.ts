@@ -1,26 +1,32 @@
 /** Host plugin for knowledge questions. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { Config, KnowledgeController } from './controller.ts'
+import { Config, inject, KnowledgeController } from './controller.ts'
+import { knowledgeDomain } from './storage.ts'
 import type { KnowledgeConfig } from './types.ts'
 
 export type {
-  KnowledgeAnswer, KnowledgeAskRequest, KnowledgeCitation, KnowledgeConfig, KnowledgeContextRecord,
+  KnowledgeAnswer, KnowledgeAskRequest, KnowledgeCitation, KnowledgeConfig,
   KnowledgeThreadRequest, KnowledgeWriteResult,
 } from './types.ts'
-export { Config, KnowledgeController }
+export { Config, inject, KnowledgeController }
 
 /** Cordis plugin name. */
 export const name = 'client-ui-knowledge'
-
-/** Residents, Space, peer authentication, session query, memory, and sessions. */
-export const inject = ['residents', 'spaceRegistry', 'verifiedSpaceMember', 'sessionQuery', 'memory', 'sessions']
 
 /**
  * Mount the knowledge controller under `knowledgePage`.
  * @param ctx - Host context.
  * @param config - validated question limits.
  */
-export function apply(ctx: Context, config: KnowledgeConfig): void {
-  ctx.plugin(KnowledgeController, config)
+export async function apply(ctx: Context, config: KnowledgeConfig): Promise<void> {
+  const domain = await ctx.storageDomain.open(knowledgeDomain)
+  try {
+    await domain.transaction(() => undefined)
+    ctx.effect(() => () => domain.close(), 'client-ui-knowledge: durable evidence')
+    new KnowledgeController(ctx, config, domain)
+  } catch (error) {
+    await domain.close()
+    throw error
+  }
 }

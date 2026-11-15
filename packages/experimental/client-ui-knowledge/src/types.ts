@@ -12,6 +12,8 @@ export interface KnowledgeConfig {
   readonly maxFactHits: number
   /** Maximum excerpt length in UTF-16 code units. */
   readonly excerptChars: number
+  /** Maximum number of retained evidence records in the Host. */
+  readonly maxThreads: number
 }
 
 /** One source that passed the asker's current read checks. */
@@ -41,14 +43,6 @@ export interface KnowledgeAnswer {
 /** Page created from a question thread. */
 export interface KnowledgeWriteResult {
   readonly pageId: string
-}
-
-/** Authorized retrieval stored as `plugin:client-ui-knowledge/context`. It is not model-visible. */
-export interface KnowledgeContextRecord {
-  readonly spaceId: string
-  readonly principalId: string
-  readonly question: string
-  readonly citations: readonly KnowledgeCitation[]
 }
 
 declare module '@moonweaveai/dsh-typert-protocol' {

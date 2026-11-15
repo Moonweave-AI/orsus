@@ -11,15 +11,16 @@ import type { ApprovalRef, CharterResolver } from '@moonweaveai/dsh-experimental
 import * as residentPlugin from '@moonweaveai/dsh-experimental-resident'
 import { knowledgeAssistantCharter } from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import * as sessionApi from '@moonweaveai/dsh-session'
+import { SessionId } from '@moonweaveai/dsh-session'
 import type { SessionSearchHit } from '@moonweaveai/dsh-session-query'
-import SessionStore from '@moonweaveai/dsh-session'
 import Space, { SpaceStateError } from '@moonweaveai/dsh-space'
 import type { SessionBinding } from '@moonweaveai/dsh-space'
+import { contentReferences } from '@moonweaveai/dsh-space/references'
 import { RemoteError, type PeerScope, type RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
+import { knowledgeDomain } from '../src/storage.ts'
 import { Config, KnowledgeController } from '../src/controller.ts'
 import * as knowledgePlugin from '../src/index.ts'
 
@@ -66,7 +67,12 @@ function hit(value: { header?: { id?: string }; bestMatch?: { snippet?: string; 
   return value as SessionSearchHit
 }
 
-function fact(value: { id?: string; statement?: string; source?: { session?: string | number; seq?: number } }): MemoryItem {
+function fact(value: {
+  id?: string
+  statement?: string
+  untrustedMarker?: boolean
+  source?: { session?: string | number; seq?: number }
+}): MemoryItem {
   return value as MemoryItem
 }
 
@@ -123,10 +129,10 @@ async function fixture(config: Record<string, number> = {}) {
   ctx.provide('verifiedSpaceMember', (item: PeerScope) => identities.get(item))
   const searchSessions = vi.fn(async () => ({ items: [] as SessionSearchHit[] }))
   const recall = vi.fn(async () => [] as MemoryItem[])
+  const hasCurrentFact = vi.fn(async () => true)
   ctx.provide('sessionQuery', { searchSessions } as never)
-  ctx.provide('memory', { recall } as never)
-  await ctx.plugin(SessionStore)
-  const fiber = ctx.plugin(KnowledgeController, Config(config))
+  ctx.provide('memory', { recall, hasCurrentFact } as never)
+  const fiber = ctx.plugin(knowledgePlugin, Config(config))
   await fiber.await()
   const controller = ctx.get('knowledgePage')
   if (!(controller instanceof KnowledgeController)) throw new Error('knowledge controller missing')
@@ -146,16 +152,16 @@ async function fixture(config: Record<string, number> = {}) {
   }
   return {
     ctx, space, spaceId, alice, bob, alicePeer, bobPeer, identities, identity, resident, visible, secret, outsider,
-    controller, fiber, searchSessions, recall, use, signal, ask, shareSecret,
+    controller, fiber, searchSessions, recall, hasCurrentFact, use, signal, ask, shareSecret,
   }
 }
 
 describe('knowledge questions', () => {
   it('rejects invalid limits and exposes the defaults', () => {
     expect(Config({})).toEqual({
-      maxQuestionChars: 4000, maxPageHits: 5, maxSessionHits: 5, maxFactHits: 5, excerptChars: 2000,
+      maxQuestionChars: 4000, maxPageHits: 5, maxSessionHits: 5, maxFactHits: 5, maxThreads: 200, excerptChars: 2000,
     })
-    for (const field of ['maxQuestionChars', 'maxPageHits', 'maxSessionHits', 'maxFactHits', 'excerptChars']) {
+    for (const field of ['maxQuestionChars', 'maxPageHits', 'maxSessionHits', 'maxFactHits', 'maxThreads', 'excerptChars']) {
       for (const value of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
         expect(() => Config({ [field]: value })).toThrow()
       }
@@ -164,7 +170,6 @@ describe('knowledge questions', () => {
 
   it('cites only the asker’s readable charter pages and records that context', async () => {
     const f = await fixture({ excerptChars: 9 })
-    const append = vi.spyOn(sessionApi, 'appendPluginRecord')
     const answer = await f.ask({ question: ' knowledge ' })
     expect(answer.question).toBe('knowledge')
     expect(answer.citations).toEqual([{
@@ -174,10 +179,6 @@ describe('knowledge questions', () => {
     expect(JSON.stringify(answer)).not.toContain('secret evidence')
     expect(JSON.stringify(answer)).not.toContain('Outside charter')
     expect(JSON.stringify(answer)).not.toContain('project-secret')
-    expect(append).toHaveBeenCalledWith(expect.anything(), 'plugin:client-ui-knowledge/context', expect.objectContaining({
-      principalId: f.alice.principalId, spaceId: f.spaceId, question: 'knowledge',
-      citations: answer.citations,
-    }))
     expect(f.searchSessions).not.toHaveBeenCalled()
     expect(f.recall).not.toHaveBeenCalled()
     expect((await f.ask({ question: 'absent' })).citations).toEqual([])
@@ -309,7 +310,7 @@ describe('knowledge questions', () => {
     const answer = await f.ask()
     expect(f.searchSessions).toHaveBeenCalledWith(expect.objectContaining({
       query: 'knowledge', limit: 1,
-      sessionFilters: [{ kind: 'id', values: [sessionApi.SessionId('owned')] }],
+      sessionFilters: [{ kind: 'id', values: [SessionId('owned')] }],
     }), expect.anything())
     expect(answer.citations).toContainEqual({ kind: 'session', sessionId: 'owned', seq: 4, excerpt: 'owned sessio' })
     expect(answer.citations.filter(item => item.kind === 'session')).toHaveLength(1)
@@ -326,11 +327,12 @@ describe('knowledge questions', () => {
       fact({ id: 'denied', statement: 'FACT SECRET', source: { session: 'denied', seq: 1 } }),
       fact({ id: 'missing', statement: 'SOURCE SECRET' }),
       fact({ id: 'typed', statement: 'TYPE SECRET', source: { session: 3, seq: 1 } }),
+      fact({ id: 'untrusted', statement: 'UNTRUSTED SECRET', untrustedMarker: true, source: { session: 'owned', seq: 2 } }),
       fact({ id: 'ok', statement: 'owned fact statement', source: { session: 'owned', seq: 3 } }),
       fact({ id: 'extra', statement: 'second fact statement', source: { session: 'owned', seq: 4 } }),
     ])
     const answer = await f.ask()
-    expect(f.recall).toHaveBeenCalledWith({ resident: f.resident.id, text: 'knowledge', limit: 1 })
+    expect(f.recall).toHaveBeenCalledWith({ resident: f.resident.id, text: 'knowledge', limit: 1, minTrust: 'internal' })
     expect(answer.citations).toContainEqual({ kind: 'fact', factId: 'ok', excerpt: 'owned fact statement' })
     expect(answer.citations.filter(item => item.kind === 'fact')).toHaveLength(1)
     expect(JSON.stringify(answer)).not.toContain('SECRET')
@@ -439,134 +441,172 @@ describe('knowledge questions', () => {
 
   it('rechecks authentication after retrieval and does not log a revoked asker', async () => {
     const f = await fixture()
-    const append = vi.spyOn(sessionApi, 'appendPluginRecord')
     const search = f.space.search.bind(f.space)
     vi.spyOn(f.space, 'search').mockImplementation((...args) => {
       f.identities.delete(f.alicePeer)
       return search(...args)
     })
     await expect(f.ask()).rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
-    expect(append).not.toHaveBeenCalled()
   })
 
-  it('does not keep a thread when the log write fails', async () => {
+  it('persists only scoped evidence references and evicts older records', async () => {
+    const f = await fixture({ maxThreads: 1 })
+    const first = await f.ask()
+    const second = await f.ask()
+    await f.fiber.dispose()
+    const domain = await f.ctx.storageDomain.open(knowledgeDomain)
+    try {
+      const threads = domain.table('threads')
+      expect(threads.get(first.threadId)).toBeUndefined()
+      expect(threads.get(second.threadId)).toMatchObject({
+        principalId: f.alice.principalId, sources: [{ kind: 'page', pageId: f.visible.page.id }],
+      })
+      expect(JSON.stringify(threads.get(second.threadId))).not.toContain('public evidence')
+      expect(threads.get(second.threadId)).not.toHaveProperty('question')
+    } finally {
+      await domain.close()
+    }
+  })
+
+  it('withdraws citations if a binding, page grant or fact changes during retrieval', async () => {
     const f = await fixture()
-    const append = vi.spyOn(sessionApi, 'appendPluginRecord')
-    append.mockImplementation(() => { throw new Error('log secret') })
-    await expect(f.ask()).rejects.toMatchObject({ code: 'knowledge/unavailable', message: 'Knowledge answers are unavailable.' })
-    const aborted = new Error('aborted')
-    aborted.name = 'AbortError'
-    append.mockImplementation(() => { throw aborted })
-    await expect(f.ask()).rejects.toMatchObject({ name: 'AbortError' })
-    append.mockImplementation(() => { throw new RemoteError('knowledge/unavailable', 'Knowledge answers are unavailable.', {}) })
+    await f.shareSecret()
+    const bindings = vi.spyOn(f.space, 'sessionBindings').mockReturnValue([binding('owned', f.spaceId)])
+    f.searchSessions.mockResolvedValue({
+      items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'owned Session', seq: 4 } })],
+    })
+    f.recall.mockResolvedValue([fact({ id: 'retired', statement: 'retired fact', source: { session: 'owned', seq: 3 } })])
+    f.hasCurrentFact.mockImplementation(async () => {
+      bindings.mockReturnValue([])
+      const existing = f.space.resolveReadableRevision.bind(f.space)
+      vi.spyOn(f.space, 'resolveReadableRevision').mockImplementation((pageId, actor, rev) =>
+        pageId === f.secret.page.id ? undefined : existing(pageId, actor, rev))
+      return false
+    })
+    const answer = await f.ask()
+    expect(answer.citations.map(item => item.kind)).toEqual(['page'])
+    expect(answer.answer).toBe('knowledge public evidence')
+  })
+
+  it('rejects an identity or charter replacement during a pending read', async () => {
+    const f = await fixture()
+    vi.spyOn(f.space, 'sessionBindings').mockReturnValue([binding('owned', f.spaceId)])
+    f.searchSessions.mockImplementation(async () => {
+      f.use(f.bobPeer)
+      return { items: [] }
+    })
+    await expect(f.ask()).rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
+    f.searchSessions.mockImplementation(async () => {
+      const charter = { ...f.resident.charter, revision: f.resident.charter.revision + 1 }
+      vi.spyOn(f.ctx.residents, 'list').mockReturnValue([{ ...f.resident, charter }])
+      return { items: [] }
+    })
     await expect(f.ask()).rejects.toMatchObject({ code: 'knowledge/unavailable' })
-    await expect(f.controller.saveAsPage({ threadId: 'any' }, f.signal())).rejects.toMatchObject({ code: 'knowledge/not-found' })
   })
 
-  it('saves a page and a task from citations that still pass', async () => {
+  it('releases the evidence domain if its startup transaction is refused', async () => {
     const f = await fixture()
+    await f.fiber.dispose()
+    const open = f.ctx.storageDomain.open.bind(f.ctx.storageDomain)
+    const domain = await open(knowledgeDomain)
+    const opening = vi.spyOn(f.ctx.storageDomain, 'open').mockImplementation(() => Promise.resolve(domain as never))
+    vi.spyOn(domain, 'transaction').mockRejectedValueOnce(new Error('fixture transaction refused'))
+    const fiber = f.ctx.plugin(knowledgePlugin, Config({}))
+    await expect(fiber.await()).rejects.toThrow('fixture transaction refused')
+    opening.mockRestore()
+    const reopened = await open(knowledgeDomain)
+    await reopened.close()
+  })
+
+  it('saves a private, retry-safe page and draft task containing only permitted page links', async () => {
+    const f = await fixture()
+    await f.shareSecret()
     vi.spyOn(f.space, 'sessionBindings').mockReturnValue([binding('owned', f.spaceId)])
-    f.searchSessions.mockResolvedValue({ items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'owned session snippet', seq: 4 } })] })
-    f.recall.mockResolvedValue([fact({ id: 'ok', statement: 'owned fact statement', source: { session: 'owned', seq: 3 } })])
-    const answer = await f.ask({ question: `${'q'.repeat(90)} knowledge` })
-    f.use(f.alicePeer)
-    const saved = await f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())
-    const page = f.space.getPage(saved.pageId)
-    const revision = f.space.resolveReadableRevision(saved.pageId, 'owner')
-    expect(page?.kind).toBe('content')
-    expect(page?.createdBy).toBe(f.alice.principalId)
-    expect(page?.title).toHaveLength(80)
-    expect(revision?.text).toContain('owned session snippet')
-    expect(revision?.text).toContain('owned fact statement')
-    f.use(f.alicePeer)
-    const task = await f.controller.makeTask({ threadId: answer.threadId }, f.signal())
-    expect(f.space.getPage(task.pageId)?.kind).toBe('task')
-    expect(f.space.getPage(task.pageId)?.status).toBe('draft')
-  })
-
-  it('rewrites the page from the current revision and omits citations that no longer pass', async () => {
-    const f = await fixture()
-    vi.spyOn(f.space, 'sessionBindings').mockReturnValue([binding('owned', f.spaceId)])
-    f.searchSessions.mockResolvedValue({ items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'owned session snippet', seq: 4 } })] })
-    f.recall.mockResolvedValue([fact({ id: 'ok', statement: 'owned fact statement', source: { session: 'owned', seq: 3 } })])
-    const answer = await f.ask()
-    const resolve = f.space.resolveReadableRevision.bind(f.space)
-    vi.spyOn(f.space, 'resolveReadableRevision').mockImplementation((...args) => {
-      const revision = resolve(...args)
-      if (revision?.pageId === f.visible.page.id) return { ...revision, text: 'fresh page excerpt' }
-      return revision
+    f.searchSessions.mockResolvedValue({
+      items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'SESSION SECRET', seq: 4 } })],
     })
-    vi.spyOn(f.space, 'sessionBindings').mockReturnValue([])
-    f.use(f.alicePeer)
-    const saved = await f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())
-    const text = f.space.resolveReadableRevision(saved.pageId, 'owner')?.text ?? ''
-    expect(text).toContain('fresh page excerpt')
-    expect(text).not.toContain('knowledge public evidence')
-    expect(text).not.toContain('owned session snippet')
-    expect(text).not.toContain('owned fact statement')
+    f.recall.mockResolvedValue([fact({ id: 'private-fact', statement: 'FACT SECRET', source: { session: 'owned', seq: 3 } })])
+    const { threadId, citations } = await f.ask()
+    expect(citations).toHaveLength(4)
+    const page = await f.controller.saveAsPage({ threadId }, f.signal())
+    const task = await f.controller.makeTask({ threadId }, f.signal())
+    await expect(f.controller.saveAsPage({ threadId }, f.signal())).resolves.toEqual(page)
+    await expect(f.controller.makeTask({ threadId }, f.signal())).resolves.toEqual(task)
+    expect(page.pageId).not.toBe(task.pageId)
+    expect(f.space.getPage(task.pageId)).toMatchObject({ kind: 'task', status: 'draft', assigneeAgentId: null })
+    for (const { pageId } of [page, task]) {
+      const text = f.space.resolveReadableRevision(pageId, f.alice.principalId)?.text ?? ''
+      expect(contentReferences(text)).toEqual([{
+        type: 'page', spaceId: f.spaceId, pageId: f.visible.page.id, revisionId: f.visible.revision.id,
+      }])
+      expect(text).not.toContain('evidence')
+      expect(text).not.toContain(f.secret.page.id)
+      expect(text).not.toContain('private-fact')
+      expect(text).not.toContain('owned')
+      expect(f.space.resolveReadableRevision(pageId, f.bob.principalId)).toBeUndefined()
+    }
   })
 
-  it('drops sources revoked while retrieval is pending before logging or returning', async () => {
+  it('rejects saving when all retained page links are private', async () => {
     const f = await fixture()
-    const append = vi.spyOn(sessionApi, 'appendPluginRecord')
-    let revoked = false
-    vi.spyOn(f.space, 'sessionBindings').mockImplementation(() => revoked ? [] : [binding('owned', f.spaceId)])
-    const resolve = f.space.resolveReadableRevision.bind(f.space)
-    vi.spyOn(f.space, 'resolveReadableRevision').mockImplementation((...args) => revoked ? undefined : resolve(...args))
-    f.searchSessions.mockResolvedValue({ items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'owned session snippet', seq: 4 } })] })
-    f.recall.mockImplementation(async () => {
-      revoked = true
-      return [fact({ id: 'ok', statement: 'owned fact statement', source: { session: 'owned', seq: 3 } })]
-    })
-    const answer = await f.ask()
-    expect(answer.citations).toEqual([])
-    expect(JSON.stringify(append.mock.calls)).not.toMatch(/public evidence|owned session snippet|owned fact statement/)
+    await f.shareSecret()
+    await f.space.setAudience(f.visible.page.id, 'private', 'owner')
+    const { threadId } = await f.ask()
+    await expect(f.controller.saveAsPage({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
+    await expect(f.controller.makeTask({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
   })
 
-  it('rejects a write when source access is revoked while page creation is pending', async () => {
+  it('refuses publication when a retained link or member binding becomes private during preparation', async () => {
     const f = await fixture()
-    let revoked = false
-    vi.spyOn(f.space, 'sessionBindings').mockImplementation(() => revoked ? [] : [binding('owned', f.spaceId)])
-    f.searchSessions.mockResolvedValue({ items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'owned session snippet', seq: 4 } })] })
-    const answer = await f.ask()
-    expect(answer.citations.length).toBeGreaterThan(0)
+    const { threadId } = await f.ask()
     const create = f.space.createPage.bind(f.space)
-    const pages = vi.spyOn(f.space, 'createPage').mockImplementation((input, authorize) => {
-      revoked = true
+    const duringWrite = vi.spyOn(f.space, 'createPage').mockImplementationOnce(async (input, authorize) => {
+      await f.space.setAudience(f.visible.page.id, 'private', 'owner')
       return create(input, authorize)
     })
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
-    f.use(f.alicePeer)
-    const task = await f.controller.makeTask({ threadId: answer.threadId }, f.signal())
-    expect(pages).toHaveBeenCalledTimes(2)
-    expect(f.space.resolveReadableRevision(task.pageId, 'owner')?.text ?? '').not.toContain('owned session snippet')
+    await expect(f.controller.saveAsPage({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
+    await f.space.setAudience(f.visible.page.id, 'space', 'owner')
+    duringWrite.mockImplementationOnce(async (input, authorize) => {
+      f.identities.delete(f.alicePeer)
+      return create(input, authorize)
+    })
+    await expect(f.controller.makeTask({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
+    expect(f.space.snapshot(f.spaceId).pages.map(page => page.title)).not.toContain('Knowledge references')
   })
 
-  it('keeps a saved page or task derived from private sources readable only by the asker', async () => {
+  it('refuses retained references when the assistant or source page is superseded', async () => {
     const f = await fixture()
-    vi.spyOn(f.space, 'sessionBindings').mockReturnValue([binding('owned', f.spaceId)])
-    f.searchSessions.mockResolvedValue({ items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'private session snippet', seq: 4 } })] })
-    const answer = await f.ask()
+    const { threadId } = await f.ask()
+    const list = vi.spyOn(f.ctx.residents, 'list')
+    list.mockReturnValueOnce([{ ...f.resident, id: brandString<typeof f.resident.id>('another-resident') }])
+    const request = { threadId }
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+    vi.spyOn(f.space, 'getPage').mockReturnValueOnce(undefined)
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
     const create = f.space.createPage.bind(f.space)
-    const bobReads: unknown[] = []
-    const visibleToBob = () => f.space.listPages(f.spaceId).map(page => f.space.resolveReadableRevision(page.id, f.bob.principalId))
-      .filter(revision => revision !== undefined && revision.text?.includes('private session snippet') === true)
-    vi.spyOn(f.space, 'createPage').mockImplementation(async (input, authorize) => {
-      const result = await create(input, () => { authorize?.(); bobReads.push(...visibleToBob()) })
-      bobReads.push(...visibleToBob())
-      return result
+    vi.spyOn(f.space, 'createPage').mockImplementationOnce((input, authorize) => {
+      const charter = { ...f.resident.charter, revision: f.resident.charter.revision + 1 }
+      list.mockReturnValue([{ ...f.resident, charter }])
+      return create(input, authorize)
     })
-    f.use(f.alicePeer)
-    const saved = await f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())
-    f.use(f.alicePeer)
-    const task = await f.controller.makeTask({ threadId: answer.threadId }, f.signal())
-    expect(bobReads).toEqual([])
-    for (const { pageId } of [saved, task]) {
-      expect(f.space.resolveReadableRevision(pageId, f.alice.principalId)?.text).toContain('private session snippet')
-      expect(f.space.resolveReadableRevision(pageId, f.bob.principalId)).toBeUndefined()
-      expect(() => { f.space.assertPageAction(pageId, f.bob.principalId, 'read') }).toThrow()
-    }
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+  })
+
+  it('preserves cancellation and contains private Space or storage failures', async () => {
+    const f = await fixture()
+    const { threadId } = await f.ask()
+    const request = { threadId }
+    const write = vi.spyOn(f.space, 'createPage')
+    write.mockRejectedValueOnce(new SpaceStateError('page/forbidden', 'source title'))
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ message: 'The page cannot be created.' })
+    write.mockRejectedValueOnce(new Error('private storage detail'))
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ message: 'Knowledge answers are unavailable.' })
+    const cancelled = new AbortController()
+    write.mockImplementationOnce(async () => { cancelled.abort(); throw new Error('abandoned') })
+    await expect(f.controller.saveAsPage(request, cancelled.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    const spaceCheck = vi.spyOn(f.space, 'assertPageAction')
+    spaceCheck.mockImplementationOnce(() => { throw new Error('private authorization detail') })
+    await expect(f.controller.saveAsPage(request, f.signal())).rejects.toMatchObject({ message: 'Knowledge answers are unavailable.' })
   })
 
   it('hides missing threads and another member’s thread', async () => {
@@ -594,86 +634,6 @@ describe('knowledge questions', () => {
     f.use(f.alicePeer)
     await expect(f.controller.saveAsPage(request as KnowledgeThreadRequest, f.signal())).rejects.toMatchObject({ code: 'knowledge/bad-request' })
     await expect(f.controller.makeTask(request as KnowledgeThreadRequest, f.signal())).rejects.toMatchObject({ code: 'knowledge/bad-request' })
-  })
-
-  it('maps page creation failures and rechecks membership inside the write', async () => {
-    const f = await fixture()
-    const answer = await f.ask()
-    const real = f.space.createPage.bind(f.space)
-    vi.spyOn(f.space, 'createPage').mockRejectedValue(new SpaceStateError('page/forbidden', 'destination secret'))
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({
-      code: 'knowledge/forbidden', message: 'The page cannot be created.',
-    })
-    vi.spyOn(f.space, 'createPage').mockRejectedValue(new SpaceStateError('page/not-found', 'missing secret'))
-    f.use(f.alicePeer)
-    await expect(f.controller.makeTask({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
-    vi.spyOn(f.space, 'createPage').mockRejectedValue(new Error('create secret'))
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ message: 'Knowledge answers are unavailable.' })
-    vi.spyOn(f.space, 'createPage').mockRejectedValue(new RemoteError('knowledge/forbidden', 'The page cannot be created.', {}))
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
-    const aborted = new Error('aborted')
-    aborted.name = 'AbortError'
-    vi.spyOn(f.space, 'createPage').mockRejectedValue(aborted)
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ name: 'AbortError' })
-    const bindingAbort = new Error('aborted')
-    bindingAbort.name = 'AbortError'
-    vi.spyOn(f.space, 'sessionBindings').mockImplementation(() => { throw bindingAbort })
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ name: 'AbortError' })
-    vi.spyOn(f.space, 'sessionBindings').mockImplementation(() => {
-      throw new RemoteError('knowledge/unavailable', 'Knowledge answers are unavailable.', {})
-    })
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
-    vi.spyOn(f.space, 'sessionBindings').mockImplementation(() => { throw new Error('binding secret') })
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
-    vi.spyOn(f.space, 'sessionBindings').mockReturnValue([])
-    vi.spyOn(f.space, 'createPage').mockImplementation(async (input, authorize) => {
-      f.identities.delete(f.alicePeer)
-      return real(input, authorize)
-    })
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
-    const started = new AbortController()
-    started.abort()
-    f.use(f.alicePeer)
-    await expect(f.controller.makeTask({ threadId: answer.threadId }, started.signal)).rejects.toMatchObject({ name: 'AbortError' })
-  })
-
-  it('drops a saved citation when the pinned revision is no longer readable', async () => {
-    const f = await fixture()
-    const answer = await f.ask()
-    const assert = f.space.assertPageAction.bind(f.space)
-    const resolve = f.space.resolveReadableRevision.bind(f.space)
-    vi.spyOn(f.space, 'assertPageAction').mockImplementation((pageId, actor, action, revision) => {
-      if (pageId === f.visible.page.id) throw new SpaceStateError('page/forbidden', 'revoked secret')
-      assert(pageId, actor, action, revision)
-    })
-    f.use(f.alicePeer)
-    const dropped = await f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())
-    expect(f.space.resolveReadableRevision(dropped.pageId, 'owner')?.text ?? '').not.toContain('public evidence')
-    vi.restoreAllMocks()
-    for (const text of [undefined, null, ''] as const) {
-      vi.spyOn(f.space, 'resolveReadableRevision').mockImplementation((page, actor, revision) => {
-        const found = resolve(page, actor, revision)
-        if (found === undefined || page !== f.visible.page.id) return found
-        return text === undefined ? undefined : { ...found, text }
-      })
-      f.use(f.alicePeer)
-      const saved = await f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())
-      expect(f.space.resolveReadableRevision(saved.pageId, 'owner')?.text ?? '').not.toContain('public evidence')
-      vi.restoreAllMocks()
-    }
-    vi.spyOn(f.space, 'assertPageAction').mockImplementation(() => { throw new Error('pin secret') })
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({
-      code: 'knowledge/unavailable', message: 'Knowledge answers are unavailable.',
-    })
   })
 
   it('mounts through the package plugin and removes the service on dispose', async () => {

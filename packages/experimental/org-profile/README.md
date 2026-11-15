@@ -34,7 +34,7 @@ dsh plugin --profile web add @moonweaveai/dsh-experimental-org-profile
 dsh --profile web
 ```
 
-The profile must already contain `@moonweaveai/dsh-base` and `@moonweaveai/dsh-web-app`, which supply storage, the agent preset registry, Space, and Connection. `dsh plugin --profile web remove @moonweaveai/dsh-experimental-org-profile` removes the layer from the profile's ordered bundle list.
+The profile must already contain `@moonweaveai/dsh-base` and `@moonweaveai/dsh-web-app`, which supply storage, the agent preset registry, Space, and Connection. `dsh plugin --profile web remove @moonweaveai/dsh-experimental-org-profile` removes the layer from the profile's ordered bundle list. Open the command palette and start with `@` to ask the provisioned knowledge assistant from a verified Space member login.
 
 ### What you get
 
@@ -47,6 +47,8 @@ The profile must already contain `@moonweaveai/dsh-base` and `@moonweaveai/dsh-w
 | `tool-resident` | [`tool-resident`](../tool-resident/README.md) | Charter read and propose tools. |
 | `space-peer-auth` | [`space-peer-auth`](../space-peer-auth/README.md) | Binds profile calls to a human Space sign-in. |
 | `resident-profile-controller` | [`resident-profile-controller`](../resident-profile-controller/README.md) | `residentProfile` Remote RPC for profiles, facts, corrections, and charter drafts. |
+| `command-palette` | [`command-palette`](../client-ui-command-palette/README.md) | Global command palette. |
+| `client-ui-knowledge` | [`client-ui-knowledge`](../client-ui-knowledge/README.md) | Authorized, cited retrieval for a verified Space member. |
 
 Override any value through a user patch targeting the row id. A value outside a package's validated `Config` fails when the row loads.
 
@@ -58,7 +60,7 @@ Override any value through a user patch targeting the row id. A value outside a 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Applied after `dsh-base`, it adds the rows above. `space-peer-auth` and `resident-profile-controller` wait for Space and Connection. A profile without them, such as `headless`, reports both rows as pending at startup and runs without the human-facing profile. Resident threads create Agents through the profile's agent preset registry, so a charter's `presetId` must name a registered preset.
+The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Applied after `dsh-base`, it adds the rows above. `space-peer-auth`, `resident-profile-controller`, and `client-ui-knowledge` wait for Web services. The `headless` profile reports these three rows as pending at startup. Resident threads create Agents through the profile's agent preset registry, so a charter's `presetId` must name a registered preset.
 
 | File | Role |
 |---|---|
