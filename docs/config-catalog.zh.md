@@ -1158,6 +1158,61 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-api-speech-to-text -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-automations -->
+<a id="moonweaveaidsh-experimental-automations"></a>
+
+## `@moonweaveai/dsh-experimental-automations`
+
+- `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
+- `source`: [`packages/experimental/automations/src/index.ts:59`](../packages/experimental/automations/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings. Every field is a tunable with a validated default. */
+export interface Config {
+  /** Most stored rules. */
+  maxRules: number
+  /** Most stored rules per scope page. */
+  maxRulesPerScope: number
+  /** Most actions in one rule. */
+  maxActionsPerRule: number
+  /** Most condition nodes in one rule, counting groups. */
+  maxConditionNodes: number
+  /** Most nested condition groups. */
+  maxConditionDepth: number
+  /** Most characters of one free-text field of a rule. */
+  maxTextChars: number
+  /** Most characters of serialized `mcp-call` arguments. */
+  maxArgsChars: number
+  /** Most stored runs. The oldest finished runs are removed first. */
+  maxRunsRetained: number
+  /** Most ancestors examined when matching a record to a rule's scope. */
+  maxScopeDepth: number
+  /** Seconds in the window that bounds how often one rule fires for one record. */
+  loopWindowSeconds: number
+  /** Most times one rule starts for one record within the window; further events are recorded as skipped. */
+  maxFiresPerRecordInWindow: number
+  /** Seconds between checks for schedule rules. */
+  scheduleTickSeconds: number
+  /** Minutes between scans for due records. */
+  dueScanMinutes: number
+  /** Most due records examined for one rule in one scan. */
+  maxDueRecordsPerScan: number
+  /** Seconds an external executor may run. */
+  externalTimeoutSeconds: number
+  /** Hours before an approval request for an external action lapses. */
+  approvalExpiryHours: number
+  /** Hostnames an `http` action may call. Empty denies every host. */
+  httpAllowedHosts: string[]
+  /** Seconds before an `http` action is aborted. */
+  httpTimeoutSeconds: number
+  /** Largest `http` request or response body, in bytes. */
+  httpMaxBodyBytes: number
+  /** Credential reference sent as a bearer token. Empty sends no credential. */
+  httpCredentialRef: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-automations -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp -->
 <a id="moonweaveaidsh-experimental-browser-use-chrome-devtools-mcp"></a>
 
@@ -1570,7 +1625,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:55`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:57`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */

@@ -7,12 +7,14 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/dsh-session'
 import type { ToolDefinition } from '@moonweaveai/dsh-tools'
 import type { Charter, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { AUTONOMY_CAPS } from '@moonweaveai/dsh-experimental-resident/src/charter-types.ts'
+import { lastAssistantStreamChunk } from '@moonweaveai/dsh-llm/assistant-stream'
 import { ActionClassifier } from './classifier.ts'
 import type { AutonomyCapRecord } from './caps-types.ts'
 import { AutonomyInboxConflict } from './errors.ts'
 import type {
   ActionClass, ActionClassification, AutonomyEvaluation, AutonomyInboxPort, AutonomyLevel, AutonomyService, AutonomyTurnToken,
-  InputTrust, ToolClassifier, TurnAutonomy, WriteScopeResolver,
+  ExternalAutonomyDecision, ExternalAutonomyInput, InputTrust, ToolClassifier, TriggerLimitInput, TurnAutonomy, WriteScopeResolver,
 } from './types.ts'
 
 /** Highest effective level while the turn carries untrusted input. */
@@ -35,6 +37,22 @@ export function effectiveLevel(
   return untrusted && level > UNTRUSTED_LEVEL_CAP ? UNTRUSTED_LEVEL_CAP : level
 }
 
+/** Combine turn limits so the earliest duty keeps its id and the lowest level of every trigger wins. */
+function strictest(
+  earlier: readonly (TurnAutonomy | undefined)[],
+  incoming: { readonly duty: NonNullable<TurnAutonomy['duty']>; readonly taskOverride: AutonomyLevel },
+): { readonly duty: NonNullable<TurnAutonomy['duty']>; readonly taskOverride: AutonomyLevel } {
+  const duties = [...earlier.flatMap(item => item?.duty === undefined ? [] : [item.duty]), incoming.duty]
+  const tasks = [...earlier.flatMap(item => item?.taskOverride === undefined ? [] : [item.taskOverride]), incoming.taskOverride]
+  return {
+    duty: {
+      id: (earlier.find(item => item?.duty !== undefined)?.duty ?? incoming.duty).id,
+      autonomy: Math.min(...duties.map(item => item.autonomy)) as AutonomyLevel,
+    },
+    taskOverride: Math.min(...tasks) as AutonomyLevel,
+  }
+}
+
 interface SessionAutonomy {
   readonly token: AutonomyTurnToken
   observedSeq: SessionSeq
@@ -48,6 +66,11 @@ export class AutonomyServiceImpl implements AutonomyService {
   private readonly classifier: ActionClassifier
   private readonly scopes: { readonly resolve: WriteScopeResolver }[] = []
   private readonly sessions = new WeakMap<Session, SessionAutonomy>()
+  private readonly pendingLimits = new WeakMap<Session, TurnAutonomy>()
+  /** Triggers installed during a live turn whose queued follow-up runs in a later turn. */
+  private readonly queuedTurns = new WeakMap<Session, number>()
+  /** Token ceiling and spend of the trigger work that is still open on a Session. */
+  private readonly budgets = new WeakMap<Session, { cap: number; spent: number }>()
   private readonly reads = new WeakMap<Readonly<ToolDefinition>, { readonly lease: symbol; readonly execute: object }>()
   private inboxProvider: { readonly port: AutonomyInboxPort } | undefined
 
@@ -131,20 +154,36 @@ export class AutonomyServiceImpl implements AutonomyService {
    */
   observeSessionEvent(session: Session, event: SessionEvent): void {
     if (event.type === 'turn/start') {
+      const pending = this.pendingLimits.get(session)
       this.sessions.set(session, {
         token: Symbol() as AutonomyTurnToken,
         observedSeq: event.seq,
         verified: false,
         authority: Symbol(),
+        ...(pending === undefined ? {} : { limits: pending }),
       })
       return
     }
     if (event.type === 'turn/end') {
+      const queued = this.queuedTurns.get(session) ?? 0
+      // A trigger installed during this turn queued its work for the next turn, which keeps the ceilings.
+      if (queued > 0) this.queuedTurns.set(session, queued - 1)
+      else {
+        this.pendingLimits.delete(session)
+        this.budgets.delete(session)
+      }
       this.sessions.delete(session)
       return
     }
+    if (event.type === 'assistant/message') this.chargeBudget(session, event.data)
     const state = this.sessions.get(session)
     if (state !== undefined) state.observedSeq = event.seq
+  }
+
+  /** Whether the trigger budget of the Session is used up. Exhausted budgets allow no further action. */
+  private budgetSpent(session: Session): boolean {
+    const budget = this.budgets.get(session)
+    return budget !== undefined && budget.spent >= budget.cap
   }
 
   /** Unavailable authority denies during earlier append observers and immediately on detachment. */
@@ -159,7 +198,48 @@ export class AutonomyServiceImpl implements AutonomyService {
    * @param session - the detached Session.
    */
   disposeSession(session: Session): void {
+    this.queuedTurns.delete(session)
+    this.pendingLimits.delete(session)
+    this.budgets.delete(session)
     this.sessions.delete(session)
+  }
+
+  /** @inheritdoc */
+  decideExternal(input: ExternalAutonomyInput): ExternalAutonomyDecision {
+    const capped = AUTONOMY_CAPS[input.actionClass]
+    const policy: AutonomyLevel = capped === undefined ? 4 : capped
+    const declared = input.authorizerLevel === undefined ? policy : input.authorizerLevel
+    const allowance: AutonomyLevel = declared < policy ? declared : policy
+    if (allowance <= 0) return { outcome: 'deny', detail: 'the authorizer has no allowance for this external action' }
+    if (!input.standingApproval && !input.freshApproval) {
+      return { outcome: 'approval', detail: 'the action needs the authorizer approval' }
+    }
+    return { outcome: 'allow' }
+  }
+
+  /** @inheritdoc */
+  applyTriggerLimits(session: Session, limits: TriggerLimitInput): boolean {
+    const dutyAutonomy: AutonomyLevel = limits.dutyAutonomy < limits.autonomyCap ? limits.dutyAutonomy : limits.autonomyCap
+    const incoming = { duty: { id: limits.dutyId, autonomy: dutyAutonomy }, taskOverride: limits.autonomyCap }
+    const turn: TurnAutonomy = strictest([this.pendingLimits.get(session), this.sessions.get(session)?.limits], incoming)
+    this.pendingLimits.set(session, turn)
+    const spent = this.budgets.get(session)?.spent ?? 0
+    const existing = this.budgets.get(session)
+    const cap = spent + limits.budgetCap
+    this.budgets.set(session, { cap: existing === undefined || cap < existing.cap ? cap : existing.cap, spent })
+    const token = this.turnToken(session)
+    if (token === undefined) return true
+    this.queuedTurns.set(session, (this.queuedTurns.get(session) ?? 0) + 1)
+    return this.bindTurn(session, token, turn)
+  }
+
+  /** Add the tokens one assistant message reported to the open trigger budget of the Session. */
+  private chargeBudget(session: Session, data: SessionEvent<'assistant/message'>['data']): void {
+    const budget = this.budgets.get(session)
+    if (budget === undefined) return
+    const usage = data.usage ?? lastAssistantStreamChunk(data.stream, 'usage')?.usage
+    if (usage === undefined) return
+    budget.spent += usage.totalTokens ?? usage.inputTokens + usage.outputTokens
   }
 
   /** @inheritdoc */
@@ -209,7 +289,9 @@ export class AutonomyServiceImpl implements AutonomyService {
       taskLevel: turn?.taskOverride,
       capLevel,
       untrusted,
-      effectiveLevel: state === null ? 0 : effectiveLevel(charterLevel, [turn?.duty?.autonomy, turn?.taskOverride, capLevel], untrusted),
+      effectiveLevel: state === null || this.budgetSpent(agent.session)
+        ? 0
+        : effectiveLevel(charterLevel, [turn?.duty?.autonomy, turn?.taskOverride, capLevel], untrusted),
     }
   }
 }
