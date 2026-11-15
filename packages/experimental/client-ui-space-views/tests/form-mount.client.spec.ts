@@ -1,8 +1,9 @@
 /** Form port mapping. A missing host service stays a local refusal. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { isFormPort, submitForm } from '../src/form/mount.ts'
+import { FormView } from '../src/form/FormView.tsx'
+import { isFormPort, registerFormView, submitForm } from '../src/form/mount.ts'
 import type { FormSubmitRequest } from '../src/form/types.ts'
 
 const request: FormSubmitRequest = { viewId: 'view', requestId: 'req', title: 'Hello', fields: [] }
@@ -61,5 +62,48 @@ describe('submitForm', () => {
   it('propagates a port that rejects', async () => {
     const ctx = context({ submit: async () => { throw new Error('socket') } })
     await expect(submitForm(ctx, request, signal)).rejects.toThrow('socket')
+  })
+})
+
+describe('registerFormView', () => {
+  async function injected(port: unknown) {
+    const access = {}
+    const registered: { entry: { inject: () => Record<string, unknown> }; component: unknown }[] = []
+    const scope = {
+      get: () => port,
+      uiSpaceMemberAccess: access,
+      slots: {
+        inject: (_name: string, register: () => void) => { register() },
+        register: (entry: { inject: () => Record<string, unknown> }, component: unknown) => { registered.push({ entry, component }) },
+      },
+    }
+    const ctx = {
+      effect: (run: () => void) => { run() },
+      locale: { register: vi.fn() },
+      inject: (_names: readonly string[], run: (scope: unknown) => void) => { run(scope) },
+    }
+    registerFormView(ctx as never)
+    const [row] = registered
+    if (row === undefined) throw new Error('form view was not registered')
+    return { props: row.entry.inject(), component: row.component, access }
+  }
+
+  it('registers the renderer with the Host editor calls and returns null for refused calls', async () => {
+    const settings = { fields: [], submitter: 'members', onSubmit: [] }
+    const port = {
+      getEditor: vi.fn(async () => ({ ok: true, value: { settings, rules: [] } })),
+      saveSettings: vi.fn(async () => ({ ok: true, value: settings })),
+    }
+    const { props, component, access } = await injected(port)
+    expect(component).toBe(FormView)
+    expect(props['access']).toBe(access)
+    const loadEditor = props['loadEditor'] as (viewId: string, signal: AbortSignal) => Promise<unknown>
+    const saveSettings = props['saveSettings'] as (request: unknown, signal: AbortSignal) => Promise<unknown>
+    expect(await loadEditor('v', signal)).toEqual({ settings, rules: [] })
+    expect(await saveSettings({ viewId: 'v', settings }, signal)).toEqual(settings)
+    port.getEditor.mockResolvedValueOnce({ ok: false } as never)
+    port.saveSettings.mockResolvedValueOnce({ ok: false } as never)
+    expect(await loadEditor('v', signal)).toBeNull()
+    expect(await saveSettings({ viewId: 'v', settings }, signal)).toBeNull()
   })
 })

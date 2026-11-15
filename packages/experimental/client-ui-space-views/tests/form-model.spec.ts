@@ -1,6 +1,6 @@
 /** Form settings, field selection, and untrusted submission checks. */
 import { describe, expect, it } from 'vitest'
-import { formFields, formSettings, parseSubmit, submitterAllows } from '../src/form/model.ts'
+import { formFields, formSettings, parseSubmit, savedFormSettings, submitterAllows } from '../src/form/model.ts'
 import type { FormLimits } from '../src/form/types.ts'
 
 const limits: FormLimits = { maxTitleChars: 200, maxFieldChars: 8, maxFields: 2 }
@@ -118,5 +118,19 @@ describe('parseSubmit', () => {
     [{ ...request, fields: [{ propertyId: 1, text: 'a' }] }, 'fields'],
   ])('refuses %j as %s', (value, reason) => {
     expect(parseSubmit(value, limits, allowed)).toEqual({ ok: false, reason })
+  })
+})
+
+describe('savedFormSettings', () => {
+  const body = { fields: ['a'], submitter: 'members', onSubmit: [] }
+  const binding = { authorizer: 'p', viewId: 'v', databasePageId: 'd', spaceId: 's' }
+
+  it('reads the Host binding next to the visible settings and refuses a malformed binding or body', () => {
+    expect(savedFormSettings({ ...body, automationBinding: binding })).toEqual({ settings: body, automationBinding: binding })
+    expect(savedFormSettings({ ...body, automationBinding: { ...binding, spaceId: 1 } })).toBeNull()
+    expect(savedFormSettings({ ...body, automationBinding: null })).toBeNull()
+    expect(savedFormSettings({ fields: 'bad', automationBinding: binding })).toBeNull()
+    expect(savedFormSettings(body)).toEqual({ settings: body })
+    expect(savedFormSettings('bad')).toBeNull()
   })
 })

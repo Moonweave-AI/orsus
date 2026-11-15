@@ -76,6 +76,8 @@ interface Options {
   readonly brokenPersona?: boolean
   readonly owner?: string
   readonly principals?: Readonly<Record<string, string>>
+  readonly accountPrincipals?: readonly string[]
+  readonly anyOwner?: boolean
 }
 
 function fixture(options: Options = {}) {
@@ -87,7 +89,7 @@ function fixture(options: Options = {}) {
   const roles = options.roles ?? []
   ctx.provide('org', {
     circles: () => circles,
-    isOwner: (principal: string) => principal === (options.owner ?? ME),
+    isOwner: (principal: string) => options.anyOwner === true || principal === (options.owner ?? ME),
     circle: (id: string) => circles.find(row => row.id === id),
     roles: (circleId: string) => roles.filter(row => row.circleId === circleId),
     assignments: (roleId: string) => (options.assignments?.[roleId] ?? []).map(row => ({
@@ -120,7 +122,7 @@ function fixture(options: Options = {}) {
     assertPageAction,
     listMembers: () => [ME, 'ghost', ...Object.keys(options.principals ?? {})].map(principalId => ({ principalId, status: 'active' })),
     getPrincipal: (id: string) => id === ME || id === 'ghost' || options.principals?.[id] !== undefined
-      ? { kind: 'local-user', displayName: options.principals?.[id] }
+      ? { kind: options.accountPrincipals?.includes(id) === true ? 'account' : 'local-user', displayName: options.principals?.[id] }
       : undefined,
   } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
@@ -289,6 +291,79 @@ describe('circles', () => {
       brokenPersona: true,
     })
     await expect(controller.getChart(signal())).rejects.toThrow('registry offline')
+  })
+})
+
+describe('access changes during assembly', () => {
+  const humanAndAgent = {
+    circles: [circle('c')],
+    roles: [role('coord-c', 'c'), role('a', 'c', 'A')],
+    assignments: {
+      'coord-c': [{ member: { kind: 'human', principal: 'ghost' } }],
+      a: [{ member: { kind: 'agent', resident: 'r1' } }],
+    },
+    residents: [resident('r1')],
+  } satisfies Options
+
+  it('refuses a response when the authenticated peer changed while the chart was assembled', async () => {
+    const { controller, ledger } = fixture({ ...humanAndAgent, anyOwner: true })
+    const first = { kind: 'space-member', spaceId: SPACE, principalId: ME } as never
+    const second = { kind: 'space-member', spaceId: SPACE, principalId: 'ghost' } as never
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValueOnce(first).mockReturnValueOnce(second)
+    await expect(controller.getChart(signal())).rejects.toMatchObject({
+      code: 'org-chart/unauthenticated', details: { reason: 'authenticated Space member peer changed' },
+    })
+    expect(ledger).toHaveBeenCalled()
+  })
+
+  it('drops members reassigned while a ledger read was pending', async () => {
+    const assignments: Record<string, { member: { kind: 'agent'; resident: string } | { kind: 'human'; principal: string } }[]> = {
+      'coord-c': [{ member: { kind: 'human', principal: 'ghost' } }],
+      a: [{ member: { kind: 'agent', resident: 'r1' } }],
+      b: [{ member: { kind: 'agent', resident: 'r1' } }],
+    }
+    const circles = [circle('c')]
+    const { controller, ledger } = fixture({
+      circles, roles: [role('coord-c', 'c'), role('a', 'c', 'A'), role('b', 'c', 'B')], assignments, residents: [resident('r1')],
+    })
+    const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
+    ledger.mockReturnValue(read.promise)
+    const pending = controller.getChart(signal())
+    await vi.waitFor(() => { expect(ledger).toHaveBeenCalled() })
+    assignments['coord-c'] = [{ member: { kind: 'agent', resident: 'r1' } }]
+    assignments['a'] = [{ member: { kind: 'human', principal: 'ghost' } }]
+    assignments['b'] = [{ member: { kind: 'agent', resident: 'other' } }]
+    read.resolve([])
+    const rows = (await pending).circles
+    expect(rows.map(row => row.id)).toEqual(['c'])
+    expect(rows[0]?.members.map(row => row.kind)).toEqual([])
+  })
+
+  it('drops a circle removed while a ledger read was pending', async () => {
+    const circles = [circle('c')]
+    const { controller, ledger } = fixture({ ...humanAndAgent, circles })
+    const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
+    ledger.mockReturnValue(read.promise)
+    const pending = controller.getChart(signal())
+    await vi.waitFor(() => { expect(ledger).toHaveBeenCalled() })
+    circles.splice(0)
+    read.resolve([])
+    expect((await pending).circles).toEqual([])
+  })
+
+  it('accepts an account principal and omits a human whose principal is not a Space member', async () => {
+    const { controller } = fixture({
+      circles: [circle('c')],
+      roles: [role('coord-c', 'c'), role('a', 'c', 'A')],
+      assignments: {
+        'coord-c': [{ member: { kind: 'human', principal: 'acct' } }],
+        a: [{ member: { kind: 'human', principal: 'stranger' } }],
+      },
+      principals: { acct: 'Account' },
+      accountPrincipals: ['acct'],
+    })
+    const [row] = (await controller.getChart(signal())).circles
+    expect(row?.members).toEqual([expect.objectContaining({ kind: 'human', id: 'acct', name: 'Account' })])
   })
 })
 

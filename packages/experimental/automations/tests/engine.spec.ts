@@ -797,6 +797,33 @@ describe('external actions', () => {
     expect(restarted.runDomain.table('pending_external').size).toBe(1)
   })
 
+  it('settles interrupted runs with receipts by their receipt outcome and leaves approval waits unfinished', async () => {
+    const h = await bootEngine()
+    h.engine.registerExecutor('http', okExecutor(h, 'sent'))
+    await createRule(h, { actions: [http] })
+    await h.engine.ingest(event({ id: 'asked' }))
+    const run = h.engine.runs()[0]
+    if (run === undefined) throw new Error('no run')
+    const receipt = run.receipts[0]
+    if (receipt === undefined) throw new Error('no receipt')
+    const table = h.runDomain.table('runs')
+    await table.put(run.id, { ...run, outcome: 'running', receipts: [{ ...receipt, status: 'done' }] })
+    await table.put(AutomationRunId('run-done'), {
+      ...run, id: AutomationRunId('run-done'), eventId: 'other', outcome: 'running', receipts: [{ ...receipt, status: 'done' }],
+    })
+    await table.put(AutomationRunId('run-waiting'), {
+      ...run, id: AutomationRunId('run-waiting'), eventId: 'waiting', outcome: 'running',
+      receipts: [{ ...receipt, status: 'pending-approval' }],
+    })
+    await h.engine.recover()
+    expect(h.engine.runs().find(item => item.id === 'run-waiting')?.finishedAt).toBeUndefined()
+    const done = h.engine.runs().find(item => item.id === 'run-done')
+    expect(done?.outcome).toBe('succeeded')
+    expect(done?.finishedAt).toBeDefined()
+    expect(done?.reason).toBe('interrupted by a restart before the run finished')
+    await h.engine.close()
+  })
+
   it('keeps a pending approval for restart when the service closes during inbox publication', async () => {
     const h = await bootEngine()
     const entered = Promise.withResolvers<undefined>()

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Saved form. Values stay on the page until a response is fully saved. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { unstable_batchedUpdates } from 'react-dom'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { makeTranslate, SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
@@ -8,7 +9,7 @@ import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/clien
 import { registerViews as apply, inject } from '../src/client/views.ts'
 import { FormView, type FormInjected } from '../src/form/FormView.tsx'
 import { en, zh } from '../src/form/locales.ts'
-import type { FormClientResult, FormSettings, FormSubmitRequest, SaveFormRequest } from '../src/form/types.ts'
+import type { FormClientResult, FormEditor, FormSettings, FormSubmitRequest, SaveFormRequest } from '../src/form/types.ts'
 
 const properties: SpaceViewOwnerProps['properties'] = [
   { id: 'note', name: '<script>', type: 'text' },
@@ -313,5 +314,111 @@ describe('form registration', () => {
     expect(title.value).toBe('')
     await handle.dispose()
     expect(runtime.ctx.locale.bind('space-form')('form.submit')).toBe('form.submit')
+  })
+})
+
+describe('FormView notices', () => {
+  const failures = [
+    ['form/forbidden', 'form.forbidden'],
+    ['form/conflict', 'form.conflict'],
+    ['form/not-found', 'form.notFound'],
+    ['form/unauthenticated', 'form.signIn'],
+  ] as const
+
+  it.each(failures)('shows the notice for %s', async (code, key) => {
+    draw(null, vi.fn(async () => ({ ok: false, code }) as FormClientResult))
+    await typeTitle('Hello')
+    fireEvent.submit(screen.getByRole('form'))
+    await screen.findByText(en[key])
+  })
+
+  it('tells the member when automations did not finish', async () => {
+    draw(null, vi.fn(async () => ({
+      ok: true, value: { pageId: 'page', automations: 'incomplete', unstored: [], aborted: false },
+    }) as FormClientResult))
+    await typeTitle('Hello')
+    fireEvent.submit(screen.getByRole('form'))
+    await screen.findByText(en['form.automationsIncomplete'])
+  })
+
+  it('opens the saved response', async () => {
+    const onOpen = vi.fn()
+    render(<FormView view={{ ...view, config: null }} properties={properties} t={makeTranslate(en)}
+      submit={async () => saved} onOpen={onOpen} />)
+    fireEvent.click(screen.getByRole('button', { name: en['form.submit'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en['form.openResponse'] }))
+    expect(onOpen).toHaveBeenCalledWith('page')
+  })
+})
+
+describe('FormSettingsEditor', () => {
+  const initial: FormSettings = { fields: ['done'], submitter: 'members', onSubmit: ['submit'] }
+  const editor: FormEditor = { settings: initial, rules: [{ id: 'submit', name: 'Notify reviewer' }] }
+
+  function open(load: () => Promise<FormEditor | null>, save: (request: SaveFormRequest) => Promise<FormSettings | null>) {
+    render(<FormView view={{ ...view, config: null }} properties={properties} t={makeTranslate(en)}
+      submit={vi.fn()} loadEditor={load} saveSettings={save} />)
+    fireEvent.click(screen.getByRole('button', { name: en['form.editSettings'] }))
+  }
+
+  it('reports settings that cannot be opened', async () => {
+    open(async () => null, vi.fn())
+    await screen.findByText(en['form.settingsUnavailable'])
+    cleanup()
+    open(async () => { throw new Error('down') }, vi.fn())
+    await screen.findByText(en['form.settingsUnavailable'])
+  })
+
+  it('removes an unchecked field and rule, lists no rules for an empty rule set, and closes without saving', async () => {
+    const save = vi.fn(async (request: SaveFormRequest) => request.settings)
+    open(async () => ({ settings: initial, rules: [{ id: 'submit', name: 'Notify reviewer' }] }), save)
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Done' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Notify reviewer' }))
+    fireEvent.click(screen.getByRole('button', { name: en['form.saveSettings'] }))
+    await screen.findByText(en['form.settingsSaved'])
+    expect(save).toHaveBeenCalledWith({ viewId: view.id, settings: { fields: [], submitter: 'members', onSubmit: [] } }, undefined)
+    cleanup()
+    open(async () => ({ settings: initial, rules: [] }), save)
+    await screen.findByText(en['form.noRules'])
+    fireEvent.click(screen.getByRole('button', { name: en['form.closeSettings'] }))
+    expect(screen.getByRole('button', { name: en['form.editSettings'] })).toBeDefined()
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a refused or failed save and keeps the editor open', async () => {
+    open(async () => editor, async () => null)
+    fireEvent.click(await screen.findByRole('button', { name: en['form.saveSettings'] }))
+    await screen.findByText(en['form.settingsFailed'])
+    cleanup()
+    open(async () => editor, async () => { throw new Error('down') })
+    fireEvent.click(await screen.findByRole('button', { name: en['form.saveSettings'] }))
+    await screen.findByText(en['form.settingsFailed'])
+    expect(screen.getByRole('form', { name: en['form.editSettings'] })).toBeDefined()
+  })
+
+  it('ignores a second submit while a save is pending', async () => {
+    let finish: ((value: FormSettings) => void) | undefined
+    const save = vi.fn(() => new Promise<FormSettings>((resolve) => { finish = resolve }))
+    open(async () => editor, save)
+    await screen.findByRole('button', { name: en['form.saveSettings'] })
+    const form = screen.getByRole('form', { name: en['form.editSettings'] })
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    expect(save).toHaveBeenCalledTimes(1)
+    await act(async () => { finish?.(initial) })
+    await screen.findByText(en['form.settingsSaved'])
+  })
+
+  it('discards an edit that arrives after the editor closed in the same update', async () => {
+    open(async () => editor, vi.fn())
+    const policy = await screen.findByRole('combobox', { name: en['form.submitter'] })
+    const close = screen.getByRole('button', { name: en['form.closeSettings'] })
+    act(() => {
+      unstable_batchedUpdates(() => {
+        fireEvent.click(close)
+        fireEvent.change(policy, { target: { value: 'guests' } })
+      })
+    })
+    expect(screen.getByRole('button', { name: en['form.editSettings'] })).toBeDefined()
   })
 })

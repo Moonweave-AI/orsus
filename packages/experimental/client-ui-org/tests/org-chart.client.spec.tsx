@@ -27,6 +27,16 @@ async function open(scripted: Port, locale: typeof en | typeof zh = en) {
   return rendered
 }
 
+describe('member access', () => {
+  it('does not read the chart when the member access signal is already aborted', () => {
+    const scripted = port()
+    const controller = new AbortController()
+    controller.abort()
+    render(<OrgChart port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} accessSignal={controller.signal} />)
+    expect(scripted.getChart).not.toHaveBeenCalled()
+  })
+})
+
 describe('reading', () => {
   it('shows the page title, the selected circle, and member rows', async () => {
     const scripted = port()

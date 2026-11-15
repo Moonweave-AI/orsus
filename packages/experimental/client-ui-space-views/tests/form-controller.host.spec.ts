@@ -44,7 +44,7 @@ interface Options {
   readonly databaseSpace?: string
   readonly pages?: readonly { readonly id: string; readonly parentId: string | null }[]
   readonly values?: readonly { readonly pageId: string; readonly propertyId: string; readonly text: string }[]
-  readonly assert?: () => void
+  readonly assert?: (page: string, actor: string) => void
   readonly createError?: Error
   readonly propertyError?: Error
   readonly preview?: boolean
@@ -72,20 +72,22 @@ function rule(patch: Partial<AutomationRuleView> = {}): AutomationRuleView {
 function fixture(options: Options = {}) {
   const ctx = new Context()
   roots.push(ctx)
-  const member = 'member' in options ? options.member : { spaceId: SPACE, principalId: ME, role: 'member', status: 'active' }
+  const state = { member: 'member' in options ? options.member : { spaceId: SPACE, principalId: ME, role: 'member', status: 'active' } }
+  const member = state.member
   ctx.root.accessor('invocation', { get: () => options.invocation === false ? undefined : { peer: {} } })
   ctx.provide('verifiedSpaceMember', () => {
-    if (member === undefined) return undefined
+    const current = state.member
+    if (current === undefined) return undefined
     return {
       kind: 'space-member',
-      spaceId: brandString<Branded<'SpaceId'>>(member.spaceId),
-      principalId: brandString<Branded<'SpacePrincipalId'>>(member.principalId),
+      spaceId: brandString<Branded<'SpaceId'>>(current.spaceId),
+      principalId: brandString<Branded<'SpacePrincipalId'>>(current.principalId),
     }
   })
   const pages = [...(options.pages ?? [{ id: DB, parentId: null }])]
   const values = [...(options.values ?? [])]
   const created: { id: string; title: string; actorId: string | undefined; requestId: string | undefined }[] = []
-  const assertPageAction = vi.fn(() => { options.assert?.() })
+  const assertPageAction = vi.fn((page: string, actor: string, _action: string) => { options.assert?.(page, actor) })
   const createPage = vi.fn(async (input: {
     requestId?: string
     actorId?: string
@@ -159,8 +161,11 @@ function fixture(options: Options = {}) {
   }
   const saveView = vi.fn(async (_input: object, _id: string, _actor: string, authorize: () => void) => { authorize() })
   const listMembers = () => options.authorizer === undefined ? snapshot().members : [options.authorizer]
-  ctx.provide('spaceRegistry', { snapshot, listMembers, assertPageAction, createPage, setProperty, runNativeCommand, saveView } as never)
-  const ingest = vi.fn(async (_event: object, _selected: readonly AutomationId[]): Promise<readonly AutomationRun[]> => {
+  const registry = { snapshot, listMembers, assertPageAction, createPage, setProperty, runNativeCommand, saveView }
+  ctx.provide('spaceRegistry', registry as never)
+  const ingest = vi.fn(async (
+    _event: object, _selected: readonly AutomationId[], _authorize?: (ruleId: AutomationId) => boolean,
+  ): Promise<readonly AutomationRun[]> => {
     if (options.ingestError !== undefined) throw options.ingestError
     return options.outcome === undefined ? [] : [{
       id: AutomationRunId('run'), ruleId: AutomationId('listed'), ruleRevision: 1,
@@ -173,7 +178,7 @@ function fixture(options: Options = {}) {
   })
   ctx.provide('automations', { list, get: (id: string) => list().find(item => item.id === id), ingest } as never)
   const controller = new FormController(ctx, plugin.Config(options.limits ?? {}))
-  return { controller, snapshot, assertPageAction, createPage, setProperty, saveView, ingest, list, created, ctx }
+  return { controller, snapshot, assertPageAction, createPage, setProperty, saveView, ingest, list, created, ctx, state, registry }
 }
 
 function request(patch: Partial<FormSubmitRequest> = {}): FormSubmitRequest {
@@ -759,5 +764,184 @@ describe('admission limits', () => {
     const last = host.controller.submit(request({ requestId: 'd' }), signal())
     release?.()
     await Promise.all([slow, last])
+  })
+})
+
+describe('settings editor and dispatch edge cases', () => {
+  const settings = { fields: [NOTE], submitter: 'members', onSubmit: ['listed'] } as const
+  const changedConfig = { fields: [NOTE], submitter: 'guests', onSubmit: ['listed'], automationBinding: binding }
+
+  function currentSnapshot(host: ReturnType<typeof fixture>, config: unknown) {
+    const base = host.snapshot()
+    return { ...base, views: base.views.map(view => ({ ...view, config })) }
+  }
+
+  it('stores no automation binding for settings without rules', async () => {
+    const host = fixture()
+    const plain = { fields: [NOTE], submitter: 'members', onSubmit: [] } as const
+    await host.controller.saveSettings({ viewId: VIEW, settings: plain }, signal())
+    expect(host.saveView).toHaveBeenCalledWith(expect.objectContaining({ config: plain }), VIEW, ME, expect.any(Function))
+  })
+
+  it('refuses to save when the saved settings or the editable rules changed before the write', async () => {
+    const stale = fixture()
+    stale.saveView.mockImplementationOnce(async (_input, _id, _actor, authorize) => {
+      stale.snapshot.mockReturnValue(currentSnapshot(stale, changedConfig) as never)
+      authorize()
+    })
+    await expect(stale.controller.saveSettings({ viewId: VIEW, settings }, signal())).rejects.toMatchObject({ code: 'form/conflict' })
+    const withdrawn = fixture()
+    withdrawn.saveView.mockImplementationOnce(async (_input, _id, _actor, authorize) => {
+      withdrawn.list.mockReturnValue([])
+      authorize()
+    })
+    await expect(withdrawn.controller.saveSettings({ viewId: VIEW, settings }, signal())).rejects.toMatchObject({ code: 'form/forbidden' })
+  })
+
+  it('maps Space failures while saving and rethrows other failures', async () => {
+    const refused = fixture()
+    refused.saveView.mockRejectedValueOnce(new SpaceStateError('page/forbidden', 'no'))
+    await expect(refused.controller.saveSettings({ viewId: VIEW, settings }, signal())).rejects.toMatchObject({
+      code: formFailure(new SpaceStateError('page/forbidden', 'no')).code,
+    })
+    const boom = new Error('save down')
+    const broken = fixture()
+    broken.saveView.mockRejectedValueOnce(boom)
+    await expect(broken.controller.saveSettings({ viewId: VIEW, settings }, signal())).rejects.toBe(boom)
+  })
+
+  it('reports an unauthenticated editor, a missing write grant, and an unreadable saved form', async () => {
+    const anonymous = fixture({ member: undefined })
+    await expect(anonymous.controller.getEditor({ viewId: VIEW }, signal())).rejects.toMatchObject({ code: 'form/unauthenticated' })
+    const denied = fixture({ assert: () => { throw new SpaceStateError('page/forbidden', 'no write') } })
+    await expect(denied.controller.getEditor({ viewId: VIEW }, signal())).rejects.toMatchObject({
+      code: formFailure(new SpaceStateError('page/forbidden', 'no write')).code,
+    })
+    const boom = new Error('registry down')
+    const broken = fixture({ assert: () => { throw boom } })
+    await expect(broken.controller.getEditor({ viewId: VIEW }, signal())).rejects.toBe(boom)
+    const unreadable = fixture({ config: 'unreadable' })
+    await expect(unreadable.controller.getEditor({ viewId: VIEW }, signal())).rejects.toMatchObject({
+      code: 'form/invalid', details: { reason: 'config' },
+    })
+  })
+
+  it('leaves out a rule the editor cannot write and rethrows other failures while listing rules', async () => {
+    const hidden = fixture({ assert: (page) => { if (page === 'rule-page') throw new SpaceStateError('page/forbidden', 'no') } })
+    hidden.list.mockReturnValue([rule({ scopePage: 'rule-page' })])
+    hidden.snapshot.mockReturnValue({
+      ...hidden.snapshot(), pages: [{ id: DB, parentId: 'rule-page' }, { id: 'rule-page', parentId: null }],
+    } as never)
+    await expect(hidden.controller.getEditor({ viewId: VIEW }, signal())).resolves.toMatchObject({ rules: [] })
+    const boom = new Error('registry down')
+    const broken = fixture({ assert: (page) => { if (page === 'rule-page') throw boom } })
+    broken.list.mockReturnValue([rule({ scopePage: DB }), rule({ scopePage: 'rule-page' })])
+    broken.snapshot.mockReturnValue({
+      ...broken.snapshot(), pages: [{ id: DB, parentId: 'rule-page' }, { id: 'rule-page', parentId: null }],
+    } as never)
+    await expect(broken.controller.getEditor({ viewId: VIEW }, signal())).rejects.toBe(boom)
+  })
+
+  it('refuses a submission when the form moved to another database after the first read', async () => {
+    const host = fixture()
+    let reads = 0
+    const original = host.snapshot()
+    host.snapshot.mockImplementation(() => {
+      reads += 1
+      if (reads === 1) return original
+      return {
+        ...original,
+        views: original.views.map(view => ({ ...view, databasePageId: 'db-2' })),
+        databases: [{ ...original.databases[0], pageId: 'db-2' }],
+      } as never
+    })
+    await expect(host.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/not-found' })
+    expect(host.createPage).not.toHaveBeenCalled()
+  })
+
+  it('does not return a receipt when the command runner neither replays nor executes', async () => {
+    const host = fixture()
+    host.registry.runNativeCommand = (_command, authorize) => { authorize(); return Promise.resolve(undefined as never) }
+    await expect(host.controller.submit(request(), signal())).rejects.toThrow('form submission did not return a receipt')
+  })
+
+  it('rejects replayed receipts that are malformed', async () => {
+    const bad: readonly unknown[] = [
+      null, 'text', {}, { pageId: 1 }, { pageId: 'p' }, { pageId: 'p', unstored: 'x' }, { pageId: 'p', unstored: [1] },
+      { pageId: 'p', unstored: [] }, { pageId: 'p', unstored: [], aborted: 'no' }, { pageId: 'p', unstored: [], aborted: false },
+    ]
+    for (const cached of bad) {
+      const host = fixture()
+      host.registry.runNativeCommand = async (_command, authorize) => {
+        authorize(cached as never)
+        return await Promise.resolve(undefined as never)
+      }
+      await expect(host.controller.submit(request(), signal())).rejects.toThrow('invalid form submission receipt')
+    }
+    const host = fixture()
+    host.registry.runNativeCommand = async (_command, authorize) => {
+      authorize({ pageId: 'p', unstored: [], aborted: false, automations: 'weird' } as never)
+      return await Promise.resolve(undefined as never)
+    }
+    await expect(host.controller.submit(request(), signal())).rejects.toThrow('invalid form submission outcome')
+  })
+
+  it('stops a reserved attempt that was cancelled before the page was created', async () => {
+    const aborted = new AbortController()
+    const host = fixture({ afterReservation: () => { aborted.abort(); return Promise.resolve() } })
+    await expect(host.controller.submit(request(), aborted.signal)).rejects.toMatchObject({ code: 'form/outcome-unknown' })
+    expect(host.createPage).not.toHaveBeenCalled()
+  })
+
+  it('refuses a reserved attempt when the form lost a field before the page was created', async () => {
+    const host = fixture()
+    host.registry.runNativeCommand = async (_command, authorize, execute) => {
+      authorize()
+      host.snapshot.mockReturnValue(currentSnapshot(host, { fields: [], submitter: 'members', onSubmit: [], automationBinding: binding }) as never)
+      return await execute()
+    }
+    await expect(host.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/conflict' })
+    expect(host.createPage).not.toHaveBeenCalled()
+  })
+
+  it('refuses a submission when the peer member changes after the form was read', async () => {
+    const host = fixture({ afterReservation: () => {
+      host.state.member = { spaceId: SPACE, principalId: 'someone-else', role: 'member', status: 'active' }
+      return Promise.resolve()
+    } })
+    await expect(host.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
+  })
+
+  it('reports incomplete automations when the rule authorizer loses access or the dispatch is withdrawn', async () => {
+    const owner2 = { spaceId: SPACE, principalId: 'owner-2', role: 'member', status: 'active' }
+    const config = { fields: [NOTE], submitter: 'members', onSubmit: ['listed'], automationBinding: { ...binding, authorizer: 'owner-2' } }
+    const noWrite = fixture({
+      config, authorizer: owner2, rules: [rule({ authorizer: 'owner-2' })],
+      assert: (_page, actor) => { if (actor === 'owner-2') throw new SpaceStateError('page/forbidden', 'no write') },
+    })
+    await expect(noWrite.controller.submit(request(), signal())).resolves.toMatchObject({ automations: 'incomplete' })
+    expect(noWrite.ingest).not.toHaveBeenCalled()
+    const down = new Error('registry down')
+    const broken = fixture({
+      config, authorizer: owner2, rules: [rule({ authorizer: 'owner-2' })],
+      assert: (_page, actor) => { if (actor === 'owner-2') throw down },
+    })
+    await expect(broken.controller.submit(request(), signal())).rejects.toMatchObject({ code: 'form/outcome-unknown' })
+    const noMembers = fixture({ rules: [rule()] })
+    noMembers.registry.listMembers = () => { throw new SpaceStateError('space/not-member', 'gone') }
+    await expect(noMembers.controller.submit(request(), signal())).resolves.toMatchObject({ automations: 'incomplete' })
+    expect(noMembers.ingest).not.toHaveBeenCalled()
+  })
+
+  it('reports incomplete automations when dispatch is refused or the rule is withdrawn during ingestion', async () => {
+    const refused = fixture({ ingestError: new RemoteError('form/forbidden', 'no', {}) })
+    await expect(refused.controller.submit(request(), signal())).resolves.toMatchObject({ automations: 'incomplete' })
+    const withdrawn = fixture()
+    withdrawn.ingest.mockImplementationOnce(async (_event, _selected, authorize) => {
+      withdrawn.list.mockReturnValue([rule({ authorizer: 'someone-else' })])
+      authorize?.(AutomationId('listed'))
+      return await Promise.resolve([])
+    })
+    await expect(withdrawn.controller.submit(request(), signal())).resolves.toMatchObject({ automations: 'incomplete' })
   })
 })
