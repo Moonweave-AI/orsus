@@ -543,6 +543,7 @@
     { "path": "./packages/experimental/client-ui-goals-dashboards/tsconfig.host.json" },
     { "path": "./packages/experimental/client-ui-org/tsconfig.host.json" },
     { "path": "./packages/experimental/client-ui-space-chat/tsconfig.host.json" },
+    { "path": "./packages/experimental/client-ui-knowledge/tsconfig.host.json" },
     { "path": "./packages/experimental/autonomy" },
     { "path": "./packages/experimental/org" },
     { "path": "./packages/experimental/task-market" },

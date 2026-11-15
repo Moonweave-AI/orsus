@@ -1508,6 +1508,31 @@ export interface HomeConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-knowledge -->
+<a id="moonweaveaidsh-experimental-client-ui-knowledge"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-knowledge`
+
+- `inject`: `residents` · `spaceRegistry` · `verifiedSpaceMember` · `sessionQuery` · `memory` · `sessions`
+- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:4`](../packages/experimental/client-ui-knowledge/src/types.ts)
+
+```ts config-catalog
+/** Deployment limits. Every field is a positive integer validated at load. */
+export interface KnowledgeConfig {
+  /** Maximum question length in UTF-16 code units, measured before trimming. */
+  readonly maxQuestionChars: number
+  /** Maximum page citations kept after the charter and read checks. */
+  readonly maxPageHits: number
+  /** Maximum Session citations kept after the binding check. */
+  readonly maxSessionHits: number
+  /** Maximum fact citations kept after the source-session check. */
+  readonly maxFactHits: number
+  /** Maximum excerpt length in UTF-16 code units. */
+  readonly excerptChars: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-knowledge -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
 <a id="moonweaveaidsh-experimental-client-ui-org"></a>
 
@@ -2124,7 +2149,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:61`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:62`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */

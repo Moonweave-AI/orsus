@@ -9416,6 +9416,67 @@ importers:
         specifier: ^18.2.0
         version: 18.3.1(react@18.3.1)
 
+  packages/experimental/client-ui-knowledge:
+    dependencies:
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/dsh-api-gateway':
+        specifier: workspace:*
+        version: link:../../api/gateway
+      '@moonweaveai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@moonweaveai/dsh-client-test-runtime':
+        specifier: workspace:*
+        version: link:../../test-support/client-runtime
+      '@moonweaveai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
+      '@moonweaveai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@moonweaveai/dsh-experimental-client-ui-command-palette':
+        specifier: workspace:*
+        version: link:../client-ui-command-palette
+      '@moonweaveai/dsh-experimental-memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/dsh-experimental-space-peer-auth':
+        specifier: workspace:*
+        version: link:../space-peer-auth
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/dsh-session-query':
+        specifier: workspace:*
+        version: link:../../session-query/session-query
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
+      '@moonweaveai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.3.1(react@18.3.1)
+
   packages/experimental/client-ui-messages:
     devDependencies:
       '@moonweaveai/cordis':
@@ -10861,6 +10922,9 @@ importers:
       '@moonweaveai/dsh-experimental-memory-sqlite':
         specifier: workspace:*
         version: link:../memory-sqlite
+      '@moonweaveai/dsh-experimental-space-peer-auth':
+        specifier: workspace:*
+        version: link:../space-peer-auth
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
@@ -10873,6 +10937,9 @@ importers:
       '@moonweaveai/dsh-session-persistence-jsonl':
         specifier: workspace:*
         version: link:../../session/session-persistence-jsonl
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/dsh-storage':
         specifier: workspace:*
         version: link:../../storage/storage
@@ -10888,6 +10955,9 @@ importers:
       '@moonweaveai/dsh-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      '@moonweaveai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
 
   packages/experimental/resident-profile-controller:
     devDependencies:

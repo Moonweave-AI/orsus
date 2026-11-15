@@ -68,6 +68,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-client-ui-command-palette',
       '@moonweaveai/dsh-experimental-client-ui-cot-translation',
       '@moonweaveai/dsh-experimental-client-ui-home-inbox',
+      '@moonweaveai/dsh-experimental-client-ui-knowledge',
       '@moonweaveai/dsh-experimental-client-ui-messages',
       '@moonweaveai/dsh-experimental-client-ui-resident',
       '@moonweaveai/dsh-experimental-client-ui-space-views',

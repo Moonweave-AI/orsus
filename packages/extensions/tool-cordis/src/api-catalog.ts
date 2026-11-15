@@ -2511,6 +2511,34 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'knowledgePage',
+    summary: 'Remote `knowledgePage` controller.',
+    description: 'Remote `knowledgePage` controller.',
+    methods: [
+      {
+        signature: '@Remote async ask(request: KnowledgeAskRequest, signal: AbortSignal): Promise<KnowledgeAnswer>',
+        description: 'Answer from pages, Sessions, and facts the caller can read now.',
+        parameters: [{ name: 'request', description: 'a single `question` field.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'the thread id, trimmed question, joined excerpts, and citations.',
+        throws: ['RemoteError when the caller is unsigned, the question is malformed, or no safe assistant is available.'],
+      },
+      {
+        signature: '@Remote saveAsPage(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>',
+        description: 'Create a content page from citations that are still readable.',
+        parameters: [{ name: 'request', description: 'a single `threadId` field.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'the new page id.',
+        throws: ['RemoteError when authentication, the thread, or page creation fails.'],
+      },
+      {
+        signature: '@Remote makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>',
+        description: 'Create a draft task page from citations that are still readable.',
+        parameters: [{ name: 'request', description: 'a single `threadId` field.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'the new page id.',
+        throws: ['RemoteError when authentication, the thread, or page creation fails.'],
+      },
+    ],
+  },
+  {
     key: 'llm',
     summary: 'The abstract `llm` service: an adapter registry plus a streaming model-call API, interceptable via the `llm/stream` waterfall.',
     description: 'The abstract `llm` service: an adapter registry plus a streaming model-call API, interceptable via the `llm/stream` waterfall.',
@@ -11090,7 +11118,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CreatePageInput',
-    declaration: 'export interface CreatePageInput {\n    readonly initialProject?: Omit<ProjectRecord, \'pageId\' | \'createdAt\' | \'updatedAt\'>;\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n    };\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly text?: string | null;\n    readonly digest?: string | null;\n    readonly parentId?: string | null;\n    readonly status?: TaskStatus;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n    readonly actorId?: string;\n    readonly sourcePageId?: string | null;\n    readonly sourceRevisionId?: string | null;\n    readonly origin?: RevisionRecord[\'origin\'];\n    readonly blocks?: readonly ProseBlock[];\n    readonly fileName?: string | null;\n    readonly byteSize?: number | null;\n    readonly language?: string | null;\n    readonly blobId? /* …truncated — full shape in source */',
+    declaration: 'export interface CreatePageInput {\n    readonly initialProject?: Omit<ProjectRecord, \'pageId\' | \'createdAt\' | \'updatedAt\'>;\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n    };\n    readonly audience?: \'private\';\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly text?: string | null;\n    readonly digest?: string | null;\n    readonly parentId?: string | null;\n    readonly status?: TaskStatus;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n    readonly actorId?: string;\n    readonly sourcePageId?: string | null;\n    readonly sourceRevisionId?: string | null;\n    readonly origin?: RevisionRecord[\'origin\'];\n    readonly blocks?: readonly ProseBlock[];\n    readonly fileName?: string | null;\n    readonly byteSize?: number | null;\n    readonly language?:  /* …truncated — full shape in source */',
   },
   {
     name: 'CreateSessionOptions',
@@ -12287,6 +12315,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'KeyResultView',
     declaration: 'export interface KeyResultView extends KeyResult {\n    readonly progress: number;\n}',
+  },
+  {
+    name: 'KnowledgeAnswer',
+    declaration: 'export interface KnowledgeAnswer {\n    readonly threadId: string;\n    readonly question: string;\n    readonly answer: string;\n    readonly citations: readonly KnowledgeCitation[];\n}',
+  },
+  {
+    name: 'KnowledgeAskRequest',
+    declaration: 'export interface KnowledgeAskRequest {\n    readonly question: string;\n}',
+  },
+  {
+    name: 'KnowledgeCitation',
+    declaration: 'export type KnowledgeCitation = {\n    readonly kind: \'page\';\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'session\';\n    readonly sessionId: string;\n    readonly seq: number;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'fact\';\n    readonly factId: string;\n    readonly excerpt: string;\n};',
+  },
+  {
+    name: 'KnowledgeThreadRequest',
+    declaration: 'export interface KnowledgeThreadRequest {\n    readonly threadId: string;\n}',
+  },
+  {
+    name: 'KnowledgeWriteResult',
+    declaration: 'export interface KnowledgeWriteResult {\n    readonly pageId: string;\n}',
   },
   {
     name: 'KpiBinding',

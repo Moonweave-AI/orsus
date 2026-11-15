@@ -93,6 +93,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   fileReferences: 'session-reference.md',
   fs: 'filesystem.md',
   goals: 'goal.md',
+  knowledgePage: 'resident.md',
   schedule: 'schedule.md',
   scheduleDispatch: 'schedule.md',
   inspector: 'extensions.md',
@@ -1374,6 +1375,10 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  KnowledgeAnswer: 'knowledge answer fields are owned by packages/experimental/client-ui-knowledge/README.md',
+  KnowledgeAskRequest: 'knowledge ask request fields are owned by packages/experimental/client-ui-knowledge/README.md',
+  KnowledgeThreadRequest: 'knowledge thread request fields are owned by packages/experimental/client-ui-knowledge/README.md',
+  KnowledgeWriteResult: 'knowledge write results are owned by packages/experimental/client-ui-knowledge/README.md',
   AutonomyCapRecord: 'autonomy cap records are owned by packages/experimental/autonomy/README.md',
   AutonomyCapReceipt: 'autonomy cap receipts are owned by packages/experimental/autonomy/README.md',
   LowerAutonomyRequest: 'lower-autonomy request fields are owned by packages/experimental/autonomy/README.md',
