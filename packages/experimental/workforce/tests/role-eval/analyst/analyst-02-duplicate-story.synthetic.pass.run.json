@@ -1,0 +1,62 @@
+{
+  "taskDigest": "e8b3b6f49972000ad413997673327d006f230352ea3ba1324ddabd8a601b1f4c",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [
+    {
+      "id": "release2",
+      "title": "release2",
+      "comments": [],
+      "parent": "stories",
+      "body": "Primary https://vendor.example/release/2\nhttps://news.example/vendor-2\nhttps://social.example/repost-2",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 1
+    },
+    {
+      "id": "release3",
+      "title": "release3",
+      "comments": [],
+      "parent": "stories",
+      "body": "https://vendor.example/release/3",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 1
+    }
+  ],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: Groups the same event while keeping the vendor’s different release separate."
+      }
+    ]
+  },
+  "processes": [],
+  "hiddenTests": {}
+}

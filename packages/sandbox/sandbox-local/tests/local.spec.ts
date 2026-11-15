@@ -490,3 +490,46 @@ describe('the windows-acl probe (runner invocation contract)', () => {
     expect(confined.argv.slice(0, 2)).toEqual([process.execPath, builtEntry])
   })
 })
+
+describe('per-call network denial', () => {
+  it('adds an isolated bwrap network namespace only when requested', async () => {
+    const { ctx, sandbox } = await setup({}, { platform: 'linux', probeBwrap: () => true })
+    try {
+      const denied = await sandbox.confine(['true'], { ...RO, network: 'deny' })
+      expect(denied.argv).toContain('--unshare-net')
+      expect((await sandbox.confine(['true'], RO)).argv).not.toContain('--unshare-net')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('adds an explicit Seatbelt denial while retaining the requested file policy', async () => {
+    const { ctx, sandbox } = await setup({}, { platform: 'darwin', probeSeatbelt: () => true })
+    try {
+      const denied = await sandbox.confine(['true'], { ...WW, network: 'deny' })
+      expect(denied.argv[2]).toContain('(deny network*)')
+      expect(denied.argv[2]).toContain('(allow file-write*')
+      expect((await sandbox.confine(['true'], WW)).argv[2]).not.toContain('(deny network*)')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('requires a custom bwrap-compatible runner to receive the network-namespace flag', async () => {
+    const { ctx, sandbox } = await setup({ runnerCommand: ['runner'], runnerFailureSignatures: ['runner failed'] })
+    try {
+      expect((await sandbox.confine(['true'], { ...RO, network: 'deny' })).argv).toContain('--unshare-net')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it.each(['linux', 'win32'])('fails closed on unsupported network isolation under %s', async (platform) => {
+    const { ctx, sandbox } = await setup({}, { platform, probeBwrap: () => false, probeLandlock: () => 'full' })
+    try {
+      await expect(sandbox.confine(['true'], { ...WW, network: 'deny' })).rejects.toThrow(SandboxUnavailableError)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+})

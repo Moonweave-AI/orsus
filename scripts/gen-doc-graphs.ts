@@ -1123,6 +1123,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards.',
   },
   {
+    key: 'probation',
+    pkg: 'experimental-workforce',
+    title: 'Probation runner',
+    mode: 'core',
+    note: 'Runs a probationary resident through the pinned role-evaluation tasks in isolated attempts via an explicit execution provider, grades each run, and reports the suite pass rate.',
+  },
+  {
     key: 'roleTemplates',
     pkg: 'experimental-workforce',
     title: 'Role templates',

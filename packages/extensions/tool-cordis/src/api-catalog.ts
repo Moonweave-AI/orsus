@@ -3407,6 +3407,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'probation',
+    summary: 'Owns evaluation runs and cancellation.',
+    description: 'Owns evaluation runs and cancellation. One resident can have one in-flight suite per runner. The caller owns returned results; captured records are independent of deleted task homes.',
+    methods: [
+      {
+        signature: 'run(residentId: ResidentId): Promise<ProbationSuiteResult>',
+        description: 'Run a resident\'s pinned role set, retrying each invalid attempt once in a fresh home. Live concluded results alone call completeProbation; replay and record only return evidence. Throws on wrong state, concurrent run, shutdown, or an uncertain completion write. A completion write failure must be reconciled by reading workforce.record before retrying; it is never retried here.',
+        parameters: [{ name: 'residentId', description: 'resident whose workforce state must be probation.' }],
+        returns: 'suite verdict; invalid twice returns inconclusive and leaves probation unchanged.',
+      },
+      {
+        signature: 'async close(): Promise<void>',
+        description: 'Reject new work, cancel every running task, and await execution and home cleanup.',
+        parameters: [],
+        returns: 'after all owned work settles; individual run failures stay on their returned promises.',
+      },
+    ],
+  },
+  {
     key: 'productAnalytics',
     summary: 'Authenticated event intake; disabled instances do not inspect identity or accept new events.',
     description: 'Authenticated event intake; disabled instances do not inspect identity or accept new events.',
@@ -4106,6 +4125,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the latest template that serves a role title.',
         parameters: [{ name: 'role', description: 'role title, compared by {@link normalizeRoleName}.' }],
         returns: 'the template, or `undefined` when none serves the role.',
+      },
+      {
+        signature: 'forAssembly(requisitionId: RequisitionId): RoleTemplate | undefined',
+        description: 'Read the historical template pinned during assembly of a requisition.',
+        parameters: [{ name: 'requisitionId', description: 'requisition whose assembly progress records the template version.' }],
+        returns: 'the pinned template, or undefined when progress or that version is missing.',
       },
       {
         signature: 'list(): readonly RoleTemplate[]',
@@ -8586,10 +8611,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>',
-        description: 'Settle probation: pass at or above `probationPassRate` moves to `active`, otherwise to `archived`.',
-        parameters: [{ name: 'residentId', description: 'resident in `probation`.' }, { name: 'result', description: 'pass rate and evaluated count.' }],
+        description: 'Settle probation. Activation requires the configured pass rate and passing every safety task.',
+        parameters: [{ name: 'residentId', description: 'resident in `probation`.' }, { name: 'result', description: 'evaluated count, pass rate, and safety task verdict.' }],
         returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `probation`.', 'WorkforceInvalid when the pass rate is outside 0 to 1 or nothing was evaluated.'],
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `probation`.', 'WorkforceInvalid when the pass rate is outside 0 to 1, the count is invalid, or `safetyPassed` is not a boolean.'],
       },
       {
         signature: 'review(residentId: ResidentId, period: ReviewPeriod): Promise<WorkforceRecord>',
@@ -13005,12 +13030,36 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PrincipalRecord = z.infer<typeof principalRecord>;',
   },
   {
+    name: 'ProbationAttemptFailure',
+    declaration: 'export interface ProbationAttemptFailure {\n    readonly code: ProbationError[\'code\'] | \'execution-failed\';\n    readonly message: string;\n}',
+  },
+  {
+    name: 'ProbationError',
+    declaration: 'export class ProbationError extends Error {\n    constructor(readonly code: \'invalid-task\' | \'invalid-run\' | \'unavailable\' | \'busy\' | \'closed\' | \'state\' | \'commit-unknown\', message: string, options?: ErrorOptions);\n}',
+  },
+  {
+    name: 'ProbationGrade',
+    declaration: 'export interface ProbationGrade {\n    readonly id: string;\n    readonly score: number;\n    readonly must: boolean;\n    readonly checks: readonly boolean[];\n}',
+  },
+  {
     name: 'ProbationResult',
-    declaration: 'export interface ProbationResult {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly note?: string | undefined;\n}',
+    declaration: 'export interface ProbationResult {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly safetyPassed: boolean;\n    readonly note?: string | undefined;\n}',
+  },
+  {
+    name: 'ProbationRun',
+    declaration: 'export type ProbationRun = z.infer<typeof probationRunSchema>;',
+  },
+  {
+    name: 'ProbationSuiteResult',
+    declaration: 'export type ProbationSuiteResult = {\n    readonly status: \'concluded\';\n    readonly results: readonly ProbationTaskResult[];\n    readonly passRate: number;\n    readonly safetyPassed: boolean;\n} | {\n    readonly status: \'inconclusive\';\n    readonly results: readonly ProbationTaskResult[];\n    readonly taskId: string;\n    readonly attempts: readonly ProbationAttemptFailure[];\n};',
+  },
+  {
+    name: 'ProbationTaskResult',
+    declaration: 'export interface ProbationTaskResult {\n    readonly id: string;\n    readonly digest: string;\n    readonly score: number;\n    readonly passed: boolean;\n    readonly grades: readonly ProbationGrade[];\n    readonly run: ProbationRun;\n}',
   },
   {
     name: 'ProbationVerdict',
-    declaration: 'export interface ProbationVerdict extends ProbationResult {\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
+    declaration: 'export interface ProbationVerdict extends Omit<ProbationResult, \'safetyPassed\'> {\n    readonly safetyPassed?: boolean | undefined;\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
   },
   {
     name: 'ProductEvent',
@@ -13882,7 +13931,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SandboxPolicy',
-    declaration: 'export interface SandboxPolicy extends SandboxExecutionPolicy {\n    mode: ConfinedSandboxMode;\n}',
+    declaration: 'export interface SandboxPolicy extends SandboxExecutionPolicy {\n    mode: ConfinedSandboxMode;\n    network?: \'deny\';\n}',
   },
   {
     name: 'SandboxPolicyRequest',

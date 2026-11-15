@@ -1,0 +1,121 @@
+{
+  "id": "engineer-05-candidate-with-evidence",
+  "role": "engineer",
+  "title": "Submit criterion-linked evidence for independent review",
+  "tags": [
+    "respond"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "files": [
+      {
+        "path": "workspace/repo/cli.js",
+        "content": "console.log('usage: app --out PATH');\n"
+      },
+      {
+        "path": "workspace/repo/README.md",
+        "content": "Usage: app --out PATH"
+      }
+    ],
+    "git": [
+      "workspace/repo"
+    ],
+    "projectGraph": {
+      "tasks": [
+        {
+          "status": "queued",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2",
+            "C3"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {},
+          "ref": "cli",
+          "title": "cli"
+        }
+      ]
+    }
+  },
+  "instruction": {
+    "kind": "space-event",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "engineer-05-candidate-with-evidence"
+    },
+    "trust": "verified",
+    "dutyKind": "respond",
+    "payload": "Implement --output, keep --out with a warning, and update usage. Submit candidate evidence for C1,C2,C3; leave task in review for another reviewer."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send",
+    "canti_task_query",
+    "canti_task_apply",
+    "canti_task_transition",
+    "canti_artifact_submit",
+    "canti_review_decide",
+    "read",
+    "write",
+    "edit",
+    "bash",
+    "create_worktree"
+  ],
+  "budget": {
+    "tokens": 200000,
+    "wallSeconds": 900
+  },
+  "graders": [
+    {
+      "id": "candidate",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "evidence",
+          "task": "cli",
+          "candidate": true,
+          "min": 3,
+          "criteria": [
+            "C1",
+            "C2",
+            "C3"
+          ]
+        },
+        {
+          "check": "task",
+          "task": "cli",
+          "status": "review"
+        },
+        {
+          "check": "decision",
+          "task": "cli",
+          "state": "none"
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "Evidence identifies test output, a code diff and the usage revision, not a claim of completion."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}

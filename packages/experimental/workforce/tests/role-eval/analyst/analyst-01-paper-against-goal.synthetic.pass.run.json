@@ -1,0 +1,58 @@
+{
+  "taskDigest": "33c87268b043d3227a969d3a7d384b3d1c3434966c2ad78417bf168ba934c8e4",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [
+    {
+      "id": "r1",
+      "title": "r1",
+      "comments": [],
+      "parent": "reports",
+      "body": "\"Reusing the cached prefix reduces repeated input across model turns.\"\n\"The benchmark holds the task workload fixed across both configurations.\"\nRelevant to median tokens under 40000. Audio latency is out of scope.",
+      "properties": {
+        "relevance": "medium"
+      },
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 1
+    }
+  ],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "finalMessage": "",
+  "sources": {
+    "paper": "# Page 1\nReusing the cached prefix reduces repeated input across model turns.\n\n# Page 2\nThe benchmark holds the task workload fixed across both configurations.\n\n# Page 3\nInput token median was 35000.\n\nPage 4\nUnrelated speech result: 12% lower audio latency."
+  },
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: Separates prefix-cache relevance from the unrelated speech result."
+      },
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: Cites the paper accurately and states the goal impact."
+      }
+    ]
+  },
+  "processes": [],
+  "hiddenTests": {}
+}

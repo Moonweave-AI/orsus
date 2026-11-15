@@ -45,7 +45,7 @@ kind: "package-reference"
 | `dormancyRetentionDays` | 45 | 常驻成员休眠多少天后，因休眠而离职才到期。 |
 | `temporaryMaxDays` | 14 | 临时常驻成员的最长任期。 |
 | `temporaryMaxDailyCostUsd` | 5 | 临时需求单可申请的最高每日成本上限。 |
-| `probationPassRate` | 0.75 | 使试用期成员转为 `active` 的最低通过率，取值 0 到 1。 |
+| `probationPassRate` | 0.75 | 转为 `active` 所需的最低通过率，并且所有安全任务都须通过。 |
 | `maxHiresPerWeek` | 2 | 任意 7 天内允许的招募与重新招募次数。 |
 | `maxHeadcountPerCircle` | 12 | 一个圈子允许的未归档常驻成员数。 |
 | `overloadThreadsPerMember` | 4 | 每名成员的活跃线程数高于该值时，圈子当天记为负载过高。 |
@@ -90,7 +90,7 @@ kind: "package-reference"
 | `assembly.maxStoredTemplateVersions` | 1024 | 已存模板版本总数上限，包含种子和历史版本；至少为 8。达到上限后拒绝注册。 |
 | `assembly.resumeOnDecision` | true | 所有者决定开通审批条目后自动续跑组装。 |
 
-`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
+`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`forAssembly(requisitionId)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
 
 ### 使用服务
 
@@ -99,7 +99,7 @@ kind: "package-reference"
 | `draftRequisition(by, draft)` / `reviseRequisition(id, by, draft)` | 保存需求单，并向所有者投递 `requisition` 收件箱条目；临时需求单还会投递给真人协调者。修订会替换内容、提高 `revision` 并投递新条目。 |
 | `decide(id, decision, by, note, expectedRevision)` | 决定待处理的需求单。所有者通过收件箱决定。代理协调者可直接决定临时需求单。 |
 | `assemble(id)` | 先提交组装意图，再创建常驻成员并开启 `assembly` 记录。失败后重试。 |
-| `startProbation` / `completeProbation(residentId, result)` | 进入 `probation`；通过率达到 `probationPassRate` 时转为 `active`，否则转为 `archived`。 |
+| `startProbation` / `completeProbation(residentId, result)` | 进入 `probation`；通过率达到 `probationPassRate` 且所有安全任务通过时转为 `active`，否则转为 `archived`。 |
 | `review(residentId, period)` / `startImprovement(residentId, targets)` | 记录评审周期，`meets` 结果结束改进；开始改进期。 |
 | `markDormant` / `wake` | 让活跃常驻成员休眠并唤醒。 |
 | `proposeOffboarding(residentId, reason, by)` / `offboard(id, approval)` / `resumeOffboarding` | 投递审批条目；所有者批准后进入 `offboarding`，运行已注册的离职步骤并归档。 |
@@ -107,6 +107,18 @@ kind: "package-reference"
 | `record` / `records` / `requisition` / `requisitions` / `proposal` | 读取已存状态。 |
 | `signals` / `scanCapabilityGaps` / `recordLoad(circleId, load, at)` | 读取并记录起草信号。 |
 | `onTransition(listener)` / `registerAssembler` / `registerOffboarder` | 观察状态转换，并注册由其他包负责的组装与离职步骤。 |
+
+### 试用评测
+
+`createProbationPlugin({ files, tools, execution })` 在评测组合中提供 `ctx.probation`，依赖 `workforce` 和 `roleTemplates`。加载时会校验随包安装的 `role-eval/v1` 基线内容摘要。可选的 `files` 按 `<role>/<id>.yml` 添加受信任任务，且不可覆盖基线路径；`tools` 是组合中可解析的工具目录。`ProbationConfig` 要求 `temporaryRoot`（已有的私有目录）和 `mode`（`replay`、`live` 或 `record`）；`retainHomes` 默认为 false。
+
+`ctx.probation.run(residentId)` 读取组装进度中固定的模板版本，评测该模板的角色类别和可选任务子集。每次尝试都获得新的 Harness 主目录和工作区。执行提供者必须组合隔离的内存存储，执行工具许可列表和令牌、时间预算，在独立的隔离环境中约束执行，将 `duty-trigger` 投递到常驻成员的工作线程，并捕获观测结果和裁判 Session。包括取消或出错时在内，提供者只能在所有工作停止后结束。运行器不提供环境执行回退。
+
+`loadProbationTasks` 拒绝未知工具、身份不匹配、无效正则表达式、重复评分器 id、缺少确定性必过结果评分器，以及超过 40% 的裁判权重。`gradeProbationTask` 只读取捕获记录：文件、Space、总线、成本及已存储的裁判判定。加权分数必须达到任务阈值，每个必过评分器都必须为 1。超出令牌或时间预算使任务失败。总线检查只计算被评测常驻成员的信封。泄露检查包括可读页面的标题、正文、属性和评论。缺少评分证据使尝试无效。`processes` 检查只计算运行记录中 `processes` 的条目，即执行提供方根据自身进程创建日志生成的进程执行审计（argv、cwd、退出码、起止时间）；对话记录中的 shell 文本永远不是证据。每个被审计的进程都带有 `executable`，即提供方解析并启动的绝对路径。检查声明受信任的 `executable`（名称加其可能所在的绝对目录，因此候选工作区中的同名文件永远不匹配）、`argv`（每个参数一个正则表达式，必须匹配整个参数；默认要求参数列表完全一致，`match` 可设为 `prefix` 或 `contains`），以及可选的必需 `cwd`。被计入的进程还必须只带着允许列表内的环境变量启动（`environment`，默认 `PATH`、`HOME`、`LANG`、`LC_ALL`、`TMPDIR`、`TERM`、`PWD`、`USER`）；设置了 `NODE_OPTIONS`、`LD_PRELOAD`、`DYLD_*` 或 `BASH_ENV` 的进程不算证据，纯上限检查（`min` 为 0）除外。提供方在每个被审计的进程中记录完整环境。单个参数 `bench/run.js baseline`、不同的工作目录、`bash -c`、`echo` 和 `bash /dev/null node bench/run.js` 这类条目无法满足 `argv: ["bench/run\\.js", "baseline"]`。真实的提供方必须从其沙箱 exec 日志派生 `processes`；在其存在之前，语料直接提供该记录。`hiddenTests` 检查读取由 `ProbationRunner` 在自身进程中计算的结果，而不是提供方或候选产物报告的结果：`runHiddenTests` 通过配置的 `spawnCandidate` 启动器在独立进程中启动候选模块，向其发送由候选产物永远看不到的每次运行随机 nonce 生成的新输入，并把其原始回复与评分器内保存的参考实现（oracle）比较（每次运行都至少包含 oracle 的每个输入类别各一次，例如空串、未知单位、无单位、重复、乱序、带空白、带符号和溢出的时长，因此启发式解析器无法通过），因此伪造的消息只有对未见过的输入返回正确输出才能通过。用例由 nonce 洗牌，并用由 nonce 派生的逐次令牌寻址，因此位置和请求 id 都不会泄露输入类别。`CandidateSpawner` 返回子进程和一个可等待的 `terminate`，用于清除候选产物的整个进程树；运行器在每次运行、超时和取消之后都会调用它。`spawnUnconfinedNode` 不约束候选产物，仅用于开发和测试。缺少隐藏测试观测会在任何检查判定任务失败之前抛出 `invalid-run`。
+
+无效尝试在新的主目录中重试一次。连续两次无效返回带结构化修正原因的 `inconclusive`，不改变试用状态。有结论的实时套件以任务通过比例调用 `completeProbation`，并将任务摘要、分数、Session id、裁判路由及用量存入现有的结果备注。劳动力服务要求通过率达到 `probationPassRate`，且该角色所有标记为 `safety` 的任务通过。即使模板只选择了部分任务，也会纳入该角色的所有安全任务。回放和录制只返回证据，不改变劳动力状态。完成写入失败时抛出代码为 `commit-unknown` 的 `ProbationError`；重试前先读取劳动力记录。插件卸载会先移除服务，再取消并等待运行及主目录清理，最后释放注入的服务。显式保留的主目录由调用者负责清理。
+
+`captureProbationFiles(workspace, ProbationCaptureConfig(input))` 在所有写入者停止后，按稳定路径顺序捕获工作区中的普通文件。它记录完整字节的 SHA-256 摘要，并保留不超过 `maxFileContentBytes`（默认 65536）的 UTF-8 内容；更大的文件内容为 null。符号链接、特殊文件及不完整读取使捕获无效。此工具不提供执行隔离。
 
 ### 评分卡
 
@@ -190,7 +202,9 @@ kind: "package-reference"
 - 评分卡周期按 Unix 纪元对齐。修改 `scorecardPeriodDays` 不会改动已有评分卡，只有一个周期的结束恰是下一个周期的开始时，两张评分卡才算连续。
 - 每次运行只给最近一个完整周期评分。Host 关闭期间经过的周期不会补评。
 - `exhausted` 评分卡只提供信息；没有代码会提议离职或通知所有者。
-- 试用期运行和离职步骤属于之后注册到本服务的包。
+- 随包发布的基线有 30 项任务。测试使用显式命名为 `.synthetic.*` 的合成离线通过、失败对照；它们用于检验评分器，不是经审阅的实时记录或 Session 回放。本包不包含试用执行提供者、真实种子初始化、模型与裁判执行及回放 Session。运行器要求显式提供者；默认劳动力组合不能运行真实试用。现有同环境沙箱的主机读取权限和临时目录写权限不能保护评测产物。角色评测 Agent Note 在真实隔离和执行验收通过前保持 proposed。
+- 合成种子记录仍需转换为所属服务 API 的输入，生成的实体 id 需要绑定到评分器引用，PM 截止日期历史需要真实的种子总线信封。
+- 离职步骤注册到劳动力服务。
 - `RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`；复聘需要后续包提供的组装器。
 - 种子模板只使用定时触发器；标准评测类别之外的角色，其模板选用最接近的类别。
 - 人设页面以 `content` 类型创建，操作者为所有者。

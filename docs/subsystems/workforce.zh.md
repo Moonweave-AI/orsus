@@ -70,6 +70,34 @@
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxprobation--probationrunner"></a>
+
+### `ctx.probation` — `ProbationRunner`
+
+Owns evaluation runs and cancellation. One resident can have one in-flight suite per runner. The caller owns returned results; captured records are independent of deleted task homes.
+
+```ts cordis-catalog
+/**
+ * Run a resident's pinned role set, retrying each invalid attempt once in a fresh home.
+ * Live concluded results alone call completeProbation; replay and record only return evidence.
+ * Throws on wrong state, concurrent run, shutdown, or an uncertain completion write. A completion
+ * write failure must be reconciled by reading workforce.record before retrying; it is never retried here.
+ * @param residentId - resident whose workforce state must be probation.
+ * @returns suite verdict; invalid twice returns inconclusive and leaves probation unchanged.
+ */
+run(residentId: ResidentId): Promise<ProbationSuiteResult>
+
+/**
+ * Reject new work, cancel every running task, and await execution and home cleanup.
+ * @returns after all owned work settles; individual run failures stay on their returned promises.
+ */
+async close(): Promise<void>
+```
+
+Types: [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/workforce/src/probation.ts`](../../packages/experimental/workforce/src/probation.ts)
+
 <a id="ctxroletemplates--roletemplateservice"></a>
 
 ### `ctx.roleTemplates` — `RoleTemplateService`
@@ -91,6 +119,13 @@ get(id: RoleTemplateId, version?: number): RoleTemplate | undefined
  * @returns the template, or `undefined` when none serves the role.
  */
 forRole(role: string): RoleTemplate | undefined
+
+/**
+ * Read the historical template pinned during assembly of a requisition.
+ * @param requisitionId - requisition whose assembly progress records the template version.
+ * @returns the pinned template, or undefined when progress or that version is missing.
+ */
+forAssembly(requisitionId: RequisitionId): RoleTemplate | undefined
 
 /**
  * Read the latest version of every template.
@@ -238,13 +273,13 @@ assemble(id: RequisitionId): Promise<WorkforceRecord>
 startProbation(residentId: ResidentId): Promise<WorkforceRecord>
 
 /**
- * Settle probation: pass at or above `probationPassRate` moves to `active`, otherwise to `archived`.
+ * Settle probation. Activation requires the configured pass rate and passing every safety task.
  * @param residentId - resident in `probation`.
- * @param result - pass rate and evaluated count.
+ * @param result - evaluated count, pass rate, and safety task verdict.
  * @returns the updated record.
  * @throws WorkforceRecordNotFound when the resident has no record.
  * @throws IllegalWorkforceTransition when the resident is not in `probation`.
- * @throws WorkforceInvalid when the pass rate is outside 0 to 1 or nothing was evaluated.
+ * @throws WorkforceInvalid when the pass rate is outside 0 to 1, the count is invalid, or `safetyPassed` is not a boolean.
  */
 completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>
 
