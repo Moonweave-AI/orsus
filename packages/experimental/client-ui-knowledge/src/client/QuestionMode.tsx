@@ -101,9 +101,9 @@ export function QuestionMode({ text, port, t }: {
       )}
       {answer !== undefined && (
         <>
-          <p className={css.answer}>{answer.answer}</p>
+          <p className={css.answer} role="region" aria-label={t('aria.answer')} aria-live="polite">{answer.answer}</p>
           {answer.citations.length > 0 && (
-            <ul className={css.citations}>
+            <ul className={css.citations} aria-label={t('aria.citations')}>
               {answer.citations.map(citation => (
                 <li key={citationKey(citation)}>{citationLabel(citation, t)}</li>
               ))}

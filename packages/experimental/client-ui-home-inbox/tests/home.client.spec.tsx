@@ -269,4 +269,9 @@ describe('column stylesheet', () => {
     expect(stylesheet).not.toMatch(/font-weight:\s*(?:[6-9]00|[1-9]\d{3})/)
     expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
   })
+
+  it('shows a visible focus ring and keeps the narrow-width rule', () => {
+    expect(stylesheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
+    expect(stylesheet).toContain('@media (max-width')
+  })
 })

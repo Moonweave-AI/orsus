@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { Button, IconRefreshOutlineRegular, StateDot, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { channelTarget, resolveLongListThreshold } from './navigation.ts'
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import { Thread } from './Thread.tsx'
@@ -16,6 +17,8 @@ export interface SpaceChatInjected {
 export interface SpaceChatProps extends SpaceChatInjected {
   /** Translate in the chat namespace. */
   readonly t: SpaceChatTranslate
+  /** Messages above which off-screen messages skip layout. Positive integer; defaults to 100. */
+  readonly longListThreshold?: number
 }
 
 /** Delivery results of one posted message, kept by the page so they outlive the thread. */
@@ -35,7 +38,10 @@ type Load =
  * @param props - the Remote port and translator.
  * @returns the page, a centered spinner, or a failure with Retry.
  */
-export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
+export function SpaceChat({ port, t, longListThreshold }: SpaceChatProps): ReactNode {
+  const threshold = resolveLongListThreshold(longListThreshold)
+  const [cursor, setCursor] = useState<string>()
+  const channelButtons = useRef(new Map<string, HTMLButtonElement>())
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
@@ -96,6 +102,16 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
     Object.entries(kept).filter(([, entry]) => entry.channelId === channelId).map(([messageId, entry]) => [messageId, entry.deliveries]),
   )
   const failedIn = (channelId: string): boolean => Object.values(keptFor(channelId)).some(rows => rows.some(row => row.status === 'failed'))
+  const tabbableId = (list.channels.some(channel => channel.id === cursor) ? cursor : undefined) ?? selected?.id
+  const onChannelKeys = (event: ReactKeyboardEvent<HTMLUListElement>): void => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    const target = channelTarget(event.key, list.channels.findIndex(channel => channel.id === tabbableId), list.channels.length)
+    const next = target === undefined ? undefined : list.channels[target]
+    if (next === undefined) return
+    event.preventDefault()
+    setCursor(next.id)
+    channelButtons.current.get(next.id)?.focus()
+  }
   const elsewhere = list.channels.filter(channel => channel.id !== selected?.id && failedIn(channel.id))
   return (
     <article className={css.page} data-pane={pane} aria-labelledby="space-chat-title">
@@ -117,12 +133,14 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
       {selected === undefined ? <p className={css.empty}>{t('page.empty')}</p> : (
         <div className={css.layout}>
           <nav className={css.channels} aria-label={t('page.channels')}>
-            <ul className={css.channelList}>
+            <ul className={css.channelList} onKeyDown={onChannelKeys}>
               {list.channels.map(channel => (
                 <li key={channel.id}>
                   <ChannelRow
                     channel={channel}
                     current={channel.id === selected.id}
+                    tabbable={channel.id === tabbableId}
+                    buttons={channelButtons.current}
                     failed={failedIn(channel.id)}
                     t={t}
                     onOpen={() => { setSelectedId(channel.id); setPane('thread') }}
@@ -144,6 +162,7 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
               deliveries={keptFor(selected.id)}
               onDeliveries={(messageId, rows) => { keep(selected.id, messageId, rows) }}
               onDismiss={dismiss}
+              longListThreshold={threshold}
             />
           </div>
         </div>
@@ -153,10 +172,12 @@ export function SpaceChat({ port, t }: SpaceChatProps): ReactNode {
 }
 
 function ChannelRow({
-  channel, current, failed, t, onOpen,
+  channel, current, tabbable, buttons, failed, t, onOpen,
 }: {
   readonly channel: ChatChannelView
   readonly current: boolean
+  readonly tabbable: boolean
+  readonly buttons: Map<string, HTMLButtonElement>
   readonly failed: boolean
   readonly t: SpaceChatTranslate
   readonly onOpen: () => void
@@ -166,6 +187,8 @@ function ChannelRow({
       type="button"
       className={css.channel}
       aria-current={current ? 'true' : undefined}
+      tabIndex={tabbable ? 0 : -1}
+      ref={(node) => { if (node === null) buttons.delete(channel.id); else buttons.set(channel.id, node) }}
       aria-label={t('channel.open', { name: channel.name })}
       onClick={onOpen}
     >

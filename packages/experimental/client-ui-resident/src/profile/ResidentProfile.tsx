@@ -71,7 +71,7 @@ function Loaded({ profile, port, t }: LoadedProps): ReactNode {
       <header className={css.header}>
         <span className={css.avatar} data-kind="agent" aria-hidden="true">{Array.from(profile.name)[0] ?? ''}</span>
         <div className={css.identity}>
-          <h2 className={css.name}>{profile.name}</h2>
+          <h2 className={css.name} title={profile.name}>{profile.name}</h2>
           <p className={css.meta}>
             <span data-state={profile.state}>{t(`profile.state.${profile.state}`)}</span>
             <span>{t('profile.revision', { revision: profile.revision })}</span>

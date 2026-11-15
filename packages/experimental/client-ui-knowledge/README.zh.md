@@ -41,6 +41,11 @@ kind: "package-reference"
 
 缺少字段或非整数值会在插件加载时失败。
 
+
+### 无障碍与响应式行为
+
+回答是名为「回答」的礼貌实时区域，引用是有名称的列表。长回答和引用会换行，宽度低于 520px 时操作按钮纵向排列。按钮显示 `:focus-visible` 焦点环。Esc 由承载本面板的命令面板对话框处理。未做真实浏览器验证；jsdom 测试覆盖角色、标签和 CSS 规则。
+
 -----
 
 <a id="understand-the-implementation"></a>

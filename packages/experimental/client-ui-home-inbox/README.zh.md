@@ -83,7 +83,7 @@ kind: "package-reference"
 
 `list` 最多读取 `home.inboxScanLimit` 条事项，从新到旧，更早的事项被略去时页面会说明。`decide` 对每个标识调用一次 `ctx.humanInbox.decide`。该服务在事务开始时复核发起该决定的成员凭据，并在写入新状态的同一事务中写入审计行。本页不另存一份审计记录。某一条被拒绝时，批次继续。不存在或未发给当前成员的事项统一返回 `not-found`。空的、重复的或未知的决定会在调用收件箱之前被拒绝。
 
-列表是 roving tabindex 组合控件：只有一行及其复选框是 Tab 停靠点，上、下、Home 和 End 同时移动焦点行与键盘焦点。分区标签用左、右、Home 和 End 切换，只有一个 Tab 停靠点。Esc 清除已勾选的行，在备注框中按 Esc 会把焦点交还页面。焦点环使用 `:focus-visible`。长标题会换行，并以 `title` 保留完整文本。宽度低于 520px 时，栏边距降为 20px，所有分组换行，375px 下页面没有横向滚动。行数超过 `longListThreshold`（`Inbox` 的正整数属性，默认 100，其他值抛出 `InboxConfigError`）时，行设置 `content-visibility: auto`，浏览器跳过屏幕外行的布局，而这些行仍可获得焦点并保留在无障碍树中。收件箱的行高不固定，因此用它取代脚本窗口化。Host 已用 `home.inboxScanLimit` 限定列表长度。这些行为未做真实浏览器验证；jsdom 测试覆盖角色、标签和按键。
+列表是 roving tabindex 组合控件：只有一行及其复选框是 Tab 停靠点，上、下、Home 和 End 同时移动焦点行与键盘焦点。分区标签用左、右、Home 和 End 切换，只有一个 Tab 停靠点。Esc 清除已勾选的行，在备注框中按 Esc 会把焦点交还页面。焦点环使用 `:focus-visible`。长标题会换行，并以 `title` 保留完整文本。宽度低于 520px 时，栏边距降为 20px，所有分组换行，375px 下页面没有横向滚动。行数超过 `longListThreshold`（`Inbox` 的正整数属性，默认 100，其他值抛出 `InboxConfigError`）时，行设置 `content-visibility: auto`，浏览器跳过屏幕外行的布局，而这些行仍可获得焦点并保留在无障碍树中。收件箱的行高不固定，因此用它取代脚本窗口化。Host 已用 `home.inboxScanLimit` 限定列表长度。这些行为未做真实浏览器验证；jsdom 测试覆盖角色、标签和按键。 规划页不用拖拽也能放置任务：任务上的「移动」选中它，之后每个小时时段都提供「放在这里」按钮，Esc 取消。首页和规划页的行显示 `:focus-visible` 焦点环。
 
 ### 规划显示什么
 

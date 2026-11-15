@@ -279,3 +279,15 @@
     min-height: 44px;
   }
 }
+
+@media (max-width: 520px) {
+  .profile {
+    padding: 12px;
+  }
+
+  .failureRow,
+  .actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

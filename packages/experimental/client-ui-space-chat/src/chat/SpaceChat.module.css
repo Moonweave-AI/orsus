@@ -454,3 +454,16 @@ button.mentionItem:focus-visible {
     padding: 12px;
   }
 }
+
+button.channel:focus-visible,
+.mentionItem:focus-visible,
+.log:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-accent);
+  outline-offset: 2px;
+}
+
+/* Long timelines: the browser skips layout of messages outside the viewport; they stay in the accessibility tree. */
+.messages[data-long='true'] > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}

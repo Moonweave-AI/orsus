@@ -48,6 +48,11 @@ Mark as wrong opens a form that needs a reason of 1 to 500 characters. Confirmin
 
 The draft form edits purpose, accountabilities, and the autonomy level of each category, and offers only levels up to the category's cap. Submit sends only the changed fields with the applied revision as the base revision. The controller stores the draft; the applied charter stays in effect and the page says "Draft saved" with the draft id and "awaiting approval". Submit stays disabled until a charter field changes again, so the same edit is not stored twice. Routing drafts to the human inbox arrives in a later phase. A draft against an outdated base revision is refused with the current revision.
 
+
+### Accessibility and responsive behavior
+
+Sections are labelled regions, the autonomy matrix is a focusable scroll group, and the resident name keeps its full text as a `title` when truncated. Buttons and fields show a `:focus-visible` ring. Below 520px the profile uses a 12px gutter and stacks failure and action rows. Real-browser verification is not recorded; jsdom tests cover roles, labels, and CSS rules.
+
 -----
 
 <a id="understand-the-implementation"></a>

@@ -53,6 +53,7 @@ export function Planner({ port, t, accessSignal }: PlannerProps): ReactNode {
   const [mode, setMode] = useState<Mode>('day')
   const [placing, setPlacing] = useState(false)
   const [notice, setNotice] = useState<FailureMessage | undefined>(undefined)
+  const [armedId, setArmedId] = useState<string | undefined>(undefined)
   const dragging = useRef<string | undefined>(undefined)
   const placingRef = useRef(false)
   const tasksRef = useRef<readonly PlannerTask[]>([])
@@ -120,6 +121,10 @@ export function Planner({ port, t, accessSignal }: PlannerProps): ReactNode {
     })
   }, [port, accessSignal])
 
+  const placeArmed = (task: PlannerTask, day: Date, hour: number): void => {
+    setArmedId(undefined)
+    place(task, day, hour)
+  }
   const beginDrag = (event: DragEvent<HTMLElement>, id: string): void => {
     dragging.current = id
     event.dataTransfer?.setData('text/plain', id)
@@ -175,6 +180,9 @@ export function Planner({ port, t, accessSignal }: PlannerProps): ReactNode {
       allowDrop={allowDrop}
       dropOn={dropOn}
       notice={notice}
+      armedId={placing ? undefined : armedId}
+      onArm={setArmedId}
+      placeArmed={placeArmed}
     />
   )
 }
@@ -184,7 +192,9 @@ function noticeParams(failure: FailureMessage): { readonly message: string } | u
   return { message: failure.message }
 }
 
-function Loaded({ load, t, anchor, mode, placing, reload, onMode, onShift, beginDrag, endDrag, allowDrop, dropOn, notice }: {
+function Loaded({
+  load, t, anchor, mode, placing, reload, onMode, onShift, beginDrag, endDrag, allowDrop, dropOn, notice, armedId, onArm, placeArmed,
+}: {
   readonly load: Ready
   readonly t: PlannerTranslate
   readonly anchor: Date
@@ -198,14 +208,26 @@ function Loaded({ load, t, anchor, mode, placing, reload, onMode, onShift, begin
   readonly allowDrop: (event: DragEvent<HTMLElement>) => void
   readonly dropOn: (event: DragEvent<HTMLElement>, day: Date, hour: number) => void
   readonly notice: FailureMessage | undefined
+  readonly armedId: string | undefined
+  readonly onArm: (id: string | undefined) => void
+  readonly placeArmed: (task: PlannerTask, day: Date, hour: number) => void
 }): ReactNode {
   const { view } = load
   const range = visibleRange(anchor, mode)
   const loose = unscheduled(view.tasks)
   const title = mode === 'week' ? formatWeekTitle(anchor) : formatDayTitle(range.start)
   const failure = notice ?? load.failure
+  const armed = view.tasks.find(task => task.id === armedId)
   return (
-    <article className={css.column} aria-labelledby="planner-day">
+    <article
+      className={css.column}
+      aria-labelledby="planner-day"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || armed === undefined) return
+        event.preventDefault()
+        onArm(undefined)
+      }}
+    >
       <header className={`${css.heading} ${css.inset}`}>
         <h1 id="planner-day" className={css.day}>{title}</h1>
         <div className={css.controls} role="group" aria-label={t('mode.group')}>
@@ -251,6 +273,7 @@ function Loaded({ load, t, anchor, mode, placing, reload, onMode, onShift, begin
           <Button variant="outline" size="sm" onClick={reload} disabled={load.refreshing || placing}>{t('page.retry')}</Button>
         </div>
       )}
+      {armed === undefined ? null : <p className={css.empty} role="status">{t('place.armed', { title: armed.title })}</p>}
       {view.propertiesConfigured ? null : <p className={css.empty}>{t('properties.missing')}</p>}
       <section className={css.block} aria-labelledby="planner-unscheduled">
         <h2 id="planner-unscheduled" className={css.section}>{t('unscheduled.title')}</h2>
@@ -259,7 +282,8 @@ function Loaded({ load, t, anchor, mode, placing, reload, onMode, onShift, begin
             {loose.map(task => (
               <li key={task.id}>
                 <div className={css.row} draggable onDragStart={(event) => { beginDrag(event, task.id) }} onDragEnd={endDrag}>
-                  <p className={css.title}>{task.title}</p>
+                  <p className={css.title} title={task.title}>{task.title}</p>
+                  <ArmButton task={task} armed={armed} t={t} onArm={onArm} />
                 </div>
               </li>
             ))}
@@ -284,6 +308,9 @@ function Loaded({ load, t, anchor, mode, placing, reload, onMode, onShift, begin
                       endDrag={endDrag}
                       allowDrop={allowDrop}
                       dropOn={dropOn}
+                      armed={armed}
+                      onArm={onArm}
+                      placeArmed={placeArmed}
                     />
                   </div>
                 ))}
@@ -298,6 +325,9 @@ function Loaded({ load, t, anchor, mode, placing, reload, onMode, onShift, begin
                 endDrag={endDrag}
                 allowDrop={allowDrop}
                 dropOn={dropOn}
+                armed={armed}
+                onArm={onArm}
+                placeArmed={placeArmed}
               />
             )}
         </div>
@@ -314,7 +344,7 @@ function Loaded({ load, t, anchor, mode, placing, reload, onMode, onShift, begin
   )
 }
 
-function Hours({ day, tasks, t, beginDrag, endDrag, allowDrop, dropOn }: {
+function Hours({ day, tasks, t, beginDrag, endDrag, allowDrop, dropOn, armed, onArm, placeArmed }: {
   readonly day: Date
   readonly tasks: readonly PlannerTask[]
   readonly t: PlannerTranslate
@@ -322,6 +352,9 @@ function Hours({ day, tasks, t, beginDrag, endDrag, allowDrop, dropOn }: {
   readonly endDrag: () => void
   readonly allowDrop: (event: DragEvent<HTMLElement>) => void
   readonly dropOn: (event: DragEvent<HTMLElement>, day: Date, hour: number) => void
+  readonly armed: PlannerTask | undefined
+  readonly onArm: (id: string | undefined) => void
+  readonly placeArmed: (task: PlannerTask, day: Date, hour: number) => void
 }): ReactNode {
   return (
     <ol className={css.hours}>
@@ -339,6 +372,14 @@ function Hours({ day, tasks, t, beginDrag, endDrag, allowDrop, dropOn }: {
           >
             <span className={css.hourLabel}>{label}</span>
             <div className={css.slot}>
+              {armed === undefined ? null : (
+                <button
+                  type="button"
+                  className={css.placeHere}
+                  aria-label={t('place.here', { title: armed.title, time: label })}
+                  onClick={() => { placeArmed(armed, day, hour) }}
+                >{t('place.slot')}</button>
+              )}
               {blocks.map(task => (
                 <div
                   key={task.id}
@@ -347,7 +388,8 @@ function Hours({ day, tasks, t, beginDrag, endDrag, allowDrop, dropOn }: {
                   onDragStart={(event) => { beginDrag(event, task.id) }}
                   onDragEnd={endDrag}
                 >
-                  <p className={css.title}>{task.title}</p>
+                  <p className={css.title} title={task.title}>{task.title}</p>
+                  <ArmButton task={task} armed={armed} t={t} onArm={onArm} />
                   <p className={css.sub}>{t('task.time', { start: formatClock(task.start), end: formatClock(task.end) })}</p>
                 </div>
               ))}
@@ -400,5 +442,23 @@ function LaneBudget({ budget, t }: { readonly budget: PlannerBudget; readonly t:
       </span>
       <span className={css.amount}>{used}</span>
     </span>
+  )
+}
+
+function ArmButton({ task, armed, t, onArm }: {
+  readonly task: PlannerTask
+  readonly armed: PlannerTask | undefined
+  readonly t: PlannerTranslate
+  readonly onArm: (id: string | undefined) => void
+}): ReactNode {
+  const on = armed?.id === task.id
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-pressed={on}
+      aria-label={t('place.move', { title: task.title })}
+      onClick={() => { onArm(on ? undefined : task.id) }}
+    >{t('place.pick')}</Button>
   )
 }

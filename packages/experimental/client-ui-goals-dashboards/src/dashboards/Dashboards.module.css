@@ -142,3 +142,9 @@
     padding-bottom: 56px;
   }
 }
+
+.cards[data-long='true'] > section,
+.tree[data-long='true'] > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+}

@@ -112,6 +112,11 @@ Webhook rules, A2A exposure, information sources, and message connectors have no
 
 `maxServers` defaults to 32 (1–200), `maxResidents` to 24 (1–64), and `maxSyncFields` to 64 (1–200). `settingsNamespace`, when set, is the loader entry id used for settings writes; otherwise the card uses the entry that mounted this plugin. A write checks the owner, the revision fence, and the policy, then calls the settings service. Unknown fields, duplicate rows, and over-limit lists are refused and nothing is written. An invalid document in the plugin config prevents startup. An invalid document found after startup is withheld until the owner replaces it. This plugin turns off the generic settings form so the card is the editor.
 
+
+### Accessibility and responsive behavior
+
+Dashboards, Goals, and Automations use native selects, inputs, disclosures, and labelled lists, so every control is keyboard operable in DOM order. Dashboard cards are labelled regions in a named group, and a line chart is an image with a text alternative. The Goals tree is a named list. Each condition and action row in the editor is a named group (`Condition 1`, `Action 1`). Focus rings use `:focus-visible`, and each page has a 520px rule. Dashboards, Goals, and Automations accept a positive-integer `longListThreshold` prop (default 100; invalid values throw `GoalsDashboardsConfigError`). Above it, cards, root objectives, or run history use `content-visibility: auto`, so off-screen layout is skipped while items stay in the accessibility tree. Real-browser verification is not recorded; jsdom tests cover roles, labels, and CSS rules.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

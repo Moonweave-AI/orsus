@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Resident profile page: reading, paging facts, fact corrections, and charter drafts. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
@@ -480,5 +482,15 @@ describe('charter draft', () => {
     await open(scripted)
     fireEvent.submit(reason().closest('form')!)
     expect(scripted.draftCharter).not.toHaveBeenCalled()
+  })
+})
+
+describe('narrow layouts', () => {
+  it('keeps the full resident name as a title and ships a narrow-width rule', async () => {
+    await open(port())
+    expect(screen.getByRole('heading', { name: 'Analyst' }).getAttribute('title')).toBe('Analyst')
+    const sheet = readFileSync(resolve(import.meta.dirname, '../src/profile/ResidentProfile.module.css'), 'utf8')
+    expect(sheet).toContain('@media (max-width: 520px)')
+    expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline/)
   })
 })

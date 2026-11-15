@@ -75,7 +75,11 @@ function RequisitionDecision({ port, t, row, onChanged, onClose }: TabProps & {
   }
   const scopes = row.scopes.map(grant => `${grant.access} ${grant.id}`).join(', ')
   return (
-    <section className={css.card} aria-label={t('requisition.decisionFor', { role: row.role })}>
+    <section
+      className={css.card}
+      aria-label={t('requisition.decisionFor', { role: row.role })}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}
+    >
       <h2 className={css.cardTitle}>{row.role}</h2>
       <p className={css.body}>{row.purpose}</p>
       <dl className={css.facts}>
@@ -157,7 +161,11 @@ function RequisitionForm({ port, t, circles, onDone, onCancel }: Pick<TabProps, 
   const ready = fields.role.trim().length > 0 && fields.purpose.trim().length > 0
     && fields.justification.trim().length > 0 && circleId.length > 0
   return (
-    <form className={css.card} aria-label={t('form.title')} onSubmit={(event) => { event.preventDefault(); submit() }}>
+    <form
+      className={css.card}
+      aria-label={t('form.title')}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onCancel() } }}
+      onSubmit={(event) => { event.preventDefault(); submit() }}>
       <h2 className={css.cardTitle}>{t('form.title')}</h2>
       <label className={css.field}>
         <span>{t('field.role')}</span>

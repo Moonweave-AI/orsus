@@ -70,7 +70,7 @@ The page sits in the Space shell and does not add a second application header. I
 
 "Today" starts at midnight in the Host's time zone.
 
-The circle picker is a roving-tabindex list: the selected circle is the only tab stop, and Up, Down, Home, and End select and focus the neighbor. Lists carry accessible names, truncated circle names keep the full text as a `title`, and Escape in a resident profile returns to the chart. Rows, icon buttons, and Workforce fields show a `:focus-visible` ring. Below 520px both pages use a 20px gutter and wrapping rows, so they have no horizontal scroll at 375px. Member and requisition lists are bounded by registry size and are not windowed. Real-browser verification is not recorded; jsdom tests cover roles, labels, and keys.
+The circle picker is a roving-tabindex list: the selected circle is the only tab stop, and Up, Down, Home, and End select and focus the neighbor. Lists carry accessible names, truncated circle names keep the full text as a `title`, and Escape in a resident profile returns to the chart. Rows, icon buttons, and Workforce fields show a `:focus-visible` ring. Below 520px both pages use a 20px gutter and wrapping rows, so they have no horizontal scroll at 375px. Workforce closes its requisition form, decision view, and offboarding wizard with Escape, and a Workforce tab above `longListThreshold` rows (a positive-integer prop, default 100; invalid values throw `OrgConfigError`) uses `content-visibility: auto`. Real-browser verification is not recorded; jsdom tests cover roles, labels, and keys.
 
 ### What the Workforce page shows
 

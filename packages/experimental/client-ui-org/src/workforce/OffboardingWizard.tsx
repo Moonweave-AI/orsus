@@ -58,7 +58,11 @@ export function OffboardingWizard({ port, t, residentId, onDone, onCancel }: {
     send.run(() => port.startOffboarding({ residentId, reason, detail: detail.trim() }), onDone)
   }
   return (
-    <form className={css.card} aria-label={t('offboarding.title', { name: view.name })} onSubmit={(event) => { event.preventDefault(); submit() }}>
+    <form
+      className={css.card}
+      aria-label={t('offboarding.title', { name: view.name })}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onCancel() } }}
+      onSubmit={(event) => { event.preventDefault(); submit() }}>
       <h2 className={css.cardTitle}>{t('offboarding.title', { name: view.name })}</h2>
       {step === 'review'
         ? (

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Workforce page: loading, tabs, requisition form and decision view, lifecycle details, offboarding wizard, archive, and rehire. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
@@ -537,5 +539,49 @@ describe('useAction', () => {
     leave()
     await act(async () => { late.resolve(Promise.reject(new Error('late')) as never); await Promise.resolve() })
     expect(rejecting.current.failure).toBeUndefined()
+  })
+})
+
+describe('keyboard and long lists', () => {
+  it('closes the requisition form and the decision view with Escape', async () => {
+    await open(port())
+    click(en['requisition.new'])
+    fireEvent.keyDown(screen.getByRole('form', { name: en['form.title'] }), { key: 'a' })
+    expect(screen.getByRole('form', { name: en['form.title'] })).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('form', { name: en['form.title'] }), { key: 'Escape' })
+    expect(screen.queryByRole('form', { name: en['form.title'] })).toBeNull()
+    click(en['requisition.open'].replace('{role}', 'Data analyst'))
+    const view = screen.getByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Data analyst') })
+    fireEvent.keyDown(view, { key: 'x' })
+    expect(view.isConnected).toBe(true)
+    fireEvent.keyDown(view, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Data analyst') })).toBeNull()
+  })
+
+  it('cancels the offboarding wizard with Escape', async () => {
+    await open(port(), en['tab.residents'])
+    click(en['resident.open'].replace('{name}', 'Analyst'))
+    click(en['offboarding.start'])
+    const form = await screen.findByRole('form', { name: en['offboarding.title'].replace('{name}', 'Analyst') })
+    fireEvent.keyDown(form, { key: 'a' })
+    expect(form.isConnected).toBe(true)
+    fireEvent.keyDown(form, { key: 'Escape' })
+    expect(screen.queryByRole('form', { name: en['offboarding.title'].replace('{name}', 'Analyst') })).toBeNull()
+  })
+
+  it('marks long lists, rejects an invalid threshold, and ships the style', async () => {
+    render(<Workforce port={port()} t={t} longListThreshold={1} />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.getByRole('tabpanel').hasAttribute('data-long')).toBe(false)
+    cleanup()
+    render(<Workforce port={port({ requisitions: () => Promise.resolve(ok([requisition(), requisition({ id: 'req-2', role: 'Second' })])) })} t={t} longListThreshold={1} />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.getByRole('tabpanel').getAttribute('data-long')).toBe('true')
+    cleanup()
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(() => render(<Workforce port={port()} t={t} longListThreshold={0} />)).toThrow(/positive integer/)
+    quiet.mockRestore()
+    const sheet = readFileSync(resolve(import.meta.dirname, '../src/workforce/Workforce.module.css'), 'utf8')
+    expect(sheet).toContain('content-visibility: auto')
   })
 })

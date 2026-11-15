@@ -6,6 +6,7 @@ import type { RemoteFailure, RemoteResult } from '@moonweaveai/dsh-typert-protoc
 import { ArchivedTab } from './ArchivedTab.tsx'
 import { RequisitionsTab } from './RequisitionsTab.tsx'
 import { ResidentsTab } from './ResidentsTab.tsx'
+import { resolveLongListThreshold } from '../chart/navigation.ts'
 import { failureKey, type WorkforceTranslate } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 import type { WorkforcePort } from './port.ts'
@@ -24,6 +25,8 @@ export interface WorkforceInjected {
 export interface WorkforceProps extends WorkforceInjected {
   /** Translate in the Workforce namespace. */
   readonly t: WorkforceTranslate
+  /** Rows above which off-screen rows skip layout. Positive integer; defaults to 100. */
+  readonly longListThreshold?: number
 }
 
 interface Data {
@@ -64,7 +67,8 @@ async function fetchAll(port: WorkforcePort, signal: AbortSignal): Promise<Data 
  * @param props - the Remote port and translator.
  * @returns the page, a centered spinner, or a failure with a retry.
  */
-export function Workforce({ port, t }: WorkforceProps): ReactNode {
+export function Workforce({ port, t, longListThreshold }: WorkforceProps): ReactNode {
+  const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [tab, setTab] = useState<Tab>('requisitions')
@@ -132,7 +136,7 @@ export function Workforce({ port, t }: WorkforceProps): ReactNode {
         </div>
       )}
       <SegmentedTabs items={items} value={tab} onChange={setTab} label={t('tab.label')} appearance="line" className={css.tabs} />
-      <div role="tabpanel" id={`wf-panel-${tab}`} aria-labelledby={`wf-tab-${tab}`} className={css.panel}>
+      <div role="tabpanel" id={`wf-panel-${tab}`} aria-labelledby={`wf-tab-${tab}`} className={css.panel} data-long={data[tab].length > threshold ? 'true' : undefined}>
         {tab === 'requisitions'
           ? <RequisitionsTab port={port} t={t} rows={data.requisitions} circles={data.circles} onChanged={reload} />
           : tab === 'residents'

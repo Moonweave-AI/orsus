@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import { assertNever } from '@moonweaveai/dsh-util-values'
+import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import type { DashboardKey } from './locales.ts'
 import {
   barWidth, failureKey, linePoints, pieShare, taskStatusLabel, withdrawsPage, workforceStateLabel,
@@ -18,6 +19,8 @@ export interface DashboardsInjected {
 
 /** Dashboard component's injected port and localized copy. */
 export interface DashboardsProps extends DashboardsInjected {
+  /** Cards above which off-screen cards skip layout. Positive integer; defaults to 100. */
+  readonly longListThreshold?: number
   readonly t: DashboardTranslate
 }
 
@@ -42,7 +45,8 @@ function pageBusy(load: Load): boolean {
  * @param props - Remote port and translator.
  * @returns localized dashboard page.
  */
-export function Dashboards({ port, t }: DashboardsProps): ReactNode {
+export function Dashboards({ port, t, longListThreshold }: DashboardsProps): ReactNode {
+  const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -124,7 +128,7 @@ export function Dashboards({ port, t }: DashboardsProps): ReactNode {
             </select>
           )}
           {load.selected === null ? null : (
-            <div className={css.cards}>
+            <div className={css.cards} role="group" aria-label={t('cards')} data-long={longAttribute(load.selected.cards.length, threshold)}>
               {load.selected.cards.map(card => <DashboardCard key={card.id} card={card} t={t} />)}
             </div>
           )}
@@ -145,7 +149,7 @@ export function Dashboards({ port, t }: DashboardsProps): ReactNode {
  */
 export function DashboardCard({ card, t }: { readonly card: DashboardCardView; readonly t: DashboardTranslate }): ReactNode {
   return (
-    <section className={css.card} data-kind={card.kind}>
+    <section className={css.card} data-kind={card.kind} aria-label={card.title}>
       <h2>{card.title}</h2>
       <p>{t(`kind.${card.kind}`)}</p>
       {cardBody(card, t)}
@@ -184,7 +188,7 @@ function line(card: ChartCard, t: DashboardTranslate): ReactNode {
   return (
     <>
       {points === '' ? null : (
-        <svg className={css.line} viewBox="0 0 100 40" aria-hidden="true">
+        <svg className={css.line} viewBox="0 0 100 40" role="img" aria-label={t('chart.line', { title: card.title })}>
           <polyline points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
         </svg>
       )}

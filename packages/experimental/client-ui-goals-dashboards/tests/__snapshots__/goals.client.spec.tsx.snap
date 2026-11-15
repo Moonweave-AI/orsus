@@ -29,6 +29,7 @@ exports[`Goals reading > records the localized target tree output without browse
       </p>
     </section>
     <ul
+      aria-label="Objective tree"
       class="tree"
     >
       <li
