@@ -259,12 +259,12 @@ export class AssemblyRefused extends WorkforceError {
   }
 }
 
-/** An offboarding step failed; the resident stays in `offboarding` until `resumeOffboarding` succeeds. */
+/** Admission could not be frozen or a registered offboarding step failed. */
 export class OffboardingIncomplete extends WorkforceError {
   readonly code = 'offboarding-incomplete'
 
   /**
-   * @param residentId - the resident left in `offboarding`.
+   * @param residentId - the resident whose offboarding was interrupted.
    * @param step - the failed step.
    * @param cause - what the step threw.
    */
@@ -273,11 +273,11 @@ export class OffboardingIncomplete extends WorkforceError {
   }
 }
 
-/** No cleanup provider is available; leave the resident in offboarding until the deployment installs one. */
+/** A provider required to freeze admissions or perform cleanup is unavailable. */
 export class OffboardingProviderUnavailable extends WorkforceError {
   readonly code = 'offboarding-provider-unavailable'
 
   constructor() {
-    super('No offboarding provider is registered; configure the offboarding dependencies before resuming.')
+    super('An offboarding provider is unavailable; configure Resident controls and offboarding steps before retrying.')
   }
 }

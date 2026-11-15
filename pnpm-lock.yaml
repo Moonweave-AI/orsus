@@ -11019,6 +11019,9 @@ importers:
       '@moonweaveai/dsh-storage-json':
         specifier: workspace:*
         version: link:../../storage/storage-json
+      '@moonweaveai/dsh-storage-sqlite':
+        specifier: workspace:*
+        version: link:../../storage/storage-sqlite
       '@moonweaveai/dsh-system-prompt':
         specifier: workspace:*
         version: link:../../core/system-prompt

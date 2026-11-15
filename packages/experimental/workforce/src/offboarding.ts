@@ -3,8 +3,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { FiberState, type Context } from '@moonweaveai/cordis'
 import type { BudgetService } from '@moonweaveai/dsh-experimental-budget'
 import type { DutyService } from '@moonweaveai/dsh-experimental-duty'
-import type { Branded } from '@moonweaveai/dsh-brand'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+import type { OffboardingFenceOwner, ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { ApprovalRef as ResidentApprovalRef } from '@moonweaveai/dsh-experimental-resident/types'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { WorkforceError } from './errors.ts'
@@ -44,8 +44,9 @@ export interface OffboardingHost {
   /**
    * Freeze all new admissions and drain writers; the freeze survives restart and remains until an approved rehire.
    * @param resident - identity whose admissions and writers to exclude.
+   * @param owner - exact approved request that may later release this fence.
    */
-  freezeAndDrain(resident: ResidentId): Promise<void>
+  freezeAndDrain(resident: ResidentId, owner: OffboardingFenceOwner): Promise<void>
   /**
    * Complete, read-only inventory including detached and historical Sessions, while writers remain excluded.
    * @param resident - identity whose Session associations to resolve.
@@ -104,9 +105,10 @@ export interface OffboardingHost {
   /**
    * Release the durable admission freeze after restoration; rejection must leave all admission exclusion intact.
    * @param resident - restored identity whose admissions may resume.
+   * @param owner - exact request whose fence may be removed.
    * @param approval - newly consumed rehire approval, verified by the adapter before release.
    */
-  unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>
+  unfreeze(resident: ResidentId, owner: OffboardingFenceOwner, approval: ApprovalRef): Promise<void>
   /**
    * Pause duties and freeze admissions for every workforce record still in `offboarding`.
    * A record without a human offboarding approval rejects with `OffboardingFailed` and leaves later records untouched.
@@ -185,7 +187,7 @@ export class WorkforceOffboarding {
           kind: 'human', principal: approval.principal,
         })
         this.assertRunning()
-        await host.freezeAndDrain(record.residentId)
+        await host.freezeAndDrain(record.residentId, brandString<OffboardingFenceOwner>(approval.requestId))
         this.assertRunning()
         stage = 'baseline'
         let journal = this.domain.table('journals').get(key)
@@ -256,12 +258,16 @@ export class WorkforceOffboarding {
         }
         const { host, residents } = this.options
         this.assertRunning()
+        const archived = record.history.findLast(entry => entry.kind === 'transition' && entry.to === 'archived')
+        const requestId = archived?.kind === 'transition' && archived.from === 'probation'
+          ? approval.requestId : approvalOf(record).requestId
+        const fence = brandString<OffboardingFenceOwner>(requestId)
         stage = 'rehire-freeze'
         await this.options.duties.pause(record.residentId, 'workforce rehire pending', {
           kind: 'human', principal: approval.principal,
         })
         this.assertRunning()
-        await host.freezeAndDrain(record.residentId)
+        await host.freezeAndDrain(record.residentId, fence)
         this.assertRunning()
         stage = 'reactivate'
         await residents.reactivate(record.residentId, { approvedBy: residentApproval(approval), reason: 'approved workforce rehire' })
@@ -277,7 +283,7 @@ export class WorkforceOffboarding {
         stage = 'unfreeze'
         await this.options.duties.resume(record.residentId, { kind: 'human', principal: approval.principal })
         this.assertRunning()
-        await host.unfreeze(record.residentId, approval)
+        await host.unfreeze(record.residentId, fence, approval)
       } catch (cause) {
         throw new OffboardingFailed(stage, cause)
       }

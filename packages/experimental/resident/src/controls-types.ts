@@ -4,8 +4,12 @@
  * @module @moonweaveai/dsh-experimental-resident/src/controls-types
  */
 
+import type { Branded } from '@moonweaveai/dsh-brand'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { ApprovalRef, PrincipalId, ResidentId, TopicKey } from './types.ts'
+
+/** Identifies the Workforce approval request that owns a resident's offboarding fence. */
+export type OffboardingFenceOwner = Branded<'OffboardingFenceOwner'>
 
 /** One stored thread freeze, keyed by the Session id of the frozen thread. */
 export interface ThreadFreezeRecord {
@@ -69,6 +73,20 @@ export interface ResidentControlService {
    * @param approval - approval judged against the current persona page.
    */
   releaseResident(residentId: ResidentId, approval: ApprovalRef): Promise<void>
+  /**
+   * Persist the approved operation's admission fence before draining its bound live Agents.
+   * The same owner can retry; an existing fence belonging to another owner rejects.
+   * @param residentId - identity to exclude.
+   * @param owner - request identity resolved by the Workforce workflow.
+   */
+  fenceOffboarding(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void>
+  /**
+   * Remove only this workflow's exact fence after cancellation or completed restoration.
+   * A missing or differently owned fence is unaffected, as are editor freezes.
+   * @param residentId - identity whose workflow fence may be removed.
+   * @param owner - request identity resolved by the Workforce workflow.
+   */
+  releaseOffboardingFence(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void>
   /**
    * Read durable admission exclusion.
    * @param residentId - identity to inspect.

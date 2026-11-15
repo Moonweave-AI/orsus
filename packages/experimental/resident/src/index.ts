@@ -15,11 +15,10 @@ import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'
-import { residentCharterMigration } from './charter-migration.ts'
+import { openResidentDomain } from './charter-migration.ts'
 import { validateResidentStore } from './integrity.ts'
 import { ResidentMemoryProvider } from './memory-link.ts'
 import { ResidentRegistry } from './registry.ts'
-import { residentDomainSpec } from './schema.ts'
 import type {} from './service.ts'
 import { ResidentThreads } from './threads.ts'
 import { ResidentToolPolicySeat } from './tool-policy.ts'
@@ -162,7 +161,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
       provider: extraction.provider, model: extraction.model, maxTokens: extraction.maxOutputTokens,
     })
   }
-  const domain = await ctx.storageDomain.open(residentDomainSpec, residentCharterMigration)
+  const domain = await openResidentDomain(ctx.storageDomain)
   const lifecycle: {
     threads?: ResidentThreads
     controls?: ResidentControls

@@ -1,5 +1,5 @@
 /**
- * Service Provider of `ctx.residentControls` over the `thread_freezes` table of the `resident` domain.
+ * Service Provider of `ctx.residentControls` over Resident admission and thread restrictions.
  * @module @moonweaveai/dsh-experimental-resident/src/controls
  */
 
@@ -9,13 +9,26 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { ResidentArchived, ResidentNotFound, ResidentInputInvalid } from './errors.ts'
-import { ResidentControlsClosed, ThreadFreezeStale, ThreadNotFrozen } from './controls-errors.ts'
-import type { FreezeReceipt, FreezeThreadRequest, ResidentControlService, ThreadFreezeRecord } from './controls-types.ts'
+import { ResidentControlsClosed, ResidentOffboardingFenceConflict, ThreadFreezeStale, ThreadNotFrozen } from './controls-errors.ts'
+import type {
+  FreezeReceipt, FreezeThreadRequest, OffboardingFenceOwner, ResidentControlService, ThreadFreezeRecord,
+} from './controls-types.ts'
 import type { residentDomainSpec } from './schema.ts'
 import type { ApprovalRef, PrincipalId, ResidentId, ResidentView } from './types.ts'
 
 /** Cancel reason recorded in the `turn/end` of a turn stopped by a freeze. */
 export const THREAD_FREEZE_CANCEL_REASON = 'resident-thread-frozen'
+
+/**
+ * Test both sources of a Resident admission exclusion.
+ * @param domain - Resident's open authoritative domain.
+ * @param id - resident whose new work may be blocked.
+ * @returns whether an editor or Workforce froze admission.
+ */
+export function isResidentAdmissionFrozen(domain: Domain<typeof residentDomainSpec>, id: ResidentId): boolean {
+  return domain.table('admission_freezes').get(id) !== undefined
+    || domain.table('offboarding_admission_fences').get(id) !== undefined
+}
 
 /** Dependencies of {@link ResidentControls}. */
 export interface ResidentControlsOptions {
@@ -38,7 +51,8 @@ export interface ResidentControlsOptions {
  * new work on a frozen thread live in the thread owner, which reads the same table.
  */
 export class ResidentControls implements ResidentControlService {
-  private readonly queues = new Map<SessionId, Promise<undefined>>()
+  private readonly threadQueues = new Map<SessionId, Promise<undefined>>()
+  private readonly residentQueues = new Map<ResidentId, Promise<undefined>>()
   private closed = false
 
   /** @param options - dependencies. */
@@ -47,7 +61,7 @@ export class ResidentControls implements ResidentControlService {
   /** Refuse further calls and wait for calls in progress, before the domain closes. */
   async dispose(): Promise<void> {
     this.closed = true
-    await Promise.all(this.queues.values())
+    await Promise.all([...this.threadQueues.values(), ...this.residentQueues.values()])
   }
 
   /** @inheritdoc */
@@ -56,6 +70,38 @@ export class ResidentControls implements ResidentControlService {
     if (!reason.trim()) throw new ResidentInputInvalid([{ path: 'reason', message: 'a freeze reason is required' }])
     if (this.options.resident(residentId) === undefined) throw new ResidentNotFound(residentId)
     await this.options.domain.table('admission_freezes').put(residentId, reason)
+    await this.drainResident(residentId)
+  }
+
+  /** @inheritdoc */
+  async fenceOffboarding(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void> {
+    this.assertOpen()
+    if (this.options.resident(residentId) === undefined) throw new ResidentNotFound(residentId)
+    await this.serialized(this.residentQueues, residentId, async () => {
+      this.assertOpen()
+      await this.options.domain.transaction((tx) => {
+        const fences = tx.table('offboarding_admission_fences')
+        const current = fences.get(residentId)
+        if (current === undefined) fences.put(residentId, owner)
+        else if (current !== owner) throw new ResidentOffboardingFenceConflict(residentId)
+      })
+      await this.drainResident(residentId)
+    })
+  }
+
+  /** @inheritdoc */
+  async releaseOffboardingFence(residentId: ResidentId, owner: OffboardingFenceOwner): Promise<void> {
+    this.assertOpen()
+    await this.serialized(this.residentQueues, residentId, async () => {
+      this.assertOpen()
+      await this.options.domain.transaction((tx) => {
+        const fences = tx.table('offboarding_admission_fences')
+        if (fences.get(residentId) === owner) fences.delete(residentId)
+      })
+    })
+  }
+
+  private async drainResident(residentId: ResidentId): Promise<void> {
     const agents = this.options.ctx.get('agents')
     const pending: Promise<void>[] = []
     for (const agent of agents?.list() ?? []) {
@@ -79,13 +125,13 @@ export class ResidentControls implements ResidentControlService {
 
   /** @inheritdoc */
   isResidentFrozen(residentId: ResidentId): boolean {
-    return this.options.domain.table('admission_freezes').get(residentId) !== undefined
+    return isResidentAdmissionFrozen(this.options.domain, residentId)
   }
 
   /** @inheritdoc */
   async freezeThread(request: FreezeThreadRequest): Promise<FreezeReceipt> {
     this.assertOpen()
-    return this.serialized(request.sessionId, async () => {
+    return this.serialized(this.threadQueues, request.sessionId, async () => {
       this.assertOpen()
       const { sessionId, residentId } = request
       const resident = this.options.resident(residentId)
@@ -111,7 +157,7 @@ export class ResidentControls implements ResidentControlService {
   /** @inheritdoc */
   async releaseThread(sessionId: SessionId, approval: ApprovalRef): Promise<ThreadFreezeRecord> {
     this.assertOpen()
-    return this.serialized(sessionId, async () => {
+    return this.serialized(this.threadQueues, sessionId, async () => {
       this.assertOpen()
       const freeze = this.options.domain.table('thread_freezes').get(sessionId)
       if (freeze === undefined) throw new ThreadNotFrozen(sessionId)
@@ -168,15 +214,15 @@ export class ResidentControls implements ResidentControlService {
     if (this.closed) throw new ResidentControlsClosed()
   }
 
-  /** Run `run` after earlier calls for the same Session settle; a failure reaches only its own caller. */
-  private async serialized<T>(key: SessionId, run: () => Promise<T>): Promise<T> {
-    const result = (this.queues.get(key) ?? Promise.resolve()).then(run)
+  /** Run `run` after earlier calls for the same owner settle; a failure reaches only its own caller. */
+  private async serialized<K, T>(queues: Map<K, Promise<undefined>>, key: K, run: () => Promise<T>): Promise<T> {
+    const result = (queues.get(key) ?? Promise.resolve()).then(run)
     const tail = result.then(() => undefined, (_failure: unknown) => undefined)
-    this.queues.set(key, tail)
+    queues.set(key, tail)
     try {
       return await result
     } finally {
-      if (this.queues.get(key) === tail) this.queues.delete(key)
+      if (queues.get(key) === tail) queues.delete(key)
     }
   }
 }

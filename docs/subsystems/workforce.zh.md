@@ -591,9 +591,9 @@ wake(residentId: ResidentId): Promise<WorkforceRecord>
 proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef): Promise<WorkforceProposal>
 
 /**
- * Execute an approved offboarding: move to `offboarding`, run the registered offboarders, then `archived`.
- * A failing step leaves the resident in `offboarding`; call {@link WorkforceService.resumeOffboarding}.
- * Repeat with the same owner and request to resume an incomplete offboarding.
+ * Freeze Resident admission durably before committing `offboarding`, then run the registered offboarders and archive.
+ * Retry with the same owner and request if the approval is still pending after a failed attempt.
+ * Call {@link WorkforceService.resumeOffboarding} or retry the approved request after a committed transition.
  * @param id - the offboarding proposal.
  * @param approval - the owner's approval, whose `requestId` is the proposal's inbox item.
  * @returns the archived record.
@@ -602,17 +602,18 @@ proposeOffboarding(residentId: ResidentId, reason: ProposalReason, by: MemberRef
  * @throws ApprovalReplayed when execution finished or the offboarding record changed.
  * @throws StaleApproval when the resident's record changed after the proposal.
  * @throws OffboardingNotDue when the reason is no longer due; the proposal stays pending and the record unchanged.
- * @throws OffboardingIncomplete when an offboarder fails.
+ * @throws OffboardingIncomplete when the Resident freeze or an offboarder fails.
  */
 offboard(id: WorkforceProposalId, approval: ApprovalRef): Promise<WorkforceRecord>
 
 /**
- * Dismiss a pending proposal, including one whose inbox item is already closed. Removes the stored proposal.
+ * Dismiss a pending proposal, including one whose inbox item is already closed. Releases its offboarding fence before removal.
  * @param id - proposal to reject.
  * @param by - the human owner.
  * @returns when removal is committed; the resident record is unchanged.
  * @throws WorkforceNotAuthorized when the caller is not the owner.
- * @throws ApprovalReplayed when execution has already begun.
+ * @throws ApprovalReplayed when the offboarding transition or rehire approval is already committed.
+ * @throws OffboardingIncomplete when the Resident provider cannot release an offboarding fence.
  */
 rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>
 
@@ -622,7 +623,7 @@ rejectProposal(id: WorkforceProposalId, by: MemberRef): Promise<void>
  * @returns the archived record.
  * @throws WorkforceRecordNotFound when the resident has no record.
  * @throws IllegalWorkforceTransition when the resident is not in `offboarding`.
- * @throws OffboardingIncomplete when an offboarder fails.
+ * @throws OffboardingIncomplete when the Resident freeze or an offboarder fails.
  */
 resumeOffboarding(residentId: ResidentId): Promise<WorkforceRecord>
 
@@ -869,8 +870,9 @@ Deployment adapters. Every method is required; unsupported cleanup must reject, 
 /**
  * Freeze all new admissions and drain writers; the freeze survives restart and remains until an approved rehire.
  * @param resident - identity whose admissions and writers to exclude.
+ * @param owner - exact approved request that may later release this fence.
  */
-freezeAndDrain(resident: ResidentId): Promise<void>
+freezeAndDrain(resident: ResidentId, owner: OffboardingFenceOwner): Promise<void>
 
 /**
  * Complete, read-only inventory including detached and historical Sessions, while writers remain excluded.
@@ -938,9 +940,10 @@ approveFreshGrants(key: string, resident: ResidentId, approval: ApprovalRef): Pr
 /**
  * Release the durable admission freeze after restoration; rejection must leave all admission exclusion intact.
  * @param resident - restored identity whose admissions may resume.
+ * @param owner - exact request whose fence may be removed.
  * @param approval - newly consumed rehire approval, verified by the adapter before release.
  */
-unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>
+unfreeze(resident: ResidentId, owner: OffboardingFenceOwner, approval: ApprovalRef): Promise<void>
 
 /**
  * Pause duties and freeze admissions for every workforce record still in `offboarding`.
@@ -949,7 +952,7 @@ unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>
 blockOffboardingAdmissions(): Promise<void>
 ```
 
-Types: [ApprovalRef](resident.zh.md) · [MemberRef](resident.zh.md) · [ResidentId](resident.zh.md)
+Types: [ApprovalRef](resident.zh.md) · [MemberRef](resident.zh.md) · [OffboardingFenceOwner](resident.zh.md) · [ResidentId](resident.zh.md)
 
 Source: [`packages/experimental/workforce/src/offboarding.ts`](../../packages/experimental/workforce/src/offboarding.ts)
 <!-- END GENERATED cordis-surface -->

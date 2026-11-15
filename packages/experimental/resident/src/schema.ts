@@ -6,6 +6,7 @@
  * @module @moonweaveai/dsh-experimental-resident/src/schema
  */
 
+import { brandString } from '@moonweaveai/dsh-brand'
 import { z } from 'zod'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
@@ -13,7 +14,7 @@ import type { ExtractionId } from '@moonweaveai/dsh-experimental-memory'
 import { extractionJobSchema, type ExtractionJob } from './episodes-schema.ts'
 import { CharterProposalId } from './charter-proposal.ts'
 import { pendingForgetRequestSchema, type PendingForgetRequest } from './memory-link.ts'
-import type { ThreadFreezeRecord } from './controls-types.ts'
+import type { OffboardingFenceOwner, ThreadFreezeRecord } from './controls-types.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 import { threadFreezeSchema } from './controls-schema.ts'
 import { residentThreadRecordSchema } from './threads-schema.ts'
@@ -216,10 +217,13 @@ export function charterRevisionKey(id: ResidentId, revision: number): string {
  */
 export const residentDomainSpec = defineDomain({
   name: 'resident',
-  version: 2,
+  version: 3,
   tables: {
     residents: domainTable<ResidentId, ResidentRecord>(residentRecordSchema),
     admission_freezes: domainTable<ResidentId, string>(z.string().min(1)),
+    offboarding_admission_fences: domainTable<ResidentId, OffboardingFenceOwner>(
+      z.string().min(1).transform(value => brandString<OffboardingFenceOwner>(value)),
+    ),
     charter_revisions: domainTable<string, CharterRevisionRecord>(charterRevisionRecordSchema),
     resident_thread: domainTable<SessionId, ResidentThreadRecord>(residentThreadRecordSchema),
     episode_extraction_jobs: domainTable<ExtractionId, ExtractionJob>(extractionJobSchema),
