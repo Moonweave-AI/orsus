@@ -1732,6 +1732,60 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a disposer that removes this registration.',
         throws: ['DutyError with `DUTY_CLOSED` when the service has disposed.'],
       },
+      {
+        signature: 'beforeDelivery(hook: DutyAdmissionHook): () => void',
+        description: 'Register a hook that runs after admission checks pass and before the trigger is delivered. Hooks for one resident and duty finish one delivery before the next hook starts. After the hooks return, pause, token budget, concurrency, quiet hours, dedupe, cooldown, activation caps, and the presence of the resident and duty are checked again. A charter revision change by itself does not drop the trigger. The same checks run once more after the thread is open and memory is recalled, immediately before the trigger is queued. A trigger that fails that last check is dropped or deferred and is not queued. A hook may set `trigger.experiment`; the queued message source keeps that identity. A rejection drops the event with `admission-hook` and does not open a thread. A failed recheck drops or defers the event and does not open a thread.',
+        parameters: [{ name: 'hook', description: 'called with the admitted trigger. Resolve before the trigger may be delivered.' }],
+        returns: 'a disposer that removes the hook.',
+      },
+    ],
+  },
+  {
+    key: 'experiments',
+    summary: 'Charter and skill trials for one duty.',
+    description: 'Charter and skill trials for one duty. The provider alternates versions before each admitted trigger is delivered, then keeps the version with the better sufficient scorecard sample.',
+    methods: [
+      {
+        signature: 'start(request: ExperimentRequest): Promise<Experiment>',
+        description: 'Open a trial for an active or improving resident. The charter is unchanged until the first assigned trigger.',
+        parameters: [{ name: 'request', description: 'the duty and the two versions.' }],
+        returns: 'the stored trial.',
+        throws: ['ExperimentInvalid when the resident, duty, or versions cannot be trialed.', 'ExperimentConflict when that resident and duty already have a trial that is not kept.', 'ExperimentApprovalRequired when a charter version changes a protected field and no approval is supplied.', 'ExperimentClosed when the service is closed.'],
+      },
+      {
+        signature: 'noteTrigger(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined>',
+        description: 'Assign the next version to a trigger and amend the charter before that trigger is delivered. A repeated trigger id returns the original assignment and does not amend again. `appliedAt` is `trigger.at` when given, otherwise the clock after the charter amendment commits. Application at or after the trial end finishes the trial and returns `undefined`. Application before the trial start throws. A source time before the start does not, when application is inside the window. A resident and duty with no running trial returns `undefined`. The returned assignment includes `identity`, the charter fields applied for this trigger. The trial row stores it with the assignment, so a repeated trigger id returns the same identity after a restart. A stored assignment without `identity` throws `ExperimentInvalid` on replay. The workforce plugin calls this from duty admission before the trigger message is queued.',
+        parameters: [{ name: 'trigger', description: 'the trigger about to be delivered. `triggerId` is that trigger\'s event id.' }],
+        returns: 'the assignment, or `undefined` when no running trial takes it.',
+        throws: ['ExperimentInvalid when the trigger id or time is not storable, or the application time is before the trial start.', 'ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.', 'ExperimentCharterRejected when the amendment fails. The trigger is not recorded.', 'ExperimentClosed when the service is closed.'],
+      },
+      {
+        signature: 'run(): Promise<void>',
+        description: 'Notice a partial duty-ledger page and settle every trial whose window has ended. Assignments come from `noteTrigger` before delivery. This does not label a trigger already in the ledger. The routine calls this on `experimentCheckMinutes`. A second call while one is still running waits.',
+        parameters: [],
+        throws: ['ExperimentClosed when the service is closed.', 'ExperimentMetricFailed when a due trial\'s scorecard read fails. That trial stays `running`.', 'ExperimentCharterRejected when an in-window amendment fails.', 'ExperimentDecisionFailed when the decision log rejects the result. The trial stays `settling`.'],
+      },
+      {
+        signature: 'supplyApproval(id: ExperimentId, approval: ApprovalRef): Promise<Experiment>',
+        description: 'Store a human approval and retry a trial that is waiting on a protected charter change.',
+        parameters: [{ name: 'id', description: 'the trial.' }, { name: 'approval', description: 'the human approval `amendCharter` will check.' }],
+        returns: 'the trial after the retry, or still `running` when the window has not ended.',
+        throws: ['ExperimentNotFound when no trial has that id.', 'ExperimentInvalid when the approval cannot be stored.', 'ExperimentClosed when the service is closed.'],
+      },
+      {
+        signature: 'get(id: ExperimentId): Experiment | undefined',
+        description: 'Read one trial.',
+        parameters: [{ name: 'id', description: 'the trial.' }],
+        returns: 'a copy, or `undefined`.',
+        throws: ['ExperimentClosed when the service is closed.'],
+      },
+      {
+        signature: 'list(residentId?: ResidentId): readonly Experiment[]',
+        description: 'Read trials, oldest start first.',
+        parameters: [{ name: 'residentId', description: 'when supplied, only that resident\'s trials.' }],
+        returns: 'copies.',
+        throws: ['ExperimentClosed when the service is closed.'],
+      },
     ],
   },
   {
@@ -4123,6 +4177,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'stored thread records, ordered by activity descending, then topic key.',
       },
       {
+        signature: 'registerIdentityMessage(reader: ResidentIdentityMessageReader): () => void',
+        description: 'Register a reader for experiment identity carried on a queued user message. The resident identity context asks readers in registration order and renders the first fields one returns.',
+        parameters: [{ name: 'reader', description: 'returns charter fields for a message, or `undefined` when that message has none.' }],
+        returns: 'a disposer that removes the reader. Calling it again has no effect.',
+      },
+      {
         signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',
         description: 'Retire a resident. Its charter and revisions stay readable.',
         parameters: [{ name: 'id', description: 'resident to retire.' }, { name: 'approval', description: 'the human approval for retiring the resident, recorded as `archivedBy`.' }],
@@ -4479,6 +4539,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read a resident\'s cards, newest period first.',
         parameters: [{ name: 'residentId', description: 'the resident.' }],
         returns: 'the cards.',
+      },
+      {
+        signature: 'measure(residentId: ResidentId, window: ScorecardWindow): Promise<readonly MetricResult[]>',
+        description: 'Read one resident\'s metrics for a window without storing a card or applying a review. Charter and skill trials use this to compare the time each version was in effect.',
+        parameters: [{ name: 'residentId', description: 'the resident.' }, { name: 'window', description: 'the half-open range to measure.' }],
+        returns: 'one result per metric, in report order.',
+        throws: ['WorkforceClosed when the service is closed.', 'ScorecardSourceFailed when a source throws.', 'ScorecardReadingInvalid when a source returns a reading outside its range.'],
       },
       {
         signature: 'onCard(listener: ScorecardListener): () => void',
@@ -10373,6 +10440,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AdmittedPromptContentPart = {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'image\';\n    readonly attachment: ImageAttachmentRef;\n} | {\n    readonly type: \'file\';\n    readonly attachment: FileAttachmentRef;\n};',
   },
   {
+    name: 'AdmittedTrigger',
+    declaration: 'export interface AdmittedTrigger {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly event: TriggerEvent;\n    experiment?: DutyTriggerExperiment | undefined;\n}',
+  },
+  {
     name: 'AfterScheduleRecord',
     declaration: 'export interface AfterScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'after\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly afterSeconds: number;\n    readonly scheduledAt: string;\n}',
   },
@@ -10991,6 +11062,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CharterDraft',
     declaration: 'export type CharterDraft = Omit<Charter, \'residentId\' | \'revision\'>;',
+  },
+  {
+    name: 'CharterExperimentRequest',
+    declaration: 'export interface CharterExperimentRequest {\n    readonly kind: \'charter\';\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly a: CharterPatch;\n    readonly b: CharterPatch;\n    readonly approval?: ApprovalRef | undefined;\n}',
+  },
+  {
+    name: 'CharterExperimentSubject',
+    declaration: 'export interface CharterExperimentSubject {\n    readonly kind: \'charter\';\n    readonly a: CharterPatch;\n    readonly b: CharterPatch;\n    readonly baseline: CharterPatch;\n}',
   },
   {
     name: 'CharterPatch',
@@ -11778,7 +11857,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DropReason',
-    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\' | \'lifecycle\' | \'autonomy-cap\';',
+    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\' | \'lifecycle\' | \'admission-hook\' | \'autonomy-cap\';',
   },
   {
     name: 'DshEnvironment',
@@ -11787,6 +11866,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DshEnvironmentKey',
     declaration: 'export type DshEnvironmentKey = `${typeof DSH_ENV_PREFIX}${string}`;',
+  },
+  {
+    name: 'DutyAdmissionHook',
+    declaration: 'export type DutyAdmissionHook = (trigger: AdmittedTrigger) => Promise<void>;',
   },
   {
     name: 'DutyDeliveryOptions',
@@ -11819,6 +11902,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DutySpec',
     declaration: 'export interface DutySpec {\n    readonly id: DutyId;\n    readonly kind: DutyKind;\n    readonly triggers: readonly TriggerSpec[];\n    readonly procedure: SkillRef | string;\n    readonly output: DutyOutput;\n    readonly autonomy: AutonomyLevel;\n    readonly topicKey: TopicKeyRule;\n    readonly cooldownMs: number;\n    readonly maxActivationsPerDay: number;\n    readonly responseDeadlineMs?: number | undefined;\n}',
+  },
+  {
+    name: 'DutyTriggerExperiment',
+    declaration: 'export interface DutyTriggerExperiment extends ResidentIdentityFields {\n    readonly variant: \'a\' | \'b\';\n}',
   },
   {
     name: 'DynamicCordisPackage',
@@ -11927,6 +12014,54 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionSessions',
     declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+  },
+  {
+    name: 'Experiment',
+    declaration: 'export interface Experiment {\n    readonly id: ExperimentId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly circleId: CircleId;\n    readonly subject: ExperimentSubject;\n    readonly approval?: ApprovalRecord | undefined;\n    readonly startedAt: number;\n    readonly endsAt: number;\n    readonly state: ExperimentState;\n    readonly assignments: readonly ExperimentAssignment[];\n    readonly truncated: boolean;\n    readonly outcome?: ExperimentOutcome | undefined;\n}',
+  },
+  {
+    name: 'ExperimentAssignment',
+    declaration: 'export interface ExperimentAssignment {\n    readonly triggerId: string;\n    readonly variant: ExperimentVariant;\n    readonly at: number;\n    readonly appliedAt: number;\n    readonly identity?: ResidentIdentityFields | undefined;\n}',
+  },
+  {
+    name: 'ExperimentComparison',
+    declaration: 'export type ExperimentComparison = \'winner\' | \'tie\' | \'inconclusive\';',
+  },
+  {
+    name: 'ExperimentId',
+    declaration: 'export type ExperimentId = Branded<\'ExperimentId\'>;',
+  },
+  {
+    name: 'ExperimentKept',
+    declaration: 'export type ExperimentKept = ExperimentVariant | \'baseline\';',
+  },
+  {
+    name: 'ExperimentMetricScore',
+    declaration: 'export interface ExperimentMetricScore {\n    readonly metric: ScorecardMetric;\n    readonly a?: number | undefined;\n    readonly b?: number | undefined;\n    readonly aSample?: number | undefined;\n    readonly bSample?: number | undefined;\n}',
+  },
+  {
+    name: 'ExperimentOutcome',
+    declaration: 'export interface ExperimentOutcome {\n    readonly comparison: ExperimentComparison;\n    readonly kept: ExperimentKept;\n    readonly reason: string;\n    readonly decisionId?: DecisionRecordId | undefined;\n    readonly metrics: readonly ExperimentMetricScore[];\n}',
+  },
+  {
+    name: 'ExperimentRequest',
+    declaration: 'export type ExperimentRequest = CharterExperimentRequest | SkillExperimentRequest;',
+  },
+  {
+    name: 'ExperimentState',
+    declaration: 'export type ExperimentState = \'running\' | \'settling\' | \'awaiting-approval\' | \'kept\';',
+  },
+  {
+    name: 'ExperimentSubject',
+    declaration: 'export type ExperimentSubject = CharterExperimentSubject | SkillExperimentSubject;',
+  },
+  {
+    name: 'ExperimentTrigger',
+    declaration: 'export interface ExperimentTrigger {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly triggerId: string;\n    readonly at?: number | undefined;\n    readonly occurredAt?: number | undefined;\n}',
+  },
+  {
+    name: 'ExperimentVariant',
+    declaration: 'export type ExperimentVariant = \'a\' | \'b\';',
   },
   {
     name: 'ExternalAction',
@@ -13301,6 +13436,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NorthStar {\n    readonly title: string;\n    readonly statement: string;\n    readonly setBy: MemberRef;\n    readonly updatedAt: number;\n}',
   },
   {
+    name: 'NotedAssignment',
+    declaration: 'export interface NotedAssignment extends ExperimentAssignment {\n    readonly identity: ResidentIdentityFields;\n}',
+  },
+  {
     name: 'NotFutureError',
     declaration: 'export interface NotFutureError {\n    readonly code: \'not_future\';\n    readonly message: string;\n}',
   },
@@ -14395,6 +14534,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResidentChangeListener',
     declaration: 'export type ResidentChangeListener = (change: ResidentChange) => void | Promise<void>;',
+  },
+  {
+    name: 'ResidentIdentityFields',
+    declaration: 'export interface ResidentIdentityFields {\n    readonly name: string;\n    readonly roleTitle: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly {\n        readonly kind: string;\n        readonly summary: string;\n    }[];\n    readonly autonomy: string;\n    readonly escalation: readonly MemberRef[];\n    readonly personaPage: PageRef;\n}',
+  },
+  {
+    name: 'ResidentIdentityMessageReader',
+    declaration: 'export type ResidentIdentityMessageReader = (message: UserMessage) => ResidentIdentityFields | undefined;',
   },
   {
     name: 'ResidentState',
@@ -15579,6 +15726,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillEvidenceBinding',
     declaration: 'export interface SkillEvidenceBinding {\n    readonly candidateRevision: number;\n    readonly candidateSha256: string;\n    readonly evidenceVersion: number;\n}',
+  },
+  {
+    name: 'SkillExperimentRequest',
+    declaration: 'export interface SkillExperimentRequest {\n    readonly kind: \'skill\';\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly a: string;\n    readonly b: string;\n    readonly approval?: ApprovalRef | undefined;\n}',
+  },
+  {
+    name: 'SkillExperimentSubject',
+    declaration: 'export interface SkillExperimentSubject {\n    readonly kind: \'skill\';\n    readonly a: string;\n    readonly b: string;\n    readonly baseline: SkillRef | string;\n}',
   },
   {
     name: 'SkillGate',

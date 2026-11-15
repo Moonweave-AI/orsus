@@ -79,6 +79,7 @@ async function boot(
     archive: vi.fn<ResidentService['archive']>(),
     reactivate: vi.fn<ResidentService['reactivate']>(),
     registerCharterResolver: vi.fn<ResidentService['registerCharterResolver']>(),
+    registerIdentityMessage: vi.fn<ResidentService['registerIdentityMessage']>(),
     onChange: vi.fn<ResidentService['onChange']>(),
     registerAdmissionPrecondition: () => () => undefined,
   }

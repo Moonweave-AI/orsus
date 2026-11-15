@@ -83,7 +83,7 @@ export class FakeInbox {
   private n = 0
 
   readonly service: HumanInboxService = {
-    revokeResident: () => Promise.resolve(),
+    revokeResident: async () => undefined,
     post: (input: NewInboxItem) => {
       if (this.failPost !== undefined) return Promise.reject(this.failPost)
       this.n += 1
@@ -137,6 +137,7 @@ export class FakeDuties {
     resume: () => Promise.resolve(),
     isPaused: () => false,
     setTriageHandler: () => undefined,
+    beforeDelivery: () => () => undefined,
   }
 }
 

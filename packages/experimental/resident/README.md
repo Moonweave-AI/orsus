@@ -176,7 +176,7 @@ Validation runs before the transaction, because resolvers are asynchronous and a
 
 #### What the model sees
 
-A resident thread receives the required `resident:identity` runtime context with its current charter and self-summary. The loop records it in the Session. Human escalation names require a Host resolver scoped to the authorized persona Space. If it cannot resolve a name, the context uses the charter's member identifier. An ordinary fork has no active resident identity. Unloading the resident plugin detaches identity from Agents resumed outside the resident thread service.
+A resident thread receives the required `resident:identity` runtime context. It renders the live charter, unless a queued or claimed user message carries experiment charter fields; that message renders those fields until the turn that claims it ends. The self-summary is still read at preparation. The loop records the rendered text in the Session. Human escalation names require a Host resolver scoped to the authorized persona Space. If it cannot resolve a name, the context uses the charter's member identifier. An ordinary fork has no active resident identity. Unloading the resident plugin detaches identity from Agents resumed outside the resident thread service.
 
 #### Token effect
 

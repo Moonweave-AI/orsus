@@ -9,6 +9,7 @@ import type { SessionId } from '@moonweaveai/dsh-session'
 import type { CharterProposalId } from './charter-proposal.ts'
 import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@moonweaveai/dsh-agent'
 import type { CharterResolver } from './charter-resolvers.ts'
+import type { ResidentIdentityMessageReader } from './context.ts'
 import type { ResidentThreadRecord } from './threads-types.ts'
 import type {
   ApprovalRef, Charter, CharterDraft, CharterPatch, ResidentId, ResidentState, ResidentView, TopicKey,
@@ -167,6 +168,14 @@ export interface ResidentService {
    * @returns stored thread records, ordered by activity descending, then topic key.
    */
   threads(id: ResidentId): readonly ResidentThreadRecord[]
+
+  /**
+   * Register a reader for experiment identity carried on a queued user message.
+   * The resident identity context asks readers in registration order and renders the first fields one returns.
+   * @param reader - returns charter fields for a message, or `undefined` when that message has none.
+   * @returns a disposer that removes the reader. Calling it again has no effect.
+   */
+  registerIdentityMessage(reader: ResidentIdentityMessageReader): () => void
 
   /**
    * Retire a resident. Its charter and revisions stay readable.

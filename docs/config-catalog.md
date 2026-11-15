@@ -1360,13 +1360,14 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
 
-- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...appCenterInject])`
+- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...automationsInject, ...appCenterInject])`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:30`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:34`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
-/** Goals Space binding, dashboard limits, the signal radar, and the owner-only app center. */
-export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig & AppCenterControllerConfig
+/** Goals Space binding, dashboard limits, the signal radar, the editor under `automations`, and the owner-only app center. */
+export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig & AutomationsControllerConfig
+  & AppCenterControllerConfig
 
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
 export interface GoalsConfig {
@@ -1396,6 +1397,12 @@ export interface SignalsControllerConfig {
   readonly signals: SignalsConfig
 }
 
+/** Plugin configuration of this controller after defaults are applied. */
+export interface AutomationsControllerConfig {
+  /** Editor tunables. */
+  readonly automations: AutomationsConfig
+}
+
 /** Plugin configuration slice owned by the app center. */
 export interface AppCenterControllerConfig {
   /** App center limits and live lists. */
@@ -1414,6 +1421,27 @@ export interface SignalsConfig {
   signalPreviewLimit: number
   /** Most inbox items scanned per call to find proposals that cite stories. */
   inboxScanLimit: number
+}
+
+/** Counts and the Space binding of the editor. */
+export interface AutomationsConfig {
+  /**
+   * Space whose members may edit rules. Null uses the Goals `spaceId` so an existing deployment
+   * keeps loading.
+   */
+  spaceId: string | null
+  /** Most readable rules returned by one list. */
+  maxListedRules: number
+  /** Most runs returned for one rule. */
+  maxRuns: number
+  /** Most characters of one draft field. */
+  maxFieldChars: number
+  /** Most readable pages offered as a scope or a sample. */
+  samplePageLimit: number
+  /** Most actions in one draft. */
+  maxActions: number
+  /** Most condition rows in one draft. */
+  maxConditions: number
 }
 
 /** MCP and sync caps, plus the two live lists. */
@@ -1603,6 +1631,36 @@ export interface SpaceChatClientConfig {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-views -->
+<a id="moonweaveaidsh-experimental-client-ui-space-views"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-space-views`
+
+- `source`: [`packages/experimental/client-ui-space-views/src/form/controller.ts:19`](../packages/experimental/client-ui-space-views/src/form/controller.ts)
+
+```ts config-catalog
+/** Validated limits for titles, fields, listed automations, and the scope walk. */
+export interface FormConfig {
+  /** Most characters in a title. The raw title and the trimmed title must both fit. At most 300. */
+  readonly maxTitleChars: number
+  /** Most characters in one field before trim. */
+  readonly maxFieldChars: number
+  /** Most configured fields, and most fields in one submission. */
+  readonly maxFields: number
+  /** Most automation ids stored on the form. */
+  readonly maxAutomations: number
+  /** Most ancestors walked while deciding whether a rule is in scope. */
+  readonly maxScopeDepth: number
+  /** Most submissions one member may start in one window, counting retries. */
+  readonly maxSubmissionsPerWindow: number
+  /** Length in milliseconds of the admission window. */
+  readonly submissionWindowMs: number
+  /** Most submissions one member may have running at once. */
+  readonly maxConcurrentSubmissions: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-views -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp -->
 <a id="moonweaveaidsh-experimental-computer-use-cua-driver-mcp"></a>
 
@@ -1648,7 +1706,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:57`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:58`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -2147,7 +2205,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:62`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:63`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2509,7 +2567,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:99`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:113`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -2558,6 +2616,16 @@ export interface Config {
   scorecardMaxSafetyEvents: number
   /** Fewest activations per week. */
   scorecardMinWeeklyActivations: number
+  /** Days two charter or skill versions run on one duty before the trial keeps one. */
+  experimentDays: number
+  /** Minutes between duty-ledger reads and trial settlement. */
+  experimentCheckMinutes: number
+  /** Most duty-ledger rows read for one resident in one check. */
+  experimentLedgerLimit: number
+  /** Most triggers one trial records. */
+  experimentMaxAssignments: number
+  /** Fewest observations on each version before a metric can decide the winner. */
+  experimentMinSample: number
   /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
   assembly?: AssemblyConfig | undefined
 }
@@ -6017,7 +6085,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | — | [`packages/experimental/client-ui-command-palette/src/index.ts`](../packages/experimental/client-ui-command-palette/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | — | [`packages/experimental/client-ui-messages/src/index.ts`](../packages/experimental/client-ui-messages/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | — | [`packages/experimental/client-ui-resident/src/index.ts`](../packages/experimental/client-ui-resident/src/index.ts) |
-| `@moonweaveai/dsh-experimental-client-ui-space-views` | — | [`packages/experimental/client-ui-space-views/src/index.ts`](../packages/experimental/client-ui-space-views/src/index.ts) |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | — | [`packages/experimental/client-ui-voice-input/src/index.ts`](../packages/experimental/client-ui-voice-input/src/index.ts) |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | `spaceRegistry` · `residents` · `memory` · `residentCharters` | [`packages/experimental/resident-profile-controller/src/index.ts`](../packages/experimental/resident-profile-controller/src/index.ts) |

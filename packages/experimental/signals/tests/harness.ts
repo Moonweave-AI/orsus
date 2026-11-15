@@ -154,6 +154,7 @@ function providePorts(ctx: Context, harness: Harness): void {
     isPaused: () => false,
     setTriageHandler: () => undefined,
     registerLifecycleAdmission: () => () => undefined,
+    beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
     provision: () => Promise.reject(new Error('unused')),
@@ -166,6 +167,7 @@ function providePorts(ctx: Context, harness: Harness): void {
     reactivate: () => Promise.reject(new Error('unused')),
     validateCharter: () => Promise.resolve(),
     registerCharterResolver: () => () => undefined,
+    registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
     registerAdmissionPrecondition: () => () => undefined,
   }

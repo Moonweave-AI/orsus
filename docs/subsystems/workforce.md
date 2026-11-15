@@ -75,6 +75,87 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxexperiments--experimentservice"></a>
+
+### `ctx.experiments` — `ExperimentService`
+
+Charter and skill trials for one duty. The provider alternates versions before each admitted trigger is delivered, then keeps the version with the better sufficient scorecard sample.
+
+```ts cordis-catalog
+/**
+ * Open a trial for an active or improving resident. The charter is unchanged until the first assigned trigger.
+ * @param request - the duty and the two versions.
+ * @returns the stored trial.
+ * @throws ExperimentInvalid when the resident, duty, or versions cannot be trialed.
+ * @throws ExperimentConflict when that resident and duty already have a trial that is not kept.
+ * @throws ExperimentApprovalRequired when a charter version changes a protected field and no approval is supplied.
+ * @throws ExperimentClosed when the service is closed.
+ */
+start(request: ExperimentRequest): Promise<Experiment>
+
+/**
+ * Assign the next version to a trigger and amend the charter before that trigger is delivered.
+ * A repeated trigger id returns the original assignment and does not amend again.
+ * `appliedAt` is `trigger.at` when given, otherwise the clock after the charter amendment commits.
+ * Application at or after the trial end finishes the trial and returns `undefined`.
+ * Application before the trial start throws. A source time before the start does not, when application is inside the window.
+ * A resident and duty with no running trial returns `undefined`.
+ * The returned assignment includes `identity`, the charter fields applied for this trigger.
+ * The trial row stores it with the assignment, so a repeated trigger id returns the same identity after a restart.
+ * A stored assignment without `identity` throws `ExperimentInvalid` on replay.
+ * The workforce plugin calls this from duty admission before the trigger message is queued.
+ * @param trigger - the trigger about to be delivered. `triggerId` is that trigger's event id.
+ * @returns the assignment, or `undefined` when no running trial takes it.
+ * @throws ExperimentInvalid when the trigger id or time is not storable, or the application time is before the trial start.
+ * @throws ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.
+ * @throws ExperimentCharterRejected when the amendment fails. The trigger is not recorded.
+ * @throws ExperimentClosed when the service is closed.
+ */
+noteTrigger(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined>
+
+/**
+ * Notice a partial duty-ledger page and settle every trial whose window has ended.
+ * Assignments come from `noteTrigger` before delivery. This does not label a trigger already in the ledger.
+ * The routine calls this on `experimentCheckMinutes`. A second call while one is still running waits.
+ * @throws ExperimentClosed when the service is closed.
+ * @throws ExperimentMetricFailed when a due trial's scorecard read fails. That trial stays `running`.
+ * @throws ExperimentCharterRejected when an in-window amendment fails.
+ * @throws ExperimentDecisionFailed when the decision log rejects the result. The trial stays `settling`.
+ */
+run(): Promise<void>
+
+/**
+ * Store a human approval and retry a trial that is waiting on a protected charter change.
+ * @param id - the trial.
+ * @param approval - the human approval `amendCharter` will check.
+ * @returns the trial after the retry, or still `running` when the window has not ended.
+ * @throws ExperimentNotFound when no trial has that id.
+ * @throws ExperimentInvalid when the approval cannot be stored.
+ * @throws ExperimentClosed when the service is closed.
+ */
+supplyApproval(id: ExperimentId, approval: ApprovalRef): Promise<Experiment>
+
+/**
+ * Read one trial.
+ * @param id - the trial.
+ * @returns a copy, or `undefined`.
+ * @throws ExperimentClosed when the service is closed.
+ */
+get(id: ExperimentId): Experiment | undefined
+
+/**
+ * Read trials, oldest start first.
+ * @param residentId - when supplied, only that resident's trials.
+ * @returns copies.
+ * @throws ExperimentClosed when the service is closed.
+ */
+list(residentId?: ResidentId): readonly Experiment[]
+```
+
+Types: [ApprovalRef](resident.md) · [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/experiments-types.ts`](../../packages/experimental/workforce/src/experiments-types.ts)
+
 <a id="ctxprobation--probationrunner"></a>
 
 ### `ctx.probation` — `ProbationRunner`
@@ -188,6 +269,18 @@ card(id: ScorecardId): Scorecard | undefined
  * @returns the cards.
  */
 cards(residentId: ResidentId): readonly Scorecard[]
+
+/**
+ * Read one resident's metrics for a window without storing a card or applying a review.
+ * Charter and skill trials use this to compare the time each version was in effect.
+ * @param residentId - the resident.
+ * @param window - the half-open range to measure.
+ * @returns one result per metric, in report order.
+ * @throws WorkforceClosed when the service is closed.
+ * @throws ScorecardSourceFailed when a source throws.
+ * @throws ScorecardReadingInvalid when a source returns a reading outside its range.
+ */
+measure(residentId: ResidentId, window: ScorecardWindow): Promise<readonly MetricResult[]>
 
 /**
  * Observe applied cards.

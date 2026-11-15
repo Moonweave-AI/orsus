@@ -1130,13 +1130,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards.',
   },
   {
-    key: 'probation',
-    pkg: 'experimental-workforce',
-    title: 'Probation runner',
-    mode: 'core',
-    note: 'Runs a probationary resident through the pinned role-evaluation tasks in isolated attempts via an explicit execution provider, grades each run, and reports the suite pass rate.',
-  },
-  {
     key: 'workforceOffboarding',
     pkg: 'experimental-workforce',
     title: 'Resident offboarding',
@@ -1163,6 +1156,20 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Resident credential grants',
     mode: 'core',
     note: 'Ledger of per-resident credential names that the credential service consults; offboarding revokes the rows.',
+  },
+  {
+    key: 'experiments',
+    pkg: 'experimental-workforce',
+    title: 'Role experiments',
+    mode: 'core',
+    note: 'Alternates two charter patches or skill names across admitted triggers of one duty, keeps the scorecard winner after the trial window, and restores the starting charter on a tie or incomparable sample.',
+  },
+  {
+    key: 'probation',
+    pkg: 'experimental-workforce',
+    title: 'Probation runner',
+    mode: 'core',
+    note: 'Runs a probationary resident through the pinned role-evaluation tasks in isolated attempts via an explicit execution provider, grades each run, and reports the suite pass rate.',
   },
   {
     key: 'roleTemplates',

@@ -6,7 +6,6 @@ import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { SpaceViewOwnerProps } from '@moonweaveai/dsh-client-ui-space/client'
-import { apply as nodeApply } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { api } from '../../../client/ui-space/tests/space-api.ts'
@@ -115,7 +114,7 @@ describe('Space views browser plugin', () => {
     expect(entries()).toHaveLength(0)
   })
 
-  it('keeps the node half inert', () => {
-    expect(() => { nodeApply() }).not.toThrow()
+  it('keeps browser registration on slots and locale', () => {
+    expect(inject).toEqual(['slots', 'locale'])
   })
 })

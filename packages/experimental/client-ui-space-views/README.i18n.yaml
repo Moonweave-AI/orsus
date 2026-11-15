@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-space-views/README.md
 /:
-  en: 73f27dd2e550812f
-  zh: e63d5e70981af8a4
+  en: 557c515afe02390f
+  zh: 0cea52d94fa887ed
 /moonweaveai-dsh-experimental-client-ui-space-views:
   en: 32f191e30eb8b59b
   zh: af0bff4eb32f97aa
 /moonweaveai-dsh-experimental-client-ui-space-views/summary:
-  en: 46f2a669f36bac31
-  zh: 55e03d197a5de2f1
+  en: 016db44909234601
+  zh: f11c22d8514cf347
 /moonweaveai-dsh-experimental-client-ui-space-views/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-dsh-experimental-client-ui-space-views/use-this-package:
-  en: 5c01a801cb3ca280
-  zh: 7dca56a0e682c4aa
+  en: 3fcfe7a34104d31e
+  zh: 41050328a1c191a4
 /moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/register-a-renderer:
   en: 8616adb2203f0ac4
   zh: 80db26852e8624c5
@@ -41,15 +41,18 @@
 /moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/activity-view:
   en: 31f19f5a423881d2
   zh: 8725884c2b6aa22c
+/moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/form-view:
+  en: ef971003472d09f0
+  zh: ddf77de5521008db
 /moonweaveai-dsh-experimental-client-ui-space-views/use-this-package/install-notice:
   en: 51487d1cb97c91e7
   zh: 87d9488c27349a6a
 /moonweaveai-dsh-experimental-client-ui-space-views/understand-the-implementation:
-  en: 549ee1f7ada1daab
-  zh: a847be1d57f1ee27
+  en: bcbea585f52c4fe3
+  zh: 81b269f8cfd7b699
 /moonweaveai-dsh-experimental-client-ui-space-views/further-exploration:
-  en: 7e6914065d1c7a47
-  zh: 06a42d70686cf000
+  en: ec49a4708903ce87
+  zh: c46c8692f20c666f
 /moonweaveai-dsh-experimental-client-ui-space-views/model-experience:
   en: c7b98fd4f93a5fa3
   zh: 89c09ebfd79704e0
@@ -57,8 +60,8 @@
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6
 /moonweaveai-dsh-experimental-client-ui-space-views/known-limitations-and-deferred-work:
-  en: b24d5d9a882ddf81
-  zh: d6d39ab9a4a2d787
+  en: 4c2549e95684a14b
+  zh: 97aed3873822b6a2
 /moonweaveai-dsh-experimental-client-ui-space-views/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

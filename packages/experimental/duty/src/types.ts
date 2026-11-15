@@ -7,6 +7,7 @@
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { ContentBlock } from '@moonweaveai/dsh-llm'
 import type { SessionId } from '@moonweaveai/dsh-session'
+import type { ResidentIdentityFields } from '@moonweaveai/dsh-experimental-resident'
 import type {
   AutonomyLevel, DutyId, MemberRef, ResidentId, TopicKey,
 } from '@moonweaveai/dsh-experimental-resident/types'
@@ -104,6 +105,7 @@ export type DropReason =
   | 'paused'
   | 'triage-noop'
   | 'lifecycle'
+  | 'admission-hook'
   | 'autonomy-cap'
 
 /** Ceilings an automation trigger asks duty admission to install. */
@@ -271,6 +273,35 @@ export interface DutyLifecycleAdmission {
   deny(residentId: ResidentId): string | undefined
 }
 
+
+/**
+ * Charter fields of the experiment version assigned to one trigger.
+ * Delivery copies this onto the queued `duty-trigger` message.
+ */
+export interface DutyTriggerExperiment extends ResidentIdentityFields {
+  readonly variant: 'a' | 'b'
+}
+
+/** A trigger that passed admission and has not been delivered. */
+export interface AdmittedTrigger {
+  readonly residentId: ResidentId
+  readonly dutyId: DutyId
+  /** The event whose id the queued trigger message will carry. */
+  readonly event: TriggerEvent
+  /**
+   * Identity of the experiment version assigned to this trigger.
+   * A hook may set it before returning. Absent when the trigger has no assignment.
+   */
+  experiment?: DutyTriggerExperiment | undefined
+}
+
+/**
+ * Runs after admission checks pass and before the trigger is delivered.
+ * @param trigger - the admitted trigger.
+ * @returns a promise that settles before delivery. Rejection skips delivery.
+ */
+export type DutyAdmissionHook = (trigger: AdmittedTrigger) => Promise<void>
+
 /** Public service interface provided at `ctx.duties`. */
 export interface DutyService {
   /**
@@ -332,4 +363,20 @@ export interface DutyService {
    * @throws DutyError with `DUTY_CLOSED` when the service has disposed.
    */
   registerLifecycleAdmission(check: DutyLifecycleAdmission): () => void
+
+  /**
+   * Register a hook that runs after admission checks pass and before the trigger is delivered.
+   * Hooks for one resident and duty finish one delivery before the next hook starts.
+   * After the hooks return, pause, token budget, concurrency, quiet hours, dedupe, cooldown,
+   * activation caps, and the presence of the resident and duty are checked again.
+   * A charter revision change by itself does not drop the trigger.
+   * The same checks run once more after the thread is open and memory is recalled, immediately before the trigger is queued.
+   * A trigger that fails that last check is dropped or deferred and is not queued.
+   * A hook may set `trigger.experiment`; the queued message source keeps that identity.
+   * A rejection drops the event with `admission-hook` and does not open a thread.
+   * A failed recheck drops or defers the event and does not open a thread.
+   * @param hook - called with the admitted trigger. Resolve before the trigger may be delivered.
+   * @returns a disposer that removes the hook.
+   */
+  beforeDelivery(hook: DutyAdmissionHook): () => void
 }

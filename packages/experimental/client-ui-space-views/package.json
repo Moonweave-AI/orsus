@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-space-views",
-  "description": "Web renderer slot for Space saved view kinds, with an install notice for kinds no plugin renders",
+  "description": "Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -22,6 +22,10 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
+    "./types": {
+      "types": "./lib/types/form/types.d.ts",
+      "default": "./lib/types/form/types.js"
+    },
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
@@ -40,17 +44,29 @@
     "watch": "tsdown --watch"
   },
   "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/schemastery": "workspace:~"
+  },
   "peerDependencies": {
-    "@moonweaveai/cordis": "workspace:~"
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-experimental-automations": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-space": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
     "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
     "@moonweaveai/dsh-client-ui-space": "workspace:*",
+    "@moonweaveai/dsh-experimental-automations": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
@@ -59,6 +75,7 @@
     "locale/*.json",
     "lib/index.js",
     "lib/client.js",
+    "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ]
 }

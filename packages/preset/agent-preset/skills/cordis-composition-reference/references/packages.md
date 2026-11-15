@@ -204,14 +204,14 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | no | Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge |
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | no | Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions |
 | `@moonweaveai/dsh-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
-| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page, dashboards, signal radar, and an owner-only app center for MCP policy and external field ownership |
+| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page, dashboards, signal radar, an automation editor, and an owner-only app center for MCP policy and external field ownership |
 | `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home, Inbox, and Planner: today's tasks, inbox decisions, and time blocks stored as two date properties |
 | `@moonweaveai/dsh-experimental-client-ui-knowledge` | yes | Command-palette knowledge questions with citations the asker can read, saved as a page or a task |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
 | `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization chart and Workforce page: circles with members and roles, requisitions, probation, scorecards, offboarding, and rehire |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | no | Web resident profile and memory page: charter, duties, autonomy matrix, threads, and current facts with human corrections |
 | `@moonweaveai/dsh-experimental-client-ui-space-chat` | yes | Web chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion |
-| `@moonweaveai/dsh-experimental-client-ui-space-views` | no | Web renderer slot for Space saved view kinds, with an install notice for kinds no plugin renders |
+| `@moonweaveai/dsh-experimental-client-ui-space-views` | yes | Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders |
 | `@moonweaveai/dsh-experimental-client-ui-voice-input` | no | Record speech and insert editable text into the conversation draft |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-mcp` | yes | Experimental computer use through an installed Cua Driver MCP executable |
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | no | Experimental computer-use provider embedding the Cua Driver native npm SDK |

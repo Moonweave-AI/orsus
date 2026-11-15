@@ -9,6 +9,7 @@
     "src/index.ts",
     "src/types.ts",
     "src/protocol.ts",
+    "src/automation-endpoints.ts",
     "src/dashboard-endpoints.ts"
   ],
   "references": [

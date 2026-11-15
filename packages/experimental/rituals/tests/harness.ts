@@ -93,6 +93,7 @@ export async function boot(options: {
     isPaused: () => false,
     setTriageHandler: () => undefined,
     registerLifecycleAdmission: () => () => undefined,
+    beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
     validateCharter: async () => undefined,
@@ -105,6 +106,7 @@ export async function boot(options: {
     archive: vi.fn<ResidentService['archive']>(),
     reactivate: vi.fn<ResidentService['reactivate']>(),
     registerCharterResolver: () => () => undefined,
+    registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
     registerAdmissionPrecondition: () => () => undefined,
   }

@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-goals-dashboards",
-    "description": "Web Goals page, dashboards, signal radar, and an owner-only app center for MCP policy and external field ownership",
+    "description": "Web Goals page, dashboards, signal radar, an automation editor, and an owner-only app center for MCP policy and external field ownership",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -57,6 +57,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-experimental-automations": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
@@ -82,6 +83,7 @@
     "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
     "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/dsh-experimental-automations": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-objectives": "workspace:*",

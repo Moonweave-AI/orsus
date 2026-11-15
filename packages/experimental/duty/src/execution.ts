@@ -7,9 +7,9 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import { createUserMessage, type ContentBlock, type UserMessage } from '@moonweaveai/dsh-llm'
 import type { DutyId, DutySpec, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
-import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentIdentityFields, ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
-import type { ActivatedDecision, CoalescedDecision, TriggerEvent } from './types.ts'
+import type { ActivatedDecision, CoalescedDecision, DutyTriggerExperiment, TriggerEvent } from './types.ts'
 
 declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
@@ -20,8 +20,20 @@ declare module '@moonweaveai/dsh-llm' {
       readonly source?: string | undefined
       readonly ref?: string | undefined
       readonly trust?: string | undefined
+      /** Charter fields of the experiment version this message must render. Absent for an ordinary trigger. */
+      readonly experiment?: DutyTriggerExperiment | undefined
     }
   }
+}
+
+/**
+ * Read experiment identity from a user message.
+ * @param message - a queued or claimed user message.
+ * @returns the charter fields when the message is a duty trigger that carries them, otherwise `undefined`.
+ */
+export function readDutyTriggerIdentity(message: UserMessage): ResidentIdentityFields | undefined {
+  if (message.source.kind !== 'duty-trigger') return undefined
+  return message.source.experiment
 }
 
 /**
@@ -69,6 +81,7 @@ function frameJson(value: string | readonly ContentBlock[]): string {
  * @param residents - resident service to open threads.
  * @param memory - optional memory service for relevant fact recall.
  * @param memoryRecallLimit - maximum memory items to inject.
+ * @param experiment - identity of the assigned experiment version. Omit it when the trigger has no assignment.
  * @param gate - synchronous final admission check. A result withholds both messages. Omit to deliver without this check.
  * @returns activated or coalesced admission decision, or the withholding result from the gate.
  */
@@ -80,6 +93,7 @@ export async function executeAdmission<Withheld = never>(
   residents: ResidentService,
   memory?: MemoryService,
   memoryRecallLimit = 10,
+  experiment?: DutyTriggerExperiment,
   gate?: (agent: Agent) => Withheld | undefined,
 ): Promise<ActivatedDecision | CoalescedDecision | Withheld> {
   const topicKey = explicitTopicKey ?? deriveTopicKey(duty.topicKey.template, event, duty.id)
@@ -130,6 +144,7 @@ export async function executeAdmission<Withheld = never>(
       source: event.origin.source,
       ...(event.origin.ref === undefined ? {} : { ref: event.origin.ref }),
       trust: event.trust,
+      ...(experiment === undefined ? {} : { experiment }),
     },
   })
   const withheld = gate?.(agent)

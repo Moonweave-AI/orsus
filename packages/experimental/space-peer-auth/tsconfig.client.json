@@ -9,6 +9,7 @@
     "src/client/index.ts",
     "src/client/mount.ts",
     "src/protocol.ts",
+    "src/automation-endpoints.ts",
     "src/dashboard-endpoints.ts"
   ],
   "references": [

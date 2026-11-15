@@ -1,0 +1,10 @@
+/** Exact unary automation-editor routes that can carry a verified Space proof. */
+
+/** Automation editor routes. Each method is listed separately so a sibling method stays off the proof. */
+export const automationPageEndpoints = [
+  'automationsPage/list',
+  'automationsPage/save',
+  'automationsPage/remove',
+  'automationsPage/test',
+  'automationsPage/history',
+] as const

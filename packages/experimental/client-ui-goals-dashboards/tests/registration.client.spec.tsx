@@ -12,6 +12,7 @@ import { PANEL_ID } from '../src/dashboards/mount.ts'
 import { port } from './support.client.ts'
 import { port as goalsPort } from './goals.support.client.ts'
 import { port as signalsPort } from './signals.support.client.ts'
+import { port as automationsPort } from './automations.support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -25,7 +26,7 @@ async function setup() {
   runtimes.push(runtime)
   const scripted = port()
   runtime.remote.provideNamespaces({
-    goalsPage: goalsPort(), dashboardPage: scripted, signalsPage: signalsPort(),
+    goalsPage: goalsPort(), dashboardPage: scripted, signalsPage: signalsPort(), automationsPage: automationsPort(),
     appCenterPage: { read: async () => ({ ok: true, value: {} }), replace: async () => ({ ok: true, value: {} }) },
   })
   const locale = new LocaleRuntime(runtime.ctx)
@@ -44,7 +45,7 @@ describe('dashboard browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
-      'slots', 'locale', 'remote.goalsPage', 'remote.dashboardPage', 'remote.signalsPage', 'remote.appCenterPage',
+      'slots', 'locale', 'remote.goalsPage', 'remote.dashboardPage', 'remote.signalsPage', 'remote.automationsPage', 'remote.appCenterPage',
     ])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)

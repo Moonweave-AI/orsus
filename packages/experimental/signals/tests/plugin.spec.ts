@@ -25,6 +25,7 @@ function ports(ctx: Context): void {
     isPaused: () => false,
     setTriageHandler: () => undefined,
     registerLifecycleAdmission: () => () => undefined,
+    beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
     provision: () => Promise.reject(new Error('unused')),
@@ -37,6 +38,7 @@ function ports(ctx: Context): void {
     reactivate: () => Promise.reject(new Error('unused')),
     validateCharter: () => Promise.resolve(),
     registerCharterResolver: () => () => undefined,
+    registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
     registerAdmissionPrecondition: () => () => undefined,
   }

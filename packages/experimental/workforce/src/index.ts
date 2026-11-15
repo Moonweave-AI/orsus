@@ -16,6 +16,11 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { AssemblyConfig, createAssemblyPlugin } from './assembly-plugin.ts'
 import type { AssemblyConfigInput } from './assembly-plugin.ts'
 import { openChecked } from './assembly-open.ts'
+import { experimentAdmissionHook } from './experiments-admission.ts'
+import { dutyActivationReader } from './experiments-ledger.ts'
+import { ExperimentProvider } from './experiments.ts'
+import type { ExperimentService } from './experiments-types.ts'
+import { experimentDomainSpec } from './experiments-schema.ts'
 import { requisitionDomainSpec, workforceRecordDomainSpec } from './schema.ts'
 import { registerOffboarding } from './offboarding.ts'
 import { ScorecardProvider } from './scorecard.ts'
@@ -75,6 +80,13 @@ export { SEED_ROLE_TEMPLATES } from './assembly-templates.ts'
 export { AssemblyConfig, assemblyInject, assemblyName, createAssemblyPlugin } from './assembly-plugin.ts'
 export type { AssemblyConfigInput, AssemblyPluginOptions } from './assembly-plugin.ts'
 export type { CapabilityGapSource, WorkforceDomains, WorkforceLimits, WorkforceProviderOptions } from './service.ts'
+export { ExperimentProvider } from './experiments.ts'
+export type { ExperimentProviderOptions } from './experiments.ts'
+export { assertExperimentLimits } from './experiments-config.ts'
+export type { ExperimentLimits } from './experiments-config.ts'
+export * from './experiments-errors.ts'
+export { experimentDomainSpec, experimentTrialSchema } from './experiments-schema.ts'
+export * from './experiments-types.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -86,6 +98,8 @@ declare module '@moonweaveai/cordis' {
     workforceAdmission: WorkforceAdmission
     /** Credential grants for residents. Present after the offboarding host publishes its ledger. */
     workforceCredentialGrants: ResidentCredentialGrants
+    /** Charter and skill trials that alternate on one duty and keep the better scorecard. */
+    experiments: ExperimentService
   }
 }
 
@@ -141,6 +155,16 @@ export interface Config {
   scorecardMaxSafetyEvents: number
   /** Fewest activations per week. */
   scorecardMinWeeklyActivations: number
+  /** Days two charter or skill versions run on one duty before the trial keeps one. */
+  experimentDays: number
+  /** Minutes between duty-ledger reads and trial settlement. */
+  experimentCheckMinutes: number
+  /** Most duty-ledger rows read for one resident in one check. */
+  experimentLedgerLimit: number
+  /** Most triggers one trial records. */
+  experimentMaxAssignments: number
+  /** Fewest observations on each version before a metric can decide the winner. */
+  experimentMinSample: number
   /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
   assembly?: AssemblyConfig | undefined
 }
@@ -174,6 +198,11 @@ export const Config: z<ConfigInput, Config> = z.object({
   scorecardMinPeerFeedback: z.number().min(0).max(1).default(0.5),
   scorecardMaxSafetyEvents: z.number().step(1).min(0).default(0),
   scorecardMinWeeklyActivations: z.number().min(0).default(1),
+  experimentDays: z.number().step(1).min(1).max(366).default(7),
+  experimentCheckMinutes: z.number().step(1).min(1).max(10_080).default(60),
+  experimentLedgerLimit: z.number().step(1).min(1).max(10_000).default(4096),
+  experimentMaxAssignments: z.number().step(1).min(2).max(100_000).default(4096),
+  experimentMinSample: z.number().step(1).min(1).max(1_000_000).default(2),
   assembly: z.union([AssemblyConfig, z.const(undefined)]),
 })
 
@@ -273,12 +302,36 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     workforce,
     logger: ctx.logger,
   })
+  let experimentDomain: Domain<typeof experimentDomainSpec>
+  try {
+    experimentDomain = await openChecked(ctx, experimentDomainSpec)
+  } catch (error) {
+    await scorecards.close()
+    await workforce.close()
+    await scorecardDomain.close()
+    await domains.record.close()
+    await domains.requisition.close()
+    throw error
+  }
+  const experiments = new ExperimentProvider(experimentDomain, {
+    clock: options.clock,
+    ids: options.ids ?? randomUUID,
+    limits: config,
+    logger: ctx.logger,
+    workforce,
+    residents: ctx.residents,
+    org: ctx.org,
+    metrics: { read: scorecards.measure.bind(scorecards) },
+    activations: dutyActivationReader(ctx, config.experimentLedgerLimit),
+  })
   ctx.effect(function* () {
     yield async () => {
       try {
+        await experiments.close()
         await scorecards.close()
         await workforce.close()
       } finally {
+        await experimentDomain.close()
         await scorecardDomain.close()
         await domains.record.close()
         await domains.requisition.close()
@@ -289,12 +342,16 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     yield ctx.provide('workforceAdmission', admission)
     yield ctx.residents.registerAdmissionPrecondition(admission)
     yield () => { void dutiesAdmission.dispose() }
+    yield ctx.provide('experiments', experiments)
   }, 'workforce.service')
   await ctx.inject(['workforce', 'workforceOffboardingHost', 'budget', 'duties', 'residents'], async (scope) => {
     await registerOffboarding(scope, {
       workforce: scope.workforce, host: scope.workforceOffboardingHost,
       budget: scope.budget, duties: scope.duties, residents: scope.residents,
     })
+  })
+  await ctx.inject(['experiments', 'duties'], (scope) => {
+    return scope.duties.beforeDelivery(experimentAdmissionHook(scope.experiments))
   })
   if (config.assembly !== undefined) {
     const assembly = ctx.plugin(createAssemblyPlugin({ ownerPrincipal: config.ownerPrincipal }), config.assembly)

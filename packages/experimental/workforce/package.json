@@ -51,7 +51,6 @@
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-task-market": "workspace:*",
-    "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-format": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
     "@moonweaveai/dsh-skill": "workspace:*",
@@ -98,7 +97,6 @@
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "tsdown": "^0.15.0",
-    "typescript": "^5.8.2",
-    "@moonweaveai/dsh-session": "workspace:*"
+    "typescript": "^5.8.2"
   }
 }
