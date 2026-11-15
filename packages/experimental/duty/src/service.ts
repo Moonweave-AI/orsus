@@ -38,6 +38,18 @@ export interface DutyServiceOptions {
 }
 
 /** An activation charged provisionally until its trigger reaches the Agent. */
+/** Synchronous delivery check result. A withheld result writes its ledger entry when `record` is awaited. */
+type DeliveryAssessment =
+  | { readonly kind: 'ready'; readonly duty: DutySpec }
+  | {
+    readonly kind: 'withheld'
+    readonly record: (
+      stageOutcomes: Record<string, StageRecord>,
+      startTimeMs: number,
+      triageRef?: TriageDecision['triageRef'],
+    ) => Promise<AdmissionDecision>
+  }
+
 interface PendingActivation {
   readonly residentId: ResidentId
   readonly dutyId: DutyId
@@ -461,14 +473,21 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     const admitted: AdmittedTrigger = { residentId, dutyId: duty.id, event }
     try {
       const hooked = await this.deliverAfterHooks(admitted, async () => {
-        const checked = await this.recheckBeforeDelivery(
-          event, residentId, duty.id, topicKey, stageOutcomes, startTimeMs, pending, triageRef,
-        )
-        if (checked.kind === 'withheld') return checked
+        const assessed = this.assessDelivery(event, residentId, duty.id, topicKey, pending)
+        if (assessed.kind === 'withheld') {
+          return { kind: 'withheld' as const, decision: await assessed.record(stageOutcomes, startTimeMs, triageRef) }
+        }
         const decision = await executeAdmission(
-          event, residentId, checked.duty, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
+          event, residentId, assessed.duty, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
           admitted.experiment,
+          () => {
+            const fresh = this.assessDelivery(event, residentId, duty.id, topicKey, pending)
+            return fresh.kind === 'withheld' ? fresh : undefined
+          },
         )
+        if ('kind' in decision) {
+          return { kind: 'withheld' as const, decision: await decision.record(stageOutcomes, startTimeMs, triageRef) }
+        }
         return { kind: 'executed' as const, decision }
       })
       if (hooked.kind === 'rejected') {
@@ -528,35 +547,29 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   }
 
   /**
-   * Re-read pause, budget, concurrency, rules, and the resident after hooks.
+   * Re-read pause, budget, concurrency, rules, and the resident, synchronously.
    * A charter revision change alone does not withhold the trigger.
+   * A withheld result records its ledger entry only when `record` is called.
    */
-  private async recheckBeforeDelivery(
+  private assessDelivery(
     event: TriggerEvent,
     residentId: ResidentId,
     dutyId: DutyId,
     topicKey: TopicKey,
-    stageOutcomes: Record<string, StageRecord>,
-    startTimeMs: number,
     current: PendingActivation,
-    triageRef?: TriageDecision['triageRef'],
-  ): Promise<
-    | { readonly kind: 'ready'; readonly duty: DutySpec }
-    | { readonly kind: 'withheld'; readonly decision: AdmissionDecision }
-  > {
+  ): DeliveryAssessment {
     let fresh: ReturnType<ResidentService['get']>
     try {
       fresh = this.residents.get(residentId)
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'The resident store is unavailable.'
-      return { kind: 'withheld', decision: await this.dropUnavailable(
-        event, residentId, dutyId, stageOutcomes, startTimeMs, message, triageRef,
-      ) }
+      return { kind: 'withheld', record: (outcomes, startMs, triageRef) =>
+        this.dropUnavailable(event, residentId, dutyId, outcomes, startMs, message, triageRef) }
     }
     const duty = fresh?.state === 'archived' ? undefined : fresh?.charter.duties.find(spec => spec.id === dutyId)
     if (fresh === undefined || fresh.state === 'archived' || duty === undefined) {
-      return { kind: 'withheld', decision: await this.dropUnavailable(
-        event, residentId, dutyId, stageOutcomes, startTimeMs,
+      return { kind: 'withheld', record: (outcomes, startMs, triageRef) => this.dropUnavailable(
+        event, residentId, dutyId, outcomes, startMs,
         'The resident or duty is no longer available for this trigger.', triageRef,
       ) }
     }
@@ -565,9 +578,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       event, residentId, duty, fresh.charter, this.ruleStateExcept(current), now, this.options.globalDailyActivationCap,
     )
     if (rule.outcome !== 'pass') {
-      return { kind: 'withheld', decision: await this.recordRuleRejection(
-        event, residentId, dutyId, rule, stageOutcomes, startTimeMs, triageRef,
-      ) }
+      return { kind: 'withheld', record: (outcomes, startMs, triageRef) =>
+        this.recordRuleRejection(event, residentId, dutyId, rule, outcomes, startMs, triageRef) }
     }
     const dayKey = now.toISOString().slice(0, 10)
     const tokensToday = this.residentTokensUsed.get(`${residentId}:${dayKey}`) ?? 0
@@ -577,12 +589,14 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       tokensToday, { topicKey, pendingTopics },
     )
     if (admission.outcome === 'drop') {
-      stageOutcomes.admission = { status: 'drop', detail: admission.message }
-      const decision: AdmissionDecision = {
-        decision: 'dropped', eventId: event.id, residentId, dutyId, reason: admission.reason, message: admission.message,
-      }
-      await this.recordLedgerEntry(event, residentId, dutyId, stageOutcomes, startTimeMs, decision, triageRef)
-      return { kind: 'withheld', decision }
+      return { kind: 'withheld', record: async (outcomes, startMs, triageRef) => {
+        outcomes.admission = { status: 'drop', detail: admission.message }
+        const decision: AdmissionDecision = {
+          decision: 'dropped', eventId: event.id, residentId, dutyId, reason: admission.reason, message: admission.message,
+        }
+        await this.recordLedgerEntry(event, residentId, dutyId, outcomes, startMs, decision, triageRef)
+        return decision
+      } }
     }
     return { kind: 'ready', duty }
   }

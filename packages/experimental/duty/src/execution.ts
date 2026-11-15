@@ -81,9 +81,11 @@ function frameJson(value: string | readonly ContentBlock[]): string {
  * @param memory - optional memory service for relevant fact recall.
  * @param memoryRecallLimit - maximum memory items to inject.
  * @param experiment - identity of the assigned experiment version. Omit it when the trigger has no assignment.
- * @returns activated or coalesced admission decision.
+ * @param gate - runs synchronously after the thread is open and memory is recalled, immediately before the trigger is queued.
+ *   Return a value to withhold the trigger.
+ * @returns activated or coalesced admission decision, or the value `gate` returned when it withheld the trigger.
  */
-export async function executeAdmission(
+export async function executeAdmission<Withheld = never>(
   event: TriggerEvent,
   residentId: ResidentId,
   duty: DutySpec,
@@ -92,7 +94,8 @@ export async function executeAdmission(
   memory?: MemoryService,
   memoryRecallLimit = 10,
   experiment?: DutyTriggerExperiment,
-): Promise<ActivatedDecision | CoalescedDecision> {
+  gate?: () => Withheld | undefined,
+): Promise<ActivatedDecision | CoalescedDecision | Withheld> {
   const topicKey = explicitTopicKey ?? deriveTopicKey(duty.topicKey.template, event, duty.id)
   const agent = await residents.openThread(residentId, topicKey)
   const isRunning = agent.status === 'running'
@@ -125,6 +128,9 @@ export async function executeAdmission(
       }
     }
   }
+
+  const withheld = gate?.()
+  if (withheld !== undefined) return withheld
 
   agent.followup(createUserMessage({
     content: [{

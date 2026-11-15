@@ -71,11 +71,15 @@ export interface ExperimentAssignment {
    * Scorecard windows use this time. Older stored rows omit it and are read as `at`.
    */
   readonly appliedAt: number
+  /**
+   * Charter fields that the amendment for this trigger produced, stored with the assignment.
+   * Duty delivery renders these fields for the trigger's turn. A stored row without them cannot be replayed.
+   */
+  readonly identity?: ResidentIdentityFields | undefined
 }
 
 /**
- * The assignment `noteTrigger` returns. `identity` is the charter at application time.
- * It is not stored on the trial row.
+ * The assignment `noteTrigger` returns. `identity` is the charter fields stored with the assignment.
  */
 export interface NotedAssignment extends ExperimentAssignment {
   readonly identity: ResidentIdentityFields
@@ -188,10 +192,13 @@ export interface ExperimentService {
   /**
    * Assign the next version to a trigger and amend the charter before that trigger is delivered.
    * A repeated trigger id returns the original assignment and does not amend again.
+   * `appliedAt` is `trigger.at` when given, otherwise the clock after the charter amendment commits.
    * Application at or after the trial end finishes the trial and returns `undefined`.
    * Application before the trial start throws. A source time before the start does not, when application is inside the window.
    * A resident and duty with no running trial returns `undefined`.
-   * The returned assignment includes `identity`, the charter fields applied for this trigger. That value is not stored on the trial row.
+   * The returned assignment includes `identity`, the charter fields applied for this trigger.
+   * The trial row stores it with the assignment, so a repeated trigger id returns the same identity after a restart.
+   * A stored assignment without `identity` throws `ExperimentInvalid` on replay.
    * The workforce plugin calls this from duty admission before the trigger message is queued.
    * @param trigger - the trigger about to be delivered. `triggerId` is that trigger's event id.
    * @returns the assignment, or `undefined` when no running trial takes it.

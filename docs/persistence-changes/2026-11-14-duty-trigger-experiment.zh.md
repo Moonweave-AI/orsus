@@ -47,7 +47,7 @@ changes:
 <a id="compatibility"></a>
 ## 兼容性
 
-已有的职责触发消息省略 experiment，仍然有效。当前读取方在该字段缺失时渲染现行章程。来源种类不变。较旧的读取方保留该消息并忽略这个可选字段。消费该消息的回合也会保存已渲染的 resident:identity 文本。新的试验分配行包含 appliedAt。省略 appliedAt 的行仍可解析，读取方使用 at。experiment 域保持版本 1。
+已有的职责触发消息省略 experiment，仍然有效。当前读取方在该字段缺失时渲染现行章程。来源种类不变。较旧的读取方保留该消息并忽略这个可选字段。消费该消息的回合也会保存已渲染的 resident:identity 文本。新的试验分配行包含 appliedAt。省略 appliedAt 的行仍可解析，读取方使用 at。新的分配行还会存储该触发所应用的常驻成员身份字段。省略这些字段的行仍可解析；回放这样的分配会被拒绝，而不是退回到现行章程。experiment 域保持版本 1。
 
 <a id="verification"></a>
 ## 验证

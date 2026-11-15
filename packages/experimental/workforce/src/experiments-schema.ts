@@ -6,6 +6,7 @@
 
 import { z } from 'zod'
 import { charterPatchSchema } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentIdentityFields } from '@moonweaveai/dsh-experimental-resident'
 import type { CharterPatch, SkillRef } from '@moonweaveai/dsh-experimental-resident/types'
 import { CircleId, DecisionRecordId } from '@moonweaveai/dsh-experimental-org'
 import { DutyId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -52,16 +53,32 @@ const outcomeSchema = z.object({
   }).strict()),
 }).strict()
 
+const identitySchema: z.ZodType<ResidentIdentityFields> = z.object({
+  name: z.string(),
+  roleTitle: z.string(),
+  purpose: z.string(),
+  accountabilities: z.array(z.string()),
+  duties: z.array(z.object({ kind: z.string(), summary: z.string() }).strict()),
+  autonomy: z.string(),
+  escalation: z.array(z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('human'), principal: z.string().min(1) }).strict(),
+    z.object({ kind: z.literal('agent'), resident: z.string().min(1).transform(value => ResidentId(value)) }).strict(),
+  ])),
+  personaPage: z.object({ spaceId: z.string().min(1), pageId: z.string().min(1) }).strict(),
+}).strict()
+
 const assignmentSchema = z.object({
   triggerId: nameText,
   variant: z.enum(['a', 'b']),
   at: epochMs,
   appliedAt: epochMs.optional(),
+  identity: identitySchema.optional(),
 }).strict().transform(assignment => ({
   triggerId: assignment.triggerId,
   variant: assignment.variant,
   at: assignment.at,
   appliedAt: assignment.appliedAt ?? assignment.at,
+  ...(assignment.identity === undefined ? {} : { identity: assignment.identity }),
 }))
 
 const approvalSchema = z.object({

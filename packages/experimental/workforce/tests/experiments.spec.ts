@@ -272,13 +272,14 @@ class Lab {
   }
 }
 
-async function boot(options?: { clock?: Clock; limits?: Partial<ExperimentLimits> }): Promise<Opened> {
+/** `reuse` starts a second provider over the same stored trials and the same fake services, as after a restart. */
+async function boot(options?: { clock?: Clock; limits?: Partial<ExperimentLimits>; reuse?: Opened }): Promise<Opened> {
   const ctx = new Context()
   await mountMemoryStorageDomain(ctx)
-  const domain = await ctx.storageDomain.open(experimentDomainSpec)
-  const clock = options?.clock === undefined ? manualClock() : options.clock
+  const domain = options?.reuse?.domain ?? await ctx.storageDomain.open(experimentDomainSpec)
+  const clock = options?.clock ?? options?.reuse?.clock ?? manualClock()
   const manual = clock as ManualClock
-  const lab = new Lab()
+  const lab = options?.reuse?.lab ?? new Lab()
   const limits = { ...LIMITS, ...options?.limits }
   const provider = new ExperimentProvider(domain, {
     clock,
@@ -303,7 +304,7 @@ async function boot(options?: { clock?: Clock; limits?: Partial<ExperimentLimits
     if (closed) return
     closed = true
     await provider.close()
-    await domain.close()
+    if (options?.reuse === undefined) await domain.close()
   })
   return { lab, provider, domain, clock: manual }
 }
@@ -649,8 +650,8 @@ describe('assigning triggers', () => {
     expect(kept.outcome?.kept).toBe('b')
   })
 
-  it('uses the current charter when a stored assignment has no captured identity', async () => {
-    const { provider, domain } = await boot()
+  it('fails closed when a stored assignment has no identity', async () => {
+    const { provider, domain, lab } = await boot()
     const started = await provider.start(charterRequest())
     await domain.transaction((tx) => {
       tx.table('trials').put(started.id, {
@@ -658,11 +659,40 @@ describe('assigning triggers', () => {
         assignments: [{ triggerId: 'preloaded', variant: 'a', at: started.startedAt, appliedAt: started.startedAt }],
       })
     })
-    const replay = await provider.noteTrigger({ residentId, dutyId, triggerId: 'preloaded', at: started.startedAt })
-    expect(replay?.identity.purpose).toBe('Original purpose')
-    expect(provider.get(started.id)?.assignments).toEqual([
-      { triggerId: 'preloaded', variant: 'a', at: started.startedAt, appliedAt: started.startedAt },
-    ])
+    await expect(provider.noteTrigger({ residentId, dutyId, triggerId: 'preloaded', at: started.startedAt }))
+      .rejects.toThrow(/no stored identity/)
+    expect(lab.amends).toEqual([])
+  })
+
+  it('returns the identity of the version that admitted each trigger after a restart', async () => {
+    const first = await boot()
+    const started = await first.provider.start(charterRequest())
+    const a = await first.provider.noteTrigger({ residentId, dutyId, triggerId: 't-a', at: started.startedAt })
+    await first.provider.noteTrigger({ residentId, dutyId, triggerId: 't-b', at: started.startedAt + 1 })
+    await first.provider.close()
+    const restarted = await boot({ reuse: first })
+    const amendsBefore = first.lab.amends.length
+    const replay = await restarted.provider.noteTrigger({ residentId, dutyId, triggerId: 't-a', at: started.startedAt + 9 })
+    expect(replay).toEqual(a)
+    expect(replay).toMatchObject({ variant: 'a', identity: { purpose: 'Version A' } })
+    expect(first.lab.view().charter.purpose).toBe('Version B')
+    expect(first.lab.amends).toHaveLength(amendsBefore)
+  })
+
+  it('stamps the application time after the charter amendment commits', async () => {
+    const opened = await boot()
+    const started = await opened.provider.start(charterRequest())
+    const gate = Promise.withResolvers<undefined>()
+    const entered = Promise.withResolvers<undefined>()
+    opened.lab.amendPause = gate.promise
+    opened.lab.onAmend = () => { entered.resolve(undefined) }
+    opened.clock.set(started.startedAt + 100)
+    const noting = opened.provider.noteTrigger({ residentId, dutyId, triggerId: 't' })
+    await entered.promise
+    opened.clock.set(started.startedAt + 500)
+    gate.resolve(undefined)
+    expect(await noting).toMatchObject({ variant: 'a', at: started.startedAt + 500, appliedAt: started.startedAt + 500 })
+    expect(opened.provider.get(started.id)?.assignments[0]).toMatchObject({ appliedAt: started.startedAt + 500 })
   })
 })
 
@@ -1093,8 +1123,8 @@ describe('settling a trial', () => {
     gate.resolve(undefined)
     await closing
     await expect(noting).resolves.toMatchObject({ triggerId: 't', variant: 'a', at: started.startedAt })
-    expect(opened.domain.table('trials').get(started.id)?.assignments).toEqual([
-      { triggerId: 't', variant: 'a', at: started.startedAt, appliedAt: started.startedAt },
+    expect(opened.domain.table('trials').get(started.id)?.assignments).toMatchObject([
+      { triggerId: 't', variant: 'a', at: started.startedAt, appliedAt: started.startedAt, identity: { purpose: 'Version A' } },
     ])
     expect(opened.lab.view().charter.purpose).toBe('Version A')
   })

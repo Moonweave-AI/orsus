@@ -998,7 +998,7 @@ describe('Duty Admission Subsystem', () => {
     expect(followupMessages).toEqual([])
   })
 
-  it('charges held activations to their admission day across midnight', async () => {
+  it('rechecks an activation held across midnight against the day it resumes on', async () => {
     const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 1)])
     mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
     await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage', globalDailyActivationCap: 1 }))
@@ -1022,8 +1022,9 @@ describe('Duty Admission Subsystem', () => {
         .resolves.toMatchObject({ decision: 'activated' })
     } finally {
       threadReady.resolve(undefined)
-      await expect(first).resolves.toMatchObject({ decision: 'activated' })
+      await expect(first).resolves.toMatchObject({ decision: 'dropped', reason: 'daily-cap' })
     }
+    expect(followupMessages).toHaveLength(1)
     await expect(ctx.duties.deliver({ ...firstEvent, id: TriggerEventId('new-day-extra') }))
       .resolves.toMatchObject({ decision: 'dropped', reason: 'daily-cap' })
   })
@@ -1765,6 +1766,32 @@ describe('Duty Admission Subsystem', () => {
     const records = await ctx.duties.ledger(residentA)
     expect(records.filter(record =>
       record.decision.decision === 'dropped' && record.decision.reason === 'admission-hook')).toHaveLength(3)
+  })
+
+  it('rechecks admission after the thread opens and memory recall, before queuing the trigger', async () => {
+    const resident = mockResidents.get(residentA)!
+    mockResidents.set(residentA, {
+      ...resident,
+      charter: createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 100, 'feed')]),
+    })
+    const recallEntered = Promise.withResolvers<undefined>()
+    const recallGate = Promise.withResolvers<undefined>()
+    ctx.provide('memory', {
+      recall: async () => {
+        recallEntered.resolve(undefined)
+        await recallGate.promise
+        return []
+      },
+    } as unknown as MemoryService)
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const delivering = ctx.duties.deliver(telemetryEvent('ev-late-pause'))
+    await recallEntered.promise
+    await ctx.duties.pause(residentA, 'hold', actorHuman)
+    recallGate.resolve(undefined)
+    expect(await delivering).toMatchObject({ decision: 'dropped', reason: 'paused' })
+    expect(followupMessages).toHaveLength(0)
+    const records = await ctx.duties.ledger(residentA)
+    expect(records[0]!.decision).toMatchObject({ decision: 'dropped', reason: 'paused' })
   })
 
   it('reads experiment identity only from a duty-trigger message that carries it', () => {

@@ -1,0 +1,3 @@
+- insert:
+    - id: duty-experiment-identity-fixture
+      name: './duty-experiment-identity.fixture.ts'

@@ -49,6 +49,24 @@ describe('experiment records', () => {
     })).outcome?.kept).toBe('baseline')
   })
 
+  it('keeps the identity stored with an assignment and rejects an unknown identity field', () => {
+    const identity = {
+      name: 'Ada', roleTitle: 'Analyst', purpose: 'Version A', accountabilities: ['Summarize'],
+      duties: [{ kind: 'routine', summary: 'write it' }], autonomy: 'read L1',
+      escalation: [{ kind: 'human', principal: 'ada' }, { kind: 'agent', resident: 'resident-2' }],
+      personaPage: { spaceId: 'space-1', pageId: 'page-1' },
+    }
+    const stored = experimentTrialSchema.parse(trial({
+      assignments: [{ triggerId: 't-1', variant: 'a', at: 11, appliedAt: 12, identity }],
+    }))
+    expect(stored.assignments[0]).toEqual({ triggerId: 't-1', variant: 'a', at: 11, appliedAt: 12, identity })
+    expect(() => {
+      experimentTrialSchema.parse(trial({
+        assignments: [{ triggerId: 't-1', variant: 'a', at: 11, identity: { ...identity, extra: true } }],
+      }))
+    }).toThrow()
+  })
+
   it('rejects a record that cannot be applied or compared again', () => {
     expect(() => { experimentTrialSchema.parse(trial({ extra: true })) }).toThrow()
     expect(() => { experimentTrialSchema.parse(trial({ endsAt: 10 })) }).toThrow(/endsAt/)

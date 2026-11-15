@@ -47,7 +47,7 @@ changes:
 <a id="compatibility"></a>
 ## Compatibility
 
-Existing duty-trigger messages omit experiment and remain valid. A current reader renders the live charter when the field is absent. The source kind is unchanged. An older reader keeps the message and ignores the optional field. The turn that consumes the message also stores the rendered resident:identity text. New experiment assignment rows include appliedAt. A row that omits appliedAt still parses, and the reader uses at. The experiment domain remains version 1.
+Existing duty-trigger messages omit experiment and remain valid. A current reader renders the live charter when the field is absent. The source kind is unchanged. An older reader keeps the message and ignores the optional field. The turn that consumes the message also stores the rendered resident:identity text. New experiment assignment rows include appliedAt. A row that omits appliedAt still parses, and the reader uses at. New assignment rows also store the resident identity fields applied for the trigger. A row that omits them still parses; replaying such an assignment is refused instead of falling back to the live charter. The experiment domain remains version 1.
 
 <a id="verification"></a>
 ## Verification

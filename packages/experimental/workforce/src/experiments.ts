@@ -7,7 +7,7 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import type { CircleId, DecisionRecord, DecisionRecordId } from '@moonweaveai/dsh-experimental-org'
 import { charterPatchSchema, residentIdentityFields } from '@moonweaveai/dsh-experimental-resident'
-import type { ProtectedField, ResidentIdentityFields } from '@moonweaveai/dsh-experimental-resident'
+import type { ProtectedField } from '@moonweaveai/dsh-experimental-resident'
 import type {
   ApprovalRecord, ApprovalRef, CharterPatch, ResidentId, ResidentView,
 } from '@moonweaveai/dsh-experimental-resident/types'
@@ -88,7 +88,6 @@ export class ExperimentProvider implements ExperimentService {
   private readonly timer: TimerHandle
   private readonly cancellation = new AbortController()
   private tail: Promise<unknown> = Promise.resolve()
-  private readonly identities = new Map<string, ResidentIdentityFields>()
   private closed = false
   private routineActive = false
 
@@ -113,7 +112,6 @@ export class ExperimentProvider implements ExperimentService {
    */
   async close(): Promise<void> {
     this.closed = true
-    this.identities.clear()
     this.options.clock.clearInterval(this.timer)
     this.cancellation.abort()
     await this.tail
@@ -207,15 +205,16 @@ export class ExperimentProvider implements ExperimentService {
 
   private async note(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined> {
     const triggerId = triggerText(trigger.triggerId, 'trigger id')
-    const appliedAt = this.wholeMillis(trigger.at ?? this.now())
-    const sourceAt = trigger.occurredAt === undefined ? appliedAt : this.wholeMillis(trigger.occurredAt)
+    const explicitAt = trigger.at === undefined ? undefined : this.wholeMillis(trigger.at)
+    const checkedAt = explicitAt ?? this.wholeMillis(this.now())
+    const sourceAt = trigger.occurredAt === undefined ? undefined : this.wholeMillis(trigger.occurredAt)
     const trial = this.stored().find(item =>
       item.state !== 'kept' && item.residentId === trigger.residentId && item.dutyId === trigger.dutyId)
     if (trial === undefined) return undefined
     const prior = trial.assignments.find(item => item.triggerId === triggerId)
     if (prior !== undefined) return this.withIdentity(trial, prior)
-    if (appliedAt < trial.startedAt) throw new ExperimentInvalid('trigger application time is before the trial start')
-    if (appliedAt >= trial.endsAt || this.now() >= trial.endsAt) {
+    if (checkedAt < trial.startedAt) throw new ExperimentInvalid('trigger application time is before the trial start')
+    if (checkedAt >= trial.endsAt || this.now() >= trial.endsAt) {
       await this.finish(trial.id)
       return undefined
     }
@@ -223,7 +222,7 @@ export class ExperimentProvider implements ExperimentService {
     if (trial.assignments.length >= this.options.limits.experimentMaxAssignments) {
       throw new ExperimentAssignmentLimit(trial.id, this.options.limits.experimentMaxAssignments)
     }
-    return this.assign(trial, triggerId, sourceAt, appliedAt)
+    return this.assign(trial, triggerId, sourceAt, explicitAt)
   }
 
   private wholeMillis(at: number): number {
@@ -231,17 +230,26 @@ export class ExperimentProvider implements ExperimentService {
     return at
   }
 
-  private identityKey(trialId: string, triggerId: string): string {
-    return `${trialId}\u0000${triggerId}`
-  }
-
   private withIdentity(trial: Experiment, assignment: ExperimentAssignment): NotedAssignment {
-    const known = this.identities.get(this.identityKey(trial.id, assignment.triggerId))
-    const identity = known ?? residentIdentityFields(this.resident(trial.residentId))
+    const { identity } = assignment
+    if (identity === undefined) {
+      throw new ExperimentInvalid(
+        `assignment of trigger '${assignment.triggerId}' in trial '${trial.id}' has no stored identity, so its version cannot be recovered`,
+      )
+    }
     return { ...assignment, identity }
   }
 
-  private async assign(trial: Experiment, triggerId: string, at: number, appliedAt: number): Promise<NotedAssignment> {
+  /**
+   * Commit the charter, then stamp `appliedAt` from the clock (or the caller's explicit time) and store the identity
+   * that charter produced, in one trial-row write.
+   */
+  private async assign(
+    trial: Experiment,
+    triggerId: string,
+    sourceAt: number | undefined,
+    explicitAt: number | undefined,
+  ): Promise<NotedAssignment> {
     const variant: ExperimentVariant = trial.assignments.length % 2 === 0 ? 'a' : 'b'
     const patch = variantPatch(this.resident(trial.residentId).charter, trial.dutyId, trial.subject, variant)
     if (patch === undefined) {
@@ -254,8 +262,8 @@ export class ExperimentProvider implements ExperimentService {
       throw new ExperimentCharterRejected(trial.id, error)
     }
     const identity = residentIdentityFields(this.resident(trial.residentId))
-    this.identities.set(this.identityKey(trial.id, triggerId), identity)
-    const assignment: ExperimentAssignment = { triggerId, variant, at, appliedAt }
+    const appliedAt = explicitAt ?? this.wholeMillis(this.now())
+    const assignment: ExperimentAssignment = { triggerId, variant, at: sourceAt ?? appliedAt, appliedAt, identity }
     const current = this.must(trial.id)
     await this.save({ ...current, assignments: [...current.assignments, assignment] })
     return { ...assignment, identity }

@@ -1,0 +1,10 @@
+version: 1
+scenario: duty-experiment-identity
+profile: headless
+composition: default
+recording: authored
+header:
+  class: duty-experiment-identity
+  pin: true
+  systemPromptSource: text-turn
+  toolSchemasSource: text-turn

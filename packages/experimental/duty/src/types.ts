@@ -325,6 +325,8 @@ export interface DutyService {
    * After the hooks return, pause, token budget, concurrency, quiet hours, dedupe, cooldown,
    * activation caps, and the presence of the resident and duty are checked again.
    * A charter revision change by itself does not drop the trigger.
+   * The same checks run once more after the thread is open and memory is recalled, immediately before the trigger is queued.
+   * A trigger that fails that last check is dropped or deferred and is not queued.
    * A hook may set `trigger.experiment`; the queued message source keeps that identity.
    * A rejection drops the event with `admission-hook` and does not open a thread.
    * A failed recheck drops or defers the event and does not open a thread.

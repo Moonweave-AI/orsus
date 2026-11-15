@@ -1637,7 +1637,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'beforeDelivery(hook: DutyAdmissionHook): () => void',
-        description: 'Register a hook that runs after admission checks pass and before the trigger is delivered. Hooks for one resident and duty finish one delivery before the next hook starts. After the hooks return, pause, token budget, concurrency, quiet hours, dedupe, cooldown, activation caps, and the presence of the resident and duty are checked again. A charter revision change by itself does not drop the trigger. A hook may set `trigger.experiment`; the queued message source keeps that identity. A rejection drops the event with `admission-hook` and does not open a thread. A failed recheck drops or defers the event and does not open a thread.',
+        description: 'Register a hook that runs after admission checks pass and before the trigger is delivered. Hooks for one resident and duty finish one delivery before the next hook starts. After the hooks return, pause, token budget, concurrency, quiet hours, dedupe, cooldown, activation caps, and the presence of the resident and duty are checked again. A charter revision change by itself does not drop the trigger. The same checks run once more after the thread is open and memory is recalled, immediately before the trigger is queued. A trigger that fails that last check is dropped or deferred and is not queued. A hook may set `trigger.experiment`; the queued message source keeps that identity. A rejection drops the event with `admission-hook` and does not open a thread. A failed recheck drops or defers the event and does not open a thread.',
         parameters: [{ name: 'hook', description: 'called with the admitted trigger. Resolve before the trigger may be delivered.' }],
         returns: 'a disposer that removes the hook.',
       },
@@ -1657,7 +1657,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'noteTrigger(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined>',
-        description: 'Assign the next version to a trigger and amend the charter before that trigger is delivered. A repeated trigger id returns the original assignment and does not amend again. Application at or after the trial end finishes the trial and returns `undefined`. Application before the trial start throws. A source time before the start does not, when application is inside the window. A resident and duty with no running trial returns `undefined`. The returned assignment includes `identity`, the charter fields applied for this trigger. That value is not stored on the trial row. The workforce plugin calls this from duty admission before the trigger message is queued.',
+        description: 'Assign the next version to a trigger and amend the charter before that trigger is delivered. A repeated trigger id returns the original assignment and does not amend again. `appliedAt` is `trigger.at` when given, otherwise the clock after the charter amendment commits. Application at or after the trial end finishes the trial and returns `undefined`. Application before the trial start throws. A source time before the start does not, when application is inside the window. A resident and duty with no running trial returns `undefined`. The returned assignment includes `identity`, the charter fields applied for this trigger. The trial row stores it with the assignment, so a repeated trigger id returns the same identity after a restart. A stored assignment without `identity` throws `ExperimentInvalid` on replay. The workforce plugin calls this from duty admission before the trigger message is queued.',
         parameters: [{ name: 'trigger', description: 'the trigger about to be delivered. `triggerId` is that trigger\'s event id.' }],
         returns: 'the assignment, or `undefined` when no running trial takes it.',
         throws: ['ExperimentInvalid when the trigger id or time is not storable, or the application time is before the trial start.', 'ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.', 'ExperimentCharterRejected when the amendment fails. The trigger is not recorded.', 'ExperimentClosed when the service is closed.'],
@@ -11547,7 +11547,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExperimentAssignment',
-    declaration: 'export interface ExperimentAssignment {\n    readonly triggerId: string;\n    readonly variant: ExperimentVariant;\n    readonly at: number;\n    readonly appliedAt: number;\n}',
+    declaration: 'export interface ExperimentAssignment {\n    readonly triggerId: string;\n    readonly variant: ExperimentVariant;\n    readonly at: number;\n    readonly appliedAt: number;\n    readonly identity?: ResidentIdentityFields | undefined;\n}',
   },
   {
     name: 'ExperimentComparison',
