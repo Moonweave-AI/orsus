@@ -2,7 +2,7 @@
  * Offboarding reconciliation and workforce state gate the real resident and duty services,
  * and the same credential-grant ledger gates a real credential operation across hire, archival, and rehire.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { Config as DutyConfig, createDutyPlugin, TriggerEventId } from '@moonweaveai/dsh-experimental-duty'
@@ -84,11 +84,10 @@ describe('startup reconciliation gates admission through the real services', () 
 describe('credential issuance and authorization share the grant ledger', () => {
   it('serves a granted name before offboarding, refuses it after archival, and serves a new grant after rehire', async () => {
     const h = await composed()
-    expect(await h.resolveAs()).toBeUndefined()
+    expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
     const [first] = await h.ledger.install(h.id, hire, ['VAULT_API'])
     expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
-    expect(await h.resolveAs(credentialRef('OTHER_KEY'))).toBeUndefined()
-    expect(await h.credentials.resolve(credentialRef('OTHER_KEY'))).toMatchObject({ value: 'other' })
+    expect(await h.resolveAs(credentialRef('OTHER_KEY'))).toMatchObject({ value: 'other' })
 
     await h.ledger.revokeResident(h.id)
     h.states.set(h.id, 'archived')
@@ -96,7 +95,7 @@ describe('credential issuance and authorization share the grant ledger', () => {
     expect(await h.credentials.resolve(API)).toMatchObject({ value: 'secret' })
     await expect(h.ctx.agents.withInitiator(h.agent, () => h.credentials.modifyRecord(
       'vault' as never, async () => undefined,
-    ))).rejects.toMatchObject({ code: 'credential-access-denied' })
+    ))).resolves.toBeUndefined()
 
     h.states.set(h.id, 'active')
     const [second] = await h.ledger.install(h.id, rehire, ['VAULT_API'])
@@ -105,9 +104,26 @@ describe('credential issuance and authorization share the grant ledger', () => {
     expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
   })
 
+  it('leaves unmanaged names to residents and denies a managed name to a resident without an active grant', async () => {
+    const h = await composed()
+    const second = (await h.ctx.residents.provision(provisionRequest('Bob'), approval)).id
+    const bobAgent = await h.ctx.residents.openThread(second, TopicKey('main'))
+    const bob = (name = API) => h.ctx.agents.withInitiator(bobAgent, () => h.credentials.resolve(name))
+    expect(await bob()).toMatchObject({ value: 'secret' })
+    expect(await bob(credentialRef('OTHER_KEY'))).toMatchObject({ value: 'other' })
+    await h.ledger.install(h.id, hire, ['VAULT_API'])
+    expect(await bob()).toBeUndefined()
+    expect(await bob(credentialRef('OTHER_KEY'))).toMatchObject({ value: 'other' })
+    expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
+    await h.ledger.revokeResident(h.id)
+    expect(await h.resolveAs()).toBeUndefined()
+    await h.ledger.install(h.id, rehire, ['VAULT_API'])
+    expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
+    expect(await bob()).toBeUndefined()
+  })
+
   it('refuses when the resident binding service is unavailable', async () => {
     const h = await composed()
-    await h.ledger.install(h.id, hire, ['VAULT_API'])
     const bindings = h.ctx.residentBindings
     const original = bindings.boundResidentId
     bindings.boundResidentId = () => { throw new Error('binding lookup failed') }
@@ -123,7 +139,9 @@ describe('credential access without a resident caller', () => {
     const credentials = new MemoryCredentials(ctx, { VAULT_API: 'secret' })
     const domainHost = await bootHost(await makeDisk())
     const domain = await domainHost.ctx.storageDomain.open(credentialGrantDomainSpec)
+    const registered = vi.spyOn(credentials, 'registerAccessGrant')
     installCredentialAccess(ctx, new ResidentCredentialGrantLedger(domain, () => 1), () => false)
+    await vi.waitFor(() => { expect(registered).toHaveBeenCalledOnce() })
     expect(await credentials.resolve(API)).toMatchObject({ value: 'secret' })
     const caller: { initiator?: { id: string } } = {}
     ctx.provide('agents', { currentInitiator: () => caller.initiator } as never)

@@ -11,7 +11,7 @@ description: "劳动力离职会冻结仍处于离职中的常驻成员的准入
 
 如果 Host 在劳动力记录进入 `offboarding` 之后、常驻成员准入冻结之前停止，重启后该成员仍可能打开线程。现在离职 Host 在启动时会暂停职责，并冻结所有劳动力记录仍为 `offboarding` 的常驻成员的准入，而且这发生在发布 `ctx.workforceOffboardingHost` 之前。
 
-在对账结束之前，常驻成员的线程打开和职责投递都被拒绝；之后，劳动力记录为 `offboarding` 或 `archived` 的常驻成员继续被拒绝：`ctx.residents.openThread` 以 `ResidentAdmissionDenied` 拒绝，`ctx.duties.deliver` 以原因 `lifecycle` 丢弃事件。常驻成员的凭证读取和记录替换会查询同一份授权台账，已撤销的授权永远不授权。
+在对账结束之前，常驻成员的线程打开和职责投递都被拒绝；之后，劳动力记录为 `offboarding` 或 `archived` 的常驻成员继续被拒绝：`ctx.residents.openThread` 以 `ResidentAdmissionDenied` 拒绝，`ctx.duties.deliver` 以原因 `lifecycle` 丢弃事件。常驻成员的凭证读取和记录替换会对台账管理的名称查询同一份授权台账。只要存在任何一行台账记录，该名称即为受管；常驻成员此时需要对该确切名称的有效授权，已撤销的授权永远不授权。此前没有任何检查；没有台账记录的名称（提供方 API 密钥）以及此前聘用、没有台账行的常驻成员保持原有访问。在发起 Agent 之外的调用不受限制。
 
 自定义 `CredentialProvider` 子类现在必须实现受保护的 `resolveCredential`、`readCredentialRecord` 和 `modifyCredentialRecord`，而不是覆盖 `resolve`、`readRecord` 和 `modifyRecord`。
 

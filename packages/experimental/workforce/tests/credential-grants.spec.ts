@@ -25,6 +25,16 @@ async function ledger(ids?: () => string) {
 }
 
 describe('resident credential grants', () => {
+  it('manages a name once any grant for it exists, including a revoked one', async () => {
+    const h = await ledger()
+    expect(h.grants.manages('vault/api')).toBe(false)
+    await h.grants.issue(other, 'vault/api', approval)
+    expect(h.grants.manages('vault/api')).toBe(true)
+    expect(h.grants.manages('vault/other')).toBe(false)
+    await h.grants.revokeResident(other)
+    expect(h.grants.manages('vault/api')).toBe(true)
+  })
+
   it('issues an active grant and refuses blank names or approvals', async () => {
     const mintedHost = await ledger()
     const minted = new ResidentCredentialGrantLedger(mintedHost.domain, () => 5)

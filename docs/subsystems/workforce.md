@@ -712,6 +712,13 @@ install(resident: ResidentId, approval: ApprovalRef, credentials: readonly strin
 allows(resident: ResidentId, id: CredentialGrantId): boolean
 
 /**
+ * Report whether any stored grant, active or revoked and for any resident, names this credential.
+ * @param credential - credential name.
+ * @returns true when the ledger manages the name; a managed name needs an active grant for its caller.
+ */
+manages(credential: string): boolean
+
+/**
  * Mark every active grant for the resident revoked. No active grant leaves storage unchanged.
  * @param resident - identity whose active grants to revoke.
  */

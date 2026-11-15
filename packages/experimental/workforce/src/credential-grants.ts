@@ -105,6 +105,12 @@ export interface ResidentCredentialGrants {
    */
   allows(resident: ResidentId, id: CredentialGrantId): boolean
   /**
+   * Report whether any stored grant, active or revoked and for any resident, names this credential.
+   * @param credential - credential name.
+   * @returns true when the ledger manages the name; a managed name needs an active grant for its caller.
+   */
+  manages(credential: string): boolean
+  /**
    * Mark every active grant for the resident revoked. No active grant leaves storage unchanged.
    * @param resident - identity whose active grants to revoke.
    */
@@ -163,6 +169,14 @@ export class ResidentCredentialGrantLedger implements ResidentCredentialGrants {
   allows(resident: ResidentId, id: CredentialGrantId): boolean {
     const row = this.domain.table('grants').get(id)
     return row !== undefined && row.residentId === resident && row.state === 'active'
+  }
+
+  /** @inheritdoc */
+  manages(credential: string): boolean {
+    for (const [, row] of this.domain.table('grants').entries()) {
+      if (row.credential === credential) return true
+    }
+    return false
   }
 
   /** @inheritdoc */

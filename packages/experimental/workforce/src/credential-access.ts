@@ -1,14 +1,14 @@
 /**
  * Connect resident credential reads to the workforce grant ledger.
- * A caller with no initiating Agent is allowed. A bound resident is allowed only by an active grant,
- * and is refused while offboarding reconciliation is in progress.
+ * A caller with no initiating Agent is allowed. A name the ledger has never stored (provider keys, infrastructure
+ * references) is allowed. A name with any ledger row, active or revoked, is allowed to a bound resident only by an
+ * active grant for that exact name. Every credential is refused to a bound resident while reconciliation is in progress.
  * @module @moonweaveai/dsh-experimental-workforce/credential-access
  */
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-agent'
 import type { CredentialAccessGrant, CredentialProvider } from '@moonweaveai/dsh-credentials'
-import type {} from '@moonweaveai/dsh-credentials'
 import type { ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ResidentCredentialGrants } from './credential-grants.ts'
@@ -42,7 +42,8 @@ function attachGrant(ctx: Context, provider: CredentialProvider, grant: Credenti
 
 /**
  * Whether this caller may use the named credential.
- * No initiating Agent is allowed. A bound resident needs an active grant for that name.
+ * No initiating Agent is allowed. A bound resident is allowed an unmanaged name, and a managed name only with an
+ * active grant.
  * @param ctx - caller context. `agents` and `residentBindings` are read when present.
  * @param ledger - grant rows and `allows` for those rows.
  * @param reconciling - refuses a bound resident while startup reconciliation is unfinished.
@@ -63,6 +64,7 @@ function credentialAllowed(
   }
   if (resident === undefined) return true
   if (reconciling()) return false
+  if (!ledger.manages(credential)) return true
   const rows = ledger.grantsFor(resident).filter(row => row.credential === credential)
   if (rows.length === 0) return false
   return rows.some(row => ledger.allows(resident, row.id))

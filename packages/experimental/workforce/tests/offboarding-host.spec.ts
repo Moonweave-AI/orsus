@@ -536,6 +536,8 @@ it('refuses resident credential reads while startup reconciliation is pending an
   const host = await pending
   expect(host).toBeDefined()
   expect(admission.reconciling()).toBe(false)
+  expect(await credentials.resolve(credentialRef('VAULT_API'))).toMatchObject({ value: 'secret' })
+  await h.ctx.workforceCredentialGrants.install(ResidentId('someone-else'), approved, ['VAULT_API'])
   expect(await credentials.resolve(credentialRef('VAULT_API'))).toBeUndefined()
   await h.ctx.workforceCredentialGrants.install(resident, approved, ['VAULT_API'])
   expect(await credentials.resolve(credentialRef('VAULT_API'))).toMatchObject({ value: 'secret' })

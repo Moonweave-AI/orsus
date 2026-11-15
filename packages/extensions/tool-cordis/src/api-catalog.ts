@@ -9146,6 +9146,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'true only when the id is stored, owned by `resident`, and `active`.',
       },
       {
+        signature: 'manages(credential: string): boolean',
+        description: 'Report whether any stored grant, active or revoked and for any resident, names this credential.',
+        parameters: [{ name: 'credential', description: 'credential name.' }],
+        returns: 'true when the ledger manages the name; a managed name needs an active grant for its caller.',
+      },
+      {
         signature: 'revokeResident(resident: ResidentId): Promise<void>',
         description: 'Mark every active grant for the resident revoked. No active grant leaves storage unchanged.',
         parameters: [{ name: 'resident', description: 'identity whose active grants to revoke.' }],
