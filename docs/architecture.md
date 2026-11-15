@@ -133,7 +133,7 @@ Filesystem and subprocess providers share an execution environment. Pointing the
 
 [Experimental Agent Teams](subsystems/agent-team.md) exposes opt-in `ctx.agentTeams` coordination with durable roster and task state plus direct inbox messaging over continuable subagents.
 
-Experimental organization plugins are opt-in. They compose durable residents, duty admission, agent messaging, workforce lifecycle, signal routing, and shared key results.
+Experimental organization plugins are opt-in. They compose durable [residents](subsystems/resident.md), [duty admission](subsystems/duty.md), [agent messaging](subsystems/agent-bus.md), [workforce lifecycle](subsystems/workforce.md), [signal routing](subsystems/signals.md), [organization records](subsystems/org.md), and [Space automations](subsystems/space-platform.md).
 
 ## Where new behavior goes
 
@@ -166,6 +166,7 @@ New behavior attaches to a documented extension point. Changing the loop itself 
 | Supply circle membership and coordinators | use [`ctx.agentBus.registerDirectory`](subsystems/agent-bus.md) |
 | Add a resident role template | use [`ctx.roleTemplates.register`](subsystems/workforce.md) |
 | Ingest records for watch duties | use [`ctx.signals`](subsystems/signals.md) |
+| Run an external automation action | use [`ctx.automations.registerExecutor`](subsystems/space-platform.md#ctxautomations--automationsservice) |
 | Compute a bound key result | use [`ctx.objectives.registerResolver`](../packages/experimental/objectives/README.md) |
 | Add a Space saved view kind | [`ctx.spaceRegistry.registerViewKind`](../packages/workspace/space/README.md#saved-view-kinds) and a [keyed `space.view` renderer](../packages/experimental/client-ui-space-views/README.md) |
 
