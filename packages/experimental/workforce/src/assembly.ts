@@ -5,6 +5,7 @@
  */
 
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { ResidentCredentialGrants } from './credential-grants.ts'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { BudgetService } from '@moonweaveai/dsh-experimental-budget'
 import type { BudgetAccountId } from '@moonweaveai/dsh-experimental-budget/types'
@@ -50,6 +51,11 @@ export interface AssemblerOptions {
   readonly budget: Pick<BudgetService, 'accountFor' | 'createAccount'>
   readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'audit' | 'list'>
   readonly personas: PersonaPageWriter
+  /**
+   * Open credential-grant ledger. Absent, a requisition that names credentials fails the credential-grants step.
+   * @returns the ledger, or undefined when the offboarding host has not published it.
+   */
+  readonly credentialGrants?: () => ResidentCredentialGrants | undefined
   /**
    * Restore an archived resident after rehire commits `assembly`.
    * Absent, {@link RoleAssembler.reassemble} rejects with `ReassemblyUnavailable`.
@@ -144,6 +150,13 @@ export class RoleAssembler implements WorkforceAssembler {
     const resident = 'found' in gate ? gate.found : await this.step(requisition, 'resident', () => this.options.residents.provision(
       this.provisionRequest(requisition, template, roleId, personaPage), gate.approval,
     ))
+    const credentialNames = requisition.credentials ?? []
+    if (credentialNames.length > 0) {
+      const grantApproval = 'approval' in gate
+        ? gate.approval
+        : await this.provisioningApproval(requisition, approval, template)
+      await this.step(requisition, 'credential-grants', () => this.issueCredentialGrants(resident.id, grantApproval, credentialNames))
+    }
     await this.step(requisition, 'assignment', () => this.assignSeat(roleId, resident.id))
     await this.step(requisition, 'budget-account', () => this.openAccount(template, requisition, resident.id))
     return resident.id
@@ -175,6 +188,18 @@ export class RoleAssembler implements WorkforceAssembler {
     } catch (cause) {
       throw new AssemblyStepFailed(requisition.id, step, { cause })
     }
+  }
+
+  /**
+   * Store the requisition's credential names on the open grant ledger.
+   * @param residentId - resident receiving the grants.
+   * @param approval - human approval that covers the names.
+   * @param names - credential names. The caller has already rejected an empty list.
+   */
+  private async issueCredentialGrants(residentId: ResidentId, approval: ApprovalRef, names: readonly string[]): Promise<void> {
+    const ledger = this.options.credentialGrants?.()
+    if (ledger === undefined) throw new Error('Credential grants are not open.')
+    await ledger.install(residentId, approval, names)
   }
 
   private residentOn(page: PageRef | undefined): ResidentView | undefined {

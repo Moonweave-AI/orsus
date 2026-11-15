@@ -18,6 +18,7 @@ import { CommitmentLedger, commitmentDomainSpec, commitmentRecordSchema,
 import type { ScopeGrant } from '@moonweaveai/dsh-experimental-resident/types'
 import { z } from 'zod'
 import schema from '@moonweaveai/schemastery'
+import { installCredentialAccess } from './credential-access.ts'
 import { credentialGrantDomainSpec, ResidentCredentialGrantLedger, type ResidentCredentialGrants } from './credential-grants.ts'
 import { OffboardingSeatHandoffs } from './offboarding-handoffs.ts'
 import { OffboardingFailed, type OffboardingHost, type OffboardingWork,
@@ -501,6 +502,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
  */
 export async function registerOffboardingHost(ctx: Context,
   services: Omit<OffboardingHostServices, 'commitments' | 'credentials'>): Promise<ServiceOffboardingHost> {
+  const admission = ctx.get('workforceAdmission')
+  admission?.beginReconciliation()
   const commitments = await ctx.storageDomain.open(commitmentDomainSpec)
   let grants: Domain<typeof credentialGrantDomainSpec> | undefined
   try {
@@ -508,11 +511,13 @@ export async function registerOffboardingHost(ctx: Context,
     grants = opened
     await commitments.transaction(() => undefined)
     await opened.transaction(() => undefined)
+    const credentials = new ResidentCredentialGrantLedger(opened, () => Date.now())
     const host = new ServiceOffboardingHost({
       ...services,
       commitments: new CommitmentLedger(commitments),
-      credentials: new ResidentCredentialGrantLedger(opened, () => Date.now()),
+      credentials,
     }, () => ctx.fiber.state === FiberState.ACTIVE || ctx.fiber.state === FiberState.LOADING)
+    installCredentialAccess(ctx, credentials, () => admission?.reconciling() === true)
     await host.blockOffboardingAdmissions()
     ctx.effect(function* () {
       yield async () => {
@@ -521,12 +526,15 @@ export async function registerOffboardingHost(ctx: Context,
         await commitments.close()
       }
       yield ctx.provide('workforceOffboardingHost', host)
+      yield ctx.provide('workforceCredentialGrants', credentials)
     }, 'workforce.offboardingHost')
     return host
   } catch (error) {
     if (grants !== undefined) await grants.close()
     await commitments.close()
     throw error
+  } finally {
+    admission?.endReconciliation()
   }
 }
 

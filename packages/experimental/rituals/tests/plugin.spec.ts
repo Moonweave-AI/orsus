@@ -18,10 +18,11 @@ async function bare(): Promise<Context> {
   await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
   const post = vi.fn()
   ctx.provide('humanInbox', { post, decide: vi.fn(), get: vi.fn(), list: vi.fn(), audit: vi.fn(), onChange: vi.fn() })
-  ctx.provide('duties', { registerSource: vi.fn(), deliver: vi.fn(), ledger: vi.fn(), pause: vi.fn(), resume: vi.fn(), isPaused: vi.fn(), setTriageHandler: vi.fn() })
+  ctx.provide('duties', { registerSource: vi.fn(), deliver: vi.fn(), ledger: vi.fn(), pause: vi.fn(), resume: vi.fn(), isPaused: vi.fn(), setTriageHandler: vi.fn(), registerLifecycleAdmission: vi.fn() })
   ctx.provide('residents', {
     provision: vi.fn(), get: vi.fn(), list: vi.fn(), amendCharter: vi.fn(), openThread: vi.fn(), threads: vi.fn(),
     archive: vi.fn(), reactivate: vi.fn(), registerCharterResolver: vi.fn(), onChange: vi.fn(),
+    registerAdmissionPrecondition: vi.fn(),
   })
   const clock = createFakeClock(START)
   await ctx.plugin(createOrgPlugin({ clock }), OrgConfig({ ownerPrincipal: 'owner' }))

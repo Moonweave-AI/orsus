@@ -14,6 +14,9 @@ import { RequisitionId, type WorkforceRecord } from '../src/types.ts'
 import { ServiceOffboardingHost, registerOffboardingHost, createOffboardingHostPlugin, OffboardingHostConfig,
   type OffboardingHostServices } from '../src/offboarding-host.ts'
 import { ResidentCredentialGrantLedger, credentialGrantDomainSpec } from '../src/credential-grants.ts'
+import { credentialRef } from '@moonweaveai/dsh-credentials'
+import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
+import { WorkforceAdmission } from '../src/admission.ts'
 import { activeResident, owner as workforceOwner, ownerApproves, setup } from './harness.ts'
 import { charterDraft } from '../../resident/tests/harness.ts'
 
@@ -508,6 +511,34 @@ it('freezes residents left in offboarding before the host is published', async (
     kind: 'human', principal: 'owner',
   })
   expect(h.services.duties.pause).toHaveBeenCalledTimes(1)
+})
+
+it('refuses resident credential reads while startup reconciliation is pending and allows them after', async () => {
+  const h = await fixture()
+  await h.domain.close()
+  await h.grants.close()
+  const admission = new WorkforceAdmission({ record: () => undefined })
+  h.ctx.provide('workforceAdmission', admission)
+  const credentials = new MemoryCredentials(h.ctx, { VAULT_API: 'secret' })
+  h.ctx.provide('agents', { currentInitiator: () => ({ id: 'session' }) } as never)
+  h.ctx.provide('residentBindings', { boundResidentId: () => resident } as never)
+  const entered = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  vi.mocked(h.services.controls.freezeResident).mockImplementation(async () => {
+    entered.resolve(undefined)
+    await release.promise
+  })
+  vi.mocked(h.services.workforce.records).mockReturnValue([record])
+  const pending = registerOffboardingHost(h.ctx, h.services)
+  await entered.promise
+  expect(await credentials.resolve(credentialRef('VAULT_API'))).toBeUndefined()
+  release.resolve(undefined)
+  const host = await pending
+  expect(host).toBeDefined()
+  expect(admission.reconciling()).toBe(false)
+  expect(await credentials.resolve(credentialRef('VAULT_API'))).toBeUndefined()
+  await h.ctx.workforceCredentialGrants.install(resident, approved, ['VAULT_API'])
+  expect(await credentials.resolve(credentialRef('VAULT_API'))).toMatchObject({ value: 'secret' })
 })
 
 it.each([

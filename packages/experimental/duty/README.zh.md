@@ -68,6 +68,7 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `isPaused(resident)` | 返回 `'all'` 或该常驻智能体是否处于暂停状态。 |
 | `ledger(resident, range?)` | 按从新到旧返回该常驻智能体的账本记录，范围由 `since`、`until` 或 `limit` 限定。 |
 | `setTriageHandler(handler)` | 为 Host 集成覆盖生产分流处理器。省略处理器时恢复配置的分流任务。 |
+| `registerLifecycleAdmission(check)` | 注册一个检查，可在路由前拒绝所有投递（`denyAll`），并在规则过滤前拒绝已选中的单个常驻智能体（`deny`）。拒绝时返回原因为 `lifecycle` 的 `dropped`，并写入账本。第一个拒绝生效，空原因同样是拒绝。返回移除该检查的函数；服务销毁后调用会抛出 `DUTY_CLOSED` 的 `DutyError`。它不是逐次投递的钩子。 |
 
 当没有可用的 `scheduleDispatch` 服务时，duty 插件拥有一个 Host `ScheduleDispatchService` 子插件，注册所有未归档常驻智能体的定时触发器，并通过 `residents.onChange` 刷新。定时配置必须在 `cron` 与正整数 `everyMinutes` 中选择一个，并可设置非负整数 `jitterMinutes`（默认 0）。Cron 接受 `timeZone`（默认 UTC）。无效定时配置会拒绝插件启动；无效的章程修订会停止调度并报告错误，直到配置得到修正。卸载 duty 时先取消订阅、停止调度并等待已接受的投递完成，再关闭准入存储。
 

@@ -80,6 +80,8 @@ await ctx.credentials.deleteRecord(key)                  // no-op when absent
 
 `modifyRecord` 是唯一写路径：它让你的变更函数看到写入取得独占那一刻的记录，返回 `undefined` 则保持原状。记录没有空值规则——一条既无 key 也无环境值的记录，陈述的是其拥有者确认了 ambient 认证——配置界面还可以枚举每条记录，显示你获得了哪些授权，并找出已卸载插件留下的记录。
 
+已注册的访问授权（`registerAccessGrant({ allows(credential) })`）会为当前调用方收窄 `resolve`、`readRecord` 和 `modifyRecord`；每个注册都必须允许该引用或记录键。拒绝时，`resolve` 与 `readRecord` 返回 `undefined`，不读取存储及其环境回退，`modifyRecord` 在变更函数运行前抛出 `CredentialAccessDenied`。检查抛出错误时调用失败；没有注册时行为不变。该方法返回移除注册的函数。提供方实现受保护的 `resolveCredential`、`readCredentialRecord` 和 `modifyCredentialRecord`；调用方继续使用公开方法。
+
 ### 在配置中使用密钥
 
 settings 分节或 `cordis.yml` 条目按名引用密钥，而不是包含密钥本身——例如 LLM（大语言模型）适配器接受 `apiKeyEnv`：

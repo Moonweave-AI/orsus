@@ -14,6 +14,7 @@ import type { DutyId, ResidentId, TriggerEventId } from './types.ts'
  * - `DUTY_RESIDENT_NOT_FOUND`: targeted resident does not exist or is archived.
  * - `DUTY_STORE_INVALID`: stored duty ledger records violated durable schema invariants.
  * - `DUTY_SOURCE_EXISTS`: duplicate trigger source registration.
+ * - `DUTY_CLOSED`: admission registration was requested after the service disposed.
  */
 export type DutyErrorCode =
   | 'DUTY_INVALID_EVENT'
@@ -21,6 +22,7 @@ export type DutyErrorCode =
   | 'DUTY_RESIDENT_NOT_FOUND'
   | 'DUTY_STORE_INVALID'
   | 'DUTY_SOURCE_EXISTS'
+  | 'DUTY_CLOSED'
 
 /** Additional context passed to a {@link DutyError}. */
 export interface DutyErrorOptions extends ErrorOptions {

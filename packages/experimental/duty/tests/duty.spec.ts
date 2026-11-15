@@ -1674,4 +1674,76 @@ describe('Duty Admission Subsystem', () => {
     const candidates = routeTriggerEvent(event, throwingResidents)
     expect(candidates).toEqual([])
   })
+
+  it('drops delivery before routing when lifecycle admission refuses everyone', async () => {
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const seen: unknown[] = []
+    ctx.duties.setTriageHandler(async (candidates) => {
+      seen.push(candidates)
+      return []
+    })
+    const deliver = (id: string, dedupeKey: string) => ctx.duties.deliver({
+      id: TriggerEventId(id), kind: 'feed', origin: { source: 'rss' }, trust: 'verified',
+      dedupeKey, occurredAt: clock.now(), payload: [], targets: [residentA],
+    })
+    const remove = ctx.duties.registerLifecycleAdmission({ denyAll: () => 'reconciling', deny: () => undefined })
+    await expect(deliver('ev-life-all', 'life-all')).resolves.toMatchObject({
+      decision: 'dropped', reason: 'lifecycle', message: 'reconciling',
+    })
+    expect(seen).toEqual([])
+    remove()
+    remove()
+    ctx.duties.registerLifecycleAdmission({ denyAll: () => '', deny: () => undefined })
+    await expect(deliver('ev-life-empty', 'life-empty')).resolves.toMatchObject({
+      decision: 'dropped', reason: 'lifecycle', message: 'Duty lifecycle admission refused delivery.',
+    })
+  })
+
+  it('drops one resident before triage and continues when the check allows the resident', async () => {
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    let triaged = 0
+    ctx.duties.setTriageHandler(async (candidates) => {
+      triaged += 1
+      const [candidate] = candidates
+      return [{ eventId: candidate!.event.id, dutyId: candidate!.dutyId, act: false, reason: 'held' }]
+    })
+    const deliver = (id: string) => ctx.duties.deliver({
+      id: TriggerEventId(id), kind: 'feed', origin: { source: 'rss' }, trust: 'verified',
+      dedupeKey: id, occurredAt: clock.now(), payload: [], targets: [residentA],
+    })
+    const refused = ctx.duties.registerLifecycleAdmission({ deny: () => '' })
+    await expect(deliver('ev-life-resident')).resolves.toMatchObject({
+      decision: 'dropped', reason: 'lifecycle', message: 'Duty lifecycle admission refused this resident.',
+    })
+    expect(triaged).toBe(0)
+    refused()
+    ctx.duties.registerLifecycleAdmission({ denyAll: () => undefined, deny: () => 'offboarding' })
+    await expect(deliver('ev-life-state')).resolves.toMatchObject({
+      decision: 'dropped', reason: 'lifecycle', message: 'offboarding',
+    })
+    expect(triaged).toBe(0)
+    const fresh = new Context()
+    await mountMemoryStorageDomain(fresh, { media: new MemoryStorageMedia() })
+    const domain = await fresh.storageDomain.open(dutyDomainSpec)
+    const allowing = new DutyServiceImpl(fresh, domain, ctx.residents, {
+      clock, globalDailyActivationCap: 3, maxConcurrentThreads: 2, memoryRecallLimit: 0, ledgerRetentionDays: 1,
+    })
+    const remove = allowing.registerLifecycleAdmission({ denyAll: () => undefined, deny: () => undefined })
+    allowing.setTriageHandler(async (candidates) => {
+      triaged += 1
+      const [candidate] = candidates
+      return [{ eventId: candidate!.event.id, dutyId: candidate!.dutyId, act: false, reason: 'held' }]
+    })
+    await expect(allowing.deliver({
+      id: TriggerEventId('ev-life-allow'), kind: 'feed', origin: { source: 'rss' }, trust: 'verified',
+      dedupeKey: 'life-allow', occurredAt: clock.now(), payload: [], targets: [residentA],
+    })).resolves.toMatchObject({ decision: 'dropped', reason: 'triage-noop' })
+    expect(triaged).toBe(1)
+    remove()
+    remove()
+    allowing.dispose()
+    expect(() => allowing.registerLifecycleAdmission({ deny: () => undefined })).toThrow(DutyError)
+    await domain.close()
+    await fresh.fiber.dispose()
+  })
 })

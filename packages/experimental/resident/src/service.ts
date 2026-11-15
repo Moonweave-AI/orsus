@@ -41,6 +41,20 @@ export type ResidentChange =
  */
 export type ResidentChangeListener = (change: ResidentChange) => void | Promise<void>
 
+/**
+ * One check that can refuse a thread open or Session use for a resident.
+ * The first denial wins. An empty string is a denial.
+ */
+export interface ResidentAdmissionPrecondition {
+  /**
+   * Refuse admission for one resident.
+   * @param residentId - resident that would open a thread or use a Session.
+   * @returns a denial reason, or undefined when this check allows the resident.
+   * An empty string is a denial.
+   */
+  deny(residentId: ResidentId): string | undefined
+}
+
 /** A caller's proposed charter replacements at an observed revision. */
 export interface CharterProposalRequest {
   readonly baseRevision: number
@@ -134,8 +148,18 @@ export interface ResidentService {
    * @throws ResidentThreadsClosed when the resident plugin unloads.
    * @throws ResidentNotFound when no resident has that id.
    * @throws ResidentArchived when the resident is archived.
+   * @throws ResidentAdmissionDenied when a registered admission precondition refuses the resident.
    */
   openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
+
+  /**
+   * Register a check consulted before a thread opens and before a bound Session is used.
+   * The first denial wins. No registration leaves admission unchanged.
+   * @param precondition - the check. An empty denial string is still a denial.
+   * @returns a disposer that removes this registration.
+   * @throws Error when the resident plugin has unloaded.
+   */
+  registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void
 
   /**
    * Read every stored thread record of one resident without opening or resuming an Agent.

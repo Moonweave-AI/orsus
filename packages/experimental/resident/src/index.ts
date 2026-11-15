@@ -220,6 +220,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     humanDisplayName: options.humanDisplayName,
     extractionEnabled: extraction !== undefined,
     triageOwner: triageOwner.ctx,
+    denyAdmission: id => registry.denyAdmission(id),
   })
   lifecycle.maintenance = new ResidentMaintenance(domain, threads)
   ctx.provide('residentMaintenance', lifecycle.maintenance)
@@ -243,6 +244,10 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
       ? request.session : accessCtx.sessions.get(request.sessionId)
     if (session === undefined) return undefined
     const binding = residentBindingForSession(bindings, session, id => accessCtx.sessions.get(id))
+    if (binding !== undefined) {
+      const denial = registry.denyAdmission(binding.residentId)
+      if (denial !== undefined) return denial
+    }
     if (binding !== undefined && binding.sessionId !== request.sessionId && (controls.isResidentFrozen(binding.residentId)
       || registry.get(binding.residentId)?.state === 'archived')) return 'Resident admissions are frozen.'
     return undefined

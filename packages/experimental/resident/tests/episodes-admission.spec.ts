@@ -34,6 +34,7 @@ async function sourceFixture(extra: ReturnType<typeof textResponse>[] = []) {
   const threads = new ResidentThreads({
     ctx: host.ctx, triageOwner: host.ctx, domain, resident: id => id === resident.id ? resident : undefined,
     idleCloseMs: 120_000, clock: host.clock, humanDisplayName: undefined, extractionEnabled: true,
+    denyAdmission: () => undefined,
   })
   const stopAuthority = host.ctx.sessions.registerUseAuthority('resident', threads.authorizeSessionUse)
   const start = () => new ResidentEpisodes(host.ctx, host.ctx, domain, threads, host.clock, config)

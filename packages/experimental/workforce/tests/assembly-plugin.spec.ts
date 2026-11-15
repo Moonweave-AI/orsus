@@ -74,7 +74,7 @@ async function host(): Promise<Host> {
     },
     assignments: roleId => assignments.filter(item => item.roleId === roleId),
   }
-  const residents: Pick<ResidentService, 'get' | 'provision' | 'list' | 'validateCharter'> = {
+  const residents: Pick<ResidentService, 'get' | 'provision' | 'list' | 'validateCharter' | 'registerAdmissionPrecondition'> = {
     get: id => views.find(view => view.id === id) ?? (id === leadId || id === assistantId
       ? { id, charter: { scopes: leadScopes } } as ResidentView : undefined),
     validateCharter: async () => undefined,
@@ -89,6 +89,7 @@ async function host(): Promise<Host> {
       return Promise.resolve(view)
     },
     list: () => views,
+    registerAdmissionPrecondition: () => () => undefined,
   }
   const budget: Pick<BudgetService, 'accountFor' | 'createAccount'> = {
     accountFor: () => undefined,
@@ -204,6 +205,20 @@ describe('assembly plugin', () => {
     expect(String(h.pages[0]?.text)).toContain('You are an analyst.')
     expect(h.views[0]?.charter.personaPage).toEqual({ spaceId: 'space-1', pageId: 'page-1' })
     expect(h.accounts[0]).toMatchObject({ owner: { kind: 'resident', ref: record.residentId }, daily: 2_000_000 })
+  })
+
+  it('writes requisition credential names to the published grant ledger', async () => {
+    const h = await host()
+    const install = vi.fn(async () => [])
+    h.ctx.provide('workforceCredentialGrants', { install } as never)
+    await start(h)
+    await vi.waitFor(() => { expect(h.ctx.get('roleTemplates')).toBeDefined() })
+    const drafted = await h.ctx.workforce.draftRequisition(owner, {
+      ...draft(h), kind: 'standing', expiresAt: undefined, credentials: ['VAULT_API'],
+    })
+    const approved = await h.ctx.workforce.decide(drafted.id, 'approved', owner, undefined, 1)
+    const record = await h.ctx.workforce.assemble(approved.id)
+    expect(install).toHaveBeenCalledWith(record.residentId, expect.objectContaining({ kind: 'human' }), ['VAULT_API'])
   })
 
   it('creates persona pages at the top of the Space without a parent page', async () => {

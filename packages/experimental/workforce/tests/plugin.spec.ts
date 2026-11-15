@@ -28,7 +28,7 @@ async function host(): Promise<Context> {
   }
   ctx.provide('org', org)
   ctx.provide('humanInbox', {} as HumanInboxService)
-  ctx.provide('residents', {} as ResidentService)
+  ctx.provide('residents', { registerAdmissionPrecondition: () => () => undefined } as Partial<ResidentService> as ResidentService)
   return ctx
 }
 

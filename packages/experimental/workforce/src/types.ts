@@ -93,6 +93,11 @@ export interface RequisitionDraft {
   readonly skills: readonly string[]
   /** Tool names the resident needs. */
   readonly tools: readonly string[]
+  /**
+   * Credential names the resident may resolve. Absent or empty stores no grants.
+   * Values are names, not secrets.
+   */
+  readonly credentials?: readonly string[] | undefined
   /** Access the resident would hold. A temporary requisition may request read access only. */
   readonly scopes: readonly ScopeGrant[]
   readonly kpis: readonly KpiBinding[]

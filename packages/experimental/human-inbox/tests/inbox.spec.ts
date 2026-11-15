@@ -80,6 +80,7 @@ async function boot(
     reactivate: vi.fn<ResidentService['reactivate']>(),
     registerCharterResolver: vi.fn<ResidentService['registerCharterResolver']>(),
     onChange: vi.fn<ResidentService['onChange']>(),
+    registerAdmissionPrecondition: () => () => undefined,
   }
   ctx.provide('residents', residents)
   ctx.provide('residentBindings', { boundResidentId: (session: SessionId) => owners.get(session) })

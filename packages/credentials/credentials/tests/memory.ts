@@ -23,7 +23,7 @@ export class MemoryCredentials extends CredentialProvider {
     for (const [key, value] of Object.entries(seed)) this.store.set(key, value)
   }
 
-  override resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
+  protected override resolveCredential(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
     const value = this.store.get(ref)
     return Promise.resolve(value === undefined || value.length === 0
       ? undefined
@@ -56,7 +56,7 @@ export class MemoryCredentials extends CredentialProvider {
     return Promise.resolve()
   }
 
-  override readRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
+  protected override readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
     return Promise.resolve(this.records.get(key))
   }
 
@@ -71,7 +71,7 @@ export class MemoryCredentials extends CredentialProvider {
     return Promise.resolve([...this.records].map(([key, record]) => ({ key, kind: record.kind })))
   }
 
-  override async modifyRecord(
+  protected override async modifyCredentialRecord(
     key: CredentialKey,
     mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
   ): Promise<CredentialRecord | undefined> {

@@ -124,6 +124,7 @@ async function startAssembly(ctx: Context, config: AssemblyConfig, options: Asse
     budget: ctx.budget,
     inbox: ctx.humanInbox,
     personas,
+    credentialGrants: () => ctx.get('workforceCredentialGrants'),
     restore: (record, approval) => {
       const provider = ctx.get('workforceOffboarding')
       if (provider === undefined) return Promise.reject(new ReassemblyUnavailable())

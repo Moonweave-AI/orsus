@@ -354,6 +354,8 @@ flowchart LR
   svc_scorecards["ctx.scorecards<br/>Resident scorecards"]
   svc_workforceOffboarding["ctx.workforceOffboarding<br/>Resident offboarding"]
   svc_workforceOffboardingHost["ctx.workforceOffboardingHost<br/>Offboarding Host adapters"]
+  svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
+  svc_workforceCredentialGrants["ctx.workforceCredentialGrants<br/>Resident credential grants"]
   svc_roleTemplates["ctx.roleTemplates<br/>Role templates"]
   svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_rituals["experimental-rituals"]
@@ -476,6 +478,8 @@ flowchart LR
   pkg_experimental_workforce --> svc_roleTemplates
   pkg_experimental_workforce --> svc_scorecards
   pkg_experimental_workforce --> svc_workforce
+  pkg_experimental_workforce --> svc_workforceAdmission
+  pkg_experimental_workforce --> svc_workforceCredentialGrants
   pkg_experimental_workforce --> svc_workforceOffboarding
   pkg_experimental_workforce --> svc_workforceOffboardingHost
   pkg_experimental_worktree --> svc_worktrees
@@ -908,6 +912,8 @@ flowchart LR
 | `ctx.scorecards` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 每个评审周期根据已注册的指标来源给在岗常驻成员评分，将结果记为评审，并在连续两张评分卡低于目标后启动改进。 |
 | `ctx.workforceOffboarding` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按顺序执行交接、草稿导出、权限撤销、预算关闭和归档步骤，并只为明确获批的成员资格恢复复聘成员。 |
 | `ctx.workforceOffboardingHost` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 由 Host 提供的端口，为离职执行生命周期、Space、记忆、总线和 Session 日志操作。 |
+| `ctx.workforceAdmission` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 离职对账期间，以及劳动力记录为离职中或已归档的常驻成员，拒绝其线程打开和职责投递。 |
+| `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按常驻成员记录凭证名称的台账，凭证服务据此放行；离职会撤销这些行。 |
 | `ctx.roleTemplates` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 保存带版本的岗位模板并提供每个模板的最新版本；工作力组装器用一个模板和一张需求单组装常驻成员。 |
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | 保存任务征集记录，记录投标信封，把任务授予得分最高的投标，并在项目图上以比较并交换方式写入唯一的任务负责人。 |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | 保存仪式定义和运行记录，安排各次发生，并通过职责准入与人类收件箱投递各阶段。 |

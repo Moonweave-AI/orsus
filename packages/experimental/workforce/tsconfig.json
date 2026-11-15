@@ -12,6 +12,12 @@
       "path": "../resident"
     },
     {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../credentials/credentials"
+    },
+    {
       "path": "../org"
     },
     {

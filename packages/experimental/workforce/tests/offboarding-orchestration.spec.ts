@@ -275,9 +275,13 @@ describe('durable offboarding orchestration', () => {
     await h.domain.close()
     h.ctx.provide('org', {} as OrgService)
     h.ctx.provide('humanInbox', {} as HumanInboxService)
-    h.ctx.provide('residents', h.residents as ResidentService)
+    h.ctx.provide('residents', Object.assign(h.residents, {
+      registerAdmissionPrecondition: () => () => undefined,
+    }) as Partial<ResidentService> as ResidentService)
     h.ctx.provide('budget', h.budget)
-    h.ctx.provide('duties', Object.assign(Object.create(null), h.duties))
+    h.ctx.provide('duties', Object.assign(Object.create(null), h.duties, {
+      registerLifecycleAdmission: () => () => undefined,
+    }))
     h.ctx.provide('workforceOffboardingHost', h.host)
     const mounted = await h.ctx.plugin(createWorkforcePlugin({ clock: createFakeClock(new Date(1000)) }),
       Config({ ownerPrincipal: 'owner' }))

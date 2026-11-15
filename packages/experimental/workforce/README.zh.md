@@ -128,6 +128,8 @@ kind: "package-reference"
 
 需求单、信号和圈子每日负载存放在域 `requisition`。常驻成员记录和提案存放在域 `workforce_record`。事务从不跨越这两个域。记录的 `history` 保存每次转换的时间、操作者和授权它的收件箱条目，其间穿插评审条目。
 
+**准入与凭证门控。** 劳动力插件提供 `ctx.workforceAdmission`，并把它注册到 `ctx.residents.registerAdmissionPrecondition`，且在存在 `ctx.duties` 时注册到 `ctx.duties.registerLifecycleAdmission`。离职 Host 在启动时对账期间，所有线程打开、已绑定 Session 的使用和职责投递都被拒绝。对账结束后，劳动力记录为 `offboarding` 或 `archived` 的常驻成员继续被拒绝。没有劳动力记录的常驻成员被允许。离职 Host 还会把其凭证授权台账注册为 `ctx.credentials` 的访问授权，并以 `ctx.workforceCredentialGrants` 提供。在已绑定常驻成员的发起 Agent 下进行的凭证读取或记录替换，仅当该成员对该凭证名称有有效授权行时才成功。已撤销的 id 永远不授权；没有常驻成员发起者的调用不受影响。角色组装器在常驻成员创建之后的 `credential-grants` 步骤中，为需求单可选的 `credentials` 名称写入授权，因此聘用、复聘和凭证服务读取同一份台账；需求单列出凭证名称而台账未打开时，该步骤失败。
+
 **Session 完整性。** `captureOffboardingGenerations` 与 `verifyOffboardingGenerations` 读取所有规范命名的 JSONL 代际，包括压缩文件。字节变化、新增或删除代际、无法读取的文件及并发写入均以 `OffboardingIntegrityFailed` 拒绝验证。集成这些函数的离职步骤必须排除写入者，通过持久化提供方解析该常驻成员的每个 Session 目录，并在重试期间持久保留原始快照。注册的离职处理器在清理前后调用这些辅助函数。
 
 **审批。** 常任需求单需要所有者。临时需求单最长 `temporaryMaxDays`，只申请读取权限，并设置不超过 `temporaryMaxDailyCostUsd` 的每日成本上限；圈子协调者也可批准。一次批准只对应一个修订：`decide` 携带决定者所审阅的修订，之后若有新修订，早先的批准会变为 `StaleApproval`。同一个人已在收件箱中记录的决定会被采纳，因此收件箱写入与需求单写入之间发生崩溃时，重复调用 `decide` 即可修复。

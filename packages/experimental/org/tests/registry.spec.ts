@@ -107,6 +107,7 @@ async function boot(options: {
       reactivate: vi.fn<ResidentService['reactivate']>(),
       registerCharterResolver: () => () => undefined,
       onChange: () => () => undefined,
+      registerAdmissionPrecondition: () => () => undefined,
     }
     ctx.provide('residents', residents)
     ctx.provide('residentBindings', { boundResidentId: () => undefined })

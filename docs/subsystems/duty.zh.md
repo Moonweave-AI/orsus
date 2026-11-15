@@ -159,6 +159,15 @@ isPaused(target: ResidentId): boolean
  * @param handler - custom triage evaluation function, or undefined for default pass-through.
  */
 setTriageHandler(handler?: TriageHandler): void
+
+/**
+ * Register a check that can refuse delivery before routing, and refuse one resident before the rule filter.
+ * This is not a per-delivery hook. The first denial wins. No registration leaves delivery unchanged.
+ * @param check - the check. An empty denial string is still a denial.
+ * @returns a disposer that removes this registration.
+ * @throws DutyError with `DUTY_CLOSED` when the service has disposed.
+ */
+registerLifecycleAdmission(check: DutyLifecycleAdmission): () => void
 ```
 
 Types: [MemberRef](resident.zh.md) · [ResidentId](resident.zh.md)

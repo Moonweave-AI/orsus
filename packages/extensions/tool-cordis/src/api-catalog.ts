@@ -1323,10 +1323,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Abstract credential service over two key spaces that answer two questions.\n\nA CredentialRef answers "what is behind this environment-variable name": the provider-managed store first, then ambient fallbacks such as the process environment and `.env` files. One seam-wide rule binds that half: an empty stored value is absent everywhere — `resolve` skips it, `describe` reports it unconfigured — so a blank never masquerades as a configured secret.\n\nA CredentialKey answers "what credential does this plugin hold for this id". Nothing can layer here — an authorization grant has no environment to be read from — so presence of the record is the whole fact, and modifyRecord is the only write path because a correct write depends on the current value (a token refresh is read-decide-replace under one lock).',
     methods: [
       {
-        signature: 'abstract resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined>',
-        description: 'Resolve one reference to its current value. Resolution is per call: consumers re-resolve at each operation and must not cache across operations — that per-operation read is what makes a changed credential reach the next operation without a restart.',
+        signature: 'registerAccessGrant(grant: CredentialAccessGrant): () => void',
+        description: 'Register a caller check for resolve, readRecord, and modifyRecord. With no registration, those methods keep their previous behavior. Every registration must allow the credential. A check that throws fails the call. A refusal makes `resolve` and `readRecord` return `undefined` without reading the store or its ambient fallbacks, and makes `modifyRecord` throw CredentialAccessDenied before `mutate`.',
+        parameters: [{ name: 'grant', description: 'the check for the current caller.' }],
+        returns: 'a disposer that removes this registration.',
+      },
+      {
+        signature: 'resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined>',
+        description: 'Resolve one reference to its current value. Resolution is per call: consumers re-resolve at each operation and must not cache across operations — that per-operation read is what makes a changed credential reach the next operation without a restart. A registered access grant that refuses the caller returns `undefined` without reading the store or its ambient fallbacks.',
         parameters: [{ name: 'ref', description: 'the reference to resolve.' }],
-        returns: 'the value and its source, or `undefined` while unconfigured.',
+        returns: 'the value and its source, or `undefined` while unconfigured or refused.',
       },
       {
         signature: 'abstract describe(ref: CredentialRef): Promise<CredentialInfo>',
@@ -1345,10 +1351,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'ref', description: 'the reference to remove.' }],
       },
       {
-        signature: 'abstract readRecord(key: CredentialKey): Promise<CredentialRecord | undefined>',
-        description: 'Read one stored record. The value is returned as its owner wrote it; a GrantRecord payload is not interpreted on the way out.',
+        signature: 'readRecord(key: CredentialKey): Promise<CredentialRecord | undefined>',
+        description: 'Read one stored record. The value is returned as its owner wrote it; a GrantRecord payload is not interpreted on the way out. A registered access grant that refuses the caller returns `undefined` without reading the store.',
         parameters: [{ name: 'key', description: 'the record to read.' }],
-        returns: 'the record, or `undefined` while none is stored.',
+        returns: 'the record, or `undefined` while none is stored or the caller is refused.',
       },
       {
         signature: 'abstract describeRecord(key: CredentialKey): Promise<CredentialRecordInfo>',
@@ -1363,8 +1369,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'every stored record, values excluded.',
       },
       {
-        signature: 'abstract modifyRecord( key: CredentialKey, mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>, ): Promise<CredentialRecord | undefined>',
-        description: 'Serialized read-modify-write over one record — the only write path. `mutate` sees the record as it stands at the moment the write is exclusive, and returning `undefined` leaves the entry untouched. Exclusion holds across processes where the backing store supports it, which is what makes a token refresh safe: two processes rotating one refresh token concurrently would otherwise lose whichever wrote first.',
+        signature: 'modifyRecord( key: CredentialKey, mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>, ): Promise<CredentialRecord | undefined>',
+        description: 'Serialized read-modify-write over one record — the only write path. `mutate` sees the record as it stands at the moment the write is exclusive, and returning `undefined` leaves the entry untouched. Exclusion holds across processes where the backing store supports it, which is what makes a token refresh safe: two processes rotating one refresh token concurrently would otherwise lose whichever wrote first. A registered access grant that refuses the caller throws CredentialAccessDenied before `mutate` runs.',
         parameters: [{ name: 'key', description: 'the record to modify.' }, { name: 'mutate', description: 'receives the current record and returns its replacement, or `undefined` to leave it.' }],
         returns: 'the record after the write, or the current one when `mutate` declined.',
       },
@@ -1634,6 +1640,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'setTriageHandler(handler?: TriageHandler): void',
         description: 'Configure an optional triage handler (expanded in P2-B2).',
         parameters: [{ name: 'handler', description: 'custom triage evaluation function, or undefined for default pass-through.' }],
+      },
+      {
+        signature: 'registerLifecycleAdmission(check: DutyLifecycleAdmission): () => void',
+        description: 'Register a check that can refuse delivery before routing, and refuse one resident before the rule filter. This is not a per-delivery hook. The first denial wins. No registration leaves delivery unchanged.',
+        parameters: [{ name: 'check', description: 'the check. An empty denial string is still a denial.' }],
+        returns: 'a disposer that removes this registration.',
+        throws: ['DutyError with `DUTY_CLOSED` when the service has disposed.'],
       },
     ],
   },
@@ -3963,7 +3976,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Return the Agent of the resident\'s thread for a topic key. A stored thread reopens on its existing Session. A new topic creates a Session with the charter preset and the deployment default model. The topic key fixes the thread kind: `main`, `triage:YYYY-MM-DD`, `maintenance:YYYY-MM-DD`, or `work` for any other key. Concurrent calls for one key receive the same Agent.',
         parameters: [{ name: 'id', description: 'resident that owns the thread.' }, { name: 'topic', description: 'topic key of the thread.' }],
         returns: 'the thread\'s Agent.',
-        throws: ['ThreadTopicInvalid when the topic key names no valid thread.', 'ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.', 'ResidentThreadsClosed when the resident plugin unloads.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.'],
+        throws: ['ThreadTopicInvalid when the topic key names no valid thread.', 'ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.', 'ResidentThreadsClosed when the resident plugin unloads.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'ResidentAdmissionDenied when a registered admission precondition refuses the resident.'],
+      },
+      {
+        signature: 'registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void',
+        description: 'Register a check consulted before a thread opens and before a bound Session is used. The first denial wins. No registration leaves admission unchanged.',
+        parameters: [{ name: 'precondition', description: 'the check. An empty denial string is still a denial.' }],
+        returns: 'a disposer that removes this registration.',
+        throws: ['Error when the resident plugin has unloaded.'],
       },
       {
         signature: 'threads(id: ResidentId): readonly ResidentThreadRecord[]',
@@ -8808,6 +8828,77 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'workforceAdmission',
+    summary: 'The workforce admission precondition.',
+    description: 'The workforce admission precondition. One host calls beginReconciliation and endReconciliation. A resident with no workforce record is allowed once reconciliation has finished.',
+    methods: [
+      {
+        signature: 'beginReconciliation(): void',
+        description: 'Count one startup reconciliation. Thread opens and duty delivery stay refused until the matching end.',
+        parameters: [],
+      },
+      {
+        signature: 'endReconciliation(): void',
+        description: 'Finish one startup reconciliation. An extra end does not change a finished check.',
+        parameters: [],
+      },
+      {
+        signature: 'reconciling(): boolean',
+        description: 'Whether startup reconciliation is still in progress.',
+        parameters: [],
+        returns: 'true after begin and before the matching end.',
+      },
+      {
+        signature: 'denyAll(): string | undefined',
+        description: 'Refuse every duty delivery while reconciliation is in progress.',
+        parameters: [],
+        returns: 'the pending reason, or undefined when delivery may continue to per-resident checks.',
+      },
+      {
+        signature: 'deny(residentId: ResidentId): string | undefined',
+        description: 'Refuse one resident while reconciliation is in progress or the workforce record is offboarding or archived.',
+        parameters: [{ name: 'residentId', description: 'resident that would open a thread or receive a duty.' }],
+        returns: 'the denial reason, or undefined when this check allows the resident.',
+      },
+    ],
+  },
+  {
+    key: 'workforceCredentialGrants',
+    summary: 'Read and write the credential-grant domain for one host.',
+    description: 'Read and write the credential-grant domain for one host.',
+    methods: [
+      {
+        signature: 'issue(resident: ResidentId, credential: string, approval: ApprovalRef): Promise<CredentialGrantId>',
+        description: 'Store one active grant, or return the active grant already stored for this resident, approval, and name.',
+        parameters: [{ name: 'resident', description: 'identity receiving the grant.' }, { name: 'credential', description: 'credential name. Blank text is rejected. Secret values are not accepted here.' }, { name: 'approval', description: 'human approval that covers this name.' }],
+        returns: 'the stored grant id. A revoked row with the same approval and name is left revoked and is not returned.',
+      },
+      {
+        signature: 'install(resident: ResidentId, approval: ApprovalRef, credentials: readonly string[]): Promise<readonly CredentialGrantId[]>',
+        description: 'Issue each name in order.',
+        parameters: [{ name: 'resident', description: 'identity receiving the grants.' }, { name: 'approval', description: 'human approval that covers every name.' }, { name: 'credentials', description: 'credential names. An empty list stores nothing.' }],
+        returns: 'one id per name. A repeated name returns the active id from earlier in the list.',
+      },
+      {
+        signature: 'allows(resident: ResidentId, id: CredentialGrantId): boolean',
+        description: 'Report whether this id currently authorizes the resident.',
+        parameters: [{ name: 'resident', description: 'identity that must own the grant.' }, { name: 'id', description: 'grant id to test.' }],
+        returns: 'true only when the id is stored, owned by `resident`, and `active`.',
+      },
+      {
+        signature: 'revokeResident(resident: ResidentId): Promise<void>',
+        description: 'Mark every active grant for the resident revoked. No active grant leaves storage unchanged.',
+        parameters: [{ name: 'resident', description: 'identity whose active grants to revoke.' }],
+      },
+      {
+        signature: 'grantsFor(resident: ResidentId): readonly CredentialGrantRecord[]',
+        description: 'Read the resident\'s grants, including revoked ones.',
+        parameters: [{ name: 'resident', description: 'identity whose grants to read.' }],
+        returns: 'copies, newest id order not guaranteed, each carrying its storage id.',
+      },
+    ],
+  },
+  {
     key: 'workforceOffboarding',
     summary: 'Runs one resident lifecycle at a time, with a durable baseline and replay keys retained across Host restarts.',
     description: 'Runs one resident lifecycle at a time, with a durable baseline and replay keys retained across Host restarts.',
@@ -9968,6 +10059,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ActivatedDecision {\n    readonly decision: \'activated\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
   },
   {
+    name: 'ActiveCredentialGrant',
+    declaration: 'export interface ActiveCredentialGrant {\n    readonly residentId: ResidentId;\n    readonly credential: string;\n    readonly approvalRequestId: string;\n    readonly issuedAt: number;\n    readonly state: \'active\';\n}',
+  },
+  {
     name: 'ActivityOrigin',
     declaration: 'export type ActivityOrigin = z.infer<typeof activityOrigin>;',
   },
@@ -10948,6 +11043,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CreateWorktreeRequest {\n    name?: string;\n    from?: string;\n}',
   },
   {
+    name: 'CredentialAccessGrant',
+    declaration: 'export interface CredentialAccessGrant {\n    allows(credential: string): boolean;\n}',
+  },
+  {
+    name: 'CredentialGrantId',
+    declaration: 'export type CredentialGrantId = Branded<\'CredentialGrantId\'>;',
+  },
+  {
+    name: 'CredentialGrantRecord',
+    declaration: 'export type CredentialGrantRecord = StoredCredentialGrant & {\n    readonly id: CredentialGrantId;\n};',
+  },
+  {
     name: 'CredentialInfo',
     declaration: 'export interface CredentialInfo {\n    configured: boolean;\n    source?: string;\n    writable: boolean;\n}',
   },
@@ -11321,7 +11428,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DropReason',
-    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\';',
+    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\' | \'lifecycle\';',
   },
   {
     name: 'DshEnvironment',
@@ -11350,6 +11457,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DutyLedgerRecord',
     declaration: 'export interface DutyLedgerRecord {\n    readonly id: string;\n    readonly eventId: TriggerEventId;\n    readonly residentId?: ResidentId | undefined;\n    readonly dutyId?: DutyId | undefined;\n    readonly occurredAt: number;\n    readonly stageOutcomes: Readonly<Record<string, StageRecord>>;\n    readonly timings: {\n        readonly receivedAt: number;\n        readonly completedAt: number;\n        readonly durationMs: number;\n    };\n    readonly triageRef?: string | undefined;\n    readonly decision: AdmissionDecision;\n    readonly cost?: number | undefined;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'DutyLifecycleAdmission',
+    declaration: 'export interface DutyLifecycleAdmission {\n    denyAll?(): string | undefined;\n    deny(residentId: ResidentId): string | undefined;\n}',
   },
   {
     name: 'DutyOutput',
@@ -13821,7 +13932,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RequisitionDraft',
-    declaration: 'export interface RequisitionDraft {\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly tools: readonly string[];\n    readonly scopes: readonly ScopeGrant[];\n    readonly kpis: readonly KpiBinding[];\n    readonly budget: BudgetPolicy;\n    readonly justification: string;\n    readonly kind: RequisitionKind;\n    readonly expiresAt?: number | undefined;\n    readonly reviewer?: ResidentId | undefined;\n    readonly signalId?: string | undefined;\n}',
+    declaration: 'export interface RequisitionDraft {\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly tools: readonly string[];\n    readonly credentials?: readonly string[] | undefined;\n    readonly scopes: readonly ScopeGrant[];\n    readonly kpis: readonly KpiBinding[];\n    readonly budget: BudgetPolicy;\n    readonly justification: string;\n    readonly kind: RequisitionKind;\n    readonly expiresAt?: number | undefined;\n    readonly reviewer?: ResidentId | undefined;\n    readonly signalId?: string | undefined;\n}',
   },
   {
     name: 'RequisitionFields',
@@ -13838,6 +13949,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RequisitionKind',
     declaration: 'export type RequisitionKind = (typeof REQUISITION_KINDS)[number];',
+  },
+  {
+    name: 'ResidentAdmissionPrecondition',
+    declaration: 'export interface ResidentAdmissionPrecondition {\n    deny(residentId: ResidentId): string | undefined;\n}',
   },
   {
     name: 'ResidentChange',
@@ -13922,6 +14037,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RevisionRecord',
     declaration: 'export type RevisionRecord = z.infer<typeof revisionRecord>;',
+  },
+  {
+    name: 'RevokedCredentialGrant',
+    declaration: 'export interface RevokedCredentialGrant {\n    readonly residentId: ResidentId;\n    readonly credential: string;\n    readonly approvalRequestId: string;\n    readonly issuedAt: number;\n    readonly state: \'revoked\';\n    readonly revokedAt: number;\n}',
   },
   {
     name: 'Ritual',
@@ -15398,6 +15517,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StorageForms',
     declaration: 'export interface StorageForms {\n}',
+  },
+  {
+    name: 'StoredCredentialGrant',
+    declaration: 'export type StoredCredentialGrant = ActiveCredentialGrant | RevokedCredentialGrant;',
   },
   {
     name: 'StoredImageAttachment',

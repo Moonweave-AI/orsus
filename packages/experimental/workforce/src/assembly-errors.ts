@@ -64,7 +64,7 @@ export class ProvisioningApprovalInvalid extends WorkforceError {
 }
 
 /** Steps of assembly after the approval, in execution order. */
-export const ASSEMBLY_STEPS = ['role', 'persona-page', 'resident', 'assignment', 'budget-account'] as const
+export const ASSEMBLY_STEPS = ['role', 'persona-page', 'resident', 'credential-grants', 'assignment', 'budget-account'] as const
 
 /** One step of assembly. The union is closed; end a switch with `assertNever`. */
 export type AssemblyStep = (typeof ASSEMBLY_STEPS)[number]

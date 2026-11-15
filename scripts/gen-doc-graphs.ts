@@ -1137,6 +1137,20 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Host-provided port that performs lifecycle, Space, memory, bus, and Session-log effects for offboarding.',
   },
   {
+    key: 'workforceAdmission',
+    pkg: 'experimental-workforce',
+    title: 'Workforce admission',
+    mode: 'core',
+    note: 'Refuses resident thread opens and duty delivery while offboarding reconciliation runs, and for residents whose workforce record is offboarding or archived.',
+  },
+  {
+    key: 'workforceCredentialGrants',
+    pkg: 'experimental-workforce',
+    title: 'Resident credential grants',
+    mode: 'core',
+    note: 'Ledger of per-resident credential names that the credential service consults; offboarding revokes the rows.',
+  },
+  {
     key: 'roleTemplates',
     pkg: 'experimental-workforce',
     title: 'Role templates',

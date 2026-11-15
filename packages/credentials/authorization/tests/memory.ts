@@ -20,7 +20,7 @@ import type {
 export class MemoryCredentials extends CredentialProvider {
   private readonly records = new Map<CredentialKey, CredentialRecord>()
 
-  override resolve(_ref: CredentialRef): Promise<ResolvedCredential | undefined> {
+  protected override resolveCredential(_ref: CredentialRef): Promise<ResolvedCredential | undefined> {
     return Promise.resolve(undefined)
   }
 
@@ -36,7 +36,7 @@ export class MemoryCredentials extends CredentialProvider {
     return Promise.resolve()
   }
 
-  override readRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
+  protected override readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
     return Promise.resolve(this.records.get(key))
   }
 
@@ -51,7 +51,7 @@ export class MemoryCredentials extends CredentialProvider {
     return Promise.resolve([...this.records].map(([key, record]) => ({ key, kind: record.kind })))
   }
 
-  override async modifyRecord(
+  protected override async modifyCredentialRecord(
     key: CredentialKey,
     mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
   ): Promise<CredentialRecord | undefined> {

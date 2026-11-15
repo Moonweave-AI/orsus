@@ -22,7 +22,8 @@ import type { CharterDraft } from './types.ts'
 import { CharterValidator } from './charter-validation.ts'
 import { appliedCharterRevisionSchema, charterProposalRequestSchema, charterRevisionKey, charterSchema, draftCharterRevisionSchema, residentRecordSchema } from './schema.ts'
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
-import type { CharterProposalRequest, ProvisionRequest, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentService } from './service.ts'
+import { ResidentAdmissionChecks } from './admission.ts'
+import type { CharterProposalRequest, ProvisionRequest, ResidentAdmissionPrecondition, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentService } from './service.ts'
 import { ResidentId } from './types.ts'
 import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, PrincipalId, ResidentState, ResidentView, TopicKey } from './types.ts'
 
@@ -99,6 +100,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   private readonly charterOperations = new Set<Promise<unknown>>()
   private chartersClosed = false
   private readonly resolvers = new CharterResolvers()
+  private readonly admission = new ResidentAdmissionChecks()
   private readonly validator = new CharterValidator(this.resolvers, id => this.isLive(id))
 
   /**
@@ -426,8 +428,23 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     return () => { this.listeners.delete(listener) }
   }
 
+  /** @inheritDoc */
+  registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void {
+    return this.admission.register(precondition)
+  }
+
+  /**
+   * The first registered denial for this resident.
+   * @param id - resident that would be admitted.
+   * @returns the denial reason, or undefined when every check allows the resident.
+   */
+  denyAdmission(id: ResidentId): string | undefined {
+    return this.admission.deny(id)
+  }
+
   /** Remove every listener; called when the plugin unloads. */
   dispose(): void {
+    this.admission.close()
     this.listeners.clear()
     this.resolvers.clear()
   }

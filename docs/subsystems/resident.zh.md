@@ -391,8 +391,18 @@ amendCharter( id: ResidentId, patch: CharterPatch, expectedRevision: number, app
  * @throws ResidentThreadsClosed when the resident plugin unloads.
  * @throws ResidentNotFound when no resident has that id.
  * @throws ResidentArchived when the resident is archived.
+ * @throws ResidentAdmissionDenied when a registered admission precondition refuses the resident.
  */
 openThread(id: ResidentId, topic: TopicKey): Promise<Agent>
+
+/**
+ * Register a check consulted before a thread opens and before a bound Session is used.
+ * The first denial wins. No registration leaves admission unchanged.
+ * @param precondition - the check. An empty denial string is still a denial.
+ * @returns a disposer that removes this registration.
+ * @throws Error when the resident plugin has unloaded.
+ */
+registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void
 
 /**
  * Read every stored thread record of one resident without opening or resuming an Agent.
