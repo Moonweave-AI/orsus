@@ -453,6 +453,7 @@
       "@moonweaveai/dsh-experimental-inspector": ["./packages/experimental/inspector/src"],
       "@moonweaveai/dsh-experimental-inspector-profile": ["./packages/experimental/inspector-profile/src"],
       "@moonweaveai/dsh-experimental-org-profile": ["./packages/experimental/org-profile/src"],
+      "@moonweaveai/dsh-experimental-org-system-profile": ["./packages/experimental/org-system-profile/src"],
       "@moonweaveai/dsh-experimental-session-inspector": ["./packages/experimental/session-inspector/src"],
       "@moonweaveai/dsh-experimental-session-inspector/client": ["./packages/experimental/session-inspector/src/client/index.ts"],
       "@moonweaveai/dsh-experimental-inspector/client": ["./packages/experimental/inspector/src/client/index.ts"],

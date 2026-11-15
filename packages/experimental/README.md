@@ -67,6 +67,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`space-peer-auth`](space-peer-auth/README.md) | Space sign-in binding for resident profile RPCs | — |
 | [`resident-profile-controller`](resident-profile-controller/README.md) | Space-authenticated Host controller for resident profiles, memory corrections, and charter drafts | `ctx.residentProfile` |
 | [`org-profile`](org-profile/README.md) | Resident agents, long-term memory, charter and memory tools, and the profile controller bundle | — |
+| [`org-system-profile`](org-system-profile/README.md) | Organization system bundle: residents, org, workforce, duties, objectives, task market, signals, rituals, automations, budgets, Space chat, and the Web pages that activate today | — |
 | [`watchdog`](watchdog/README.md) | Independent monitor and restricted Host control interface for liveness, stuck turns, repeated calls, and spend | `ctx.watchdog` |
 | [`watchdog-profile`](watchdog-profile/README.md) | Profile layer that runs the watchdog monitor as a separate `dsh` process | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |

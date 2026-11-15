@@ -1,0 +1,145 @@
+# Experimental organization system, composed for the Web and Desktop profiles. This layer
+# supersedes `org-profile`: it repeats that layer's rows and adds the organization services,
+# their tools, and the Web pages. Apply it after dsh-base and dsh-web-app, and do not add both layers
+# (their row ids collide).
+#
+# Local-owner defaults. A single Host serves one local owner, whose Space principal is `owner`;
+# `DSH_ORG_OWNER_PRINCIPAL` overrides it. The Space-bound Goals row stays off until
+# `DSH_ORG_SPACE_ID` names the one Space whose members may read this Host's objectives and signals,
+# because the objective and signal stores carry no per-record Space identity.
+#
+# Conservative defaults: the workforce assembler is unset (no resident is hired without a human),
+# automations may call no HTTP host, A2A opens no server and trusts no peer, the watchdog needs an
+# explicit credential, and duty admission uses a low daily activation cap and slow heartbeat.
+
+- insert:
+    # ── resident stack (identical to org-profile) ───────────────────────────
+    - id: resident
+      name: '@moonweaveai/dsh-experimental-resident'
+      config:
+        maxResidents: 24
+        threadIdleCloseMinutes: 120
+        requireToolPolicy: true
+
+    - id: autonomy
+      name: '@moonweaveai/dsh-experimental-autonomy'
+
+    - id: human-inbox
+      name: '@moonweaveai/dsh-experimental-human-inbox'
+
+    - id: memory-sqlite
+      name: '@moonweaveai/dsh-experimental-memory-sqlite'
+      config:
+        consolidationCron: '0 3 * * *'
+        untrustedRecallWeight: 0.3
+
+    - id: tool-memory
+      name: '@moonweaveai/dsh-experimental-tool-memory'
+
+    - id: tool-resident
+      name: '@moonweaveai/dsh-experimental-tool-resident'
+
+    - id: space-peer-auth
+      name: '@moonweaveai/dsh-experimental-space-peer-auth'
+
+    - id: resident-profile-controller
+      name: '@moonweaveai/dsh-experimental-resident-profile-controller'
+
+    # ── organization services ───────────────────────────────────────────────
+    - id: org
+      name: '@moonweaveai/dsh-experimental-org'
+      config:
+        ownerPrincipal: !!js process.env.DSH_ORG_OWNER_PRINCIPAL || 'owner'
+
+    - id: budget
+      name: '@moonweaveai/dsh-experimental-budget'
+      config:
+        breakerWindowMinutes: 15
+
+    - id: agent-bus
+      name: '@moonweaveai/dsh-experimental-agent-bus'
+      config:
+        maxHop: 6
+        perThreadTokenBudget: 200000
+        perPairMessagesPerHour: 30
+
+    - id: duty
+      name: '@moonweaveai/dsh-experimental-duty'
+      config:
+        triageModel: !!js process.env.DSH_ORG_TRIAGE_MODEL || 'cantilune-official/deepseek-flash'
+        heartbeatMinutes: 60
+        heartbeatJitterMinutes: 5
+        globalDailyActivationCap: 100
+        maxConcurrentThreads: 2
+        digestOnlyDays: 14
+        ledgerRetentionDays: 90
+
+    - id: workforce
+      name: '@moonweaveai/dsh-experimental-workforce'
+      config:
+        ownerPrincipal: !!js process.env.DSH_ORG_OWNER_PRINCIPAL || 'owner'
+        maxHiresPerWeek: 2
+        maxHeadcountPerCircle: 12
+
+    - id: objectives
+      name: '@moonweaveai/dsh-experimental-objectives'
+
+    - id: task-market
+      name: '@moonweaveai/dsh-experimental-task-market'
+
+    - id: signals
+      name: '@moonweaveai/dsh-experimental-signals'
+
+    - id: rituals
+      name: '@moonweaveai/dsh-experimental-rituals'
+      config:
+        ownerPrincipal: !!js process.env.DSH_ORG_OWNER_PRINCIPAL || 'owner'
+        defaultTimeZone: UTC
+
+    - id: automations
+      name: '@moonweaveai/dsh-experimental-automations'
+      config:
+        httpAllowedHosts: []
+
+    - id: space-chat
+      name: '@moonweaveai/dsh-experimental-space-chat'
+
+    - id: a2a
+      name: '@moonweaveai/dsh-experimental-a2a'
+      config:
+        residents: []
+        callers: []
+        peers: []
+
+    - id: watchdog
+      name: '@moonweaveai/dsh-experimental-watchdog'
+      disabled: !!js "!process.env.DSH_WATCHDOG_TOKEN"
+
+    # ── model tools ─────────────────────────────────────────────────────────
+    - id: tool-workforce
+      name: '@moonweaveai/dsh-experimental-tool-workforce'
+
+    - id: tool-agent-bus
+      name: '@moonweaveai/dsh-experimental-tool-agent-bus'
+
+    # ── Web pages (Host controller and browser entry share one row) ─────────
+    - id: client-ui-command-palette
+      name: '@moonweaveai/dsh-experimental-client-ui-command-palette'
+
+    - id: client-ui-home-inbox
+      name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
+
+    - id: client-ui-space-views
+      name: '@moonweaveai/dsh-experimental-client-ui-space-views'
+
+    # Pages whose browser entry still waits for a generated Remote on this tree. Mounting one now
+    # stops the whole Web client with "web boot: N entries did not activate"; add each row
+    # (id, name, and for goals-dashboards the Space config below) once its `./remote` export lands:
+    #   client-ui-org           @moonweaveai/dsh-experimental-client-ui-org              orgChart, workforcePage
+    #   client-ui-resident      @moonweaveai/dsh-experimental-client-ui-resident         residentProfile
+    #   client-ui-space-chat    @moonweaveai/dsh-experimental-client-ui-space-chat       chatPage
+    #   client-ui-knowledge     @moonweaveai/dsh-experimental-client-ui-knowledge        knowledgePage
+    #   client-ui-goals-dashboards @moonweaveai/dsh-experimental-client-ui-goals-dashboards
+    #       goalsPage, dashboardPage, signalsPage, automationsPage, appCenterPage;
+    #       disabled: !!js "!process.env.DSH_ORG_SPACE_ID"
+    #       config: { spaceId: !!js process.env.DSH_ORG_SPACE_ID, signals: { spaceId: !!js process.env.DSH_ORG_SPACE_ID } }

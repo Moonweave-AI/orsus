@@ -119,6 +119,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/experimental/inspector': { kind: 'none', reason: 'Developer diagnostics transport; it observes runtime activity without changing model requests.' },
   'packages/experimental/watchdog': { kind: 'none', reason: 'The monitor process and control interface read Host state and cancel or pause work; they add no model-facing input.' },
   'packages/experimental/watchdog-profile': { kind: 'none', reason: 'The bundle mounts the monitor role of the watchdog plugin without contributing model context.' },
+  'packages/experimental/org-system-profile': { kind: 'none', reason: 'The bundle composes organization plugins and contributes no model context of its own.' },
   'packages/experimental/inspector-profile': { kind: 'none', reason: 'The bundle mounts developer inspection plugins without contributing model context.' },
   'packages/experimental/session-inspector': { kind: 'none', reason: 'The conversation view entries add no model-facing input.' },
   'packages/client/ui-slots': { kind: 'none', reason: 'Browser-side UI plugin layer; registers nothing model-facing.' },
