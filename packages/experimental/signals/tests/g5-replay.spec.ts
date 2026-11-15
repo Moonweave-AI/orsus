@@ -159,5 +159,8 @@ it('replays a fixed week of release signals through G5 proposal routing and labe
   const acceptance = metrics.applied / metrics.submitted
   expect(acceptance).toBe(0.5)
   expect(acceptance).toBeGreaterThanOrEqual(0.4)
+  // Recorded for the G5 stage report: scripted-output pipeline measurement, not a model-quality claim.
+  process.stdout.write(`G5 replay: high-priority signal-to-proposal latencies (min)=${latencies.join(',')} p50=${p50Minutes} min; ` +
+    `acceptance=${metrics.applied}/${metrics.submitted}=${(acceptance * 100).toFixed(0)}%\n`)
   expect(reported).toEqual([])
 })
