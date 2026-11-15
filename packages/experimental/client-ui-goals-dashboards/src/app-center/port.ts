@@ -22,10 +22,3 @@ export interface AppCenterPort {
    */
   replace(request: AppCenterReplace, signal?: AbortSignal): Promise<RemoteResult<AppCenterView>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** App center namespace, present when the Host mounts the app center controller. */
-    appCenterPage: AppCenterPort
-  }
-}

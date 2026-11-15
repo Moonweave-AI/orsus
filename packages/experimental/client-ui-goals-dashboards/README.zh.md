@@ -129,6 +129,8 @@ Webhook 规则、A2A 暴露、信息源和消息连接器在这里没有不含�
 
 侧栏条目是 `dashboards`，顺序 14；雷达的条目是 `signals`，顺序 12；编辑器的条目是 `automations`，顺序 16。原生控件保留键盘访问。卡片网格在 390px 时收成一列。编辑器把字段纵向排列，并让运行记录在阅读栏内换行。macOS 内边距把窗口控件留白加到页面原有的 28px 上边距上。悬停样式只在设备支持悬停时生效。
 
+Client 先挂载本包生成的 Remote 方法，再注册四个页面。
+
 Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间，并将 `AppCenterController` 挂载到 `appCenterPage`。应用中心命名空间与 `ctx.settings` 和自主权服务分开。`read` 和 `replace` 是浏览器方法。`replace` 在调用 `settings.mutate` 之前重新检查本机所有者。冲突或策略拒绝都不会写入。浏览器在保存失败时保留草稿。`listStories` 先核验成员，再读取 `ctx.signals.stories()`，解析每个故事的信号，并从 `ctx.humanInbox` 读取查看者的提案事项。它不改变任何状态，也不新增存储。故事和信号标题来自订阅源、Webhook 和外部智能体；页面只把它们当作文本渲染，从不渲染为链接或标记。
 
 由消息派生的故事被隐藏，因为故事标题复制自其第一条信号，而消息信号只有章程授予其账号或会话权限的常驻智能体才可读取。人设页权限决定查看者能看到哪些被路由到的常驻智能体，因此雷达不会泄露有哪些常驻智能体存在。

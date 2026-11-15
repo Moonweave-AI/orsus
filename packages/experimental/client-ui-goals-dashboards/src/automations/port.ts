@@ -41,10 +41,3 @@ export interface AutomationsPort {
    */
   history: (request: HistoryRequest, signal?: AbortSignal) => Promise<RemoteResult<HistoryView>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Automation editor for the signed-in Space member. */
-    automationsPage: AutomationsPort
-  }
-}
