@@ -9303,6 +9303,9 @@ importers:
       '@moonweaveai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@moonweaveai/dsh-experimental-automations':
+        specifier: workspace:*
+        version: link:../automations
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy

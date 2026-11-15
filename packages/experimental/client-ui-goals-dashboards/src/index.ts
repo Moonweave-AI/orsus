@@ -1,4 +1,4 @@
-/** Host plugin of the Goals, dashboard, signal radar, and owner-only app center pages. */
+/** Host plugin of the Goals, dashboard, signal radar, automation editor, and owner-only app center pages. */
 
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
@@ -6,6 +6,9 @@ import { Config as dashboardsConfig, DashboardsController, inject as dashboardsI
 import type { DashboardsConfig } from './dashboards/controller.ts'
 import { Config as goalsConfig, GoalsController, inject as goalsInject } from './goals/controller.ts'
 import type { GoalsConfig } from './goals/controller.ts'
+import { Config as automationsConfig } from './automations/config.ts'
+import { AutomationsController, inject as automationsInject } from './automations/controller.ts'
+import type { AutomationsControllerConfig } from './automations/controller.ts'
 import { AppCenterController, inject as appCenterInject } from './app-center/controller.ts'
 import { Config as appCenterConfig } from './app-center/schema.ts'
 import type { AppCenterControllerConfig } from './app-center/schema.ts'
@@ -13,11 +16,12 @@ import { Config as signalsConfig, SignalsController, inject as signalsInject } f
 import type { SignalsControllerConfig } from './signals/controller.ts'
 
 export type * from './types.ts'
+export { AutomationsController } from './automations/controller.ts'
 export { DashboardsController } from './dashboards/controller.ts'
 export { GoalsController } from './goals/controller.ts'
 export { AppCenterController } from './app-center/controller.ts'
 export { SignalsController } from './signals/controller.ts'
-export type { DashboardsConfig } from './dashboards/controller.ts'
+export type { AutomationsConfig, AutomationsControllerConfig, AutomationsHostConfig } from './automations/controller.ts'
 export type { GoalsConfig } from './goals/controller.ts'
 export type {
   SignalsConfig, SignalsControllerConfig, SignalsControllerConfigInput,
@@ -26,8 +30,9 @@ export type {
 /** Cordis plugin name. */
 export const name = 'client-ui-goals-dashboards'
 
-/** Goals Space binding, dashboard limits, the signal radar, and the owner-only app center. */
-export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig & AppCenterControllerConfig
+/** Goals Space binding, dashboard limits, the signal radar, the editor under `automations`, and the owner-only app center. */
+export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig & AutomationsControllerConfig
+  & AppCenterControllerConfig
 
 /**
  * Copy one named field from an object schema. Spreading `dict` erases the field names.
@@ -59,14 +64,15 @@ export const Config = z.object({
   taskSampleLimit: schemaField(dashboardsConfig.dict, 'taskSampleLimit'),
   storySampleLimit: schemaField(dashboardsConfig.dict, 'storySampleLimit'),
   signals: schemaField(signalsConfig.dict, 'signals'),
+  automations: schemaField(automationsConfig.dict, 'automations'),
   appCenter: schemaField(appCenterConfig.dict, 'appCenter'),
 })
 
 /** Host services read by any controller. App center services attach only when they are mounted. */
-export const inject = [...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...appCenterInject])]
+export const inject = [...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...automationsInject, ...appCenterInject])]
 
 /**
- * Mount the Goals, dashboard, signal radar, and app center controllers.
+ * Mount the Goals, dashboard, signal radar, automation editor, and app center controllers.
  * @param ctx - Host context.
  * @param config - validated plugin configuration.
  */
@@ -74,5 +80,6 @@ export function apply(ctx: Context, config: PluginConfig): void {
   ctx.plugin(GoalsController, config)
   ctx.plugin(DashboardsController, config)
   ctx.plugin(SignalsController, config)
+  ctx.plugin(AutomationsController, config)
   ctx.plugin(AppCenterController, config)
 }

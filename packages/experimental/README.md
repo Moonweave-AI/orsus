@@ -75,6 +75,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Dashboard pages whose cards recheck the viewer's access on every read, and the signal radar: this week's stories with relevance components, routed residents, and proposal state | `ctx.dashboardPage`, `ctx.signalsPage` |
 | [`client-ui-org`](client-ui-org/README.md) | Organization chart: circles with members, roles, heartbeat, autonomy, and a resident profile entry | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Objective tree, typed key result progress, owner identities, and value history | — |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Automation editor: a trigger, flat conditions, and actions, a dry run against one sample record, and run history | `ctx.automationsPage` |
 | [`client-ui-space-chat`](client-ui-space-chat/README.md) | Chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion | — |
 | [`client-ui-space-views`](client-ui-space-views/README.md) | Form submission for a saved form view, plus the renderer slot and install notice for other Space saved view kinds | `ctx.form` |
 | [`client-ui-command-palette`](client-ui-command-palette/README.md) | Global command palette for Web: jump, create, commands, and search | `ctx.commandPalette` |

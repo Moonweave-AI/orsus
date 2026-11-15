@@ -12,6 +12,7 @@ import { ITEM_ID, ORDER } from '../src/app-center/mount.ts'
 import { port as goalsPort } from './goals.support.client.ts'
 import { port as dashboardsPort } from './support.client.ts'
 import { port as signalsPort } from './signals.support.client.ts'
+import { port as automationsPort } from './automations.support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -32,7 +33,7 @@ async function setup() {
   })
   runtime.remote.provideNamespaces({
     goalsPage: goalsPort(), dashboardPage: dashboardsPort(), signalsPage: signalsPort(),
-    appCenterPage: { read, replace: read },
+    automationsPage: automationsPort(), appCenterPage: { read, replace: read },
   })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)

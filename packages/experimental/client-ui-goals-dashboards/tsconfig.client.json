@@ -6,6 +6,7 @@
     "tsBuildInfoFile": "lib/tsconfig.client.tsbuildinfo"
   },
   "include": [
+    "src/automations",
     "src/client",
     "src/dashboards",
     "src/goals",
@@ -14,6 +15,14 @@
     "src/css-modules.d.ts"
   ],
   "exclude": [
+    "src/automations/access.ts",
+    "src/automations/config.ts",
+    "src/automations/controller.ts",
+    "src/automations/draft-from-rule.ts",
+    "src/automations/engine.ts",
+    "src/automations/failures.ts",
+    "src/automations/project.ts",
+    "src/automations/sample-event.ts",
     "src/dashboards/controller.ts",
     "src/dashboards/document.ts",
     "src/dashboards/project.ts",

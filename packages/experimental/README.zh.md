@@ -75,6 +75,7 @@ kind: "package-group"
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 仪表盘页面（每次阅读都按查看者当前权限重检卡片），以及信号雷达：本周故事、相关度构成、路由到的常驻智能体和提案状态 | `ctx.dashboardPage`、`ctx.signalsPage` |
 | [`client-ui-org`](client-ui-org/README.zh.md) | 组织图：圈子、成员、角色、心跳、自主权，以及常驻智能体档案入口 | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 目标树、按类型显示的关键结果进度、负责人身份和数值历史 | — |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 自动化编辑器：触发、扁平条件和动作，对一条示例记录做干运行，以及运行记录 | `ctx.automationsPage` |
 | [`client-ui-space-chat`](client-ui-space-chat/README.zh.md) | 聊天页：频道、带移交、冻结、升级操作的结构化总线卡片，以及消息转任务 | — |
 | [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 已保存表单视图的提交，以及其他空间已保存视图类型的渲染器插槽与安装提示 | `ctx.form` |
 | [`client-ui-command-palette`](client-ui-command-palette/README.zh.md) | Web 全局命令面板：跳转、新建、命令与搜索 | `ctx.commandPalette` |

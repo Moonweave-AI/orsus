@@ -1360,13 +1360,14 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
 
-- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...appCenterInject])`
+- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...automationsInject, ...appCenterInject])`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:30`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:34`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
-/** Goals Space binding, dashboard limits, the signal radar, and the owner-only app center. */
-export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig & AppCenterControllerConfig
+/** Goals Space binding, dashboard limits, the signal radar, the editor under `automations`, and the owner-only app center. */
+export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig & AutomationsControllerConfig
+  & AppCenterControllerConfig
 
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
 export interface GoalsConfig {
@@ -1396,6 +1397,12 @@ export interface SignalsControllerConfig {
   readonly signals: SignalsConfig
 }
 
+/** Plugin configuration of this controller after defaults are applied. */
+export interface AutomationsControllerConfig {
+  /** Editor tunables. */
+  readonly automations: AutomationsConfig
+}
+
 /** Plugin configuration slice owned by the app center. */
 export interface AppCenterControllerConfig {
   /** App center limits and live lists. */
@@ -1414,6 +1421,27 @@ export interface SignalsConfig {
   signalPreviewLimit: number
   /** Most inbox items scanned per call to find proposals that cite stories. */
   inboxScanLimit: number
+}
+
+/** Counts and the Space binding of the editor. */
+export interface AutomationsConfig {
+  /**
+   * Space whose members may edit rules. Null uses the Goals `spaceId` so an existing deployment
+   * keeps loading.
+   */
+  spaceId: string | null
+  /** Most readable rules returned by one list. */
+  maxListedRules: number
+  /** Most runs returned for one rule. */
+  maxRuns: number
+  /** Most characters of one draft field. */
+  maxFieldChars: number
+  /** Most readable pages offered as a scope or a sample. */
+  samplePageLimit: number
+  /** Most actions in one draft. */
+  maxActions: number
+  /** Most condition rows in one draft. */
+  maxConditions: number
 }
 
 /** MCP and sync caps, plus the two live lists. */

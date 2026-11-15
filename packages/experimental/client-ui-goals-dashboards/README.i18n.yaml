@@ -9,14 +9,14 @@
   en: 0a6e047c737db752
   zh: 93de641ed72cf36a
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/summary:
-  en: 0dd5132243d9103e
-  zh: 9fba0b9eb5a93a37
+  en: 0ec1a765f1124cd1
+  zh: fce35b30a5a8fedd
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package:
-  en: 738abc1caf437d06
-  zh: 99e6167b51c52e57
+  en: 0a7955f40c79d77e
+  zh: c846cc161e65aa84
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/dashboards:
   en: b2a9a7ec84f788dc
   zh: 1e0aeb5beae3e8b5
@@ -29,6 +29,9 @@
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/signal-radar/what-the-page-shows:
   en: ec9bd205f008d03f
   zh: 2165edb8e8a805b3
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/automation-editor:
+  en: afe5629cdecbd383
+  zh: f2fbb7a72afb6138
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/goals:
   en: 8d4874c550c39d46
   zh: 14d255f0c9a8ab83
@@ -36,11 +39,11 @@
   en: 4d749eebd88f6522
   zh: f44ead139c9e6299
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/understand-the-implementation:
-  en: 10cccd653598c097
-  zh: b69ab5393b6cdbd3
+  en: 6ff4aadf83686294
+  zh: 165a0a4827dded9c
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/further-exploration:
-  en: e637ff35d2cfbfbe
-  zh: 433db374894368da
+  en: 19749e4695a7bdca
+  zh: 39ed3545003d7b65
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/model-experience:
   en: c7b98fd4f93a5fa3
   zh: 4e31442f903d9b1b
@@ -48,8 +51,8 @@
   en: 4f0eadf94828e66e
   zh: 97d3eb3e79199354
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work:
-  en: 02afd44f8ba6f799
-  zh: c773f628c7df61df
+  en: 97e712b961df8e27
+  zh: 1144858b1fd35af4
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work/dev-note:
-  en: 5923436ec9af1157
-  zh: f5e107d1773d8299
+  en: 3149d6e1377dbdcf
+  zh: fc60fc0c7bd3ee63

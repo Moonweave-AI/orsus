@@ -1,6 +1,7 @@
 /** Shared route names for Space-scoped unary Remote calls. */
 
 import type { Branded } from '@moonweaveai/dsh-brand'
+import { automationPageEndpoints } from './automation-endpoints.ts'
 import { dashboardPageEndpoints } from './dashboard-endpoints.ts'
 
 /** Resident profile endpoints that require a verified Space peer. */
@@ -25,6 +26,7 @@ export const spacePeerUnaryEndpoints = [
   'planner/place',
   'orgChart/getChart',
   ...dashboardPageEndpoints,
+  ...automationPageEndpoints,
   'signalsPage/listStories',
   'workforcePage/listCircles',
   'workforcePage/listRequisitions',

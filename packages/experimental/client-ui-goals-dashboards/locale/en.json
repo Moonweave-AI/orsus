@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Goals, dashboards, signal radar, and app center",
-    "description": "View the objective tree and key result progress, read dashboard pages, see this week's signal stories, and edit owner-only MCP and field-ownership policy."
+    "title": "Goals, dashboards, signal radar, automations, and app center",
+    "description": "View the objective tree and key result progress, read dashboard pages, see this week's signal stories, edit automation rules with a dry run and run history, and edit owner-only MCP and field-ownership policy."
   }
 }

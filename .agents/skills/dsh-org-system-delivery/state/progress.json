@@ -148,14 +148,10 @@
     "P6-B2",
     "P5-B1",
     "P5-B7",
-    "U4-5"
+    "U4-5",
+    "U4-4"
   ],
   "inProgress": {
-    "U4-4": {
-      "branch": "org/U4/U4-4",
-      "base": "org/P5/P5-B1",
-      "implementer": "cursor grok-4.7-xhigh"
-    },
     "P6-B5": {
       "branch": "org/P6/P6-B5",
       "implementer": "cursor grok-4.7-xhigh"
@@ -533,7 +529,8 @@
     "2026-11-14: U4-6 app center merged after clean Codex re-review; typecheck and doc-sync pass on tip after regenerating catalogs. Placeholder cards for webhook/A2A/info-source/connector/project-sync wait for P5-B1.",
     "2026-11-14: P6-B4 adversarial suite merged (ADV-01, ADV-02, ADV-03 n/a, ADV-05 real sandbox); ADV-04 deferred until P6-B2 and the per-resident MCP allow list; tip passes typecheck and doc-sync.",
     "2026-11-15: P4-B3, P6-B2, P5-B1 and P5-B7 merged after independent Claude-subagent reviews (earlier rounds by Codex) found no blocking findings; evidence adapter bumped to version 2 for safetyPassed. Known limits: probation execution provider and spawnCandidate not implemented; skill loader gate is enforced only when createSkillLoaderPlugin is loaded.",
-    "2026-11-15: U4-5 form view merged after independent review; the branch had merged integration forward and passed typecheck and doc-sync."
+    "2026-11-15: U4-5 form view merged after independent review; the branch had merged integration forward and passed typecheck and doc-sync.",
+    "2026-11-15: U4-4 automation editor merged after independent review; editor matches the final automations API."
   ],
   "extra": {
     "clock-port-1": {
