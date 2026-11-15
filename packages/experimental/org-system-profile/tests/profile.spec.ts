@@ -1,0 +1,133 @@
+/** The organization system bundle composes the resident stack, organization services, and mountable Web pages in order. */
+
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
+import * as yaml from 'js-yaml'
+import { Config as a2aConfig } from '@moonweaveai/dsh-experimental-a2a'
+import { Config as agentBusConfig } from '@moonweaveai/dsh-experimental-agent-bus'
+import { Config as automationsConfig } from '@moonweaveai/dsh-experimental-automations'
+import { Config as budgetConfig } from '@moonweaveai/dsh-experimental-budget'
+import { Config as dutyConfig } from '@moonweaveai/dsh-experimental-duty'
+import { Config as orgConfig } from '@moonweaveai/dsh-experimental-org'
+import { Config as residentConfig } from '@moonweaveai/dsh-experimental-resident'
+import { Config as ritualsConfig } from '@moonweaveai/dsh-experimental-rituals'
+import { Config as workforceConfig } from '@moonweaveai/dsh-experimental-workforce'
+
+interface Row { id: string; name: string; disabled?: unknown; config?: Record<string, unknown> }
+interface Expression { __jsExpr: string }
+type Env = Record<string, string | undefined>
+
+function load(path: string): Row[] {
+  const parsed = yaml.load(readFileSync(new URL(path, import.meta.url), 'utf8'), { schema: entryListSchema }) as { insert?: Row[] }[]
+  expect(parsed).toHaveLength(1)
+  return parsed[0]!.insert!
+}
+
+const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+  private?: boolean
+  publishConfig?: { access?: string }
+  dsh?: { bundle?: { patch?: string } }
+  dependencies?: Record<string, string>
+}
+const rows = load('../cordis.patch.yml')
+const row = (id: string): Row => rows.find(entry => entry.id === id)!
+
+/** Evaluate a `!!js` node against a fake process environment, as the loader does at activation. */
+function evaluate(value: unknown, env: Env): unknown {
+  if (typeof value === 'object' && value !== null && '__jsExpr' in value) {
+    return new Function('process', `return (${(value as Expression).__jsExpr})`)({ env })
+  }
+  if (Array.isArray(value)) return value.map(item => evaluate(item, env))
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, evaluate(child, env)]))
+  }
+  return value
+}
+
+describe('organization system profile bundle', () => {
+  it('declares a public bundle whose dependencies are exactly the mounted packages', () => {
+    expect(manifest.private).toBeUndefined()
+    expect(manifest.publishConfig?.access).toBe('public')
+    expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
+    expect(Object.keys(manifest.dependencies!).sort()).toEqual(rows.map(entry => entry.name).sort())
+    for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
+  })
+
+  it('repeats the org-profile rows unchanged so it can replace that bundle', () => {
+    const residentStack = load('../../org-profile/cordis.patch.yml')
+    expect(rows.slice(0, residentStack.length)).toEqual(residentStack)
+  })
+
+  it('lists services after the services they inject and pages after the Host services they read', () => {
+    const ids = rows.map(entry => entry.id)
+    const before = (first: string, second: string): void => expect(ids.indexOf(first)).toBeLessThan(ids.indexOf(second))
+    before('human-inbox', 'org')
+    before('resident', 'duty')
+    before('org', 'task-market')
+    before('agent-bus', 'task-market')
+    before('agent-bus', 'space-chat')
+    before('duty', 'rituals')
+    before('duty', 'signals')
+    before('duty', 'automations')
+    before('workforce', 'tool-workforce')
+    before('agent-bus', 'tool-agent-bus')
+    before('space-peer-auth', 'client-ui-home-inbox')
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('mounts the Web pages that activate on this tree and defers the ones that wait for a generated Remote', () => {
+    const pages = rows.filter(entry => entry.id.startsWith('client-ui-')).map(entry => entry.id)
+    expect(pages).toEqual(['client-ui-command-palette', 'client-ui-home-inbox', 'client-ui-space-views'])
+    const source = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const waiting = ['client-ui-org', 'client-ui-resident', 'client-ui-space-chat', 'client-ui-knowledge', 'client-ui-goals-dashboards']
+    for (const deferred of waiting) {
+      expect(source).toContain(`#   ${deferred} `)
+      expect(rows.some(entry => entry.id === deferred)).toBe(false)
+    }
+  })
+
+  describe.each([
+    ['without overrides', {} as Env, 'owner', 'cantilune-official/deepseek-flash'],
+    ['with both overrides', { DSH_ORG_OWNER_PRINCIPAL: 'alice', DSH_ORG_TRIAGE_MODEL: 'openai/gpt-mini' }, 'alice', 'openai/gpt-mini'],
+    ['with blank overrides', { DSH_ORG_OWNER_PRINCIPAL: '', DSH_ORG_TRIAGE_MODEL: '' }, 'owner', 'cantilune-official/deepseek-flash'],
+  ])('resolved configuration %s', (_label, env, owner, triage) => {
+    /** Resolve a row's config and name the validator input type it must satisfy. */
+    const resolved = <Input>(_validator: (input: Input) => unknown, id: string): Input => evaluate(row(id).config ?? {}, env) as Input
+
+    it('validates every configured row against its package schema', () => {
+      expect(residentConfig(resolved(residentConfig, 'resident'))).toMatchObject({ maxResidents: 24, requireToolPolicy: true })
+      expect(orgConfig(resolved(orgConfig, 'org'))).toEqual({ ownerPrincipal: owner })
+      expect(workforceConfig(resolved(workforceConfig, 'workforce')))
+        .toMatchObject({ ownerPrincipal: owner, maxHiresPerWeek: 2, maxHeadcountPerCircle: 12 })
+      expect(workforceConfig(resolved(workforceConfig, 'workforce')).assembly).toBeUndefined()
+      expect(ritualsConfig(resolved(ritualsConfig, 'rituals'))).toMatchObject({ ownerPrincipal: owner, defaultTimeZone: 'UTC' })
+      expect(dutyConfig(resolved(dutyConfig, 'duty'))).toMatchObject({ triageModel: triage })
+      expect(budgetConfig(resolved(budgetConfig, 'budget'))).toEqual({ breakerWindowMinutes: 15 })
+      expect(agentBusConfig(resolved(agentBusConfig, 'agent-bus')))
+        .toEqual({ maxHop: 6, perThreadTokenBudget: 200_000, perPairMessagesPerHour: 30 })
+    })
+
+    it('keeps autonomy conservative', () => {
+      expect(dutyConfig(resolved(dutyConfig, 'duty'))).toMatchObject({
+        heartbeatMinutes: 60, globalDailyActivationCap: 100, maxConcurrentThreads: 2, digestOnlyDays: 14,
+      })
+      expect(automationsConfig(resolved(automationsConfig, 'automations')).httpAllowedHosts).toEqual([])
+      expect(a2aConfig(resolved(a2aConfig, 'a2a'))).toMatchObject({ residents: [], callers: [], peers: [] })
+      expect(a2aConfig(resolved(a2aConfig, 'a2a')).server).toBeUndefined()
+    })
+  })
+
+  it('rejects a blank owner principal the way the plugins do', () => {
+    expect(() => orgConfig({ ownerPrincipal: '' })).toThrow()
+    expect(() => dutyConfig({ triageModel: ' ' })).toThrow()
+  })
+
+  it('mounts the watchdog only when its credential variable is set', () => {
+    const disabled = (env: Env): unknown => evaluate(row('watchdog').disabled, env)
+    expect(disabled({})).toBe(true)
+    expect(disabled({ DSH_WATCHDOG_TOKEN: '' })).toBe(true)
+    expect(disabled({ DSH_WATCHDOG_TOKEN: 'a'.repeat(64) })).toBe(false)
+    expect(row('watchdog').config).toBeUndefined()
+  })
+})

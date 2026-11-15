@@ -6185,6 +6185,7 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@moonweaveai/dsh-experimental-memory` | — | [`packages/experimental/memory/src/index.ts`](../packages/experimental/memory/src/index.ts) |
 | `@moonweaveai/dsh-experimental-messages-profile` | — | [`packages/experimental/messages-profile/src/index.ts`](../packages/experimental/messages-profile/src/index.ts) |
 | `@moonweaveai/dsh-experimental-org-profile` | — | [`packages/experimental/org-profile/src/index.ts`](../packages/experimental/org-profile/src/index.ts) |
+| `@moonweaveai/dsh-experimental-org-system-profile` | — | [`packages/experimental/org-system-profile/src/index.ts`](../packages/experimental/org-system-profile/src/index.ts) |
 | `@moonweaveai/dsh-experimental-plugin-market-bundle` | — | [`packages/experimental/plugin-market-bundle/src/index.ts`](../packages/experimental/plugin-market-bundle/src/index.ts) |
 | `@moonweaveai/dsh-experimental-ralph-bundle` | — | [`packages/experimental/ralph-bundle/src/index.ts`](../packages/experimental/ralph-bundle/src/index.ts) |
 | `@moonweaveai/dsh-experimental-session-search` | — | [`packages/experimental/session-search/src/index.ts`](../packages/experimental/session-search/src/index.ts) |

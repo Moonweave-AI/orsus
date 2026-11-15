@@ -10845,6 +10845,97 @@ importers:
         specifier: ^4.3.2
         version: 4.3.2
 
+  packages/experimental/org-system-profile:
+    dependencies:
+      '@moonweaveai/dsh-experimental-a2a':
+        specifier: workspace:*
+        version: link:../a2a
+      '@moonweaveai/dsh-experimental-agent-bus':
+        specifier: workspace:*
+        version: link:../agent-bus
+      '@moonweaveai/dsh-experimental-automations':
+        specifier: workspace:*
+        version: link:../automations
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
+      '@moonweaveai/dsh-experimental-budget':
+        specifier: workspace:*
+        version: link:../budget
+      '@moonweaveai/dsh-experimental-client-ui-command-palette':
+        specifier: workspace:*
+        version: link:../client-ui-command-palette
+      '@moonweaveai/dsh-experimental-client-ui-home-inbox':
+        specifier: workspace:*
+        version: link:../client-ui-home-inbox
+      '@moonweaveai/dsh-experimental-client-ui-space-views':
+        specifier: workspace:*
+        version: link:../client-ui-space-views
+      '@moonweaveai/dsh-experimental-duty':
+        specifier: workspace:*
+        version: link:../duty
+      '@moonweaveai/dsh-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
+      '@moonweaveai/dsh-experimental-memory-sqlite':
+        specifier: workspace:*
+        version: link:../memory-sqlite
+      '@moonweaveai/dsh-experimental-objectives':
+        specifier: workspace:*
+        version: link:../objectives
+      '@moonweaveai/dsh-experimental-org':
+        specifier: workspace:*
+        version: link:../org
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/dsh-experimental-resident-profile-controller':
+        specifier: workspace:*
+        version: link:../resident-profile-controller
+      '@moonweaveai/dsh-experimental-rituals':
+        specifier: workspace:*
+        version: link:../rituals
+      '@moonweaveai/dsh-experimental-signals':
+        specifier: workspace:*
+        version: link:../signals
+      '@moonweaveai/dsh-experimental-space-chat':
+        specifier: workspace:*
+        version: link:../space-chat
+      '@moonweaveai/dsh-experimental-space-peer-auth':
+        specifier: workspace:*
+        version: link:../space-peer-auth
+      '@moonweaveai/dsh-experimental-task-market':
+        specifier: workspace:*
+        version: link:../task-market
+      '@moonweaveai/dsh-experimental-tool-agent-bus':
+        specifier: workspace:*
+        version: link:../tool-agent-bus
+      '@moonweaveai/dsh-experimental-tool-memory':
+        specifier: workspace:*
+        version: link:../tool-memory
+      '@moonweaveai/dsh-experimental-tool-resident':
+        specifier: workspace:*
+        version: link:../tool-resident
+      '@moonweaveai/dsh-experimental-tool-workforce':
+        specifier: workspace:*
+        version: link:../tool-workforce
+      '@moonweaveai/dsh-experimental-watchdog':
+        specifier: workspace:*
+        version: link:../watchdog
+      '@moonweaveai/dsh-experimental-workforce':
+        specifier: workspace:*
+        version: link:../workforce
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/cordis-plugin-include':
+        specifier: workspace:~
+        version: link:../../../vendor/include
+      js-yaml:
+        specifier: ^4.3.2
+        version: 4.3.2
+
   packages/experimental/plugin-market-bundle:
     dependencies:
       '@moonweaveai/dsh-client-ui-plugin-market':
