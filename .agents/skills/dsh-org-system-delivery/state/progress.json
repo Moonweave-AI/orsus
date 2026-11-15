@@ -156,7 +156,8 @@
     "P5-Q1",
     "P4-Q1",
     "P6-B6",
-    "U5-1"
+    "U5-1",
+    "P6-B7"
   ],
   "inProgress": {},
   "parked": {
@@ -531,7 +532,8 @@
     "2026-11-15: G5 replay recorded: high-priority p50 17 minutes (target under 30), acceptance 3 of 6 = 50% (target at least 40%) on scripted outputs; property automation suites pass. Report in state/reports/G5.md.",
     "2026-11-15: G4 drill passed (requisition to activation, offboarding to archive, rehire with memory), with the simulations listed in state/reports/G4.md.",
     "2026-11-15: P6-B6 documentation close-out merged; test:docs, doc-sync and website:build passed on the branch. Objectives has no subsystem page of its own (package README plus org.md); automations lives in space-platform.md.",
-    "2026-11-15: U5-1 accessibility, responsive and performance polish merged after independent review; checks are jsdom and CSS-text only (no browser run or GIF possible without a model key); long lists use content-visibility with a validated threshold prop instead of script windowing; small roving-target and threshold helpers remain duplicated across four client packages."
+    "2026-11-15: U5-1 accessibility, responsive and performance polish merged after independent review; checks are jsdom and CSS-text only (no browser run or GIF possible without a model key); long lists use content-visibility with a validated threshold prop instead of script windowing; small roving-target and threshold helpers remain duplicated across four client packages.",
+    "2026-11-15: P6-B7 promotion review merged as a recommendation: keep all 34 new experimental packages experimental for now; the decision stays parked for the owner (state/promotion-review.md and state/decisions.md)."
   ],
   "extra": {
     "clock-port-1": {
