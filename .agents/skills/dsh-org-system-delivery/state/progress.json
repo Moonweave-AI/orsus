@@ -153,7 +153,8 @@
     "P6-B3",
     "P4-B5",
     "P6-B5",
-    "P5-Q1"
+    "P5-Q1",
+    "P4-Q1"
   ],
   "inProgress": {
     "P6-B6": {
@@ -182,7 +183,8 @@
     "G1": "accepted by the owner on 2026-11-10 on prior delivery evidence; current Lead has not rerun the full affected coverage ratchet or reproduced the original full doc-sync",
     "G2": "not passed. On 2026-11-12 the unit, adversarial, and snapshot checks passed. The 14-day trial stays parked under stop condition 4. P3 code packages with finished dependencies started anyway; G3 stays closed until a real trial result exists. Veto inline to stop those branches.",
     "G3": "deferred by owner to the end; simulated drill when run",
-    "G5": "passed on 2026-11-15 with scripted inputs on a fake clock: high-priority p50 17 minutes, acceptance 50%, property automation suites pass; see state/reports/G5.md"
+    "G5": "passed on 2026-11-15 with scripted inputs on a fake clock: high-priority p50 17 minutes, acceptance 50%, property automation suites pass; see state/reports/G5.md",
+    "G4": "passed on 2026-11-15 as a drill on the real workforce, assembly, probation, offboarding and admission services with in-memory fakes for Resident, Org, bus and duty and a scripted probation run; byte-identical Session generation digests across archive and rehire, memory restored; see state/reports/G4.md"
   },
   "log": [
     "2026-11-10 Owner requested stopping after the next checkpoint. B2 finished focused verification and a clean local checkpoint. The phase remains at 25 of 80 manifest packages. No further package integration was started.",
@@ -528,7 +530,8 @@
     "2026-11-15: P6-B3 duty experiments merged after independent review; duty admission unified on one gate with beforeDelivery hooks.",
     "2026-11-15: P4-B5 offboarding admission and credential revocation merged after independent reviews; credential ledger governs managed names only (never-granted names stay readable until first grant).",
     "2026-11-15: P6-B5 organization benchmarks merged after independent review; Node cases gate in CI, browser frame-time budgets are reported only until recalibrated on the CI runner.",
-    "2026-11-15: G5 replay recorded: high-priority p50 17 minutes (target under 30), acceptance 3 of 6 = 50% (target at least 40%) on scripted outputs; property automation suites pass. Report in state/reports/G5.md."
+    "2026-11-15: G5 replay recorded: high-priority p50 17 minutes (target under 30), acceptance 3 of 6 = 50% (target at least 40%) on scripted outputs; property automation suites pass. Report in state/reports/G5.md.",
+    "2026-11-15: G4 drill passed (requisition to activation, offboarding to archive, rehire with memory), with the simulations listed in state/reports/G4.md."
   ],
   "extra": {
     "clock-port-1": {
