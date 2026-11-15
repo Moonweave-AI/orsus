@@ -15,7 +15,7 @@ interface MemberScopedPage {
  */
 export function memberPage<Props extends MemberScopedPage>(
   access: Context['uiSpaceMemberAccess'], Page: ComponentType<Props>, signIn: () => string,
-): ComponentType<Props> {
+): (props: Props) => ReactNode {
   return function MemberPage(props: Props): ReactNode {
     const { revision, signal } = useSyncExternalStore(access.subscribe, access.getSnapshot)
     if (signal === undefined || signal.aborted) return createElement('p', { role: 'status' }, signIn())
