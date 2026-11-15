@@ -68,7 +68,8 @@ This package does not answer questions, search Sessions, recall memory, or creat
 | `reactivate(id, { approvedBy, reason })` | Restore an archived identity in probation at its latest applied charter, keeping memory and Session associations. Repeat the same approval and reason safely; external grants require new approvals. Failure throws `ResidentReactivationFailed` and leaves archival intact. |
 | `registerCharterResolver(resolver)` | Adds a provider's answers about the objects charters name and about who may approve; returns a function that removes it. |
 | `onChange(listener)` | Reports `provisioned`, `charter-amended`, `archived`, and `reactivated` after each change is durable, and returns a function that removes the subscription. |
-| `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). |
+| `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). Rejects with `ResidentAdmissionDenied` when a registered admission precondition refuses the resident. |
+| `registerAdmissionPrecondition(precondition)` | Registers a `deny(residentId)` check consulted before a thread opens, before a bound Session is used, and when a turn starts on a live thread. The first denial wins, an empty reason is still a denial, and no registration leaves admission unchanged. Returns a function that removes the check; it throws after the plugin unloads. |
 
 `ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately. `residentBindingForSession` follows live `parentSession` links to the nearest binding for tool authorization; missing parents and cycles refuse authorization. Exact binding reads and cap writes do not follow parents.
 

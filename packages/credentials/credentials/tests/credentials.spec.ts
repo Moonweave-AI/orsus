@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { credentialRef, isCredentialKeySegment } from '../src/index.ts'
-import type { CredentialRef } from '../src/index.ts'
+import { CredentialAccessDenied, credentialKey, credentialRef, isCredentialKeySegment } from '../src/index.ts'
+import type { CredentialKey, CredentialRecord, CredentialRef, ResolvedCredential } from '../src/index.ts'
 import { MemoryCredentials } from './memory.ts'
 
 const REF = credentialRef('CANTILUNE_API_KEY')
@@ -81,4 +81,62 @@ describe('the credentials seam through the memory provider', () => {
     await fiber.dispose()
     expect(ctx.get('credentials')).toBeUndefined()
   })
+
+  it('refuses resolve, read, and replacement before the store when an access grant denies the caller', async () => {
+    const ctx = new Context()
+    const provider = new CountingCredentials(ctx, { CANTILUNE_API_KEY: 'sk-live' })
+    const key = credentialKey('llm-pi-ai', 'openai')
+    await provider.modifyRecord(key, async () => ({ kind: 'api-key', key: 'stored' }))
+    expect(provider.modifyCalls).toBe(1)
+    const remove = provider.registerAccessGrant({ allows: () => false })
+    expect(await provider.resolve(REF)).toBeUndefined()
+    expect(await provider.readRecord(key)).toBeUndefined()
+    expect(provider.resolveCalls).toBe(0)
+    expect(provider.readCalls).toBe(0)
+    let mutated = false
+    await expect(provider.modifyRecord(key, async () => {
+      mutated = true
+      return undefined
+    })).rejects.toBeInstanceOf(CredentialAccessDenied)
+    expect(mutated).toBe(false)
+    expect(provider.modifyCalls).toBe(1)
+    expect(await provider.describe(REF)).toEqual({ configured: true, source: 'memory', writable: true })
+    remove()
+    remove()
+    expect(await provider.resolve(REF)).toEqual({ value: 'sk-live', source: 'memory' })
+    expect(provider.resolveCalls).toBe(1)
+    let second = 0
+    provider.registerAccessGrant({ allows: () => true })
+    provider.registerAccessGrant({ allows: () => { second += 1; return false } })
+    expect(await provider.resolve(REF)).toBeUndefined()
+    expect(second).toBe(1)
+    const failing = new CountingCredentials(new Context(), {})
+    failing.registerAccessGrant({ allows: () => { throw new Error('checker failed') } })
+    expect(() => failing.readRecord(key)).toThrow('checker failed')
+    expect(failing.readCalls).toBe(0)
+  })
 })
+
+class CountingCredentials extends MemoryCredentials {
+  resolveCalls = 0
+  readCalls = 0
+  modifyCalls = 0
+
+  protected override resolveCredential(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
+    this.resolveCalls += 1
+    return super.resolveCredential(ref)
+  }
+
+  protected override readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
+    this.readCalls += 1
+    return super.readCredentialRecord(key)
+  }
+
+  protected override modifyCredentialRecord(
+    key: CredentialKey,
+    mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
+  ): Promise<CredentialRecord | undefined> {
+    this.modifyCalls += 1
+    return super.modifyCredentialRecord(key, mutate)
+  }
+}

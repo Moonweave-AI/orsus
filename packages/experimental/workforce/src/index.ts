@@ -26,8 +26,10 @@ import { registerOffboarding } from './offboarding.ts'
 import { ScorecardProvider } from './scorecard.ts'
 import { scorecardDomainSpec } from './scorecard-schema.ts'
 import type { ScorecardService } from './scorecard-types.ts'
+import { WorkforceAdmission } from './admission.ts'
 import { WorkforceProvider } from './service.ts'
 import type { CapabilityGapSource, WorkforceDomains } from './service.ts'
+import type { ResidentCredentialGrants } from './credential-grants.ts'
 import type { WorkforceService } from './types.ts'
 
 export * from './probation-runtime-files.ts'
@@ -57,12 +59,15 @@ export * from './offboarding.ts'
 export * from './offboarding-schema.ts'
 export * from './offboarding-handoffs.ts'
 export * from './offboarding-host.ts'
+export * from './credential-grants.ts'
 export * from './schema.ts'
 export * from './scorecard-types.ts'
 export * from './scorecard-errors.ts'
 export * from './scorecard-schema.ts'
 export { ScorecardProvider } from './scorecard.ts'
 export type { ScorecardLimits, ScorecardProviderOptions } from './scorecard.ts'
+export { WorkforceAdmission } from './admission.ts'
+export { installCredentialAccess } from './credential-access.ts'
 export { WorkforceProvider } from './service.ts'
 export * from './assembly-types.ts'
 export * from './assembly-errors.ts'
@@ -89,6 +94,10 @@ declare module '@moonweaveai/cordis' {
     workforce: WorkforceService
     /** Biweekly scorecards of active residents and the metric sources that feed them. */
     scorecards: ScorecardService
+    /** Admission precondition for workforce reconciliation and offboarding or archived records. */
+    workforceAdmission: WorkforceAdmission
+    /** Credential grants for residents. Present after the offboarding host publishes its ledger. */
+    workforceCredentialGrants: ResidentCredentialGrants
     /** Charter and skill trials that alternate on one duty and keep the better scorecard. */
     experiments: ExperimentService
   }
@@ -270,6 +279,10 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     await domains.requisition.close()
     throw error
   }
+  const admission = new WorkforceAdmission(workforce)
+  const dutiesAdmission = ctx.inject(['duties'], (scope) => {
+    scope.effect(() => scope.duties.registerLifecycleAdmission(admission))
+  })
   const scorecards = new ScorecardProvider(scorecardDomain, {
     clock: options.clock,
     limits: {
@@ -326,6 +339,9 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     }
     yield ctx.provide('workforce', workforce)
     yield ctx.provide('scorecards', scorecards)
+    yield ctx.provide('workforceAdmission', admission)
+    yield ctx.residents.registerAdmissionPrecondition(admission)
+    yield () => { void dutiesAdmission.dispose() }
     yield ctx.provide('experiments', experiments)
   }, 'workforce.service')
   await ctx.inject(['workforce', 'workforceOffboardingHost', 'budget', 'duties', 'residents'], async (scope) => {

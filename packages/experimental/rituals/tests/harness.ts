@@ -92,6 +92,7 @@ export async function boot(options: {
     resume: () => Promise.resolve(),
     isPaused: () => false,
     setTriageHandler: () => undefined,
+    registerLifecycleAdmission: () => () => undefined,
     beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
@@ -107,6 +108,7 @@ export async function boot(options: {
     registerCharterResolver: () => () => undefined,
     registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
+    registerAdmissionPrecondition: () => () => undefined,
   }
   ctx.provide('humanInbox', inbox)
   ctx.provide('duties', duties)

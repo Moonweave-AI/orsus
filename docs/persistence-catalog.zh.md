@@ -3684,7 +3684,7 @@ SHA-256: `978cfb89f0df388284b08999933ab9ae0a38de673b22d0b334b3ccf278f0105f`
 
 SHA-256: `fdf9a2440fa64fd3d0536f3cfeef15019509e92cd2e0eb4f0613fbdc8898b646`
 
-来源：[`packages/experimental/duty/src/types.ts:259`](../packages/experimental/duty/src/types.ts)
+来源：[`packages/experimental/duty/src/types.ts:281`](../packages/experimental/duty/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

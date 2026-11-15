@@ -41,6 +41,8 @@
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
@@ -57,6 +59,12 @@
     "@moonweaveai/dsh-session": "workspace:*"
   },
   "peerDependenciesMeta": {
+    "@moonweaveai/dsh-agent": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-credentials": {
+      "optional": true
+    },
     "@moonweaveai/dsh-experimental-budget": {
       "optional": true
     },
@@ -71,7 +79,9 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/cordis-plugin-include": "workspace:~",
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
+    "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",

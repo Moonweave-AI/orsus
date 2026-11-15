@@ -621,7 +621,7 @@ export class LocalCredentialProvider extends CredentialProvider {
     }
   }
 
-  override resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
+  protected override resolveCredential(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
     const stored = this.values.get(ref)
     if (stored !== undefined) return Promise.resolve({ value: stored, source: 'file' })
     const inherited = this.inherited(ref)
@@ -653,7 +653,7 @@ export class LocalCredentialProvider extends CredentialProvider {
     await this.write(ref, undefined)
   }
 
-  override readRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
+  protected override readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
     return Promise.resolve(this.records.get(key))
   }
 
@@ -675,7 +675,7 @@ export class LocalCredentialProvider extends CredentialProvider {
     })))
   }
 
-  override async modifyRecord(
+  protected override async modifyCredentialRecord(
     key: CredentialKey,
     mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
   ): Promise<CredentialRecord | undefined> {

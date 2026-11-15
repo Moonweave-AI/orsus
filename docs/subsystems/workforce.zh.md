@@ -61,7 +61,7 @@
 
 `RoleAssembler` 是可选 `assembly` 配置块所注册的 `WorkforceAssembler`。它把模板版本固定在 `assembly_progress` 中，然后确保注册表角色存在、创建人设页面、以 `probation` 状态开通常驻成员、指派角色席位并开通预算账户。每一步都会查找自己早先的产出，因此 `AssemblyStepFailed` 之后的重试从停下的步骤继续。
 
-`ResidentService.provision` 需要真人批准。收件箱中记录的所有者决定直接使用。代理协调者批准临时需求单时，组装向所有者投递一个审批条目（以需求单 id 和修订为键），并抛出 `ProvisioningApprovalPending`，直到所有者决定。拒绝会抛出 `AssemblyRefused`：需求单进入终态 `rejected`，释放其编制名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。`RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`。
+`ResidentService.provision` 需要真人批准。收件箱中记录的所有者决定直接使用。代理协调者批准临时需求单时，组装向所有者投递一个审批条目（以需求单 id 和修订为键），并抛出 `ProvisioningApprovalPending`，直到所有者决定。拒绝会抛出 `AssemblyRefused`：需求单进入终态 `rejected`，释放其编制名额，并把原因保存到 `cancellation`。被重放、过期或不属于该需求单的决定会抛出 `ProvisioningApprovalInvalid`。已安装 `workforceOffboarding` 时，`RoleAssembler.reassemble` 调用 `workforceOffboarding.reassemble`；未安装时抛出 `ReassemblyUnavailable`。
 
 ## 提供者接口
 
@@ -734,6 +734,101 @@ Types: [ApprovalRef](resident.zh.md) · [CircleId](agent-bus.zh.md) · [MemberRe
 
 Source: [`packages/experimental/workforce/src/types.ts`](../../packages/experimental/workforce/src/types.ts)
 
+<a id="ctxworkforceadmission--workforceadmission"></a>
+
+### `ctx.workforceAdmission` — `WorkforceAdmission`
+
+The workforce admission precondition. One host calls beginReconciliation and endReconciliation. A resident with no workforce record is allowed once reconciliation has finished.
+
+```ts cordis-catalog
+/** Count one startup reconciliation. Thread opens and duty delivery stay refused until the matching end. */
+beginReconciliation(): void
+
+/** Finish one startup reconciliation. An extra end does not change a finished check. */
+endReconciliation(): void
+
+/**
+ * Whether startup reconciliation is still in progress.
+ * @returns true after begin and before the matching end.
+ */
+reconciling(): boolean
+
+/**
+ * Refuse every duty delivery while reconciliation is in progress.
+ * @returns the pending reason, or undefined when delivery may continue to per-resident checks.
+ */
+denyAll(): string | undefined
+
+/**
+ * Refuse one resident while reconciliation is in progress or the workforce record is offboarding or archived.
+ * @param residentId - resident that would open a thread or receive a duty.
+ * @returns the denial reason, or undefined when this check allows the resident.
+ */
+deny(residentId: ResidentId): string | undefined
+```
+
+Types: [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/workforce/src/admission.ts`](../../packages/experimental/workforce/src/admission.ts)
+
+<a id="ctxworkforcecredentialgrants--residentcredentialgrants"></a>
+
+### `ctx.workforceCredentialGrants` — `ResidentCredentialGrants`
+
+Read and write the credential-grant domain for one host.
+
+```ts cordis-catalog
+/**
+ * Store one active grant, or return the active grant already stored for this resident, approval, and name.
+ * @param resident - identity receiving the grant.
+ * @param credential - credential name. Blank text is rejected. Secret values are not accepted here.
+ * @param approval - human approval that covers this name.
+ * @returns the stored grant id. A revoked row with the same approval and name is left revoked and is not returned.
+ */
+issue(resident: ResidentId, credential: string, approval: ApprovalRef): Promise<CredentialGrantId>
+
+/**
+ * Issue each name in order.
+ * @param resident - identity receiving the grants.
+ * @param approval - human approval that covers every name.
+ * @param credentials - credential names. An empty list stores nothing.
+ * @returns one id per name. A repeated name returns the active id from earlier in the list.
+ */
+install(resident: ResidentId, approval: ApprovalRef, credentials: readonly string[]): Promise<readonly CredentialGrantId[]>
+
+/**
+ * Report whether this id currently authorizes the resident.
+ * @param resident - identity that must own the grant.
+ * @param id - grant id to test.
+ * @returns true only when the id is stored, owned by `resident`, and `active`.
+ */
+allows(resident: ResidentId, id: CredentialGrantId): boolean
+
+/**
+ * Report whether any stored grant, active or revoked and for any resident, names this credential.
+ * @param credential - credential name.
+ * @returns true when the ledger manages the name; a managed name needs an active grant for its caller.
+ */
+manages(credential: string): boolean
+
+/**
+ * Mark every active grant for the resident revoked. No active grant leaves storage unchanged.
+ * @param resident - identity whose active grants to revoke.
+ */
+revokeResident(resident: ResidentId): Promise<void>
+
+/**
+ * Read the resident's grants, including revoked ones.
+ * @param resident - identity whose grants to read.
+ * @returns copies, newest id order not guaranteed, each carrying its storage id.
+ */
+grantsFor(resident: ResidentId): readonly CredentialGrantRecord[]
+```
+
+Types: [ApprovalRef](resident.zh.md) · [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/workforce/src/credential-grants.ts`](../../packages/experimental/workforce/src/credential-grants.ts)
+
 <a id="ctxworkforceoffboarding--workforceoffboarding"></a>
 
 ### `ctx.workforceOffboarding` — `WorkforceOffboarding`
@@ -846,6 +941,12 @@ approveFreshGrants(key: string, resident: ResidentId, approval: ApprovalRef): Pr
  * @param approval - newly consumed rehire approval, verified by the adapter before release.
  */
 unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>
+
+/**
+ * Pause duties and freeze admissions for every workforce record still in `offboarding`.
+ * A record without a human offboarding approval rejects with `OffboardingFailed` and leaves later records untouched.
+ */
+blockOffboardingAdmissions(): Promise<void>
 ```
 
 Types: [ApprovalRef](resident.zh.md) · [MemberRef](resident.zh.md) · [ResidentId](resident.zh.md)

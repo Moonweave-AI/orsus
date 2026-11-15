@@ -153,6 +153,7 @@ function providePorts(ctx: Context, harness: Harness): void {
     resume: () => Promise.resolve(),
     isPaused: () => false,
     setTriageHandler: () => undefined,
+    registerLifecycleAdmission: () => () => undefined,
     beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
@@ -168,6 +169,7 @@ function providePorts(ctx: Context, harness: Harness): void {
     registerCharterResolver: () => () => undefined,
     registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
+    registerAdmissionPrecondition: () => () => undefined,
   }
   ctx.provide('duties', duties)
   ctx.provide('residents', residents)

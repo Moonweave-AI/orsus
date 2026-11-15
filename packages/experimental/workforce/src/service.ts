@@ -752,11 +752,13 @@ export class WorkforceProvider implements WorkforceService {
       title: `Requisition ${verb}: ${content.role} (${content.kind})`,
       body: `${content.purpose}\n\nWhy existing members cannot take it: ${content.justification}\n`
         + `Circle: ${content.circleId}\nScopes: ${scopes}\nTools: ${content.tools.join(', ') || 'none'}\n`
+        + `Credential names: ${(content.credentials ?? []).join(', ') || 'none'}\n`
         + `Budget: ${JSON.stringify(content.budget)}\nRevision: ${String(revision)}`,
       basis: {
         trigger: `workforce:requisition:${id}:${String(revision)}`,
         diff: JSON.stringify({ kind: content.kind, expiresAt: content.expiresAt ?? null, scopes: content.scopes,
-          tools: content.tools, budget: content.budget, reviewer: content.reviewer ?? null }),
+          tools: content.tools, credentials: content.credentials ?? [], budget: content.budget,
+          reviewer: content.reviewer ?? null }),
       },
     }
     const text = `${item.title}\n${item.body}\n${item.basis?.diff}`.toLowerCase()

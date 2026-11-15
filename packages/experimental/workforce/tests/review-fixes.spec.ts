@@ -86,7 +86,7 @@ it('rejects pressure in requisition text before either store is changed and incl
   const item = h.inbox.get(InboxItemId(draft.request.inboxItemId))
   expect(JSON.parse(item?.basis.diff ?? '')).toEqual({
     kind: 'temporary', expiresAt: draft.expiresAt, scopes: draft.scopes, tools: draft.tools,
-    budget: draft.budget, reviewer: 'reviewer',
+    credentials: [], budget: draft.budget, reviewer: 'reviewer',
   })
 })
 

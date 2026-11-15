@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
 import { InboxItemId, InboxUrgencyRejected } from '@moonweaveai/dsh-experimental-human-inbox'
 import type { HumanInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
@@ -10,6 +10,7 @@ import {
   type Requisition, type RoleTemplate,
 } from '../src/index.ts'
 import { approvalOf, assemblerWith, assemblySetup, type AssemblyHarness, type AssemblySetup } from './assembly-harness.ts'
+import { credentialGrantDomainSpec, ResidentCredentialGrantLedger, type ResidentCredentialGrants } from '../src/credential-grants.ts'
 import {
   approvedRequisition, assistant, circle, lead, owner, readScope, standingDraft, temporaryDraft, writeScope,
 } from './harness.ts'
@@ -468,11 +469,21 @@ describe('provisioning approval checks', () => {
 })
 
 describe('reassembly', () => {
-  it('is unavailable until the rehire package provides it', async () => {
+  it('rejects reassembly when no restoration delegate is installed', async () => {
     const h = await boot()
     const record = await h.workforce.assemble((await approvedRequisition(h)).id)
     await expect(h.assembler.reassemble(record, { kind: 'human', principal: 'owner', at: new Date(0), requestId: 'x' }))
       .rejects.toEqual(new ReassemblyUnavailable())
+  })
+
+  it('calls the restoration delegate with the assembly record and approval', async () => {
+    const h = await boot()
+    const record = await h.workforce.assemble((await approvedRequisition(h)).id)
+    const approval = { kind: 'human' as const, principal: 'owner', at: new Date(0), requestId: 'x' }
+    const restore = vi.fn(async () => undefined)
+    const assembler = assemblerWith(h, options => ({ ...options, restore }))
+    await assembler.reassemble(record, approval)
+    expect(restore).toHaveBeenCalledWith(record, approval)
   })
 })
 
@@ -535,5 +546,44 @@ describe('charter preflight', () => {
     h.roles.delete(second.roleId!)
     await expect(h.workforce.proposeOffboarding(second.residentId, { kind: 'role-removed', detail: 'removed' }, owner))
       .resolves.toMatchObject({ state: 'pending' })
+  })
+})
+
+describe('credential grants at hire', () => {
+  async function withLedger() {
+    let ledger: ResidentCredentialGrants | undefined
+    const h = await boot({ patch: options => ({ ...options, credentialGrants: () => ledger }) })
+    const domain = await h.ctx.storageDomain.open(credentialGrantDomainSpec)
+    h.ctx.effect(() => () => domain.close(), 'assembly.test.grants')
+    const open = (): ResidentCredentialGrants => (ledger = new ResidentCredentialGrantLedger(domain, () => 1000))
+    return { h, open }
+  }
+
+  it('stores the requisition credential names on the ledger the credential service reads', async () => {
+    const { h, open } = await withLedger()
+    const ledger = open()
+    const requisition = await approvedRequisition(h, standingDraft({ credentials: ['VAULT_API', 'VAULT_API', 'OTHER_KEY'] }), owner)
+    const record = await h.workforce.assemble(requisition.id)
+    const grants = ledger.grantsFor(record.residentId)
+    expect(grants.map(grant => [grant.credential, grant.state, grant.approvalRequestId])).toEqual([
+      ['VAULT_API', 'active', requisition.request.inboxItemId], ['OTHER_KEY', 'active', requisition.request.inboxItemId],
+    ])
+  })
+
+  it('fails the credential-grants step while the ledger is closed and retries to the same resident once open', async () => {
+    const { h, open } = await withLedger()
+    const requisition = await approvedRequisition(h, standingDraft({ credentials: ['VAULT_API'] }), owner)
+    await expect(h.workforce.assemble(requisition.id)).rejects.toMatchObject({ step: 'credential-grants' })
+    expect(h.accounts).toHaveLength(0)
+    const ledger = open()
+    const record = await h.workforce.assemble(requisition.id)
+    expect(record.residentId).toBe(h.views[0]?.id)
+    expect(ledger.grantsFor(record.residentId).map(grant => grant.credential)).toEqual(['VAULT_API'])
+  })
+
+  it('stores nothing and does not need the ledger when the requisition names no credential', async () => {
+    const { h } = await withLedger()
+    const requisition = await approvedRequisition(h, standingDraft(), owner)
+    await expect(h.workforce.assemble(requisition.id)).resolves.toMatchObject({ state: 'assembly' })
   })
 })

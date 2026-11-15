@@ -24,7 +24,7 @@ import { registerResidentIdentity } from './context.ts'
 import type { ResidentDisplayNameResolver, ResidentIdentityMessageReader } from './context.ts'
 import { THREAD_FREEZE_CANCEL_REASON } from './controls.ts'
 import { ResidentThreadFrozen } from './controls-errors.ts'
-import { ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
+import { ResidentAdmissionDenied, ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
 import type { residentDomainSpec } from './schema.ts'
 import type { ResidentTriageRequest } from './service.ts'
 import { ResidentTriageOwned } from './threads-errors.ts'
@@ -51,6 +51,12 @@ export interface ResidentThreadsOptions {
   readonly triageOwner: Context
   /** Time source and timer scheduler. */
   readonly clock: Clock
+  /**
+   * Refuse a thread open, Session use, or a running turn.
+   * @param residentId - resident that would be admitted.
+   * @returns a denial reason, or undefined when admission may continue. An empty string is a denial.
+   */
+  readonly denyAdmission: (residentId: ResidentId) => string | undefined
 }
 
 /** Names of the services a thread Agent needs. */
@@ -221,6 +227,8 @@ export class ResidentThreads {
   readonly authorizeSessionUse: SessionUseAuthority = (request) => {
     const binding = this.options.domain.table('resident_thread').get(request.sessionId)
     if (binding === undefined) return undefined
+    const denial = this.admissionReason(binding.residentId)
+    if (denial !== undefined) return { allowed: false, reason: denial }
     if (this.options.resident(binding.residentId)?.state === 'archived'
       || this.options.domain.table('admission_freezes').get(binding.residentId) !== undefined) {
       return { allowed: false, reason: 'Resident admissions are frozen.' }
@@ -294,6 +302,7 @@ export class ResidentThreads {
     return await this.serialized(JSON.stringify([residentId, topicKey]), async () => {
       managed?.signal.throwIfAborted()
       this.assertOpen()
+      this.assertAdmitted(residentId)
       const services = this.services(managed?.owner)
       const resident = this.activeResident(residentId)
       const presetId = resident.charter.presetId
@@ -383,13 +392,24 @@ export class ResidentThreads {
     if (this.disposed) throw new ResidentThreadsClosed()
   }
 
+  /** The registered precondition's reason; the registry has already replaced an empty reason. */
+  private admissionReason(residentId: ResidentId): string | undefined {
+    return this.options.denyAdmission(residentId)
+  }
+
+  private assertAdmitted(residentId: ResidentId): void {
+    const reason = this.admissionReason(residentId)
+    if (reason !== undefined) throw new ResidentAdmissionDenied(residentId, reason)
+  }
+
   private isFrozen(agent: Agent): boolean {
     const binding = residentBindingForSession({
       boundResidentId: id => this.options.domain.table('resident_thread').get(id)?.residentId,
     }, agent.session, id => this.options.ctx.get('sessions')?.get(id))
     return binding !== undefined && (this.options.domain.table('thread_freezes').get(binding.sessionId) !== undefined
       || this.options.domain.table('admission_freezes').get(binding.residentId) !== undefined
-      || this.options.resident(binding.residentId)?.state === 'archived')
+      || this.options.resident(binding.residentId)?.state === 'archived'
+      || this.admissionReason(binding.residentId) !== undefined)
   }
 
   private assertNotFrozen(sessionId: SessionId): void {

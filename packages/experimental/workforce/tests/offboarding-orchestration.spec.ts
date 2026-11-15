@@ -52,6 +52,7 @@ async function fixture(media = new MemoryStorageMedia()) {
   const work: OffboardingWork = { id: 'task' as OffboardingWorkId, revision: 'r1' as OffboardingWorkRevision, kind: 'task' }
   const operation = (name: string) => vi.fn(async () => { calls.push(name) })
   const host: OffboardingHost = {
+    blockOffboardingAdmissions: vi.fn(async () => undefined),
     freezeAndDrain: operation('freeze'),
     sessions: vi.fn(async () => [{ sessionId: SessionId('session'), directory }]),
     successor: vi.fn(async (): Promise<MemberRef> => ({ kind: 'human', principal: 'successor' })),
@@ -274,9 +275,13 @@ describe('durable offboarding orchestration', () => {
     await h.domain.close()
     h.ctx.provide('org', {} as OrgService)
     h.ctx.provide('humanInbox', {} as HumanInboxService)
-    h.ctx.provide('residents', h.residents as ResidentService)
+    h.ctx.provide('residents', Object.assign(h.residents, {
+      registerAdmissionPrecondition: () => () => undefined,
+    }) as Partial<ResidentService> as ResidentService)
     h.ctx.provide('budget', h.budget)
-    h.ctx.provide('duties', Object.assign(Object.create(null), h.duties))
+    h.ctx.provide('duties', Object.assign(Object.create(null), h.duties, {
+      registerLifecycleAdmission: () => () => undefined,
+    }))
     h.ctx.provide('workforceOffboardingHost', h.host)
     const mounted = await h.ctx.plugin(createWorkforcePlugin({ clock: createFakeClock(new Date(1000)) }),
       Config({ ownerPrincipal: 'owner' }))
@@ -326,6 +331,16 @@ describe('durable offboarding orchestration', () => {
     await h.domain.close()
     vi.mocked(h.workforce.registerOffboarder).mockImplementationOnce(() => { throw new Error('registration failed') })
     await expect(registerOffboarding(h.ctx, h.options)).rejects.toThrow('registration failed')
+  })
+
+  it('closes the journal when startup admission blocking fails', async () => {
+    const h = await fixture()
+    await h.domain.close()
+    vi.mocked(h.host.blockOffboardingAdmissions).mockRejectedValueOnce(new Error('freeze failed'))
+    await expect(registerOffboarding(h.ctx, h.options)).rejects.toThrow('freeze failed')
+    expect(h.ctx.get('workforceOffboarding')).toBeUndefined()
+    const reopened = await h.ctx.storageDomain.open(offboardingDomainSpec)
+    await reopened.close()
   })
 
   it('uses workforce owner approvals and resumes an interrupted offboarding through the real service', async () => {

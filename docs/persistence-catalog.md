@@ -3682,7 +3682,7 @@ Attribution-only additions: `native-attempt`, `native-context`, `tmux-context`, 
 
 SHA-256: `fdf9a2440fa64fd3d0536f3cfeef15019509e92cd2e0eb4f0613fbdc8898b646`
 
-Sources: [`packages/experimental/duty/src/types.ts:259`](../packages/experimental/duty/src/types.ts)
+Sources: [`packages/experimental/duty/src/types.ts:281`](../packages/experimental/duty/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|

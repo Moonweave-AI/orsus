@@ -152,6 +152,33 @@ declare module '@moonweaveai/cordis' {
 }
 
 /**
+ * Caller check for credential reads and replacement.
+ * Several registrations must all allow the credential.
+ */
+export interface CredentialAccessGrant {
+  /**
+   * Whether the current caller may read or replace this credential.
+   * @param credential - reference text or record key.
+   * @returns true when this registration allows the caller.
+   */
+  allows(credential: string): boolean
+}
+
+/** A caller was refused before a credential record was replaced. The record is unchanged. */
+export class CredentialAccessDenied extends Error {
+  /** Stable discriminant; switch on it instead of parsing `message`. */
+  readonly code = 'credential-access-denied'
+
+  /**
+   * @param credential - reference text or record key that was refused.
+   */
+  constructor(readonly credential: string) {
+    super(`Credential '${credential}' is not granted to the current caller.`)
+    this.name = 'CredentialAccessDenied'
+  }
+}
+
+/**
  * Abstract credential service over two key spaces that answer two questions.
  *
  * A {@link CredentialRef} answers "what is behind this environment-variable
@@ -169,19 +196,50 @@ declare module '@moonweaveai/cordis' {
  * one lock).
  */
 export abstract class CredentialProvider extends Service {
+  private readonly accessGrants: CredentialAccessGrant[] = []
+
   constructor(ctx: Context) {
     super(ctx, 'credentials')
+  }
+
+  /**
+   * Register a caller check for {@link resolve}, {@link readRecord}, and {@link modifyRecord}.
+   * With no registration, those methods keep their previous behavior. Every registration must allow the credential.
+   * A check that throws fails the call. A refusal makes `resolve` and `readRecord` return `undefined` without reading
+   * the store or its ambient fallbacks, and makes `modifyRecord` throw {@link CredentialAccessDenied} before `mutate`.
+   * @param grant - the check for the current caller.
+   * @returns a disposer that removes this registration.
+   */
+  registerAccessGrant(grant: CredentialAccessGrant): () => void {
+    this.accessGrants.push(grant)
+    return () => {
+      const index = this.accessGrants.indexOf(grant)
+      if (index !== -1) this.accessGrants.splice(index, 1)
+    }
   }
 
   /**
    * Resolve one reference to its current value. Resolution is per call:
    * consumers re-resolve at each operation and must not cache across
    * operations — that per-operation read is what makes a changed credential
-   * reach the next operation without a restart.
+   * reach the next operation without a restart. A registered access grant
+   * that refuses the caller returns `undefined` without reading the store
+   * or its ambient fallbacks.
+   * @param ref - the reference to resolve.
+   * @returns the value and its source, or `undefined` while unconfigured or refused.
+   */
+  resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
+    if (!this.accessPermitted(String(ref))) return Promise.resolve(undefined)
+    return this.resolveCredential(ref)
+  }
+
+  /**
+   * Read the stored value for one reference, including ambient fallbacks.
+   * {@link resolve} calls this only after every access grant allows the reference.
    * @param ref - the reference to resolve.
    * @returns the value and its source, or `undefined` while unconfigured.
    */
-  abstract resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined>
+  protected abstract resolveCredential(ref: CredentialRef): Promise<ResolvedCredential | undefined>
 
   /**
    * Describe one reference for configuration surfaces without exposing the
@@ -210,11 +268,22 @@ export abstract class CredentialProvider extends Service {
 
   /**
    * Read one stored record. The value is returned as its owner wrote it; a
-   * {@link GrantRecord} payload is not interpreted on the way out.
+   * {@link GrantRecord} payload is not interpreted on the way out. A registered
+   * access grant that refuses the caller returns `undefined` without reading the store.
+   * @param key - the record to read.
+   * @returns the record, or `undefined` while none is stored or the caller is refused.
+   */
+  readRecord(key: CredentialKey): Promise<CredentialRecord | undefined> {
+    if (!this.accessPermitted(String(key))) return Promise.resolve(undefined)
+    return this.readCredentialRecord(key)
+  }
+
+  /**
+   * Read one stored record after every access grant has allowed it.
    * @param key - the record to read.
    * @returns the record, or `undefined` while none is stored.
    */
-  abstract readRecord(key: CredentialKey): Promise<CredentialRecord | undefined>
+  protected abstract readCredentialRecord(key: CredentialKey): Promise<CredentialRecord | undefined>
 
   /**
    * Describe one record for configuration surfaces without exposing its value.
@@ -239,15 +308,38 @@ export abstract class CredentialProvider extends Service {
    * exclusive, and returning `undefined` leaves the entry untouched. Exclusion
    * holds across processes where the backing store supports it, which is what
    * makes a token refresh safe: two processes rotating one refresh token
-   * concurrently would otherwise lose whichever wrote first.
+   * concurrently would otherwise lose whichever wrote first. A registered access
+   * grant that refuses the caller throws {@link CredentialAccessDenied} before `mutate` runs.
    * @param key - the record to modify.
    * @param mutate - receives the current record and returns its replacement, or `undefined` to leave it.
    * @returns the record after the write, or the current one when `mutate` declined.
    */
-  abstract modifyRecord(
+  modifyRecord(
+    key: CredentialKey,
+    mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
+  ): Promise<CredentialRecord | undefined> {
+    if (!this.accessPermitted(String(key))) return Promise.reject(new CredentialAccessDenied(String(key)))
+    return this.modifyCredentialRecord(key, mutate)
+  }
+
+  /**
+   * Replace one record after every access grant has allowed it.
+   * @param key - the record to modify.
+   * @param mutate - receives the current record and returns its replacement, or `undefined` to leave it.
+   * @returns the record after the write, or the current one when `mutate` declined.
+   */
+  protected abstract modifyCredentialRecord(
     key: CredentialKey,
     mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
   ): Promise<CredentialRecord | undefined>
+
+  /** Every registered grant allows this credential. No registration allows it. */
+  private accessPermitted(credential: string): boolean {
+    for (const grant of this.accessGrants) {
+      if (!grant.allows(credential)) return false
+    }
+    return true
+  }
 
   /**
    * Remove one record; removing an absent record is a no-op.

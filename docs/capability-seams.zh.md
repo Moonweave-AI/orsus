@@ -356,6 +356,8 @@ flowchart LR
   svc_scorecards["ctx.scorecards<br/>Resident scorecards"]
   svc_workforceOffboarding["ctx.workforceOffboarding<br/>Resident offboarding"]
   svc_workforceOffboardingHost["ctx.workforceOffboardingHost<br/>Offboarding Host adapters"]
+  svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
+  svc_workforceCredentialGrants["ctx.workforceCredentialGrants<br/>Resident credential grants"]
   svc_experiments["ctx.experiments<br/>Role experiments"]
   svc_probation["ctx.probation<br/>Probation runner"]
   svc_roleTemplates["ctx.roleTemplates<br/>Role templates"]
@@ -488,6 +490,8 @@ flowchart LR
   pkg_experimental_workforce --> svc_scorecards
   pkg_experimental_workforce --> svc_skillPromotions
   pkg_experimental_workforce --> svc_workforce
+  pkg_experimental_workforce --> svc_workforceAdmission
+  pkg_experimental_workforce --> svc_workforceCredentialGrants
   pkg_experimental_workforce --> svc_workforceOffboarding
   pkg_experimental_workforce --> svc_workforceOffboardingHost
   pkg_experimental_worktree --> svc_worktrees
@@ -921,6 +925,8 @@ flowchart LR
 | `ctx.scorecards` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 每个评审周期根据已注册的指标来源给在岗常驻成员评分，将结果记为评审，并在连续两张评分卡低于目标后启动改进。 |
 | `ctx.workforceOffboarding` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按顺序执行交接、草稿导出、权限撤销、预算关闭和归档步骤，并只为明确获批的成员资格恢复复聘成员。 |
 | `ctx.workforceOffboardingHost` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 由 Host 提供的端口，为离职执行生命周期、Space、记忆、总线和 Session 日志操作。 |
+| `ctx.workforceAdmission` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 离职对账期间，以及劳动力记录为离职中或已归档的常驻成员，拒绝其线程打开和职责投递。 |
+| `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按常驻成员记录凭证名称的台账，凭证服务据此放行；离职会撤销这些行。 |
 | `ctx.experiments` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 在同一职责的已准入触发之间交替运行两份章程补丁或两个技能名，试验期结束后保留评分卡上的胜出版本；平局或样本无法比较时恢复开始时的章程。 |
 | `ctx.probation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 通过显式的执行提供方，在隔离尝试中让试用期常驻成员完成固定的岗位评测任务，对每次运行评分，并报告套件通过率。 |
 | `ctx.roleTemplates` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 保存带版本的岗位模板并提供每个模板的最新版本；工作力组装器用一个模板和一张需求单组装常驻成员。 |

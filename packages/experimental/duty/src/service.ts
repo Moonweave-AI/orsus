@@ -20,8 +20,7 @@ import { deriveTopicKey, executeAdmission } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import type {
   AdmissionDecision, AdmittedTrigger, DroppedDecision, DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord,
-  DutyService, PauseTarget,
-  StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
+  DutyLifecycleAdmission, DutyService, PauseTarget, StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
   TriggerEvent, TriggerLimitBinding, TriggerSource,
 } from './types.ts'
 
@@ -62,6 +61,7 @@ type ExecutionWithheld =
 /** Implementation of the duty service and admission pipeline. */
 export class DutyServiceImpl implements DutyService, DutyRuleState {
   private readonly sources = new Set<TriggerSource>()
+  private readonly lifecycleAdmissions: DutyLifecycleAdmission[] = []
   private readonly lastDedupe = new Map<string, number>()
   private readonly lastActivation = new Map<string, number>()
   private readonly dailyActivations = new Map<string, number>()
@@ -95,6 +95,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   /** Stop intake and cancel pending redelivery timers. */
   dispose(): void {
     this.closed = true
+    this.lifecycleAdmissions.length = 0
     for (const timer of this.deferredTimers.values()) {
       this.options.clock.clearTimeout(timer)
     }
@@ -218,6 +219,16 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     this.triageHandler = handler
   }
 
+  /** @inheritDoc */
+  registerLifecycleAdmission(check: DutyLifecycleAdmission): () => void {
+    if (this.closed) throw new DutyError('Duty admission is shutting down.', 'DUTY_CLOSED')
+    this.lifecycleAdmissions.push(check)
+    return () => {
+      const index = this.lifecycleAdmissions.indexOf(check)
+      if (index !== -1) this.lifecycleAdmissions.splice(index, 1)
+    }
+  }
+
   beforeDelivery(hook: DutyAdmissionHook): () => void {
     this.admissionHooks.add(hook)
     return () => { this.admissionHooks.delete(hook) }
@@ -300,6 +311,16 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     }
     stageOutcomes.normalize = { status: 'pass' }
 
+    const blocked = this.lifecycleReason()
+    if (blocked !== undefined) {
+      stageOutcomes.lifecycle = { status: 'drop', detail: blocked }
+      const decision: AdmissionDecision = {
+        decision: 'dropped', eventId: event.id, reason: 'lifecycle', message: blocked,
+      }
+      await this.recordLedgerEntry(event, undefined, undefined, stageOutcomes, startTimeMs, decision)
+      return decision
+    }
+
     // Stage 2: Route
     const candidates = routeTriggerEvent(event, this.residents)
     if (candidates.length === 0) {
@@ -342,6 +363,15 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
         dutyId: duty.id,
         reason: 'no-route',
         message: `Resident '${residentId}' not found`,
+      }
+      await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision)
+      return decision
+    }
+    const blocked = this.lifecycleReason(residentId)
+    if (blocked !== undefined) {
+      stageOutcomes.lifecycle = { status: 'drop', detail: blocked }
+      const decision: AdmissionDecision = {
+        decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason: 'lifecycle', message: blocked,
       }
       await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision)
       return decision
@@ -556,6 +586,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   ): ExecutionWithheld | undefined {
     const { residentId, dutyId, topicKey } = pending
     if (this.closed) return { stage: 'execute', reason: 'triage-noop', message: 'Duty admission is shutting down.' }
+    const blocked = this.lifecycleReason(residentId)
+    if (blocked !== undefined) return { stage: 'execute', reason: 'lifecycle', message: blocked }
     const read = this.readResident(residentId)
     if (read?.failure !== undefined) return { stage: 'execute', reason: 'no-route', message: read.failure }
     const resident = read?.resident
@@ -621,6 +653,19 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     }
     await this.recordLedgerEntry(event, residentId, dutyId, stageOutcomes, startTimeMs, decision, triageRef)
     return decision
+  }
+
+  private lifecycleReason(residentId?: ResidentId): string | undefined {
+    for (const check of this.lifecycleAdmissions) {
+      if (residentId === undefined) {
+        const global = check.denyAll?.()
+        if (global !== undefined) return global === '' ? 'Duty lifecycle admission refused delivery.' : global
+        continue
+      }
+      const reason = check.deny(residentId)
+      if (reason !== undefined) return reason === '' ? 'Duty lifecycle admission refused this resident.' : reason
+    }
+    return undefined
   }
 
   private installTriggerLimits(

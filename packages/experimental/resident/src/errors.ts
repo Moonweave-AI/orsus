@@ -34,6 +34,19 @@ export class ResidentNotFound extends ResidentError {
   }
 }
 
+/** A registered admission precondition refused this resident. Nothing was written. */
+export class ResidentAdmissionDenied extends ResidentError {
+  readonly code = 'admission-denied'
+
+  /**
+   * @param residentId - the resident that was refused.
+   * @param reason - the precondition's reason.
+   */
+  constructor(readonly residentId: ResidentId, readonly reason: string) {
+    super(`Resident '${residentId}' was refused admission: ${reason}`)
+  }
+}
+
 /** The operation needs a resident that is not archived. Nothing was written. */
 export class ResidentArchived extends ResidentError {
   readonly code = 'archived'

@@ -304,14 +304,26 @@ A CredentialKey answers "what credential does this plugin hold for this id". Not
 
 ```ts cordis-catalog
 /**
+ * Register a caller check for {@link resolve}, {@link readRecord}, and {@link modifyRecord}.
+ * With no registration, those methods keep their previous behavior. Every registration must allow the credential.
+ * A check that throws fails the call. A refusal makes `resolve` and `readRecord` return `undefined` without reading
+ * the store or its ambient fallbacks, and makes `modifyRecord` throw {@link CredentialAccessDenied} before `mutate`.
+ * @param grant - the check for the current caller.
+ * @returns a disposer that removes this registration.
+ */
+registerAccessGrant(grant: CredentialAccessGrant): () => void
+
+/**
  * Resolve one reference to its current value. Resolution is per call:
  * consumers re-resolve at each operation and must not cache across
  * operations — that per-operation read is what makes a changed credential
- * reach the next operation without a restart.
+ * reach the next operation without a restart. A registered access grant
+ * that refuses the caller returns `undefined` without reading the store
+ * or its ambient fallbacks.
  * @param ref - the reference to resolve.
- * @returns the value and its source, or `undefined` while unconfigured.
+ * @returns the value and its source, or `undefined` while unconfigured or refused.
  */
-abstract resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined>
+resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined>
 
 /**
  * Describe one reference for configuration surfaces without exposing the
@@ -340,11 +352,12 @@ abstract unset(ref: CredentialRef): Promise<void>
 
 /**
  * Read one stored record. The value is returned as its owner wrote it; a
- * {@link GrantRecord} payload is not interpreted on the way out.
+ * {@link GrantRecord} payload is not interpreted on the way out. A registered
+ * access grant that refuses the caller returns `undefined` without reading the store.
  * @param key - the record to read.
- * @returns the record, or `undefined` while none is stored.
+ * @returns the record, or `undefined` while none is stored or the caller is refused.
  */
-abstract readRecord(key: CredentialKey): Promise<CredentialRecord | undefined>
+readRecord(key: CredentialKey): Promise<CredentialRecord | undefined>
 
 /**
  * Describe one record for configuration surfaces without exposing its value.
@@ -369,12 +382,13 @@ abstract listRecords(): Promise<readonly CredentialRecordEntry[]>
  * exclusive, and returning `undefined` leaves the entry untouched. Exclusion
  * holds across processes where the backing store supports it, which is what
  * makes a token refresh safe: two processes rotating one refresh token
- * concurrently would otherwise lose whichever wrote first.
+ * concurrently would otherwise lose whichever wrote first. A registered access
+ * grant that refuses the caller throws {@link CredentialAccessDenied} before `mutate` runs.
  * @param key - the record to modify.
  * @param mutate - receives the current record and returns its replacement, or `undefined` to leave it.
  * @returns the record after the write, or the current one when `mutate` declined.
  */
-abstract modifyRecord( key: CredentialKey, mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>, ): Promise<CredentialRecord | undefined>
+modifyRecord( key: CredentialKey, mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>, ): Promise<CredentialRecord | undefined>
 
 /**
  * Remove one record; removing an absent record is a no-op.

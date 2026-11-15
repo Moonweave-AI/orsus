@@ -52,6 +52,7 @@ const dropReasonSchema = z.enum([
   'concurrency-limit',
   'paused',
   'triage-noop',
+  'lifecycle',
   'admission-hook',
   'autonomy-cap',
 ])

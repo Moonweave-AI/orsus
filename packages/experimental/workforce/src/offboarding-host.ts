@@ -3,10 +3,12 @@ import { dirname } from 'node:path'
 import { FiberState, type Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
 import { assertNever } from '@moonweaveai/dsh-util-values'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { SessionHeader, SessionId } from '@moonweaveai/dsh-session'
 import type { SessionPersistence } from '@moonweaveai/dsh-session-persistence'
 import type SpaceRegistry from '@moonweaveai/dsh-space'
 import { SpaceStateError, pageMutationRevision } from '@moonweaveai/dsh-space'
+import type { DutyService } from '@moonweaveai/dsh-experimental-duty'
 import type { MemoryService, MemoryFact } from '@moonweaveai/dsh-experimental-memory'
 import type { AgentBusService, ThreadId } from '@moonweaveai/dsh-experimental-agent-bus'
 import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
@@ -16,6 +18,8 @@ import { CommitmentLedger, commitmentDomainSpec, commitmentRecordSchema,
 import type { ScopeGrant } from '@moonweaveai/dsh-experimental-resident/types'
 import { z } from 'zod'
 import schema from '@moonweaveai/schemastery'
+import { installCredentialAccess } from './credential-access.ts'
+import { credentialGrantDomainSpec, ResidentCredentialGrantLedger, type ResidentCredentialGrants } from './credential-grants.ts'
 import { OffboardingSeatHandoffs } from './offboarding-handoffs.ts'
 import { OffboardingFailed, type OffboardingHost, type OffboardingWork,
   type OffboardingWorkId, type OffboardingWorkRevision } from './offboarding.ts'
@@ -53,6 +57,8 @@ export interface OffboardingFreshGrants {
   readonly memberships: readonly { readonly spaceId: string; readonly role: 'member' | 'guest' | 'admin' }[]
   readonly bus: boolean
   readonly pages: readonly { readonly pageId: string; readonly level: 'view' | 'edit' }[]
+  /** Credential names covered by the new approval. Values are names, not secrets. */
+  readonly credentials: readonly string[]
 }
 
 /** Deployment configuration for paginated knowledge export. */
@@ -68,7 +74,9 @@ export const OffboardingHostConfig: schema<OffboardingHostConfig> = schema.objec
 
 /** Owning services and deployment identities; no cleanup operation may be omitted. */
 export interface OffboardingHostServices extends OffboardingHostConfig {
-  readonly workforce: Pick<WorkforceService, 'record'>
+  readonly workforce: Pick<WorkforceService, 'record' | 'records'>
+  readonly duties: Pick<DutyService, 'pause'>
+  readonly credentials: ResidentCredentialGrants
   readonly residents: Pick<ResidentService, 'get' | 'threads' | 'amendCharter'>
   readonly controls: Pick<ResidentControlService, 'freezeResident' | 'releaseResident' | 'isResidentFrozen' | 'verifyEditor'>
   readonly org: Pick<OrgService, 'circles' | 'roles' | 'assignments' | 'handoffAssignment' | 'coordinatorOf'>
@@ -188,6 +196,14 @@ export class ServiceOffboardingHost implements OffboardingHost {
    */
   unfreeze(resident: ResidentId, approval: ApprovalRef): ReturnType<OffboardingHost['unfreeze']> {
     return this.track(() => this.unfreezeImpl(resident, approval))
+  }
+
+  /**
+   * @inheritdoc
+   * @returns the Host operation completion promise.
+   */
+  blockOffboardingAdmissions(): ReturnType<OffboardingHost['blockOffboardingAdmissions']> {
+    return this.track(() => this.blockOffboardingAdmissionsImpl())
   }
 
   /** Refuse new calls and wait for admitted service operations before closing the commitment journal. */
@@ -349,7 +365,24 @@ export class ServiceOffboardingHost implements OffboardingHost {
     })
   }
 
+  private async blockOffboardingAdmissionsImpl(): Promise<void> {
+    for (const record of this.services.workforce.records()) {
+      if (record.state !== 'offboarding') continue
+      const transition = record.history.findLast(entry => entry.kind === 'transition' && entry.to === 'offboarding')
+      if (transition?.kind !== 'transition' || transition.by.kind !== 'human' || transition.approvalRequestId === undefined) {
+        throw new OffboardingFailed('approval')
+      }
+      await this.services.duties.pause(record.residentId, 'approved workforce offboarding', {
+        kind: 'human', principal: transition.by.principal,
+      })
+      this.assertAvailable()
+      await this.freezeAndDrainImpl(record.residentId)
+    }
+  }
+
   private async revokeImpl(_key: string, resident: ResidentId): Promise<void> {
+    await this.services.credentials.revokeResident(resident)
+    this.assertAvailable()
     await this.services.bus.revokeResident(resident)
     this.assertAvailable()
     await this.services.inbox.revokeResident(resident)
@@ -384,6 +417,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
     await this.services.controls.verifyEditor(resident, approval)
     this.assertAvailable()
     const grants = await this.services.freshGrants(resident, approval)
+    this.assertAvailable()
+    await this.services.credentials.install(resident, approval, grants.credentials)
     this.assertAvailable()
     const current = this.requireResident(resident)
     await this.services.residents.amendCharter(resident, { scopes: grants.scopes }, current.charterRevision, approval)
@@ -459,26 +494,47 @@ export class ServiceOffboardingHost implements OffboardingHost {
 }
 
 /**
- * Install a real Host adapter and its commitment-domain handle as reversible Cordis effects.
+ * Install a real Host adapter and its commitment and credential-grant domains as reversible Cordis effects.
+ * Admissions for residents left in `offboarding` are frozen before the host is published.
  * @param ctx - plugin owner with storageDomain installed.
- * @param services - owning providers, excluding the commitment ledger opened here.
+ * @param services - owning providers, excluding the commitment ledger and credential-grant ledger opened here.
  * @returns the installed adapter; no fake cleanup defaults are provided.
  */
 export async function registerOffboardingHost(ctx: Context,
-  services: Omit<OffboardingHostServices, 'commitments'>): Promise<ServiceOffboardingHost> {
-  const domain = await ctx.storageDomain.open(commitmentDomainSpec)
+  services: Omit<OffboardingHostServices, 'commitments' | 'credentials'>): Promise<ServiceOffboardingHost> {
+  const admission = ctx.get('workforceAdmission')
+  admission?.beginReconciliation()
+  const commitments = await ctx.storageDomain.open(commitmentDomainSpec)
+  let grants: Domain<typeof credentialGrantDomainSpec> | undefined
   try {
-    await domain.transaction(() => undefined)
-    const host = new ServiceOffboardingHost({ ...services, commitments: new CommitmentLedger(domain) },
-      () => ctx.fiber.state === FiberState.ACTIVE)
+    const opened = await ctx.storageDomain.open(credentialGrantDomainSpec)
+    grants = opened
+    await commitments.transaction(() => undefined)
+    await opened.transaction(() => undefined)
+    const credentials = new ResidentCredentialGrantLedger(opened, () => Date.now())
+    const host = new ServiceOffboardingHost({
+      ...services,
+      commitments: new CommitmentLedger(commitments),
+      credentials,
+    }, () => ctx.fiber.state === FiberState.ACTIVE || ctx.fiber.state === FiberState.LOADING)
+    installCredentialAccess(ctx, credentials, () => admission?.reconciling() === true)
+    await host.blockOffboardingAdmissions()
     ctx.effect(function* () {
-      yield async () => { await host.drain(); await domain.close() }
+      yield async () => {
+        await host.drain()
+        await opened.close()
+        await commitments.close()
+      }
       yield ctx.provide('workforceOffboardingHost', host)
+      yield ctx.provide('workforceCredentialGrants', credentials)
     }, 'workforce.offboardingHost')
     return host
   } catch (error) {
-    await domain.close()
+    if (grants !== undefined) await grants.close()
+    await commitments.close()
     throw error
+  } finally {
+    admission?.endReconciliation()
   }
 }
 
@@ -497,13 +553,14 @@ export function createOffboardingHostPlugin(deployment: Pick<OffboardingHostServ
   return {
     name: 'workforce-offboarding-host',
     inject: ['storageDomain', 'workforce', 'residents', 'residentControls', 'org', 'spaceRegistry',
-      'agentBus', 'humanInbox', 'memory', 'sessionPersistence'], Config: OffboardingHostConfig,
+      'agentBus', 'humanInbox', 'memory', 'sessionPersistence', 'duties'], Config: OffboardingHostConfig,
     apply: async (ctx: Context, config: OffboardingHostConfig): Promise<void> => {
       const logs = ctx.get('sessionPersistence')
       if (logs === undefined || !hasLogPaths(logs)) throw new OffboardingFailed('session-log-paths-unavailable')
       await registerOffboardingHost(ctx, { ...deployment, ...config, logs,
         workforce: ctx.workforce, residents: ctx.residents, controls: ctx.residentControls,
         org: ctx.org, space: ctx.spaceRegistry, bus: ctx.agentBus, inbox: ctx.humanInbox, memory: ctx.memory,
+        duties: ctx.duties,
       })
     },
   }

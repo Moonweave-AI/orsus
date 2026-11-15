@@ -45,6 +45,7 @@ export const requisitionContent = {
   accountabilities: z.array(text),
   skills: z.array(text),
   tools: z.array(text),
+  credentials: z.array(text).optional(),
   scopes: z.array(scopeGrant),
   kpis: z.array(z.object({ metric: text, target: z.number().optional() })),
   budget,

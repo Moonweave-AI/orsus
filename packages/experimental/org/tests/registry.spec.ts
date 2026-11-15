@@ -108,6 +108,7 @@ async function boot(options: {
       registerCharterResolver: () => () => undefined,
       registerIdentityMessage: () => () => undefined,
       onChange: () => () => undefined,
+      registerAdmissionPrecondition: () => () => undefined,
     }
     ctx.provide('residents', residents)
     ctx.provide('residentBindings', { boundResidentId: () => undefined })

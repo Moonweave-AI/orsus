@@ -107,6 +107,11 @@ export interface OffboardingHost {
    * @param approval - newly consumed rehire approval, verified by the adapter before release.
    */
   unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>
+  /**
+   * Pause duties and freeze admissions for every workforce record still in `offboarding`.
+   * A record without a human offboarding approval rejects with `OffboardingFailed` and leaves later records untouched.
+   */
+  blockOffboardingAdmissions(): Promise<void>
 }
 
 /** Offboarding failed; completed effects remain durable, and admissions must remain frozen for operator inspection or retry. */
@@ -315,6 +320,7 @@ export async function registerOffboarding(ctx: Context, options: OffboardingOpti
     () => ctx.fiber.uid !== null && ctx.fiber.state !== FiberState.UNLOADING && ctx.fiber.state !== FiberState.DISPOSED)
   try {
     await domain.transaction(() => undefined)
+    await options.host.blockOffboardingAdmissions()
     ctx.effect(function* () {
       yield async () => {
         await provider.drain()

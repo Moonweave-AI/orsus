@@ -64,7 +64,7 @@ export class ProvisioningApprovalInvalid extends WorkforceError {
 }
 
 /** Steps of assembly after the approval, in execution order. */
-export const ASSEMBLY_STEPS = ['role', 'persona-page', 'resident', 'assignment', 'budget-account'] as const
+export const ASSEMBLY_STEPS = ['role', 'persona-page', 'resident', 'credential-grants', 'assignment', 'budget-account'] as const
 
 /** One step of assembly. The union is closed; end a switch with `assertNever`. */
 export type AssemblyStep = (typeof ASSEMBLY_STEPS)[number]
@@ -87,11 +87,11 @@ export class AssemblyStepFailed extends WorkforceError {
   }
 }
 
-/** Reassembly of an archived resident belongs to the rehire work and is not available yet. */
+/** Reassembly has no restoration delegate, or the offboarding provider is not installed. */
 export class ReassemblyUnavailable extends WorkforceError {
   readonly code = 'reassembly-unavailable'
 
   constructor() {
-    super('Reassembly of an archived resident is not available; the offboarding and rehire package provides it.')
+    super('Reassembly is unavailable because no offboarding restoration delegate is installed.')
   }
 }

@@ -104,6 +104,7 @@ export type DropReason =
   | 'concurrency-limit'
   | 'paused'
   | 'triage-noop'
+  | 'lifecycle'
   | 'admission-hook'
   | 'autonomy-cap'
 
@@ -253,6 +254,27 @@ export interface TriageDecision {
 export type TriageHandler = (candidates: readonly TriageCandidate[]) => Promise<readonly TriageDecision[]>
 
 /**
+ * Check consulted before routing and again for the selected resident, before the rule filter.
+ * Distinct from any later per-delivery hook. An empty string is a denial.
+ */
+export interface DutyLifecycleAdmission {
+  /**
+   * Refuse every delivery until this check can decide.
+   * @returns a denial reason, or undefined when delivery may continue to per-resident checks.
+   * An empty string is a denial. Omit the method to decide per resident only.
+   */
+  denyAll?(): string | undefined
+  /**
+   * Refuse delivery for one resident after routing selects that resident.
+   * @param residentId - resident the event would activate.
+   * @returns a denial reason, or undefined when this check allows the resident.
+   * An empty string is a denial.
+   */
+  deny(residentId: ResidentId): string | undefined
+}
+
+
+/**
  * Charter fields of the experiment version assigned to one trigger.
  * Delivery copies this onto the queued `duty-trigger` message.
  */
@@ -332,6 +354,15 @@ export interface DutyService {
    * @param handler - custom triage evaluation function, or undefined for default pass-through.
    */
   setTriageHandler(handler?: TriageHandler): void
+
+  /**
+   * Register a check that can refuse delivery before routing, and refuse one resident before the rule filter.
+   * This is not a per-delivery hook. The first denial wins. No registration leaves delivery unchanged.
+   * @param check - the check. An empty denial string is still a denial.
+   * @returns a disposer that removes this registration.
+   * @throws DutyError with `DUTY_CLOSED` when the service has disposed.
+   */
+  registerLifecycleAdmission(check: DutyLifecycleAdmission): () => void
 
   /**
    * Register a hook that runs after admission checks pass and before the trigger is delivered.

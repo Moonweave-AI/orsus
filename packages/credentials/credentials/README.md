@@ -80,6 +80,8 @@ await ctx.credentials.deleteRecord(key)                  // no-op when absent
 
 `modifyRecord` is the only write path: it hands your mutation the record as it stands at the moment the write is exclusive, and returning `undefined` leaves the entry untouched. Records have no empty-value rule — a record carrying neither a key nor environment values states that its owner confirmed ambient authentication — and a configuration UI can enumerate every record to show what you are authorized for and find records a removed plugin left behind.
 
+A registered access grant (`registerAccessGrant({ allows(credential) })`) narrows `resolve`, `readRecord`, and `modifyRecord` for the current caller; every registration must allow the reference or record key. A refusal makes `resolve` and `readRecord` return `undefined` without reading the store or its ambient fallbacks, and makes `modifyRecord` throw `CredentialAccessDenied` before the mutation runs. A check that throws fails the call, and with no registration nothing changes. The method returns a function that removes the registration. Providers implement the protected `resolveCredential`, `readCredentialRecord`, and `modifyCredentialRecord`; callers keep using the public methods.
+
 ### Using a key in configuration
 
 A settings section or `cordis.yml` entry names a key instead of containing it — an LLM adapter, for example, takes `apiKeyEnv`:

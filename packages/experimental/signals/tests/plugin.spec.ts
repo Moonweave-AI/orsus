@@ -24,6 +24,7 @@ function ports(ctx: Context): void {
     resume: () => Promise.resolve(),
     isPaused: () => false,
     setTriageHandler: () => undefined,
+    registerLifecycleAdmission: () => () => undefined,
     beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
@@ -39,6 +40,7 @@ function ports(ctx: Context): void {
     registerCharterResolver: () => () => undefined,
     registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
+    registerAdmissionPrecondition: () => () => undefined,
   }
   ctx.provide('duties', duties)
   ctx.provide('residents', residents)
