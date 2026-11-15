@@ -548,31 +548,25 @@ describe('knowledge questions', () => {
     vi.spyOn(f.space, 'sessionBindings').mockReturnValue([binding('owned', f.spaceId)])
     f.searchSessions.mockResolvedValue({ items: [hit({ header: { id: 'owned' }, bestMatch: { snippet: 'private session snippet', seq: 4 } })] })
     const answer = await f.ask()
+    const create = f.space.createPage.bind(f.space)
+    const bobReads: unknown[] = []
+    const visibleToBob = () => f.space.listPages(f.spaceId).map(page => f.space.resolveReadableRevision(page.id, f.bob.principalId))
+      .filter(revision => revision !== undefined && revision.text?.includes('private session snippet') === true)
+    vi.spyOn(f.space, 'createPage').mockImplementation(async (input, authorize) => {
+      const result = await create(input, () => { authorize?.(); bobReads.push(...visibleToBob()) })
+      bobReads.push(...visibleToBob())
+      return result
+    })
     f.use(f.alicePeer)
     const saved = await f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())
     f.use(f.alicePeer)
     const task = await f.controller.makeTask({ threadId: answer.threadId }, f.signal())
+    expect(bobReads).toEqual([])
     for (const { pageId } of [saved, task]) {
       expect(f.space.resolveReadableRevision(pageId, f.alice.principalId)?.text).toContain('private session snippet')
       expect(f.space.resolveReadableRevision(pageId, f.bob.principalId)).toBeUndefined()
       expect(() => { f.space.assertPageAction(pageId, f.bob.principalId, 'read') }).toThrow()
     }
-  })
-
-  it('removes the new page when it cannot be restricted, and reports both failures when removal fails too', async () => {
-    const f = await fixture()
-    const failure = new Error('audience secret')
-    vi.spyOn(f.space, 'setAudience').mockRejectedValue(failure)
-    const remove = vi.spyOn(f.space, 'deletePage')
-    const answer = await f.ask()
-    f.use(f.alicePeer)
-    await expect(f.controller.saveAsPage({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({
-      code: 'knowledge/unavailable', message: 'Knowledge answers are unavailable.',
-    })
-    expect(remove).toHaveBeenCalledTimes(1)
-    remove.mockRejectedValue(new Error('delete secret'))
-    f.use(f.alicePeer)
-    await expect(f.controller.makeTask({ threadId: answer.threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unavailable' })
   })
 
   it('hides missing threads and another member’s thread', async () => {

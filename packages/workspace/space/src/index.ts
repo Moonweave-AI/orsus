@@ -172,6 +172,8 @@ export interface CreatePageInput {
     readonly acceptanceCriteria: string
     readonly outputPageId?: string | null
   }
+  /** `private` hides the page from other members from the moment it is published; requires `actorId`. */
+  readonly audience?: 'private'
   readonly spaceId: string
   readonly title: string
   readonly kind: 'content' | 'task' | 'organization'
@@ -941,6 +943,15 @@ export default class SpaceRegistry extends Service {
           }
         }
         assertDestination(input.actorId ?? 'owner')
+        if (input.audience === 'private') {
+          if (input.actorId === undefined) throw new SpaceStateError('page/forbidden', 'a private page needs its creating actor')
+          // Written before the page row so no reader can observe the page with Space-wide visibility.
+          const previous = this.requirePageMeta().get(pageId)
+          await this.requirePageMeta().put(pageId, {
+            properties: previous?.properties ?? [], propertyRevision: previous?.propertyRevision ?? 0,
+            verified: previous?.verified ?? false, ...previous, createdBy: input.actorId, audience: 'private',
+          })
+        }
         // Publishing the page exposes its prepared body, agreement, or database in one durable write.
         await this.requirePages().put(pageId, page)
         writes.items.push({ targetId: pageId, result: 'written', message: 'page created', status: 'succeeded', errorCode: null })
