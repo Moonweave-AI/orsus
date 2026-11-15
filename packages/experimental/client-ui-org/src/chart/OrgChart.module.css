@@ -210,3 +210,9 @@ button.row {
     padding-bottom: 56px;
   }
 }
+
+.row:focus-visible,
+.iconButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-accent);
+  outline-offset: 2px;
+}

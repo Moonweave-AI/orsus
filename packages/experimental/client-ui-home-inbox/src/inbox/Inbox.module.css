@@ -393,3 +393,17 @@ button.iconButton {
     padding-bottom: 56px;
   }
 }
+
+.tab:focus-visible,
+.row:focus-visible,
+.check:focus-visible,
+.column:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-accent);
+  outline-offset: 2px;
+}
+
+/* Long lists: the browser skips layout and paint of rows outside the viewport; rows stay in the accessibility tree. */
+.list[data-long='true'] > .item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+}

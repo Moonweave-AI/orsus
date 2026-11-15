@@ -319,3 +319,74 @@ describe('column stylesheet', () => {
     expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
   })
 })
+
+describe('keyboard and accessibility', () => {
+  const second = () => circle({
+    id: 'circ-2', name: 'Knowledge', purpose: 'Keep the library', domains: [], roles: [], members: [], heartbeat: 'running',
+  })
+  const third = () => circle({ id: 'circ-3', name: 'Support', purpose: 'Answer', domains: [], roles: [], members: [], heartbeat: 'idle' })
+
+  async function openMany() {
+    await open(port({ getChart: () => Promise.resolve(ok(view({ circles: [circle(), second(), third()] }))) }))
+    return screen.getAllByRole('button').filter(node => node.getAttribute('aria-label')?.startsWith('View '))
+  }
+
+  it('labels the picker and the member list and keeps one tab stop in the picker', async () => {
+    const buttons = await openMany()
+    expect(screen.getByRole('list', { name: en['circle.list'] })).toBeTruthy()
+    expect(screen.getByRole('list', { name: en['circle.members'].replace('{name}', 'Product engineering') })).toBeTruthy()
+    expect(buttons.map(node => node.tabIndex)).toEqual([0, -1, -1])
+  })
+
+  it('moves selection and DOM focus with arrow keys, Home, and End', async () => {
+    const buttons = await openMany()
+    const picker = screen.getByRole('list', { name: en['circle.list'] })
+    fireEvent.keyDown(picker, { key: 'ArrowDown' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Knowledge')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'View Knowledge' }))
+    fireEvent.keyDown(picker, { key: 'End' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Support')
+    fireEvent.keyDown(picker, { key: 'ArrowDown' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Support')
+    fireEvent.keyDown(picker, { key: 'Home' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Product engineering')
+    expect(document.activeElement).toBe(buttons[0])
+    fireEvent.keyDown(picker, { key: 'ArrowUp' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Product engineering')
+  })
+
+  it('ignores modified and unrelated keys in the picker', async () => {
+    await openMany()
+    const picker = screen.getByRole('list', { name: en['circle.list'] })
+    fireEvent.keyDown(picker, { key: 'ArrowDown', ctrlKey: true })
+    fireEvent.keyDown(picker, { key: 'ArrowDown', metaKey: true })
+    fireEvent.keyDown(picker, { key: 'ArrowDown', altKey: true })
+    fireEvent.keyDown(picker, { key: 'a' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Product engineering')
+  })
+
+  it('returns from a resident profile with Escape and ignores other keys there', async () => {
+    await open(port())
+    fireEvent.click(screen.getByRole('button', { name: en['member.openProfile'].replace('{name}', 'Analyst') }))
+    const article = screen.getByRole('article')
+    fireEvent.keyDown(article, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: en['page.back'] })).toBeTruthy()
+    fireEvent.keyDown(article, { key: 'Escape' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Product engineering')
+  })
+
+  it('exposes the full circle name as a title for truncated rows', async () => {
+    await openMany()
+    expect(document.querySelector('[title="Knowledge"]')).not.toBeNull()
+  })
+})
+
+describe('focus styling', () => {
+  it('shows a visible focus ring on rows and icon buttons without horizontal overflow rules', () => {
+    for (const file of ['chart/OrgChart.module.css', 'workforce/Workforce.module.css']) {
+      const sheet = readFileSync(resolve(import.meta.dirname, '../src', file), 'utf8')
+      expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
+      expect(sheet).toContain('@media (max-width: 520px)')
+    }
+  })
+})

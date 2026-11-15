@@ -238,3 +238,11 @@ button.row {
 
   .facts { grid-template-columns: minmax(0, 1fr); }
 }
+
+.row:focus-visible,
+.iconButton:focus-visible,
+.select:focus-visible,
+.textarea:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-accent);
+  outline-offset: 2px;
+}
