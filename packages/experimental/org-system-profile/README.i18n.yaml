@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/org-system-profile/README.md
+/:
+  en: ed6c7f61de538579
+  zh: 0bf715e4104b7d27
+/moonweaveai-dsh-experimental-org-system-profile:
+  en: 4906bf6e75b25381
+  zh: c06fcaf4d993425a
+/moonweaveai-dsh-experimental-org-system-profile/summary:
+  en: 90afb717bb72fa58
+  zh: 9b8f23ac7f56b33d
+/moonweaveai-dsh-experimental-org-system-profile/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: f14f34fce35a8d90
+/moonweaveai-dsh-experimental-org-system-profile/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-dsh-experimental-org-system-profile/use-this-package/install-into-a-profile:
+  en: e205d1dd81a30039
+  zh: b278ac910b61516c
+/moonweaveai-dsh-experimental-org-system-profile/use-this-package/environment-settings:
+  en: d3a6e9e60cf26337
+  zh: 63b20f22e8c1761a
+/moonweaveai-dsh-experimental-org-system-profile/use-this-package/what-you-get:
+  en: 180aa5bf0fd9bd80
+  zh: ba5c082bff548907
+/moonweaveai-dsh-experimental-org-system-profile/use-this-package/web-pages:
+  en: 2c5196de05b1e8a1
+  zh: b694dae60d90f085
+/moonweaveai-dsh-experimental-org-system-profile/understand-the-implementation:
+  en: ce10f5df436c5358
+  zh: 0f5b772dda8c42cc
+/moonweaveai-dsh-experimental-org-system-profile/further-exploration:
+  en: 36d2c72b60e339db
+  zh: e029c3eaf50c7e38
+/moonweaveai-dsh-experimental-org-system-profile/model-experience:
+  en: eae5c91805c9c0ef
+  zh: 18248fefe99380d0
+/moonweaveai-dsh-experimental-org-system-profile/model-experience/kv-cache-effect:
+  en: c224172db7336921
+  zh: c78e46a189896b23
+/moonweaveai-dsh-experimental-org-system-profile/known-limitations-and-deferred-work:
+  en: 3d2b907537b1401e
+  zh: 2d6ae73a5858d9bc
+/moonweaveai-dsh-experimental-org-system-profile/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 8ec3e73528ddb1a6

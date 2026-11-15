@@ -90,6 +90,7 @@ describe('release families', () => {
       '@moonweaveai/dsh-experimental-messages-profile',
       '@moonweaveai/dsh-experimental-messages',
       '@moonweaveai/dsh-experimental-org-profile',
+      '@moonweaveai/dsh-experimental-org-system-profile',
       '@moonweaveai/dsh-experimental-org',
       '@moonweaveai/dsh-experimental-plugin-market-bundle',
       '@moonweaveai/dsh-experimental-ptc-runtime-python',

@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 /** Browser registration of the chat main panel and its sidebar entry. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
-import { apply, inject } from '../src/client/index.ts'
+import { apply as mountClient, inject as clientInject } from '../src/client/index.ts'
 import { SpaceChat } from '../src/chat/SpaceChat.tsx'
 import { SpaceChatIcon } from '../src/chat/SpaceChatIcon.tsx'
 import { en, zh } from '../src/chat/locales.ts'
-import { PANEL_ID } from '../src/chat/mount.ts'
+import { inject, PANEL_ID, registerSpaceChat as apply } from '../src/chat/mount.ts'
 import { port } from './support.client.ts'
+import generated from './remote-contribution.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -18,7 +19,7 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup() {
+async function setup(withEntrypoint = false) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
@@ -31,11 +32,28 @@ async function setup() {
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
   })
-  const handle = await runtime.mount({ inject: [...inject], apply })
+  if (withEntrypoint) {
+    vi.spyOn(runtime.remote, '$mount').mockImplementation(async () => {
+      expect(runtime.slots.entries('main')).toHaveLength(0)
+      return async () => {}
+    })
+  }
+  const handle = withEntrypoint
+    ? await runtime.mount({ inject: clientInject, apply: mountClient })
+    : await runtime.mount({ inject: [...inject], apply })
   return { runtime, handle, scripted }
 }
 
 describe('chat browser plugin', () => {
+  it('mounts the generated contribution before registering the chat panel', async () => {
+    const { runtime, handle } = await setup(true)
+    expect(clientInject).toEqual(['remote', 'slots', 'locale'])
+    expect(runtime.remote.$mount).toHaveBeenCalledExactlyOnceWith(generated)
+    expect(runtime.slots.entries('main')).toHaveLength(1)
+    await handle.dispose()
+    expect(runtime.slots.entries('main')).toHaveLength(0)
+  })
+
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual(['slots', 'locale', 'remote.chatPage'])

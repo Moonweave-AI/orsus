@@ -67,6 +67,7 @@ kind: "package-group"
 | [`space-peer-auth`](space-peer-auth/README.zh.md) | 为常驻成员档案 RPC 绑定 Space 登录 | — |
 | [`resident-profile-controller`](resident-profile-controller/README.zh.md) | 基于 Space 认证的常驻成员档案、记忆更正与章程草案 Host 控制器 | `ctx.residentProfile` |
 | [`org-profile`](org-profile/README.zh.md) | 常驻 agent、长期记忆、章程与记忆工具及档案控制器组合包 | — |
+| [`org-system-profile`](org-system-profile/README.zh.md) | 组织系统组合包：常驻 agent、组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、预算、Space 聊天，以及目前能激活的 Web 页面 | — |
 | [`watchdog`](watchdog/README.zh.md) | 针对存活、卡住的轮次、重复调用与花费的独立监视器及受限 Host 控制接口 | `ctx.watchdog` |
 | [`watchdog-profile`](watchdog-profile/README.zh.md) | 把 watchdog 监视器作为独立 `dsh` 进程运行的 profile 层 | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |

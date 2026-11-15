@@ -25,7 +25,7 @@ This package declares the slot `resident.profile` and occupies it with the profi
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the package as a Web Client plugin on a Host that mounts [`resident-profile-controller`](../resident-profile-controller/README.md); the Host export is inert and the package has no configuration fields. The plugin waits for the `remote.residentProfile` service, so it stays idle on a Host without the controller.
+Enable the package as a Web Client plugin on a Host that mounts [`resident-profile-controller`](../resident-profile-controller/README.md); the Host export is inert and the package has no configuration fields. The Client entry mounts the controller's generated `residentProfile` Remote contribution, then waits for the `remote.residentProfile` service, so the slot stays unoccupied on a Host without the controller.
 
 ### Show a profile
 
@@ -105,7 +105,7 @@ None.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **No page mounts the slot yet** — a Space page that knows which members are residents must render `resident.profile`; until then the plugin has no visible surface.
-- **Remote namespace** — `remote.residentProfile` is declared here by hand. The controller package does not yet export a generated Remote contribution, so a Host client assembly must mount the namespace before this plugin starts.
+- **Remote namespace** — `remote.residentProfile` is served by the controller package's generated `./remote` contribution. The Client entry mounts it before registering the slot occupant; the typed view in `src/client/port.ts` is declared here by hand.
 - **Drafts stay inert** — the draft is stored without approval routing until the human inbox exists, and the page shows no list of pending drafts.
 - **Draft fields** — the form edits purpose, accountabilities, and autonomy levels; other charter fields are not editable here.
 - **Corrections only invalidate** — the page marks a fact wrong but does not write a replacement fact.
