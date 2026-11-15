@@ -153,6 +153,7 @@ function providePorts(ctx: Context, harness: Harness): void {
     resume: () => Promise.resolve(),
     isPaused: () => false,
     setTriageHandler: () => undefined,
+    beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
     provision: () => Promise.reject(new Error('unused')),
@@ -162,8 +163,10 @@ function providePorts(ctx: Context, harness: Harness): void {
     openThread: () => Promise.reject(new Error('unused')),
     threads: () => [],
     archive: () => Promise.reject(new Error('unused')),
+    reactivate: () => Promise.reject(new Error('unused')),
     validateCharter: () => Promise.resolve(),
     registerCharterResolver: () => () => undefined,
+    registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
   }
   ctx.provide('duties', duties)

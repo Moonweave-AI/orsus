@@ -1130,6 +1130,27 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards.',
   },
   {
+    key: 'workforceOffboarding',
+    pkg: 'experimental-workforce',
+    title: 'Resident offboarding',
+    mode: 'core',
+    note: 'Runs offboarding as ordered handoff, draft-export, revocation, budget-close, and archive steps, and reactivates a rehired resident only for explicitly approved memberships.',
+  },
+  {
+    key: 'workforceOffboardingHost',
+    pkg: 'experimental-workforce',
+    title: 'Offboarding Host adapters',
+    mode: 'core',
+    note: 'Host-provided port that performs lifecycle, Space, memory, bus, and Session-log effects for offboarding.',
+  },
+  {
+    key: 'experiments',
+    pkg: 'experimental-workforce',
+    title: 'Role experiments',
+    mode: 'core',
+    note: 'Alternates two charter patches or skill names across admitted triggers of one duty, keeps the scorecard winner after the trial window, and restores the starting charter on a tie or incomparable sample.',
+  },
+  {
     key: 'probation',
     pkg: 'experimental-workforce',
     title: 'Probation runner',

@@ -18,6 +18,7 @@ export const commitmentRecordSchema: z.ZodType<CommitmentRecord> = z.strictObjec
   id: commitmentId,
   residentId,
   to: member,
+  owner: member.optional(),
   what: z.string().trim().min(1),
   due: z.number().int().nonnegative(),
   state: z.enum(COMMITMENT_STATES),
@@ -31,6 +32,8 @@ export const commitmentDomainSpec = defineDomain({
   version: 1,
   tables: {
     commitments: domainTable<CommitmentId, CommitmentRecord>(commitmentRecordSchema),
+    handoff_receipts: domainTable<string, { expected: CommitmentRecord; owner: import('./types.ts').MemberRef }>(
+      z.strictObject({ expected: commitmentRecordSchema, owner: member })),
     promotions: domainTable<string, CommitmentId>(commitmentId),
   },
 })

@@ -308,7 +308,11 @@ describe('onChange', () => {
   it('drops every listener on dispose', async () => {
     const { facility } = await bootStorage(await makeRoot())
     const domain = await facility.open(residentDomainSpec)
-    const registry = new ResidentRegistry(domain, 24, { warn: () => {} }, { openThread: () => Promise.reject(new Error('no threads in this test')), threads: () => [] })
+    const registry = new ResidentRegistry(domain, 24, { warn: () => {} }, {
+      openThread: () => Promise.reject(new Error('no threads in this test')),
+      threads: () => [],
+      registerIdentityMessage: () => () => {},
+    })
     const seen: ResidentChange[] = []
     registry.onChange((change) => { seen.push(change) })
     registry.dispose()

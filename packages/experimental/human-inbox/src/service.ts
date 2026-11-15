@@ -247,6 +247,24 @@ export class HumanInboxProvider implements HumanInboxService {
     }
   }
 
+  /** @inheritDoc */
+  revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void> {
+    return this.serial(async () => {
+      const expired = await this.domain.transaction((tx) => {
+        const items: HumanInboxItem[] = []
+        const now = this.options.clock.now().getTime()
+        for (const [, item] of tx.table('items').entries()) {
+          if (item.state === 'open' && DECISION_KINDS.includes(item.kind)
+            && item.from.kind === 'agent' && item.from.resident === resident) {
+            items.push(this.store(tx, { ...item, state: 'expired' }, { kind: 'system' }, now, 'resident offboarding'))
+          }
+        }
+        return items
+      })
+      for (const item of expired) this.publishSettlement(item)
+    })
+  }
+
   /** Expire every open item whose `expiresAt` has passed; also runs on the sweep timer. */
   expireDue(): Promise<void> {
     return this.serial(async () => {

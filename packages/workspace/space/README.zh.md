@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="access-and-durable-writes"></a>
 ## 访问权限与持久化写入
 
+`handoffTask` 原子比较任务所有者和约定修订并保留重放回执；已结束的任务和过期清单会被拒绝。重放已完成交接不会覆盖后续所有权。`createPage` 使用 `privateDraft: true` 时要求操作者和请求标识，并以私有可见性及独立的限制性 ACL 发布内容，以便在后续共享前由知识管理员评审。
+
 Host 适配器使用 `resolvePeerLogin` symbol 从现有登录取得原始过期时间及有效人类成员资格的校验器。校验器仅保留登录令牌的哈希值和已验证的身份。`space/member-removed` 事件允许适配器立即关闭已移除成员的连接。
 
 核验执行者变更在同一领域事务中更新稳定任务页面的负责人和任务约定的所有者。历史执行尝试与验收决定继续保留原始产出者身份。

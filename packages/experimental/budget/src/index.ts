@@ -110,6 +110,10 @@ async function start(ctx: Context, config: Config, options: BudgetPluginOptions)
   })
   ctx.effect(function* () {
     yield ctx.on('session/event', (session, event) => service.observe(session, event))
+    yield ctx.on('agent/pre-step', async ({ agent, turn }, next) => {
+      service.admitSession(agent.session.id, turn)
+      return next()
+    })
     yield ctx.provide('budget', service)
     yield async () => {
       service.close()

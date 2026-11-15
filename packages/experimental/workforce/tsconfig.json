@@ -48,6 +48,31 @@
       "path": "../../core/session"
     },
     {
+
+      "path": "../../session/session-format"
+    },
+    {
+      "path": "../budget"
+    },
+    {
+      "path": "../duty"
+    },
+    {
+      "path": "../memory"
+    },
+    {
+      "path": "../agent-bus"
+    },
+    {
+      "path": "../../workspace/space"
+    },
+    {
+      "path": "../../util/values"
+    },
+    {
+      "path": "../../session/session-persistence"
+    },
+    {
       "path": "../../skill/skill"
     }
   ]

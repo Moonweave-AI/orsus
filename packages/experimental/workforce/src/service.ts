@@ -13,7 +13,8 @@ import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { z } from 'zod'
 import {
   ApprovalInvalid, ApprovalReplayed, AssemblerUnavailable, AssemblyRefused, HireLimitReached, IllegalWorkforceTransition,
-  OffboardingIncomplete, OffboardingNotDue, RequisitionAlreadyAssembled, RequisitionInvalid, RequisitionNotApproved,
+  OffboardingIncomplete, OffboardingProviderUnavailable, OffboardingNotDue, RequisitionAlreadyAssembled, RequisitionInvalid,
+  RequisitionNotApproved,
   RequisitionNotFound, RequisitionNotPending, ReviewerProtected, SelfApproval, StaleApproval,
   WorkforceAuthorityWidened, WorkforceClosed, WorkforceInvalid, WorkforceNotAuthorized, WorkforceProposalNotFound,
   WorkforceRecordNotFound, WorkforceReviewNotApplicable,
@@ -862,6 +863,9 @@ export class WorkforceProvider implements WorkforceService {
   }
 
   private async finishOffboarding(record: WorkforceRecord): Promise<WorkforceRecord> {
+    if (this.offboarders.length === 0) {
+      throw new OffboardingIncomplete(record.residentId, 'resident-offboarding', new OffboardingProviderUnavailable())
+    }
     for (const step of [...this.offboarders]) {
       try {
         await step.run(structuredClone(record))

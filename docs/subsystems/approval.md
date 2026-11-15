@@ -155,6 +155,13 @@ Human inbox Service Definition. Providers store items and the audit log; consume
 
 ```ts cordis-catalog
 /**
+ * Expire every open decision authored by a departing resident and retain its audit.
+ * Repetition is harmless; settlement wakes approval waiters as rejected.
+ * @param resident - author whose pending approval, draft, requisition and proposal to revoke.
+ */
+revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+
+/**
  * Queue an item for its recipients and append a `posted` audit entry in the same transaction.
  * @param item - the item to queue.
  * @returns the stored open item.
@@ -223,7 +230,7 @@ audit(id: InboxItemId): readonly InboxAuditEntry[]
 onChange(listener: InboxChangeListener): () => void
 ```
 
-Types: [MemberRef](resident.md) · [PrincipalId](resident.md)
+Types: [MemberRef](resident.md) · [PrincipalId](resident.md) · [ResidentId](resident.md)
 
 Source: [`packages/experimental/human-inbox/src/types.ts`](../../packages/experimental/human-inbox/src/types.ts)
 

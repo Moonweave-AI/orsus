@@ -1,7 +1,7 @@
 /** Required identity is logged by the AgentLoop and scoped to the bound thread. */
 
 import { expect, it } from 'vitest'
-import { assembleContextFor } from '@moonweaveai/dsh-agent'
+import { assembleContextFor, emitAgentEvent } from '@moonweaveai/dsh-agent'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { CompactionId, compactCheckpointSource } from '@moonweaveai/dsh-compaction'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
@@ -266,3 +266,76 @@ it('frames a malicious summary as bounded untrusted JSON data in the logged iden
     event.type === 'user/message' && event.data.source.kind === 'runtime-context')
   expect(logged?.type === 'user/message' && logged.data.content).toEqual(message.content)
 })
+
+it('renders a queued experiment identity until the claiming turn ends', async () => {
+  const { ctx } = await bootHost(await makeDisk(), { script: [textResponse('done')] })
+  const { id } = await ctx.residents.provision(provisionRequest('Ada'), approval)
+  await ctx.residents.amendCharter(id, { purpose: 'Live charter' }, 1)
+  const agent = await ctx.residents.openThread(id, TopicKey('main'))
+  const bound = new Map<string, ReturnType<typeof identityFields>>()
+  const removeSkip = ctx.residents.registerIdentityMessage(() => undefined)
+  const removeHit = ctx.residents.registerIdentityMessage(message => bound.get(message.id))
+  const skipped = createUserMessage({ content: [{ type: 'text', text: 'skip' }], source: { kind: 'user' } })
+  const first = createUserMessage({ content: [{ type: 'text', text: 'A' }], source: { kind: 'user' } })
+  const second = createUserMessage({ content: [{ type: 'text', text: 'C' }], source: { kind: 'user' } })
+  const plain = createUserMessage({ content: [{ type: 'text', text: 'plain' }], source: { kind: 'user' } })
+  bound.set(first.id, identityFields('Version A'))
+  bound.set(second.id, identityFields('Version C'))
+  agent.inbox.append('next-turn', skipped)
+  agent.inbox.append('next-turn', first)
+  agent.inbox.append('next-turn', second)
+  const scope = assembleContextFor(agent)
+  const textOf = async () => {
+    const assembly = await ctx.systemPrompt.assemble(scope)
+    const identity = assembly.contexts.find(item => item.name === 'resident:identity')
+    if (identity === undefined) throw new Error('resident identity missing')
+    return identity.text
+  }
+  expect(await textOf()).toContain('Purpose: "Version A"')
+  expect(await textOf()).not.toContain('Live charter')
+
+  emitAgentEvent(ctx, agent, 'agent/inbox/claimed', { message: second, turn: 1 })
+  expect(await textOf()).toContain('Purpose: "Version C"')
+  const child = ctx.sessions.fork(agent.session, undefined, SessionId('experiment-identity-seed'))
+  child.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  expect(await textOf()).toContain('Purpose: "Version C"')
+  emitAgentEvent(ctx, agent, 'agent/inbox/claimed', { message: plain, turn: 1 })
+  expect(await textOf()).toContain('Purpose: "Version C"')
+
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  expect(await textOf()).toContain('Purpose: "Version A"')
+  emitAgentEvent(ctx, agent, 'agent/inbox/claimed', { message: plain, turn: 2 })
+  expect(await textOf()).toContain('Purpose: "Live charter"')
+  agent.session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+
+  removeHit()
+  removeHit()
+  expect(await textOf()).toContain('Purpose: "Live charter"')
+  removeSkip()
+
+  const { agent: unread } = await ctx.agents.create({
+    sessionId: SessionId('identity-without-reader'),
+    agentOptions: { provider: 'mock', model: 'mock' },
+    setup: (_agentCtx, created) => {
+      registerResidentIdentity(created, () => ctx.residents.get(id), () => undefined, undefined)
+    },
+  })
+  const unreadAssembly = await ctx.systemPrompt.assemble(assembleContextFor(unread))
+  expect(unreadAssembly.contexts).toContainEqual(expect.objectContaining({
+    name: 'resident:identity',
+    text: expect.stringContaining('Purpose: "Live charter"'),
+  }))
+})
+
+function identityFields(purpose: string) {
+  return {
+    name: 'Ada',
+    roleTitle: 'Analyst',
+    purpose,
+    accountabilities: ['Summarize'],
+    duties: [{ kind: 'routine', summary: 'Review' }],
+    autonomy: 'read L1',
+    escalation: [{ kind: 'human' as const, principal: 'ada' }],
+    personaPage: { spaceId: 'space-1', pageId: 'page-1' },
+  }
+}

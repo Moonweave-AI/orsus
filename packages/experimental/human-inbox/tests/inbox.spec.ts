@@ -77,7 +77,9 @@ async function boot(
     openThread: vi.fn<ResidentService['openThread']>(),
     threads: vi.fn<ResidentService['threads']>(),
     archive: vi.fn<ResidentService['archive']>(),
+    reactivate: vi.fn<ResidentService['reactivate']>(),
     registerCharterResolver: vi.fn<ResidentService['registerCharterResolver']>(),
+    registerIdentityMessage: vi.fn<ResidentService['registerIdentityMessage']>(),
     onChange: vi.fn<ResidentService['onChange']>(),
   }
   ctx.provide('residents', residents)
@@ -749,4 +751,22 @@ describe('postSystemAlert', () => {
     expect(audit.safeParse({ ...entry, actor: { kind: 'system', source: 'watchdog' } }).success).toBe(true)
     expect(audit.safeParse({ ...entry, actor: { kind: 'system', source: '' } }).success).toBe(false)
   })
+})
+
+it('expires only open resident-authored decisions and retains audit and waiter outcomes', async () => {
+  const inbox = h.ctx.humanInbox
+  const approval = await inbox.post(draft({ kind: 'approval' }))
+  const report = await inbox.post(draft({ kind: 'brief' }))
+  const other = await inbox.post(draft({ from: { kind: 'agent', resident: strayId } }))
+  const settled = await inbox.post(draft())
+  await inbox.decide(settled.id, 'rejected', alice)
+  const outcome = (inbox as HumanInboxProvider).awaitOutcome(approval.id)
+  await inbox.revokeResident(scoutId)
+  await inbox.revokeResident(scoutId)
+  expect(await outcome).toBe('rejected')
+  expect(inbox.get(approval.id)?.state).toBe('expired')
+  expect(inbox.audit(approval.id).map(entry => entry.action)).toEqual(['posted', 'expired'])
+  expect(inbox.get(report.id)?.state).toBe('open')
+  expect(inbox.get(other.id)?.state).toBe('open')
+  expect(inbox.get(settled.id)?.state).toBe('rejected')
 })

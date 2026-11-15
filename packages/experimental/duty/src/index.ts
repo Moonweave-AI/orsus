@@ -11,6 +11,7 @@ import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import { readDutyTriggerIdentity } from './execution.ts'
 import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@moonweaveai/dsh-schedule'
 import { dutyDomainMigration, dutyDomainSpec } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
@@ -166,6 +167,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       pendingLimit: config.triagePendingLimit,
     })
     yield triage.disposeListeners
+    yield residents.registerIdentityMessage(readDutyTriggerIdentity)
     const service = new DutyServiceImpl(ctx, domain, residents, {
       clock: options.clock,
       globalDailyActivationCap: config.globalDailyActivationCap,

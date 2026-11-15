@@ -65,8 +65,9 @@ kind: "package-reference"
 | `validateCharter(draft)` | 在分配角色或人设页之前检查引用与自主级别规则，不写入数据或授予审批。`provision` 会再次检查，包括审批。 |
 | `amendCharter(id, patch, expectedRevision, approval?)` | 校验结果后替换补丁中的章程字段。仅当 `expectedRevision` 是当前修订时才成功，成功后追加修订 `expectedRevision + 1`。 |
 | `archive(id, approval)` | 校验 `approval`，把常驻 agent 标记为 `archived`，并把 `approval` 连同 `archivedAt` 记为 `archivedBy`；其章程与各修订仍可读取。 |
+| `reactivate(id, { approvedBy, reason })` | 以最新已应用章程将归档身份恢复为试用期，保留记忆及 Session 关联。相同审批和理由可安全重试；外部授权需要新审批。失败抛出 `ResidentReactivationFailed`，保留归档状态。 |
 | `registerCharterResolver(resolver)` | 加入某个提供方对章程所指对象以及谁可以审批的回答；返回移除它的函数。 |
-| `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended` 与 `archived`，并返回移除订阅的函数。 |
+| `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended`、`archived` 与 `reactivated`，并返回移除订阅的函数。 |
 | `openThread(id, topic)` | 返回该常驻 agent 在 `topic` 上打开的线程的 Agent，见[工作线程](#work-threads)。 |
 
 `ctx.residentBindings.boundResidentId(session)` 读取指定 Session 的已存储线程绑定。即使常驻 agent 已归档，它也会返回绑定中的 ID，供 Host 调用方另行核验当前权限。 `residentBindingForSession` 沿在线 `parentSession` 链查找最近绑定，用于工具授权；父 Session 缺失或父链成环时拒绝授权。精确绑定读取与上限写入不会沿父链查找。
@@ -124,6 +125,8 @@ Duty 通过没有工具的受限 Agent 打开每日分流 Session。普通打开
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+`residentControls.freezeResident` 持久阻止新线程，取消并等待包括后代在内的已绑定活跃 Agent 停止，在编辑者批准 `releaseResident` 前阻止 Session 复用和工具执行。线程关联、记忆及 Session 文件保持完整。`CommitmentLedger.open` 包含所有截止时间，`handoff` 以原子重放回执转移责任成员，同时保留相对方和 Session 证据。
+
 <details>
 <summary>实现细节——点击展开</summary>
 
@@ -172,7 +175,7 @@ Duty 通过没有工具的受限 Agent 打开每日分流 Session。普通打开
 
 #### 模型看到什么
 
-常驻线程接收必需的 `resident:identity` 运行时上下文，包含当前章程和自我小结。循环将它记入 Session。人类升级目标的显示名需要由限定在授权人设页所在 Space 内的 Host 解析器查找。无法解析时，上下文使用章程中的成员标识。普通分叉没有生效的常驻身份。卸载常驻 Agent 插件时，在常驻线程服务之外恢复的 Agent 会移除身份上下文。
+常驻线程接收必需的 `resident:identity` 运行时上下文。它渲染当前章程；若排队或已被领取的用户消息携带试验章程字段，则该消息在领取它的回合结束前渲染这些字段。自我小结仍在准备请求时读取。循环把渲染后的文本记入 Session。人类升级目标的显示名需要由限定在授权人设页所在 Space 内的 Host 解析器查找。无法解析时，上下文使用章程中的成员标识。普通分叉没有生效的常驻身份。卸载常驻 Agent 插件时，在常驻线程服务之外恢复的 Agent 会移除身份上下文。
 
 #### Token 影响
 
@@ -196,7 +199,7 @@ Duty 通过没有工具的受限 Agent 打开每日分流 Session。普通打开
 - **审批只在调用时检查**——校验之后权限发生变化的主体，其已记录的审批仍然保留；注册表自身不保存审批账本。
 - **duty 自主级别没有按类别检查**——duty 可以写章程所授予的最高级别以内的任何级别；动作运行时，每个动作类别的有效级别取两者中的较小值。
 - **仅单进程写入**——变更监听器与比较并交换只在一个 Host 进程内串行；存储领域不提供跨进程写入顺序。
-- **除归档外没有其他状态变更**——常驻 agent 保持创建时的状态直到被归档；归档无法撤销。
+- **恢复仅针对身份** — 调用者单独审批并恢复外部授权；注册表不重新开放预算账户或恢复职责。
 - **修订没有读取 API**——`get` 只提供当前章程；更早的修订保留在存储中。
 - **存储随历史增长**——章程修订只追加、从不清理，且每个事务都在 `residents` 与 `charter_revisions` 两张表的副本上工作，因此写入开销随常驻 agent 与修订数量增长。
 

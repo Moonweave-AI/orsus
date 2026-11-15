@@ -5,6 +5,7 @@
  * @module @moonweaveai/dsh-experimental-resident/src/threads
  */
 
+import { residentBindingForSession } from './binding.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@moonweaveai/dsh-agent'
@@ -20,7 +21,7 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { MAX_CLOCK_DELAY_MS } from '@moonweaveai/dsh-util-time'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { registerResidentIdentity } from './context.ts'
-import type { ResidentDisplayNameResolver } from './context.ts'
+import type { ResidentDisplayNameResolver, ResidentIdentityMessageReader } from './context.ts'
 import { THREAD_FREEZE_CANCEL_REASON } from './controls.ts'
 import { ResidentThreadFrozen } from './controls-errors.ts'
 import { ResidentArchived, ResidentMaintenanceOccupied, ResidentNotFound, ResidentThreadsClosed, ResidentThreadsUnavailable } from './errors.ts'
@@ -91,6 +92,7 @@ export class ResidentThreads {
   private readonly triageSessions = new WeakSet<Session>()
   private readonly ownedAgents = new WeakSet<Agent>()
   private readonly identities = new Map<Agent, () => void>()
+  private readonly identityReaders: ResidentIdentityMessageReader[] = []
   private readonly stopIdentity: () => void
   private readonly stopIdle: () => void
   private readonly stopArchive: () => void
@@ -103,7 +105,7 @@ export class ResidentThreads {
   constructor(private readonly options: ResidentThreadsOptions) {
     this.stopIdle = options.ctx.on('agent/status', ({ agent, status }) => {
       if (status === 'idle') this.noteIdle(agent)
-      else if (this.isFrozen(agent.id)) this.stopFrozen(agent)
+      else if (this.isFrozen(agent)) this.stopFrozen(agent)
     })
     // Storage emits after publishing the archived row. Cancel before asynchronous Agent publication resumes.
     this.stopArchive = options.ctx.on('domain/changed', ({ domain, table, key, operation }) => {
@@ -219,6 +221,10 @@ export class ResidentThreads {
   readonly authorizeSessionUse: SessionUseAuthority = (request) => {
     const binding = this.options.domain.table('resident_thread').get(request.sessionId)
     if (binding === undefined) return undefined
+    if (this.options.resident(binding.residentId)?.state === 'archived'
+      || this.options.domain.table('admission_freezes').get(binding.residentId) !== undefined) {
+      return { allowed: false, reason: 'Resident admissions are frozen.' }
+    }
     const freeze = this.options.domain.table('thread_freezes').get(request.sessionId)
     if (freeze !== undefined) return { allowed: false, reason: new ResidentThreadFrozen(request.sessionId, freeze.reason).message }
     if (binding.kind !== 'triage') return { allowed: true }
@@ -377,8 +383,13 @@ export class ResidentThreads {
     if (this.disposed) throw new ResidentThreadsClosed()
   }
 
-  private isFrozen(sessionId: SessionId): boolean {
-    return this.options.domain.table('thread_freezes').get(sessionId) !== undefined
+  private isFrozen(agent: Agent): boolean {
+    const binding = residentBindingForSession({
+      boundResidentId: id => this.options.domain.table('resident_thread').get(id)?.residentId,
+    }, agent.session, id => this.options.ctx.get('sessions')?.get(id))
+    return binding !== undefined && (this.options.domain.table('thread_freezes').get(binding.sessionId) !== undefined
+      || this.options.domain.table('admission_freezes').get(binding.residentId) !== undefined
+      || this.options.resident(binding.residentId)?.state === 'archived')
   }
 
   private assertNotFrozen(sessionId: SessionId): void {
@@ -389,14 +400,16 @@ export class ResidentThreads {
   /** Cancel a turn that started on a frozen thread; its pending input stays in the Session inbox. */
   private stopFrozen(agent: Agent): void {
     agent.cancel({ kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON }, {
-      keepInbox: true, keepInboxOnDispose: () => this.isFrozen(agent.id),
+      keepInbox: true, keepInboxOnDispose: () => this.isFrozen(agent),
     })
   }
 
   private activeResident(residentId: ResidentId): ResidentView {
     this.assertOpen()
     const resident = this.resident(residentId)
-    if (resident.state === 'archived') throw new ResidentArchived(residentId, 'open a thread')
+    if (resident.state === 'archived' || this.options.domain.table('admission_freezes').get(residentId) !== undefined) {
+      throw new ResidentArchived(residentId, 'open a thread while admissions are frozen')
+    }
     return resident
   }
 
@@ -414,7 +427,29 @@ export class ResidentThreads {
       this.options.resident,
       this.options.humanDisplayName,
       () => this.options.domain.table('residents').get(residentId)?.selfSummary ?? '',
+      message => this.readIdentityMessage(message),
     ))
+  }
+
+  /**
+   * Register a reader for experiment identity carried on a user message.
+   * @param reader - returns charter fields for a message, or `undefined` when that message has none.
+   * @returns a disposer that removes the reader. Calling it again has no effect.
+   */
+  registerIdentityMessage(reader: ResidentIdentityMessageReader): () => void {
+    this.identityReaders.push(reader)
+    return () => {
+      const index = this.identityReaders.indexOf(reader)
+      if (index !== -1) this.identityReaders.splice(index, 1)
+    }
+  }
+
+  private readIdentityMessage(message: Parameters<ResidentIdentityMessageReader>[0]): ReturnType<ResidentIdentityMessageReader> {
+    for (const reader of this.identityReaders) {
+      const fields = reader(message)
+      if (fields !== undefined) return fields
+    }
+    return undefined
   }
 
   private services(ctx = this.options.ctx): ThreadServices {

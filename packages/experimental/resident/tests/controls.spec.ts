@@ -1,7 +1,7 @@
 /** Resident thread controls: persistent freezes, kept input, stale bindings, and editor-only release. */
 
 import { describe, expect, it, vi } from 'vitest'
-import type { ToolDefinition } from '@moonweaveai/dsh-tools'
+import type { ToolDefinition, ToolExecution, ToolExecutionToken } from '@moonweaveai/dsh-tools'
 import { createUserMessage, ToolCallId } from '@moonweaveai/dsh-llm'
 import { SessionId, SessionUseDenied } from '@moonweaveai/dsh-session'
 import {
@@ -12,7 +12,7 @@ import type { ApprovalRef, CharterResolver } from '../src/index.ts'
 import { ResidentToolPolicySeat } from '../src/tool-policy.ts'
 import { THREAD_FREEZE_CANCEL_REASON } from '../src/controls.ts'
 import { directoryResolver } from './charter-fixtures.ts'
-import { approval, charterDraft, provisionRequest } from './harness.ts'
+import { approval, charterDraft, provisionRequest, boot as bootRegistry, makeRoot } from './harness.ts'
 import { bootHost, makeDisk, stopHost } from './threads-fixtures.ts'
 import type { Host } from './threads-fixtures.ts'
 
@@ -353,4 +353,85 @@ it('stores a freeze when the bound Agent has already left the live registry', as
   vi.spyOn(host.ctx.agents, 'get').mockReturnValueOnce(undefined)
   expect(await host.ctx.residentControls.freezeThread({ sessionId: agent.id, residentId: id, reason: 'closed' }))
     .toMatchObject({ turnCancelled: false, freeze: { residentId: id, sessionId: agent.id } })
+})
+
+it('freezes new topics and existing Sessions across restart until fresh editor approval', async () => {
+  const disk = await makeDisk()
+  const host = await bootHost(disk, { script: ['hang'], charterResolver: directory })
+  const id = await provisioned(host)
+  const agent = await host.ctx.residents.openThread(id, TopicKey('before-freeze'))
+  await running(host, () => agent.followup(message('work')))
+  await host.ctx.residentControls.freezeResident(id, 'offboarding')
+  expect(agent.status).toBe('idle')
+  expect(host.ctx.residentControls.isResidentFrozen(id)).toBe(true)
+  await expect(host.ctx.residents.openThread(id, TopicKey('new-topic'))).rejects.toThrow()
+  await expect(host.ctx.residentControls.freezeResident(id, '')).rejects.toThrow()
+  await expect(host.ctx.residentControls.freezeResident(ResidentId('missing'), 'reason')).rejects.toThrow()
+  await host.ctx.residentControls.freezeResident(id, 'offboarding retry')
+  await stopHost(host.ctx)
+  const restarted = await bootHost(disk, { script: [], charterResolver: directory })
+  expect(restarted.ctx.residentControls.isResidentFrozen(id)).toBe(true)
+  await expect(restarted.ctx.residents.openThread(id, TopicKey('new-topic'))).rejects.toThrow()
+  await expect(restarted.ctx.residentControls.releaseResident(id, OUTSIDER)).rejects.toThrow()
+  expect(restarted.ctx.residentControls.isResidentFrozen(id)).toBe(true)
+  await restarted.ctx.residentControls.releaseResident(id, EDITOR)
+  expect(restarted.ctx.residentControls.isResidentFrozen(id)).toBe(false)
+  expect(await restarted.ctx.residents.openThread(id, TopicKey('new-topic'))).toBeDefined()
+})
+
+
+it('excludes and drains descendant work while unrelated Agents remain available', async () => {
+  const host = await bootHost(await makeDisk(), { script: ['hang', 'hang'], charterResolver: directory })
+  const id = await provisioned(host)
+  const parent = await host.ctx.residents.openThread(id, TopicKey('main'))
+  const child = await host.ctx.agents.create({ sessionId: SessionId('resident-child'),
+    meta: { parentSession: parent.id }, agentOptions: { provider: 'mock', model: 'mock' } })
+  const other = await host.ctx.agents.create({ sessionId: SessionId('unrelated'), agentOptions: { provider: 'mock', model: 'mock' } })
+  await running(host, () => parent.followup(message('parent work')))
+  await running(host, () => child.agent.followup(message('child work')))
+  await host.ctx.residentControls.freezeResident(id, 'offboarding')
+  expect(parent.status).toBe('idle')
+  expect(child.agent.status).toBe('idle')
+  expect(() => host.ctx.sessions.assertUse(parent.id, 'fork')).toThrow(/frozen/)
+  expect(() => host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session)).toThrow(/frozen/)
+  expect(() => host.ctx.sessions.assertToolUse(other.agent.id, other.agent.session)).not.toThrow()
+  await host.ctx.residentControls.releaseResident(id, EDITOR)
+  await host.ctx.residents.archive(id, approval)
+  expect(() => host.ctx.sessions.assertUse(parent.id, 'fork')).toThrow(/frozen/)
+  expect(() => host.ctx.sessions.assertToolUse(child.agent.id, child.agent.session)).toThrow(/frozen/)
+  const requests = host.adapter.requests.length
+  await running(host, () => child.agent.followup(message('archived work')))
+  await child.agent.whenIdle()
+  expect(host.adapter.requests).toHaveLength(requests)
+  await child.dispose()
+  await other.dispose()
+})
+
+it('persists admission exclusion when the Host has no Agent runtime', async () => {
+  const host = await bootRegistry(await makeRoot())
+  const id = (await host.ctx.residents.provision(provisionRequest('Offline'), approval)).id
+  await host.ctx.residentControls.freezeResident(id, 'offboarding')
+  expect(host.ctx.residentControls.isResidentFrozen(id)).toBe(true)
+})
+
+it('applies body admission exclusion even when a caller invokes the policy seat directly', async () => {
+  const host = await bootHost(await makeDisk())
+  const id = await provisioned(host)
+  const agent = await host.ctx.residents.openThread(id, TopicKey('main'))
+  const definition: ToolDefinition = { name: 'action', description: 'Action', parameters: {}, execute: async () => 'ok',
+    output: { schema: { type: 'string' }, render: () => [{ type: 'text', text: 'ok' }] } }
+  const execution: ToolExecution = { callId: ToolCallId('call'), rootCallId: ToolCallId('call'), name: 'action', arguments: {},
+    token: Symbol() as ToolExecutionToken, signal: new AbortController().signal, agent }
+  const bindings = { boundResidentId: () => id }
+  const regular = new ResidentToolPolicySeat(bindings)
+  regular.activate()
+  regular.register(() => undefined)
+  expect(regular.guard(execution, definition)).toBeUndefined()
+  const bare: ToolExecution = { callId: execution.callId, rootCallId: execution.rootCallId, name: execution.name,
+    arguments: execution.arguments, token: execution.token, signal: execution.signal }
+  expect(regular.guard(bare, definition)).toBeUndefined()
+  const ordinary = new ResidentToolPolicySeat({ boundResidentId: () => undefined })
+  expect(ordinary.guard(execution, definition)).toBeUndefined()
+  const denied = new ResidentToolPolicySeat(bindings, () => undefined, () => true)
+  expect(denied.guard(execution, definition)).toContain('frozen')
 })

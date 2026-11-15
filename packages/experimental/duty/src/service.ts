@@ -19,7 +19,8 @@ import { evaluateAdmissionCheck, type AdmissionCheckResult } from './admission.t
 import { deriveTopicKey, executeAdmission } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import type {
-  AdmissionDecision, DroppedDecision, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord, DutyService, PauseTarget,
+  AdmissionDecision, AdmittedTrigger, DroppedDecision, DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord,
+  DutyService, PauseTarget,
   StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
   TriggerEvent, TriggerLimitBinding, TriggerSource,
 } from './types.ts'
@@ -66,6 +67,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   private readonly dailyActivations = new Map<string, number>()
   private readonly globalDailyActivations = new Map<string, number>()
   private readonly pendingActivations = new Set<PendingActivation>()
+  private readonly admissionHooks = new Set<DutyAdmissionHook>()
+  private readonly admissionTails = new Map<string, Promise<void>>()
   private readonly residentTokensUsed = new Map<string, number>()
   private readonly deferredTimers = new Map<string, TimerHandle>()
   private readonly deliveries = new Set<Promise<AdmissionDecision>>()
@@ -213,6 +216,11 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
   setTriageHandler(handler?: TriageHandler): void {
     this.triageHandler = handler
+  }
+
+  beforeDelivery(hook: DutyAdmissionHook): () => void {
+    this.admissionHooks.add(hook)
+    return () => { this.admissionHooks.delete(hook) }
   }
 
   async pause(target: PauseTarget, reason: string, actor: MemberRef): Promise<void> {
@@ -447,10 +455,28 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     this.pendingActivations.add(pending)
     let executionDecision: Awaited<ReturnType<typeof executeAdmission<ExecutionWithheld>>>
     try {
-      executionDecision = await executeAdmission<ExecutionWithheld>(
-        event, residentId, currentDuty, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
-        agent => this.checkDelivery(event, currentResident.charterRevision, pending, agent),
-      )
+      const admitted: AdmittedTrigger = { residentId, dutyId: duty.id, event }
+      const hooked = await this.deliverAfterHooks(admitted, async () => {
+        // Hooks may amend the charter, so the baseline revision for the delivery checks is read after they return.
+        const afterHooks = this.readResident(residentId)
+        const revision = afterHooks.resident?.charterRevision ?? currentResident.charterRevision
+        const early = this.checkDelivery(event, revision, pending)
+        if (early !== undefined) return early
+        /* v8 ignore next -- the check above already refused a resident without this duty */
+        const fresh = afterHooks.resident?.charter.duties.find(spec => spec.id === duty.id) ?? currentDuty
+        return executeAdmission<ExecutionWithheld>(
+          event, residentId, fresh, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
+          admitted.experiment,
+          agent => this.checkDelivery(event, revision, pending, agent),
+        )
+      })
+      if (hooked.kind === 'rejected') {
+        executionDecision = {
+          stage: 'execute', reason: 'admission-hook', message: hookFailureMessage(hooked.error),
+        }
+      } else {
+        executionDecision = hooked.value
+      }
       if (!('stage' in executionDecision)) {
         // Charge the delivered trigger even if the subsequent ledger write fails.
         const finishedMs = this.options.clock.now().getTime()
@@ -479,26 +505,71 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     return executionDecision
   }
 
+  /** Read the resident, reporting a store failure instead of throwing. */
+  private readResident(id: ResidentId): { readonly resident?: ReturnType<ResidentService['get']>; readonly failure?: string } {
+    try {
+      return { resident: this.residents.get(id) }
+    } catch (error: unknown) {
+      return { failure: error instanceof Error ? error.message : 'The resident store is unavailable.' }
+    }
+  }
+
+  private async deliverAfterHooks<T>(
+    trigger: AdmittedTrigger,
+    deliver: () => Promise<T>,
+  ): Promise<
+    | { readonly kind: 'delivered'; readonly value: T }
+    | { readonly kind: 'rejected'; readonly error: unknown }
+  > {
+    if (this.admissionHooks.size === 0) return { kind: 'delivered', value: await deliver() }
+    const key = `${trigger.residentId}:${trigger.dutyId}`
+    const previous = this.admissionTails.get(key) ?? Promise.resolve()
+    let releaseTail!: () => void
+    const gate = new Promise<void>((resolve) => { releaseTail = resolve })
+    const prepared = previous.then(async () => {
+      const hooks = [...this.admissionHooks]
+      for (const hook of hooks) await hook(trigger)
+    })
+    this.admissionTails.set(key, prepared.then(() => gate, () => gate))
+    try {
+      await prepared
+    } catch (error) {
+      releaseTail()
+      return { kind: 'rejected', error }
+    }
+    try {
+      return { kind: 'delivered', value: await deliver() }
+    } finally {
+      releaseTail()
+    }
+  }
+
+  /**
+   * One delivery check used before the thread opens (no `agent`) and again immediately before the trigger is queued.
+   * A charter revision other than `charterRevision` withholds the trigger.
+   */
   private checkDelivery(
     event: TriggerEvent,
     charterRevision: number,
     pending: PendingActivation,
-    agent: Agent,
+    agent?: Agent,
   ): ExecutionWithheld | undefined {
     const { residentId, dutyId, topicKey } = pending
     if (this.closed) return { stage: 'execute', reason: 'triage-noop', message: 'Duty admission is shutting down.' }
-    const resident = this.residents.get(residentId)
+    const read = this.readResident(residentId)
+    if (read?.failure !== undefined) return { stage: 'execute', reason: 'no-route', message: read.failure }
+    const resident = read?.resident
     const duty = resident?.charter.duties.find(spec => spec.id === dutyId)
     if (resident === undefined || resident.state === 'archived' || resident.charterRevision !== charterRevision || duty === undefined) {
       return { stage: 'execute', reason: 'no-route', message: 'The resident or duty is no longer available for this triage decision.' }
     }
-    const bindings = this.ctx.get('residentBindings')
-    if (bindings !== undefined && (
+    const bindings = agent === undefined ? undefined : this.ctx.get('residentBindings')
+    if (agent !== undefined && bindings !== undefined && (
       bindings.boundResidentId(agent.id) !== residentId || this.ctx.get('agents')?.get(agent.id) !== agent
     )) {
       return { stage: 'execute', reason: 'no-route', message: 'The resident work thread is no longer available.' }
     }
-    if (this.ctx.get('residentControls')?.isFrozen(agent.id)) {
+    if (agent !== undefined && this.ctx.get('residentControls')?.isFrozen(agent.id)) {
       return { stage: 'execute', reason: 'paused', message: 'The resident work thread is frozen.' }
     }
     const now = this.options.clock.now()
@@ -510,7 +581,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     const dayKey = now.toISOString().slice(0, 10)
     const admission = this.checkAdmission(residentId, resident.charter, topicKey, dayKey, pending, event.limits?.budgetCap)
     if (admission.outcome === 'drop') return { stage: 'execute', reason: admission.reason, message: admission.message }
-    if (event.limits !== undefined && !this.installTriggerLimits(agent, event.limits, duty)) {
+    if (agent !== undefined && event.limits !== undefined && !this.installTriggerLimits(agent, event.limits, duty)) {
       return { stage: 'execute', reason: 'autonomy-cap', message: 'the autonomy cap could not be installed before the resident ran' }
     }
     return undefined
@@ -645,4 +716,8 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       }
     }
   }
+}
+
+function hookFailureMessage(error: unknown): string {
+  return error instanceof Error && error.message !== '' ? error.message : 'The admission hook failed.'
 }

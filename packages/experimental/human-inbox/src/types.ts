@@ -175,6 +175,13 @@ export type InboxChangeListener = (change: InboxChange) => void
  * on behalf of agents and read or decide them on behalf of humans.
  */
 export interface HumanInboxService {
+  /**
+   * Expire every open decision authored by a departing resident and retain its audit.
+   * Repetition is harmless; settlement wakes approval waiters as rejected.
+   * @param resident - author whose pending approval, draft, requisition and proposal to revoke.
+   */
+  revokeResident(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): Promise<void>
+
   /** Configured pressure phrases, when exposed by the provider, for consumers checking additional item kinds. */
   readonly urgencyPhrases?: readonly string[] | undefined
 

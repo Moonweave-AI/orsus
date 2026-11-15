@@ -72,6 +72,8 @@ When a human's access may be revoked during a queued decision, the Host controll
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+`revokeResident` atomically expires all open decisions authored by the departing resident, retains audit entries, and settles pending approval waiters as rejected. Repetition leaves settled decisions and unrelated reports unchanged.
+
 ### Storage
 
 The `inbox_item` storage domain holds the `items` table and the append-only `inbox_audit` table. Each post, decision, or expiry stores the item and its audit entry in one transaction. The audit records the actor, time, and optional note in commit order. Observers receive changes after both records commit.

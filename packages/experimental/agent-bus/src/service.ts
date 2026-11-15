@@ -3,6 +3,8 @@
  * @module @moonweaveai/dsh-experimental-agent-bus/service
  */
 
+import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { ResidentBindingService, ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { TopicKey, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -80,14 +82,68 @@ export class AgentBus implements AgentBusService {
     this.causes.clear()
   }
 
+  /** @inheritdoc */
+  async revokeResident(resident: ResidentId): Promise<void> {
+    this.assertRunning()
+    await this.threadDomain.transaction((tx) => {
+      tx.table('revoked_residents').put(resident, true)
+      for (const [id, thread] of tx.table('thread').entries()) {
+        const participants = thread.participants.filter(member => member.kind !== 'agent' || member.resident !== resident)
+        if (participants.length !== thread.participants.length) {
+          tx.table('thread').put(id, { ...thread, participants,
+            state: participants.length === 0 ? 'closed' : thread.state })
+        }
+      }
+    })
+  }
+
+  /** @inheritdoc */
+  async restoreResident(resident: ResidentId): Promise<void> {
+    this.assertRunning()
+    await this.threadDomain.table('revoked_residents').delete(resident)
+  }
+
+  private assertNotRevoked(member: MemberRef): void {
+    if (member.kind === 'agent' && this.threadDomain.table('revoked_residents').get(member.resident)) {
+      throw new BusError('not-participant', 'Resident bus access has been revoked.')
+    }
+  }
+
+  /** @inheritdoc */
+  async handoff(key: string, sender: MemberRef, draft: BusDraft): Promise<BusEnvelope> {
+    this.assertRunning()
+    this.assertNotRevoked(sender)
+    if (!key || draft.act !== 'handoff' || draft.threadId === undefined) {
+      throw new BusError('content-invalid', 'A keyed handoff requires an existing thread.')
+    }
+    const thread = this.requireThread(draft.threadId)
+    if (thread.state !== 'open') throw new BusError('thread-frozen', 'Handoff needs an open thread.')
+    if (thread.tokensUsed > this.limits.perThreadTokenBudget) {
+      throw new BusError('budget-frozen', 'Handoff thread has exhausted its token budget.')
+    }
+    this.assertParticipant(thread, sender)
+    const recipients = dedupe(await this.expand(draft.to))
+    for (const member of recipients) this.assertNotRevoked(member)
+    const envelope = this.blankEnvelope({ thread, sender, to: draft.to, act: 'handoff',
+      content: requireText(draft.content, 'content-invalid', 'Handoff content is required.'),
+      refs: this.refsOf(draft), deadline: this.deadlineOf(draft), priority: draft.priority,
+      hop: 0, causedBy: undefined, recipients })
+    const id = EnvelopeId(`handoff-${createHash('sha256').update(key).digest('hex')}`)
+    const stored = await this.commitEnvelope({ ...envelope, id }, recipients)
+    if (stored.delivery.receipts.every(receipt => receipt.state === 'delivered')) return stored
+    return this.deliver(stored, stored.delivery.receipts.map(receipt => receipt.recipient))
+  }
+
   async openThread(sender: MemberRef, request: OpenThreadRequest): Promise<BusThread> {
     this.assertRunning()
+    this.assertNotRevoked(sender)
     if (request.topic.trim().length === 0) throw new BusError('topic-invalid', 'A thread topic must not be empty.')
     if (request.budgetRef.trim().length === 0) throw new BusError('budget-invalid', 'budgetRef must not be empty.')
     const expanded: MemberRef[] = []
     for (const participant of request.participants) expanded.push(...await this.expand(participant))
     expanded.push(sender)
     const participants = dedupe(expanded)
+    for (const member of participants) this.assertNotRevoked(member)
     const thread: BusThread = {
       id: ThreadId(`thread-${this.createId()}`),
       topic: request.topic,
@@ -98,12 +154,16 @@ export class AgentBus implements AgentBusService {
       tokensUsed: 0,
       createdAt: this.clock.now().getTime(),
     }
-    await this.threadDomain.table('thread').put(thread.id, thread)
+    await this.threadDomain.transaction((tx) => {
+      for (const member of participants) this.assertNotRevoked(member)
+      tx.table('thread').put(thread.id, thread)
+    })
     return thread
   }
 
   async send(sender: MemberRef, draft: BusDraft, origin?: SessionId): Promise<SendReceipt> {
     this.assertRunning()
+    this.assertNotRevoked(sender)
     rejectModelControls(draft)
     this.assertBound(sender, origin)
     const content = requireText(draft.content, 'content-invalid', 'content must not be empty.')
@@ -131,6 +191,8 @@ export class AgentBus implements AgentBusService {
     }
     const recipients = dedupe(await this.expand(draft.to)).filter(member => memberKey(member) !== memberKey(sender))
     if (recipients.length === 0) throw new BusError('recipient-empty', 'The envelope has no recipient other than the sender.')
+    this.assertNotRevoked(sender)
+    for (const recipient of recipients) this.assertNotRevoked(recipient)
     const chain = this.chain(cause?.envelopeId)
     if (repeatsEdge(chain, sender, recipients)) {
       await this.freezeOpen(thread.id, 'loop')
@@ -380,6 +442,7 @@ export class AgentBus implements AgentBusService {
 
   private async ensureParticipant(threadId: ThreadId, member: MemberRef): Promise<BusThread> {
     return this.threadDomain.table('thread').update(threadId, (current) => {
+      this.assertNotRevoked(member)
       if (current.participants.some(participant => memberKey(participant) === memberKey(member))) return current
       return copyThread(current, { participants: [...current.participants, member] })
     })
@@ -419,12 +482,25 @@ export class AgentBus implements AgentBusService {
     }
   }
 
-  private async commitEnvelope(envelope: BusEnvelope, recipients: readonly MemberRef[]): Promise<void> {
+  private async commitEnvelope(envelope: BusEnvelope, recipients: readonly MemberRef[]): Promise<BusEnvelope> {
     const fromKey = memberKey(envelope.from)
     const limit = this.limits.perPairMessagesPerHour
     const hour = envelope.createdAt - HOUR_MS
-    await this.envelopeDomain.transaction((tx) => {
+    return this.envelopeDomain.transaction((tx) => {
+      this.assertNotRevoked(envelope.from)
+      for (const recipient of recipients) this.assertNotRevoked(recipient)
       const table = tx.table('envelope')
+      const existing = table.get(envelope.id)
+      if (existing !== undefined) {
+        const original = [existing.from, existing.to, existing.content, existing.refs, existing.threadId,
+          existing.act, existing.deadline, existing.priority]
+        const replay = [envelope.from, envelope.to, envelope.content, envelope.refs, envelope.threadId,
+          envelope.act, envelope.deadline, envelope.priority]
+        if (!isDeepStrictEqual(original, replay)) {
+          throw new BusError('content-invalid', 'The handoff replay differs from its original notification.')
+        }
+        return existing
+      }
       for (const recipient of recipients) {
         const toKey = memberKey(recipient)
         let count = 0
@@ -437,12 +513,14 @@ export class AgentBus implements AgentBusService {
         }
       }
       table.put(envelope.id, envelope)
+      return envelope
     })
   }
 
   private async deliver(envelope: BusEnvelope, recipients: readonly MemberRef[]): Promise<BusEnvelope> {
     let current = envelope
     for (const [index, recipient] of recipients.entries()) {
+      if (current.delivery.receipts[index]?.state === 'delivered') continue
       let receipt: DeliveryReceipt
       try {
         receipt = recipient.kind === 'human'
@@ -467,7 +545,9 @@ export class AgentBus implements AgentBusService {
   }
 
   private async deliverResident(envelope: BusEnvelope, resident: ResidentId): Promise<DeliveryReceipt> {
+    this.assertNotRevoked({ kind: 'agent', resident })
     const agent = await this.residents.openThread(resident, TopicKey(`bus:${envelope.threadId}`))
+    this.assertNotRevoked({ kind: 'agent', resident })
     const message = createUserMessage({
       content: [{ type: 'text', text: frameEnvelope(envelope) }],
       source: envelopeSource(envelope),

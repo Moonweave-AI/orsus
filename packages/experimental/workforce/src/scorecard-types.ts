@@ -182,6 +182,18 @@ export interface ScorecardService {
   cards(residentId: ResidentId): readonly Scorecard[]
 
   /**
+   * Read one resident's metrics for a window without storing a card or applying a review.
+   * Charter and skill trials use this to compare the time each version was in effect.
+   * @param residentId - the resident.
+   * @param window - the half-open range to measure.
+   * @returns one result per metric, in report order.
+   * @throws WorkforceClosed when the service is closed.
+   * @throws ScorecardSourceFailed when a source throws.
+   * @throws ScorecardReadingInvalid when a source returns a reading outside its range.
+   */
+  measure(residentId: ResidentId, window: ScorecardWindow): Promise<readonly MetricResult[]>
+
+  /**
    * Observe applied cards.
    * @param listener - called after each card is applied; its failure is logged and does not stop the run.
    * @returns disposer that removes the listener.

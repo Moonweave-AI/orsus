@@ -115,6 +115,22 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Agent bus Service Definition. The provider stores threads and envelopes and delivers them; tools and hosts call it on behalf of a member.',
     methods: [
       {
+        signature: 'revokeResident(resident: import(\'@moonweaveai/dsh-experimental-resident/types\').ResidentId): Promise<void>',
+        description: 'Durably deny sends and delivery for a departing resident and remove thread subscriptions.',
+        parameters: [{ name: 'resident', description: 'identity whose access to revoke; repeating the call is harmless.' }],
+      },
+      {
+        signature: 'restoreResident(resident: import(\'@moonweaveai/dsh-experimental-resident/types\').ResidentId): Promise<void>',
+        description: 'Allow newly approved bus work; historical thread subscriptions stay removed.',
+        parameters: [{ name: 'resident', description: 'identity covered by a new approval verified by the caller.' }],
+      },
+      {
+        signature: 'handoff(key: string, sender: MemberRef, draft: BusDraft): Promise<BusEnvelope>',
+        description: 'Persist one handoff envelope under a durable operation key before ownership changes. Retry preserves its envelope identity; delivery may repeat after an interrupted receipt write.',
+        parameters: [{ name: 'key', description: 'durable notification identity.' }, { name: 'sender', description: 'trusted coordinator initiating the handoff.' }, { name: 'draft', description: 'handoff content on an existing thread.' }],
+        returns: 'committed notification; conflicting reuse rejects without replacing it.',
+      },
+      {
         signature: 'openThread(sender: MemberRef, request: OpenThreadRequest): Promise<BusThread>',
         description: 'Open a thread. Circles in `participants` expand to their current members.',
         parameters: [{ name: 'sender', description: 'member opening the thread. Stored as the starter and included in `participants`.' }, { name: 'request', description: 'topic, participants, and budget account.' }],
@@ -871,6 +887,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'input', description: 'id, owner, and caps.' }],
         returns: 'the stored account.',
         throws: ['BudgetError `BUDGET_INPUT_INVALID` when an id, ref, or amount is unusable.', 'BudgetError `BUDGET_ACCOUNT_EXISTS` when the id or owner is already stored.', 'BudgetError `BUDGET_CLOSED` when the service is stopped.'],
+      },
+      {
+        signature: 'closeAccount(id: BudgetAccountId): Promise<BudgetAccount>',
+        description: 'Close spending admission idempotently, retaining the account id and all usage history. Delayed accounting through `recordUsage` remains accepted.',
+        parameters: [{ name: 'id', description: 'account to close.' }],
+        returns: 'the closed account.',
+        throws: ['BudgetError when the account is missing or the service has stopped.'],
+      },
+      {
+        signature: 'reopenAccount(id: BudgetAccountId): Promise<BudgetAccount>',
+        description: 'Reopen spending admission idempotently without resetting spend or breaker history. The caller owns approval of the new engagement.',
+        parameters: [{ name: 'id', description: 'account to reopen.' }],
+        returns: 'the open account.',
+        throws: ['BudgetError when the account is missing or the service has stopped.'],
+      },
+      {
+        signature: 'assertAdmissible(id: BudgetAccountId): void',
+        description: 'Refuse new spending on a closed or missing account. Accounting of admitted work uses `recordUsage` instead.',
+        parameters: [{ name: 'id', description: 'account admitting work.' }],
+        throws: ['BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_ACCOUNT_NOT_FOUND`, or `BUDGET_CLOSED`.'],
       },
       {
         signature: 'getAccount(id: BudgetAccountId): BudgetAccount | undefined',
@@ -1683,6 +1719,60 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Configure an optional triage handler (expanded in P2-B2).',
         parameters: [{ name: 'handler', description: 'custom triage evaluation function, or undefined for default pass-through.' }],
       },
+      {
+        signature: 'beforeDelivery(hook: DutyAdmissionHook): () => void',
+        description: 'Register a hook that runs after admission checks pass and before the trigger is delivered. Hooks for one resident and duty finish one delivery before the next hook starts. After the hooks return, pause, token budget, concurrency, quiet hours, dedupe, cooldown, activation caps, and the presence of the resident and duty are checked again. A charter revision change by itself does not drop the trigger. The same checks run once more after the thread is open and memory is recalled, immediately before the trigger is queued. A trigger that fails that last check is dropped or deferred and is not queued. A hook may set `trigger.experiment`; the queued message source keeps that identity. A rejection drops the event with `admission-hook` and does not open a thread. A failed recheck drops or defers the event and does not open a thread.',
+        parameters: [{ name: 'hook', description: 'called with the admitted trigger. Resolve before the trigger may be delivered.' }],
+        returns: 'a disposer that removes the hook.',
+      },
+    ],
+  },
+  {
+    key: 'experiments',
+    summary: 'Charter and skill trials for one duty.',
+    description: 'Charter and skill trials for one duty. The provider alternates versions before each admitted trigger is delivered, then keeps the version with the better sufficient scorecard sample.',
+    methods: [
+      {
+        signature: 'start(request: ExperimentRequest): Promise<Experiment>',
+        description: 'Open a trial for an active or improving resident. The charter is unchanged until the first assigned trigger.',
+        parameters: [{ name: 'request', description: 'the duty and the two versions.' }],
+        returns: 'the stored trial.',
+        throws: ['ExperimentInvalid when the resident, duty, or versions cannot be trialed.', 'ExperimentConflict when that resident and duty already have a trial that is not kept.', 'ExperimentApprovalRequired when a charter version changes a protected field and no approval is supplied.', 'ExperimentClosed when the service is closed.'],
+      },
+      {
+        signature: 'noteTrigger(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined>',
+        description: 'Assign the next version to a trigger and amend the charter before that trigger is delivered. A repeated trigger id returns the original assignment and does not amend again. `appliedAt` is `trigger.at` when given, otherwise the clock after the charter amendment commits. Application at or after the trial end finishes the trial and returns `undefined`. Application before the trial start throws. A source time before the start does not, when application is inside the window. A resident and duty with no running trial returns `undefined`. The returned assignment includes `identity`, the charter fields applied for this trigger. The trial row stores it with the assignment, so a repeated trigger id returns the same identity after a restart. A stored assignment without `identity` throws `ExperimentInvalid` on replay. The workforce plugin calls this from duty admission before the trigger message is queued.',
+        parameters: [{ name: 'trigger', description: 'the trigger about to be delivered. `triggerId` is that trigger\'s event id.' }],
+        returns: 'the assignment, or `undefined` when no running trial takes it.',
+        throws: ['ExperimentInvalid when the trigger id or time is not storable, or the application time is before the trial start.', 'ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.', 'ExperimentCharterRejected when the amendment fails. The trigger is not recorded.', 'ExperimentClosed when the service is closed.'],
+      },
+      {
+        signature: 'run(): Promise<void>',
+        description: 'Notice a partial duty-ledger page and settle every trial whose window has ended. Assignments come from `noteTrigger` before delivery. This does not label a trigger already in the ledger. The routine calls this on `experimentCheckMinutes`. A second call while one is still running waits.',
+        parameters: [],
+        throws: ['ExperimentClosed when the service is closed.', 'ExperimentMetricFailed when a due trial\'s scorecard read fails. That trial stays `running`.', 'ExperimentCharterRejected when an in-window amendment fails.', 'ExperimentDecisionFailed when the decision log rejects the result. The trial stays `settling`.'],
+      },
+      {
+        signature: 'supplyApproval(id: ExperimentId, approval: ApprovalRef): Promise<Experiment>',
+        description: 'Store a human approval and retry a trial that is waiting on a protected charter change.',
+        parameters: [{ name: 'id', description: 'the trial.' }, { name: 'approval', description: 'the human approval `amendCharter` will check.' }],
+        returns: 'the trial after the retry, or still `running` when the window has not ended.',
+        throws: ['ExperimentNotFound when no trial has that id.', 'ExperimentInvalid when the approval cannot be stored.', 'ExperimentClosed when the service is closed.'],
+      },
+      {
+        signature: 'get(id: ExperimentId): Experiment | undefined',
+        description: 'Read one trial.',
+        parameters: [{ name: 'id', description: 'the trial.' }],
+        returns: 'a copy, or `undefined`.',
+        throws: ['ExperimentClosed when the service is closed.'],
+      },
+      {
+        signature: 'list(residentId?: ResidentId): readonly Experiment[]',
+        description: 'Read trials, oldest start first.',
+        parameters: [{ name: 'residentId', description: 'when supplied, only that resident\'s trials.' }],
+        returns: 'copies.',
+        throws: ['ExperimentClosed when the service is closed.'],
+      },
     ],
   },
   {
@@ -2351,6 +2441,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     summary: 'Human inbox Service Definition.',
     description: 'Human inbox Service Definition. Providers store items and the audit log; consumers post items on behalf of agents and read or decide them on behalf of humans.',
     methods: [
+      {
+        signature: 'revokeResident(resident: import(\'@moonweaveai/dsh-experimental-resident/types\').ResidentId): Promise<void>',
+        description: 'Expire every open decision authored by a departing resident and retain its audit. Repetition is harmless; settlement wakes approval waiters as rejected.',
+        parameters: [{ name: 'resident', description: 'author whose pending approval, draft, requisition and proposal to revoke.' }],
+      },
       {
         signature: 'readonly urgencyPhrases?: readonly string[] | undefined',
         description: 'Configured pressure phrases, when exposed by the provider, for consumers checking additional item kinds.',
@@ -3253,6 +3348,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['OrgRoleNotFound when the role does not exist.', 'OrgInvalid when the member is incomplete.', 'OrgAssignmentInvalid when the clock has not moved past the current open assignment.', 'OrgClosed when the registry is shutting down.'],
       },
       {
+        signature: 'handoffAssignment(expected: Assignment, member: MemberRef): Promise<Assignment>',
+        description: 'Transfer one seat only while its original assignment is still current. A durable receipt returns the original result on replay, even after later seat changes. A concurrent change before the first successful transfer, even away and back to the expected member, rejects without writing.',
+        parameters: [{ name: 'expected', description: 'exact open assignment that was approved for handoff.' }, { name: 'member', description: 'successor of the assignment.' }],
+        returns: 'successor assignment, with the previous assignment closed atomically.',
+        throws: ['OrgAssignmentInvalid when the expected assignment is stale or the clock has not advanced.'],
+      },
+      {
         signature: 'assignVacant(roleId: RoleId, member: MemberRef): Promise<Assignment>',
         description: 'Assign a vacant role atomically, leaving an incumbent unchanged on failure.',
         parameters: [{ name: 'roleId', description: 'role to fill.' }, { name: 'member', description: 'member to seat.' }],
@@ -3891,6 +3993,22 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Resident-owned restrictions on one resident thread plus approval and recipient checks that reuse the resident\'s charter resolvers.\n\nWhile a thread is frozen no Agent opens or resumes on its Session, `execute-tool` is denied, and a turn that starts on a live Agent is cancelled with its inbox kept. The freeze survives restart.',
     methods: [
       {
+        signature: 'freezeResident(residentId: ResidentId, reason: string): Promise<void>',
+        description: 'Durably deny new threads and tool calls, cancel and drain every bound live Agent. Repeating this operation retains the freeze, including for archived residents. Failures after the freeze is committed keep admissions excluded; the caller must retry draining writers.',
+        parameters: [{ name: 'residentId', description: 'identity to exclude.' }, { name: 'reason', description: 'nonempty operator explanation.' }],
+      },
+      {
+        signature: 'releaseResident(residentId: ResidentId, approval: ApprovalRef): Promise<void>',
+        description: 'Release admission exclusion after verifying the persona editor. The caller owns consumption of a fresh workflow approval and restoration of new grants. Rejection keeps admission exclusion intact.',
+        parameters: [{ name: 'residentId', description: 'restored identity.' }, { name: 'approval', description: 'approval judged against the current persona page.' }],
+      },
+      {
+        signature: 'isResidentFrozen(residentId: ResidentId): boolean',
+        description: 'Read durable admission exclusion.',
+        parameters: [{ name: 'residentId', description: 'identity to inspect.' }],
+        returns: 'whether new work is denied.',
+      },
+      {
         signature: 'freezeThread(request: FreezeThreadRequest): Promise<FreezeReceipt>',
         description: 'Freeze one exact thread and stop its running turn without discarding pending input. The freeze is stored before the turn is cancelled, so a failed cancel leaves the freeze in force. Repeating the call for a frozen thread changes nothing and reports `alreadyFrozen`.',
         parameters: [{ name: 'request', description: 'exact Session, observed owner, reason, and optional incident id.' }],
@@ -4039,11 +4157,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'stored thread records, ordered by activity descending, then topic key.',
       },
       {
+        signature: 'registerIdentityMessage(reader: ResidentIdentityMessageReader): () => void',
+        description: 'Register a reader for experiment identity carried on a queued user message. The resident identity context asks readers in registration order and renders the first fields one returns.',
+        parameters: [{ name: 'reader', description: 'returns charter fields for a message, or `undefined` when that message has none.' }],
+        returns: 'a disposer that removes the reader. Calling it again has no effect.',
+      },
+      {
         signature: 'archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>',
         description: 'Retire a resident. Its charter and revisions stay readable.',
         parameters: [{ name: 'id', description: 'resident to retire.' }, { name: 'approval', description: 'the human approval for retiring the resident, recorded as `archivedBy`.' }],
         returns: 'the archived resident.',
         throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is already archived.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the persona page.', 'CharterVerificationFailed when the approval cannot be checked.'],
+      },
+      {
+        signature: 'reactivate(id: ResidentId, request: { readonly approvedBy: ApprovalRef; readonly reason: string }): Promise<ResidentView>',
+        description: 'Restore an archived identity in probation using its latest applied charter. Memory and Session associations stay intact. No grants are restored; the caller must obtain fresh approvals before granting access. Repeating the same approval and reason returns the restored identity without another change. A later archive requires a new approval; its archive approval and previous reactivation approval cannot be reused.',
+        parameters: [{ name: 'id', description: 'archived resident to restore.' }, { name: 'request', description: 'qualified human approval and nonblank reason.' }],
+        returns: 'the restored resident, retaining its id and charter revision.',
+        throws: ['ResidentReactivationFailed when validation or storage fails; an archived identity stays archived.'],
       },
       {
         signature: 'registerCharterResolver(resolver: CharterResolver): () => void',
@@ -4388,6 +4519,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read a resident\'s cards, newest period first.',
         parameters: [{ name: 'residentId', description: 'the resident.' }],
         returns: 'the cards.',
+      },
+      {
+        signature: 'measure(residentId: ResidentId, window: ScorecardWindow): Promise<readonly MetricResult[]>',
+        description: 'Read one resident\'s metrics for a window without storing a card or applying a review. Charter and skill trials use this to compare the time each version was in effect.',
+        parameters: [{ name: 'residentId', description: 'the resident.' }, { name: 'window', description: 'the half-open range to measure.' }],
+        returns: 'one result per metric, in report order.',
+        throws: ['WorkforceClosed when the service is closed.', 'ScorecardSourceFailed when a source throws.', 'ScorecardReadingInvalid when a source returns a reading outside its range.'],
       },
       {
         signature: 'onCard(listener: ScorecardListener): () => void',
@@ -7538,6 +7676,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'how many pages were purged.',
       },
       {
+        signature: 'async handoffTask(pageId: string, key: string, expectedRevision: number, from: string, to: string, authorize: () => void, pageRevision?: string): Promise<void>',
+        description: 'Transfer a task from its exact owner and revision with an atomic replay receipt. Replays return without changing later ownership; mismatched keys and concurrent edits reject.',
+        parameters: [{ name: 'pageId', description: 'task whose agreement to update.' }, { name: 'key', description: 'durable operation identity.' }, { name: 'expectedRevision', description: 'original agreement revision.' }, { name: 'from', description: 'expected current owner.' }, { name: 'to', description: 'successor principal.' }, { name: 'authorize', description: 'current write authorization, rechecked inside the serialized writer.' }, { name: 'pageRevision', description: 'captured complete page revision; omitted compares only the agreement owner and revision.' }],
+      },
+      {
         signature: 'async saveTask(pageId: string, expectedRevision: number, patch: Partial<Pick<TaskMetaRecord, \'objective\' | \'acceptanceCriteria\' | \'expectedOutputs\' | \'acceptanceRuleId\' | \'ownerPrincipalId\' | \'collaboratorIds\' | \'priority\' | \'budget\' | \'outputPageId\' | \'cancelReason\' | \'reopenReason\' | \'failedChecks\'>>, authorize?: () => void): Promise<TaskMetaRecord>',
         description: 'Replace the task agreement. The task revision must match.',
         parameters: [{ name: 'pageId', description: 'task page.' }, { name: 'expectedRevision', description: 'task revision the caller read.' }, { name: 'patch', description: 'agreement fields.' }, { name: 'authorize', description: 'optional current delegation checked inside the agreement writer.' }],
@@ -8992,6 +9135,88 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'workforceOffboarding',
+    summary: 'Runs one resident lifecycle at a time, with a durable baseline and replay keys retained across Host restarts.',
+    description: 'Runs one resident lifecycle at a time, with a durable baseline and replay keys retained across Host restarts.',
+    methods: [
+      {
+        signature: 'run(record: WorkforceRecord): Promise<void>',
+        description: 'Finish handoffs, export, revocation and logical archival without altering Session generations. Failures leave the workforce record in offboarding and retain the original digest baseline.',
+        parameters: [{ name: 'record', description: 'approved and committed offboarding record.' }],
+      },
+      {
+        signature: 'reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>',
+        description: 'Restore the same identity from the latest charter, retaining memory and Sessions; use from the assembler\'s reassemble. Workforce must have consumed this approval into assembly first. Failure keeps admissions frozen; retry uses the same approval.',
+        parameters: [{ name: 'record', description: 'committed assembly record.' }, { name: 'approval', description: 'newly consumed human approval.' }],
+      },
+      {
+        signature: 'async drain(): Promise<void>',
+        description: 'Wait for admitted orchestration calls before closing the journal.',
+        parameters: [],
+      },
+    ],
+  },
+  {
+    key: 'workforceOffboardingHost',
+    summary: 'Deployment adapters.',
+    description: 'Deployment adapters. Every method is required; unsupported cleanup must reject, never count as completed. Implementations must persist deduplication using `key`, and reject mismatched retries.',
+    methods: [
+      {
+        signature: 'freezeAndDrain(resident: ResidentId): Promise<void>',
+        description: 'Freeze all new admissions and drain writers; the freeze survives restart and remains until an approved rehire.',
+        parameters: [{ name: 'resident', description: 'identity whose admissions and writers to exclude.' }],
+      },
+      {
+        signature: 'sessions(resident: ResidentId): Promise<readonly OffboardingSessionDirectory[]>',
+        description: 'Complete, read-only inventory including detached and historical Sessions, while writers remain excluded.',
+        parameters: [{ name: 'resident', description: 'identity whose Session associations to resolve.' }],
+        returns: 'every associated Session directory without opening a writable Session.',
+      },
+      {
+        signature: 'successor(record: WorkforceRecord): Promise<MemberRef>',
+        description: 'Read the coordinator or explicitly approved successor. Reject a missing or inactive successor.',
+        parameters: [{ name: 'record', description: 'approved offboarding record.' }],
+        returns: 'member receiving the open obligations and seats.',
+      },
+      {
+        signature: 'work(resident: ResidentId): Promise<readonly OffboardingWork[]>',
+        description: 'Enumerate every open task, commitment (including future deadlines), and occupied organizational seat.',
+        parameters: [{ name: 'resident', description: 'current owner whose obligations to capture.' }],
+        returns: 'complete inventory with original ownership CAS tokens.',
+      },
+      {
+        signature: 'notifyHandoff(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void>',
+        description: 'Persist one `handoff` notification under the supplied deduplication key before transferring ownership.',
+        parameters: [{ name: 'key', description: 'durable notification deduplication key.' }, { name: 'work', description: 'obligation being transferred.' }, { name: 'from', description: 'original owner.' }, { name: 'to', description: 'approved successor.' }],
+      },
+      {
+        signature: 'transfer(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void>',
+        description: 'Atomically replace the expected owner and revision at the owning service. Replay of this key returns success. A concurrent ownership change rejects; never overwrite it or turn it into a completed handoff.',
+        parameters: [{ name: 'key', description: 'durable transfer receipt key, committed atomically with the ownership write.' }, { name: 'work', description: 'original obligation and CAS token.' }, { name: 'from', description: 'expected owner.' }, { name: 'to', description: 'approved successor.' }],
+      },
+      {
+        signature: 'exportKnowledgeDraft(key: string, record: WorkforceRecord): Promise<void>',
+        description: 'Create a draft for librarian review using only current facts whose source is currently readable by the circle. Recheck read and copy rights at publication; retain source references and trust labels. Never publish automatically.',
+        parameters: [{ name: 'key', description: 'durable draft deduplication key.' }, { name: 'record', description: 'resident and circle whose readable knowledge to stage.' }],
+      },
+      {
+        signature: 'revoke(key: string, resident: ResidentId): Promise<void>',
+        description: 'Revoke credential grants, Space grants, bus subscriptions, pending approvals, and duty triggers durably.',
+        parameters: [{ name: 'key', description: 'durable revocation operation key.' }, { name: 'resident', description: 'identity whose authorization to revoke.' }],
+      },
+      {
+        signature: 'approveFreshGrants(key: string, resident: ResidentId, approval: ApprovalRef): Promise<void>',
+        description: 'Restore only grants covered by this new approval; no historical grant is implicitly restored.',
+        parameters: [{ name: 'key', description: 'durable grant operation key.' }, { name: 'resident', description: 'rehired identity.' }, { name: 'approval', description: 'newly consumed approval; reject grants it does not cover.' }],
+      },
+      {
+        signature: 'unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>',
+        description: 'Release the durable admission freeze after restoration; rejection must leave all admission exclusion intact.',
+        parameters: [{ name: 'resident', description: 'restored identity whose admissions may resume.' }, { name: 'approval', description: 'newly consumed rehire approval, verified by the adapter before release.' }],
+      },
+    ],
+  },
+  {
     key: 'workingDirectory',
     summary: 'One owner for each Session\'s effective directory and its model-visible changes.',
     description: 'One owner for each Session\'s effective directory and its model-visible changes.',
@@ -10109,6 +10334,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AdmittedPromptContentPart = {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'image\';\n    readonly attachment: ImageAttachmentRef;\n} | {\n    readonly type: \'file\';\n    readonly attachment: FileAttachmentRef;\n};',
   },
   {
+    name: 'AdmittedTrigger',
+    declaration: 'export interface AdmittedTrigger {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly event: TriggerEvent;\n    experiment?: DutyTriggerExperiment | undefined;\n}',
+  },
+  {
     name: 'AfterScheduleRecord',
     declaration: 'export interface AfterScheduleRecord {\n    readonly id: ScheduleId;\n    readonly kind: \'after\';\n    readonly title: string;\n    readonly prompt: string;\n    readonly afterSeconds: number;\n    readonly scheduledAt: string;\n}',
   },
@@ -10554,7 +10783,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BudgetAccount',
-    declaration: 'export interface BudgetAccount {\n    readonly id: BudgetAccountId;\n    readonly owner: BudgetOwner;\n    readonly daily: number;\n    readonly monthly: number;\n    readonly breakerRate: number;\n}',
+    declaration: 'export interface BudgetAccount {\n    readonly id: BudgetAccountId;\n    readonly closed?: boolean | undefined;\n    readonly owner: BudgetOwner;\n    readonly daily: number;\n    readonly monthly: number;\n    readonly breakerRate: number;\n}',
   },
   {
     name: 'BudgetAccountId',
@@ -10727,6 +10956,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CharterDraft',
     declaration: 'export type CharterDraft = Omit<Charter, \'residentId\' | \'revision\'>;',
+  },
+  {
+    name: 'CharterExperimentRequest',
+    declaration: 'export interface CharterExperimentRequest {\n    readonly kind: \'charter\';\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly a: CharterPatch;\n    readonly b: CharterPatch;\n    readonly approval?: ApprovalRef | undefined;\n}',
+  },
+  {
+    name: 'CharterExperimentSubject',
+    declaration: 'export interface CharterExperimentSubject {\n    readonly kind: \'charter\';\n    readonly a: CharterPatch;\n    readonly b: CharterPatch;\n    readonly baseline: CharterPatch;\n}',
   },
   {
     name: 'CharterPatch',
@@ -11118,7 +11355,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CreatePageInput',
-    declaration: 'export interface CreatePageInput {\n    readonly initialProject?: Omit<ProjectRecord, \'pageId\' | \'createdAt\' | \'updatedAt\'>;\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n    };\n    readonly audience?: \'private\';\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly text?: string | null;\n    readonly digest?: string | null;\n    readonly parentId?: string | null;\n    readonly status?: TaskStatus;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n    readonly actorId?: string;\n    readonly sourcePageId?: string | null;\n    readonly sourceRevisionId?: string | null;\n    readonly origin?: RevisionRecord[\'origin\'];\n    readonly blocks?: readonly ProseBlock[];\n    readonly fileName?: string | null;\n    readonly byteSize?: number | null;\n    readonly language?:  /* …truncated — full shape in source */',
+    declaration: 'export interface CreatePageInput {\n    readonly privateDraft?: true;\n    readonly initialProject?: Omit<ProjectRecord, \'pageId\' | \'createdAt\' | \'updatedAt\'>;\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n    };\n    readonly audience?: \'private\';\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly text?: string | null;\n    readonly digest?: string | null;\n    readonly parentId?: string | null;\n    readonly status?: TaskStatus;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n    readonly actorId?: string;\n    readonly sourcePageId?: string | null;\n    readonly sourceRevisionId?: string | null;\n    readonly origin?: RevisionRecord[\'origin\'];\n    readonly blocks?: readonly ProseBlock[];\n    readonly fileName?: string | null;\n    readonly byteSize?: numbe /* …truncated — full shape in source */',
   },
   {
     name: 'CreateSessionOptions',
@@ -11502,7 +11739,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DropReason',
-    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\' | \'autonomy-cap\';',
+    declaration: 'export type DropReason = \'invalid-event\' | \'no-route\' | \'duplicate\' | \'cooldown\' | \'daily-cap\' | \'token-cap\' | \'concurrency-limit\' | \'paused\' | \'triage-noop\' | \'admission-hook\' | \'autonomy-cap\';',
   },
   {
     name: 'DshEnvironment',
@@ -11511,6 +11748,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DshEnvironmentKey',
     declaration: 'export type DshEnvironmentKey = `${typeof DSH_ENV_PREFIX}${string}`;',
+  },
+  {
+    name: 'DutyAdmissionHook',
+    declaration: 'export type DutyAdmissionHook = (trigger: AdmittedTrigger) => Promise<void>;',
   },
   {
     name: 'DutyDeliveryOptions',
@@ -11539,6 +11780,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DutySpec',
     declaration: 'export interface DutySpec {\n    readonly id: DutyId;\n    readonly kind: DutyKind;\n    readonly triggers: readonly TriggerSpec[];\n    readonly procedure: SkillRef | string;\n    readonly output: DutyOutput;\n    readonly autonomy: AutonomyLevel;\n    readonly topicKey: TopicKeyRule;\n    readonly cooldownMs: number;\n    readonly maxActivationsPerDay: number;\n    readonly responseDeadlineMs?: number | undefined;\n}',
+  },
+  {
+    name: 'DutyTriggerExperiment',
+    declaration: 'export interface DutyTriggerExperiment extends ResidentIdentityFields {\n    readonly variant: \'a\' | \'b\';\n}',
   },
   {
     name: 'DynamicCordisPackage',
@@ -11647,6 +11892,54 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionSessions',
     declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+  },
+  {
+    name: 'Experiment',
+    declaration: 'export interface Experiment {\n    readonly id: ExperimentId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly circleId: CircleId;\n    readonly subject: ExperimentSubject;\n    readonly approval?: ApprovalRecord | undefined;\n    readonly startedAt: number;\n    readonly endsAt: number;\n    readonly state: ExperimentState;\n    readonly assignments: readonly ExperimentAssignment[];\n    readonly truncated: boolean;\n    readonly outcome?: ExperimentOutcome | undefined;\n}',
+  },
+  {
+    name: 'ExperimentAssignment',
+    declaration: 'export interface ExperimentAssignment {\n    readonly triggerId: string;\n    readonly variant: ExperimentVariant;\n    readonly at: number;\n    readonly appliedAt: number;\n    readonly identity?: ResidentIdentityFields | undefined;\n}',
+  },
+  {
+    name: 'ExperimentComparison',
+    declaration: 'export type ExperimentComparison = \'winner\' | \'tie\' | \'inconclusive\';',
+  },
+  {
+    name: 'ExperimentId',
+    declaration: 'export type ExperimentId = Branded<\'ExperimentId\'>;',
+  },
+  {
+    name: 'ExperimentKept',
+    declaration: 'export type ExperimentKept = ExperimentVariant | \'baseline\';',
+  },
+  {
+    name: 'ExperimentMetricScore',
+    declaration: 'export interface ExperimentMetricScore {\n    readonly metric: ScorecardMetric;\n    readonly a?: number | undefined;\n    readonly b?: number | undefined;\n    readonly aSample?: number | undefined;\n    readonly bSample?: number | undefined;\n}',
+  },
+  {
+    name: 'ExperimentOutcome',
+    declaration: 'export interface ExperimentOutcome {\n    readonly comparison: ExperimentComparison;\n    readonly kept: ExperimentKept;\n    readonly reason: string;\n    readonly decisionId?: DecisionRecordId | undefined;\n    readonly metrics: readonly ExperimentMetricScore[];\n}',
+  },
+  {
+    name: 'ExperimentRequest',
+    declaration: 'export type ExperimentRequest = CharterExperimentRequest | SkillExperimentRequest;',
+  },
+  {
+    name: 'ExperimentState',
+    declaration: 'export type ExperimentState = \'running\' | \'settling\' | \'awaiting-approval\' | \'kept\';',
+  },
+  {
+    name: 'ExperimentSubject',
+    declaration: 'export type ExperimentSubject = CharterExperimentSubject | SkillExperimentSubject;',
+  },
+  {
+    name: 'ExperimentTrigger',
+    declaration: 'export interface ExperimentTrigger {\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly triggerId: string;\n    readonly at?: number | undefined;\n    readonly occurredAt?: number | undefined;\n}',
+  },
+  {
+    name: 'ExperimentVariant',
+    declaration: 'export type ExperimentVariant = \'a\' | \'b\';',
   },
   {
     name: 'ExternalAction',
@@ -13021,6 +13314,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NorthStar {\n    readonly title: string;\n    readonly statement: string;\n    readonly setBy: MemberRef;\n    readonly updatedAt: number;\n}',
   },
   {
+    name: 'NotedAssignment',
+    declaration: 'export interface NotedAssignment extends ExperimentAssignment {\n    readonly identity: ResidentIdentityFields;\n}',
+  },
+  {
     name: 'NotFutureError',
     declaration: 'export interface NotFutureError {\n    readonly code: \'not_future\';\n    readonly message: string;\n}',
   },
@@ -13071,6 +13368,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'OffboardingReasonKind',
     declaration: 'export type OffboardingReasonKind = (typeof OFFBOARDING_REASON_KINDS)[number];',
+  },
+  {
+    name: 'OffboardingSessionDirectory',
+    declaration: 'export interface OffboardingSessionDirectory {\n    readonly sessionId: SessionId;\n    readonly directory: string;\n}',
+  },
+  {
+    name: 'OffboardingWork',
+    declaration: 'export interface OffboardingWork {\n    readonly id: OffboardingWorkId;\n    readonly revision: OffboardingWorkRevision;\n    readonly kind: \'task\' | \'commitment\' | \'seat\';\n}',
+  },
+  {
+    name: 'OffboardingWorkId',
+    declaration: 'export type OffboardingWorkId = Branded<\'OffboardingWorkId\'>;',
+  },
+  {
+    name: 'OffboardingWorkRevision',
+    declaration: 'export type OffboardingWorkRevision = Branded<\'OffboardingWorkRevision\'>;',
   },
   {
     name: 'OfficeExtension',
@@ -14090,11 +14403,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ResidentChange',
-    declaration: 'export type ResidentChange = {\n    readonly kind: \'provisioned\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'charter-amended\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'archived\';\n    readonly resident: ResidentView;\n};',
+    declaration: 'export type ResidentChange = {\n    readonly kind: \'provisioned\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'charter-amended\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'archived\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'reactivated\';\n    readonly resident: ResidentView;\n};',
   },
   {
     name: 'ResidentChangeListener',
     declaration: 'export type ResidentChangeListener = (change: ResidentChange) => void | Promise<void>;',
+  },
+  {
+    name: 'ResidentIdentityFields',
+    declaration: 'export interface ResidentIdentityFields {\n    readonly name: string;\n    readonly roleTitle: string;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly {\n        readonly kind: string;\n        readonly summary: string;\n    }[];\n    readonly autonomy: string;\n    readonly escalation: readonly MemberRef[];\n    readonly personaPage: PageRef;\n}',
+  },
+  {
+    name: 'ResidentIdentityMessageReader',
+    declaration: 'export type ResidentIdentityMessageReader = (message: UserMessage) => ResidentIdentityFields | undefined;',
   },
   {
     name: 'ResidentState',
@@ -15275,6 +15596,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillEvidenceBinding',
     declaration: 'export interface SkillEvidenceBinding {\n    readonly candidateRevision: number;\n    readonly candidateSha256: string;\n    readonly evidenceVersion: number;\n}',
+  },
+  {
+    name: 'SkillExperimentRequest',
+    declaration: 'export interface SkillExperimentRequest {\n    readonly kind: \'skill\';\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly a: string;\n    readonly b: string;\n    readonly approval?: ApprovalRef | undefined;\n}',
+  },
+  {
+    name: 'SkillExperimentSubject',
+    declaration: 'export interface SkillExperimentSubject {\n    readonly kind: \'skill\';\n    readonly a: string;\n    readonly b: string;\n    readonly baseline: SkillRef | string;\n}',
   },
   {
     name: 'SkillGate',

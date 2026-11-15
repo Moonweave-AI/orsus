@@ -75,6 +75,87 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxexperiments--experimentservice"></a>
+
+### `ctx.experiments` — `ExperimentService`
+
+Charter and skill trials for one duty. The provider alternates versions before each admitted trigger is delivered, then keeps the version with the better sufficient scorecard sample.
+
+```ts cordis-catalog
+/**
+ * Open a trial for an active or improving resident. The charter is unchanged until the first assigned trigger.
+ * @param request - the duty and the two versions.
+ * @returns the stored trial.
+ * @throws ExperimentInvalid when the resident, duty, or versions cannot be trialed.
+ * @throws ExperimentConflict when that resident and duty already have a trial that is not kept.
+ * @throws ExperimentApprovalRequired when a charter version changes a protected field and no approval is supplied.
+ * @throws ExperimentClosed when the service is closed.
+ */
+start(request: ExperimentRequest): Promise<Experiment>
+
+/**
+ * Assign the next version to a trigger and amend the charter before that trigger is delivered.
+ * A repeated trigger id returns the original assignment and does not amend again.
+ * `appliedAt` is `trigger.at` when given, otherwise the clock after the charter amendment commits.
+ * Application at or after the trial end finishes the trial and returns `undefined`.
+ * Application before the trial start throws. A source time before the start does not, when application is inside the window.
+ * A resident and duty with no running trial returns `undefined`.
+ * The returned assignment includes `identity`, the charter fields applied for this trigger.
+ * The trial row stores it with the assignment, so a repeated trigger id returns the same identity after a restart.
+ * A stored assignment without `identity` throws `ExperimentInvalid` on replay.
+ * The workforce plugin calls this from duty admission before the trigger message is queued.
+ * @param trigger - the trigger about to be delivered. `triggerId` is that trigger's event id.
+ * @returns the assignment, or `undefined` when no running trial takes it.
+ * @throws ExperimentInvalid when the trigger id or time is not storable, or the application time is before the trial start.
+ * @throws ExperimentAssignmentLimit when the trial has reached `experimentMaxAssignments`.
+ * @throws ExperimentCharterRejected when the amendment fails. The trigger is not recorded.
+ * @throws ExperimentClosed when the service is closed.
+ */
+noteTrigger(trigger: ExperimentTrigger): Promise<NotedAssignment | undefined>
+
+/**
+ * Notice a partial duty-ledger page and settle every trial whose window has ended.
+ * Assignments come from `noteTrigger` before delivery. This does not label a trigger already in the ledger.
+ * The routine calls this on `experimentCheckMinutes`. A second call while one is still running waits.
+ * @throws ExperimentClosed when the service is closed.
+ * @throws ExperimentMetricFailed when a due trial's scorecard read fails. That trial stays `running`.
+ * @throws ExperimentCharterRejected when an in-window amendment fails.
+ * @throws ExperimentDecisionFailed when the decision log rejects the result. The trial stays `settling`.
+ */
+run(): Promise<void>
+
+/**
+ * Store a human approval and retry a trial that is waiting on a protected charter change.
+ * @param id - the trial.
+ * @param approval - the human approval `amendCharter` will check.
+ * @returns the trial after the retry, or still `running` when the window has not ended.
+ * @throws ExperimentNotFound when no trial has that id.
+ * @throws ExperimentInvalid when the approval cannot be stored.
+ * @throws ExperimentClosed when the service is closed.
+ */
+supplyApproval(id: ExperimentId, approval: ApprovalRef): Promise<Experiment>
+
+/**
+ * Read one trial.
+ * @param id - the trial.
+ * @returns a copy, or `undefined`.
+ * @throws ExperimentClosed when the service is closed.
+ */
+get(id: ExperimentId): Experiment | undefined
+
+/**
+ * Read trials, oldest start first.
+ * @param residentId - when supplied, only that resident's trials.
+ * @returns copies.
+ * @throws ExperimentClosed when the service is closed.
+ */
+list(residentId?: ResidentId): readonly Experiment[]
+```
+
+Types: [ApprovalRef](resident.md) · [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/experiments-types.ts`](../../packages/experimental/workforce/src/experiments-types.ts)
+
 <a id="ctxprobation--probationrunner"></a>
 
 ### `ctx.probation` — `ProbationRunner`
@@ -188,6 +269,18 @@ card(id: ScorecardId): Scorecard | undefined
  * @returns the cards.
  */
 cards(residentId: ResidentId): readonly Scorecard[]
+
+/**
+ * Read one resident's metrics for a window without storing a card or applying a review.
+ * Charter and skill trials use this to compare the time each version was in effect.
+ * @param residentId - the resident.
+ * @param window - the half-open range to measure.
+ * @returns one result per metric, in report order.
+ * @throws WorkforceClosed when the service is closed.
+ * @throws ScorecardSourceFailed when a source throws.
+ * @throws ScorecardReadingInvalid when a source returns a reading outside its range.
+ */
+measure(residentId: ResidentId, window: ScorecardWindow): Promise<readonly MetricResult[]>
 
 /**
  * Observe applied cards.
@@ -640,4 +733,122 @@ registerOffboarder(offboarder: WorkforceOffboarder): () => void
 Types: [ApprovalRef](resident.md) · [CircleId](agent-bus.md) · [MemberRef](resident.md) · [ResidentId](resident.md)
 
 Source: [`packages/experimental/workforce/src/types.ts`](../../packages/experimental/workforce/src/types.ts)
+
+<a id="ctxworkforceoffboarding--workforceoffboarding"></a>
+
+### `ctx.workforceOffboarding` — `WorkforceOffboarding`
+
+Runs one resident lifecycle at a time, with a durable baseline and replay keys retained across Host restarts.
+
+```ts cordis-catalog
+/**
+ * Finish handoffs, export, revocation and logical archival without altering Session generations.
+ * Failures leave the workforce record in offboarding and retain the original digest baseline.
+ * @param record - approved and committed offboarding record.
+ */
+run(record: WorkforceRecord): Promise<void>
+
+/**
+ * Restore the same identity from the latest charter, retaining memory and Sessions; use from the assembler's reassemble.
+ * Workforce must have consumed this approval into assembly first. Failure keeps admissions frozen; retry uses the same approval.
+ * @param record - committed assembly record.
+ * @param approval - newly consumed human approval.
+ */
+reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>
+
+/** Wait for admitted orchestration calls before closing the journal. */
+async drain(): Promise<void>
+```
+
+Types: [ApprovalRef](resident.md)
+
+Source: [`packages/experimental/workforce/src/offboarding.ts`](../../packages/experimental/workforce/src/offboarding.ts)
+
+<a id="ctxworkforceoffboardinghost--offboardinghost"></a>
+
+### `ctx.workforceOffboardingHost` — `OffboardingHost`
+
+Deployment adapters. Every method is required; unsupported cleanup must reject, never count as completed. Implementations must persist deduplication using `key`, and reject mismatched retries.
+
+```ts cordis-catalog
+/**
+ * Freeze all new admissions and drain writers; the freeze survives restart and remains until an approved rehire.
+ * @param resident - identity whose admissions and writers to exclude.
+ */
+freezeAndDrain(resident: ResidentId): Promise<void>
+
+/**
+ * Complete, read-only inventory including detached and historical Sessions, while writers remain excluded.
+ * @param resident - identity whose Session associations to resolve.
+ * @returns every associated Session directory without opening a writable Session.
+ */
+sessions(resident: ResidentId): Promise<readonly OffboardingSessionDirectory[]>
+
+/**
+ * Read the coordinator or explicitly approved successor. Reject a missing or inactive successor.
+ * @param record - approved offboarding record.
+ * @returns member receiving the open obligations and seats.
+ */
+successor(record: WorkforceRecord): Promise<MemberRef>
+
+/**
+ * Enumerate every open task, commitment (including future deadlines), and occupied organizational seat.
+ * @param resident - current owner whose obligations to capture.
+ * @returns complete inventory with original ownership CAS tokens.
+ */
+work(resident: ResidentId): Promise<readonly OffboardingWork[]>
+
+/**
+ * Persist one `handoff` notification under the supplied deduplication key before transferring ownership.
+ * @param key - durable notification deduplication key.
+ * @param work - obligation being transferred.
+ * @param from - original owner.
+ * @param to - approved successor.
+ */
+notifyHandoff(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void>
+
+/**
+ * Atomically replace the expected owner and revision at the owning service. Replay of this key returns success.
+ * A concurrent ownership change rejects; never overwrite it or turn it into a completed handoff.
+ * @param key - durable transfer receipt key, committed atomically with the ownership write.
+ * @param work - original obligation and CAS token.
+ * @param from - expected owner.
+ * @param to - approved successor.
+ */
+transfer(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void>
+
+/**
+ * Create a draft for librarian review using only current facts whose source is currently readable by the circle.
+ * Recheck read and copy rights at publication; retain source references and trust labels. Never publish automatically.
+ * @param key - durable draft deduplication key.
+ * @param record - resident and circle whose readable knowledge to stage.
+ */
+exportKnowledgeDraft(key: string, record: WorkforceRecord): Promise<void>
+
+/**
+ * Revoke credential grants, Space grants, bus subscriptions, pending approvals, and duty triggers durably.
+ * @param key - durable revocation operation key.
+ * @param resident - identity whose authorization to revoke.
+ */
+revoke(key: string, resident: ResidentId): Promise<void>
+
+/**
+ * Restore only grants covered by this new approval; no historical grant is implicitly restored.
+ * @param key - durable grant operation key.
+ * @param resident - rehired identity.
+ * @param approval - newly consumed approval; reject grants it does not cover.
+ */
+approveFreshGrants(key: string, resident: ResidentId, approval: ApprovalRef): Promise<void>
+
+/**
+ * Release the durable admission freeze after restoration; rejection must leave all admission exclusion intact.
+ * @param resident - restored identity whose admissions may resume.
+ * @param approval - newly consumed rehire approval, verified by the adapter before release.
+ */
+unfreeze(resident: ResidentId, approval: ApprovalRef): Promise<void>
+```
+
+Types: [ApprovalRef](resident.md) · [MemberRef](resident.md) · [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/offboarding.ts`](../../packages/experimental/workforce/src/offboarding.ts)
 <!-- END GENERATED cordis-surface -->

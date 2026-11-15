@@ -25,6 +25,8 @@ English | [中文](README.zh.md)
 <a id="access-and-durable-writes"></a>
 ## Access and durable writes
 
+`handoffTask` atomically compares the task owner and agreement revision and retains a replay receipt; terminal tasks and stale inventories reject. Replaying a completed handoff does not overwrite later ownership. `createPage` with `privateDraft: true` requires an actor and request identity and publishes content with private visibility and an independent restrictive ACL; librarian review can precede any later sharing.
+
 Host adapters use the `resolvePeerLogin` symbol to exchange an existing sign-in for its original expiry and a verifier for the active human membership. The verifier retains only the login hash and verified identity. The `space/member-removed` event lets adapters immediately end connections for a removed membership.
 
 Verification executor changes update the stable task page and its agreement owner in the same domain transaction. Historical attempts and acceptance decisions retain their original producer identities.

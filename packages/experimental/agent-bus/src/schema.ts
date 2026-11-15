@@ -61,7 +61,7 @@ const envelopeDeliverySchema: z.ZodType<EnvelopeDelivery> = z.object({
 export const busThreadSchema: z.ZodType<BusThread> = z.object({
   id: threadId,
   topic: z.string().min(1),
-  participants: z.array(memberRefSchema).min(1),
+  participants: z.array(memberRefSchema),
   starter: memberRefSchema,
   budgetRef: z.string().min(1),
   state: z.enum(BUS_THREAD_STATES),
@@ -94,6 +94,7 @@ export const busThreadDomainSpec = defineDomain({
   name: 'bus_thread',
   version: 1,
   tables: {
+    revoked_residents: domainTable<import('@moonweaveai/dsh-experimental-resident/types').ResidentId, boolean>(z.boolean()),
     thread: domainTable<ThreadId, BusThread>(busThreadSchema),
   },
 })

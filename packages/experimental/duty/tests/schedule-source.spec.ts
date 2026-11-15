@@ -276,7 +276,9 @@ describe('schedule event routing', () => {
     openThread: unused,
     threads: unused,
     archive: unused,
+    reactivate: unused,
     registerCharterResolver: unused,
+    registerIdentityMessage: unused,
     onChange: unused,
   }
   const event = (ref: string, targets?: ResidentId[]): TriggerEvent => ({

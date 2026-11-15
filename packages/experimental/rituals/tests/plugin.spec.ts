@@ -21,7 +21,7 @@ async function bare(): Promise<Context> {
   ctx.provide('duties', { registerSource: vi.fn(), deliver: vi.fn(), ledger: vi.fn(), pause: vi.fn(), resume: vi.fn(), isPaused: vi.fn(), setTriageHandler: vi.fn() })
   ctx.provide('residents', {
     provision: vi.fn(), get: vi.fn(), list: vi.fn(), amendCharter: vi.fn(), openThread: vi.fn(), threads: vi.fn(),
-    archive: vi.fn(), registerCharterResolver: vi.fn(), onChange: vi.fn(),
+    archive: vi.fn(), reactivate: vi.fn(), registerCharterResolver: vi.fn(), onChange: vi.fn(),
   })
   const clock = createFakeClock(START)
   await ctx.plugin(createOrgPlugin({ clock }), OrgConfig({ ownerPrincipal: 'owner' }))

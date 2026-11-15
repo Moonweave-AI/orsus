@@ -64,6 +64,7 @@ export async function boot(options: {
     }),
   }
   const inbox: HumanInboxService = {
+    revokeResident: async () => undefined,
     post: async (item) => {
       if (harness.failInbox) throw new Error('inbox down')
       posts.push(structuredClone(item))
@@ -91,6 +92,7 @@ export async function boot(options: {
     resume: () => Promise.resolve(),
     isPaused: () => false,
     setTriageHandler: () => undefined,
+    beforeDelivery: () => () => undefined,
   }
   const residents: ResidentService = {
     validateCharter: async () => undefined,
@@ -101,7 +103,9 @@ export async function boot(options: {
     openThread: vi.fn<ResidentService['openThread']>(),
     threads: () => [],
     archive: vi.fn<ResidentService['archive']>(),
+    reactivate: vi.fn<ResidentService['reactivate']>(),
     registerCharterResolver: () => () => undefined,
+    registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
   }
   ctx.provide('humanInbox', inbox)

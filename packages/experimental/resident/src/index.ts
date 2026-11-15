@@ -13,7 +13,7 @@ import { ResidentControls } from './controls.ts'
 import { ResidentEpisodes, type EpisodeExtractionConfig } from './episodes.ts'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
-import type { ResidentBindingService } from './binding.ts'
+import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'
 import { residentCharterMigration } from './charter-migration.ts'
 import { validateResidentStore } from './integrity.ts'
@@ -35,7 +35,8 @@ export { charterPatchSchema } from './schema.ts'
 export type { CharterResolver } from './charter-resolvers.ts'
 export type { ApprovalVerdict, CharterIssue, CharterIssueKind, ProtectedField, RejectedApprovalVerdict } from './charter-types.ts'
 export { AUTONOMY_CAPS, PROTECTED_FIELDS } from './charter-types.ts'
-export type { ResidentDisplayNameResolver } from './context.ts'
+export type { ResidentDisplayNameResolver, ResidentIdentityFields, ResidentIdentityMessageReader } from './context.ts'
+export { residentIdentityFields } from './context.ts'
 export * from './errors.ts'
 export { ForgetRequestId, ResidentMemoryLink } from './memory-link.ts'
 export type { ForgetReceipt, ForgetRequest, ForgetRequestStatus } from './memory-link.ts'
@@ -211,6 +212,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   const registry: ResidentRegistry = new ResidentRegistry(domain, config.maxResidents, ctx.logger, {
     openThread: (id, topic) => threads.openThread(id, topic),
     threads: id => threads.threads(id),
+    registerIdentityMessage: reader => threads.registerIdentityMessage(reader),
   })
   const threads: ResidentThreads = new ResidentThreads({
     ctx,
@@ -239,9 +241,19 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   const bindings: ResidentBindingService = {
     boundResidentId: session => domain.table('resident_thread').get(session)?.residentId,
   }
+  ctx.inject(['sessions'], accessCtx => accessCtx.sessions.registerUsePolicy((request) => {
+    const session = request.operation === 'publish' || request.operation === 'execute-tool'
+      ? request.session : accessCtx.sessions.get(request.sessionId)
+    if (session === undefined) return undefined
+    const binding = residentBindingForSession(bindings, session, id => accessCtx.sessions.get(id))
+    if (binding !== undefined && binding.sessionId !== request.sessionId && (controls.isResidentFrozen(binding.residentId)
+      || registry.get(binding.residentId)?.state === 'archived')) return 'Resident admissions are frozen.'
+    return undefined
+  }))
   if (policyTools !== undefined) {
     // oxlint-disable-next-line typescript/no-non-null-assertion -- requireToolPolicy checks sessions before installing the policy
-    const seat = new ResidentToolPolicySeat(bindings, id => ctx.get('sessions')!.get(id))
+    const seat = new ResidentToolPolicySeat(bindings, id => ctx.get('sessions')!.get(id),
+      id => controls.isResidentFrozen(id) || registry.get(id)?.state === 'archived')
     toolPolicy = seat
     ctx.effect(function* () {
       yield policyTools.guardBody(seat.guard)

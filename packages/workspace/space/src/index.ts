@@ -155,6 +155,12 @@ export interface PathMembership {
 
 /** Fields for a new page and its first revision. */
 export interface CreatePageInput {
+  /**
+   * Create content privately for actorId with independent restrictive ACL, before its bytes become visible.
+   * Requires actorId and requestId; omitted retains ordinary inherited visibility.
+   */
+  readonly privateDraft?: true
+
   /** Initial logical project metadata, published atomically with its page. */
   readonly initialProject?: Omit<ProjectRecord, 'pageId' | 'createdAt' | 'updatedAt'>
   /** Stable identity for a creation attempt; reuse only with identical input after a failed response. */
@@ -843,6 +849,9 @@ export default class SpaceRegistry extends Service {
         if (new Set(requestIds).size > 1 || (agreement !== undefined && definition !== undefined)) {
           throw new SpaceStateError('page/revision-conflict', 'a page creation has one request identity and one page kind')
         }
+        if (input.privateDraft === true && (requestId === undefined || input.actorId === undefined || input.kind !== 'content')) {
+          throw new SpaceStateError('page/forbidden', 'private drafts require content, an actor and a request identity')
+        }
         if (requestId !== undefined) {
           if (requestId.trim() === '' || input.actorId === undefined) {
             throw new SpaceStateError('page/forbidden', 'page creation retry requires an actor and request id')
@@ -868,7 +877,8 @@ export default class SpaceRegistry extends Service {
           }
           assertDestination(input.actorId)
           if (existing === undefined) await this.requirePageMeta().put(pageId, {
-            createdBy: input.actorId, verified: false, audience: 'space', properties: [], propertyRevision: 0,
+            createdBy: input.actorId, verified: false, audience: input.privateDraft === true ? 'private' : 'space',
+            properties: [], propertyRevision: 0,
             creationRequest: { requestId, spaceId: input.spaceId, actorId: input.actorId, payloadDigest },
           })
         }
@@ -964,7 +974,7 @@ export default class SpaceRegistry extends Service {
           favorite: false,
           orderKey: now,
           dueAt: null,
-          aclMode: 'inherit',
+          aclMode: input.privateDraft === true ? 'restrict' : 'inherit',
           tags: [],
           headRevisionId: revision.id,
           createdBy: input.actorId ?? null,
@@ -1002,7 +1012,19 @@ export default class SpaceRegistry extends Service {
           })
         }
         // Publishing the page exposes its prepared body, agreement, or database in one durable write.
-        await this.requirePages().put(pageId, page)
+        const privateActor = input.privateDraft === true ? input.actorId : undefined
+        if (privateActor !== undefined) {
+          await this.ready(this.domain).transaction((tx) => {
+            authorize?.()
+            tx.table('grants').put(`${pageId}\0${privateActor}`, {
+              pageId, spaceId: input.spaceId, agentId: privateActor, granteePrincipalId: privateActor, level: 'edit',
+              actions: ['read', 'comment', 'write', 'copy'], pinRevisionId: null, expiresAt: null, revokedAt: null,
+            })
+            tx.table('pages').put(pageId, page)
+          })
+        } else {
+          await this.requirePages().put(pageId, page)
+        }
         writes.items.push({ targetId: pageId, result: 'written', message: 'page created', status: 'succeeded', errorCode: null })
         if (parentWrites === undefined) {
           await this.note(input.spaceId, 'create-page', input.actorId ?? 'owner', 'succeeded', writes.items, writes.revisionIds)
@@ -2925,7 +2947,7 @@ export default class SpaceRegistry extends Service {
             targetSpaceId: null, parentId: page.parentId, granteePrincipalId: page.assigneeAgentId, actions: [], expiresAt: null,
             payload: { page: { ...page, project: page.project ?? null }, execution,
               agreement: agreement === undefined ? null : { ...agreement,
-                candidateId: agreement.candidateId ?? null,
+                candidateId: agreement.candidateId ?? null, handoffReceipts: agreement.handoffReceipts ?? null,
                 acceptedDecisionId: agreement.acceptedDecisionId ?? null, deliveryBaselineId: agreement.deliveryBaselineId ?? null,
                 verificationCaseId: agreement.verificationCaseId ?? null,
                 verificationFor: agreement.verificationFor ?? null,
@@ -7451,6 +7473,44 @@ export default class SpaceRegistry extends Service {
         count += 1
       }
       return count
+    })
+  }
+
+  /**
+   * Transfer a task from its exact owner and revision with an atomic replay receipt.
+   * Replays return without changing later ownership; mismatched keys and concurrent edits reject.
+   * @param pageId - task whose agreement to update.
+   * @param key - durable operation identity.
+   * @param expectedRevision - original agreement revision.
+   * @param from - expected current owner.
+   * @param to - successor principal.
+   * @param authorize - current write authorization, rechecked inside the serialized writer.
+   * @param pageRevision - captured complete page revision; omitted compares only the agreement owner and revision.
+   */
+  async handoffTask(pageId: string, key: string, expectedRevision: number, from: string, to: string,
+    authorize: () => void, pageRevision?: string): Promise<void> {
+    await this.exclusive(`task:${pageId}`, async () => {
+      const spaceId = await this.ready(this.domain).transaction((tx) => {
+        const page = tx.table('pages').get(pageId)
+        if (page === undefined) throw new SpaceStateError('page/not-found', 'task handoff page is unavailable')
+        const current = tx.table('task_meta').get(pageId) ?? this.emptyTask()
+        const request = { revision: expectedRevision, from, to, pageRevision: pageRevision ?? null }
+        const receipt = current?.handoffReceipts?.[key]
+        if (receipt !== undefined) {
+          if (!isDeepStrictEqual(receipt, request)) throw new SpaceStateError('page/revision-conflict', 'handoff replay differs')
+          return undefined
+        }
+        authorize()
+        if (!key || !to || page.kind !== 'task' || page.status === 'done' || page.status === 'cancelled'
+          || current.revision !== expectedRevision || (current.ownerPrincipalId ?? page.assigneeAgentId) !== from
+          || pageRevision !== undefined && pageMutationRevision(page) !== pageRevision) {
+          throw new SpaceStateError('page/revision-conflict', 'task handoff inventory is stale')
+        }
+        tx.table('task_meta').put(pageId, { ...current, ownerPrincipalId: to, revision: current.revision + 1,
+          handoffReceipts: { ...current.handoffReceipts, [key]: request } })
+        return page.spaceId
+      })
+      if (spaceId !== undefined) this.changed(spaceId, 'task-agreement')
     })
   }
 

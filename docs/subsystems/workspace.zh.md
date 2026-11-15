@@ -4265,6 +4265,19 @@ async observeDigest(pageId: string, digest: string, byteSize: number, dirty: boo
 async sweepTrash(spaceId: string, now: string): Promise<number>
 
 /**
+ * Transfer a task from its exact owner and revision with an atomic replay receipt.
+ * Replays return without changing later ownership; mismatched keys and concurrent edits reject.
+ * @param pageId - task whose agreement to update.
+ * @param key - durable operation identity.
+ * @param expectedRevision - original agreement revision.
+ * @param from - expected current owner.
+ * @param to - successor principal.
+ * @param authorize - current write authorization, rechecked inside the serialized writer.
+ * @param pageRevision - captured complete page revision; omitted compares only the agreement owner and revision.
+ */
+async handoffTask(pageId: string, key: string, expectedRevision: number, from: string, to: string, authorize: () => void, pageRevision?: string): Promise<void>
+
+/**
  * Replace the task agreement. The task revision must match.
  * @param pageId - task page.
  * @param expectedRevision - task revision the caller read.
