@@ -132,7 +132,7 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
 | 谁可以提交 | `members` 允许有效的所有者、管理员或成员。`guests` 和 `public-link` 也允许有效访客。`public-link` 不接受未登录的调用者。创建页面前，Space 会再次检查对该数据库的写入权限。 |
 | 字段 | 显示的属性类型为 text、number、select、multi-select、status、date、person、checkbox、url、email、phone 和 member。其他已配置标识，包括 `$` 字段以及 formula、rollup、file、relation 和 button，只计数并省略。人员和成员的回答是纯文本。空文本省略。制表符、换行和回车可以保留；其他控制字符会被拒绝。 |
 | 一次回复 | 在回复完整保存或标题冲突之前，浏览器保持同一个请求标识。同一标识和同一标题延续同一页面。该标识配上不同标题会冲突，并且不会新建页面。页面存在之前的拒绝不会写入任何内容。 |
-| 自动化 | 每个被接受的字段都存储之后，控制器列出范围包含新页面的、已启用的原生 `form.submitted` 规则。只有当每一条这样的规则都列在 `onSubmit` 中时才调用 `ingest`。否则跳过摄入，提示说明自动化没有运行。事件标识就是请求标识，信任级别是 `untrusted`，`data` 只携带 `formPageId`。未知的祖先，或长于 `maxScopeDepth` 的链路，都算在范围内。 |
+| 自动化 | 每个被接受的字段都存储之后，控制器列出范围包含新页面的、已启用的原生 `form.submitted` 规则。只有当每一条这样的规则都列在 `onSubmit` 中时才调用 `ingest`。否则跳过摄入，提示说明自动化没有运行。事件标识是 `form:` 加回复页面标识，因此两位成员发送相同的请求标识也会得到不同的自动化事件，而同一次回复的重试会被去重。信任级别是 `untrusted`，`data` 只携带 `formPageId`。未知的祖先，或长于 `maxScopeDepth` 的链路，都算在范围内。 |
 | 失败 | 字段没有存下、页面已存在之后取消，或自动化出错，都会保留页面并且不摄入。已输入的文字留在表单里。再次提交使用同一个请求标识；标题冲突之后会开始一个新标识。 |
 
 ```yaml
@@ -143,6 +143,9 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
     maxFields: 40
     maxAutomations: 10
     maxScopeDepth: 16
+    maxSubmissionsPerWindow: 30
+    submissionWindowMs: 60000
+    maxConcurrentSubmissions: 3
 ```
 
 | 字段 | 默认值 | 含义 |
@@ -152,8 +155,11 @@ Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的
 | `maxFields` | 40 | 已配置字段的最多数量，也是一次提交中字段的最多数量。 |
 | `maxAutomations` | 10 | 表单上保存的自动化标识的最多数量。 |
 | `maxScopeDepth` | 16 | 判断规则是否在范围内时最多向上走的祖先数。 |
+| `maxSubmissionsPerWindow` | 30 | 一位成员在一个窗口内最多可开始的提交数，重试也计入。 |
+| `submissionWindowMs` | 60000 | 该窗口的毫秒长度。 |
+| `maxConcurrentSubmissions` | 3 | 一位成员同时最多可运行的提交数。 |
 
-`form/submit` 在 Space 对等一元允许列表上，因此已验证成员的证明能到达控制器。已保存表单的字段或自动化列表超过这些上限时，会在创建页面之前被拒绝。
+`form/submit` 在 Space 对等一元允许列表上，因此已验证成员的证明能到达控制器。已保存表单的字段或自动化列表超过这些上限时，会在创建页面之前被拒绝。成员超过频率或并发上限时，会在任何读写之前以 `form/rate-limited` 被拒绝；计数保存在宿主进程内存中，按空间和成员区分。
 
 ### 安装提示
 

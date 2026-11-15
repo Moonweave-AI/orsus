@@ -27,6 +27,12 @@ export interface FormConfig {
   readonly maxAutomations: number
   /** Most ancestors walked while deciding whether a rule is in scope. */
   readonly maxScopeDepth: number
+  /** Most submissions one member may start in one window, counting retries. */
+  readonly maxSubmissionsPerWindow: number
+  /** Length in milliseconds of the admission window. */
+  readonly submissionWindowMs: number
+  /** Most submissions one member may have running at once. */
+  readonly maxConcurrentSubmissions: number
 }
 
 /** Deployment limits. Every field has a default. Titles stay within the Space page title limit of 300. */
@@ -36,6 +42,9 @@ export const Config = z.object({
   maxFields: z.number().step(1).min(1).max(100).default(40),
   maxAutomations: z.number().step(1).min(0).max(50).default(10),
   maxScopeDepth: z.number().step(1).min(1).max(64).default(16),
+  maxSubmissionsPerWindow: z.number().step(1).min(1).max(10_000).default(30),
+  submissionWindowMs: z.number().step(1).min(1000).max(86_400_000).default(60_000),
+  maxConcurrentSubmissions: z.number().step(1).min(1).max(100).default(3),
 }).default({})
 
 /** Host services the controller reads at submit time. */
@@ -59,6 +68,9 @@ interface OpenForm {
 export class FormController extends TypertRemoteService {
   static readonly inject = inject
 
+  private readonly starts = new Map<string, number[]>()
+  private readonly running = new Map<string, Set<symbol>>()
+
   /**
    * @param ctx - Host context with Space, automations, and verified member lookup.
    * @param config - validated limits.
@@ -81,6 +93,46 @@ export class FormController extends TypertRemoteService {
     if (signal.aborted) throw new RemoteError('form/cancelled', 'The submission was cancelled.', {})
     const member = this.member()
     if (member === undefined) throw new RemoteError('form/unauthenticated', 'Sign in as a Space member.', {})
+    const key = `${member.spaceId}\u0000${member.principalId}`
+    const release = this.admit(key)
+    try {
+      return await this.run(request, signal, member)
+    } finally {
+      release()
+    }
+  }
+
+  /**
+   * Refuses before any read or write when the member exceeds the window or concurrency limit.
+   * Otherwise records the start.
+   * @returns the function that frees the concurrency slot.
+   */
+  private admit(key: string): () => void {
+    const now = Date.now()
+    const cutoff = now - this.config.submissionWindowMs
+    for (const [other, times] of this.starts) {
+      const live = times.filter(time => time > cutoff)
+      if (live.length === 0) this.starts.delete(other)
+      else this.starts.set(other, live)
+    }
+    const times = this.starts.get(key) ?? []
+    const overRate = times.length >= this.config.maxSubmissionsPerWindow
+    const overConcurrency = (this.running.get(key)?.size ?? 0) >= this.config.maxConcurrentSubmissions
+    if (overRate || overConcurrency) {
+      throw new RemoteError('form/rate-limited', 'Too many submissions. Try again later.', {})
+    }
+    this.starts.set(key, [...times, now])
+    const slots = this.running.get(key) ?? new Set<symbol>()
+    const slot = Symbol('form-submission')
+    slots.add(slot)
+    this.running.set(key, slots)
+    return () => {
+      slots.delete(slot)
+      if (slots.size === 0) this.running.delete(key)
+    }
+  }
+
+  private async run(request: FormSubmitRequest, signal: AbortSignal, member: Member): Promise<FormSubmitResult> {
     const viewId = readViewId(request)
     if (viewId === undefined) throw new RemoteError('form/invalid', 'The submission was rejected.', { reason: 'request' })
     const opened = this.open(member, viewId)
@@ -97,7 +149,7 @@ export class FormController extends TypertRemoteService {
     if (plan === 'none') return { pageId, automations: 'none', unstored, aborted: false }
     try {
       await this.ctx.automations.ingest({
-        id: request.requestId, kind: 'form.submitted', pageId, actor: member.principalId, at: Date.now(),
+        id: `form:${pageId}`, kind: 'form.submitted', pageId, actor: member.principalId, at: Date.now(),
         trust: 'untrusted', data: { formPageId: viewId },
       })
     } catch (error) {

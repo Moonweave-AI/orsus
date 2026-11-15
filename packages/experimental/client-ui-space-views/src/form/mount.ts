@@ -66,6 +66,7 @@ function failureCode(code: string): Exclude<FormFailureCode, 'form/invalid'> {
     case 'form/not-found':
     case 'form/conflict':
     case 'form/cancelled':
+    case 'form/rate-limited':
     case 'form/unavailable':
       return code
     default:

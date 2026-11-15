@@ -25,10 +25,15 @@ export type FormViewProps = Pick<SpaceViewOwnerProps, 'view' | 'properties'> & P
 
 /**
  * Draw one saved form and keep the entered text when saving does not finish.
+ * Entered text, the attempt id, and a pending save belong to one `view.id`; selecting another form starts fresh.
  * @param props - selected view, property definitions, translator, and submit callback.
  * @returns the form, or a notice when its configuration cannot be applied.
  */
-export function FormView({ view, properties, t, submit }: FormViewProps): ReactNode {
+export function FormView(props: FormViewProps): ReactNode {
+  return <FormBody key={props.view.id} {...props} />
+}
+
+function FormBody({ view, properties, t, submit }: FormViewProps): ReactNode {
   const settings = formSettings(view.config)
   const prepared = settings === null ? { fields: [], unavailable: 0 } : formFields(settings, properties)
   const [title, setTitle] = useState('')
@@ -181,6 +186,7 @@ function failureNotice(result: Exclude<FormClientResult, { ok: true }>): Notice 
     case 'form/not-found': return { key: 'form.notFound', reset: 'keep' }
     case 'form/conflict': return { key: 'form.conflict', reset: 'new' }
     case 'form/cancelled': return { key: 'form.cancelled', reset: 'keep' }
+    case 'form/rate-limited': return { key: 'form.rateLimited', reset: 'keep' }
     case 'form/unavailable': return { key: 'form.unavailable', reset: 'keep' }
   }
 }

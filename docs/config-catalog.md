@@ -1562,6 +1562,12 @@ export interface FormConfig {
   readonly maxAutomations: number
   /** Most ancestors walked while deciding whether a rule is in scope. */
   readonly maxScopeDepth: number
+  /** Most submissions one member may start in one window, counting retries. */
+  readonly maxSubmissionsPerWindow: number
+  /** Length in milliseconds of the admission window. */
+  readonly submissionWindowMs: number
+  /** Most submissions one member may have running at once. */
+  readonly maxConcurrentSubmissions: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-views -->

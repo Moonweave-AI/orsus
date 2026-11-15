@@ -132,7 +132,7 @@ The `form` renderer registers under the key `form` with the `space-form` diction
 | Who may submit | `members` allows an active owner, admin, or member. `guests` and `public-link` also allow an active guest. `public-link` does not admit a caller who is not signed in. Space rechecks write permission on the database before creating the page. |
 | Fields | Shown properties are text, number, select, multi-select, status, date, person, checkbox, url, email, phone, and member. Other configured ids, including `$` fields, formula, rollup, file, relation, and button, are counted and omitted. Person and member answers are plain text. Empty text is omitted. Tab, newline, and carriage return are allowed; other control characters are rejected. |
 | Attempt | The browser keeps one request id until the response is fully saved or the title conflicts. The same id and the same title continue one page. A different title with that id conflicts and creates nothing new. A refusal before the page exists writes nothing. |
-| Automations | After every accepted field is stored, the controller lists enabled native `form.submitted` rules whose scope contains the new page. It calls `ingest` only when every such rule is listed in `onSubmit`. Otherwise it skips ingest, and the notice says the automations did not run. The event id is the request id, trust is `untrusted`, and `data` carries only `formPageId`. An unknown ancestor, or a chain longer than `maxScopeDepth`, counts as in scope. |
+| Automations | After every accepted field is stored, the controller lists enabled native `form.submitted` rules whose scope contains the new page. It calls `ingest` only when every such rule is listed in `onSubmit`. Otherwise it skips ingest, and the notice says the automations did not run. The event id is `form:` plus the response page id, so two members who send the same request id get distinct automation events and a retry of one response is deduplicated. Trust is `untrusted`, and `data` carries only `formPageId`. An unknown ancestor, or a chain longer than `maxScopeDepth`, counts as in scope. |
 | Failure | A field that is not stored, a cancellation after the page exists, or an automation error keeps the page and does not ingest. The entered text stays in the form. Submitting again uses the same request id, except after a title conflict, which starts a new id. |
 
 ```yaml
@@ -143,6 +143,9 @@ The `form` renderer registers under the key `form` with the `space-form` diction
     maxFields: 40
     maxAutomations: 10
     maxScopeDepth: 16
+    maxSubmissionsPerWindow: 30
+    submissionWindowMs: 60000
+    maxConcurrentSubmissions: 3
 ```
 
 | Field | Default | Meaning |
@@ -152,8 +155,11 @@ The `form` renderer registers under the key `form` with the `space-form` diction
 | `maxFields` | 40 | Most configured fields, and most fields in one submission. |
 | `maxAutomations` | 10 | Most automation ids stored on the form. |
 | `maxScopeDepth` | 16 | Most ancestors walked while deciding whether a rule is in scope. |
+| `maxSubmissionsPerWindow` | 30 | Most submissions one member may start in one window, retries included. |
+| `submissionWindowMs` | 60000 | Length of that window in milliseconds. |
+| `maxConcurrentSubmissions` | 3 | Most submissions one member may have running at once. |
 
-`form/submit` is on the Space peer unary allowlist, so a verified member proof reaches the controller. A saved form whose field or automation list exceeds these limits is refused before a page is created.
+`form/submit` is on the Space peer unary allowlist, so a verified member proof reaches the controller. A saved form whose field or automation list exceeds these limits is refused before a page is created. A member over the rate or concurrency limit is refused with `form/rate-limited` before any read or write, and the counters are kept in the Host process memory per Space and member.
 
 ### Install notice
 

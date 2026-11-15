@@ -68,6 +68,7 @@ export type FormFailureCode =
   | 'form/not-found'
   | 'form/conflict'
   | 'form/cancelled'
+  | 'form/rate-limited'
   | 'form/invalid'
   | 'form/unavailable'
 
@@ -89,6 +90,8 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'form/conflict': {}
     /** The attempt was cancelled before a page existed. */
     'form/cancelled': {}
+    /** The member exceeded the submission rate or concurrency limit. Nothing was written. */
+    'form/rate-limited': {}
     /** The view or the submission failed validation. Nothing was written. */
     'form/invalid': { readonly reason: FormInvalidReason }
     /** The host could not accept the attempt. `code` is the underlying failure code. */

@@ -296,7 +296,7 @@ describe('records and automations', () => {
     const saved = await host.controller.submit(request({ title: 'Secret title' }), signal())
     expect(saved.automations).toBe('ran')
     expect(host.ingest).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'req-1', kind: 'form.submitted', pageId: saved.pageId, actor: ME, trust: 'untrusted', data: { formPageId: VIEW },
+      id: `form:${saved.pageId}`, kind: 'form.submitted', pageId: saved.pageId, actor: ME, trust: 'untrusted', data: { formPageId: VIEW },
     }))
     const call = host.ingest.mock.calls[0]
     expect(call).toBeDefined()
@@ -500,5 +500,78 @@ describe('Space ledger', () => {
       await ctx.fiber.dispose()
       await host.dispose()
     }
+  })
+})
+
+describe('automation event identity', () => {
+  it('gives two members who share a request id distinct events and repeats one id for a retry', async () => {
+    const member = { spaceId: SPACE, principalId: ME, role: 'member', status: 'active' }
+    const host = fixture({ member })
+    await host.controller.submit(request(), signal())
+    member.principalId = 'person-2'
+    await host.controller.submit(request(), signal())
+    member.principalId = ME
+    await host.controller.submit(request(), signal())
+    const ids = host.ingest.mock.calls.map(call => (call[0] as { id: string }).id)
+    expect(ids).toEqual(['form:page-1', 'form:page-2', 'form:page-1'])
+  })
+})
+
+describe('admission limits', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('refuses over the window limit before reading Space, and admits again when the window passes', async () => {
+    vi.useFakeTimers()
+    const host = fixture({ limits: { maxSubmissionsPerWindow: 2, submissionWindowMs: 1000 } })
+    await host.controller.submit(request({ requestId: 'a' }), signal())
+    await host.controller.submit(request({ requestId: 'b' }), signal())
+    const reads = host.snapshot.mock.calls.length
+    await expect(host.controller.submit(request({ requestId: 'c' }), signal())).rejects.toMatchObject({ code: 'form/rate-limited' })
+    expect(host.snapshot.mock.calls.length).toBe(reads)
+    expect(host.created).toHaveLength(2)
+    vi.advanceTimersByTime(1001)
+    await host.controller.submit(request({ requestId: 'c' }), signal())
+    expect(host.created).toHaveLength(3)
+  })
+
+  it('counts each member separately', async () => {
+    const member = { spaceId: SPACE, principalId: ME, role: 'member', status: 'active' }
+    const host = fixture({ member, limits: { maxSubmissionsPerWindow: 1 } })
+    await host.controller.submit(request(), signal())
+    member.principalId = 'person-2'
+    await host.controller.submit(request({ requestId: 'x' }), signal())
+    member.principalId = ME
+    await expect(host.controller.submit(request({ requestId: 'y' }), signal())).rejects.toMatchObject({ code: 'form/rate-limited' })
+  })
+
+  it('refuses a submission over the concurrency limit and frees the slot when one fails', async () => {
+    const host = fixture({ limits: { maxConcurrentSubmissions: 1 } })
+    let release: (() => void) | undefined
+    host.createPage.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => { resolve({ page: { id: 'slow' } }) }
+    }))
+    const first = host.controller.submit(request({ requestId: 'a' }), signal())
+    await expect(host.controller.submit(request({ requestId: 'b' }), signal())).rejects.toMatchObject({ code: 'form/rate-limited' })
+    expect(host.createPage).toHaveBeenCalledTimes(1)
+    release?.()
+    await first
+    host.createPage.mockRejectedValueOnce(new Error('down'))
+    await expect(host.controller.submit(request({ requestId: 'c' }), signal())).rejects.toThrow('down')
+    await host.controller.submit(request({ requestId: 'd' }), signal())
+    expect(host.createPage).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps the slot count of a running submission when another one finishes first', async () => {
+    const host = fixture({ limits: { maxConcurrentSubmissions: 2 } })
+    let release: (() => void) | undefined
+    host.createPage.mockImplementationOnce(() => new Promise((resolve) => {
+      release = () => { resolve({ page: { id: 'slow' } }) }
+    }))
+    const slow = host.controller.submit(request({ requestId: 'a' }), signal())
+    await host.controller.submit(request({ requestId: 'b' }), signal())
+    await host.controller.submit(request({ requestId: 'c' }), signal())
+    const last = host.controller.submit(request({ requestId: 'd' }), signal())
+    release?.()
+    await Promise.all([slow, last])
   })
 })

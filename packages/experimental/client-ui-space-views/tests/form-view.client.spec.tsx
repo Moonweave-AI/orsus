@@ -163,6 +163,7 @@ describe('FormView', () => {
     [{ ok: false, code: 'form/unauthenticated' }, en['form.signIn']],
     [{ ok: false, code: 'form/not-found' }, en['form.notFound']],
     [{ ok: false, code: 'form/cancelled' }, en['form.cancelled']],
+    [{ ok: false, code: 'form/rate-limited' }, en['form.rateLimited']],
     [{ ok: false, code: 'form/unavailable' }, en['form.unavailable']],
     [{ ok: true, value: { pageId: 'p', automations: 'ran', unstored: [], aborted: false } }, en['form.saved']],
     [{ ok: true, value: { pageId: 'p', automations: 'withheld', unstored: [], aborted: false } }, en['form.withheld']],
@@ -204,6 +205,29 @@ describe('FormView', () => {
     fireEvent.submit(third)
     late.unmount()
     await act(async () => { reject?.(new Error('late')) })
+  })
+})
+
+describe('switching forms', () => {
+  it('starts the other form empty with its own attempt and ignores a pending save of the first', async () => {
+    let release: ((value: FormClientResult) => void) | undefined
+    const submit = vi.fn((_body: FormSubmitRequest) => new Promise<FormClientResult>((resolve) => { release = resolve }))
+    const config = { fields: ['note'], submitter: 'members', onSubmit: [] }
+    const first = Object.assign({ ...view }, { config })
+    const second = Object.assign({ ...view }, { id: 'view-2', config })
+    const props = { properties, t: makeTranslate(en), submit }
+    const drawn = render(<FormView view={first} {...props} />)
+    await typeTitle('First draft')
+    fireEvent.submit(screen.getByRole('form'))
+    drawn.rerender(<FormView view={second} {...props} />)
+    expect(field('Title').value).toBe('')
+    expect(button().disabled).toBe(false)
+    await act(async () => { release?.({ ok: true, value: { pageId: 'p', automations: 'none', unstored: ['note'], aborted: false } }) })
+    expect(screen.queryByText(en['form.partial'])).toBeNull()
+    await typeTitle('Second')
+    fireEvent.submit(screen.getByRole('form'))
+    expect(submit.mock.calls[1]?.[0].viewId).toBe('view-2')
+    expect(submit.mock.calls[1]?.[0].requestId).not.toBe(submit.mock.calls[0]?.[0].requestId)
   })
 })
 
