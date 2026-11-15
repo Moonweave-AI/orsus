@@ -14,23 +14,67 @@ import type { HIDDEN_ORACLE_IDS, ProbationRun, ProbationTask } from './probation
 /** Declared hidden test of a task. */
 export type HiddenTestSpec = NonNullable<ProbationTask['hiddenTests']>[number]
 
-/**
- * Starts one candidate child process with an IPC channel and no other stdio. A provider implements this
- * with its sandbox so the candidate stays confined; `spawnUnconfinedNode` is for development and tests only.
- * @param args - Node arguments; the child must run them with the task workspace as its filesystem root.
- * @param cwd - working directory, inside the evaluation workspace.
- * @returns the child, which the caller kills when finished.
- */
-export type CandidateSpawner = (args: readonly string[], cwd: string) => ChildProcess
+/** A started candidate and the operation that removes everything it started. */
+export interface CandidateProcess {
+  /** Child with an IPC channel and no other stdio. */
+  readonly child: ChildProcess
+  /**
+   * Kill the candidate and every process it started, and settle only after none of them remains.
+   * Must be idempotent. Called once the run ends for any reason, including timeout and cancellation.
+   */
+  readonly terminate: () => Promise<void>
+}
 
 /**
- * Spawn Node directly on the host with an empty environment. This does not confine the candidate.
+ * Starts one candidate process tree. A provider implements this with its sandbox so the candidate stays
+ * confined and so `terminate` covers every descendant; `spawnUnconfinedNode` is for development and tests only.
+ * @param args - Node arguments; the child must run them with the task workspace as its filesystem root.
+ * @param cwd - working directory, inside the evaluation workspace.
+ * @returns the child and its tree cleanup.
+ */
+export type CandidateSpawner = (args: readonly string[], cwd: string) => CandidateProcess
+
+/**
+ * Kill a process group and wait until no member remains. The group id is the child's pid, so the child must
+ * have been spawned `detached` (POSIX). A descendant that leaves the group with `setsid` is not covered;
+ * only sandbox-level confinement covers that.
+ * @param child - leader of its own process group.
+ * @param timeoutMs - how long to wait for the group to disappear.
+ * @throws Error when a signal other than "no such process" fails or members remain after `timeoutMs`.
+ */
+export async function terminateProcessTree(child: ChildProcess, timeoutMs = 5000): Promise<void> {
+  const pid = child.pid
+  if (pid === undefined) return
+  const exists = (signal: 0 | 'SIGKILL'): boolean => {
+    try {
+      process.kill(-pid, signal)
+      return true
+    } catch (error) {
+      // ESRCH: the group is gone. EPERM: it exists and is not signalable by this process, so it still exists.
+      const code = Reflect.get(error as object, 'code')
+      if (code === 'EPERM') return true
+      if (code !== 'ESRCH') throw error
+      return false
+    }
+  }
+  exists('SIGKILL')
+  const deadline = Date.now() + timeoutMs
+  while (exists(0)) {
+    if (Date.now() > deadline) throw new Error(`candidate process group ${pid} still has members`)
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+}
+
+/**
+ * Spawn Node directly on the host in its own process group with an empty environment. This does not confine the candidate.
  * @param args - Node arguments.
  * @param cwd - working directory.
- * @returns child with an IPC channel.
+ * @returns child with an IPC channel and group-wide termination.
  */
-export const spawnUnconfinedNode: CandidateSpawner = (args, cwd) =>
-  spawn(process.execPath, [...args], { cwd, env: {}, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+export const spawnUnconfinedNode: CandidateSpawner = (args, cwd) => {
+  const child = spawn(process.execPath, [...args], { cwd, env: {}, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+  return { child, terminate: () => terminateProcessTree(child) }
+}
 
 /** Expected outcome of one call: either a thrown error or a JSON value. */
 type Outcome = { readonly threw: true } | { readonly threw: false; readonly value: unknown }
@@ -150,7 +194,7 @@ process.on('message', async ({ id, args }) => {
  * @param oracle - oracle id named by the task.
  * @param nonce - per-run secret.
  * @param cases - minimum number of calls; a run always includes one call per input class of the oracle.
- * @returns argument lists with their expected outcomes from the reference implementation.
+ * @returns argument lists in nonce-shuffled order with their expected outcomes from the reference implementation.
  */
 export function generateHiddenCases(
   oracle: HiddenTestSpec['oracle'], nonce: string, cases: number,
@@ -158,7 +202,7 @@ export function generateHiddenCases(
   let counter = 0
   const draw: Draw = bound => createHash('sha256').update(`${nonce}:${counter++}`).digest().readUInt32BE(0) % bound
   const { classes, reference } = oracles[oracle]
-  return Array.from({ length: Math.max(cases, classes.length) }, (_, index) => {
+  const generated = Array.from<unknown, { args: unknown[]; expected: Outcome }>({ length: Math.max(cases, classes.length) }, (_, index) => {
     const args = (index < classes.length ? classes[index] as InputClass : oneOf(draw, classes))(draw)
     try {
       return { args, expected: { threw: false, value: JSON.parse(JSON.stringify(reference(...args as never[]))) } }
@@ -166,6 +210,14 @@ export function generateHiddenCases(
       return { args, expected: { threw: true } }
     }
   })
+  // Fisher-Yates with the nonce stream: position must not reveal the input class.
+  for (let end = generated.length - 1; end > 0; end -= 1) {
+    const swap = draw(end + 1)
+    const held = generated[end] as (typeof generated)[number]
+    generated[end] = generated[swap] as (typeof generated)[number]
+    generated[swap] = held
+  }
+  return generated
 }
 
 /**
@@ -177,7 +229,7 @@ export function generateHiddenCases(
  * @param spec - declared hidden test.
  * @param workspace - evaluation workspace directory; `spec.cwd` and `spec.module` resolve inside it.
  * @param spawnCandidate - confined candidate launcher.
- * @param signal - cancellation; the child is killed and awaited before returning.
+ * @param signal - cancellation; the whole candidate process tree is terminated and awaited before returning.
  * @param nonce - per-run secret; omit to draw a random one. Callers that fix it make the inputs replayable.
  * @returns observation for the run record.
  * @throws ProbationError when the candidate process cannot be started.
@@ -190,15 +242,16 @@ export async function runHiddenTests(
   const cwd = resolve(workspace, spec.cwd)
   const href = pathToFileURL(join(cwd, spec.module)).href
   const cases = generateHiddenCases(spec.oracle, nonce, spec.cases)
-  let child: ChildProcess
+  let candidate: CandidateProcess
   try {
-    child = spawnCandidate(['--input-type=module', '-e', CHILD_SOURCE, href, spec.export], cwd)
+    candidate = spawnCandidate(['--input-type=module', '-e', CHILD_SOURCE, href, spec.export], cwd)
   } catch (error) {
     throw new ProbationError('unavailable', 'Cannot start the hidden-test candidate process; restore its launcher.', { cause: error })
   }
+  const { child, terminate } = candidate
   let disconnected = false
   let spawnFailure: Error | undefined
-  let pending: { id: number; settle: (reply: Record<string, unknown> | undefined) => void } | undefined
+  let pending: { id: string; settle: (reply: Record<string, unknown> | undefined) => void } | undefined
   const disconnect = (): void => {
     disconnected = true
     pending?.settle(undefined)
@@ -230,8 +283,10 @@ export async function runHiddenTests(
   let matched = 0
   try {
     signal.throwIfAborted()
-    for (const [id, item] of cases.entries()) {
+    for (const [index, item] of cases.entries()) {
       if (disconnected || signal.aborted) break
+      // Unguessable per-call token: a candidate cannot reply before it receives the call.
+      const id = createHash('sha256').update(`${nonce}:request:${index}`).digest('hex')
       const reply = await new Promise<Record<string, unknown> | undefined>((settle) => {
         pending = { id, settle }
         child.send({ id, args: item.args }, (error) => { if (error !== null) disconnect() })
@@ -242,7 +297,7 @@ export async function runHiddenTests(
     clearTimeout(timer)
     signal.removeEventListener('abort', stop)
     stop()
-    await stopped
+    await Promise.all([terminate(), stopped])
   }
   signal.throwIfAborted()
   if (spawnFailure !== undefined) {

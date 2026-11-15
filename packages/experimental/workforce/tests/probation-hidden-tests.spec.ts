@@ -1,12 +1,16 @@
-import { spawn } from 'node:child_process'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProbationError } from '../src/probation-errors.ts'
 import {
-  generateHiddenCases, runHiddenTests, spawnUnconfinedNode, type CandidateSpawner, type HiddenTestSpec,
+  generateHiddenCases, runHiddenTests, spawnUnconfinedNode, terminateProcessTree,
+  type CandidateProcess, type CandidateSpawner, type HiddenTestSpec,
 } from '../src/probation-hidden-tests.ts'
+
+/** Wrap a plain child in the tree cleanup a provider would supply. */
+const tree = (child: ChildProcess): CandidateProcess => ({ child, terminate: () => terminateProcessTree(child) })
 
 const roots: string[] = []
 afterEach(async () => {
@@ -236,13 +240,13 @@ describe('hidden tests evaluated in the trusted process', () => {
 
   it('reports an asynchronous spawn failure and fails unanswered calls after channel loss', async () => {
     const workspace = await workspaceWith('duration.js', correctDuration)
-    const missing: CandidateSpawner = (args, cwd) => spawn(join(cwd, 'no-such-binary'), [...args], { cwd, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+    const missing: CandidateSpawner = (args, cwd) => tree(spawn(join(cwd, 'no-such-binary'), [...args], { cwd, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }))
     await expect(runHiddenTests(durationSpec, workspace, missing, new AbortController().signal))
       .rejects.toMatchObject({ code: 'unavailable', cause: { code: 'ENOENT' } })
     const closed: CandidateSpawner = (args, cwd) => {
-      const child = spawnUnconfinedNode(args, cwd)
-      child.send = (_message, callback) => { (callback as (error: Error | null) => void)(new Error('channel closed')); return false }
-      return child
+      const candidate = spawnUnconfinedNode(args, cwd)
+      candidate.child.send = (_message, callback) => { (callback as (error: Error | null) => void)(new Error('channel closed')); return false }
+      return candidate
     }
     expect(await runHiddenTests(durationSpec, workspace, closed, new AbortController().signal)).toMatchObject({ cases: 24, matched: 0 })
   })
@@ -252,13 +256,13 @@ describe('hidden tests evaluated in the trusted process', () => {
     let closed = false
     const failedChannel: CandidateSpawner = (_args, cwd) => {
       const child = spawn(process.execPath, ['-e', 'process.on("message", () => {})'], {
-        cwd, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+        cwd, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       })
       child.once('spawn', () => {
         queueMicrotask(() => { child.emit('error', new Error('candidate process channel failed')) })
       })
       child.once('close', () => { closed = true })
-      return child
+      return tree(child)
     }
     expect(await runHiddenTests(durationSpec, workspace, failedChannel, new AbortController().signal))
       .toMatchObject({ cases: 24, matched: 0 })
@@ -276,6 +280,101 @@ describe('hidden tests evaluated in the trusted process', () => {
     const broken: CandidateSpawner = () => { throw new Error('no sandbox') }
     await expect(runHiddenTests(durationSpec, workspace, broken, new AbortController().signal)).rejects.toMatchObject({
       constructor: ProbationError, code: 'unavailable',
+    })
+  })
+
+  it('does not let a candidate forge replies by guessing request ids or case positions', async () => {
+    const forging = [
+      'for (let id = 0; id < 200; id += 1) process.send({ id, threw: true })',
+      'process.on("message", ({ id }) => process.send({ id: typeof id === "number" ? id : 0, threw: true }))',
+      'export function parseDuration(text) {',
+      "  if (text === '') throw new Error('bad')",
+      '  const parts = [...text.matchAll(/(\\d+)([hms])/g)]',
+      "  if (parts.length === 0) throw new Error('bad')",
+      '  return parts.reduce((sum, [, n, u]) => sum + Number(n) * { h: 3600000, m: 60000, s: 1000 }[u], 0)',
+      '}',
+      '',
+    ].join('\n')
+    for (const nonce of ['f1', 'f2', 'f3', 'f4', 'f5', 'f6']) {
+      const result = await duration(forging, {}, nonce)
+      expect(result.matched, nonce).toBeLessThan(result.cases)
+    }
+  })
+
+  it('shuffles the cases with the nonce so a position does not reveal its input class', () => {
+    const orders = ['s1', 's2', 's3', 's4', 's5'].map(nonce => generateHiddenCases('parse-duration', nonce, 24)
+      .map(item => item.expected.threw ? 'x' : 'v').join(''))
+    expect(new Set(orders).size).toBeGreaterThan(1)
+    const firsts = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'].map(nonce => generateHiddenCases('parse-duration', nonce, 24)[0]!.args[0])
+    expect(new Set(firsts).size).toBeGreaterThan(1)
+    expect(generateHiddenCases('paginate', 's1', 24)).toEqual(generateHiddenCases('paginate', 's1', 24))
+  })
+
+  describe('candidate process tree cleanup', () => {
+    /** A candidate that starts a descendant, publishes its pid, and then hangs. */
+    const spawning = (file: string): string => [
+      "import { spawn } from 'node:child_process'",
+      "import { writeFileSync } from 'node:fs'",
+      "const grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })",
+      `writeFileSync(${JSON.stringify(file)}, String(grandchild.pid))`,
+      'export function parseDuration() { while (true) {} }',
+      '',
+    ].join('\n')
+    const alive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code === 'EPERM'
+      }
+    }
+    const pidOf = async (file: string): Promise<number> => {
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        try {
+          return Number(await readFile(file, 'utf8'))
+        } catch (error) {
+          // The candidate has not written the pid yet; ENOENT is the only expected failure.
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+          await new Promise(resolve => setTimeout(resolve, 25))
+        }
+      }
+      throw new Error('candidate never started its descendant')
+    }
+
+    it.each(['cancellation', 'timeout'])('leaves no descendant running after %s settles', async (how) => {
+      const pidFile = join(await mkdtemp(join(tmpdir(), 'probation-pid-')), 'pid')
+      roots.push(join(pidFile, '..'))
+      const workspace = await workspaceWith('duration.js', spawning(pidFile))
+      const controller = new AbortController()
+      const running = runHiddenTests({ ...durationSpec, timeoutMs: how === 'timeout' ? 1500 : 30_000 }, workspace,
+        spawnUnconfinedNode, controller.signal)
+      const settled = running.then(result => result, (error: unknown) => error)
+      const grandchild = await pidOf(pidFile)
+      expect(alive(grandchild)).toBe(true)
+      if (how === 'cancellation') controller.abort()
+      await settled
+      expect(alive(grandchild)).toBe(false)
+    })
+
+    it('terminates a tree directly, tolerates repeated calls, and reports a stuck or unsignalable group', async () => {
+      const { child, terminate } = spawnUnconfinedNode(['-e', 'setInterval(() => {}, 1000)'], tmpdir())
+      await new Promise(resolve => child.once('spawn', resolve))
+      await terminate()
+      await terminate()
+      const never = spawn('/no/such/binary', [], { stdio: 'ignore' })
+      never.on('error', () => undefined)
+      await terminateProcessTree(never)
+      const live = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' })
+      await new Promise(resolve => live.once('spawn', resolve))
+      const kill = vi.spyOn(process, 'kill')
+      kill.mockImplementation(() => true)
+      await expect(terminateProcessTree(live, 50)).rejects.toThrow('still has members')
+      kill.mockImplementation(() => { throw Object.assign(new Error('no permission'), { code: 'EPERM' }) })
+      await expect(terminateProcessTree(live, 50)).rejects.toThrow('still has members')
+      kill.mockImplementation(() => { throw Object.assign(new Error('boom'), { code: 'EINVAL' }) })
+      await expect(terminateProcessTree(live, 50)).rejects.toThrow('boom')
+      kill.mockRestore()
+      await terminateProcessTree(live)
     })
   })
 })
