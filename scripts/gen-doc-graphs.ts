@@ -1137,6 +1137,20 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores versioned role templates and serves the latest of each; the workforce assembler composes a resident from one template and its requisition.',
   },
   {
+    key: 'probation',
+    pkg: 'experimental-workforce',
+    title: 'Probation runner',
+    mode: 'service',
+    note: 'Grades a probationary resident against the pinned role-template evaluation set, and only a live run can complete probation.',
+  },
+  {
+    key: 'skillPromotions',
+    pkg: 'experimental-workforce',
+    title: 'Skill promotion',
+    mode: 'service',
+    note: 'Stores candidate skills and shares a name only after a live probation subset passes and the owner approves promotion, revocation, and demotion.',
+  },
+  {
     key: 'taskMarket',
     pkg: 'experimental-task-market',
     title: 'Task market',

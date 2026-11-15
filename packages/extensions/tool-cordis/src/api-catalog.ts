@@ -5144,6 +5144,111 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'skillPromotions',
+    summary: 'Skill promotion Service Definition.',
+    description: 'Skill promotion Service Definition. Candidates are withheld. Shared names are the only names this service treats as workforce skills.',
+    methods: [
+      {
+        signature: 'submit(input: SkillSubmission): Promise<SkillLine>',
+        description: 'Store a SKILL.md draft in the template\'s candidate area. A shared line must be demoted before replacement. Revoked, demoted, rejected, and candidate lines accept a new draft. The new draft is withheld.',
+        parameters: [{ name: 'input', description: 'template, resident, origin, and SKILL.md text.' }],
+        returns: 'the stored line.',
+        throws: ['SkillPromotionError `invalid-draft` when the markdown violates the skill file rules.', 'SkillPromotionError `template` when the template is missing.', 'SkillPromotionError `limit` when the stored line limit is reached.', 'SkillPromotionError `state` when the line is shared, pending, or applying.', 'SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'line(id: SkillLineId): SkillLine | undefined',
+        description: 'Read one line.',
+        parameters: [{ name: 'id', description: 'line to read.' }],
+        returns: 'the line, or `undefined` when none has that id.',
+        throws: ['SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'lines(templateId: RoleTemplateId): readonly SkillLine[]',
+        description: 'Read the lines of one template, ordered by skill name.',
+        parameters: [{ name: 'templateId', description: 'template whose lines to read.' }],
+        returns: 'the lines.',
+        throws: ['SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'evaluate(id: SkillLineId): Promise<SkillLine>',
+        description: 'Run the probation runner on the tasks whose tags intersect this skill. Stores the evaluation and does not promote. An empty corpus is stored as inconclusive and then rejected. The execution provider receives the immutable candidate (name, revision, markdown, SHA-256) and must run the resident with exactly those bytes. The stored evaluation records the digest and the evidence version.',
+        parameters: [{ name: 'id', description: 'candidate, rejected, or demoted line.' }],
+        returns: 'the line with the stored evaluation when the run finishes.',
+        throws: ['SkillPromotionError `corpus` when no task exercises the skill. The inconclusive evaluation is stored.', 'SkillPromotionError `not-found` when the id is unknown.', 'SkillPromotionError `state` when the line cannot be evaluated.', 'SkillPromotionError `template` when the template is missing.', 'SkillPromotionError `evaluation` when execution fails outside a graded attempt.', 'SkillPromotionError `closed` when the service is closed or the run is cancelled.'],
+      },
+      {
+        signature: 'requestPromotion(id: SkillLineId, by: MemberRef): Promise<SkillLine>',
+        description: 'Post an owner approval to share a line whose latest evaluation passes the promotion rule. An open approval for this draft is returned again.',
+        parameters: [{ name: 'id', description: 'line to promote.' }, { name: 'by', description: 'member who asks.' }],
+        returns: 'the line in `pending-promotion`. A retry after a failed write reuses the stored request identity and adopts the inbox item already posted.',
+        throws: ['SkillPromotionError `not-promotable` when the evaluation does not pass or ran other bytes than the draft.', 'SkillPromotionError `state` when the line is not ready or a change is open.', 'SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'settlePromotion(id: SkillLineId): Promise<SkillLine>',
+        description: 'Adopt the owner\'s inbox decision. Approval registers the next template version and a skill version. An already shared line is returned unchanged. Repeat after `commit-unknown`.',
+        parameters: [{ name: 'id', description: 'line whose approval to settle.' }],
+        returns: 'the line after the decision.',
+        throws: ['SkillPromotionError `approval` when the owner has not approved. Expiry returns the line to `candidate`.', 'SkillPromotionError `state` when no approval is in flight and the line is not shared.', 'SkillPromotionError `commit-unknown` when the template write must be reconciled by repeating this call.', 'SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'requestChange(id: SkillLineId, kind: SkillChangeKind, reason: string, by: MemberRef): Promise<SkillChange>',
+        description: 'Post an owner approval to revoke or demote a shared skill.',
+        parameters: [{ name: 'id', description: 'shared line.' }, { name: 'kind', description: '`revoke` or `demote`.' }, { name: 'reason', description: 'why the skill should leave shared use. Pressure wording is rejected by the inbox.' }, { name: 'by', description: 'member who asks. A retry of an identical request that failed after the identity was stored completes it without a second approval.' }],
+        returns: 'the stored request.',
+        throws: ['SkillPromotionError `invalid-draft` when the reason is empty or too long.', 'SkillPromotionError `state` when the line is not shared or a request is already open.', 'SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'settleChange(id: SkillChangeId): Promise<SkillChange>',
+        description: 'Adopt the owner\'s decision on a revocation or demotion. Repeat after `commit-unknown`.',
+        parameters: [{ name: 'id', description: 'change to settle.' }],
+        returns: 'the change after the decision.',
+        throws: ['SkillPromotionError `approval` when the owner has not decided. Expiry rejects the change and leaves the skill shared.', 'SkillPromotionError `not-found` when the id is unknown.', 'SkillPromotionError `commit-unknown` when the template write must be reconciled by repeating this call.', 'SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'shared(templateId: RoleTemplateId): readonly string[]',
+        description: 'Names currently shared for one template.',
+        parameters: [{ name: 'templateId', description: 'template to read.' }],
+        returns: 'shared skill names, ordered by name.',
+        throws: ['SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'withheld(templateId: RoleTemplateId): readonly string[]',
+        description: 'Names submitted here that must not be loaded. Every line that is not `shared` is included.',
+        parameters: [{ name: 'templateId', description: 'template to read.' }],
+        returns: 'withheld skill names, ordered by name.',
+        throws: ['SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'visibility(): SkillVisibility',
+        description: 'Everything a loader needs to enforce withholding, revocation, and approved bytes across all templates.',
+        parameters: [],
+        returns: 'approved skills with verified digests and the names that must not resolve.',
+        throws: ['SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'onChange(listener: () => void): () => void',
+        description: 'Observe every committed change to a line or change request, for a loader that caches visibility.',
+        parameters: [{ name: 'listener', description: 'called after each committed write; must not throw.' }],
+        returns: 'disposer that removes the listener.',
+        throws: ['SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'changelog(templateId: RoleTemplateId, name: string): readonly SkillChangelogEntry[]',
+        description: 'Read the changelog of one skill, oldest version first.',
+        parameters: [{ name: 'templateId', description: 'template that holds the skill.' }, { name: 'name', description: 'skill name.' }],
+        returns: 'the entries.',
+        throws: ['SkillPromotionError `closed` when the service is closed.'],
+      },
+      {
+        signature: 'decisions(subjectId: string): readonly SkillDecision[]',
+        description: 'Read the decisions of one line or change, oldest first.',
+        parameters: [{ name: 'subjectId', description: 'line id or change id.' }],
+        returns: 'the decisions.',
+        throws: ['SkillPromotionError `closed` when the service is closed.'],
+      },
+    ],
+  },
+  {
     key: 'skills',
     summary: 'Layered registry of skill providers, the host+per-scope shape the tools registry established.',
     description: 'Layered registry of skill providers, the host+per-scope shape the tools registry established. A registration files into the layer of its calling context\'s scope (scopeOf): host rows and repository plugins land in the global layer, while a plugin mounted by an agent preset\'s standing composition lands in that preset\'s layer. A read merges the global layer with the viewing scope\'s chain — the nearest layer\'s entry wins a duplicate name outright, and the rank order decides duplicates only within one layer. It exposes sorted invocation-neutral summaries and loads full skill bodies on demand.',
@@ -5153,6 +5258,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Register a borrowed same-process provider synchronously during plugin apply, into the calling context\'s layer: a scoped context (an agent preset\'s standing mount) registers for that scope alone, an unscoped context registers globally. Duplicate names within one layer and reserved names throw; remote initialization belongs in `list()`. Fiber disposal unregisters the provider and invalidates catalog caches.',
         parameters: [{ name: 'create', description: 'synchronous factory receiving this registration\'s lifecycle and invalidation control.' }],
         returns: 'the exact Cordis effect disposer that unregisters this provider; composite effects may yield it directly to preserve teardown ordering.',
+      },
+      {
+        signature: 'registerGate(create: (control: SkillProviderControl) => SkillGate): () => void',
+        description: 'Register a visibility gate synchronously during plugin apply, into the calling context\'s layer. Every gate of the global layer and of the viewing scope\'s chain is consulted for every candidate of every layer before duplicate names are resolved, so a gate can both withhold a name from all providers and pin a name to one provider\'s bytes. A gate that throws rejects the candidate. Duplicate names within one layer throw. Fiber disposal removes the gate and invalidates catalog caches.',
+        parameters: [{ name: 'create', description: 'synchronous factory receiving this registration\'s lifecycle and invalidation control.' }],
+        returns: 'the exact Cordis effect disposer that removes this gate.',
       },
       {
         signature: 'register(skill: SkillRegistration): () => void',
@@ -9990,6 +10101,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ApprovalVerdict = \'accepted\' | \'not-a-member\' | \'not-human\' | \'not-an-editor\' | \'request-not-granted\';',
   },
   {
+    name: 'ApprovedSkill',
+    declaration: 'export interface ApprovedSkill {\n    readonly templateId: RoleTemplateId;\n    readonly name: string;\n    readonly description: string;\n    readonly markdown: string;\n    readonly body: string;\n    readonly sha256: string;\n    readonly version: number;\n    readonly promotedAt: number;\n}',
+  },
+  {
     name: 'ArchiveSessionOptions',
     declaration: 'export interface ArchiveSessionOptions {\n    readonly stopActivity?: boolean;\n}',
   },
@@ -14822,12 +14937,60 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SignInErrorCode = \'no-response\' | \'network\' | \'protocol\' | \'expired\' | \'storage\';',
   },
   {
+    name: 'SkillActor',
+    declaration: 'export type SkillActor = MemberRef | {\n    readonly kind: \'system\';\n};',
+  },
+  {
+    name: 'SkillApplyIntent',
+    declaration: 'export interface SkillApplyIntent {\n    readonly kind: \'promote\' | SkillChangeKind;\n    readonly templateId: RoleTemplateId;\n    readonly templateVersion: number;\n    readonly skills: readonly string[];\n}',
+  },
+  {
+    name: 'SkillAttempt',
+    declaration: 'export interface SkillAttempt {\n    readonly taskId: string;\n    readonly code: string;\n    readonly message: string;\n}',
+  },
+  {
     name: 'SkillCandidate',
     declaration: 'export interface SkillCandidate extends SkillSummary {\n    readonly rank: number;\n    readonly locator: unknown;\n    readonly metadata?: Readonly<Record<string, unknown>>;\n}',
   },
   {
     name: 'SkillCatalogSnapshot',
     declaration: 'export interface SkillCatalogSnapshot {\n    readonly skills: SkillSummary[];\n    readonly complete: boolean;\n}',
+  },
+  {
+    name: 'SkillChange',
+    declaration: 'export interface SkillChange {\n    readonly id: SkillChangeId;\n    readonly lineId: SkillLineId;\n    readonly templateId: RoleTemplateId;\n    readonly name: string;\n    readonly kind: SkillChangeKind;\n    readonly reason: string;\n    readonly status: SkillChangeStatus;\n    readonly inboxItemId?: string | undefined;\n    readonly requestedBy: MemberRef;\n    readonly at: number;\n    readonly intent?: SkillApplyIntent | undefined;\n}',
+  },
+  {
+    name: 'SkillChangeId',
+    declaration: 'export type SkillChangeId = Branded<\'SkillChangeId\'>;',
+  },
+  {
+    name: 'SkillChangeKind',
+    declaration: 'export type SkillChangeKind = (typeof SKILL_CHANGE_KINDS)[number];',
+  },
+  {
+    name: 'SkillChangelogEntry',
+    declaration: 'export interface SkillChangelogEntry {\n    readonly id: string;\n    readonly templateId: RoleTemplateId;\n    readonly name: string;\n    readonly version: number;\n    readonly kind: SkillChangelogKind;\n    readonly at: number;\n    readonly templateVersion: number;\n    readonly note: string;\n    readonly score?: number | undefined;\n    readonly previousScore?: number | undefined;\n    readonly sha256?: string | undefined;\n}',
+  },
+  {
+    name: 'SkillChangelogKind',
+    declaration: 'export type SkillChangelogKind = (typeof SKILL_CHANGELOG_KINDS)[number];',
+  },
+  {
+    name: 'SkillChangeStatus',
+    declaration: 'export type SkillChangeStatus = (typeof SKILL_CHANGE_STATUSES)[number];',
+  },
+  {
+    name: 'SkillDecision',
+    declaration: 'export interface SkillDecision {\n    readonly id: SkillDecisionId;\n    readonly subjectId: string;\n    readonly kind: SkillDecisionKind;\n    readonly at: number;\n    readonly actor: SkillActor;\n    readonly note: string;\n    readonly score?: number | undefined;\n}',
+  },
+  {
+    name: 'SkillDecisionId',
+    declaration: 'export type SkillDecisionId = Branded<\'SkillDecisionId\'>;',
+  },
+  {
+    name: 'SkillDecisionKind',
+    declaration: 'export type SkillDecisionKind = (typeof SKILL_DECISION_KINDS)[number];',
   },
   {
     name: 'SkillDefinition',
@@ -14838,8 +15001,32 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillEntry {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly modelInvocable: boolean;\n}',
   },
   {
+    name: 'SkillEvalMode',
+    declaration: 'export type SkillEvalMode = (typeof SKILL_EVAL_MODES)[number];',
+  },
+  {
+    name: 'SkillEvaluation',
+    declaration: 'export type SkillEvaluation = SkillEvidenceBinding & ({\n    readonly status: \'concluded\';\n    readonly mode: SkillEvalMode;\n    readonly at: number;\n    readonly taskIds: readonly string[];\n    readonly score: number;\n    readonly mustFailed: boolean;\n    readonly incomplete: boolean;\n} | {\n    readonly status: \'inconclusive\';\n    readonly mode: SkillEvalMode;\n    readonly at: number;\n    readonly taskIds: readonly string[];\n    readonly taskId: string;\n    readonly attempts: readonly SkillAttempt[];\n});',
+  },
+  {
+    name: 'SkillEvidenceBinding',
+    declaration: 'export interface SkillEvidenceBinding {\n    readonly candidateRevision: number;\n    readonly candidateSha256: string;\n    readonly evidenceVersion: number;\n}',
+  },
+  {
+    name: 'SkillGate',
+    declaration: 'export interface SkillGate {\n    readonly name: string;\n    readonly admits: (candidate: SkillCandidate, options: SkillViewOptions) => boolean;\n}',
+  },
+  {
     name: 'SkillInvocationPolicy',
     declaration: 'export interface SkillInvocationPolicy {\n    readonly modelInvocable: boolean;\n    readonly userInvocable: boolean;\n}',
+  },
+  {
+    name: 'SkillLine',
+    declaration: 'export interface SkillLine {\n    readonly id: SkillLineId;\n    readonly templateId: RoleTemplateId;\n    readonly residentId: ResidentId;\n    readonly circleId: CircleId;\n    readonly origin: SkillOrigin;\n    readonly name: string;\n    readonly description: string;\n    readonly tags: readonly string[];\n    readonly body: string;\n    readonly markdown: string;\n    readonly draftRevision: number;\n    readonly status: SkillStatus;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly evaluation?: SkillEvaluation | undefined;\n    readonly floorScore?: number | undefined;\n    readonly sharedVersion?: number | undefined;\n    readonly promotionSha256?: string | undefined;\n    readonly sharedSha256?: string | undefined;\n    readonly requestId?: string | undefined;\n    readonly inboxItemId?: string | undefined;\n    readonly intent?: SkillApplyIntent | undefined;\n    readonly changeId?: SkillChangeId | undefined;\n}',
+  },
+  {
+    name: 'SkillLineId',
+    declaration: 'export type SkillLineId = Branded<\'SkillLineId\'>;',
   },
   {
     name: 'SkillListRequest',
@@ -14852,6 +15039,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillLookupOptions',
     declaration: 'export interface SkillLookupOptions {\n    readonly cwd?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'SkillOrigin',
+    declaration: 'export type SkillOrigin = (typeof SKILL_ORIGINS)[number];',
   },
   {
     name: 'SkillProvider',
@@ -14882,12 +15073,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SkillSource = \'project-dsh\' | \'project-agents\' | \'runtime\' | \'user-dsh\' | \'user-agents\' | \'custom\' | \'bundled\' | (string & {});',
   },
   {
+    name: 'SkillStatus',
+    declaration: 'export type SkillStatus = (typeof SKILL_STATUSES)[number];',
+  },
+  {
+    name: 'SkillSubmission',
+    declaration: 'export interface SkillSubmission {\n    readonly templateId: RoleTemplateId;\n    readonly residentId: ResidentId;\n    readonly circleId: CircleId;\n    readonly origin: SkillOrigin;\n    readonly markdown: string;\n}',
+  },
+  {
     name: 'SkillSummary',
     declaration: 'export interface SkillSummary {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly invocation: SkillInvocationPolicy;\n    readonly source: SkillSource;\n    readonly provider: string;\n    readonly resourceBase?: SkillResourceBase;\n}',
   },
   {
     name: 'SkillViewOptions',
     declaration: 'export interface SkillViewOptions extends SkillLookupOptions {\n    readonly scope?: ScopeKey | undefined;\n}',
+  },
+  {
+    name: 'SkillVisibility',
+    declaration: 'export interface SkillVisibility {\n    readonly approved: readonly ApprovedSkill[];\n    readonly withheld: readonly string[];\n}',
   },
   {
     name: 'SourceHealth',

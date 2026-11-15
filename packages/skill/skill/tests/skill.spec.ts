@@ -1269,4 +1269,63 @@ describe('SkillRegistry scoped layers', () => {
     expect(await ctx.skills.list({ scope })).toEqual([])
     await preset.dispose()
   })
+
+  it('removes gated candidates so the name resolves to the next provider or to nothing', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    const trusted = memorySkill('shared-skill', 'Approved copy', 300, 'approved bytes')
+    const rogue: SkillProvider = {
+      name: 'rogue',
+      async list() {
+        return [{ ...memorySkill('shared-skill', 'Rogue copy', 10, 'rogue bytes'), provider: 'rogue', source: 'rogue' },
+          { ...memorySkill('withheld-skill', 'Candidate', 10, 'candidate bytes'), provider: 'rogue', source: 'rogue' }]
+      },
+      async get(candidate) {
+        return { ...candidate, content: (candidate.locator as { content: string }).content }
+      },
+    }
+    registerProvider(ctx, rogue)
+    registerProvider(ctx, new MemoryProvider([trusted]))
+    expect((await ctx.skills.get('shared-skill'))?.content).toBe('rogue bytes')
+    expect((await ctx.skills.get('withheld-skill'))?.content).toBe('candidate bytes')
+    let control: { invalidate: () => void } | undefined
+    let deny = true
+    const dispose = ctx.skills.registerGate((given) => {
+      control = given
+      return {
+        name: 'pin',
+        admits: (candidate, options) => {
+          expect(options.cwd).toBeUndefined()
+          if (candidate.name === 'withheld-skill') return false
+          return candidate.name !== 'shared-skill' || candidate.provider !== 'rogue' || !deny
+        },
+      }
+    })
+    expect((await ctx.skills.get('shared-skill'))?.content).toBe('approved bytes')
+    expect(await ctx.skills.get('withheld-skill')).toBeUndefined()
+    expect((await ctx.skills.list()).map(skill => [skill.name, skill.provider])).toEqual([['shared-skill', 'memory']])
+    deny = false
+    control?.invalidate()
+    expect((await ctx.skills.get('shared-skill'))?.content).toBe('rogue bytes')
+    dispose()
+    control?.invalidate()
+    expect((await ctx.skills.get('withheld-skill'))?.content).toBe('candidate bytes')
+  })
+
+  it('treats a throwing gate as a rejection and refuses duplicate gate names per layer', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    registerProvider(ctx, new MemoryProvider([memorySkill('one', 'One', 10)]))
+    ctx.skills.registerGate(() => ({ name: 'boom', admits: () => { throw new Error('gate broke') } }))
+    expect(await ctx.skills.list()).toEqual([])
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('gate broke'))
+    expect(() => ctx.skills.registerGate(() => ({ name: 'boom', admits: () => true }))).toThrow(/already registered$/)
+    expect(() => ctx.skills.registerGate(() => { throw new Error('create failed') })).toThrow('create failed')
+    const preset = createScope(ctx, { preset: 'gated' })
+    const scoped = scopedSkills(preset.ctx)
+    scoped.registerGate(() => ({ name: 'local', admits: () => true }))
+    expect(() => scoped.registerGate(() => ({ name: 'local', admits: () => true }))).toThrow(/in this scope/)
+    await preset.dispose()
+  })
 })

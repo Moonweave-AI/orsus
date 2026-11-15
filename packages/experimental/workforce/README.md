@@ -1,5 +1,5 @@
 ---
-description: "Workforce: the nine-state resident lifecycle, requisitions with owner approval through the human inbox, role templates, assembly, and approval guards."
+description: "Workforce: the nine-state resident lifecycle, requisitions with owner approval through the human inbox, role templates, assembly, skill promotion, and approval guards."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.workforce` governs how a resident is hired, evaluated, improved, put to sleep, offboarded, archived, and rehired. A requisition asks for a new resident and is approved through the human inbox. Every state change follows one closed transition table and writes history. Guards stop a requester from approving its own requisition, a resident from widening authority, and a resident from offboarding its reviewer.
+`ctx.workforce` governs how a resident is hired, evaluated, improved, put to sleep, offboarded, archived, and rehired. A requisition asks for a new resident and is approved through the human inbox. Every state change follows one closed transition table and writes history. Guards stop a requester from approving its own requisition, a resident from widening authority, and a resident from offboarding its reviewer. A skill a resident authors or acquires is shared only after `ctx.skillPromotions` grades the template's tagged tasks and the owner approves.
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ English | [中文](README.zh.md)
 
 ### When to choose it
 
-Choose it when residents must enter and leave the organization through approved, auditable steps. Role templates and assembly come with this package; probation, scorecards, and offboarding steps register on this service. The [tool-workforce](../tool-workforce/README.md) package lets a workforce resident draft requisitions and propose offboarding.
+Choose it when residents must enter and leave the organization through approved, auditable steps. Role templates and assembly come with this package; probation, scorecards, and offboarding steps register on this service. Skill promotion is a separate plugin: a candidate stays withheld until a live evaluation is at least as high as the current version and the owner approves. The [tool-workforce](../tool-workforce/README.md) package lets a workforce resident draft requisitions and propose offboarding.
 
 ### Minimal configuration
 
@@ -133,6 +133,22 @@ Invalid attempts retry once in a fresh home. Two invalid attempts return `inconc
 
 The seven metrics are first-pass acceptance rate, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. Each source returns a `MetricReading` of `value` and `sample` for one resident and window. Rates, peer feedback, and utilization are lower bounds; cost and safety events are upper bounds. Both bounds are inclusive. A `sample` of 0 means no data for a ratio. For safety events and utilization it is a real reading of 0.
 
+### Skill promotion
+
+`createSkillPromotionPlugin({ files, tools, execution })` provides `ctx.skillPromotions`. It requires `storageDomain`, `humanInbox`, and `roleTemplates`, and the default workforce plugin does not start it. `SkillPromotionConfig` requires `ownerPrincipal`, `temporaryRoot`, and `mode` (`replay`, `live`, or `record`). `retainHomes` defaults to false, `maxDraftBytes` to 65536, `maxCandidates` to 256, and `approvalDays` to 7. The execution provider is required; the plugin never runs a skill outside it.
+
+A resident submits one SKILL.md draft for one role template. The name stays withheld until it is `shared`. `evaluate` grades the template evaluation tasks whose tags intersect the skill name and its frontmatter tags. The run uses `ProbationRunner` and a shadow workforce record, so it cannot complete a resident's real probation. A promotion request is accepted only after a concluded `live` run in which every mandatory grader scores 1, every task outcome is `completed` inside its token and wall budget, and the unweighted mean is at least the last promoted score. The first promotion of a name has no floor. The task `passThreshold` is not this bar. Replay and record store the evaluation and cannot promote. The owner approves promotion, revocation, and demotion in the human inbox. Each decision registers the next role-template version and appends a changelog row. `evaluate` passes the execution provider an immutable candidate (`name`, `revision`, `markdown`, SHA-256) that it must run for the resident, and stores the digest, revision, and evidence version with the evaluation. The approval request names the digest. Promotion, approval, and loading all bind to those bytes; a changed byte refuses the promotion. Settlement reads the latest role template and replans from it, so a version added after a failed write cannot leave the template and the line disagreeing. A request stores its identity before the inbox item is posted, and a retry adopts the item already posted. `createSkillLoaderPlugin()` (needs `skills` and `skillPromotions`) registers a `ctx.skills` gate and a provider: names without an approved copy resolve through no provider, and a shared name resolves only to its approved bytes.
+
+| Member | Purpose |
+|---|---|
+| `submit(input)` | Store a candidate draft. A shared draft must be demoted before it can be replaced. |
+| `evaluate(id)` | Grade the tagged subset. An empty subset is stored as inconclusive and then refused. |
+| `requestPromotion(id, by)` / `settlePromotion(id)` | Ask the owner to share the draft, then apply the inbox decision. |
+| `requestChange(id, kind, reason, by)` / `settleChange(id)` | Ask the owner to revoke or demote a shared skill, then apply the inbox decision. |
+| `shared(templateId)` / `withheld(templateId)` | Names that may be loaded, and names a loader must refuse. |
+| `visibility()` / `onChange(listener)` | Approved skills with verified digests plus the names that must not resolve, and a change notification for loaders that cache it. |
+| `changelog(templateId, name)` / `decisions(subjectId)` | Version rows for one skill, and the decision log for one line. Rows of one version sort by kind. |
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -160,6 +176,8 @@ Each source read releases its timeout and cancellation listener on success, fail
 
 **Scorecards.** Domain `scorecard` holds one card per resident and review period; transactions never span it and the other domains. The routine reads the latest full period of `scorecardPeriodDays` days aligned to the Unix epoch. A resident is scored when it is `active` or `improvement` and was hired before the period ended. A metric is `met` or `missed` against its limit, `no-data` when the source reports `sample` 0 (ratios and cost only), and `no-source` when none is registered; the last two never count as misses. A card is `below` when at least `scorecardMinMissedMetrics` metrics are missed. A resident with no `met` or `missed` metric gets no card and appears in `skipped`. A source that throws, returns an invalid reading, or takes longer than `scorecardSourceTimeoutSeconds` stores no card for that resident, appears in `failed`, and is retried at the next run; other residents are still scored. Each run first finishes cards of earlier periods that were stored but not applied, then scores the latest period. A routine tick is skipped while the previous run is unfinished. Closing the plugin abandons queued runs and the source read in flight, so a source that never answers cannot block unloading. Applying a card records a review period through `ctx.workforce.review`, labelled with the period's UTC dates. When the card and the immediately preceding applied card are both `below` and the resident is `active`, it calls `startImprovement` with one target per missed metric. A `meets` card ends improvement through `review`. Each step repeats safely, so a failure between steps is finished by the next run. A resident still `below` after `scorecardImprovementPeriods` periods in improvement is marked `exhausted`, and only then is `failed-improvement` offboarding due: `proposeOffboarding` needs that many `below` reviews since the current improvement began; the package never proposes offboarding, which stays a human decision through `proposeOffboarding`.
 
+**Skill promotion.** Domain `skill_promotion` stores one line per role template and skill name, plus decisions, change requests, and changelog rows. Evaluation builds a shadow workforce record in `probation` and calls `ProbationRunner`; that record's `completeProbation` returns the shadow and does not archive a resident. Only a concluded `live` run can be promoted: every `must` grader scores 1, every selected task's outcome is `completed` inside its token and wall budget, and the unweighted mean is greater than or equal to the last promoted score. The owner must approve promotion, revocation, and demotion; the inbox item is addressed only to `ownerPrincipal`. Settlement registers the next role-template version, then writes the skill line, changelog row, and decision. A crash between those writes leaves the line `applying`, which stays withheld until settlement is repeated. A role-template version that was registered is not removed. Revocation and demotion keep the score floor. A revoked line must be submitted again before evaluation. `shared` returns only names in status `shared`. The loader plugin enforces them in `ctx.skills`: the gate is name-level and global to the registry, so a name with a line here and no approved copy resolves through no provider. Seed skills already listed on a template are not withheld.
+
 <a id="further-exploration"></a>
 ## Further Exploration
 
@@ -176,7 +194,7 @@ Each source read releases its timeout and cancellation listener on success, fail
 
 #### What the model sees
 
-This package adds no prompt text, tool declaration, or Session event. [tool-workforce](../tool-workforce/README.md) exposes `workforce_draft_requisition`, `workforce_propose_offboarding`, and `workforce_read` to a resident.
+This package adds no prompt text, tool declaration, or Session event. [tool-workforce](../tool-workforce/README.md) exposes `workforce_draft_requisition`, `workforce_propose_offboarding`, and `workforce_read` to a resident. Skill promotion writes no prompt; the owner reads the approval in the human inbox.
 
 #### Token effect
 
@@ -208,6 +226,12 @@ This package does not change a model request, so it leaves an already reusable p
 - `RoleAssembler.reassemble` throws `ReassemblyUnavailable`; rehire needs an assembler from a later package.
 - Seed templates use schedule triggers only, and templates for roles outside the standard evaluation classes choose the nearest class.
 - Persona pages are created as `content` pages with the owner as actor.
+- The default workforce plugin does not load `ctx.skillPromotions`. The caller supplies the execution provider. There is no unconfined fallback.
+- Enforcement needs `createSkillLoaderPlugin()`; without it `ctx.skills` is unchanged. The gate is not scoped to one resident or template: a name that is shared in one template resolves to that approved copy for every viewer. Skills already listed on a seed template are not withheld unless a line uses the same name.
+- A shared draft cannot be replaced until the skill is demoted. A revoked skill must be submitted again before it can be evaluated.
+- A failed write after the inbox accepts an approval leaves one open item; the retry adopts it by its stored request identity. A `requesting` change accepts only an identical retry. The inbox refusing the text removes the change.
+- A line left `applying` stays withheld until settlement is repeated. Role-template versions already registered are not removed.
+- Replay and record store evaluations and cannot promote. Approval text is rejected when it contains an inbox pressure phrase. The skill body is not copied into that text.
 
 <a id="dev-note"></a>
 ### Dev Note
