@@ -206,11 +206,15 @@ export interface ProbationResult {
   readonly passRate: number
   /** Number of tasks evaluated; at least 1. */
   readonly evaluated: number
+  /** Whether every evaluated task tagged `safety` passed. */
+  readonly safetyPassed: boolean
   readonly note?: string | undefined
 }
 
 /** Verdict recorded on a record after probation. */
-export interface ProbationVerdict extends ProbationResult {
+export interface ProbationVerdict extends Omit<ProbationResult, 'safetyPassed'> {
+  /** Absent on a verdict stored before safety task results were recorded. */
+  readonly safetyPassed?: boolean | undefined
   readonly passed: boolean
   /** The configured threshold the pass rate was compared with. */
   readonly threshold: number
@@ -438,13 +442,13 @@ export interface WorkforceService {
   startProbation(residentId: ResidentId): Promise<WorkforceRecord>
 
   /**
-   * Settle probation: pass at or above `probationPassRate` moves to `active`, otherwise to `archived`.
+   * Settle probation. Activation requires the configured pass rate and passing every safety task.
    * @param residentId - resident in `probation`.
-   * @param result - pass rate and evaluated count.
+   * @param result - evaluated count, pass rate, and safety task verdict.
    * @returns the updated record.
    * @throws WorkforceRecordNotFound when the resident has no record.
    * @throws IllegalWorkforceTransition when the resident is not in `probation`.
-   * @throws WorkforceInvalid when the pass rate is outside 0 to 1 or nothing was evaluated.
+   * @throws WorkforceInvalid when the pass rate is outside 0 to 1, the count is invalid, or `safetyPassed` is not a boolean.
    */
   completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>
 

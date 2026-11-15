@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/workforce/README.md
 /:
-  en: 0140daf169615bc5
-  zh: e5f87e6e3a2009dc
+  en: a285c123d9c1fb09
+  zh: 07bb772f6a43522a
 /moonweaveai-dsh-experimental-workforce:
   en: 3997a86ca9245a34
   zh: f3a872fa3f8187ae
 /moonweaveai-dsh-experimental-workforce/summary:
-  en: a1b54421ae89d5c8
-  zh: 210d44d6b0f6241b
+  en: 023b0159e0dedb2d
+  zh: 4d978001ba018fef
 /moonweaveai-dsh-experimental-workforce/table-of-contents:
   en: d152484eb41ac6b4
   zh: f14f34fce35a8d90
@@ -18,26 +18,32 @@
   en: bbff250eba0f1b89
   zh: 0a618f05cc88ee2b
 /moonweaveai-dsh-experimental-workforce/use-this-package/when-to-choose-it:
-  en: e86a639f2fd48935
-  zh: 3e2c221948711786
+  en: a94adae58ee9a934
+  zh: 378253b46f99412b
 /moonweaveai-dsh-experimental-workforce/use-this-package/minimal-configuration:
-  en: 7197f944cef97d08
-  zh: eb0ac1386e86a44a
+  en: 2fecc106762b8071
+  zh: 729b5fb71baf0b06
 /moonweaveai-dsh-experimental-workforce/use-this-package/states:
   en: 99fc569333a60cf7
   zh: 51cc33841a339c23
 /moonweaveai-dsh-experimental-workforce/use-this-package/role-templates-and-assembly:
-  en: 4d045d36ecb5185c
-  zh: 466e825940ac42fe
+  en: e81848ac261a159d
+  zh: c7bd0b9017f22cab
 /moonweaveai-dsh-experimental-workforce/use-this-package/using-the-service:
-  en: 14e57df94128c0fd
-  zh: 957d0476ab5b9143
+  en: b5d205e2a2037725
+  zh: 82be2b83054dbd1f
+/moonweaveai-dsh-experimental-workforce/use-this-package/probation-evaluation:
+  en: 10e128a237ad0c11
+  zh: 202de42ecfc7d907
 /moonweaveai-dsh-experimental-workforce/use-this-package/scorecards:
-  en: 80f23dde17abd72f
-  zh: a49f14b9b19ca1ad
+  en: e72b872256e13881
+  zh: bee8b19149cd36cd
+/moonweaveai-dsh-experimental-workforce/use-this-package/skill-promotion:
+  en: 52476df5db9316e9
+  zh: c3eff7a7de933205
 /moonweaveai-dsh-experimental-workforce/understand-the-implementation:
-  en: d48e713d3d43308c
-  zh: 0300f8365e8c1228
+  en: b729a83bdbb8cabd
+  zh: edafc431c5b5605e
 /moonweaveai-dsh-experimental-workforce/further-exploration:
   en: a5f69b1d6dbe2235
   zh: 4136fa8afb161d8c
@@ -48,8 +54,8 @@
   en: 6e622b5702bc21e6
   zh: 810076070cd551f5
 /moonweaveai-dsh-experimental-workforce/model-experience/workforce-service/what-the-model-sees:
-  en: 0eeab65f8b955772
-  zh: 2d88a14e8fb49db6
+  en: 1c97583ed2e06cf4
+  zh: c938a182b5923d82
 /moonweaveai-dsh-experimental-workforce/model-experience/workforce-service/token-effect:
   en: dda8bae18a78d921
   zh: 15d124036f826d80
@@ -57,8 +63,8 @@
   en: f06032f39391cc3e
   zh: eb2534ac73001a91
 /moonweaveai-dsh-experimental-workforce/known-limitations-and-deferred-work:
-  en: fc980aa1b3830e9b
-  zh: 9da2d9974bbb91fb
+  en: 4749aa5db7c54462
+  zh: e0acfaa89c39c387
 /moonweaveai-dsh-experimental-workforce/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 8ec3e73528ddb1a6

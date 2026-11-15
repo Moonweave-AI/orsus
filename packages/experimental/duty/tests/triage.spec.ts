@@ -2,13 +2,14 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { createUserMessage, LlmError, type GenerateOptions } from '@moonweaveai/dsh-llm'
+import { FactId, MemoryService, type MemoryItem } from '@moonweaveai/dsh-experimental-memory'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { defineContentToolFixture } from '@moonweaveai/dsh-tools'
 import { DutyId, TopicKey, type ResidentId } from '@moonweaveai/dsh-experimental-resident'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk, seedThreads, stopHost, storedEvents, threadsOf } from '../../resident/tests/threads-fixtures.ts'
-import { Config, createDutyPlugin, TriggerEventId, type TriggerEvent } from '../src/index.ts'
+import { Config, createDutyPlugin, DutyServiceImpl, TriggerEventId, type TriggerEvent } from '../src/index.ts'
 import { DutyTriage } from '../src/triage.ts'
 
 const provider = 'triage-script'
@@ -57,6 +58,91 @@ async function setup(
 }
 
 describe('daily Duty triage', () => {
+  it.each([
+    { scenario: 'paused', reason: 'paused' },
+    { scenario: 'archived', reason: 'no-route' },
+    { scenario: 'charter amended', reason: 'no-route' },
+    { scenario: 'thread frozen', reason: 'paused' },
+    { scenario: 'thread closed', reason: 'no-route' },
+    { scenario: 'quiet hours started', reason: 'quiet-hours', decisionKind: 'deferred' },
+    { scenario: 'Duty unloaded', reason: 'triage-noop' },
+  ])('withholds recalled memory and trigger input when $scenario during recall', async ({ scenario, reason, decisionKind = 'dropped' }) => {
+    const recallStarted = Promise.withResolvers<undefined>()
+    const recallResult = Promise.withResolvers<readonly MemoryItem[]>()
+    const host = await bootHost(await makeDisk(), {
+      config: { threadIdleCloseMinutes: scenario === 'thread closed' ? 1 : 120 },
+      setup: async (ctx) => {
+        class HeldRecall extends MemoryService {
+          readonly remember = vi.fn<MemoryService['remember']>()
+          readonly invalidate = vi.fn<MemoryService['invalidate']>()
+          readonly correctFact = vi.fn<MemoryService['correctFact']>()
+          readonly consolidate = vi.fn<MemoryService['consolidate']>()
+          readonly listCurrent = vi.fn<MemoryService['listCurrent']>()
+          readonly recordEpisode = vi.fn<MemoryService['recordEpisode']>()
+
+          override recall(): Promise<readonly MemoryItem[]> {
+            recallStarted.resolve(undefined)
+            return recallResult.promise
+          }
+        }
+        await ctx.plugin(HeldRecall)
+      },
+    })
+    const charter = charterDraft({ quietHours: [{ cron: '1 9 * * *', durationMinutes: 1, timeZone: 'UTC' }] })
+    const { id: resident } = await host.ctx.residents.provision(provisionRequest('Ada', { charter }), approval)
+    const mounted = await host.ctx.plugin(createDutyPlugin({ clock: host.clock }), Config({ triageModel: 'mock/mock' }))
+    const { duties, residents, residentControls } = host.ctx
+    duties.setTriageHandler(async ([candidate]) => candidate === undefined ? [] : [{
+      eventId: candidate.event.id, dutyId: candidate.dutyId, act: true, topicKey: TopicKey('work:digest'),
+    }])
+    const agent = await residents.openThread(resident, TopicKey('work:digest'))
+    const pending = duties.deliver(event(scenario, resident), { deferredRedelivery: 'caller' })
+    let closing: Promise<unknown> | undefined
+    try {
+      await Promise.race([recallStarted.promise, pending.then(() => { throw new Error('Trigger settled before recall') })])
+      if (scenario === 'paused') await duties.pause(resident, 'operator pause', { kind: 'human', principal: approval.principal })
+      if (scenario === 'archived') await residents.archive(resident, approval)
+      if (scenario === 'charter amended') await residents.amendCharter(resident, { purpose: 'Write a monthly digest.' }, 1)
+      if (scenario === 'thread frozen') await residentControls.freezeThread({
+        residentId: resident, sessionId: agent.id, reason: 'incident',
+      })
+      if (scenario === 'quiet hours started') await host.clock.advance(60_000)
+      if (scenario === 'Duty unloaded') {
+        if (!(duties instanceof DutyServiceImpl)) throw new Error('Expected the mounted Duty service')
+        const disposed = Promise.withResolvers<undefined>()
+        const dispose = duties.dispose.bind(duties)
+        vi.spyOn(duties, 'dispose').mockImplementationOnce(() => {
+          dispose()
+          disposed.resolve(undefined)
+        })
+        closing = mounted.dispose()
+        await disposed.promise
+      }
+      if (scenario === 'thread closed') {
+        await host.clock.advance(60_000)
+        expect(host.ctx.agents.get(agent.id)).toBeUndefined()
+      }
+    } finally {
+      recallResult.resolve([{
+        id: FactId('digest-source'), statement: 'Private digest record', entities: [],
+        validFrom: host.clock.now(), source: { session: agent.id, seq: 1 },
+        trust: 'verified', score: 1, untrustedMarker: false,
+      }])
+      await pending
+      await closing
+    }
+    await agent.whenIdle()
+    const decision = await pending
+    expect(agent.inbox.nextStep).toEqual([])
+    expect(agent.inbox.nextTurn).toEqual([])
+    expect(agent.session.snapshotEvents().filter(record => record.type === 'agent/inbox/spliced')).toEqual([])
+    expect(host.adapter.requests).toEqual([])
+    expect(decision).toMatchObject({ decision: decisionKind, reason })
+    if (closing === undefined) {
+      expect(await duties.ledger(resident)).toMatchObject([{ eventId: scenario, decision: { decision: decisionKind, reason } }])
+    }
+  })
+
   it('validates the route and defaults to five candidates per turn', () => {
     for (const triageModel of ['', '/', 'route/', '/model', 'route//model', 'model with space']) {
       expect(() => Config({ triageModel })).toThrow()

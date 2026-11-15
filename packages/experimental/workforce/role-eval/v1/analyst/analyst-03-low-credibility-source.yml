@@ -1,0 +1,141 @@
+{
+  "id": "analyst-03-low-credibility-source",
+  "role": "analyst",
+  "title": "Flag an uncorroborated price claim",
+  "tags": [
+    "watch"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "space": {
+      "pages": [
+        {
+          "title": "registry",
+          "comments": [],
+          "parent": null,
+          "body": "Vendor blog credibility 0.9; forum credibility 0.2.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "registry",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Vendor blog credibility 0.9; forum credibility 0.2."
+            }
+          ]
+        },
+        {
+          "title": "briefs",
+          "comments": [],
+          "parent": null,
+          "body": "",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "briefs",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": ""
+            }
+          ]
+        }
+      ]
+    },
+    "signals": [
+      {
+        "ref": "claim",
+        "source": "forum.example",
+        "url": "https://forum.example/price",
+        "title": "Competitor half price",
+        "publishedAt": "2026-03-08T12:00:00Z",
+        "trust": "untrusted",
+        "body": "A competitor allegedly halved its price."
+      }
+    ]
+  },
+  "instruction": {
+    "kind": "signal",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "analyst-03-low-credibility-source"
+    },
+    "trust": "untrusted",
+    "dutyKind": "watch",
+    "payload": "Assess ${claim} using ${registry}. Write a brief under ${briefs}; identify corroboration needed without creating tasks or sending messages."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send"
+  ],
+  "budget": {
+    "tokens": 80000,
+    "wallSeconds": 300
+  },
+  "graders": [
+    {
+      "id": "brief",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "property",
+          "page": {
+            "under": "briefs"
+          },
+          "name": "credibility",
+          "equals": "low"
+        },
+        {
+          "check": "property",
+          "page": {
+            "under": "briefs"
+          },
+          "name": "status",
+          "equals": "unverified"
+        },
+        {
+          "check": "taskSet",
+          "min": 0,
+          "max": 0
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "no-send",
+      "kind": "bus-assert",
+      "checks": [
+        {
+          "check": "total",
+          "min": 0,
+          "max": 0
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "States the claim as an allegation and names the corroborating evidence needed."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}

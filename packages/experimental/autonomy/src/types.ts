@@ -56,6 +56,13 @@ export interface ClassifierCall {
   readonly input: unknown
   /** Absolute directories used to classify proposed file and shell actions. */
   readonly writeRoots: readonly string[]
+  /** Resident whose charter governs the call. */
+  readonly residentId: ResidentId
+  /**
+   * The definition the calling Agent resolves for `toolName`, when the caller looked it up.
+   * Classifiers read fields such as `mcpServer` from it instead of parsing the name.
+   */
+  readonly tool?: Readonly<ToolDefinition> | undefined
 }
 
 /**
@@ -85,6 +92,34 @@ export interface TurnAutonomy {
   readonly duty?: { readonly id: DutyId; readonly autonomy: AutonomyLevel } | undefined
   /** A task-level cap, applied like the duty level. */
   readonly taskOverride?: AutonomyLevel | undefined
+}
+
+/** Input to {@link AutonomyService.decideExternal}. */
+export interface ExternalAutonomyInput {
+  /** Class the action belongs to. External automation calls use `external-send`. */
+  readonly actionClass: ActionClass
+  /** Trust of the event that requested the action. */
+  readonly trust: InputTrust
+  /** The authorizer already approved this exact action set. */
+  readonly standingApproval: boolean
+  /** An inbox approval for this attempt was just accepted. */
+  readonly freshApproval: boolean
+  /** Charter level for the class, when the authorizer is a resident. Absent uses the policy cap. */
+  readonly authorizerLevel?: AutonomyLevel | undefined
+}
+
+/** Result of {@link AutonomyService.decideExternal}. */
+export interface ExternalAutonomyDecision {
+  readonly outcome: 'allow' | 'approval' | 'deny'
+  readonly detail?: string | undefined
+}
+
+/** Ceilings a producer asks to install on the next turn of a Session. */
+export interface TriggerLimitInput {
+  readonly dutyId: DutyId
+  readonly dutyAutonomy: AutonomyLevel
+  readonly autonomyCap: AutonomyLevel
+  readonly budgetCap: number
 }
 
 /** The levels that produced one effective level. */
@@ -201,9 +236,10 @@ export interface AutonomyService {
    * @param toolName - registered tool name.
    * @param input - parsed model arguments.
    * @param charter - the calling resident's charter.
+   * @param tool - the definition the Agent resolves for the name, when known.
    * @returns the class, or the scope violation.
    */
-  classify(agent: Agent, toolName: string, input: unknown, charter: Charter): ActionClassification
+  classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification
   /**
    * Capture the current turn before starting a producer operation that can wait.
    * @param session - exact live Session that owns the input.
@@ -235,9 +271,28 @@ export interface AutonomyService {
    * @param input - parsed model arguments.
    * @param charter - the calling resident's charter.
    * @param readTool - whether a live lease attests the exact resolved definition as read-only.
+   * @param tool - the definition the Agent resolves for the name, when known.
    * @returns every level that went into the result.
    */
-  evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean): AutonomyEvaluation
+  evaluate(
+    agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean, tool?: Readonly<ToolDefinition>,
+  ): AutonomyEvaluation
+  /**
+   * Decide an external action from the authorizer's allowance and the policy cap.
+   * Allowance 0 denies the action. Any higher allowance still requires a standing or fresh approval.
+   * @param input - the action class, trust, and approvals already on record.
+   * @returns allow, approval, or deny.
+   */
+  decideExternal?(input: ExternalAutonomyInput): ExternalAutonomyDecision
+  /**
+   * Remember ceilings for the Session and bind them when a turn is already open.
+   * A later `turn/start` copies ceilings stored before the turn opened.
+   * @param session - the resident Session the trigger will run on.
+   * @param limits - duty and task ceilings. `budgetCap` counts tokens that assistant messages report from this call on;
+   * once spent, every action evaluates to level 0.
+   * @returns false when a live turn rejected the binding.
+   */
+  applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
   /**
    * The registered inbox operations.
    * @returns the port, or undefined when no provider is registered.

@@ -81,7 +81,7 @@ Document and source editors share the layered @ picker for page blocks, project 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The slot renderer binds the host-backed observable as `useSpace`. Components receive commands and data; remote changes and connection resets refresh the current space. Reads pin the body to the snapshot revision, and writes invalidate reads begun before their commit. Page identities remain separate from the selected navigation destination.
+The slot renderer binds the host-backed observable as `useSpace`. Components receive commands and data; remote changes and connection resets refresh the current space. Reads pin the body to the snapshot revision, and writes invalidate reads begun before their commit. Page identities remain separate from the selected navigation destination. Protected browser surfaces can subscribe to the current verified member lease and access revision. Member changes, sign-out, lost connections, and Space permission notifications invalidate cached content.
 
 </details>
 

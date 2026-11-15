@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Palette service, dialog and browser entry through the production slot runtime. */
 
+import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
@@ -228,6 +229,43 @@ describe('CommandPaletteService', () => {
     await service.selectIndex(99)
     expect(service.isOpen()).toBe(true)
   })
+
+  it('replaces the row list with one prefix mode', async () => {
+    const { service } = await serviceWith({})
+    const search = vi.fn(async () => [])
+    service.registerSearchSource({ search })
+    expect(() => { service.registerMode({ id: 'bad', prefix: '#', render: () => null }) }).toThrow(/reserved/)
+    expect(() => { service.registerMode({ id: 'bad', prefix: '+', render: () => null }) }).toThrow(/reserved/)
+    expect(() => { service.registerMode({ id: 'bad', prefix: '>', render: () => null }) }).toThrow(/reserved/)
+    expect(() => { service.registerMode({ id: 'bad', prefix: '?', render: () => null }) }).toThrow(/reserved/)
+    expect(() => { service.registerMode({ id: 'bad', prefix: ' ', render: () => null }) }).toThrow(/reserved/)
+    expect(() => { service.registerMode({ id: 'bad', prefix: '', render: () => null }) }).toThrow(/reserved/)
+    expect(() => { service.registerMode({ id: 'bad', prefix: '@@', render: () => null }) }).toThrow(/reserved/)
+    const first = () => null
+    const remove = service.registerMode({ id: 'ask', prefix: '@', render: first })
+    expect(() => { service.registerMode({ id: 'clash', prefix: '@', render: () => null }) }).toThrow(/already registered/)
+    service.open()
+    const replacement = () => null
+    service.registerMode({ id: 'ask', prefix: '@', render: replacement })
+    remove()
+    service.setQuery('  @  billing')
+    expect(service.getSnapshot()).toMatchObject({ mode: { id: 'ask', text: 'billing' }, rows: [], searchResults: [], searching: false })
+    expect(service.getSnapshot().mode?.render).toBe(replacement)
+    expect(service.getRows()).toEqual([])
+    service.refreshRows()
+    expect(service.getSnapshot().rows).toEqual([])
+    expect(search).not.toHaveBeenCalled()
+    const removeOpen = service.registerMode({ id: 'mark', prefix: '!', render: () => null })
+    service.setQuery('! note')
+    expect(service.getSnapshot().mode).toMatchObject({ id: 'mark', text: 'note' })
+    removeOpen()
+    expect(service.getSnapshot().mode).toBeNull()
+    service.close()
+    const removeClosed = service.registerMode({ id: 'idle', prefix: '!', render: () => null })
+    removeClosed()
+    service.setQuery('@ billing')
+    expect(service.getSnapshot().mode).toBeNull()
+  })
 })
 
 describe('CommandPalette dialog', () => {
@@ -394,6 +432,28 @@ describe('CommandPalette dialog', () => {
     expect(screen.getAllByText('Searching…')).toHaveLength(1)
     expect(screen.getAllByRole('option')).toHaveLength(1)
     await act(async () => { resolve([]); await Promise.resolve() })
+  })
+
+  it('shows a prefix mode instead of rows and leaves list keys inert', async () => {
+    const { service } = await mounted((s) => {
+      s.registerMode({
+        id: 'ask', prefix: '@',
+        render: ({ text, close }) => createElement('button', { type: 'button', onClick: close }, `Mode ${text}`),
+      })
+    })
+    act(() => { service.open({ query: '@  billing' }) })
+    expect(screen.getByRole('button', { name: 'Mode billing' })).toBeTruthy()
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.queryByRole('tab')).toBeNull()
+    const input = screen.getByRole('combobox')
+    fireEvent.keyDown(input, { key: 'Tab' })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(service.getSnapshot().filter).toBe('all')
+    expect(service.isOpen()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Mode billing' }))
+    expect(service.isOpen()).toBe(false)
   })
 
   it('closes through Escape on the modal layer', async () => {

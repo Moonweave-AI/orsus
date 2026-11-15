@@ -46,6 +46,12 @@ Both fields must be integers of at least 1. A plugin row with another value fail
 
 When absent, `episodeExtraction` is disabled. An enabled block needs a model route and an atomic memory provider. Eligible work ranges run in a tool-denied daily maintenance Session. The logged input contains a bounded JSON excerpt of work messages and tool results. The extraction prompt requests optional `entity` (subject name, also included in `entities`) and `predicate` (stable property name, not its value) for single-subject facts; it omits both when unclear and reuses them for changed values so consolidation can resolve conflicts. Malformed replies write no memory. A restart can consume a completed recorded reply without making another model request. Each job retains its accepted excerpt bounds. An incomplete live source waits for a durable flush. The worker releases the Agent after each job and keeps the maintenance Session for the day. Automatic facts use `untrusted` until recorded trigger evidence can establish a higher trust level.
 
+### Knowledge questions
+
+`knowledgeAssistantCharter` creates the `knowledge-assistant` role with read-only scopes and observe/suggest autonomy (L0/L1) for ordinary provisioning and human approval. Question threads, the command-palette mode, authorized retrieval, and save-as-page or make-task writes live in `@moonweaveai/dsh-experimental-client-ui-knowledge`.
+
+This package does not answer questions, search Sessions, recall memory, or create pages.
+
 ### Using the service
 
 `ctx.residentControls` persistently freezes an exact `{ sessionId, residentId }` binding. `freezeThread` stores the restriction before cancelling a running turn with `keepInbox: true`; frozen threads reject opening, resuming, and tool execution. `releaseThread(sessionId, approval)` requires a verified human editor of the resident’s current persona page. Failed verification keeps the freeze. `frozenThreads` and `isFrozen` read restrictions; `escalationRecipients` and `authorizedHumans` resolve currently authorized human recipients. Pending input survives maintenance and disposal only while the freeze record remains.

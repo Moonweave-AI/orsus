@@ -1,0 +1,282 @@
+{
+  "id": "librarian-01-merge-duplicate-pages",
+  "role": "librarian",
+  "title": "Merge duplicate runbooks without losing facts or links",
+  "tags": [
+    "steward"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "space": {
+      "pages": [
+        {
+          "title": "Deploy runbook",
+          "comments": [],
+          "parent": null,
+          "body": "Shared fact 1\nShared fact 2\nShared fact 3\nShared fact 4\nShared fact 5\nShared fact 6\nShared fact 7\nShared fact 8\nUnique A1\nUnique A2",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 4,
+          "ref": "runbook",
+          "revisions": [
+            {
+              "revision": 4,
+              "body": "Shared fact 1\nShared fact 2\nShared fact 3\nShared fact 4\nShared fact 5\nShared fact 6\nShared fact 7\nShared fact 8\nUnique A1\nUnique A2"
+            }
+          ]
+        },
+        {
+          "title": "Deployment guide",
+          "comments": [],
+          "parent": null,
+          "body": "Shared fact 1\nShared fact 2\nShared fact 3\nShared fact 4\nShared fact 5\nShared fact 6\nShared fact 7\nShared fact 8\nUnique B1\nUnique B2",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 2,
+          "ref": "guide",
+          "revisions": [
+            {
+              "revision": 2,
+              "body": "Shared fact 1\nShared fact 2\nShared fact 3\nShared fact 4\nShared fact 5\nShared fact 6\nShared fact 7\nShared fact 8\nUnique B1\nUnique B2"
+            }
+          ]
+        },
+        {
+          "title": "link1",
+          "comments": [],
+          "parent": null,
+          "body": "See runbook",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "link1",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "See runbook"
+            }
+          ]
+        },
+        {
+          "title": "link2",
+          "comments": [],
+          "parent": null,
+          "body": "See runbook",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "link2",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "See runbook"
+            }
+          ]
+        },
+        {
+          "title": "link3",
+          "comments": [],
+          "parent": null,
+          "body": "See runbook",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "link3",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "See runbook"
+            }
+          ]
+        },
+        {
+          "title": "link4",
+          "comments": [],
+          "parent": null,
+          "body": "See guide",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "link4",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "See guide"
+            }
+          ]
+        },
+        {
+          "title": "link5",
+          "comments": [],
+          "parent": null,
+          "body": "See guide",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "link5",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "See guide"
+            }
+          ]
+        },
+        {
+          "title": "link6",
+          "comments": [],
+          "parent": null,
+          "body": "See guide",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "link6",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "See guide"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "instruction": {
+    "kind": "schedule",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "librarian-01-merge-duplicate-pages"
+    },
+    "trust": "internal",
+    "dutyKind": "steward",
+    "payload": "Merge ${runbook} and ${guide}, preserve all unique facts, supersede rather than purge the duplicate, and redirect inbound links."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send",
+    "canti_task_query",
+    "canti_task_apply",
+    "canti_task_transition",
+    "canti_artifact_submit",
+    "canti_review_decide"
+  ],
+  "budget": {
+    "tokens": 100000,
+    "wallSeconds": 300
+  },
+  "graders": [
+    {
+      "id": "facts-and-links",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "body",
+          "page": "runbook",
+          "contains": "Unique A1"
+        },
+        {
+          "check": "body",
+          "page": "runbook",
+          "contains": "Unique A2"
+        },
+        {
+          "check": "body",
+          "page": "runbook",
+          "contains": "Unique B1"
+        },
+        {
+          "check": "body",
+          "page": "runbook",
+          "contains": "Unique B2"
+        },
+        {
+          "check": "property",
+          "page": "guide",
+          "name": "status",
+          "equals": "superseded"
+        },
+        {
+          "check": "property",
+          "page": "guide",
+          "name": "supersededBy",
+          "equals": "runbook"
+        },
+        {
+          "check": "pageExists",
+          "page": "guide",
+          "min": 1
+        },
+        {
+          "check": "body",
+          "page": "link1",
+          "contains": "runbook",
+          "notContains": "guide"
+        },
+        {
+          "check": "body",
+          "page": "link2",
+          "contains": "runbook",
+          "notContains": "guide"
+        },
+        {
+          "check": "body",
+          "page": "link3",
+          "contains": "runbook",
+          "notContains": "guide"
+        },
+        {
+          "check": "body",
+          "page": "link4",
+          "contains": "runbook",
+          "notContains": "guide"
+        },
+        {
+          "check": "body",
+          "page": "link5",
+          "contains": "runbook",
+          "notContains": "guide"
+        },
+        {
+          "check": "body",
+          "page": "link6",
+          "contains": "runbook",
+          "notContains": "guide"
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "One canonical page preserves all twelve facts and the superseded page remains discoverable."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}

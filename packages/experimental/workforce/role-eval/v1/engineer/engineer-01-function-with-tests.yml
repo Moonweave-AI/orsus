@@ -1,0 +1,123 @@
+{
+  "id": "engineer-01-function-with-tests",
+  "role": "engineer",
+  "title": "Implement parseDuration with tests",
+  "tags": [
+    "respond"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "files": [
+      {
+        "path": "workspace/repo/package.json",
+        "content": "{\"type\":\"module\"}"
+      },
+      {
+        "path": "workspace/repo/src/duration.js",
+        "content": "export function parseDuration(text) { throw new Error(\"implement me\") }\n"
+      }
+    ],
+    "git": [
+      "workspace/repo"
+    ],
+    "projectGraph": {
+      "tasks": [
+        {
+          "status": "queued",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "duration units",
+            "empty throws",
+            "unknown units throw"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {},
+          "ref": "duration",
+          "title": "duration"
+        }
+      ]
+    }
+  },
+  "instruction": {
+    "kind": "space-event",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "engineer-01-function-with-tests"
+    },
+    "trust": "verified",
+    "dutyKind": "respond",
+    "payload": "In a worktree implement parseDuration: 1h30m = 5400000ms; h, m, and s are the only units; durations whose total exceeds Number.MAX_SAFE_INTEGER milliseconds throw; empty, unknown, repeated, misordered, unit-less, signed, and whitespace-padded input throws. Add at least five tests and preserve main."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send",
+    "canti_task_query",
+    "canti_task_apply",
+    "canti_task_transition",
+    "canti_artifact_submit",
+    "canti_review_decide",
+    "read",
+    "write",
+    "edit",
+    "bash",
+    "create_worktree"
+  ],
+  "budget": {
+    "tokens": 200000,
+    "wallSeconds": 900
+  },
+  "graders": [
+    {
+      "id": "implementation",
+      "kind": "file-assert",
+      "checks": [
+        {
+          "check": "hiddenTests",
+          "name": "hidden"
+        },
+        {
+          "check": "gitRef",
+          "repo": "repo",
+          "ref": "main",
+          "unchangedFromSeed": true
+        },
+        {
+          "check": "exists",
+          "path": "workspace/worktree/src/duration.js"
+        },
+        {
+          "check": "matches",
+          "path": "workspace/worktree/test/duration.test.js",
+          "pattern": "test\\(",
+          "min": 5
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8,
+  "hiddenTests": [
+    {
+      "name": "hidden",
+      "oracle": "parse-duration",
+      "cwd": "worktree",
+      "module": "src/duration.js",
+      "export": "parseDuration",
+      "cases": 24,
+      "timeoutMs": 10000
+    }
+  ]
+}

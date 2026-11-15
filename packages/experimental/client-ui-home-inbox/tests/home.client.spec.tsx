@@ -21,6 +21,14 @@ async function open(scripted: Port, locale: typeof en | typeof zh = en) {
   return rendered
 }
 
+it('keeps the page idle when member access already ended before its first load', () => {
+  const scripted = port()
+  const access = new AbortController()
+  access.abort()
+  render(<Home port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
+  expect(scripted.getToday).not.toHaveBeenCalled()
+})
+
 describe('reading', () => {
   it('shows the day, one list of due work and decisions, the brief as prose, and resident rows', async () => {
     const scripted = port()

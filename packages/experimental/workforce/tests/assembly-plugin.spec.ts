@@ -362,7 +362,7 @@ describe('resuming assembly when the owner decides', () => {
     const approved = await h.ctx.workforce.decide(drafted.id, 'approved', owner, undefined, 1)
     const assembled = await h.ctx.workforce.assemble(approved.id)
     await h.ctx.workforce.startProbation(assembled.residentId)
-    const active = await h.ctx.workforce.completeProbation(assembled.residentId, { passRate: 1, evaluated: 4, note: 'passed' })
+    const active = await h.ctx.workforce.completeProbation(assembled.residentId, { passRate: 1, evaluated: 4, safetyPassed: true, note: 'passed' })
     const offboarding = await h.ctx.workforce.proposeOffboarding(active.residentId, { kind: 'other', detail: 'Retire' }, owner)
     await h.inbox.decide(InboxItemId(offboarding.inboxItemId), 'approved', owner)
     await h.ctx.workforce.offboard(offboarding.id, { kind: 'human', principal: 'owner', at: h.clock.now(), requestId: offboarding.inboxItemId })

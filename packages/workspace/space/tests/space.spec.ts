@@ -1122,3 +1122,24 @@ describe('space ledger', () => {
     await ctx.fiber.dispose()
   })
 })
+
+describe('private page creation', () => {
+  it('publishes a private page that other members never read, including inside the authorization callback', async () => {
+    const { space } = await boot()
+    const { id } = await space.createSpace('Private creation')
+    const alice = await space.inviteMember(id, null, 'Alice', 'member', 'test-password')
+    const bob = await space.inviteMember(id, null, 'Bob', 'member', 'test-password')
+    const base = { spaceId: id, title: 'Mine', kind: 'content' as const, bodyKind: 'prose' as const, mediaType: 'text/markdown', text: 'secret body' }
+    const seen: (string | undefined)[] = []
+    const created = await space.createPage({ ...base, actorId: alice.principalId, audience: 'private' }, () => {
+      seen.push(space.listPages(id).find(page => page.title === 'Mine')?.id)
+    })
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every(id => id === undefined)).toBe(true)
+    expect(space.resolveReadableRevision(created.page.id, alice.principalId)?.text).toBe('secret body')
+    expect(space.resolveReadableRevision(created.page.id, bob.principalId)).toBeUndefined()
+    const retried = await space.createPage({ ...base, title: 'Retried', actorId: alice.principalId, audience: 'private', requestId: 'req-1' })
+    expect(space.resolveReadableRevision(retried.page.id, bob.principalId)).toBeUndefined()
+    await expect(space.createPage({ ...base, title: 'Anonymous', audience: 'private' })).rejects.toMatchObject({ code: 'page/forbidden' })
+  })
+})

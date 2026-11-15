@@ -2,21 +2,19 @@
 
 English | [中文](architecture.zh.md)
 
-Read this before changing anything under `packages/`. It assumes you know Cordis; if you do not, start with the [primer](cordis-primer.md) or the [tutorial](cordis-tutorial/index.md).
+Before changing `packages/`, read this page and familiarize yourself with Cordis through the [primer](cordis-primer.md) or [tutorial](cordis-tutorial/index.md).
 
 ## Cordis
 
-[Cordis](cordis-primer.md) is the framework under dsh: plugins contribute services, typed events, and reversible effects to a shared context. Every part of the product is a plugin, including the model adapter, the tool registry, the session log, and the agent loop itself, so each is replaceable from configuration.
-
-There is no privileged core to patch: you extend dsh by mounting a plugin beside the others, and registrations are effects that unwind when their plugin unloads.
+[Cordis](cordis-primer.md) plugins contribute services, typed events, and reversible effects to a shared context. Configuration can replace any plugin, including the model adapter, tool registry, Session log, and agent loop. Extend dsh by mounting plugins whose registrations unwind on unload.
 
 ## Profiles and bundles
 
-A running `dsh` is a plugin tree composed at boot from ordered layers.
+`dsh` composes a plugin tree at boot from ordered layers.
 
 A **profile** is a named composition stored in the Harness home. It lists the bundles it stacks, holds any out-of-tree plugins it installs, and keeps the user's own `cordis.patch.yml`. `web`, `headless`, `sdk`, `sdk-minimal`, and `acp` ship as templates.
 
-A **bundle** is a distribution format for Cordis config rows and the code they mount, so whatever it inserts stays patchable by the layers above it.
+A **bundle** distributes Cordis config rows and mounted code. Later layers can patch its rows.
 
 Each declares itself in its own `package.json` under a `dsh` field: `dsh.profile` lists a profile's bundles, and `dsh.bundle` points at a bundle's patch file.
 
@@ -28,13 +26,11 @@ YAML controls HMR: base enables config-only `dsh-hmr`; headless, SDK and ACP dis
 
 Base includes [Plugin Manager](../packages/boot/plugin-manager/README.md) for Web and agents.
 
-To see the tree your machine boots:
+Inspect the configured tree before applying your own patches.
 
 ```sh
 dsh --profile web --dump-config
 ```
-
-Any row it prints can be replaced by a patch of your own.
 
 Composition mechanics are in [app-boot](../packages/boot/app-boot/README.md#profiles); config fields are in the generated [config catalog](config-catalog.md).
 
@@ -131,11 +127,13 @@ Session consumers know only the current logical format. Header-only `stat` and `
 
 ## Capability seams
 
-A **seam** is a swappable capability with three roles: a **Service Definition** declaring the interface, a **Service Provider** implementing it, and a **Consumer** using it, commonly a model-facing tool. A package may combine roles, but one role alone is not a seam; adding a capability means designing all three ([capability graph](capability-seams.md)).
+A **seam** makes a capability swappable. Design all three roles together. The **Service Definition** declares the interface, the **Service Provider** implements it, and the **Consumer** uses it, commonly as a model-facing tool. A package can combine roles ([capability graph](capability-seams.md)).
 
-Seams are why one provider swap changes the whole product. Filesystem and subprocess providers share one execution world, so pointing them at a remote sandbox moves Bash, PTY, and LSP with them, with no provider forks. [Subagent providers](subsystems/subagent.md) vary just as widely behind one interface, from a fresh child agent to a delegated turn in another product.
+Filesystem and subprocess providers share an execution environment. Pointing them at a remote sandbox moves Bash, PTY, and LSP together without provider forks. [Subagent providers](subsystems/subagent.md) share one interface for fresh child agents and delegated turns in other products.
 
 [Experimental Agent Teams](subsystems/agent-team.md) exposes opt-in `ctx.agentTeams` coordination with durable roster and task state plus direct inbox messaging over continuable subagents.
+
+Experimental organization plugins are opt-in. They compose durable residents, duty admission, agent messaging, workforce lifecycle, signal routing, and shared key results.
 
 ## Where new behavior goes
 
@@ -163,5 +161,12 @@ New behavior attaches to a documented extension point. Changing the loop itself 
 | Fork a session at a turn boundary | `ctx.agents.create({ sessionId, seed, meta: { parentSession, seedLength } })` — only agent-loop-published sessions persist |
 | Store sessions in a new backend | implement `SessionPersistence` (`create`/`open`/`stat`/`list`/`export`) over the shared handle scaffolding |
 | Scope a registration to one agent | use that agent's `agent.ctx` |
+| Provision a resident | use [`ctx.residents`](subsystems/resident.md) |
+| Deliver external duty triggers | use [`ctx.duties.registerSource`](subsystems/duty.md) |
+| Supply circle membership and coordinators | use [`ctx.agentBus.registerDirectory`](subsystems/agent-bus.md) |
+| Add a resident role template | use [`ctx.roleTemplates.register`](subsystems/workforce.md) |
+| Ingest records for watch duties | use [`ctx.signals`](subsystems/signals.md) |
+| Compute a bound key result | use [`ctx.objectives.registerResolver`](../packages/experimental/objectives/README.md) |
+| Add a Space saved view kind | [`ctx.spaceRegistry.registerViewKind`](../packages/workspace/space/README.md#saved-view-kinds) and a [keyed `space.view` renderer](../packages/experimental/client-ui-space-views/README.md) |
 
-The [extension cookbook](cookbook/extension-cookbook.md) maps features to capabilities and indexes the step-by-step guides for [packages](cookbook/adding-a-package.md), [tools](cookbook/adding-a-tool.md), [LLM adapters](cookbook/adding-an-llm-adapter.md), and [settings pages](cookbook/adding-a-settings-card.md). The [Conversation subsystem](subsystems/conversation.md) owns Chat-node assembly.
+See the [extension cookbook](cookbook/extension-cookbook.md) for wiring guides, [settings cards](cookbook/adding-a-settings-card.md) for settings UI, and the [Conversation subsystem](subsystems/conversation.md) for Chat-node assembly.

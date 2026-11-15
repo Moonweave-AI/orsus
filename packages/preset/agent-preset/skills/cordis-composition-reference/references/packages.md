@@ -194,7 +194,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-api-messages` | yes | Authenticated message source status and history management |
 | `@moonweaveai/dsh-experimental-api-speech-to-text` | yes | Authenticated experimental speech transcription for browser clients |
 | `@moonweaveai/dsh-experimental-auto-review` | no | Per-tool LLM authorization review for the Cantilune Auto permission preset |
-| `@moonweaveai/dsh-experimental-autonomy` | yes | Resident tool authorization, invocation checks, and inbox drafts |
+| `@moonweaveai/dsh-experimental-automations` | yes | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch |
 | `@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp` | yes | Experimental per-Session Chromium browser tools through chrome-devtools-mcp |
 | `@moonweaveai/dsh-experimental-browser-use-playwright-mcp` | yes | Experimental per-Session Chromium browser tools through @playwright/mcp |
 | `@moonweaveai/dsh-experimental-browser-use-stagehand-native` | yes | Experimental Stagehand browser tools with separately configured native models |
@@ -204,8 +204,9 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | no | Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge |
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | no | Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions |
 | `@moonweaveai/dsh-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
-| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page, dashboards, and signal radar: objective trees, cards and stories that recheck the viewer's Space access on every read |
+| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page, dashboards, signal radar, and an owner-only app center for MCP policy and external field ownership |
 | `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home, Inbox, and Planner: today's tasks, inbox decisions, and time blocks stored as two date properties |
+| `@moonweaveai/dsh-experimental-client-ui-knowledge` | yes | Command-palette knowledge questions with citations the asker can read, saved as a page or a task |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
 | `@moonweaveai/dsh-experimental-client-ui-org` | yes | Web organization chart and Workforce page: circles with members and roles, requisitions, probation, scorecards, offboarding, and rehire |
 | `@moonweaveai/dsh-experimental-client-ui-resident` | no | Web resident profile and memory page: charter, duties, autonomy matrix, threads, and current facts with human corrections |

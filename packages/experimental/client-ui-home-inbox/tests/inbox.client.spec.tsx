@@ -49,6 +49,14 @@ const unauthenticated = () => fail(new RemoteError('inbox/unauthenticated', 'sig
 const invalid = () => fail(new RemoteError('inbox/invalid-request', 'no', { reason: 'ids' }))
 const internal = () => fail(new RemoteError('gateway/internal', 'boom', {}))
 
+it('keeps the page idle when member access already ended before its first load', () => {
+  const scripted = port()
+  const access = new AbortController()
+  access.abort()
+  render(<Inbox port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
+  expect(scripted.list).not.toHaveBeenCalled()
+})
+
 describe('reading', () => {
   const items = [
     row(),
@@ -143,6 +151,16 @@ describe('reading', () => {
 })
 
 describe('decisions', () => {
+  it('does not submit a visible decision after member access ends', async () => {
+    const scripted = port()
+    const access = new AbortController()
+    render(<Inbox port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
+    const approve = await screen.findByRole('button', { name: en['action.approve'] })
+    access.abort()
+    fireEvent.click(approve)
+    expect(scripted.decide).not.toHaveBeenCalled()
+  })
+
   it('approves the focused item with its note and reloads', async () => {
     const items = [row(), row({ id: 'a2', title: 'Second' })]
     let calls = 0

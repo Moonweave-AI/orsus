@@ -4,7 +4,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
-import { SpaceStateError } from '@moonweaveai/dsh-space'
+import { setAuthorizedSpaceProperty, SpaceStateError } from '@moonweaveai/dsh-space'
 import * as plugin from '../src/index.ts'
 import { PlannerController, type PlannerControllerConfig } from '../src/planner/controller.ts'
 import type { PlannerPlaceRequest } from '../src/planner/types.ts'
@@ -58,6 +58,7 @@ interface Options {
   readonly ledger?: Record<string, readonly { readonly cost?: number }[]>
   readonly threads?: Record<string, readonly { readonly state: string; readonly kind: string }[]>
   readonly principals?: readonly { readonly id: string; readonly kind: string }[]
+  readonly queuedWrite?: Promise<void>
   readonly setProperty?: (
     pageId: string,
     propertyId: string,
@@ -115,12 +116,19 @@ function fixture(options: Options = {}) {
       { pageId: 'database-1', properties },
     ],
   }))
-  const setProperty = vi.fn(options.setProperty ?? (() => Promise.resolve({ stored: true, previewId: null })))
+  const write = options.setProperty ?? (() => Promise.resolve({ stored: true, previewId: null }))
+  const setProperty = vi.fn(async (
+    pageId: string, propertyId: string, text: string, actorId: string, expected: string | null, _previewId: null, authorize: () => void,
+  ) => {
+    await options.queuedWrite
+    authorize()
+    return await write(pageId, propertyId, text, actorId, expected)
+  })
   const assertPageAction = vi.fn((pageId: string) => {
     if (options.brokenPersona === true) throw new Error('registry offline')
     if (options.deniedPersona?.some(id => pageId === `persona-${id}`) === true) throw new SpaceStateError('page/forbidden', 'denied')
   })
-  ctx.provide('spaceRegistry', { snapshot, setProperty, assertPageAction } as never)
+  ctx.provide('spaceRegistry', { snapshot, [setAuthorizedSpaceProperty]: setProperty, assertPageAction } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
   const residents = options.residents ?? []
   ctx.provide('residents', {
@@ -136,7 +144,7 @@ function fixture(options: Options = {}) {
       blockEndPropertyId: options.config?.blockEndPropertyId ?? 'end',
     },
   }
-  return { controller: new PlannerController(ctx, config), ctx, setProperty, ledger, snapshot }
+  return { controller: new PlannerController(ctx, config), ctx, setProperty, ledger, snapshot, assertPageAction }
 }
 
 const signal = () => new AbortController().signal
@@ -277,6 +285,19 @@ describe('the view', () => {
     await expect(controller.getView(signal())).rejects.toThrow('registry offline')
   })
 
+  it('uses current task and persona access after a delayed ledger read', async () => {
+    const { controller, ledger, snapshot, assertPageAction } = fixture({ residents: [resident('visible')] })
+    const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
+    ledger.mockReturnValueOnce(read.promise)
+    const pending = controller.getView(signal())
+    expect(ledger).toHaveBeenCalledTimes(1)
+    const previous = snapshot()
+    snapshot.mockReturnValue({ ...previous, pages: [], taskMeta: [] })
+    assertPageAction.mockImplementation(() => { throw new SpaceStateError('page/forbidden', 'withdrawn') })
+    read.resolve([])
+    expect(await pending).toMatchObject({ tasks: [], lanes: [] })
+  })
+
   it('stops when the caller aborts before or after the lanes are read', async () => {
     const early = new AbortController()
     early.abort()
@@ -297,8 +318,8 @@ describe('placing a block', () => {
     await expect(controller.place(request({
       start: '2026-11-12T17:00:00Z', end: END, expectedStart: 'old-start', expectedEnd: 'old-end',
     }), signal())).resolves.toEqual({ pageId: 'task-1', start: START, end: END })
-    expect(setProperty).toHaveBeenNthCalledWith(1, 'task-1', 'start', START, ME, 'old-start')
-    expect(setProperty).toHaveBeenNthCalledWith(2, 'task-1', 'end', END, ME, 'old-end')
+    expect(setProperty).toHaveBeenNthCalledWith(1, 'task-1', 'start', START, ME, 'old-start', null, expect.any(Function))
+    expect(setProperty).toHaveBeenNthCalledWith(2, 'task-1', 'end', END, ME, 'old-end', null, expect.any(Function))
   })
 
   it('fails a missing or non-date property before writing', async () => {
@@ -385,6 +406,30 @@ describe('placing a block', () => {
     await expect(odd.controller.place(request(), signal())).rejects.toBe('boom')
   })
 
+  it('refuses a queued start when the exact verified member changes', async () => {
+    const queued = Promise.withResolvers<undefined>()
+    const write = vi.fn(() => Promise.resolve({ stored: true, previewId: null }))
+    const { controller, setProperty } = fixture({ queuedWrite: queued.promise, setProperty: write })
+    const pending = controller.place(request(), signal())
+    expect(setProperty).toHaveBeenCalledTimes(1)
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: 'other' } as never)
+    queued.resolve(undefined)
+    await expect(pending).rejects.toMatchObject({ code: 'planner/unauthenticated' })
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('refuses a queued start after the task leaves the member’s authorized snapshot', async () => {
+    const queued = Promise.withResolvers<undefined>()
+    const write = vi.fn(() => Promise.resolve({ stored: true, previewId: null }))
+    const { controller, snapshot } = fixture({ queuedWrite: queued.promise, setProperty: write })
+    const pending = controller.place(request(), signal())
+    const previous = snapshot()
+    snapshot.mockReturnValue({ ...previous, pages: [], taskMeta: [] })
+    queued.resolve(undefined)
+    await expect(pending).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'task' } })
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it('does not write the end when the caller aborts after the start', async () => {
     const controllerSignal = new AbortController()
     const { controller, setProperty } = fixture({
@@ -403,7 +448,7 @@ describe('plugin', () => {
     vi.useRealTimers()
     const ctx = new Context()
     roots.push(ctx)
-    ctx.provide('spaceRegistry', { snapshot: () => ({ pages: [], taskMeta: [], principals: [], propertyValues: [], pageMeta: [], databases: [] }), assertPageAction() {}, setProperty: () => Promise.resolve({ stored: true, previewId: null }) } as never)
+    ctx.provide('spaceRegistry', { snapshot: () => ({ pages: [], taskMeta: [], principals: [], propertyValues: [], pageMeta: [], databases: [] }), assertPageAction() {}, [setAuthorizedSpaceProperty]: () => Promise.resolve({ stored: true, previewId: null }) } as never)
     ctx.provide('verifiedSpaceMember', () => undefined)
     ctx.provide('residents', { list: () => [], threads: () => [] } as never)
     ctx.provide('humanInbox', { list: () => ({ items: [], total: 0 }) } as never)

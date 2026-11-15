@@ -266,7 +266,25 @@ export interface SkillProvider {
   readonly get: (candidate: SkillCandidate, options: SkillLookupOptions) => Promise<SkillDefinition | undefined>
 }
 
-/** Registration-scoped lifecycle and invalidation capability borrowed by one provider. */
+/**
+ * Visibility rule consulted for every candidate before it can win a skill name.
+ * A rejected candidate is absent from catalogs and cannot be loaded, whichever provider reported it,
+ * and a lower-ranked candidate of the same name then wins instead.
+ */
+export interface SkillGate {
+  /** Unique gate name in its layer. */
+  readonly name: string
+  /**
+   * Decide whether one candidate may be seen by the viewing scope. Synchronous and free of side effects.
+   * Call {@link SkillProviderControl.invalidate} when the decision for any candidate changes.
+   * @param candidate - provider-reported candidate, before duplicate-name resolution.
+   * @param options - view options of the lookup; `scope` identifies the viewing agent.
+   * @returns `false` to remove the candidate from this lookup.
+   */
+  readonly admits: (candidate: SkillCandidate, options: SkillViewOptions) => boolean
+}
+
+/** Registration-scoped lifecycle and invalidation capability borrowed by one provider or gate. */
 export interface SkillProviderControl {
   /** Aborts if registration fails or when the exact provider registration is disposed. */
   readonly signal: AbortSignal
@@ -327,6 +345,8 @@ interface CollectResult {
 class SkillLayer implements ScopeLayer {
   /** Providers registered through contexts carrying this scope, insertion-ordered. */
   readonly providers: NamedEntries<RegisteredProvider>
+  /** Visibility gates registered through contexts carrying this scope. */
+  readonly gates: NamedEntries<SkillGate>
   /** Runtime skills registered through contexts carrying this scope. */
   readonly runtime = new Map<string, SkillDefinition>()
 
@@ -334,11 +354,14 @@ class SkillLayer implements ScopeLayer {
     this.providers = new NamedEntries(name => new Error(scope === undefined
       ? `a skill provider named "${name}" is already registered`
       : `a skill provider named "${name}" is already registered in this scope`))
+    this.gates = new NamedEntries(name => new Error(scope === undefined
+      ? `a skill gate named "${name}" is already registered`
+      : `a skill gate named "${name}" is already registered in this scope`))
   }
 
   /** Whether every contribution table in this aggregate layer is empty. */
   isEmpty(): boolean {
-    return this.providers.isEmpty() && this.runtime.size === 0
+    return this.providers.isEmpty() && this.gates.isEmpty() && this.runtime.size === 0
   }
 }
 
@@ -420,6 +443,48 @@ export class SkillRegistry extends Service {
           }
         },
         { label: 'skills.registerProvider()' },
+      )
+    } catch (error) {
+      lifecycle.abort(error)
+      throw error
+    }
+  }
+
+  /**
+   * Register a visibility gate synchronously during plugin apply, into the calling context's layer.
+   * Every gate of the global layer and of the viewing scope's chain is consulted for every candidate
+   * of every layer before duplicate names are resolved, so a gate can both withhold a name from all
+   * providers and pin a name to one provider's bytes. A gate that throws rejects the candidate.
+   * Duplicate names within one layer throw. Fiber disposal removes the gate and invalidates catalog caches.
+   * @param create - synchronous factory receiving this registration's lifecycle and invalidation control.
+   * @returns the exact Cordis effect disposer that removes this gate.
+   */
+  registerGate(create: (control: SkillProviderControl) => SkillGate): () => void {
+    const lifecycle = new AbortController()
+    let registration: { layer: SkillLayer; name: string } | undefined
+    let gate: SkillGate
+    const control: SkillProviderControl = {
+      signal: lifecycle.signal,
+      invalidate: () => {
+        const active = registration
+        if (active !== undefined && active.layer.gates.get(active.name) === gate) this.invalidateCache()
+      },
+    }
+    try {
+      gate = create(control)
+      const name = gate.name
+      return this.layers.effect(
+        this.ctx,
+        (layer) => {
+          const undo = layer.gates.insert(name, gate)
+          registration = { layer, name }
+          return () => {
+            registration = undefined
+            undo()
+            lifecycle.abort(new Error(`skill gate "${name}" disposed`))
+          }
+        },
+        { label: 'skills.registerGate()' },
       )
     } catch (error) {
       lifecycle.abort(error)
@@ -554,23 +619,27 @@ export class SkillRegistry extends Service {
     // the farther ones — the tools registry's shadowing rule. Rank decides
     // duplicates only within one layer.
     const layers = [this.layers.global, ...this.layers.chainLayers(options.scope)]
+    const gates = layers.flatMap(layer => [...layer.gates.values()])
     const merged = new Map<string, IndexedCandidate>()
     let cacheable = true
     for (const layer of layers) {
-      const collected = await this.collectLayer(layer, options)
+      const collected = await this.collectLayer(layer, options, gates)
       if (!collected.cacheable) cacheable = false
       for (const entry of collected.entries) merged.set(entry.candidate.name, entry)
     }
     return { entries: merged, cacheable }
   }
 
-  private async collectLayer(layer: SkillLayer, options: SkillLookupOptions): Promise<LayerCollectResult> {
+  private async collectLayer(
+    layer: SkillLayer, options: SkillViewOptions, gates: readonly SkillGate[],
+  ): Promise<LayerCollectResult> {
     const collected = await this.listLayerCandidates(layer, options)
     collected.entries.sort(compareIndexedCandidates)
     const seen = new Set<string>()
     const result: IndexedCandidate[] = []
     for (const entry of collected.entries) {
       const skill = entry.candidate
+      if (!this.admitted(gates, skill, options)) continue
       if (seen.has(skill.name)) {
         this.ctx.logger.warn(`skill "${skill.name}" from ${skill.source} ignored because a higher-priority skill already exists`)
         continue
@@ -579,6 +648,19 @@ export class SkillRegistry extends Service {
       result.push(entry)
     }
     return { entries: result, cacheable: collected.cacheable }
+  }
+
+  /** Whether every gate admits the candidate; a throwing gate rejects it and is logged. */
+  private admitted(gates: readonly SkillGate[], candidate: SkillCandidate, options: SkillViewOptions): boolean {
+    for (const gate of gates) {
+      try {
+        if (!gate.admits(candidate, options)) return false
+      } catch (error) {
+        this.ctx.logger.warn(`skill gate "${gate.name}" rejected "${candidate.name}": ${errorMessage(error)}`)
+        return false
+      }
+    }
+    return true
   }
 
   private async listLayerCandidates(layer: SkillLayer, options: SkillLookupOptions): Promise<LayerCollectResult> {

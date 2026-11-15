@@ -2,7 +2,7 @@
 import type { SpaceSnapshot } from '@moonweaveai/dsh-space/types'
 
 const accessReasons: ReadonlySet<string> = new Set([
-  'grant', 'grant-revoked', 'member', 'settings', 'audience',
+  'grant', 'grant-revoked', 'member', 'member-role', 'settings', 'audience',
   'space-archived', 'space-restored', 'page-trashed', 'page-restored', 'page-purged', 'page-deleted',
   // Page metadata includes inherited permission ancestry and aclMode.
   'page-updated', 'mount-attached', 'mount-detached', 'mount-changed',

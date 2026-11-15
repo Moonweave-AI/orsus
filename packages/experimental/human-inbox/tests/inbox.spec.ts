@@ -253,6 +253,34 @@ describe('decide', () => {
     expect(inbox.audit(item.id)[1]).not.toHaveProperty('note')
   })
 
+  it('rechecks the caller after earlier writes and denies without reading or settling the item', async () => {
+    const earlier = await inbox.post(draft())
+    const pending = await inbox.post(draft({ expiresAt: h.clock.now().getTime() + 1 }))
+    await h.clock.advance(1)
+    let authorized = true
+    const authorize = vi.fn(() => authorized)
+    const changes: InboxChange[] = []
+    inbox.onChange((change) => {
+      changes.push(change)
+      if (change.item.id === earlier.id) authorized = false
+    })
+    const first = inbox.decide(earlier.id, 'approved', alice, undefined, authorize)
+    const second = inbox.decide(pending.id, 'approved', alice, undefined, authorize)
+    const missing = inbox.decide(InboxItemId('missing'), 'approved', alice, undefined, authorize)
+    expect(authorize).not.toHaveBeenCalled()
+    const results = await Promise.allSettled([first, second, missing])
+    expect(results).toEqual([
+      { status: 'fulfilled', value: expect.objectContaining({ state: 'approved' }) },
+      { status: 'rejected', reason: expect.any(InboxDecisionForbidden) },
+      { status: 'rejected', reason: expect.any(InboxDecisionForbidden) },
+    ])
+    expect(authorize).toHaveBeenCalledTimes(3)
+    expect(inbox.get(pending.id)).toEqual(pending)
+    expect(inbox.audit(pending.id).map(entry => entry.action)).toEqual(['posted'])
+    expect(h.media.records('inbox_item', 'items')[pending.id]).toEqual(pending)
+    expect(changes.map(change => change.item.id)).toEqual([earlier.id])
+  })
+
   it('acknowledges information kinds with done', async () => {
     const item = await inbox.post(draft({ kind: 'reminder' }))
     expect((await inbox.decide(item.id, 'done', alice)).state).toBe('done')

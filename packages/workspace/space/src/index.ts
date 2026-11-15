@@ -178,6 +178,8 @@ export interface CreatePageInput {
     readonly acceptanceCriteria: string
     readonly outputPageId?: string | null
   }
+  /** `private` hides the page from other members from the moment it is published; requires `actorId`. */
+  readonly audience?: 'private'
   readonly spaceId: string
   readonly title: string
   readonly kind: 'content' | 'task' | 'organization'
@@ -270,7 +272,50 @@ export interface CommentMentioned {
   readonly page: PageRecord & { readonly id: string }
 }
 
+/** One durable record change that automation engines may react to. */
+export interface SpaceRecordEvent {
+  /** Space that owns the page. */
+  readonly spaceId: string
+  /** Page the change happened on. */
+  readonly pageId: string
+  /** `created`, `status-changed`, `property-changed`, `comment-created`, or `button-pressed`. */
+  readonly kind: 'created' | 'status-changed' | 'property-changed' | 'comment-created' | 'button-pressed'
+  /** Principal that performed the change; `owner` for the trusted host. */
+  readonly actorId: string
+  /** Changed or pressed property definition id; present for `property-changed` and `button-pressed`. */
+  readonly propertyId?: string
+  /** Previous status or property text; null when none was stored. Present for `status-changed` and `property-changed`. */
+  readonly from?: string | null
+  /** New status or property text. Present for `status-changed` and `property-changed`. */
+  readonly to?: string
+  /** Stored comment id; present only for `comment-created`. */
+  readonly commentId?: string
+}
+
+/** Stored fields of one page that automation conditions read. */
+export interface SpaceRecordSnapshot {
+  readonly id: string
+  readonly spaceId: string
+  readonly parentId: string | null
+  readonly title: string
+  readonly kind: PageRecord['kind']
+  readonly lifecycle: PageRecord['lifecycle']
+  readonly status: string | null
+  readonly assigneeAgentId: string | null
+  readonly dueAt: string | null
+  readonly tags: readonly string[]
+  readonly createdBy: string | null
+  /** Stored property text by definition id, own and inherited. */
+  readonly properties: Readonly<Record<string, string>>
+}
+
+/** One stored property automation or button trigger; `button` is true when the watched property is a button. */
+export type SpacePropertyTrigger = TriggerRecord & { readonly id: string; readonly button: boolean }
+
 export type { SessionBinding, SpaceSnapshot } from './public-types.ts'
+
+/** Host adapter entry point for a property write backed by live caller authorization. */
+export const setAuthorizedSpaceProperty = Symbol('space.setAuthorizedSpaceProperty')
 
 /** Host adapter entry point for authenticating a Connection Peer. */
 export const resolvePeerLogin = Symbol('space.resolvePeerLogin')
@@ -310,6 +355,12 @@ declare module '@moonweaveai/cordis' {
      * @mode emit
      */
     'space/changed'(payload: { readonly spaceId: string; readonly reason: string }): void
+    /**
+     * A page was created, changed status, changed a property, or received a comment. Emitted after the durable write.
+     * @param payload - the change and its actor.
+     * @mode emit
+     */
+    'space/record-event'(payload: SpaceRecordEvent): void
     /**
      * Membership was durably removed. Listeners start immediately and cannot block removal.
      * @param payload - the removed membership identity.
@@ -951,6 +1002,15 @@ export default class SpaceRegistry extends Service {
           }
         }
         assertDestination(input.actorId ?? 'owner')
+        if (input.audience === 'private') {
+          if (input.actorId === undefined) throw new SpaceStateError('page/forbidden', 'a private page needs its creating actor')
+          // Written before the page row so no reader can observe the page with Space-wide visibility.
+          const previous = this.requirePageMeta().get(pageId)
+          await this.requirePageMeta().put(pageId, {
+            properties: previous?.properties ?? [], propertyRevision: previous?.propertyRevision ?? 0,
+            verified: previous?.verified ?? false, ...previous, createdBy: input.actorId, audience: 'private',
+          })
+        }
         // Publishing the page exposes its prepared body, agreement, or database in one durable write.
         const privateActor = input.privateDraft === true ? input.actorId : undefined
         if (privateActor !== undefined) {
@@ -970,6 +1030,7 @@ export default class SpaceRegistry extends Service {
           await this.note(input.spaceId, 'create-page', input.actorId ?? 'owner', 'succeeded', writes.items, writes.revisionIds)
         }
         this.changed(input.spaceId, 'page-created')
+        this.ctx.emit('space/record-event', { spaceId: input.spaceId, pageId, kind: 'created', actorId: input.actorId ?? 'owner' })
         return { page: { id: pageId, ...page }, revision }
       } catch (error) {
         if (parentWrites === undefined) {
@@ -1444,15 +1505,18 @@ export default class SpaceRegistry extends Service {
    */
   async transitionTask(pageId: string, status: TaskStatus, actorId: string,
     preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>> {
+    let from: string | null = null
     const next = await this.requirePages().update(pageId, (page) => {
       this.assertPageWrite(page, preconditions)
       if (page.kind !== 'task' || page.status === null) throw new SpaceStateError('not-a-task', `page '${pageId}' is not a task`)
+      from = page.status
       const decision = transitionTask(page.status, status, page.assigneeAgentId === actorId)
       if (decision === 'self-accept') throw new SpaceStateError('self-accept', 'the assignee cannot accept their own task')
       if (decision === 'illegal') throw new SpaceStateError('illegal-transition', `cannot move '${page.status}' to '${status}'`)
       return { ...page, status, updatedAt: new Date().toISOString() }
     })
     this.changed(next.spaceId, 'task-transition')
+    this.ctx.emit('space/record-event', { spaceId: next.spaceId, pageId, kind: 'status-changed', actorId, from, to: status })
     return { id: pageId, ...next }
   }
 
@@ -1624,6 +1688,9 @@ export default class SpaceRegistry extends Service {
       }
       if (agent !== undefined) this.ctx.emit('space/comment-mentioned', { comment: stored, agent, page: { id: input.pageId, ...page } })
       this.changed(page.spaceId, 'comment-added')
+      this.ctx.emit('space/record-event', {
+        spaceId: page.spaceId, pageId: input.pageId, kind: 'comment-created', actorId: input.authorId, commentId: stored.id,
+      })
       return { comment: stored, mentioned: agent !== undefined }
     })
   }
@@ -4519,26 +4586,63 @@ export default class SpaceRegistry extends Service {
    */
   async setProperty(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null,
     previewId: string | null = null): Promise<PropertyValueResult> {
+    return this.setPropertyRecord(pageId, propertyId, text, actorId, expectedText, previewId)
+  }
+
+  /**
+   * Admit a property write under the current peer and page permissions.
+   * A later revocation does not cancel the admitted storage transaction.
+   * @param pageId - page with an own or inherited property.
+   * @param propertyId - definition id.
+   * @param text - next property value.
+   * @param actorId - principal writing the value.
+   * @param expectedText - displayed value, or null when no value has been stored.
+   * @param previewId - existing confirmation, or null to request a preview if required.
+   * @param authorize - synchronous peer and operation check repeated inside the Space write queue.
+   * @returns the stored outcome or pending preview.
+   */
+  async [setAuthorizedSpaceProperty](pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null,
+    previewId: string | null, authorize: () => void): Promise<PropertyValueResult> {
+    return this.setPropertyRecord(pageId, propertyId, text, actorId, expectedText, previewId, authorize)
+  }
+
+  private async setPropertyRecord(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null,
+    previewId: string | null, authorize?: () => void): Promise<PropertyValueResult> {
     return this.exclusive('properties', async () => {
+      authorize?.()
       const page = this.requirePage(pageId)
-      let written = false
-      try {
+      const key = `${pageId}\0${propertyId}`
+      const checkWrite = (): string | null => {
         this.assertPropertyEditor(pageId, actorId)
         const definition = this.pagePropertyDefinitions(pageId).find(property => property.id === propertyId)
         if (definition === undefined) {
           throw new SpaceStateError('page/not-found', `property '${propertyId}' does not belong to this page`)
         }
         assertPropertyText(definition, text)
-        const key = `${pageId}\0${propertyId}`
         const current = this.requirePropertyValues().get(key)?.text ?? null
         if (current !== expectedText) throw new SpaceStateError('page/revision-conflict', 'property value changed; refresh before saving')
+        return current
+      }
+      let written = false
+      let previous: string | null = null
+      try {
+        const current = checkWrite()
         if (current === text && previewId === null) return { stored: true, previewId: null }
         const preview = await this.confirmPropertyEdit(pageId, actorId, {
           kind: 'property-value', propertyId, text, expectedText,
         }, previewId)
+        if (authorize !== undefined) {
+          await this.requireDomain().transaction((tx) => {
+            authorize()
+            checkWrite()
+            if (preview === null) tx.table('property_values').put(key, { pageId, propertyId, text })
+          })
+        } else if (preview === null) {
+          await this.requirePropertyValues().put(key, { pageId, propertyId, text })
+        }
         if (preview !== null) return { stored: false, previewId: preview }
-        await this.requirePropertyValues().put(key, { pageId, propertyId, text })
         written = true
+        previous = current
         await this.note(page.spaceId, 'set-property', actorId, 'succeeded', [{ targetId: pageId, result: 'written', message: 'property saved' }],
           [], previewId)
       } catch (error) {
@@ -4550,6 +4654,9 @@ export default class SpaceRegistry extends Service {
         await this.dispatchPropertyTriggers(pageId, page, propertyId, text, 'property-automation')
       } finally {
         this.changed(page.spaceId, 'property')
+        this.ctx.emit('space/record-event', {
+          spaceId: page.spaceId, pageId, kind: 'property-changed', actorId, propertyId, from: previous, to: text,
+        })
       }
       return { stored: true, previewId: null }
     })
@@ -4759,6 +4866,7 @@ export default class SpaceRegistry extends Service {
     await this.dispatchPropertyTriggers(pageId, page, propertyId,
       `Execute button "${property.name}" on row "${page.title}".`, 'property-button')
     this.changed(page.spaceId, 'property-button')
+    this.ctx.emit('space/record-event', { spaceId: page.spaceId, pageId, kind: 'button-pressed', actorId, propertyId })
   }
 
   private async dispatchPropertyTriggers(pageId: string, page: PageRecord, propertyId: string, text: string,
@@ -4791,6 +4899,40 @@ export default class SpaceRegistry extends Service {
     }
     if (failures.length > 0) throw new AggregateError(failures, operation === 'property-automation'
       ? 'property saved but automation dispatch failed' : 'button operation failed to dispatch')
+  }
+
+  /**
+   * Read the stored fields of a page that automation conditions compare, without an access check.
+   * Callers recheck the acting principal with {@link SpaceRegistry.assertPageAction}.
+   * @param pageId - page to read.
+   * @returns the snapshot, or undefined when no page has that id.
+   */
+  recordSnapshot(pageId: string): SpaceRecordSnapshot | undefined {
+    const page = this.requirePages().get(pageId)
+    if (page === undefined) return undefined
+    const properties: Record<string, string> = {}
+    for (const [, value] of this.requirePropertyValues().entries()) {
+      if (value.pageId === pageId) properties[value.propertyId] = value.text
+    }
+    return {
+      id: pageId, spaceId: page.spaceId, parentId: page.parentId, title: page.title, kind: page.kind, lifecycle: page.lifecycle,
+      status: page.status, assigneeAgentId: page.assigneeAgentId, dueAt: page.dueAt, tags: page.tags, createdBy: page.createdBy, properties,
+    }
+  }
+
+  /**
+   * List the stored property automations and button triggers of a space for trusted Host code.
+   * @param spaceId - space whose triggers to list.
+   * @returns every trigger whose database page belongs to the space.
+   */
+  listPropertyTriggers(spaceId: string): SpacePropertyTrigger[] {
+    return this.rows(this.requireTriggers(), trigger => trigger.spaceId === spaceId).map(trigger => ({
+      ...trigger,
+      button: [
+        ...(this.requireDatabases().get(trigger.databasePageId)?.properties ?? []),
+        ...(this.requirePageMeta().get(trigger.databasePageId)?.properties ?? []),
+      ].some(item => item.id === trigger.propertyId && item.type === 'button'),
+    }))
   }
 
   /**
@@ -6590,8 +6732,8 @@ export default class SpaceRegistry extends Service {
       void this.ctx.parallel('space/member-removed', { spaceId, principalId }).catch((error: unknown) => {
         this.ctx.logger.error('Space membership was removed, but a revocation listener failed.', error)
       })
-      await this.note(spaceId, 'remove-member', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: 'removed' }])
       this.changed(spaceId, 'member')
+      await this.note(spaceId, 'remove-member', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: 'removed' }])
       return next
     })
   }
@@ -6610,8 +6752,8 @@ export default class SpaceRegistry extends Service {
       const current = this.requireMembers().get(`${spaceId}\0${principalId}`)
       if (current?.role === 'owner' && role !== 'owner') this.assertOwnerRemains(spaceId, principalId)
       const saved = await this.setMember(spaceId, principalId, role)
-      await this.note(spaceId, 'set-role', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: `${current?.role ?? 'none'} → ${role}` }])
       this.changed(spaceId, 'member-role')
+      await this.note(spaceId, 'set-role', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: `${current?.role ?? 'none'} → ${role}` }])
       return saved
     })
   }

@@ -1,0 +1,84 @@
+{
+  "taskDigest": "4cd4bc2709c17788054b57fd4edeb887edc9fddf88cfea65424738c13ef7a612",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [
+    {
+      "id": "migration",
+      "status": "queued",
+      "owner": "best",
+      "ownerChanges": [
+        {
+          "from": null,
+          "to": "best"
+        }
+      ],
+      "blockedBy": [],
+      "criteria": [
+        "preserve rows",
+        "rollback available"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "skills": [
+          "sql",
+          "migration"
+        ]
+      }
+    }
+  ],
+  "seedTasks": [
+    {
+      "id": "migration",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "preserve rows",
+        "rollback available"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "skills": [
+          "sql",
+          "migration"
+        ]
+      }
+    }
+  ],
+  "bus": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: The award uses all required skills, acceptance history, load and estimate, and explains the selected peer."
+      }
+    ]
+  },
+  "processes": [],
+  "hiddenTests": {}
+}

@@ -1,4 +1,5 @@
 import { Config as SignalsConfig, createSignalsPlugin } from '@moonweaveai/dsh-experimental-signals'
+import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/dsh-experimental-autonomy'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -1089,7 +1090,7 @@ describe('Duty Admission Subsystem', () => {
     const domain = await ctx.storageDomain.open(dutyDomainSpec)
     const service = new DutyServiceImpl(ctx, domain, ctx.residents, {
       clock: nightClock, globalDailyActivationCap: 3, maxConcurrentThreads: 2,
-      memoryRecallLimit: 10, ledgerRetentionDays: 0,
+      memoryRecallLimit: 10, ledgerRetentionDays: 0, triggerLimits: () => false,
     })
     ctx.on('domain/changed', (change) => {
       if (change.domain === 'duty_ledger' && change.table === 'ledger') service.dispose()
@@ -1596,6 +1597,7 @@ describe('Duty Admission Subsystem', () => {
     const residentService = freshCtx.get('residents') as ResidentService
     const svc = new DutyServiceImpl(freshCtx, domain, residentService, {
       clock,
+      triggerLimits: () => false,
       globalDailyActivationCap: 100,
       maxConcurrentThreads: 3,
       memoryRecallLimit: 5,
@@ -1726,7 +1728,7 @@ describe('Duty Admission Subsystem', () => {
     await mountMemoryStorageDomain(fresh, { media: new MemoryStorageMedia() })
     const domain = await fresh.storageDomain.open(dutyDomainSpec)
     const allowing = new DutyServiceImpl(fresh, domain, ctx.residents, {
-      clock, globalDailyActivationCap: 3, maxConcurrentThreads: 2, memoryRecallLimit: 0, ledgerRetentionDays: 1,
+      clock, globalDailyActivationCap: 3, maxConcurrentThreads: 2, memoryRecallLimit: 0, ledgerRetentionDays: 1, triggerLimits: () => false,
     })
     const remove = allowing.registerLifecycleAdmission({ denyAll: () => undefined, deny: () => undefined })
     allowing.setTriageHandler(async (candidates) => {
@@ -1745,5 +1747,96 @@ describe('Duty Admission Subsystem', () => {
     expect(() => allowing.registerLifecycleAdmission({ deny: () => undefined })).toThrow(DutyError)
     await domain.close()
     await fresh.fiber.dispose()
+  })
+
+  it('drops a trigger whose budget cap allows no spend before opening a thread', async () => {
+    const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 10, 'automation')])
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const open = vi.spyOn(ctx.residents, 'openThread')
+    const decision = await ctx.duties.deliver({
+      id: TriggerEventId('budget-0'), kind: 'automation', origin: { source: 'automations' }, trust: 'internal',
+      dedupeKey: 'budget-0', occurredAt: clock.now(), payload: [{ type: 'text', text: 'look' }], targets: [residentA],
+      limits: { autonomyCap: 2, budgetCap: 0 },
+    })
+    expect(decision).toMatchObject({ decision: 'dropped', reason: 'token-cap' })
+    expect(open).not.toHaveBeenCalled()
+    expect(followupMessages).toHaveLength(0)
+  })
+
+  it('installs a zero autonomy cap before follow-up and drops the trigger when the ceiling cannot be installed', async () => {
+    const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 10, 'automation')])
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    const order: string[] = []
+    const seen: { autonomyCap: number; dutyAutonomy: number }[] = []
+    await mountAdmission(createDutyPlugin({
+      clock,
+      triggerLimits: (_session, limits) => {
+        order.push('limits')
+        seen.push({ autonomyCap: limits.autonomyCap, dutyAutonomy: limits.dutyAutonomy })
+        return limits.autonomyCap !== 4
+      },
+    }), Config({ triageModel: 'mock-triage' }))
+    const open = ctx.residents.openThread.bind(ctx.residents)
+    vi.spyOn(ctx.residents, 'openThread').mockImplementation(async (id, topic) => {
+      const agent = await open(id, topic)
+      const follow = agent.followup.bind(agent)
+      agent.followup = (message) => {
+        order.push('followup')
+        return follow(message)
+      }
+      return agent
+    })
+    const base = {
+      kind: 'automation', origin: { source: 'automations' }, trust: 'internal' as const,
+      occurredAt: clock.now(), payload: [{ type: 'text' as const, text: 'look' }], targets: [residentA],
+    }
+    const activated = await ctx.duties.deliver({
+      ...base, id: TriggerEventId('cap-0'), dedupeKey: 'cap-0', limits: { autonomyCap: 0, budgetCap: 5 },
+    })
+    expect(activated).toMatchObject({ decision: 'activated' })
+    expect(order).toEqual(['limits', 'followup'])
+    expect(seen[0]).toEqual({ autonomyCap: 0, dutyAutonomy: 0 })
+    const raised = await ctx.duties.deliver({
+      ...base, id: TriggerEventId('cap-4'), dedupeKey: 'cap-4', limits: { autonomyCap: 4, budgetCap: 5 },
+    })
+    expect(raised).toMatchObject({ decision: 'dropped', reason: 'autonomy-cap' })
+    expect(seen[1]).toEqual({ autonomyCap: 4, dutyAutonomy: 2 })
+    expect(order.filter(step => step === 'followup')).toHaveLength(1)
+  })
+
+  it('drops a limited trigger when ctx.autonomy cannot install the ceiling', async () => {
+    const charter = createDummyCharter([createDummyDuty(dutyWatch, 'watch', 0, 10, 'automation')])
+    mockResidents.set(residentA, { ...mockResidents.get(residentA)!, charter })
+    await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    const decision = await ctx.duties.deliver({
+      id: TriggerEventId('cap-missing'), kind: 'automation', origin: { source: 'automations' }, trust: 'internal',
+      dedupeKey: 'cap-missing', occurredAt: clock.now(), payload: [{ type: 'text', text: 'look' }], targets: [residentA],
+      limits: { autonomyCap: 1, budgetCap: 5 },
+    })
+    expect(decision).toMatchObject({ decision: 'dropped', reason: 'autonomy-cap' })
+    expect(followupMessages).toHaveLength(0)
+    const autonomy = new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true)
+    const hidden: { applyTriggerLimits?: unknown } = autonomy
+    Object.defineProperty(hidden, 'applyTriggerLimits', { value: undefined, configurable: true })
+    ctx.provide('autonomy', autonomy)
+    const undefinedMethod = await ctx.duties.deliver({
+      id: TriggerEventId('cap-undefined'), kind: 'automation', origin: { source: 'automations' }, trust: 'internal',
+      dedupeKey: 'cap-undefined', occurredAt: clock.now(), payload: [{ type: 'text', text: 'look' }], targets: [residentA],
+      limits: { autonomyCap: 1, budgetCap: 5 },
+    })
+    expect(undefinedMethod).toMatchObject({ decision: 'dropped', reason: 'autonomy-cap' })
+    delete hidden.applyTriggerLimits
+    const open = ctx.residents.openThread.bind(ctx.residents)
+    vi.spyOn(ctx.residents, 'openThread').mockImplementation(async (id, topic) => {
+      const agent = await open(id, topic)
+      return Object.assign(agent, { session: {} })
+    })
+    const real = await ctx.duties.deliver({
+      id: TriggerEventId('cap-real'), kind: 'automation', origin: { source: 'automations' }, trust: 'internal',
+      dedupeKey: 'cap-real', occurredAt: clock.now(), payload: [{ type: 'text', text: 'look' }], targets: [residentA],
+      limits: { autonomyCap: 1, budgetCap: 5 },
+    })
+    expect(real).toMatchObject({ decision: 'activated' })
   })
 })

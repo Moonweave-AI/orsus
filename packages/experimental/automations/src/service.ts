@@ -1,0 +1,764 @@
+/**
+ * Provider of `ctx.automations`: stores rules, matches events to them, rechecks the authorizer's access before
+ * each action, and records every dispatch as a run.
+ * @module @moonweaveai/dsh-experimental-automations/service
+ */
+
+import { z } from 'zod'
+import type { DutyService } from '@moonweaveai/dsh-experimental-duty'
+import { TriggerEventId } from '@moonweaveai/dsh-experimental-duty'
+import type { HumanInboxService, InboxChange } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
+import type { ExternalAutonomy, ExternalAutonomyDecision } from './autonomy-gate.ts'
+import { evaluateCondition, triggerMatches } from './conditions.ts'
+import { agentPayload, approvalRequest, outcomeOf } from './dispatch.ts'
+import {
+  AutomationClosed, AutomationExternalFailed, AutomationForbidden, AutomationInvalid, AutomationLimitExceeded,
+  AutomationNoExecutor, AutomationNotFound,
+} from './errors.ts'
+import { adaptLegacyTrigger, isLegacyId } from './legacy.ts'
+import type { PendingExternal, ruleDomainSpec, runDomainSpec } from './schema.ts'
+import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, TRIGGER_KINDS } from './types.ts'
+import type {
+  ActionReceipt, AutomationAction, AutomationEditor, AutomationEvent, AutomationRule, AutomationRulePatch,
+  AutomationRuleView, AutomationRun, AutomationRunChange, AutomationRunListener, AutomationSpacePort, AutomationsService,
+  AutomationTestResult, ExternalAction, ExternalExecutor, NewAutomationRule, RecordSnapshot, RunQuery,
+} from './types.ts'
+import { externalDigest, isExternal, validateBody } from './validate.ts'
+import type { RuleLimits } from './validate.ts'
+
+/** Rule domain the service holds open. The caller closes it after {@link AutomationsEngine.close}. */
+export type RuleDomain = Domain<typeof ruleDomainSpec>
+
+/** Run domain the service holds open. The caller closes it after {@link AutomationsEngine.close}. */
+export type RunDomain = Domain<typeof runDomainSpec>
+
+/** Tunables and dependencies of one service. */
+export interface AutomationsEngineOptions {
+  readonly clock: Clock
+  /** Mints the raw text of a new id. Blank text is rejected. */
+  readonly ids: () => string
+  readonly space: AutomationSpacePort
+  readonly duties: Pick<DutyService, 'deliver'>
+  readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'onChange'>
+  readonly limits: RuleLimits
+  /** Most stored rules. */
+  readonly maxRules: number
+  /** Most stored rules per scope page. */
+  readonly maxRulesPerScope: number
+  /** Most stored runs. The oldest finished runs are removed first. */
+  readonly maxRunsRetained: number
+  /** Most ancestors examined when matching a record to a rule's scope. */
+  readonly maxScopeDepth: number
+  /** Seconds in the window that bounds how often one rule fires for one record. */
+  readonly loopWindowSeconds: number
+  /** Most times one rule starts for one record within the window before further events are skipped. */
+  readonly maxFiresPerRecordInWindow: number
+  /** Seconds between checks for schedule rules. */
+  readonly scheduleTickSeconds: number
+  /** Minutes between scans for due records. */
+  readonly dueScanMinutes: number
+  /** Most due records examined for one rule in one scan. */
+  readonly maxDueRecordsPerScan: number
+  /** Seconds an external executor may run. */
+  readonly externalTimeoutSeconds: number
+  /** Hours before an approval request lapses. */
+  readonly approvalExpiryHours: number
+  /**
+   * Receives a failure that happens outside a caller's request, such as a timer tick.
+   * @param error - the failure.
+   */
+  readonly report: (error: unknown) => void
+  /** Decides external actions from the authorizer's current autonomy allowance. */
+  readonly autonomy: ExternalAutonomy
+}
+
+const MINUTE_MS = 60_000
+const SECOND_MS = 1000
+const HOUR_MS = 3_600_000
+const DEFAULT_RUN_LIMIT = 50
+const PREVIEW_CHARS = 500
+const PAYLOAD_CHARS = 2000
+
+const eventSchema = z.object({
+  id: z.string().min(1).max(500),
+  kind: z.enum(TRIGGER_KINDS),
+  pageId: z.string().min(1).max(500).optional(),
+  scopePage: z.string().min(1).max(500).optional(),
+  actor: z.string().min(1).max(200),
+  at: z.number().int().nonnegative(),
+  trust: z.enum(['verified', 'internal', 'untrusted']),
+  data: z.record(z.string().max(100), z.union([z.string().max(5000), z.number(), z.boolean(), z.undefined()])),
+}).strict()
+
+function describe(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).slice(0, 500)
+}
+
+function byCreation(
+  a: { readonly createdAt: number; readonly id: string },
+  b: { readonly createdAt: number; readonly id: string },
+): number {
+  return a.createdAt - b.createdAt || a.id.localeCompare(b.id)
+}
+
+/** Stores rules and runs, dispatches events, and recovers interrupted runs after a restart. */
+export class AutomationsEngine implements AutomationsService {
+  private closed = false
+  private timer: TimerHandle | undefined
+  private lastDueScan = 0
+  private unsubscribeInbox: (() => void) | undefined
+  private readonly queues = new Map<string, Promise<void>>()
+  private readonly inflight = new Set<Promise<unknown>>()
+  private readonly controllers = new Set<AbortController>()
+  private readonly executors = new Map<string, ExternalExecutor>()
+  private readonly listeners = new Set<AutomationRunListener>()
+  private readonly fires = new Map<string, number[]>()
+  /** Created page id to the page whose loop budget the cascade shares. */
+  private readonly pageRoot = new Map<string, string>()
+
+  /**
+   * @param ruleDomain - open rule domain.
+   * @param runDomain - open run domain.
+   * @param options - tunables and collaborators.
+   */
+  constructor(
+    private readonly ruleDomain: RuleDomain,
+    private readonly runDomain: RunDomain,
+    private readonly options: AutomationsEngineOptions,
+  ) {}
+
+  /** Start the timers and the approval listener. Call after {@link AutomationsEngine.recover}. */
+  arm(): void {
+    this.timer = this.options.clock.setInterval(() => { this.track(this.tick()) }, this.options.scheduleTickSeconds * SECOND_MS)
+    this.unsubscribeInbox = this.options.inbox.onChange((change) => { this.track(this.onInbox(change)) })
+  }
+
+  /**
+   * Mark runs that were interrupted by a restart as failed, then settle approvals decided while the Host was down.
+   * An action that may have started is not repeated.
+   */
+  async recover(): Promise<void> {
+    const now = this.now()
+    for (const [, run] of [...this.runDomain.table('runs').entries()]) {
+      if (run.outcome !== 'running') continue
+      await this.runDomain.table('runs').put(run.id, {
+        ...run, outcome: 'failed', finishedAt: now, reason: 'interrupted by a restart before the run finished',
+      })
+    }
+    for (const [itemId] of [...this.runDomain.table('pending_external').entries()]) {
+      const item = this.options.inbox.get(itemId as Parameters<HumanInboxService['get']>[0])
+      if (item !== undefined && item.state !== 'open') await this.onInbox({ type: item.state === 'expired' ? 'expired' : 'decided', item })
+    }
+  }
+
+  /** @inheritDoc */
+  async create(input: NewAutomationRule, editor: AutomationEditor): Promise<AutomationRule> {
+    this.assertOpen()
+    const body = validateBody({
+      name: input.name, trigger: input.trigger, conditions: input.conditions ?? { kind: 'all', of: [] }, actions: input.actions,
+    }, this.options.limits)
+    this.assertEditor(editor, input.authorizer, input.scopePage)
+    if (this.options.space.record(input.scopePage) === undefined) {
+      throw new AutomationInvalid(`scope page '${input.scopePage}' does not exist`)
+    }
+    const digest = externalDigest(body.actions)
+    if (editor.approveExternal === true && digest === undefined) throw new AutomationInvalid('approveExternal needs an external action')
+    const now = this.now()
+    const rule: AutomationRule = {
+      id: AutomationId(this.mint()),
+      scopePage: input.scopePage,
+      authorizer: input.authorizer,
+      ...body,
+      enabled: input.enabled ?? false,
+      revision: 1,
+      ...(editor.approveExternal === true && digest !== undefined ? { externalApproval: { digest, by: editor.principal, at: now } } : {}),
+      createdAt: now,
+      updatedAt: now,
+    }
+    await this.ruleDomain.transaction((tx) => {
+      const rules = [...tx.table('rules').entries()].map(([, row]) => row)
+      if (rules.length >= this.options.maxRules) throw new AutomationLimitExceeded('automation rules', this.options.maxRules)
+      if (rules.filter(row => row.scopePage === rule.scopePage).length >= this.options.maxRulesPerScope) {
+        throw new AutomationLimitExceeded(`automation rules of page '${rule.scopePage}'`, this.options.maxRulesPerScope)
+      }
+      tx.table('rules').put(rule.id, rule)
+    })
+    return rule
+  }
+
+  /** @inheritDoc */
+  async update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor): Promise<AutomationRule> {
+    this.assertOpen()
+    const current = this.stored(id)
+    this.assertEditor(editor, current.authorizer, current.scopePage)
+    const body = validateBody({
+      name: patch.name ?? current.name,
+      trigger: patch.trigger ?? current.trigger,
+      conditions: patch.conditions ?? current.conditions,
+      actions: patch.actions ?? current.actions,
+    }, this.options.limits)
+    const digest = externalDigest(body.actions)
+    if (editor.approveExternal === true && digest === undefined) throw new AutomationInvalid('approveExternal needs an external action')
+    const now = this.now()
+    const kept = current.externalApproval !== undefined && current.externalApproval.digest === digest ? current.externalApproval : undefined
+    const approval = editor.approveExternal === true && digest !== undefined ? { digest, by: editor.principal, at: now } : kept
+    const { externalApproval: _dropped, ...rest } = current
+    const next: AutomationRule = {
+      ...rest, ...body, enabled: patch.enabled ?? current.enabled, revision: current.revision + 1, updatedAt: now,
+      ...(approval === undefined ? {} : { externalApproval: approval }),
+    }
+    await this.ruleDomain.transaction((tx) => {
+      const latest = tx.table('rules').get(id)
+      if (latest?.revision !== current.revision) throw new AutomationInvalid('the rule changed while it was being edited; read it again')
+      tx.table('rules').put(id, next)
+    })
+    return next
+  }
+
+  /** @inheritDoc */
+  async remove(id: AutomationId, editor: AutomationEditor): Promise<void> {
+    this.assertOpen()
+    const current = this.stored(id)
+    this.assertEditor(editor, current.authorizer, current.scopePage)
+    await this.ruleDomain.table('rules').delete(id)
+  }
+
+  /** @inheritDoc */
+  get(id: AutomationId): AutomationRuleView | undefined {
+    if (isLegacyId(id)) return this.legacyViews().find(view => view.id === id)
+    const rule = this.ruleDomain.table('rules').get(id)
+    return rule === undefined ? undefined : { ...rule, origin: { kind: 'native' } }
+  }
+
+  /** @inheritDoc */
+  list(scopePage?: string): readonly AutomationRuleView[] {
+    const native = [...this.ruleDomain.table('rules').entries()].map(([, rule]) => rule).sort(byCreation)
+      .map((rule): AutomationRuleView => ({ ...rule, origin: { kind: 'native' } }))
+    return [...native, ...this.legacyViews()].filter(rule => scopePage === undefined || rule.scopePage === scopePage)
+  }
+
+  /** @inheritDoc */
+  async ingest(event: AutomationEvent): Promise<readonly AutomationRun[]> {
+    this.assertOpen()
+    const parsed = eventSchema.safeParse(event)
+    if (!parsed.success) throw new AutomationInvalid(`event: ${parsed.error.issues.map(issue => issue.message).join('; ')}`)
+    const work = this.finishIngest(parsed.data)
+    this.inflight.add(work)
+    try {
+      return await work
+    } finally {
+      this.inflight.delete(work)
+    }
+  }
+
+  private async finishIngest(event: AutomationEvent): Promise<readonly AutomationRun[]> {
+    const candidates = [...this.ruleDomain.table('rules').entries()].map(([, rule]) => rule)
+      .filter(rule => rule.enabled && rule.trigger.kind === event.kind
+        && triggerMatches(rule.trigger, event, rule.id) && this.inScope(rule, event))
+      .sort(byCreation)
+    const runs = await Promise.all(candidates.map(rule => this.enqueue(rule.scopePage, () => this.runRule(rule.id, event))))
+    return runs.filter((run): run is AutomationRun => run !== undefined)
+  }
+
+  /** @inheritDoc */
+  test(id: AutomationId, event: AutomationEvent): AutomationTestResult {
+    const view = this.get(id)
+    if (view === undefined) throw new AutomationNotFound(id)
+    const matched = triggerMatches(view.trigger, event, view.id) && this.inScope(view, event)
+    const record = event.pageId === undefined ? undefined : this.options.space.record(event.pageId)
+    const conditionsPassed = matched && evaluateCondition(view.conditions, { record, event, now: this.now() })
+    const digest = externalDigest(view.actions)
+    return {
+      matched,
+      conditionsPassed,
+      wouldRun: conditionsPassed ? view.actions.map(action => action.kind) : [],
+      needsApproval: conditionsPassed && digest !== undefined && view.externalApproval?.digest !== digest,
+    }
+  }
+
+  /** @inheritDoc */
+  runs(query: RunQuery = {}): readonly AutomationRun[] {
+    return [...this.runDomain.table('runs').entries()].map(([, run]) => run)
+      .filter(run => query.ruleId === undefined || run.ruleId === query.ruleId)
+      .sort((a, b) => b.startedAt - a.startedAt || b.id.localeCompare(a.id))
+      .slice(0, query.limit ?? DEFAULT_RUN_LIMIT)
+  }
+
+  /** @inheritDoc */
+  registerExecutor(kind: (typeof EXTERNAL_ACTION_KINDS)[number], executor: ExternalExecutor): () => void {
+    if (this.executors.has(kind)) throw new AutomationInvalid(`an executor for '${kind}' is already registered`)
+    this.executors.set(kind, executor)
+    return () => {
+      if (this.executors.get(kind) === executor) this.executors.delete(kind)
+    }
+  }
+
+  /** @inheritDoc */
+  onRun(listener: AutomationRunListener): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  /** Stop timers, abort external calls, and wait for work in progress. The caller closes the domains afterwards. */
+  async close(): Promise<void> {
+    this.closed = true
+    if (this.timer !== undefined) this.options.clock.clearInterval(this.timer)
+    this.timer = undefined
+    this.unsubscribeInbox?.()
+    this.unsubscribeInbox = undefined
+    for (const controller of this.controllers) controller.abort()
+    await Promise.allSettled([...this.inflight])
+  }
+
+  private now(): number {
+    return this.options.clock.now().getTime()
+  }
+
+  private assertOpen(): void {
+    if (this.isClosed()) throw new AutomationClosed()
+  }
+
+  /** Whether {@link AutomationsEngine.close} has started. Re-read after every await. */
+  private isClosed(): boolean {
+    return this.closed
+  }
+
+  private mint(): string {
+    const raw = this.options.ids()
+    if (raw.trim().length === 0) throw new AutomationInvalid('the id source returned blank text')
+    return raw
+  }
+
+  private stored(id: AutomationId): AutomationRule {
+    const rule = isLegacyId(id) ? undefined : this.ruleDomain.table('rules').get(id)
+    if (rule === undefined) throw new AutomationNotFound(id)
+    return rule
+  }
+
+  private assertEditor(editor: AutomationEditor, authorizer: string, scopePage: string): void {
+    if (editor.principal !== authorizer) throw new AutomationForbidden(editor.principal, 'only the authorizer may change it')
+    if (!this.options.space.canAct(editor.principal, scopePage, 'write')) {
+      throw new AutomationForbidden(editor.principal, `no write access to page '${scopePage}'`)
+    }
+  }
+
+  private legacyViews(): AutomationRuleView[] {
+    return this.options.space.legacyTriggers().map(adaptLegacyTrigger)
+  }
+
+  private inScope(rule: { readonly scopePage: string }, event: AutomationEvent): boolean {
+    if (event.pageId === undefined) return event.scopePage === undefined || event.scopePage === rule.scopePage
+    const seen = new Set<string>()
+    let cursor: string | null = event.pageId
+    for (let depth = 0; cursor !== null && depth <= this.options.maxScopeDepth && !seen.has(cursor); depth += 1) {
+      if (cursor === rule.scopePage) return true
+      seen.add(cursor)
+      cursor = this.options.space.record(cursor)?.parentId ?? null
+    }
+    return false
+  }
+
+  private track<T>(work: Promise<T>): void {
+    const guarded = work.catch((error: unknown) => { this.options.report(error) })
+    this.inflight.add(guarded)
+    void guarded.finally(() => { this.inflight.delete(guarded) })
+  }
+
+  private enqueue<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.queues.get(key) ?? Promise.resolve()
+    const result = previous.then(work)
+    const tail = result.then(() => undefined, () => undefined)
+    this.queues.set(key, tail)
+    void tail.then(() => { if (this.queues.get(key) === tail) this.queues.delete(key) })
+    return result
+  }
+
+  private async saveRun(
+    run: AutomationRun,
+    pending: readonly [string, PendingExternal][] = [],
+    settled: readonly string[] = [],
+  ): Promise<void> {
+    await this.runDomain.transaction((tx) => {
+      tx.table('runs').put(run.id, run)
+      for (const [itemId, row] of pending) tx.table('pending_external').put(itemId, row)
+      for (const itemId of settled) tx.table('pending_external').delete(itemId)
+      const rows = [...tx.table('runs').entries()].map(([, row]) => row)
+      const removable = rows
+        .filter(row => row.outcome !== 'running' && row.outcome !== 'pending-approval')
+        .sort((a, b) => a.startedAt - b.startedAt)
+      const overflow = Math.max(0, rows.length - this.options.maxRunsRetained)
+      for (const old of removable.slice(0, overflow)) tx.table('runs').delete(old.id)
+    })
+    const change: AutomationRunChange = { runId: run.id, ruleId: run.ruleId }
+    for (const listener of this.listeners) {
+      try {
+        listener(change)
+      } catch (error) {
+        this.options.report(error)
+      }
+    }
+  }
+
+  private cascadePage(pageId: string): string {
+    const parent = this.pageRoot.get(pageId)
+    return parent === undefined ? pageId : this.cascadePage(parent)
+  }
+
+  private loopGuarded(rule: AutomationRule, event: AutomationEvent): boolean {
+    if (event.pageId === undefined) return false
+    const key = `${rule.id}\0${this.cascadePage(event.pageId)}`
+    const cutoff = this.now() - this.options.loopWindowSeconds * SECOND_MS
+    const recent = (this.fires.get(key) ?? []).filter(at => at > cutoff)
+    if (recent.length >= this.options.maxFiresPerRecordInWindow) {
+      this.fires.set(key, recent)
+      return true
+    }
+    this.fires.set(key, [...recent, this.now()])
+    return false
+  }
+
+  private async runRule(ruleId: AutomationId, event: AutomationEvent): Promise<AutomationRun | undefined> {
+    const rule = this.ruleDomain.table('rules').get(ruleId)
+    if (this.isClosed() || rule === undefined || !rule.enabled || !triggerMatches(rule.trigger, event, rule.id)) return undefined
+    const runId = AutomationRunId(`${rule.id}:${event.id}`)
+    if (this.runDomain.table('runs').get(runId) !== undefined) return undefined
+    const startedAt = this.now()
+    const base = {
+      id: runId, ruleId: rule.id, ruleRevision: rule.revision, eventId: event.id, eventKind: event.kind, startedAt,
+      ...(event.pageId === undefined ? {} : { pageId: event.pageId }),
+    }
+    const record = event.pageId === undefined ? undefined : this.options.space.record(event.pageId)
+    if (this.loopGuarded(rule, event)) {
+      const skipped: AutomationRun = {
+        ...base, outcome: 'skipped', reason: 'loop guard: the rule fired too often for this record', receipts: [], finishedAt: startedAt,
+      }
+      await this.saveRun(skipped)
+      return skipped
+    }
+    const readTarget = event.pageId ?? rule.scopePage
+    if (!this.options.space.canAct(rule.authorizer, readTarget, 'read')) {
+      const denied: AutomationRun = {
+        ...base, outcome: 'denied', reason: 'the authorizer no longer has access', receipts: [], finishedAt: startedAt,
+      }
+      await this.saveRun(denied)
+      return denied
+    }
+    if (!evaluateCondition(rule.conditions, { record, event, now: startedAt })) return undefined
+    await this.saveRun({ ...base, outcome: 'running', receipts: [] })
+    const receipts: ActionReceipt[] = []
+    const pending: [string, PendingExternal][] = []
+    let stopped = false
+    for (const [index, action] of rule.actions.entries()) {
+      if (stopped || this.isClosed()) {
+        receipts.push({
+          index, kind: action.kind, status: 'skipped',
+          detail: this.isClosed() ? 'the service closed' : 'an earlier action did not complete',
+        })
+        continue
+      }
+      const receipt = await this.dispatch(rule, event, record, action, index, base.id, pending)
+      receipts.push(receipt)
+      stopped = receipt.status === 'failed' || receipt.status === 'denied'
+    }
+    const finished: AutomationRun = {
+      ...base, outcome: outcomeOf(receipts), receipts,
+      ...(receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: this.now() }),
+    }
+    await this.saveRun(finished, pending)
+    return finished
+  }
+
+  private async dispatch(
+    rule: AutomationRule,
+    event: AutomationEvent,
+    record: RecordSnapshot | undefined,
+    action: AutomationAction,
+    index: number,
+    runId: AutomationRunId,
+    pending: [string, PendingExternal][],
+  ): Promise<ActionReceipt> {
+    const kind = action.kind
+    try {
+      if (isExternal(action)) return await this.dispatchExternal(rule, event, action, index, runId, pending)
+      if (action.kind === 'ask-resident') return await this.dispatchAgent(rule, event, record, action, index)
+      if (action.kind === 'notify') return await this.dispatchNotify(rule, event, record, action, index)
+      return await this.dispatchData(rule, event, record, action, index)
+    } catch (error) {
+      return { index, kind, status: 'failed', detail: describe(error) }
+    }
+  }
+
+  private async dispatchData(
+    rule: AutomationRule,
+    event: AutomationEvent,
+    record: RecordSnapshot | undefined,
+    action: Extract<AutomationAction, { kind: 'set-property' | 'move' | 'create-record' | 'assign' }>,
+    index: number,
+  ): Promise<ActionReceipt> {
+    const space = this.options.space
+    const target = action.kind === 'create-record' ? (action.parentId ?? rule.scopePage) : event.pageId
+    if (target === undefined) return { index, kind: action.kind, status: 'failed', detail: 'the event has no record' }
+    if (!space.canAct(rule.authorizer, target, 'write')) {
+      return { index, kind: action.kind, status: 'denied', detail: 'the authorizer no longer has write access' }
+    }
+    if (action.kind === 'create-record') {
+      const spaceId = space.record(rule.scopePage)?.spaceId
+      if (spaceId === undefined) return { index, kind: action.kind, status: 'failed', detail: 'the scope page no longer exists' }
+      const source = event.pageId ?? target
+      const root = this.cascadePage(source)
+      const done = await space.execute(rule.authorizer, {
+        kind: 'create-record', spaceId, title: action.title, recordKind: action.recordKind, parentId: action.parentId ?? rule.scopePage,
+      })
+      if (done.detail !== undefined && done.detail !== root) this.pageRoot.set(done.detail, root)
+      return { index, kind: action.kind, status: 'done', ...(done.detail === undefined ? {} : { detail: done.detail }) }
+    }
+    if (record === undefined) return { index, kind: action.kind, status: 'failed', detail: 'the record no longer exists' }
+    const pageId = record.id
+    if (action.kind === 'set-property') {
+      await space.execute(rule.authorizer, { kind: 'set-property', pageId, propertyId: action.propertyId, value: action.value })
+    }
+    else if (action.kind === 'move') await space.execute(rule.authorizer, { kind: 'move', pageId, parentId: action.parentId })
+    else await space.execute(rule.authorizer, { kind: 'assign', pageId, agentId: action.agentId })
+    return { index, kind: action.kind, status: 'done' }
+  }
+
+  private async dispatchNotify(
+    rule: AutomationRule,
+    event: AutomationEvent,
+    record: RecordSnapshot | undefined,
+    action: Extract<AutomationAction, { kind: 'notify' }>,
+    index: number,
+  ): Promise<ActionReceipt> {
+    if (!this.authorizerCanWrite(rule, event.pageId)) {
+      return { index, kind: 'notify', status: 'denied', detail: 'the authorizer no longer has write access' }
+    }
+    const item = await this.options.inbox.post({
+      kind: 'reminder',
+      to: action.to,
+      from: { kind: 'human', principal: rule.authorizer },
+      title: `Automation "${rule.name}"`.slice(0, 200),
+      body: action.text,
+      basis: { trigger: `${event.kind}:${event.id}` },
+    })
+    return { index, kind: 'notify', status: 'done', detail: `${item.id}${record === undefined ? '' : ` for ${record.id}`}` }
+  }
+
+  private async dispatchAgent(
+    rule: AutomationRule,
+    event: AutomationEvent,
+    record: RecordSnapshot | undefined,
+    action: Extract<AutomationAction, { kind: 'ask-resident' }>,
+    index: number,
+  ): Promise<ActionReceipt> {
+    if (!this.authorizerCanWrite(rule, event.pageId)) {
+      return { index, kind: 'ask-resident', status: 'denied', detail: 'the authorizer no longer has write access' }
+    }
+    if (!(action.budgetCap > 0)) {
+      return { index, kind: 'ask-resident', status: 'dropped', detail: 'the budget cap allows no spend' }
+    }
+    const decision = await this.options.duties.deliver({
+      id: TriggerEventId(`${rule.id}:${event.id}:${String(index)}`),
+      kind: 'automation',
+      origin: { source: 'automations', ref: rule.id },
+      trust: event.trust,
+      dedupeKey: `automation:${rule.id}:${event.id}:${String(index)}`,
+      occurredAt: new Date(event.at),
+      payload: [{ type: 'text', text: agentPayload(rule, event, record, action.instruction, action, PAYLOAD_CHARS) }],
+      targets: [action.resident],
+      limits: { autonomyCap: action.autonomyCap, budgetCap: action.budgetCap },
+    })
+    if (decision.decision === 'activated' || decision.decision === 'coalesced') {
+      return { index, kind: 'ask-resident', status: 'delivered', detail: decision.decision }
+    }
+    if (decision.decision === 'deferred') return { index, kind: 'ask-resident', status: 'deferred', detail: decision.reason }
+    return { index, kind: 'ask-resident', status: 'dropped', detail: decision.reason }
+  }
+
+  private async dispatchExternal(
+    rule: AutomationRule,
+    event: AutomationEvent,
+    action: ExternalAction,
+    index: number,
+    runId: AutomationRunId,
+    pending: [string, PendingExternal][],
+  ): Promise<ActionReceipt> {
+    const standing = rule.externalApproval !== undefined && rule.externalApproval.by === rule.authorizer
+      && rule.externalApproval.digest === externalDigest(rule.actions)
+    const decision = await this.decideExternal(rule.authorizer, action, event.trust, standing, false)
+    if (decision.outcome === 'deny') return this.autonomyDenied(action.kind, index, decision)
+    if (decision.outcome === 'approval') {
+      const expiresAt = this.now() + this.options.approvalExpiryHours * HOUR_MS
+      const item = await this.options.inbox.post(approvalRequest(rule, event, action, expiresAt, PREVIEW_CHARS))
+      pending.push([item.id, {
+        runId, ruleId: rule.id, index, approver: rule.authorizer, action, at: this.now(), trust: event.trust,
+        ...(event.pageId === undefined ? {} : { pageId: event.pageId }),
+      }])
+      return { index, kind: action.kind, status: 'pending-approval', inboxItem: item.id }
+    }
+    return await this.runExternal(rule, action, index, runId, event.pageId, this.mint())
+  }
+
+  private async runExternal(
+    rule: AutomationRule,
+    action: ExternalAction,
+    index: number,
+    runId: AutomationRunId,
+    pageId: string | undefined,
+    idempotencyKey: string,
+  ): Promise<ActionReceipt> {
+    if (!this.authorizerCanWrite(rule, pageId)) {
+      return { index, kind: action.kind, status: 'denied', detail: 'the authorizer no longer has write access' }
+    }
+    if (this.isClosed()) return { index, kind: action.kind, status: 'failed', detail: 'the service closed before the action ran' }
+    const executor = this.executors.get(action.kind)
+    if (executor === undefined) return { index, kind: action.kind, status: 'failed', detail: new AutomationNoExecutor(action.kind).message }
+    const controller = new AbortController()
+    this.controllers.add(controller)
+    const execution = (async () => await executor.run(action, {
+      ruleId: rule.id,
+      runId,
+      approver: rule.authorizer,
+      signal: controller.signal,
+      idempotencyKey,
+      ...(action.kind === 'a2a-call' ? { actor: action.actor } : {}),
+    }))()
+    // The executor keeps its slot in the drain set and its controller until it really settles, even after a timeout.
+    const settled = execution.then(() => undefined, () => undefined)
+    this.inflight.add(settled)
+    void settled.finally(() => {
+      this.inflight.delete(settled)
+      this.controllers.delete(controller)
+    })
+    const { promise: limit, reject } = Promise.withResolvers<never>()
+    const timer = this.options.clock.setTimeout(() => {
+      controller.abort()
+      const seconds = String(this.options.externalTimeoutSeconds)
+      reject(new AutomationExternalFailed(action.kind, `timed out after ${seconds} seconds; the remote outcome is uncertain`))
+    }, this.options.externalTimeoutSeconds * SECOND_MS)
+    try {
+      const detail = await Promise.race([execution, limit])
+      if (controller.signal.aborted) {
+        return { index, kind: action.kind, status: 'failed', detail: 'the call was aborted; the remote outcome is uncertain' }
+      }
+      return { index, kind: action.kind, status: 'done', ...(detail === undefined ? {} : { detail: detail.slice(0, 500) }) }
+    } catch (error) {
+      return { index, kind: action.kind, status: 'failed', detail: describe(error) }
+    } finally {
+      this.options.clock.clearTimeout(timer)
+    }
+  }
+
+  private async onInbox(change: InboxChange): Promise<void> {
+    if (change.type === 'posted') return
+    const itemId = change.item.id
+    const row = this.runDomain.table('pending_external').get(itemId)
+    if (row === undefined) return
+    await this.enqueue(`pending:${row.ruleId}`, async () => {
+      const latest = this.runDomain.table('pending_external').get(itemId)
+      const run = this.runDomain.table('runs').get(row.runId)
+      if (latest === undefined) return
+      if (run === undefined) {
+        await this.runDomain.table('pending_external').delete(itemId)
+        return
+      }
+      const receipt = await this.settle(itemId, latest, change.item.state)
+      const receipts = run.receipts.map(existing => existing.index === row.index ? receipt : existing)
+      const waiting = receipts.some(item => item.status === 'pending-approval')
+      const next: AutomationRun = {
+        ...run, receipts, outcome: outcomeOf(receipts), ...(waiting ? {} : { finishedAt: this.now() }),
+      }
+      await this.saveRun(next, [], [itemId])
+    })
+  }
+
+  private async settle(itemId: string, row: PendingExternal, state: string): Promise<ActionReceipt> {
+    const base = { index: row.index, kind: row.action.kind }
+    if (state === 'rejected') return { ...base, status: 'denied', detail: 'the authorizer rejected the action' }
+    if (state !== 'approved') return { ...base, status: 'denied', detail: 'the approval request lapsed' }
+    const rule = this.ruleDomain.table('rules').get(row.ruleId)
+    if (rule?.enabled !== true || rule.authorizer !== row.approver) {
+      return { ...base, status: 'denied', detail: 'the rule was disabled, removed, or reassigned after the request' }
+    }
+    if (this.isClosed()) return { ...base, status: 'failed', detail: 'the service closed before the action ran' }
+    const decision = await this.decideExternal(row.approver, row.action, row.trust ?? 'internal', false, true)
+    if (this.isClosed()) return { ...base, status: 'failed', detail: 'the service closed before the action ran' }
+    if (decision.outcome === 'deny') return this.autonomyDenied(row.action.kind, row.index, decision)
+    if (decision.outcome === 'approval') {
+      return { ...base, status: 'denied', detail: decision.detail ?? 'ctx.autonomy still requires approval' }
+    }
+    const executor = this.executors.get(row.action.kind)
+    if (row.claim !== undefined && executor?.idempotent !== true) {
+      return {
+        ...base, status: 'failed',
+        detail: 'an earlier attempt may have completed; the remote outcome is uncertain and was not repeated',
+      }
+    }
+    const idempotencyKey = await this.storeClaim(itemId, row)
+    return await this.runExternal(rule, row.action, row.index, row.runId, row.pageId, idempotencyKey)
+  }
+
+  private authorizerCanWrite(rule: AutomationRule, pageId: string | undefined): boolean {
+    return this.options.space.canAct(rule.authorizer, pageId ?? rule.scopePage, 'write')
+  }
+
+  private autonomyDenied(kind: ExternalAction['kind'], index: number, decision: ExternalAutonomyDecision): ActionReceipt {
+    return { index, kind, status: 'denied', detail: decision.detail ?? 'ctx.autonomy denied the external action' }
+  }
+
+  private async decideExternal(
+    authorizer: string,
+    action: ExternalAction,
+    trust: 'verified' | 'internal' | 'untrusted',
+    standingApproval: boolean,
+    freshApproval: boolean,
+  ): Promise<ExternalAutonomyDecision> {
+    return await this.options.autonomy.decide({ authorizer, action, trust, standingApproval, freshApproval })
+  }
+
+  private async storeClaim(itemId: string, row: PendingExternal): Promise<string> {
+    if (row.claim !== undefined) return row.claim.id
+    const id = this.mint()
+    const next: PendingExternal = { ...row, claim: { id, at: this.now() } }
+    await this.runDomain.transaction((tx) => {
+      tx.table('pending_external').put(itemId, next)
+    })
+    return id
+  }
+
+  private async safeIngest(event: AutomationEvent): Promise<void> {
+    try {
+      await this.ingest(event)
+    } catch (error) {
+      this.options.report(error)
+    }
+  }
+
+  private async tick(): Promise<void> {
+    const now = this.now()
+    const rules = [...this.ruleDomain.table('rules').entries()].map(([, rule]) => rule).filter(rule => rule.enabled)
+    for (const rule of rules) {
+      if (rule.trigger.kind !== 'schedule') continue
+      const slot = Math.floor(now / (rule.trigger.everyMinutes * MINUTE_MS))
+      await this.safeIngest({
+        id: `schedule:${rule.id}:${String(slot)}`, kind: 'schedule', scopePage: rule.scopePage, actor: 'system', at: now,
+        trust: 'internal', data: { rule: rule.id },
+      })
+    }
+    if (now - this.lastDueScan < this.options.dueScanMinutes * MINUTE_MS) return
+    this.lastDueScan = now
+    for (const rule of rules) {
+      if (rule.trigger.kind !== 'record.due') continue
+      const lead = rule.trigger.leadMinutes
+      const due = this.options.space.dueRecords(rule.scopePage, now + lead * MINUTE_MS).slice(0, this.options.maxDueRecordsPerScan)
+      for (const record of due) {
+        if (record.dueAt === null) continue
+        await this.safeIngest({
+          id: `due:${record.id}:${String(record.dueAt)}:${String(lead)}`, kind: 'record.due', pageId: record.id, actor: 'system', at: now,
+          trust: 'internal', data: { leadMinutes: lead, dueAt: record.dueAt },
+        })
+      }
+    }
+  }
+}

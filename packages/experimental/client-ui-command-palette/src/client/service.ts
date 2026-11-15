@@ -6,7 +6,7 @@ import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
 import { createBuiltinItems, searchSessions } from './builtins.ts'
 import type { PaletteTranslate } from './builtins.ts'
-import { filterItems, parseQuery } from './filter.ts'
+import { filterItems, isSectionPrefix, parseQuery } from './filter.ts'
 import { NS } from './locales.ts'
 import type {
   CommandPaletteInjected,
@@ -17,20 +17,22 @@ import type {
   PaletteHost,
   PaletteItem,
   PaletteItemProvider,
+  PaletteMode,
+  PaletteModeState,
   PaletteRow,
   PaletteSearchSource,
 } from './types.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Global command palette: open it and contribute items or search sources. */
+    /** Global command palette: open it and contribute items, modes, or search sources. */
     commandPalette: CommandPaletteService
   }
 }
 
 const CLOSED: CommandPaletteView = {
   open: false, query: '', filter: 'all', selectedIndex: 0,
-  searchResults: [], searching: false, failedSources: 0, runFailed: false, rows: [],
+  searchResults: [], searching: false, failedSources: 0, runFailed: false, rows: [], mode: null,
 }
 
 /** Palette state, registries and execution. */
@@ -39,6 +41,7 @@ export class CommandPaletteService extends Service {
   private readonly items = new Map<string, PaletteItem>()
   private readonly providers = new Set<PaletteItemProvider>()
   private readonly sources = new Set<PaletteSearchSource>()
+  private readonly modes = new Map<string, PaletteMode>()
   private search = new AbortController()
   private presentation = 0
 
@@ -86,6 +89,30 @@ export class CommandPaletteService extends Service {
     this.sources.add(source)
     this.refreshSearch()
     return () => { if (this.sources.delete(source)) this.refreshSearch() }
+  }
+
+  /**
+   * Register a prefix that replaces the row list with `mode.render`.
+   * The same id replaces its previous registration. A different id cannot take a prefix already in use.
+   * @param mode - prefix and renderer. The prefix is one non-whitespace character other than `#`, `+`, `>`, or `?`.
+   * @returns disposer removing this registration only.
+   */
+  registerMode(mode: PaletteMode): () => void {
+    if (mode.prefix.length !== 1 || mode.prefix.trim() !== mode.prefix || isSectionPrefix(mode.prefix)) {
+      throw new Error(`command palette mode prefix ${JSON.stringify(mode.prefix)} is reserved`)
+    }
+    for (const existing of this.modes.values()) {
+      if (existing.prefix === mode.prefix && existing.id !== mode.id) {
+        throw new Error(`command palette mode prefix ${JSON.stringify(mode.prefix)} is already registered`)
+      }
+    }
+    this.modes.set(mode.id, mode)
+    if (this.isOpen()) this.refreshSearch()
+    return () => {
+      if (this.modes.get(mode.id) !== mode) return
+      this.modes.delete(mode.id)
+      if (this.isOpen()) this.refreshSearch()
+    }
   }
 
   /**
@@ -151,6 +178,7 @@ export class CommandPaletteService extends Service {
   }
 
   private buildRows(state: CommandPaletteState): readonly PaletteRow[] {
+    if (this.findMode(state.query) !== undefined) return []
     const t: PaletteTranslate = this.ctx.locale.bind(NS)
     const pool = new Map<string, PaletteItem>()
     const add = (item: PaletteItem): void => { pool.set(item.id, item) }
@@ -218,11 +246,32 @@ export class CommandPaletteService extends Service {
   }
 
   private publish(state: CommandPaletteState, selectedId?: string): void {
-    const rows = state.open ? this.buildRows(state) : []
+    const mode = state.open ? this.modeState(state.query) : null
+    const rows = state.open && mode === null ? this.buildRows(state) : []
     const selectedIndex = selectedId === undefined
       ? state.selectedIndex
       : Math.max(0, rows.findIndex(item => item.id === selectedId))
-    this.store.set({ ...state, rows, selectedIndex, searchResults: state.searchResults.filter(item => item.available?.() !== false) })
+    this.store.set({
+      ...state,
+      rows,
+      selectedIndex,
+      mode,
+      searchResults: mode === null ? state.searchResults.filter(item => item.available?.() !== false) : [],
+      searching: mode === null && state.searching,
+    })
+  }
+
+  private findMode(query: string): PaletteMode | undefined {
+    const prefix = query.trimStart().charAt(0)
+    if (prefix === '') return undefined
+    for (const mode of this.modes.values()) if (mode.prefix === prefix) return mode
+    return undefined
+  }
+
+  private modeState(query: string): PaletteModeState | null {
+    const mode = this.findMode(query)
+    if (mode === undefined) return null
+    return { id: mode.id, text: query.trimStart().slice(1).trim(), render: mode.render }
   }
 
   /** Withdraw old results and search again with the current query and section. */
@@ -236,7 +285,8 @@ export class CommandPaletteService extends Service {
     const controller = new AbortController()
     this.search = controller
     const { filter, text } = parseQuery(state.query, state.filter)
-    const searching = state.open && text !== '' && (filter === 'all' || filter === 'search') && this.sources.size > 0
+    const searching = state.open && this.findMode(state.query) === undefined && text !== ''
+      && (filter === 'all' || filter === 'search') && this.sources.size > 0
     this.publish({ ...state, searchResults: [], searching, failedSources: 0 }, selectedId)
     if (searching) void this.runSearch(text, controller)
   }

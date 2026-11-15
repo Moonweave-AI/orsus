@@ -27,7 +27,8 @@
   "files": [
     "lib/index.js",
     "lib/types/**/*.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "role-eval/v1"
   ],
   "license": "MIT",
   "dependencies": {
@@ -35,7 +36,8 @@
     "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3",
-    "@moonweaveai/dsh-util-values": "workspace:*"
+    "@moonweaveai/dsh-util-values": "workspace:*",
+    "yaml": "^2.9.0"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -52,8 +54,10 @@
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-format": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*"
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-agent": {
@@ -90,9 +94,11 @@
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-format": "workspace:*",
     "@moonweaveai/dsh-session-persistence": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "tsdown": "^0.15.0",
-    "typescript": "^5.8.2"
+    "typescript": "^5.8.2",
+    "@moonweaveai/dsh-session": "workspace:*"
   }
 }

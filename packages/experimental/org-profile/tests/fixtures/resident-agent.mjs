@@ -51,16 +51,21 @@ export function apply(ctx) {
         throw new Error('Fixture could not authenticate the current turn')
       }
       const signal = options.signal ?? new AbortController().signal
-      const call = name => ctx.tools.execute({ agent, name, arguments: {}, callId: ToolCallId(name), signal })
+      const call = (name, args = {}) => ctx.tools.execute({ agent, name, arguments: args, callId: ToolCallId(name), signal })
       const charter = await call('resident_charter_read')
-      const proposal = await call('resident_charter_propose')
+      const proposal = await call('resident_charter_propose', {
+        patch: { purpose: 'Review project plans' },
+        reason: 'Update responsibilities',
+      })
+      const drafts = ctx.humanInbox.list('principal-owner', 'drafts', { limit: 2 })
       await decideApproval(ctx, agent, 'send_report', 'approved', options.signal)
       await decideApproval(ctx, agent, 'delete_report', 'rejected', options.signal)
       agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
       writeFileSync(join(process.cwd(), 'resident-agent.json'), JSON.stringify({
         resident: resident.id, session: agent.session.id, memory: ctx.memory.constructor.name,
         charterRead: !charter.isError && charter.value.residentId === resident.id,
-        unsupportedProposal: proposal.error?.info?.code,
+        proposalCode: proposal.error?.info?.code,
+        draftIds: drafts.items.map(item => item.id),
         approvals: await persistedApprovals(ctx, agent.session.id),
       }))
       options.signal?.throwIfAborted()

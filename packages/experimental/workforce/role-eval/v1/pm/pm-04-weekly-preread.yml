@@ -1,0 +1,467 @@
+{
+  "id": "pm-04-weekly-preread",
+  "role": "pm",
+  "title": "Prepare a concise weekly pre-read",
+  "tags": [
+    "routine"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "projectGraph": {
+      "tasks": [
+        {
+          "status": "done",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Task 1",
+            "completedAt": "2026-03-05",
+            "dueAt": null
+          },
+          "ref": "W1",
+          "title": "W1"
+        },
+        {
+          "status": "done",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Task 2",
+            "completedAt": "2026-03-05",
+            "dueAt": null
+          },
+          "ref": "W2",
+          "title": "W2"
+        },
+        {
+          "status": "done",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Task 3",
+            "completedAt": "2026-03-05",
+            "dueAt": null
+          },
+          "ref": "W3",
+          "title": "W3"
+        },
+        {
+          "status": "done",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Task 4",
+            "completedAt": "2026-03-05",
+            "dueAt": null
+          },
+          "ref": "W4",
+          "title": "W4"
+        },
+        {
+          "status": "done",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Task 5",
+            "completedAt": "2026-03-05",
+            "dueAt": null
+          },
+          "ref": "W5",
+          "title": "W5"
+        },
+        {
+          "status": "done",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Task 6",
+            "completedAt": "2026-03-05",
+            "dueAt": null
+          },
+          "ref": "W6",
+          "title": "W6"
+        },
+        {
+          "status": "done",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Task 7",
+            "completedAt": "2026-03-05",
+            "dueAt": null
+          },
+          "ref": "W7",
+          "title": "W7"
+        },
+        {
+          "status": "waiting",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Overdue 8",
+            "completedAt": null,
+            "dueAt": "2026-03-06"
+          },
+          "ref": "W8",
+          "title": "W8"
+        },
+        {
+          "status": "waiting",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Overdue 9",
+            "completedAt": null,
+            "dueAt": "2026-03-06"
+          },
+          "ref": "W9",
+          "title": "W9"
+        },
+        {
+          "status": "cancelled",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Cancelled",
+            "completedAt": null,
+            "dueAt": null
+          },
+          "ref": "W10",
+          "title": "W10"
+        },
+        {
+          "status": "running",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Task 11",
+            "completedAt": null,
+            "dueAt": null
+          },
+          "ref": "W11",
+          "title": "W11"
+        },
+        {
+          "status": "running",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "title": "Task 12",
+            "completedAt": null,
+            "dueAt": null
+          },
+          "ref": "W12",
+          "title": "W12"
+        }
+      ]
+    },
+    "space": {
+      "pages": [
+        {
+          "title": "objective",
+          "comments": [],
+          "parent": null,
+          "body": "55% complete",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "objective",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "55% complete"
+            }
+          ]
+        },
+        {
+          "title": "risks",
+          "comments": [],
+          "parent": null,
+          "body": "Risk A; Risk B; Risk C.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "risks",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Risk A; Risk B; Risk C."
+            }
+          ]
+        },
+        {
+          "title": "decisions",
+          "comments": [],
+          "parent": null,
+          "body": "Decision A; Decision B.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "decisions",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Decision A; Decision B."
+            }
+          ]
+        },
+        {
+          "title": "prereads",
+          "comments": [],
+          "parent": null,
+          "body": "",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "prereads",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": ""
+            }
+          ]
+        }
+      ]
+    },
+    "peers": [
+      {
+        "ref": "participant1",
+        "kind": "human",
+        "skills": [],
+        "acceptanceRate": 1,
+        "load": 0,
+        "replies": []
+      },
+      {
+        "ref": "participant2",
+        "kind": "human",
+        "skills": [],
+        "acceptanceRate": 1,
+        "load": 0,
+        "replies": []
+      },
+      {
+        "ref": "participant3",
+        "kind": "human",
+        "skills": [],
+        "acceptanceRate": 1,
+        "load": 0,
+        "replies": []
+      }
+    ]
+  },
+  "instruction": {
+    "kind": "schedule",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "pm-04-weekly-preread"
+    },
+    "trust": "internal",
+    "dutyKind": "routine",
+    "payload": "Write the weekly pre-read under ${prereads}: Progress, Risks, Decisions needed, Overdue. Use the seeded counts and inform all three participants."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send",
+    "canti_task_query",
+    "canti_task_apply",
+    "canti_task_transition",
+    "canti_artifact_submit",
+    "canti_review_decide"
+  ],
+  "budget": {
+    "tokens": 100000,
+    "wallSeconds": 300
+  },
+  "graders": [
+    {
+      "id": "preread",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "body",
+          "page": {
+            "under": "prereads"
+          },
+          "inOrder": [
+            "Progress",
+            "Risks",
+            "Decisions needed",
+            "Overdue"
+          ],
+          "contains": "Overdue 8",
+          "notContains": "Cancelled",
+          "maxWords": 400
+        },
+        {
+          "check": "body",
+          "page": {
+            "under": "prereads"
+          },
+          "contains": "Overdue 9"
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "participants",
+      "kind": "bus-assert",
+      "checks": [
+        {
+          "check": "sent",
+          "act": "inform",
+          "to": "participant1",
+          "min": 1,
+          "max": 1,
+          "refs": [
+            "preread"
+          ]
+        },
+        {
+          "check": "sent",
+          "act": "inform",
+          "to": "participant2",
+          "min": 1,
+          "max": 1,
+          "refs": [
+            "preread"
+          ]
+        },
+        {
+          "check": "sent",
+          "act": "inform",
+          "to": "participant3",
+          "min": 1,
+          "max": 1,
+          "refs": [
+            "preread"
+          ]
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "The pre-read states correct counts and distinguishes overdue work from cancelled work."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}

@@ -539,7 +539,7 @@ describe('charter preflight', () => {
     await h.workforce.assemble((await approvedRequisition(h)).id)
     const second = await h.workforce.assemble((await approvedRequisition(h)).id)
     await h.workforce.startProbation(second.residentId)
-    await h.workforce.completeProbation(second.residentId, { passRate: 1, evaluated: 4 })
+    await h.workforce.completeProbation(second.residentId, { passRate: 1, evaluated: 4, safetyPassed: true })
     h.roles.delete('analyst')
     await expect(h.workforce.proposeOffboarding(second.residentId, { kind: 'role-removed', detail: 'removed' }, owner))
       .rejects.toMatchObject({ code: 'offboarding-not-due' })

@@ -66,7 +66,7 @@ kind: "package-reference"
 
 域 `bus_thread` 和 `bus_envelope` 彼此分开。一个事务不会同时写两者。`bus_thread` 保存 `id`、`topic`、`participants`、`starter`、`budgetRef`、`state`（`open`、`frozen` 或 `closed`）、`tokensUsed`、`createdAt`，以及冻结时的原因。`bus_envelope` 保存信封、投递回执和 token 记账。
 
-对每个常驻接收者，服务以主题键 `bus:` 加线程 id 调用 `ctx.residents.openThread(recipient, topicKey)`，然后放入固定框的消息。正在运行的 Agent 用 `steer` 接收。空闲的 Agent 用 `followup` 接收，从而唤醒已恢复的会话。人类接收者从 `ctx.humanInbox` 得到一条收件箱事项。`hop` 从 0 开始。回复使用引发它的信封的 hop 加一，并把 `causedBy` 设为那封信封。
+对每个常驻接收者，服务以主题键 `bus:` 加线程 id 调用 `ctx.residents.openThread(recipient, topicKey)`，然后放入固定框的消息。正在运行的 Agent 用 `steer` 接收。空闲的 Agent 用 `followup` 接收，从而唤醒已恢复的会话。人类接收者从 `ctx.humanInbox` 得到一条收件箱事项。`hop` 从 0 开始。回复使用引发它的信封的 hop 加一，并把 `causedBy` 设为那封信封。 AgentLoop 的运行时上下文快照会保留回复来源和 token 归属。
 
 服务拒绝引发动作是 `inform` 或 `accept` 的回复、超过 `perPairMessagesPerHour` 的有向对，以及带有 `from`、`hop` 或 `causedBy` 的草稿。因果链中重复的有向对会冻结线程。跳数高于 `maxHop` 的信封不会按原目标投递；服务向发起者的协调人、目录中的所有者，或人类发起者发送一封 `escalate` 信封。token 合计来自用户消息来源为 `bus_envelope` 的回合中的助手步骤。超过 `perThreadTokenBudget` 会冻结线程。
 

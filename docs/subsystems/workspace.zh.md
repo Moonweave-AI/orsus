@@ -3400,6 +3400,21 @@ async removePropertyDefinition(input: RemovePropertyDefinitionRequest): Promise<
 async executePropertyButton(pageId: string, propertyId: string, actorId: string): Promise<void>
 
 /**
+ * Read the stored fields of a page that automation conditions compare, without an access check.
+ * Callers recheck the acting principal with {@link SpaceRegistry.assertPageAction}.
+ * @param pageId - page to read.
+ * @returns the snapshot, or undefined when no page has that id.
+ */
+recordSnapshot(pageId: string): SpaceRecordSnapshot | undefined
+
+/**
+ * List the stored property automations and button triggers of a space for trusted Host code.
+ * @param spaceId - space whose triggers to list.
+ * @returns every trigger whose database page belongs to the space.
+ */
+listPropertyTriggers(spaceId: string): SpacePropertyTrigger[]
+
+/**
  * Child pages of a database after the view's filter and sort.
  * @param viewId - view id.
  * @returns matching pages.
@@ -5076,6 +5091,23 @@ Membership was durably removed. Listeners start immediately and cannot block rem
  * @mode emit
  */
 'space/member-removed'(payload: { readonly spaceId: string; readonly principalId: string }): void | Promise<void>
+```
+
+Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)
+
+<a id="spacerecord-event--emit"></a>
+
+#### `space/record-event` — emit
+
+A page was created, changed status, changed a property, or received a comment. Emitted after the durable write.
+
+```ts cordis-catalog
+/**
+ * A page was created, changed status, changed a property, or received a comment. Emitted after the durable write.
+ * @param payload - the change and its actor.
+ * @mode emit
+ */
+'space/record-event'(payload: SpaceRecordEvent): void
 ```
 
 Source: [`packages/workspace/space/src/index.ts`](../../packages/workspace/space/src/index.ts)

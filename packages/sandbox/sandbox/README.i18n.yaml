@@ -26,6 +26,9 @@
 /moonweaveai-dsh-sandbox/use-this-package/modes-and-enforcement:
   en: ab093e9042b86b99
   zh: d173df7cb3649446
+/moonweaveai-dsh-sandbox/use-this-package/network-denial:
+  en: a2007dd6c6f79108
+  zh: 51f6e8cb49818aee
 /moonweaveai-dsh-sandbox/use-this-package/denied-calls-and-escalation:
   en: 92cf42bad65d112c
   zh: 60fa2cb7e9c4c556
@@ -81,8 +84,8 @@
   en: ea21ed3a768ed4b8
   zh: 8e2f396a6875420e
 /moonweaveai-dsh-sandbox/known-limitations-and-deferred-work:
-  en: 63ff67b6fd13b4b0
-  zh: 6c8efa9ee99ea9bf
+  en: 4d5bc4d24c3c217c
+  zh: 2cc5f29e0b8bac18
 /moonweaveai-dsh-sandbox/known-limitations-and-deferred-work/dev-note:
   en: cc273320f6a1beaf
   zh: 5c57a312ddc50651

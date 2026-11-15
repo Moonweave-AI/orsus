@@ -29,6 +29,8 @@ Mount this provider with the shared [`SSH connection`](../ssh/README.md), SSH fi
 
 Pass a complete `read-only` or `workspace-write` policy. The workspace is interpreted and canonicalized on the remote host. Consumers bypass `confine()` for `danger-full-access`; the connection does not invent an additional local/remote policy flag.
 
+A request carrying `network: 'deny'` fails with `SANDBOX_UNAVAILABLE` before contacting the remote helper. The SSH protocol does not negotiate support for this requirement, so an older helper cannot silently ignore it.
+
 -----
 
 <a id="understand-the-implementation"></a>
