@@ -19,7 +19,7 @@ import {
   type Requisition, type RequisitionDraft, type WorkforceProposal, type WorkforceRecord,
 } from '@moonweaveai/dsh-experimental-workforce'
 import type {} from '@moonweaveai/dsh-space'
-import { RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import { canReadCircle, isOrganizationMember, organizationAccessConfig, type OrganizationAccessConfig } from '../organization-access.ts'
 import type {
@@ -100,6 +100,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns circle ids and names in registry order.
    */
+  @Remote
   async listCircles(signal: AbortSignal): Promise<readonly WorkforceCircleView[]> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -113,6 +114,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the requisitions.
    */
+  @Remote
   async listRequisitions(
     request: { readonly state?: WorkforceRequisitionState },
     signal: AbortSignal,
@@ -134,6 +136,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the stored requisition at revision 1.
    */
+  @Remote
   async createRequisition(input: WorkforceRequisitionInput, signal: AbortSignal): Promise<WorkforceRequisitionView> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -149,6 +152,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the settled requisition.
    */
+  @Remote
   async decideRequisition(request: WorkforceDecideRequest, signal: AbortSignal): Promise<WorkforceRequisitionView> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -170,6 +174,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the residents in hire order.
    */
+  @Remote
   async listResidents(signal: AbortSignal): Promise<readonly WorkforceResidentView[]> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -189,6 +194,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the archived residents in hire order.
    */
+  @Remote
   async listArchived(signal: AbortSignal): Promise<readonly WorkforceArchivedView[]> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -217,6 +223,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the handoff target, the knowledge export, and the revocation summary.
    */
+  @Remote
   async previewOffboarding(request: { readonly residentId: string }, signal: AbortSignal): Promise<WorkforceOffboardingPreview> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -247,6 +254,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the pending proposal.
    */
+  @Remote
   async startOffboarding(request: WorkforceOffboardingRequest, signal: AbortSignal): Promise<WorkforceProposalView> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -265,6 +273,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the outcome with the resident's state.
    */
+  @Remote
   async resumeOffboarding(request: { readonly residentId: string }, signal: AbortSignal): Promise<WorkforceProposalOutcome> {
     signal.throwIfAborted()
     const member = this.authenticate()
@@ -282,6 +291,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns the pending proposal.
    */
+  @Remote
   async proposeRehire(
     request: { readonly residentId: string; readonly detail: string },
     signal: AbortSignal,
@@ -302,6 +312,7 @@ export class WorkforceController extends TypertRemoteService {
    * @param signal - cancels the call when the page unmounts.
    * @returns whether the proposal executed or was declined, and the resident's state.
    */
+  @Remote
   async decideProposal(request: WorkforceProposalDecision, signal: AbortSignal): Promise<WorkforceProposalOutcome> {
     signal.throwIfAborted()
     const member = this.authenticate()
