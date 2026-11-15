@@ -4,7 +4,7 @@
 export const automationPageEndpoints = [
   'automationsPage/list',
   'automationsPage/save',
-  'automationsPage/remove',
+  'automationsPage/deleteRule',
   'automationsPage/test',
   'automationsPage/history',
 ] as const

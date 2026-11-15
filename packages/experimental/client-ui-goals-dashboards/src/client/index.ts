@@ -11,7 +11,7 @@ export { Signals, type SignalsInjected, type SignalsProps } from '../signals/Sig
 export { AppCenter, type AppCenterInjected, type AppCenterProps } from '../app-center/AppCenter.tsx'
 
 /** Client Remote loader and the services used by the registered pages. */
-export const inject = ['remote', ...pagesInject.filter(key => !key.startsWith('remote.'))]
+export const inject = ['remote']
 
 /**
  * Mount the generated Host methods before registering browser pages.
@@ -19,5 +19,5 @@ export const inject = ['remote', ...pagesInject.filter(key => !key.startsWith('r
  */
 export async function apply(ctx: Context): Promise<void> {
   await ctx.remote.$mount(remote)
-  registerPages(ctx)
+  ctx.inject(pagesInject, registerPages)
 }

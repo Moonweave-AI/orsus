@@ -74,6 +74,8 @@ kind: "package-reference"
 
 ### 自动化编辑器
 
+请先登录 Space 再打开编辑器。成员身份或权限变化会清除已加载的规则、草稿和运行记录。
+
 编辑器需要 Host 上已加载的 [`automations`](../automations/README.zh.md)、空间注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。把它的设置放在 `automations` 之下。`automations.spaceId` 为 null 时使用目标页的 `spaceId`，因此只配置了 `spaceId` 和 `signals.spaceId` 的部署仍能加载。
 
 ```yaml
@@ -90,7 +92,7 @@ kind: "package-reference"
       maxConditions: 20
 ```
 
-每次调用都需要通过 `space-peer-auth` 登录、且在该空间内处于活跃状态的人类成员，主体种类为 `local-user` 或 `account`。智能体被拒绝。允许列表上的路由是 `automationsPage/list`、`automationsPage/save`、`automationsPage/remove`、`automationsPage/test` 和 `automationsPage/history`。创建把授权人设为调用者。更新、删除和干运行要求同一调用者仍是该规则的授权人，并且仍能写作用页面。不是授权人的读者可以列出规则并阅读运行记录。运行记录会略去调用者当前不能读取的记录上的运行。授权人不能再写作用页面时，`authorizerActive` 为 false。缺失的页面、另一个空间的页面、未激活的页面，以及调用者不能读的页面，都是同一种未找到结果，因此探测不能确认规则存在。
+每次调用都需要通过 `space-peer-auth` 登录、且在该空间内处于活跃状态的人类成员，主体种类为 `local-user` 或 `account`。智能体被拒绝。允许列表上的路由是 `automationsPage/list`、`automationsPage/save`、`automationsPage/deleteRule`、`automationsPage/test` 和 `automationsPage/history`。创建把授权人设为调用者。更新、删除和干运行要求同一调用者仍是该规则的授权人，并且仍能写作用页面。不是授权人的读者可以列出规则并阅读运行记录。运行记录会略去调用者当前不能读取的记录上的运行。授权人不能再写作用页面时，`authorizerActive` 为 false。缺失的页面、另一个空间的页面、未激活的页面，以及调用者不能读的页面，都是同一种未找到结果，因此探测不能确认规则存在。
 
 页面编辑一份扁平草稿。嵌套条件树保持锁定，并按已存储的树保存，直到授权人解锁；解锁会清空这些行。更新忽略提交的作用页面。`test` 对一条示例记录调用 `ctx.automations.test`，从不调用 `ingest`。落在规则范围之外的示例是一次不匹配的干运行。尚未保存的规则不能试运行。空间里的旧触发器只读。刷新会保留已编辑的草稿及其起始修订号，因此保存会报告冲突，而不会覆盖较新的修订。“放弃更改并重新加载”会丢弃草稿及其修订号。已存储的数值型 `eq` 或 `neq` 值（包括指数形式）在保存时仍是数值，除非用户把它改写成非数值文本。新建规则在没有结论就失败后，页面会要求用户先刷新再重试。
 
@@ -144,7 +146,7 @@ Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Host 入口：合并后的配置与四个控制器挂载 |
-| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：四个页面和应用中心卡片 |
+| [`src/client/index.ts`](src/client/index.ts) | 浏览器入口：生成的 Host Remote 挂载后注册四个页面和应用中心卡片 |
 | [`src/app-center/controller.ts`](src/app-center/controller.ts) | 仅所有者可用的应用中心控制器及其设置写入 |
 | [`src/app-center/policy.ts`](src/app-center/policy.ts) | MCP 与字段所属检查，不含密钥字段 |
 | [`src/app-center/mount.ts`](src/app-center/mount.ts) | 插件页注册 |

@@ -34,6 +34,8 @@ async function setup(beforeRemoteMount?: (runtime: SlotTestRuntime) => void) {
       writable: true, revision: '2:ab', withheld: false,
     },
   })
+  const access = { signal: new AbortController().signal, revision: 0 }
+  runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.remote.provideNamespaces({
     goalsPage: goalsPort(), dashboardPage: dashboardsPort(), signalsPage: signalsPort(),
     automationsPage: automationsPort(), appCenterPage: { read, replace: read },

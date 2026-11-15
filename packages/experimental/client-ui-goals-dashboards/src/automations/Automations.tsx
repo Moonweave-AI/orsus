@@ -30,6 +30,8 @@ export interface AutomationsProps extends AutomationsInjected {
   readonly longListThreshold?: number
   /** Translate in the automation editor namespace. */
   readonly t: AutomationsTranslate
+  /** Aborted when the member or their current permissions change. */
+  readonly accessSignal?: AbortSignal
 }
 
 type Gate = { readonly status: 'loading' } | { readonly status: 'failed'; readonly key: AutomationsKey } | { readonly status: 'ready' }
@@ -46,7 +48,7 @@ type HistoryState =
  * @param props - the Remote port and translator.
  * @returns the editor, a centered spinner, or a load failure.
  */
-export function Automations({ port, t, longListThreshold }: AutomationsProps): ReactNode {
+export function Automations({ port, t, longListThreshold, accessSignal }: AutomationsProps): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
   const [gate, setGate] = useState<Gate>({ status: 'loading' })
   const [view, setView] = useState<AutomationList | undefined>(undefined)
@@ -76,9 +78,10 @@ export function Automations({ port, t, longListThreshold }: AutomationsProps): R
 
   useEffect(() => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     setBusy(true)
-    void port.list(controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.list(signal).then((result) => {
+      if (signal.aborted) return
       setBusy(false)
       if (!result.ok) {
         const key = failureKey(result.error)
@@ -97,13 +100,13 @@ export function Automations({ port, t, longListThreshold }: AutomationsProps): R
       setGate({ status: 'ready' })
       setSample(current => result.value.pages.some(page => page.id === current) ? current : firstPage(result.value.pages))
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       setBusy(false)
       setFailure('error.generic')
       setGate(current => current.status === 'ready' ? current : { status: 'failed', key: 'error.generic' })
     })
     return () => { controller.abort() }
-  }, [port, attempt])
+  }, [port, attempt, accessSignal])
 
   useEffect(() => {
     if (gate.status !== 'ready' || selected === 'new') {
@@ -111,17 +114,18 @@ export function Automations({ port, t, longListThreshold }: AutomationsProps): R
       return
     }
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     const id = selected
     setHistory({ status: 'loading' })
-    void port.history({ id }, controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.history({ id }, signal).then((result) => {
+      if (signal.aborted) return
       setHistory(result.ok ? { status: 'ready', view: result.value } : { status: 'failed', key: failureKey(result.error) })
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       setHistory({ status: 'failed', key: 'error.generic' })
     })
     return () => { controller.abort() }
-  }, [port, gate.status, selected, attempt])
+  }, [port, gate.status, selected, attempt, accessSignal])
 
   useEffect(() => () => { mutation.current?.abort() }, [])
 
@@ -158,8 +162,9 @@ export function Automations({ port, t, longListThreshold }: AutomationsProps): R
   const readOnly = card !== undefined && (card.origin !== 'native' || !card.authorizerActive)
   const begin = (): AbortSignal => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     mutation.current = controller
-    return controller.signal
+    return signal
   }
   const save = (): void => {
     if (compileDraft(draft, view.limits) === undefined) {
@@ -197,7 +202,7 @@ export function Automations({ port, t, longListThreshold }: AutomationsProps): R
   const deleteRule = (current: AutomationCard): void => {
     const signal = begin()
     setBusy(true)
-    void port.remove({ id: current.id, expectedRevision: current.revision }, signal).then((result) => {
+    void port.deleteRule({ id: current.id, expectedRevision: current.revision }, signal).then((result) => {
       if (signal.aborted) return
       setBusy(false)
       if (!result.ok) {

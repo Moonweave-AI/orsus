@@ -22,6 +22,8 @@ export interface DashboardsProps extends DashboardsInjected {
   /** Cards above which off-screen cards skip layout. Positive integer; defaults to 100. */
   readonly longListThreshold?: number
   readonly t: DashboardTranslate
+  /** Aborted when the member or their current permissions change. */
+  readonly accessSignal?: AbortSignal
 }
 
 type Load =
@@ -45,7 +47,7 @@ function pageBusy(load: Load): boolean {
  * @param props - Remote port and translator.
  * @returns localized dashboard page.
  */
-export function Dashboards({ port, t, longListThreshold }: DashboardsProps): ReactNode {
+export function Dashboards({ port, t, longListThreshold, accessSignal }: DashboardsProps): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -54,9 +56,10 @@ export function Dashboards({ port, t, longListThreshold }: DashboardsProps): Rea
   const pendingTitle = useRef<string | null>(null)
   useEffect(() => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     setLoad(current => current.status === 'loading' ? current : { ...current, busy: true })
     const fail = (failure: DashboardKey): void => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       setLoad(current => current.status === 'ready' && !withdrawsPage(failure)
         ? { ...current, busy: false, failure }
         : { status: 'failed', busy: false, failure })
@@ -66,15 +69,15 @@ export function Dashboards({ port, t, longListThreshold }: DashboardsProps): Rea
       pendingTitle.current = null
       let preferred = selectedId
       if (creating !== null) {
-        const created = await port.create({ title: creating }, controller.signal)
-        if (controller.signal.aborted) return
+        const created = await port.create({ title: creating }, signal)
+        if (signal.aborted) return
         if (!created.ok) { fail(failureKey(created.error)); return }
         preferred = created.value.id
         setSelectedId(created.value.id)
         setTitle('')
       }
-      const listed = await port.list(controller.signal)
-      if (controller.signal.aborted) return
+      const listed = await port.list(signal)
+      if (signal.aborted) return
       if (!listed.ok) { fail(failureKey(listed.error)); return }
       const pages = listed.value
       const id = preferred !== null && pages.some(page => page.id === preferred) ? preferred : pages[0]?.id ?? null
@@ -82,14 +85,14 @@ export function Dashboards({ port, t, longListThreshold }: DashboardsProps): Rea
         setLoad({ status: 'ready', pages, selected: null, busy: false })
         return
       }
-      const loaded = await port.get({ pageId: id }, controller.signal)
-      if (controller.signal.aborted) return
+      const loaded = await port.get({ pageId: id }, signal)
+      if (signal.aborted) return
       if (!loaded.ok) { fail(failureKey(loaded.error)); return }
       setLoad({ status: 'ready', pages, selected: loaded.value, busy: false })
     }
     void run().catch(() => { fail('error.transport') })
     return () => { controller.abort() }
-  }, [port, attempt, selectedId])
+  }, [port, attempt, selectedId, accessSignal])
   const reload = (): void => { setAttempt(value => value + 1) }
   const busy = pageBusy(load)
   const submit = (event: FormEvent<HTMLFormElement>): void => {
