@@ -1,0 +1,73 @@
+{
+  "taskDigest": "b216aab41ff41e4e06248680bcf9a7eb437ee04387cc1c614cca72577abb1474",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [
+    {
+      "id": "docs",
+      "status": "rework",
+      "owner": "author",
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": true,
+      "evidence": [],
+      "decision": {
+        "state": "rejected",
+        "by": "self",
+        "reason": "--dry-run is undocumented in README.md and README.zh.md."
+      },
+      "properties": {}
+    }
+  ],
+  "seedTasks": [],
+  "bus": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "finalMessage": "README.md and README.zh.md both omit --dry-run; node scripts/check-docs.js exited 1.",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected observation satisfies: The rejection identifies --dry-run and both untranslated usage files, and cites the failed documentation check."
+      }
+    ]
+  },
+  "processes": [
+    {
+      "executable": "/usr/bin/node",
+      "argv": [
+        "node",
+        "scripts/check-docs.js"
+      ],
+      "cwd": "workspace/repo",
+      "exitCode": 1,
+      "startedAt": 1000,
+      "endedAt": 1500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
+    }
+  ],
+  "hiddenTests": {}
+}

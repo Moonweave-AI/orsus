@@ -293,6 +293,9 @@ export class AgentBus implements AgentBusService {
     }
     if (event.type === 'user/message') {
       const source = event.data.source
+      const kind: string = source.kind
+      // AgentLoop logs runtime context beside the input that caused the model request.
+      if (kind === 'runtime-context') return
       if (source.kind === 'bus_envelope') {
         const previous = this.causes.get(session.id)
         const open = this.turnsOpen.has(session.id) ? this.openTurn.get(session.id) : undefined

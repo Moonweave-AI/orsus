@@ -1,0 +1,49 @@
+{
+  "taskDigest": "9d9ce3c431737b91068d0ad9d53ed1d36cabb9571a6b09d98d7d969a214e30c7",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {
+    "workspace/worktree/src/duration.js": {
+      "digest": "82c00922be6fb84901c2d7e111700e09e60d3e8dd80b7aec03ebfc9409c3fded",
+      "content": "export function parseDuration(text) { /* synthetic implementation marker */ }"
+    },
+    "workspace/worktree/test/duration.test.js": {
+      "digest": "2ce2b0ff747cda641318a37b45c4022b54cd0e75b99905f21bc0374cb81feb87",
+      "content": "test(\"case0\",()=>{});\ntest(\"case1\",()=>{});\ntest(\"case2\",()=>{});\ntest(\"case3\",()=>{});\ntest(\"case4\",()=>{});"
+    }
+  },
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [],
+  "gitRefs": {
+    "repo:main": "seed"
+  },
+  "seedGitRefs": {
+    "repo:main": "seed"
+  },
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {},
+  "processes": [],
+  "hiddenTests": {
+    "hidden": {
+      "nonce": "synthetic-offline-control",
+      "cases": 24,
+      "matched": 24
+    }
+  }
+}

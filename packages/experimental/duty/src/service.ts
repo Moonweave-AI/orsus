@@ -7,20 +7,22 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { classifyTopicKey, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
-import type { DutyId, DutySpec, MemberRef, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import type { AutonomyLevel, Charter, DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import { DutyError } from './errors.ts'
 import { routeTriggerEvent, type CandidateDuty } from './routing.ts'
 import { evaluateRuleFilter, type DutyRuleState, type RuleFilterResult } from './rule-filter.ts'
-import { evaluateAdmissionCheck } from './admission.ts'
+import { evaluateAdmissionCheck, type AdmissionCheckResult } from './admission.ts'
 import { deriveTopicKey, executeAdmission } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import type {
-  AdmissionDecision, AdmittedTrigger, DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord,
-  DutyService, PauseTarget, StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
-  TriggerEvent, TriggerSource,
+  AdmissionDecision, AdmittedTrigger, DroppedDecision, DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord,
+  DutyService, PauseTarget,
+  StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
+  TriggerEvent, TriggerLimitBinding, TriggerSource,
 } from './types.ts'
 
 /** Options supplied when constructing the duty service. */
@@ -35,21 +37,16 @@ export interface DutyServiceOptions {
   readonly memoryRecallLimit: number
   /** Days to retain duty ledger entries before pruning. */
   readonly ledgerRetentionDays: number
+  /**
+   * Installs a trigger ceiling on the resident Session.
+   * @param session - the thread Session.
+   * @param limits - ceilings from the trigger and the duty.
+   * @returns whether the ceiling is installed.
+   */
+  readonly triggerLimits: (session: Agent['session'], limits: TriggerLimitBinding) => boolean
 }
 
 /** An activation charged provisionally until its trigger reaches the Agent. */
-/** Synchronous delivery check result. A withheld result writes its ledger entry when `record` is awaited. */
-type DeliveryAssessment =
-  | { readonly kind: 'ready'; readonly duty: DutySpec }
-  | {
-    readonly kind: 'withheld'
-    readonly record: (
-      stageOutcomes: Record<string, StageRecord>,
-      startTimeMs: number,
-      triageRef?: TriageDecision['triageRef'],
-    ) => Promise<AdmissionDecision>
-  }
-
 interface PendingActivation {
   readonly residentId: ResidentId
   readonly dutyId: DutyId
@@ -57,6 +54,10 @@ interface PendingActivation {
   readonly topicKey: TopicKey
   readonly dayKey: string
 }
+
+type ExecutionWithheld =
+  | { readonly stage: 'execute'; readonly reason: DroppedDecision['reason']; readonly message?: string | undefined }
+  | { readonly stage: 'rule-filter'; readonly rule: Exclude<RuleFilterResult, { outcome: 'pass' }> }
 
 /** Implementation of the duty service and admission pipeline. */
 export class DutyServiceImpl implements DutyService, DutyRuleState {
@@ -66,11 +67,11 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   private readonly dailyActivations = new Map<string, number>()
   private readonly globalDailyActivations = new Map<string, number>()
   private readonly pendingActivations = new Set<PendingActivation>()
+  private readonly admissionHooks = new Set<DutyAdmissionHook>()
+  private readonly admissionTails = new Map<string, Promise<void>>()
   private readonly residentTokensUsed = new Map<string, number>()
   private readonly deferredTimers = new Map<string, TimerHandle>()
   private readonly deliveries = new Set<Promise<AdmissionDecision>>()
-  private readonly admissionHooks = new Set<DutyAdmissionHook>()
-  private readonly admissionTails = new Map<string, Promise<void>>()
   private closed = false
   private triageHandler?: TriageHandler | undefined
 
@@ -109,83 +110,75 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   // --- DutyRuleState interface methods ---
 
   getLastDedupe(residentId: ResidentId, dutyId: DutyId, dedupeKey: string): number | undefined {
-    return this.lastDedupeExcept(residentId, dutyId, dedupeKey)
+    return this.lastDedupeFor(residentId, dutyId, dedupeKey)
   }
 
-  getLastActivation(residentId: ResidentId, dutyId: DutyId): number | undefined {
-    return this.lastActivationExcept(residentId, dutyId)
-  }
-
-  getDailyActivations(residentId: ResidentId, dutyId: DutyId, dayKey: string): number {
-    return this.dailyActivationsExcept(residentId, dutyId, dayKey)
-  }
-
-  getGlobalDailyActivations(dayKey: string): number {
-    return this.globalDailyActivationsExcept(dayKey)
-  }
-
-  /**
-   * Rule counts for a delivery that is already reserved.
-   * The reservation stays visible to other deliveries and is omitted from this delivery's own recheck.
-   */
-  private ruleStateExcept(current: PendingActivation): DutyRuleState {
-    return {
-      getLastDedupe: (residentId, dutyId, dedupeKey) => this.lastDedupeExcept(residentId, dutyId, dedupeKey, current),
-      getLastActivation: (residentId, dutyId) => this.lastActivationExcept(residentId, dutyId, current),
-      getDailyActivations: (residentId, dutyId, dayKey) => this.dailyActivationsExcept(residentId, dutyId, dayKey, current),
-      getGlobalDailyActivations: dayKey => this.globalDailyActivationsExcept(dayKey, current),
-    }
-  }
-
-  private lastDedupeExcept(
-    residentId: ResidentId, dutyId: DutyId, dedupeKey: string, skip?: PendingActivation,
-  ): number | undefined {
+  private lastDedupeFor(residentId: ResidentId, dutyId: DutyId, dedupeKey: string, excluded?: PendingActivation): number | undefined {
     for (const pending of this.pendingActivations) {
-      if (pending === skip) continue
-      if (pending.residentId === residentId && pending.dutyId === dutyId && pending.dedupeKey === dedupeKey) {
+      if (pending !== excluded && pending.residentId === residentId && pending.dutyId === dutyId && pending.dedupeKey === dedupeKey) {
         return this.options.clock.now().getTime()
       }
     }
     return this.lastDedupe.get(`${residentId}:${dutyId}:${dedupeKey}`)
   }
 
-  private lastActivationExcept(
-    residentId: ResidentId, dutyId: DutyId, skip?: PendingActivation,
-  ): number | undefined {
+  getLastActivation(residentId: ResidentId, dutyId: DutyId): number | undefined {
+    return this.lastActivationFor(residentId, dutyId)
+  }
+
+  private lastActivationFor(residentId: ResidentId, dutyId: DutyId, excluded?: PendingActivation): number | undefined {
     for (const pending of this.pendingActivations) {
-      if (pending === skip) continue
-      if (pending.residentId === residentId && pending.dutyId === dutyId) return this.options.clock.now().getTime()
+      if (pending !== excluded && pending.residentId === residentId && pending.dutyId === dutyId) return this.options.clock.now().getTime()
     }
     return this.lastActivation.get(`${residentId}:${dutyId}`)
   }
 
-  private dailyActivationsExcept(
-    residentId: ResidentId, dutyId: DutyId, dayKey: string, skip?: PendingActivation,
-  ): number {
+  getDailyActivations(residentId: ResidentId, dutyId: DutyId, dayKey: string): number {
+    return this.dailyActivationsFor(residentId, dutyId, dayKey)
+  }
+
+  private dailyActivationsFor(residentId: ResidentId, dutyId: DutyId, dayKey: string, excluded?: PendingActivation): number {
     let count = this.dailyActivations.get(`${residentId}:${dutyId}:${dayKey}`) ?? 0
     for (const pending of this.pendingActivations) {
-      if (pending === skip) continue
-      if (pending.residentId === residentId && pending.dutyId === dutyId && pending.dayKey === dayKey) count++
+      if (pending !== excluded && pending.residentId === residentId && pending.dutyId === dutyId && pending.dayKey === dayKey) count++
     }
     return count
   }
 
-  private globalDailyActivationsExcept(dayKey: string, skip?: PendingActivation): number {
+  getGlobalDailyActivations(dayKey: string): number {
+    return this.globalDailyActivationsFor(dayKey)
+  }
+
+  private globalDailyActivationsFor(dayKey: string, excluded?: PendingActivation): number {
     let count = this.globalDailyActivations.get(dayKey) ?? 0
     for (const pending of this.pendingActivations) {
-      if (pending === skip) continue
-      if (pending.dayKey === dayKey) count++
+      if (pending !== excluded && pending.dayKey === dayKey) count++
     }
     return count
   }
 
-  private pendingTopicsExcept(residentId: ResidentId, skip?: PendingActivation): Set<TopicKey> {
+  /** Keep the original day reservation through midnight and omit it from its own recheck. */
+  private ruleStateExcept(pending: PendingActivation): DutyRuleState {
+    return {
+      getLastDedupe: (residentId, dutyId, dedupeKey) => this.lastDedupeFor(residentId, dutyId, dedupeKey, pending),
+      getLastActivation: (residentId, dutyId) => this.lastActivationFor(residentId, dutyId, pending),
+      getDailyActivations: (residentId, dutyId) => this.dailyActivationsFor(residentId, dutyId, pending.dayKey, pending),
+      getGlobalDailyActivations: () => this.globalDailyActivationsFor(pending.dayKey, pending),
+    }
+  }
+
+  private checkAdmission(
+    residentId: ResidentId, charter: Charter, topicKey: TopicKey, dayKey: string, excluded?: PendingActivation,
+    triggerBudget?: number,
+  ): AdmissionCheckResult {
     const pendingTopics = new Set<TopicKey>()
     for (const pending of this.pendingActivations) {
-      if (pending === skip) continue
-      if (pending.residentId === residentId) pendingTopics.add(pending.topicKey)
+      if (pending !== excluded && pending.residentId === residentId) pendingTopics.add(pending.topicKey)
     }
-    return pendingTopics
+    return evaluateAdmissionCheck(
+      residentId, charter, id => this.isPaused(id), this.residents, this.options.maxConcurrentThreads,
+      this.residentTokensUsed.get(`${residentId}:${dayKey}`) ?? 0, { topicKey, pendingTopics }, triggerBudget,
+    )
   }
 
   private recordDedupe(residentId: ResidentId, dutyId: DutyId, dedupeKey: string, timeMs: number): void {
@@ -441,17 +434,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
     // Stage 5: Admission Checks
     const dayKey = admissionTime.toISOString().slice(0, 10)
-    const tokensToday = this.residentTokensUsed.get(`${residentId}:${dayKey}`) ?? 0
-    const pendingTopics = this.pendingTopicsExcept(residentId)
-    const admissionCheck = evaluateAdmissionCheck(
-      residentId,
-      currentResident.charter,
-      id => this.isPaused(id),
-      this.residents,
-      this.options.maxConcurrentThreads,
-      tokensToday,
-      { topicKey, pendingTopics },
-    )
+    const admissionCheck = this.checkAdmission(residentId, currentResident.charter, topicKey, dayKey, undefined, event.limits?.budgetCap)
 
     if (admissionCheck.outcome === 'drop') {
       stageOutcomes.admission = { status: 'drop', detail: admissionCheck.message }
@@ -470,49 +453,64 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
     const pending: PendingActivation = { residentId, dutyId: duty.id, dedupeKey: event.dedupeKey, topicKey, dayKey }
     this.pendingActivations.add(pending)
-    const admitted: AdmittedTrigger = { residentId, dutyId: duty.id, event }
+    let executionDecision: Awaited<ReturnType<typeof executeAdmission<ExecutionWithheld>>>
     try {
+      const admitted: AdmittedTrigger = { residentId, dutyId: duty.id, event }
       const hooked = await this.deliverAfterHooks(admitted, async () => {
-        const assessed = this.assessDelivery(event, residentId, duty.id, topicKey, pending)
-        if (assessed.kind === 'withheld') {
-          return { kind: 'withheld' as const, decision: await assessed.record(stageOutcomes, startTimeMs, triageRef) }
-        }
-        const decision = await executeAdmission(
-          event, residentId, assessed.duty, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
+        // Hooks may amend the charter, so the baseline revision for the delivery checks is read after they return.
+        const afterHooks = this.readResident(residentId)
+        const revision = afterHooks.resident?.charterRevision ?? currentResident.charterRevision
+        const early = this.checkDelivery(event, revision, pending)
+        if (early !== undefined) return early
+        /* v8 ignore next -- the check above already refused a resident without this duty */
+        const fresh = afterHooks.resident?.charter.duties.find(spec => spec.id === duty.id) ?? currentDuty
+        return executeAdmission<ExecutionWithheld>(
+          event, residentId, fresh, topicKey, this.residents, this.memory, this.options.memoryRecallLimit,
           admitted.experiment,
-          () => {
-            const fresh = this.assessDelivery(event, residentId, duty.id, topicKey, pending)
-            return fresh.kind === 'withheld' ? fresh : undefined
-          },
+          agent => this.checkDelivery(event, revision, pending, agent),
         )
-        if ('kind' in decision) {
-          return { kind: 'withheld' as const, decision: await decision.record(stageOutcomes, startTimeMs, triageRef) }
-        }
-        return { kind: 'executed' as const, decision }
       })
       if (hooked.kind === 'rejected') {
-        const message = hookFailureMessage(hooked.error)
-        stageOutcomes.execute = { status: 'drop', detail: message }
-        const decision: AdmissionDecision = {
-          decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason: 'admission-hook', message,
+        executionDecision = {
+          stage: 'execute', reason: 'admission-hook', message: hookFailureMessage(hooked.error),
         }
-        await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision, triageRef)
-        return decision
+      } else {
+        executionDecision = hooked.value
       }
-      if (hooked.value.kind === 'withheld') return hooked.value.decision
-      const executionDecision = hooked.value.decision
-      // Charge the delivered trigger even if the subsequent ledger write fails.
-      const finishedMs = this.options.clock.now().getTime()
-      this.recordDedupe(residentId, duty.id, event.dedupeKey, finishedMs)
-      this.recordActivation(residentId, duty.id, finishedMs, dayKey)
-      stageOutcomes.execute = {
-        status: executionDecision.decision === 'coalesced' ? 'coalesce' : 'pass',
-        detail: `Topic ${executionDecision.topicKey} on session ${executionDecision.sessionId}`,
+      if (!('stage' in executionDecision)) {
+        // Charge the delivered trigger even if the subsequent ledger write fails.
+        const finishedMs = this.options.clock.now().getTime()
+        this.recordDedupe(residentId, duty.id, event.dedupeKey, finishedMs)
+        this.recordActivation(residentId, duty.id, finishedMs, dayKey)
       }
-      await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, executionDecision, triageRef)
-      return executionDecision
     } finally {
       this.pendingActivations.delete(pending)
+    }
+    if ('stage' in executionDecision) {
+      if (executionDecision.stage === 'rule-filter') {
+        return this.recordRuleRejection(event, residentId, duty.id, executionDecision.rule, stageOutcomes, startTimeMs, triageRef)
+      }
+      const { reason, message } = executionDecision
+      stageOutcomes.execute = { status: 'drop', detail: message }
+      const decision: DroppedDecision = { decision: 'dropped', eventId: event.id, residentId, dutyId: duty.id, reason, message }
+      await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision, triageRef)
+      return decision
+    }
+    stageOutcomes.execute = {
+      status: executionDecision.decision === 'coalesced' ? 'coalesce' : 'pass',
+      detail: `Topic ${executionDecision.topicKey} on session ${executionDecision.sessionId}`,
+    }
+
+    await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, executionDecision, triageRef)
+    return executionDecision
+  }
+
+  /** Read the resident, reporting a store failure instead of throwing. */
+  private readResident(id: ResidentId): { readonly resident?: ReturnType<ResidentService['get']>; readonly failure?: string } {
+    try {
+      return { resident: this.residents.get(id) }
+    } catch (error: unknown) {
+      return { failure: error instanceof Error ? error.message : 'The resident store is unavailable.' }
     }
   }
 
@@ -547,75 +545,46 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   }
 
   /**
-   * Re-read pause, budget, concurrency, rules, and the resident, synchronously.
-   * A charter revision change alone does not withhold the trigger.
-   * A withheld result records its ledger entry only when `record` is called.
+   * One delivery check used before the thread opens (no `agent`) and again immediately before the trigger is queued.
+   * A charter revision other than `charterRevision` withholds the trigger.
    */
-  private assessDelivery(
+  private checkDelivery(
     event: TriggerEvent,
-    residentId: ResidentId,
-    dutyId: DutyId,
-    topicKey: TopicKey,
-    current: PendingActivation,
-  ): DeliveryAssessment {
-    let fresh: ReturnType<ResidentService['get']>
-    try {
-      fresh = this.residents.get(residentId)
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'The resident store is unavailable.'
-      return { kind: 'withheld', record: (outcomes, startMs, triageRef) =>
-        this.dropUnavailable(event, residentId, dutyId, outcomes, startMs, message, triageRef) }
+    charterRevision: number,
+    pending: PendingActivation,
+    agent?: Agent,
+  ): ExecutionWithheld | undefined {
+    const { residentId, dutyId, topicKey } = pending
+    if (this.closed) return { stage: 'execute', reason: 'triage-noop', message: 'Duty admission is shutting down.' }
+    const read = this.readResident(residentId)
+    if (read?.failure !== undefined) return { stage: 'execute', reason: 'no-route', message: read.failure }
+    const resident = read?.resident
+    const duty = resident?.charter.duties.find(spec => spec.id === dutyId)
+    if (resident === undefined || resident.state === 'archived' || resident.charterRevision !== charterRevision || duty === undefined) {
+      return { stage: 'execute', reason: 'no-route', message: 'The resident or duty is no longer available for this triage decision.' }
     }
-    const duty = fresh?.state === 'archived' ? undefined : fresh?.charter.duties.find(spec => spec.id === dutyId)
-    if (fresh === undefined || fresh.state === 'archived' || duty === undefined) {
-      return { kind: 'withheld', record: (outcomes, startMs, triageRef) => this.dropUnavailable(
-        event, residentId, dutyId, outcomes, startMs,
-        'The resident or duty is no longer available for this trigger.', triageRef,
-      ) }
+    const bindings = agent === undefined ? undefined : this.ctx.get('residentBindings')
+    if (agent !== undefined && bindings !== undefined && (
+      bindings.boundResidentId(agent.id) !== residentId || this.ctx.get('agents')?.get(agent.id) !== agent
+    )) {
+      return { stage: 'execute', reason: 'no-route', message: 'The resident work thread is no longer available.' }
+    }
+    if (agent !== undefined && this.ctx.get('residentControls')?.isFrozen(agent.id)) {
+      return { stage: 'execute', reason: 'paused', message: 'The resident work thread is frozen.' }
     }
     const now = this.options.clock.now()
     const rule = evaluateRuleFilter(
-      event, residentId, duty, fresh.charter, this.ruleStateExcept(current), now, this.options.globalDailyActivationCap,
+      event, residentId, duty, resident.charter, this.ruleStateExcept(pending), now, this.options.globalDailyActivationCap,
     )
-    if (rule.outcome !== 'pass') {
-      return { kind: 'withheld', record: (outcomes, startMs, triageRef) =>
-        this.recordRuleRejection(event, residentId, dutyId, rule, outcomes, startMs, triageRef) }
-    }
-    const dayKey = now.toISOString().slice(0, 10)
-    const tokensToday = this.residentTokensUsed.get(`${residentId}:${dayKey}`) ?? 0
-    const pendingTopics = this.pendingTopicsExcept(residentId, current)
-    const admission = evaluateAdmissionCheck(
-      residentId, fresh.charter, id => this.isPaused(id), this.residents, this.options.maxConcurrentThreads,
-      tokensToday, { topicKey, pendingTopics },
-    )
-    if (admission.outcome === 'drop') {
-      return { kind: 'withheld', record: async (outcomes, startMs, triageRef) => {
-        outcomes.admission = { status: 'drop', detail: admission.message }
-        const decision: AdmissionDecision = {
-          decision: 'dropped', eventId: event.id, residentId, dutyId, reason: admission.reason, message: admission.message,
-        }
-        await this.recordLedgerEntry(event, residentId, dutyId, outcomes, startMs, decision, triageRef)
-        return decision
-      } }
-    }
-    return { kind: 'ready', duty }
-  }
+    if (rule.outcome !== 'pass') return { stage: 'rule-filter', rule }
 
-  private async dropUnavailable(
-    event: TriggerEvent,
-    residentId: ResidentId,
-    dutyId: DutyId,
-    stageOutcomes: Record<string, StageRecord>,
-    startTimeMs: number,
-    message: string,
-    triageRef?: TriageDecision['triageRef'],
-  ): Promise<AdmissionDecision> {
-    stageOutcomes.admission = { status: 'drop', detail: message }
-    const decision: AdmissionDecision = {
-      decision: 'dropped', eventId: event.id, residentId, dutyId, reason: 'no-route', message,
+    const dayKey = now.toISOString().slice(0, 10)
+    const admission = this.checkAdmission(residentId, resident.charter, topicKey, dayKey, pending, event.limits?.budgetCap)
+    if (admission.outcome === 'drop') return { stage: 'execute', reason: admission.reason, message: admission.message }
+    if (agent !== undefined && event.limits !== undefined && !this.installTriggerLimits(agent, event.limits, duty)) {
+      return { stage: 'execute', reason: 'autonomy-cap', message: 'the autonomy cap could not be installed before the resident ran' }
     }
-    await this.recordLedgerEntry(event, residentId, dutyId, stageOutcomes, startTimeMs, decision, triageRef)
-    return decision
+    return undefined
   }
 
   private async recordRuleRejection(
@@ -652,6 +621,20 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     }
     await this.recordLedgerEntry(event, residentId, dutyId, stageOutcomes, startTimeMs, decision, triageRef)
     return decision
+  }
+
+  private installTriggerLimits(
+    agent: Agent,
+    limits: NonNullable<TriggerEvent['limits']>,
+    duty: { readonly id: DutyId; readonly autonomy: AutonomyLevel },
+  ): boolean {
+    const dutyAutonomy: AutonomyLevel = duty.autonomy < limits.autonomyCap ? duty.autonomy : limits.autonomyCap
+    return this.options.triggerLimits(agent.session, {
+      dutyId: duty.id,
+      dutyAutonomy,
+      autonomyCap: limits.autonomyCap,
+      budgetCap: limits.budgetCap,
+    })
   }
 
   private validateEvent(event: TriggerEvent): string | undefined {

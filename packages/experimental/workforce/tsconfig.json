@@ -48,6 +48,7 @@
       "path": "../../core/session"
     },
     {
+
       "path": "../../session/session-format"
     },
     {
@@ -70,6 +71,9 @@
     },
     {
       "path": "../../session/session-persistence"
+    },
+    {
+      "path": "../../skill/skill"
     }
   ]
 }

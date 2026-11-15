@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在加载了 [`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 部分；缺少任一服务会在加载时失败。把本包作为 Web Client 插件启用，即可在侧边栏添加首页、收件箱和规划入口。浏览器部分等待 `remote.home`、`remote.inbox` 和 `remote.planner`，因此在对应控制器挂载之前，该页保持空闲。
+在加载了 [`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md) 的 Host 上挂载 Host 部分；缺少任一服务会在加载时失败。把本包作为 Web Client 插件启用，即可在侧边栏添加首页、收件箱和规划入口。浏览器插件先挂载生成的 `remote.home`、`remote.inbox` 和 `remote.planner` 方法，再注册页面；插件卸载时撤回这些方法。需要同时挂载 Host 控制器来处理请求。页面只在当前 Space 成员凭据有效时加载数据。成员访问权限变更会清空页面缓存并取消旧请求。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
@@ -81,11 +81,11 @@ kind: "package-reference"
 
 一行包含复选框、头像、标题、最多两行的正文和时间。焦点事项在列表下方同一列中打开：正文、记录了触发、分诊、事实和差异时的依据面板，以及该种类接受的操作。未处理的审批、草稿、编制申请和方案提供批准和拒绝。其他未处理种类提供完成。已清除的事项不提供操作。`j` 和 `k` 移动焦点，`a` 批准，`r` 拒绝，`e` 标为完成。每个键只作用于焦点事项，并且仅当该事项接受这个决定时才生效。勾选的行会启用批准所选、拒绝所选和完成所选，且只发给接受该决定的已勾选行。批量按钮不发送备注。焦点事项上写下的备注会传给 `decide`，并记在该事项的审计行上。
 
-`list` 最多读取 `home.inboxScanLimit` 条事项，从新到旧，更早的事项被略去时页面会说明。`decide` 对每个标识调用一次 `ctx.humanInbox.decide`。该服务在写入新状态的同一事务中写入审计行。本页不另存一份审计记录。某一条被拒绝时，这一条留下失败结果，批次继续。空的、重复的或未知的决定会在调用收件箱之前被拒绝。
+`list` 最多读取 `home.inboxScanLimit` 条事项，从新到旧，更早的事项被略去时页面会说明。`decide` 对每个标识调用一次 `ctx.humanInbox.decide`。该服务在事务开始时复核发起该决定的成员凭据，并在写入新状态的同一事务中写入审计行。本页不另存一份审计记录。某一条被拒绝时，批次继续。不存在或未发给当前成员的事项统一返回 `not-found`。空的、重复的或未知的决定会在调用收件箱之前被拒绝。
 
 ### 规划显示什么
 
-规划与首页同一栏宽。标题在日视图是这一天，在周视图是周一到周日。未安排的任务在一个列表里。日程在日视图是一列小时，在周视图是七列。周视图在这一列内部横向滚动。把任务放到某一小时，会通过 `spaceRegistry.setProperty` 写入这一小时的开始和结束。文本是规范的 ISO-8601 时刻。两个属性标识来自 `planner.blockStartPropertyId` 和 `planner.blockEndPropertyId`。本页不创建属性定义，也不修改 `dueAt`。
+规划与首页同一栏宽。标题在日视图是这一天，在周视图是周一到周日。未安排的任务在一个列表里。日程在日视图是一列小时，在周视图是七列。周视图在这一列内部横向滚动。把任务放到某一小时，会通过 Space 注册表的授权属性写入方法保存这一小时的开始和结束。文本是规范的 ISO-8601 时刻。两个属性标识来自 `planner.blockStartPropertyId` 和 `planner.blockEndPropertyId`。本页不创建属性定义，也不修改 `dueAt`。
 
 任务属于已登录成员、仍在进行、并且不是已完成、已取消、草稿或核验任务时才会列出。两个属性都是时刻且结束晚于开始时，任务画在开始所在的那一小时。其他情况留在未安排列表。智能体泳道列出成员所在 Space 中、成员可以阅读其人设页面的每个常驻智能体。一行显示章程的每日费用和令牌上限、今日记录的费用、打开的工作线程数，以及职责插件在挂载并给出正整数时的 `maxConcurrentThreads`。
 
@@ -95,7 +95,7 @@ kind: "package-reference"
 | 未安排 | 两个属性不是一对向前的时刻的任务。 |
 | 智能体容量 | 章程的 `dailyCostLimitUsd` 和 `dailyTokenLimit`、Host 本地零点以来的职责台账费用、打开的工作线程，以及 `maxConcurrentThreads`。 |
 
-配置的标识为空、任务上不存在，或类型不是 `date` 时，拖放在任何写入之前失败，页面显示 Space 的错误。开始和结束使用同一个标识时，在写入之前被拒绝，页面说明这个时间块无法保存。注册表要求确认时不会存储，页面会说明。`setProperty` 的拒绝，包括页面上显示的值已经过期，会显示该错误的消息。结束写入失败时，开始可能已经写入。
+配置的标识为空、任务上不存在，或类型不是 `date` 时，拖放在任何写入之前失败，页面显示 Space 的错误。开始和结束使用同一个标识时，在写入之前被拒绝，页面说明这个时间块无法保存。注册表要求确认时不会存储，页面会说明。注册表的拒绝，包括页面上显示的值已经过期，会显示该错误的消息。结束写入失败时，开始可能已经写入。
 
 -----
 
@@ -105,7 +105,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-Host 入口 `apply` 为每个页面挂载一个控制器。首页控制器拥有 `home` 命名空间和 `getToday`。收件箱控制器拥有 `inbox` 命名空间以及 `list` 和 `decide`。规划控制器拥有 `planner` 命名空间以及 `getView` 和 `place`。三者都从 Space 同伴适配器提供的 `ctx.verifiedSpaceMember` 读取已验证的成员。`getToday` 从按该成员过滤的 Space 注册表快照、`ctx.humanInbox.list`、`ctx.residents`、职责台账、`ctx.duties.isPaused` 和活动 Agent 注册表组装视图，并且不改变状态。`decide` 对每个标识调用 `ctx.humanInbox.decide`；该服务追加审计行。`place` 调用两次 `spaceRegistry.setProperty`，先写开始，再写结束。浏览器部分渲染返回的视图，并把每个失败的调用映射为带重试按钮的本地化提示。Space 的拒绝会带上该错误的消息。
+Host 入口 `apply` 为每个页面挂载一个控制器。首页控制器拥有 `home` 命名空间和 `getToday`。收件箱控制器拥有 `inbox` 命名空间以及 `list` 和 `decide`。规划控制器拥有 `planner` 命名空间以及 `getView` 和 `place`。三者都从 Space 同伴适配器提供的 `ctx.verifiedSpaceMember` 读取已验证的成员。`getToday` 从按该成员过滤的 Space 注册表快照、`ctx.humanInbox.list`、`ctx.residents`、职责台账、`ctx.duties.isPaused` 和活动 Agent 注册表组装视图，并且不改变状态。`decide` 对每个标识调用 `ctx.humanInbox.decide`；该服务追加审计行。`place` 先写开始，再写结束。每次属性写入获准前都复核成员凭据、任务归属和日期属性。首页和规划在读取职责台账后复核人设页面权限。规划随后读取当前任务快照。浏览器部分渲染返回的视图，并把每个失败的调用映射为带重试按钮的本地化提示。Space 的拒绝会带上该错误的消息。
 
 本包把 Host 和 Client 编译面分开。`src/home/types.ts` 中的传输类型没有值导入，两端共享；`src/home/controller.ts` 仅限 Host。包级文件（`src/index.ts`、`src/client/index.ts`、`package.json`、tsconfig 文件）由本包的每个页面共用；页面在自己的 `src/<page>*` 路径下添加文件，并在每个入口各加一次注册调用。
 

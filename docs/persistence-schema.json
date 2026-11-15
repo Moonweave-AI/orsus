@@ -25126,7 +25126,7 @@
         "packages/experimental/resident/src/types.ts#MemberRef"
       ],
       "sources": [
-        "packages/experimental/resident/src/types.ts:66"
+        "packages/experimental/resident/src/types.ts:68"
       ]
     },
     {
@@ -25455,7 +25455,7 @@
       "digest": "1b5d481480da69ba2cfdef67292d4536c813804e0a1d32d26387badeb1f662d0",
       "names": [],
       "sources": [
-        "packages/experimental/resident/src/types.ts:68"
+        "packages/experimental/resident/src/types.ts:70"
       ]
     },
     {
@@ -26055,7 +26055,7 @@
         "packages/core/tools/src/index.ts#ToolRestriction"
       ],
       "sources": [
-        "packages/core/tools/src/index.ts:700"
+        "packages/core/tools/src/index.ts:707"
       ]
     },
     {
@@ -26302,8 +26302,8 @@
         "packages/experimental/agent-team/src/types.ts:21",
         "packages/experimental/agent-team/src/types.ts:33",
         "packages/experimental/agent-team/src/types.ts:9",
-        "packages/experimental/resident/src/types.ts:12",
-        "packages/experimental/resident/src/types.ts:48",
+        "packages/experimental/resident/src/types.ts:14",
+        "packages/experimental/resident/src/types.ts:50",
         "packages/experimental/webhook/src/brand.ts:12",
         "packages/experimental/webhook/src/brand.ts:6",
         "packages/experimental/webhook/src/brand.ts:9",
@@ -26960,7 +26960,7 @@
       "digest": "73de368a0a02839d62a35de72a6ded76428823daeb05546102ef81fffe5061d8",
       "names": [],
       "sources": [
-        "packages/experimental/duty/src/execution.ts:15"
+        "packages/experimental/duty/src/execution.ts:16"
       ]
     },
     {
@@ -27098,7 +27098,7 @@
         "packages/experimental/resident/src/types.ts#PageRef"
       ],
       "sources": [
-        "packages/experimental/resident/src/types.ts:141"
+        "packages/experimental/resident/src/types.ts:143"
       ]
     },
     {
@@ -28277,7 +28277,7 @@
       "digest": "c3e14441a995d9cbdafdc298f62b1ac76adcadc378dc55bc8521169c458e53b0",
       "names": [],
       "sources": [
-        "packages/experimental/resident/src/types.ts:67"
+        "packages/experimental/resident/src/types.ts:69"
       ]
     },
     {
@@ -29082,7 +29082,7 @@
         "packages/experimental/duty/src/types.ts#DutyTriggerExperiment"
       ],
       "sources": [
-        "packages/experimental/duty/src/types.ts:245"
+        "packages/experimental/duty/src/types.ts:259"
       ]
     },
     {

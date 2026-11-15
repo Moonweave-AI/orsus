@@ -30,6 +30,8 @@ export interface PeerMessage {
 export interface PeerCallOptions {
   /** Resident on whose behalf the call is made; the authorizer judges its autonomy cap. */
   readonly actor?: ResidentId | undefined
+  /** Aborts the peer HTTP request. The peer timeout still applies. */
+  readonly signal?: AbortSignal | undefined
 }
 
 /** One outbound peer call as the authorizer sees it. */
@@ -181,7 +183,9 @@ export class A2aPeers implements A2aPeerClient {
         headers,
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
         redirect: 'error',
-        signal: AbortSignal.timeout(this.config.peerTimeoutMs),
+        signal: options?.signal === undefined
+          ? AbortSignal.timeout(this.config.peerTimeoutMs)
+          : AbortSignal.any([options.signal, AbortSignal.timeout(this.config.peerTimeoutMs)]),
       })
     } catch (error: unknown) {
       throw new A2aError('peer-unreachable', `Peer ${name} could not be reached (${error instanceof Error ? error.name : 'failure'}).`)

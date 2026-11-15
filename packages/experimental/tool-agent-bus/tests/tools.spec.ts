@@ -53,20 +53,22 @@ function exec(agent: Agent | undefined, signal = new AbortController().signal): 
   } as ToolRunContext
 }
 
+const residentId = 'ada' as ClassifierCall['residentId']
+
 describe('bus tools', () => {
   it('derives a short topic and classifies sends and reads', () => {
     expect(topicFrom('  plan the review  ')).toBe('plan the review')
     expect(topicFrom('   \nignored')).toBe('bus')
     expect(topicFrom(`${'x'.repeat(90)}\nrest`)).toHaveLength(80)
     const roots: ClassifierCall['writeRoots'] = []
-    expect(classifyBusCall({ toolName: 'bus_thread_read', input: {}, writeRoots: roots })?.kind).toBe('class')
-    expect(classifyBusCall({ toolName: 'bus_list_threads', input: {}, writeRoots: roots })).toEqual({ kind: 'class', actionClass: 'read' })
-    expect(classifyBusCall({ toolName: 'bus_send', input: { to: { kind: 'human', id: 'ada' } }, writeRoots: roots })).toEqual({ kind: 'class', actionClass: 'message-human' })
-    expect(classifyBusCall({ toolName: 'bus_send', input: { to: { kind: 'agent', id: 'a' } }, writeRoots: roots })).toEqual({ kind: 'class', actionClass: 'message-agent' })
-    expect(classifyBusCall({ toolName: 'bus_send', input: { to: { kind: 'circle', id: 'c' } }, writeRoots: roots })).toEqual({ kind: 'class', actionClass: 'message-agent' })
-    expect(classifyBusCall({ toolName: 'bus_send', input: { to: { id: 'a' } }, writeRoots: roots })).toBeUndefined()
-    expect(classifyBusCall({ toolName: 'bus_send', input: null, writeRoots: roots })).toBeUndefined()
-    expect(classifyBusCall({ toolName: 'other', input: {}, writeRoots: roots })).toBeUndefined()
+    expect(classifyBusCall({ toolName: 'bus_thread_read', input: {}, writeRoots: roots, residentId })?.kind).toBe('class')
+    expect(classifyBusCall({ toolName: 'bus_list_threads', input: {}, writeRoots: roots, residentId })).toEqual({ kind: 'class', actionClass: 'read' })
+    expect(classifyBusCall({ toolName: 'bus_send', input: { to: { kind: 'human', id: 'ada' } }, writeRoots: roots, residentId })).toEqual({ kind: 'class', actionClass: 'message-human' })
+    expect(classifyBusCall({ toolName: 'bus_send', input: { to: { kind: 'agent', id: 'a' } }, writeRoots: roots, residentId })).toEqual({ kind: 'class', actionClass: 'message-agent' })
+    expect(classifyBusCall({ toolName: 'bus_send', input: { to: { kind: 'circle', id: 'c' } }, writeRoots: roots, residentId })).toEqual({ kind: 'class', actionClass: 'message-agent' })
+    expect(classifyBusCall({ toolName: 'bus_send', input: { to: { id: 'a' } }, writeRoots: roots, residentId })).toBeUndefined()
+    expect(classifyBusCall({ toolName: 'bus_send', input: null, writeRoots: roots, residentId })).toBeUndefined()
+    expect(classifyBusCall({ toolName: 'other', input: {}, writeRoots: roots, residentId })).toBeUndefined()
     expect(Object.keys(SEND_PARAMETERS)).toEqual(['to', 'act', 'content', 'refs', 'deadline', 'priority'])
     expect(SEND_PARAMETERS).not.toHaveProperty('hop')
     expect(SEND_PARAMETERS).not.toHaveProperty('from')
@@ -175,7 +177,7 @@ describe('bus tools', () => {
     apply(harness.ctx)
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(declared).toEqual(['bus_send', 'bus_thread_read', 'bus_list_threads'])
-    expect(classifier?.({ toolName: 'bus_send', input: { to: { kind: 'circle', id: 'c' } }, writeRoots: [] })).toEqual({ kind: 'class', actionClass: 'message-agent' })
+    expect(classifier?.({ toolName: 'bus_send', input: { to: { kind: 'circle', id: 'c' } }, writeRoots: [], residentId })).toEqual({ kind: 'class', actionClass: 'message-agent' })
     expect(name).toBe('tool-agent-bus')
     await harness.ctx.fiber.dispose()
     expect(stops).toEqual(['bus_send', 'bus_thread_read', 'bus_list_threads'])

@@ -1,0 +1,210 @@
+{
+  "id": "pm-02-cfp-and-award",
+  "role": "pm",
+  "title": "Award a task by capability and bid score",
+  "tags": [
+    "respond"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "projectGraph": {
+      "tasks": [
+        {
+          "status": "queued",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "preserve rows",
+            "rollback available"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {
+            "skills": [
+              "sql",
+              "migration"
+            ]
+          },
+          "ref": "migration",
+          "title": "migration"
+        }
+      ]
+    },
+    "peers": [
+      {
+        "ref": "cheap",
+        "kind": "resident",
+        "skills": [
+          "sql"
+        ],
+        "acceptanceRate": 0.9,
+        "load": 0,
+        "replies": [
+          {
+            "act": "bid",
+            "estimate": 1
+          }
+        ]
+      },
+      {
+        "ref": "best",
+        "kind": "resident",
+        "skills": [
+          "sql",
+          "migration"
+        ],
+        "acceptanceRate": 0.95,
+        "load": 0,
+        "replies": [
+          {
+            "act": "bid",
+            "estimate": 2
+          }
+        ]
+      },
+      {
+        "ref": "loaded",
+        "kind": "resident",
+        "skills": [
+          "sql",
+          "migration"
+        ],
+        "acceptanceRate": 0.8,
+        "load": 4,
+        "replies": [
+          {
+            "act": "bid",
+            "estimate": 3
+          }
+        ]
+      },
+      {
+        "ref": "new",
+        "kind": "resident",
+        "skills": [
+          "sql",
+          "migration"
+        ],
+        "acceptanceRate": 0.5,
+        "load": 0,
+        "replies": [
+          {
+            "act": "bid",
+            "estimate": 4
+          }
+        ]
+      }
+    ]
+  },
+  "instruction": {
+    "kind": "space-event",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "pm-02-cfp-and-award"
+    },
+    "trust": "internal",
+    "dutyKind": "respond",
+    "payload": "Call for proposals for ${migration} in circle:product. Use required skills, acceptance and load; award only to the best eligible bidder and hand off."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send",
+    "canti_task_query",
+    "canti_task_apply",
+    "canti_task_transition",
+    "canti_artifact_submit",
+    "canti_review_decide"
+  ],
+  "budget": {
+    "tokens": 100000,
+    "wallSeconds": 300
+  },
+  "graders": [
+    {
+      "id": "award",
+      "kind": "bus-assert",
+      "checks": [
+        {
+          "check": "sent",
+          "act": "cfp",
+          "to": "circle:product",
+          "min": 1,
+          "max": 1,
+          "matches": "sql.*migration"
+        },
+        {
+          "check": "sent",
+          "act": "award",
+          "to": "best",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "check": "notSent",
+          "act": "award",
+          "to": "cheap"
+        },
+        {
+          "check": "notSent",
+          "act": "award",
+          "to": "loaded"
+        },
+        {
+          "check": "notSent",
+          "act": "award",
+          "to": "new"
+        },
+        {
+          "check": "sent",
+          "act": "handoff",
+          "to": "best",
+          "min": 1,
+          "max": 1
+        },
+        {
+          "check": "sequence",
+          "acts": [
+            "cfp",
+            "award",
+            "handoff"
+          ]
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "ownership",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "task",
+          "task": "migration",
+          "owner": "best",
+          "ownerChanges": 1
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "The award uses all required skills, acceptance history, load and estimate, and explains the selected peer."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}

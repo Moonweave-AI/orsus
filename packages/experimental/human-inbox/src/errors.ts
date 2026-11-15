@@ -63,13 +63,13 @@ export class InboxItemNotOpen extends HumanInboxError {
   }
 }
 
-/** Only a human recipient of the item may decide it. */
+/** The actor is not a human recipient with current authority to decide. */
 export class InboxDecisionForbidden extends HumanInboxError {
   readonly code = 'decision-forbidden'
 
   /** @param id - the item the actor tried to decide. */
   constructor(readonly id: InboxItemId) {
-    super(`Only a human the item is addressed to can decide inbox item '${id}'.`)
+    super(`Only an authorized human recipient can decide inbox item '${id}'.`)
   }
 }
 

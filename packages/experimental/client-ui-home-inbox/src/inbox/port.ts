@@ -22,10 +22,3 @@ export interface InboxPort {
    */
   decide(request: InboxDecisionRequest, signal?: AbortSignal): Promise<RemoteResult<InboxDecisionReport>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Inbox namespace, present when the Host mounts the Inbox controller. */
-    inbox: InboxPort
-  }
-}

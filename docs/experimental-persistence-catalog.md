@@ -13,5 +13,6 @@ Shared Session event declarations and resolved schemas appear in the [Session pe
 
 | Record | Owner | Purpose | Payload and source |
 |---|---|---|---|
+| `plugin:client-ui-knowledge/context` | `@moonweaveai/dsh-experimental-client-ui-knowledge` | Pages, Sessions, and facts the asker could read when the question was answered. `appendPluginRecord` stores this as an ignorable log-only event. | <code>KnowledgeContextRecord</code> · [`packages/experimental/client-ui-knowledge/src/controller.ts`](../packages/experimental/client-ui-knowledge/src/controller.ts) |
 | `plugin:translator/request` | `@moonweaveai/dsh-experimental-translator` | Provider-independent translation input, retained before dispatch. | <code>TranslationRequestRecord</code> · [`packages/experimental/translator/src/types.ts`](../packages/experimental/translator/src/types.ts) |
 | `plugin:translator/result` | `@moonweaveai/dsh-experimental-translator` | Successful translation, retained before it is returned to the consumer. | <code>TranslationResultRecord</code> · [`packages/experimental/translator/src/types.ts`](../packages/experimental/translator/src/types.ts) |

@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-experimental-duty/execution
  */
 
+import type { Agent } from '@moonweaveai/dsh-agent'
 import { createUserMessage, type ContentBlock, type UserMessage } from '@moonweaveai/dsh-llm'
 import type { DutyId, DutySpec, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
@@ -81,9 +82,8 @@ function frameJson(value: string | readonly ContentBlock[]): string {
  * @param memory - optional memory service for relevant fact recall.
  * @param memoryRecallLimit - maximum memory items to inject.
  * @param experiment - identity of the assigned experiment version. Omit it when the trigger has no assignment.
- * @param gate - runs synchronously after the thread is open and memory is recalled, immediately before the trigger is queued.
- *   Return a value to withhold the trigger.
- * @returns activated or coalesced admission decision, or the value `gate` returned when it withheld the trigger.
+ * @param gate - synchronous final admission check. A result withholds both messages. Omit to deliver without this check.
+ * @returns activated or coalesced admission decision, or the withholding result from the gate.
  */
 export async function executeAdmission<Withheld = never>(
   event: TriggerEvent,
@@ -94,14 +94,12 @@ export async function executeAdmission<Withheld = never>(
   memory?: MemoryService,
   memoryRecallLimit = 10,
   experiment?: DutyTriggerExperiment,
-  gate?: () => Withheld | undefined,
+  gate?: (agent: Agent) => Withheld | undefined,
 ): Promise<ActivatedDecision | CoalescedDecision | Withheld> {
   const topicKey = explicitTopicKey ?? deriveTopicKey(duty.topicKey.template, event, duty.id)
   const agent = await residents.openThread(residentId, topicKey)
-  const isRunning = agent.status === 'running'
-
-  // If idle, inject relevant recalled memory before delivery
-  if (!isRunning && memory !== undefined) {
+  let memoryMessage: UserMessage | undefined
+  if (agent.status === 'idle' && memory !== undefined) {
     const textBlocks: string[] = []
     for (const block of event.payload) {
       if (block.type === 'text' && typeof (block as { text?: unknown }).text === 'string') {
@@ -117,22 +115,18 @@ export async function executeAdmission<Withheld = never>(
           limit: memoryRecallLimit,
         })
         if (recalled.length > 0) {
-          const memoryContent = formatMemoryBlock(recalled)
-          agent.inject(createUserMessage({
-            content: [{ type: 'text', text: memoryContent }],
+          memoryMessage = createUserMessage({
+            content: [{ type: 'text', text: formatMemoryBlock(recalled) }],
             source: { kind: 'user' },
-          }))
+          })
         }
-      } catch {
-        // Recall failure does not block execution of the duty
+      } catch (_error: unknown) {
+        // Recall failure does not block a trigger that still passes admission.
       }
     }
   }
 
-  const withheld = gate?.()
-  if (withheld !== undefined) return withheld
-
-  agent.followup(createUserMessage({
+  const triggerMessage = createUserMessage({
     content: [{
       type: 'text',
       text: [
@@ -152,7 +146,13 @@ export async function executeAdmission<Withheld = never>(
       trust: event.trust,
       ...(experiment === undefined ? {} : { experiment }),
     },
-  }))
+  })
+  const withheld = gate?.(agent)
+  if (withheld !== undefined) return withheld
+
+  const isRunning = agent.status === 'running'
+  if (!isRunning && memoryMessage !== undefined) agent.inject(memoryMessage)
+  agent.followup(triggerMessage)
 
   if (isRunning) {
     return {

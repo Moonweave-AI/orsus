@@ -47,15 +47,25 @@ const SYSTEM_AUTHOR = (source: string): MemberRef => ({ kind: 'agent', resident:
 /** Allowed spelling of a system alert source. */
 const SYSTEM_SOURCE = /^[a-z][a-z0-9-]*$/
 
+/**
+ * Fold text so that padding, line breaks, invisible format characters, fullwidth forms, and case cannot hide a phrase.
+ * @param text - title, body, or configured phrase.
+ * @returns lower-case NFKC text without format characters and with one space per whitespace run.
+ */
+function comparable(text: string): string {
+  return text.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\s+/gu, ' ').toLowerCase()
+}
+
 /** Stores inbox items and audit entries atomically, publishing changes after commit. */
 export class HumanInboxProvider implements HumanInboxService {
   /** Configured pressure phrases; callers receive a copy and cannot change inbox policy. */
   get urgencyPhrases(): readonly string[] {
-    return [...this.options.urgencyPhrases]
+    return this.urgencyMatchers.map(({ original }) => original)
   }
 
   private readonly listeners = new Set<InboxChangeListener>()
   private readonly waiters = new Set<{ readonly id: InboxItemId; readonly resolve: (outcome: ApprovalOutcome) => void }>()
+  private readonly urgencyMatchers: readonly { readonly original: string; readonly normalized: string }[]
   private readonly sweepTimer: TimerHandle
   private tail: Promise<unknown> = Promise.resolve()
   private closed = false
@@ -70,6 +80,11 @@ export class HumanInboxProvider implements HumanInboxService {
     private readonly domain: Domain<typeof inboxItemDomainSpec>,
     private readonly options: HumanInboxProviderOptions,
   ) {
+    this.urgencyMatchers = options.urgencyPhrases.map((original) => {
+      const normalized = comparable(original)
+      if (normalized.trim().length === 0) throw new TypeError('Human inbox urgency phrases must contain visible text.')
+      return { original, normalized }
+    })
     this.sweepTimer = options.clock.setInterval(
       () => this.expireDue().catch((error: unknown) => {
         this.ctx.logger.warn(`human-inbox: expiry sweep failed: ${String(error)}`)
@@ -144,10 +159,11 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
-  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem> {
+  decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean): Promise<HumanInboxItem> {
     const decider = actor.kind === 'human' ? { kind: actor.kind, principal: actor.principal } : undefined
     return this.serial(async () => {
       const settled = await this.domain.transaction((tx) => {
+        if (authorize?.() === false) throw new InboxDecisionForbidden(id)
         const item = tx.table('items').get(id)
         if (item === undefined) throw new InboxItemNotFound(id)
         if (decider === undefined || !item.to.includes(decider.principal)) throw new InboxDecisionForbidden(id)
@@ -292,9 +308,9 @@ export class HumanInboxProvider implements HumanInboxService {
     if (item.title.trim().length === 0) throw new InboxItemInvalid('its title is empty')
     if (item.expiresAt !== undefined && !(item.expiresAt > now)) throw new InboxItemInvalid('it expires in the past')
     if (item.kind === 'approval') {
-      const text = `${item.title}\n${item.body}`.toLowerCase()
-      const phrase = this.options.urgencyPhrases.find(candidate => text.includes(candidate.toLowerCase()))
-      if (phrase !== undefined) throw new InboxUrgencyRejected(phrase)
+      const text = comparable(`${item.title}\n${item.body}`)
+      const phrase = this.urgencyMatchers.find(({ normalized }) => text.includes(normalized))
+      if (phrase !== undefined) throw new InboxUrgencyRejected(phrase.original)
     }
   }
 

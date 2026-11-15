@@ -6,6 +6,16 @@ import type { ToolExecution } from '@moonweaveai/dsh-tools'
 import { describe, expect, it, vi } from 'vitest'
 import { createMcpToolDefinition } from '../src/index.ts'
 
+describe('MCP server identity', () => {
+  it('publishes the configured server on the definition only when one is given', () => {
+    const ctx = new Context()
+    const base = { rawName: 'x', description: 'd', inputSchema: { type: 'object' }, call: async () => ({ content: [] }) }
+    const named = createMcpToolDefinition(ctx, { ...base, name: 'mcp__a__x', serverName: 'a' })
+    expect(named.mcpServer).toBe('a')
+    expect(Object.hasOwn(createMcpToolDefinition(ctx, { ...base, name: 'plain' }), 'mcpServer')).toBe(false)
+  })
+})
+
 describe('MCP result callback adaptation', () => {
   it('preserves the exact execution, arguments and canonical structured results', async () => {
     const ctx = new Context()

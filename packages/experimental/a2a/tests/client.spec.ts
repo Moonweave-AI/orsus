@@ -74,6 +74,12 @@ describe('A2aPeers', () => {
     expect(JSON.parse(seen[0]!.init.body as string)).toMatchObject({ method: 'GetTask', params: { id: 'r' } })
     expect(JSON.parse(seen[1]!.init.body as string)).toMatchObject({ method: 'CancelTask' })
     expect(seen[0]!.init.headers).not.toHaveProperty('authorization')
+    const caller = AbortSignal.abort()
+    const aborted = client(fakeFetch((request) => {
+      expect(request.init.signal?.aborted).toBe(true)
+      return json({ jsonrpc: '2.0', id: 1, result: { task } })
+    }, seen))
+    await aborted.sendMessage('open', { text: 'x' }, { signal: caller })
     const defaults = new A2aPeers(config, { fetch: fakeFetch(() => json({ jsonrpc: '2.0', id: 1, result: { task } })), env: {} })
     expect((await defaults.sendMessage('open', { text: 'x' })).task.id).toBe('remote-1')
   })

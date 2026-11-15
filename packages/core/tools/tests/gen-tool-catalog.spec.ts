@@ -26,7 +26,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
     const catalog = await collectToolCatalog()
     const names = catalog.flatMap(entry => entry.schemas.map(s => s.name)).sort()
     expect(names).toEqual([
-      'ask_user_question', 'bash', 'bash', 'canti_agent_control', 'canti_agent_dispatch', 'canti_agent_observe',
+      'ask_user_question', 'bash', 'bash', 'bus_list_threads', 'bus_send', 'bus_thread_read', 'canti_agent_control', 'canti_agent_dispatch', 'canti_agent_observe',
       'canti_artifact_submit', 'canti_content_edit', 'canti_content_find', 'canti_content_organize', 'canti_content_read',
       'canti_feed_read', 'canti_feed_search', 'canti_project_apply', 'canti_project_plan', 'canti_project_query',
       'canti_project_run', 'canti_review_decide', 'canti_review_request', 'canti_space_apply', 'canti_space_query',
@@ -45,7 +45,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'stagehand_screenshot', 'stagehand_tabs', 'str_replace_editor', 'subagent', 'team_task_create', 'team_task_get',
       'team_task_list', 'team_task_update', 'terminal_close', 'terminal_list', 'terminal_open', 'terminal_read',
       'terminal_send', 'terminal_signal', 'todo_write', 'update_goal', 'wait_agent', 'web_fetch', 'web_search', 'workflow',
-      'working_directory', 'write',
+      'workforce_draft_requisition', 'workforce_propose_offboarding', 'workforce_read', 'working_directory', 'write',
     ])
     // Every tool carries a JSON-Schema `parameters` object (what the model sees).
     for (const entry of catalog) {

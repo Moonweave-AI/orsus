@@ -12,6 +12,9 @@ export class SshSandboxProvider extends SandboxProvider {
 
   override async confine(argv: readonly string[], policy: SandboxPolicy, signal?: AbortSignal): Promise<ConfinedArgv> {
     signal?.throwIfAborted()
+    if (policy.network === 'deny') {
+      throw new SandboxUnavailableError(policy.mode, 'SSH confinement does not negotiate network-denial support')
+    }
     try {
       const confined = await this.ctx.ssh.request('sandbox', { argv, policy }, factsSchema, signal)
       signal?.throwIfAborted()

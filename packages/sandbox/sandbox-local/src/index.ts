@@ -334,6 +334,9 @@ export class LocalSandboxProvider extends SandboxProvider {
       })
     }
     const selected = this.selectRunner(policy.mode)
+    if (policy.network === 'deny' && (selected.runner === 'landlock' || selected.runner === 'windows-acl')) {
+      throw new SandboxUnavailableError(policy.mode, 'network denial requires the bwrap or Seatbelt backend')
+    }
     const runnerArgv = this.runnerArgv(selected.runner, policy)
     return Promise.resolve<ConfinedArgv>({
       argv: [...runnerArgv, '--', ...argv],
