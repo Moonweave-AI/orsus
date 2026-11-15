@@ -18,9 +18,12 @@ export interface EscapeDismiss {
  * @param options.onDismiss - leave the surface.
  * @returns the key handler and the confirmation flag.
  */
-export function useEscapeDismiss(
-  { busy, dirty, onDismiss }: { readonly busy: boolean; readonly dirty: boolean; readonly onDismiss: () => void },
-): EscapeDismiss {
+export function useEscapeDismiss(options: {
+  readonly busy: boolean
+  readonly dirty: boolean
+  readonly onDismiss: () => void
+}): EscapeDismiss {
+  const { busy, dirty, onDismiss } = options
   const [armed, setArmed] = useState(false)
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key !== 'Escape') {
