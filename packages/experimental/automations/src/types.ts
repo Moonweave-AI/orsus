@@ -471,10 +471,12 @@ export interface AutomationsService {
    * Delete a stored rule. Its runs stay.
    * @param id - stored rule id.
    * @param editor - the editing principal; it must be the authorizer.
+   * @param expectedRevision - revision the caller approved for deletion. Defaults to the revision observed when deletion starts.
    * @throws AutomationNotFound when no stored rule has the id.
+   * @throws AutomationInvalid when the stored revision differs from the expected revision.
    * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
    */
-  remove(id: AutomationId, editor: AutomationEditor): Promise<void>
+  remove(id: AutomationId, editor: AutomationEditor, expectedRevision?: number): Promise<void>
 
   /**
    * Read one rule, stored or adapted.

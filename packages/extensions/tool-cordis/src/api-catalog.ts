@@ -691,10 +691,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['AutomationNotFound when no stored rule has the id, including a legacy id.', 'AutomationInvalid when a field violates the rule limits.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
       },
       {
-        signature: 'remove(id: AutomationId, editor: AutomationEditor): Promise<void>',
+        signature: 'remove(id: AutomationId, editor: AutomationEditor, expectedRevision?: number): Promise<void>',
         description: 'Delete a stored rule. Its runs stay.',
-        parameters: [{ name: 'id', description: 'stored rule id.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }],
-        throws: ['AutomationNotFound when no stored rule has the id.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
+        parameters: [{ name: 'id', description: 'stored rule id.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }, { name: 'expectedRevision', description: 'revision the caller approved for deletion. Defaults to the revision observed when deletion starts.' }],
+        throws: ['AutomationNotFound when no stored rule has the id.', 'AutomationInvalid when the stored revision differs from the expected revision.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
       },
       {
         signature: 'get(id: AutomationId): AutomationRuleView | undefined',

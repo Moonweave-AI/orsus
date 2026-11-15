@@ -132,7 +132,13 @@ export class AutomationsEngine implements AutomationsService {
   /** Start the timers and the approval listener. Call after {@link AutomationsEngine.recover}. */
   arm(): void {
     this.timer = this.options.clock.setInterval(() => { this.track(this.tick()) }, this.options.scheduleTickSeconds * SECOND_MS)
-    this.unsubscribeInbox = this.options.inbox.onChange((change) => { this.track(this.onInbox(change)) })
+    this.watchApprovals()
+  }
+
+  private watchApprovals(): void {
+    if (!this.isClosed() && this.unsubscribeInbox === undefined) {
+      this.unsubscribeInbox = this.options.inbox.onChange((change) => { this.track(this.onInbox(change)) })
+    }
   }
 
   /**
@@ -144,12 +150,16 @@ export class AutomationsEngine implements AutomationsService {
     for (const [, run] of [...this.runDomain.table('runs').entries()]) {
       if (run.outcome !== 'running') continue
       await this.runDomain.table('runs').put(run.id, {
-        ...run, outcome: 'failed', finishedAt: now, reason: 'interrupted by a restart before the run finished',
+        ...run,
+        outcome: run.receipts.length === 0 ? 'failed' : outcomeOf(run.receipts),
+        ...(run.receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: now }),
+        reason: 'interrupted by a restart before the run finished',
       })
     }
+    // Decisions made while interrupted runs were being repaired are visible to the scan.
+    this.watchApprovals()
     for (const [itemId] of [...this.runDomain.table('pending_external').entries()]) {
-      const item = this.options.inbox.get(itemId as Parameters<HumanInboxService['get']>[0])
-      if (item !== undefined && item.state !== 'open') await this.onInbox({ type: item.state === 'expired' ? 'expired' : 'decided', item })
+      await this.reconcileApproval(itemId)
     }
   }
 
@@ -218,11 +228,19 @@ export class AutomationsEngine implements AutomationsService {
   }
 
   /** @inheritDoc */
-  async remove(id: AutomationId, editor: AutomationEditor): Promise<void> {
+  async remove(id: AutomationId, editor: AutomationEditor, expectedRevision?: number): Promise<void> {
     this.assertOpen()
     const current = this.stored(id)
     this.assertEditor(editor, current.authorizer, current.scopePage)
-    await this.ruleDomain.table('rules').delete(id)
+    const revision = expectedRevision ?? current.revision
+    await this.ruleDomain.transaction((tx) => {
+      const rules = tx.table('rules')
+      const latest = rules.get(id)
+      if (latest === undefined) throw new AutomationNotFound(id)
+      this.assertEditor(editor, latest.authorizer, latest.scopePage)
+      if (latest.revision !== revision) throw new AutomationInvalid('the rule changed while it was being edited; read it again')
+      rules.delete(id)
+    })
   }
 
   /** @inheritDoc */
@@ -258,8 +276,11 @@ export class AutomationsEngine implements AutomationsService {
       .filter(rule => rule.enabled && rule.trigger.kind === event.kind
         && triggerMatches(rule.trigger, event, rule.id) && this.inScope(rule, event))
       .sort(byCreation)
-    const runs = await Promise.all(candidates.map(rule => this.enqueue(rule.scopePage, () => this.runRule(rule.id, event))))
-    return runs.filter((run): run is AutomationRun => run !== undefined)
+    const runs = await Promise.allSettled(candidates.map(rule => this.enqueue(rule.scopePage, () => this.runRule(rule.id, event))))
+    return runs.flatMap((result) => {
+      if (result.status === 'rejected') throw result.reason
+      return result.value === undefined ? [] : [result.value]
+    })
   }
 
   /** @inheritDoc */
@@ -348,7 +369,7 @@ export class AutomationsEngine implements AutomationsService {
     return this.options.space.legacyTriggers().map(adaptLegacyTrigger)
   }
 
-  private inScope(rule: { readonly scopePage: string }, event: AutomationEvent): boolean {
+  private inScope(rule: { readonly scopePage: string }, event: Pick<AutomationEvent, 'pageId' | 'scopePage'>): boolean {
     if (event.pageId === undefined) return event.scopePage === undefined || event.scopePage === rule.scopePage
     const seen = new Set<string>()
     let cursor: string | null = event.pageId
@@ -386,7 +407,7 @@ export class AutomationsEngine implements AutomationsService {
       for (const itemId of settled) tx.table('pending_external').delete(itemId)
       const rows = [...tx.table('runs').entries()].map(([, row]) => row)
       const removable = rows
-        .filter(row => row.outcome !== 'running' && row.outcome !== 'pending-approval')
+        .filter(row => row.outcome !== 'running' && !row.receipts.some(receipt => receipt.status === 'pending-approval'))
         .sort((a, b) => a.startedAt - b.startedAt)
       const overflow = Math.max(0, rows.length - this.options.maxRunsRetained)
       for (const old of removable.slice(0, overflow)) tx.table('runs').delete(old.id)
@@ -421,7 +442,8 @@ export class AutomationsEngine implements AutomationsService {
 
   private async runRule(ruleId: AutomationId, event: AutomationEvent): Promise<AutomationRun | undefined> {
     const rule = this.ruleDomain.table('rules').get(ruleId)
-    if (this.isClosed() || rule === undefined || !rule.enabled || !triggerMatches(rule.trigger, event, rule.id)) return undefined
+    if (this.isClosed() || rule === undefined || !rule.enabled
+      || !triggerMatches(rule.trigger, event, rule.id) || !this.inScope(rule, event)) return undefined
     const runId = AutomationRunId(`${rule.id}:${event.id}`)
     if (this.runDomain.table('runs').get(runId) !== undefined) return undefined
     const startedAt = this.now()
@@ -458,7 +480,7 @@ export class AutomationsEngine implements AutomationsService {
         })
         continue
       }
-      const receipt = await this.dispatch(rule, event, record, action, index, base.id, pending)
+      const receipt = await this.dispatch(rule, event, action, index, base.id, pending)
       receipts.push(receipt)
       stopped = receipt.status === 'failed' || receipt.status === 'denied'
     }
@@ -467,13 +489,15 @@ export class AutomationsEngine implements AutomationsService {
       ...(receipts.some(receipt => receipt.status === 'pending-approval') ? {} : { finishedAt: this.now() }),
     }
     await this.saveRun(finished, pending)
+    for (const [itemId] of pending) {
+      if (!this.isClosed()) this.track(this.reconcileApproval(itemId))
+    }
     return finished
   }
 
   private async dispatch(
     rule: AutomationRule,
     event: AutomationEvent,
-    record: RecordSnapshot | undefined,
     action: AutomationAction,
     index: number,
     runId: AutomationRunId,
@@ -481,7 +505,10 @@ export class AutomationsEngine implements AutomationsService {
   ): Promise<ActionReceipt> {
     const kind = action.kind
     try {
+      const denial = this.dispatchDenial(rule, event.pageId)
+      if (denial !== undefined) return { index, kind, status: 'denied', detail: denial }
       if (isExternal(action)) return await this.dispatchExternal(rule, event, action, index, runId, pending)
+      const record = event.pageId === undefined ? undefined : this.options.space.record(event.pageId)
       if (action.kind === 'ask-resident') return await this.dispatchAgent(rule, event, record, action, index)
       if (action.kind === 'notify') return await this.dispatchNotify(rule, event, record, action, index)
       return await this.dispatchData(rule, event, record, action, index)
@@ -600,6 +627,18 @@ export class AutomationsEngine implements AutomationsService {
     return await this.runExternal(rule, action, index, runId, event.pageId, this.mint())
   }
 
+  private dispatchDenial(rule: AutomationRule, pageId: string | undefined): string | undefined {
+    const current = this.ruleDomain.table('rules').get(rule.id)
+    if (current?.enabled !== true || current.revision !== rule.revision || current.authorizer !== rule.authorizer) {
+      return 'the rule changed after dispatch was authorized'
+    }
+    const target = pageId ?? rule.scopePage
+    if (!this.inScope(rule, { pageId }) || !this.options.space.canAct(rule.authorizer, target, 'read')
+      || !this.options.space.canAct(rule.authorizer, rule.scopePage, 'write')) {
+      return 'the authorizer no longer has access'
+    }
+  }
+
   private async runExternal(
     rule: AutomationRule,
     action: ExternalAction,
@@ -608,8 +647,9 @@ export class AutomationsEngine implements AutomationsService {
     pageId: string | undefined,
     idempotencyKey: string,
   ): Promise<ActionReceipt> {
-    if (!this.authorizerCanWrite(rule, pageId)) {
-      return { index, kind: action.kind, status: 'denied', detail: 'the authorizer no longer has write access' }
+    const denial = this.authorizerCanWrite(rule, pageId) ? this.dispatchDenial(rule, pageId) : 'the authorizer no longer has write access'
+    if (denial !== undefined) {
+      return { index, kind: action.kind, status: 'denied', detail: denial }
     }
     if (this.isClosed()) return { index, kind: action.kind, status: 'failed', detail: 'the service closed before the action ran' }
     const executor = this.executors.get(action.kind)
@@ -652,34 +692,35 @@ export class AutomationsEngine implements AutomationsService {
 
   private async onInbox(change: InboxChange): Promise<void> {
     if (change.type === 'posted') return
-    const itemId = change.item.id
+    await this.reconcileApproval(change.item.id)
+  }
+
+  private async reconcileApproval(itemId: string): Promise<void> {
+    const item = this.options.inbox.get(itemId as Parameters<HumanInboxService['get']>[0])
+    if (item === undefined || item.state === 'open') return
     const row = this.runDomain.table('pending_external').get(itemId)
     if (row === undefined) return
-    await this.enqueue(`pending:${row.ruleId}`, async () => {
+    const scope = this.ruleDomain.table('rules').get(row.ruleId)?.scopePage ?? row.ruleId
+    await this.enqueue(scope, async () => {
       const latest = this.runDomain.table('pending_external').get(itemId)
-      const run = this.runDomain.table('runs').get(row.runId)
       if (latest === undefined) return
+      const run = this.runDomain.table('runs').get(latest.runId)
       if (run === undefined) {
         await this.runDomain.table('pending_external').delete(itemId)
         return
       }
-      const receipt = await this.settle(itemId, latest, change.item.state)
-      const receipts = run.receipts.map(existing => existing.index === row.index ? receipt : existing)
-      const waiting = receipts.some(item => item.status === 'pending-approval')
-      const next: AutomationRun = {
-        ...run, receipts, outcome: outcomeOf(receipts), ...(waiting ? {} : { finishedAt: this.now() }),
-      }
-      await this.saveRun(next, [], [itemId])
+      const receipt = await this.settle(itemId, latest, item.state, run)
+      await this.saveRun(this.settledRun(run, receipt), [], [itemId])
     })
   }
 
-  private async settle(itemId: string, row: PendingExternal, state: string): Promise<ActionReceipt> {
+  private async settle(itemId: string, row: PendingExternal, state: string, run: AutomationRun): Promise<ActionReceipt> {
     const base = { index: row.index, kind: row.action.kind }
     if (state === 'rejected') return { ...base, status: 'denied', detail: 'the authorizer rejected the action' }
     if (state !== 'approved') return { ...base, status: 'denied', detail: 'the approval request lapsed' }
     const rule = this.ruleDomain.table('rules').get(row.ruleId)
-    if (rule?.enabled !== true || rule.authorizer !== row.approver) {
-      return { ...base, status: 'denied', detail: 'the rule was disabled, removed, or reassigned after the request' }
+    if (rule?.enabled !== true || rule.authorizer !== row.approver || rule.revision !== run.ruleRevision) {
+      return { ...base, status: 'denied', detail: 'the rule was disabled, removed, reassigned, or edited after the request' }
     }
     if (this.isClosed()) return { ...base, status: 'failed', detail: 'the service closed before the action ran' }
     const decision = await this.decideExternal(row.approver, row.action, row.trust ?? 'internal', false, true)
@@ -725,6 +766,12 @@ export class AutomationsEngine implements AutomationsService {
       tx.table('pending_external').put(itemId, next)
     })
     return id
+  }
+
+  private settledRun(run: AutomationRun, receipt: ActionReceipt): AutomationRun {
+    const receipts = run.receipts.map(existing => existing.index === receipt.index ? receipt : existing)
+    const waiting = receipts.some(item => item.status === 'pending-approval')
+    return { ...run, receipts, outcome: outcomeOf(receipts), ...(waiting ? {} : { finishedAt: this.now() }) }
   }
 
   private async safeIngest(event: AutomationEvent): Promise<void> {

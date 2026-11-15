@@ -67,7 +67,7 @@ kind: "package-reference"
 
 | 成员 | 用途 |
 |---|---|
-| `create` / `update` / `remove` | 管理已存储规则。只有规则的授权人可以编辑，且该主体必须对范围页面有写权限。新规则默认停用，除非 `enabled` 为 true。 |
+| `create` / `update` / `remove` | 管理已存储规则。只有规则的授权人可以编辑，且该主体必须对范围页面有写权限。新规则默认停用，除非 `enabled` 为 true。 删除先前显示的规则时，将显示的修订号传给 `remove`。如果规则已被并发编辑，删除会失败。 |
 | `get` / `list` | 读取一条规则或某个范围页面的规则，包括适配后的 Space 自动化。 |
 | `ingest(event)` | 把 `AutomationEvent` 派发给所有匹配的已启用规则，并返回产生的运行记录。对同一规则重复同一事件 id 不会启动第二次运行。 |
 | `test(id, event)` | 报告样例事件是否匹配、条件是否通过、哪些动作会运行，以及是否有动作要等待批准。它不写入、不投递、不发送。 |
@@ -113,11 +113,14 @@ kind: "package-reference"
 | `ask-resident` | 通过 `ctx.duties.deliver` 向该常驻成员投递类型为 `automation` 的 `TriggerEvent`。事件带有包含 `autonomyCap` 和 `budgetCap` 的 `limits`。职责准入会丢弃为 0 的预算上限，正的上限用完后 `ctx.autonomy` 不再允许任何动作，并在 follow-up 之前通过 `ctx.autonomy` 装上自主级别上限。事件保留其信任级别，记录和事件文本被框定为数据。 |
 | `mcp-call`、`http`、`a2a-call` | 见下文。 |
 
-每个数据、notify、ask-resident 和外部动作之前，引擎都会重新检查授权人能否写入事件的记录；事件没有记录时检查范围页面。Space 会在自己的写入队列内重复其检查。失去访问权限的授权人得到 `denied` 回执，且不会写入。Space 要求人工预览的属性修改会失败；自动化无法确认预览。
+每个动作派发前，引擎都会核对当前规则修订、记录是否仍在规则范围内、授权人的源记录读取权限以及范围页面写权限。数据动作还会检查目标写权限，Space 则会在自己的写入队列中再次检查权限。动作被拒绝后，同一运行的后续动作会停止。Space 要求人工预览的属性修改会失败；自动化无法确认预览。
 
 ### 外部动作
 
-外部动作只有在 `ctx.autonomy` 对规则授权人放行后才会运行。动作类别是 `external-send`。允许级别 0 会拒绝该动作，已保存的摘要也不例外。更高的允许级别仍需要 `approveExternal: true` 保存的摘要，或一次新的收件箱批准。没有该批准时，引擎发布一条收件箱 `approval` 条目，回执为 `pending-approval`。执行器运行前，引擎会保存一条执行声明。完成提交失败时，恢复把远程结果记为不确定，并且不会再次发送，除非执行器设置了 `idempotent`，那时会用同一个 `idempotencyKey` 重试。每次调用都会收到规则 id、运行 id、授权人、该键和 `AbortSignal`。关闭开始后引擎不再启动调用，`close()` 会等待所有已启动的执行器结束，包括已超时的执行器。超时或中止会记录远程结果不确定。`a2a-call` 把动作中的常驻成员作为 `actor`，并把该信号传给 `ctx.a2aPeers.sendMessage`。`http` 动作只接受不含内嵌凭据的 `http` 和 `https` URL，且主机名必须在 `httpAllowedHosts` 上。`mcp-call` 使用公开工具名 `mcp__<server>__<tool>`。
+外部动作只有在 `ctx.autonomy` 对规则授权人放行后才会运行。动作类别是 `external-send`。允许级别 0 会拒绝该动作，已保存的摘要也不例外。更高的允许级别仍需要 `approveExternal: true` 保存的摘要，或一次新的收件箱批准。没有该批准时，引擎向授权人的收件箱发布一条 `approval` 条目，回执为 `pending-approval`，运行保持打开。拒绝或过期会把回执标为 `denied`。一次性批准只适用于原运行的规则修订，派发时再次核验启用状态、授权人及其当前页面权限。执行器运行前，引擎会保存一条执行声明。完成提交失败时，恢复把远程结果记为不确定，并且不会再次发送，除非执行器设置了 `idempotent`，那时会用同一个 `idempotencyKey` 重试。每次调用都会收到规则 id、运行 id、授权人、该键和 `AbortSignal`。关闭开始后引擎不再启动调用，`close()` 会等待所有已启动的执行器结束，包括已超时的执行器。超时或中止会记录远程结果不确定。`a2a-call` 把动作中的常驻成员作为 `actor`，并把该信号传给 `ctx.a2aPeers.sendMessage`。`http` 动作只接受不含内嵌凭据的 `http` 和 `https` URL，且主机名必须在 `httpAllowedHosts` 上。`mcp-call` 使用公开工具名 `mcp__<server>__<tool>`。
+
+
+引擎建立批准索引后会再次读取收件箱决定，因此原运行仍在保存回执时作出的决定也会在当前进程处理。
 
 ### 现有 Space 自动化
 
@@ -125,7 +128,7 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 
 ### 运行记录
 
-每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时标为 `failed`，其动作不会重复执行。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护）和 `pending-approval`。被准入丢弃或推迟的 `ask-resident` 动作只是一种回执状态，运行仍可以成功。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数。该规则的 `create-record` 动作创建的记录共用源记录的额度，从而停止新页面的级联。
+每次派发会在任何动作开始前存储一条 `automation_run`，并为每个动作记录回执。重启时仍处于 `running` 的运行在下次启动时标为 `failed`，其动作不会重复执行。仍在等待处理的其他批准可以单独结算。结果有 `succeeded`、`partial`、`failed`、`denied`、`skipped`（循环保护）和 `pending-approval`。被准入丢弃或推迟的 `ask-resident` 动作只是一种回执状态，运行仍可以成功。循环保护限制同一规则在 `loopWindowSeconds` 内对同一记录启动的次数。该规则的 `create-record` 动作创建的记录共用源记录的额度，从而停止新页面的级联。
 
 ### 定时器
 
