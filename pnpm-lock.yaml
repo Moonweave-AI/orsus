@@ -1071,6 +1071,15 @@ importers:
       '@moonweaveai/dsh-deque':
         specifier: workspace:*
         version: link:../packages/util/deque
+      '@moonweaveai/dsh-experimental-agent-bus':
+        specifier: workspace:*
+        version: link:../packages/experimental/agent-bus
+      '@moonweaveai/dsh-experimental-duty':
+        specifier: workspace:*
+        version: link:../packages/experimental/duty
+      '@moonweaveai/dsh-experimental-resident':
+        specifier: workspace:*
+        version: link:../packages/experimental/resident
       '@moonweaveai/dsh-lazy-require':
         specifier: workspace:*
         version: link:../packages/util/lazy-require

@@ -73,4 +73,15 @@ export default defineConfig([
     clean: true,
     tsconfig: 'tsconfig.client.json',
   },
+  {
+    ...shared,
+    entry: {
+      'admission.worker': 'org/admission.worker.ts',
+      'heartbeat.worker': 'org/heartbeat.worker.ts',
+      'bus.worker': 'org/bus.worker.ts',
+    },
+    outDir: '.dsh-build/org',
+    clean: true,
+    tsconfig: 'tsconfig.host.json',
+  },
 ])
