@@ -1541,7 +1541,6 @@ export interface HomeConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-knowledge`
 
-- `inject`: `residents` · `spaceRegistry` · `verifiedSpaceMember` · `sessionQuery` · `memory` · `sessions`
 - `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:4`](../packages/experimental/client-ui-knowledge/src/types.ts)
 
 ```ts config-catalog
@@ -1557,6 +1556,8 @@ export interface KnowledgeConfig {
   readonly maxFactHits: number
   /** Maximum excerpt length in UTF-16 code units. */
   readonly excerptChars: number
+  /** Maximum number of retained evidence records in the Host. */
+  readonly maxThreads: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-knowledge -->
@@ -1573,15 +1574,21 @@ export interface KnowledgeConfig {
 export type PluginConfig = OrgChartControllerConfig & WorkforceControllerConfig
 
 /** Plugin configuration after defaults are applied. */
-export interface OrgChartControllerConfig {
+export interface OrgChartControllerConfig extends OrganizationAccessConfig {
   /** Organization-chart data tunables. */
   readonly orgChart: OrgChartConfig
 }
 
 /** Plugin configuration of this controller after defaults are applied. */
-export interface WorkforceControllerConfig {
+export interface WorkforceControllerConfig extends OrganizationAccessConfig {
   /** Workforce page tunables. */
   readonly workforce: WorkforceConfig
+}
+
+/** Space selected by the Host operator for these organization pages. */
+export interface OrganizationAccessConfig {
+  /** Exact Space id. An absent binding disables organization data access. */
+  readonly spaceId?: string | null
 }
 
 /** Tunables of the organization-chart data, set under `orgChart` in the plugin configuration. */
@@ -1638,10 +1645,10 @@ export interface SpaceChatClientConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-space-views`
 
-- `source`: [`packages/experimental/client-ui-space-views/src/form/controller.ts:19`](../packages/experimental/client-ui-space-views/src/form/controller.ts)
+- `source`: [`packages/experimental/client-ui-space-views/src/form/controller.ts:18`](../packages/experimental/client-ui-space-views/src/form/controller.ts)
 
 ```ts config-catalog
-/** Validated limits for titles, fields, listed automations, and the scope walk. */
+/** Validated limits for titles, fields, listed automations, and admission. */
 export interface FormConfig {
   /** Most characters in a title. The raw title and the trimmed title must both fit. At most 300. */
   readonly maxTitleChars: number
@@ -1651,8 +1658,6 @@ export interface FormConfig {
   readonly maxFields: number
   /** Most automation ids stored on the form. */
   readonly maxAutomations: number
-  /** Most ancestors walked while deciding whether a rule is in scope. */
-  readonly maxScopeDepth: number
   /** Most submissions one member may start in one window, counting retries. */
   readonly maxSubmissionsPerWindow: number
   /** Length in milliseconds of the admission window. */
@@ -2207,7 +2212,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:63`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:62`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */

@@ -190,6 +190,13 @@ Organization registry. The provider stores each record kind in its own domain. C
 
 ```ts cordis-catalog
 /**
+ * Match the exact human principal configured as organization owner.
+ * @param principal - verified human principal.
+ * @returns whether this principal owns the organization.
+ */
+isOwner(principal: string): boolean
+
+/**
  * Store a circle and mint its coordinator role id. The role row is not written here.
  * @param input - name, purpose, responsibility labels, and optional parent.
  * @returns the stored circle.

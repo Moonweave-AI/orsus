@@ -2632,17 +2632,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote saveAsPage(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>',
-        description: 'Create a content page from citations that are still readable.',
+        description: 'Create a private content page with readable references from the retained thread.',
         parameters: [{ name: 'request', description: 'a single `threadId` field.' }, { name: 'signal', description: 'cancellation for this call.' }],
         returns: 'the new page id.',
-        throws: ['RemoteError when authentication, the thread, or page creation fails.'],
+        throws: ['RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.'],
       },
       {
         signature: '@Remote makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>',
-        description: 'Create a draft task page from citations that are still readable.',
+        description: 'Create an unassigned private draft task with readable references from the retained thread.',
         parameters: [{ name: 'request', description: 'a single `threadId` field.' }, { name: 'signal', description: 'cancellation for this call.' }],
         returns: 'the new page id.',
-        throws: ['RemoteError when authentication, the thread, or page creation fails.'],
+        throws: ['RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.'],
       },
     ],
   },
@@ -3311,6 +3311,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     summary: 'Organization registry.',
     description: 'Organization registry. The provider stores each record kind in its own domain. Consumers create circles, roles, and assignments, and run integrative decisions.',
     methods: [
+      {
+        signature: 'isOwner(principal: string): boolean',
+        description: 'Match the exact human principal configured as organization owner.',
+        parameters: [{ name: 'principal', description: 'verified human principal.' }],
+        returns: 'whether this principal owns the organization.',
+      },
       {
         signature: 'createCircle(input: NewCircle): Promise<Circle>',
         description: 'Store a circle and mint its coordinator role id. The role row is not written here.',
@@ -6174,7 +6180,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'saveView\') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: \'bar\' | \'line\' | \'donut\' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: string readonly config?: ViewConfig | null readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>',
-        description: 'Create or update a named view without replacing other views. A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config` keeps the stored configuration of an unchanged kind, and changing the kind resets it to null.',
+        description: 'Create or update a named view without replacing other views. A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config` keeps the stored configuration of an unchanged kind, and changing the kind resets it to null. The verified Space form editor owns saved form configuration.',
         parameters: [{ name: 'request', description: 'view fields.' }],
         returns: 'the stored view.',
       },
@@ -7133,9 +7139,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the database and view.',
       },
       {
-        signature: 'async saveView(input: Omit<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'> & Partial<Pick<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'>>, viewId?: string, actorId?: string): Promise<Stored<ViewRecord>>',
+        signature: 'async saveView(input: Omit<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'> & Partial<Pick<ViewRecord, \'showAssignee\' | \'chartType\' | \'chartPropertyId\' | \'titleName\' | \'titleIcon\' | \'config\'>>, viewId?: string, actorId?: string, authorize?: () => void): Promise<Stored<ViewRecord>>',
         description: 'Save one database view. Filtering and sorting do not change page status. A kind needs a registered validator and a valid `config`. A `config` equal to the stored one of an unchanged kind skips the property-reference check, so removing a property never blocks rewriting the view.',
-        parameters: [{ name: 'input', description: 'view fields.' }, { name: 'viewId', description: 'existing view to update; omitted creates a view.' }, { name: 'actorId', description: 'explicit remote writer; omitted only by already-authorized compound operations.' }],
+        parameters: [{ name: 'input', description: 'view fields.' }, { name: 'viewId', description: 'existing view to update; omitted creates a view.' }, { name: 'actorId', description: 'explicit remote writer; omitted only by already-authorized compound operations.' }, { name: 'authorize', description: 'current operation authorization, checked inside the view write queue.' }],
         returns: 'the stored view.',
       },
       {
@@ -7145,9 +7151,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'disposer that removes the kind; its saved views stay stored.',
       },
       {
-        signature: 'async setProperty(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null, previewId: string | null = null): Promise<PropertyValueResult>',
+        signature: 'async setProperty(pageId: string, propertyId: string, text: string, actorId: string, expectedText: string | null, previewId: string | null = null, authorize?: () => void): Promise<PropertyValueResult>',
         description: 'Set a page property after checking current authorization and the displayed value.',
-        parameters: [{ name: 'pageId', description: 'page with an own or inherited property.' }, { name: 'propertyId', description: 'definition id.' }, { name: 'text', description: 'next stored value; an empty string clears its visible content.' }, { name: 'actorId', description: 'principal writing the value.' }, { name: 'expectedText', description: 'displayed value, or null when no value has been stored.' }, { name: 'previewId', description: 'reviewed operation, or null to request a preview when required.' }],
+        parameters: [{ name: 'pageId', description: 'page with an own or inherited property.' }, { name: 'propertyId', description: 'definition id.' }, { name: 'text', description: 'next stored value; an empty string clears its visible content.' }, { name: 'actorId', description: 'principal writing the value.' }, { name: 'expectedText', description: 'displayed value, or null when no value has been stored.' }, { name: 'previewId', description: 'reviewed operation, or null to request a preview when required.' }, { name: 'authorize', description: 'current operation authorization, checked inside the property queue and before storage.' }],
         returns: 'the stored outcome or pending preview.',
       },
       {
