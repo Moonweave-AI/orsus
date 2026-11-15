@@ -94,6 +94,8 @@ flowchart LR
   pkg_message_feedback["message-feedback"]
   pkg_experimental_api_speech_to_text["experimental-api-speech-to-text"]
   svc_speechController["ctx.speechController<br/>Experimental transcription Remote"]
+  pkg_experimental_client_ui_knowledge["experimental-client-ui-knowledge"]
+  svc_knowledgePage["ctx.knowledgePage<br/>Knowledge question Remote controller"]
   svc_sessionController["ctx.sessionController<br/>Host Session Remote controller"]
   svc_sessionFileReferences["ctx.sessionFileReferences<br/>Session-addressed file-reference Remote adapter"]
   svc_sessionSkillCatalog["ctx.sessionSkillCatalog<br/>Session-addressed skill Remote adapter"]
@@ -350,7 +352,9 @@ flowchart LR
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   pkg_experimental_tool_workforce["experimental-tool-workforce"]
   svc_scorecards["ctx.scorecards<br/>Resident scorecards"]
+  svc_probation["ctx.probation<br/>Probation runner"]
   svc_roleTemplates["ctx.roleTemplates<br/>Role templates"]
+  svc_skillPromotions["ctx.skillPromotions<br/>Skill promotion"]
   svc_taskMarket["ctx.taskMarket<br/>Task market"]
   pkg_experimental_rituals["experimental-rituals"]
   svc_rituals["ctx.rituals<br/>Ritual scheduling service"]
@@ -441,6 +445,7 @@ flowchart LR
   pkg_experimental_budget --> svc_budget
   pkg_experimental_claude_code_mods --> svc_claudeCodeMods
   pkg_experimental_client_ui_cot_translation --> svc_cotTranslation
+  pkg_experimental_client_ui_knowledge --> svc_knowledgePage
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
   pkg_experimental_duty --> svc_duties
@@ -472,8 +477,10 @@ flowchart LR
   pkg_experimental_task_market --> svc_taskMarket
   pkg_experimental_translator --> svc_translator
   pkg_experimental_watchdog --> svc_watchdog
+  pkg_experimental_workforce --> svc_probation
   pkg_experimental_workforce --> svc_roleTemplates
   pkg_experimental_workforce --> svc_scorecards
+  pkg_experimental_workforce --> svc_skillPromotions
   pkg_experimental_workforce --> svc_workforce
   pkg_experimental_worktree --> svc_worktrees
   pkg_feed_collector --> svc_desktopFeedProvider
@@ -803,6 +810,7 @@ flowchart LR
 | `ctx.toolResultPruner` | `core` | [`compaction-tool-result-pruner`](../packages/compaction/compaction-tool-result-pruner) | - | [`compaction-basic`](../packages/compaction/compaction-basic) | - | Rewrites oversized current tool results through replayable single-node surface replacements before summary compaction. |
 | `ctx.sessions` | `core` | [`session`](../packages/core/session) | - | [`agent-loop`](../packages/core/agent-loop), [`agent`](../packages/core/agent), [`session-persistence`](../packages/session/session-persistence), [`session-query`](../packages/session-query/session-query), [`session-query-sqlite`](../packages/session-query/session-query-sqlite), [`subagent`](../packages/subagent/subagent), [`message-feedback`](../packages/feedback/message-feedback) | - | Owns append-only Session instances and emits the durable session event feed. |
 | `ctx.speechController` | `core` | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | - | - | Validates bounded browser audio before provider dispatch. |
+| `ctx.knowledgePage` | `core` | [`experimental-client-ui-knowledge`](../packages/experimental/client-ui-knowledge) | - | - | - | Answers from sources the verified Space member can read and writes pages or tasks under that member. |
 | `ctx.sessionController` | `core` | [`api-session-controller`](../packages/api/session-controller) | - | - | - | Owns Session commands, cold reads, durable-event following, live control state, model catalogs, workspace opening, and Agent activation policy. |
 | `ctx.sessionFileReferences` | `core` | [`api-session-controller`](../packages/api/session-controller) | - | - | - | Delegates file-reference discovery through the Session Controller's established Agent lookup policy. |
 | `ctx.sessionSkillCatalog` | `core` | [`api-session-controller`](../packages/api/session-controller) | - | - | - | Lists the Session composition's user-invocable skills without activating a cold Agent. |
@@ -903,11 +911,14 @@ flowchart LR
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-task-market`](../packages/experimental/task-market) | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | - | Stores requisitions and resident lifecycle records, enforces one transition table and the approval guards, and posts approval items to the human inbox. |
 | `ctx.scorecards` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards. |
+| `ctx.probation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Runs a probationary resident through the pinned role-evaluation tasks in isolated attempts via an explicit execution provider, grades each run, and reports the suite pass rate. |
 | `ctx.roleTemplates` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Stores versioned role templates and serves the latest of each; the workforce assembler composes a resident from one template and its requisition. |
+| `ctx.probation` | `service` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Grades a probationary resident against the pinned role-template evaluation set, and only a live run can complete probation. |
+| `ctx.skillPromotions` | `service` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Stores candidate skills and shares a name only after a live probation subset passes and the owner approves promotion, revocation, and demotion. |
 | `ctx.taskMarket` | `core` | [`experimental-task-market`](../packages/experimental/task-market) | - | - | - | Stores task calls, records bid envelopes, awards the highest-scoring bid, and compare-and-set the single task owner on the project graph. |
 | `ctx.rituals` | `core` | [`experimental-rituals`](../packages/experimental/rituals) | - | - | - | Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox. |
 | `ctx.signals` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | Normalizes feed, message, webhook, Space, and A2A inputs into stories and delivers one framed signal brief per matching watch duty. |
-| `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | Stores automation rules and runs, rechecks the authorizer before each action, and passes an a2a-call resident as the A2A client actor after approval. |
+| `ctx.automations` | `core` | [`experimental-automations`](../packages/experimental/automations) | - | - | - | Stores automation rules and runs, rechecks the authorizer before each action, evaluates ctx.autonomy before external dispatch, and passes an a2a-call resident as the A2A client actor after approval. |
 | `ctx.replans` | `core` | [`experimental-signals`](../packages/experimental/signals) | - | - | - | Stores resident proposals to change the project graph, routes them by impact to the circle coordinator or the owner inbox, and writes decided ones through a registered applier. |
 | `ctx.objectives` | `core` | [`experimental-objectives`](../packages/experimental/objectives) | - | - | - | Stores the north star, objectives, and key results, and refreshes bound key results from registered resolvers. |
 | `ctx.a2aPeers` | `core` | [`experimental-a2a`](../packages/experimental/a2a) | - | - | - | Sends messages to configured external A2A agents and marks every answer untrusted. |

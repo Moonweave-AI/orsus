@@ -87,3 +87,9 @@ describe('SSH sandbox provider', () => {
     await rejected
   })
 })
+
+it('refuses network denial before sending a request that an older SSH host could ignore', async () => {
+  const { ctx, dispatch } = await setup()
+  await expect(ctx.sandbox.confine(['true'], { ...policy, network: 'deny' })).rejects.toThrow(SandboxUnavailableError)
+  expect(dispatch).not.toHaveBeenCalled()
+})

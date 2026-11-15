@@ -14,11 +14,14 @@ import { en, NS, zh, type CommandPaletteKey } from './locales.ts'
 import { CommandPaletteService, paletteOverlay } from './service.ts'
 import type { PaletteHost, PaletteItem } from './types.ts'
 
+export type { CommandPaletteService } from './service.ts'
 export type {
   OpenPaletteOptions,
   PaletteFilter,
   PaletteItem,
   PaletteItemProvider,
+  PaletteMode,
+  PaletteModeView,
   PaletteSearchSource,
   PaletteSection,
 } from './types.ts'

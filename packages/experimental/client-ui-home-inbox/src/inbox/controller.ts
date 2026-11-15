@@ -39,9 +39,9 @@ export interface InboxControllerConfig {
 
 function failureCode(name: string): InboxDecisionFailure['code'] | undefined {
   switch (name) {
-    case 'InboxItemNotFound': return 'not-found'
+    case 'InboxItemNotFound':
+    case 'InboxDecisionForbidden': return 'not-found'
     case 'InboxItemNotOpen': return 'not-open'
-    case 'InboxDecisionForbidden': return 'forbidden'
     case 'InboxDecisionInvalid': return 'invalid'
     case 'InboxClosed': return 'closed'
     default: return undefined
@@ -71,7 +71,7 @@ export class InboxController extends TypertRemoteService {
   @Remote
   async list(signal: AbortSignal): Promise<InboxView> {
     signal.throwIfAborted()
-    const member = this.authenticate()
+    const { member } = this.authorizePeer()
     const read = this.readItems(member)
     signal.throwIfAborted()
     return {
@@ -91,7 +91,12 @@ export class InboxController extends TypertRemoteService {
   @Remote
   async decide(request: InboxDecisionRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
     signal.throwIfAborted()
-    const member = this.authenticate()
+    const { member, peer } = this.authorizePeer()
+    const authorize = (): boolean => {
+      if (signal.aborted) return false
+      const current = this.ctx.verifiedSpaceMember(peer)
+      return current?.spaceId === member.spaceId && current.principalId === member.principalId
+    }
     const parsed = parseDecision(request)
     const actor = { kind: 'human' as const, principal: member.principalId }
     const settled: string[] = []
@@ -99,7 +104,7 @@ export class InboxController extends TypertRemoteService {
     for (const id of parsed.ids) {
       signal.throwIfAborted()
       try {
-        const item = await this.ctx.humanInbox.decide(brandString<InboxItemId>(id), parsed.decision, actor, parsed.note)
+        const item = await this.ctx.humanInbox.decide(brandString<InboxItemId>(id), parsed.decision, actor, parsed.note, authorize)
         settled.push(item.id)
       } catch (error: unknown) {
         const failure = decisionFailure(id, error)
@@ -110,12 +115,12 @@ export class InboxController extends TypertRemoteService {
     return { settled, failed }
   }
 
-  private authenticate(): VerifiedSpaceMember {
+  private authorizePeer() {
     const invocation = this.ctx.invocation
     if (invocation === undefined) throw unauthenticated('invocation context is missing')
     const member = this.ctx.verifiedSpaceMember(invocation.peer)
     if (member === undefined) throw unauthenticated('authenticated Space member peer is required')
-    return member
+    return { member, peer: invocation.peer }
   }
 
   private readItems(member: VerifiedSpaceMember): { readonly items: HumanInboxItem[]; readonly truncated: boolean } {

@@ -1164,7 +1164,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-automations`
 
 - `inject`: `storageDomain` · `duties` · `humanInbox` · `spaceRegistry`
-- `source`: [`packages/experimental/automations/src/index.ts:49`](../packages/experimental/automations/src/index.ts)
+- `source`: [`packages/experimental/automations/src/index.ts:59`](../packages/experimental/automations/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings. Every field is a tunable with a validated default. */
@@ -1201,30 +1201,17 @@ export interface Config {
   externalTimeoutSeconds: number
   /** Hours before an approval request for an external action lapses. */
   approvalExpiryHours: number
+  /** Hostnames an `http` action may call. Empty denies every host. */
+  httpAllowedHosts: string[]
+  /** Seconds before an `http` action is aborted. */
+  httpTimeoutSeconds: number
+  /** Largest `http` request or response body, in bytes. */
+  httpMaxBodyBytes: number
+  /** Credential reference sent as a bearer token. Empty sends no credential. */
+  httpCredentialRef: string
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-automations -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->
-<a id="moonweaveaidsh-experimental-autonomy"></a>
-
-## `@moonweaveai/dsh-experimental-autonomy`
-
-- `inject`: `tools` · `sessions` · `storageDomain` · `residentBindings` · `residentCharters` · `residentControls` · `residents` · `workingDirectory`
-- `source`: [`packages/experimental/autonomy/src/index.ts:42`](../packages/experimental/autonomy/src/index.ts)
-
-```ts config-catalog
-/** Deployment settings of the autonomy gate. */
-export interface Config {
-  /** Case-insensitive regular expressions; a shell command matching one is `merge-deploy`. */
-  mergeDeployPatterns: string[]
-  /** Principals that receive drafts and reports of a resident whose charter escalation names no human. */
-  fallbackApprovers: string[]
-  /** Longest JSON text of a call's arguments stored in a draft or report body; longer text is truncated. */
-  maxArgumentChars: number
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-autonomy -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-browser-use-chrome-devtools-mcp -->
 <a id="moonweaveaidsh-experimental-browser-use-chrome-devtools-mcp"></a>
@@ -1375,12 +1362,13 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
 
-- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject])`
-- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:26`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...appCenterInject])`
+- `refs`: `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:30`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
-/** Goals Space binding, dashboard limits, and the signal radar tunables under `signals`. */
-export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig
+/** Goals Space binding, dashboard limits, the signal radar, and the owner-only app center. */
+export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig & AppCenterControllerConfig
 
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
 export interface GoalsConfig {
@@ -1410,6 +1398,12 @@ export interface SignalsControllerConfig {
   readonly signals: SignalsConfig
 }
 
+/** Plugin configuration slice owned by the app center. */
+export interface AppCenterControllerConfig {
+  /** App center limits and live lists. */
+  readonly appCenter: AppCenterSection
+}
+
 /** Tunables of the signal radar, set under `signals` in the plugin configuration. */
 export interface SignalsConfig {
   /** Space whose active human members may read this Host's signal stories. */
@@ -1423,6 +1417,48 @@ export interface SignalsConfig {
   /** Most inbox items scanned per call to find proposals that cite stories. */
   inboxScanLimit: number
 }
+
+/** MCP and sync caps, plus the two live lists. */
+export interface AppCenterSection {
+  /** Most MCP server rows. */
+  readonly maxServers: number
+  /** Most resident ids on one MCP server. */
+  readonly maxResidents: number
+  /** Most external-tool field rows. */
+  readonly maxSyncFields: number
+  /** Profile entry id of this plugin when the loader entry id is not the settings namespace. */
+  readonly settingsNamespace: string | undefined
+  /** Live MCP policy. Connection secrets stay on the MCP client. */
+  readonly mcpServers: Volatile<McpServerPolicy[]>
+  /** Live owning-side declarations. No sync engine reads them. */
+  readonly syncFields: Volatile<SyncFieldPolicy[]>
+}
+
+/** Action class and residents allowed to use one MCP server name. */
+export interface McpServerPolicy {
+  /** `serverName` of an MCP client instance. */
+  readonly serverName: string
+  /** Class applied to that server's tools. */
+  readonly actionClass: McpActionClass
+  /** Resident ids allowed to use the server. An empty list allows every resident; otherwise the autonomy gate denies other residents. */
+  readonly allowedResidents: readonly string[]
+}
+
+/** One external project field and the side that owns it. */
+export interface SyncFieldPolicy {
+  /** External tool name. */
+  readonly tool: string
+  /** Field name inside that tool. */
+  readonly field: string
+  /** Side whose value wins. */
+  readonly owner: OwningSide
+}
+
+/** One autonomy class an MCP server may declare. */
+export type McpActionClass = (typeof ACTION_CLASSES)[number]
+
+/** Owning side of one external project field. */
+export type OwningSide = (typeof OWNING_SIDES)[number]
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-goals-dashboards -->
 
@@ -1471,6 +1507,31 @@ export interface HomeConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-home-inbox -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-knowledge -->
+<a id="moonweaveaidsh-experimental-client-ui-knowledge"></a>
+
+## `@moonweaveai/dsh-experimental-client-ui-knowledge`
+
+- `inject`: `residents` · `spaceRegistry` · `verifiedSpaceMember` · `sessionQuery` · `memory` · `sessions`
+- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:4`](../packages/experimental/client-ui-knowledge/src/types.ts)
+
+```ts config-catalog
+/** Deployment limits. Every field is a positive integer validated at load. */
+export interface KnowledgeConfig {
+  /** Maximum question length in UTF-16 code units, measured before trimming. */
+  readonly maxQuestionChars: number
+  /** Maximum page citations kept after the charter and read checks. */
+  readonly maxPageHits: number
+  /** Maximum Session citations kept after the binding check. */
+  readonly maxSessionHits: number
+  /** Maximum fact citations kept after the source-session check. */
+  readonly maxFactHits: number
+  /** Maximum excerpt length in UTF-16 code units. */
+  readonly excerptChars: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-knowledge -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-org -->
 <a id="moonweaveaidsh-experimental-client-ui-org"></a>
@@ -1619,7 +1680,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:55`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:57`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -2118,7 +2179,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:61`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:62`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2480,7 +2541,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:64`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:84`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -4365,7 +4426,7 @@ export interface Config {
 
 ## `@moonweaveai/dsh-skill`
 
-- `source`: [`packages/skill/skill/src/index.ts:278`](../packages/skill/skill/src/index.ts)
+- `source`: [`packages/skill/skill/src/index.ts:296`](../packages/skill/skill/src/index.ts)
 
 ```ts config-catalog
 /** Skill registry configuration. */
@@ -5520,7 +5581,7 @@ export interface Config {
 ## `@moonweaveai/dsh-tools`
 
 - `inject`: `systemPrompt`
-- `source`: [`packages/core/tools/src/index.ts:674`](../packages/core/tools/src/index.ts)
+- `source`: [`packages/core/tools/src/index.ts:681`](../packages/core/tools/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: how the registered tools are presented to the model. */
@@ -6080,6 +6141,7 @@ export interface Config {
 | `@moonweaveai/dsh-cua` | — | [`packages/experimental/cua/src/index.ts`](../packages/experimental/cua/src/index.ts) |
 | `@moonweaveai/dsh-deque` | — | [`packages/util/deque/src/index.ts`](../packages/util/deque/src/index.ts) |
 | `@moonweaveai/dsh-experimental-agent-team-profile` | — | [`packages/experimental/agent-team-profile/src/index.ts`](../packages/experimental/agent-team-profile/src/index.ts) |
+| `@moonweaveai/dsh-experimental-autonomy` | — | [`packages/experimental/autonomy/src/index.ts`](../packages/experimental/autonomy/src/index.ts) |
 | `@moonweaveai/dsh-experimental-badge-skill-bundle` | — | [`packages/experimental/badge-skill-bundle/src/index.ts`](../packages/experimental/badge-skill-bundle/src/index.ts) |
 | `@moonweaveai/dsh-experimental-browser-use-runtime` | — | [`packages/experimental/browser-use-runtime/src/index.ts`](../packages/experimental/browser-use-runtime/src/index.ts) |
 | `@moonweaveai/dsh-experimental-cot-translation-bundle` | — | [`packages/experimental/cot-translation-bundle/src/index.ts`](../packages/experimental/cot-translation-bundle/src/index.ts) |

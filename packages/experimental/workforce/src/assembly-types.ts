@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-experimental-workforce/assembly-types
  */
 
+import type { RequisitionId } from './types.ts'
 import type { Branded } from '@moonweaveai/dsh-brand'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type {
@@ -101,6 +102,13 @@ export interface RoleTemplateService {
    * @returns the template, or `undefined` when none serves the role.
    */
   forRole(role: string): RoleTemplate | undefined
+
+  /**
+   * Read the historical template pinned during assembly of a requisition.
+   * @param requisitionId - requisition whose assembly progress records the template version.
+   * @returns the pinned template, or undefined when progress or that version is missing.
+   */
+  forAssembly(requisitionId: RequisitionId): RoleTemplate | undefined
 
   /**
    * Read the latest version of every template.

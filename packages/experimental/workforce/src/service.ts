@@ -304,8 +304,11 @@ export class WorkforceProvider implements WorkforceService {
       if (!(input.passRate >= 0 && input.passRate <= 1) || !Number.isInteger(input.evaluated) || input.evaluated < 1) {
         throw new WorkforceInvalid('probation needs a pass rate from 0 to 1 and at least one evaluated task')
       }
+      if (typeof input.safetyPassed !== 'boolean') {
+        throw new WorkforceInvalid('probation needs a boolean safetyPassed result')
+      }
       const threshold = this.options.limits.probationPassRate
-      const passed = input.passRate >= threshold
+      const passed = input.safetyPassed && input.passRate >= threshold
       const record = this.requireRecord(residentId)
       const to = passed ? 'active' : 'archived'
       if (record.state !== 'probation') throw new IllegalWorkforceTransition(record.state, to)
@@ -459,10 +462,21 @@ export class WorkforceProvider implements WorkforceService {
       if (proposal === undefined) throw new WorkforceProposalNotFound(input.requestId)
       const pending = this.domains.record.table('rehires').get(proposal.id)
       const record = pending === undefined ? this.checkApproval(proposal, input) : this.requireRecord(residentId)
-      if (pending !== undefined && (input.principal !== this.options.limits.ownerPrincipal
-        || record.state !== 'assembly' || record.history.length !== proposal.recordSeq + 1)) {
-        throw new StaleApproval('the pending rehire no longer matches this record or owner')
+      if (pending !== undefined) {
+        const transition = record.history[proposal.recordSeq]
+        if (input.principal !== this.options.limits.ownerPrincipal || record.state !== 'assembly'
+          || record.history.length !== proposal.recordSeq + 1 || transition?.kind !== 'transition'
+          || transition.from !== 'archived' || transition.to !== 'assembly'
+          || transition.by.kind !== 'human' || transition.by.principal !== input.principal
+          || transition.approvalRequestId !== input.requestId) {
+          throw new StaleApproval('the pending rehire no longer matches this record or owner')
+        }
       }
+      const settled = lastEntry(this.options.inbox.audit(InboxItemId(proposal.inboxItemId)))
+      if (settled?.action !== 'approved' || settled.actor.kind !== 'human' || settled.actor.principal !== input.principal) {
+        throw new ApprovalInvalid('the inbox holds no approval of this request by that owner')
+      }
+      const authorized = { ...input, at: new Date(settled.at) }
       const assembler = this.assembler
       if (assembler === undefined) throw new AssemblerUnavailable()
       const now = this.now()
@@ -471,15 +485,15 @@ export class WorkforceProvider implements WorkforceService {
         record, 'assembly', { kind: 'human', principal: input.principal }, now, 'rehire approved', input.requestId,
         { probation: undefined, improvement: undefined },
       ) : record
-      await this.domains.record.transaction((tx) => {
-        tx.table('proposals').put(proposal.id, { ...proposal, state: 'executed' })
-        tx.table('records').put(residentId, reassembled)
-        tx.table('rehires').put(proposal.id, proposal)
-      })
       if (pending === undefined) {
+        await this.domains.record.transaction((tx) => {
+          tx.table('proposals').put(proposal.id, { ...proposal, state: 'executed' })
+          tx.table('records').put(residentId, reassembled)
+          tx.table('rehires').put(proposal.id, proposal)
+        })
         this.notify({ subject: { kind: 'resident', id: residentId }, from: 'archived', to: 'assembly' })
       }
-      await assembler.reassemble(structuredClone(reassembled), input)
+      await assembler.reassemble(structuredClone(reassembled), authorized)
       await this.domains.record.transaction((tx) => { tx.table('rehires').delete(proposal.id) })
       return structuredClone(reassembled)
     })

@@ -85,7 +85,7 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 
 ### Host service
 
-`ctx.watchdog` exposes restricted `watchdog.*` Remote methods. Existing `freezeThread`, `lowerAutonomy`, and `notify` retain their recorded-only acknowledgements. `queryCapabilities()` advertises the additive owner-confirmed operations; the monitor uses them only when advertised. An older Host keeps the recorded-only behavior.
+`ctx.watchdog` exposes restricted `watchdog.*` Remote methods. Existing `freezeThread`, `lowerAutonomy`, and `notify` retain their recorded-only acknowledgements. `queryCapabilities()` advertises the additive owner-confirmed operations; the monitor uses them only when advertised. An older Host keeps the recorded-only behavior. The Host service also listens for `autonomy/untrusted-send-drafted` and stores a `goal-hijack-detected` incident (action `notify`) for each external send that Autonomy held as a draft after untrusted input. The evidence names the tool, action class, and Session, never the arguments.
 
 | Method | Effect |
 |---|---|

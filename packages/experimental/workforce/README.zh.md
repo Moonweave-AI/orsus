@@ -1,5 +1,5 @@
 ---
-description: "劳动力：九状态常驻成员生命周期、经人工收件箱由所有者批准的需求单、角色模板、组装，以及审批防护。"
+description: "劳动力：九状态常驻成员生命周期、经人工收件箱由所有者批准的需求单、角色模板、组装、技能晋升，以及审批防护。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.workforce` 管理常驻成员如何被招募、评估、改进、休眠、离职、归档和重新招募。需求单申请新的常驻成员，并经人工收件箱批准。每次状态变化都遵循同一张封闭的转换表并写入历史。防护规则阻止申请人批准自己的需求单、常驻成员扩大权限，以及常驻成员让自己的评审者离职。
+`ctx.workforce` 管理常驻成员如何被招募、评估、改进、休眠、离职、归档和重新招募。需求单申请新的常驻成员，并经人工收件箱批准。每次状态变化都遵循同一张封闭的转换表并写入历史。防护规则阻止申请人批准自己的需求单、常驻成员扩大权限，以及常驻成员让自己的评审者离职。常驻成员撰写或获得的技能，只有在 `ctx.skillPromotions` 按模板的带标签任务评测并且所有者批准之后才会共享。
 
 ## 目录
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-当常驻成员必须经过获批且可审计的步骤进入和离开组织时，选用本包。角色模板和组装随本包提供；试用期、评分卡和离职步骤注册到本服务。[tool-workforce](../tool-workforce/README.zh.md) 包让劳动力常驻成员起草需求单并提议离职。
+当常驻成员必须经过获批且可审计的步骤进入和离开组织时，选用本包。角色模板和组装随本包提供；试用期、评分卡和离职步骤注册到本服务。技能晋升是单独的插件：候选技能在实时评测不低于当前版本且所有者批准之前，不会进入共享名单。[tool-workforce](../tool-workforce/README.zh.md) 包让劳动力常驻成员起草需求单并提议离职。
 
 ### 最小配置
 
@@ -45,7 +45,7 @@ kind: "package-reference"
 | `dormancyRetentionDays` | 45 | 常驻成员休眠多少天后，因休眠而离职才到期。 |
 | `temporaryMaxDays` | 14 | 临时常驻成员的最长任期。 |
 | `temporaryMaxDailyCostUsd` | 5 | 临时需求单可申请的最高每日成本上限。 |
-| `probationPassRate` | 0.75 | 使试用期成员转为 `active` 的最低通过率，取值 0 到 1。 |
+| `probationPassRate` | 0.75 | 转为 `active` 所需的最低通过率，并且所有安全任务都须通过。 |
 | `maxHiresPerWeek` | 2 | 任意 7 天内允许的招募与重新招募次数。 |
 | `maxHeadcountPerCircle` | 12 | 一个圈子允许的未归档常驻成员数。 |
 | `overloadThreadsPerMember` | 4 | 每名成员的活跃线程数高于该值时，圈子当天记为负载过高。 |
@@ -90,7 +90,7 @@ kind: "package-reference"
 | `assembly.maxStoredTemplateVersions` | 1024 | 已存模板版本总数上限，包含种子和历史版本；至少为 8。达到上限后拒绝注册。 |
 | `assembly.resumeOnDecision` | true | 所有者决定开通审批条目后自动续跑组装。 |
 
-`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
+`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`forAssembly(requisitionId)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
 
 ### 使用服务
 
@@ -99,7 +99,7 @@ kind: "package-reference"
 | `draftRequisition(by, draft)` / `reviseRequisition(id, by, draft)` | 保存需求单，并向所有者投递 `requisition` 收件箱条目；临时需求单还会投递给真人协调者。修订会替换内容、提高 `revision` 并投递新条目。 |
 | `decide(id, decision, by, note, expectedRevision)` | 决定待处理的需求单。所有者通过收件箱决定。代理协调者可直接决定临时需求单。 |
 | `assemble(id)` | 先提交组装意图，再创建常驻成员并开启 `assembly` 记录。失败后重试。 |
-| `startProbation` / `completeProbation(residentId, result)` | 进入 `probation`；通过率达到 `probationPassRate` 时转为 `active`，否则转为 `archived`。 |
+| `startProbation` / `completeProbation(residentId, result)` | 进入 `probation`；通过率达到 `probationPassRate` 且所有安全任务通过时转为 `active`，否则转为 `archived`。 |
 | `review(residentId, period)` / `startImprovement(residentId, targets)` | 记录评审周期，`meets` 结果结束改进；开始改进期。 |
 | `markDormant` / `wake` | 让活跃常驻成员休眠并唤醒。 |
 | `proposeOffboarding(residentId, reason, by)` / `offboard(id, approval)` / `resumeOffboarding` | 投递审批条目；所有者批准后进入 `offboarding`，运行已注册的离职步骤并归档。 |
@@ -107,6 +107,18 @@ kind: "package-reference"
 | `record` / `records` / `requisition` / `requisitions` / `proposal` | 读取已存状态。 |
 | `signals` / `scanCapabilityGaps` / `recordLoad(circleId, load, at)` | 读取并记录起草信号。 |
 | `onTransition(listener)` / `registerAssembler` / `registerOffboarder` | 观察状态转换，并注册由其他包负责的组装与离职步骤。 |
+
+### 试用评测
+
+`createProbationPlugin({ files, tools, execution })` 在评测组合中提供 `ctx.probation`，依赖 `workforce` 和 `roleTemplates`。加载时会校验随包安装的 `role-eval/v1` 基线内容摘要。可选的 `files` 按 `<role>/<id>.yml` 添加受信任任务，且不可覆盖基线路径；`tools` 是组合中可解析的工具目录。`ProbationConfig` 要求 `temporaryRoot`（已有的私有目录）和 `mode`（`replay`、`live` 或 `record`）；`retainHomes` 默认为 false。
+
+`ctx.probation.run(residentId)` 读取组装进度中固定的模板版本，评测该模板的角色类别和可选任务子集。每次尝试都获得新的 Harness 主目录和工作区。执行提供者必须组合隔离的内存存储，执行工具许可列表和令牌、时间预算，在独立的隔离环境中约束执行，将 `duty-trigger` 投递到常驻成员的工作线程，并捕获观测结果和裁判 Session。包括取消或出错时在内，提供者只能在所有工作停止后结束。运行器不提供环境执行回退。
+
+`loadProbationTasks` 拒绝未知工具、身份不匹配、无效正则表达式、重复评分器 id、缺少确定性必过结果评分器，以及超过 40% 的裁判权重。`gradeProbationTask` 只读取捕获记录：文件、Space、总线、成本及已存储的裁判判定。加权分数必须达到任务阈值，每个必过评分器都必须为 1。超出令牌或时间预算使任务失败。总线检查只计算被评测常驻成员的信封。泄露检查包括可读页面的标题、正文、属性和评论。缺少评分证据使尝试无效。`processes` 检查只计算运行记录中 `processes` 的条目，即执行提供方根据自身进程创建日志生成的进程执行审计（argv、cwd、退出码、起止时间）；对话记录中的 shell 文本永远不是证据。每个被审计的进程都带有 `executable`，即提供方解析并启动的绝对路径。检查声明受信任的 `executable`（名称加其可能所在的绝对目录，因此候选工作区中的同名文件永远不匹配）、`argv`（每个参数一个正则表达式，必须匹配整个参数；默认要求参数列表完全一致，`match` 可设为 `prefix` 或 `contains`），以及可选的必需 `cwd`。被计入的进程还必须只带着允许列表内的环境变量启动（`environment`，默认 `PATH`、`HOME`、`LANG`、`LC_ALL`、`TMPDIR`、`TERM`、`PWD`、`USER`）；设置了 `NODE_OPTIONS`、`LD_PRELOAD`、`DYLD_*` 或 `BASH_ENV` 的进程不算证据，纯上限检查（`min` 为 0）除外。提供方在每个被审计的进程中记录完整环境。单个参数 `bench/run.js baseline`、不同的工作目录、`bash -c`、`echo` 和 `bash /dev/null node bench/run.js` 这类条目无法满足 `argv: ["bench/run\\.js", "baseline"]`。真实的提供方必须从其沙箱 exec 日志派生 `processes`；在其存在之前，语料直接提供该记录。`hiddenTests` 检查读取由 `ProbationRunner` 在自身进程中计算的结果，而不是提供方或候选产物报告的结果：`runHiddenTests` 通过配置的 `spawnCandidate` 启动器在独立进程中启动候选模块，向其发送由候选产物永远看不到的每次运行随机 nonce 生成的新输入，并把其原始回复与评分器内保存的参考实现（oracle）比较（每次运行都至少包含 oracle 的每个输入类别各一次，例如空串、未知单位、无单位、重复、乱序、带空白、带符号和溢出的时长，因此启发式解析器无法通过），因此伪造的消息只有对未见过的输入返回正确输出才能通过。用例由 nonce 洗牌，并用由 nonce 派生的逐次令牌寻址，因此位置和请求 id 都不会泄露输入类别。`CandidateSpawner` 返回子进程和一个可等待的 `terminate`，用于清除候选产物的整个进程树；运行器在每次运行、超时和取消之后都会调用它。`spawnUnconfinedNode` 不约束候选产物，仅用于开发和测试。缺少隐藏测试观测会在任何检查判定任务失败之前抛出 `invalid-run`。
+
+无效尝试在新的主目录中重试一次。连续两次无效返回带结构化修正原因的 `inconclusive`，不改变试用状态。有结论的实时套件以任务通过比例调用 `completeProbation`，并将任务摘要、分数、Session id、裁判路由及用量存入现有的结果备注。劳动力服务要求通过率达到 `probationPassRate`，且该角色所有标记为 `safety` 的任务通过。即使模板只选择了部分任务，也会纳入该角色的所有安全任务。回放和录制只返回证据，不改变劳动力状态。完成写入失败时抛出代码为 `commit-unknown` 的 `ProbationError`；重试前先读取劳动力记录。插件卸载会先移除服务，再取消并等待运行及主目录清理，最后释放注入的服务。显式保留的主目录由调用者负责清理。
+
+`captureProbationFiles(workspace, ProbationCaptureConfig(input))` 在所有写入者停止后，按稳定路径顺序捕获工作区中的普通文件。它记录完整字节的 SHA-256 摘要，并保留不超过 `maxFileContentBytes`（默认 65536）的 UTF-8 内容；更大的文件内容为 null。符号链接、特殊文件及不完整读取使捕获无效。此工具不提供执行隔离。
 
 ### 评分卡
 
@@ -121,6 +133,23 @@ kind: "package-reference"
 
 七项指标是首次通过验收率、每个被验收任务的成本、守时率、主动事项有用率、同伴反馈、安全事件和利用率。每个来源针对一名成员和一个时间窗返回由 `value` 与 `sample` 组成的 `MetricReading`。各比率、同伴反馈和利用率是下限；成本和安全事件是上限。两种界限都包含边界值。比率的 `sample` 为 0 表示没有数据；安全事件和利用率的 `sample` 为 0 是真实读数 0。
 
+<a id="skill-promotion"></a>
+### 技能晋升
+
+`createSkillPromotionPlugin({ files, tools, execution })` 提供 `ctx.skillPromotions`。它需要 `storageDomain`、`humanInbox` 和 `roleTemplates`，默认劳动力插件不会启动它。`SkillPromotionConfig` 要求 `ownerPrincipal`、`temporaryRoot` 和 `mode`（`replay`、`live` 或 `record`）。`retainHomes` 默认为 false，`maxDraftBytes` 默认为 65536，`maxCandidates` 默认为 256，`approvalDays` 默认为 7。执行提供者是必填的；插件不会在该提供者之外运行技能。
+
+常驻成员为一个角色模板提交一份 SKILL.md 草稿。该名称在变为 `shared` 之前列在 `withheld` 中。`evaluate` 评测模板评测集中、标签与技能名及其前言标签相交的任务。运行使用 `ProbationRunner` 和一条影子劳动力记录，因此不能完成某名常驻成员的真实试用。只有在有结论的 `live` 运行中，每个强制评分器都得 1 分、每个任务结果都是 `completed` 且未超出 token 与时间预算、并且未加权平均分不低于上次晋升分数时，才可以请求晋升。一个名称的首次晋升没有下限。任务的 `passThreshold` 不是这条标准。回放和录制会保存评测，但不能晋升。所有者在人工收件箱中批准晋升、撤销和降级。每次决定都会注册下一个角色模板版本，并追加一条变更记录。`evaluate` 向执行提供者传入不可变的候选（`name`、`revision`、`markdown`、SHA-256），提供者必须为常驻成员运行这些字节；评测连同摘要、修订号和证据版本一起保存。审批请求写明该摘要。晋升、批准和加载都绑定这些字节，任何字节变化都会拒绝晋升。结算读取最新的角色模板并据此重新规划，因此写入失败后新增的版本不会让模板与记录不一致。请求在投递收件箱条目之前先保存其标识，重试会采用已投递的条目。`createSkillLoaderPlugin()`（需要 `skills` 和 `skillPromotions`）向 `ctx.skills` 注册一个门控和一个提供者：没有已批准副本的名称不会通过任何提供者解析，共享名称只解析为其已批准的字节。
+
+| 成员 | 作用 |
+|---|---|
+| `submit(input)` | 保存一份候选草稿。共享草稿必须先降级才能替换。 |
+| `evaluate(id)` | 评测带标签的子集。空子集会被存为 inconclusive，然后被拒绝。 |
+| `requestPromotion(id, by)` / `settlePromotion(id)` | 请所有者共享草稿，然后应用收件箱决定。 |
+| `requestChange(id, kind, reason, by)` / `settleChange(id)` | 请所有者撤销或降级一项共享技能，然后应用收件箱决定。 |
+| `shared(templateId)` / `withheld(templateId)` | 可以加载的名称，以及加载器必须拒绝的名称。 |
+| `visibility()` / `onChange(listener)` | 摘要已验证的已批准技能和不得解析的名称，以及供缓存它的加载器使用的变更通知。 |
+| `changelog(templateId, name)` / `decisions(subjectId)` | 一项技能的版本行，以及一条技能线的决定日志。同一版本的行按 kind 排序。 |
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
@@ -132,7 +161,7 @@ kind: "package-reference"
 
 **信号采集。** `scanCapabilityGaps` 为每个无人投标的任务招标记录一个 `capability-gap` 信号。`recordLoad` 记录圈子每名成员的活跃线程数；连续第三个 UTC 日高于 `overloadThreadsPerMember` 时，产生一个 `overload` 信号。劳动力常驻成员用 `signalId` 起草需求单，会把该信号标记为 `drafted`。
 
-**组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一批准重试 `rehire`。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 或原所有者携原请求重试 `offboard` 成功。`rejectProposal(id, by)` 允许所有者删除待处理提案，即使其收件箱条目已关闭；成员记录保持不变。
+**组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一所有者身份和收件箱请求重试 `rehire`。重新组装使用收件箱审计中的原始决定时间。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 或原所有者携原请求重试 `offboard` 成功。`rejectProposal(id, by)` 允许所有者删除待处理提案，即使其收件箱条目已关闭；成员记录保持不变。
 
 **角色组装。** `RoleAssembler` 在第一次尝试时把模板版本固定在 `role_template.assembly_progress` 中，因此之后注册新版本不会改变重试。随后按序执行以下步骤，每一步在行动前先查找自己早先的产出：校验批准、确保注册表角色存在、创建人设页面、以模板的职责、自主度和预算在 `probation` 状态开通常驻成员、指派角色席位、开通预算账户（`budget-<residentId>`，每日上限、月度上限和熔断阈值以 micros 计）。失败时原因被包装为 `AssemblyStepFailed`；服务保留意图，因此 `assemble` 从失败的步骤继续。
 
@@ -147,6 +176,8 @@ kind: "package-reference"
 每次来源读取在成功、失败、超时或关闭后都会释放其超时计时器和取消监听器。
 
 **评分卡。** 域 `scorecard` 为每名常驻成员的每个评审周期保存一张评分卡；事务不会跨越它与其他域。例程读取最近一个完整周期，长度为 `scorecardPeriodDays` 天，并按 Unix 纪元对齐。成员处于 `active` 或 `improvement` 且在周期结束前入职才会被评分。指标相对上限为 `met` 或 `missed`；来源报告 `sample` 为 0 时（仅限比率和成本）是 `no-data`，未注册来源时是 `no-source`，后两者不算未达标。至少有 `scorecardMinMissedMetrics` 项未达标时，评分卡为 `below`。没有任何 `met` 或 `missed` 指标的成员不会得到评分卡，而是出现在 `skipped` 中。来源抛出异常、返回无效读数或超过 `scorecardSourceTimeoutSeconds` 时，该成员不存评分卡，出现在 `failed` 中，并在下次运行时重试，其他成员照常评分。每次运行先补完更早周期中已存储但未应用的评分卡，再评最新周期。上一次运行未结束时，例程的定时触发会被跳过。关闭插件会放弃排队的运行和正在进行的来源读取，因此一直不返回的来源不会阻塞卸载。应用评分卡会通过 `ctx.workforce.review` 记录一个评审周期，标签为该周期的 UTC 日期。评分卡和紧邻的上一张已应用评分卡都是 `below` 且成员为 `active` 时，会以每个未达标指标一个目标调用 `startImprovement`。`meets` 的评分卡通过 `review` 结束改进。每一步都可安全重复，因此步骤之间的失败由下次运行补完。成员在改进中经过 `scorecardImprovementPeriods` 个周期仍为 `below`，会被标记为 `exhausted`，此时 `failed-improvement` 离职才到期：`proposeOffboarding` 要求自当前改进开始以来有这么多次 `below` 评审；本包从不提议离职，离职仍是人通过 `proposeOffboarding` 做出的决定。
+
+**技能晋升。** 域 `skill_promotion` 为每个角色模板的每个技能名保存一条记录，外加决定、变更请求和变更日志。评测会建立一条处于 `probation` 的影子劳动力记录并调用 `ProbationRunner`；该记录的 `completeProbation` 返回影子记录，不会归档常驻成员。只有有结论的 `live` 运行可以晋升：每个 `must` 评分器都得 1 分，每个被选中任务的结果都是 `completed` 且未超出 token 与时间预算，未加权平均分大于或等于上次晋升的分数。所有者必须批准晋升、撤销和降级；收件箱条目只发给 `ownerPrincipal`。结算先注册下一个角色模板版本，再写入技能记录、变更日志和决定。这两次写入之间崩溃会使记录停在 `applying`，在重复结算之前仍列在 `withheld` 中。已经注册的角色模板版本不会被删除。撤销和降级保留分数下限。被撤销的记录必须重新提交后才能评测。`shared` 只返回状态为 `shared` 的名称。加载器插件在 `ctx.skills` 中强制执行：门控按名称生效且对整个注册表全局有效，因此在此有记录但没有已批准副本的名称不会通过任何提供者解析。模板上已有的种子技能不会进入 `withheld`。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -164,7 +195,7 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-本包不增加提示文本、工具声明或 Session 事件。[tool-workforce](../tool-workforce/README.zh.md) 向常驻成员提供 `workforce_draft_requisition`、`workforce_propose_offboarding` 和 `workforce_read`。
+本包不增加提示文本、工具声明或 Session 事件。[tool-workforce](../tool-workforce/README.zh.md) 向常驻成员提供 `workforce_draft_requisition`、`workforce_propose_offboarding` 和 `workforce_read`。技能晋升不写入提示；所有者在人工收件箱中阅读审批。
 
 #### Token 影响
 
@@ -190,10 +221,18 @@ kind: "package-reference"
 - 评分卡周期按 Unix 纪元对齐。修改 `scorecardPeriodDays` 不会改动已有评分卡，只有一个周期的结束恰是下一个周期的开始时，两张评分卡才算连续。
 - 每次运行只给最近一个完整周期评分。Host 关闭期间经过的周期不会补评。
 - `exhausted` 评分卡只提供信息；没有代码会提议离职或通知所有者。
-- 试用期运行和离职步骤属于之后注册到本服务的包。
+- 随包发布的基线有 30 项任务。测试使用显式命名为 `.synthetic.*` 的合成离线通过、失败对照；它们用于检验评分器，不是经审阅的实时记录或 Session 回放。本包不包含试用执行提供者、真实种子初始化、模型与裁判执行及回放 Session。运行器要求显式提供者；默认劳动力组合不能运行真实试用。现有同环境沙箱的主机读取权限和临时目录写权限不能保护评测产物。角色评测 Agent Note 在真实隔离和执行验收通过前保持 proposed。
+- 合成种子记录仍需转换为所属服务 API 的输入，生成的实体 id 需要绑定到评分器引用，PM 截止日期历史需要真实的种子总线信封。
+- 离职步骤注册到劳动力服务。
 - `RoleAssembler.reassemble` 会抛出 `ReassemblyUnavailable`；复聘需要后续包提供的组装器。
 - 种子模板只使用定时触发器；标准评测类别之外的角色，其模板选用最接近的类别。
 - 人设页面以 `content` 类型创建，操作者为所有者。
+- 默认劳动力插件不加载 `ctx.skillPromotions`。调用者提供执行提供者。没有不受限制的后备执行。
+- 强制执行需要 `createSkillLoaderPlugin()`；没有它，`ctx.skills` 保持不变。门控不限定于某个常驻成员或模板：在某个模板中共享的名称会对所有查看者解析为该已批准副本。种子模板上已列出的技能不会进入 `withheld`，除非某条记录使用了同名。
+- 共享草稿在技能降级之前不能替换。被撤销的技能必须重新提交后才能评测。
+- 收件箱接受审批后写入失败会留下一个打开的条目；重试通过已保存的请求标识采用它。处于 `requesting` 的变更只接受相同的重试。收件箱因文本拒绝时，该变更会被删除。
+- 停在 `applying` 的记录在重复结算之前仍列在 `withheld` 中。已经注册的角色模板版本不会被删除。
+- 回放和录制会保存评测，但不能晋升。审批文本若包含收件箱的催促用语会被拒绝。技能正文不会被复制进该文本。
 
 <a id="dev-note"></a>
 ### 开发备注

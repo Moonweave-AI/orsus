@@ -24,7 +24,13 @@ async function setup() {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
-  runtime.remote.provideNamespaces({ signalsPage: scripted, dashboardPage: dashboardsPort(), goalsPage: goalsPort() })
+  runtime.remote.provideNamespaces({
+    signalsPage: scripted, dashboardPage: dashboardsPort(), goalsPage: goalsPort(),
+    appCenterPage: {
+      read: async () => ({ ok: true, value: {} }),
+      replace: async () => ({ ok: true, value: {} }),
+    },
+  })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
@@ -40,7 +46,9 @@ async function setup() {
 describe('signal radar browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
-    expect(inject).toEqual(['slots', 'locale', 'remote.goalsPage', 'remote.dashboardPage', 'remote.signalsPage'])
+    expect(inject).toEqual([
+      'slots', 'locale', 'remote.goalsPage', 'remote.dashboardPage', 'remote.signalsPage', 'remote.appCenterPage',
+    ])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
     expect(main[0]).toMatchObject({ component: Signals, locale: 'signals' })

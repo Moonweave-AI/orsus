@@ -330,6 +330,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Validates bounded browser audio before provider dispatch.',
   },
   {
+    key: 'knowledgePage',
+    pkg: 'experimental-client-ui-knowledge',
+    title: 'Knowledge question Remote controller',
+    mode: 'core',
+    note: 'Answers from sources the verified Space member can read and writes pages or tasks under that member.',
+  },
+  {
     key: 'sessionController',
     pkg: 'api-session-controller',
     title: 'Host Session Remote controller',
@@ -1123,11 +1130,32 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards.',
   },
   {
+    key: 'probation',
+    pkg: 'experimental-workforce',
+    title: 'Probation runner',
+    mode: 'core',
+    note: 'Runs a probationary resident through the pinned role-evaluation tasks in isolated attempts via an explicit execution provider, grades each run, and reports the suite pass rate.',
+  },
+  {
     key: 'roleTemplates',
     pkg: 'experimental-workforce',
     title: 'Role templates',
     mode: 'core',
     note: 'Stores versioned role templates and serves the latest of each; the workforce assembler composes a resident from one template and its requisition.',
+  },
+  {
+    key: 'probation',
+    pkg: 'experimental-workforce',
+    title: 'Probation runner',
+    mode: 'service',
+    note: 'Grades a probationary resident against the pinned role-template evaluation set, and only a live run can complete probation.',
+  },
+  {
+    key: 'skillPromotions',
+    pkg: 'experimental-workforce',
+    title: 'Skill promotion',
+    mode: 'service',
+    note: 'Stores candidate skills and shares a name only after a live probation subset passes and the owner approves promotion, revocation, and demotion.',
   },
   {
     key: 'taskMarket',
@@ -1155,7 +1183,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'experimental-automations',
     title: 'Automation engine',
     mode: 'core',
-    note: 'Stores automation rules and runs, rechecks the authorizer before each action, and passes an a2a-call resident as the A2A client actor after approval.',
+    note: 'Stores automation rules and runs, rechecks the authorizer before each action, evaluates ctx.autonomy before external dispatch, and passes an a2a-call resident as the A2A client actor after approval.',
   },
   {
     key: 'replans',

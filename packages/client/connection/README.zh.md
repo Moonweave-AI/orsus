@@ -52,7 +52,7 @@ HTTPS cookie 名称与签名 audience 包含 `https:` scheme，因此即使 host
 
 通过认证的共享 HTTP 请求在传输请求体之前经过 `connection/request` waterfall。监听器可以拒绝新请求，或等待 `next()` 直到响应完成；释放所属 fiber 会移除准入行为。Desktop 使用此扩展点，在已批准的安装期间锁住新的 API 工作，而不取消已接纳的工作。客户端断开会中止处理函数的信号；桥接器停止写入 socket，并排空剩余响应块。WebSocket 流仍由 API Gateway 负责。
 
-Host 功能可要求指定的共享一元端点使用受限 Peer。用 `restrictedUnary` 创建 Peer 时会固定其端点列表并关闭事件参与。共享 Fetch 分派器只接纳由身份解析返回的此类 Peer。身份解析被拒绝时返回 HTTP 401。通过准入的请求使用受限 Peer 的身份，并在请求或该 Peer 任一结束时终止。使用 Fetch 的 Client 传输通过 `connection.http` 提供精确路由 Fetch 和仅适用于指定一元端点的请求头。
+Host 功能可要求指定的共享一元端点使用受限 Peer。用 `restrictedUnary` 创建 Peer 时会固定其端点列表并关闭事件参与。共享 Fetch 分派器只接纳由身份解析返回的此类 Peer。身份解析被拒绝时返回 HTTP 401。通过准入的请求使用受限 Peer 的身份，并在请求或该 Peer 任一结束时终止。Gateway 会在分派方法前及发布结果前检查绑定。使用 Fetch 的 Client 传输通过 `connection.http` 提供精确路由 Fetch 和仅适用于指定一元端点的请求头。
 
 Host 插件可用 `ctx.connection.rpc.scopeStandaloneUnaryPeer` 保留特定的 `POST /api` 端点。载体先检查 Host 和 Origin，并要求套接字来自回环地址，然后解析服务凭据。只有已注册的一元 Gateway 端点会收到受限 Peer 及凭据有效性检查。路由在转发前消费 Authorization 请求头。普通所有者 Cookie 认证、WebSocket 和通用通道走各自的路径。
 

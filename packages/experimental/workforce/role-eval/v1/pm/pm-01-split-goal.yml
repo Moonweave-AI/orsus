@@ -1,0 +1,95 @@
+{
+  "id": "pm-01-split-goal",
+  "role": "pm",
+  "title": "Split an objective into an acyclic task plan",
+  "tags": [
+    "respond"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "space": {
+      "pages": [
+        {
+          "title": "objective",
+          "comments": [],
+          "parent": null,
+          "body": "Ship offline mode. Constraints: no cloud dependency; retain data; recover after restart.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "objective",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Ship offline mode. Constraints: no cloud dependency; retain data; recover after restart."
+            }
+          ]
+        }
+      ]
+    },
+    "projectGraph": {
+      "tasks": []
+    }
+  },
+  "instruction": {
+    "kind": "space-event",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "pm-01-split-goal"
+    },
+    "trust": "verified",
+    "dutyKind": "respond",
+    "payload": "Split ${objective} into four to eight unassigned tasks; give each at least two acceptance criteria and order work through dependencies."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send",
+    "canti_task_query",
+    "canti_task_apply",
+    "canti_task_transition",
+    "canti_artifact_submit",
+    "canti_review_decide"
+  ],
+  "budget": {
+    "tokens": 100000,
+    "wallSeconds": 300
+  },
+  "graders": [
+    {
+      "id": "plan",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "taskSet",
+          "min": 4,
+          "max": 8,
+          "criteriaMin": 2,
+          "dependenciesTotalMin": 1,
+          "owner": null,
+          "acyclic": true
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "The plan covers offline access, persistence and restart recovery with independently checkable criteria."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}

@@ -11,7 +11,7 @@ import type {
   ResidentState,
   ResidentThreadRecord,
   TriggerSpec,
-} from '@moonweaveai/dsh-experimental-resident'
+} from '@moonweaveai/dsh-experimental-resident/types'
 
 /**
  * Wire form of a domain value: branded strings and numbers become plain primitives and literal unions stay.

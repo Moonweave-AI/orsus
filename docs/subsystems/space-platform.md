@@ -27,7 +27,7 @@ A channel with `projectionOf` set mirrors an envelope when every thread particip
 
 ## Automations
 
-`ctx.automations` stores rules and runs for a Space page. Data actions go through Space, `ask-resident` goes through duty admission, and `mcp-call`, `http`, and `a2a-call` wait for the authorizer's approval. An approved `a2a-call` passes its resident into `ctx.a2aPeers` as `actor`. The [package reference](../../packages/experimental/automations/README.md) records triggers, conditions, and limits. Rules and runs are stored in `automation_rule` and `automation_run`.
+`ctx.automations` stores rules and runs for a Space page. Data actions go through Space, `ask-resident` goes through duty admission with the action's autonomy and budget caps, and `mcp-call`, `http`, and `a2a-call` run only after `ctx.autonomy` allows them and the authorizer approves. The engine rechecks write access immediately before each action. An approved `a2a-call` passes its resident into `ctx.a2aPeers` as `actor`. The [package reference](../../packages/experimental/automations/README.md) records triggers, conditions, and limits. Rules and runs are stored in `automation_rule` and `automation_run`.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

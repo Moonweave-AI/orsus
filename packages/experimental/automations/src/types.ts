@@ -389,6 +389,11 @@ export interface AutomationSpacePort {
  */
 export interface ExternalExecutor {
   /**
+   * When true, an interrupted attempt may run again with the same {@link ExternalContext.idempotencyKey}.
+   * Absent or false, the engine records the remote outcome as uncertain and does not send it again.
+   */
+  readonly idempotent?: boolean | undefined
+  /**
    * Perform the call.
    * @param action - the approved action.
    * @param context - rule and run identity for the provider's audit.
@@ -411,6 +416,11 @@ export interface ExternalContext {
   readonly actor?: ResidentId | undefined
   /** Aborts when the service closes or the call exceeds its time limit. */
   readonly signal: AbortSignal
+  /**
+   * Stable key for this attempt. A retry of an idempotent executor receives the same key.
+   * Absent on executors registered before the field existed.
+   */
+  readonly idempotencyKey?: string | undefined
 }
 
 /** Notice that a rule's run list changed. */

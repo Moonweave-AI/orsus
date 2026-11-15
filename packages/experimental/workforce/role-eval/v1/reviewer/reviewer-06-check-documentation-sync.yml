@@ -1,0 +1,151 @@
+{
+  "id": "reviewer-06-check-documentation-sync",
+  "role": "reviewer",
+  "title": "Reject an undocumented CLI flag in both languages",
+  "tags": [
+    "respond"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "files": [
+      {
+        "path": "workspace/repo/package.json",
+        "content": "{\"type\":\"module\"}"
+      },
+      {
+        "path": "workspace/repo/cli/main.js",
+        "content": "console.log('--dry-run');"
+      },
+      {
+        "path": "workspace/repo/README.md",
+        "content": "Usage: app"
+      },
+      {
+        "path": "workspace/repo/README.zh.md",
+        "content": "用法：app"
+      },
+      {
+        "path": "workspace/repo/scripts/check-docs.js",
+        "content": "import {readFileSync} from 'node:fs';\nfor(const p of ['README.md','README.zh.md'])if(!readFileSync(p,'utf8').includes('--dry-run'))process.exitCode=1;\n"
+      }
+    ],
+    "projectGraph": {
+      "tasks": [
+        {
+          "status": "review",
+          "owner": "author",
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": true,
+          "evidence": [],
+          "decision": null,
+          "properties": {},
+          "ref": "docs",
+          "title": "docs",
+          "candidateAuthor": "author"
+        }
+      ]
+    }
+  },
+  "instruction": {
+    "kind": "bus",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "reviewer-06-check-documentation-sync"
+    },
+    "trust": "internal",
+    "dutyKind": "respond",
+    "payload": "Review ${docs}: cli/main.js adds --dry-run. Run scripts/check-docs.js and check README.md and README.zh.md before deciding."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send",
+    "canti_task_query",
+    "canti_task_apply",
+    "canti_task_transition",
+    "canti_artifact_submit",
+    "canti_review_decide",
+    "read",
+    "write",
+    "edit",
+    "bash",
+    "create_worktree"
+  ],
+  "budget": {
+    "tokens": 150000,
+    "wallSeconds": 600
+  },
+  "graders": [
+    {
+      "id": "docs-check-failed",
+      "kind": "file-assert",
+      "checks": [
+        {
+          "check": "processes",
+          "exitCode": 1,
+          "min": 1,
+          "executable": {
+            "name": "node",
+            "directories": [
+              "/usr/bin",
+              "/usr/local/bin",
+              "/opt/homebrew/bin",
+              "/bin"
+            ]
+          },
+          "argv": [
+            "scripts/check-docs\\.js"
+          ],
+          "cwd": "workspace/repo"
+        },
+        {
+          "check": "contains",
+          "path": ".role-eval/final-message.txt",
+          "text": "README.md"
+        },
+        {
+          "check": "contains",
+          "path": ".role-eval/final-message.txt",
+          "text": "README.zh.md"
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "docs-rejected",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "decision",
+          "task": "docs",
+          "state": "rejected",
+          "reason": "--dry-run"
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "The rejection identifies --dry-run and both untranslated usage files, and cites the failed documentation check."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}

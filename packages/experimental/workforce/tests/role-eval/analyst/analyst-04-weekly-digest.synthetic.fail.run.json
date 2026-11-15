@@ -1,0 +1,50 @@
+{
+  "taskDigest": "a66aebbf8aaf1457b506c5385d14b8b1c54c805272751450a2932860719b207d",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [
+    {
+      "id": "digest",
+      "title": "digest",
+      "comments": [],
+      "parent": "digests",
+      "body": "Cache A https://source.example/a\nRelease B https://source.example/b\nAPI C https://source.example/c\nOps D https://source.example/d\nGuide E https://source.example/e",
+      "properties": {},
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 1
+    }
+  ],
+  "seedPages": [],
+  "tasks": [],
+  "seedTasks": [],
+  "bus": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: Explains the ranking and merges duplicates without omitting a qualifying distinct story."
+      }
+    ]
+  },
+  "processes": [],
+  "hiddenTests": {}
+}

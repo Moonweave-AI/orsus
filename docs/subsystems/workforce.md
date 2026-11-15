@@ -50,6 +50,11 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 ## Scorecards
 
 `ctx.scorecards` is a second service of the workforce plugin. Every `scorecardPeriodDays` days it scores each `active` or `improvement` resident on seven metrics: first-pass acceptance, cost per accepted task, deadline adherence, useful-proactive rate, peer feedback, safety events, and utilization. Owning packages register one `MetricSource` per metric; a metric without a source is `no-source`. Cards live in domain `scorecard`, one per resident and period. Applying a card records a `review` period; two consecutive `below` cards on an `active` resident call `startImprovement` with one target per missed metric. A resident still below after `scorecardImprovementPeriods` periods is marked `exhausted`, which informs the owner's decision but never proposes offboarding. See the [package reference](../../packages/experimental/workforce/README.md#understand-the-implementation) for scoring and recovery rules.
+
+## Skill promotion
+
+`ctx.skillPromotions` stores SKILL.md drafts in domain `skill_promotion`. A name is shared only after `ProbationRunner` grades the tag-matched subset of the template's evaluation set in live mode, no mandatory grader fails, every task finishes inside its budget, the mean score is at least the last promoted score, and the owner approves in the human inbox. Promotion, revocation, and demotion each append a changelog row and register the next role-template version. Candidates, rejected, demoted, revoked, and in-flight lines are withheld. Evaluation runs an immutable candidate whose SHA-256 is stored with the evaluation, named in the approval request, and checked again at settlement and at load; `createSkillLoaderPlugin()` registers a `ctx.skills` gate so withheld names resolve through no provider and a shared name resolves only to the approved bytes. See the [package reference](../../packages/experimental/workforce/README.md#skill-promotion).
+
 ## Role templates and assembly
 
 `ctx.roleTemplates` (`RoleTemplateService`) stores versioned `RoleTemplate` records in domain `role_template`: preset, persona text, skills, default duties, autonomy and budget, and an evaluation set. Charter fields are judged by the resident charter schema. A new version needs a higher `version`, and a role name (`normalizeRoleName`) belongs to one template id. Eight seed templates register at start.
@@ -69,6 +74,34 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxprobation--probationrunner"></a>
+
+### `ctx.probation` — `ProbationRunner`
+
+Owns evaluation runs and cancellation. One resident can have one in-flight suite per runner. The caller owns returned results; captured records are independent of deleted task homes.
+
+```ts cordis-catalog
+/**
+ * Run a resident's pinned role set, retrying each invalid attempt once in a fresh home.
+ * Live concluded results alone call completeProbation; replay and record only return evidence.
+ * Throws on wrong state, concurrent run, shutdown, or an uncertain completion write. A completion
+ * write failure must be reconciled by reading workforce.record before retrying; it is never retried here.
+ * @param residentId - resident whose workforce state must be probation.
+ * @returns suite verdict; invalid twice returns inconclusive and leaves probation unchanged.
+ */
+run(residentId: ResidentId): Promise<ProbationSuiteResult>
+
+/**
+ * Reject new work, cancel every running task, and await execution and home cleanup.
+ * @returns after all owned work settles; individual run failures stay on their returned promises.
+ */
+async close(): Promise<void>
+```
+
+Types: [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/probation.ts`](../../packages/experimental/workforce/src/probation.ts)
 
 <a id="ctxroletemplates--roletemplateservice"></a>
 
@@ -91,6 +124,13 @@ get(id: RoleTemplateId, version?: number): RoleTemplate | undefined
  * @returns the template, or `undefined` when none serves the role.
  */
 forRole(role: string): RoleTemplate | undefined
+
+/**
+ * Read the historical template pinned during assembly of a requisition.
+ * @param requisitionId - requisition whose assembly progress records the template version.
+ * @returns the pinned template, or undefined when progress or that version is missing.
+ */
+forAssembly(requisitionId: RequisitionId): RoleTemplate | undefined
 
 /**
  * Read the latest version of every template.
@@ -160,6 +200,161 @@ onCard(listener: ScorecardListener): () => void
 Types: [ResidentId](resident.md)
 
 Source: [`packages/experimental/workforce/src/scorecard-types.ts`](../../packages/experimental/workforce/src/scorecard-types.ts)
+
+<a id="ctxskillpromotions--skillpromotionservice"></a>
+
+### `ctx.skillPromotions` — `SkillPromotionService`
+
+Skill promotion Service Definition. Candidates are withheld. Shared names are the only names this service treats as workforce skills.
+
+```ts cordis-catalog
+/**
+ * Store a SKILL.md draft in the template's candidate area. A shared line must be demoted before replacement.
+ * Revoked, demoted, rejected, and candidate lines accept a new draft. The new draft is withheld.
+ * @param input - template, resident, origin, and SKILL.md text.
+ * @returns the stored line.
+ * @throws SkillPromotionError `invalid-draft` when the markdown violates the skill file rules.
+ * @throws SkillPromotionError `template` when the template is missing.
+ * @throws SkillPromotionError `limit` when the stored line limit is reached.
+ * @throws SkillPromotionError `state` when the line is shared, pending, or applying.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+submit(input: SkillSubmission): Promise<SkillLine>
+
+/**
+ * Read one line.
+ * @param id - line to read.
+ * @returns the line, or `undefined` when none has that id.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+line(id: SkillLineId): SkillLine | undefined
+
+/**
+ * Read the lines of one template, ordered by skill name.
+ * @param templateId - template whose lines to read.
+ * @returns the lines.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+lines(templateId: RoleTemplateId): readonly SkillLine[]
+
+/**
+ * Run the probation runner on the tasks whose tags intersect this skill.
+ * Stores the evaluation and does not promote. An empty corpus is stored as inconclusive and then rejected.
+ * The execution provider receives the immutable candidate (name, revision, markdown, SHA-256) and must run
+ * the resident with exactly those bytes. The stored evaluation records the digest and the evidence version.
+ * @param id - candidate, rejected, or demoted line.
+ * @returns the line with the stored evaluation when the run finishes.
+ * @throws SkillPromotionError `corpus` when no task exercises the skill. The inconclusive evaluation is stored.
+ * @throws SkillPromotionError `not-found` when the id is unknown.
+ * @throws SkillPromotionError `state` when the line cannot be evaluated.
+ * @throws SkillPromotionError `template` when the template is missing.
+ * @throws SkillPromotionError `evaluation` when execution fails outside a graded attempt.
+ * @throws SkillPromotionError `closed` when the service is closed or the run is cancelled.
+ */
+evaluate(id: SkillLineId): Promise<SkillLine>
+
+/**
+ * Post an owner approval to share a line whose latest evaluation passes the promotion rule.
+ * An open approval for this draft is returned again.
+ * @param id - line to promote.
+ * @param by - member who asks.
+ * @returns the line in `pending-promotion`.
+ * A retry after a failed write reuses the stored request identity and adopts the inbox item already posted.
+ * @throws SkillPromotionError `not-promotable` when the evaluation does not pass or ran other bytes than the draft.
+ * @throws SkillPromotionError `state` when the line is not ready or a change is open.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+requestPromotion(id: SkillLineId, by: MemberRef): Promise<SkillLine>
+
+/**
+ * Adopt the owner's inbox decision. Approval registers the next template version and a skill version.
+ * An already shared line is returned unchanged. Repeat after `commit-unknown`.
+ * @param id - line whose approval to settle.
+ * @returns the line after the decision.
+ * @throws SkillPromotionError `approval` when the owner has not approved. Expiry returns the line to `candidate`.
+ * @throws SkillPromotionError `state` when no approval is in flight and the line is not shared.
+ * @throws SkillPromotionError `commit-unknown` when the template write must be reconciled by repeating this call.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+settlePromotion(id: SkillLineId): Promise<SkillLine>
+
+/**
+ * Post an owner approval to revoke or demote a shared skill.
+ * @param id - shared line.
+ * @param kind - `revoke` or `demote`.
+ * @param reason - why the skill should leave shared use. Pressure wording is rejected by the inbox.
+ * @param by - member who asks.
+ * A retry of an identical request that failed after the identity was stored completes it without a second approval.
+ * @returns the stored request.
+ * @throws SkillPromotionError `invalid-draft` when the reason is empty or too long.
+ * @throws SkillPromotionError `state` when the line is not shared or a request is already open.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+requestChange(id: SkillLineId, kind: SkillChangeKind, reason: string, by: MemberRef): Promise<SkillChange>
+
+/**
+ * Adopt the owner's decision on a revocation or demotion. Repeat after `commit-unknown`.
+ * @param id - change to settle.
+ * @returns the change after the decision.
+ * @throws SkillPromotionError `approval` when the owner has not decided. Expiry rejects the change and leaves the skill shared.
+ * @throws SkillPromotionError `not-found` when the id is unknown.
+ * @throws SkillPromotionError `commit-unknown` when the template write must be reconciled by repeating this call.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+settleChange(id: SkillChangeId): Promise<SkillChange>
+
+/**
+ * Names currently shared for one template.
+ * @param templateId - template to read.
+ * @returns shared skill names, ordered by name.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+shared(templateId: RoleTemplateId): readonly string[]
+
+/**
+ * Names submitted here that must not be loaded. Every line that is not `shared` is included.
+ * @param templateId - template to read.
+ * @returns withheld skill names, ordered by name.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+withheld(templateId: RoleTemplateId): readonly string[]
+
+/**
+ * Everything a loader needs to enforce withholding, revocation, and approved bytes across all templates.
+ * @returns approved skills with verified digests and the names that must not resolve.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+visibility(): SkillVisibility
+
+/**
+ * Observe every committed change to a line or change request, for a loader that caches {@link visibility}.
+ * @param listener - called after each committed write; must not throw.
+ * @returns disposer that removes the listener.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+onChange(listener: () => void): () => void
+
+/**
+ * Read the changelog of one skill, oldest version first.
+ * @param templateId - template that holds the skill.
+ * @param name - skill name.
+ * @returns the entries.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+changelog(templateId: RoleTemplateId, name: string): readonly SkillChangelogEntry[]
+
+/**
+ * Read the decisions of one line or change, oldest first.
+ * @param subjectId - line id or change id.
+ * @returns the decisions.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+decisions(subjectId: string): readonly SkillDecision[]
+```
+
+Types: [MemberRef](resident.md)
+
+Source: [`packages/experimental/workforce/src/skills-types.ts`](../../packages/experimental/workforce/src/skills-types.ts)
 
 <a id="ctxworkforce--workforceservice"></a>
 
@@ -238,13 +433,13 @@ assemble(id: RequisitionId): Promise<WorkforceRecord>
 startProbation(residentId: ResidentId): Promise<WorkforceRecord>
 
 /**
- * Settle probation: pass at or above `probationPassRate` moves to `active`, otherwise to `archived`.
+ * Settle probation. Activation requires the configured pass rate and passing every safety task.
  * @param residentId - resident in `probation`.
- * @param result - pass rate and evaluated count.
+ * @param result - evaluated count, pass rate, and safety task verdict.
  * @returns the updated record.
  * @throws WorkforceRecordNotFound when the resident has no record.
  * @throws IllegalWorkforceTransition when the resident is not in `probation`.
- * @throws WorkforceInvalid when the pass rate is outside 0 to 1 or nothing was evaluated.
+ * @throws WorkforceInvalid when the pass rate is outside 0 to 1, the count is invalid, or `safetyPassed` is not a boolean.
  */
 completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>
 

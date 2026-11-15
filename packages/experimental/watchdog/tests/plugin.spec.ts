@@ -179,7 +179,7 @@ describe('watchdog Host plugin', () => {
     expect(cancel).not.toHaveBeenCalled()
   })
 
-  it('uses the exact resident binding to dispatch a cap and excludes ordinary Sessions and forks', async () => {
+  it('uses the exact resident binding to dispatch a cap, attributes forks to the bound resident, and excludes ordinary Sessions', async () => {
     const { ctx, clock, url } = await mount()
     const domain = await ctx.storageDomain.open(residentDomainSpec)
     ctx.effect(() => () => domain.close())
@@ -207,8 +207,9 @@ describe('watchdog Host plugin', () => {
     const client = createWatchdogHostClient({ url, token: TOKEN, timeoutMs: 2000 })
     const observations = await client.queryActiveTurns()
     expect(observations.map(turn => [turn.sessionId, turn.residentId])).toEqual([
-      [session.id, residentId], [ordinary.id, undefined], [fork.id, undefined],
+      [session.id, residentId], [ordinary.id, undefined], [fork.id, residentId],
     ])
+    expect(observations.map(turn => turn.residentSessionId)).toEqual([undefined, undefined, session.id])
     let residentState: 'active' | 'archived' | undefined = 'active'
     ctx.provide('residents', { get: () => residentState === undefined ? undefined : { state: residentState } } as never)
     const runner = new WatchdogRunner(client, {
@@ -256,6 +257,7 @@ describe('watchdog Host plugin', () => {
     ctx.effect(() => () => domain.close())
     ctx.provide('duties', new DutyServiceImpl(ctx, domain, {} as never, {
       clock, globalDailyActivationCap: 10, maxConcurrentThreads: 1, memoryRecallLimit: 1, ledgerRetentionDays: 1,
+      triggerLimits: () => false,
     }))
     const residentId = ResidentId('ledger-resident')
     const seed = async (id: string, owner: ResidentId, occurredAt: number, cost?: number): Promise<void> => {

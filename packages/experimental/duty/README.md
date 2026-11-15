@@ -106,7 +106,7 @@ Duty also exports the check that decides whether an item from a resident reaches
 3. **Rule Filter:** Applies deduplication, cooldown, quiet hours (deferred to the window end), and duty and global daily activation caps.
 4. **Triage.** The resident's restricted daily Session receives a batch of candidates and returns a decision for each exact event and duty. An invalid response gets one retry. An unavailable response, exhausted retry, or full queue drops the candidate with `triage-noop`. The ledger links to the recorded assistant event when one is available.
 5. **Admission check.** Applies pauses and the open work-thread limit. See [Known Limitations and Deferred Work](#known-limitations-and-deferred-work) for token accounting.
-6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and queues a framed trigger through `agent.followup`.
+6. **Execution.** Opens or resumes the resident work thread through `ctx.residents.openThread`, recalls memory when the thread is idle and memory is available, and rechecks the charter revision, admission rules, and thread freeze before queuing either the recalled memory or the framed trigger.
 
 <a id="trigger-framing"></a>
 
@@ -134,7 +134,7 @@ When recall returns facts, the package adds a separate logged message headed `[r
 These limitations apply to the Duty admission plugin.
 
 - **Scheduled trigger loss.** After Session flush succeeds, settlement can advance before the agent loop appends the queued trigger from its in-memory inbox. A crash in this window can lose the trigger; this accepted at-most-once limitation is the same as for Session reminders. Flush acknowledges current Session state, not durable trigger delivery.
-- **Token accounting.** Daily token limits remain unenforced because the service has no usage accounting.
+- **Token accounting.** Daily token limits remain unenforced because the service has no usage accounting. A trigger whose `limits.budgetCap` is zero is dropped. A positive cap and `limits.autonomyCap` are installed through `ctx.autonomy` before follow-up, which counts the tokens the resident's assistant messages report and allows no action once the cap is spent; without that service the trigger is dropped as `autonomy-cap`. A later trigger on the same thread keeps the strictest ceiling, and a trigger that arrives during a live turn keeps its ceilings for the follow-up turn it queues.
 - **Optional integrations.** Triage requires a registered handler. `InterruptionGate` and the brief routine are exported libraries: the Host constructs them, passes `digestOnlyDays` through `interruptionConfigForDuty`, and binds `post` to the human inbox. No message-producing tool supplies `value`, `urgency`, and `confidence` yet. A message-feedback rating changes a threshold only when the Host calls `recordRating` with the inbox item id. The heartbeat settings reach a source only when the Host constructs one. Schedule triggers start with the duty plugin; the other [trigger source adapters](../../../docs/subsystems/duty.md) require Host registration. `space/changed` names no actor, so a resident's own writes can re-trigger a duty that subscribes to the reason they cause, and cooldown and daily caps are the only limit. Heartbeat agenda text is untrusted.
 
 <a id="dev-note"></a>

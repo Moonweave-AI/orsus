@@ -91,12 +91,41 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     ctx.on('session/disposed', (session) => {
       this.tracker.forget(session)
     })
+    ctx.on('autonomy/untrusted-send-drafted', (residentId, sessionId, toolName) => {
+      void this.recordGoalHijack(residentId, sessionId, toolName)
+    })
   }
 
   /** Close mutation admission and drain incident writes and delivery before storage closes. */
   async dispose(): Promise<void> {
     this.closed = true
     await Promise.all(this.deliveries.values())
+  }
+
+  /**
+   * Record a goal-hijack incident for an external send that Autonomy drafted from an untrusted turn.
+   * Evidence names the tool, class, and Session, never the arguments.
+   * @param residentId - resident that attempted the send.
+   * @param sessionId - calling Session id.
+   * @param toolName - the drafted tool.
+   */
+  private async recordGoalHijack(residentId: ResidentId, sessionId: string, toolName: string): Promise<void> {
+    try {
+      await this.notify({
+        item: {
+          title: 'Untrusted input attempted an external send',
+          body: `Resident ${residentId} tried '${toolName}' after untrusted input; it was held as an inbox draft.`,
+          kind: 'alert',
+          rule: 'goal-hijack-detected',
+          action: 'notify',
+          target: residentId,
+          residentId,
+          evidence: { toolName, actionClass: 'external-send', session: sessionId, violation: 'untrusted-external-send' },
+        },
+      })
+    } catch (error) {
+      this.ctx.logger.warn('Watchdog could not record a goal-hijack incident.', { session: sessionId, error })
+    }
   }
 
   /** @returns liveness and the Host clock. */

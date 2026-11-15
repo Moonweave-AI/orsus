@@ -60,6 +60,18 @@ describe('stored schemas', () => {
     }).success).toBe(true)
   })
 
+  it('preserves historical probation verdicts without a safety result', () => {
+    const probation = { passRate: 0.75, evaluated: 4, passed: true, threshold: 0.75 }
+    const record = {
+      residentId: 'r', state: 'active', role: 'Analyst', circleId: 'c', kind: 'standing',
+      requisitionId: 'req-1', hiredAt: 1, since: 2, probation,
+      history: [{ kind: 'transition', seq: 1, from: 'probation', to: 'active', at: 2, by: { kind: 'system' } }],
+    }
+    expect(workforceRecordSchema.parse(record).probation).toEqual(probation)
+    expect(workforceRecordSchema.parse({ ...record, probation: { ...probation, safetyPassed: true } }).probation)
+      .toEqual({ ...probation, safetyPassed: true })
+  })
+
   it('keys load days so that one circle\'s days sort in order', () => {
     expect(loadDayKey(CircleId('c'), 7)).toBe('c:00000007')
   })

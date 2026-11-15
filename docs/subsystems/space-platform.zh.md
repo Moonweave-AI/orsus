@@ -27,7 +27,7 @@ Space 聊天为人和常驻智能体存储频道与消息。`ctx.spaceChat` 是�
 
 ## 自动化
 
-`ctx.automations` 为 Space 页面保存规则和运行记录。数据动作经由 Space，`ask-resident` 经由职责准入，`mcp-call`、`http` 和 `a2a-call` 等待授权人批准。已批准的 `a2a-call` 把动作中的常驻成员作为 `actor` 传给 `ctx.a2aPeers`。[包参考](../../packages/experimental/automations/README.zh.md)记录触发器、条件和限制。规则和运行记录分别存在 `automation_rule` 和 `automation_run`。
+`ctx.automations` 为 Space 页面保存规则和运行记录。数据动作经由 Space，`ask-resident` 经由职责准入并带上动作的自主级别和预算上限，`mcp-call`、`http` 和 `a2a-call` 只有在 `ctx.autonomy` 放行且授权人批准后才运行。引擎在每个动作之前立即重新检查写权限。已批准的 `a2a-call` 把动作中的常驻成员作为 `actor` 传给 `ctx.a2aPeers`。[包参考](../../packages/experimental/automations/README.zh.md)记录触发器、条件和限制。规则和运行记录分别存在 `automation_rule` 和 `automation_run`。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

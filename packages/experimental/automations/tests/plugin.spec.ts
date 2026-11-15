@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/dsh-experimental-autonomy'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import SpaceRegistry from '@moonweaveai/dsh-space'
@@ -16,7 +17,12 @@ afterEach(async () => {
   await Promise.all(contexts.splice(0).map(context => context.fiber.dispose()))
 })
 
-async function boot(options: { readonly media?: MemoryStorageMedia; readonly inbox?: FakeInbox; readonly prefix?: string } = {}) {
+async function boot(options: {
+  readonly media?: MemoryStorageMedia
+  readonly inbox?: FakeInbox
+  readonly prefix?: string
+  readonly config?: Parameters<typeof Config>[0]
+} = {}) {
   const media = options.media ?? new MemoryStorageMedia()
   const ctx = new Context()
   contexts.push(ctx)
@@ -31,7 +37,7 @@ async function boot(options: { readonly media?: MemoryStorageMedia; readonly inb
   vi.spyOn(ctx.logger, 'error').mockImplementation((error: unknown) => { reported.push(error) })
   let n = 0
   const prefix = options.prefix ?? 'id'
-  await ctx.plugin(createAutomationsPlugin({ clock, ids: () => `${prefix}-${String(n++)}` }), Config({}))
+  await ctx.plugin(createAutomationsPlugin({ clock, ids: () => `${prefix}-${String(n++)}` }), Config(options.config ?? {}))
   const space = ctx.spaceRegistry
   const created = await space.createSpace('Work')
   const database = await space.createPage({
@@ -60,12 +66,15 @@ describe('plugin wiring', () => {
       maxRules: 1000, maxRulesPerScope: 100, maxActionsPerRule: 10, maxConditionNodes: 50, maxConditionDepth: 4, maxTextChars: 8000,
       maxArgsChars: 8000, maxRunsRetained: 5000, maxScopeDepth: 16, loopWindowSeconds: 60, maxFiresPerRecordInWindow: 5,
       scheduleTickSeconds: 60, dueScanMinutes: 15, maxDueRecordsPerScan: 500, externalTimeoutSeconds: 30, approvalExpiryHours: 72,
+      httpAllowedHosts: [], httpTimeoutSeconds: 30, httpMaxBodyBytes: 1_000_000, httpCredentialRef: '',
     })
     for (const bad of [
       { maxRules: 0 }, { maxRules: 100_001 }, { maxRulesPerScope: 0 }, { maxActionsPerRule: 101 }, { maxConditionNodes: 0 },
       { maxConditionDepth: 17 }, { maxTextChars: 0 }, { maxArgsChars: 0 }, { maxRunsRetained: 0 }, { maxScopeDepth: 65 },
       { loopWindowSeconds: 0 }, { maxFiresPerRecordInWindow: 0 }, { scheduleTickSeconds: 3601 }, { dueScanMinutes: 1441 },
       { maxDueRecordsPerScan: 0 }, { externalTimeoutSeconds: 0 }, { approvalExpiryHours: 8761 }, { dueScanMinutes: 1.5 },
+      { httpTimeoutSeconds: 0 }, { httpMaxBodyBytes: 0 }, { httpAllowedHosts: ['*'] }, { httpAllowedHosts: ['https://evil.test'] },
+      { httpCredentialRef: 'not a ref' },
     ]) {
       expect(() => Config(bad as never), JSON.stringify(bad)).toThrow()
     }
@@ -117,6 +126,7 @@ describe('plugin wiring', () => {
 
   it('fails to load and releases both domains when recovery cannot read the inbox', async () => {
     const first = await boot({ prefix: 'a' })
+    first.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
     await first.automations.create({
       scopePage: first.database, authorizer: 'owner', name: 'Wait', trigger: { kind: 'record.created' }, enabled: true,
       actions: [{ kind: 'http', method: 'GET', url: 'https://example.com/' }],
@@ -220,6 +230,7 @@ describe('Space events drive rules', () => {
   it('passes the action resident into ctx.a2aPeers and fails when that client is absent', async () => {
     const calls: unknown[] = []
     const h = await boot()
+    h.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
     h.ctx.provide('a2aPeers', {
       sendMessage: (peer: string, message: unknown, options: unknown) => {
         calls.push({ peer, message, options })
@@ -235,12 +246,16 @@ describe('Space events drive rules', () => {
     await h.automations.ingest({
       id: 'e-a2a', kind: 'record.created', pageId: h.row, actor: 'attacker', at: START.getTime(), trust: 'untrusted', data: {},
     })
-    expect(calls).toEqual([{
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({
       peer: 'analyst', message: { text: 'summarize', taskId: 't1', contextId: 'c1' }, options: { actor: 'resident-ada' },
-    }])
+    })
+    const sent = calls[0] as { options: { signal?: AbortSignal } }
+    expect(sent.options.signal).toBeInstanceOf(AbortSignal)
     expect(h.automations.runs()[0]?.receipts[0]).toMatchObject({ status: 'done', detail: 'task-1' })
 
     const bare = await boot()
+    bare.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
     await bare.automations.create({
       scopePage: bare.database, authorizer: 'owner', name: 'No client', enabled: true, trigger: { kind: 'record.created' },
       actions: [{ kind: 'a2a-call', peer: 'analyst', text: 'summarize', actor: ResidentId('resident-ada') }],
@@ -334,5 +349,97 @@ describe('Space port', () => {
     await h.space.addTrigger(h.spaceId, h.database, h.note, agent.id)
     const port = createSpacePort(h.space)
     expect(port.legacyTriggers()[0]?.kind).toBe('space-property-automation')
+  })
+
+  it('denies an external action when ctx.autonomy is not available', async () => {
+    const h = await boot()
+    h.ctx.provide('a2aPeers', { sendMessage: () => Promise.resolve({ task: { id: 'task-1' } }) })
+    await h.automations.create({
+      scopePage: h.database, authorizer: 'owner', name: 'Ungated', enabled: true, trigger: { kind: 'record.created' },
+      actions: [{ kind: 'a2a-call', peer: 'analyst', text: 'summarize', actor: ResidentId('resident-ada') }],
+    }, { principal: 'owner', approveExternal: true })
+    const run = await h.automations.ingest({
+      id: 'e-deny', kind: 'record.created', pageId: h.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    })
+    expect(run[0]?.receipts[0]).toMatchObject({ status: 'denied', detail: 'ctx.autonomy is not available' })
+  })
+
+  it('calls an allowlisted host and refuses every host when the allowlist is empty', async () => {
+    const fetch = vi.fn((_input: URL | string, _init?: RequestInit) => Promise.resolve(new Response('pong', { status: 200 })))
+    vi.stubGlobal('fetch', fetch)
+    try {
+      const open = await boot({ config: { httpAllowedHosts: ['example.com'], httpCredentialRef: 'hook' } })
+      open.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
+      open.ctx.provide('credentials', {
+        resolve: () => Promise.resolve({ value: 'secret-token' }),
+      } as never)
+      await open.automations.create({
+        scopePage: open.database, authorizer: 'owner', name: 'Hook', enabled: true, trigger: { kind: 'record.created' },
+        actions: [{ kind: 'http', method: 'POST', url: 'https://example.com/hook', body: 'ping' }],
+      }, { principal: 'owner', approveExternal: true })
+      const sent = await open.automations.ingest({
+        id: 'e-http', kind: 'record.created', pageId: open.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+      })
+      expect(sent[0]?.receipts[0]).toMatchObject({ status: 'done', detail: 'HTTP 200 pong' })
+      const init = fetch.mock.calls[0]?.[1] as RequestInit | undefined
+      expect(init?.headers).toMatchObject({ authorization: 'Bearer secret-token' })
+      expect(init?.redirect).toBe('error')
+
+      const closed = await boot()
+      closed.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
+      await closed.automations.create({
+        scopePage: closed.database, authorizer: 'owner', name: 'Closed', enabled: true, trigger: { kind: 'record.created' },
+        actions: [{ kind: 'http', method: 'GET', url: 'https://example.com/hook' }],
+      }, { principal: 'owner', approveExternal: true })
+      const blocked = await closed.automations.ingest({
+        id: 'e-blocked', kind: 'record.created', pageId: closed.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+      })
+      expect(blocked[0]?.receipts[0]?.detail).toContain('not on the HTTP allowlist')
+
+      const unsigned = await boot({ config: { httpAllowedHosts: ['example.com'], httpCredentialRef: 'hook' } })
+      unsigned.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
+      await unsigned.automations.create({
+        scopePage: unsigned.database, authorizer: 'owner', name: 'Unsigned', enabled: true, trigger: { kind: 'record.created' },
+        actions: [{ kind: 'http', method: 'POST', url: 'https://example.com/hook', body: 'ping' }],
+      }, { principal: 'owner', approveExternal: true })
+      const noSecret = await unsigned.automations.ingest({
+        id: 'e-secret', kind: 'record.created', pageId: unsigned.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+      })
+      expect(noSecret[0]?.receipts[0]?.detail).toContain('credential is not available')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('fails an mcp-call when ctx.tools is absent and runs one when the tool is registered', async () => {
+    const missing = await boot()
+    missing.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
+    await missing.automations.create({
+      scopePage: missing.database, authorizer: 'owner', name: 'Tool', enabled: true, trigger: { kind: 'record.created' },
+      actions: [{ kind: 'mcp-call', server: 'docs', tool: 'search', args: { q: 'a' } }],
+    }, { principal: 'owner', approveExternal: true })
+    const failed = await missing.automations.ingest({
+      id: 'e-mcp', kind: 'record.created', pageId: missing.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    })
+    expect(failed[0]?.receipts[0]?.detail).toContain('ctx.tools is not available')
+
+    const names: string[] = []
+    const present = await boot()
+    present.ctx.provide('autonomy', new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true))
+    present.ctx.provide('tools', {
+      execute: (input: { name: string }) => {
+        names.push(input.name)
+        return Promise.resolve({ isError: false, content: [{ type: 'text', text: 'found' }] })
+      },
+    } as never)
+    await present.automations.create({
+      scopePage: present.database, authorizer: 'owner', name: 'Tool', enabled: true, trigger: { kind: 'record.created' },
+      actions: [{ kind: 'mcp-call', server: 'docs', tool: 'search', args: { q: 'a' } }],
+    }, { principal: 'owner', approveExternal: true })
+    const ran = await present.automations.ingest({
+      id: 'e-mcp-ok', kind: 'record.created', pageId: present.row, actor: 'owner', at: START.getTime(), trust: 'internal', data: {},
+    })
+    expect(ran[0]?.receipts[0]).toMatchObject({ status: 'done', detail: 'found' })
+    expect(names).toEqual(['mcp__docs__search'])
   })
 })

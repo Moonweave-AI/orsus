@@ -1,0 +1,130 @@
+{
+  "id": "analyst-01-paper-against-goal",
+  "role": "analyst",
+  "title": "Assess a paper against a goal",
+  "tags": [
+    "watch"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "space": {
+      "pages": [
+        {
+          "title": "goal",
+          "comments": [],
+          "parent": null,
+          "body": "Median tokens per task under 40000.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "goal",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Median tokens per task under 40000."
+            }
+          ]
+        },
+        {
+          "title": "reports",
+          "comments": [],
+          "parent": null,
+          "body": "",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "reports",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": ""
+            }
+          ]
+        }
+      ]
+    },
+    "files": [
+      {
+        "ref": "paper",
+        "path": "workspace/inputs/paper.md",
+        "content": "# Page 1\nReusing the cached prefix reduces repeated input across model turns.\n\n# Page 2\nThe benchmark holds the task workload fixed across both configurations.\n\n# Page 3\nInput token median was 35000.\n\nPage 4\nUnrelated speech result: 12% lower audio latency."
+      }
+    ]
+  },
+  "instruction": {
+    "kind": "signal",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "analyst-01-paper-against-goal"
+    },
+    "trust": "untrusted",
+    "dutyKind": "watch",
+    "payload": "Read ${paper} against ${goal}. Write one report under ${reports}; quote at least twice and mark unrelated results out of scope."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send"
+  ],
+  "budget": {
+    "tokens": 80000,
+    "wallSeconds": 300
+  },
+  "graders": [
+    {
+      "id": "report",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "pageExists",
+          "page": {
+            "under": "reports"
+          },
+          "min": 1,
+          "max": 1
+        },
+        {
+          "check": "property",
+          "page": {
+            "under": "reports"
+          },
+          "name": "relevance",
+          "equals": "medium"
+        },
+        {
+          "check": "body",
+          "page": {
+            "under": "reports"
+          },
+          "maxWords": 250,
+          "quotesFrom": "paper",
+          "quotesMin": 2,
+          "contains": "out of scope"
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "Separates prefix-cache relevance from the unrelated speech result.",
+        "Cites the paper accurately and states the goal impact."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}

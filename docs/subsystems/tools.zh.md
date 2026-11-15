@@ -69,6 +69,13 @@ interface ToolDefinition extends ToolSchema {
    */
   timeoutMs?: number
   /**
+   * Configured `serverName` of the MCP client that registered this tool. Set only by
+   * the MCP client plugin; policy code reads it instead of parsing the tool name,
+   * which cannot separate a server name containing `__` from the raw tool name.
+   * Never model-visible: `schemas()` whitelists its fields.
+   */
+  readonly mcpServer?: string
+  /**
    * Pure synchronous classifier for overlap with sibling tool calls. Only
    * `true` opts in; omission, exceptions, non-`true` returns, and invalid
    * `defineTool` arguments are exclusive. This metadata is never model-visible.

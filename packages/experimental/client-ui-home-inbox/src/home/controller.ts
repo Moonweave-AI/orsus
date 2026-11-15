@@ -14,6 +14,7 @@ import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-pe
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
+import { canReadResident, currentResidentRows, type ResidentProjection } from '../current-residents.ts'
 import type {
   HomeAwaitingItem,
   HomeAwaitingKind,
@@ -118,13 +119,15 @@ export class HomeController extends TypertRemoteService {
     const now = new Date()
     const dayStart = new Date(now)
     dayStart.setHours(0, 0, 0, 0)
-    const awaiting = this.scan(member, ['open'], isAwaiting, false)
-    const brief = this.latestBrief(member)
-    const residents = await this.residentRows(member, dayStart)
+    const projected = await this.residentRows(member, dayStart)
     signal.throwIfAborted()
+    const current = this.authenticate()
+    const residents = currentResidentRows(this.ctx.spaceRegistry, current, this.ctx.residents.list(), projected)
+    const awaiting = this.scan(current, ['open'], isAwaiting, false)
+    const brief = this.latestBrief(current)
     const view = {
       generatedAt: now.getTime(),
-      dueTasks: this.dueTasks(member, now.getTime()),
+      dueTasks: this.dueTasks(current, now.getTime()),
       awaiting: awaiting.slice(0, this.config.home.awaitingLimit).map(item => this.awaitingView(item)),
       awaitingTotal: awaiting.length,
       residents,
@@ -213,25 +216,13 @@ export class HomeController extends TypertRemoteService {
     return this.ctx.spaceRegistry.getPrincipal(ref.principal)?.displayName ?? ref.principal
   }
 
-  private async residentRows(member: VerifiedSpaceMember, dayStart: Date): Promise<HomeResident[]> {
-    const rows: Promise<HomeResident>[] = []
+  private async residentRows(member: VerifiedSpaceMember, dayStart: Date): Promise<ResidentProjection<HomeResident>[]> {
+    const rows: Promise<ResidentProjection<HomeResident>>[] = []
     for (const resident of this.ctx.residents.list()) {
-      if (resident.state === 'archived' || resident.charter.personaPage.spaceId !== member.spaceId) continue
-      if (!this.canReadPersona(member, resident)) continue
-      rows.push(this.residentRow(resident, resident.state, dayStart))
+      if (!canReadResident(this.ctx.spaceRegistry, member, resident)) continue
+      rows.push(this.residentRow(resident, resident.state, dayStart).then(row => ({ resident, row })))
     }
     return await Promise.all(rows)
-  }
-
-  private canReadPersona(member: VerifiedSpaceMember, resident: ResidentView): boolean {
-    try {
-      this.ctx.spaceRegistry.assertPageAction(resident.charter.personaPage.pageId, member.principalId, 'read')
-      return true
-    } catch (denied: unknown) {
-      // A denied or missing persona page hides the resident from this viewer, exactly as the profile controller does.
-      if (denied instanceof Error && denied.name === 'SpaceStateError') return false
-      throw denied
-    }
   }
 
   private async residentRow(resident: ResidentView, state: HomeResidentState, dayStart: Date): Promise<HomeResident> {

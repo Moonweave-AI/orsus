@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { AutonomyServiceImpl, DEFAULT_MERGE_DEPLOY_PATTERNS } from '@moonweaveai/dsh-experimental-autonomy'
+import { createAutomationAutonomy, type ExternalAutonomyRequest } from '../src/index.ts'
+
+const http = { kind: 'http' as const, method: 'POST' as const, url: 'https://example.com/hook' }
+
+function request(extra: Partial<ExternalAutonomyRequest> = {}): ExternalAutonomyRequest {
+  return { authorizer: 'ada', action: http, trust: 'internal', standingApproval: true, freshApproval: false, ...extra }
+}
+
+describe('automation autonomy gate', () => {
+  it('denies the action when ctx.autonomy is missing or returns nothing usable', async () => {
+    const missing = createAutomationAutonomy(() => undefined, () => undefined)
+    await expect(missing.decide(request())).resolves.toMatchObject({ outcome: 'deny', detail: 'ctx.autonomy is not available' })
+    const blank = createAutomationAutonomy(() => ({}), () => undefined)
+    await expect(blank.decide(request())).resolves.toMatchObject({ outcome: 'deny' })
+    const malformed = createAutomationAutonomy(() => ({ decideExternal: () => ({ outcome: 'maybe' }) }), () => undefined)
+    await expect(malformed.decide(request())).resolves.toMatchObject({ outcome: 'deny', detail: 'ctx.autonomy returned no decision' })
+    const empty = createAutomationAutonomy(() => ({ decideExternal: () => 'no' }), () => undefined)
+    await expect(empty.decide(request())).resolves.toMatchObject({ outcome: 'deny' })
+    const numeric = createAutomationAutonomy(() => ({ decideExternal: () => ({ outcome: 'allow', detail: 1 }) }), () => undefined)
+    await expect(numeric.decide(request())).resolves.toEqual({ outcome: 'allow' })
+    const held = createAutomationAutonomy(() => ({ decideExternal: () => ({ outcome: 'approval', detail: 'wait' }) }), () => undefined)
+    await expect(held.decide(request())).resolves.toEqual({ outcome: 'approval', detail: 'wait' })
+  })
+
+  it('passes the authorizer level and follows the autonomy decision', async () => {
+    const seen: unknown[] = []
+    const gate = createAutomationAutonomy(
+      () => ({
+        decideExternal: (input: unknown) => {
+          seen.push(input)
+          return { outcome: 'allow', detail: 'ok' }
+        },
+      }),
+      () => ({
+        get: (id: string) => {
+          if (id === 'missing') throw new Error('gone')
+          if (id === 'human') return undefined
+          if (id === 'bad') return { charter: { autonomy: { 'external-send': 9 } } }
+          if (id === 'partial') return { charter: {} }
+          if (id === 'uncharted') return { charter: 1 }
+          if (id === 'text') return 'no'
+          return { charter: { autonomy: { 'external-send': 0 } } }
+        },
+      }),
+    )
+    await expect(gate.decide(request())).resolves.toEqual({ outcome: 'allow', detail: 'ok' })
+    expect(seen[0]).toMatchObject({ actionClass: 'external-send', authorizerLevel: 0, standingApproval: true })
+    for (const authorizer of ['missing', 'human', 'bad', 'partial', 'text', 'uncharted']) {
+      await gate.decide(request({ authorizer }))
+    }
+    const levels = seen.slice(1).map(item => (item as { authorizerLevel?: number }).authorizerLevel)
+    expect(levels).toEqual([undefined, undefined, undefined, undefined, undefined, undefined])
+    const absent = createAutomationAutonomy(
+      () => ({ decideExternal: () => ({ outcome: 'deny' as const }) }),
+      () => undefined,
+    )
+    await expect(absent.decide(request())).resolves.toEqual({ outcome: 'deny' })
+    const noGet = createAutomationAutonomy(
+      () => ({ decideExternal: () => ({ outcome: 'deny' as const }) }),
+      () => ({ get: 'no' }),
+    )
+    await expect(noGet.decide(request())).resolves.toEqual({ outcome: 'deny' })
+    for (const level of [1, 2, 3, 4]) {
+      const leveled = createAutomationAutonomy(
+        () => ({ decideExternal: (input: { authorizerLevel?: number }) => ({ outcome: 'allow' as const, detail: String(input.authorizerLevel) }) }),
+        () => ({ get: () => ({ charter: { autonomy: { 'external-send': level } } }) }),
+      )
+      await expect(leveled.decide(request())).resolves.toEqual({ outcome: 'allow', detail: String(level) })
+    }
+    const real = createAutomationAutonomy(
+      () => new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true),
+      () => ({ get: () => ({ charter: { autonomy: { 'external-send': 0 } } }) }),
+    )
+    await expect(real.decide(request())).resolves.toMatchObject({ outcome: 'deny' })
+  })
+})

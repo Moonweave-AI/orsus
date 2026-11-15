@@ -17,6 +17,8 @@ export interface InboxInjected {
 
 /** Props of the Inbox page: the injected port and the translator. */
 export interface InboxProps extends InboxInjected {
+  /** Current verified Space access, when the page belongs to the Web profile. */
+  readonly accessSignal?: AbortSignal
   /** Translate in the Inbox namespace. */
   readonly t: InboxTranslate
 }
@@ -39,7 +41,7 @@ type Load =
  * @param props - the Remote port and the translator.
  * @returns the column, a centered spinner, or the same column with a retry.
  */
-export function Inbox({ port, t }: InboxProps): ReactNode {
+export function Inbox({ port, t, accessSignal }: InboxProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [section, setSection] = useState<InboxSection>('important')
@@ -63,6 +65,8 @@ export function Inbox({ port, t }: InboxProps): ReactNode {
 
   useEffect(() => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
+    if (signal.aborted) return
     setLoad((current) => {
       if (current.status === 'ready') return { status: 'ready', view: current.view, refreshing: true }
       if (current.status === 'failed') return { status: 'failed', message: current.message, refreshing: true }
@@ -74,8 +78,8 @@ export function Inbox({ port, t }: InboxProps): ReactNode {
         ? { status: 'ready', view: current.view, refreshing: false, failure: message }
         : { status: 'failed', message, refreshing: false })
     }
-    void port.list(controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.list(signal).then((result) => {
+      if (signal.aborted) return
       if (!result.ok) {
         fail(failureMessage(result.error))
         return
@@ -90,11 +94,11 @@ export function Inbox({ port, t }: InboxProps): ReactNode {
       noticeRef.current = undefined
       setLoad({ status: 'ready', view, refreshing: false, ...(failure === undefined ? {} : { failure }) })
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       fail({ key: 'error.generic' })
     })
     return () => { controller.abort() }
-  }, [port, attempt])
+  }, [port, attempt, accessSignal])
 
   const focusOn = (id: string | undefined): void => {
     if (id !== focusId) setNote('')
@@ -102,8 +106,10 @@ export function Inbox({ port, t }: InboxProps): ReactNode {
   }
 
   const submit = (ids: readonly string[], decision: InboxDecisionName, withNote: boolean): void => {
-    setDeciding(true)
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
+    if (signal.aborted) return
+    setDeciding(true)
     decideAbort.current = controller
     const trimmed = note.trim()
     const request: InboxDecisionRequest = {
@@ -111,8 +117,8 @@ export function Inbox({ port, t }: InboxProps): ReactNode {
       decision,
       ...(withNote && trimmed !== '' ? { note: trimmed } : {}),
     }
-    void port.decide(request, controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.decide(request, signal).then((result) => {
+      if (signal.aborted) return
       if (result.ok) {
         noticeRef.current = result.value.failed.length === 0
           ? undefined
@@ -124,11 +130,11 @@ export function Inbox({ port, t }: InboxProps): ReactNode {
       }
       setAttempt(value => value + 1)
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       noticeRef.current = { key: 'error.generic' }
       setAttempt(value => value + 1)
     }).finally(() => {
-      if (!controller.signal.aborted) setDeciding(false)
+      if (!signal.aborted) setDeciding(false)
     })
   }
 

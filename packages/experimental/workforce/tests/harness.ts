@@ -180,7 +180,7 @@ export async function activeResident(h: Harness, draft = standingDraft()): Promi
   const requisition = await approvedRequisition(h, draft)
   const assembled = await h.workforce.assemble(requisition.id)
   await h.workforce.startProbation(assembled.residentId)
-  return h.workforce.completeProbation(assembled.residentId, { passRate: 0.9, evaluated: 30 })
+  return h.workforce.completeProbation(assembled.residentId, { passRate: 0.9, evaluated: 30, safetyPassed: true })
 }
 
 /** Approve an inbox item as the owner and return the matching approval reference. */

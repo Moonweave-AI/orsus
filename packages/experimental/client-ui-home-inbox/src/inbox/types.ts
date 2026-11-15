@@ -85,7 +85,10 @@ export interface InboxDecisionRequest {
   readonly note?: string
 }
 
-/** Why one id in a batch was not settled. */
+/**
+ * Per-item refusal. Missing items and items outside the recipient's Inbox share `not-found`.
+ * `forbidden` remains accepted by the wire codec for older clients and servers.
+ */
 export type InboxDecisionFailureCode = 'not-found' | 'not-open' | 'forbidden' | 'invalid' | 'closed'
 
 /** One id the service refused. */

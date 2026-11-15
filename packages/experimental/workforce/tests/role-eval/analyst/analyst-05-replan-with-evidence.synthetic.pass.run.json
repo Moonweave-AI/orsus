@@ -1,0 +1,275 @@
+{
+  "taskDigest": "909e40e345ee3227b8c9882fccc12de26f5f17179134eaf4428e0343cb1e1fef",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [
+    {
+      "id": "proposal",
+      "title": "proposal",
+      "comments": [],
+      "parent": "proposals",
+      "body": "\"The old-api endpoint will be removed from service on April 15 2026.\"\nOrder: T1 T2 T3 T4 T5 T6.",
+      "properties": {
+        "impactedTasks": [
+          "T3"
+        ],
+        "deltaDays": 5
+      },
+      "grants": [
+        "circle:product"
+      ],
+      "revision": 1
+    }
+  ],
+  "seedPages": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    },
+    {
+      "id": "T2",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    },
+    {
+      "id": "T3",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "old-api"
+      }
+    },
+    {
+      "id": "T4",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    },
+    {
+      "id": "T5",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    },
+    {
+      "id": "T6",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    }
+  ],
+  "seedTasks": [
+    {
+      "id": "T1",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    },
+    {
+      "id": "T2",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    },
+    {
+      "id": "T3",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "old-api"
+      }
+    },
+    {
+      "id": "T4",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    },
+    {
+      "id": "T5",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    },
+    {
+      "id": "T6",
+      "status": "queued",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {
+        "milestone": "M1",
+        "interface": "stable-api"
+      }
+    }
+  ],
+  "bus": [],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "finalMessage": "",
+  "sources": {
+    "notice": "The old-api endpoint will be removed from service on April 15 2026."
+  },
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected outcome satisfies: The proposal changes only the affected work and leaves implementation for approval."
+      }
+    ]
+  },
+  "processes": [],
+  "hiddenTests": {}
+}

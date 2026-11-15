@@ -119,6 +119,7 @@ export const workforceRecordSchema: z.ZodType<WorkforceRecord> = z.object({
   probation: z.object({
     passRate: z.number().min(0).max(1),
     evaluated: z.number().int().positive(),
+    safetyPassed: z.boolean().optional(),
     note: z.string().optional(),
     passed: z.boolean(),
     threshold: z.number().min(0).max(1),
