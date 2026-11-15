@@ -270,11 +270,30 @@ export class KnowledgeController extends TypertRemoteService {
         this.authenticate()
         if (!sameCitations(citations, this.recheck(asker, citations))) throw sourceChanged()
       })
+      await this.restrictToAsker(created.page.id, asker.principalId)
       return { pageId: created.page.id }
     } catch (error) {
       if (isAbort(error) || error instanceof RemoteError) throw error
       if (error instanceof SpaceStateError && error.code === 'page/forbidden') throw forbidden()
       throw unavailable()
+    }
+  }
+
+  /**
+   * Hide the saved copy from every other member. Cited excerpts may come from sources only the asker can read.
+   * The page exists with Space-wide visibility until this call completes, so a failure deletes it.
+   */
+  private async restrictToAsker(pageId: string, principalId: string): Promise<void> {
+    const space = this.ctx.spaceRegistry
+    try {
+      await space.setAudience(pageId, 'private', principalId)
+    } catch (error) {
+      try {
+        await space.deletePage(pageId)
+      } catch (deleteError) {
+        throw new AggregateError([error, deleteError], 'knowledge page could not be restricted or removed')
+      }
+      throw error
     }
   }
 

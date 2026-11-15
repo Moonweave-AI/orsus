@@ -91,7 +91,7 @@ None.
 - **Process lifetime** — Threads live in the Host process. A restart drops the index used by Save as page and Make task even when the Session log remains.
 - **Session access** — Session search has no per-principal check. This package searches only Sessions in the asker's current Space bindings and drops every other hit. It reads one page and does not follow a cursor, so a denied hit can occupy a slot on that page.
 - **Facts** — A fact without a source Session in that binding set is omitted, including its statement, title, id, and excerpt.
-- **Writes** — Save as page and Make task copy only citations that still pass. A dropped citation's excerpt is not written.
+- **Writes** — Save as page and Make task copy only citations that still pass. A dropped citation's excerpt is not written. The saved page or task is private to the asker (audience `private`), because its excerpts may come from sources other members cannot read. It is briefly Space-visible before that setting applies, and the Host deletes it if the setting fails. The asker can widen access afterwards.
 - **Palette** — The question mode uses the `@` prefix.
 
 <a id="dev-note"></a>
