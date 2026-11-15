@@ -684,17 +684,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['AutomationInvalid when a field violates the rule limits.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.', 'AutomationLimitExceeded when a configured count is reached.'],
       },
       {
-        signature: 'update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor): Promise<AutomationRule>',
+        signature: 'update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor, expectedRevision?: number): Promise<AutomationRule>',
         description: 'Replace fields of a stored rule. Changing an external action voids the stored approval.',
-        parameters: [{ name: 'id', description: 'stored rule id.' }, { name: 'patch', description: 'fields to replace.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }],
+        parameters: [{ name: 'id', description: 'stored rule id.' }, { name: 'patch', description: 'fields to replace.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }, { name: 'expectedRevision', description: 'revision the caller read before editing. Defaults to the revision observed at call time.' }],
         returns: 'the stored rule at its next revision.',
-        throws: ['AutomationNotFound when no stored rule has the id, including a legacy id.', 'AutomationInvalid when a field violates the rule limits.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
+        throws: ['AutomationNotFound when no stored rule has the id, including a legacy id.', 'AutomationInvalid when a field violates the rule limits.', 'AutomationRevisionConflict when the stored rule revision differs.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
       },
       {
         signature: 'remove(id: AutomationId, editor: AutomationEditor, expectedRevision?: number): Promise<void>',
         description: 'Delete a stored rule. Its runs stay.',
         parameters: [{ name: 'id', description: 'stored rule id.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }, { name: 'expectedRevision', description: 'revision the caller approved for deletion. Defaults to the revision observed when deletion starts.' }],
-        throws: ['AutomationNotFound when no stored rule has the id.', 'AutomationInvalid when the stored revision differs from the expected revision.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
+        throws: ['AutomationNotFound when no stored rule has the id.', 'AutomationRevisionConflict when the stored revision differs from the expected revision.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.'],
       },
       {
         signature: 'get(id: AutomationId): AutomationRuleView | undefined',

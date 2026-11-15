@@ -14,7 +14,7 @@ import type { ExternalAutonomy, ExternalAutonomyDecision } from './autonomy-gate
 import { evaluateCondition, triggerMatches } from './conditions.ts'
 import { agentPayload, approvalRequest, outcomeOf } from './dispatch.ts'
 import {
-  AutomationClosed, AutomationExternalFailed, AutomationForbidden, AutomationInvalid, AutomationLimitExceeded,
+  AutomationClosed, AutomationExternalFailed, AutomationForbidden, AutomationInvalid, AutomationRevisionConflict, AutomationLimitExceeded,
   AutomationNoExecutor, AutomationNotFound,
 } from './errors.ts'
 import { adaptLegacyTrigger, isLegacyId } from './legacy.ts'
@@ -188,6 +188,7 @@ export class AutomationsEngine implements AutomationsService {
       updatedAt: now,
     }
     await this.ruleDomain.transaction((tx) => {
+      this.assertEditor(editor, rule.authorizer, rule.scopePage)
       const rules = [...tx.table('rules').entries()].map(([, row]) => row)
       if (rules.length >= this.options.maxRules) throw new AutomationLimitExceeded('automation rules', this.options.maxRules)
       if (rules.filter(row => row.scopePage === rule.scopePage).length >= this.options.maxRulesPerScope) {
@@ -199,10 +200,12 @@ export class AutomationsEngine implements AutomationsService {
   }
 
   /** @inheritDoc */
-  async update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor): Promise<AutomationRule> {
+  async update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor, expectedRevision?: number): Promise<AutomationRule> {
     this.assertOpen()
     const current = this.stored(id)
     this.assertEditor(editor, current.authorizer, current.scopePage)
+    const revision = expectedRevision ?? current.revision
+    if (current.revision !== revision) throw new AutomationRevisionConflict()
     const body = validateBody({
       name: patch.name ?? current.name,
       trigger: patch.trigger ?? current.trigger,
@@ -220,9 +223,12 @@ export class AutomationsEngine implements AutomationsService {
       ...(approval === undefined ? {} : { externalApproval: approval }),
     }
     await this.ruleDomain.transaction((tx) => {
-      const latest = tx.table('rules').get(id)
-      if (latest?.revision !== current.revision) throw new AutomationInvalid('the rule changed while it was being edited; read it again')
-      tx.table('rules').put(id, next)
+      const rules = tx.table('rules')
+      const latest = rules.get(id)
+      if (latest === undefined) throw new AutomationNotFound(id)
+      this.assertEditor(editor, latest.authorizer, latest.scopePage)
+      if (latest.revision !== revision) throw new AutomationRevisionConflict()
+      rules.put(id, next)
     })
     return next
   }
@@ -238,7 +244,7 @@ export class AutomationsEngine implements AutomationsService {
       const latest = rules.get(id)
       if (latest === undefined) throw new AutomationNotFound(id)
       this.assertEditor(editor, latest.authorizer, latest.scopePage)
-      if (latest.revision !== revision) throw new AutomationInvalid('the rule changed while it was being edited; read it again')
+      if (latest.revision !== revision) throw new AutomationRevisionConflict()
       rules.delete(id)
     })
   }

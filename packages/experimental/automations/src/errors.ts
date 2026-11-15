@@ -39,6 +39,13 @@ export class AutomationInvalid extends AutomationError {
   }
 }
 
+/** The supplied or observed rule revision lost a concurrent edit. Nothing was written. */
+export class AutomationRevisionConflict extends AutomationInvalid {
+  constructor() {
+    super('the rule changed while it was being edited; read it again')
+  }
+}
+
 /** No stored rule has the requested id. */
 export class AutomationNotFound extends AutomationError {
   readonly code = 'not-found'
