@@ -53,7 +53,7 @@ A `WorkforceSignal` is a `capability-gap` from the [task market](workspace.md) o
 
 ## Skill promotion
 
-`ctx.skillPromotions` stores SKILL.md drafts in domain `skill_promotion`. A name is shared only after `ProbationRunner` grades the tag-matched subset of the template's evaluation set in live mode, no mandatory grader fails, every task finishes inside its budget, the mean score is at least the last promoted score, and the owner approves in the human inbox. Promotion, revocation, and demotion each append a changelog row and register the next role-template version. Candidates, rejected, demoted, revoked, and in-flight lines are withheld. See the [package reference](../../packages/experimental/workforce/README.md#skill-promotion).
+`ctx.skillPromotions` stores SKILL.md drafts in domain `skill_promotion`. A name is shared only after `ProbationRunner` grades the tag-matched subset of the template's evaluation set in live mode, no mandatory grader fails, every task finishes inside its budget, the mean score is at least the last promoted score, and the owner approves in the human inbox. Promotion, revocation, and demotion each append a changelog row and register the next role-template version. Candidates, rejected, demoted, revoked, and in-flight lines are withheld. Evaluation runs an immutable candidate whose SHA-256 is stored with the evaluation, named in the approval request, and checked again at settlement and at load; `createSkillLoaderPlugin()` registers a `ctx.skills` gate so withheld names resolve through no provider and a shared name resolves only to the approved bytes. See the [package reference](../../packages/experimental/workforce/README.md#skill-promotion).
 
 ## Role templates and assembly
 
@@ -240,6 +240,8 @@ lines(templateId: RoleTemplateId): readonly SkillLine[]
 /**
  * Run the probation runner on the tasks whose tags intersect this skill.
  * Stores the evaluation and does not promote. An empty corpus is stored as inconclusive and then rejected.
+ * The execution provider receives the immutable candidate (name, revision, markdown, SHA-256) and must run
+ * the resident with exactly those bytes. The stored evaluation records the digest and the evidence version.
  * @param id - candidate, rejected, or demoted line.
  * @returns the line with the stored evaluation when the run finishes.
  * @throws SkillPromotionError `corpus` when no task exercises the skill. The inconclusive evaluation is stored.
@@ -257,7 +259,8 @@ evaluate(id: SkillLineId): Promise<SkillLine>
  * @param id - line to promote.
  * @param by - member who asks.
  * @returns the line in `pending-promotion`.
- * @throws SkillPromotionError `not-promotable` when the evaluation does not pass.
+ * A retry after a failed write reuses the stored request identity and adopts the inbox item already posted.
+ * @throws SkillPromotionError `not-promotable` when the evaluation does not pass or ran other bytes than the draft.
  * @throws SkillPromotionError `state` when the line is not ready or a change is open.
  * @throws SkillPromotionError `closed` when the service is closed.
  */
@@ -281,6 +284,7 @@ settlePromotion(id: SkillLineId): Promise<SkillLine>
  * @param kind - `revoke` or `demote`.
  * @param reason - why the skill should leave shared use. Pressure wording is rejected by the inbox.
  * @param by - member who asks.
+ * A retry of an identical request that failed after the identity was stored completes it without a second approval.
  * @returns the stored request.
  * @throws SkillPromotionError `invalid-draft` when the reason is empty or too long.
  * @throws SkillPromotionError `state` when the line is not shared or a request is already open.
@@ -314,6 +318,21 @@ shared(templateId: RoleTemplateId): readonly string[]
  * @throws SkillPromotionError `closed` when the service is closed.
  */
 withheld(templateId: RoleTemplateId): readonly string[]
+
+/**
+ * Everything a loader needs to enforce withholding, revocation, and approved bytes across all templates.
+ * @returns approved skills with verified digests and the names that must not resolve.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+visibility(): SkillVisibility
+
+/**
+ * Observe every committed change to a line or change request, for a loader that caches {@link visibility}.
+ * @param listener - called after each committed write; must not throw.
+ * @returns disposer that removes the listener.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+onChange(listener: () => void): () => void
 
 /**
  * Read the changelog of one skill, oldest version first.

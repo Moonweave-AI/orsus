@@ -67,9 +67,12 @@ export const SKILL_CHANGE_KINDS = ['revoke', 'demote'] as const
 export type SkillChangeKind = (typeof SKILL_CHANGE_KINDS)[number]
 
 /** Stored state of an owner change request. */
-export const SKILL_CHANGE_STATUSES = ['pending', 'applying', 'applied', 'rejected'] as const
+export const SKILL_CHANGE_STATUSES = ['requesting', 'pending', 'applying', 'applied', 'rejected'] as const
 
-/** State of one revocation or demotion request. */
+/**
+ * State of one revocation or demotion request. `requesting` is stored before the owner approval is posted,
+ * so a retry finds the approval it already posted instead of posting another.
+ */
 export type SkillChangeStatus = (typeof SKILL_CHANGE_STATUSES)[number]
 
 /** Model mode of a stored evaluation. */
@@ -104,8 +107,31 @@ export interface SkillAttempt {
   readonly message: string
 }
 
+/**
+ * Immutable candidate handed to probation execution. The execution provider must make exactly these
+ * bytes available to the resident for the run; the digest ties the evaluation to the later approval.
+ */
+export interface SkillCandidateArtifact {
+  readonly name: string
+  readonly revision: number
+  /** Canonical SKILL.md text. */
+  readonly markdown: string
+  /** Lowercase SHA-256 hexadecimal digest of `markdown`. */
+  readonly sha256: string
+}
+
+/** Digest and revision of the candidate an evaluation ran, plus the evidence contract version. */
+export interface SkillEvidenceBinding {
+  /** Draft revision that was evaluated. */
+  readonly candidateRevision: number
+  /** SHA-256 of the evaluated SKILL.md bytes. */
+  readonly candidateSha256: string
+  /** Version of the probation evidence mapping that produced the facts. A different version is not promotable. */
+  readonly evidenceVersion: number
+}
+
 /** Concluded or inconclusive probation result for one skill. */
-export type SkillEvaluation = {
+export type SkillEvaluation = SkillEvidenceBinding & ({
   readonly status: 'concluded'
   readonly mode: SkillEvalMode
   readonly at: number
@@ -120,7 +146,7 @@ export type SkillEvaluation = {
   readonly taskIds: readonly string[]
   readonly taskId: string
   readonly attempts: readonly SkillAttempt[]
-}
+})
 
 /** Template version a settlement is writing. */
 export interface SkillApplyIntent {
@@ -152,6 +178,12 @@ export interface SkillLine {
   readonly floorScore?: number | undefined
   /** Latest promoted skill version. Absent before the first promotion. */
   readonly sharedVersion?: number | undefined
+  /** Digest the owner was asked to approve. Settlement refuses any other bytes. */
+  readonly promotionSha256?: string | undefined
+  /** Digest of the bytes that were approved and shared. The loader serves only bytes with this digest. */
+  readonly sharedSha256?: string | undefined
+  /** Identity stored before an approval is posted; the inbox item carries it in `basis.trigger`. */
+  readonly requestId?: string | undefined
   readonly inboxItemId?: string | undefined
   readonly intent?: SkillApplyIntent | undefined
   readonly changeId?: SkillChangeId | undefined
@@ -176,7 +208,8 @@ export interface SkillChange {
   readonly kind: SkillChangeKind
   readonly reason: string
   readonly status: SkillChangeStatus
-  readonly inboxItemId: string
+  /** Absent while `requesting`. */
+  readonly inboxItemId?: string | undefined
   readonly requestedBy: MemberRef
   readonly at: number
   readonly intent?: SkillApplyIntent | undefined
@@ -205,6 +238,31 @@ export interface SkillChangelogEntry {
   readonly note: string
   readonly score?: number | undefined
   readonly previousScore?: number | undefined
+  /** Digest of the approved bytes, on `promoted` rows. */
+  readonly sha256?: string | undefined
+}
+
+/** A shared skill whose stored bytes match the digest the owner approved. */
+export interface ApprovedSkill {
+  readonly templateId: RoleTemplateId
+  readonly name: string
+  readonly description: string
+  /** Canonical SKILL.md text, byte-identical to the evaluated and approved draft. */
+  readonly markdown: string
+  /** Instruction body of `markdown`. */
+  readonly body: string
+  readonly sha256: string
+  readonly version: number
+  /** Epoch milliseconds of the promotion. */
+  readonly promotedAt: number
+}
+
+/** What a skill loader must enforce for the skills this service governs. */
+export interface SkillVisibility {
+  /** Shared skills with verified bytes. A name may appear once; the latest promotion wins across templates. */
+  readonly approved: readonly ApprovedSkill[]
+  /** Names that have a line here and no approved copy. Every provider must stop resolving them. */
+  readonly withheld: readonly string[]
 }
 
 /**
@@ -244,6 +302,8 @@ export interface SkillPromotionService {
   /**
    * Run the probation runner on the tasks whose tags intersect this skill.
    * Stores the evaluation and does not promote. An empty corpus is stored as inconclusive and then rejected.
+   * The execution provider receives the immutable candidate (name, revision, markdown, SHA-256) and must run
+   * the resident with exactly those bytes. The stored evaluation records the digest and the evidence version.
    * @param id - candidate, rejected, or demoted line.
    * @returns the line with the stored evaluation when the run finishes.
    * @throws SkillPromotionError `corpus` when no task exercises the skill. The inconclusive evaluation is stored.
@@ -261,7 +321,8 @@ export interface SkillPromotionService {
    * @param id - line to promote.
    * @param by - member who asks.
    * @returns the line in `pending-promotion`.
-   * @throws SkillPromotionError `not-promotable` when the evaluation does not pass.
+   * A retry after a failed write reuses the stored request identity and adopts the inbox item already posted.
+   * @throws SkillPromotionError `not-promotable` when the evaluation does not pass or ran other bytes than the draft.
    * @throws SkillPromotionError `state` when the line is not ready or a change is open.
    * @throws SkillPromotionError `closed` when the service is closed.
    */
@@ -285,6 +346,7 @@ export interface SkillPromotionService {
    * @param kind - `revoke` or `demote`.
    * @param reason - why the skill should leave shared use. Pressure wording is rejected by the inbox.
    * @param by - member who asks.
+   * A retry of an identical request that failed after the identity was stored completes it without a second approval.
    * @returns the stored request.
    * @throws SkillPromotionError `invalid-draft` when the reason is empty or too long.
    * @throws SkillPromotionError `state` when the line is not shared or a request is already open.
@@ -318,6 +380,21 @@ export interface SkillPromotionService {
    * @throws SkillPromotionError `closed` when the service is closed.
    */
   withheld(templateId: RoleTemplateId): readonly string[]
+
+  /**
+   * Everything a loader needs to enforce withholding, revocation, and approved bytes across all templates.
+   * @returns approved skills with verified digests and the names that must not resolve.
+   * @throws SkillPromotionError `closed` when the service is closed.
+   */
+  visibility(): SkillVisibility
+
+  /**
+   * Observe every committed change to a line or change request, for a loader that caches {@link visibility}.
+   * @param listener - called after each committed write; must not throw.
+   * @returns disposer that removes the listener.
+   * @throws SkillPromotionError `closed` when the service is closed.
+   */
+  onChange(listener: () => void): () => void
 
   /**
    * Read the changelog of one skill, oldest version first.

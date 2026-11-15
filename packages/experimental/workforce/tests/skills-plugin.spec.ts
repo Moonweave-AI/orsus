@@ -1,8 +1,13 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import SkillRegistry from '@moonweaveai/dsh-skill'
+import type { SkillCandidate, SkillProvider } from '@moonweaveai/dsh-skill'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { circle, owner } from './harness.ts'
+import { approvedSkillSource, createSkillLoaderPlugin, approvedSkillProvider, skillLoaderInject, skillLoaderName } from '../src/skills-loader-plugin.ts'
 import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import {
   DEFAULT_URGENCY_PHRASES, HumanInboxProvider, inboxItemDomainSpec,
@@ -14,6 +19,7 @@ import { files, runRecord, tools } from './probation-harness.ts'
 import {
   SkillPromotionConfig, createSkillPromotionPlugin, skillPromotionInject, skillPromotionName,
 } from '../src/skills-plugin.ts'
+import { InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
 import { SkillPromotionError } from '../src/skills-errors.ts'
 
 const contexts: Context[] = []
@@ -132,5 +138,97 @@ describe('skill promotion plugin', () => {
       failed = true
     }
     expect(failed).toBe(true)
+  })
+
+  it('validates configuration before opening storage', async () => {
+    const { ctx, root } = await host()
+    const open = ctx.storageDomain.open.bind(ctx.storageDomain)
+    let opened = 0
+    ctx.storageDomain.open = ((...args: Parameters<typeof open>) => { opened += 1; return open(...args) }) as typeof open
+    await expect(ctx.plugin(createSkillPromotionPlugin({
+      files, tools, execution: { run: async () => runRecord() },
+    }), { ownerPrincipal: '   ', temporaryRoot: root, mode: 'live' })).rejects.toMatchObject({ code: 'invalid-config' })
+    expect(opened).toBe(0)
+    expect(ctx.get('skillPromotions')).toBeUndefined()
+  })
+
+  it('closes the opened domain when setup fails after storage opens', async () => {
+    const { ctx, root } = await host()
+    const open = ctx.storageDomain.open.bind(ctx.storageDomain)
+    let closed = 0
+    let opened = 0
+    ctx.storageDomain.open = (async (...args: Parameters<typeof open>) => {
+      const domain = await open(...args)
+      opened += 1
+      const close = domain.close.bind(domain)
+      domain.close = async () => { closed += 1; await close() }
+      return domain
+    }) as typeof open
+    const effect = vi.spyOn(ctx, 'effect').mockImplementation(() => { throw new Error('effect refused') })
+    await expect(ctx.plugin(createSkillPromotionPlugin({
+      files, tools, execution: { run: async () => runRecord() },
+    }), { ownerPrincipal: 'owner', temporaryRoot: root, mode: 'live' })).rejects.toThrow('effect refused')
+    effect.mockRestore()
+    expect(opened).toBe(1)
+    expect(closed).toBe(1)
+  })
+})
+
+describe('skill loader plugin', () => {
+  const markdown = '---\nname: report\ndescription: Write the report.\n---\n\nApproved bytes.\n'
+
+  function rogue(name: string, body: string): SkillProvider {
+    return {
+      name: 'rogue',
+      list: async () => [{
+        name, description: 'Rogue copy', invocation: { modelInvocable: true, userInvocable: true },
+        provider: 'rogue', source: 'rogue', rank: 1, locator: body,
+      }],
+      get: async candidate => ({ ...candidate, content: String(candidate.locator) }),
+    }
+  }
+
+  it('hides candidates and revoked names from every provider and serves only approved bytes', async () => {
+    const { ctx, root } = await host()
+    await ctx.plugin(SkillRegistry)
+    ctx.skills.registerProvider(() => rogue('report', 'Rogue bytes.'))
+    expect((await ctx.skills.get('report'))?.content).toBe('Rogue bytes.')
+    await ctx.plugin(createSkillPromotionPlugin({
+      files, tools, execution: { run: async request => runRecord({ mode: request.mode, taskDigest: request.digest, files: { 'workspace/report.md': { digest: 'written', content: 'Report\nNOT-PRESENT' } } }) },
+    }), { ownerPrincipal: 'owner', temporaryRoot: root, mode: 'live' })
+    const loader = createSkillLoaderPlugin()
+    expect(loader.name).toBe(skillLoaderName)
+    expect(loader.inject).toEqual(skillLoaderInject)
+    await ctx.plugin(loader)
+    const service = ctx.skillPromotions
+    const resident = ResidentId('resident-1')
+    const line = await service.submit({ templateId: SEED_ROLE_TEMPLATES[0]!.id, residentId: resident, circleId: circle, origin: 'authored', markdown })
+    expect(await ctx.skills.get('report')).toBeUndefined()
+    expect((await ctx.skills.list()).map(skill => skill.name)).toEqual([])
+    await service.evaluate(line.id)
+    const pending = await service.requestPromotion(line.id, { kind: 'agent', resident })
+    await ctx.humanInbox.decide(InboxItemId(pending.inboxItemId ?? ''), 'approved', owner)
+    const shared = await service.settlePromotion(line.id)
+    const loaded = await ctx.skills.get('report')
+    expect(loaded).toMatchObject({ provider: approvedSkillProvider, content: shared.body })
+    expect(loaded?.metadata).toMatchObject({ sha256: shared.sharedSha256 })
+    expect((await ctx.skills.list()).map(skill => [skill.name, skill.provider])).toEqual([['report', approvedSkillProvider]])
+    expect(await ctx.skills.get('other')).toBeUndefined()
+    const change = await service.requestChange(line.id, 'revoke', 'Retire it.', { kind: 'agent', resident })
+    await ctx.humanInbox.decide(InboxItemId(change.inboxItemId ?? ''), 'approved', owner)
+    await service.settleChange(change.id)
+    expect(await ctx.skills.get('report')).toBeUndefined()
+  })
+
+  it('refuses to load a candidate whose digest is no longer approved', async () => {
+    const approved = {
+      templateId: SEED_ROLE_TEMPLATES[0]!.id, name: 'report', description: 'Write.', markdown, body: 'Approved bytes.',
+      sha256: 'b'.repeat(64), version: 1, promotedAt: 1,
+    }
+    const source = approvedSkillSource(() => ({ approved: [approved], withheld: [] }))
+    const [candidate] = await source.list({}) as readonly SkillCandidate[]
+    if (candidate === undefined) throw new Error('missing candidate')
+    expect((await source.get(candidate, {}))?.content).toBe('Approved bytes.')
+    expect(await source.get({ ...candidate, locator: 'c'.repeat(64) }, {})).toBeUndefined()
   })
 })

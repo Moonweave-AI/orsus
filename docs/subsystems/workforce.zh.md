@@ -53,7 +53,7 @@
 
 ## 技能晋升
 
-`ctx.skillPromotions` 把 SKILL.md 草稿存放在域 `skill_promotion` 中。一个名称只有在 `ProbationRunner` 以 live 模式评测模板评测集中标签匹配的子集、没有强制评分器失败、每个任务都在预算内完成、平均分不低于上次晋升分数，并且所有者在人工收件箱中批准之后，才会共享。晋升、撤销和降级各自追加一条变更记录，并注册下一个角色模板版本。候选、被拒绝、已降级、已撤销和进行中的记录都列在 `withheld` 中。见[包参考](../../packages/experimental/workforce/README.zh.md#skill-promotion)。
+`ctx.skillPromotions` 把 SKILL.md 草稿存放在域 `skill_promotion` 中。一个名称只有在 `ProbationRunner` 以 live 模式评测模板评测集中标签匹配的子集、没有强制评分器失败、每个任务都在预算内完成、平均分不低于上次晋升分数，并且所有者在人工收件箱中批准之后，才会共享。晋升、撤销和降级各自追加一条变更记录，并注册下一个角色模板版本。候选、被拒绝、已降级、已撤销和进行中的记录都列在 `withheld` 中。评测运行不可变的候选，其 SHA-256 随评测保存、写入审批请求，并在结算和加载时再次核对；`createSkillLoaderPlugin()` 注册一个 `ctx.skills` 门控，使 withheld 名称不会通过任何提供者解析，共享名称只解析为已批准的字节。见[包参考](../../packages/experimental/workforce/README.zh.md#skill-promotion)。
 
 ## 角色模板与组装
 
@@ -240,6 +240,8 @@ lines(templateId: RoleTemplateId): readonly SkillLine[]
 /**
  * Run the probation runner on the tasks whose tags intersect this skill.
  * Stores the evaluation and does not promote. An empty corpus is stored as inconclusive and then rejected.
+ * The execution provider receives the immutable candidate (name, revision, markdown, SHA-256) and must run
+ * the resident with exactly those bytes. The stored evaluation records the digest and the evidence version.
  * @param id - candidate, rejected, or demoted line.
  * @returns the line with the stored evaluation when the run finishes.
  * @throws SkillPromotionError `corpus` when no task exercises the skill. The inconclusive evaluation is stored.
@@ -257,7 +259,8 @@ evaluate(id: SkillLineId): Promise<SkillLine>
  * @param id - line to promote.
  * @param by - member who asks.
  * @returns the line in `pending-promotion`.
- * @throws SkillPromotionError `not-promotable` when the evaluation does not pass.
+ * A retry after a failed write reuses the stored request identity and adopts the inbox item already posted.
+ * @throws SkillPromotionError `not-promotable` when the evaluation does not pass or ran other bytes than the draft.
  * @throws SkillPromotionError `state` when the line is not ready or a change is open.
  * @throws SkillPromotionError `closed` when the service is closed.
  */
@@ -281,6 +284,7 @@ settlePromotion(id: SkillLineId): Promise<SkillLine>
  * @param kind - `revoke` or `demote`.
  * @param reason - why the skill should leave shared use. Pressure wording is rejected by the inbox.
  * @param by - member who asks.
+ * A retry of an identical request that failed after the identity was stored completes it without a second approval.
  * @returns the stored request.
  * @throws SkillPromotionError `invalid-draft` when the reason is empty or too long.
  * @throws SkillPromotionError `state` when the line is not shared or a request is already open.
@@ -314,6 +318,21 @@ shared(templateId: RoleTemplateId): readonly string[]
  * @throws SkillPromotionError `closed` when the service is closed.
  */
 withheld(templateId: RoleTemplateId): readonly string[]
+
+/**
+ * Everything a loader needs to enforce withholding, revocation, and approved bytes across all templates.
+ * @returns approved skills with verified digests and the names that must not resolve.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+visibility(): SkillVisibility
+
+/**
+ * Observe every committed change to a line or change request, for a loader that caches {@link visibility}.
+ * @param listener - called after each committed write; must not throw.
+ * @returns disposer that removes the listener.
+ * @throws SkillPromotionError `closed` when the service is closed.
+ */
+onChange(listener: () => void): () => void
 
 /**
  * Read the changelog of one skill, oldest version first.

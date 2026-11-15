@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-workforce/skills-draft
  */
 
+import { createHash } from 'node:crypto'
 import { stringify, parseDocument } from 'yaml'
 import { z } from 'zod'
 import { SkillPromotionError } from './skills-errors.ts'
@@ -88,4 +89,13 @@ export function parseSkillMarkdown(markdown: string, maxDraftBytes: number): Par
 export function canonicalSkillMarkdown(draft: ParsedSkillDraft): string {
   const front = stringify({ name: draft.name, description: draft.description, tags: [...draft.tags] }).trimEnd()
   return `---\n${front}\n---\n\n${draft.body}\n`
+}
+
+/**
+ * SHA-256 of canonical SKILL.md bytes. Evaluation, owner approval, and loading bind to this digest.
+ * @param markdown - canonical SKILL.md text.
+ * @returns lowercase hexadecimal digest of the UTF-8 bytes.
+ */
+export function skillContentHash(markdown: string): string {
+  return createHash('sha256').update(markdown, 'utf8').digest('hex')
 }

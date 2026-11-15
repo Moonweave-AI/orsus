@@ -12022,6 +12022,9 @@ importers:
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/dsh-skill':
+        specifier: workspace:*
+        version: link:../../skill/skill
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space

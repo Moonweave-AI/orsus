@@ -20,8 +20,8 @@ import type { RoleTemplate } from '../src/assembly-types.ts'
 import { loadProbationTasks } from '../src/probation-loader.ts'
 import type { ProbationExecution } from '../src/probation.ts'
 import { SkillPromotionError } from '../src/skills-errors.ts'
-import { canonicalSkillMarkdown, parseSkillMarkdown } from '../src/skills-draft.ts'
-import { evaluationFromSuite, promotionRefusal, tasksForSkill } from '../src/skills-judge.ts'
+import { canonicalSkillMarkdown, parseSkillMarkdown, skillContentHash } from '../src/skills-draft.ts'
+import { evaluationFromSuite, promotionRefusal, skillEvidenceAdapter, tasksForSkill } from '../src/skills-judge.ts'
 import {
   changelogKey, skillChangeSchema, skillChangelogSchema, skillDecisionSchema, skillLineSchema, skillPromotionDomainSpec,
 } from '../src/skills-schema.ts'
@@ -123,7 +123,7 @@ async function start(patch: Partial<SkillPromotionLimits> = {}, taskFiles: Reado
     maxCandidates: 256, approvalDays: 7, ownerPrincipal: 'owner', ...patch,
   }
   const service = new SkillPromotionProvider({
-    clock, limits, domain, templates, inbox, execution, tasks: loadProbationTasks(taskFiles, tools),
+    clock, limits, domain, templates, inbox, execution, evidence: skillEvidenceAdapter, tasks: loadProbationTasks(taskFiles, tools),
     ids: () => {
       sequence.n += 1
       if (sequence.fail) {
@@ -139,7 +139,7 @@ async function start(patch: Partial<SkillPromotionLimits> = {}, taskFiles: Reado
 
 async function itemId(line: { inboxItemId?: string | undefined }): Promise<InboxItemId> {
   if (line.inboxItemId === undefined) throw new Error('missing approval')
-  return InboxItemId(line.inboxItemId)
+  return InboxItemId(line.inboxItemId ?? '')
 }
 
 describe('skill draft parser', () => {
@@ -200,6 +200,7 @@ describe('skill draft parser', () => {
 
 describe('skill promotion judge', () => {
   const task = loaded
+  const binding = { candidateRevision: 1, candidateSha256: 'a'.repeat(64) }
   const other = { ...loaded, path: 'analyst/analyst-02-partial.yml', task: { ...loaded.task, id: 'analyst-02-partial', role: 'pm' as const } }
 
   it('selects the tagged subset and records promotion facts', () => {
@@ -214,46 +215,46 @@ describe('skill promotion judge', () => {
         { id: task.task.id, digest: task.digest, score: 1, passed: true, grades: [grade], run },
         { id: 'analyst-02-partial', digest: 'other', score: 0, passed: false, grades: [{ ...grade, score: 0, must: false }], run },
       ],
-    }, [task], 'live', 5)
+    }, [task], 'live', 5, binding)
     expect(concluded).toMatchObject({ status: 'concluded', score: 0.5, mustFailed: false, incomplete: true })
     const must = evaluationFromSuite({
       status: 'concluded', passRate: 0, results: [{
         id: task.task.id, digest: task.digest, score: 0, passed: false, grades: [{ ...grade, score: 0 }], run,
       }],
-    }, [task], 'live', 5)
+    }, [task], 'live', 5, binding)
     expect(must).toMatchObject({ mustFailed: true, incomplete: false })
     const over = evaluationFromSuite({
       status: 'concluded', passRate: 1, results: [{
         id: task.task.id, digest: task.digest, score: 1, passed: true, grades: [grade],
         run: runRecord({ mode: 'live', usage: { inputTokens: 90, outputTokens: 20, wallSeconds: 1, toolCalls: 1 } }),
       }],
-    }, [task], 'live', 5)
+    }, [task], 'live', 5, binding)
     expect(over).toMatchObject({ incomplete: true })
     const slow = evaluationFromSuite({
       status: 'concluded', passRate: 1, results: [{
         id: task.task.id, digest: task.digest, score: 1, passed: true, grades: [grade],
         run: runRecord({ mode: 'live', usage: { inputTokens: 1, outputTokens: 1, wallSeconds: 61, toolCalls: 1 } }),
       }],
-    }, [task], 'replay', 5)
+    }, [task], 'replay', 5, binding)
     expect(slow).toMatchObject({ incomplete: true, mode: 'replay' })
     const stopped = evaluationFromSuite({
       status: 'concluded', passRate: 0, results: [{
         id: task.task.id, digest: task.digest, score: 0, passed: false, grades: [grade],
         run: runRecord({ mode: 'live', outcome: 'budget-exceeded' }),
       }],
-    }, [task], 'live', 5)
+    }, [task], 'live', 5, binding)
     expect(stopped).toMatchObject({ incomplete: true })
-    expect(evaluationFromSuite({ status: 'concluded', passRate: 0, results: [] }, [], 'record', 5)).toMatchObject({
+    expect(evaluationFromSuite({ status: 'concluded', passRate: 0, results: [] }, [], 'record', 5, binding)).toMatchObject({
       status: 'inconclusive', taskId: 'none', mode: 'record',
     })
     const inconclusive = evaluationFromSuite({
       status: 'inconclusive', taskId: 'analyst-01-test', attempts: [{ code: 'invalid-run', message: 'bad' }],
       results: [{ id: task.task.id, digest: task.digest, score: 0, passed: false, grades: [grade], run }],
-    }, [task], 'live', 5)
+    }, [task], 'live', 5, binding)
     expect(inconclusive).toMatchObject({
       status: 'inconclusive', taskIds: ['analyst-01-test'], attempts: [{ taskId: 'analyst-01-test', code: 'invalid-run' }],
     })
-    const passing: SkillEvaluation = { status: 'concluded', mode: 'live', at: 1, taskIds: ['analyst-01-test'], score: 1, mustFailed: false, incomplete: false }
+    const passing: SkillEvaluation = { ...binding, evidenceVersion: 1, status: 'concluded', mode: 'live', at: 1, taskIds: ['analyst-01-test'], score: 1, mustFailed: false, incomplete: false }
     expect(promotionRefusal(undefined, undefined)).toMatch(/Evaluate/)
     expect(promotionRefusal(inconclusive, undefined)).toMatch(/inconclusive/)
     expect(promotionRefusal({ ...passing, mode: 'replay' }, undefined)).toMatch(/live/)
@@ -304,7 +305,7 @@ describe('skill promotion service', () => {
     const demotion = await service.requestChange(stored.id, 'demote', 'The marker check is too narrow.', { kind: 'agent', resident })
     await expect(service.requestPromotion(stored.id, { kind: 'agent', resident })).rejects.toMatchObject({ code: 'state' })
     await expect(service.requestChange(stored.id, 'demote', 'again', { kind: 'agent', resident })).rejects.toMatchObject({ code: 'state' })
-    await inbox.decide(InboxItemId(demotion.inboxItemId), 'approved', owner)
+    await inbox.decide(InboxItemId(demotion.inboxItemId ?? ''), 'approved', owner)
     const demoted = await service.settleChange(demotion.id)
     expect(demoted.status).toBe('applied')
     expect(await service.settleChange(demotion.id)).toEqual(demoted)
@@ -326,7 +327,7 @@ describe('skill promotion service', () => {
     const revocation = await service.requestChange(stored.id, 'revoke', 'Retire the shared copy.', { kind: 'agent', resident })
     const side = await service.submit(submission(draft('notes', 'Notes beside an open change.')))
     await expect(service.requestPromotion(side.id, { kind: 'agent', resident })).rejects.toThrow(/Evaluate/)
-    await inbox.decide(InboxItemId(revocation.inboxItemId), 'approved', owner, 'retire')
+    await inbox.decide(InboxItemId(revocation.inboxItemId ?? ''), 'approved', owner, 'retire')
     expect((await service.settleChange(revocation.id)).status).toBe('applied')
     expect(service.line(stored.id)?.status).toBe('revoked')
     expect(service.withheld(analystId)).toEqual(['notes', 'report'])
@@ -431,15 +432,15 @@ describe('skill promotion service', () => {
     const { service, inbox, inboxDomain, domain } = await start()
     const line = await promote(service, inbox)
     const change = await service.requestChange(line.id, 'demote', 'Not yet.', { kind: 'agent', resident })
-    await inbox.decide(InboxItemId(change.inboxItemId), 'rejected', owner, 'keep it')
+    await inbox.decide(InboxItemId(change.inboxItemId ?? ''), 'rejected', owner, 'keep it')
     const rejected = await service.settleChange(change.id)
     expect(rejected.status).toBe('rejected')
     expect(service.line(line.id)?.status).toBe('shared')
     const quiet = await service.requestChange(line.id, 'revoke', 'No note.', { kind: 'agent', resident })
-    await inbox.decide(InboxItemId(quiet.inboxItemId), 'rejected', owner)
+    await inbox.decide(InboxItemId(quiet.inboxItemId ?? ''), 'rejected', owner)
     expect((await service.settleChange(quiet.id)).status).toBe('rejected')
     const next = await service.requestChange(line.id, 'demote', 'Later.', { kind: 'agent', resident })
-    await inbox.decide(InboxItemId(next.inboxItemId), 'approved', owner, 'yes')
+    await inbox.decide(InboxItemId(next.inboxItemId ?? ''), 'approved', owner, 'yes')
     await inboxDomain.transaction((tx) => {
       for (const [key, entry] of [...tx.table('inbox_audit').entries()]) {
         if (entry.actor.kind === 'human') tx.table('inbox_audit').put(key, { ...entry, actor: { kind: 'human', principal: 'other' } })
@@ -460,7 +461,7 @@ describe('skill promotion service', () => {
     })
     const done = await service.requestChange(line.id, 'revoke', 'Mark done.', { kind: 'agent', resident })
     await inboxDomain.transaction((tx) => {
-      const item = tx.table('items').get(InboxItemId(done.inboxItemId))
+      const item = tx.table('items').get(InboxItemId(done.inboxItemId ?? ''))
       if (item === undefined) throw new Error('missing item')
       tx.table('items').put(item.id, { ...item, state: 'done' })
     })
@@ -583,7 +584,7 @@ describe('skill promotion service', () => {
       skills: seed.skills,
     })
     const change = await host.service.requestChange(line.id, 'revoke', 'Already gone.', { kind: 'agent', resident })
-    await host.inbox.decide(InboxItemId(change.inboxItemId), 'approved', owner)
+    await host.inbox.decide(InboxItemId(change.inboxItemId ?? ''), 'approved', owner)
     await host.service.settleChange(change.id)
     expect(host.templates.get(analystId)?.skills).not.toContain('report')
   })
@@ -611,16 +612,18 @@ describe('skill promotion service', () => {
       tx.table('lines').put(line.id, { ...rest, status: 'applying', intent })
     })
     await expect(host.service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'not-promotable' })
+    const bytes = skillContentHash(line.markdown)
     const inconclusive: SkillEvaluation = {
+      candidateRevision: 1, candidateSha256: bytes, evidenceVersion: 1,
       status: 'inconclusive', mode: 'live', at: 1, taskIds: [], taskId: 'report',
       attempts: [{ taskId: 'report', code: 'corpus', message: 'No graded task.' }],
     }
     await host.domain.transaction((tx) => {
       const current = tx.table('lines').get(line.id)
       if (current === undefined) throw new Error('missing line')
-      tx.table('lines').put(line.id, { ...current, evaluation: inconclusive })
+      tx.table('lines').put(line.id, { ...current, evaluation: inconclusive, promotionSha256: bytes })
     })
-    await expect(host.service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'not-promotable' })
+    await expect(host.service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'not-promotable', message: expect.stringMatching(/concluded score/) })
   })
 
   it('refuses revocation when the shared version was removed from the line', async () => {
@@ -633,7 +636,7 @@ describe('skill promotion service', () => {
       tx.table('lines').put(shared.id, rest)
     })
     const change = await host.service.requestChange(shared.id, 'revoke', 'Strip the version.', { kind: 'agent', resident })
-    await host.inbox.decide(InboxItemId(change.inboxItemId), 'approved', owner, 'yes')
+    await host.inbox.decide(InboxItemId(change.inboxItemId ?? ''), 'approved', owner, 'yes')
     await host.domain.transaction((tx) => {
       const current = tx.table('lines').get(shared.id)
       if (current === undefined) throw new Error('missing line')
@@ -657,7 +660,7 @@ describe('skill promotion service', () => {
     })
     expect(host.service.shared(analystId)).toEqual(['briefing', 'report'])
     const change = await host.service.requestChange(line.id, 'demote', 'Lost the link.', { kind: 'agent', resident })
-    await host.inbox.decide(InboxItemId(change.inboxItemId), 'approved', owner)
+    await host.inbox.decide(InboxItemId(change.inboxItemId ?? ''), 'approved', owner)
     await host.domain.transaction((tx) => {
       const current = tx.table('lines').get(line.id)
       if (current === undefined) throw new Error('missing line')
@@ -672,7 +675,7 @@ describe('skill promotion service', () => {
     const host = await start()
     const line = await promote(host.service, host.inbox)
     const change = await host.service.requestChange(line.id, 'revoke', 'Pause.', { kind: 'agent', resident })
-    await host.inbox.decide(InboxItemId(change.inboxItemId), 'rejected', owner, 'no')
+    await host.inbox.decide(InboxItemId(change.inboxItemId ?? ''), 'rejected', owner, 'no')
     await host.domain.transaction((tx) => {
       const current = tx.table('lines').get(line.id)
       const stored = tx.table('changes').get(change.id)
@@ -705,6 +708,7 @@ function hostOptions(host: {
   execution: ProbationExecution
 }): SkillPromotionProviderOptions {
   return {
+    evidence: skillEvidenceAdapter,
     clock: host.clock, ids: () => 'extra', limits: {
       temporaryRoot: roots[0] ?? tmpdir(), retainHomes: false, mode: 'live', maxDraftBytes: 65_536,
       maxCandidates: 256, approvalDays: 7, ownerPrincipal: 'owner',
@@ -762,6 +766,7 @@ describe('skill settlement recovery', () => {
         if (version === undefined) {
           latestReads += 1
           if (latestReads > hideLatestAfter) return undefined
+          if (existingOverride !== undefined) return existingOverride
           return versions.get(Math.max(...versions.keys()))
         }
         const found = versions.get(version)
@@ -783,6 +788,7 @@ describe('skill settlement recovery', () => {
       },
       domain, templates, inbox, tasks: (await import('../src/probation-loader.ts')).loadProbationTasks(corpus, tools),
       execution: { run: async request => runRecord({ mode: request.mode, taskDigest: request.digest, files: markedFiles('Report\nNOT-PRESENT') }) },
+      evidence: skillEvidenceAdapter,
     })
     services.push(service)
     const line = await service.submit(submission())
@@ -790,13 +796,13 @@ describe('skill settlement recovery', () => {
     const pending = await service.requestPromotion(line.id, { kind: 'agent', resident })
     await inbox.decide(await itemId(pending), 'approved', owner, 'yes')
     existingOverride = { ...seed, version: 2, skills: ['research', 'summarization', 'source-credibility', 'tampered'] }
-    await expect(service.settlePromotion(line.id)).rejects.toThrow(/different skills/)
+    await expect(service.settlePromotion(line.id)).rejects.toThrow(/kept changing/)
     existingOverride = { ...seed, version: 2, skills: [...seed.skills, 'report'] }
     const matched = await service.settlePromotion(line.id)
     expect(matched.status).toBe('shared')
     expect(versions.has(2)).toBe(false)
     await service.requestChange(line.id, 'demote', 'Reset the same-skills line.', { kind: 'agent', resident }).then(async (change) => {
-      await inbox.decide(InboxItemId(change.inboxItemId), 'approved', owner)
+      await inbox.decide(InboxItemId(change.inboxItemId ?? ''), 'approved', owner)
       existingOverride = undefined
       skipStore = false
       onRegister = async (template) => { versions.set(template.version, structuredClone(template)) }
@@ -816,7 +822,7 @@ describe('skill settlement recovery', () => {
     const promoted = Math.max(...versions.keys())
     expect(versions.get(promoted)?.skills).toContain('report')
     const demotion = await service.requestChange(line.id, 'demote', 'Step down.', { kind: 'agent', resident })
-    await inbox.decide(InboxItemId(demotion.inboxItemId), 'approved', owner)
+    await inbox.decide(InboxItemId(demotion.inboxItemId ?? ''), 'approved', owner)
     lie = true
     skipStore = false
     onRegister = async () => undefined
@@ -828,9 +834,6 @@ describe('skill settlement recovery', () => {
     const base = versions.get(1) ?? seed
     for (const version of [...versions.keys()]) versions.delete(version)
     versions.set(intentVersion - 1, { ...base, version: intentVersion - 1 })
-    versions.set(intentVersion + 2, { ...base, version: intentVersion + 2 })
-    await expect(service.settleChange(demotion.id)).rejects.toThrow(/changed during settlement/)
-    versions.delete(intentVersion + 2)
     onRegister = async () => { throw new Error('disk') }
     skipStore = true
     await expect(service.settleChange(demotion.id)).rejects.toMatchObject({ code: 'commit-unknown' })
@@ -892,6 +895,7 @@ describe('skill settlement recovery', () => {
       limits: { temporaryRoot: root, retainHomes: false, mode: 'live', maxDraftBytes: 2048, maxCandidates: 4, approvalDays: 3, ownerPrincipal: 'owner' },
       domain, templates, inbox, tasks: [loaded],
       execution: { run: async request => runRecord({ mode: request.mode, taskDigest: request.digest }) },
+      evidence: skillEvidenceAdapter,
     })
     services.push(service)
     const line = await service.submit(submission())
@@ -922,6 +926,7 @@ describe('skill settlement recovery', () => {
       domain, inbox, tasks: [loaded],
       templates: { get: () => visible ? seed : undefined, register: async (template: RoleTemplate) => template },
       execution: { run: async request => runRecord({ mode: request.mode, taskDigest: request.digest }) },
+      evidence: skillEvidenceAdapter,
     })
     services.push(service)
     const line = await service.submit(submission())
@@ -935,5 +940,271 @@ describe('skill settlement recovery', () => {
     await expect(service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'template' })
     expect(service.line(line.id)?.status).toBe('pending-promotion')
     await expect(service.evaluate(line.id)).rejects.toMatchObject({ code: 'state' })
+  })
+})
+
+describe('skill promotion review fixes', () => {
+  const agent = { kind: 'agent', resident } as const
+
+  async function evaluated() {
+    const host = await start()
+    const line = await host.service.submit(submission())
+    const done = await host.service.evaluate(line.id)
+    return { host, line: done }
+  }
+
+  it('hands execution the immutable candidate and stores its digest with the evaluation', async () => {
+    const host = await start()
+    const seen: unknown[] = []
+    const inner = host.execution
+    const recording = new SkillPromotionProvider({
+      ...hostOptions(host),
+      execution: { run: (request) => { seen.push(request.candidate); return inner.run(request) } },
+    })
+    services.push(recording)
+    const line = await recording.submit(submission())
+    const done = await recording.evaluate(line.id)
+    const candidate = seen[0] as { name: string; revision: number; markdown: string; sha256: string }
+    expect(Object.isFrozen(candidate)).toBe(true)
+    expect(candidate).toMatchObject({ name: 'report', revision: 1, markdown: line.markdown, sha256: skillContentHash(line.markdown) })
+    expect(done.evaluation).toMatchObject({ candidateSha256: candidate.sha256, candidateRevision: 1, evidenceVersion: 1 })
+  })
+
+  it('refuses promotion when the evaluation ran other bytes or another evidence version', async () => {
+    const { host, line } = await evaluated()
+    const row = host.domain.table('lines').get(line.id)
+    if (row === undefined || row.evaluation === undefined) throw new Error('missing line')
+    await host.domain.transaction((tx) => {
+      tx.table('lines').put(line.id, { ...row, evaluation: { ...row.evaluation as SkillEvaluation, candidateSha256: 'f'.repeat(64) } })
+    })
+    await expect(host.service.requestPromotion(line.id, agent)).rejects.toThrow(/different bytes/)
+    await host.domain.transaction((tx) => {
+      tx.table('lines').put(line.id, { ...row, evaluation: { ...row.evaluation as SkillEvaluation, evidenceVersion: 2 } })
+    })
+    await expect(host.service.requestPromotion(line.id, agent)).rejects.toThrow(/evidence version 2/)
+  })
+
+  it('invalidates approval and sharing when the stored bytes change after approval', async () => {
+    const { host, line } = await evaluated()
+    const pending = await host.service.requestPromotion(line.id, agent)
+    expect(pending.promotionSha256).toBe(skillContentHash(pending.markdown))
+    await host.inbox.decide(await itemId(pending), 'approved', owner)
+    await host.domain.transaction((tx) => { tx.table('lines').put(line.id, { ...pending, markdown: `${pending.markdown}\nExtra instruction.\n` }) })
+    await expect(host.service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'not-promotable' })
+    expect(host.service.line(line.id)?.status).toBe('candidate')
+    expect(host.templates.get(analystId)?.skills).not.toContain('report')
+    expect(host.service.visibility().approved).toEqual([])
+  })
+
+  it('serves only verified approved bytes through visibility', async () => {
+    const host = await start()
+    const line = await promote(host.service, host.inbox)
+    const seen = host.service.visibility()
+    expect(seen.approved).toEqual([expect.objectContaining({ name: 'report', sha256: skillContentHash(line.markdown), version: 1 })])
+    expect(seen.withheld).toEqual(['summary'])
+    const second = await host.service.submit(submission(draft('other', 'Another.')))
+    expect(host.service.visibility().withheld).toEqual(['other', 'summary'])
+    const row = host.domain.table('lines').get(line.id)
+    if (row === undefined) throw new Error('missing line')
+    await host.domain.transaction((tx) => { tx.table('lines').put(line.id, { ...row, markdown: `${row.markdown}\nTampered.\n` }) })
+    expect(host.service.visibility()).toMatchObject({ approved: [], withheld: ['other', 'report', 'summary'] })
+    const changes: number[] = []
+    const stop = host.service.onChange(() => { changes.push(1); throw new Error('listener') })
+    expect(second.status).toBe('candidate')
+    await host.service.submit(submission(draft('third', 'Third.')))
+    expect(changes.length).toBe(1)
+    stop()
+  })
+
+  it('keeps the latest template when a newer version lands between a failed promotion write and its retry', async () => {
+    const host = await start()
+    const line = await host.service.submit(submission())
+    await host.service.evaluate(line.id)
+    const pending = await host.service.requestPromotion(line.id, agent)
+    await host.inbox.decide(await itemId(pending), 'approved', owner)
+    host.sequence.fail = true
+    await expect(host.service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'commit-unknown' })
+    expect(host.templates.get(analystId)?.skills).toContain('report')
+    const v2 = host.templates.get(analystId)
+    if (v2 === undefined) throw new Error('missing template')
+    await host.templates.register({ ...v2, version: v2.version + 1, skills: v2.skills.filter(name => name !== 'report') })
+    const shared = await host.service.settlePromotion(line.id)
+    expect(shared.status).toBe('shared')
+    expect(host.templates.get(analystId)?.skills).toContain('report')
+    expect(host.templates.get(analystId)?.version).toBe(v2.version + 2)
+    expect(host.service.changelog(analystId, 'report')[0]?.templateVersion).toBe(v2.version + 2)
+  })
+
+  it('removes the skill from a newer template that re-added it before a demotion retry', async () => {
+    const host = await start()
+    const line = await promote(host.service, host.inbox)
+    const change = await host.service.requestChange(line.id, 'revoke', 'Retire it.', agent)
+    await host.inbox.decide(InboxItemId(change.inboxItemId ?? ''), 'approved', owner)
+    host.sequence.fail = true
+    await expect(host.service.settleChange(change.id)).rejects.toMatchObject({ code: 'commit-unknown' })
+    const latest = host.templates.get(analystId)
+    if (latest === undefined) throw new Error('missing template')
+    expect(latest.skills).not.toContain('report')
+    await host.templates.register({ ...latest, version: latest.version + 1, skills: [...latest.skills, 'report'] })
+    expect((await host.service.settleChange(change.id)).status).toBe('applied')
+    expect(host.templates.get(analystId)?.skills).not.toContain('report')
+    expect(host.service.line(line.id)?.status).toBe('revoked')
+  })
+
+  it('posts one approval across a failed write and its retry', async () => {
+    const { host, line } = await evaluated()
+    const original = host.domain.transaction.bind(host.domain)
+    let calls = 0
+    const spy = vi.spyOn(host.domain, 'transaction').mockImplementation(((fn: never) => {
+      calls += 1
+      if (calls === 2) return Promise.reject(new Error('disk full'))
+      return original(fn)
+    }) as typeof host.domain.transaction)
+    await expect(host.service.requestPromotion(line.id, agent)).rejects.toThrow('disk full')
+    spy.mockRestore()
+    const retried = await host.service.requestPromotion(line.id, agent)
+    expect(retried.status).toBe('pending-promotion')
+    expect(host.inbox.list('owner', undefined, { limit: 10 }).total).toBe(1)
+  })
+
+  it('posts one change approval across a failed write and its retry, and refuses a different retry', async () => {
+    const host = await start()
+    const line = await promote(host.service, host.inbox)
+    const original = host.domain.transaction.bind(host.domain)
+    let calls = 0
+    const spy = vi.spyOn(host.domain, 'transaction').mockImplementation(((fn: never) => {
+      calls += 1
+      if (calls === 2) return Promise.reject(new Error('disk full'))
+      return original(fn)
+    }) as typeof host.domain.transaction)
+    await expect(host.service.requestChange(line.id, 'demote', 'Too narrow.', agent)).rejects.toThrow('disk full')
+    spy.mockRestore()
+    const before = host.inbox.list('owner', undefined, { limit: 10 }).total
+    const requesting = host.service.lines(analystId)[0]?.changeId
+    if (requesting === undefined) throw new Error('missing change')
+    await expect(host.service.settleChange(requesting)).rejects.toMatchObject({ code: 'approval' })
+    await expect(host.service.requestChange(line.id, 'demote', 'Something else.', agent)).rejects.toMatchObject({ code: 'state' })
+    const change = await host.service.requestChange(line.id, 'demote', 'Too narrow.', agent)
+    expect(change).toMatchObject({ id: requesting, status: 'pending' })
+    expect(host.inbox.list('owner', undefined, { limit: 10 }).total).toBe(before)
+    expect(host.inbox.list('owner', undefined, { limit: 10 }).items.filter(item => item.basis.trigger === `workforce:skill-demote:${requesting}`)).toHaveLength(1)
+  })
+
+  it('finds an approval beyond the first inbox page on retry', async () => {
+    const { host, line } = await evaluated()
+    const original = host.domain.transaction.bind(host.domain)
+    let calls = 0
+    const spy = vi.spyOn(host.domain, 'transaction').mockImplementation(((fn: never) => {
+      calls += 1
+      if (calls === 2) return Promise.reject(new Error('disk full'))
+      return original(fn)
+    }) as typeof host.domain.transaction)
+    await expect(host.service.requestPromotion(line.id, agent)).rejects.toThrow('disk full')
+    spy.mockRestore()
+    await host.clock.advance(1000)
+    await host.inbox.post({ kind: 'approval', to: ['owner'], from: agent, title: 'Newer', body: 'Another approval.' })
+    const paged = new SkillPromotionProvider({
+      ...hostOptions(host),
+      inbox: {
+        get: id => host.inbox.get(id), audit: id => host.inbox.audit(id), post: item => host.inbox.post(item),
+        list: (principal, section, page) => host.inbox.list(principal, section, { ...page, limit: 1 }),
+      },
+    })
+    services.push(paged)
+    await paged.requestPromotion(line.id, agent)
+    expect(host.inbox.list('owner', undefined, { limit: 10 }).total).toBe(2)
+  })
+
+  it('records the owner as the actor when a promotion settlement resumes', async () => {
+    const { host, line } = await evaluated()
+    const pending = await host.service.requestPromotion(line.id, agent)
+    await host.inbox.decide(await itemId(pending), 'approved', owner, 'yes')
+    host.sequence.fail = true
+    await expect(host.service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'commit-unknown' })
+    await host.service.settlePromotion(line.id)
+    const promoted = host.service.decisions(line.id).find(entry => entry.kind === 'promoted')
+    expect(promoted?.actor).toEqual(owner)
+  })
+
+  it('keeps the older of two shared copies of one name out of the approved list', async () => {
+    const host = await start()
+    const line = await promote(host.service, host.inbox)
+    const row = host.domain.table('lines').get(line.id)
+    if (row === undefined) throw new Error('missing line')
+    const copy = (id: string, templateId: string, at: number, name = row.name) => ({
+      ...row, id: SkillLineId(id), templateId: RoleTemplateId(templateId), updatedAt: at, name,
+    })
+    await host.domain.transaction((tx) => {
+      tx.table('lines').put(SkillLineId('newer'), copy('newer', 'pm', row.updatedAt + 10))
+      tx.table('lines').put(SkillLineId('older'), copy('older', 'ops', row.updatedAt - 10))
+      tx.table('lines').put(SkillLineId('zeta'), copy('zeta', 'pm', row.updatedAt, 'alpha-extra'))
+    })
+    const approved = host.service.visibility().approved
+    expect(approved.map(skill => [skill.name, skill.templateId])).toEqual([['alpha-extra', 'pm'], ['report', 'pm']])
+  })
+
+  it('refuses a resumed promotion once its approval item is no longer approved', async () => {
+    const { host, line } = await evaluated()
+    const pending = await host.service.requestPromotion(line.id, agent)
+    await host.inbox.decide(await itemId(pending), 'approved', owner)
+    host.sequence.fail = true
+    await expect(host.service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'commit-unknown' })
+    const id = await itemId(pending)
+    await host.inboxDomain.transaction((tx) => {
+      const item = tx.table('items').get(id)
+      if (item === undefined) throw new Error('missing item')
+      tx.table('items').put(id, { ...item, state: 'expired' })
+    })
+    await expect(host.service.settlePromotion(line.id)).rejects.toMatchObject({ code: 'approval' })
+  })
+
+  it('keeps a requesting change when the inbox is unavailable and completes it on retry', async () => {
+    const host = await start()
+    const line = await promote(host.service, host.inbox)
+    const post = vi.spyOn(host.inbox, 'post').mockRejectedValueOnce(new Error('inbox down'))
+    await expect(host.service.requestChange(line.id, 'revoke', 'Retire it.', agent)).rejects.toThrow('inbox down')
+    post.mockRestore()
+    const change = await host.service.requestChange(line.id, 'revoke', 'Retire it.', agent)
+    expect(change.status).toBe('pending')
+  })
+
+  it('reports a template that disappears between the plan and the reconcile read', async () => {
+    const host = await start()
+    const line = await host.service.submit(submission())
+    await host.service.evaluate(line.id)
+    const pending = await host.service.requestPromotion(line.id, agent)
+    await host.inbox.decide(await itemId(pending), 'approved', owner)
+    const real = host.templates
+    let reads = 0
+    const flaky = new SkillPromotionProvider({
+      ...hostOptions(host),
+      templates: {
+        register: template => real.register(template),
+        get: (id, version) => {
+          if (version === undefined) {
+            reads += 1
+            if (reads === 3) return undefined
+          }
+          return real.get(id, version)
+        },
+      },
+    })
+    services.push(flaky)
+    await expect(flaky.settlePromotion(line.id)).rejects.toMatchObject({ code: 'template' })
+    expect(reads).toBeGreaterThanOrEqual(3)
+  })
+
+  it('replans from the latest template when the stored intent version is ahead of it', async () => {
+    const host = await start()
+    const line = await host.service.submit(submission())
+    await host.service.evaluate(line.id)
+    const pending = await host.service.requestPromotion(line.id, agent)
+    await host.inbox.decide(await itemId(pending), 'approved', owner)
+    const row = host.domain.table('lines').get(line.id)
+    if (row === undefined) throw new Error('missing line')
+    const intent: SkillApplyIntent = { kind: 'promote', templateId: analystId, templateVersion: 9, skills: ['report'] }
+    await host.domain.transaction((tx) => { tx.table('lines').put(line.id, { ...row, status: 'applying', intent }) })
+    expect((await host.service.settlePromotion(line.id)).status).toBe('shared')
+    expect(host.templates.get(analystId)?.skills).toContain('report')
   })
 })

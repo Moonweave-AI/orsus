@@ -37,7 +37,8 @@ export * from './skills-schema.ts'
 export * from './skills-draft.ts'
 export * from './skills-judge.ts'
 export { SkillPromotionProvider } from './skills.ts'
-export type { SkillPromotionLimits, SkillPromotionProviderOptions } from './skills.ts'
+export type { SkillExecution, SkillPromotionLimits, SkillPromotionProviderOptions, SkillRunRequest } from './skills.ts'
+export { approvedSkillProvider, approvedSkillSource, createSkillLoaderPlugin, skillLoaderInject, skillLoaderName } from './skills-loader-plugin.ts'
 export {
   SkillPromotionConfig, createSkillPromotionPlugin, skillPromotionInject, skillPromotionName,
 } from './skills-plugin.ts'

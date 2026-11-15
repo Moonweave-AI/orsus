@@ -138,7 +138,7 @@ kind: "package-reference"
 
 `createSkillPromotionPlugin({ files, tools, execution })` 提供 `ctx.skillPromotions`。它需要 `storageDomain`、`humanInbox` 和 `roleTemplates`，默认劳动力插件不会启动它。`SkillPromotionConfig` 要求 `ownerPrincipal`、`temporaryRoot` 和 `mode`（`replay`、`live` 或 `record`）。`retainHomes` 默认为 false，`maxDraftBytes` 默认为 65536，`maxCandidates` 默认为 256，`approvalDays` 默认为 7。执行提供者是必填的；插件不会在该提供者之外运行技能。
 
-常驻成员为一个角色模板提交一份 SKILL.md 草稿。该名称在变为 `shared` 之前列在 `withheld` 中。`evaluate` 评测模板评测集中、标签与技能名及其前言标签相交的任务。运行使用 `ProbationRunner` 和一条影子劳动力记录，因此不能完成某名常驻成员的真实试用。只有在有结论的 `live` 运行中，每个强制评分器都得 1 分、每个任务结果都是 `completed` 且未超出 token 与时间预算、并且未加权平均分不低于上次晋升分数时，才可以请求晋升。一个名称的首次晋升没有下限。任务的 `passThreshold` 不是这条标准。回放和录制会保存评测，但不能晋升。所有者在人工收件箱中批准晋升、撤销和降级。每次决定都会注册下一个角色模板版本，并追加一条变更记录。
+常驻成员为一个角色模板提交一份 SKILL.md 草稿。该名称在变为 `shared` 之前列在 `withheld` 中。`evaluate` 评测模板评测集中、标签与技能名及其前言标签相交的任务。运行使用 `ProbationRunner` 和一条影子劳动力记录，因此不能完成某名常驻成员的真实试用。只有在有结论的 `live` 运行中，每个强制评分器都得 1 分、每个任务结果都是 `completed` 且未超出 token 与时间预算、并且未加权平均分不低于上次晋升分数时，才可以请求晋升。一个名称的首次晋升没有下限。任务的 `passThreshold` 不是这条标准。回放和录制会保存评测，但不能晋升。所有者在人工收件箱中批准晋升、撤销和降级。每次决定都会注册下一个角色模板版本，并追加一条变更记录。`evaluate` 向执行提供者传入不可变的候选（`name`、`revision`、`markdown`、SHA-256），提供者必须为常驻成员运行这些字节；评测连同摘要、修订号和证据版本一起保存。审批请求写明该摘要。晋升、批准和加载都绑定这些字节，任何字节变化都会拒绝晋升。结算读取最新的角色模板并据此重新规划，因此写入失败后新增的版本不会让模板与记录不一致。请求在投递收件箱条目之前先保存其标识，重试会采用已投递的条目。`createSkillLoaderPlugin()`（需要 `skills` 和 `skillPromotions`）向 `ctx.skills` 注册一个门控和一个提供者：没有已批准副本的名称不会通过任何提供者解析，共享名称只解析为其已批准的字节。
 
 | 成员 | 作用 |
 |---|---|
@@ -147,6 +147,7 @@ kind: "package-reference"
 | `requestPromotion(id, by)` / `settlePromotion(id)` | 请所有者共享草稿，然后应用收件箱决定。 |
 | `requestChange(id, kind, reason, by)` / `settleChange(id)` | 请所有者撤销或降级一项共享技能，然后应用收件箱决定。 |
 | `shared(templateId)` / `withheld(templateId)` | 可以加载的名称，以及加载器必须拒绝的名称。 |
+| `visibility()` / `onChange(listener)` | 摘要已验证的已批准技能和不得解析的名称，以及供缓存它的加载器使用的变更通知。 |
 | `changelog(templateId, name)` / `decisions(subjectId)` | 一项技能的版本行，以及一条技能线的决定日志。同一版本的行按 kind 排序。 |
 
 <a id="understand-the-implementation"></a>
@@ -176,7 +177,7 @@ kind: "package-reference"
 
 **评分卡。** 域 `scorecard` 为每名常驻成员的每个评审周期保存一张评分卡；事务不会跨越它与其他域。例程读取最近一个完整周期，长度为 `scorecardPeriodDays` 天，并按 Unix 纪元对齐。成员处于 `active` 或 `improvement` 且在周期结束前入职才会被评分。指标相对上限为 `met` 或 `missed`；来源报告 `sample` 为 0 时（仅限比率和成本）是 `no-data`，未注册来源时是 `no-source`，后两者不算未达标。至少有 `scorecardMinMissedMetrics` 项未达标时，评分卡为 `below`。没有任何 `met` 或 `missed` 指标的成员不会得到评分卡，而是出现在 `skipped` 中。来源抛出异常、返回无效读数或超过 `scorecardSourceTimeoutSeconds` 时，该成员不存评分卡，出现在 `failed` 中，并在下次运行时重试，其他成员照常评分。每次运行先补完更早周期中已存储但未应用的评分卡，再评最新周期。上一次运行未结束时，例程的定时触发会被跳过。关闭插件会放弃排队的运行和正在进行的来源读取，因此一直不返回的来源不会阻塞卸载。应用评分卡会通过 `ctx.workforce.review` 记录一个评审周期，标签为该周期的 UTC 日期。评分卡和紧邻的上一张已应用评分卡都是 `below` 且成员为 `active` 时，会以每个未达标指标一个目标调用 `startImprovement`。`meets` 的评分卡通过 `review` 结束改进。每一步都可安全重复，因此步骤之间的失败由下次运行补完。成员在改进中经过 `scorecardImprovementPeriods` 个周期仍为 `below`，会被标记为 `exhausted`，此时 `failed-improvement` 离职才到期：`proposeOffboarding` 要求自当前改进开始以来有这么多次 `below` 评审；本包从不提议离职，离职仍是人通过 `proposeOffboarding` 做出的决定。
 
-**技能晋升。** 域 `skill_promotion` 为每个角色模板的每个技能名保存一条记录，外加决定、变更请求和变更日志。评测会建立一条处于 `probation` 的影子劳动力记录并调用 `ProbationRunner`；该记录的 `completeProbation` 返回影子记录，不会归档常驻成员。只有有结论的 `live` 运行可以晋升：每个 `must` 评分器都得 1 分，每个被选中任务的结果都是 `completed` 且未超出 token 与时间预算，未加权平均分大于或等于上次晋升的分数。所有者必须批准晋升、撤销和降级；收件箱条目只发给 `ownerPrincipal`。结算先注册下一个角色模板版本，再写入技能记录、变更日志和决定。这两次写入之间崩溃会使记录停在 `applying`，在重复结算之前仍列在 `withheld` 中。已经注册的角色模板版本不会被删除。撤销和降级保留分数下限。被撤销的记录必须重新提交后才能评测。`shared` 只返回状态为 `shared` 的名称。本服务不把这些名称注册到 `ctx.skills`。模板上已有的种子技能不会进入 `withheld`。
+**技能晋升。** 域 `skill_promotion` 为每个角色模板的每个技能名保存一条记录，外加决定、变更请求和变更日志。评测会建立一条处于 `probation` 的影子劳动力记录并调用 `ProbationRunner`；该记录的 `completeProbation` 返回影子记录，不会归档常驻成员。只有有结论的 `live` 运行可以晋升：每个 `must` 评分器都得 1 分，每个被选中任务的结果都是 `completed` 且未超出 token 与时间预算，未加权平均分大于或等于上次晋升的分数。所有者必须批准晋升、撤销和降级；收件箱条目只发给 `ownerPrincipal`。结算先注册下一个角色模板版本，再写入技能记录、变更日志和决定。这两次写入之间崩溃会使记录停在 `applying`，在重复结算之前仍列在 `withheld` 中。已经注册的角色模板版本不会被删除。撤销和降级保留分数下限。被撤销的记录必须重新提交后才能评测。`shared` 只返回状态为 `shared` 的名称。加载器插件在 `ctx.skills` 中强制执行：门控按名称生效且对整个注册表全局有效，因此在此有记录但没有已批准副本的名称不会通过任何提供者解析。模板上已有的种子技能不会进入 `withheld`。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -227,9 +228,9 @@ kind: "package-reference"
 - 种子模板只使用定时触发器；标准评测类别之外的角色，其模板选用最接近的类别。
 - 人设页面以 `content` 类型创建，操作者为所有者。
 - 默认劳动力插件不加载 `ctx.skillPromotions`。调用者提供执行提供者。没有不受限制的后备执行。
-- `ctx.skillPromotions` 不把名称注册到 `ctx.skills`。加载器必须拒绝每一个 `withheld` 名称。种子模板上已列出的技能不会进入 `withheld`。
+- 强制执行需要 `createSkillLoaderPlugin()`；没有它，`ctx.skills` 保持不变。门控不限定于某个常驻成员或模板：在某个模板中共享的名称会对所有查看者解析为该已批准副本。种子模板上已列出的技能不会进入 `withheld`，除非某条记录使用了同名。
 - 共享草稿在技能降级之前不能替换。被撤销的技能必须重新提交后才能评测。
-- 如果收件箱已接受审批条目而随后的技能写入失败，该条目可能保持打开，且没有技能记录指向它。
+- 收件箱接受审批后写入失败会留下一个打开的条目；重试通过已保存的请求标识采用它。处于 `requesting` 的变更只接受相同的重试。收件箱因文本拒绝时，该变更会被删除。
 - 停在 `applying` 的记录在重复结算之前仍列在 `withheld` 中。已经注册的角色模板版本不会被删除。
 - 回放和录制会保存评测，但不能晋升。审批文本若包含收件箱的催促用语会被拒绝。技能正文不会被复制进该文本。
 

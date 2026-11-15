@@ -34,8 +34,16 @@ const actor = z.union([memberRef, z.object({ kind: z.literal('system') }).strict
 
 const attempt = z.object({ taskId: text, code: text, message: text }).strict()
 
+const sha256 = z.string().regex(/^[0-9a-f]{64}$/u)
+const binding = {
+  candidateRevision: z.number().int().positive(),
+  candidateSha256: sha256,
+  evidenceVersion: z.number().int().positive(),
+}
+
 const evaluation: z.ZodType<SkillEvaluation> = z.discriminatedUnion('status', [
   z.object({
+    ...binding,
     status: z.literal('concluded'),
     mode: z.enum(SKILL_EVAL_MODES),
     at: epochMs,
@@ -45,6 +53,7 @@ const evaluation: z.ZodType<SkillEvaluation> = z.discriminatedUnion('status', [
     incomplete: z.boolean(),
   }).strict(),
   z.object({
+    ...binding,
     status: z.literal('inconclusive'),
     mode: z.enum(SKILL_EVAL_MODES),
     at: epochMs,
@@ -80,6 +89,9 @@ export const skillLineSchema: z.ZodType<SkillLine> = z.object({
   evaluation: evaluation.optional(),
   floorScore: z.number().min(0).max(1).optional(),
   sharedVersion: z.number().int().positive().optional(),
+  promotionSha256: sha256.optional(),
+  sharedSha256: sha256.optional(),
+  requestId: text.optional(),
   inboxItemId: text.optional(),
   intent: intent.optional(),
   changeId: changeId.optional(),
@@ -94,7 +106,7 @@ export const skillChangeSchema: z.ZodType<SkillChange> = z.object({
   kind: z.enum(SKILL_CHANGE_KINDS),
   reason: text,
   status: z.enum(SKILL_CHANGE_STATUSES),
-  inboxItemId: text,
+  inboxItemId: text.optional(),
   requestedBy: memberRef,
   at: epochMs,
   intent: intent.optional(),
@@ -123,6 +135,7 @@ export const skillChangelogSchema: z.ZodType<SkillChangelogEntry> = z.object({
   note: text,
   score: z.number().min(0).max(1).optional(),
   previousScore: z.number().min(0).max(1).optional(),
+  sha256: sha256.optional(),
 }).strict()
 
 /** Skill promotion domain: lines, decisions, change requests, and changelog entries. */

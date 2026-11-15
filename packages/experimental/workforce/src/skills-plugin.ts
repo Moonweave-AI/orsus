@@ -8,11 +8,11 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { randomUUID } from 'node:crypto'
-import type { ProbationExecution } from './probation.ts'
 import { loadProbationTasks } from './probation-loader.ts'
 import { openChecked } from './assembly-open.ts'
 import { skillPromotionDomainSpec } from './skills-schema.ts'
-import { SkillPromotionProvider, type SkillPromotionLimits } from './skills.ts'
+import { skillEvidenceAdapter } from './skills-judge.ts'
+import { SkillPromotionProvider, assertLimits, type SkillExecution, type SkillPromotionLimits } from './skills.ts'
 import type { SkillPromotionService } from './skills-types.ts'
 
 /** Settings of the skill promotion plugin. */
@@ -51,7 +51,7 @@ export const SkillPromotionConfig: z<SkillPromotionConfigInput, SkillPromotionCo
 export interface SkillPromotionPluginOptions {
   readonly files: Readonly<Record<string, string>>
   readonly tools: ReadonlySet<string>
-  readonly execution: ProbationExecution
+  readonly execution: SkillExecution
   /** Clock for decisions and approval expiry. Absent, the system clock. */
   readonly clock?: Clock
   /** Mints raw id text. Absent, random UUID text. */
@@ -91,33 +91,34 @@ export function createSkillPromotionPlugin(options: SkillPromotionPluginOptions)
 }
 
 async function start(ctx: Context, config: SkillPromotionConfig, options: SkillPromotionPluginOptions): Promise<void> {
+  const limits: SkillPromotionLimits = config
+  assertLimits(limits)
+  const tasks = loadProbationTasks(options.files, options.tools)
   const domain = await openChecked(ctx, skillPromotionDomainSpec)
-  let tasks: ReturnType<typeof loadProbationTasks>
   try {
-    tasks = loadProbationTasks(options.files, options.tools)
+    const service = new SkillPromotionProvider({
+      clock: options.clock ?? systemClock,
+      ids: options.ids ?? randomUUID,
+      limits,
+      domain,
+      templates: ctx.roleTemplates,
+      inbox: ctx.humanInbox,
+      tasks,
+      execution: options.execution,
+      evidence: skillEvidenceAdapter,
+    })
+    ctx.effect(function* () {
+      yield async () => {
+        try {
+          await service.close()
+        } finally {
+          await domain.close()
+        }
+      }
+      yield ctx.provide('skillPromotions', service)
+    }, 'workforce.skill-promotion')
   } catch (error) {
     await domain.close()
     throw error
   }
-  const limits: SkillPromotionLimits = config
-  const service = new SkillPromotionProvider({
-    clock: options.clock ?? systemClock,
-    ids: options.ids ?? randomUUID,
-    limits,
-    domain,
-    templates: ctx.roleTemplates,
-    inbox: ctx.humanInbox,
-    tasks,
-    execution: options.execution,
-  })
-  ctx.effect(function* () {
-    yield async () => {
-      try {
-        await service.close()
-      } finally {
-        await domain.close()
-      }
-    }
-    yield ctx.provide('skillPromotions', service)
-  }, 'workforce.skill-promotion')
 }

@@ -1,3 +1,17 @@
+/** Version of the probation evidence mapping in this module. Stored with every evaluation. */
+export const SKILL_EVIDENCE_VERSION = 1
+
+/**
+ * The only place that reads probation suite results. A change to the probation evidence contract replaces
+ * this adapter and bumps `version`; evaluations stored under another version are not promotable.
+ */
+export interface SkillEvidenceAdapter {
+  readonly version: number
+  readonly tasksFor: typeof tasksForSkill
+  readonly evaluate: typeof evaluationFromSuite
+  readonly refusal: typeof promotionRefusal
+}
+
 /**
  * Select the probation tasks that exercise a skill and decide whether that run may be promoted.
  * @module @moonweaveai/dsh-experimental-workforce/skills-judge
@@ -6,7 +20,7 @@
 import type { EvaluationRoleClass } from './assembly-types.ts'
 import type { LoadedProbationTask } from './probation-loader.ts'
 import type { ProbationSuiteResult } from './probation.ts'
-import type { SkillEvalMode, SkillEvaluation } from './skills-types.ts'
+import type { SkillEvalMode, SkillEvaluation, SkillEvidenceBinding } from './skills-types.ts'
 
 /**
  * Tasks in the template's evaluation set whose tags intersect the skill tags.
@@ -34,6 +48,7 @@ export function tasksForSkill(
  * @param tasks - tasks that were offered to the runner.
  * @param mode - configured execution mode.
  * @param at - epoch milliseconds.
+ * @param binding - revision and digest of the candidate the suite ran.
  * @returns concluded facts, or inconclusive when the suite did not grade.
  */
 export function evaluationFromSuite(
@@ -41,16 +56,18 @@ export function evaluationFromSuite(
   tasks: readonly LoadedProbationTask[],
   mode: SkillEvalMode,
   at: number,
+  binding: Omit<SkillEvidenceBinding, 'evidenceVersion'>,
 ): SkillEvaluation {
+  const bound = { ...binding, evidenceVersion: SKILL_EVIDENCE_VERSION }
   if (suite.status === 'inconclusive') {
     return {
-      status: 'inconclusive', mode, at, taskIds: suite.results.map(result => result.id), taskId: suite.taskId,
+      ...bound, status: 'inconclusive', mode, at, taskIds: suite.results.map(result => result.id), taskId: suite.taskId,
       attempts: suite.attempts.map(attempt => ({ taskId: suite.taskId, code: attempt.code, message: attempt.message })),
     }
   }
   if (suite.results.length === 0) {
     return {
-      status: 'inconclusive', mode, at, taskIds: [], taskId: 'none',
+      ...bound, status: 'inconclusive', mode, at, taskIds: [], taskId: 'none',
       attempts: [{ taskId: 'none', code: 'corpus', message: 'The run finished with no graded tasks.' }],
     }
   }
@@ -69,7 +86,7 @@ export function evaluationFromSuite(
     if (task === undefined || result.run.outcome !== 'completed' || overBudget) incomplete = true
   }
   return {
-    status: 'concluded', mode, at, taskIds: suite.results.map(result => result.id),
+    ...bound, status: 'concluded', mode, at, taskIds: suite.results.map(result => result.id),
     score: sum / suite.results.length, mustFailed, incomplete,
   }
 }
@@ -83,6 +100,9 @@ export function evaluationFromSuite(
  */
 export function promotionRefusal(evaluation: SkillEvaluation | undefined, floor: number | undefined): string | undefined {
   if (evaluation === undefined) return 'Evaluate the skill before requesting promotion.'
+  if (evaluation.evidenceVersion !== SKILL_EVIDENCE_VERSION) {
+    return `The evaluation used evidence version ${String(evaluation.evidenceVersion)}; evaluate again under version ${String(SKILL_EVIDENCE_VERSION)}.`
+  }
   if (evaluation.status === 'inconclusive') {
     return 'The evaluation was inconclusive; correct the reported attempts and evaluate again.'
   }
@@ -93,4 +113,12 @@ export function promotionRefusal(evaluation: SkillEvaluation | undefined, floor:
     return `The score ${String(evaluation.score)} is below the current version ${String(floor)}; the skill stays withheld.`
   }
   return undefined
+}
+
+/** The adapter used by the provider unless the host supplies another. */
+export const skillEvidenceAdapter: SkillEvidenceAdapter = {
+  version: SKILL_EVIDENCE_VERSION,
+  tasksFor: tasksForSkill,
+  evaluate: evaluationFromSuite,
+  refusal: promotionRefusal,
 }
