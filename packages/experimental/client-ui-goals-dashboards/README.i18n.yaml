@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-goals-dashboards/README.md
 /:
-  en: 32096adf5c2f06a3
-  zh: dc3ac3fcfa5fbb59
+  en: ebe7cfa5b4869ae3
+  zh: 1c172f116b3501a0
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards:
   en: 0a6e047c737db752
   zh: 93de641ed72cf36a
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/summary:
-  en: f95521f7d9ef174a
-  zh: 6f558859afb07835
+  en: 0dd5132243d9103e
+  zh: 9fba0b9eb5a93a37
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package:
-  en: 5d0703710f9907b5
-  zh: 77ffa42ef1b005d6
+  en: 738abc1caf437d06
+  zh: 99e6167b51c52e57
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/dashboards:
   en: b2a9a7ec84f788dc
   zh: 1e0aeb5beae3e8b5
@@ -30,11 +30,14 @@
   en: ec9bd205f008d03f
   zh: 2165edb8e8a805b3
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/goals:
-  en: 84ef6007c3b95426
-  zh: e97da7e91aa17e09
+  en: 8d4874c550c39d46
+  zh: 14d255f0c9a8ab83
+/moonweaveai-dsh-experimental-client-ui-goals-dashboards/use-this-package/app-center:
+  en: 4d749eebd88f6522
+  zh: f44ead139c9e6299
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/understand-the-implementation:
-  en: 00457b9ba9b38347
-  zh: 3d8ff1823070dee9
+  en: 10cccd653598c097
+  zh: b69ab5393b6cdbd3
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/further-exploration:
   en: e637ff35d2cfbfbe
   zh: 433db374894368da
@@ -45,8 +48,8 @@
   en: 4f0eadf94828e66e
   zh: 97d3eb3e79199354
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work:
-  en: e050aeb0f89a4040
-  zh: 0e54322c14c6d3e5
+  en: 02afd44f8ba6f799
+  zh: c773f628c7df61df
 /moonweaveai-dsh-experimental-client-ui-goals-dashboards/known-limitations-and-deferred-work/dev-note:
-  en: 9a72d1da1b5e26bd
-  zh: 3e942c9752ebb582
+  en: 5923436ec9af1157
+  zh: f5e107d1773d8299

@@ -45,7 +45,7 @@ Choose it to keep resident tool calls under current Host authorization. An archi
 | `fallbackApprovers` | none | Principals that receive drafts and reports of a resident whose charter escalation names no human. |
 | `maxArgumentChars` | 2000 | Longest argument JSON text stored in a draft or report body; longer text is truncated with its original length. |
 
-The plugin requires `tools`, `sessions`, `storageDomain`, `residentBindings`, `residentCharters`, `residentControls`, `residents`, and `workingDirectory`. Loading without `residentToolPolicy` fails with `AutonomyPolicySeatMissing`, because the resident plugin mounts that seat only with `requireToolPolicy: true`. The reverse mismatch, `requireToolPolicy: true` with this plugin absent, denies every bound resident call with "Resident tool policy is unavailable." With `humanInbox` and `residents` mounted it also registers the inbox port itself.
+The plugin requires `tools`, `sessions`, `storageDomain`, `residentBindings`, `residentCharters`, `residentControls`, `residents`, and `workingDirectory`. Loading without `residentToolPolicy` fails with `AutonomyPolicySeatMissing`, because the resident plugin mounts that seat only with `requireToolPolicy: true`. The plugin installs enforcement before publishing its services. Removing the resident policy seat withdraws enforcement and both services. The reverse mismatch, `requireToolPolicy: true` with this plugin absent, denies every bound resident call with "Resident tool policy is unavailable." With `humanInbox` and `residents` mounted it also registers the inbox port itself.
 
 Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denied until this plugin is mounted.
 
@@ -58,7 +58,7 @@ Set `requireToolPolicy: true` on the `resident` plugin so bound calls stay denie
 | Method | Purpose |
 |---|---|
 | `declare(toolName, actionClass)` | Gives a tool its action class; the disposer removes it. |
-| `registerClassifier(classifier)` | Classifies dynamically, for example an MCP server's class from the app center; asked before declarations. |
+| `registerClassifier(classifier)` | Classifies dynamically, for example an MCP server's class from the app center; asked before declarations. The classifier receives the calling resident and the Agent's resolved definition. |
 | `registerWriteScope(resolver)` | Adds directories to lexical draft classification. |
 | `registerReadTool(tool)` | Attests one exact local read definition whose provider enforces its own read authorization. |
 | `readToolLease(tool)` | Returns the process-local identity of the current registration, if present. |
@@ -106,7 +106,7 @@ Unsupported actions remain drafts or denials even at L4. Resident `run_code` is 
 
 ### Seams
 
-`tools/pre-execute` handles drafts and approvals. `tools.guardBody()` checks the exact durable resident binding, current charter, live turn authority, and the resolved definition’s read registration. The policy denies without drafting when the Session has detached or a tracked turn’s latest committed event has yet to reach the autonomy observer. Each grant is spent at most once. A provider must own its registration and dispose it when the definition or its authority changes.
+`tools/pre-execute` handles drafts and approvals. `tools.guardBody()` checks the exact durable resident binding, current charter, live turn authority, and the resolved definition’s read registration. The policy denies without drafting when the Session has detached or a tracked turn’s latest committed event has yet to reach the autonomy observer. Each grant is spent at most once. A provider must own its registration and dispose it when the definition or its authority changes. When a draft is stored for an external send from a turn that carried untrusted input, the plugin emits `autonomy/untrusted-send-drafted` with the resident id, Session id, and tool name; the watchdog records it as an incident.
 
 <a id="further-exploration"></a>
 ## Further Exploration

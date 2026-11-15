@@ -181,7 +181,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'observe(session: BusSessionRef, event: SessionEvent): Promise<void>',
-        description: 'Record one committed session event. The plugin registers this on `session/event`. Token charges apply when the turn\'s user message source is `bus_envelope`. An envelope observed while no turn is open, or while the open turn already has a charged envelope, is charged from the next `turn/start`. Turns whose user message is not a bus envelope are not charged.',
+        description: 'Record one committed session event. The plugin registers this on `session/event`. Token charges apply when the turn\'s user message source is `bus_envelope`. AgentLoop runtime-context snapshots preserve the reply cause and paying envelope. An envelope observed while no turn is open, or while the open turn already has a charged envelope, is charged from the next `turn/start`. Turns whose user message is not a bus envelope are not charged.',
         parameters: [{ name: 'session', description: 'session that appended the event.' }, { name: 'event', description: 'the appended event.' }],
       },
     ],
@@ -771,9 +771,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['AutonomyInboxConflict when a provider is already registered.'],
       },
       {
-        signature: 'classify(agent: Agent, toolName: string, input: unknown, charter: Charter): ActionClassification',
+        signature: 'classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification',
         description: 'Classify one call in the context of a Session.',
-        parameters: [{ name: 'agent', description: 'calling Agent, for write scope lookup.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }],
+        parameters: [{ name: 'agent', description: 'calling Agent, for write scope lookup.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'tool', description: 'the definition the Agent resolves for the name, when known.' }],
         returns: 'the class, or the scope violation.',
       },
       {
@@ -795,9 +795,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether the update was accepted for the current turn.',
       },
       {
-        signature: 'evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean): AutonomyEvaluation',
+        signature: 'evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation',
         description: 'Compute the effective level of one call.',
-        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'readTool', description: 'whether a live lease attests the exact resolved definition as read-only.' }],
+        parameters: [{ name: 'agent', description: 'calling Agent.' }, { name: 'toolName', description: 'registered tool name.' }, { name: 'input', description: 'parsed model arguments.' }, { name: 'charter', description: 'the calling resident\'s charter.' }, { name: 'readTool', description: 'whether a live lease attests the exact resolved definition as read-only.' }, { name: 'tool', description: 'the definition the Agent resolves for the name, when known.' }],
         returns: 'every level that went into the result.',
       },
       {
@@ -2371,11 +2371,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['InboxItemInvalid when `source` or `incidentId` is malformed, a recipient is empty, or the title is blank.', 'InboxClosed when the inbox is shutting down.'],
       },
       {
-        signature: 'decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string): Promise<HumanInboxItem>',
+        signature: 'decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean): Promise<HumanInboxItem>',
         description: 'Settle an open item and append its audit entry in the same transaction. Agents can never decide; the actor must be a human the item is addressed to.',
-        parameters: [{ name: 'id', description: 'item to settle.' }, { name: 'decision', description: '`approved` or `rejected` for decision kinds, `done` for the others.' }, { name: 'actor', description: 'the deciding member.' }, { name: 'note', description: 'optional explanation recorded in the audit entry.' }],
+        parameters: [{ name: 'id', description: 'item to settle.' }, { name: 'decision', description: '`approved` or `rejected` for decision kinds, `done` for the others.' }, { name: 'actor', description: 'the deciding member.' }, { name: 'note', description: 'optional explanation recorded in the audit entry.' }, { name: 'authorize', description: 'optional synchronous check of the actor\'s current authority at transaction admission.' }],
         returns: 'the settled item.',
-        throws: ['InboxItemNotFound when no item has that id.', 'InboxDecisionForbidden when the actor is an agent or not a recipient.', 'InboxDecisionInvalid when the decision does not apply to the item kind.', 'InboxItemNotOpen when the item is already final, including by expiry.'],
+        throws: ['InboxItemNotFound when no item has that id.', 'InboxDecisionForbidden when the authority check fails or the actor is not a human recipient.', 'InboxDecisionInvalid when the decision does not apply to the item kind.', 'InboxItemNotOpen when the item is already final, including by expiry.'],
       },
       {
         signature: 'get(id: InboxItemId): HumanInboxItem | undefined',
@@ -9257,6 +9257,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'key', description: 'the credential record the finished attempt was authorizing.' }, { name: 'settlement', description: 'how it ended, including the `failed` case its caller sees as a thrown error.' }],
   },
   {
+    name: 'autonomy/untrusted-send-drafted',
+    mode: 'emit',
+    signature: '\'autonomy/untrusted-send-drafted\'(residentId: ResidentId, sessionId: string, toolName: string): void',
+    summary: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft without running.',
+    description: 'A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft without running. Observers must not block: the tool denial does not wait for them.',
+    parameters: [{ name: 'residentId', description: 'resident that attempted the send.' }, { name: 'sessionId', description: 'calling Session id.' }, { name: 'toolName', description: 'the drafted external-send tool.' }],
+  },
+  {
     name: 'cantilune-account/model-sign-in-required',
     mode: 'emit',
     signature: '\'cantilune-account/model-sign-in-required\'(): void',
@@ -10630,7 +10638,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ClassifierCall',
-    declaration: 'export interface ClassifierCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly writeRoots: readonly string[];\n}',
+    declaration: 'export interface ClassifierCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly writeRoots: readonly string[];\n    readonly residentId: ResidentId;\n    readonly tool?: Readonly<ToolDefinition> | undefined;\n}',
   },
   {
     name: 'ClientArtifactBaseline',
@@ -16086,7 +16094,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolDefinition',
-    declaration: 'export interface ToolDefinition extends ToolSchema {\n    readonly output: ToolOutputDefinition;\n    execute(args: unknown, exec: ToolRunContext): Promise<unknown>;\n    projectContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    finalizeContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    timeoutMs?: number;\n    isConcurrencySafe?(args: unknown): boolean;\n    presentCall?(args: unknown): ToolCallView | undefined;\n    presentResult?(args: unknown, result: ToolResult): ToolResultView | undefined;\n}',
+    declaration: 'export interface ToolDefinition extends ToolSchema {\n    readonly output: ToolOutputDefinition;\n    execute(args: unknown, exec: ToolRunContext): Promise<unknown>;\n    projectContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    finalizeContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    timeoutMs?: number;\n    readonly mcpServer?: string;\n    isConcurrencySafe?(args: unknown): boolean;\n    presentCall?(args: unknown): ToolCallView | undefined;\n    presentResult?(args: unknown, result: ToolResult): ToolResultView | undefined;\n}',
   },
   {
     name: 'ToolDispatchExecution',

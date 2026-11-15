@@ -9288,6 +9288,9 @@ importers:
       '@moonweaveai/dsh-client-ui-layout':
         specifier: workspace:*
         version: link:../../client/ui-layout
+      '@moonweaveai/dsh-client-ui-plugin-manager':
+        specifier: workspace:*
+        version: link:../../client/ui-plugin-manager
       '@moonweaveai/dsh-client-ui-primitives':
         specifier: workspace:*
         version: link:../../client/ui-primitives
@@ -9300,6 +9303,9 @@ importers:
       '@moonweaveai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@moonweaveai/dsh-experimental-autonomy':
+        specifier: workspace:*
+        version: link:../autonomy
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
@@ -9318,6 +9324,9 @@ importers:
       '@moonweaveai/dsh-experimental-workforce':
         specifier: workspace:*
         version: link:../workforce
+      '@moonweaveai/dsh-settings':
+        specifier: workspace:*
+        version: link:../../settings/settings
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
@@ -9349,6 +9358,9 @@ importers:
       '@moonweaveai/dsh-api-gateway':
         specifier: workspace:*
         version: link:../../api/gateway
+      '@moonweaveai/dsh-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
       '@moonweaveai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -9373,6 +9385,9 @@ importers:
       '@moonweaveai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
+      '@moonweaveai/dsh-client-ui-space':
+        specifier: workspace:*
+        version: link:../../client/ui-space
       '@moonweaveai/dsh-experimental-duty':
         specifier: workspace:*
         version: link:../duty
@@ -10689,21 +10704,48 @@ importers:
       '@moonweaveai/cordis-plugin-include':
         specifier: workspace:~
         version: link:../../../vendor/include
+      '@moonweaveai/dsh-experimental-agent-bus':
+        specifier: workspace:*
+        version: link:../agent-bus
+      '@moonweaveai/dsh-experimental-budget':
+        specifier: workspace:*
+        version: link:../budget
+      '@moonweaveai/dsh-experimental-org':
+        specifier: workspace:*
+        version: link:../org
+      '@moonweaveai/dsh-experimental-task-market':
+        specifier: workspace:*
+        version: link:../task-market
+      '@moonweaveai/dsh-experimental-workforce':
+        specifier: workspace:*
+        version: link:../workforce
       '@moonweaveai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
       '@moonweaveai/dsh-loader-smoke':
         specifier: workspace:*
         version: link:../../test-support/loader-smoke
+      '@moonweaveai/dsh-project-graph':
+        specifier: workspace:*
+        version: link:../../workspace/project-graph
+      '@moonweaveai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
       '@moonweaveai/dsh-session-snapshot':
         specifier: workspace:*
         version: link:../../test-support/session-snapshot
+      '@moonweaveai/dsh-space':
+        specifier: workspace:*
+        version: link:../../workspace/space
       '@moonweaveai/dsh-storage-domain':
         specifier: workspace:*
         version: link:../../storage/storage-domain
       '@moonweaveai/dsh-storage-json':
         specifier: workspace:*
         version: link:../../storage/storage-json
+      '@moonweaveai/dsh-token-meter':
+        specifier: workspace:*
+        version: link:../../llm/token-meter
       js-yaml:
         specifier: ^4.3.2
         version: 4.3.2

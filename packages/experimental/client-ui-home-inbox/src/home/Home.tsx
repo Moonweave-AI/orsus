@@ -13,6 +13,8 @@ export interface HomeInjected {
 
 /** Props of the Home page: the injected port and the translator. */
 export interface HomeProps extends HomeInjected {
+  /** Current verified Space access, when the page belongs to the Web profile. */
+  readonly accessSignal?: AbortSignal
   /** Translate in the Home namespace. */
   readonly t: HomeTranslate
 }
@@ -33,12 +35,14 @@ const DOT: Readonly<Record<ResidentHeartbeat, StateDotState>> = { running: 'done
  * @param props - the Remote port and the translator.
  * @returns the column, a centered spinner, or the same column with a retry.
  */
-export function Home({ port, t }: HomeProps): ReactNode {
+export function Home({ port, t, accessSignal }: HomeProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
   useEffect(() => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
+    if (signal.aborted) return
     setLoad((current) => {
       if (current.status === 'ready') return { status: 'ready', view: current.view, refreshing: true }
       if (current.status === 'failed') return { status: 'failed', message: current.message, refreshing: true }
@@ -49,16 +53,16 @@ export function Home({ port, t }: HomeProps): ReactNode {
         ? { status: 'ready', view: current.view, refreshing: false, failure: key }
         : { status: 'failed', message: key, refreshing: false })
     }
-    void port.getToday(controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.getToday(signal).then((result) => {
+      if (signal.aborted) return
       if (result.ok) setLoad({ status: 'ready', view: result.value, refreshing: false })
       else message(failureMessage(result.error))
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       message({ key: 'error.generic' })
     })
     return () => { controller.abort() }
-  }, [port, attempt])
+  }, [port, attempt, accessSignal])
 
   if (load.status === 'loading') {
     return (

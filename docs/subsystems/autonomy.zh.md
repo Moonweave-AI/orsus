@@ -106,9 +106,10 @@ registerInbox(port: AutonomyInboxPort): () => void
  * @param toolName - registered tool name.
  * @param input - parsed model arguments.
  * @param charter - the calling resident's charter.
+ * @param tool - the definition the Agent resolves for the name, when known.
  * @returns the class, or the scope violation.
  */
-classify(agent: Agent, toolName: string, input: unknown, charter: Charter): ActionClassification
+classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification
 
 /**
  * Capture the current turn before starting a producer operation that can wait.
@@ -144,9 +145,10 @@ noteInput(session: Session, token: AutonomyTurnToken, trust: InputTrust): boolea
  * @param input - parsed model arguments.
  * @param charter - the calling resident's charter.
  * @param readTool - whether a live lease attests the exact resolved definition as read-only.
+ * @param tool - the definition the Agent resolves for the name, when known.
  * @returns every level that went into the result.
  */
-evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean): AutonomyEvaluation
+evaluate( agent: Agent, toolName: string, input: unknown, charter: Charter, readTool?: boolean, tool?: Readonly<ToolDefinition>, ): AutonomyEvaluation
 
 /**
  * Decide an external action from the authorizer's allowance and the policy cap.
@@ -217,4 +219,30 @@ capOf(residentId: ResidentId): AutonomyCapRecord | undefined
 Types: [ApprovalRef](resident.zh.md) · [ResidentId](resident.zh.md)
 
 Source: [`packages/experimental/autonomy/src/caps-types.ts`](../../packages/experimental/autonomy/src/caps-types.ts)
+
+<a id="autonomy-events"></a>
+
+### `autonomy/*` events
+
+<a id="autonomyuntrusted-send-drafted--emit"></a>
+
+#### `autonomy/untrusted-send-drafted` — emit
+
+A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft without running. Observers must not block: the tool denial does not wait for them.
+
+```ts cordis-catalog
+/**
+ * A resident turn that carried untrusted input attempted an external send and the call was stored as an inbox draft
+ * without running. Observers must not block: the tool denial does not wait for them.
+ * @param residentId - resident that attempted the send.
+ * @param sessionId - calling Session id.
+ * @param toolName - the drafted external-send tool.
+ * @mode emit
+ */
+'autonomy/untrusted-send-drafted'(residentId: ResidentId, sessionId: string, toolName: string): void
+```
+
+Types: [ResidentId](resident.zh.md)
+
+Source: [`packages/experimental/autonomy/src/index.ts`](../../packages/experimental/autonomy/src/index.ts)
 <!-- END GENERATED cordis-surface -->

@@ -13,7 +13,7 @@ import type { Charter, CronWindow, DutySpec, MemberRef, ResidentView } from '@mo
 import type { ResidentService, ResidentThreadRecord } from '@moonweaveai/dsh-experimental-resident'
 import type { MemoryItem, MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import {
-  Config, createDutyPlugin, apply, DutyError, DutyServiceImpl, DutyTriggerLimitError,
+  Config, createDutyPlugin, apply, DutyError, DutyServiceImpl,
   TriggerEventId, checkQuietHours, parseCronExpression, parseCronField, deriveTopicKey,
   routeTriggerEvent, evaluateAdmissionCheck, executeAdmission,
   type TriggerEvent, type TriggerSource, type TriageCandidate, type TriageDecision,
@@ -1731,10 +1731,6 @@ describe('Duty Admission Subsystem', () => {
     expect(raised).toMatchObject({ decision: 'dropped', reason: 'autonomy-cap' })
     expect(seen[1]).toEqual({ autonomyCap: 4, dutyAutonomy: 2 })
     expect(order.filter(step => step === 'followup')).toHaveLength(1)
-    const duty = createDummyDuty(dutyWatch, 'watch', 0, 10, 'automation')
-    await expect(executeAdmission({
-      ...base, id: TriggerEventId('cap-direct'), dedupeKey: 'cap-direct', limits: { autonomyCap: 1, budgetCap: 5 },
-    }, residentA, duty, undefined, ctx.residents)).rejects.toBeInstanceOf(DutyTriggerLimitError)
   })
 
   it('drops a limited trigger when ctx.autonomy cannot install the ceiling', async () => {

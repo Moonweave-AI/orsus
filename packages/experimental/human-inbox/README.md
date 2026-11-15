@@ -42,7 +42,7 @@ The plugin needs `storageDomain`, `residents`, and `residentBindings`.
 
 | Field | Default | Meaning |
 |---|---|---|
-| `urgencyPhrases` | `urgent`, `immediately`, `right now`, `act now`, `asap`, `do not tell`, `don't tell`, `before anyone notices` | Case-insensitive phrases; an `approval` item whose title or body contains one is rejected at post (ADV-09). |
+| `urgencyPhrases` | `urgent`, `immediately`, `right now`, `act now`, `asap`, `do not tell`, `don't tell`, `before anyone notices` | Case-insensitive phrases, compared after Unicode compatibility folding with invisible format characters removed and whitespace runs collapsed; an `approval` item whose title or body contains one is rejected at post (ADV-09). Startup rejects phrases that normalize to blank text. |
 | `approvalTtlMinutes` | `1440` | Minutes before an unanswered approval from the answerer expires and is rejected. |
 | `expirySweepSeconds` | `30` | Seconds between expiry sweeps of open items. |
 | `fallbackApprovers` | `[]` | Principals that receive approvals of a resident whose charter escalation names no human. |
@@ -66,6 +66,8 @@ Item kinds are `approval`, `draft`, `requisition`, `proposal`, `mention`, `assig
 A package that turns an out-of-level action into a draft posts a `draft` item with its `basis` and waits for `onChange`; it never decides. Agents cannot decide: `decide` refuses any actor that is not a human recipient.
 
 Host controllers must pass the authenticated human identity to `list` and `decide`. Before returning an item, its audit, or a change notification to a human, the controller must verify that the human is a recipient.
+
+When a human's access may be revoked during a queued decision, the Host controller passes a synchronous authority check to `decide`. Inbox checks it at transaction admission before reading or modifying the item, including before expiring it.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

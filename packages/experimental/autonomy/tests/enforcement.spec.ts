@@ -118,6 +118,27 @@ describe('resident binding and body authority', () => {
     expect(host.calls).toEqual([])
   })
 
+  it('hands classifiers the resolved definition and the calling resident, so a scope violation denies the call', async () => {
+    const host = await boot()
+    const agent = resident(host)
+    host.ctx.tools.register({
+      name: 'mcp__files__list', description: 'MCP tool', parameters: {}, mcpServer: 'files',
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => { host.calls.push('mcp__files__list'); return Promise.resolve('ran') },
+    })
+    const seen: unknown[] = []
+    host.service.registerClassifier((call) => {
+      seen.push([call.toolName, call.tool?.mcpServer, call.residentId])
+      return call.tool?.mcpServer === 'files'
+        ? { kind: 'scope-violation', actionClass: 'external-send', reason: 'Server files is not open to this resident.' }
+        : undefined
+    })
+    const result = await host.run(agent, 'mcp__files__list')
+    expect(result.error?.info?.code).toBe('AUTONOMY_SCOPE_VIOLATION')
+    expect(seen).toEqual([['mcp__files__list', 'files', 'ada']])
+    expect(host.calls).toEqual([])
+  })
+
   it('uses the exact resolved read definition instead of a declared name or its scoped replacement', async () => {
     const host = await boot()
     const agent = resident(host)

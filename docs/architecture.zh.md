@@ -2,21 +2,19 @@
 
 [English](architecture.md) | 中文
 
-改动 `packages/` 下的任何内容之前，请先阅读本文。本文假定你已了解 Cordis；如果尚未了解，请先阅读[入门](cordis-primer.zh.md)或[教程](cordis-tutorial/index.zh.md)。
+改动 `packages/` 前，请先阅读本文，并通过[入门](cordis-primer.zh.md)或[教程](cordis-tutorial/index.zh.md)了解 Cordis。
 
 ## Cordis
 
-[Cordis](cordis-primer.zh.md) 是 dsh 底层的框架：插件向共享上下文贡献服务、类型化事件和可逆的副作用。产品的每一部分都是插件，包括模型适配器、工具注册表、会话日志，以及 agent loop（智能体循环）本身，因此每个都可以从配置替换。
-
-不存在需要打补丁的特权内核：扩展 dsh 的方式是把插件挂载到其他插件旁边，而各项注册都是副作用，会在其插件卸载时撤销。
+[Cordis](cordis-primer.zh.md) 插件向共享上下文提供服务、类型化事件和可逆的副作用。配置可以替换任意插件，包括模型适配器、工具注册表、Session 日志和 agent loop。通过挂载插件扩展 dsh，卸载时撤销各项注册。
 
 ## Profile 与组合包
 
-运行中的 `dsh` 是一棵插件树，由启动时按序叠加的各层组合而成。
+`dsh` 启动时按顺序叠加各层，组成插件树。
 
 **profile** 是存放在 Harness home 中的具名组装。它列出自己叠放的组合包，存放自己安装的树外插件，并保存用户自己的 `cordis.patch.yml`。`web`、`headless`、`sdk`、`sdk-minimal` 和 `acp` 作为模板随发行版交付。
 
-**组合包**是 Cordis 配置项及其挂载代码的分发格式，因此它插入的内容始终可被其上各层 patch。
+**组合包**分发 Cordis 配置项及其挂载的代码。后续层可以对其配置项应用 patch。
 
 两者都在各自的 `package.json` 中通过 `dsh` 字段声明自己：`dsh.profile` 列出一个 profile 的组合包，`dsh.bundle` 指向一个组合包的 patch 文件。
 
@@ -28,13 +26,11 @@ YAML 控制 HMR：base 启用仅监视配置的 `dsh-hmr`；Headless、SDK 和 A
 
 base 提供用于 Web 和 Agent 的[插件管理器](../packages/boot/plugin-manager/README.zh.md)。
 
-要查看你的机器启动的配置树：
+应用自己的 patch 前，可查看组合后的配置树。
 
 ```sh
 dsh --profile web --dump-config
 ```
-
-它打印出的任何条目，都可以由你自己的 patch 替换。
 
 组装机制见 [app-boot](../packages/boot/app-boot/README.zh.md#profiles)；配置字段见生成的[配置目录](config-catalog.zh.md)。
 
@@ -135,11 +131,13 @@ Session 消费方只了解当前逻辑格式。仅 header 的 `stat` 与 `list` 
 
 ## 能力 seam
 
-一个 **seam** 是一项可替换能力，包含三种角色：声明接口的 **Service Definition**、实现它的 **Service Provider**，以及使用它的 **Consumer**（通常是面向模型的工具）。一个包可以合并承担多个角色，但单一角色本身不是 seam；添加一项能力意味着把三者一并设计（[能力图](capability-seams.zh.md)）。
+**Seam** 使能力可替换，设计时需同时考虑三种角色。**Service Definition** 声明接口，**Service Provider** 实现接口，**Consumer** 使用接口，通常是面向模型的工具。一个包可以承担多种角色，见[能力图](capability-seams.zh.md)。
 
-seam 正是替换一个提供方就能改变整个产品的原因。文件系统与进程提供方共享同一个执行世界，因此把它们指向远程沙箱，也就把 Bash、PTY 和 LSP 一并搬了过去，无需提供方专用 fork。[subagent 提供方](subsystems/subagent.zh.md)在同一个接口之后同样千差万别，从新建一个子 agent，到把一个轮次委派给另一个产品。
+文件系统与子进程提供方共享同一个执行环境。把它们指向远程沙箱即可一并迁移 Bash、PTY 和 LSP，无需维护提供方分支。[Subagent 提供方](subsystems/subagent.zh.md)共用一个接口，既能新建子 agent，也能把轮次委派给其他产品。
 
 [实验性 Agent Teams](subsystems/agent-team.zh.md) 通过显式启用的 `ctx.agentTeams`，在可继续 subagent 之上提供持久 roster、任务状态和直接 inbox 消息协作。
+
+实验性的组织系统插件需显式启用，可组合常驻 Agent、职责准入、Agent 消息、用工生命周期、信号路由和共享关键结果。
 
 ## 新行为的归属位置
 
@@ -167,5 +165,12 @@ seam 正是替换一个提供方就能改变整个产品的原因。文件系统
 | 在轮次边界 fork 会话 | `ctx.agents.create({ sessionId, seed, meta: { parentSession, seedLength } })`——只有经 agent-loop 发布的会话才会持久化 |
 | 在新后端存储会话 | 基于共享的句柄脚手架实现 `SessionPersistence`（`create`/`open`/`stat`/`list`/`export`） |
 | 将注册项限定到单个 agent | 使用该 agent 的 `agent.ctx` |
+| 创建常驻 Agent | 使用 [`ctx.residents`](subsystems/resident.zh.md) |
+| 投递外部职责触发事件 | 使用 [`ctx.duties.registerSource`](subsystems/duty.zh.md) |
+| 提供圈组成员和协调人 | 使用 [`ctx.agentBus.registerDirectory`](subsystems/agent-bus.zh.md) |
+| 添加常驻 Agent 角色模板 | 使用 [`ctx.roleTemplates.register`](subsystems/workforce.zh.md) |
+| 为监视职责接收记录 | 使用 [`ctx.signals`](subsystems/signals.zh.md) |
+| 计算已绑定数据的关键结果 | 使用 [`ctx.objectives.registerResolver`](../packages/experimental/objectives/README.zh.md) |
+| 添加 Space 保存视图类型 | [`ctx.spaceRegistry.registerViewKind`](../packages/workspace/space/README.zh.md#saved-view-kinds)，并注册带键的 [`space.view` 渲染器](../packages/experimental/client-ui-space-views/README.zh.md) |
 
-[扩展实操手册](cookbook/extension-cookbook.zh.md)将功能映射到能力，并索引[包](cookbook/adding-a-package.zh.md)、[工具](cookbook/adding-a-tool.zh.md)、[LLM（大语言模型）适配器](cookbook/adding-an-llm-adapter.zh.md)和[设置页](cookbook/adding-a-settings-card.zh.md)的分步指南。[Conversation 子系统](subsystems/conversation.zh.md)负责 Chat node 组装。
+组装指南见[扩展实操手册](cookbook/extension-cookbook.zh.md)，设置界面见[设置卡片指南](cookbook/adding-a-settings-card.zh.md)，聊天节点的组装见 [Conversation 子系统](subsystems/conversation.zh.md)。

@@ -28,25 +28,33 @@ export async function mountSpacePeerAuth(ctx: Context, contribution: TypertRemot
   const owner = new AbortController()
   ctx.effect(() => () => { owner.abort() }, 'space-peer-auth: Client lifetime')
   const unmountRemote = await ctx.remote.$mount(contribution)
-  const memberPeer: SpaceMemberPeerBinding = {
-    bind: async (token, signal) => {
-      if (connection.generation.getSnapshot() === undefined) throw new SpacePeerBindError('connection-unavailable')
-      const binding = new AbortController()
-      const scope = AbortSignal.any([owner.signal, signal, binding.signal])
-      scope.throwIfAborted()
-      const stop = connection.generation.subscribe(() => { binding.abort() })
-      scope.addEventListener('abort', stop, { once: true })
-      try {
-        await bindSpacePeer(connection, token, scope)
-        return memberLease(ctx.remote.spaceMemberSearch, scope)
-      } catch (error: unknown) {
-        binding.abort()
-        throw error
-      }
-    },
+  const memberBinding = ctx.inject(['remote.spaceMemberSearch'], (searchCtx) => {
+    const search = searchCtx.remote.spaceMemberSearch
+    const memberPeer: SpaceMemberPeerBinding = {
+      bind: async (token, signal) => {
+        if (connection.generation.getSnapshot() === undefined) throw new SpacePeerBindError('connection-unavailable')
+        const binding = new AbortController()
+        const scope = AbortSignal.any([owner.signal, signal, binding.signal])
+        scope.throwIfAborted()
+        const stop = connection.generation.subscribe(() => { binding.abort() })
+        scope.addEventListener('abort', stop, { once: true })
+        try {
+          await bindSpacePeerUntil(connection, token, scope, binding)
+          return memberLease(search, scope)
+        } catch (error: unknown) {
+          binding.abort()
+          throw error
+        }
+      },
+    }
+    return searchCtx.provide('spaceMemberPeerBinding', memberPeer)
+  })
+  await memberBinding.await()
+  return async () => {
+    owner.abort()
+    await memberBinding.dispose()
+    await unmountRemote()
   }
-  const unprovide = ctx.provide('spaceMemberPeerBinding', memberPeer)
-  return async () => { owner.abort(); unprovide(); await unmountRemote() }
 }
 
 function memberLease(remote: Context['remote']['spaceMemberSearch'], scope: AbortSignal): SpaceMemberPeerLease {
@@ -56,6 +64,7 @@ function memberLease(remote: Context['remote']['spaceMemberSearch'], scope: Abor
       const pending = AbortSignal.any([scope, signal])
       pending.throwIfAborted()
       const result = await remote.search({ query }, pending)
+      pending.throwIfAborted()
       if (!result.ok) throw result.error
       return new Set(result.value.pageIds.map(id => `space:${id}`))
     },
@@ -82,14 +91,43 @@ export class SpacePeerBindError extends Error {
  * @returns asynchronous, idempotent closure for explicitly ending the binding.
  */
 export async function bindSpacePeer(connection: ConnectionHandle, token: string, signal: AbortSignal): Promise<() => Promise<void>> {
+  const lifetime = new AbortController()
+  return bindSpacePeerUntil(connection, token, AbortSignal.any([signal, lifetime.signal]), lifetime)
+}
+
+async function bindSpacePeerUntil(
+  connection: ConnectionHandle, token: string, signal: AbortSignal, lifetime: AbortController,
+): Promise<() => Promise<void>> {
   signal.throwIfAborted()
   const http = connection.http
   if (http === undefined) throw new SpacePeerBindError('unsupported-carrier')
-  const proof = await exchange(http, token)
-  return authorize(http, proof, signal)
+  const started = performance.now()
+  const { proof, leaseMs } = await exchange(http, token)
+  if (leaseMs === undefined || signal.aborted) return authorize(http, proof, signal)
+
+  const remaining = Math.floor(leaseMs - (performance.now() - started))
+  if (remaining <= 0) {
+    lifetime.abort()
+    return authorize(http, proof, signal)
+  }
+  const timer = setTimeout(() => { lifetime.abort() }, remaining)
+  const stop = (): void => { clearTimeout(timer) }
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    const close = await authorize(http, proof, signal)
+    return () => {
+      signal.removeEventListener('abort', stop)
+      stop()
+      return close()
+    }
+  } catch (error) {
+    signal.removeEventListener('abort', stop)
+    stop()
+    throw error
+  }
 }
 
-async function exchange(http: ConnectionHttp, token: string): Promise<string> {
+async function exchange(http: ConnectionHttp, token: string): Promise<{ proof: string; leaseMs?: number }> {
   let response: Response
   try {
     response = await http.fetch(spacePeerBindRoute.slice(1), {
@@ -104,8 +142,16 @@ async function exchange(http: ConnectionHttp, token: string): Promise<string> {
   if (!response.ok) throw new SpacePeerBindError('bind-refused')
   try {
     const value: unknown = await response.json()
-    const proof: unknown = typeof value === 'object' && value !== null && 'proof' in value ? value.proof : undefined
-    if (typeof proof === 'string' && spacePeerProofPattern.test(proof)) return proof
+    if (typeof value === 'object' && value !== null && 'proof' in value) {
+      const { proof } = value
+      if (typeof proof === 'string' && spacePeerProofPattern.test(proof)) {
+        const leaseMs = 'leaseMs' in value ? value.leaseMs : undefined
+        if (leaseMs === undefined) return { proof }
+        if (typeof leaseMs === 'number' && Number.isSafeInteger(leaseMs) && leaseMs >= 0 && leaseMs <= 2_147_483_647) {
+          return { proof, leaseMs }
+        }
+      }
+    }
   } catch {
     throw new SpacePeerBindError('invalid-proof')
   }

@@ -142,9 +142,9 @@ export class AutonomyServiceImpl implements AutonomyService {
   }
 
   /** @inheritdoc */
-  classify(agent: Agent, toolName: string, input: unknown, charter: Charter): ActionClassification {
+  classify(agent: Agent, toolName: string, input: unknown, charter: Charter, tool?: Readonly<ToolDefinition>): ActionClassification {
     const writeRoots = this.scopes.flatMap(({ resolve }) => resolve(agent, charter))
-    return this.classifier.classify({ toolName, input, writeRoots })
+    return this.classifier.classify({ toolName, input, writeRoots, residentId: charter.residentId, tool })
   }
 
   /**
@@ -267,10 +267,12 @@ export class AutonomyServiceImpl implements AutonomyService {
   }
 
   /** @inheritdoc */
-  evaluate(agent: Agent, toolName: string, input: unknown, charter: Charter, readTool = false): AutonomyEvaluation {
+  evaluate(
+    agent: Agent, toolName: string, input: unknown, charter: Charter, readTool = false, tool?: Readonly<ToolDefinition>,
+  ): AutonomyEvaluation {
     const classification: ActionClassification = readTool
       ? { kind: 'class', actionClass: 'read' }
-      : this.classify(agent, toolName, input, charter)
+      : this.classify(agent, toolName, input, charter, tool)
     const state = this.current(agent.session)
     const turn = state?.limits
     const untrusted = state?.verified !== true

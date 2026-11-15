@@ -132,6 +132,7 @@ export async function syncTools(
     definitions.set(publicName, createMcpToolDefinition(ctx, {
       name: publicName,
       rawName: tool.name,
+      serverName: opts.serverName,
       description: tool.description ?? '',
       inputSchema: tool.inputSchema,
       outputSchema: tool.outputSchema,
@@ -200,6 +201,8 @@ export interface McpToolDefinitionOptions {
   name: string
   /** Upstream name used in result diagnostics. */
   rawName: string
+  /** Configured server namespace, published as the definition's trusted `mcpServer` identity. */
+  serverName?: string
   /** Upstream model-facing description. */
   description: string
   /** Upstream JSON input schema. */
@@ -232,6 +235,7 @@ export function createMcpToolDefinition(
   const projections = new WeakMap<ToolExecution, PreparedProjection>()
   return {
     name,
+    ...(options.serverName === undefined ? {} : { mcpServer: options.serverName }),
     description,
     parameters: inputSchema,
     output: createOutput(rawName, supportedOutputSchema(options.outputSchema)),

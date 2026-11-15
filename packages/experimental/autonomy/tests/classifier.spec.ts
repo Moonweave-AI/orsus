@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { ActionClassifier, DEFAULT_MERGE_DEPLOY_PATTERNS, isWithinRoots, type ActionClassification } from '../src/index.ts'
+import { ActionClassifier, DEFAULT_MERGE_DEPLOY_PATTERNS, isWithinRoots, type ActionClassification, type ResidentId } from '../src/index.ts'
 
 const roots = ['/work/tree']
 const classifier = () => new ActionClassifier(DEFAULT_MERGE_DEPLOY_PATTERNS)
 const classOf = (c: ActionClassifier, toolName: string, input: unknown = {}, writeRoots = roots): ActionClassification =>
-  c.classify({ toolName, input, writeRoots })
+  c.classify({ toolName, input, writeRoots, residentId: 'ada' as ResidentId })
 
 describe('isWithinRoots', () => {
   it('accepts the root, children, and relative paths, and rejects escapes', () => {

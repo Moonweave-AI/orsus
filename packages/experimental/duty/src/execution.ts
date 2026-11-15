@@ -4,22 +4,12 @@
  */
 
 import type { Agent } from '@moonweaveai/dsh-agent'
-import { createUserMessage, type ContentBlock } from '@moonweaveai/dsh-llm'
+import { createUserMessage, type ContentBlock, type UserMessage } from '@moonweaveai/dsh-llm'
 import type { DutyId, DutySpec, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import type { ActivatedDecision, CoalescedDecision, TriggerEvent } from './types.ts'
-
-/** The trigger ceiling could not be installed, so the resident was not followed up. */
-export class DutyTriggerLimitError extends Error {
-  /** Admission drop reason this failure maps to. */
-  readonly reason = 'autonomy-cap' as const
-  constructor() {
-    super('the autonomy cap could not be installed before the resident ran')
-    this.name = 'DutyTriggerLimitError'
-  }
-}
 
 declare module '@moonweaveai/dsh-llm' {
   interface MessageSourceMap {
@@ -79,11 +69,10 @@ function frameJson(value: string | readonly ContentBlock[]): string {
  * @param residents - resident service to open threads.
  * @param memory - optional memory service for relevant fact recall.
  * @param memoryRecallLimit - maximum memory items to inject.
- * @param installLimits - installs trigger ceilings before follow-up. Required when the event carries limits.
- * @returns activated or coalesced admission decision.
- * @throws DutyTriggerLimitError when the event carries limits and they cannot be installed.
+ * @param gate - synchronous final admission check. A result withholds both messages. Omit to deliver without this check.
+ * @returns activated or coalesced admission decision, or the withholding result from the gate.
  */
-export async function executeAdmission(
+export async function executeAdmission<Withheld = never>(
   event: TriggerEvent,
   residentId: ResidentId,
   duty: DutySpec,
@@ -91,15 +80,12 @@ export async function executeAdmission(
   residents: ResidentService,
   memory?: MemoryService,
   memoryRecallLimit = 10,
-  installLimits?: (agent: Agent) => boolean,
-): Promise<ActivatedDecision | CoalescedDecision> {
+  gate?: (agent: Agent) => Withheld | undefined,
+): Promise<ActivatedDecision | CoalescedDecision | Withheld> {
   const topicKey = explicitTopicKey ?? deriveTopicKey(duty.topicKey.template, event, duty.id)
   const agent = await residents.openThread(residentId, topicKey)
-  if (event.limits !== undefined && installLimits?.(agent) !== true) throw new DutyTriggerLimitError()
-  const isRunning = agent.status === 'running'
-
-  // If idle, inject relevant recalled memory before delivery
-  if (!isRunning && memory !== undefined) {
+  let memoryMessage: UserMessage | undefined
+  if (agent.status === 'idle' && memory !== undefined) {
     const textBlocks: string[] = []
     for (const block of event.payload) {
       if (block.type === 'text' && typeof (block as { text?: unknown }).text === 'string') {
@@ -115,19 +101,18 @@ export async function executeAdmission(
           limit: memoryRecallLimit,
         })
         if (recalled.length > 0) {
-          const memoryContent = formatMemoryBlock(recalled)
-          agent.inject(createUserMessage({
-            content: [{ type: 'text', text: memoryContent }],
+          memoryMessage = createUserMessage({
+            content: [{ type: 'text', text: formatMemoryBlock(recalled) }],
             source: { kind: 'user' },
-          }))
+          })
         }
-      } catch {
-        // Recall failure does not block execution of the duty
+      } catch (_error: unknown) {
+        // Recall failure does not block a trigger that still passes admission.
       }
     }
   }
 
-  agent.followup(createUserMessage({
+  const triggerMessage = createUserMessage({
     content: [{
       type: 'text',
       text: [
@@ -146,7 +131,13 @@ export async function executeAdmission(
       ...(event.origin.ref === undefined ? {} : { ref: event.origin.ref }),
       trust: event.trust,
     },
-  }))
+  })
+  const withheld = gate?.(agent)
+  if (withheld !== undefined) return withheld
+
+  const isRunning = agent.status === 'running'
+  if (!isRunning && memoryMessage !== undefined) agent.inject(memoryMessage)
+  agent.followup(triggerMessage)
 
   if (isRunning) {
     return {

@@ -1,9 +1,9 @@
 /** Browser entry of the Home and Inbox pages. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { inject as homeInject, registerHome } from '../home/mount.ts'
-import { inject as inboxInject, registerInbox } from '../inbox/mount.ts'
-import { inject as plannerInject, registerPlanner } from '../planner/mount.ts'
+import type {} from '@moonweaveai/dsh-api-remotes/client'
+import remote from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
+import { pagesInject, registerPages } from './pages.ts'
 
 export type { HomeKey } from '../home/locales.ts'
 export type { HomePort } from '../home/port.ts'
@@ -15,16 +15,14 @@ export type { PlannerKey } from '../planner/locales.ts'
 export type { PlannerPort } from '../planner/port.ts'
 export { Planner, type PlannerInjected, type PlannerProps } from '../planner/Planner.tsx'
 
-/** Required browser services: the union of every page this package registers. */
-export const inject = [...homeInject, ...inboxInject.filter(service => !homeInject.includes(service)),
-  ...plannerInject.filter(service => !homeInject.includes(service) && !inboxInject.includes(service))]
+/** Services used to mount the generated methods and register the pages. */
+export const inject = ['remote', 'slots', 'locale']
 
 /**
- * Register every page of this package on the Client Context.
- * @param ctx - Client Context with the declared `inject` services available.
+ * Mount the generated Remote contribution before making the pages available.
+ * @param ctx - Client Context that owns the Remote methods and panels.
  */
-export function apply(ctx: ClientContext): void {
-  registerHome(ctx)
-  registerInbox(ctx)
-  registerPlanner(ctx)
+export async function apply(ctx: ClientContext): Promise<void> {
+  await ctx.remote.$mount(remote)
+  await ctx.inject(pagesInject, registerPages)
 }

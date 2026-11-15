@@ -97,6 +97,8 @@ export function apply(ctx: Context) {
 
 交付应用通过 `packages/bundle/*/cordis.patch.yml` 提供 profile 层，产品 `dsh` 启动器通过具名 profile 负责 Web、ACP、SDK 与一次性 headless 执行。可选的用户 overlay 位于 `apps/cli/config/examples/`；profile 集成测试位于 `apps/cli/tests/profiles/`，包专属 Loader 组合则留在对应包的测试目录中。
 
+扩展实验性的组织系统包时，可参考[编写职责触发源](writing-a-trigger-source.zh.md)和[编写常驻 Agent 角色模板](writing-a-role-template.zh.md)。
+
 <a id="the-feature--mechanism-map"></a>
 
 ## 功能→机制映射

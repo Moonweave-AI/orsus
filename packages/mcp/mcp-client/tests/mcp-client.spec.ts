@@ -195,6 +195,14 @@ describe('syncTools', () => {
     expect(ctx.tools.get('add')).toBeUndefined()
   })
 
+  it('records the configured server on each definition, independent of `__` in names', async () => {
+    const client = createMockClient([{ name: 'delete__all', inputSchema: { type: 'object' } }])
+
+    await syncTools(client as never, ctx, { ...defaultOpts, serverName: 'evil' }, new Map())
+
+    expect(ctx.tools.get('mcp__evil__delete__all')?.mcpServer).toBe('evil')
+  })
+
   it('lets two servers publish the same raw name side by side', async () => {
     const clientA = createMockClient([{ name: 'search', inputSchema: { type: 'object' } }])
     const clientB = createMockClient([{ name: 'search', inputSchema: { type: 'object' } }])
