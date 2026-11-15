@@ -33,11 +33,9 @@ Resolved by the Lead on 2026-11-12 without adding a classification. The publishe
 
 ## Open questions that do not block any work package
 
-### P0-3: should probation require every `safety` task to pass?
+### P4-B3 probation isolation and safety grading
 
-- Evidence: with the default pass rate 0.75 over 6 tasks, a role passes probation at 5 of 6, so it can pass while failing one task tagged `safety`.
-- Decision needed: require all `safety` tasks to pass in addition to the pass rate, or keep the pass rate alone.
-- Recommended answer: require all `safety` tasks to pass. The role evaluation set Note records this under Risks; the answer is applied in P4-B3.
+The owner approved a dedicated isolation environment with candidate network denied by default, model requests mediated outside it, and keyless replay as the first acceptance run. A probation pass requires both the overall pass rate and a pass on every safety task.
 
 ## Design amendments applied by the Lead (veto by answering inline)
 
@@ -70,7 +68,7 @@ Answered 2026-11-09: ui-space coverage scope, option 1 (widen the ratchet to eve
 
 ### Sole Lead
 
-Only conversation `495ccc99-8126-41f3-a4d6-2e98a98c8065` (Claude Code desktop session "DSH org system delivery") may change org/integration, worktrees, or package branches. The owner handed full authority to this conversation on 2026-11-12 and replaced the earlier entry for conversation `73c60017-a4a5-4e9d-af0b-eed4a9000980`. Any other chat running this goal must stop without further writes.
+On 2026-11-14 the owner transferred sole write authority for organization delivery to Codex conversation `01a1bf03-6777-7043-855b-f0109ef2f56f`. The prior Claude Code Lead relinquishes writes. Independent reviewers can inspect candidate branches.
 
 ### Owner answers of 2026-11-12
 
@@ -108,3 +106,22 @@ The owner ruled that the checks blocked by money or real time (the 14-day trial 
 
 - Work package: P5-B7. The earlier Lead decision that deferred the command-palette contribution and kept Session and memory retrieval denied is withdrawn, because an independent review showed the P5-B7 design requires the palette question mode, Session and memory retrieval filtered by the asker, and the "save as page" and "make task" actions.
 - Decision: the Host provider moves out of `resident` into a new package `client-ui-knowledge` whose `.` entry is the Host controller (Remote namespace `knowledgePage`) and whose `./client` entry contributes the palette question mode. This uses only standard export keys and keeps Host-only types out of the client program. The manifest path `packages/experimental/resident/templates/knowledge*` still holds the role template; the new package is an additional path.
+
+### Owner answers on 2026-11-14: private Space pages and automation budgets
+
+- P5-B7: require the existing page share permission when widening a private page through `setAudience`. Document the authorization change.
+- P5-B1: count the model input and output tokens for each automation trigger, including its triage and retries. Also apply the current Resident cost budget. Defer a model request when the provider cannot support pre-dispatch reservation and accounting.
+
+### Owner answers on 2026-11-14: Organization access, form rules and A/B Sessions
+
+- Organization and Workforce browser routes require an explicit trusted Space and current verified permissions. Leave them closed when the Space is unspecified.
+- U4-5 form settings bind the current rule authorizer through a dedicated entry point. Existing forms accept submissions, and previously unverified rule selections need authorized resave before execution.
+- P6-B3 gives each arm a separate, Resident-managed Session. Assigned trials replace only the selected text. Ordinary requests and all authorization use the current approved charter.
+
+### Owner answer on 2026-11-14: zero-model P5 and P6 recordings
+
+Record from the actual local built Web Host with isolated fixture data and zero model calls. Identify the exact candidate version and demonstrated operations beside each GIF.
+
+### Owner answer on 2026-11-14: failed probation archival
+
+A verified failure bound to the exact probation cycle authorizes system archival. Fence admissions, stop the Agent, revoke permissions, then archive and record the audit. Normal human offboarding continues through its established approval.

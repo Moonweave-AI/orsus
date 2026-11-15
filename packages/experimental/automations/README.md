@@ -26,7 +26,7 @@ English | [中文](README.zh.md)
 
 ### When to choose it
 
-Choose it when a page, database, or project should carry rules such as "when a task becomes Done, notify the owner" or "every Monday ask the analyst resident for a summary". Other packages call the service. This package registers no model tools. It registers the `a2a-call` executor, which calls `ctx.a2aPeers` when that service is present. The packages that own MCP servers and webhooks register those executors and feed events.
+Choose it when a page, database, or project should carry rules such as "when a task becomes Done, notify the owner" or "every Monday ask the analyst resident for a summary". Other packages call the service. This package registers no model tools. It registers the `a2a-call`, `mcp-call`, and `http` executors. `a2a-call` calls `ctx.a2aPeers` when that service is present. `mcp-call` calls the tool `ctx.tools` published for a configured MCP server. `http` calls a hostname listed in `httpAllowedHosts`; an empty allowlist denies every host.
 
 ### Minimal configuration
 
@@ -56,6 +56,10 @@ The plugin needs `storageDomain`, `duties`, `humanInbox`, and `spaceRegistry`. E
 | `maxDueRecordsPerScan` | 500 | Most due records examined for one rule in one scan. |
 | `externalTimeoutSeconds` | 30 | Seconds an external executor may run before its call is aborted. |
 | `approvalExpiryHours` | 72 | Hours before an approval request for an external action lapses. |
+| `httpAllowedHosts` | `[]` | Exact hostnames an `http` action may call. Empty denies every host. |
+| `httpTimeoutSeconds` | 30 | Seconds before an `http` action is aborted. |
+| `httpMaxBodyBytes` | 1000000 | Largest `http` request or response body, in bytes. |
+| `httpCredentialRef` | empty | Credential reference sent as a bearer token. Empty sends no credential. |
 
 ### Using the service
 
@@ -68,7 +72,7 @@ The service is an in-process capability for trusted Host plugins. Operations tha
 | `ingest(event)` | Dispatch an `AutomationEvent` to every matching enabled rule and return the runs it produced. Repeating an event id for a rule starts no second run. |
 | `test(id, event)` | Report whether a sample event matches, whether the conditions pass, which actions would run, and whether any would wait for approval. It writes, delivers, and sends nothing. |
 | `runs({ ruleId, limit })` / `onRun` | Read run history, newest first, or observe stored run changes. |
-| `registerExecutor(kind, executor)` | Register the provider of one external action kind. The plugin registers `a2a-call`. One executor per kind. Returns the disposer. |
+| `registerExecutor(kind, executor)` | Register the provider of one external action kind. The plugin registers `a2a-call`, `mcp-call`, and `http`. One executor per kind. Returns the disposer. |
 
 The package forwards Space changes itself: `space/record-event` becomes `record.created`, `record.status.changed`, `record.property.changed`, `comment.created`, or `record.button`, and `space/comment-mentioned` becomes `mention`. Owners of other event sources call `ingest` with `chat.message`, `form.submitted`, `signal`, or `webhook` events.
 
@@ -106,14 +110,14 @@ Actions run in order and stop at the first `failed` or `denied` action; later ac
 | `set-property`, `move`, `assign` | Space performs the change on the event's record as the authorizer. |
 | `create-record` | Space creates a `content` or `task` page under `parentId`, or under the scope page. |
 | `notify` | An inbox `reminder` item addressed to the listed humans, sent in the authorizer's name. |
-| `ask-resident` | A `TriggerEvent` of kind `automation` targets the resident through `ctx.duties.deliver`, so triage, admission, budget, and autonomy checks apply. The event keeps its trust, and record and event text is framed as data. |
+| `ask-resident` | A `TriggerEvent` of kind `automation` targets the resident through `ctx.duties.deliver`. The event carries `limits` with `autonomyCap` and `budgetCap`. Duty admission drops a budget cap of zero, and `ctx.autonomy` allows no further action once a positive cap is spent, and installs the autonomy ceiling through `ctx.autonomy` before follow-up. The event keeps its trust, and record and event text is framed as data. |
 | `mcp-call`, `http`, `a2a-call` | See below. |
 
-Before each data action the engine rechecks that the authorizer can read the record, and for writes can write it. Space repeats its own checks inside its write queues. An authorizer who lost access gets a `denied` receipt and no write. A property change that Space holds for a human preview fails; automation cannot confirm it.
+Before each data, notify, ask-resident, and external action the engine rechecks that the authorizer can write the event's record, or the scope page when the event has no record. Space repeats its own checks inside its write queues. An authorizer who lost access gets a `denied` receipt and no write. A property change that Space holds for a human preview fails; automation cannot confirm it.
 
 ### External actions
 
-An external action runs only when the authorizer approved the rule's current external actions: `create` or `update` with `approveExternal: true`, edited by the authorizer, stores a digest of those actions, and changing any of them removes the approval. Without a current approval the engine posts an inbox `approval` item to the authorizer and the receipt is `pending-approval`; the run stays open. When the authorizer approves, the action runs with the executor registered for its kind and the receipt is updated, using the action as it was when the request was made. Rejection or expiry marks the receipt `denied`. An approval that arrives after the rule was disabled, removed, or reassigned runs nothing. Each executor call receives the rule id, the run id, the authorizer as approver of record, and an `AbortSignal` that fires on timeout or close. An `a2a-call` also receives the action's resident as `actor`. The executor passes that resident into `ctx.a2aPeers.sendMessage` and does not pass the event actor. The `http` action accepts only `http` and `https` URLs without embedded credentials.
+An external action runs only after `ctx.autonomy` allows it for the rule authorizer. The action class is `external-send`. Allowance 0 denies the action, including one with a stored digest. A higher allowance still needs a stored digest from `approveExternal: true` or a fresh inbox approval. Without that approval the engine posts an inbox `approval` item and the receipt is `pending-approval`. Before the executor runs, the engine stores an execution claim. If the completion commit fails, recovery records the remote outcome as uncertain and does not send the action again unless the executor sets `idempotent`, in which case it retries with the same `idempotencyKey`. Each call receives the rule id, the run id, the authorizer, the key, and an `AbortSignal`. The engine starts no call after shutdown begins, and `close()` waits for every started executor to settle, including one that already timed out. A timeout or abort records that the remote outcome is uncertain. An `a2a-call` passes the action's resident as `actor` and the signal into `ctx.a2aPeers.sendMessage`. An `http` action accepts only `http` and `https` URLs without embedded credentials, and only a hostname on `httpAllowedHosts`. An `mcp-call` uses the public tool name `mcp__<server>__<tool>`.
 
 ### Existing Space automations
 
@@ -121,7 +125,7 @@ Space property automations and button triggers appear in `list` and `get` as rea
 
 ### Runs
 
-Each dispatch stores one `automation_run` before any action starts, with receipts per action. A run left `running` by a restart is marked `failed` on the next start and its actions are not repeated. Outcomes are `succeeded`, `partial`, `failed`, `denied`, `skipped` (loop guard), and `pending-approval`. An `ask-resident` action that admission drops or defers is a receipt status, not a failure of the run. A loop guard limits how often one rule starts for one record in `loopWindowSeconds`, which stops a rule whose own change triggers it again.
+Each dispatch stores one `automation_run` before any action starts, with receipts per action. A run left `running` by a restart is marked `failed` on the next start and its actions are not repeated. Outcomes are `succeeded`, `partial`, `failed`, `denied`, `skipped` (loop guard), and `pending-approval`. An `ask-resident` action that admission drops or defers is a receipt status, and the run can still succeed. A loop guard limits how often one rule starts for one record in `loopWindowSeconds`. Records created by that rule's `create-record` action share the source record's budget, which stops a cascade of new pages.
 
 ### Timers
 
@@ -129,7 +133,7 @@ Each dispatch stores one `automation_run` before any action starts, with receipt
 
 ### Storage
 
-The `automation_rule` domain holds `rules`. The `automation_run` domain holds `runs` and `pending_external`, keyed by inbox item id, so a run update and its pending approvals commit together.
+The `automation_rule` domain holds `rules` at version 1. The `automation_run` domain holds `runs` and `pending_external`, keyed by inbox item id, at version 2. Opening a version 1 store runs an explicit migration that keeps its rows. A pending row may carry the event trust, the page id, and an execution claim.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -159,10 +163,9 @@ The trigger text is appended as a new user message and does not change an alread
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- `autonomyCap` and `budgetCap` of an `ask-resident` action are stated in the trigger text; duty admission has no per-trigger field to enforce them, so the resident's charter and duty autonomy still decide.
-- External actions use the authorizer's stored approval or an inbox approval, not the per-session `ctx.autonomy` evaluation, because that evaluation needs a live resident turn. The A2A client's own cap still applies to the resident passed as `actor`.
-- No `mcp-call` or `http` executor ships here; until one registers, an approved action of those kinds fails with `No executor is registered`. `a2a-call` is registered by this package and fails when `ctx.a2aPeers` is absent.
-- An `a2a-call` that exceeds `externalTimeoutSeconds` is recorded as failed. The A2A client does not take this package's `AbortSignal`, so the peer HTTP request can still finish.
+- An `ask-resident` action whose ceiling cannot be installed, because `ctx.autonomy` is absent, is dropped. A positive `budgetCap` counts the tokens the resident's assistant messages report after the ceiling is installed; once spent, `ctx.autonomy` allows no further action, but a model response already in progress still completes.
+- `ctx.a2aPeers` still applies its own level-1 cap to the resident passed as `actor`.
+- `a2a-call` fails when `ctx.a2aPeers` is absent. `mcp-call` fails when `ctx.tools` has no `execute`. `http` fails closed when the credential reference is set and the secret cannot be resolved.
 - Space property automations and buttons are listed but cannot be edited through this service.
 - A `notify` action sends an inbox reminder, not a Space page notice.
 - Text templating of action values is not supported; `set-property` and `notify` use the stored text as written.

@@ -52,7 +52,7 @@ interface SkillProvider {
 ```
 
 ```ts type-equiv
-/** Registration-scoped lifecycle and invalidation capability borrowed by one provider. */
+/** Registration-scoped lifecycle and invalidation capability borrowed by one provider or gate. */
 interface SkillProviderControl {
   /** Aborts if registration fails or when the exact provider registration is disposed. */
   readonly signal: AbortSignal
@@ -282,6 +282,17 @@ Layered registry of skill providers, the host+per-scope shape the tools registry
  *   composite effects may yield it directly to preserve teardown ordering.
  */
 registerProvider(create: (control: SkillProviderControl) => SkillProvider): () => void
+
+/**
+ * Register a visibility gate synchronously during plugin apply, into the calling context's layer.
+ * Every gate of the global layer and of the viewing scope's chain is consulted for every candidate
+ * of every layer before duplicate names are resolved, so a gate can both withhold a name from all
+ * providers and pin a name to one provider's bytes. A gate that throws rejects the candidate.
+ * Duplicate names within one layer throw. Fiber disposal removes the gate and invalidates catalog caches.
+ * @param create - synchronous factory receiving this registration's lifecycle and invalidation control.
+ * @returns the exact Cordis effect disposer that removes this gate.
+ */
+registerGate(create: (control: SkillProviderControl) => SkillGate): () => void
 
 /**
  * Register a borrowed readonly runtime skill into the calling context's

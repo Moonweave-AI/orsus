@@ -48,9 +48,12 @@ kind: "package-reference"
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-sandbox-local)是每个受支持字段及其 JSDoc 的穷尽式真源。
 
+<a id="confined-execution-and-enforcement"></a>
 ### 受限执行与强制执行
 
 挂载提供方后，命令在你逐调用解析的模式下运行。强制执行是报告的事实，而非承诺：`full` 表示后端管辖模式承诺的每个文件操作，`partial` 表示它只管辖子集——Windows ACL 档（硬链接、读取不受限与 AppContainer ACL 边界）与较旧的 Landlock ABI 是当前的部分强制执行情形，因此需要绝对边界的消费方可以拒绝或向上暴露它们。被拒绝的文件操作通过后端的拒绝方言呈现，执行命令前失败的 runner 会报告结构化的 runner 失败签名。
+
+直接调用 `confine()` 并携带 `network: 'deny'` 时，bwrap 会增加 `--unshare-net`，Seatbelt 会增加 `(deny network*)`。Bwrap 为命令创建独立的 IP 网络命名空间；共享文件系统仍可能暴露本地 Unix 域 IPC 套接字。Seatbelt 拒绝其网络操作类别。Landlock 与 Windows ACL 不实现该请求，并以 `SANDBOX_UNAVAILABLE` 失败。自定义的 bwrap 兼容 runner 会在现有操作方断言下收到 `--unshare-net`。字段缺省时保留后端原有网络行为。
 
 ### 失败与恢复
 

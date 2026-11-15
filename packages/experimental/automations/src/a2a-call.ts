@@ -20,13 +20,13 @@ export interface A2aCallClient {
    * Send one message to a configured peer.
    * @param peer - peer name from the action.
    * @param message - text and optional continuation.
-   * @param options - the resident the run is acting as.
+   * @param options - the resident the run is acting as, and the signal that aborts the peer request.
    * @returns the peer task id.
    */
   sendMessage(
     peer: string,
     message: A2aPeerMessage,
-    options: { readonly actor: ResidentId },
+    options: { readonly actor: ResidentId; readonly signal: AbortSignal },
   ): Promise<{ readonly task: { readonly id: string } }>
 }
 
@@ -67,14 +67,14 @@ async function executeA2aCall(action: ExternalAction, context: ExternalContext, 
   if (actor === undefined) throw new Error('a2a-call requires the acting resident')
   const client = readA2aCallClient(lookup())
   if (client === undefined) throw new Error('ctx.a2aPeers is not available')
-  if (isAborted(context.signal)) throw new Error('the A2A call was aborted')
+  if (isAborted(context.signal)) throw new Error('the A2A call was aborted; the remote outcome is uncertain')
   const message: A2aPeerMessage = {
     text: action.text,
     ...(action.taskId === undefined ? {} : { taskId: action.taskId }),
     ...(action.contextId === undefined ? {} : { contextId: action.contextId }),
   }
-  const result = await client.sendMessage(action.peer, message, { actor })
-  if (isAborted(context.signal)) throw new Error('the A2A call was aborted')
+  const result = await client.sendMessage(action.peer, message, { actor, signal: context.signal })
+  if (isAborted(context.signal)) throw new Error('the A2A call was aborted; the remote outcome is uncertain')
   return result.task.id
 }
 

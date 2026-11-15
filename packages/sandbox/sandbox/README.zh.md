@@ -61,6 +61,10 @@ kind: "package-reference"
 
 强制执行逐调用报告：`full` 表示后端管辖模式承诺的每个文件操作，`partial` 表示活动后端或较旧的内核 ABI 只管辖子集——Windows ACL 档与较旧的 Landlock ABI 是当前的部分强制执行情形，需要绝对边界的消费方可以拒绝或向上暴露它们。
 
+### 网络拒绝
+
+可信消费方可在受限 `SandboxPolicy` 中携带 `network: 'deny'`，直接调用 `confine()`。字段缺省时，提供方保留正常的网络行为。无法应用所请求网络限制的提供方必须在返回 argv 前抛出 `SandboxUnavailableError`。该字段不是模式，不能与 `danger-full-access` 一同使用，也不添加面向模型的升权选项。本地后端的语义与限制见 [sandbox-local](../sandbox-local/README.zh.md#confined-execution-and-enforcement)。
+
 ### 被拒绝的调用与升权
 
 受限调用被拒绝时，操作会报告指明模式的拒绝标记——`[sandbox: file access denied under <mode> mode]`——组合声明升权能力时还会给出升权提示。模型可以用 `sandbox_permissions`（足以放行的最窄更宽模式）加 `justification` 重试一次完全相同的调用；审批服务为操作取得同意。请求保留审计原因，同时提供英文和中文展示文案，模型给出的理由保持原样。缺失的译文遵循语言服务的回退链，最终回退到英文；请求方负责自己的展示译文。更宽的模式需要审批，且只作用于该次调用。重复指定调用的生效模式无需审批即可成功；更窄的目标仍然无效。
@@ -163,7 +167,7 @@ sandbox mode "<mode>" is requested but no sandbox backend is usable on this host
 
 这些限制说明该 seam 何时不合适，或何时需要特别运维。它们是当前包约束，不是通用沙箱对比或任务积压。
 
-- **文件操作是完整的策略词汇**——该 seam 不表达网络、进程、系统调用、设备或凭据限制。
+- 模式控制文件操作。可信的直接消费方还可请求网络拒绝；该 seam 不表达进程、系统调用、设备或凭据限制。
 - **只支持与宿主共享文件系统和内核的限制**——容器、microVM 与远程执行需要替换能力实现，而不是在此添加提供方。
 - **拒绝报告是一种 stderr 方言**——该 seam 返回后端签名，而非类型化运行时拒绝通道，需要分类的消费方必须从子进程输出推断。
 - **Runner 诊断使用带内通道**——退出状态与 stderr 证据无法证明匹配行由哪个进程写入，因此故意模仿 runner 的受限子进程可能造成错误的可用性或诊断归因；这无法绕过隔离，带外 runner 状态通道暂缓实现。

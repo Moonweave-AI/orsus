@@ -22,10 +22,3 @@ export interface PlannerPort {
    */
   place(request: PlannerPlaceRequest, signal?: AbortSignal): Promise<RemoteResult<PlannerPlacement>>
 }
-
-declare module '@moonweaveai/dsh-api-gateway/client' {
-  interface ClientRemote {
-    /** Planner namespace, present when the Host mounts the Planner controller. */
-    planner: PlannerPort
-  }
-}

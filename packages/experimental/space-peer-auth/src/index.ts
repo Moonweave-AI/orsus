@@ -191,7 +191,8 @@ export function apply(ctx: Context): void {
       const binding = { peer, identity, isCurrent: login.isCurrent, cancelExpiry: scheduleExpiry(key, login.expiresAt) }
       bindings.set(key, binding)
       verifiedPeers.set(peer, binding)
-      return Response.json({ proof }, { headers: { 'cache-control': 'no-store' } })
+      return Response.json({ proof, leaseMs: Math.max(0, login.expiresAt - systemClock.now().getTime()) },
+        { headers: { 'cache-control': 'no-store' } })
     },
   })
   ctx.connection.fetch.register({

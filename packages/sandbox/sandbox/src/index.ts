@@ -25,7 +25,7 @@ export { canonicalPath, writableRoots } from './roots.ts'
  * File-effect policy for confined processes. `read-only` permits only required
  * sinks such as `/dev/null`; `workspace-write` also permits the workspace and a
  * backend-defined temp area; `danger-full-access` bypasses confinement. Network
- * and process visibility are outside this vocabulary.
+ * and process visibility are outside this mode vocabulary.
  */
 export type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access'
 
@@ -70,6 +70,12 @@ export type SandboxEnforcement = 'full' | 'partial'
 export interface SandboxPolicy extends SandboxExecutionPolicy {
   /** The file-effect mode this execution runs under. */
   mode: ConfinedSandboxMode
+  /**
+   * Deny network access for this confined invocation. When absent, retain the backend's normal network
+   * behavior. Providers that cannot enforce denial must reject with `SandboxUnavailableError`.
+   * This requirement applies to direct `confine()` calls; it cannot accompany an unconfined mode.
+   */
+  network?: 'deny'
 }
 
 /**

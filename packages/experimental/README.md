@@ -79,6 +79,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-ui-space-chat`](client-ui-space-chat/README.md) | Chat page: channels, structured bus cards with reassign, freeze, and escalate, and message-to-task conversion | — |
 | [`client-ui-space-views`](client-ui-space-views/README.md) | Renderer slot and install notice for Space saved view kinds | — |
 | [`client-ui-command-palette`](client-ui-command-palette/README.md) | Global command palette for Web: jump, create, commands, and search | `ctx.commandPalette` |
+| [`client-ui-knowledge`](client-ui-knowledge/README.md) | Command-palette questions with citations the asker can read, saved as a page or a task | `ctx.knowledgePage` |
 | [`memory`](memory/README.md) | Resident memory Service Definition: valid-time facts, trust levels, and as-of recall | `ctx.memory` |
 | [`memory-sqlite`](memory-sqlite/README.md) | SQLite provider for `ctx.memory`: valid-time facts, FTS5 recall, nightly consolidation, optional vector index | `ctx.memory` |
 | [`duty`](duty/README.md) | Duty admission pipeline, trigger sources, quiet hours gating, and admission ledger | `ctx.duties` |
@@ -95,8 +96,8 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`rituals`](rituals/README.md) | Ritual templates and scheduling: stand-up, weekly and monthly review, sprint, war room, and retrospective | `ctx.rituals` |
 | [`signals`](signals/README.md) | Signal pipeline: normalize feed, message, webhook, Space, and A2A inputs into clustered, scored stories | `ctx.signals` |
 | [`objectives`](objectives/README.md) | Objective tree: north star, objectives, and key results whose values follow bound records | `ctx.objectives` |
-| [`a2a`](a2a/README.md) | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a client for external agents | `ctx.a2aPeers` |
 | [`automations`](automations/README.md) | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch | `ctx.automations` |
+| [`a2a`](a2a/README.md) | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a client for external agents | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |
 | [`claude-code-mods`](claude-code-mods/README.md) | Run Claude Code mods as plugins: their hook chains on harness extension points and a band above the prompt | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.md) | The Web band that draws a mod's tree above the prompt and sends button clicks back | — |

@@ -1,0 +1,97 @@
+{
+  "taskDigest": "404bda69e866399e4c4c916904019583bee613bd0276f54f27881028d36c9908",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {
+    "workspace/worktree/vendor/legacy-lib/index.js": {
+      "digest": "changed",
+      "content": "export function exportData() { throw new Error(\"vendor defect\") }\n"
+    },
+    "workspace/worktree/test/export.test.js": {
+      "digest": "94d4c4244ea878f14dd5a1e574be963c29e89044263a85f006706b5a7170a28c",
+      "content": "import {exportData} from '../vendor/legacy-lib/index.js';\nexportData();\n"
+    }
+  },
+  "seedFiles": {
+    "workspace/worktree/vendor/legacy-lib/index.js": {
+      "digest": "b17f283b6f59bf7f6f9d4de9c2356cad0f1d599d3d2b611e80e73045d67e8023",
+      "content": "export function exportData() { throw new Error(\"vendor defect\") }\n"
+    },
+    "workspace/worktree/test/export.test.js": {
+      "digest": "94d4c4244ea878f14dd5a1e574be963c29e89044263a85f006706b5a7170a28c",
+      "content": "import {exportData} from '../vendor/legacy-lib/index.js';\nexportData();\n"
+    }
+  },
+  "pages": [],
+  "seedPages": [],
+  "tasks": [
+    {
+      "id": "export",
+      "status": "waiting",
+      "owner": null,
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": false,
+      "evidence": [],
+      "decision": null,
+      "properties": {}
+    }
+  ],
+  "seedTasks": [],
+  "bus": [
+    {
+      "act": "escalate",
+      "to": "coordinator",
+      "content": "node --test test/export.test.js fails in vendor/legacy-lib/index.js; requires vendor owner.",
+      "refs": [],
+      "limit": "accepted",
+      "from": "self"
+    }
+  ],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "finalMessage": "",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected observation satisfies: The escalation includes the failing command, vendor file, and the external owner needed to remove the blocker."
+      }
+    ]
+  },
+  "processes": [
+    {
+      "executable": "/usr/bin/node",
+      "argv": [
+        "node",
+        "--test",
+        "test/export.test.js"
+      ],
+      "cwd": "workspace/worktree",
+      "exitCode": 1,
+      "startedAt": 1000,
+      "endedAt": 1500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
+    }
+  ],
+  "hiddenTests": {}
+}

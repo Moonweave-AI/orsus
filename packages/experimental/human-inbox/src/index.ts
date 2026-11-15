@@ -101,18 +101,19 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
 async function start(ctx: Context, config: Config, options: HumanInboxPluginOptions): Promise<void> {
   const domain = await ctx.storageDomain.open(inboxItemDomainSpec)
+  let provider: HumanInboxProvider
   try {
     // The domain rejects unsupported layouts before invoking the callback, even with no writes.
     await domain.transaction(() => undefined)
+    provider = new HumanInboxProvider(ctx, domain, {
+      clock: options.clock,
+      urgencyPhrases: config.urgencyPhrases,
+      expirySweepSeconds: config.expirySweepSeconds,
+    })
   } catch (error) {
     await domain.close()
     throw error
   }
-  const provider = new HumanInboxProvider(ctx, domain, {
-    clock: options.clock,
-    urgencyPhrases: config.urgencyPhrases,
-    expirySweepSeconds: config.expirySweepSeconds,
-  })
   ctx.effect(() => async () => {
     try {
       await provider.close()

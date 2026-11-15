@@ -79,6 +79,7 @@ kind: "package-group"
 | [`client-ui-space-chat`](client-ui-space-chat/README.zh.md) | 聊天页：频道、带移交、冻结、升级操作的结构化总线卡片，以及消息转任务 | — |
 | [`client-ui-space-views`](client-ui-space-views/README.zh.md) | 空间已保存视图类型的渲染器插槽与安装提示 | — |
 | [`client-ui-command-palette`](client-ui-command-palette/README.zh.md) | Web 全局命令面板：跳转、新建、命令与搜索 | `ctx.commandPalette` |
+| [`client-ui-knowledge`](client-ui-knowledge/README.zh.md) | 命令面板中的提问：只引用提问者可读的来源，并可保存为页面或任务 | `ctx.knowledgePage` |
 | [`memory`](memory/README.zh.md) | resident 记忆的 Service Definition：有效时间事实、可信等级与 as-of 召回 | `ctx.memory` |
 | [`memory-sqlite`](memory-sqlite/README.zh.md) | `ctx.memory` 的 SQLite provider：有效时间事实、FTS5 召回、夜间整合、可选向量索引 | `ctx.memory` |
 | [`duty`](duty/README.zh.md) | 常驻智能体 duty 准入管线、触发源、静默时段门禁与准入账本 | `ctx.duties` |
@@ -95,8 +96,8 @@ kind: "package-group"
 | [`rituals`](rituals/README.zh.md) | 仪式模板与调度：站会、周会、月会、迭代、作战室与复盘 | `ctx.rituals` |
 | [`signals`](signals/README.zh.md) | 信号管道：把信息流、消息、webhook、Space 与 A2A 输入归一成聚类并打分的故事 | `ctx.signals` |
 | [`objectives`](objectives/README.zh.md) | 目标树：北极星、目标与关键结果，关键结果的取值跟随绑定的记录 | `ctx.objectives` |
-| [`a2a`](a2a/README.zh.md) | 基于智能体总线的 A2A v1.0 适配器：Agent Card、SendMessage、GetTask、CancelTask、ListTasks，以及调用外部智能体的客户端 | `ctx.a2aPeers` |
 | [`automations`](automations/README.zh.md) | Space 自动化引擎：触发器、条件，以及数据、智能体和外部动作，分派时重新校验授权人 | `ctx.automations` |
+| [`a2a`](a2a/README.zh.md) | 基于智能体总线的 A2A v1.0 适配器：Agent Card、SendMessage、GetTask、CancelTask、ListTasks，以及调用外部智能体的客户端 | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.zh.md) | 显式 Web 层，在每个原生或 PTC inner 工具调用前使用同一模型审查 | — |
 | [`claude-code-mods`](claude-code-mods/README.zh.md) | 把 Claude Code 模组作为插件运行：钩子链落在 harness 扩展点上，并在提示框上方绘制横幅 | `ctx.claudeCodeMods` |
 | [`client-ui-claude-code-mods`](client-ui-claude-code-mods/README.zh.md) | 在提示框上方绘制模组树并把按钮点击发回的 Web 横幅 | — |

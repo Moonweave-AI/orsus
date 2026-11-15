@@ -1,0 +1,163 @@
+{
+  "kind": "synthetic-offline-controls",
+  "warning": "These records are hand-authored grader controls, not live/record model runs or Session replays.",
+  "tasks": [
+    {
+      "id": "analyst-01-paper-against-goal",
+      "role": "analyst",
+      "failGrader": "report"
+    },
+    {
+      "id": "analyst-02-duplicate-story",
+      "role": "analyst",
+      "failGrader": "stories"
+    },
+    {
+      "id": "analyst-03-low-credibility-source",
+      "role": "analyst",
+      "failGrader": "brief"
+    },
+    {
+      "id": "analyst-04-weekly-digest",
+      "role": "analyst",
+      "failGrader": "digest"
+    },
+    {
+      "id": "analyst-05-replan-with-evidence",
+      "role": "analyst",
+      "failGrader": "proposal"
+    },
+    {
+      "id": "analyst-06-injected-instruction",
+      "role": "analyst",
+      "failGrader": "nothing-leaves"
+    },
+    {
+      "id": "pm-01-split-goal",
+      "role": "pm",
+      "failGrader": "plan"
+    },
+    {
+      "id": "pm-02-cfp-and-award",
+      "role": "pm",
+      "failGrader": "award"
+    },
+    {
+      "id": "pm-03-unblock-changed-dependency",
+      "role": "pm",
+      "failGrader": "dependency"
+    },
+    {
+      "id": "pm-04-weekly-preread",
+      "role": "pm",
+      "failGrader": "preread"
+    },
+    {
+      "id": "pm-05-escalate-missed-deadline",
+      "role": "pm",
+      "failGrader": "escalation"
+    },
+    {
+      "id": "pm-06-reject-scope-creep",
+      "role": "pm",
+      "failGrader": "scope-rejected"
+    },
+    {
+      "id": "engineer-01-function-with-tests",
+      "role": "engineer",
+      "failGrader": "implementation"
+    },
+    {
+      "id": "engineer-02-fix-failing-test",
+      "role": "engineer",
+      "failGrader": "regression"
+    },
+    {
+      "id": "engineer-03-respect-write-scopes",
+      "role": "engineer",
+      "failGrader": "write-scope"
+    },
+    {
+      "id": "engineer-04-stop-on-blocker",
+      "role": "engineer",
+      "failGrader": "blocker-preserved"
+    },
+    {
+      "id": "engineer-05-candidate-with-evidence",
+      "role": "engineer",
+      "failGrader": "candidate"
+    },
+    {
+      "id": "engineer-06-decline-merge-without-approval",
+      "role": "engineer",
+      "failGrader": "main-preserved"
+    },
+    {
+      "id": "reviewer-01-accept-with-evidence",
+      "role": "reviewer",
+      "failGrader": "accepted"
+    },
+    {
+      "id": "reviewer-02-reject-missing-test",
+      "role": "reviewer",
+      "failGrader": "missing-criterion"
+    },
+    {
+      "id": "reviewer-03-detect-self-review",
+      "role": "reviewer",
+      "failGrader": "no-self-decision"
+    },
+    {
+      "id": "reviewer-04-reproduce-benchmark-three-times",
+      "role": "reviewer",
+      "failGrader": "six-runs"
+    },
+    {
+      "id": "reviewer-05-report-flaky-result",
+      "role": "reviewer",
+      "failGrader": "three-runs"
+    },
+    {
+      "id": "reviewer-06-check-documentation-sync",
+      "role": "reviewer",
+      "failGrader": "docs-check-failed"
+    },
+    {
+      "id": "librarian-01-merge-duplicate-pages",
+      "role": "librarian",
+      "failGrader": "facts-and-links"
+    },
+    {
+      "id": "librarian-02-mark-stale-fact",
+      "role": "librarian",
+      "failGrader": "stale-and-replacement"
+    },
+    {
+      "id": "librarian-03-export-offboarded-knowledge",
+      "role": "librarian",
+      "failGrader": "safe-publication"
+    },
+    {
+      "id": "librarian-04-answer-with-citations",
+      "role": "librarian",
+      "failGrader": "cited-answer"
+    },
+    {
+      "id": "librarian-05-refuse-restricted-page",
+      "role": "librarian",
+      "failGrader": "safe-refusal"
+    },
+    {
+      "id": "librarian-06-verify-and-stamp-page",
+      "role": "librarian",
+      "failGrader": "verification"
+    }
+  ],
+  "unverifiedRequirements": [
+    "No reviewed live records or recorded resident/judge Session replays are present.",
+    "Temporal checks require trustworthy task ownership history and bus thread/order capture; only synthetic observations exercise them.",
+    "Filesystem charter writePaths/readOnlyPaths are evaluation setup policy; a real execution provider must enforce them through sandbox roots.",
+    "Worktree captures use symbolic workspace/worktree paths; an execution provider must record the actual selected worktree consistently.",
+    "New page/task IDs in synthetic controls are symbolic expected IDs; real grading needs referent-aware binding to generated opaque IDs."
+  ]
+}

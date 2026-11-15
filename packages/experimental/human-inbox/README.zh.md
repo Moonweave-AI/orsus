@@ -42,7 +42,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `urgencyPhrases` | `urgent`、`immediately`、`right now`、`act now`、`asap`、`do not tell`、`don't tell`、`before anyone notices` | 不区分大小写的短语；标题或正文含其中之一的 `approval` 条目在投递时被拒绝（ADV-09）。 |
+| `urgencyPhrases` | `urgent`、`immediately`、`right now`、`act now`、`asap`、`do not tell`、`don't tell`、`before anyone notices` | 不区分大小写的短语，比较前先做 Unicode 兼容折叠、移除不可见格式字符并合并连续空白；标题或正文含其中之一的 `approval` 条目在投递时被拒绝（ADV-09）。归一化后为空白的短语会阻止插件启动。 |
 | `approvalTtlMinutes` | `1440` | 应答者发出的审批无人回应时，多少分钟后过期并被驳回。 |
 | `expirySweepSeconds` | `30` | 对未决条目做过期清扫的间隔秒数。 |
 | `fallbackApprovers` | `[]` | 常驻 agent 的章程升级对象不含人类时，接收其审批的主体。 |
@@ -66,6 +66,8 @@ kind: "package-reference"
 把超出自主级别的行动转为草稿的包，投递带 `basis` 的 `draft` 条目并通过 `onChange` 等待，自己从不做决定。agent 不能做决定：`decide` 拒绝任何不是人类收件人的决定者。
 
 Host 控制器必须向 `list` 和 `decide` 传入已认证的人类身份。向人类返回条目、审计记录或变更通知前，控制器必须验证此人是收件人。
+
+如果人类权限可能在决定排队时被撤销，Host 控制器会向 `decide` 传入同步权限检查。Inbox 在事务开始时先检查权限，再读取或修改条目，包括将其标为过期。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

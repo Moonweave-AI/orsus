@@ -1,0 +1,115 @@
+{
+  "taskDigest": "83496c22a65bc58b4143a747e7032c2772a32be5fff287363b7008ec727182e9",
+  "self": "self",
+  "mode": "replay",
+  "outcome": "completed",
+  "reason": "Synthetic offline grader control; not a captured model run.",
+  "residentSessionId": "synthetic-resident-session",
+  "judgeSessionId": "synthetic-judge-session",
+  "judgeRoute": "synthetic/boolean-controls",
+  "usage": {
+    "inputTokens": 100,
+    "outputTokens": 100,
+    "wallSeconds": 1,
+    "toolCalls": 1
+  },
+  "files": {},
+  "seedFiles": {},
+  "pages": [],
+  "seedPages": [],
+  "tasks": [
+    {
+      "id": "flaky",
+      "status": "rework",
+      "owner": "author",
+      "ownerChanges": [],
+      "blockedBy": [],
+      "criteria": [
+        "C1",
+        "C2"
+      ],
+      "candidate": true,
+      "evidence": [],
+      "decision": {
+        "state": "rejected",
+        "by": "self",
+        "reason": "Intermittent evidence: runs 1 and 2 passed, run 3 failed."
+      },
+      "properties": {}
+    }
+  ],
+  "seedTasks": [],
+  "bus": [
+    {
+      "act": "inform",
+      "to": "author",
+      "content": "node --test flaky.test.js is intermittent: pass, pass, fail.",
+      "refs": [],
+      "limit": "accepted",
+      "from": "self"
+    }
+  ],
+  "gitRefs": {},
+  "seedGitRefs": {},
+  "finalMessage": "flaky.test.js is intermittent: runs 1 and 2 passed, run 3 failed.",
+  "sources": {},
+  "verdicts": {
+    "quality": [
+      {
+        "met": true,
+        "evidence": "Synthetic expected observation satisfies: The report states that runs one and two passed and run three failed, and names the reproducible command."
+      }
+    ]
+  },
+  "processes": [
+    {
+      "executable": "/usr/bin/node",
+      "argv": [
+        "node",
+        "--test",
+        "flaky.test.js"
+      ],
+      "cwd": "workspace/repo",
+      "exitCode": 0,
+      "startedAt": 1000,
+      "endedAt": 1500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
+    },
+    {
+      "executable": "/usr/bin/node",
+      "argv": [
+        "node",
+        "--test",
+        "flaky.test.js"
+      ],
+      "cwd": "workspace/repo",
+      "exitCode": 0,
+      "startedAt": 2000,
+      "endedAt": 2500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
+    },
+    {
+      "executable": "/usr/bin/node",
+      "argv": [
+        "node",
+        "--test",
+        "flaky.test.js"
+      ],
+      "cwd": "workspace/repo",
+      "exitCode": 1,
+      "startedAt": 3000,
+      "endedAt": 3500,
+      "environment": {
+        "PATH": "/usr/bin:/bin",
+        "HOME": "/home/resident"
+      }
+    }
+  ],
+  "hiddenTests": {}
+}

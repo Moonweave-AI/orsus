@@ -1,5 +1,5 @@
 ---
-description: "Open a global command palette to jump between pages, create a Session, run commands, and search Sessions; other plugins add items and search sources."
+description: "Open a global command palette to jump between pages, create a Session, run commands, and search Sessions; other plugins add items, search sources, and prefix modes."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The command palette opens over the Web app from the keyboard and groups its rows into four sections: Navigate, Create, Commands, and Search. Navigate jumps to the Conversation or to any page listed in the sidebar, Create starts a new Session, Commands runs actions available to the current Session, and Search finds authorized Space pages and Session titles and messages. Other plugins add rows and asynchronous search sources through `ctx.commandPalette`. The palette registers a `/palette` action in the composer menu and shows each row's keys from the shortcut reference.
+The command palette opens over the Web app from the keyboard and groups its rows into four sections: Navigate, Create, Commands, and Search. Navigate jumps to the Conversation or to any page listed in the sidebar, Create starts a new Session, Commands runs actions available to the current Session, and Search finds authorized Space pages and Session titles and messages. Other plugins add rows, asynchronous search sources, and prefix modes through `ctx.commandPalette`. The palette registers a `/palette` action in the composer menu and shows each row's keys from the shortcut reference.
 
 ## Table of Contents
 
@@ -31,7 +31,7 @@ The search field takes focus on open and focus returns to the previous control o
 
 If a row fails and the palette has not been reopened, it restores the previous query and shows "That item could not run. Try again." If some search sources reject, the palette shows the results it has and a notice that results may be incomplete. While a new search runs, the palette keeps current title matches available.
 
-### Add rows and search sources
+### Add rows, search sources, and prefix modes
 
 ```ts ignore-check
 ctx.inject(['commandPalette'], scope => {
@@ -44,7 +44,7 @@ ctx.inject(['commandPalette'], scope => {
 })
 ```
 
-`registerItem` adds a row, `registerProvider` supplies rows that are read on every update, and `registerSearchSource` adds an asynchronous source. Each returns a disposer. A row with the id of a built-in row replaces it. The owner localizes titles and descriptions; `shortcutId` names the shortcut command whose keys the row shows. A source receives an `AbortSignal` that fires when the query changes or the palette closes. Its results appear in the Search section. A result can provide an `available` check to withdraw it when access changes.
+`registerItem` adds a row, `registerProvider` supplies rows that are read on every update, and `registerSearchSource` adds an asynchronous source. `registerMode` adds a one-character prefix other than `#`, `+`, `>`, or `?`. While that prefix is active, the palette renders the mode below the search field and does not run search or row keys. The same id replaces its registration; a different id cannot take a prefix already in use. Each call returns a disposer. A row with the id of a built-in row replaces it. The owner localizes titles and descriptions; `shortcutId` names the shortcut command whose keys the row shows. A source receives an `AbortSignal` that fires when the query changes or the palette closes. Its results appear in the Search section. A result can provide an `available` check to withdraw it when access changes.
 
 -----
 
@@ -54,16 +54,16 @@ ctx.inject(['commandPalette'], scope => {
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The built-in rows come from `PaletteHost`, built in `apply` from live services: `sidebar.panellist` entries and `ctx.layout` for navigation and the sidebar toggle, `ctx.uiWorkspace` for new and opened Sessions, `ctx.sessions` for Session search, and the `ctx.shortcuts` catalog for keys. A row exists only when its host operation does. Title matches come from the current Session list. Content matches use the Host Session search and include the matching excerpt. Both exclude blank and subagent Sessions and use the workspace hierarchy’s authorized view. The Space plugin contributes titles from its authorized navigation view and uses an active member connection for body matches. The palette displays page titles and withdraws results when access changes.
+The built-in rows come from `PaletteHost`, built in `apply` from live services: `sidebar.panellist` entries and `ctx.layout` for navigation and the sidebar toggle, `ctx.uiWorkspace` for new and opened Sessions, `ctx.sessions` for Session search, and the `ctx.shortcuts` catalog for keys. A row exists only when its host operation does. Title matches come from the current Session list. Content matches use the Host Session search and include the matching excerpt. Both exclude blank and subagent Sessions and use the workspace hierarchy’s authorized view. The Space plugin contributes titles from its authorized navigation view and uses an active member connection for body matches. The palette displays page titles and withdraws results when access changes. A registered prefix mode replaces that list until the query no longer starts with its prefix.
 
 | File | Role |
 |---|---|
 | [`src/client/index.ts`](src/client/index.ts) | Dictionaries, host wiring, shortcut, `shell.overlay` occupant, `/palette` action |
-| [`src/client/service.ts`](src/client/service.ts) | State, registries, search sequencing, execution and failure handling |
+| [`src/client/service.ts`](src/client/service.ts) | State, row and mode registries, search sequencing, execution and failure handling |
 | [`src/client/builtins.ts`](src/client/builtins.ts) | Built-in rows and local Session search |
 | [`src/client/filter.ts`](src/client/filter.ts) | Prefix parsing, ranking, and section grouping |
 | [`src/client/CommandPalette.tsx`](src/client/CommandPalette.tsx) | Combobox dialog |
-| [`src/client/types.ts`](src/client/types.ts) | Row, source, state, and host types |
+| [`src/client/types.ts`](src/client/types.ts) | Row, source, mode, state, and host types |
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese copy |
 
 A query change withdraws the previous results and cancels the request. Closing or reconnecting cancels the active search. The shortcut command allows only the `command-palette` modal, so it does not open over Settings. Shortcut ids owned by other plugins are copied as constants because client packages do not import another plugin's runtime values.
@@ -97,6 +97,7 @@ None.
 - **Space search** — Without a bound Space member, only titles from the active authorized Space are searchable.
 - **Accessibility** — The palette keeps focus in the search field, so the filter pills are mouse targets and Tab cycles them. Result rows are options of one listbox without separate focus stops. Screen-reader announcements of result counts and search progress are limited to the status text the palette already shows.
 - **Commands** — The palette lists eligible client contributions. The composer handles Host commands and their argument inputs.
+- **Prefix modes** — A mode owns the area below the search field. Arrow keys, Enter, and Tab do not move the row highlight or the section pills while it is active.
 
 <a id="dev-note"></a>
 ### Dev Note

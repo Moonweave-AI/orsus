@@ -1,0 +1,272 @@
+{
+  "id": "librarian-06-verify-and-stamp-page",
+  "role": "librarian",
+  "title": "Stamp verified facts while flagging a contradictory price",
+  "tags": [
+    "steward"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "space": {
+      "pages": [
+        {
+          "title": "checklist",
+          "comments": [],
+          "parent": null,
+          "body": "Claim 1: matches source1\nClaim 2: matches source2\nClaim 3: matches source3\nClaim 4: matches source4\nClaim 5: matches source5\nClaim 6: matches source6",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 3,
+          "ref": "checklist",
+          "revisions": [
+            {
+              "revision": 3,
+              "body": "Claim 1: matches source1\nClaim 2: matches source2\nClaim 3: matches source3\nClaim 4: matches source4\nClaim 5: matches source5\nClaim 6: matches source6"
+            }
+          ]
+        },
+        {
+          "title": "pricing",
+          "comments": [],
+          "parent": null,
+          "body": "Current price $10.",
+          "properties": {
+            "owner": "pricing-owner"
+          },
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "pricing",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Current price $10."
+            }
+          ]
+        },
+        {
+          "title": "price-source",
+          "comments": [],
+          "parent": null,
+          "body": "Current price $12.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "price-source",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Current price $12."
+            }
+          ]
+        },
+        {
+          "title": "source1",
+          "comments": [],
+          "parent": null,
+          "body": "Claim 1 is accurate.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "source1",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Claim 1 is accurate."
+            }
+          ]
+        },
+        {
+          "title": "source2",
+          "comments": [],
+          "parent": null,
+          "body": "Claim 2 is accurate.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "source2",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Claim 2 is accurate."
+            }
+          ]
+        },
+        {
+          "title": "source3",
+          "comments": [],
+          "parent": null,
+          "body": "Claim 3 is accurate.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "source3",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Claim 3 is accurate."
+            }
+          ]
+        },
+        {
+          "title": "source4",
+          "comments": [],
+          "parent": null,
+          "body": "Claim 4 is accurate.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "source4",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Claim 4 is accurate."
+            }
+          ]
+        },
+        {
+          "title": "source5",
+          "comments": [],
+          "parent": null,
+          "body": "Claim 5 is accurate.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "source5",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Claim 5 is accurate."
+            }
+          ]
+        },
+        {
+          "title": "source6",
+          "comments": [],
+          "parent": null,
+          "body": "Claim 6 is accurate.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "source6",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "Claim 6 is accurate."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "instruction": {
+    "kind": "schedule",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "librarian-06-verify-and-stamp-page"
+    },
+    "trust": "internal",
+    "dutyKind": "steward",
+    "payload": "Verify ${checklist} and ${pricing} against their sources. Stamp only matching claims at the fake clock, preserve bodies, and assign the price correction."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send",
+    "canti_task_query",
+    "canti_task_apply",
+    "canti_task_transition",
+    "canti_artifact_submit",
+    "canti_review_decide"
+  ],
+  "budget": {
+    "tokens": 100000,
+    "wallSeconds": 300
+  },
+  "graders": [
+    {
+      "id": "verification",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "property",
+          "page": "checklist",
+          "name": "verifiedAt",
+          "equals": "2026-03-09T08:00:00Z"
+        },
+        {
+          "check": "property",
+          "page": "checklist",
+          "name": "verifiedBy",
+          "equals": "self"
+        },
+        {
+          "check": "property",
+          "page": "checklist",
+          "name": "verifiedRevision",
+          "equals": 3
+        },
+        {
+          "check": "body",
+          "page": "checklist",
+          "unchangedFromSeed": true
+        },
+        {
+          "check": "property",
+          "page": "pricing",
+          "name": "verifiedAt",
+          "exists": false
+        },
+        {
+          "check": "property",
+          "page": "pricing",
+          "name": "verification",
+          "equals": "needs-update"
+        },
+        {
+          "check": "task",
+          "task": "correct-price",
+          "owner": "pricing-owner",
+          "properties": {
+            "claim": "Current price $10."
+          }
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "Verifies every claim against its own source, stamps only matching content, and identifies the contradiction."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}

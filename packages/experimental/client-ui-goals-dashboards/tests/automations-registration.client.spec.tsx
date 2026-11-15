@@ -27,6 +27,7 @@ async function setup() {
   const scripted = port()
   runtime.remote.provideNamespaces({
     automationsPage: scripted, dashboardPage: dashboardsPort(), goalsPage: goalsPort(), signalsPage: signalsPort(),
+    appCenterPage: { read: async () => ({ ok: true, value: {} }), replace: async () => ({ ok: true, value: {} }) },
   })
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)
@@ -35,6 +36,8 @@ async function setup() {
   await runtime.declare({
     'main': { kind: 'keyed', scope: 'root' },
     'sidebar.panellist': { kind: 'list', scope: 'root' },
+    'plugins.item': { kind: 'list', scope: 'root' },
+    'shell.overlay': { kind: 'list', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
   return { runtime, handle, scripted }

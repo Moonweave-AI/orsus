@@ -12,8 +12,15 @@ import type {} from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-space'
+import type {} from '@moonweaveai/dsh-credentials'
+import type {} from '@moonweaveai/dsh-experimental-autonomy'
+import type {} from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-tools'
 import { createA2aCallExecutor } from './a2a-call.ts'
-import { ruleDomainSpec, runDomainSpec } from './schema.ts'
+import { createAutomationAutonomy } from './autonomy-gate.ts'
+import { createHttpExecutor, resolveConfiguredCredential } from './http-call.ts'
+import { createMcpCallExecutor } from './mcp-call.ts'
+import { ruleDomainSpec, runDomainMigration, runDomainSpec } from './schema.ts'
 import { AutomationsEngine } from './service.ts'
 import { fromMention, fromRecordEvent } from './space-events.ts'
 import { createSpacePort } from './space-port.ts'
@@ -27,6 +34,9 @@ export * from './legacy.ts'
 export * from './validate.ts'
 export * from './dispatch.ts'
 export * from './a2a-call.ts'
+export * from './autonomy-gate.ts'
+export * from './http-call.ts'
+export * from './mcp-call.ts'
 export * from './space-events.ts'
 export * from './space-port.ts'
 export { AutomationsEngine } from './service.ts'
@@ -79,6 +89,14 @@ export interface Config {
   externalTimeoutSeconds: number
   /** Hours before an approval request for an external action lapses. */
   approvalExpiryHours: number
+  /** Hostnames an `http` action may call. Empty denies every host. */
+  httpAllowedHosts: string[]
+  /** Seconds before an `http` action is aborted. */
+  httpTimeoutSeconds: number
+  /** Largest `http` request or response body, in bytes. */
+  httpMaxBodyBytes: number
+  /** Credential reference sent as a bearer token. Empty sends no credential. */
+  httpCredentialRef: string
 }
 
 /** Config input as written in cordis.yml. Every field has a default. */
@@ -102,6 +120,10 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxDueRecordsPerScan: z.number().step(1).min(1).max(100_000).default(500),
   externalTimeoutSeconds: z.number().step(1).min(1).max(3600).default(30),
   approvalExpiryHours: z.number().step(1).min(1).max(8760).default(72),
+  httpAllowedHosts: z.array(z.string().pattern(/^[A-Za-z0-9.-]+$/).min(1).max(253)).max(100).default([]),
+  httpTimeoutSeconds: z.number().step(1).min(1).max(3600).default(30),
+  httpMaxBodyBytes: z.number().step(1).min(1).max(10_000_000).default(1_000_000),
+  httpCredentialRef: z.string().pattern(/^$|^[A-Za-z_][A-Za-z0-9_]*$/).default(''),
 })
 
 /** Same-process dependencies for creating an automations plugin with a custom clock or id source. */
@@ -145,11 +167,18 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
 
+function optionalService(ctx: Context, key: 'autonomy' | 'residents' | 'tools' | 'credentials'): unknown {
+  if (key === 'autonomy') return ctx.get('autonomy')
+  if (key === 'residents') return ctx.get('residents')
+  if (key === 'tools') return ctx.get('tools')
+  return ctx.get('credentials')
+}
+
 async function start(ctx: Context, config: Config, options: AutomationsPluginOptions): Promise<void> {
   const ruleDomain = await ctx.storageDomain.open(ruleDomainSpec)
   let runDomain: Awaited<ReturnType<typeof ctx.storageDomain.open<typeof runDomainSpec>>> | undefined
   try {
-    runDomain = await ctx.storageDomain.open(runDomainSpec)
+    runDomain = await ctx.storageDomain.open(runDomainSpec, runDomainMigration)
   } catch (error) {
     await ruleDomain.close()
     throw error
@@ -181,8 +210,18 @@ async function start(ctx: Context, config: Config, options: AutomationsPluginOpt
     externalTimeoutSeconds: config.externalTimeoutSeconds,
     approvalExpiryHours: config.approvalExpiryHours,
     report: (error) => { ctx.logger.error(error) },
+    autonomy: createAutomationAutonomy(() => optionalService(ctx, 'autonomy'), () => optionalService(ctx, 'residents')),
   })
   engine.registerExecutor('a2a-call', createA2aCallExecutor(() => ctx.get('a2aPeers')))
+  engine.registerExecutor('mcp-call', createMcpCallExecutor(() => optionalService(ctx, 'tools')))
+  engine.registerExecutor('http', createHttpExecutor({
+    allowedHosts: config.httpAllowedHosts,
+    timeoutSeconds: config.httpTimeoutSeconds,
+    maxBodyBytes: config.httpMaxBodyBytes,
+    credentialRef: config.httpCredentialRef,
+    fetch: (input, init) => globalThis.fetch(input, init),
+    resolveCredential: ref => resolveConfiguredCredential(optionalService(ctx, 'credentials'), ref),
+  }))
   try {
     await engine.recover()
   } catch (error) {

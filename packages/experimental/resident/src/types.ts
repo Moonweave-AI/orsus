@@ -5,6 +5,8 @@
  * @module @moonweaveai/dsh-experimental-resident/types
  */
 
+export type { ResidentThreadRecord } from './threads-types.ts'
+
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
 

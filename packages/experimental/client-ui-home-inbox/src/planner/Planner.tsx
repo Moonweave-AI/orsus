@@ -20,6 +20,8 @@ export interface PlannerInjected {
 
 /** Props of the Planner page: the injected port and the translator. */
 export interface PlannerProps extends PlannerInjected {
+  /** Current verified Space access, when the page belongs to the Web profile. */
+  readonly accessSignal?: AbortSignal
   /** Translate in the Planner namespace. */
   readonly t: PlannerTranslate
 }
@@ -44,7 +46,7 @@ type Load =
  * @param props - the Remote port and the translator.
  * @returns the column, a centered spinner, or the same column with a retry.
  */
-export function Planner({ port, t }: PlannerProps): ReactNode {
+export function Planner({ port, t, accessSignal }: PlannerProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [anchor, setAnchor] = useState(() => new Date())
@@ -62,6 +64,8 @@ export function Planner({ port, t }: PlannerProps): ReactNode {
 
   useEffect(() => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
+    if (signal.aborted) return
     setLoad((current) => {
       if (current.status === 'ready') return { status: 'ready', view: current.view, refreshing: true }
       if (current.status === 'failed') return { status: 'failed', message: current.message, refreshing: true }
@@ -72,22 +76,24 @@ export function Planner({ port, t }: PlannerProps): ReactNode {
         ? { status: 'ready', view: current.view, refreshing: false, failure: message }
         : { status: 'failed', message, refreshing: false })
     }
-    void port.getView(controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.getView(signal).then((result) => {
+      if (signal.aborted) return
       if (result.ok) {
         setNotice(undefined)
         setLoad({ status: 'ready', view: result.value, refreshing: false })
       } else fail(failureMessage(result.error))
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       fail({ key: 'error.generic' })
     })
     return () => { controller.abort() }
-  }, [port, attempt])
+  }, [port, attempt, accessSignal])
 
   const place = useCallback((task: PlannerTask, day: Date, hour: number): void => {
     const range = slotRange(day, hour)
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
+    if (signal.aborted) return
     placeAbort.current = controller
     placingRef.current = true
     setPlacing(true)
@@ -97,8 +103,8 @@ export function Planner({ port, t }: PlannerProps): ReactNode {
       end: range.end,
       expectedStart: task.startText,
       expectedEnd: task.endText,
-    }, controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    }, signal).then((result) => {
+      if (signal.aborted) return
       if (!result.ok) {
         setNotice(failureMessage(result.error))
         return
@@ -106,13 +112,13 @@ export function Planner({ port, t }: PlannerProps): ReactNode {
       setNotice(undefined)
       setAttempt(value => value + 1)
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       setNotice({ key: 'error.generic' })
     }).finally(() => {
       placingRef.current = false
-      if (!controller.signal.aborted) setPlacing(false)
+      if (!signal.aborted) setPlacing(false)
     })
-  }, [port])
+  }, [port, accessSignal])
 
   const beginDrag = (event: DragEvent<HTMLElement>, id: string): void => {
     dragging.current = id

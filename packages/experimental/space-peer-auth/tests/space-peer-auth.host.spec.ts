@@ -17,7 +17,7 @@ import TypertRegistry from '@moonweaveai/dsh-typert-registry'
 import { provideBrowserCredentials } from '../../../client/connection/tests/browser-credentials.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as SpacePeerAuth from '../src/index.ts'
-import { spaceMemberSearchEndpoint, spacePeerBindRoute, spacePeerProofHeader, spacePeerUnbindRoute } from '../src/protocol.ts'
+import { spaceMemberSearchEndpoint, spacePeerBindRoute, spacePeerProofHeader, spacePeerUnaryEndpoints, spacePeerUnbindRoute } from '../src/protocol.ts'
 
 // Exercise the Worker's proof and hash primitives while native scrypt provisions the fixtures.
 vi.mock('node:crypto', async (importOriginal) => {
@@ -74,6 +74,8 @@ function newRoot(): Context {
 async function boot(web = false) {
   const ctx = newRoot()
   const entered = Promise.withResolvers<AbortSignal>()
+  const releaseRead = Promise.withResolvers<undefined>()
+  const reading = Promise.withResolvers<undefined>()
   const peers: PeerScope[] = []
   const corrected = vi.fn()
   class ResidentProfileFixture extends TypertRemoteService {
@@ -112,6 +114,13 @@ async function boot(web = false) {
     @Remote({ mode: 'stream' })
     async *ownerStream() { yield 'owner stream' }
 
+    @Remote
+    async draftCharter() {
+      reading.resolve(undefined)
+      await releaseRead.promise
+      return 'private completed result'
+    }
+
     @RemoteScope('spacePeerFixtureScope')
     correctFact(): void {
       corrected()
@@ -146,6 +155,25 @@ async function boot(web = false) {
     }
   }
   await ctx.plugin(GoalsFixture)
+  class KnowledgeFixture extends TypertRemoteService {
+    constructor(owner: Context) { super(owner, 'knowledgePage') }
+
+    @Remote
+    ask() { return 'asked' }
+
+    @Remote
+    saveAsPage() { return 'saved' }
+
+    @Remote
+    makeTask() { return 'task' }
+
+    @Remote
+    askAll() {
+      const invocation = this.ctx.invocation
+      return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
+    }
+  }
+  await ctx.plugin(KnowledgeFixture)
   await ctx.plugin(ResidentProfileFixture)
   class SignalsFixture extends TypertRemoteService {
     constructor(owner: Context) { super(owner, 'signalsPage') }
@@ -170,7 +198,7 @@ async function boot(web = false) {
   const member = await ctx.spaceRegistry.inviteMember(id, null, 'Member', 'member', 'fixture-password')
   const signIn = () => ctx.spaceRegistry.login(id, member.name, 'fixture-password')
   const login = await signIn()
-  return { ctx, corrected, entered: entered.promise, peers, plugin, member, login, signIn }
+  return { ctx, corrected, entered: entered.promise, releaseRead, reading: reading.promise, peers, plugin, member, login, signIn }
 }
 
 function webFetch(ctx: Context): Promise<RpcFetch> {
@@ -380,6 +408,23 @@ describe('Space peer authentication', () => {
     expect((await rawCall(fetch, 'goalsPage/getTree', {}, proof)).status).toBe(401)
   })
 
+  it('allows only the exact knowledge routes and revokes their proof on membership removal', async () => {
+    const { ctx, login, member } = await boot()
+    const fetch = workerFetch(ctx)
+    const proof = await exchange(fetch, login.token)
+    expect(spacePeerUnaryEndpoints.filter(endpoint => endpoint.startsWith('knowledgePage/'))).toEqual([
+      'knowledgePage/ask', 'knowledgePage/saveAsPage', 'knowledgePage/makeTask',
+    ])
+    expect(spacePeerUnaryEndpoints).not.toContain('knowledgePage/*')
+    expect(await (await rawCall(fetch, 'knowledgePage/ask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'asked' } })
+    expect(await (await rawCall(fetch, 'knowledgePage/saveAsPage', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'saved' } })
+    expect(await (await rawCall(fetch, 'knowledgePage/makeTask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'task' } })
+    expect(await (await rawCall(fetch, 'knowledgePage/askAll', {}, proof)).json()).toMatchObject({ result: { ok: true, value: null } })
+    expect((await rawCall(fetch, 'knowledgePage/ask', {})).status).toBe(401)
+    await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
+    expect((await rawCall(fetch, 'knowledgePage/ask', {}, proof)).status).toBe(401)
+  })
+
   it('keeps exact Host identity and denies non-unary or raw use of a bound Peer', async () => {
     const { ctx, login, peers } = await boot()
     const fetch = workerFetch(ctx)
@@ -513,6 +558,39 @@ describe('Space peer authentication', () => {
       await pending
     }
   })
+
+  it.each(['membership removal', 'original expiry', 'request cancellation'])(
+    'withholds a completed protected result after %s during method execution',
+    async (reason) => {
+      const { ctx, login, member, releaseRead, reading } = await boot()
+      const fetch = workerFetch(ctx)
+      const proof = await exchange(fetch, login.token)
+      const original = ctx.spaceRegistry[resolvePeerLogin](login.token)
+      if (original === undefined) throw new Error('fixture has no valid Space login')
+      const endpoint = 'residentProfile/draftCharter'
+      const control = new AbortController()
+      const req = new Request(`http://worker.test/api/${endpoint}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [spacePeerProofHeader]: proof },
+        signal: control.signal,
+        body: JSON.stringify({ type: 'client-request', rpcId: 'held-result', method: endpoint, payload: { args: {} } }),
+      })
+      const pending = ctx.connection.createSharedFetchHandler('/api').fetch(req, ctx.connection.browserPeer)
+      try {
+        await reading
+        if (reason === 'membership removal') await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
+        else if (reason === 'original expiry') vi.setSystemTime(original.expiresAt)
+        else control.abort(new Error('cancelled by browser'))
+        releaseRead.resolve(undefined)
+        const body = await (await pending).text()
+        expect(JSON.parse(body)).toMatchObject({ result: { ok: false, error: { code: 'gateway/cancelled' } } })
+        expect(body).not.toContain('private completed result')
+      } finally {
+        releaseRead.resolve(undefined)
+        await pending
+      }
+    },
+  )
 
   it('rejects a source login at its exact original expiry and drops bindings on plugin unload', async () => {
     const { ctx, login, signIn, plugin, peers } = await boot()

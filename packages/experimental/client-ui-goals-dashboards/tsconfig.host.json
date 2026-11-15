@@ -28,7 +28,15 @@
     "src/goals/types.ts",
     "src/signals/controller.ts",
     "src/signals/types.ts",
-    "src/signals/visibility.ts"
+    "src/signals/visibility.ts",
+    "src/app-center/authority.ts",
+    "src/app-center/classify.ts",
+    "src/app-center/controller.ts",
+    "src/app-center/errors.ts",
+    "src/app-center/gaps.ts",
+    "src/app-center/policy.ts",
+    "src/app-center/schema.ts",
+    "src/app-center/types.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
@@ -44,6 +52,8 @@
     { "path": "../resident" },
     { "path": "../signals" },
     { "path": "../space-peer-auth/tsconfig.host.json" },
-    { "path": "../workforce" }
+    { "path": "../workforce" },
+    { "path": "../autonomy" },
+    { "path": "../../settings/settings" }
   ]
 }

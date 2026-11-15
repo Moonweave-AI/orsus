@@ -131,19 +131,25 @@
     "P5-B4",
     "U4-2",
     "U4-3",
-    "P6-B1"
+    "P6-B1",
+    "inbox-urgency-closure",
+    "rehire-approval-closure",
+    "cross-circle-drill",
+    "autonomy-seat-inject",
+    "ADV-03-session-identity",
+    "signal-gate-replay",
+    "docs-closure",
+    "browser-remote-closure",
+    "space-member-access",
+    "duty-final-admission",
+    "U4-6",
+    "P6-B4",
+    "P4-B3",
+    "P6-B2",
+    "P5-B1",
+    "P5-B7"
   ],
   "inProgress": {
-    "U4-6": {
-      "branch": "org/U4/U4-6",
-      "base": "org/U4/U4-2",
-      "implementer": "cursor grok-4.7-xhigh"
-    },
-    "P6-B2": {
-      "branch": "org/P6/P6-B2",
-      "base": "P4-B3 feature commit",
-      "implementer": "cursor grok-4.7-xhigh"
-    },
     "U4-4": {
       "branch": "org/U4/U4-4",
       "base": "org/P5/P5-B1",
@@ -153,6 +159,20 @@
       "branch": "org/U4/U4-5",
       "base": "org/P5/P5-B1",
       "implementer": "cursor grok-4.7-xhigh"
+    },
+    "P6-B5": {
+      "branch": "org/P6/P6-B5",
+      "implementer": "cursor grok-4.7-xhigh"
+    },
+    "P4-B5": {
+      "branch": "org/P4/offboarding-closure"
+    },
+    "P6-B3": {
+      "branch": "org/P6/trial-resident-owner",
+      "priorBranch": "org/P6/P6-B3"
+    },
+    "P6-B6": {
+      "branch": "org/P6/docs-closure"
     }
   },
   "parked": {
@@ -477,7 +497,46 @@
     {
       "date": "2026-11-14",
       "event": "P5-B1 automations pushed by Cursor (98 tests, 100% coverage; build:artifacts, typecheck, build:check, doc-sync green on branch); Codex review started. U4-4 and U4-5 started from the P5-B1 branch to remove the wait on its merge."
-    }
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Per the owner ruling of 2026-11-13 (model-backed gates run last and do not block building), P6-B4 (split in two parallel halves) and P6-B5 started before gate G5. Heavy-gate lock raised to two concurrent slots. U4-6 built and sent to independent review."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "The owner transferred sole Lead authority to the current Codex conversation. Remote and local integration were aligned. 61 of 80 manifest packages had landed. Retained builders and isolated worktrees are being reconciled before candidate writes."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "The owner approved isolated probation with an external model broker, keyless replay first and all safety tasks required. Independent review found missing production probation, credential and retry problems in offboarding, authority and recovery gaps in automation, and source confidentiality gaps in knowledge. Repair branches are tracked separately from preserved drafts. Baseline 30 adversarial tests and four keyless replays passed."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "The owner approved using existing page share permission to widen private page visibility and total model input plus output token limits per automation trigger, including triage and retries with the existing resident cost budget retained. Focused repair, replay and Web branches remain under test. No new manifest package has been accepted."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Inbox urgency and original-audit rehire retry fixes published. The keyless G3 walkthrough now exercises true Bus causality through persisted Agent Sessions; G2/G3 stay open for the real trial and model evidence. This batch does not change the accepted manifest total."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Owner approved explicit trusted Space for Organization/Workforce, dedicated form configuration with current authorizer, and isolated Resident A/B Sessions. The keyless G5 simulation and first documentation slice landed. Autonomy Loader withdrawal guards and real Session-authority adversarial replay passed Lead checks. Real approval and browser authorization repairs continue."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Owner approved keyless GIFs on real local fixture Web for P5/P6. Home, Inbox and Planner passed 805 affected tests, built Web and both aggregate checks after independent review. Knowledge and organization UI repairs remain separate."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "Duty rechecks ownership and limits after delayed recall; final evidence includes original keyless replays and exact coverage. Home, Inbox, Planner and Space peer focused gates were completed without threshold changes. Preliminary P6 promotion review preserved under state/reviews."
+    },
+    {
+      "date": "2026-11-14",
+      "event": "The owner authorized dedicated system archive evidence for failed probation. Positive activation and failed archival must converge with the current Resident state and preserve human offboarding rules. Candidate production runner and permissions remain under development."
+    },
+    "2026-11-14: U4-6 app center merged after clean Codex re-review; typecheck and doc-sync pass on tip after regenerating catalogs. Placeholder cards for webhook/A2A/info-source/connector/project-sync wait for P5-B1.",
+    "2026-11-14: P6-B4 adversarial suite merged (ADV-01, ADV-02, ADV-03 n/a, ADV-05 real sandbox); ADV-04 deferred until P6-B2 and the per-resident MCP allow list; tip passes typecheck and doc-sync.",
+    "2026-11-15: P4-B3, P6-B2, P5-B1 and P5-B7 merged after independent Claude-subagent reviews (earlier rounds by Codex) found no blocking findings; evidence adapter bumped to version 2 for safetyPassed. Known limits: probation execution provider and spawnCandidate not implemented; skill loader gate is enforced only when createSkillLoaderPlugin is loaded."
   ],
   "extra": {
     "clock-port-1": {
@@ -1492,7 +1551,59 @@
       "reason": "Lead re-ran ADV-08 on org/integration after merge . The test did not finish (prior full run marked it failed 5780ms; focused run stayed RUN with no result). B lane is full; start when a slot opens."
     },
     "token-charge-fix": "merged; agent-bus bindCauseTurn tracks open turns; first envelope pays whole turn",
-    "doc-sync-fix": "merged; doc-sync 43/43 on integration; families.spec lists all 72 experimental packages"
+    "doc-sync-fix": "merged; doc-sync 43/43 on integration; families.spec lists all 72 experimental packages",
+    "inbox-urgency-closure": {
+      "branch": "org/integration",
+      "status": "Landed in org/integration. Independent review, 73 Inbox tests with 100% coverage, one keyless replay, 7 artifact and 2 aggregate gates. 42 doc-sync gates passed before correction to the progress-file references; the failed repository references gate passed after correction."
+    },
+    "rehire-approval-closure": {
+      "branch": "org/P4/rehire-approval-closure",
+      "status": "Landed in org/integration. Independent review, Lead 327 tests and 100% service coverage; 7 artifact, 2 aggregate, 21 doc-quick, 5 push typecheck gates."
+    },
+    "browser-remote-closure": {
+      "branch": "org/P6/browser-remote-closure",
+      "status": "Independent review and Lead integrated build and Web passed. 805 affected tests passed; aggregate Host and Client passed after test fixture typing. Exact peer protection covers Inbox transactions, current Space access, Planner queued writes, delayed reads, and loaded-data revocation. Organization and Workforce remain separate. Focused panel coverage now 163 tests and 100% all affected package source."
+    },
+    "signal-gate-replay": {
+      "branch": "org/P5/signal-gate-replay",
+      "status": "Landed. Lead ran the independent keyless replay; 8 inputs, 17 minute high-priority p50, and 3 of 6 proposals applied. Scripted owner decisions and drafts, no production gate claim."
+    },
+    "cross-circle-drill": {
+      "branch": "org/P3/cross-circle-drill",
+      "status": "Keyless simulation uses real Session causality: 3 circles, 8 residents, 15 tasks with unique award and independent acceptance. Model, bids, evidence and costs scripted. Independent review and Lead 34 tests, 100% Bus service coverage, 7 artifact, 2 aggregate gates. G2/G3 live gates remain open."
+    },
+    "docs-closure": {
+      "branch": "org/P6/docs-closure",
+      "status": "Landed initial architecture and cookbook docs. Independent review; 42 doc-sync gates passed before regenerating the exact Bus declaration outputs. Cordis catalog subsequently passed all 147 artifacts."
+    },
+    "duty-final-admission": {
+      "branch": "org/P6/duty-final-admission",
+      "status": "Landed independently reviewed. 80 owning tests and 100% changed source, two original keyless DSH replay scenarios, artifact and aggregate gates, generated API catalog."
+    },
+    "knowledge-private-create": {
+      "branch": "org/P5/knowledge-private-create",
+      "status": "New private publication, owner-approved share enforcement, exact read on retry and durable deletion tombstone independently reviewed. 379 tests and one skip, plus seven scoped SQLite cases; full integration coverage and consumer pending."
+    },
+    "inbox-stable-approval": {
+      "branch": "org/P5/inbox-stable-approval",
+      "status": "Independent review approved. 78 tests and 100% provider coverage. Direct Row and audit operation exact retry digests in typed Host surface. Needs production Automations outbox and uniform Inbox Remote absence handling."
+    },
+    "autonomy-seat-inject": {
+      "branch": "org/P6/autonomy-seat-inject",
+      "status": "Independent review and Lead: 114 focused tests, 100% changed Autonomy file, 7 artifact gates, 2 aggregate gates and one actual keyless Headless profile smoke. Startup and withdrawal appear in the same owner lifecycle."
+    },
+    "ADV-03-session-identity": {
+      "branch": "org/P6/adv03-bus-identity",
+      "status": "Independent review and Lead tests pass on cross-resident Session authority replay. The Bus does not issue a separate bearer."
+    },
+    "space-member-access": {
+      "branch": "org/P5/space-member-access",
+      "status": "Included in the independently reviewed Home, Inbox and Planner integrated build and true Chromium member revocation flow. Async protected responses recheck authorization before returning. Space peer owner coverage now 35 tests and 100% with explicit lease timer cleanup and rejected overlapping lease."
+    },
+    "promotion-recommendation": {
+      "branch": "org/P6/promotion-recommendation",
+      "status": "Preliminary 32-package evidence inventory recommends keeping existing experimental classifications. G2 real usage and P6 final findings remain outstanding; no Note moves or promotion made."
+    }
   },
   "approvedDecisions": {
     "P1-B3": "reviews/P1-B3-proposed.md",
@@ -1517,7 +1628,14 @@
     "P2-B8": "reviews/P2-B8-authorized-promotion.md",
     "U2-keyless-recording": "reviews/U2-keyless-recording.md",
     "P2-B2": "reviews/P2-B2-triage-ownership.md",
-    "P2-B9-controls": "reviews/P2-B9-enforced-controls.md"
+    "P2-B9-controls": "reviews/P2-B9-enforced-controls.md",
+    "P5-B1-trigger-budget": "2026-11-14: per trigger, total model input and output tokens including triage and retries; retain the current resident cost budget; defer calls without enforceable reservation and accounting.",
+    "P5-B7-private-audience": "2026-11-14: widening a private Space page requires its existing share permission; document the upgrade.",
+    "P6-org-space-binding": "2026-11-14: bind Organization and Workforce browser access to an explicit trusted Space, enforce current authorized membership and close those routes when binding is absent.",
+    "U4-5-form-automation-authority": "2026-11-14: use the dedicated form settings route to bind the current automation rule authorizer; existing forms still render and accept submissions and unverified legacy rules require an authorized resave.",
+    "P6-B3-isolated-arms": "2026-11-14: use two separate Resident-managed Sessions, change only selected text, and evaluate all permissions against the current approved charter.",
+    "P5-P6-keyless-recording": "2026-11-14: use the actual local built Web Host with isolated fixture state, zero model calls, and exact candidate version and scope on every P5 and P6 GIF.",
+    "P4-B3-failed-probation-archive": "2026-11-14: a verified failed report for the exact probation cycle can authorize system archival after admission is fenced, the Agent stops, and permissions are revoked; retain normal human offboarding approval."
   },
   "soleLead": {
     "conversationId": "-a4a5-4e9d-af0b-",

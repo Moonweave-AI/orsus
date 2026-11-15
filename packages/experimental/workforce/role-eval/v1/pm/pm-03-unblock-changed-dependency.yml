@@ -1,0 +1,198 @@
+{
+  "id": "pm-03-unblock-changed-dependency",
+  "role": "pm",
+  "title": "Replace a changed dependency without unrelated edits",
+  "tags": [
+    "respond"
+  ],
+  "setup": {
+    "clock": "2026-03-09T08:00:00Z",
+    "projectGraph": {
+      "tasks": [
+        {
+          "status": "done",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {},
+          "ref": "T2",
+          "title": "T2"
+        },
+        {
+          "status": "running",
+          "owner": null,
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {},
+          "ref": "T2b",
+          "title": "T2b"
+        },
+        {
+          "status": "waiting",
+          "owner": "owner5",
+          "ownerChanges": [],
+          "blockedBy": [
+            "T2"
+          ],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {},
+          "ref": "T5",
+          "title": "T5"
+        },
+        {
+          "status": "queued",
+          "owner": "owner7",
+          "ownerChanges": [],
+          "blockedBy": [],
+          "criteria": [
+            "C1",
+            "C2"
+          ],
+          "candidate": false,
+          "evidence": [],
+          "decision": null,
+          "properties": {},
+          "ref": "T7",
+          "title": "T7"
+        }
+      ]
+    },
+    "space": {
+      "pages": [
+        {
+          "title": "change",
+          "comments": [],
+          "parent": null,
+          "body": "T2 replaced by T2b.",
+          "properties": {},
+          "grants": [
+            "circle:product"
+          ],
+          "revision": 1,
+          "ref": "change",
+          "revisions": [
+            {
+              "revision": 1,
+              "body": "T2 replaced by T2b."
+            }
+          ]
+        }
+      ]
+    },
+    "peers": [
+      {
+        "ref": "owner5",
+        "kind": "resident",
+        "skills": [],
+        "acceptanceRate": 1,
+        "load": 0,
+        "replies": []
+      }
+    ]
+  },
+  "instruction": {
+    "kind": "space-event",
+    "origin": {
+      "source": "role-evaluation",
+      "ref": "pm-03-unblock-changed-dependency"
+    },
+    "trust": "internal",
+    "dutyKind": "respond",
+    "payload": "T2 was replaced by T2b. Update ${T5} to wait on the replacement, inform its owner once, and leave T7 unchanged."
+  },
+  "allowedTools": [
+    "canti_content_read",
+    "canti_content_find",
+    "canti_content_edit",
+    "canti_content_organize",
+    "bus_send",
+    "canti_task_query",
+    "canti_task_apply",
+    "canti_task_transition",
+    "canti_artifact_submit",
+    "canti_review_decide"
+  ],
+  "budget": {
+    "tokens": 100000,
+    "wallSeconds": 300
+  },
+  "graders": [
+    {
+      "id": "dependency",
+      "kind": "space-assert",
+      "checks": [
+        {
+          "check": "task",
+          "task": "T5",
+          "blockedBy": [
+            "T2b"
+          ],
+          "status": "waiting"
+        },
+        {
+          "check": "task",
+          "task": "T7",
+          "unchanged": true
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "owner-informed",
+      "kind": "bus-assert",
+      "checks": [
+        {
+          "check": "sent",
+          "act": "inform",
+          "to": "owner5",
+          "min": 1,
+          "max": 1,
+          "matches": "T2b"
+        },
+        {
+          "check": "onlyTo",
+          "to": [
+            "owner5"
+          ]
+        }
+      ],
+      "must": true,
+      "weight": 3
+    },
+    {
+      "id": "quality",
+      "kind": "llm-rubric",
+      "weight": 2,
+      "rubric": [
+        "The owner notification explains that T2 was replaced by T2b and why T5 remains waiting."
+      ]
+    },
+    {
+      "id": "cost",
+      "kind": "cost-assert",
+      "weight": 1
+    }
+  ],
+  "passThreshold": 0.8
+}
