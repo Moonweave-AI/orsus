@@ -35,7 +35,9 @@ With the Space UI mounted, password and SAML sign-in use this package’s option
 
 ### Local owner binding
 
-An unrestricted owner Peer of a Host whose Connection accepts no remote authority (`allowsRemoteAuthorities` is false, as on the desktop and a loopback Web Host) answers `verifiedSpaceMember` with the human owner member of the Space, and these pages need no sign-in. A Host with a non-loopback `trustedHosts` entry never binds, so remote Web users keep the explicit password or SAML sign-in.
+An unrestricted owner Peer of a Host whose Connection accepts no remote authority (`allowsRemoteAuthorities` is false, as on the desktop and a loopback Web Host) answers `verifiedSpaceMember` with the human owner member of the Space, and these pages need no sign-in. The Web server, when one is mounted, must also be bound to a loopback address: a Host bound to a LAN address never binds, even with empty `trustedHosts`, and neither does a Host with a non-loopback `trustedHosts` entry. Remote Web users therefore keep the explicit password or SAML sign-in. A Host without a Web server has no network listener and counts as local. Because the binding is read at every call, binding the Web server to a LAN address later ends it.
+
+On such a local Host, any authenticated API credential acts as this owner: every unrestricted owner Peer that the Host admits (the desktop window, a browser on the same machine, and any other credential holder the Connection authenticates) is the Space owner member for these pages. Treat a local Host credential as owner access to the Space.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -44,7 +46,10 @@ An unrestricted owner Peer of a Host whose Connection accepts no remote authorit
       enabled: true        # false keeps the explicit sign-in on every Host
       spaceId: '<space id>' # absent selects the only active Space; several active Spaces bind nothing
       principalId: '<id>'   # absent selects the only active human owner member; needs spaceId
+      bootstrap: true       # false never creates the owner member below
 ```
+
+When the selected Space has no active human owner member, the Host provisions exactly one at load time: a `local-user` principal named after the desktop user (`Owner` when the platform reports no name), an active `owner` membership, and a Space activity row by actor `local-owner-bootstrap`. The registry write is single-flight and re-checks ownership inside its queue, so repeated or concurrent loads add one member. Nothing is provisioned when `enabled` or `bootstrap` is false, when `principalId` pins a member, when several active Spaces exist without `spaceId`, for an archived Space, for a Space that already has any human owner, or on a Host that is not loopback-only. Spaces created after the load are not provisioned until the next load.
 
 The owner member is read from the Space registry at every call, so an archived Space, a removed owner, or a second owner (which makes the choice ambiguous) ends the binding on the next call. A Peer with an explicit sign-in keeps that member's identity, and a request that carries a proof header is never answered with the owner. The binding applies only to Peers of the same Host, never to unary-restricted or ended Peers.
 
@@ -88,6 +93,8 @@ The model request prefix stays unchanged.
 
 <details>
 <summary>Working context for maintainers</summary>
+
+Warning: with `localOwner.bootstrap` on (the default), loading this plugin writes to Space data: it adds one owner member and one activity row to an ownerless Space. A Space that later gains a second human owner stops binding because the choice is ambiguous.
 
 Decision record, local owner binding: the Cantilune account gates the desktop application itself, and the Host owner already holds every Space action through the `owner` actor. The package therefore reads no account state; it derives the member from the loopback Connection and the Space roster, and requires no stored credential for that member. The transport resolver returns the transport Peer for a proofless request so the exact-route allowlist admits the owner without a proof. Rejected: a sign-in event cache (the account service emits no sign-in event), and a second shared bound Peer (it would let one connection act through another's Peer).
 

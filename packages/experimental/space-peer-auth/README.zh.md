@@ -35,7 +35,9 @@ kind: "package-reference"
 
 ### 本机所有者绑定
 
-当 Host 的 Connection 不接受任何远程权限（`allowsRemoteAuthorities` 为 false，例如桌面端和回环 Web Host）时，未受限的所有者 Peer 调用 `verifiedSpaceMember` 会得到该空间的人类所有者成员，这些页面无需登录。配置了非回环 `trustedHosts` 的 Host 不会绑定，远程 Web 用户仍需显式的密码或 SAML 登录。
+当 Host 的 Connection 不接受任何远程权限（`allowsRemoteAuthorities` 为 false，例如桌面端和回环 Web Host）时，未受限的所有者 Peer 调用 `verifiedSpaceMember` 会得到该空间的人类所有者成员，这些页面无需登录。若挂载了 Web 服务器，它还必须绑定在回环地址：绑定到局域网地址的 Host 即使 `trustedHosts` 为空也不会绑定，配置了非回环 `trustedHosts` 的 Host 同样不会绑定。因此远程 Web 用户仍需显式的密码或 SAML 登录。没有 Web 服务器的 Host 没有网络监听，视为本机。绑定在每次调用时读取，所以之后把 Web 服务器绑定到局域网地址会立即结束绑定。
+
+在这样的本机 Host 上，任何已认证的 API 凭据都以该所有者身份行事：Host 接纳的每个未受限所有者 Peer（桌面窗口、同机浏览器，以及 Connection 认证的其他凭据持有者）在这些页面中都是该空间的所有者成员。请把本机 Host 凭据视为该空间的所有者访问权限。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -44,7 +46,10 @@ kind: "package-reference"
       enabled: true        # false keeps the explicit sign-in on every Host
       spaceId: '<space id>' # absent selects the only active Space; several active Spaces bind nothing
       principalId: '<id>'   # absent selects the only active human owner member; needs spaceId
+      bootstrap: true       # false never creates the owner member below
 ```
+
+当所选空间没有活跃的人类所有者成员时，Host 在加载时恰好创建一个：以桌面用户命名的 `local-user` 主体（平台未报告名称时为 `Owner`）、一个活跃的 `owner` 成员关系，以及操作者为 `local-owner-bootstrap` 的空间活动记录。注册表写入是单飞的，并在队列内重新检查所有者，因此重复或并发加载只会添加一个成员。`enabled` 或 `bootstrap` 为 false、`principalId` 固定了成员、存在多个活跃空间且未设置 `spaceId`、空间已归档、空间已有任何人类所有者，或 Host 不是仅限回环时，都不会创建。加载之后新建的空间要到下次加载才会被处理。
 
 所有者成员在每次调用时从 Space 注册表读取，因此空间被归档、所有者被移除或出现第二个所有者（选择变得有歧义）都会在下一次调用时结束绑定。已显式登录的 Peer 保留该成员的身份，携带凭据请求头的请求绝不会被当作所有者。绑定只适用于同一 Host 的 Peer，不适用于受一元限制或已结束的 Peer。
 
@@ -88,6 +93,8 @@ Host Network Inspector 观察出站 Fetch。原生 Web 桥接器和浏览器 Wor
 
 <details>
 <summary>维护者工作备注</summary>
+
+警告：`localOwner.bootstrap` 开启时（默认），加载本插件会写入 Space 数据：为没有所有者的空间添加一个所有者成员和一条活动记录。之后若空间新增第二个人类所有者，选择变得有歧义，绑定随之停止。
 
 决策记录，本机所有者绑定：Cantilune 账户保护的是桌面应用本身，而 Host 所有者已通过 `owner` 操作者拥有全部 Space 操作。因此本包不读取账户状态；它从回环 Connection 和 Space 成员名册推导成员，该成员无需存储凭据。对不带凭据的请求，传输解析器返回传输 Peer，使精确路由允许列表无需凭据即可放行所有者。已否决：登录事件缓存（账户服务不发出登录事件）和第二个共享绑定 Peer（它会让一个连接借用另一个连接的 Peer 行事）。
 

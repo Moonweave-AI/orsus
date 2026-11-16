@@ -121,7 +121,7 @@ describe('local owner binding', () => {
 
   it('rejects a pinned member without a pinned Space when the configuration loads', () => {
     expect(() => SpacePeerAuth.resolveConfig({ localOwner: { principalId: 'someone' } })).toThrow('localOwner.principalId requires localOwner.spaceId')
-    expect(SpacePeerAuth.resolveConfig().localOwner).toEqual({ enabled: true })
+    expect(SpacePeerAuth.resolveConfig().localOwner).toEqual({ enabled: true, bootstrap: true })
   })
 
   it('stops binding when the plugin unloads', async () => {

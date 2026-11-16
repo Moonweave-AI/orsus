@@ -17,6 +17,7 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../client/connection/tsconfig.host.json" },
+    { "path": "../../host/webserver" },
     { "path": "../../typert/protocol" },
     { "path": "../../util/brand" },
     { "path": "../../util/time" },

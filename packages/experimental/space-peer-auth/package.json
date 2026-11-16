@@ -58,6 +58,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/dsh-host-webserver": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*"
   },

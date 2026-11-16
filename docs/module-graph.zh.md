@@ -599,6 +599,7 @@ flowchart TD
   pkg_config_editor --> pkg_app_boot
   pkg_config_editor --> pkg_hmr
   pkg_experimental_space_peer_auth --> pkg_client_connection
+  pkg_experimental_space_peer_auth --> pkg_host_webserver
   pkg_experimental_space_peer_auth --> pkg_space
   pkg_experimental_space_peer_auth --> pkg_typert_protocol
   pkg_experimental_speech_to_text --> pkg_settings
@@ -1958,7 +1959,7 @@ flowchart TD
 | [`spill-local`](../packages/spill/spill-local) | `spill` | [`spill`](../packages/spill/spill) |
 | [`session-log-export`](../packages/session-query/session-log-export) | `session-query` | [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence) |
 | [`config-editor`](../packages/boot/config-editor) | `boot` | [`app-boot`](../packages/boot/app-boot), [`hmr`](../packages/boot/hmr) |
-| [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | `experimental` | [`client-connection`](../packages/client/connection), [`space`](../packages/workspace/space), [`typert-protocol`](../packages/typert/protocol) |
+| [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | `experimental` | [`client-connection`](../packages/client/connection), [`host-webserver`](../packages/host/webserver), [`space`](../packages/workspace/space), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | `experimental` | [`settings`](../packages/settings/settings) |
 | [`experimental-translator`](../packages/experimental/translator) | `experimental` | [`credentials`](../packages/credentials/credentials), [`launch-environment`](../packages/util/launch-environment), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`timeout`](../packages/util/timeout), [`util-values`](../packages/util/values) |
 | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel) | `host` | [`otel`](../packages/telemetry/otel) |
