@@ -1,1 +1,1 @@
-Waiting for sign inPage did not open automatically? Copy failed, then open it in your browser to finish signing in.Cancel
+Waiting for sign inPage did not open automatically? Copy failed, then open it in your browser to finish signing in.When the browser says sign-in is complete, close that tab; Cantilune continues here.Cancel

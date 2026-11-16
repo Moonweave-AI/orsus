@@ -116,6 +116,7 @@ export function SignInDialog({
           onClick={authorizeUrl ? () => { void copyLink(authorizeUrl) } : undefined}>
           {t(copyResult?.messageKey ?? 'copyLink')}
         </button>{t('browserDescription')}
+        <span className={css.hint}>{t('browserReturnHint')}</span>
       </p> : formMode ? <form className={css.form} onSubmit={(event) => { event.preventDefault(); submitAccount() }}>
         <p className={css.description}>{t('loginDescription')}</p>
         <label className={css.field}>{t('email')}

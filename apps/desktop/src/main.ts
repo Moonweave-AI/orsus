@@ -512,7 +512,7 @@ async function main(): Promise<void> {
             openedAuthorization = authorization
             void shell.openExternal(platformLoginUrl(authorizeUrl)).catch(() => undefined)
           }
-          if ((attempt?.phase === 'failed' || attempt?.phase === 'expired') && returnedAttempt !== attempt.id) {
+          if ((attempt?.phase === 'failed' || attempt?.phase === 'expired' || attempt?.phase === 'succeeded') && returnedAttempt !== attempt.id) {
             returnedAttempt = attempt.id
             focusPrimaryWindow()
           }

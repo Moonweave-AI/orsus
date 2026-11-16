@@ -28,3 +28,4 @@
 .primaryButton:has(.spinner) { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+.hint { display: block; margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--dsw-alias-label-secondary); }

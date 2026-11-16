@@ -548,9 +548,7 @@ export class PlatformAccount extends CantiluneAccount {
       this.update(attempt, { phase: outcome.status === 'authorized' ? 'succeeded' : 'cancelled' })
       if (outcome.status === 'authorized' && attempt.completionUrl !== undefined) {
         attempt.callback?.writeHead(302, { location: attempt.completionUrl, 'cache-control': 'no-store' }).end()
-      } else if (outcome.status === 'authorized' && attempt.oauth !== undefined) {
-        attempt.callback?.writeHead(200, localPageHeaders()).end(localDonePage(attempt.locale))
-      } else attempt.callback?.writeHead(204, { 'cache-control': 'no-store' }).end()
+      } else endWithResult(attempt.callback, attempt.locale, outcome.status === 'authorized' ? 'done' : 'failed')
     }).catch((error: unknown) => {
       const code = error instanceof PlatformAuthError ? error.code : 'protocol'
       console.error('[cantilune-account] sign-in failed', { errorCode: code })
@@ -880,7 +878,7 @@ export class PlatformAccount extends CantiluneAccount {
       const password = form.get('password')
       const user = await this.users.admitPassword(provider, email === null ? '' : email, password === null ? '' : password)
       posted.resolve(user.id)
-      res.writeHead(200, localPageHeaders()).end(localDonePage(locale))
+      endWithResult(res, locale, 'done')
     } catch (error) {
       const code = error instanceof DirectoryError ? error.code : 'storage'
       res.writeHead(400, localPageHeaders()).end(localSignInPage(provider, state, locale, code))
@@ -951,8 +949,8 @@ export class PlatformAccount extends CantiluneAccount {
       }).end(`<!doctype html><html lang="${attempt.locale === 'zh_CN' ? 'zh-CN' : 'en'}"><meta charset="utf-8"><title>${message}</title>`
         + `<body><p>${message}</p><script nonce="${nonce}">window.close()</script></body></html>`)
     } else {
-      // Native account subscribers focus the login window; retain the browser’s Platform document.
-      attempt.callback?.writeHead(204, { 'cache-control': 'no-store' }).end()
+      // Native account subscribers also focus the login window; the tab tells the user it can be closed.
+      endWithResult(attempt.callback, attempt.locale, 'failed')
     }
   }
 }
@@ -1008,30 +1006,61 @@ function localSignInPage(provider: OAuthProvider, state: string, locale: 'en_US'
     + `<button type="submit">${zh ? '继续' : 'Continue'}</button></form></body></html>`
 }
 
-function localDonePage(locale: 'en_US' | 'zh_CN'): string {
+/** Outcome shown by the loopback result page; both outcomes tell the user the tab is finished. */
+type LocalResult = 'done' | 'failed'
+
+/**
+ * Loopback result page. It tries `window.close()` once on load (browsers allow it only for script-opened tabs),
+ * and keeps a visible "close this tab" instruction for tabs that refuse.
+ * @param locale - Platform wire locale.
+ * @param result - sign-in outcome to describe.
+ * @param nonce - CSP nonce for the inline script and style.
+ * @returns complete HTML document.
+ */
+function localResultPage(locale: 'en_US' | 'zh_CN', result: LocalResult, nonce: string): string {
   const zh = locale === 'zh_CN'
-  const title = zh ? '登录完成' : 'Sign-in is complete'
-  const body = zh ? 'Cantilune 已经准备好了。' : 'Cantilune is ready.'
-  const ask = zh ? '允许返回应用？' : 'Return to the app?'
-  const allow = zh ? '允许' : 'Allow'
+  const ok = result === 'done'
+  const title = ok ? (zh ? '登录完成' : 'Sign-in is complete') : (zh ? '登录未完成' : 'Sign-in did not finish')
+  const body = ok ? (zh ? 'Cantilune 已经准备好了。' : 'Cantilune is ready.')
+    : (zh ? '请回到 Cantilune 重试，或添加 API Key。' : 'Return to Cantilune to try again or add an API Key.')
+  const hint = zh ? '现在可以关闭此窗口并返回 Cantilune。' : 'You can close this window and return to Cantilune.'
+  const close = zh ? '关闭窗口' : 'Close window'
   const mark = '<svg viewBox="0 0 120 90.33" width="56" height="42" aria-hidden="true">'
     + '<path fill="#5c26c5" d="M24.4 41.2 25.4 34.8l.8-2.6 1.5-3.5 3.3-5.8 4.4-5.8 5-4.9 4.3-3.5 6.6-4.1 3.3-1.6 4.8-2-1.2.5-2.8 1.8-4.9 3.8-5.5 5.4-2.6 3.6-2.3 4.5-1.8 5.4-.8 4.8-.2 6 1 5.1 1.8 5.8 3 6.2 3.8 6.1 1.8 2.3 5.9 6 2.3 2 5 3.5 2.1 1.1 1.2.4-6.1 1.1-7.9.8-11.4.2-.5-.3-1-.3-6.4-8.7-1.5-2.5-2.6-5.4-2-5.6-1.1-4.6z"/>'
     + '<path fill="#6c3ad0" d="M49.1 84.2l4.1-.6 10.1-2.3 8.4-2.8 5.1 1.3 4 .5h3.6l2.8-2.3 3.3-3.3 1.8-2.3.8-1.7v-.5l1-1.5 4.1-2 6.1-3.4-.5 3.3-.6 2.1-1.9 3.5-3.3 4.4-3.6 3.6-1.7 1.3-4.3 2.7-4.8 2.1-4.4 1.5-3.5.8-3.3.5-6.3.2-4.3-.5-4.3-1-7.1-2.6-.1-.2zM74.5 42.7l2.3.2 7.8 1.8 5.4 2 4.1 2.1 3.7 2.5 3 2.8 1.1 1.6 1 2 1 2.7v1l-5 3-4.1 2 .5-3.2v-2.1l-.3-2-1.8-4.4-1.8-2.5-3-2.8-5.3-3.6-4.4-2-4-.9z"/>'
     + '<path fill="#ffce60" d="M1 65.8l.6-2.8 1.2-2.5 3.1-4.4 3.6-3.6 3.2-2.5 1.8-1.1 4-1.8v.3l-3.8 3.3-2 2.1-1.8 3.2-1 3.3-.1 3.3.6 2.8 2 3.1 2.6 2.5 2.8 1.8 3.3 1.5 5.1 1.5 7.1 1.3 2.6.3h2.7l.1.2 9.6-.1.1-.1 7.1-.4 9.6-1.5 15.8-3.8 6.3-2.5 7.7-2.6 3-1.5 3.4-2.3 7.4-4.3 4.7-3.3 4.1-3.5 1.5-.6-.5.8-3.3 3.1-4.4 3.6-5.1 3.6-5 3-17.3 8.9-6.1 2.5-7.4 2.1-6.6 2.3-12.7 2.8-6.4 1-5.3.3-.1.2-7.4-.1-.2-.2-5.3-.3-4.8-.8-3.1-.8-6.8-2.5-2.6-1.3-1.7-1.2-2.4-2.5-1-1.3-1.1-2-1-2.6-.3-2-.1-2z"/></svg>'
-  return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title><style>
+  return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title><style nonce="${nonce}">
     :root { color-scheme: light dark; --bg: rgb(255, 249, 242); --card: rgb(255, 249, 242); --ink: rgb(36, 28, 49); --muted: rgb(129, 133, 140); --line: rgba(0, 0, 0, 0.1); --brand: rgb(111, 73, 230); --on: #fff; }
     @media (prefers-color-scheme: dark) { :root { --bg: rgb(19, 14, 33); --card: rgb(50, 39, 68); --ink: rgb(249, 245, 252); --muted: rgb(183, 177, 194); --line: rgba(255, 255, 255, 0.12); } }
     * { box-sizing: border-box; } body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink);
       font: 500 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif; }
     main { width: min(420px, calc(100% - 48px)); padding: 36px 32px 32px; border: 0.5px solid var(--line); border-radius: 28px; background: var(--card); text-align: center; }
     .mark { margin: 0 auto 20px; } h1 { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
-    p { margin: 12px 0 0; color: var(--muted); font-size: 15px; font-weight: 400; }
-    dialog { border: 0.5px solid var(--line); border-radius: 20px; padding: 24px; background: var(--card); color: var(--ink); box-shadow: 0 24px 64px rgb(19 14 33 / 28%); }
-    dialog::backdrop { background: rgb(19 14 33 / 45%); } dialog p { margin: 0 0 18px; color: var(--ink); font-size: 16px; font-weight: 500; }
-    button { border: 0; border-radius: 12px; padding: 8px 18px; background: var(--brand); color: var(--on); font: inherit; font-size: 14px; cursor: pointer; }
-  </style></head><body><main><div class="mark">${mark}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p></main>
-    <dialog open><p>${escapeHtml(ask)}</p><button type="button" id="allow">${escapeHtml(allow)}</button></dialog>
-    <script>document.getElementById('allow').onclick=function(){window.close()}</script></body></html>`
+    p { margin: 12px 0 0; color: var(--muted); font-size: 15px; font-weight: 400; } .hint { color: var(--ink); font-weight: 500; }
+    button { margin-top: 20px; border: 0; border-radius: 12px; padding: 8px 18px; background: var(--brand); color: var(--on); font: inherit; font-size: 14px; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  </style></head><body><main role="status"><div class="mark">${mark}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p>
+    <p class="hint">${escapeHtml(hint)}</p><button type="button" id="close">${escapeHtml(close)}</button></main>
+    <script nonce="${nonce}">window.close();document.getElementById('close').onclick=function(){window.close()}</script></body></html>`
+}
+
+/** @param locale - Platform wire locale. @param result - sign-in outcome. @returns the page and its headers with a fresh CSP nonce. */
+function localResponse(locale: 'en_US' | 'zh_CN', result: LocalResult): { headers: Record<string, string>; page: string } {
+  const nonce = randomBytes(16).toString('base64url')
+  return {
+    headers: {
+      ...localPageHeaders(),
+      'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors 'none'`,
+    },
+    page: localResultPage(locale, result, nonce),
+  }
+}
+
+/** Write the loopback result page to a held callback. @param res - callback, if any. @param locale - locale. @param result - outcome. */
+function endWithResult(res: ServerResponse | undefined, locale: 'en_US' | 'zh_CN', result: LocalResult): void {
+  if (res === undefined) return
+  const { headers, page } = localResponse(locale, result)
+  res.writeHead(200, headers).end(page)
 }
 
 function providerName(provider: OAuthProvider): string {
