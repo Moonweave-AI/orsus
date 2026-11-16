@@ -8,6 +8,7 @@ import type { PeerScope } from '@moonweaveai/dsh-client-connection'
 import { resolvePeerLogin } from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { MAX_CLOCK_DELAY_MS, systemClock, type TimerHandle } from '@moonweaveai/dsh-util-time'
+import { type ConfigInput, isLocalOwnerPeer, resolveConfig, resolveLocalOwner } from './local-owner.ts'
 import {
   spaceMemberSearchQueryLimit,
   spaceMemberSearchResultLimit,
@@ -21,6 +22,8 @@ import {
 import type { SpaceMemberSearchPageId, SpaceMemberSearchRequest, SpaceMemberSearchResult } from './protocol.ts'
 
 export { residentProfileEndpoints } from './protocol.ts'
+export { Config, resolveConfig, resolveLocalOwner } from './local-owner.ts'
+export type { ConfigInput, LocalOwnerConfig } from './local-owner.ts'
 
 /** Verified human Space identity associated with a Host Peer. */
 export interface VerifiedSpaceMember {
@@ -48,15 +51,27 @@ interface Binding {
 
 const verifiedPeers = new WeakMap<PeerScope, Binding>()
 
+/** Reads the local owner identity one Host grants to its unrestricted owner Peers. */
+type LocalOwnerReader = (peer: PeerScope) => VerifiedSpaceMember | undefined
+
+const localOwnerReaders = new Set<LocalOwnerReader>()
+
 /**
  * Read the active human Space identity for an exact authenticated Host Peer.
+ * A Peer scoped by an explicit sign-in answers only for that sign-in. An unrestricted owner Peer of a Host that
+ * accepts only loopback authorities answers with the Space's single human owner member, read at call time.
  * @param peer - the actual Peer from the Host invocation.
  * @returns its verified identity, or undefined if the binding is absent or ended.
  */
 export function verifiedSpaceMember(peer: PeerScope): VerifiedSpaceMember | undefined {
   if (peer.signal.aborted) return undefined
   const binding = verifiedPeers.get(peer)
-  return binding?.isCurrent() === true ? binding.identity : undefined
+  if (binding !== undefined) return binding.isCurrent() ? binding.identity : undefined
+  for (const read of localOwnerReaders) {
+    const identity = read(peer)
+    if (identity !== undefined) return identity
+  }
+  return undefined
 }
 
 /** Expose ordinary Space page search to a verified human member peer. */
@@ -133,8 +148,20 @@ function unauthorized(): Response {
 /**
  * Install the Space peer exchange and its exact profile and search routes.
  * @param ctx - the opt-in Host plugin context.
+ * @param input - plugin settings; validated here so a direct plugin load fails like a loader load.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, input?: ConfigInput): void {
+  const owner = resolveConfig(input).localOwner
+  const read: LocalOwnerReader = peer => owner.enabled && isLocalOwnerPeer(peer, peer.ctx.root === ctx.root)
+    && !ctx.connection.allowsRemoteAuthorities
+    ? resolveLocalOwner(ctx.spaceRegistry, owner)
+    : undefined
+  if (owner.enabled) {
+    ctx.effect(() => {
+      localOwnerReaders.add(read)
+      return () => { localOwnerReaders.delete(read) }
+    }, 'space-peer-auth: local owner binding')
+  }
   ctx.provide('verifiedSpaceMember', verifiedSpaceMember)
   ctx.plugin(SpaceMemberSearchController)
   const bindings = new Map<string, Binding>()
@@ -207,6 +234,12 @@ export function apply(ctx: Context): void {
   })
   ctx.connection.rpc.scopeUnaryPeer(spacePeerUnaryEndpoints, (headers, transportPeer) => {
     if (transportPeer.principal.kind !== 'owner') return undefined
+    if (!headers.has(spacePeerProofHeader)) {
+      return read(transportPeer) === undefined ? undefined : {
+        peer: transportPeer,
+        isCurrent: () => read(transportPeer) !== undefined,
+      }
+    }
     const key = proofHash(headers)
     if (key === undefined) return undefined
     const binding = bindings.get(key)

@@ -284,6 +284,25 @@ function rawProfile(fetch: RpcFetch, proof?: string, endpoint = profileEndpoint)
 }
 
 describe('Space peer authentication', () => {
+  it('binds the local owner without a proof while a signed-in member keeps its own identity', async () => {
+    const { ctx, signIn, member } = await boot(true)
+    const fetch = await webFetch(ctx)
+    expect((await rawProfile(fetch)).status).toBe(401)
+    const owner = await ctx.spaceRegistry.inviteMember(member.spaceId, null, 'Local owner', 'owner', 'owner-fixture-password')
+    expect(await (await rawProfile(fetch)).json()).toMatchObject({
+      result: { ok: true, value: { principal: { spaceId: member.spaceId, principalId: owner.principalId } } },
+    })
+    expect((await rawProfile(fetch, 'not-a-proof')).status).toBe(401)
+    expect((await rawProfile(fetch, 'f'.repeat(64))).status).toBe(401)
+    const proof = await exchange(fetch, (await signIn()).token)
+    expect(await (await rawProfile(fetch, proof)).json()).toMatchObject({
+      result: { ok: true, value: { principal: { principalId: member.principalId } } },
+    })
+    await ctx.spaceRegistry.removeMember(member.spaceId, owner.principalId, member.principalId)
+    expect((await rawProfile(fetch, proof)).status).toBe(401)
+    expect(await (await rawProfile(fetch)).json()).toMatchObject({ result: { ok: true } })
+  })
+
   it('exchanges a real member login over native Web and serves only its native profile and page search', async () => {
     const { ctx, signIn, member } = await boot(true)
     const addPage = (spaceId: string, title: string, text: string) => ctx.spaceRegistry.createPage({
