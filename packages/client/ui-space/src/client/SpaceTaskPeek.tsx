@@ -10,12 +10,17 @@ import { Avatar } from './SpaceConversationIdentity.tsx'
 import { teamAddress, teamResourceDenied } from './team-resource.ts'
 import { spaceRunLabel } from './run-outcome.ts'
 import { teamTaskLabel } from './team-presentation.ts'
+import { relativeTime, taskTimeline, type TimelineKey } from './team-view.ts'
+import type { SpaceKey } from './locales.ts'
+import { StatusChip } from './SpaceWorkVisuals.tsx'
 import { SpaceAiReview } from './SpaceNativeWork.tsx'
 import { SpaceTaskOutputs } from './SpaceTaskOutputs.tsx'
 import { relationTargetLink } from './relation-navigation.ts'
 import css from './SpaceTaskPeek.module.css'
 
 type ResourceReader = Pick<PropsRuntime<'main'>, 'useResource'>
+const TIMELINE_LABEL = { created: 'teams.timeline.created', started: 'teams.timeline.started', submitted: 'teams.submission',
+  accepted: 'teams.timeline.accepted', updated: 'teams.timeline.updated' } as const satisfies Record<TimelineKey, SpaceKey>
 const STATUS_DOT = { draft: 'idle', queued: 'idle', running: 'ongoing', waiting: 'warning', paused: 'idle',
   failed: 'error', rework: 'warning', review: 'warning', done: 'done', cancelled: 'idle' } as const satisfies Record<TaskStatus, string>
 
@@ -55,7 +60,9 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const outputs = snapshot?.taskOutputs?.filter(output => output.taskId === taskId) ?? []
   const plans = snapshot?.planItems.filter(item => item.taskPageId === taskId && item.planRevision === agreement?.planRevision) ?? []
   const linked = snapshot?.references.filter(reference => reference.fromPageId === taskId && reference.kind !== 'output') ?? []
+  const projects = snapshot?.projects.filter(project => project.taskIds.includes(taskId)) ?? []
   const activeRun = runs.find(run => run.endedAt === null)
+  const [now] = useState(() => Date.now())
   const canWrite = snapshot?.creatableParentPageIds.includes(taskId) === true
   const canStart = page?.status === 'draft' || page?.status === 'queued' || page?.status === 'rework'
   const humanAction = task?.humanActions.includes('submit') === true ? 'submit'
@@ -79,15 +86,18 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       aria-label={t('teams.closePeek')} onClick={onClose}><IconCloseOutlineRegular size={18} /></Button></Tooltip>}
     </header>
     <div className={css.peekTools}>
-      {status == null ? null : <span className={css.status}><StateDot state={STATUS_DOT[status]} />{task == null ? t(`status.${status}`) : teamTaskLabel(task, t)}</span>}
+      {status == null ? null : <StatusChip tone={STATUS_DOT[status]}>{task == null ? t(`status.${status}`) : teamTaskLabel(task, t)}</StatusChip>}
       <Button size="sm" variant="ghost" onClick={() => { openPage(taskId) }}>{t('teams.openPage')}<IconChevronRightOutlineRegular size={14} /></Button>
     </div>
     <div className={css.taskContext}>
       {task == null ? null : <div className={css.owner}>
         <span className={css.secondary}>{t('task.assignee')}</span>
-        <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />
+        {owner === undefined && person === undefined ? null
+          : <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
         <strong>{ownerName}</strong>
       </div>}
+      {projects.length === 0 ? null : <div className={css.projects}>
+        {projects.map(project => <span className={css.projectChip} key={project.projectId}>{project.title}</span>)}</div>}
       {resource.status !== 'failed' ? null : <p className={css.notice} role="alert">{resource.failure?.message ?? t('teams.loadFailed')}
         <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></p>}
       {actionError === null ? null : <p className={css.notice} role="alert">{actionError}</p>}
@@ -128,22 +138,24 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
       ]} />
     <div className={css.peekBody} role="tabpanel" id={`${panelId}-${tab}-panel`} aria-labelledby={`${panelId}-${tab}`}>
       {task === undefined ? <div className={css.loading}><StateDot state="ongoing" /></div> : <>
-        {task?.humanSubmission == null ? null : <section className={css.section}><h3>{t('teams.submission')}</h3>
-          <p>{task.humanSubmission.note}</p><time className={css.secondary} dateTime={task.humanSubmission.submittedAt}>
-            {new Date(task.humanSubmission.submittedAt).toLocaleString()}</time></section>}
         {tab === 'overview' ? <>
-          <section className={css.section}><h3>{t('task.objective')}</h3><p>{agreement?.objective || t('teams.notSet')}</p></section>
-          <section className={css.section}><h3>{t('task.criteria')}</h3><p>{agreement?.acceptanceCriteria || t('teams.notSet')}</p></section>
-          {runs.length === 0 ? null : <section className={css.section}><h3>{t('teams.progress')}</h3>
-            <p className={css.progress}><StateDot state={status == null ? 'idle' : STATUS_DOT[status]} />
-              {task === null ? t('teams.notSet') : teamTaskLabel(task, t)}</p>
-          </section>}
-          {plans.length === 0 ? null : <section className={css.section}><h3>{t('teams.milestones')}</h3>
-            <ul className={css.milestones}>
-              {plans.map(item => <li key={item.id}><StateDot appearance="step" state={item.state === 'accepted' ? 'done' : 'idle'} />
-                <span>{item.title}</span><span className={css.secondary}>{t(item.state === 'accepted' ? 'teams.accepted' : 'teams.pending')}</span></li>)}
-            </ul>
-          </section>}
+          <section className={css.card}><h3 className={css.cardTitle}>{t('teams.section.summary')}</h3>
+            <div className={css.field}><h4>{t('task.objective')}</h4><p>{agreement?.objective || t('teams.notSet')}</p></div>
+            {runs.length === 0 ? null : <div className={css.field}><h4>{t('teams.progress')}</h4>
+              <p className={css.progress}><StateDot state={status == null ? 'idle' : STATUS_DOT[status]} />
+                {task === null ? t('teams.notSet') : teamTaskLabel(task, t)}</p></div>}
+          </section>
+          <section className={css.card}><h3 className={css.cardTitle}>{t('teams.section.evidence')}</h3>
+            <div className={css.field}><h4>{t('task.criteria')}</h4><p>{agreement?.acceptanceCriteria || t('teams.notSet')}</p></div>
+            {task?.humanSubmission == null ? null : <div className={css.field}><h4>{t('teams.submission')}</h4>
+              <p>{task.humanSubmission.note}</p><time className={css.secondary} dateTime={task.humanSubmission.submittedAt}>
+                {new Date(task.humanSubmission.submittedAt).toLocaleString()}</time></div>}
+            {plans.length === 0 ? null : <div className={css.field}><h4>{t('teams.milestones')}</h4>
+              <ul className={css.milestones}>
+                {plans.map(item => <li key={item.id}><StateDot appearance="step" state={item.state === 'accepted' ? 'done' : 'idle'} />
+                  <span>{item.title}</span><span className={css.secondary}>{t(item.state === 'accepted' ? 'teams.accepted' : 'teams.pending')}</span></li>)}
+              </ul></div>}
+          </section>
           {linked.length === 0 ? null : <section className={css.section}><h3>{t('teams.linked')}<span className={css.secondary}>{linked.length}</span></h3>
             <div className={css.resources}>
               {linked.map(reference => <button type="button" key={reference.id} className={css.resource}
@@ -155,6 +167,12 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
                 <IconChevronRightOutlineRegular size={14} /></button>)}
             </div>
           </section>}
+          {task == null ? null : <section className={css.card}><h3 className={css.cardTitle}>{t('teams.section.timeline')}</h3>
+            <ol className={css.timeline}>
+              {taskTimeline(task).map(event => <li key={event.key} data-kind={event.key}>
+                <span className={css.timelineLabel}>{t(TIMELINE_LABEL[event.key])}</span>
+                <time dateTime={event.at} title={new Date(event.at).toLocaleString()}>{relativeTime(event.at, now)}</time></li>)}
+            </ol></section>}
         </> : null}
         {tab === 'execution' ? <><p className={css.hint}>{t('teams.acceptanceHint')}</p>
           {runs.length === 0 ? <p className={css.secondary}>{t(task?.human === true ? 'teams.humanExecution' : 'teams.noRuns')}</p>

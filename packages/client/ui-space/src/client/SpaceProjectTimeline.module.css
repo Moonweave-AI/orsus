@@ -1,13 +1,13 @@
 .root { min-width: 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; }
-.toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 6px 0 10px; }
-.period { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 10px 0 10px; }
+.period { color: var(--dsw-alias-label-primary); font-size: 14px; font-weight: 500; line-height: 1.4; }
 .navigation { display: flex; align-items: center; gap: 2px; }
 .navigation > select { max-width: 110px; padding: 4px 16px 4px 6px; border: 0; border-radius: var(--dsw-radius-xs); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; cursor: pointer; }
 .navigation > select > option { background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); }
-.viewport { position: relative; box-sizing: border-box; width: 100%; max-height: 420px; overflow: auto; overscroll-behavior: contain; border-block: 0.5px solid var(--dsw-alias-border-l1); scrollbar-gutter: stable; }
+.viewport { position: relative; box-sizing: border-box; width: 100%; max-height: 420px; overflow: auto; overscroll-behavior: contain; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-base); scrollbar-gutter: stable; }
 .calendar { position: relative; min-width: 100%; }
 .axis { position: sticky; z-index: 6; top: 0; background: var(--dsw-alias-bg-base); }
-.months { position: relative; height: 28px; color: var(--dsw-alias-label-primary); font-size: 12px; }
+.months { position: relative; height: 28px; color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 500; }
 .months > span { position: absolute; top: 0; box-sizing: border-box; padding: 7px 10px 3px; white-space: nowrap; }
 .days { display: flex; box-sizing: border-box; height: 30px; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .days > time { flex: none; display: grid; place-items: center; box-sizing: border-box; color: var(--dsw-alias-label-secondary); font-size: 11px; }
