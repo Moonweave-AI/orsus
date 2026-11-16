@@ -38,7 +38,7 @@ it('shows actor, action, time, and linked pages across light, dark, and narrow a
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
-    await page.getByRole('button', { name: 'Teams', exact: true }).click()
+    await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
     const activity = page.getByRole('region', { name: 'Activity', exact: true })
     const entries = activity.locator('article')
     await expect.poll(() => entries.count()).toBe(5)

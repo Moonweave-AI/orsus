@@ -62,6 +62,15 @@ describe('SidebarRoot.module.css', () => {
     expect(Number.parseInt(list?.get('min-height') ?? '0', 10)).toBeGreaterThan(0)
   })
 
+  it('keeps navigation rows compact and signals overflow', () => {
+    expect(declarations('.panelRow')?.get('min-height')).toBe('32px')
+    expect(declarations('.groupHeader')?.get('min-height')).toBe('24px')
+    expect(declarations('.panelList')?.get('scroll-snap-type')).toBe('y proximity')
+    // The fade sits in an @supports block that the flat declaration reader skips.
+    expect(css).toMatch(/@supports \(animation-timeline: scroll\(\)\)[^}]*\.panelList \{[^}]*mask-image:[^}]*var\(--dsh-nav-fade\)/)
+    expect(css).toContain('animation-timeline: scroll(self block);')
+  })
+
   it('shares and cancels the wide shell trailing padding structurally', () => {
     const root = declarations('.root')
     expect(root?.get('--dsh-sidebar-inline-padding')).toBe('12px')

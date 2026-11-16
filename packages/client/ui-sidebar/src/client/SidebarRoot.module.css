@@ -499,12 +499,35 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   margin-bottom: 8px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
+  /* Rows snap to the top edge so a scrolled list never rests with a row clipped mid-height. */
+  scroll-snap-type: y proximity;
+}
+
+/* Scroll affordance: while more rows lie below, the last visible row fades out; the fade ends at the scroll end.
+   Without scroll-driven animation support the list keeps its native scrollbar. */
+@property --dsh-nav-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll()) {
+  .panelList {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dsh-nav-fade)), transparent);
+    animation: navFade linear both;
+    animation-timeline: scroll(self block);
+  }
+}
+
+@keyframes navFade {
+  0%, 90% { --dsh-nav-fade: 14px; }
+  100% { --dsh-nav-fade: 0px; }
 }
 
 .group {
@@ -518,8 +541,8 @@
   align-items: center;
   gap: 6px;
   margin: 0 2px;
-  min-height: 28px;
-  padding: 4px 8px;
+  min-height: 24px;
+  padding: 2px 8px;
   box-sizing: border-box;
   border: none;
   border-radius: var(--dsw-radius-md);
@@ -560,7 +583,7 @@
 .groupItems {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .panelNested {
@@ -574,8 +597,8 @@
   align-items: center;
   gap: 8px;
   margin: 0 2px;
-  min-height: 36px;
-  padding: 7px 8px;
+  min-height: 32px;
+  padding: 4px 8px;
   box-sizing: border-box;
   border: none;
   border-radius: var(--dsw-radius-md);
@@ -585,6 +608,7 @@
   line-height: 22px;
   text-align: left;
   cursor: pointer;
+  scroll-snap-align: start;
 }
 
 .panelRow:hover {

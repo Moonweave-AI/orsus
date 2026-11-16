@@ -40,7 +40,7 @@ it('renders lazy diagrams after moving a page without removing workspace styles'
     if (current === undefined) throw new Error('The diagram document is missing')
     await spaceController.updatePage({ pageId: diagram.id, actorId: 'owner', expectedHeadId: current.headRevisionId,
       parentId: parent.id, beforePageId: null })
-    await page.getByRole('button', { name: 'Teams', exact: true }).click()
+    await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
     await page.getByRole('heading', { name: 'People', exact: true }).waitFor()
     expect(await styles.count()).toBe(initialStyles)
     await sidebar.getByRole('button', { name: 'Diagram destination', exact: true }).click()

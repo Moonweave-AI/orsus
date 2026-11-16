@@ -88,7 +88,7 @@ it('explores relationships and factual timelines, opens tasks, and activates onl
       if (message.text().includes('SpaceProjectForceGraph rendering failed')) chartErrors.push(message.text())
     })
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.getByRole('button', { name: 'Teams', exact: true }).click()
+    await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
     const workbench = page.locator('[data-team-workbench]')
     await expect.poll(() => workbench.getByRole('textbox', { name: 'Project name', exact: true }).inputValue()).toBe(project.title)
     const map = workbench.getByRole('region', { name: 'Project map', exact: true })
