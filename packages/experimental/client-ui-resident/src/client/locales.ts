@@ -90,7 +90,7 @@ export const zh = {
   'error.forbidden': '你没有权限执行此操作。',
   'error.conflict': '章程已更新到第 {revision} 版，请重新加载后再提交。',
   'error.badRequest': '请求被拒绝：{message}',
-  'error.generic': '操作失败，请稍后重试。',
+  'error.unmapped': '操作失败（{code}），请稍后重试。',
 } satisfies Record<string, string>
 
 /** Resident profile locale key union. */
@@ -183,5 +183,5 @@ export const en = {
   'error.forbidden': 'You do not have permission to do this.',
   'error.conflict': 'The charter is now at revision {revision}. Reload and submit again.',
   'error.badRequest': 'The request was refused: {message}',
-  'error.generic': 'The action failed. Try again later.',
+  'error.unmapped': 'The action failed ({code}). Try again later.',
 } satisfies Record<ResidentProfileKey, string>

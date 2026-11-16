@@ -15,6 +15,8 @@ import {
   badRequest, conflict, fact, factGone, forbidden, internal, notFound, ok, port, profile, RESIDENT,
 } from './support.client.ts'
 
+const unmappedInternal = en['error.unmapped'].replace('{code}', 'gateway/internal')
+
 afterEach(cleanup)
 
 type Port = ReturnType<typeof port>
@@ -211,7 +213,7 @@ describe('current facts', () => {
 
   it('shows the failure instead of the empty notice when the first page fails', async () => {
     await open(port({ listFacts: () => Promise.resolve(internal()) }))
-    await screen.findByText(en['error.generic'])
+    await screen.findByText(unmappedInternal)
     expect(screen.queryByText(en['facts.empty'])).toBeNull()
   })
 
@@ -220,13 +222,13 @@ describe('current facts', () => {
       .mockResolvedValueOnce(internal())
       .mockResolvedValueOnce(ok({ items: [fact('f1')] }))
     await open(port({ listFacts }))
-    await screen.findByText(en['error.generic'])
+    await screen.findByText(unmappedInternal)
     fireEvent.click(screen.getByRole('button', { name: en['facts.retry'] }))
     await screen.findByText('Statement f1')
     expect(listFacts).toHaveBeenCalledTimes(2)
     expect(listFacts.mock.calls[1]?.[0]).toEqual({ residentId: RESIDENT, limit: FACT_PAGE_SIZE })
     expect(screen.queryByRole('button', { name: en['facts.retry'] })).toBeNull()
-    expect(screen.queryByText(en['error.generic'])).toBeNull()
+    expect(screen.queryByText(unmappedInternal)).toBeNull()
   })
 
   it('retries a failed second page with the same cursor, repeatedly', async () => {
@@ -238,10 +240,10 @@ describe('current facts', () => {
     await open(port({ listFacts }))
     await screen.findByText('Statement f1')
     fireEvent.click(screen.getByRole('button', { name: en['facts.more'] }))
-    await screen.findByText(en['error.generic'])
+    await screen.findByText(unmappedInternal)
     fireEvent.click(screen.getByRole('button', { name: en['facts.retry'] }))
     await waitFor(() => { expect(listFacts).toHaveBeenCalledTimes(3) })
-    await screen.findByText(en['error.generic'])
+    await screen.findByText(unmappedInternal)
     fireEvent.click(screen.getByRole('button', { name: en['facts.retry'] }))
     await screen.findByText('Statement f2')
     expect(listFacts.mock.calls.slice(1).map(call => call[0].after)).toEqual(['f1', 'f1', 'f1'])

@@ -4,7 +4,7 @@ import {
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-resident/client'
-import { failureMessage, formatTime, type FailureMessage, type OrgChartTranslate } from './model.ts'
+import { failureMessage, formatTime, transportFailureMessage, type FailureMessage, type OrgChartTranslate } from './model.ts'
 import { pickerTarget } from './navigation.ts'
 import type { OrgChartPort } from './port.ts'
 import type { OrgChartView, OrgCircleView, OrgHeartbeat, OrgMemberView } from './types.ts'
@@ -64,9 +64,9 @@ export function OrgChart({ port, t, renderSlot, accessSignal }: OrgChartProps): 
       if (signal.aborted) return
       if (result.ok) setLoad({ status: 'ready', view: result.value, refreshing: false })
       else message(failureMessage(result.error))
-    }, () => {
+    }, (error: unknown) => {
       if (signal.aborted) return
-      message({ key: 'error.generic' })
+      message(transportFailureMessage(error))
     })
     return () => { controller.abort() }
   }, [port, attempt, accessSignal])

@@ -170,6 +170,8 @@ export function failureMessage(error: RemoteFailure): FailureMessage {
     case 'resident-profile/revision-conflict':
       return { key: 'error.conflict', params: { revision: error.details.currentRevision } }
     case 'gateway/bad-request': return { key: 'error.badRequest', params: { message: error.message } }
-    default: return { key: 'error.generic' }
+    default:
+      console.error(`[client-ui-resident] unmapped Remote failure ${error.code}`, error)
+      return { key: 'error.unmapped', params: { code: error.code } }
   }
 }

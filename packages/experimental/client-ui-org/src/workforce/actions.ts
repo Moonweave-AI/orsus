@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import { failureKey } from './model.ts'
+import { failureKey, transportFailureKey } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 
 /** State and runner of one action. */
@@ -43,11 +43,11 @@ export function useAction(): Action {
       setBusy(false)
       if (result.ok) onOk(result.value)
       else setFailure(failureKey(result.error))
-    }, () => {
+    }, (error: unknown) => {
       flying.current = false
       if (!alive.current) return
       setBusy(false)
-      setFailure('error.generic')
+      setFailure(transportFailureKey(error))
     })
   }, [])
   return { busy, failure, run }

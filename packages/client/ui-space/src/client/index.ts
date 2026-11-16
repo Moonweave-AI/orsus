@@ -35,8 +35,8 @@ import { AgentBadge, SidebarAgentIdentity, PlanMeter, TurnIdentity } from './Spa
 import { en, zh, type SpaceKey } from './locales.ts'
 import { SpaceScreenStore } from './store.ts'
 import { createSpacePaletteSearch, type UiSpaceSearch } from './palette-search.ts'
-import type { SpaceMemberPeerBinding, UiSpaceMemberAccess } from './member-peer.ts'
-import { createSpaceMemberAccess } from './member-access.ts'
+import type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, UiSpaceMemberAccess } from './member-peer.ts'
+import { createLocalOwnerSwitch, createSpaceMemberAccess } from './member-access.ts'
 import { createSpaceActions } from './space-actions.ts'
 import type { InjectFace } from '@moonweaveai/dsh-client-ui-slots'
 import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
@@ -53,7 +53,7 @@ import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
 
-export type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
+export type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, SpaceMemberPeerLease } from './member-peer.ts'
 export type { SpacePalettePage, UiSpaceSearch } from './palette-search.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -64,6 +64,8 @@ declare module '@moonweaveai/cordis' {
     uiSpaceMemberAccess: UiSpaceMemberAccess
     /** Optional connection exchange for Space sign-in. */
     spaceMemberPeerBinding: SpaceMemberPeerBinding
+    /** Optional lease of the owner member that the Host binds to this Connection without a sign-in. */
+    spaceLocalOwnerBinding: SpaceLocalOwnerBinding
   }
 }
 
@@ -94,8 +96,10 @@ export function apply(ctx: ClientContext): void {
     bindingFailureMessage: () => t('member.peerBindingFailed'),
   })
   ctx.effect(() => () => { store.clearMemberSignIn() }, 'ui-space: Space sign-in')
+  const localOwner = createLocalOwnerSwitch()
+  ctx.inject(['spaceLocalOwnerBinding'], binding => localOwner.attach(binding.spaceLocalOwnerBinding))
   ctx.effect(() => {
-    const access = createSpaceMemberAccess(store)
+    const access = createSpaceMemberAccess(store, localOwner)
     const unprovide = ctx.provide('uiSpaceMemberAccess', access)
     return () => { access.dispose(); unprovide() }
   }, 'ui-space: member access')

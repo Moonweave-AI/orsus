@@ -1,0 +1,163 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createLocalOwnerSwitch, createSpaceMemberAccess } from '../src/client/member-access.ts'
+import type { SpaceLocalOwnerBinding } from '../src/client/member-peer.ts'
+
+function fakeStore() {
+  const listeners = new Set<() => void>()
+  const state = { version: 0, member: undefined as AbortSignal | undefined }
+  return {
+    state,
+    store: {
+      getSnapshot: () => ({ referenceAccessVersion: state.version }) as never,
+      subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+      memberPeerSignal: () => state.member,
+    },
+    notify: () => { for (const listener of [...listeners]) listener() },
+    listeners,
+  }
+}
+
+function fakeOwner(initial?: AbortSignal) {
+  const listeners = new Set<() => void>()
+  const state = { signal: initial }
+  const binding: SpaceLocalOwnerBinding = {
+    getSnapshot: () => state.signal,
+    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+  }
+  return { binding, state, notify: () => { for (const listener of [...listeners]) listener() }, listeners }
+}
+
+describe('member access with a local owner binding', () => {
+  it('stays signed out without a member or a local owner', () => {
+    const { store } = fakeStore()
+    const access = createSpaceMemberAccess(store, createLocalOwnerSwitch())
+    expect(access.getSnapshot()).toEqual({ signal: undefined, revision: 0 })
+    access.dispose()
+  })
+
+  it('follows only the member lease when no local owner source exists', () => {
+    const fixture = fakeStore()
+    const access = createSpaceMemberAccess(fixture.store)
+    fixture.state.member = new AbortController().signal
+    fixture.notify()
+    expect(access.getSnapshot().signal?.aborted).toBe(false)
+    access.dispose()
+    expect(fixture.listeners.size).toBe(0)
+  })
+
+  it('grants access from the local owner lease and withdraws it when the lease ends', () => {
+    const { store } = fakeStore()
+    const lease = new AbortController()
+    const owner = fakeOwner(lease.signal)
+    const access = createSpaceMemberAccess(store, owner.binding)
+    const first = access.getSnapshot()
+    expect(first.signal?.aborted).toBe(false)
+    const listener = vi.fn()
+    access.subscribe(listener)
+    owner.state.signal = undefined
+    owner.notify()
+    expect(first.signal?.aborted).toBe(true)
+    expect(access.getSnapshot()).toEqual({ signal: undefined, revision: 1 })
+    expect(listener).toHaveBeenCalledOnce()
+    const next = new AbortController()
+    owner.state.signal = next.signal
+    owner.notify()
+    expect(access.getSnapshot().signal?.aborted).toBe(false)
+    next.abort()
+    expect(access.getSnapshot().signal?.aborted).toBe(true)
+    access.dispose()
+  })
+
+  it('treats an already aborted local owner lease as signed out', () => {
+    const { store } = fakeStore()
+    const lease = new AbortController()
+    lease.abort()
+    const access = createSpaceMemberAccess(store, fakeOwner(lease.signal).binding)
+    expect(access.getSnapshot().signal).toBeUndefined()
+    access.dispose()
+  })
+
+  it('prefers an explicit member sign-in and returns to the local owner after sign-out', () => {
+    const fixture = fakeStore()
+    const owner = fakeOwner(new AbortController().signal)
+    const access = createSpaceMemberAccess(fixture.store, owner.binding)
+    const asOwner = access.getSnapshot()
+    const member = new AbortController()
+    fixture.state.member = member.signal
+    fixture.notify()
+    const asMember = access.getSnapshot()
+    expect(asOwner.signal?.aborted).toBe(true)
+    expect(asMember.signal).not.toBe(asOwner.signal)
+    expect(asMember.revision).toBe(asOwner.revision + 1)
+    owner.state.signal = new AbortController().signal
+    owner.notify()
+    expect(access.getSnapshot()).toBe(asMember)
+    fixture.state.member = undefined
+    fixture.notify()
+    expect(asMember.signal?.aborted).toBe(true)
+    expect(access.getSnapshot().signal?.aborted).toBe(false)
+    expect(access.getSnapshot().revision).toBe(asMember.revision + 1)
+    access.dispose()
+  })
+
+  it('ignores a store notification that changes neither lease nor permission version', () => {
+    const fixture = fakeStore()
+    const access = createSpaceMemberAccess(fixture.store, fakeOwner(new AbortController().signal).binding)
+    const before = access.getSnapshot()
+    fixture.notify()
+    expect(access.getSnapshot()).toBe(before)
+    fixture.state.version += 1
+    fixture.notify()
+    expect(before.signal?.aborted).toBe(true)
+    expect(access.getSnapshot().revision).toBe(before.revision + 1)
+    access.dispose()
+  })
+
+  it('stops observing both sources after disposal', () => {
+    const fixture = fakeStore()
+    const owner = fakeOwner(new AbortController().signal)
+    const access = createSpaceMemberAccess(fixture.store, owner.binding)
+    const live = access.getSnapshot()
+    access.dispose()
+    expect(fixture.listeners.size).toBe(0)
+    expect(owner.listeners.size).toBe(0)
+    expect(live.signal?.aborted).toBe(true)
+    expect(access.getSnapshot().signal).toBeUndefined()
+  })
+})
+
+describe('local owner switch', () => {
+  it('follows the attached binding and reports signed out after it detaches', () => {
+    const owner = fakeOwner(new AbortController().signal)
+    const holder = createLocalOwnerSwitch()
+    const listener = vi.fn()
+    holder.subscribe(listener)
+    expect(holder.getSnapshot()).toBeUndefined()
+    const detach = holder.attach(owner.binding)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(holder.getSnapshot()).toBe(owner.state.signal)
+    owner.notify()
+    expect(listener).toHaveBeenCalledTimes(2)
+    detach()
+    expect(listener).toHaveBeenCalledTimes(3)
+    expect(holder.getSnapshot()).toBeUndefined()
+    expect(owner.listeners.size).toBe(0)
+    owner.notify()
+    expect(listener).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps a newer binding when an older one detaches late and unsubscribes listeners', () => {
+    const first = fakeOwner(new AbortController().signal)
+    const second = fakeOwner(new AbortController().signal)
+    const holder = createLocalOwnerSwitch()
+    const listener = vi.fn()
+    const stop = holder.subscribe(listener)
+    const detachFirst = holder.attach(first.binding)
+    holder.attach(second.binding)
+    detachFirst()
+    expect(holder.getSnapshot()).toBe(second.state.signal)
+    stop()
+    second.notify()
+    expect(listener).toHaveBeenCalledTimes(2)
+  })
+})

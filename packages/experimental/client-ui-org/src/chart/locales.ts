@@ -33,6 +33,7 @@ export const zh = {
   'error.unauthenticated': '请先以空间成员身份登录',
   'error.forbidden': '此 Space 成员无法查看该组织。',
   'error.generic': '无法加载组织图，请稍后重试',
+  'error.transport': '无法连接本机服务，请稍后重试',
 } satisfies Record<string, string>
 
 /** Organization chart locale key union. */
@@ -68,4 +69,5 @@ export const en = {
   'error.unauthenticated': 'Sign in as a Space member first.',
   'error.forbidden': 'This Space member cannot view the organization.',
   'error.generic': 'Could not load the organization. Try again later',
+  'error.transport': 'Could not reach the local service. Try again later.',
 } satisfies Record<OrgChartKey, string>

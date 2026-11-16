@@ -46,5 +46,16 @@ export interface FailureMessage {
 export function failureMessage(error: RemoteFailure): FailureMessage {
   if (error.code === 'org-chart/unauthenticated') return { key: 'error.unauthenticated' }
   if (error.code === 'org-chart/forbidden') return { key: 'error.forbidden' }
+  console.error(`[client-ui-org] organization chart: unmapped Remote failure ${error.code}`, error)
   return { key: 'error.generic' }
+}
+
+/**
+ * Report a call that failed before it produced a Remote result, such as a transport refusal.
+ * @param error - the rejection of the call.
+ * @returns the notice that says the local service could not be reached; the rejection is logged.
+ */
+export function transportFailureMessage(error: unknown): FailureMessage {
+  console.error('[client-ui-org] organization chart: request failed before a Remote result', error)
+  return { key: 'error.transport' }
 }

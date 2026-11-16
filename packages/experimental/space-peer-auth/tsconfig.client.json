@@ -8,6 +8,7 @@
   "files": [
     "src/client/index.ts",
     "src/client/mount.ts",
+    "src/client/local-owner.ts",
     "src/protocol.ts",
     "src/automation-endpoints.ts",
     "src/dashboard-endpoints.ts"

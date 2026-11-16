@@ -1,0 +1,180 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { installConnection, type ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
+import { apply, inject } from '../src/client/index.ts'
+import { createLocalOwnerBinding, type LocalOwnerRemote } from '../src/client/local-owner.ts'
+import type { SpaceLocalOwnerResult } from '../src/protocol.ts'
+
+const contribution = vi.hoisted(() => ({ package: 'fixture-space-peer', descriptors: [] }))
+vi.mock('@moonweaveai/dsh-experimental-space-peer-auth/remote', () => ({ default: contribution }))
+
+const owner: SpaceLocalOwnerResult = { owner: { spaceId: 'space-1' as never, principalId: 'principal-1' as never } }
+const roots: Context[] = []
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
+  vi.restoreAllMocks()
+})
+
+type Answer = { ok: true; value: SpaceLocalOwnerResult } | { ok: false; error: { code: string; message: string } }
+
+function fakeGeneration(initial: number | undefined) {
+  const listeners = new Set<() => void>()
+  const state = { value: initial }
+  return {
+    state,
+    generation: {
+      getSnapshot: () => state.value,
+      subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    },
+    change(value: number | undefined) { state.value = value; for (const listener of [...listeners]) listener() },
+    listeners,
+  }
+}
+
+function fakeRemote(answer: () => Promise<Answer>) {
+  const calls: AbortSignal[] = []
+  const remote: LocalOwnerRemote = { localOwner: (signal) => { calls.push(signal); return answer() as ReturnType<LocalOwnerRemote['localOwner']> } }
+  return { remote, calls }
+}
+
+describe('local owner binding', () => {
+  it('holds a lease while the Host reports an owner and refreshes it on a new Connection generation', async () => {
+    const connection = fakeGeneration(1)
+    const { remote, calls } = fakeRemote(async () => ({ ok: true, value: owner }))
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal)
+    const listener = vi.fn()
+    binding.subscribe(listener)
+    expect(binding.getSnapshot()).toBeUndefined()
+    await vi.waitFor(() => { expect(binding.getSnapshot()?.aborted).toBe(false) })
+    const first = binding.getSnapshot()
+    connection.change(2)
+    expect(first?.aborted).toBe(true)
+    expect(binding.getSnapshot()).toBeUndefined()
+    await vi.waitFor(() => { expect(binding.getSnapshot()?.aborted).toBe(false) })
+    expect(binding.getSnapshot()).not.toBe(first)
+    expect(calls).toHaveLength(2)
+    expect(listener).toHaveBeenCalledTimes(3)
+  })
+
+  it('stops notifying an observer that unsubscribed', async () => {
+    const connection = fakeGeneration(1)
+    const { remote } = fakeRemote(async () => ({ ok: true, value: owner }))
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal)
+    const listener = vi.fn()
+    binding.subscribe(listener)()
+    await vi.waitFor(() => { expect(binding.getSnapshot()?.aborted).toBe(false) })
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('holds no lease while the Connection is unavailable and when the Host reports no owner', async () => {
+    const connection = fakeGeneration(undefined)
+    const answers: Answer[] = [{ ok: true, value: { owner: null } }]
+    const { remote, calls } = fakeRemote(async () => answers[0]!)
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal)
+    expect(calls).toHaveLength(0)
+    connection.change(1)
+    await vi.waitFor(() => { expect(calls).toHaveLength(1) })
+    await Promise.resolve()
+    expect(binding.getSnapshot()).toBeUndefined()
+    connection.change(undefined)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('logs a refused or thrown lookup with its Remote code and keeps the user signed out', async () => {
+    const connection = fakeGeneration(1)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const answers: (() => Promise<Answer>)[] = [
+      async () => ({ ok: false, error: { code: 'gateway/internal', message: 'boom' } }),
+      async () => { throw new Error('network down') },
+    ]
+    const { remote } = fakeRemote(() => answers.shift()!())
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal)
+    await vi.waitFor(() => { expect(error).toHaveBeenCalledTimes(1) })
+    expect(error.mock.calls[0]?.join(' ')).toContain('gateway/internal')
+    connection.change(2)
+    await vi.waitFor(() => { expect(error).toHaveBeenCalledTimes(2) })
+    expect(error.mock.calls[1]?.join(' ')).toContain('network down')
+    expect(binding.getSnapshot()).toBeUndefined()
+  })
+
+  it('ignores a late answer for a superseded generation and does not log an aborted lookup', async () => {
+    const connection = fakeGeneration(1)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const late = Promise.withResolvers<Answer>()
+    const answers = [late.promise, Promise.resolve<Answer>({ ok: true, value: { owner: null } })]
+    const { remote, calls } = fakeRemote(() => answers.shift()!)
+    const binding = createLocalOwnerBinding(connection.generation, remote, new AbortController().signal)
+    connection.change(2)
+    await vi.waitFor(() => { expect(calls).toHaveLength(2) })
+    expect(calls[0]?.aborted).toBe(true)
+    late.resolve({ ok: true, value: owner })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(binding.getSnapshot()).toBeUndefined()
+    const rejected = Promise.withResolvers<Answer>()
+    const second = fakeRemote(() => rejected.promise)
+    const lifetime = new AbortController()
+    createLocalOwnerBinding(fakeGeneration(1).generation, second.remote, lifetime.signal)
+    lifetime.abort()
+    rejected.reject(new Error('aborted lookup'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('ends the lease and stops following the Connection when its lifetime ends', async () => {
+    const connection = fakeGeneration(1)
+    const { remote, calls } = fakeRemote(async () => ({ ok: true, value: owner }))
+    const lifetime = new AbortController()
+    const binding = createLocalOwnerBinding(connection.generation, remote, lifetime.signal)
+    await vi.waitFor(() => { expect(binding.getSnapshot()?.aborted).toBe(false) })
+    const lease = binding.getSnapshot()
+    lifetime.abort()
+    expect(lease?.aborted).toBe(true)
+    expect(binding.getSnapshot()).toBeUndefined()
+    expect(connection.listeners.size).toBe(0)
+    connection.change(3)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('treats a binding created after its lifetime ended as signed out', () => {
+    const connection = fakeGeneration(1)
+    const { remote, calls } = fakeRemote(async () => ({ ok: true, value: owner }))
+    const lifetime = new AbortController()
+    lifetime.abort()
+    const binding = createLocalOwnerBinding(connection.generation, remote, lifetime.signal)
+    expect(binding.getSnapshot()).toBeUndefined()
+    expect(calls).toHaveLength(0)
+    expect(connection.listeners.size).toBe(0)
+  })
+})
+
+describe('local owner provider', () => {
+  it('provides the binding next to the sign-in exchange and withdraws it with the plugin', async () => {
+    const ctx = new Context()
+    roots.push(ctx)
+    installConnection(ctx, { transport: { fetch: async () => new Response(null, { status: 401 }) } })
+    const handle: ConnectionHandle | undefined = ctx.get('connection')
+    if (handle === undefined) throw new Error('fixture requires a Client Connection')
+    const localOwner = vi.fn(async (): Promise<Answer> => ({ ok: true, value: owner }))
+    ctx.provide('remote.spaceMemberSearch', { search: vi.fn(), localOwner })
+    ctx.provide('remote', { $mount: async () => async () => {}, spaceMemberSearch: { search: vi.fn(), localOwner } })
+    const plugin = ctx.plugin({ inject, apply })
+    await plugin.await()
+    const binding = ctx.get('spaceLocalOwnerBinding')
+    if (binding === undefined) throw new Error('local owner binding was not provided')
+    expect(binding.getSnapshot()).toBeUndefined()
+    expect(localOwner).not.toHaveBeenCalled()
+    handle.registerGenerationSource((signal, ready) => new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => { resolve() }, { once: true })
+      ready({ home: '/space' })
+    }))
+    const loop = handle.start({})
+    await vi.waitFor(() => { expect(binding.getSnapshot()?.aborted).toBe(false) })
+    const lease = binding.getSnapshot()
+    await plugin.dispose()
+    expect(lease?.aborted).toBe(true)
+    loop.stop()
+  })
+})

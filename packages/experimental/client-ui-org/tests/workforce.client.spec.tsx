@@ -73,9 +73,9 @@ describe('page', () => {
     expect(screen.getByText(en['requisition.empty'])).toBeTruthy()
   })
 
-  it('reports a rejected first load as a generic failure', async () => {
+  it('reports a rejected first load as an unreachable local service', async () => {
     render(<Workforce port={port({ circles: () => Promise.reject(new Error('down')) })} t={t} />)
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.transport'])
   })
 
   it('keeps the page and offers a retry when a refresh fails', async () => {
@@ -87,7 +87,7 @@ describe('page', () => {
     expect(screen.getByText('Data analyst')).toBeTruthy()
     scripted.listResidents.mockImplementation(() => Promise.reject(new Error('down')))
     click(en['page.retry'])
-    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en['error.generic']) })
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en['error.transport']) })
     scripted.listResidents.mockImplementation(() => Promise.resolve(ok([])))
     click(en['page.retry'])
     await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
@@ -423,7 +423,7 @@ describe('offboarding wizard', () => {
 
   it.each([
     ['a refusal', () => Promise.resolve(refused('illegal-transition')), 'error.refused'],
-    ['a rejected call', () => Promise.reject(new Error('down')), 'error.generic'],
+    ['a rejected call', () => Promise.reject(new Error('down')), 'error.transport'],
   ] as const)('reports %s while previewing', async (_name, answer, key) => {
     const scripted = port()
     scripted.previewOffboarding.mockImplementation(answer as never)
@@ -523,10 +523,10 @@ describe('useAction', () => {
     expect(result.current.failure).toBeUndefined()
   })
 
-  it('turns a rejected call into the generic failure and stays silent after unmount', async () => {
+  it('turns a rejected call into the transport failure and stays silent after unmount', async () => {
     const { result, unmount } = renderHook(() => useAction())
     await act(async () => { result.current.run(() => Promise.reject(new Error('down')), vi.fn()); await Promise.resolve() })
-    expect(result.current.failure).toBe('error.generic')
+    expect(result.current.failure).toBe('error.transport')
     const slow = pending<never>()
     const onOk = vi.fn()
     act(() => { result.current.run(() => slow.promise as never, onOk) })

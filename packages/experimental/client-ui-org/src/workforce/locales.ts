@@ -120,6 +120,7 @@ export const zh = {
   'error.notDue': '这个原因目前不成立',
   'error.refused': '编制服务拒绝了这次操作',
   'error.generic': '操作失败，请稍后重试',
+  'error.transport': '无法连接本机服务，请稍后重试',
 } satisfies Record<string, string>
 
 /** Workforce locale key union. */
@@ -242,4 +243,5 @@ export const en = {
   'error.notDue': 'That reason does not hold right now.',
   'error.refused': 'The workforce service refused the operation.',
   'error.generic': 'The operation failed. Try again later.',
+  'error.transport': 'Could not reach the local service. Try again later.',
 } satisfies Record<WorkforceKey, string>

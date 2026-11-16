@@ -53,6 +53,8 @@ When the selected Space has no active human owner member, the Host provisions ex
 
 The owner member is read from the Space registry at every call, so an archived Space, a removed owner, or a second owner (which makes the choice ambiguous) ends the binding on the next call. A Peer with an explicit sign-in keeps that member's identity, and a request that carries a proof header is never answered with the owner. The binding applies only to Peers of the same Host, never to unary-restricted or ended Peers.
 
+The Client learns about the binding through the `spaceMemberSearch/localOwner` Remote, which answers `{ owner }` for the transport Peer (`null` when no binding applies) and ignores any proof header. Once per Connection generation, the optional Client provider `spaceLocalOwnerBinding` asks it and holds a lease while the Host reports an owner; the Space UI treats that lease as signed-in member access whenever no explicit sign-in exists, so Home, Inbox, Planner, and Automations load without the sign-in notice. A failed lookup is logged to the console with its Remote code and leaves the pages signed out. A removed owner or archived Space ends the binding on the next Host call; the Client lease is renewed on the next Connection generation.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
@@ -96,6 +98,6 @@ The model request prefix stays unchanged.
 
 Warning: with `localOwner.bootstrap` on (the default), loading this plugin writes to Space data: it adds one owner member and one activity row to an ownerless Space. A Space that later gains a second human owner stops binding because the choice is ambiguous.
 
-Decision record, local owner binding: the Cantilune account gates the desktop application itself, and the Host owner already holds every Space action through the `owner` actor. The package therefore reads no account state; it derives the member from the loopback Connection and the Space roster, and requires no stored credential for that member. The transport resolver returns the transport Peer for a proofless request so the exact-route allowlist admits the owner without a proof. Rejected: a sign-in event cache (the account service emits no sign-in event), and a second shared bound Peer (it would let one connection act through another's Peer).
+Decision record, local owner binding: the Cantilune account gates the desktop application itself, and the Host owner already holds every Space action through the `owner` actor. The package therefore reads no account state; it derives the member from the loopback Connection and the Space roster, and requires no stored credential for that member. The transport resolver returns the transport Peer for a proofless request so the exact-route allowlist admits the owner without a proof. The Client gates member pages before it calls the Host, so the Host binding alone left them on the sign-in notice; the Client therefore needs its own lease, taken from the `localOwner` answer. Rejected: a sign-in event cache (the account service emits no sign-in event), and a second shared bound Peer (it would let one connection act through another's Peer).
 
 </details>

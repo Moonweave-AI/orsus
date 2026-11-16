@@ -1,5 +1,5 @@
 /** Pure resident profile model. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { ACTION_CLASSES as RESIDENT_CLASSES } from '@moonweaveai/dsh-experimental-resident/types'
 import { AUTONOMY_CAPS as RESIDENT_CAPS } from '@moonweaveai/dsh-experimental-resident/src/charter-types.ts'
@@ -65,7 +65,10 @@ describe('reasons and failures', () => {
     expect(failureMessage(new RemoteError('resident-profile/revision-conflict', 'm', { residentId: 'r', expectedRevision: 1, currentRevision: 5 })))
       .toEqual({ key: 'error.conflict', params: { revision: 5 } })
     expect(failureMessage(new RemoteError('gateway/bad-request', 'too long', {}))).toEqual({ key: 'error.badRequest', params: { message: 'too long' } })
-    expect(failureMessage(new RemoteError('gateway/internal', 'm', {}))).toEqual({ key: 'error.generic' })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(failureMessage(new RemoteError('gateway/internal', 'm', {}))).toEqual({ key: 'error.unmapped', params: { code: 'gateway/internal' } })
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('gateway/internal'), expect.anything())
+    logged.mockRestore()
   })
 
   it('formats an instant with the runtime locale', () => {

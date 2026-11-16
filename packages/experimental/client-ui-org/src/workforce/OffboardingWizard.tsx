@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Input, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import { useAction } from './actions.ts'
 import { useEscapeDismiss, useReturnFocus } from './dismiss.ts'
-import { failureKey, type WorkforceTranslate } from './model.ts'
+import { failureKey, transportFailureKey, type WorkforceTranslate } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 import type { WorkforcePort } from './port.ts'
 import type { WorkforceOffboardingPreview, WorkforceOffboardingReason } from './types.ts'
@@ -40,9 +40,9 @@ export function OffboardingWizard({ port, t, residentId, onDone, onCancel }: {
     void port.previewOffboarding({ residentId }, controller.signal).then((result) => {
       if (controller.signal.aborted) return
       setPreview(result.ok ? { status: 'ready', view: result.value } : { status: 'failed', key: failureKey(result.error) })
-    }, () => {
+    }, (error: unknown) => {
       if (controller.signal.aborted) return
-      setPreview({ status: 'failed', key: 'error.generic' })
+      setPreview({ status: 'failed', key: transportFailureKey(error) })
     })
     return () => { controller.abort() }
   }, [port, residentId])
