@@ -46,7 +46,7 @@ describe('dashboard browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
-      'slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess', 'remote.dashboardPage', 'remote.signalsPage', 'remote.automationsPage', 'remote.appCenterPage',
+      'slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess', 'remote.dashboardPage', 'remote.signalsPage', 'remote.appCenterPage',
     ])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)

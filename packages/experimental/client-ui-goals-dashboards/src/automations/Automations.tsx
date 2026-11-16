@@ -7,9 +7,9 @@ import {
   editConditionKind, editEnabled, editName, editScope, editTriggerField, editTriggerKind, removeAction, removeCondition,
   unlockConditions,
 } from './edit.ts'
-import { zh, type AutomationsKey } from './locales.ts'
+import type { AutomationsKey } from './locales.ts'
 import {
-  dropRule, failureKey, formatTime, outcomeKey, replaceRule, selectionAfterLoad, statusKey, type AutomationsTranslate,
+  dropRule, failureKey, formatTime, kindLabel, outcomeKey, replaceRule, selectionAfterLoad, statusKey, type AutomationsTranslate,
 } from './model.ts'
 import type { AutomationsPort } from './port.ts'
 import type { AutomationCard, AutomationList, EditorDraft, HistoryView, PageOption, TestView } from './types.ts'
@@ -17,6 +17,16 @@ import {
   ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, CONDITION_KINDS, TRIGGER_FIELDS, TRIGGER_KINDS, fieldsFor, type FieldSpec,
 } from './vocabulary.ts'
 import css from './Automations.module.css'
+
+/** One rule of the shared Automations page, opened in the page's detail pane. */
+export interface AutomationsDetail {
+  /** The rule to open, or undefined to create a new one. */
+  readonly ruleId: string | undefined
+  /** Close the detail pane after the open rule is deleted. */
+  readonly onClose: () => void
+  /** Tell the page that a rule was created, saved, or deleted. */
+  readonly onChanged: () => void
+}
 
 /** Port supplied by the registration owner. */
 export interface AutomationsInjected {
@@ -31,7 +41,12 @@ export interface AutomationsProps extends AutomationsInjected {
   /** Translate in the automation editor namespace. */
   readonly t: AutomationsTranslate
   /** Aborted when the member or their current permissions change. */
-  readonly accessSignal?: AbortSignal
+  readonly accessSignal?: AbortSignal | undefined
+  /**
+   * Show one rule inside the shared Automations page. The page owns the title and the rule list, so the
+   * editor omits its own heading text, summary, and rule chooser.
+   */
+  readonly detail?: AutomationsDetail
 }
 
 type Gate = { readonly status: 'loading' } | { readonly status: 'failed'; readonly key: AutomationsKey } | { readonly status: 'ready' }
@@ -48,14 +63,14 @@ type HistoryState =
  * @param props - the Remote port and translator.
  * @returns the editor, a centered spinner, or a load failure.
  */
-export function Automations({ port, t, longListThreshold, accessSignal }: AutomationsProps): ReactNode {
+export function Automations({ port, t, longListThreshold, accessSignal, detail }: AutomationsProps): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
   const [gate, setGate] = useState<Gate>({ status: 'loading' })
   const [view, setView] = useState<AutomationList | undefined>(undefined)
   const [failure, setFailure] = useState<AutomationsKey | undefined>(undefined)
   const [notice, setNotice] = useState<AutomationsKey | undefined>(undefined)
   const [busy, setBusy] = useState(false)
-  const [selected, setSelected] = useState('new')
+  const [selected, setSelected] = useState(detail?.ruleId ?? 'new')
   const [draft, setDraft] = useState<EditorDraft>(() => blankDraft(''))
   const [sample, setSample] = useState('')
   const [testResult, setTestResult] = useState<TestView | undefined>(undefined)
@@ -193,6 +208,7 @@ export function Automations({ port, t, longListThreshold, accessSignal }: Automa
       settle()
       setNotice('saved')
       setTestResult(undefined)
+      detail?.onChanged()
     }, () => {
       if (signal.aborted) return
       setBusy(false)
@@ -216,6 +232,8 @@ export function Automations({ port, t, longListThreshold, accessSignal }: Automa
       settle()
       setNotice('removed')
       setTestResult(undefined)
+      detail?.onChanged()
+      detail?.onClose()
     }, () => {
       if (signal.aborted) return
       setBusy(false)
@@ -261,28 +279,30 @@ export function Automations({ port, t, longListThreshold, accessSignal }: Automa
   return (
     <article className={css.page}>
       <header className={css.heading}>
-        <h1>{t('panel')}</h1>
+        {detail === undefined ? <h1>{t('panel')}</h1> : <h2>{card?.name ?? t('newRule')}</h2>}
         <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('refresh')}</Button>
         <Button variant="outline" size="sm" onClick={discard} disabled={busy}>{t('discard')}</Button>
       </header>
-      <p className={css.summary}>{t('pluginSummary')}</p>
+      {detail === undefined ? <p className={css.summary}>{t('pluginSummary')}</p> : null}
       {failure === undefined ? null : <p className={css.failure} role="alert">{t(failure)}</p>}
       {notice === undefined ? null : <p className={css.notice} role="status">{t(notice)}</p>}
       {view.rules.length === 0 ? <p>{t('empty')}</p> : null}
       {view.truncated ? <p>{t('truncated')}</p> : null}
-      <label className={css.field}>
-        <span>{t('chooseRule')}</span>
-        <select
-          aria-label={t('chooseRule')}
-          value={view.rules.some(rule => rule.id === selected) ? selected : 'new'}
-          disabled={busy}
-          onChange={(event) => { choose(event.target.value) }}
-        >
-          <option value="new">{t('newRule')}</option>
-          {view.rules.map(rule => <option key={rule.id} value={rule.id}>{rule.name}</option>)}
-        </select>
-      </label>
-      {card === undefined ? null : <p>{card.name}</p>}
+      {detail === undefined ? (
+        <label className={css.field}>
+          <span>{t('chooseRule')}</span>
+          <select
+            aria-label={t('chooseRule')}
+            value={view.rules.some(rule => rule.id === selected) ? selected : 'new'}
+            disabled={busy}
+            onChange={(event) => { choose(event.target.value) }}
+          >
+            <option value="new">{t('newRule')}</option>
+            {view.rules.map(rule => <option key={rule.id} value={rule.id}>{rule.name}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {detail === undefined && card !== undefined ? <p>{card.name}</p> : null}
       {card !== undefined && card.origin !== 'native' ? <p>{t('legacyNotice')}</p> : null}
       {card !== undefined && !card.authorizerActive ? <p>{t('authorizerInactive')}</p> : null}
       {readOnly ? <p>{t('readOnly')}</p> : null}
@@ -557,11 +577,6 @@ function History({ history, t, threshold }: {
       ))}
     </ul>
   )
-}
-
-function kindLabel(t: AutomationsTranslate, group: 'trigger' | 'action' | 'condition', kind: string): string {
-  const key = `${group}.${kind}`
-  return Object.hasOwn(zh, key) ? t(key as AutomationsKey) : kind
 }
 
 /** A save with no stored card may have created the rule before the failure, so it asks for a refresh. */

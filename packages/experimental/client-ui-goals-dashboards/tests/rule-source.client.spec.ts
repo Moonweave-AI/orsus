@@ -1,0 +1,220 @@
+/** The rule provider: member-bounded reads, row projection, and observer lifecycle. */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import type { AutomationRuleFeed } from '@moonweaveai/dsh-client-ui-schedule/client'
+import { en, zh } from '../src/automations/locales.ts'
+import { createRuleSource, ruleRow } from '../src/automations/rule-source.ts'
+import { card, draft, fail, list, ok, port } from './automations.support.client.ts'
+
+const t = makeTranslate(en)
+const Detail = () => null
+
+function access(initial: AbortSignal | undefined) {
+  let state = { signal: initial, revision: 0 }
+  const listeners = new Set<() => void>()
+  return {
+    access: {
+      getSnapshot: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+    },
+    listeners,
+    switchTo(signal: AbortSignal | undefined) {
+      state = { signal, revision: state.revision + 1 }
+      for (const listener of [...listeners]) listener()
+    },
+  }
+}
+
+function setup(initial: AbortSignal | null = new AbortController().signal, scripted = port()) {
+  const member = access(initial ?? undefined)
+  const source = createRuleSource({ port: scripted, access: member.access, t, Detail })
+  const heard = vi.fn()
+  return { member, source, scripted, heard, unsubscribe: () => source.subscribe(heard) }
+}
+
+async function settled(
+  source: { getSnapshot: () => AutomationRuleFeed }, status: AutomationRuleFeed['status'],
+): Promise<AutomationRuleFeed> {
+  await vi.waitFor(() => { expect(source.getSnapshot().status).toBe(status) })
+  return source.getSnapshot()
+}
+
+afterEach(() => { vi.restoreAllMocks() })
+
+describe('ruleRow', () => {
+  it('summarizes the trigger and scope and keeps a native, enabled rule active', () => {
+    const row = ruleRow(card({ name: 'Tag', scopeTitle: 'Alpha' }), t)
+    expect(row).toMatchObject({ id: 'rule-1', title: 'Tag', inactive: false })
+    expect(row.summary()).toBe(`${t('trigger.record.created')} · Alpha`)
+  })
+
+  it('omits an unreadable scope and a kind the editor has no copy for', () => {
+    expect(ruleRow(card({ scopeTitle: '' }), t).summary()).toBe(t('trigger.record.created'))
+    expect(ruleRow(card({ scopeTitle: '', draft: draft({ triggerKind: 'mystery' }) }), t).summary()).toBe('mystery')
+  })
+
+  it('follows the current language on every read', () => {
+    let translate = t
+    const live: typeof t = (...args) => translate(...args)
+    const row = ruleRow(card({ scopeTitle: '' }), live)
+    expect(row.summary()).toBe(en['trigger.record.created'])
+    translate = makeTranslate(zh)
+    expect(row.summary()).toBe(zh['trigger.record.created'])
+  })
+
+  it('marks disabled, legacy, and lapsed-authorizer rules inactive', () => {
+    expect(ruleRow(card({ enabled: false }), t).inactive).toBe(true)
+    expect(ruleRow(card({ origin: 'space-button' }), t).inactive).toBe(true)
+    expect(ruleRow(card({ authorizerActive: false }), t).inactive).toBe(true)
+  })
+})
+
+describe('createRuleSource', () => {
+  it('labels the type and the create entry and exposes the editor', () => {
+    const { source } = setup()
+    expect(source.label()).toBe(en['rules.type'])
+    expect(source.newLabel()).toBe(en['rules.new'])
+    expect(source.Detail).toBe(Detail)
+    expect(source.getSnapshot()).toEqual({ status: 'loading' })
+  })
+
+  it('reads with the first observer, publishes rows, and stops with the last', async () => {
+    const { source, scripted, heard, member } = setup(null, port(() => Promise.resolve(ok(list({ rules: [card()] })))))
+    member.switchTo(new AbortController().signal)
+    const first = source.subscribe(heard)
+    const second = source.subscribe(vi.fn())
+    expect(scripted.list).toHaveBeenCalledTimes(1)
+    const feed = await settled(source, 'ready')
+    expect(feed.status === 'ready' && feed.rows.map(row => row.title)).toEqual(['Stored'])
+    expect(feed.status === 'ready' && feed.notice).toBeUndefined()
+    expect(heard).toHaveBeenCalled()
+    expect(source.getSnapshot()).toBe(feed)
+    const signal = scripted.list.mock.calls[0]![0]!
+    first()
+    expect(member.listeners.size).toBe(1)
+    second()
+    expect(member.listeners.size).toBe(0)
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('shows the locked notice without a member and reads again when one arrives', async () => {
+    const { source, scripted, member } = setup(null)
+    const stop = source.subscribe(vi.fn())
+    const locked = await settled(source, 'locked')
+    expect(locked.status === 'locked' && locked.message()).toBe(en['error.unauthenticated'])
+    expect(scripted.list).not.toHaveBeenCalled()
+    member.switchTo(new AbortController().signal)
+    await settled(source, 'ready')
+    expect(scripted.list).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  it('treats an aborted member signal as locked and cancels the read in flight', async () => {
+    const lifetime = new AbortController()
+    const { source, scripted, member } = setup(lifetime.signal)
+    const stop = source.subscribe(vi.fn())
+    const request = scripted.list.mock.calls[0]![0]!
+    expect(request.aborted).toBe(false)
+    lifetime.abort()
+    expect(request.aborted).toBe(true)
+    member.switchTo(lifetime.signal)
+    await settled(source, 'locked')
+    stop()
+  })
+
+  it('drops a read that a newer read superseded', async () => {
+    const scripted = port()
+    const late = Promise.withResolvers<Awaited<ReturnType<typeof scripted.list>>>()
+    scripted.list.mockReturnValueOnce(late.promise)
+    const { source } = setup(null, scripted)
+    const member = access(new AbortController().signal)
+    const own = createRuleSource({ port: scripted, access: member.access, t, Detail })
+    const stop = own.subscribe(vi.fn())
+    own.refresh()
+    await settled(own, 'ready')
+    late.resolve(ok(list({ rules: [card({ name: 'Late' })] })))
+    await Promise.resolve()
+    const feed = own.getSnapshot()
+    expect(feed.status === 'ready' && feed.rows).toEqual([])
+    stop()
+    expect(source.getSnapshot().status).toBe('loading')
+  })
+
+  it('ignores a failure from a superseded read', async () => {
+    const scripted = port()
+    const late = Promise.withResolvers<Awaited<ReturnType<typeof scripted.list>>>()
+    scripted.list.mockReturnValueOnce(late.promise)
+    const member = access(new AbortController().signal)
+    const source = createRuleSource({ port: scripted, access: member.access, t, Detail })
+    const stop = source.subscribe(vi.fn())
+    source.refresh()
+    await settled(source, 'ready')
+    late.reject(new Error('late'))
+    await Promise.resolve()
+    expect(source.getSnapshot().status).toBe('ready')
+    stop()
+  })
+
+  it('reports a failed read with the reason and recovers on refresh', async () => {
+    const scripted = port(() => Promise.resolve(fail('automationsPage/forbidden')))
+    const member = access(new AbortController().signal)
+    const source = createRuleSource({ port: scripted, access: member.access, t, Detail })
+    const stop = source.subscribe(vi.fn())
+    const failed = await settled(source, 'failed')
+    expect(failed.status === 'failed' && failed.message()).toBe(en['error.forbidden'])
+    scripted.list.mockResolvedValueOnce(ok(list({ rules: [card()] })))
+    source.refresh()
+    await settled(source, 'ready')
+    stop()
+  })
+
+  it('reports a thrown read as the generic failure', async () => {
+    const scripted = port(() => Promise.reject(new Error('network')))
+    const member = access(new AbortController().signal)
+    const source = createRuleSource({ port: scripted, access: member.access, t, Detail })
+    const stop = source.subscribe(vi.fn())
+    const failed = await settled(source, 'failed')
+    expect(failed.status === 'failed' && failed.message()).toBe(en['error.generic'])
+    stop()
+  })
+
+  it('treats an unauthenticated failure as locked', async () => {
+    const denied = new RemoteError('automationsPage/unauthenticated', 'no', { reason: 'x' })
+    const scripted = port(() => Promise.resolve({ ok: false as const, error: denied }))
+    const member = access(new AbortController().signal)
+    const source = createRuleSource({ port: scripted, access: member.access, t, Detail })
+    const stop = source.subscribe(vi.fn())
+    await settled(source, 'locked')
+    stop()
+  })
+
+  it('adds the truncation notice when the Host listed only part of the rules', async () => {
+    const scripted = port(() => Promise.resolve(ok(list({ rules: [card()], truncated: true }))))
+    const member = access(new AbortController().signal)
+    const source = createRuleSource({ port: scripted, access: member.access, t, Detail })
+    const stop = source.subscribe(vi.fn())
+    const feed = await settled(source, 'ready')
+    expect(feed.status === 'ready' && feed.notice?.()).toBe(en.truncated)
+    stop()
+  })
+
+  it('does not read on refresh while nothing observes it', () => {
+    const { source, scripted } = setup()
+    source.refresh()
+    expect(scripted.list).not.toHaveBeenCalled()
+  })
+
+  it('keeps the other observers after one unsubscribes twice', async () => {
+    const { source, scripted } = setup()
+    const first = source.subscribe(vi.fn())
+    const second = source.subscribe(vi.fn())
+    first()
+    first()
+    expect(scripted.list).toHaveBeenCalledTimes(1)
+    second()
+  })
+})

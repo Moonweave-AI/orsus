@@ -3,7 +3,7 @@
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import { blankDraft } from './edit.ts'
-import type { NS, AutomationsKey } from './locales.ts'
+import { zh, type NS, type AutomationsKey } from './locales.ts'
 import type { AutomationCard, AutomationList, EditorDraft } from './types.ts'
 
 /** Translate in the automation editor namespace. */
@@ -121,4 +121,16 @@ export function dropRule(view: AutomationList, id: string): AutomationList {
 
 function writablePage(view: AutomationList): string {
   return view.pages.find(page => page.canWrite)?.id ?? ''
+}
+
+/**
+ * Localized label of a trigger, condition, or action kind.
+ * @param t - translator of the editor namespace.
+ * @param group - vocabulary group of the kind.
+ * @param kind - stored kind id.
+ * @returns the dictionary label, or the id itself for a kind this editor has no copy for.
+ */
+export function kindLabel(t: AutomationsTranslate, group: 'trigger' | 'action' | 'condition', kind: string): string {
+  const key = `${group}.${kind}`
+  return Object.hasOwn(zh, key) ? t(key as AutomationsKey) : kind
 }

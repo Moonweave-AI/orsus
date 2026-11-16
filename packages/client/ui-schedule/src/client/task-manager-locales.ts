@@ -3,9 +3,15 @@ import { frequencyEn, frequencyZh } from './frequency-locales.ts'
 
 /** English task-manager dictionary and key domain. */
 export const en = {
-  'panel': 'Automation tasks',
-  'title': 'Automation tasks',
+  'panel': 'Automations',
+  'title': 'Automations',
   'new.action': 'New',
+  'new.task': 'Scheduled task',
+  'typeFilter.label': 'Automation type',
+  'typeFilter.all': 'All',
+  'typeFilter.tasks': 'Scheduled tasks',
+  'rule.detail': 'Rule details',
+  'list.emptyRules': 'No rules yet',
   'list.label': 'Task catalog',
   'list.nextPrefix': 'Next scheduled time: ',
   'list.loading': 'Loading tasks…',
@@ -147,9 +153,15 @@ export type TaskManagerKey = keyof typeof en
 
 /** Simplified Chinese dictionary with the same keys as English. */
 export const zh: Record<TaskManagerKey, string> = {
-  'panel': '自动化任务',
-  'title': '自动化任务',
+  'panel': '自动化',
+  'title': '自动化',
   'new.action': '新建',
+  'new.task': '定时任务',
+  'typeFilter.label': '自动化类型',
+  'typeFilter.all': '全部',
+  'typeFilter.tasks': '定时任务',
+  'rule.detail': '规则详情',
+  'list.emptyRules': '还没有规则',
   'list.label': '任务列表',
   'list.nextPrefix': '下次计划时间：',
   'list.loading': '正在加载任务…',

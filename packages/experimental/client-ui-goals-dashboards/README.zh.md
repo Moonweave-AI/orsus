@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-这个插件提供四个 Web 面板和一张仅所有者可用的设置卡。目标页读取北极星、目标树和关键结果。仪表盘读取空间内容页上的卡片。信号雷达列出故事、相关度、被路由到的常驻智能体和提案状态。自动化编辑器编写触发、扁平条件和动作，对一条示例记录做干运行，并阅读运行记录。应用中心记录 MCP 动作类别、允许的常驻智能体，以及每个外部字段的所属方。页面读取会重新检查空间访问权。应用中心重新检查本机 Host 所有者。Host 分别提供 `goalsPage`、`dashboardPage`、`signalsPage`、`automationsPage` 和 `appCenterPage`。
+这个插件提供三个 Web 面板、一个供“自动化”页面使用的规则提供方，以及一张仅所有者可用的设置卡。目标页读取北极星、目标树和关键结果。仪表盘读取空间内容页上的卡片。信号雷达列出故事、相关度、被路由到的常驻智能体和提案状态。自动化编辑器编写触发、扁平条件和动作，对一条示例记录做干运行，并阅读运行记录。应用中心记录 MCP 动作类别、允许的常驻智能体，以及每个外部字段的所属方。页面读取会重新检查空间访问权。应用中心重新检查本机 Host 所有者。Host 分别提供 `goalsPage`、`dashboardPage`、`signalsPage`、`automationsPage` 和 `appCenterPage`。
 
 ## 目录
 
@@ -96,7 +96,7 @@ kind: "package-reference"
 
 页面编辑一份扁平草稿。嵌套条件树保持锁定，并按已存储的树保存，直到授权人解锁；解锁会清空这些行。更新忽略提交的作用页面。`test` 对一条示例记录调用 `ctx.automations.test`，从不调用 `ingest`。落在规则范围之外的示例是一次不匹配的干运行。尚未保存的规则不能试运行。空间里的旧触发器只读。刷新会保留已编辑的草稿及其起始修订号，因此保存会报告冲突，而不会覆盖较新的修订。“放弃更改并重新加载”会丢弃草稿及其修订号。已存储的数值型 `eq` 或 `neq` 值（包括指数形式）在保存时仍是数值，除非用户把它改写成非数值文本。新建规则在没有结论就失败后，页面会要求用户先刷新再重试。
 
-侧边栏入口是 `automations`，顺序为 16。
+本插件不再为编辑器注册侧栏入口或主面板，而是把规则注册到 [`client-ui-schedule`](../../client/ui-schedule/README.zh.md) 的 `scheduleAutomationRules` 注册表；该包的“自动化”页面在“规则”类型下把它们与定时任务并列显示，并在详情区打开编辑器。页面隐藏编辑器自带的标题、摘要和规则选择器；权限检查、只读规则、授权人提示和干运行均不变。规则已停用、来自旧触发器或授权人已失效时，规则行显示“未运行”。没有 `client-ui-schedule` 时规则提供方不会挂载，其他页面照常挂载。
 
 ### 目标
 
@@ -129,7 +129,7 @@ Webhook 规则、A2A 暴露、信息源和消息连接器在这里没有不含�
 
 卡片放在内容页修订正文里，媒体类型是 `application/vnd.cantilune.dashboard+json`。本包不新增页面类型。已保存数据库视图类型 `dashboard` 不变，仍然不存 config。Host 解析器是 Space 解析器的副本，因此本包在运行时不依赖账本实现。契约测试比较二者。`local-user`、`account` 或 `agent` 主体可以调用。`automation` 不可以。重写摘要的例行任务必须出示已验证的成员 Peer。
 
-侧栏条目是 `dashboards`，顺序 14；雷达的条目是 `signals`，顺序 12；编辑器的条目是 `automations`，顺序 16。原生控件保留键盘访问。卡片网格在 390px 时收成一列。编辑器把字段纵向排列，并让运行记录在阅读栏内换行。macOS 内边距把窗口控件留白加到页面原有的 28px 上边距上。悬停样式只在设备支持悬停时生效。
+侧栏条目是 `dashboards`，顺序 14；雷达的条目是 `signals`，顺序 12；编辑器没有自己的条目。原生控件保留键盘访问。卡片网格在 390px 时收成一列。编辑器把字段纵向排列，并让运行记录在阅读栏内换行。macOS 内边距把窗口控件留白加到页面原有的 28px 上边距上。悬停样式只在设备支持悬停时生效。
 
 Client 先挂载本包生成的 Remote 方法，再注册四个页面。
 
@@ -153,7 +153,7 @@ Host 入口 `apply` 将 `SignalsController` 挂载到 `signalsPage` 命名空间
 | [`src/goals/controller.ts`](src/goals/controller.ts) | 目标控制器及其空间绑定 |
 | [`src/signals/controller.ts`](src/signals/controller.ts) | 信号雷达控制器及其配置 |
 | [`src/automations/controller.ts`](src/automations/controller.ts) | 自动化编辑器控制器及其配置 |
-| [`src/automations/mount.ts`](src/automations/mount.ts) | 词典、主面板和侧边栏注册 |
+| [`src/automations/mount.ts`](src/automations/mount.ts) | 词典和规则提供方注册 |
 | [`src/automations/Automations.tsx`](src/automations/Automations.tsx) | 编辑器页面 |
 | [`src/signals/types.ts`](src/signals/types.ts) | 传输类型和 `signalsPage` 错误码 |
 | [`src/signals/mount.ts`](src/signals/mount.ts) | 词典、主面板和侧边栏注册 |

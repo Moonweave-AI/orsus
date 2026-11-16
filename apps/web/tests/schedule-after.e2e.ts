@@ -525,7 +525,7 @@ describe.skipIf(MODE === 'record')('web e2e: conversational reminders', () => {
     // workspace-selection view and unmounts the Tasks page with it, so the
     // linked-Session assertions run with another Session in the main pane.
     await page.getByRole('treeitem', { name: /Explicit local-time reminder/ }).click()
-    await page.getByRole('button', { name: 'Automation tasks', exact: true }).click()
+    await page.getByRole('button', { name: 'Automations', exact: true }).click()
     const manager = page.getByTestId('task-manager-page')
     await manager.getByRole('button', { name: 'Inactive', exact: true }).click()
     await manager.getByRole('list', { name: 'Task catalog' })
@@ -615,7 +615,7 @@ describe.skipIf(MODE === 'record')('web e2e: conversational reminders', () => {
     const original = everyRecords[0]
     const first = await scaffold.ctx.schedule.history({ sessionId: everyHandle.agent.id, id: original.id, limit: 20 })
     if ('code' in first || first.records.length !== 1) throw new Error('expected one actual recurring receipt')
-    await page.getByRole('button', { name: 'Automation tasks', exact: true }).click()
+    await page.getByRole('button', { name: 'Automations', exact: true }).click()
     const manager = page.getByTestId('task-manager-page')
     await manager.getByRole('list', { name: 'Task catalog' }).getByRole('button', { name: original.title, exact: true }).click()
     const detail = manager.getByRole('complementary', { name: 'Task details' })
@@ -817,9 +817,9 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
     const other = await scaffold.ctx.schedule.create(otherSessionId, {
       prompt: 'Inspect the second workspace deployment', title: 'Second workspace deployment', at: '2099-08-25T12:08:00.000Z',
     })
-    await page.getByRole('button', { name: 'Automation tasks', exact: true }).click()
+    await page.getByRole('button', { name: 'Automations', exact: true }).click()
     const manager = page.getByTestId('task-manager-page')
-    await manager.getByRole('heading', { name: 'Automation tasks', exact: true }).waitFor()
+    await manager.getByRole('heading', { name: 'Automations', exact: true }).waitFor()
     const tasks = manager.getByRole('list', { name: 'Task catalog' })
     await expect.poll(() => tasks.getByRole('listitem').count()).toBe(4)
     expect(scaffold.ctx.agents.get(CATALOG_SESSION_ID)).toBeUndefined()
@@ -929,7 +929,7 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
     expect(presetPlugins('preset-minimal').some(row => row.name === '@moonweaveai/dsh-time-context'
       || row.name === '@moonweaveai/dsh-tool-schedule')).toBe(false)
 
-    await page.getByRole('button', { name: 'Automation tasks', exact: true }).click()
+    await page.getByRole('button', { name: 'Automations', exact: true }).click()
     const manager = page.getByTestId('task-manager-page')
     await manager.getByRole('button', { name: 'Check exact cadence', exact: true }).click()
     await manager.getByRole('button', { name: `Linked session ${CATALOG_TITLE}: open original session`, exact: true }).click()
@@ -1101,7 +1101,7 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
       prompt: 'Review retained records', title: 'History retention review', at: '2099-09-01T12:00:00.000Z',
     })
     try {
-      await page.getByRole('button', { name: 'Automation tasks', exact: true }).click()
+      await page.getByRole('button', { name: 'Automations', exact: true }).click()
       const manager = page.getByTestId('task-manager-page')
       await manager.getByRole('button', { name: 'All', exact: true }).click()
       await manager.getByRole('searchbox', { name: 'Search tasks' }).fill(record.title)
@@ -1195,7 +1195,7 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
       expect(created).toMatchObject({ kind: 'daily', time: `${time}.000`, timeZone, status: 'active' })
       expect(clock.format(new Date(created.scheduledAt))).toBe(time)
       await page.clock.setFixedTime(new Date())
-      await page.getByRole('button', { name: 'Automation tasks', exact: true }).click()
+      await page.getByRole('button', { name: 'Automations', exact: true }).click()
       const manager = page.getByTestId('task-manager-page')
       await manager.getByRole('button', { name: 'All', exact: true }).click()
       await manager.getByRole('searchbox', { name: 'Search tasks' }).fill(prompt)

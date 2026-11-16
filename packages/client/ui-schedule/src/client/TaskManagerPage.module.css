@@ -415,6 +415,21 @@
   outline: none;
 }
 
+/* A provider's rule editor in the detail pane: the close strip, then the
+   provider's own page scrolling inside the pane. */
+.ruleDetailBar {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 12px var(--detail-gutter) 0;
+}
+
+.ruleDetailScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
 /* The task tab is the whole pane, so its detail owns the pane's height. */
 .tabBody {
   display: flex;
