@@ -6772,6 +6772,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored membership.',
       },
       {
+        signature: 'async provisionLocalOwner(spaceId: string, displayName: string): Promise<MemberRecord | undefined>',
+        description: 'Provision the single local owner member of a Space that has no human owner, once. The check and the writes run in one per-Space queue, so concurrent callers create at most one owner. The principal id derives from the Space id, so a retry after a partial failure completes the same member instead of adding a second one. Writes a `local-owner-bootstrap` team activity row as the last step.',
+        parameters: [{ name: 'spaceId', description: 'space id; a missing or archived space provisions nothing.' }, { name: 'displayName', description: 'name of the new `local-user` principal.' }],
+        returns: 'the new owner membership, or undefined when the space is absent, archived, or already has a human owner.',
+      },
+      {
         signature: 'getPrincipal(principalId: string): (PrincipalRecord & { id: string }) | undefined',
         description: 'One principal.',
         parameters: [{ name: 'principalId', description: 'principal id.' }],

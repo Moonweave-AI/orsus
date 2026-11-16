@@ -8,7 +8,15 @@ import type { PeerScope } from '@moonweaveai/dsh-client-connection'
 import { resolvePeerLogin } from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { MAX_CLOCK_DELAY_MS, systemClock, type TimerHandle } from '@moonweaveai/dsh-util-time'
-import { type ConfigInput, isLocalOwnerPeer, resolveConfig, resolveLocalOwner } from './local-owner.ts'
+import {
+  bootstrapLocalOwner,
+  type ConfigInput,
+  desktopUserName,
+  isLocalOwnerPeer,
+  isLoopbackOnlyHost,
+  resolveConfig,
+  resolveLocalOwner,
+} from './local-owner.ts'
 import {
   spaceMemberSearchQueryLimit,
   spaceMemberSearchResultLimit,
@@ -149,11 +157,13 @@ function unauthorized(): Response {
  * Install the Space peer exchange and its exact profile and search routes.
  * @param ctx - the opt-in Host plugin context.
  * @param input - plugin settings; validated here so a direct plugin load fails like a loader load.
+ * @returns once the load-time local owner provisioning, when it applies, has finished or failed with a logged error.
  */
-export function apply(ctx: Context, input?: ConfigInput): void {
+export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
   const owner = resolveConfig(input).localOwner
+  let provisioning: Promise<void> = Promise.resolve()
   const read: LocalOwnerReader = peer => owner.enabled && isLocalOwnerPeer(peer, peer.ctx.root === ctx.root)
-    && !ctx.connection.allowsRemoteAuthorities
+    && isLoopbackOnlyHost(ctx)
     ? resolveLocalOwner(ctx.spaceRegistry, owner)
     : undefined
   if (owner.enabled) {
@@ -161,6 +171,13 @@ export function apply(ctx: Context, input?: ConfigInput): void {
       localOwnerReaders.add(read)
       return () => { localOwnerReaders.delete(read) }
     }, 'space-peer-auth: local owner binding')
+    if (owner.bootstrap && isLoopbackOnlyHost(ctx)) {
+      // One pass at load time; the registry write queue makes it single-flight and re-checks ownership inside the write.
+      provisioning = bootstrapLocalOwner(ctx.spaceRegistry, owner, desktopUserName()).then(() => undefined, (error: unknown) => {
+        ctx.logger.error('The local owner member could not be provisioned; sign in as a Space member instead.', error)
+      })
+      ctx.effect(() => () => provisioning, 'space-peer-auth: local owner bootstrap')
+    }
   }
   ctx.provide('verifiedSpaceMember', verifiedSpaceMember)
   ctx.plugin(SpaceMemberSearchController)
@@ -252,4 +269,5 @@ export function apply(ctx: Context, input?: ConfigInput): void {
     }
     return isCurrent() ? { peer: binding.peer, isCurrent } : undefined
   })
+  await provisioning
 }

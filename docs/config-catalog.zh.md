@@ -2372,7 +2372,7 @@ export interface Config {}
 ## `@moonweaveai/dsh-experimental-space-peer-auth`
 
 - `inject`: `connection` · `spaceRegistry`
-- `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:27`](../packages/experimental/space-peer-auth/src/local-owner.ts)
+- `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:35`](../packages/experimental/space-peer-auth/src/local-owner.ts)
 
 ```ts config-catalog
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -2389,6 +2389,11 @@ export interface LocalOwnerConfig {
   spaceId?: string
   /** Owner member the binding names; absent selects the only active human owner member of the Space. */
   principalId?: string
+  /**
+   * Create one local owner member when the selected Space has no active human owner member.
+   * Applies only to loopback-only Hosts, never when `principalId` pins a member, and never when `enabled` is false.
+   */
+  bootstrap: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-space-peer-auth -->

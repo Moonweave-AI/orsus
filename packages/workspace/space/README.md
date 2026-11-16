@@ -29,6 +29,8 @@ English | [中文](README.zh.md)
 
 Host adapters use the `resolvePeerLogin` symbol to exchange an existing sign-in for its original expiry and a verifier for the active human membership. The verifier retains only the login hash and verified identity. The `space/member-removed` event lets adapters immediately end connections for a removed membership.
 
+`provisionLocalOwner(spaceId, displayName)` adds one `local-user` principal as the active `owner` of an active Space that has no human owner and writes a `local-owner-bootstrap` activity row. It runs in a per-Space queue and re-checks ownership inside it, so concurrent calls create one member; an archived, missing, or already owned Space returns `undefined`. Callers decide whether the Host may be trusted as local.
+
 Verification executor changes update the stable task page and its agreement owner in the same domain transaction. Historical attempts and acceptance decisions retain their original producer identities.
 
 `sessionExecutionOrigins(actorId)` exposes the earliest retained execution offset for each authorized Session. Consumers use this ledger fact with the pre-execution Session prefix to distinguish automatic execution records from user conversations that were later reused; titles are not identity evidence.

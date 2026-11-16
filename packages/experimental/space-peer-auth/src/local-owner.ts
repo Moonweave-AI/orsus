@@ -1,7 +1,10 @@
 /** Resolution of the local Host owner as the verified Space owner member. */
 
+import { userInfo } from 'node:os'
+import type { Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { PeerScope } from '@moonweaveai/dsh-client-connection'
+import { isLoopbackHost } from '@moonweaveai/dsh-host-webserver'
 import type SpaceRegistry from '@moonweaveai/dsh-space'
 import { peerUnaryRestriction } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
@@ -15,6 +18,11 @@ export interface LocalOwnerConfig {
   spaceId?: string
   /** Owner member the binding names; absent selects the only active human owner member of the Space. */
   principalId?: string
+  /**
+   * Create one local owner member when the selected Space has no active human owner member.
+   * Applies only to loopback-only Hosts, never when `principalId` pins a member, and never when `enabled` is false.
+   */
+  bootstrap: boolean
 }
 
 /** Plugin settings as written in cordis.yml. */
@@ -35,6 +43,7 @@ export const Config: z<ConfigInput, Config> = z.object({
     enabled: z.boolean().default(true),
     spaceId: z.string().min(1),
     principalId: z.string().min(1),
+    bootstrap: z.boolean().default(true),
   }).default({}),
 })
 
@@ -59,16 +68,11 @@ export function resolveConfig(input?: ConfigInput): Config {
  * @returns the owner identity, or undefined when no single Space or no single active human owner member is selected.
  */
 export function resolveLocalOwner(registry: SpaceRegistry, config: LocalOwnerConfig): VerifiedSpaceMember | undefined {
-  const spaces = config.spaceId === undefined
-    ? registry.listSpaces()
-    : registry.listSpaces().filter(space => space.id === config.spaceId)
-  const active = spaces.filter(space => space.lifecycle === 'active' && !space.archived)
-  const [space, ...surplusSpaces] = active
-  if (space === undefined || surplusSpaces.length > 0) return undefined
-  const spaceId = space.id
+  const spaceId = selectLocalOwnerSpace(registry, config)
+  if (spaceId === undefined) return undefined
   const owners = registry.listMembers(spaceId).filter(member => member.role === 'owner'
     && member.status === 'active' && (config.principalId === undefined || member.principalId === config.principalId)
-    && ['local-user', 'account'].includes(registry.getPrincipal(member.principalId)?.kind ?? ''))
+    && isHumanPrincipal(registry, member.principalId))
   const [member, ...surplusOwners] = owners
   if (member === undefined || surplusOwners.length > 0) return undefined
   return Object.freeze<VerifiedSpaceMember>({
@@ -76,6 +80,61 @@ export function resolveLocalOwner(registry: SpaceRegistry, config: LocalOwnerCon
     spaceId: brandString<VerifiedSpaceMember['spaceId']>(spaceId),
     principalId: brandString<VerifiedSpaceMember['principalId']>(member.principalId),
   })
+}
+
+function isHumanPrincipal(registry: SpaceRegistry, principalId: string): boolean {
+  return ['local-user', 'account'].includes(registry.getPrincipal(principalId)?.kind ?? '')
+}
+
+function selectLocalOwnerSpace(registry: SpaceRegistry, config: LocalOwnerConfig): string | undefined {
+  const spaces = config.spaceId === undefined
+    ? registry.listSpaces()
+    : registry.listSpaces().filter(space => space.id === config.spaceId)
+  const [space, ...surplusSpaces] = spaces.filter(space => space.lifecycle === 'active' && !space.archived)
+  return space === undefined || surplusSpaces.length > 0 ? undefined : space.id
+}
+
+/**
+ * Whether no network client other than this machine can reach the Host: its Connection accepts no remote authority
+ * and its Web server, when one is mounted, is bound to a loopback address. A Host without a Web server has no listener.
+ * @param ctx - Host context that carries the Connection and, optionally, the Web server.
+ * @returns true when the automatic owner binding and bootstrap may apply.
+ */
+export function isLoopbackOnlyHost(ctx: Context): boolean {
+  if (ctx.connection.allowsRemoteAuthorities) return false
+  const carrier = ctx.get('webServer')
+  return carrier === undefined || isLoopbackHost(carrier.host)
+}
+
+/**
+ * Name for the provisioned owner: the desktop user's login name, or `Owner` when the platform reports none.
+ * @param read - operating system user lookup; throws when the account database has no entry for the process user.
+ * @returns the display name.
+ */
+export function desktopUserName(read: () => { username: string } = userInfo): string {
+  try {
+    return read().username.trim() || 'Owner'
+  } catch {
+    // userInfo throws SystemError when the process uid has no account entry (an anonymous container uid); the fallback name applies.
+    return 'Owner'
+  }
+}
+
+/**
+ * Provision the local owner member of the selected Space when it has no human owner.
+ * Callers gate this on {@link isLoopbackOnlyHost} and `config.enabled`; the registry re-checks ownership inside its write queue.
+ * @param registry - Space ledger.
+ * @param config - owner binding settings; a pinned `principalId` disables provisioning.
+ * @param displayName - name of the new owner principal.
+ * @returns the provisioned principal id, or undefined when nothing was provisioned.
+ */
+export async function bootstrapLocalOwner(
+  registry: SpaceRegistry, config: LocalOwnerConfig, displayName: string,
+): Promise<string | undefined> {
+  if (!config.bootstrap || config.principalId !== undefined) return undefined
+  const spaceId = selectLocalOwnerSpace(registry, config)
+  if (spaceId === undefined) return undefined
+  return (await registry.provisionLocalOwner(spaceId, displayName))?.principalId
 }
 
 /**
