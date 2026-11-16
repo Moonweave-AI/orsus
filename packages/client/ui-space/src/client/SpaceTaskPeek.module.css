@@ -1,13 +1,13 @@
 .peek { position: absolute; z-index: 15; inset: 0 0 0 auto; display: flex; flex-direction: column; width: min(480px, 100%); min-width: 0; outline: none; border: 0; border-inline-start: 0.5px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-primary); }
 .peekHeader { display: flex; flex: none; justify-content: space-between; align-items: flex-start; gap: 12px; padding: calc(20px + var(--dsh-frame-top-clearance, 0px)) 20px 8px; }
 .peekHeader > div { min-width: 0; }
-.peekHeader h2 { margin: 4px 0 0; overflow-wrap: anywhere; font-size: 18px; line-height: 1.5; font-weight: 500; }
+.peekHeader h2 { margin: 4px 0 0; overflow-wrap: anywhere; font-size: 20px; line-height: 1.4; font-weight: 500; }
 .closeButton { flex: none; }
 .peekTools { display: flex; flex: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 20px 16px; }
-.taskContext { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 20px 16px; }
+.taskContext { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 20px 16px; padding: 10px 12px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill); }
 .owner { display: flex; flex: 1; min-width: 0; align-items: center; flex-wrap: wrap; gap: 8px; }
 .owner > :first-child { flex: none; }
-.owner > :nth-child(2) { width: 22px; height: 22px; font-size: 13px; }
+.owner > [aria-hidden='true'] { width: 22px; height: 22px; font-size: 13px; }
 .owner strong { overflow-wrap: anywhere; font-weight: 500; }
 .reviewArea, .manualAcceptance { flex-basis: 100%; min-width: 0; }
 .manualAcceptance > summary { display: flex; align-items: center; gap: 6px; width: fit-content; list-style: none; color: var(--dsw-alias-label-secondary); cursor: pointer; }
@@ -19,6 +19,21 @@
 .secondary { color: var(--dsw-alias-label-secondary); }
 .tabs { flex: none; margin: 0 20px 12px; }
 .peekBody { display: grid; align-content: start; gap: 16px; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 20px 24px; }
+.card { display: grid; gap: 12px; min-width: 0; padding: 14px 16px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill); }
+.cardTitle { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 400; }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field h4 { margin: 0; font-size: 12px; font-weight: 500; }
+.field p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.projects { display: flex; flex-wrap: wrap; gap: 6px; }
+.projectChip { display: inline-block; max-width: 180px; padding: 0 9px; overflow: hidden; border-radius: 999px; corner-shape: round; background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.timeline { position: relative; display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.timeline::before { position: absolute; inset-block: 8px; inset-inline-start: 4px; width: 0.5px; background: var(--dsw-alias-border-l2); content: ''; }
+.timeline li { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-inline-start: 20px; }
+.timeline li::before { position: absolute; top: 7px; inset-inline-start: 0; width: 9px; height: 9px; box-sizing: border-box; border: 2px solid var(--dsw-alias-settings-card-fill); border-radius: 50%; corner-shape: round; background: var(--dsw-alias-label-tertiary); content: ''; }
+.timeline li[data-kind='accepted']::before { background: var(--dsw-alias-state-success-primary); }
+.timeline li[data-kind='started']::before, .timeline li[data-kind='submitted']::before { background: var(--dsw-alias-brand-accent); }
+.timeline time { flex: none; color: var(--dsw-alias-label-secondary); font-size: 12px; white-space: nowrap; }
+.timelineLabel { min-width: 0; overflow-wrap: anywhere; }
 .section { display: grid; gap: 8px; min-width: 0; }
 .section + .section { border-top: 0.5px solid var(--dsw-alias-border-l1); padding-top: 16px; }
 .section h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: inherit; font-weight: 500; }
@@ -34,7 +49,7 @@
 .resource { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 0; border: 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; }
 .resource > svg { flex: none; color: var(--dsw-alias-label-secondary); }
 .resource > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.execution { display: grid; gap: 8px; min-width: 0; padding: 12px 0; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
+.execution { position: relative; display: grid; gap: 8px; min-width: 0; margin-block: 2px; padding: 12px 14px; border: 0.5px solid var(--dsw-alias-settings-card-stroke); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill); }
 .executionHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .runState { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .executionHeader time { display: flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
@@ -66,7 +81,8 @@ form.peekActions { display: grid; flex-basis: 100%; grid-template-columns: minma
 .embedded .peekHeader { padding: 8px 0; }
 .embedded .peekTools { padding-inline: 0; }
 .embedded .taskContext { margin-inline: 0; }
+.embedded .peekHeader { padding-block: 4px 8px; }
 .embedded .tabs { margin-inline: 0; }
-.embedded .peekBody { overflow: visible; padding-inline: 0; }
-.embedded .peekHeader h2 { font-size: 24px; }
+.embedded .peekBody { overflow: visible; padding-inline: 0; gap: 12px; }
+.embedded .peekHeader h2 { font-size: 26px; }
 @media (max-width: 650px) { .embedded .peekHeader h2 { font-size: 20px; } }
