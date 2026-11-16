@@ -284,7 +284,7 @@ it('offers native tools on the first ordinary chat request and persists its proj
     await page.addInitScript((id) => { localStorage.setItem('dsh.sessions.current', JSON.stringify({ sessionId: id })) }, created.sessionId)
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.getByRole('button', { name: 'Teams', exact: true }).click()
+    await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
     const workbench = page.locator('[data-team-workbench]')
     await expect.poll(() => workbench.getByRole('textbox', { name: 'Project name', exact: true }).inputValue()).toBe(PROJECT)
     await workbench.getByText('Comparison reviewed').waitFor()

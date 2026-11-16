@@ -20,8 +20,9 @@ interface GroupSpec {
 
 /**
  * Top-level order of the navigation. A string is a panel id shown as its own row; a group lists the panel ids it
- * holds, in display order. Organization holds the org-system pages (Org chart, Residents, Workforce), Work holds
- * the Space project and scheduled-task panels, and Insights holds Goals, Signals, and Dashboards.
+ * holds, in display order. Organization holds the org-system pages (Org chart, Residents, Workforce), Work holds the
+ * Space Projects & tasks panel, and Insights holds Goals, Signals, and Dashboards. The `schedules` panel (labelled
+ * Automations) is its own row between Chat and Plugins.
  */
 export const NAVIGATION_LAYOUT: readonly (string | GroupSpec)[] = [
   'home',
@@ -29,8 +30,8 @@ export const NAVIGATION_LAYOUT: readonly (string | GroupSpec)[] = [
   'planner',
   { group: 'organization', members: ['org-chart', 'org-residents', 'workforce'] },
   'space-chat',
-  'automations',
-  { group: 'work', members: ['teams', 'schedules'] },
+  'schedules',
+  { group: 'work', members: ['teams'] },
   { group: 'insights', members: ['goals', 'signals', 'dashboards'] },
   'plugins',
 ]

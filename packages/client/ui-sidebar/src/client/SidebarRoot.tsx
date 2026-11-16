@@ -98,11 +98,11 @@ type PanelGroupProps =
 
 /**
  * One labelled navigation group. A collapsed group still shows the selected row so the current panel stays visible.
- * The rail has no room for headers, so it renders the member icons flat.
+ * The rail has no room for headers, so it renders every member icon flat and ignores folding.
  */
 function PanelGroup({ id, label, panels, collapsed, onToggle, wide, usePanelInfo, selectPanel, renderSlot }: PanelGroupProps) {
   const activeId = usePanelInfo(info => panels.find(panel => panel.id === info.activePanelId)?.id)
-  const shown = collapsed ? panels.filter(panel => panel.id === activeId) : panels
+  const shown = collapsed && wide ? panels.filter(panel => panel.id === activeId) : panels
   const rows = shown.map(({ id: panelId, label: panelLabel }) => (
     <PanelRow
       key={panelId} id={panelId} label={panelLabel} wide={wide} nested={wide}

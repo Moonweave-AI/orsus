@@ -3,14 +3,14 @@
 import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { allowAllAccess, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { en as commonEn } from '@moonweaveai/dsh-client-locale/src/locales/en.ts'
 import type { SidebarPanelMetadata, SidebarRootComponentProps } from '../src/client/contract/slots.ts'
 import { SidebarRoot } from '../src/client/SidebarRoot.tsx'
 import { en, zh } from '../src/client/locales.ts'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.useRealTimers() })
 
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
 const neverHook = (() => { throw new Error('shell must not read global hooks') }) as never
@@ -77,6 +77,26 @@ describe('grouped navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Organization' }))
     expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Goals' })).toBeTruthy()
+  })
+
+  it('ignores folding in the rail so a folded group keeps its members', () => {
+    vi.useFakeTimers()
+    const { view } = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Organization' }))
+    expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
+    view.rerender(<SidebarRoot
+      collapsed width={300}
+      useSessions={neverHook} useSessionStatus={useSessionStatus}
+      useSessionRetainInfo={neverHook}
+      usePanelInfo={selector => selector({ activePanelId: null })}
+      selectPanel={vi.fn()} usePanels={selector => selector(PANELS)} useShortcuts={selector => selector([])}
+      useResource={useResource} useWorkspaces={neverHook}
+      {...allowAllAccess}
+      startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
+      renderSlot={(() => null) as SidebarRootComponentProps['renderSlot']}
+    />)
+    act(() => { vi.advanceTimersByTime(200) })
+    for (const name of ['Org chart', 'Workforce']) expect(screen.getByRole('button', { name })).toBeTruthy()
   })
 
   it('shows member icons flat in the rail without group headers', () => {

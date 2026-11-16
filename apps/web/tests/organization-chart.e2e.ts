@@ -47,7 +47,7 @@ it('shows the bound owner’s chart and withdraws a loaded chart when membership
       const login = async (name: string): Promise<void> => {
         await page.getByRole('navigation', { name: 'Workspace navigation' })
           .getByRole('button', { name: pageTitle, exact: true }).click()
-        await page.getByRole('button', { name: 'Teams', exact: true }).click()
+        await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
         const people = page.getByRole('button', { name: 'People and responsibilities', exact: true })
         if (await people.count() !== 0) await people.click()
         await page.getByRole('button', { name: 'Members', exact: true }).click()
@@ -60,11 +60,11 @@ it('shows the bound owner’s chart and withdraws a loaded chart when membership
       }
       const shown = page.getByRole('button', { name: `View ${circle.name}`, exact: true })
       await login(guestName)
-      await page.getByRole('button', { name: 'Organization', exact: true }).click()
+      await page.getByRole('button', { name: 'Org chart', exact: true }).click()
       await page.getByText('This Space member cannot view the organization.', { exact: true }).waitFor()
       expect(await shown.count()).toBe(0)
       await login(ownerName)
-      await page.getByRole('button', { name: 'Organization', exact: true }).click()
+      await page.getByRole('button', { name: 'Org chart', exact: true }).click()
       await shown.waitFor()
       expect(await page.getByRole('button', { name: 'Workforce', exact: true }).count()).toBe(0)
       await spaceRegistry.removeMember(space.id, 'owner', principalId)

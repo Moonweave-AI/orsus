@@ -68,7 +68,7 @@ it('mounts Home, Inbox, and Planner Remotes and sends decisions as the signed-in
       expect(humanInbox.get(draft.id)?.state).toBe('open')
       await page.getByRole('navigation', { name: 'Workspace navigation' })
         .getByRole('button', { name: title, exact: true }).click()
-      await page.getByRole('button', { name: 'Teams', exact: true }).click()
+      await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
       const people = page.getByRole('button', { name: 'People and responsibilities', exact: true })
       if (await people.count() !== 0) await people.click()
       await page.getByRole('button', { name: 'Members', exact: true }).click({ timeout: 10_000 })

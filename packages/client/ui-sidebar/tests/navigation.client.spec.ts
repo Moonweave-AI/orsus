@@ -16,13 +16,13 @@ function outline(panels: readonly SidebarPanelMetadata[]): string[] {
 describe('arrangeNavigation', () => {
   it('collapses the flat registrations into a small grouped list', () => {
     const ids = ['plugins', 'home', 'inbox', 'planner', 'org-chart', 'workforce', 'space-chat', 'goals', 'schedules',
-      'signals', 'dashboards', 'automations', 'teams', 'org-residents']
+      'signals', 'dashboards', 'teams', 'org-residents']
     const entries = outline(ids.map((id, order) => panel(id, order)))
     expect(entries).toEqual([
       'home', 'inbox', 'planner',
       'organization[org-chart,org-residents,workforce]',
-      'space-chat', 'automations',
-      'work[teams,schedules]',
+      'space-chat', 'schedules',
+      'work[teams]',
       'insights[goals,signals,dashboards]',
       'plugins',
     ])
