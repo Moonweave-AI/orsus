@@ -137,60 +137,23 @@ test('routes member Sends, reuses the request ID on retry, and refreshes the new
   expect(serializeAttachments).toHaveBeenCalledTimes(2)
 }, 60_000)
 
-test('refuses to save a responsibility before a Space is selected', async ({ mock, start }) => {
-  const { panel } = await readyTeam(start, null)
-  const { saveHumanResponsibility } = panel
-  if (typeof saveHumanResponsibility !== 'function') throw new Error('Space panel did not inject people editing')
-  await expect(saveHumanResponsibility('owner', 'Verify measured inputs')).rejects.toThrow(en['teams.chooseSpace'])
-  expect(mock.log.requests('teams/saveHuman')).toEqual([])
-}, 60_000)
-
-test('refuses stale people edits and publishes authorized team changes', async ({ mock, start }) => {
+test('publishes authorized human task changes', async ({ mock, start }) => {
   const { host, space, reader, snapshots } = await teamFixture(mock)
   const dispatch = await host.space.reserveTeamDispatch({ spaceId: space.id, actorId: 'owner', requestId: 'manual-review',
     targetPrincipalId: reader.principalId, text: 'Independently check the source' })
   const taskId = await host.space.prepareTeamTask(dispatch.id)
-  const save = vi.fn(async (request: {
-    spaceId: string
-    actorId: string
-    principalId: string
-    responsibility: string
-    roleDescription?: string
-  }): Promise<RemoteResult<{ principalId: string }>> => {
-    await host.space.setMemberResponsibility(request.spaceId, request.principalId, request.responsibility, request.actorId, request)
-    return ok({ principalId: request.principalId })
-  })
   const advance = vi.fn(async (request: Parameters<typeof host.space.advanceHumanTask>[0]):
   Promise<RemoteResult<{ pageId: string }>> => {
     await host.space.advanceHumanTask(request)
     return ok({ pageId: request.pageId })
   })
-  mock.load({ unary: { 'teams/saveHuman': save, 'teams/humanTask': advance, 'space/login': host.api.login } })
+  mock.load({ unary: { 'teams/humanTask': advance, 'space/login': host.api.login } })
   const { panel, snapshot } = await readyTeam(start, space.id)
-  const { saveHumanResponsibility, humanTask, actions } = panel
-  if (typeof saveHumanResponsibility !== 'function' || typeof humanTask !== 'function'
+  const { humanTask, actions } = panel
+  if (typeof humanTask !== 'function'
     || typeof actions !== 'object' || actions === null || !('login' in actions) || typeof actions.login !== 'function') {
     throw new Error('Space panel did not inject Teams commands')
   }
-
-  const settled = snapshots.mock.calls.length
-  const responsibility = 'Independently verify measured inputs'
-  const options = { roleDescription: 'Evidence reviewer' }
-  const scope = { spaceId: space.id, actorId: 'owner' }
-  await expect(saveHumanResponsibility(reader.principalId, responsibility, options, { ...scope, spaceId: 'other-space' }))
-    .rejects.toThrow(en['teams.editDenied'])
-  await expect(saveHumanResponsibility(reader.principalId, responsibility, options, { ...scope, actorId: reader.principalId }))
-    .rejects.toThrow(en['teams.editDenied'])
-  expect(save).not.toHaveBeenCalled()
-  save.mockResolvedValueOnce(refusal('People edit refused'))
-  await expect(saveHumanResponsibility(reader.principalId, responsibility, options, scope))
-    .rejects.toThrow('People edit refused')
-  expect(snapshots).toHaveBeenCalledTimes(settled)
-  await saveHumanResponsibility(reader.principalId, responsibility, options, scope)
-  expect(save).toHaveBeenLastCalledWith({ ...scope, principalId: reader.principalId, responsibility, ...options })
-  expect(snapshot()).toMatchObject({ snapshot: { members: expect.arrayContaining([
-    expect.objectContaining({ principalId: reader.principalId, responsibility, ...options }),
-  ]) } })
 
   await actions.login(reader.name, 'fixture-ada')
   const signedIn = snapshots.mock.calls.length

@@ -15,12 +15,12 @@ import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import { spaceSessionHierarchy } from './session-hierarchy.ts'
 import { viewRendererKindsSource } from './view-renderer-kinds.ts'
-import { TeamsIcon } from './SpaceTeams.tsx'
+import { WorkIcon } from './SpaceWorkIcon.tsx'
 import { SpaceTeamWorkbench } from './SpaceTeamWorkbench.tsx'
 import { SpaceTeamContext, type TeamAssistantSelection, type SpaceTeamContextInjected } from './SpaceTeamContext.tsx'
 import { insertTeamCollaborationReference, selectSpaceConversationContext, conversationContextSurface } from './team-collaboration.ts'
 import { createTeamConversation } from './team-conversation.ts'
-import { teamMembers, type TeamMember } from '@moonweaveai/dsh-space/types'
+import { teamMembers } from '@moonweaveai/dsh-space/types'
 import { teamResourceProvider } from './team-resource.ts'
 import { projectGraphResourceProvider } from './project-graph-resource.ts'
 import { projectGraphFileReference } from './project-graph-presentation.ts'
@@ -354,18 +354,6 @@ export function apply(ctx: ClientContext): void {
     openGraphDataReference,
     resolveContentReference,
     loadContentReferences,
-    saveHumanResponsibility: async (principalId: string, responsibility: string, options?: { roleDescription?: string
-      collaboratorIds?: readonly string[]
-      displayName?: string
-      avatar?: TeamMember['avatar'] }, scope?: { spaceId: string | null; actorId: string }): Promise<void> => {
-      const screen = store.getSnapshot()
-      if (screen.spaceId === null) throw new Error(t('teams.chooseSpace'))
-      if (scope !== undefined && (scope.spaceId !== screen.spaceId || scope.actorId !== (screen.actorId ?? 'owner')))
-        throw new Error(t('teams.editDenied'))
-      const result = await ctx.remote.teams.saveHuman({ spaceId: screen.spaceId, actorId: screen.actorId ?? 'owner', principalId, responsibility, ...options })
-      if (!result.ok) throw new Error(result.error.message)
-      await store.refresh()
-    },
     humanTask: async (pageId: string, action: 'start' | 'submit' | 'accept', note?: string): Promise<void> => {
       const result = await ctx.remote.teams.humanTask({ pageId, action, actorId: store.getSnapshot().actorId ?? 'owner',
         ...(note === undefined ? {} : { note }) })
@@ -423,7 +411,7 @@ export function apply(ctx: ClientContext): void {
   }, SpaceTeamWorkbench))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: 'teams', order: 20, locale: NS, label: () => t('teams.panel'),
-  }, TeamsIcon))
+  }, WorkIcon))
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation', id: 'spaces', order: 10, locale: NS,
     inject: () => injection,
@@ -495,10 +483,6 @@ export type SpaceInjected = InjectFace<{
   /** Resolve a current mounted-file identity before opening its existing workspace destination. */
   openGraphDataReference: (reference: DataReference) => Promise<void>
   loadContentReferences: (query: string, parent?: SpaceContentReference, beforeSeq?: number) => Promise<SpaceReferenceCandidatesValue>
-  saveHumanResponsibility: (principalId: string, responsibility: string, options?: { roleDescription?: string
-    collaboratorIds?: readonly string[]
-    displayName?: string
-    avatar?: TeamMember['avatar'] }, scope?: { spaceId: string | null; actorId: string }) => Promise<void>
   humanTask: (pageId: string, action: 'start' | 'submit' | 'accept', note?: string) => Promise<void>
   /** Admit an independent reviewer; its later decision updates the task resource. */
   requestNativeReview: (request: Parameters<ClientContext['remote']['space']['requestNativeReview']>[0]) => Promise<void>

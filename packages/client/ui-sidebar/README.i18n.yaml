@@ -23,6 +23,9 @@
 /moonweaveai-dsh-client-ui-sidebar/use-this-package/global-panel-entries:
   en: 5d3300d3506254c5
   zh: 541ae1ee1e10b921
+/moonweaveai-dsh-client-ui-sidebar/use-this-package/grouped-navigation-and-the-7-13-split:
+  en: 2af99ac0bd05380c
+  zh: 6e855ea10ab24aaa
 /moonweaveai-dsh-client-ui-sidebar/use-this-package/collapse-behavior:
   en: 20e744360b4be2cc
   zh: a90be7e8526bbb21
@@ -30,8 +33,8 @@
   en: 90e7f3b74b9ac5b4
   zh: 32e06ce64d594297
 /moonweaveai-dsh-client-ui-sidebar/use-this-package/scrollbars:
-  en: 9d0e3b762eb6d5b2
-  zh: ab9668aab15fd14b
+  en: 51540338a4d0ad00
+  zh: 407adc77f70a1f4e
 /moonweaveai-dsh-client-ui-sidebar/understand-the-implementation:
   en: efa6ec79edd21bca
   zh: c306fd28588ad992

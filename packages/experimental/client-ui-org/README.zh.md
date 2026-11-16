@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-Web Host 需要 [`org`](../org/README.zh.md)、[`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。人力页面还需要 [`workforce`](../workforce/README.zh.md) 和 [`human-inbox`](../human-inbox/README.zh.md)。启用本包会在侧边栏添加「组织图」和「人力」。浏览器插件在注册页面前挂载生成的 `remote.orgChart` 和 `remote.workforcePage` 方法，卸载时撤回这些方法。
+Web Host 需要 [`org`](../org/README.zh.md)、[`resident`](../resident/README.zh.md)、[`duty`](../duty/README.zh.md)、Space 注册表和 [`space-peer-auth`](../space-peer-auth/README.zh.md)。人力页面还需要 [`workforce`](../workforce/README.zh.md) 和 [`human-inbox`](../human-inbox/README.zh.md)。启用本包会在侧边栏导航的「组织」分组中添加「组织架构」「常驻成员」和「编制」（分组由 [`ui-sidebar`](../../client/ui-sidebar/README.zh.md) 负责）。「常驻成员」入口会打开停留在常驻成员标签页的编制页面，页面标题为「常驻成员」。浏览器插件在注册页面前挂载生成的 `remote.orgChart` 和 `remote.workforcePage` 方法，卸载时撤回这些方法。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'
@@ -116,7 +116,8 @@ Host 将组织图控制器挂载在 `orgChart`。控制器从 `ctx.verifiedSpace
 | [`src/workforce/controller.ts`](src/workforce/controller.ts) | 编制控制器及其配置 |
 | [`src/workforce/types.ts`](src/workforce/types.ts) | 线上类型和 `workforce/*` 错误码 |
 | [`src/workforce/port.ts`](src/workforce/port.ts) | `workforcePage` Remote 命名空间的类型视图 |
-| [`src/workforce/mount.ts`](src/workforce/mount.ts) | 文案、主面板和侧栏注册 |
+| [`src/workforce/mount.ts`](src/workforce/mount.ts) | 文案、编制与常驻成员主面板和侧栏注册 |
+| [`src/workforce/ResidentsIcon.tsx`](src/workforce/ResidentsIcon.tsx) | 常驻成员入口的侧栏图标 |
 | [`src/workforce/Workforce.tsx`](src/workforce/Workforce.tsx) | 页面外壳、加载和标签页 |
 | [`src/workforce/RequisitionsTab.tsx`](src/workforce/RequisitionsTab.tsx) | 需求单列表、表单和审批视图 |
 | [`src/workforce/ResidentsTab.tsx`](src/workforce/ResidentsTab.tsx) | 生命周期详情和评分卡 |

@@ -70,8 +70,9 @@ describe('organization chart browser plugin', () => {
     const label = entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
       ? (entry.options.label as () => string)()
       : undefined
-    expect(label).toBe(en['panel'])
-    expect(runtime.ctx.locale.bind('org-chart')('panel')).toBe(en['panel'])
+    expect(label).toBe(en['nav'])
+    expect(label).not.toBe(en['panel'])
+    expect(runtime.ctx.locale.bind('org-chart')('nav')).toBe(en['nav'])
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
     expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)

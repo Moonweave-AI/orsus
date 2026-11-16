@@ -8,7 +8,8 @@ import { inject, registerWorkforce as apply } from '../src/workforce/mount.ts'
 import { Workforce } from '../src/workforce/Workforce.tsx'
 import { WorkforceIcon } from '../src/workforce/WorkforceIcon.tsx'
 import { en } from '../src/workforce/locales.ts'
-import { PANEL_ID } from '../src/workforce/mount.ts'
+import { PANEL_ID, RESIDENTS_PANEL_ID } from '../src/workforce/mount.ts'
+import { ResidentsIcon } from '../src/workforce/ResidentsIcon.tsx'
 import { PANEL_ID as CHART_PANEL_ID } from '../src/chart/mount.ts'
 import { port } from './support.client.ts'
 import { port as workforcePort } from './workforce.support.client.ts'
@@ -65,8 +66,31 @@ describe('workforce browser plugin', () => {
     expect(scripted.listRequisitions).toHaveBeenCalledTimes(1)
   })
 
+  it('registers the Residents entry as the same page opened on its Residents tab', async () => {
+    const { runtime, handle, scripted } = await setup()
+    const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === RESIDENTS_PANEL_ID)
+    expect(main).toHaveLength(1)
+    expect(main[0]).toMatchObject({ component: Workforce, locale: 'workforce' })
+    expect(RESIDENTS_PANEL_ID).not.toBe(PANEL_ID)
+    const sidebar = runtime.slots.entries('sidebar.panellist').filter(entry => entry.options !== undefined && 'id' in entry.options && entry.options.id === RESIDENTS_PANEL_ID)
+    expect(sidebar).toHaveLength(1)
+    expect(sidebar[0]).toMatchObject({ component: ResidentsIcon })
+    const options = sidebar[0]?.options
+    const text = options !== undefined && 'label' in options && typeof options.label === 'function' ? options.label() : undefined
+    expect(text).toBe(en['nav.residents'])
+    const slot = runtime.renderSlot('main', {}, { entryKey: RESIDENTS_PANEL_ID })
+    const title = await slot.view.findByRole('heading', { level: 1 })
+    expect(title.textContent).toBe(en['nav.residents'])
+    expect(slot.view.getByRole('tab', { name: en['tab.residents'] }).getAttribute('aria-selected')).toBe('true')
+    expect(scripted.listResidents).toHaveBeenCalledTimes(1)
+    await handle.dispose()
+    expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
+  })
+
   it('draws the sidebar glyph at the size the sidebar asks for', () => {
     const { container } = render(<WorkforceIcon size={16} />)
     expect(container.querySelector('svg')?.getAttribute('width')).toBe('16')
+    cleanup()
+    expect(render(<ResidentsIcon size={18} />).container.querySelector('svg')?.getAttribute('width')).toBe('18')
   })
 })

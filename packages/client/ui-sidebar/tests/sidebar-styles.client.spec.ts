@@ -28,15 +28,38 @@ function declarations(selector: string): Map<string, string> | undefined {
 describe('SidebarRoot.module.css', () => {
   it('scrolls navigation as one bounded column while controls and footer retain their height', () => {
     const region = declarations('.regionArea')
-    expect(region?.get('flex')).toBe('1')
-    expect(region?.get('min-height')).toBe('0')
+    expect(region?.get('flex')).toBe('var(--dsh-sidebar-list-share) 1 0%')
+    expect(region?.get('min-height')).toBe('96px')
     expect(region?.get('overflow-y')).toBe('auto')
     expect(region?.get('overflow-x')).toBe('hidden')
     expect(region?.get('scrollbar-gutter')).toBe('stable')
     expect(region?.get('overscroll-behavior')).toBe('contain')
-    for (const selector of ['.logoRow', '.newSession', '.panelList', '.footArea']) {
+    for (const selector of ['.logoRow', '.newSession', '.footArea']) {
       expect(declarations(selector)?.get('flex')).toBe('none')
     }
+  })
+
+  it('splits the body height 7:13 between the navigation and the workspace list', () => {
+    const body = declarations('.body')
+    const nav = declarations('.panelList')
+    const list = declarations('.regionArea')
+    const nums = (value: string | undefined): number => Number(value)
+    const navShare = nums(body?.get('--dsh-sidebar-nav-share'))
+    const listShare = nums(body?.get('--dsh-sidebar-list-share'))
+    expect([navShare, listShare]).toEqual([7, 13])
+    expect(navShare / (navShare + listShare)).toBeCloseTo(0.35)
+    expect(body?.get('flex')).toBe('1')
+    expect(body?.get('min-height')).toBe('0')
+    expect(body?.get('display')).toBe('flex')
+    expect(body?.get('flex-direction')).toBe('column')
+    // Basis 0 keeps the content out of the split; the shares alone decide the heights.
+    expect(nav?.get('flex')).toBe('var(--dsh-sidebar-nav-share) 1 0%')
+    expect(list?.get('flex')).toBe('var(--dsh-sidebar-list-share) 1 0%')
+    expect(nav?.get('min-height')).toBe('0')
+    expect(nav?.get('overflow-y')).toBe('auto')
+    expect(nav?.get('overflow-x')).toBe('hidden')
+    expect(list?.get('overflow-y')).toBe('auto')
+    expect(Number.parseInt(list?.get('min-height') ?? '0', 10)).toBeGreaterThan(0)
   })
 
   it('shares and cancels the wide shell trailing padding structurally', () => {

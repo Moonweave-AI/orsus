@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、预算、agent 总线、Space 聊天、A2A，以及人力与总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板和 Space 已存视图渲染器；设置 `DSH_ORG_SPACE_ID` 后还有目标、仪表盘、信号和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
+`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、Space 聊天、A2A，以及人力与总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识和命令面板；设置 `DSH_ORG_SPACE_ID` 后还有目标、仪表盘、信号和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
 
 ## 目录
 
@@ -71,7 +71,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 
 ### Web 页面
 
-在当前树上，侧栏新增主页、收件箱、计划页、组织、人力、常驻 agent、聊天和知识。`DSH_ORG_SPACE_ID` 指定 Space 后，目标、仪表盘、信号、自动化和应用中心也会出现。
+在当前树上，侧栏导航新增主页、收件箱、计划页和聊天行，以及由组织架构、常驻成员和编制组成的「组织」分组。`DSH_ORG_SPACE_ID` 指定 Space 后，目标、信号和仪表盘归入「洞察」分组，自动化和应用中心也会出现。项目与任务、定时任务位于「工作」分组。导航与工作区和会话列表按 7:13 划分侧栏，详见 [`ui-sidebar`](../../client/ui-sidebar/README.zh.md)。
 
 -----
 
