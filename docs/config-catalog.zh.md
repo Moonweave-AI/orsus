@@ -2366,6 +2366,33 @@ export interface Config {}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-space-chat -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-space-peer-auth -->
+<a id="moonweaveaidsh-experimental-space-peer-auth"></a>
+
+## `@moonweaveai/dsh-experimental-space-peer-auth`
+
+- `inject`: `connection` · `spaceRegistry`
+- `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:27`](../packages/experimental/space-peer-auth/src/local-owner.ts)
+
+```ts config-catalog
+/** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
+export interface ConfigInput {
+  /** Automatic local-owner binding; absent fields take the defaults of {@link LocalOwnerConfig}. */
+  readonly localOwner?: Partial<LocalOwnerConfig>
+}
+
+/** Deployment settings of the automatic local-owner binding. */
+export interface LocalOwnerConfig {
+  /** Bind the local Host owner to the Space owner member without a sign-in. Remote-capable Hosts never bind. */
+  enabled: boolean
+  /** Space the owner binds to; absent selects the only active Space and binds nothing when there are several. */
+  spaceId?: string
+  /** Owner member the binding names; absent selects the only active human owner member of the Space. */
+  principalId?: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-space-peer-auth -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-speech-to-text -->
 <a id="moonweaveaidsh-experimental-speech-to-text"></a>
 
@@ -6096,7 +6123,6 @@ export interface Config {
 | `@moonweaveai/dsh-experimental-computer-use-cua-driver-native` | `computerUse` · `tools` · `systemPrompt` | [`packages/experimental/computer-use-cua-driver-native/src/index.ts`](../packages/experimental/computer-use-cua-driver-native/src/index.ts) |
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | `spaceRegistry` · `residents` · `memory` · `residentCharters` | [`packages/experimental/resident-profile-controller/src/index.ts`](../packages/experimental/resident-profile-controller/src/index.ts) |
 | `@moonweaveai/dsh-experimental-session-inspector` | — | [`packages/experimental/session-inspector/src/index.ts`](../packages/experimental/session-inspector/src/index.ts) |
-| `@moonweaveai/dsh-experimental-space-peer-auth` | `connection` · `spaceRegistry` | [`packages/experimental/space-peer-auth/src/index.ts`](../packages/experimental/space-peer-auth/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-agent-bus` | `tools` · `agentBus` · `residentBindings` | [`packages/experimental/tool-agent-bus/src/index.ts`](../packages/experimental/tool-agent-bus/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-resident` | `tools` · `residentCharters` | [`packages/experimental/tool-resident/src/index.ts`](../packages/experimental/tool-resident/src/index.ts) |
 | `@moonweaveai/dsh-experimental-tool-workforce` | `tools` · `workforce` · `residentBindings` | [`packages/experimental/tool-workforce/src/index.ts`](../packages/experimental/tool-workforce/src/index.ts) |

@@ -9,8 +9,8 @@
   en: 43bed9d371c7fccd
   zh: 040c7759afbbd7af
 /moonweaveai-dsh-experimental-space-peer-auth/summary:
-  en: c175f16c1139608f
-  zh: 5ebda1c7c26e71f1
+  en: 8b752f898cb245eb
+  zh: 728baca09b340f8d
 /moonweaveai-dsh-experimental-space-peer-auth/table-of-contents:
   en: 23386452a66b2fbd
   zh: 71f91fdbc8b50adf
@@ -18,8 +18,11 @@
   en: 11a1d195889997d8
   zh: 3ce8278a572acefc
 /moonweaveai-dsh-experimental-space-peer-auth/use-this-package/minimal-configuration:
-  en: 6fc382290c35626b
-  zh: 5406c59415592d9a
+  en: d78d06815b853b66
+  zh: 1770b294d44b70bb
+/moonweaveai-dsh-experimental-space-peer-auth/use-this-package/local-owner-binding:
+  en: 4504592c563d6b48
+  zh: e933d6fdad7a37db
 /moonweaveai-dsh-experimental-space-peer-auth/understand-the-implementation:
   en: 40a590faba824c63
   zh: ac22aa3dd876f982
@@ -36,5 +39,5 @@
   en: 0b98715bb60cf519
   zh: 87a9ed614ac22477
 /moonweaveai-dsh-experimental-space-peer-auth/known-limitations-and-deferred-work/dev-note:
-  en: b836f01bd0bceb4a
-  zh: 8b999d990ef7ce29
+  en: 2d916f8fbe02754b
+  zh: d79a230be37cb308

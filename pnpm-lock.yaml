@@ -11491,6 +11491,9 @@ importers:
       '@moonweaveai/dsh-util-time':
         specifier: workspace:*
         version: link:../../util/time
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~

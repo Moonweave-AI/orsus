@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Bind resident profile calls to the active human Space sign-in. A binding expires at the original sign-in deadline and ends immediately when that membership is removed. Each browser or Worker Client can switch its binding without changing the Host owner's other Remote calls.
+Bind resident profile and organization page calls to the active human Space sign-in. A Host that accepts only loopback authorities also binds its local owner to the Space's single human owner member without a prompt. A binding expires at the original sign-in deadline and ends immediately when that membership is removed. Each browser or Worker Client can switch its binding without changing the Host owner's other Remote calls.
 
 ## Table of Contents
 
@@ -32,6 +32,21 @@ Mount it beside the resident profile controller in a Host composition that provi
 ```
 
 With the Space UI mounted, password and SAML sign-in use this package’s optional Client provider to exchange the Host login. The Client keeps the binding only for the current Space, member, and Connection generation. A new sign-in, sign-out, Space switch, disconnect, or plugin unload ends local authorization and clears the selected member. If the release request cannot reach the Host, the binding still expires with the original login.
+
+### Local owner binding
+
+An unrestricted owner Peer of a Host whose Connection accepts no remote authority (`allowsRemoteAuthorities` is false, as on the desktop and a loopback Web Host) answers `verifiedSpaceMember` with the human owner member of the Space, and these pages need no sign-in. A Host with a non-loopback `trustedHosts` entry never binds, so remote Web users keep the explicit password or SAML sign-in.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-space-peer-auth'
+  config:
+    localOwner:
+      enabled: true        # false keeps the explicit sign-in on every Host
+      spaceId: '<space id>' # absent selects the only active Space; several active Spaces bind nothing
+      principalId: '<id>'   # absent selects the only active human owner member; needs spaceId
+```
+
+The owner member is read from the Space registry at every call, so an archived Space, a removed owner, or a second owner (which makes the choice ambiguous) ends the binding on the next call. A Peer with an explicit sign-in keeps that member's identity, and a request that carries a proof header is never answered with the owner. The binding applies only to Peers of the same Host, never to unary-restricted or ended Peers.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -74,6 +89,6 @@ The model request prefix stays unchanged.
 <details>
 <summary>Working context for maintainers</summary>
 
-None.
+Decision record, local owner binding: the Cantilune account gates the desktop application itself, and the Host owner already holds every Space action through the `owner` actor. The package therefore reads no account state; it derives the member from the loopback Connection and the Space roster, and requires no stored credential for that member. The transport resolver returns the transport Peer for a proofless request so the exact-route allowlist admits the owner without a proof. Rejected: a sign-in event cache (the account service emits no sign-in event), and a second shared bound Peer (it would let one connection act through another's Peer).
 
 </details>

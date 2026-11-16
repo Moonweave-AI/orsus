@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-将常驻成员档案调用绑定到当前有效的人类 Space 登录。绑定在原始登录的过期时间结束，成员资格被移除时也会立即结束。浏览器或 Worker Client 可切换自己的绑定，Host 所有者的其他 Remote 调用仍按原有身份处理。
+将常驻成员档案与组织页面调用绑定到当前有效的人类 Space 登录。只接受回环地址的 Host 还会无需提示地把本机所有者绑定到该空间唯一的人类所有者成员。绑定在原始登录的过期时间结束，成员资格被移除时也会立即结束。浏览器或 Worker Client 可切换自己的绑定，Host 所有者的其他 Remote 调用仍按原有身份处理。
 
 ## 目录
 
@@ -32,6 +32,21 @@ kind: "package-reference"
 ```
 
 挂载 Space 界面后，密码登录和 SAML 登录会通过本包的可选 Client 提供器交换 Host 登录令牌。Client 只为当前空间、成员和 Connection 代际保留绑定。重新登录、退出登录、切换空间、断开连接或卸载插件都会结束本地授权并清除当前成员身份。如果释放请求未能到达 Host，绑定仍随原始登录过期。
+
+### 本机所有者绑定
+
+当 Host 的 Connection 不接受任何远程权限（`allowsRemoteAuthorities` 为 false，例如桌面端和回环 Web Host）时，未受限的所有者 Peer 调用 `verifiedSpaceMember` 会得到该空间的人类所有者成员，这些页面无需登录。配置了非回环 `trustedHosts` 的 Host 不会绑定，远程 Web 用户仍需显式的密码或 SAML 登录。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-space-peer-auth'
+  config:
+    localOwner:
+      enabled: true        # false keeps the explicit sign-in on every Host
+      spaceId: '<space id>' # absent selects the only active Space; several active Spaces bind nothing
+      principalId: '<id>'   # absent selects the only active human owner member; needs spaceId
+```
+
+所有者成员在每次调用时从 Space 注册表读取，因此空间被归档、所有者被移除或出现第二个所有者（选择变得有歧义）都会在下一次调用时结束绑定。已显式登录的 Peer 保留该成员的身份，携带凭据请求头的请求绝不会被当作所有者。绑定只适用于同一 Host 的 Peer，不适用于受一元限制或已结束的 Peer。
 
 <a id="understand-the-implementation"></a>
 ## 了解实现
@@ -74,6 +89,6 @@ Host Network Inspector 观察出站 Fetch。原生 Web 桥接器和浏览器 Wor
 <details>
 <summary>维护者工作备注</summary>
 
-无。
+决策记录，本机所有者绑定：Cantilune 账户保护的是桌面应用本身，而 Host 所有者已通过 `owner` 操作者拥有全部 Space 操作。因此本包不读取账户状态；它从回环 Connection 和 Space 成员名册推导成员，该成员无需存储凭据。对不带凭据的请求，传输解析器返回传输 Peer，使精确路由允许列表无需凭据即可放行所有者。已否决：登录事件缓存（账户服务不发出登录事件）和第二个共享绑定 Peer（它会让一个连接借用另一个连接的 Peer 行事）。
 
 </details>

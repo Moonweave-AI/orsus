@@ -230,7 +230,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-session-inspector` | no | Experimental virtualized Session log and live Chat group/node inspectors |
 | `@moonweaveai/dsh-experimental-signals` | yes | Signal pipeline: normalize feed, message, and webhook inputs into clustered, scored stories |
 | `@moonweaveai/dsh-experimental-space-chat` | yes | Chat channels, resident chat delivery, bus projection, and card actions that write back to the agent bus |
-| `@moonweaveai/dsh-experimental-space-peer-auth` | no | Space-authenticated Connection peers for resident profile RPCs |
+| `@moonweaveai/dsh-experimental-space-peer-auth` | yes | Space-authenticated Connection peers for resident profile RPCs |
 | `@moonweaveai/dsh-experimental-speech-to-text` | yes | Experimental speech recognition with independently selectable providers |
 | `@moonweaveai/dsh-experimental-speech-to-text-sensevoice` | yes | Local SenseVoice ONNX transcription with a managed sherpa-onnx process |
 | `@moonweaveai/dsh-experimental-task-market` | yes | Task market: calls for proposals, bids, and compare-and-set awards on project-graph tasks |
