@@ -19,12 +19,14 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
-  CantiluneMark, IconNewChatOutlineMedium, IconNewChatOutlineRegular, IconPanelLeftOutlineRegular, isDarwinDesktop, ShortcutKeys, Tooltip,
+  CantiluneMark, IconChevronRightOutlineRegular, IconNewChatOutlineMedium, IconNewChatOutlineRegular,
+  IconPanelLeftOutlineRegular, isDarwinDesktop, ShortcutKeys, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {
   SidebarPanelMetadata, SidebarRootComponentProps, SidebarRootInjected, SidebarSectionOwnerProps,
 } from './contract/slots.ts'
+import { arrangeNavigation, type NavigationGroupId } from './navigation.ts'
 import css from './SidebarRoot.module.css'
 
 /** Wide-content unmount delay; matches the 150ms wide-content fade-out. */
@@ -51,18 +53,19 @@ function localBuildVersion(): string | undefined {
 type PanelRowProps =
   Pick<SidebarPanelMetadata, 'id' | 'label'>
   & Pick<SidebarSectionOwnerProps, 'wide'>
+  & { nested?: boolean }
   & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
   & Pick<InjectFace<SidebarRootInjected>, 'selectPanel'>
   & PropsRenderSlots<'sidebar.panellist'>
 
 /** Each panel row subscribes only to its own selection state. */
-function PanelRow({ id, label, wide, usePanelInfo, selectPanel, renderSlot }: PanelRowProps) {
+function PanelRow({ id, label, wide, nested = false, usePanelInfo, selectPanel, renderSlot }: PanelRowProps) {
   const active = usePanelInfo(info => info.activePanelId === id)
   return (
     <Tooltip label={label} delayMs={500} disabled={wide}>
       <button
         type="button"
-        className={clsx(css.panelRow, active && css.panelActive)}
+        className={clsx(css.panelRow, nested && css.panelNested, active && css.panelActive)}
         aria-label={label}
         aria-current={active ? 'page' : undefined}
         onClick={() => { selectPanel(id) }}
@@ -77,6 +80,51 @@ function PanelRow({ id, label, wide, usePanelInfo, selectPanel, renderSlot }: Pa
         )}
       </button>
     </Tooltip>
+  )
+}
+
+type PanelGroupProps =
+  Pick<SidebarSectionOwnerProps, 'wide'>
+  & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
+  & Pick<InjectFace<SidebarRootInjected>, 'selectPanel'>
+  & PropsRenderSlots<'sidebar.panellist'>
+  & {
+    id: NavigationGroupId
+    label: string
+    panels: readonly SidebarPanelMetadata[]
+    collapsed: boolean
+    onToggle: (id: NavigationGroupId) => void
+  }
+
+/**
+ * One labelled navigation group. A collapsed group still shows the selected row so the current panel stays visible.
+ * The rail has no room for headers, so it renders the member icons flat.
+ */
+function PanelGroup({ id, label, panels, collapsed, onToggle, wide, usePanelInfo, selectPanel, renderSlot }: PanelGroupProps) {
+  const activeId = usePanelInfo(info => panels.find(panel => panel.id === info.activePanelId)?.id)
+  const shown = collapsed ? panels.filter(panel => panel.id === activeId) : panels
+  const rows = shown.map(({ id: panelId, label: panelLabel }) => (
+    <PanelRow
+      key={panelId} id={panelId} label={panelLabel} wide={wide} nested={wide}
+      usePanelInfo={usePanelInfo} selectPanel={selectPanel} renderSlot={renderSlot}
+    />
+  ))
+  if (!wide) return <>{rows}</>
+  const itemsId = `sidebar-group-${id}`
+  return (
+    <div className={css.group} role="group" aria-label={label}>
+      <button
+        type="button"
+        className={clsx(css.groupHeader, !collapsed && css.groupOpen)}
+        aria-expanded={!collapsed}
+        aria-controls={itemsId}
+        onClick={() => { onToggle(id) }}
+      >
+        <IconChevronRightOutlineRegular className={css.groupChevron} size={12} aria-hidden="true" />
+        <span className={css.groupLabel}>{label}</span>
+      </button>
+      <div id={itemsId} className={css.groupItems}>{rows}</div>
+    </div>
   )
 }
 
@@ -101,6 +149,15 @@ export function SidebarRoot({
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'sidebar.left.toggle'))
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
   const toggleLabel = collapsed ? t('toggle.open') : t('toggle.collapse')
+  const navigation = arrangeNavigation(panels)
+  const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<NavigationGroupId>>(new Set())
+  const toggleGroup = (id: NavigationGroupId): void => {
+    setFoldedGroups((current) => {
+      const next = new Set(current)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
   // Wide content stays mounted while the collapse animates (fading via
   // .collapsed .wide), unmounts at settle, and remounts right away on expand.
   const [settled, setSettled] = useState(collapsed)
@@ -274,30 +331,50 @@ export function SidebarRoot({
         </button>
       </Tooltip>
 
-      {panels.length > 0 && (
-        <nav className={css.panelList} aria-label={t('panels.label')}>
-          {panels.map(({ id, label }) => (
-            <PanelRow
-              key={id}
-              id={id}
-              label={label}
-              wide={wide}
-              usePanelInfo={usePanelInfo}
-              selectPanel={selectPanel}
-              renderSlot={renderSlot}
-            />
-          ))}
-        </nav>
-      )}
+      {/* The body splits its height between the navigation and the browsing
+          region at the fixed 7:13 ratio (SidebarRoot.module.css); each part
+          scrolls inside its own share, so neither squeezes the other away. */}
+      <div className={css.body} data-sidebar-body>
+        {panels.length > 0 && (
+          <nav className={css.panelList} aria-label={t('panels.label')} data-sidebar-nav>
+            {navigation.map(entry => entry.kind === 'panel'
+              ? (
+                <PanelRow
+                  key={entry.panel.id}
+                  id={entry.panel.id}
+                  label={entry.panel.label}
+                  wide={wide}
+                  usePanelInfo={usePanelInfo}
+                  selectPanel={selectPanel}
+                  renderSlot={renderSlot}
+                />
+              )
+              : (
+                <PanelGroup
+                  key={entry.id}
+                  id={entry.id}
+                  label={t(`group.${entry.id}`)}
+                  panels={entry.panels}
+                  collapsed={foldedGroups.has(entry.id)}
+                  onToggle={toggleGroup}
+                  wide={wide}
+                  usePanelInfo={usePanelInfo}
+                  selectPanel={selectPanel}
+                  renderSlot={renderSlot}
+                />
+              ))}
+          </nav>
+        )}
 
-      {/* The browsing region fills the column between the controls and the
-          foot in both states; its rail icon column rides the same slot. */}
-      <div className={css.regionArea} data-sidebar-scroll>
-        {renderSlot('sidebar.workspaces', {
-          wide,
-          expandSidebar: () => { if (collapsed) toggleSidebar() },
-        })}
-        {renderSlot('sidebar.navigation', { wide, expandSidebar: () => { if (collapsed) toggleSidebar() } })}
+        {/* The browsing region fills the rest of the body in both states;
+            its rail icon column rides the same slot. */}
+        <div className={css.regionArea} data-sidebar-scroll>
+          {renderSlot('sidebar.workspaces', {
+            wide,
+            expandSidebar: () => { if (collapsed) toggleSidebar() },
+          })}
+          {renderSlot('sidebar.navigation', { wide, expandSidebar: () => { if (collapsed) toggleSidebar() } })}
+        </div>
       </div>
 
       {/* Footer actions stack above Settings in both sidebar widths. */}

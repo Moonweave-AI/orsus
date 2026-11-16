@@ -25,7 +25,7 @@ This package mounts the Organization Web panel and contains the experimental Wor
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). The Workforce page also needs [`workforce`](../workforce/README.md) and [`human-inbox`](../human-inbox/README.md). Enabling this package adds Organization and Workforce to the sidebar. The browser plugin mounts the generated `remote.orgChart` and `remote.workforcePage` methods before registering the pages and withdraws them when it unloads.
+The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). The Workforce page also needs [`workforce`](../workforce/README.md) and [`human-inbox`](../human-inbox/README.md). Enabling this package adds Org chart, Residents, and Workforce to the Organization group of the sidebar navigation ([`ui-sidebar`](../../client/ui-sidebar/README.md) owns the grouping). The Residents entry opens the Workforce page on its Residents tab, titled Residents. The browser plugin mounts the generated `remote.orgChart` and `remote.workforcePage` methods before registering the pages and withdraws them when it unloads.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'
@@ -116,7 +116,8 @@ The package keeps the Host and Client compiler faces apart. The wire types in `s
 | [`src/workforce/controller.ts`](src/workforce/controller.ts) | Workforce controller and its configuration |
 | [`src/workforce/types.ts`](src/workforce/types.ts) | Wire types and the `workforce/*` error codes |
 | [`src/workforce/port.ts`](src/workforce/port.ts) | Typed view of the `workforcePage` Remote namespace |
-| [`src/workforce/mount.ts`](src/workforce/mount.ts) | Dictionary, main panel, and sidebar registration |
+| [`src/workforce/mount.ts`](src/workforce/mount.ts) | Dictionary, Workforce and Residents main panels, and sidebar registration |
+| [`src/workforce/ResidentsIcon.tsx`](src/workforce/ResidentsIcon.tsx) | Sidebar glyph of the Residents entry |
 | [`src/workforce/Workforce.tsx`](src/workforce/Workforce.tsx) | Page shell, loading, and tabs |
 | [`src/workforce/RequisitionsTab.tsx`](src/workforce/RequisitionsTab.tsx) | Requisition list, form, and decision view |
 | [`src/workforce/ResidentsTab.tsx`](src/workforce/ResidentsTab.tsx) | Lifecycle details and scorecard |

@@ -60,17 +60,22 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       </span>
     </button>
     <div
-      class="regionArea"
-      data-sidebar-scroll="true"
+      class="body"
+      data-sidebar-body="true"
     >
       <div
-        data-slot="sidebar.workspaces"
-        style="display: contents;"
-      />
-      <div
-        data-slot="sidebar.navigation"
-        style="display: contents;"
-      />
+        class="regionArea"
+        data-sidebar-scroll="true"
+      >
+        <div
+          data-slot="sidebar.workspaces"
+          style="display: contents;"
+        />
+        <div
+          data-slot="sidebar.navigation"
+          style="display: contents;"
+        />
+      </div>
     </div>
     <div
       class="footArea"
@@ -209,17 +214,22 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
       </span>
     </button>
     <div
-      class="regionArea"
-      data-sidebar-scroll="true"
+      class="body"
+      data-sidebar-body="true"
     >
       <div
-        data-slot="sidebar.workspaces"
-        style="display: contents;"
-      />
-      <div
-        data-slot="sidebar.navigation"
-        style="display: contents;"
-      />
+        class="regionArea"
+        data-sidebar-scroll="true"
+      >
+        <div
+          data-slot="sidebar.workspaces"
+          style="display: contents;"
+        />
+        <div
+          data-slot="sidebar.navigation"
+          style="display: contents;"
+        />
+      </div>
     </div>
     <div
       class="footArea"
@@ -324,17 +334,22 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
       </span>
     </button>
     <div
-      class="regionArea"
-      data-sidebar-scroll="true"
+      class="body"
+      data-sidebar-body="true"
     >
       <div
-        data-slot="sidebar.workspaces"
-        style="display: contents;"
-      />
-      <div
-        data-slot="sidebar.navigation"
-        style="display: contents;"
-      />
+        class="regionArea"
+        data-sidebar-scroll="true"
+      >
+        <div
+          data-slot="sidebar.workspaces"
+          style="display: contents;"
+        />
+        <div
+          data-slot="sidebar.navigation"
+          style="display: contents;"
+        />
+      </div>
     </div>
     <div
       class="footArea"
@@ -473,17 +488,22 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
       </span>
     </button>
     <div
-      class="regionArea"
-      data-sidebar-scroll="true"
+      class="body"
+      data-sidebar-body="true"
     >
       <div
-        data-slot="sidebar.workspaces"
-        style="display: contents;"
-      />
-      <div
-        data-slot="sidebar.navigation"
-        style="display: contents;"
-      />
+        class="regionArea"
+        data-sidebar-scroll="true"
+      >
+        <div
+          data-slot="sidebar.workspaces"
+          style="display: contents;"
+        />
+        <div
+          data-slot="sidebar.navigation"
+          style="display: contents;"
+        />
+      </div>
     </div>
     <div
       class="footArea"
@@ -622,17 +642,22 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
       </span>
     </button>
     <div
-      class="regionArea"
-      data-sidebar-scroll="true"
+      class="body"
+      data-sidebar-body="true"
     >
       <div
-        data-slot="sidebar.workspaces"
-        style="display: contents;"
-      />
-      <div
-        data-slot="sidebar.navigation"
-        style="display: contents;"
-      />
+        class="regionArea"
+        data-sidebar-scroll="true"
+      >
+        <div
+          data-slot="sidebar.workspaces"
+          style="display: contents;"
+        />
+        <div
+          data-slot="sidebar.navigation"
+          style="display: contents;"
+        />
+      </div>
     </div>
     <div
       class="footArea"

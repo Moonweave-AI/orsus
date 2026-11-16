@@ -10,7 +10,7 @@ export type { OrgChartPort } from '../chart/port.ts'
 export { OrgChart, type OrgChartInjected, type OrgChartProps } from '../chart/OrgChart.tsx'
 export type { WorkforceKey } from '../workforce/locales.ts'
 export type { WorkforcePort } from '../workforce/port.ts'
-export { Workforce, type WorkforceInjected, type WorkforceProps } from '../workforce/Workforce.tsx'
+export { Workforce, type WorkforceInjected, type WorkforceProps, type WorkforceTab } from '../workforce/Workforce.tsx'
 
 /** Services used to mount the generated methods and register the pages. */
 export const inject = ['remote', 'slots', 'locale']

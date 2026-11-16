@@ -481,12 +481,90 @@
 
 .newSession:is(:hover, :focus-visible) .newSessionShortcut { opacity: 1; }
 
+/* The body is the sidebar content between the controls and the foot. Its two
+   children split its height 7:13 — navigation about 35%, workspace and
+   session list about 65% — whatever they hold. Both bases are 0 so content
+   never moves the split; each part scrolls inside its own share. */
+.body {
+  --dsh-sidebar-nav-share: 7;
+  --dsh-sidebar-list-share: 13;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .panelList {
-  flex: none;
+  flex: var(--dsh-sidebar-nav-share) 1 0%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin-bottom: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.groupHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 2px;
+  min-height: 28px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.groupHeader:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.groupHeader:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.groupChevron {
+  flex: none;
+  transition: transform 150ms var(--ds-ease-in-out);
+}
+
+.groupOpen .groupChevron {
+  transform: rotate(90deg);
+}
+
+.groupLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.groupItems {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.panelNested {
+  margin-left: 14px;
 }
 
 /* Panel entries share the New Session bar's 12px radius and 2px inset, the
@@ -540,6 +618,8 @@
 .collapsed .panelList {
   gap: 12px;
   margin-bottom: 12px;
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
 }
 
 .collapsed .panelRow {
@@ -553,8 +633,9 @@
 
 /* Work, Spaces, and Projects share this scrollport; controls and account remain fixed. */
 .regionArea {
-  flex: 1;
-  min-height: 0;
+  flex: var(--dsh-sidebar-list-share) 1 0%;
+  /* The list keeps a usable floor on very short windows. */
+  min-height: 96px;
   display: flex;
   flex-direction: column;
   margin-left: -4px;
@@ -607,6 +688,7 @@
   .fading > *,
   .railIn .iconButton,
   .railIn .newSession,
+  .groupChevron,
   .railIn .panelList,
   .railIn .footArea,
   .railIn .regionArea {

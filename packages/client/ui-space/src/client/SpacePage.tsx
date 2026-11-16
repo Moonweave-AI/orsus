@@ -78,7 +78,7 @@ import type { ViewRendererKindsInjected } from './view-renderer-kinds.ts'
 export type SpaceTranslate = (key: SpaceKey, values?: Record<string, string | number>) => string
 
 /** Props the page reads. The slot host also passes framework fields. */
-export type SpacePageProps = Omit<SpaceInjected, 'navigate' | 'saveHumanResponsibility' | 'humanTask'>
+export type SpacePageProps = Omit<SpaceInjected, 'navigate' | 'humanTask'>
 & PropsRenderFactories & PropsRenderSlots<'space.agent.conversation' | 'space.database.view'> & Pick<PropsRuntime<'main'>, 'useResource'>
 & ViewRendererKindsInjected
 

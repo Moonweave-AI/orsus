@@ -37,6 +37,12 @@ The expanded brand row renders `sidebar.brand.mark` and `sidebar.brand.name` as 
 
 Plugins add an icon component to the root-scoped `sidebar.panellist` list with an `id`, optional `order`, and a string or locale-aware `label`. The same id addresses the component registered in the layout's root-scoped `main` keyed slot; selecting a missing main entry throws without changing the current selection. The label supplies plain visible text, the accessible name, and the collapsed tooltip. Each row reads its own selected state through `usePanelInfo`; moving DOM focus to search or a directory picker does not change the displayed panel or its selected row. With no registrations, neither the list nor spacing for it is rendered. The shipped composition registers no example panel.
 
+### Grouped navigation and the 7:13 split
+
+The shell arranges the registered panels into a small grouped navigation. Home, Inbox, Planner, Chat, Automations, and Plugins are rows; Organization (Org chart, Residents, Workforce), Work (Projects & tasks, Scheduled tasks), and Insights (Goals, Signals, Dashboards) are collapsible groups whose members keep the order of `NAVIGATION_LAYOUT` in `src/client/navigation.ts`. A group with no registered member is omitted, and a registered panel the layout does not name follows the grouped entries as its own row in registration `order`. Collapsing a group hides its rows except the selected one. The 56px rail shows the member icons flat, without headers.
+
+The navigation and the Workspace and Session list share the column body between New Session and the foot at a fixed 7:13 height ratio, about 35% and 65%. Both flex bases are 0, so row count never moves the split. The navigation scrolls inside its share; the list keeps a 96px floor on very short windows and owns its own scrollport. Without registered panels, the list takes the whole body.
+
 ### Collapse behavior
 
 The sidebar and conversation-header toggles show the effective shortcut from the command catalog in their hover and keyboard-focus tooltips and `aria-keyshortcuts`. An unbound command shows only the action label.
@@ -54,7 +60,7 @@ Under `html[data-platform='darwin']` (set only by the desktop preload) the expan
 <a id="scrollbars"></a>
 ### Scrollbars
 
-Work, Spaces, and Projects share one navigation scrollport between the upper controls and the fixed footer. Sections retain their natural height and share header typography and row height. The scrollport reserves a stable gutter, so revealing its scrollbar never moves rows. Scrollbars are a pointer affordance: the shell makes the thumb transparent while the pointer is outside the column and keeps it visible for 2s after the pointer leaves.
+Work, Spaces, and Projects share one list scrollport in the lower 13 parts of the body; the panel navigation above it has its own scrollport. Sections retain their natural height and share header typography and row height. The scrollport reserves a stable gutter, so revealing its scrollbar never moves rows. Scrollbars are a pointer affordance: the shell makes the thumb transparent while the pointer is outside the column and keeps it visible for 2s after the pointer leaves.
 
 -----
 

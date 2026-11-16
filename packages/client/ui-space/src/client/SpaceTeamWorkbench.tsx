@@ -1,7 +1,7 @@
 /** Project and task workbench over the authorized space ledger and existing execution surfaces. */
 import { useId, useRef, useState } from 'react'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
-import { Button, Input, Modal, SegmentedTabs, StateDot, Tooltip, IconUsersOutlineRegular, IconPlusOutlineRegular,
+import { Button, Input, Modal, SegmentedTabs, StateDot, Tooltip, IconPlusOutlineRegular,
   IconFolderOpenOutlineRegular, IconChevronRightOutlineRegular, IconPinOutlineRegular, IconPinFillRegular,
   IconAgentPresetOutlineRegular, IconCloseOutlineRegular, IconDeliverDocRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
@@ -12,7 +12,6 @@ import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen, TeamWorkbenchSelection } from './store.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
 import { SpaceExecutionOverlays } from './SpacePage.tsx'
-import { SpaceTeams } from './SpaceTeams.tsx'
 import { SpaceTaskPeek } from './SpaceTaskPeek.tsx'
 import { SpaceTaskLocation } from './SpaceTaskLocation.tsx'
 import { SpaceTeamActivity } from './SpaceTeamActivity.tsx'
@@ -47,7 +46,6 @@ function Workbench(props: WorkbenchProps) {
   const overview = !denied && teamResource.value?.kind === 'overview' ? teamResource.value.value : undefined
   const snapshot = denied ? null : screen.snapshot
   const selection = screen.teamWorkbenches?.[JSON.stringify([screen.spaceId, screen.actorId ?? 'owner'])] ?? EMPTY_SELECTION
-  const [people, setPeople] = useState(false)
   const [creating, setCreating] = useState<'project' | 'task' | null>(null)
   const [newTitle, setNewTitle] = useState('')
   const [newGoal, setNewGoal] = useState('')
@@ -59,7 +57,6 @@ function Workbench(props: WorkbenchProps) {
   const [aiError, setAIError] = useState<string | null>(null)
   const createRequest = useRef(randomUUID())
   const tabsId = useId()
-  if (people) return <SpaceTeams {...props} onOverview={() => { setPeople(false) }} />
   const projects = snapshot?.projects ?? []
   const currentProjects = projects.filter(project => selection.showArchived === true || project.status === 'active')
   const project = currentProjects.find(item => item.projectId === selection.projectId) ?? currentProjects[0]
@@ -151,14 +148,13 @@ function Workbench(props: WorkbenchProps) {
   </>
   return <div className={css.page} data-team-workbench>
     <header className={css.header} data-window-drag><div className={css.heading}>
-      <IconUsersOutlineRegular size={22} /><span className={css.spaceName}>{snapshot?.space.title ?? t('teams.chooseSpace')}</span>
+      <IconFolderOpenOutlineRegular size={22} /><span className={css.spaceName}>{snapshot?.space.title ?? t('teams.chooseSpace')}</span>
       <IconChevronRightOutlineRegular size={14} />
       <h1>{t('teams.panel')}</h1>
       <IconChevronRightOutlineRegular size={14} />
       <span>{t('workbench.overview')}</span>
     </div>
     <div className={css.headerActions}>
-      <Button size="sm" variant="ghost" onClick={() => { setPeople(true) }}>{t('workbench.people')}</Button>
       <Button size="sm" variant="ghost" onClick={() => { navigate('settings') }}>{t('settings.heading')}</Button></div></header>
     {screen.spaceId === null ? <main className={css.empty}>
       <p>{t('teams.chooseSpace')}</p>

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce, duties, objectives, the task market, signals, rituals, automations, budgets, the agent bus, Space chat, A2A, and the workforce and bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, Space saved-view renderers, and, when `DSH_ORG_SPACE_ID` is set, Goals, Dashboards, Signals, and Automations. Defaults are conservative: no resident is hired without a human, no HTTP host is reachable from an automation, and A2A opens no listener.
+`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce, duties, objectives, the task market, signals, rituals, automations, Space chat, A2A, and the workforce and bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and, when `DSH_ORG_SPACE_ID` is set, Goals, Dashboards, Signals, and Automations. Defaults are conservative: no resident is hired without a human, no HTTP host is reachable from an automation, and A2A opens no listener.
 
 ## Table of Contents
 
@@ -71,7 +71,7 @@ Override any value through a user patch targeting the row id. A value outside a 
 
 ### Web pages
 
-On this tree the sidebar gains Home, Inbox, Planner, Org, Workforce, Residents, Chat, and Knowledge. Goals, Dashboards, Signals, Automations, and the App center appear when `DSH_ORG_SPACE_ID` names a Space.
+On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows and an Organization group of Org chart, Residents, and Workforce. Goals, Signals, and Dashboards join an Insights group, and Automations and the App center appear, when `DSH_ORG_SPACE_ID` names a Space. Projects & tasks and Scheduled tasks sit in a Work group. The navigation and the Workspace and Session list split the sidebar 7:13; see [`ui-sidebar`](../../client/ui-sidebar/README.md).
 
 -----
 

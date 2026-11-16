@@ -6,6 +6,7 @@ export const NS = 'org-chart'
 /** Simplified Chinese dictionary and key source. */
 export const zh = {
   'panel': '组织图',
+  'nav': '组织架构',
   'pluginSummary': '按圈子查看成员、角色、心跳和自主权，并打开常驻智能体档案。',
   'page.loading': '正在加载组织图',
   'page.retry': '重试',
@@ -40,6 +41,7 @@ export type OrgChartKey = keyof typeof zh
 /** English dictionary checked against the Chinese key set. */
 export const en = {
   'panel': 'Organization',
+  'nav': 'Org chart',
   'pluginSummary': 'See circles with members, roles, heartbeat, and autonomy, and open a resident profile.',
   'page.loading': 'Loading organization',
   'page.retry': 'Retry',

@@ -7,6 +7,9 @@ export const zh = {
   'toggle.open': '打开侧边栏',
   'toggle.collapse': '收起侧边栏',
   'panels.label': '全局面板',
+  'group.organization': '组织',
+  'group.work': '工作',
+  'group.insights': '洞察',
 } satisfies Record<string, string>
 
 /** The sidebar namespace key union. */
@@ -19,4 +22,7 @@ export const en = {
   'toggle.open': 'Open sidebar',
   'toggle.collapse': 'Collapse sidebar',
   'panels.label': 'Global panels',
+  'group.organization': 'Organization',
+  'group.work': 'Work',
+  'group.insights': 'Insights',
 } satisfies Record<SidebarKey, string>

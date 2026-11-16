@@ -19,6 +19,11 @@ import css from './Workforce.module.css'
 export interface WorkforceInjected {
   /** The `workforcePage` Remote namespace. */
   readonly port: WorkforcePort
+  /**
+   * Tab shown first. `residents` also titles the page Residents, which is how the Residents entry of the Organization
+   * group opens the lifecycle list. Defaults to `requisitions`.
+   */
+  readonly initialTab?: WorkforceTab
 }
 
 /** Props of the Workforce page: the injected port and the translator. */
@@ -41,7 +46,10 @@ type Load =
   | { readonly status: 'failed'; readonly key: WorkforceKey; readonly refreshing: boolean }
   | { readonly status: 'ready'; readonly data: Data; readonly refreshing: boolean; readonly failure?: WorkforceKey }
 
-type Tab = 'requisitions' | 'residents' | 'archived'
+/** Tabs of the Workforce page. */
+export type WorkforceTab = 'requisitions' | 'residents' | 'archived'
+
+type Tab = WorkforceTab
 
 type Fetched = readonly [
   RemoteResult<readonly WorkforceCircleView[]>,
@@ -64,14 +72,14 @@ async function fetchAll(port: WorkforcePort, signal: AbortSignal): Promise<Data 
 /**
  * Show requisitions, residents with lifecycle details, and archived residents in three tabs. The first load centers
  * a spinner; a later failure keeps the page and offers a retry. Every successful change reloads all three lists.
- * @param props - the Remote port and translator.
+ * @param props - the Remote port, translator, optional long-list threshold, and first tab.
  * @returns the page, a centered spinner, or a failure with a retry.
  */
-export function Workforce({ port, t, longListThreshold }: WorkforceProps): ReactNode {
+export function Workforce({ port, t, longListThreshold, initialTab = 'requisitions' }: WorkforceProps): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [tab, setTab] = useState<Tab>('requisitions')
+  const [tab, setTab] = useState<Tab>(initialTab)
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
   useEffect(() => {
     const controller = new AbortController()
@@ -122,7 +130,7 @@ export function Workforce({ port, t, longListThreshold }: WorkforceProps): React
   return (
     <article className={css.column} aria-labelledby="workforce-title">
       <header className={`${css.heading} ${css.inset}`}>
-        <h1 id="workforce-title" className={css.title}>{t('panel')}</h1>
+        <h1 id="workforce-title" className={css.title}>{t(initialTab === 'residents' ? 'nav.residents' : 'panel')}</h1>
         <Tooltip label={t('page.refresh')} side="bottom">
           <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} onClick={reload} disabled={load.refreshing}>
             <IconRefreshOutlineRegular size={16} />

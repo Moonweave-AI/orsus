@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/organization-navigation/guide.md
+/:
+  en: 15d78401d93dd2da
+  zh: 7c16ced5c292e593
+/organization-navigation-replaces-teams-people-management:
+  en: 5e32bf23585c13a5
+  zh: 44750a3ae4779b1a
+/organization-navigation-replaces-teams-people-management/change:
+  en: 7f61f8e19165ca8b
+  zh: 0b4b0208e9379e0d
+/organization-navigation-replaces-teams-people-management/migration:
+  en: f43338e9507c5a3e
+  zh: 5cf115eb4af9661c

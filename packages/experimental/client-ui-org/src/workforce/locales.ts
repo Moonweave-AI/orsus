@@ -6,6 +6,7 @@ export const NS = 'workforce'
 /** Simplified Chinese dictionary and key source. */
 export const zh = {
   'panel': '编制',
+  'nav.residents': '常驻成员',
   'pluginSummary': '提交用人需求并审批，查看试用期结果、评分卡和改进目标，办理离职和复聘。',
   'page.loading': '正在加载编制',
   'page.retry': '重试',
@@ -127,6 +128,7 @@ export type WorkforceKey = keyof typeof zh
 /** English dictionary checked against the Chinese key set. */
 export const en = {
   'panel': 'Workforce',
+  'nav.residents': 'Residents',
   'pluginSummary': 'Draft and approve requisitions, review probation results, scorecards, and improvement targets, and offboard or rehire residents.',
   'page.loading': 'Loading workforce',
   'page.retry': 'Retry',

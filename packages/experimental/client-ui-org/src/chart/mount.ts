@@ -39,6 +39,6 @@ export function registerOrgChart(ctx: ClientContext): void {
     children: { 'resident.profile': { kind: 'single', scope: 'root' } },
   }, MemberChart))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: PANEL_ID, order: 8, locale: NS, label: () => t('panel'),
+    name: 'sidebar.panellist', id: PANEL_ID, order: 8, locale: NS, label: () => t('nav'),
   }, OrgChartIcon))
 }
