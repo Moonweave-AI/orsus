@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This plugin serves four Web panels and one owner-only settings card. Goals reads the north star, objective tree, and key results. Dashboards read cards on a Space content page. The signal radar lists stories, relevance, routed residents, and proposal state. The automation editor writes a trigger, flat conditions, and actions, dry-runs one sample record, and reads run history. The app center records MCP action classes, allowed residents, and which side owns each external field. Page reads recheck Space access. The app center rechecks the local Host owner. The Host serves `goalsPage`, `dashboardPage`, `signalsPage`, `automationsPage`, and `appCenterPage`.
+This plugin serves three Web panels, an Automations page rule provider, and one owner-only settings card. Goals reads the north star, objective tree, and key results. Dashboards read cards on a Space content page. The signal radar lists stories, relevance, routed residents, and proposal state. The automation editor writes a trigger, flat conditions, and actions, dry-runs a sample, and reads run history. The app center records MCP action classes, allowed residents, and which side owns each external field. Page reads recheck Space access. The app center rechecks the local Host owner. The Host serves `goalsPage`, `dashboardPage`, `signalsPage`, `automationsPage`, and `appCenterPage`.
 
 ## Table of Contents
 
@@ -96,7 +96,7 @@ Every call needs an active human member of that Space, kind `local-user` or `acc
 
 The page edits a flat draft. A nested condition tree stays locked and is stored unchanged until the authorizer unlocks it, which clears the rows. An update ignores a submitted scope page. `test` calls `ctx.automations.test` with one sample record and never calls `ingest`. A sample outside the rule's scope is an unmatched dry run. A rule that has not been saved cannot be tested. A legacy Space trigger is read-only. Refresh keeps an edited draft and the revision it started from, so Save reports a conflict instead of overwriting a newer revision. Discard changes and reload drops the draft and that revision. A stored numeric `eq` or `neq` value, including exponent form, stays a number when saved unless the value is retyped as non-numeric text. After a new rule fails without a verdict, the page asks the user to refresh before retrying.
 
-The sidebar entry is `automations`, order 16.
+This plugin registers no sidebar entry or main panel for the editor. It registers its rules with the `scheduleAutomationRules` registry of [`client-ui-schedule`](../../client/ui-schedule/README.md), whose Automations page lists them beside scheduled tasks under the Rules type and opens the editor in its detail pane. The page hides the editor's own title, summary, and rule chooser; permission checks, read-only rules, the authorizer notice, and the dry run are unchanged. Each rule row reads Inactive when it is disabled, comes from a legacy trigger, or has a lapsed authorizer. Without `client-ui-schedule` the rule provider does not mount and the other pages still do.
 
 ### Goals
 
@@ -129,7 +129,7 @@ The `dashboardPage` Remote namespace is separate from objectives, signals, and w
 
 Cards live in the revision text of a content page whose media type is `application/vnd.cantilune.dashboard+json`. This package does not add a page kind. The saved database view kind `dashboard` is unchanged and still stores no config. The Host parser is a copy of the Space parser so this package does not take a runtime dependency on the ledger. A contract test compares them. Principals of kind `local-user`, `account`, or `agent` may call. `automation` may not. A routine that rewrites a summary must present a verified member peer.
 
-The sidebar entry is `dashboards`, order 14. The radar's entry is `signals`, order 12. The editor's entry is `automations`, order 16. Native controls keep keyboard access. The card grid collapses to one column at 390px. The editor stacks fields and wraps history in the reading column. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
+The sidebar entry is `dashboards`, order 14. The radar's entry is `signals`, order 12. The editor has no entry of its own. Native controls keep keyboard access. The card grid collapses to one column at 390px. The editor stacks fields and wraps history in the reading column. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
 
 The Client mounts this package’s generated Remote methods before registering the four pages.
 
@@ -153,7 +153,7 @@ Sparklines plot persisted values against their sample times, break at missing-so
 | [`src/goals/controller.ts`](src/goals/controller.ts) | Goals controller and its Space binding |
 | [`src/signals/controller.ts`](src/signals/controller.ts) | Signal radar controller and its configuration |
 | [`src/automations/controller.ts`](src/automations/controller.ts) | Automation editor controller and its configuration |
-| [`src/automations/mount.ts`](src/automations/mount.ts) | Dictionary, main panel, and sidebar registration |
+| [`src/automations/mount.ts`](src/automations/mount.ts) | Dictionary and rule provider registration |
 | [`src/automations/Automations.tsx`](src/automations/Automations.tsx) | Editor page |
 | [`src/signals/types.ts`](src/signals/types.ts) | Wire types and the `signalsPage` error codes |
 | [`src/signals/mount.ts`](src/signals/mount.ts) | Dictionary, main panel, and sidebar registration |

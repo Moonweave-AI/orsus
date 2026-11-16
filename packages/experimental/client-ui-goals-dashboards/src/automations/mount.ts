@@ -1,14 +1,13 @@
 /** Source-safe automation editor registration, owned by the plugin fiber. */
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
-import { IconListPenOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
+import type { AutomationRuleDetailProps } from '@moonweaveai/dsh-client-ui-schedule/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import { createElement, type ReactNode } from 'react'
 import { memberPage } from '../client/member-page.ts'
 import { Automations } from './Automations.tsx'
 import { en, zh, NS, type AutomationsKey } from './locales.ts'
+import { createRuleSource } from './rule-source.ts'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
@@ -18,26 +17,32 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
   }
 }
 
-/** Automation editor main-panel identity. */
-export const PANEL_ID = 'automations' as MainPanelId
-
-/** Browser services required before the editor is mounted. */
-export const inject = ['slots', 'locale', 'remote.automationsPage', 'uiSpaceMemberAccess']
+/**
+ * Browser services required before the editor is mounted. `scheduleAutomationRules` is the Automations page's
+ * rule registry, which the Schedule UI plugin provides; without that plugin no rule list is mounted.
+ */
+export const inject = ['locale', 'remote.automationsPage', 'uiSpaceMemberAccess', 'scheduleAutomationRules']
 
 /**
- * Register the editor, its dictionaries, and its sidebar entry through reversible contributions.
+ * Register the editor, its dictionaries, and its rule provider through reversible contributions. The rules appear
+ * in the Automations page of the Schedule UI plugin; this plugin registers no sidebar entry or main panel.
  * @param ctx - browser context with the declared services.
  */
 export function registerAutomations(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-goals-dashboards: automation dictionaries')
   const t = ctx.locale.bind(NS)
-  const AuthorizedAutomations = memberPage(ctx.uiSpaceMemberAccess, Automations, () => t('error.unauthenticated'))
   const port = ctx.get('remote.automationsPage') as NonNullable<Context['remote']['automationsPage']>
-  const injected = () => ({ port })
-  ctx.slots.inject('main', () => ctx.slots.register({
-    name: 'main', key: PANEL_ID, locale: NS, inject: injected,
-  }, AuthorizedAutomations))
-  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: PANEL_ID, order: 16, locale: NS, label: () => t('panel'),
-  }, IconListPenOutlineRegular))
+  const access = ctx.uiSpaceMemberAccess
+  const Detail = memberPage(
+    access,
+    (props: AutomationRuleDetailProps & { readonly accessSignal?: AbortSignal }): ReactNode => createElement(Automations, {
+      port,
+      t,
+      accessSignal: props.accessSignal,
+      detail: { ruleId: props.ruleId, onClose: props.onClose, onChanged: props.onChanged },
+    }),
+    () => t('error.unauthenticated'),
+  )
+  const source = createRuleSource({ port, access, t, Detail })
+  ctx.effect(() => ctx.scheduleAutomationRules.register(source), 'client-ui-goals-dashboards: automation rule provider')
 }

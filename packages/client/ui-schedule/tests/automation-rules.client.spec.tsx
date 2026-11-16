@@ -1,0 +1,326 @@
+// @vitest-environment jsdom
+/** The Automations page lists a registered rule provider beside the scheduled tasks. */
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { allowAllAccess, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import type { SessionListState } from '@moonweaveai/dsh-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/dsh-schedule/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import {
+  AutomationRuleRegistry, type AutomationRuleDetailProps, type AutomationRuleFeed, type AutomationRuleRow,
+  type AutomationRuleSource,
+} from '../src/client/automation-rules.ts'
+import type { CatalogSnapshot } from '../src/client/catalog-source.ts'
+import { TaskManagerPage, type TaskManagerPageProps } from '../src/client/TaskManagerPage.tsx'
+import { en, zh } from '../src/client/task-manager-locales.ts'
+
+const task: ScheduleCatalogEntry = {
+  id: 'task-at' as ScheduleId, sessionId: 'session-alpha' as SessionId, kind: 'at', status: 'active',
+  title: 'Review release', prompt: 'Review release', scheduledAt: '2099-10-01T09:00:00.000Z',
+}
+const sessions: SessionListState = { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }
+const workspaces: WorkspaceSnapshot = {
+  items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
+}
+
+const row = (id: string, title: string, summary: string, inactive = false): AutomationRuleRow => ({
+  id, title, summary: () => summary, inactive,
+})
+const active = row('rule-active', 'Tag new records', 'Record created · Alpha')
+const dormant = row('rule-dormant', 'Archive old pages', 'Schedule · Beta', true)
+
+/** A scripted provider whose feed the case replaces at will. */
+function fakeSource(initial: AutomationRuleFeed) {
+  let feed = initial
+  const listeners = new Set<() => void>()
+  const refresh = vi.fn()
+  const shown: AutomationRuleDetailProps[] = []
+  const Detail = (props: AutomationRuleDetailProps) => {
+    shown.push(props)
+    return <div data-testid="rule-detail" data-rule={props.ruleId ?? 'new'}>
+      <button type="button" onClick={props.onChanged}>changed</button>
+      <button type="button" onClick={props.onClose}>finished</button>
+    </div>
+  }
+  const source: AutomationRuleSource = {
+    label: () => 'Rules',
+    newLabel: () => 'Rule',
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    getSnapshot: () => feed,
+    refresh,
+    Detail,
+  }
+  return {
+    source, refresh, shown, listeners,
+    set(next: AutomationRuleFeed) {
+      feed = next
+      act(() => { for (const listener of [...listeners]) listener() })
+    },
+  }
+}
+
+function mount(options: {
+  readonly records?: readonly ScheduleCatalogEntry[]
+  readonly rules?: AutomationRuleRegistry
+  readonly dictionary?: typeof en | typeof zh
+} = {}) {
+  const snapshot: CatalogSnapshot<ScheduleCatalogEntry> = {
+    records: options.records ?? [task], status: 'ready', deleting: [], settled: true, readRequest: 0, readSettled: 0,
+  }
+  const props: TaskManagerPageProps = {
+    useCatalog: select => select(snapshot),
+    useSessions: select => select(sessions),
+    useWorkspaces: select => select(workspaces),
+    usePanelInfo: select => select({ activePanelId: null }),
+    useSessionStatus: select => select(new Map()),
+    useSessionRetainInfo: () => undefined,
+    useResource: () => { throw new Error('The task manager does not load document resources') },
+    ...allowAllAccess,
+    onDelete: vi.fn<TaskManagerPageProps['onDelete']>(async () => 'deleted'),
+    onRetry: vi.fn(async () => {}),
+    onNewTask: vi.fn(),
+    onUpdateTiming: vi.fn<TaskManagerPageProps['onUpdateTiming']>(async ({ expected }) => ({
+      ok: true, value: { id: expected.id, updated: false, record: expected },
+    })),
+    onOpenSession: vi.fn(),
+    loadHistory: vi.fn<TaskManagerPageProps['loadHistory']>(async ({ id }) => ({ ok: true, value: {
+      id, records: [], earlierRecordsUnavailable: true, earlierRecordsPruned: false, retention: { days: 30, records: 200 },
+    } })),
+    t: makeTranslate(options.dictionary ?? en),
+    ...options.rules === undefined ? {} : { rules: options.rules },
+  }
+  const view = render(<TaskManagerPage {...props} />)
+  return { props, view }
+}
+
+function withSource(feed: AutomationRuleFeed, records?: readonly ScheduleCatalogEntry[]) {
+  const registry = new AutomationRuleRegistry()
+  const provider = fakeSource(feed)
+  const dispose = registry.register(provider.source)
+  return { registry, provider, dispose, ...mount({ rules: registry, ...records === undefined ? {} : { records } }) }
+}
+
+const names = (): string[] => within(screen.getByRole('list', { name: en['list.label'] })).queryAllByRole('button')
+  .map(button => button.getAttribute('aria-label')!)
+
+beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-09-01T00:00:00.000Z')) })
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('AutomationRuleRegistry', () => {
+  const source = fakeSource({ status: 'loading' }).source
+
+  it('holds one provider, notifies observers, and releases it on dispose', () => {
+    const registry = new AutomationRuleRegistry()
+    const heard = vi.fn()
+    const unsubscribe = registry.subscribe(heard)
+    expect(registry.getSnapshot()).toBeUndefined()
+    const dispose = registry.register(source)
+    expect(registry.getSnapshot()).toBe(source)
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(() => registry.register(fakeSource({ status: 'loading' }).source)).toThrow('already registered')
+    dispose()
+    expect(registry.getSnapshot()).toBeUndefined()
+    expect(heard).toHaveBeenCalledTimes(2)
+    dispose()
+    expect(heard).toHaveBeenCalledTimes(2)
+    unsubscribe()
+    registry.register(source)
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a successor when a stale disposer runs', () => {
+    const registry = new AutomationRuleRegistry()
+    const stale = registry.register(source)
+    stale()
+    const successor = fakeSource({ status: 'loading' }).source
+    registry.register(successor)
+    stale()
+    expect(registry.getSnapshot()).toBe(successor)
+  })
+})
+
+describe('Automations page without a rule provider', () => {
+  it('keeps the task-only page: no type filter and a direct New action', () => {
+    const { props } = mount()
+    expect(screen.queryByRole('group', { name: en['typeFilter.label'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['new.action'] }))
+    expect(props.onNewTask).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('heading', { level: 1, name: 'Automations' })).toBeTruthy()
+  })
+
+  it('titles the page in Chinese', () => {
+    mount({ dictionary: zh })
+    expect(screen.getByRole('heading', { level: 1, name: '自动化' })).toBeTruthy()
+  })
+})
+
+describe('Automations page with a rule provider', () => {
+  it('lists tasks and rules together and filters them by type', () => {
+    withSource({ status: 'ready', rows: [active, dormant] })
+    expect(names()).toEqual(['Review release', 'Tag new records', 'Archive old pages'])
+    const types = screen.getByRole('group', { name: en['typeFilter.label'] })
+    expect(within(types).getAllByRole('button').map(button => button.textContent)).toEqual(['All', 'Scheduled tasks', 'Rules'])
+    fireEvent.click(within(types).getByRole('button', { name: 'Rules' }))
+    expect(names()).toEqual(['Tag new records', 'Archive old pages'])
+    fireEvent.click(within(types).getByRole('button', { name: 'Scheduled tasks' }))
+    expect(names()).toEqual(['Review release'])
+    fireEvent.click(within(types).getByRole('button', { name: 'All' }))
+    expect(names()).toHaveLength(3)
+  })
+
+  it('applies the status chips and the search text to rules', () => {
+    withSource({ status: 'ready', rows: [active, dormant] })
+    const status = screen.getByRole('group', { name: en['statusFilter.label'] })
+    fireEvent.click(within(status).getByRole('button', { name: en['status.inactive'] }))
+    expect(names()).toEqual(['Archive old pages'])
+    fireEvent.click(within(status).getByRole('button', { name: en['status.active'] }))
+    expect(names()).toEqual(['Review release', 'Tag new records'])
+    fireEvent.click(within(status).getByRole('button', { name: en['statusFilter.all'] }))
+    fireEvent.change(screen.getByRole('searchbox', { name: en['search.label'] }), { target: { value: 'beta' } })
+    expect(names()).toEqual(['Archive old pages'])
+    fireEvent.change(screen.getByRole('searchbox', { name: en['search.label'] }), { target: { value: 'tag new' } })
+    expect(names()).toEqual(['Tag new records'])
+    expect(screen.getByText('Record created · Alpha')).toBeTruthy()
+  })
+
+  it('marks an inactive rule with the Inactive status', () => {
+    withSource({ status: 'ready', rows: [dormant] })
+    const rule = screen.getByRole('button', { name: 'Archive old pages' })
+    expect(within(rule).getByText(en['status.inactive'])).toBeTruthy()
+    expect(within(rule).getByText('Schedule · Beta')).toBeTruthy()
+  })
+
+  it('opens a rule in the detail pane and closes it with the close button, Escape, or the provider', () => {
+    const { provider } = withSource({ status: 'ready', rows: [active] })
+    const rule = screen.getByRole('button', { name: 'Tag new records' })
+    expect(rule.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(rule)
+    expect(screen.getByTestId('rule-detail').dataset.rule).toBe('rule-active')
+    expect(rule.getAttribute('aria-expanded')).toBe('true')
+    expect(rule.getAttribute('aria-controls')).toBe(screen.getByRole('complementary', { name: en['rule.detail'] }).id)
+    fireEvent.click(screen.getByRole('button', { name: en['detail.close'] }))
+    expect(screen.queryByTestId('rule-detail')).toBeNull()
+    expect(document.activeElement).toBe(rule)
+    fireEvent.click(rule)
+    fireEvent.keyDown(screen.getByTestId('rule-detail'), { key: 'Escape' })
+    expect(screen.queryByTestId('rule-detail')).toBeNull()
+    fireEvent.click(rule)
+    fireEvent.click(screen.getByRole('button', { name: 'finished' }))
+    expect(screen.queryByTestId('rule-detail')).toBeNull()
+    expect(provider.shown.every(props => props.ruleId === 'rule-active')).toBe(true)
+  })
+
+  it('reads the rules again when the detail reports a change', () => {
+    const { provider } = withSource({ status: 'ready', rows: [active] })
+    fireEvent.click(screen.getByRole('button', { name: 'Tag new records' }))
+    fireEvent.click(screen.getByRole('button', { name: 'changed' }))
+    expect(provider.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('swaps the detail between a rule and a task and remounts the editor per rule', () => {
+    withSource({ status: 'ready', rows: [active, dormant] })
+    fireEvent.click(screen.getByRole('button', { name: 'Tag new records' }))
+    expect(screen.queryByRole('complementary', { name: en['detail.label'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Review release' }))
+    expect(screen.queryByTestId('rule-detail')).toBeNull()
+    expect(screen.getByRole('complementary', { name: en['detail.label'] })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tag new records' }))
+    expect(screen.queryByRole('complementary', { name: en['detail.label'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Archive old pages' }))
+    expect(screen.getByTestId('rule-detail').dataset.rule).toBe('rule-dormant')
+  })
+
+  it('offers both kinds in one New menu', () => {
+    const { props } = withSource({ status: 'ready', rows: [active] })
+    const create = screen.getByRole('button', { name: en['new.action'] })
+    expect(create.getAttribute('aria-haspopup')).toBe('menu')
+    fireEvent.click(create)
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual(['Scheduled task', 'Rule'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Scheduled task' }))
+    expect(props.onNewTask).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(create)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rule' }))
+    expect(screen.getByTestId('rule-detail').dataset.rule).toBe('new')
+    expect(props.onNewTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes the New menu from an outside press without choosing', () => {
+    const { props } = withSource({ status: 'ready', rows: [] })
+    fireEvent.click(screen.getByRole('button', { name: en['new.action'] }))
+    fireEvent.pointerDown(document.body)
+    fireEvent.mouseDown(document.body)
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(props.onNewTask).not.toHaveBeenCalled()
+  })
+
+  it('closes an open rule editor when the provider unregisters', () => {
+    const { dispose } = withSource({ status: 'ready', rows: [active] })
+    fireEvent.click(screen.getByRole('button', { name: 'Tag new records' }))
+    expect(screen.getByTestId('rule-detail')).toBeTruthy()
+    act(() => { dispose() })
+    expect(screen.queryByTestId('rule-detail')).toBeNull()
+    expect(screen.queryByRole('group', { name: en['typeFilter.label'] })).toBeNull()
+    expect(names()).toEqual(['Review release'])
+  })
+
+  it('shows a provider failure with Retry and no rule rows', () => {
+    const { provider } = withSource({ status: 'failed', message: () => 'Rules could not load.' })
+    expect(screen.getByRole('alert').textContent).toBe('Rules could not load.')
+    expect(screen.queryByText(en['list.empty'])).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['list.retry'] }))
+    expect(provider.refresh).toHaveBeenCalledTimes(1)
+    expect(names()).toEqual(['Review release'])
+  })
+
+  it('shows a locked provider as a status without Retry', () => {
+    withSource({ status: 'locked', message: () => 'Sign in as a Space member.' })
+    expect(screen.getByRole('status').textContent).toBe('Sign in as a Space member.')
+    expect(screen.queryByRole('button', { name: en['list.retry'] })).toBeNull()
+  })
+
+  it('does not call a loading provider empty', () => {
+    const { provider } = withSource({ status: 'loading' }, [])
+    expect(screen.queryByText(en['list.empty'])).toBeNull()
+    provider.set({ status: 'ready', rows: [] })
+    expect(screen.getByText(en['list.empty'])).toBeTruthy()
+  })
+
+  it('shows the provider notice after the rows', () => {
+    withSource({ status: 'ready', rows: [active], notice: () => 'More rules exist.' })
+    expect(screen.getByRole('status').textContent).toBe('More rules exist.')
+  })
+
+  it('explains an empty rule list and starts a rule from its action', () => {
+    withSource({ status: 'ready', rows: [] })
+    fireEvent.click(within(screen.getByRole('group', { name: en['typeFilter.label'] })).getByRole('button', { name: 'Rules' }))
+    expect(screen.getByRole('heading', { level: 2, name: en['list.emptyRules'] })).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Rule' }))
+    expect(screen.getByTestId('rule-detail').dataset.rule).toBe('new')
+  })
+
+  it('starts a task from the empty action outside the Rules type', () => {
+    const { props } = withSource({ status: 'ready', rows: [] }, [])
+    expect(screen.getByRole('heading', { level: 2, name: en['list.empty'] })).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: en['empty.action'] }))
+    expect(props.onNewTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('separates no match and no inactive item from an empty catalog', () => {
+    withSource({ status: 'ready', rows: [active] })
+    fireEvent.change(screen.getByRole('searchbox', { name: en['search.label'] }), { target: { value: 'zzz' } })
+    expect(screen.getByRole('heading', { level: 2, name: en['list.noMatches'] })).toBeTruthy()
+    fireEvent.change(screen.getByRole('searchbox', { name: en['search.label'] }), { target: { value: '' } })
+    const status = screen.getByRole('group', { name: en['statusFilter.label'] })
+    fireEvent.click(within(status).getByRole('button', { name: en['status.inactive'] }))
+    expect(screen.getByRole('heading', { level: 2, name: en['list.emptyInactive'] })).toBeTruthy()
+  })
+})

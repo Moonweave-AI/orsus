@@ -42,6 +42,7 @@ import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-client-connection/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { ScheduleCatalogEntry, ScheduleDeliveryHistoryRequest, ScheduleId, ScheduleUpdateRequest } from '@moonweaveai/dsh-schedule/client'
+import { AutomationRuleRegistry } from './automation-rules.ts'
 import { createCatalogSource, type CatalogDeleteOutcome, type CatalogInjected } from './catalog-source.ts'
 import { createDeleteToastSource, ScheduleDeleteToast } from './DeleteToast.tsx'
 import { SCHEDULE_TASK_ID, SCHEDULE_TASK_KIND, scheduleTaskDefinition } from './definition.ts'
@@ -61,8 +62,19 @@ import { sessionLinkState } from './session-link.ts'
 import { en, NS, zh, type ScheduleCatalogKey } from './locales.ts'
 import { en as managerEn, zh as managerZh, type TaskManagerKey } from './task-manager-locales.ts'
 
+export {
+  AutomationRuleRegistry, type AutomationRuleDetailProps, type AutomationRuleFeed, type AutomationRuleRow, type AutomationRuleSource,
+} from './automation-rules.ts'
+
 const MANAGER_NS = 'schedule.manager'
 const PANEL_ID = 'schedules' as MainPanelId
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Holder of the rule provider that lists rule-based automations in the Automations page. */
+    scheduleAutomationRules: AutomationRuleRegistry
+  }
+}
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -89,6 +101,11 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-schedule: dictionaries')
   ctx.effect(() => ctx.locale.register(MANAGER_NS, { zh: managerZh, en: managerEn }), 'ui-schedule: manager dictionaries')
   const t = ctx.locale.bind(MANAGER_NS)
+  // Built at apply's top level, as the right-Sidebar tab registry is: a registry
+  // other plugins register into cannot be hosted by an effect-internal scope.
+  const rules = new AutomationRuleRegistry()
+  const disposeRules = ctx.reflect.provide('scheduleAutomationRules', rules)
+  ctx.effect(() => () => { void disposeRules() }, 'ui-schedule: rule registry')
   const manager: CatalogInjected<ScheduleCatalogEntry> = createCatalogSource<ScheduleCatalogEntry>({
     list: () => ctx.remote.schedule.catalog(),
     remove: async (id) => {
@@ -171,6 +188,7 @@ export function apply(ctx: ClientContext): void {
     locale: MANAGER_NS,
     inject: (): TaskManagerInjected => ({
       ...detail,
+      rules,
       // The page has no creation form: a new reminder starts in a Session.
       onNewTask: () => { ctx.uiWorkspace.startSession() },
     }),

@@ -6,7 +6,7 @@ import { UiConversation } from '@moonweaveai/dsh-client-ui-conversation/client'
 import { resolveSlotLabel, type HostObservable, type StoredEntry } from '@moonweaveai/dsh-client-ui-slots'
 import { stubConfigForm } from '@moonweaveai/dsh-client-test-runtime'
 import { apply as applyLocale, inject as localeInject } from '@moonweaveai/dsh-client-locale/client'
-import { apply, inject } from '../src/client/index.ts'
+import { apply, AutomationRuleRegistry, inject } from '../src/client/index.ts'
 import { apply as applyNode } from '../src/index.ts'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { SessionListState } from '@moonweaveai/dsh-api-session-controller/client'
@@ -423,10 +423,12 @@ describe('ui-schedule browser half', () => {
     const panel = ctx.slots.entries('sidebar.panellist')[0]!
     expect(panel.options.id).toBe('schedules')
     ctx.locale.setLocale('en')
-    expect(resolveSlotLabel(panel.options.label)).toBe('Automation tasks')
+    expect(resolveSlotLabel(panel.options.label)).toBe('Automations')
     ctx.locale.setLocale('zh')
-    expect(resolveSlotLabel(panel.options.label)).toBe('自动化任务')
+    expect(resolveSlotLabel(panel.options.label)).toBe('自动化')
     const face = injectedFace(entry, undefined as never) as TaskManagerInjected
+    expect(face.rules).toBeInstanceOf(AutomationRuleRegistry)
+    expect(ctx.scheduleAutomationRules).toBe(face.rules)
     const dispose = face.hooks.catalog.subscribe(vi.fn())
     try {
       await vi.waitFor(() => { expect(face.hooks.catalog.getSnapshot().records).toEqual([record]) })
