@@ -3,8 +3,8 @@
 # their tools, and the Web pages. Apply it after dsh-base and dsh-web-app, and do not add both layers
 # (their row ids collide).
 #
-# Local-owner defaults. A single Host serves one local owner, whose Space principal is `owner`;
-# `DSH_ORG_OWNER_PRINCIPAL` overrides it. The Space-bound Goals row stays off until
+# Local-owner defaults. A single Host serves one local owner, whose Space principal is `owner`, or
+# `local-owner-<space id>` when `DSH_ORG_SPACE_ID` is set; `DSH_ORG_OWNER_PRINCIPAL` overrides both. The Space-bound Goals row stays off until
 # `DSH_ORG_SPACE_ID` names the one Space whose members may read this Host's objectives and signals,
 # because the objective and signal stores carry no per-record Space identity.
 #
@@ -55,7 +55,7 @@
     - id: org
       name: '@moonweaveai/dsh-experimental-org'
       config:
-        ownerPrincipal: !!js process.env.DSH_ORG_OWNER_PRINCIPAL || 'owner'
+        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : 'owner')"
 
     - id: budget
       name: '@moonweaveai/dsh-experimental-budget'
@@ -83,7 +83,7 @@
     - id: workforce
       name: '@moonweaveai/dsh-experimental-workforce'
       config:
-        ownerPrincipal: !!js process.env.DSH_ORG_OWNER_PRINCIPAL || 'owner'
+        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : 'owner')"
         maxHiresPerWeek: 2
         maxHeadcountPerCircle: 12
 
@@ -99,7 +99,7 @@
     - id: rituals
       name: '@moonweaveai/dsh-experimental-rituals'
       config:
-        ownerPrincipal: !!js process.env.DSH_ORG_OWNER_PRINCIPAL || 'owner'
+        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : 'owner')"
         defaultTimeZone: UTC
 
     - id: automations
@@ -137,6 +137,8 @@
 
     - id: client-ui-org
       name: '@moonweaveai/dsh-experimental-client-ui-org'
+      config:
+        spaceId: !!js process.env.DSH_ORG_SPACE_ID
 
     - id: client-ui-resident
       name: '@moonweaveai/dsh-experimental-client-ui-resident'
