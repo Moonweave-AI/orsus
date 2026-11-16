@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Cantilune 设计系统 Design Showcase</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%236f49e6'/%3E%3Cpath d='M17 15a6 6 0 1 1-7.400-7.800A4.800 4.800 0 0 0 17 15z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="dsw/base.css">
+<link rel="stylesheet" href="dsw/brand-font.css">
+<link rel="stylesheet" href="dsw/design-platform.css">
+<link rel="stylesheet" href="dsw/corner-shape.css">
+<link rel="stylesheet" href="dsw/focus.css">
+<link rel="stylesheet" href="dsw/scrollbar.css">
+<link rel="stylesheet" href="dsw/gradient-shadow-text.css">
+<link rel="stylesheet" href="dsx.css?v=2">
+<link rel="stylesheet" href="app.css?v=2">
+<script>
+  /* Apply stored language/density/theme before first paint. The body attributes are applied by the script right after <body>. */
+  (function () {
+    try {
+      var d = document.documentElement, g = function (k) { return localStorage.getItem('cl-showcase-' + k); };
+      var th = g('theme'), dark = th === 'dark' || ((th !== 'light') && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+      d.setAttribute('data-theme', dark ? 'dark' : 'light');
+      d.setAttribute('data-density', g('density') || 'default');
+      d.lang = g('lang') === 'en' ? 'en' : 'zh-CN';
+      window.__scAccent = g('accent');
+      window.__scDark = dark;
+    } catch (e) { /* storage unavailable (private window / file:// restrictions): defaults apply */ }
+  })();
+</script>
+</head>
+<body>
+<script>
+  /* Pre-paint body state: dark theme flag and per-Space accent. */
+  (function () {
+    var b = document.body;
+    if (window.__scDark) b.setAttribute('data-ds-dark-theme', '');
+    if (window.__scAccent && window.__scAccent !== 'violet') b.setAttribute('data-accent', window.__scAccent);
+  })();
+</script>
+<div class="sc-app" id="sc-app">
+  <header class="sc-top">
+    <button class="iconbtn sc-menu-btn" id="sc-menu" aria-label="Menu" type="button"><svg class="ic"><use href="#i-menu"/></svg></button>
+    <a class="sc-brand" href="#/principles" aria-label="Cantilune"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-logo"/></svg><span class="t-brand">Cantilune</span></a>
+    <button class="btn btn--ghost btn--sm sc-jump" id="sc-cmdk" type="button"><svg class="ic ic--sm"><use href="#i-search"/></svg><span data-i18n="chrome.search">Jump to screen…</span><span class="kbd">⌘K</span></button>
+    <div class="sc-tools">
+      <div class="seg" role="group" aria-label="Theme" id="sc-theme">
+        <button type="button" data-v="light" aria-label="Light" title="Light"><svg class="ic ic--sm"><use href="#i-sun"/></svg></button>
+        <button type="button" data-v="dark" aria-label="Dark" title="Dark"><svg class="ic ic--sm"><use href="#i-moon"/></svg></button>
+        <button type="button" data-v="system" aria-label="System" title="System"><svg class="ic ic--sm"><use href="#i-monitor"/></svg></button>
+      </div>
+      <div class="sc-accents" role="group" aria-label="Accent" id="sc-accent">
+        <button type="button" data-v="violet" aria-label="Violet" title="Violet"></button>
+        <button type="button" data-v="indigo" aria-label="Indigo" title="Indigo"></button>
+        <button type="button" data-v="teal" aria-label="Teal" title="Teal"></button>
+        <button type="button" data-v="green" aria-label="Green" title="Green"></button>
+        <button type="button" data-v="amber" aria-label="Amber" title="Amber"></button>
+        <button type="button" data-v="rose" aria-label="Rose" title="Rose"></button>
+      </div>
+      <div class="seg sc-hide-sm" role="group" aria-label="Density" id="sc-density">
+        <button type="button" data-v="compact" data-i18n="chrome.compact">Compact</button>
+        <button type="button" data-v="default" data-i18n="chrome.default">Default</button>
+        <button type="button" data-v="comfortable" data-i18n="chrome.comfortable">Comfortable</button>
+      </div>
+      <div class="seg" role="group" aria-label="Language" id="sc-lang">
+        <button type="button" data-v="zh">中</button><button type="button" data-v="en">EN</button>
+      </div>
+      <div class="seg sc-hide-sm" role="group" aria-label="Device" id="sc-device-seg">
+        <button type="button" data-v="desktop" aria-label="Desktop" title="Desktop"><svg class="ic ic--sm"><use href="#i-laptop"/></svg></button>
+        <button type="button" data-v="mobile" aria-label="Mobile" title="Mobile"><svg class="ic ic--sm"><use href="#i-smartphone"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <div class="sc-body">
+    <nav class="sc-nav" id="sc-nav" aria-label="Sections"></nav>
+    <div class="sc-back-scrim" id="sc-scrim"></div>
+    <main class="sc-main" id="sc-main" tabindex="-1"></main>
+  </div>
+</div>
+<div class="sc-fixed-root" id="sc-fixed-root"></div>
+
+<script src="icons.js"></script>
+<script src="app.js?v=2"></script>
+</body>
+</html>
