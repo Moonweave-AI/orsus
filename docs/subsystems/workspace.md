@@ -2374,6 +2374,15 @@ Expose ordinary Space page search to a verified human member peer.
  * @returns current authorized page identities.
  */
 @Remote search(request: SpaceMemberSearchRequest, signal: AbortSignal): SpaceMemberSearchResult
+
+/**
+ * Report the Space owner member this Connection acts as without a sign-in, so the Client can open member pages.
+ * The answer uses the transport Peer only: a proof header is not read here, and a Peer restricted to the member routes
+ * cannot call this route.
+ * @param signal - cancellation for a superseded request.
+ * @returns the bound owner member, or null on a Host or Peer without the automatic binding.
+ */
+@Remote localOwner(signal: AbortSignal): SpaceLocalOwnerResult
 ```
 
 Source: [`packages/experimental/space-peer-auth/src/index.ts`](../../packages/experimental/space-peer-auth/src/index.ts)

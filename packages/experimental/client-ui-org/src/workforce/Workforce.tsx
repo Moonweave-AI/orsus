@@ -7,7 +7,7 @@ import { ArchivedTab } from './ArchivedTab.tsx'
 import { RequisitionsTab } from './RequisitionsTab.tsx'
 import { ResidentsTab } from './ResidentsTab.tsx'
 import { resolveLongListThreshold } from './long-list.ts'
-import { failureKey, type WorkforceTranslate } from './model.ts'
+import { failureKey, transportFailureKey, type WorkforceTranslate } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 import type { WorkforcePort } from './port.ts'
 import type {
@@ -93,9 +93,9 @@ export function Workforce({ port, t, longListThreshold, initialTab = 'requisitio
       if (controller.signal.aborted) return
       if ('code' in outcome) fail(failureKey(outcome))
       else setLoad({ status: 'ready', data: outcome, refreshing: false })
-    }, () => {
+    }, (error: unknown) => {
       if (controller.signal.aborted) return
-      fail('error.generic')
+      fail(transportFailureKey(error))
     })
     return () => { controller.abort() }
   }, [port, attempt])

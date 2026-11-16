@@ -256,13 +256,13 @@ describe('loading and failure', () => {
     const scripted = port({ getChart: () => attempts++ === 0 ? Promise.resolve(ok(view())) : Promise.reject(new Error('down')) })
     await open(scripted)
     fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.transport'])
     expect(screen.getByText('Analyst')).toBeTruthy()
   })
 
-  it('reports a rejected first read as a generic failure', async () => {
+  it('reports a rejected first read as an unreachable local service', async () => {
     render(<OrgChart port={port({ getChart: () => Promise.reject(new Error('down')) })} t={makeTranslate(en)} renderSlot={renderSlot} />)
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.transport'])
   })
 
   it('reloads on Refresh, keeps the rows, and cancels the previous read', async () => {

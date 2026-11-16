@@ -1,7 +1,7 @@
 /** Pure organization-chart model. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
-import { failureMessage, formatTime } from '../src/chart/model.ts'
+import { failureMessage, formatTime, transportFailureMessage } from '../src/chart/model.ts'
 import { peakAutonomy, worseHeartbeat } from '../src/chart/status.ts'
 
 describe('formatting', () => {
@@ -34,6 +34,17 @@ describe('failure messages', () => {
   it('asks an unauthenticated caller to sign in and words every other failure generically', () => {
     expect(failureMessage(new RemoteError('org-chart/unauthenticated', 'x', { reason: 'r' }))).toEqual({ key: 'error.unauthenticated' })
     expect(failureMessage(new RemoteError('org-chart/forbidden', 'x', {}))).toEqual({ key: 'error.forbidden' })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(failureMessage(new RemoteError('gateway/internal', 'x', {}))).toEqual({ key: 'error.generic' })
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('gateway/internal'), expect.anything())
+    logged.mockRestore()
+  })
+
+  it('words a call that produced no Remote result as an unreachable local service and logs it', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down = new Error('HTTP 401')
+    expect(transportFailureMessage(down)).toEqual({ key: 'error.transport' })
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('before a Remote result'), down)
+    logged.mockRestore()
   })
 })

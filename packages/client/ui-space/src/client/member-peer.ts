@@ -24,9 +24,27 @@ export interface SpaceMemberPeerBinding {
   bind(token: string, signal: AbortSignal): Promise<SpaceMemberPeerLease>
 }
 
+/**
+ * Lifetime of the Space owner member that the Host binds to this Connection without a sign-in.
+ * Provided by an optional adapter; the lease ends when the Host reports no binding or the Connection generation changes.
+ */
+export interface SpaceLocalOwnerBinding {
+  /**
+   * Read the current lease.
+   * @returns the lease signal while the Host reports a local owner binding; undefined otherwise.
+   */
+  getSnapshot(): AbortSignal | undefined
+  /**
+   * Observe changes of the lease.
+   * @param listener - notified after the lease changes.
+   * @returns a disposer for the observer.
+   */
+  subscribe(listener: () => void): () => void
+}
+
 /** Active member authorization for browser surfaces that retain protected content. */
 export interface SpaceMemberAccess {
-  /** Current access lifetime, aborted on a permission change or lease end. Absent without a verified sign-in. */
+  /** Current access lifetime, aborted on a permission change or lease end. Absent without a verified sign-in or local owner binding. */
   readonly signal: AbortSignal | undefined
   /** Changes whenever the lease or source access changes. */
   readonly revision: number

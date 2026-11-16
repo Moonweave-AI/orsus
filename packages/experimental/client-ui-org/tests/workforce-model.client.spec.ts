@@ -1,8 +1,8 @@
 /** Pure Workforce model: failure keys, dates, and the form parsers. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { en, zh } from '../src/workforce/locales.ts'
-import { failureKey, formatDate, parseScopes, splitList } from '../src/workforce/model.ts'
+import { failureKey, formatDate, parseScopes, splitList, transportFailureKey } from '../src/workforce/model.ts'
 
 describe('failureKey', () => {
   it.each([
@@ -22,6 +22,16 @@ describe('failureKey', () => {
     [new RemoteError('gateway/internal', 'x', {}), 'error.generic'],
   ] as const)('maps %#', (error, key) => {
     expect(failureKey(error)).toBe(key)
+  })
+
+  it('logs the Remote code of an unmapped failure and the rejection of a call that produced no result', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down = new Error('HTTP 401')
+    expect(failureKey(new RemoteError('workforce/new-code' as never, 'x', {} as never))).toBe('error.generic')
+    expect(logged).toHaveBeenLastCalledWith(expect.stringContaining('workforce/new-code'), expect.anything())
+    expect(transportFailureKey(down)).toBe('error.transport')
+    expect(logged).toHaveBeenLastCalledWith(expect.stringContaining('before a Remote result'), down)
+    logged.mockRestore()
   })
 
   it('has a dictionary entry for every key in both languages', () => {

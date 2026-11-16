@@ -27,7 +27,7 @@ import {
   spacePeerUnbindRoute,
 } from './protocol.ts'
 
-import type { SpaceMemberSearchPageId, SpaceMemberSearchRequest, SpaceMemberSearchResult } from './protocol.ts'
+import type { SpaceLocalOwnerResult, SpaceMemberSearchPageId, SpaceMemberSearchRequest, SpaceMemberSearchResult } from './protocol.ts'
 
 export { residentProfileEndpoints } from './protocol.ts'
 export { Config, resolveConfig, resolveLocalOwner } from './local-owner.ts'
@@ -65,6 +65,19 @@ type LocalOwnerReader = (peer: PeerScope) => VerifiedSpaceMember | undefined
 const localOwnerReaders = new Set<LocalOwnerReader>()
 
 /**
+ * Read the Space owner member that a Host binds to an unrestricted local owner Peer, ignoring any sign-in binding.
+ * @param peer - the actual Peer from the Host invocation.
+ * @returns the owner identity, or undefined when no local owner binding applies to this Peer.
+ */
+function localOwnerOf(peer: PeerScope): VerifiedSpaceMember | undefined {
+  for (const read of localOwnerReaders) {
+    const identity = read(peer)
+    if (identity !== undefined) return identity
+  }
+  return undefined
+}
+
+/**
  * Read the active human Space identity for an exact authenticated Host Peer.
  * A Peer scoped by an explicit sign-in answers only for that sign-in. An unrestricted owner Peer of a Host that
  * accepts only loopback authorities answers with the Space's single human owner member, read at call time.
@@ -75,11 +88,7 @@ export function verifiedSpaceMember(peer: PeerScope): VerifiedSpaceMember | unde
   if (peer.signal.aborted) return undefined
   const binding = verifiedPeers.get(peer)
   if (binding !== undefined) return binding.isCurrent() ? binding.identity : undefined
-  for (const read of localOwnerReaders) {
-    const identity = read(peer)
-    if (identity !== undefined) return identity
-  }
-  return undefined
+  return localOwnerOf(peer)
 }
 
 /** Expose ordinary Space page search to a verified human member peer. */
@@ -110,6 +119,21 @@ export class SpaceMemberSearchController extends TypertRemoteService {
         .slice(0, spaceMemberSearchResultLimit)
         .map(hit => brandString<SpaceMemberSearchPageId>(hit.pageId)),
     }
+  }
+
+  /**
+   * Report the Space owner member this Connection acts as without a sign-in, so the Client can open member pages.
+   * The answer uses the transport Peer only: a proof header is not read here, and a Peer restricted to the member routes
+   * cannot call this route.
+   * @param signal - cancellation for a superseded request.
+   * @returns the bound owner member, or null on a Host or Peer without the automatic binding.
+   */
+  @Remote
+  localOwner(signal: AbortSignal): SpaceLocalOwnerResult {
+    signal.throwIfAborted()
+    const invocation = this.ctx.invocation
+    const identity = invocation === undefined ? undefined : localOwnerOf(invocation.peer)
+    return { owner: identity === undefined ? null : { spaceId: identity.spaceId, principalId: identity.principalId } }
   }
 }
 

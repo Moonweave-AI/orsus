@@ -40,7 +40,8 @@ const REFUSAL_KEYS: Readonly<Record<string, WorkforceKey>> = {
 /**
  * Map a failed call to a dictionary key.
  * @param error - the failure the controller reported.
- * @returns the key of a plain notice; an unlisted refusal reason falls back to the generic refusal.
+ * @returns the key of a plain notice; an unlisted refusal reason falls back to the generic refusal, and an unmapped code
+ *   is logged with its Remote code.
  */
 export function failureKey(error: RemoteFailure): WorkforceKey {
   switch (error.code) {
@@ -48,8 +49,20 @@ export function failureKey(error: RemoteFailure): WorkforceKey {
     case 'workforce/forbidden': return 'error.forbidden'
     case 'gateway/bad-request': return 'error.invalid'
     case 'workforce/refused': return REFUSAL_KEYS[error.details.reason] ?? 'error.refused'
-    default: return 'error.generic'
+    default:
+      console.error(`[client-ui-org] workforce: unmapped Remote failure ${error.code}`, error)
+      return 'error.generic'
   }
+}
+
+/**
+ * Report a call that failed before it produced a Remote result, such as a transport refusal.
+ * @param error - the rejection of the call.
+ * @returns the key of a notice that says the local service could not be reached; the rejection is logged.
+ */
+export function transportFailureKey(error: unknown): WorkforceKey {
+  console.error('[client-ui-org] workforce: request failed before a Remote result', error)
+  return 'error.transport'
 }
 
 /**

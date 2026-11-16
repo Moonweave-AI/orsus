@@ -15,6 +15,9 @@ export const residentProfileEndpoints = [
 /** Unary search over pages available to the current verified Space member. */
 export const spaceMemberSearchEndpoint = 'spaceMemberSearch/search'
 
+/** Unary read of the Space owner member that the Host binds to this Connection without a sign-in. */
+export const spaceLocalOwnerEndpoint = 'spaceMemberSearch/localOwner'
+
 /** Exact unary routes that can carry a verified Space proof. */
 export const spacePeerUnaryEndpoints = [
   ...residentProfileEndpoints,
@@ -72,6 +75,17 @@ export interface SpaceMemberSearchRequest {
 /** Authorized page identities ranked by the existing Space search. */
 export interface SpaceMemberSearchResult {
   readonly pageIds: readonly SpaceMemberSearchPageId[]
+}
+
+/** Space owner member the Host binds to an unrestricted local owner Peer. */
+export interface SpaceLocalOwner {
+  readonly spaceId: Branded<'SpaceId'>
+  readonly principalId: Branded<'SpacePrincipalId'>
+}
+
+/** Answer of {@link spaceLocalOwnerEndpoint}: the bound member, or null when this Connection has no automatic binding. */
+export interface SpaceLocalOwnerResult {
+  readonly owner: SpaceLocalOwner | null
 }
 
 /** Exact route that exchanges a Space login for a connection proof. */

@@ -53,6 +53,8 @@ kind: "package-reference"
 
 所有者成员在每次调用时从 Space 注册表读取，因此空间被归档、所有者被移除或出现第二个所有者（选择变得有歧义）都会在下一次调用时结束绑定。已显式登录的 Peer 保留该成员的身份，携带凭据请求头的请求绝不会被当作所有者。绑定只适用于同一 Host 的 Peer，不适用于受一元限制或已结束的 Peer。
 
+Client 通过 `spaceMemberSearch/localOwner` Remote 得知该绑定：它针对传输 Peer 返回 `{ owner }`（没有适用的绑定时为 `null`），并忽略任何凭据请求头。可选的 Client 提供者 `spaceLocalOwnerBinding` 每个 Connection 世代查询一次，Host 报告所有者时持有一个租约；没有显式登录时，Space 界面把该租约视为已登录成员的访问权限，因此首页、收件箱、规划和自动化无需登录提示即可加载。查询失败会连同 Remote 错误码记录到控制台，页面保持未登录状态。所有者被移除或空间被归档会在下一次 Host 调用时结束绑定；Client 租约在下一个 Connection 世代重新获取。
+
 <a id="understand-the-implementation"></a>
 ## 了解实现
 
@@ -96,6 +98,6 @@ Host Network Inspector 观察出站 Fetch。原生 Web 桥接器和浏览器 Wor
 
 警告：`localOwner.bootstrap` 开启时（默认），加载本插件会写入 Space 数据：为没有所有者的空间添加一个所有者成员和一条活动记录。之后若空间新增第二个人类所有者，选择变得有歧义，绑定随之停止。
 
-决策记录，本机所有者绑定：Cantilune 账户保护的是桌面应用本身，而 Host 所有者已通过 `owner` 操作者拥有全部 Space 操作。因此本包不读取账户状态；它从回环 Connection 和 Space 成员名册推导成员，该成员无需存储凭据。对不带凭据的请求，传输解析器返回传输 Peer，使精确路由允许列表无需凭据即可放行所有者。已否决：登录事件缓存（账户服务不发出登录事件）和第二个共享绑定 Peer（它会让一个连接借用另一个连接的 Peer 行事）。
+决策记录，本机所有者绑定：Cantilune 账户保护的是桌面应用本身，而 Host 所有者已通过 `owner` 操作者拥有全部 Space 操作。因此本包不读取账户状态；它从回环 Connection 和 Space 成员名册推导成员，该成员无需存储凭据。对不带凭据的请求，传输解析器返回传输 Peer，使精确路由允许列表无需凭据即可放行所有者。Client 在调用 Host 之前就对成员页面设门，因此仅有 Host 绑定仍会让页面停在登录提示上；Client 因此需要自己的租约，取自 `localOwner` 的答复。已否决：登录事件缓存（账户服务不发出登录事件）和第二个共享绑定 Peer（它会让一个连接借用另一个连接的 Peer 行事）。
 
 </details>

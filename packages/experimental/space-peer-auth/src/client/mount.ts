@@ -5,6 +5,7 @@ import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-experimental-space-peer-auth/remote'
 import type { TypertRemoteContribution } from '@moonweaveai/dsh-typert-protocol'
 import type { SpaceMemberPeerBinding, SpaceMemberPeerLease } from '@moonweaveai/dsh-client-ui-space/src/client/member-peer.ts'
+import { createLocalOwnerBinding } from './local-owner.ts'
 import type { ConnectionHandle, ConnectionHttp } from '@moonweaveai/dsh-client-connection/client'
 import {
   spacePeerUnaryEndpoints,
@@ -47,7 +48,9 @@ export async function mountSpacePeerAuth(ctx: Context, contribution: TypertRemot
         }
       },
     }
-    return searchCtx.provide('spaceMemberPeerBinding', memberPeer)
+    const unprovideMember = searchCtx.provide('spaceMemberPeerBinding', memberPeer)
+    const unprovideOwner = searchCtx.provide('spaceLocalOwnerBinding', createLocalOwnerBinding(connection.generation, search, owner.signal))
+    return () => { unprovideOwner(); unprovideMember() }
   })
   await memberBinding.await()
   return async () => {

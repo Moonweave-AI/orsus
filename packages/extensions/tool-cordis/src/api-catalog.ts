@@ -6461,6 +6461,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'query only.' }, { name: 'signal', description: 'cancellation for a superseded request.' }],
         returns: 'current authorized page identities.',
       },
+      {
+        signature: '@Remote localOwner(signal: AbortSignal): SpaceLocalOwnerResult',
+        description: 'Report the Space owner member this Connection acts as without a sign-in, so the Client can open member pages. The answer uses the transport Peer only: a proof header is not read here, and a Peer restricted to the member routes cannot call this route.',
+        parameters: [{ name: 'signal', description: 'cancellation for a superseded request.' }],
+        returns: 'the bound owner member, or null on a Host or Peer without the automatic binding.',
+      },
     ],
   },
   {
@@ -15920,6 +15926,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SpaceListValue',
     declaration: 'export interface SpaceListValue {\n    readonly spaces: (SpaceRecord & {\n        readonly id: string;\n    })[];\n}',
+  },
+  {
+    name: 'SpaceLocalOwner',
+    declaration: 'export interface SpaceLocalOwner {\n    readonly spaceId: Branded<\'SpaceId\'>;\n    readonly principalId: Branded<\'SpacePrincipalId\'>;\n}',
+  },
+  {
+    name: 'SpaceLocalOwnerResult',
+    declaration: 'export interface SpaceLocalOwnerResult {\n    readonly owner: SpaceLocalOwner | null;\n}',
   },
   {
     name: 'SpaceMemberRequest',
