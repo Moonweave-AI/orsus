@@ -421,13 +421,13 @@ it('rejects a broker ticket for a different provider and keeps Apple on the loop
   await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'google', 'login')
   const page = await f.untilAuthorize('https://auth.example/oauth/start')
   state = new URL(page.attempt?.authorizeUrl ?? '').searchParams.get('state') ?? ''
-  expect((await fetch(`${f.callbackOrigin}/oauth/callback?code=ticket-1&state=${state}`)).status).toBe(204)
+  expect((await fetch(`${f.callbackOrigin}/oauth/callback?code=ticket-1&state=${state}`)).status).toBe(200)
   expect((await f.wait('failed')).attempt?.errorCode).toBe('protocol')
   rejectTicket = true
   await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'google', 'login')
   const again = new URL((await f.untilAuthorize('https://auth.example/oauth/start')).attempt?.authorizeUrl ?? '')
   state = again.searchParams.get('state') ?? ''
-  expect((await fetch(`${f.callbackOrigin}/oauth/callback?code=ticket-1&state=${state}`)).status).toBe(204)
+  expect((await fetch(`${f.callbackOrigin}/oauth/callback?code=ticket-1&state=${state}`)).status).toBe(200)
   expect((await f.wait('failed')).attempt?.errorCode).toBe('protocol')
   await f.account.startOAuth(client(), f.callbackOrigin, 'desktop', 'apple', 'login')
   expect((await f.untilAuthorize('/oauth/local')).attempt?.authorizeUrl).toContain('/oauth/local')

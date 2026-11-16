@@ -355,7 +355,7 @@ it.each([undefined, 'https://other.example/dsh/authorized', '/dsh/authorized'])(
   await f.account.startSignIn(clientMetadata(), f.callbackOrigin, 'desktop')
   await f.wait('waiting-browser')
   const response = await fetch(f.callback(), { redirect: 'manual' })
-  expect(response.status).toBe(204)
+  expect(response.status).toBe(200)
   expect((await f.wait('failed')).status).toBe('signed-out')
   expect((await f.ctx.credentials.describeRecord(credentialKey('cantilune-account-platform', 'default'))).configured).toBe(false)
 })
@@ -661,7 +661,7 @@ it('keeps cancellation authoritative without reopening WebUI after a delayed exc
   const response = fetch(f.callback(), { redirect: 'manual' })
   await f.exchanged.promise
   await f.account.cancelSignIn(state.attempt!.id)
-  expect((await response).status).toBe(204)
+  expect((await response).status).toBe(200)
   f.release.resolve(undefined)
   expect(await f.account.getState()).toMatchObject({ status: 'signed-out', attempt: { phase: 'cancelled' } })
 })
@@ -1186,9 +1186,21 @@ it('reports a credential commit failure without redirecting to success', async (
     key === credentialKey('cantilune-account-platform', 'default') ? Promise.reject(new Error('store unavailable')) : original(key, mutate))
   try {
     const callback = await fetch(f.callback(), { redirect: 'manual' })
-    expect(callback.status).toBe(204)
+    expect(callback.status).toBe(200)
     expect((await f.wait('failed')).attempt?.errorCode).toBe('storage')
   } finally { modify.mockRestore() }
+})
+
+it('serves the localized Chinese failure page to a desktop tab', async () => {
+  const f = await fixture()
+  await f.ctx.credentials.modifyRecord(credentialKey('cantilune-account-platform', 'device'), () => Promise.resolve({ kind: 'api-key', key: 'wrong' }))
+  await f.account.startSignIn(clientMetadata('zh-CN'), f.callbackOrigin, 'desktop')
+  await f.wait('waiting-browser')
+  const page = await (await fetch(f.callback(), { redirect: 'manual' })).text()
+  expect(page).toContain('lang="zh-CN"')
+  expect(page).toContain('登录未完成')
+  expect(page).toContain('现在可以关闭此窗口并返回 Cantilune。')
+  await f.wait('failed')
 })
 
 it('rejects a device record of the wrong kind before exchanging', async () => {
@@ -1196,7 +1208,14 @@ it('rejects a device record of the wrong kind before exchanging', async () => {
   await f.ctx.credentials.modifyRecord(credentialKey('cantilune-account-platform', 'device'), () => Promise.resolve({ kind: 'api-key', key: 'wrong' }))
   await f.account.startSignIn(clientMetadata(), f.callbackOrigin, 'desktop')
   await f.wait('waiting-browser')
-  expect((await fetch(f.callback(), { redirect: 'manual' })).status).toBe(204)
+  const response = await fetch(f.callback(), { redirect: 'manual' })
+  expect(response.status).toBe(200)
+  const page = await response.text()
+  const nonce = /nonce="([^"]+)"/.exec(page)![1]
+  expect(response.headers.get('content-security-policy')).toContain(`script-src 'nonce-${nonce}'`)
+  expect(page).toContain('Sign-in did not finish')
+  expect(page).toContain('You can close this window and return to Cantilune.')
+  expect(page).toContain('window.close()')
   expect((await f.wait('failed')).attempt?.errorCode).toBe('storage')
   expect(f.count()).toBe(0)
 })
@@ -1332,7 +1351,7 @@ it.each([false, true])('settles a previous attempt before concurrent restart or 
     await f.wait('waiting-browser')
   }
   await cancel
-  expect((await callback).status).toBe(204)
+  expect((await callback).status).toBe(200)
 })
 
 it('rejects unsupported interaction and projects unexpected authorization failures safely', async () => {
