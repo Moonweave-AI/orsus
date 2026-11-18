@@ -51,6 +51,7 @@ import { diffLines } from 'diff'
 import Papa from 'papaparse'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar-documentpreview/client'
 import type { SpaceInjected } from './index.ts'
+import { SpaceCreationWizard } from './SpaceCreationWizard.tsx'
 import css from './SpacePage.module.css'
 import { SpaceDocumentEditor } from './SpaceDocumentEditor.tsx'
 import { documentMarkdown } from './document-markdown.ts'
@@ -144,7 +145,7 @@ export function SpacePage({
   const [menuOpen, setMenuOpen] = useState(false)
   const [projectManagement, setProjectManagement] = useState(false)
   const [appearancePart, setAppearancePart] = useState<'icon' | 'cover' | 'page'>('page')
-  const [title, setTitle] = useState('')
+  const [creatingInitialSpace, setCreatingInitialSpace] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   if (navigationSerial !== screen.contentNavigation?.serial) {
     setNavigationSerial(screen.contentNavigation?.serial)
@@ -276,41 +277,20 @@ export function SpacePage({
                           : destination === 'external'
                             ? t('external.new')
                             : t('help.entry')
-  if (screen.status === 'loading' && screen.spaces.length === 0) return <div className={css.loading} aria-busy="true" />
-  if (screen.spaces.length === 0 && screen.error !== null) return <section className={css.welcome}>
+  if (!creatingInitialSpace && screen.status === 'loading' && screen.spaces.length === 0) return <div className={css.loading} aria-busy="true" />
+  if (!creatingInitialSpace && screen.spaces.length === 0 && screen.error !== null) return <section className={css.welcome}>
     <div><p role="alert">{screen.error}</p><Button onClick={() => { void store.refresh() }}>
       <IconRefreshOutlineRegular size={16} />{t('editor.retry')}
     </Button></div>
   </section>
-  if (screen.spaces.length === 0)
-    return (
-      <section className={css.welcome}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void store.createSpace(title)
-          }}
-        >
-          <h1>{t('create.title')}</h1>
-          <Input
-            aria-label={t('create.placeholder')}
-            placeholder={t('create.placeholder')}
-            value={title}
-            onChange={(event) => {
-              setTitle(event.target.value)
-            }}
-          />
-          <Button type="submit" variant="primary">
-            {t('create.action')}
-          </Button>
-          {screen.error === null ? null : (
-            <p role="alert" className={css.error}>
-              {screen.error}
-            </p>
-          )}
-        </form>
-      </section>
-    )
+  if (screen.spaces.length === 0 || creatingInitialSpace) {
+    return <section className={css.welcome}>
+      <SpaceCreationWizard t={t} createSpace={(name) => {
+        setCreatingInitialSpace(true)
+        return store.createSpace(name)
+      }} onFinish={(destination) => { setCreatingInitialSpace(false); navigate(destination) }} />
+    </section>
+  }
   return (
     <div className={css.shell}>
       <main className={css.main}>
@@ -2594,7 +2574,12 @@ function SettingsForm({
   </div>
 }
 
-function TaskStatusField({ page, hasRun, actions, t }: {
+/**
+ * Edit a task's stored lifecycle using the same review and cancellation prompts as the full task page.
+ * @param props - the authorized task, native execution state, and Space actions.
+ * @returns the current status and actions available to the viewer.
+ */
+export function TaskStatusField({ page, hasRun, actions, t }: {
   readonly page: PageRecord & { id: string }
   readonly hasRun: boolean
   readonly actions: SpaceActions

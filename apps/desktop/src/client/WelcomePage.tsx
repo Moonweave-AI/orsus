@@ -18,6 +18,16 @@ type Intent = 'login' | 'register'
  */
 export function Welcome({ api }: { api: WelcomeApi }) {
   const { messages: m } = api
+  const [offline, setOffline] = useState(() => navigator.onLine === false)
+  useEffect(() => {
+    const sync = () => setOffline(navigator.onLine === false)
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+    return () => {
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+    }
+  }, [])
   const [expiryNotice, setExpiryNotice] = useState(false)
   const [page, setPage] = useState<Page>('entry')
   const pageRef = useRef<Page>('entry')
@@ -249,6 +259,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={() => { setExpiryNotice(false) }} />}
     <div className="titlebar" aria-hidden="true" />
     <main className={page === 'credentials' ? 'welcome credentials' : 'welcome'} aria-labelledby={heading}>
+      {offline && <p className="network-status" role="status">{m.welcomeOffline}</p>}
       <img className="brand" src="assets/welcome-brand.svg" alt={m.welcomeBrand} width="261" height="72" />
       <div id="tagline" className="tagline" hidden={page !== 'entry'}>
         <h1 id="welcome-heading"><span>{m.welcomeTaglineBefore}</span><em>{m.welcomeTaglineBrand}</em><span>{m.welcomeTaglineAfter}</span></h1>

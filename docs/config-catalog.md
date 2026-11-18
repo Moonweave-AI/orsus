@@ -785,6 +785,10 @@ export interface Config {
 export interface Config {
   /** Browser palette preference. */
   preference: Volatile<ThemePreference>
+  /** List row density. */
+  density: Volatile<ThemeDensity>
+  /** Personal accent preset. */
+  accent: Volatile<ThemeAccent>
   /** Browser font size in pixels. */
   fontSize: Volatile<number>
   /** Code-block font size in pixels. */
@@ -801,6 +805,12 @@ export interface Config {
 
 /** Theme preference persisted by the product Appearance row. */
 export type ThemePreference = typeof THEME_PREFERENCES[number]
+
+/** Persisted spacing preference for navigation and list rows. */
+export type ThemeDensity = typeof THEME_DENSITIES[number]
+
+/** Persisted personal accent preset. */
+export type ThemeAccent = typeof THEME_ACCENTS[number]
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-client-ui-theme -->
 

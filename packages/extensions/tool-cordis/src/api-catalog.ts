@@ -2486,6 +2486,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['InboxItemNotFound when no item has that id.', 'InboxDecisionForbidden when the authority check fails or the actor is not a human recipient.', 'InboxDecisionInvalid when the decision does not apply to the item kind.', 'InboxItemNotOpen when the item is already final, including by expiry.'],
       },
       {
+        signature: 'setLater(id: InboxItemId, later: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>',
+        description: 'Move an open item into or out of one human recipient\'s Later queue. Repeated requests do not append another entry. The shared decision state and expiry stay intact.',
+        parameters: [{ name: 'id', description: 'existing inbox item.' }, { name: 'later', description: 'whether the actor wants the item in Later.' }, { name: 'actor', description: 'human recipient.' }, { name: 'authorize', description: 'current recipient authority check at transaction admission.' }],
+        returns: 'the item after the change.',
+      },
+      {
+        signature: 'reply(id: InboxItemId, body: string, actor: MemberRef, authorize: (sender: PrincipalId) => boolean): Promise<HumanInboxItem>',
+        description: 'Deliver a reply to the original human sender and link it to the original item. The actor must be a recipient. The caller verifies both humans belong to the same active Space.',
+        parameters: [{ name: 'id', description: 'existing inbox item.' }, { name: 'body', description: 'reply text.' }, { name: 'actor', description: 'replying human recipient.' }, { name: 'authorize', description: 'current actor and sender authority check at transaction admission.' }],
+        returns: 'the new mention addressed to the sender.',
+      },
+      {
         signature: 'get(id: InboxItemId): HumanInboxItem | undefined',
         description: 'Read one item for trusted Host code. A caller serving a human must verify they are a recipient before disclosure.',
         parameters: [{ name: 'id', description: 'item to read.' }],
@@ -3318,9 +3330,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether this principal owns the organization.',
       },
       {
-        signature: 'createCircle(input: NewCircle): Promise<Circle>',
+        signature: 'createCircle(input: NewCircle, authorize?: () => void): Promise<Circle>',
         description: 'Store a circle and mint its coordinator role id. The role row is not written here.',
-        parameters: [{ name: 'input', description: 'name, purpose, responsibility labels, and optional parent.' }],
+        parameters: [{ name: 'input', description: 'name, purpose, responsibility labels, and optional parent.' }, { name: 'authorize', description: 'optional guard that runs inside the transaction before writing.' }],
         returns: 'the stored circle.',
         throws: ['OrgInvalid when a required field is blank or a label is blank or repeated.', 'OrgCircleNotFound when `parent` does not name a circle.', 'OrgClosed when the registry is shutting down.'],
       },
@@ -12413,7 +12425,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HumanInboxItem',
-    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly expiresAt?: number | undefined;\n}',
+    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly expiresAt?: number | undefined;\n}',
   },
   {
     name: 'ImageAttachmentLimits',

@@ -73,16 +73,16 @@ A refusal from `space-chat` or the bus becomes `space-chat/rejected` with the so
 
 ### What the page shows
 
-The page sits in the Space shell and adds no second application header. Its title is Chat. At 720px and wider the channel list sits beside the open thread. Below 720px one of the two shows, and Back returns to the list.
+Chat groups the channel rail into channels, agent direct messages, and people direct messages. The selected thread has its own header, independently scrolling timeline, and composer. The member roster stays to the right on wide panels and opens from the thread header at smaller widths.
 
 | Part | Behavior |
 |---|---|
 | Channels | One button per channel with scope, member count, and a circle bus label for projecting channels. The first channel opens by default. |
-| Messages | Oldest first. A resident mention `@agent:<residentId>` of a channel member shows as `@Name`. Task and page references show as tags. A task reference marks a converted message. |
+| Messages | Oldest first. A resident mention `@agent:<residentId>` of a channel member shows as `@Name`. Task and page references show as tags. A task reference marks a converted message. Reply quotes a message in the same channel and stores the reference on the new post. |
 | Cards | A projected bus envelope shows its act (call for proposals, bid, award, handoff, escalation, meeting, and the other acts), thread state, priority, deadline, target, and freeze reason. |
 | Card actions | Reassign needs a resident of the channel. Freeze needs a reason. Escalate asks for confirmation. All three are disabled, with an explanation, once the thread is frozen or closed. |
 | Convert to task | Offered on a message without a task when the channel is scoped to the member's Space. |
-| Composer | Enter sends, Shift+Enter adds a line, and the Mention button inserts `@agent:<residentId>` at the caret. A failed post keeps the draft. Each channel keeps its own draft across channel switches. While a post is pending the text field is read-only, so focus stays in it. |
+| Composer | Enter sends, Shift+Enter adds a line, and typing @ opens the resident picker. Arrow keys move the selection and Enter inserts the mention token. The Mention button also opens the picker at the caret. A failed post keeps the draft. Each channel keeps its own draft across channel switches. While a post is pending the text field is read-only, so focus stays in it. |
 | Delivery results | After a post, each target resident shows delivered, skipped with the reason, or failed with the step and whether the message may already have arrived. The page keeps results per channel until dismissed, so a result that arrives after the member switched channel is still shown on return. A channel with a failed delivery gets a Delivery failed marker in the list, and a page-level alert with a View button appears while another channel is open. Any failure is announced as an alert. |
 | Partial results | A reassignment whose handoff was sent but whose task owner write failed is shown as an alert that names the task and says the owner may or may not have changed. A conversion whose task was created without its message link is shown as an alert that says not to convert again. |
 
@@ -91,7 +91,7 @@ Keyboard use: the message list is a focusable scroll area with an accessible nam
 
 ### Accessibility and responsive behavior
 
-The channel list has one tab stop. Up, Down, Home, and End move the keyboard cursor, and Enter or click opens the channel. The timeline is a labelled log and the mention menu closes with Escape. Focus rings use `:focus-visible`, and below 520px only the list or the thread shows. `Chat` accepts a positive-integer `longListThreshold` prop (default 100; invalid values throw `SpaceChatConfigError`); above it, messages use `content-visibility: auto`, so off-screen layout is skipped while messages stay in the accessibility tree. Real-browser verification is not recorded; jsdom tests cover roles, labels, and keys.
+The channel list has one tab stop. Up, Down, Home, and End move the keyboard cursor, and Enter or click opens the channel. The timeline is a labelled log and the mention menu closes with Escape. Focus rings use `:focus-visible`, and below a 900px panel width only the list or the thread shows. `Chat` accepts a positive-integer `longListThreshold` prop (default 100; invalid values throw `SpaceChatConfigError`); above it, messages use `content-visibility: auto`, so off-screen layout is skipped while messages stay in the accessibility tree. Real-browser verification is not recorded; jsdom tests cover roles, labels, and keys.
 
 -----
 

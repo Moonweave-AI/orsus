@@ -938,20 +938,7 @@ export class PlatformAccount extends CantiluneAccount {
   }
 
   private finishFailedCallback(attempt: Attempt): void {
-    if (attempt.loginSource === 'web') {
-      const nonce = randomBytes(16).toString('base64url')
-      const message = attempt.locale === 'zh_CN' ? '登录失败，请关闭此标签页并在原页面重试。'
-        : 'Sign-in failed. Close this tab and try again in the original tab.'
-      attempt.callback?.writeHead(200, {
-        'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-        'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; frame-ancestors 'none'`,
-        'referrer-policy': 'no-referrer',
-      }).end(`<!doctype html><html lang="${attempt.locale === 'zh_CN' ? 'zh-CN' : 'en'}"><meta charset="utf-8"><title>${message}</title>`
-        + `<body><p>${message}</p><script nonce="${nonce}">window.close()</script></body></html>`)
-    } else {
-      // Native account subscribers also focus the login window; the tab tells the user it can be closed.
-      endWithResult(attempt.callback, attempt.locale, 'failed')
-    }
+    endWithResult(attempt.callback, attempt.locale, attempt.loginSource === 'web' ? 'web-failed' : 'failed')
   }
 }
 export default PlatformAccount
@@ -1007,7 +994,7 @@ function localSignInPage(provider: OAuthProvider, state: string, locale: 'en_US'
 }
 
 /** Outcome shown by the loopback result page; both outcomes tell the user the tab is finished. */
-type LocalResult = 'done' | 'failed'
+type LocalResult = 'done' | 'failed' | 'web-failed'
 
 /**
  * Loopback result page. It tries `window.close()` once on load (browsers allow it only for script-opened tabs),
@@ -1021,23 +1008,22 @@ function localResultPage(locale: 'en_US' | 'zh_CN', result: LocalResult, nonce: 
   const zh = locale === 'zh_CN'
   const ok = result === 'done'
   const title = ok ? (zh ? '登录完成' : 'Sign-in is complete') : (zh ? '登录未完成' : 'Sign-in did not finish')
-  const body = ok ? (zh ? 'Cantilune 已经准备好了。' : 'Cantilune is ready.')
-    : (zh ? '请回到 Cantilune 重试，或添加 API Key。' : 'Return to Cantilune to try again or add an API Key.')
+  const body = result === 'web-failed'
+    ? (zh ? '登录失败，请关闭此标签页并在原页面重试。' : 'Sign-in failed. Close this tab and try again in the original tab.')
+    : ok ? (zh ? 'Cantilune 已经准备好了。' : 'Cantilune is ready.')
+      : (zh ? '请回到 Cantilune 重试，或添加 API Key。' : 'Return to Cantilune to try again or add an API Key.')
   const hint = zh ? '现在可以关闭此窗口并返回 Cantilune。' : 'You can close this window and return to Cantilune.'
   const close = zh ? '关闭窗口' : 'Close window'
-  const mark = '<svg viewBox="0 0 120 90.33" width="56" height="42" aria-hidden="true">'
-    + '<path fill="#5c26c5" d="M24.4 41.2 25.4 34.8l.8-2.6 1.5-3.5 3.3-5.8 4.4-5.8 5-4.9 4.3-3.5 6.6-4.1 3.3-1.6 4.8-2-1.2.5-2.8 1.8-4.9 3.8-5.5 5.4-2.6 3.6-2.3 4.5-1.8 5.4-.8 4.8-.2 6 1 5.1 1.8 5.8 3 6.2 3.8 6.1 1.8 2.3 5.9 6 2.3 2 5 3.5 2.1 1.1 1.2.4-6.1 1.1-7.9.8-11.4.2-.5-.3-1-.3-6.4-8.7-1.5-2.5-2.6-5.4-2-5.6-1.1-4.6z"/>'
-    + '<path fill="#6c3ad0" d="M49.1 84.2l4.1-.6 10.1-2.3 8.4-2.8 5.1 1.3 4 .5h3.6l2.8-2.3 3.3-3.3 1.8-2.3.8-1.7v-.5l1-1.5 4.1-2 6.1-3.4-.5 3.3-.6 2.1-1.9 3.5-3.3 4.4-3.6 3.6-1.7 1.3-4.3 2.7-4.8 2.1-4.4 1.5-3.5.8-3.3.5-6.3.2-4.3-.5-4.3-1-7.1-2.6-.1-.2zM74.5 42.7l2.3.2 7.8 1.8 5.4 2 4.1 2.1 3.7 2.5 3 2.8 1.1 1.6 1 2 1 2.7v1l-5 3-4.1 2 .5-3.2v-2.1l-.3-2-1.8-4.4-1.8-2.5-3-2.8-5.3-3.6-4.4-2-4-.9z"/>'
-    + '<path fill="#ffce60" d="M1 65.8l.6-2.8 1.2-2.5 3.1-4.4 3.6-3.6 3.2-2.5 1.8-1.1 4-1.8v.3l-3.8 3.3-2 2.1-1.8 3.2-1 3.3-.1 3.3.6 2.8 2 3.1 2.6 2.5 2.8 1.8 3.3 1.5 5.1 1.5 7.1 1.3 2.6.3h2.7l.1.2 9.6-.1.1-.1 7.1-.4 9.6-1.5 15.8-3.8 6.3-2.5 7.7-2.6 3-1.5 3.4-2.3 7.4-4.3 4.7-3.3 4.1-3.5 1.5-.6-.5.8-3.3 3.1-4.4 3.6-5.1 3.6-5 3-17.3 8.9-6.1 2.5-7.4 2.1-6.6 2.3-12.7 2.8-6.4 1-5.3.3-.1.2-7.4-.1-.2-.2-5.3-.3-4.8-.8-3.1-.8-6.8-2.5-2.6-1.3-1.7-1.2-2.4-2.5-1-1.3-1.1-2-1-2.6-.3-2-.1-2z"/></svg>'
-  return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title><style nonce="${nonce}">
-    :root { color-scheme: light dark; --bg: rgb(255, 249, 242); --card: rgb(255, 249, 242); --ink: rgb(36, 28, 49); --muted: rgb(129, 133, 140); --line: rgba(0, 0, 0, 0.1); --brand: rgb(111, 73, 230); --on: #fff; }
-    @media (prefers-color-scheme: dark) { :root { --bg: rgb(19, 14, 33); --card: rgb(50, 39, 68); --ink: rgb(249, 245, 252); --muted: rgb(183, 177, 194); --line: rgba(255, 255, 255, 0.12); } }
+  const mark = `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="${ok ? 'm7.5 12 3 3 6-6' : 'm9 9 6 6m0-6-6 6'}"/></svg>`
+  return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title><style nonce="${nonce}">
+    :root { color-scheme: light dark; --bg: #fafafa; --ink: rgb(36, 28, 49); --muted: rgb(129, 133, 140); --line: rgba(0, 0, 0, 0.1); --brand: rgb(111, 73, 230); --on: #fff; }
+    @media (prefers-color-scheme: dark) { :root { --bg: rgb(19, 14, 33); --ink: rgb(249, 245, 252); --muted: rgb(183, 177, 194); --line: rgba(255, 255, 255, 0.12); } }
     * { box-sizing: border-box; } body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink);
       font: 500 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif; }
-    main { width: min(420px, calc(100% - 48px)); padding: 36px 32px 32px; border: 0.5px solid var(--line); border-radius: 28px; background: var(--card); text-align: center; }
-    .mark { margin: 0 auto 20px; } h1 { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
+    main { width: min(400px, calc(100% - 40px)); padding: 24px 0; text-align: center; }
+    .mark { margin: 0 auto 14px; color: ${ok ? '#398767' : '#bb5159'}; } h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; }
     p { margin: 12px 0 0; color: var(--muted); font-size: 15px; font-weight: 400; } .hint { color: var(--ink); font-weight: 500; }
-    button { margin-top: 20px; border: 0; border-radius: 12px; padding: 8px 18px; background: var(--brand); color: var(--on); font: inherit; font-size: 14px; cursor: pointer; }
+    button { margin-top: 18px; min-height: 36px; border: 0; border-radius: 8px; padding: 8px 18px; background: var(--brand); color: var(--on); font: inherit; font-size: 14px; cursor: pointer; }
     button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   </style></head><body><main role="status"><div class="mark">${mark}</div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(body)}</p>
     <p class="hint">${escapeHtml(hint)}</p><button type="button" id="close">${escapeHtml(close)}</button></main>

@@ -5,6 +5,14 @@ export const NS = 'space-chat'
 
 /** Simplified Chinese dictionary and key source. */
 export const zh = {
+  'message.reply': '回复',
+  'message.replyTo': '回复{name}',
+  'message.replyCancel': '取消回复',
+  'page.agents': '智能体',
+  'page.people': '成员',
+  'member.agent': '智能体',
+  'member.person': '成员',
+  'thread.write': '撰写消息',
   'panel': '聊天',
   'pluginSummary': '查看频道，处理结构化总线卡片，并把消息转成任务。',
   'page.loading': '正在加载聊天',
@@ -141,6 +149,14 @@ export type SpaceChatKey = keyof typeof zh
 
 /** English dictionary checked against the Chinese key set. */
 export const en = {
+  'message.reply': 'Reply',
+  'message.replyTo': 'Replying to {name}',
+  'message.replyCancel': 'Cancel reply',
+  'page.agents': 'Agents',
+  'page.people': 'People',
+  'member.agent': 'Agent',
+  'member.person': 'Member',
+  'thread.write': 'Write a message',
   'panel': 'Chat',
   'pluginSummary': 'Read channels, act on structured bus cards, and turn messages into tasks.',
   'page.loading': 'Loading chat',

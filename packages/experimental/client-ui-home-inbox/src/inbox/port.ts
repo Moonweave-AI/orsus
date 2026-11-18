@@ -4,7 +4,7 @@
  */
 
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { InboxDecisionReport, InboxDecisionRequest, InboxView } from './types.ts'
+import type { InboxDecisionReport, InboxDecisionRequest, InboxLaterRequest, InboxReplyRequest, InboxView } from './types.ts'
 
 /** Client-side view of the `inbox` Remote namespace. */
 export interface InboxPort {
@@ -21,4 +21,8 @@ export interface InboxPort {
    * @returns which ids were settled and which the service refused.
    */
   decide(request: InboxDecisionRequest, signal?: AbortSignal): Promise<RemoteResult<InboxDecisionReport>>
+  /** Move items into or out of the viewer's own Later queue. */
+  setLater?(request: InboxLaterRequest, signal?: AbortSignal): Promise<RemoteResult<InboxDecisionReport>>
+  /** Store a reply to the item's human sender. */
+  reply?(request: InboxReplyRequest, signal?: AbortSignal): Promise<RemoteResult<InboxDecisionReport>>
 }

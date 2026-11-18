@@ -15,6 +15,10 @@ import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotMap {
+    /** Optional primary command entry; the shell falls back to New Session. */
+    'sidebar.command': { kind: 'single'; scope: 'root'; owner: SidebarSettingsOwnerProps }
+    /** Global utility actions following the grouped navigation. */
+    'sidebar.actions': { kind: 'list'; scope: 'root'; owner: SidebarSettingsOwnerProps }
     /** Non-interactive notification inside the collapsed sidebar expand button. */
     'sidebar.toggle.badge': { kind: 'single'; scope: 'root'; owner: Record<never, never> }
     /**
@@ -105,13 +109,13 @@ export interface SidebarSectionOwnerProps {
  * occupant's trigger row must render against (wide row vs rail icon).
  */
 export interface SidebarSettingsOwnerProps {
-  /** Whether the sidebar renders wide content (false = 56px rail). */
+  /** Whether the sidebar renders wide content (false = 52px rail). */
   wide: boolean
 }
 
 /** Owner share of an action rendered beside Settings at the sidebar foot. */
 export interface SidebarFooterActionOwnerProps {
-  /** Whether the sidebar renders wide content (false = 56px rail). */
+  /** Whether the sidebar renders wide content (false = 52px rail). */
   wide: boolean
 }
 
@@ -142,6 +146,8 @@ export type SidebarRootInjected = {
 export type SidebarRootComponentProps =
   PropsRuntime<'sidebar'>
   & PropsRenderSlots<
+    | 'sidebar.command'
+    | 'sidebar.actions'
     | 'sidebar.brand.mark'
     | 'sidebar.brand.name'
     | 'sidebar.toggle.badge'

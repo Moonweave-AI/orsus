@@ -19,11 +19,11 @@ describe('arrangeNavigation', () => {
       'signals', 'dashboards', 'teams', 'org-residents']
     const entries = outline(ids.map((id, order) => panel(id, order)))
     expect(entries).toEqual([
-      'home', 'inbox', 'planner',
+      'personal[home,inbox,planner,space-chat]',
       'organization[org-chart,org-residents,workforce]',
-      'space-chat', 'schedules',
       'work[teams]',
-      'insights[goals,signals,dashboards]',
+      'automation[goals,schedules]',
+      'insights[signals,dashboards]',
       'plugins',
     ])
     expect(entries.length).toBeLessThan(ids.length)
@@ -34,13 +34,13 @@ describe('arrangeNavigation', () => {
   })
 
   it('omits unregistered panels and groups without registered members', () => {
-    expect(outline([panel('home'), panel('signals')])).toEqual(['home', 'insights[signals]'])
+    expect(outline([panel('home'), panel('signals')])).toEqual(['personal[home]', 'insights[signals]'])
     expect(outline([])).toEqual([])
   })
 
   it('appends panels the layout does not name after the layout entries in registration order', () => {
     expect(outline([panel('zeta', 3), panel('home', 1), panel('alpha', 2), panel('plugins', 0)]))
-      .toEqual(['home', 'plugins', 'zeta', 'alpha'])
+      .toEqual(['personal[home]', 'plugins', 'zeta', 'alpha'])
   })
 
   it('places every panel at most once', () => {

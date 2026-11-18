@@ -1,4 +1,7 @@
 - region "What would you like Cantilune to help with?":
+  - progressbar "What would you like Cantilune to help with?"
+  - strong: Cantilune
+  - text: 3 / 4
   - heading "What would you like Cantilune to help with?" [level=1]:
     - text: What would you like
     - emphasis: Cantilune

@@ -1,4 +1,7 @@
 - region "你希望看到多少工作过程？":
+  - progressbar "你希望看到多少工作过程？"
+  - strong: Cantilune
+  - text: 4 / 4
   - heading "你希望看到多少工作过程？" [level=1]
   - paragraph: 这只会影响工作过程的展示方式，不会影响 Cantilune 的工作能力。
   - radiogroup "你希望看到多少工作过程？":

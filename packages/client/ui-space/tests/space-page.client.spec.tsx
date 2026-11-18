@@ -78,9 +78,14 @@ describe('space page', () => {
       />,
     )
     fireEvent.change(screen.getByLabelText('空间名称'), { target: { value: '实验室' } })
+    fireEvent.click(screen.getByRole('button', { name: zh['create.wizard.next'] }))
     fireEvent.click(screen.getByRole('button', { name: '创建' }))
     await waitFor(() => { expect(store.getSnapshot().spaceId).not.toBeNull() })
-    await act(async () => { await store.createPage('content', zh['page.new']) })
+    fireEvent.click(await screen.findByRole('button', { name: zh['create.wizard.finish'] }))
+    await act(async () => {
+      await store.createPage('content', zh['page.new'])
+      store.navigate('page')
+    })
     await screen.findByRole('textbox', { name: zh['title.placeholder'] })
     expect(screen.queryByLabelText('封面')).toBeNull()
     expect(screen.queryByLabelText('成员名称')).toBeNull()

@@ -33,6 +33,27 @@ describe('ThemeRuntime', () => {
     expect(snapshot.themes.map(t => t.id)).toEqual(['light', 'dark'])
   })
 
+  it('applies writable Host appearance immediately and reconciles accepted settings', async () => {
+    const { host, theme } = make()
+    const section: ThemeSettings = { preference: 'light', density: 'default', accent: 'violet', fontSize: 14,
+      codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' }
+    host.publish({ status: 'ready', value: section, writable: false })
+    theme.setDensity('comfortable')
+    theme.setAccent('rose')
+    expect(host.set).not.toHaveBeenCalled()
+    expect(theme.getTheme().appearance?.writable).toBe(false)
+    host.publish({ writable: true })
+    theme.setDensity('compact')
+    theme.setAccent('teal')
+    expect(host.set.mock.calls).toEqual([['density', 'compact'], ['accent', 'teal']])
+    expect(theme.getTheme().active.tokens).toMatchObject({ '--dsh-ui-density-offset': '-4px', '--dsw-alias-link': '#166d73' })
+    expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toBeUndefined()
+    host.publish({ value: { ...section, preference: 'dark', density: 'compact', accent: 'teal' } })
+    await vi.waitFor(() => { expect(theme.getTheme().active.tokens['--dsw-alias-link']).toBe('#74d0d4') })
+    host.publish({ value: { ...section, density: 'comfortable' } })
+    expect(theme.getTheme().active.tokens).toEqual({ '--dsh-ui-density-offset': '4px' })
+  })
+
   it('seeds the initial font size from the boot-script body variable, ignoring junk', () => {
     // The Host boot script writes the durable size on body before any plugin
     // runs; the first snapshot must match it so activation never flashes 14.

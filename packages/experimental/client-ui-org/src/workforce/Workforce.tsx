@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
-  Button, IconRefreshOutlineRegular, SegmentedTabs, StateDot, Tooltip,
+  Button, IconRefreshOutlineRegular, SegmentedTabs, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { RemoteFailure, RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { ArchivedTab } from './ArchivedTab.tsx'
@@ -104,7 +104,7 @@ export function Workforce({ port, t, longListThreshold, initialTab = 'requisitio
     return (
       <div className={css.column}>
         <div className={`${css.loading} ${css.inset}`} role="status" aria-label={t('page.loading')}>
-          <StateDot state="ongoing" />
+          <div className={css.skeleton} aria-hidden="true"><span /><span /><span /></div>
         </div>
       </div>
     )

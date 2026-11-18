@@ -20,10 +20,10 @@ const panel = (id: string, label: string, order: number): SidebarPanelMetadata =
 
 const PANELS = [
   panel('home', 'Home', 1), panel('inbox', 'Inbox', 2), panel('org-chart', 'Org chart', 3), panel('workforce', 'Workforce', 4),
-  panel('goals', 'Goals', 5), panel('signals', 'Signals', 6), panel('plugins', 'Plugins', 7),
+  panel('dashboards', 'Dashboards', 5), panel('signals', 'Signals', 6), panel('plugins', 'Plugins', 7),
 ]
 
-function mount({ active = null, wide = true }: { active?: string | null; wide?: boolean } = {}) {
+function mount({ active = null, wide = true, expand = true }: { active?: string | null; wide?: boolean; expand?: boolean } = {}) {
   const selectPanel = vi.fn()
   const view = render(<SidebarRoot
     collapsed={!wide} width={300}
@@ -36,10 +36,23 @@ function mount({ active = null, wide = true }: { active?: string | null; wide?: 
     startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
     renderSlot={(() => null) as SidebarRootComponentProps['renderSlot']}
   />)
+  if (wide && expand) {
+    for (const button of screen.getAllByRole('button', { expanded: false })) fireEvent.click(button)
+  }
   return { selectPanel, view }
 }
 
 describe('grouped navigation', () => {
+  it('starts with Personal and the active group expanded, keeping other group headings discoverable', () => {
+    mount({ active: 'signals', expand: false })
+    expect(screen.getByRole('button', { name: 'Personal' }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Organization' }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Insights' }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Organization' }))
+    expect(screen.getByRole('button', { name: 'Org chart' })).toBeTruthy()
+  })
+
   it('renders ungrouped panels as rows and groups under labelled headers', () => {
     mount()
     const nav = screen.getByRole('navigation', { name: en['panels.label'] })
@@ -47,7 +60,7 @@ describe('grouped navigation', () => {
     expect(within(organization).getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent))
       .toEqual(['Organization', 'Org chart', 'Workforce'])
     const insights = within(nav).getByRole('group', { name: 'Insights' })
-    expect(within(insights).getByRole('button', { name: 'Goals' })).toBeTruthy()
+    expect(within(insights).getByRole('button', { name: 'Dashboards' })).toBeTruthy()
     expect(within(nav).getByRole('button', { name: 'Home' })).toBeTruthy()
     expect(within(nav).queryByRole('group', { name: 'Work' })).toBeNull()
   })
@@ -65,18 +78,18 @@ describe('grouped navigation', () => {
     expect(header.getAttribute('aria-controls')).toBe('sidebar-group-insights')
     fireEvent.click(header)
     expect(header.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('button', { name: 'Goals' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Dashboards' })).toBeNull()
     const kept = screen.getByRole('button', { name: 'Signals' })
     expect(kept.getAttribute('aria-current')).toBe('page')
     fireEvent.click(header)
-    expect(screen.getByRole('button', { name: 'Goals' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Dashboards' })).toBeTruthy()
   })
 
   it('hides every member of a folded group that holds no selected row, and folds groups independently', () => {
     mount({ active: 'home' })
     fireEvent.click(screen.getByRole('button', { name: 'Organization' }))
     expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Goals' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Dashboards' })).toBeTruthy()
   })
 
   it('ignores folding in the rail so a folded group keeps its members', () => {
@@ -102,7 +115,7 @@ describe('grouped navigation', () => {
   it('shows member icons flat in the rail without group headers', () => {
     mount({ wide: false })
     expect(screen.queryByRole('group')).toBeNull()
-    for (const name of ['Org chart', 'Workforce', 'Goals', 'Signals']) expect(screen.getByRole('button', { name })).toBeTruthy()
+    for (const name of ['Org chart', 'Workforce', 'Dashboards', 'Signals']) expect(screen.getByRole('button', { name })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Insights' })).toBeNull()
   })
 
@@ -111,7 +124,7 @@ describe('grouped navigation', () => {
     const body = view.container.querySelector('[data-sidebar-body]')
     expect(body).not.toBeNull()
     expect(Array.from(body?.children ?? [], child => child.hasAttribute('data-sidebar-nav') ? 'nav' : child.hasAttribute('data-sidebar-scroll') ? 'list' : 'other'))
-      .toEqual(['nav', 'list'])
+      .toEqual(['nav', 'other', 'list'])
   })
 
   it('omits the navigation and leaves the whole body to the list when no panel is registered', () => {
@@ -132,7 +145,7 @@ describe('grouped navigation', () => {
 
 describe('sidebar dictionaries', () => {
   it('translate every group id in both locales', () => {
-    for (const id of ['organization', 'work', 'insights'] as const) {
+    for (const id of ['personal', 'organization', 'work', 'automation', 'insights'] as const) {
       expect(en[`group.${id}`]).not.toBe('')
       expect(zh[`group.${id}`]).not.toBe('')
     }

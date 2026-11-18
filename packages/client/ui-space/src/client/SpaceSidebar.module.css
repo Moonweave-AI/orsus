@@ -1,9 +1,18 @@
-.sections { flex: none; min-height: 0; overflow: visible; padding: 0 var(--dsh-sidebar-inline-padding) 12px 0; font-size: 14px; }
+.sections { flex: none; min-height: 0; overflow: visible; padding: 0 var(--dsh-sidebar-inline-padding) 12px 0; font-size: 13px; }
 .pages { position: relative; margin-top: 14px; }
 .pages > section { margin-top: 0; }
 .sectionActions { position: absolute; top: 0; right: 0; height: var(--dsh-sidebar-section-height, 36px); display: flex; align-items: center; }
 .iconButton { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-tertiary); cursor: pointer; }
 .rail { display: flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-primary); cursor: pointer; }
 .rail:focus-visible, .iconButton:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: -2px; }
-.createForm { display: flex; flex-direction: column; gap: 16px; }
 @media (hover: hover) { .rail:hover, .iconButton:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+
+.header { display: flex; align-items: center; justify-content: space-between; height: var(--dsh-sidebar-section-height, 32px); padding-left: 8px; color: var(--dsw-alias-label-secondary); font-size: var(--dsh-sidebar-section-font-size, 13px); font-weight: 500; }
+.spaceRow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: left; cursor: pointer; }
+.spaceRow > svg { flex: none; color: var(--dsw-alias-label-tertiary); }
+.spaceRow > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spaceRow .open { transform: rotate(90deg); }
+.spaceRow:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: -2px; }
+.children { padding-left: 12px; }
+.space { margin: 0; }
+@media (hover: hover) { .spaceRow:hover { background: var(--dsw-specific-sidebar-nav-item-hover); } }

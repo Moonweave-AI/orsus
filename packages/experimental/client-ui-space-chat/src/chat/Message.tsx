@@ -8,6 +8,7 @@ import type {
   ChatCardAct, ChatCardView, ChatChannelView, ChatDeliveryView, ChatMessageView, ChatReassignResult,
 } from './types.ts'
 import css from './SpaceChat.module.css'
+import { ChatAvatar } from './ChatPlaceholders.tsx'
 
 /** Props of one message row with its card, task link, actions, and delivery results. */
 export interface MessageProps {
@@ -27,6 +28,10 @@ export interface MessageProps {
   readonly deliveries: readonly ChatDeliveryView[] | undefined
   /** Called after an action changed server state, so the timeline reloads. */
   readonly onChanged: () => void
+  /** Quote this message in the channel composer. */
+  readonly onReply?: () => void
+  /** Quoted message when it is loaded in this same timeline. */
+  readonly quoted?: ChatMessageView | undefined
   /** Called when the member dismisses the delivery results. */
   readonly onDismissDeliveries: () => void
 }
@@ -53,7 +58,7 @@ const STATE_TONE: Readonly<Record<ChatCardView['threadState'], TagTone>> = { ope
  * @returns the message row.
  */
 export function Message({
-  message, channel, viewerId, generatedAt, port, t, deliveries, onChanged, onDismissDeliveries,
+  message, channel, viewerId, generatedAt, port, t, deliveries, onChanged, onDismissDeliveries, onReply, quoted,
 }: MessageProps): ReactNode {
   const [panel, setPanel] = useState<Panel>()
   const [busy, setBusy] = useState(false)
@@ -123,13 +128,19 @@ export function Message({
 
   const runs = mentionRuns(message.content, channel.members)
   return (
-    <li className={css.message} data-card={card === undefined ? undefined : card.act}>
+    <li className={css.message} data-mine={mine ? 'true' : undefined} data-card={card === undefined ? undefined : card.act}>
+      <ChatAvatar member={message.author} />
       <p className={css.byline}>
         <span className={css.author}>{mine ? t('message.you') : message.author.name}</span>
         <time dateTime={new Date(message.createdAt).toISOString()}>{formatTime(message.createdAt, generatedAt)}</time>
         {message.editedAt === undefined ? null : <span>{t('message.edited')}</span>}
+        {onReply && <Button className={css.replyButton} variant="ghost" size="sm" onClick={onReply}>{t('message.reply')}</Button>}
       </p>
       {card === undefined ? null : <CardHeader card={card} t={t} />}
+      {quoted && <blockquote className={css.quote}>
+        <strong>{quoted.author.name}</strong>
+        <p>{mentionRuns(quoted.content, channel.members).map(run => run.text).join('')}</p>
+      </blockquote>}
       <p className={css.content}>
         {runs.map((run, index) => run.mention
           ? <span key={index} className={css.mention}>{run.text}</span>
@@ -137,7 +148,7 @@ export function Message({
       </p>
       {message.refs.length === 0 && message.taskId === undefined ? null : (
         <ul className={css.refs}>
-          {message.refs.map(ref => <li key={`${ref.kind}:${ref.id}`}><Tag tone={ref.kind === 'task' ? 'info' : 'outline'}>{t(`card.ref.${ref.kind}`, { id: ref.id })}</Tag></li>)}
+          {message.refs.filter(ref => ref.kind !== 'message' || ref.id !== quoted?.id).map(ref => <li key={`${ref.kind}:${ref.id}`}><Tag tone={ref.kind === 'task' ? 'info' : 'outline'}>{t(`card.ref.${ref.kind}`, { id: ref.id })}</Tag></li>)}
         </ul>
       )}
       {card === undefined && !canConvert ? null : (

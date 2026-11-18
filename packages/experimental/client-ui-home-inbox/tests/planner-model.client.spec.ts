@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import {
-  failureMessage, formatClock, formatDayTitle, formatHour, formatWeekday, formatWeekTitle, hasBlock, isPlaced,
+  dayBlocks, failureMessage, formatClock, formatDayTitle, formatHour, formatWeekday, formatWeekTitle, hasBlock, isPlaced,
   shiftAnchor, tasksInHour, unscheduled, visibleRange,
 } from '../src/planner/model.ts'
 import { addDays, blockOf, canonicalInstant, HOURS, sameHour, slotRange, startOfDay, startOfWeek, weekDays } from '../src/planner/schedule.ts'
@@ -87,4 +87,16 @@ describe('the page model', () => {
     })
     expect(failureMessage(new RemoteError('gateway/internal', 'boom', {}))).toEqual({ key: 'error.generic' })
   })
+})
+
+it('clips overnight tasks and shares space only between overlapping tasks', () => {
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute).getTime()
+  const blocks = dayBlocks([
+    task({ id: 'overnight', start: at(11, 23), end: at(12, 9, 30) }),
+    task({ id: 'overlap', start: at(12, 9), end: at(12, 10) }),
+    task({ id: 'next', start: at(12, 10), end: at(12, 11) }),
+  ], thursday)
+  expect(blocks.map(b => [b.task.id, b.startMinute, b.endMinute, b.lane, b.laneCount])).toEqual([
+    ['overnight', 0, 570, 0, 2], ['overlap', 540, 600, 1, 2], ['next', 600, 660, 0, 1],
+  ])
 })

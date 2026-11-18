@@ -379,6 +379,38 @@ describe('decide', () => {
   })
 })
 
+describe('Later and replies', () => {
+  it('stores and restores Later independently for each recipient without settling approvals', async () => {
+    const { humanInbox } = h.ctx
+    const item = await humanInbox.post(draft({ to: ['alice', 'bob'] }))
+    const alice = { kind: 'human', principal: 'alice' } as const
+    const bob = { kind: 'human', principal: 'bob' } as const
+    const elise = { kind: 'human', principal: 'elise' } as const
+    await expect(humanInbox.setLater(item.id, true, elise)).rejects.toMatchObject({ code: 'decision-forbidden' })
+    await expect(humanInbox.setLater(item.id, true, bob, () => false)).rejects.toMatchObject({ code: 'decision-forbidden' })
+    await humanInbox.setLater(item.id, true, alice)
+    await humanInbox.setLater(item.id, true, alice)
+    expect(humanInbox.get(item.id)).toMatchObject({ state: 'open', deferredFor: ['alice'] })
+    await humanInbox.setLater(item.id, true, bob)
+    await humanInbox.setLater(item.id, false, alice)
+    expect(humanInbox.get(item.id)).toMatchObject({ state: 'open', deferredFor: ['bob'] })
+    expect(humanInbox.audit(item.id).map(entry => entry.action)).toEqual(['posted', 'deferred', 'deferred', 'restored'])
+    await humanInbox.decide(item.id, 'approved', alice)
+    await expect(humanInbox.setLater(item.id, false, bob)).rejects.toMatchObject({ code: 'item-not-open' })
+  })
+
+  it('delivers a reply only to the allowed original human sender', async () => {
+    const { humanInbox } = h.ctx
+    const alice = { kind: 'human', principal: 'alice' } as const
+    const bob = { kind: 'human', principal: 'bob' } as const
+    const item = await humanInbox.post(draft({ from: bob }))
+    await expect(humanInbox.reply(item.id, 'Denied', alice, () => false)).rejects.toMatchObject({ code: 'decision-forbidden' })
+    const posted = await humanInbox.reply(item.id, '  Further context ', alice, target => target === 'bob')
+    expect(posted).toMatchObject({ from: alice, to: ['bob'], body: 'Further context', basis: { trigger: item.id } })
+    expect(humanInbox.list('bob', undefined, { limit: 10 }).items).toEqual([posted])
+  })
+})
+
 describe('list, audit, and change listeners', () => {
   it('lists newest first per principal, section, state, and page', async () => {
     const inbox = h.ctx.humanInbox

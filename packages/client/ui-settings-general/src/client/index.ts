@@ -14,6 +14,8 @@ import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type { ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
 // Type-only: pulls the ctx.modules merge.
 import type {} from '@moonweaveai/dsh-client-modules/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
 import { closeTopModal } from '@moonweaveai/dsh-client-ui-primitives'
 // Type-only: the settings slot declarations plus the ctx.configForms Context
@@ -29,7 +31,8 @@ import type {
 } from './shell-contract.ts'
 import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import { createSettingsShellStore } from './shell-store.ts'
-import { SettingsRoot } from './SettingsRoot.tsx'
+import { SettingsNavigation } from './SettingsNavigation.tsx'
+import { SettingsPageOutlet, SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
 import type { DesktopUpdateBridge } from '../types.ts'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
@@ -69,7 +72,7 @@ const NS = 'settings'
  * ui-settings' apply, whose activation order relative to this one is NOT
  * constrained; registrations depend on their slots through `slots.inject()`.
  */
-export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules']
+export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'layout']
 
 /**
  * Register the `settings` dictionaries, the chrome content, and the General
@@ -123,7 +126,25 @@ export function apply(ctx: ClientContext): void {
   let rows: readonly SettingsSectionRow[] = []
   let onboardingVersion = -1
   let onboardingSteps: readonly SettingsOnboardingStep[] = []
+  const settingsPanel = 'settings' as MainPanelId
+  const pageHost = createSnapshotStore<HTMLDivElement | null>(null)
+  let returnPanel: MainPanelId | null = null
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main', key: settingsPanel, inject: () => ({ attach: pageHost.set }),
+  }, SettingsPageOutlet))
+  const generalItems = createSnapshotStore<readonly string[]>([])
+  ctx.slots.inject('settings.general.item', () => {
+    const refresh = () => generalItems.set(ctx.slots.entries('settings.general.item')
+      .flatMap(entry => entry.options.id === undefined ? [] : [entry.options.id]))
+    refresh()
+    return ctx.slots.subscribe('settings.general.item', refresh)
+  })
   const shellInjected = (): SettingsRootInjected => ({
+    pageHost, generalItems,
+    closePage: () => {
+      const exists = ctx.slots.entries('main').some(entry => entry.options.key === returnPanel)
+      ctx.layout.selectPanel(exists ? returnPanel : null)
+    },
     openDesktopUpdate: () => { desktopUpdate.open() },
     reconnect: () => { connection.reconnect() },
     hooks: {
@@ -214,7 +235,19 @@ export function apply(ctx: ClientContext): void {
       },
       inject: shellInjected,
     }, SettingsRoot)
-    return () => { disposeCommand(); disposeSlot() }
+    const disposeNavigation = ctx.slots.register({
+      name: 'sidebar.actions', id: 'settings', order: 100, locale: NS,
+      inject: () => ({ open: () => {
+        if (!ctx.slots.entries('main').some(entry => entry.options.key === settingsPanel)) {
+          shellInstance.actions.open()
+          return
+        }
+        const current = ctx.layout.panelInfo.getSnapshot().activePanelId
+        if (current !== settingsPanel) returnPanel = current
+        ctx.layout.selectPanel(settingsPanel)
+      } }),
+    }, SettingsNavigation)
+    return () => { disposeNavigation(); disposeCommand(); disposeSlot() }
   })
 
   ctx.slots.inject('settings.trigger', () =>

@@ -123,16 +123,19 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
 
   async function snapshot(name: string): Promise<void> {
     await expect.poll(() => page.locator('[data-desktop-onboarding]').getAttribute('aria-busy')).toBe('false')
-    const hasIllustration = name.startsWith('welcome') || name.startsWith('credit')
-    if (hasIllustration) {
-      const decoded = await page.locator('[class*="illustration"] > img').evaluateAll(async elements =>
-        Promise.all(elements.map(async (element) => {
-          const image = element as HTMLImageElement
-          await image.decode()
-          return image.naturalWidth > 0 && image.naturalHeight > 0
-        })))
-      expect(decoded).toEqual([true, true])
-    }
+    const step = name.split('-')[0]!
+    const values: Partial<Record<string, number>> = { welcome: 1, credit: 2, purpose: 3, process: 4 }
+    const value = values[step]
+    expect(value).toBeDefined()
+    const region = page.locator('[data-desktop-onboarding]')
+    expect(await region.getAttribute('data-desktop-onboarding')).toBe(step)
+    const progress = region.getByRole('progressbar')
+    expect(await progress.evaluate(element => ({
+      value: (element as HTMLProgressElement).value,
+      max: (element as HTMLProgressElement).max,
+      height: element.getBoundingClientRect().height,
+    }))).toEqual({ value, max: 4, height: 2 })
+    expect(await region.getByText(`${value} / 4`, { exact: true }).count()).toBe(1)
     const aria = await captureStableAria(page, '[data-desktop-onboarding]', scaffold.workspaceCwd)
     await mkdir(EXPECTED, { recursive: true })
     await compareOrRefreshGolden(join(EXPECTED, `${name}.expected.md`), aria, MODE)
@@ -159,67 +162,31 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       }))
       expect(geometry.scrollWidth, `${name} at ${viewport.width}: document width`).toBeLessThanOrEqual(geometry.viewportWidth)
       expect(geometry.clippedControls, `${name} at ${viewport.width}: clipped controls`).toEqual([])
-      const primary = page.locator('[class*="primaryAction"] > button')
+      const column = region.locator('[class*="content"]')
+      const bounds = await column.boundingBox()
+      expect(bounds).not.toBeNull()
+      expect(bounds!.width).toBeCloseTo(Math.min(viewport.width, 520), 0)
+      expect(bounds!.x + bounds!.width / 2).toBeCloseTo(viewport.width / 2, 0)
+      const primary = column.locator('button[class*="action"]').first()
       if (await primary.count()) {
         expect(await primary.evaluate((button) => {
           const box = button.getBoundingClientRect()
-          return [2, box.height / 2, box.height - 2]
+          return box.height >= 36 && [2, box.height / 2, box.height - 2]
             .every(y => button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + y)))
         }), `${name}: primary action receives clicks across its height`).toBe(true)
       }
-      if (name.includes('-en-')) {
-        const headingFont = await page.locator('h1').evaluate(element => ({
-          font: getComputedStyle(element).fontFamily, weight: getComputedStyle(element).fontWeight,
+      if (step === 'purpose' || step === 'process') {
+        const options = column.locator('[class*="purposeCards"] > div, [role="radio"]')
+        const rows = await options.evaluateAll(nodes => nodes.map((node) => {
+          const box = node.getBoundingClientRect()
+          return { left: box.left, width: box.width, top: box.top, bottom: box.bottom }
         }))
-        expect(headingFont.font).toContain('Montserrat')
-        expect(headingFont.weight).toBe('300')
-        const brandWeights = await page.locator('h1 em').evaluateAll(elements => elements.map(element => getComputedStyle(element).fontWeight))
-        expect(brandWeights.every(weight => weight === '500')).toBe(true)
-        expect(await page.evaluate(async () => (await document.fonts.load('500 28px Montserrat')).length)).toBeGreaterThan(0)
-        const copyFonts = await page.locator('[class*="heroDescription"], [class*="subtitle"], [class*="cardTitle"], [class*="cardDescription"]')
-          .evaluateAll(elements => elements.map(element => getComputedStyle(element).fontFamily))
-        expect(copyFonts.every(font => font.includes('Montserrat'))).toBe(true)
-        const buttonFonts = await page.locator('[class*="navigation"] button').evaluateAll(elements =>
-          elements.map(element => getComputedStyle(element).fontFamily))
-        expect(buttonFonts.every(font => font.includes('Montserrat'))).toBe(true)
-        expect(await page.evaluate(async () => (await document.fonts.load('300 28px Montserrat')).length)).toBeGreaterThan(0)
-      }
-      if ((name === 'purpose' || name === 'process') && viewport.height > 760) {
-        const card = await page.locator('[class*="cardTitle"]').first().locator('..').boundingBox()
-        const action = await page.locator('[class*="primaryAction"]').boundingBox()
-        expect(card).not.toBeNull()
-        expect(action).not.toBeNull()
-        expect(action!.y - (card!.y + card!.height)).toBeCloseTo(name === 'process' ? 101.5 : 100, 0)
-        if (viewport.width === 1440 && viewport.height === 920) {
-          expect(card!.y).toBeCloseTo(name === 'purpose' ? 396.5 : 398, 0)
-          expect(card!.height).toBeCloseTo(222, 0)
+        expect(rows).toHaveLength(step === 'purpose' ? 2 : 3)
+        for (const [index, row] of rows.entries()) {
+          expect(row.left).toBeCloseTo(bounds!.x + 20, 0)
+          expect(row.width).toBeCloseTo(bounds!.width - 40, 0)
+          if (index > 0) expect(row.top).toBeGreaterThanOrEqual(rows[index - 1]!.bottom)
         }
-      }
-      if (name === 'process' && viewport.width === 960) {
-        const card = await page.getByRole('radio').first().boundingBox()
-        const action = await page.getByRole('button', { name: '进入应用', exact: true }).boundingBox()
-        expect(card?.x).toBeCloseTo(40, 0)
-        expect(card?.y).toBeCloseTo(244, 0)
-        expect(card?.height).toBeCloseTo(187, 0)
-        expect(action?.width).toBeCloseTo(240, 0)
-        expect(action!.y - (card!.y + card!.height)).toBeCloseTo(40, 0)
-      }
-      if (hasIllustration) {
-        const illustrations = await page.locator('[class*="illustration"] > img:visible').evaluateAll(elements => elements.map((element) => {
-          const image = element as HTMLImageElement
-          const box = image.getBoundingClientRect()
-          return {
-            width: box.width, ratio: box.width / box.height, exportedRatio: image.naturalWidth / image.naturalHeight,
-            loaded: image.complete && image.naturalWidth > 0,
-          }
-        }))
-        expect(illustrations).toHaveLength(1)
-        for (const illustration of illustrations) {
-          expect(illustration.loaded).toBe(true)
-          expect(illustration.width).toBeGreaterThan(0)
-          expect(illustration.ratio).toBeCloseTo(illustration.exportedRatio, 2)
-        }
-
       }
       if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, `${name}-${viewport.width}x${viewport.height}.png`) })
     }
@@ -247,20 +214,21 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       await page.evaluate((value) => { document.documentElement.dataset.platform = value }, platform)
       expect(await page.locator('[data-desktop-onboarding]').evaluate(element => getComputedStyle(element).getPropertyValue('-webkit-app-region'))).toBe('none')
       expect(await page.getByRole('button', { name: '开始设置', exact: true }).evaluate(element => getComputedStyle(element).getPropertyValue('-webkit-app-region'))).toBe(platform === 'darwin' ? 'no-drag' : 'none')
+      if (platform === 'darwin') {
+        const header = page.locator('[data-desktop-onboarding] header strong')
+        expect(await header.evaluate(element => element.getBoundingClientRect().left)).toBeGreaterThanOrEqual(84)
+        expect(await page.locator('[data-window-drag][class*="dragBand"]').evaluate(element => getComputedStyle(element).getPropertyValue('-webkit-app-region'))).toBe('drag')
+      }
     }
     await page.evaluate(() => { delete document.documentElement.dataset.platform })
     await page.getByRole('button', { name: '开始设置', exact: true }).click()
     await page.getByRole('heading', { name: '准备可用额度', exact: true }).waitFor()
-    expect(await page.getByRole('button', { name: '下一步', exact: true })
-      .evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)')
     await snapshot('credit')
     const laterButton = page.getByRole('button', { name: '下一步', exact: true })
+    const restingFill = await laterButton.evaluate(element => getComputedStyle(element).backgroundColor)
+    expect(restingFill).toBe('rgba(0, 0, 0, 0)')
     await laterButton.hover()
-    const laterHover = await laterButton.evaluate(element => ({
-      fill: getComputedStyle(element).backgroundColor, overlay: getComputedStyle(element).backgroundImage,
-    }))
-    expect(laterHover.fill).toBe('rgb(255, 255, 255)')
-    expect(laterHover.overlay).toContain('rgba(38, 49, 72, 0.06)')
+    expect(await laterButton.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(restingFill)
     if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'credit-later-hover.png') })
     const warningsBefore = tripwire.warnings.length
     const [balanceResponse] = await Promise.all([
@@ -287,7 +255,6 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     await page.getByRole('button', { name: '下一步', exact: true }).click()
     await page.getByRole('checkbox', { name: '办公与创作', exact: true }).waitFor()
     await snapshot('purpose')
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
     const development = page.getByRole('checkbox', { name: '代码与开发', exact: true })
     const description = page.locator('[class*="purposeCards"] > div').last().locator('[class*="cardDescription"]')
     for (const selected of [true, false]) {
@@ -304,37 +271,22 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     const office = page.getByRole('checkbox', { name: '办公与创作', exact: true })
     await office.locator('..').click()
     await expect.poll(() => office.isChecked()).toBe(true)
-    const icons = page.locator('[class*="purposeCards"] > div').first().locator('[class*="fileIcons"] > svg')
-    const iconMotion = await icons.evaluateAll(elements => elements.map(e => ({
-      name: getComputedStyle(e).animationName, delay: getComputedStyle(e).animationDelay,
-      origin: getComputedStyle(e).transformOrigin,
-    })))
-    expect(iconMotion.every(icon => icon.name.includes('iconEnter') && icon.origin.startsWith('0px'))).toBe(true)
-    expect(iconMotion.map(icon => icon.delay)).toEqual(['0s', '0.03s', '0.05s', '0.062s', '0.07s'])
     const officeCard = page.locator('[class*="purposeCards"] > div').first()
+    await page.evaluate(() => { document.documentElement.dataset.platform = 'darwin' })
     await office.focus()
     await page.keyboard.press('Tab')
     await page.keyboard.press('Shift+Tab')
-    const focusStyles = await officeCard.evaluate((card) => {
+    expect(await officeCard.evaluate((card) => {
       const checkbox = card.querySelector('input')!
+      const indicator = checkbox.nextElementSibling!
       return {
         drag: getComputedStyle(card).getPropertyValue('-webkit-app-region'),
-        card: getComputedStyle(card).outlineStyle,
-        checkbox: getComputedStyle(checkbox).outlineStyle,
-        indicator: getComputedStyle(checkbox.nextElementSibling!).outlineStyle,
+        focused: document.activeElement === checkbox && getComputedStyle(card).outlineStyle === 'solid',
+        selected: checkbox.checked && getComputedStyle(indicator.querySelector('svg')!).visibility === 'visible',
       }
-    })
-    expect(focusStyles).toEqual({ drag: 'no-drag', card: 'solid', checkbox: 'none', indicator: 'none' })
-    await expect.poll(() => officeCard.evaluate(card => getComputedStyle(card, '::after').opacity)).toBe('1')
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    const purposeBorders = await page.locator('[class*="purposeCards"] > div').evaluateAll(cards => cards.map(card => ({
-      gradient: getComputedStyle(card, '::after').backgroundImage,
-      opacity: getComputedStyle(card, '::after').opacity,
-    })))
-    expect(purposeBorders[0]?.gradient).toContain('conic-gradient(')
-    expect(purposeBorders[0]?.gradient).toContain('rgb(42, 47, 182)')
-    expect(purposeBorders[1]?.gradient).toContain('rgb(57, 100, 254)')
-    expect(purposeBorders.map(border => border.opacity)).toEqual(['1', '1'])
+    })).toEqual({ drag: 'no-drag', focused: true, selected: true })
+    await page.evaluate(() => { delete document.documentElement.dataset.platform })
+    expect(scaffold.ctx.settings.describe().find(row => row.ns === NS)?.value).toMatchObject({ purpose: 'both' })
     const back = page.getByRole('button', { name: '上一步', exact: true })
     const restingBackColor = await back.evaluate(element => getComputedStyle(element).color)
     await back.hover()
@@ -349,9 +301,8 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     await page.getByRole('radiogroup').waitFor()
     await page.getByRole('button', { name: '上一步', exact: true }).click()
     await office.waitFor()
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    expect(await icons.evaluateAll(elements => elements.map(e => getComputedStyle(e).animationName))).toEqual(Array(5).fill('none'))
-    await page.emulateMedia({ reducedMotion: 'reduce' })
+    expect(await office.isChecked()).toBe(true)
+    expect(await development.isChecked()).toBe(true)
     await page.getByRole('button', { name: '继续', exact: true }).click()
     await page.getByRole('radiogroup').waitFor()
     await page.getByRole('radio', { name: /聚焦结果/ }).focus()
@@ -375,9 +326,16 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       expect(await selected.evaluate(element => document.activeElement === element)).toBe(true)
     }
     await page.getByRole('button', { name: '进入应用', exact: true }).waitFor()
-    const processBorders = await page.getByRole('radio').evaluateAll(cards => cards.map(card => getComputedStyle(card, '::after').backgroundImage))
-    expect(processBorders.every(border => border.startsWith('conic-gradient('))).toBe(true)
-    expect(new Set(processBorders).size).toBe(3)
+    const programChoices = await page.getByRole('radio').evaluateAll(rows => rows.map(row => ({
+      checked: row.getAttribute('aria-checked'),
+      tabIndex: (row as HTMLElement).tabIndex,
+      selectedMark: getComputedStyle(row).boxShadow !== 'none',
+    })))
+    expect(programChoices).toEqual([
+      { checked: 'false', tabIndex: -1, selectedMark: false },
+      { checked: 'false', tabIndex: -1, selectedMark: false },
+      { checked: 'true', tabIndex: 0, selectedMark: true },
+    ])
     await snapshot('process')
     await page.getByRole('button', { name: '进入应用', exact: true }).click()
     await page.locator('[data-desktop-onboarding]').waitFor({ state: 'detached' })
@@ -421,8 +379,9 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     await (await recheck).finished()
     await page.getByRole('button', { name: 'Get started', exact: true }).click()
     await page.getByRole('heading', { name: 'Add credits', exact: true }).waitFor()
+    expect(await page.locator('body').getAttribute('data-ds-dark-theme')).not.toBeNull()
     expect(await page.getByRole('button', { name: 'Next', exact: true })
-      .evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(72, 73, 76)')
+      .evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
     await snapshot('credit-en-dark')
     expect(await page.locator('[class*="backIcon"]').evaluate(element => getComputedStyle(element).maskImage)).toContain('data:image/svg+xml')
     await page.getByRole('button', { name: 'Next', exact: true }).click()

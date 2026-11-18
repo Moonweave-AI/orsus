@@ -60,7 +60,10 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [] }: {
       renderSlot={((
         key: string,
         owner: SidebarFooterActionOwnerProps | SidebarSectionOwnerProps | SidebarSettingsOwnerProps,
+        options?: { fallback?: ReactNode },
       ) => {
+        if (key === 'sidebar.command') return options?.fallback ?? null
+        if (key === 'sidebar.actions') return null
         if (key === 'sidebar.brand.mark') return brandMark
         if (key === 'sidebar.brand.name') return brandName
         if (key === 'sidebar.toggle.badge') return null

@@ -7,3 +7,23 @@
       name: '@moonweaveai/dsh-experimental-space-peer-auth'
     - id: org-test-inbox-pages
       name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
+    - id: org-test-organization
+      name: '@moonweaveai/dsh-experimental-org'
+      config: { ownerPrincipal: owner }
+    - id: org-test-bus
+      name: '@moonweaveai/dsh-experimental-agent-bus'
+    - id: org-test-chat
+      name: '@moonweaveai/dsh-experimental-space-chat'
+    - id: org-test-chat-page
+      name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
+    - id: org-test-workforce
+      name: '@moonweaveai/dsh-experimental-workforce'
+      config: { ownerPrincipal: owner }
+    - id: org-test-objectives
+      name: '@moonweaveai/dsh-experimental-objectives'
+    - id: org-test-signals
+      name: '@moonweaveai/dsh-experimental-signals'
+    - id: org-test-automations
+      name: '@moonweaveai/dsh-experimental-automations'
+    - id: org-test-goals-pages
+      name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'

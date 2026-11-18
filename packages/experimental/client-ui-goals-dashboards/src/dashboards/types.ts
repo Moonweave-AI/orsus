@@ -147,6 +147,8 @@ export type DashboardCardView =
 
 /** Cards of one dashboard page. */
 export interface DashboardView {
+  /** Existing Space page reference. It inherits the page's access policy. */
+  readonly reference?: string
   readonly page: DashboardPageSummary
   readonly cards: readonly DashboardCardView[]
 }

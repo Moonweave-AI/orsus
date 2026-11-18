@@ -124,6 +124,10 @@ export interface SettingsHeaderOwnerProps {
  * onboarding coordinator's `openSection`/`complete` precedent, inverted.
  */
 export interface SettingsSectionOwnerProps {
+  /** True when rendered in the main Settings page. */
+  fullPage?: boolean
+  /** Ordered General preference rows when the full-page layout groups appearance and other settings separately. */
+  generalItemIds?: readonly string[]
   /** Close the settings panel (the shell owns the open state). */
   close: () => void
 }

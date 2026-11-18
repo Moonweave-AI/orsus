@@ -201,6 +201,24 @@ describe('authorization', () => {
 })
 
 describe('stories', () => {
+  it('counts only visible stories first seen today before truncating the radar rows', async () => {
+    const firstSeen = new Date(NOW).setHours(0, 0, 0, 0)
+    const { controller } = fixture({
+      config: { storyLimit: 1 },
+      stories: [
+        story('new-a', { firstSeen, lastSeen: NOW }),
+        story('new-b', { firstSeen, lastSeen: NOW }),
+        story('old', { firstSeen: firstSeen - 1, lastSeen: NOW }),
+        story('withheld', { firstSeen, lastSeen: NOW }),
+      ],
+      signals: [record('new-a-a'), record('new-b-a'), record('old-a')],
+    })
+    await expect(controller.listStories({}, signal())).resolves.toMatchObject({
+      newToday: 2, withheld: 1, truncated: true,
+      stories: [expect.objectContaining({ id: 'new-a' })],
+    })
+  })
+
   it('projects score components, sources, preview signals, and the window start', async () => {
     const { controller } = fixture({ stories: [story('s1', { overflow: 2, signals: [SignalId('s1-a'), SignalId('s1-b')] })] })
     const view = await controller.listStories({}, signal())

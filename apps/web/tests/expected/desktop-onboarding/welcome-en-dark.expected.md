@@ -1,4 +1,7 @@
 - region "Welcome to Cantilune":
+  - progressbar "Welcome to Cantilune"
+  - strong: Cantilune
+  - text: 1 / 4
   - heading "Welcome to Cantilune" [level=1]:
     - text: Welcome to
     - emphasis: Cantilune

@@ -34,3 +34,5 @@
 .menu { max-width: min(280px, calc(100vw - 32px)); }
 
 .emojiMenu { padding: 0; max-width: calc(100vw - 32px); }
+
+.discussions[data-embedded='true'] { width: 100%; min-width: 0; border: 0; padding: 0; overflow: visible; }

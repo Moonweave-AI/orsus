@@ -59,6 +59,8 @@ export interface OrgCircleView {
   readonly purpose: string
   /** Responsibility labels. */
   readonly domains: readonly string[]
+  /** Stable id of the parent in the visible chart. */
+  readonly parentId?: string
   /** Parent circle name when the circle has a parent. */
   readonly parentName?: string
   /** Roles of the circle in insertion order. */
@@ -79,10 +81,30 @@ export interface OrgChartView {
   readonly circles: readonly OrgCircleView[]
 }
 
+/** The fields an owner may submit to create a circle. */
+export interface CreateOrgCircleRequest {
+  /** Name shown in the chart. */
+  readonly name: string
+  /** The circle's purpose. */
+  readonly purpose: string
+  /** Distinct responsibility labels. */
+  readonly domains: readonly string[]
+  /** Parent's current circle id, absent for a root. */
+  readonly parentId?: string
+}
+
+/** Identity of the stored circle. */
+export interface CreatedOrgCircle {
+  /** Newly assigned id. */
+  readonly id: string
+}
+
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The verified member cannot open this Host organization. */
     'org-chart/forbidden': {}
+    /** The draft is incomplete or refers to an unavailable parent. */
+    'org-chart/invalid-circle': {}
     /** The call lacked a verified Space member Peer. */
     'org-chart/unauthenticated': {
       readonly reason: string

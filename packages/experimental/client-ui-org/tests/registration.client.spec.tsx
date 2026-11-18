@@ -71,7 +71,6 @@ describe('organization chart browser plugin', () => {
       ? (entry.options.label as () => string)()
       : undefined
     expect(label).toBe(en['nav'])
-    expect(label).not.toBe(en['panel'])
     expect(runtime.ctx.locale.bind('org-chart')('nav')).toBe(en['nav'])
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)

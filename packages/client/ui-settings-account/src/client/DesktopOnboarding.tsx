@@ -97,6 +97,7 @@ export function DesktopOnboarding({
     if (balance?.status === 'ready' && !hasOnboardingCredit(balance)) setDialog('credit')
     else go('purpose')
   }
+  const stepNumber = ['welcome', 'credit', 'purpose', 'process'].indexOf(step) + 1
   const purposeNext = () => {
     if (progress.purpose === 'office') void complete('completed')
     else go('process')
@@ -104,6 +105,8 @@ export function DesktopOnboarding({
   return <>
     <OnboardingSurface exiting={exiting}>
       <section key={step} ref={page} className={`${css.page} ${dialog !== null ? css.blurred : ''}`} data-desktop-onboarding={step} lang={locale} aria-labelledby="desktop-onboarding-title" aria-busy={busy}>
+        <progress className={css.progress} value={stepNumber} max={4} aria-labelledby="desktop-onboarding-title" />
+        <header className={css.top}><strong>{t('onboardingBrand')}</strong><span>{stepNumber} / 4</span></header>
         {step === 'welcome' && <OnboardingWelcomeStep t={t} locale={locale} heading={heading} busy={busy} onStart={() => { click('next'); go('credit') }} />}
         {step === 'credit' && <OnboardingCreditStep t={t} locale={locale} heading={heading} busy={busy}
           funded={state.creditFunded} canRecharge={canRecharge} onContinue={() => { click('continue'); go('purpose') }} onRecharge={() => { click('charge'); recharge() }} onLater={() => { click('later'); later() }} />}

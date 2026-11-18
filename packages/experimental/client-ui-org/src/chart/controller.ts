@@ -8,7 +8,7 @@ import { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-org'
-import { CircleId, type Assignment, type Circle, type Role } from '@moonweaveai/dsh-experimental-org'
+import { CircleId, OrgInvalid, OrgCircleNotFound, type Assignment, type Circle, type Role } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
@@ -17,7 +17,8 @@ import z from '@moonweaveai/schemastery'
 import { isOrganizationMember, organizationAccessConfig, type OrganizationAccessConfig } from '../organization-access.ts'
 import { peakAutonomy, worseHeartbeat } from './status.ts'
 import type {
-  OrgAutonomyLevel, OrgChartView, OrgCircleView, OrgHeartbeat, OrgHeartbeatWarning, OrgMemberView, OrgRoleView,
+  CreatedOrgCircle, CreateOrgCircleRequest, OrgAutonomyLevel, OrgChartView, OrgCircleView,
+  OrgHeartbeat, OrgHeartbeatWarning, OrgMemberView, OrgRoleView,
 } from './types.ts'
 
 /** Tunables of the organization-chart data, set under `orgChart` in the plugin configuration. */
@@ -95,6 +96,43 @@ export class OrgChartController extends TypertRemoteService {
     }
   }
 
+  /**
+   * Commit a new circle while the same owner remains authorized.
+   * @param input - title, purpose, responsibilities and optional parent.
+   * @param signal - cancels the queued write.
+   * @returns the stored circle id.
+   */
+  @Remote
+  async createCircle(input: CreateOrgCircleRequest, signal: AbortSignal): Promise<CreatedOrgCircle> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const name = input.name.trim()
+    const purpose = input.purpose.trim()
+    const domains = input.domains.map(domain => domain.trim())
+    const parentId = input.parentId?.trim()
+    if (name.length === 0 || purpose.length === 0 || parentId === ''
+      || domains.some(domain => domain.length === 0) || new Set(domains).size !== domains.length) {
+      throw new RemoteError('org-chart/invalid-circle', 'Invalid circle fields.', {})
+    }
+    try {
+      const circle = await this.ctx.org.createCircle({
+        name, purpose, domains, ...(parentId === undefined ? {} : { parent: CircleId(parentId) }),
+      }, () => {
+        signal.throwIfAborted()
+        const current = this.authenticate()
+        if (current.spaceId !== member.spaceId || current.principalId !== member.principalId) {
+          throw unauthenticated('authenticated Space member peer changed')
+        }
+      })
+      return { id: circle.id }
+    } catch (error) {
+      if (error instanceof OrgInvalid || error instanceof OrgCircleNotFound) {
+        throw new RemoteError('org-chart/invalid-circle', 'Invalid circle fields.', {})
+      }
+      throw error
+    }
+  }
+
   private refreshCircleAccess(row: OrgCircleView, viewer: VerifiedSpaceMember): OrgCircleView[] {
     const circle = this.ctx.org.circle(CircleId(row.id))
     if (circle === undefined) return []
@@ -115,12 +153,12 @@ export class OrgChartController extends TypertRemoteService {
     })
     const heartbeat = members.reduce<OrgHeartbeat>((worst, member) => worseHeartbeat(worst, member.heartbeat ?? 'idle'), 'idle')
     const levels = members.flatMap(member => member.autonomyLevel === undefined ? [] : [member.autonomyLevel])
-    const { autonomyLevel: _previousLevel, parentName: _previousParent, ...visible } = row
+    const { autonomyLevel: _previousLevel, parentName: _previousParent, parentId: _previousParentId, ...visible } = row
     return [{
       ...visible, members, heartbeat,
       roles: row.roles.map(role => ({ ...role, filled: assignments.get(role.id) !== undefined })),
       ...levels.length === 0 ? {} : { autonomyLevel: Math.max(...levels) as OrgAutonomyLevel },
-      ...parent === undefined ? {} : { parentName: parent.name },
+      ...parent === undefined ? {} : { parentId: parent.id, parentName: parent.name },
     }]
   }
 
@@ -165,7 +203,7 @@ export class OrgChartController extends TypertRemoteService {
       roles: roleViews,
       members,
       heartbeat,
-      ...parent === undefined ? {} : { parentName: parent.name },
+      ...parent === undefined ? {} : { parentId: parent.id, parentName: parent.name },
       ...autonomyLevel === undefined ? {} : { autonomyLevel },
     }
   }

@@ -20,6 +20,42 @@ export type ThemePreference = typeof THEME_PREFERENCES[number]
 /** Default preference when the user-settings document has no override. */
 export const DEFAULT_PREFERENCE: ThemePreference = 'system'
 
+/** Row density choices, spaced by one 4px grid step. */
+export const THEME_DENSITIES = ['compact', 'default', 'comfortable'] as const
+
+/** Persisted spacing preference for navigation and list rows. */
+export type ThemeDensity = typeof THEME_DENSITIES[number]
+
+/** Accent presets shared with the appearance showcase. */
+export const THEME_ACCENTS = ['violet', 'indigo', 'teal', 'green', 'amber', 'rose'] as const
+
+/** Persisted personal accent preset. */
+export type ThemeAccent = typeof THEME_ACCENTS[number]
+
+/** Row density validated at the settings boundary, defaulting to the standard spacing. */
+export const themeDensitySchema = z.union([...THEME_DENSITIES]).default('default')
+
+/** Personal accent validated at the settings boundary, defaulting to violet. */
+export const themeAccentSchema = z.union([...THEME_ACCENTS]).default('violet')
+
+/**
+ * Check whether a value is a supported density.
+ * @param value - value read from the Host or browser bootstrap.
+ * @returns whether the value can be applied as a density preference.
+ */
+export function isThemeDensity(value: unknown): value is ThemeDensity {
+  return THEME_DENSITIES.some(density => density === value)
+}
+
+/**
+ * Check whether a value is a supported accent.
+ * @param value - value read from the Host or browser bootstrap.
+ * @returns whether the value can be applied as an accent preset.
+ */
+export function isThemeAccent(value: unknown): value is ThemeAccent {
+  return THEME_ACCENTS.some(accent => accent === value)
+}
+
 /** Smallest accepted content font size (px). */
 export const FONT_SIZE_MIN = 10
 
@@ -92,6 +128,10 @@ export type FontFamilies = Readonly<Record<FontRole, string>>
 export interface ThemeSettings {
   /** Selected built-in preference. */
   preference: ThemePreference
+  /** List row density. Older Hosts omit this field. */
+  density?: ThemeDensity
+  /** Personal accent preset. Older Hosts omit this field. */
+  accent?: ThemeAccent
   /** Conversation content font size in px (integer within {@link FONT_SIZE_MIN}..{@link FONT_SIZE_MAX}). */
   fontSize: number
   /** Code-block font size in px (integer within the {@link FONT_SIZE_SPECS} `code` range). */
@@ -138,6 +178,8 @@ export function isFontSize(role: FontRole, px: number): boolean {
 /** Durable theme schema; also the wire envelope the browser scope validates against. */
 export const ThemeSettingsSchema: z<ThemeSettings> = z.object({
   [THEME_PREFERENCE_FIELD]: z.union([...THEME_PREFERENCES]).default(DEFAULT_PREFERENCE),
+  density: themeDensitySchema,
+  accent: themeAccentSchema,
   [FONT_SIZE_FIELD]: fontSizeSchema(FONT_SIZE_SPECS.text),
   [FONT_SIZE_SPECS.code.field]: fontSizeSchema(FONT_SIZE_SPECS.code),
   [FONT_SIZE_SPECS.terminal.field]: fontSizeSchema(FONT_SIZE_SPECS.terminal),

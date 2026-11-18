@@ -41,14 +41,19 @@ export function CharterDraft({ profile, port, t }: CharterDraftProps): ReactNode
   const submit = async (): Promise<void> => {
     if (patch === null || saved !== null) return
     setBusy(true); setFailure(null); setSaved(null)
-    const result = await port.draftCharter({
-      residentId: profile.residentId, baseRevision: profile.revision, patch, reason: form.reason.trim(),
-    })
-    setBusy(false)
-    if (result.ok) {
-      setSaved(result.value.proposalId)
-      setForm(previous => ({ ...previous, reason: '' }))
-    } else setFailure(failureMessage(result.error))
+    try {
+      const result = await port.draftCharter({
+        residentId: profile.residentId, baseRevision: profile.revision, patch, reason: form.reason.trim(),
+      })
+      if (result.ok) {
+        setSaved(result.value.proposalId)
+        setForm(previous => ({ ...previous, reason: '' }))
+      } else setFailure(failureMessage(result.error))
+    } catch {
+      setFailure({ key: 'error.transport' })
+    } finally {
+      setBusy(false)
+    }
   }
   return (
     <section className={css.section} aria-labelledby="resident-draft">
@@ -81,6 +86,19 @@ export function CharterDraft({ profile, port, t }: CharterDraftProps): ReactNode
             </label>
           ))}
         </fieldset>
+        <fieldset className={css.levels}>
+          <legend>{t('summary.budget')}</legend>
+          <label className={css.field}>
+            <span>{t('draft.costLimit')}</span>
+            <input type="number" min="0" step="any" className={css.input} value={form.costLimit}
+              onChange={(event) => { edit({ costLimit: event.target.value }) }} />
+          </label>
+          <label className={css.field}>
+            <span>{t('draft.tokenLimit')}</span>
+            <input type="number" min="0" step="1" className={css.input} value={form.tokenLimit}
+              onChange={(event) => { edit({ tokenLimit: event.target.value }) }} />
+          </label>
+        </fieldset>
         <label className={css.field}>
           <span>{t('draft.reason')}</span>
           <textarea
@@ -94,7 +112,7 @@ export function CharterDraft({ profile, port, t }: CharterDraftProps): ReactNode
         {failure === null ? null : <Failure t={t} message={failure} />}
         {saved === null ? null : <p className={css.notice} role="status">{t('draft.saved', { id: saved, revision: profile.revision })}</p>}
         <div className={css.actions}>
-          <button type="submit" className={css.button} disabled={busy || saved !== null || patch === null || !validReason(form.reason)}>{t('draft.submit')}</button>
+          <button type="submit" className={css.primaryButton} disabled={busy || saved !== null || patch === null || !validReason(form.reason)}>{t('draft.submit')}</button>
         </div>
       </form>
     </section>

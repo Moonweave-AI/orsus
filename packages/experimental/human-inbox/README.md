@@ -76,7 +76,7 @@ When a human's access may be revoked during a queued decision, the Host controll
 
 ### Storage
 
-The `inbox_item` storage domain holds the `items` table and the append-only `inbox_audit` table. Each post, decision, or expiry stores the item and its audit entry in one transaction. The audit records the actor, time, and optional note in commit order. Observers receive changes after both records commit.
+The `inbox_item` storage domain holds the `items` table and the append-only `inbox_audit` table. Each post, decision, or expiry stores the item and its audit entry in one transaction. The audit records the actor, time, and optional note in commit order. Observers receive changes after both records commit. `setLater` updates one recipient’s queue in the same transaction as its deferred or restored audit entry. This change leaves the item’s lifecycle and expiry intact and does not wake approval waiters. `reply` checks the replying human and original sender before storing a new mention and its audit entry.
 
 The storage route for `inbox_item` must support atomic batches, as SQLite and single-document JSON do. The plugin fails to load on an unsupported route.
 

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { SpaceMemberRef } from '@moonweaveai/dsh-space/types'
 import { memberRefKey } from '@moonweaveai/dsh-space/types'
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
@@ -46,12 +46,6 @@ export function MemberPicker({ t, options, value, multiple, onChange }: MemberPi
     else onChange(multiple ? [...value, ref] : [ref])
   }
 
-  function onKeyDown(event: KeyboardEvent, ref: SpaceMemberRef): void {
-    if (event.key !== 'Enter' && event.key !== ' ') return
-    event.preventDefault()
-    toggle(ref)
-  }
-
   return (
     <div className={css.picker}>
       <input
@@ -62,22 +56,16 @@ export function MemberPicker({ t, options, value, multiple, onChange }: MemberPi
         placeholder={t('member.search')}
         onChange={(event) => { setQuery(event.target.value) }}
       />
-      <ul className={css.list} role="listbox" aria-multiselectable={multiple}>
+      <ul className={css.list}>
         {shown.map((option) => {
           const key = memberRefKey(option.ref)
           return (
-            <li
-              key={key}
-              className={css.option}
-              role="option"
-              tabIndex={0}
-              aria-selected={selected.has(key)}
-              onClick={() => { toggle(option.ref) }}
-              onKeyDown={(event) => { onKeyDown(event, option.ref) }}
-            >
-              <MemberAvatar kind={option.ref.kind} name={option.name} />
-              <span className={css.name}>{option.name}</span>
-              <span className={css.kind}>{t(option.ref.kind === 'human' ? 'member.kind.human' : 'member.kind.agent')}</span>
+            <li key={key}>
+              <button type="button" className={css.option} aria-pressed={selected.has(key)} onClick={() => { toggle(option.ref) }}>
+                <MemberAvatar kind={option.ref.kind} name={option.name} />
+                <span className={css.name}>{option.name}</span>
+                <span className={css.kind}>{t(option.ref.kind === 'human' ? 'member.kind.human' : 'member.kind.agent')}</span>
+              </button>
             </li>
           )
         })}

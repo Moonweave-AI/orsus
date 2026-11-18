@@ -67,7 +67,13 @@ export class AutomationsController extends TypertRemoteService {
         signal.throwIfAborted()
         const access = pageAccess(this.ctx, this.spaceId, member.principalId, rule.scopePage)
         if (access.access !== 'visible') continue
-        cards.push(toCard(rule, access.title, canWrite(this.ctx, rule.scopePage, rule.authorizer)))
+        const authorizerActive = canWrite(this.ctx, rule.scopePage, rule.authorizer)
+        const latest = this.ctx.automations.runs({ ruleId: rule.id, limit: 1 })
+          .find(run => run.pageId === undefined || pageAccess(this.ctx, this.spaceId, member.principalId, run.pageId).access === 'visible')
+        cards.push({ ...toCard(rule, access.title, authorizerActive),
+          editable: rule.origin.kind === 'native' && rule.authorizer === member.principalId && authorizerActive,
+          ...(latest === undefined ? {} : { latest: { startedAt: latest.startedAt, outcome: latest.outcome } }),
+        })
       }
       cards.sort((left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id))
       const rules = cards.slice(0, this.settings.maxListedRules)

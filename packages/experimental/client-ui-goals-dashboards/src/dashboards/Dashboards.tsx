@@ -1,6 +1,6 @@
 /** Read-only dashboard page with an empty-dashboard create action. */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Button, IconPlusOutlineRegular, IconRefreshOutlineRegular, Input, Modal, SegmentedTabs, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import type { DashboardKey } from './locales.ts'
@@ -48,11 +48,14 @@ function pageBusy(load: Load): boolean {
  * @returns localized dashboard page.
  */
 export function Dashboards({ port, t, longListThreshold, accessSignal }: DashboardsProps): ReactNode {
+  const tabsId = useId()
   const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [title, setTitle] = useState('')
+  const [shareOpen, setShareOpen] = useState(false)
+  const [copied, setCopied] = useState<'success' | 'failure' | null>(null)
   const pendingTitle = useRef<string | null>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -95,6 +98,12 @@ export function Dashboards({ port, t, longListThreshold, accessSignal }: Dashboa
   }, [port, attempt, selectedId, accessSignal])
   const reload = (): void => { setAttempt(value => value + 1) }
   const busy = pageBusy(load)
+  const reference = load.status === 'ready' ? load.selected?.reference : undefined
+  const dashboardPages = load.status === 'ready' ? load.pages : []
+  const [firstDashboard, ...otherDashboards] = dashboardPages
+  const toTab = (page: DashboardPageSummary) => ({
+    value: page.id, label: page.title, id: `${tabsId}-${page.id}`, panelId: `${tabsId}-panel`,
+  })
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
     const next = title.trim()
@@ -103,13 +112,18 @@ export function Dashboards({ port, t, longListThreshold, accessSignal }: Dashboa
     reload()
   }
   if (load.status === 'loading') {
-    return <div className={`${css.page} ${css.loading}`} role="status" aria-label={t('loading')}><StateDot state="ongoing" /></div>
+    return <article className={css.page}><h1>{t('panel')}</h1><div className={css.loading} role="status" aria-label={t('loading')}><span /><span /><span /></div></article>
   }
   return (
     <article className={css.page}>
       <header className={css.heading}>
         <h1>{t('panel')}</h1>
-        <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('refresh')}</Button>
+        <div className={css.headerActions}>
+          <Tooltip label={t('refresh')}>
+            <Button variant="ghost" size="sm" aria-label={t('refresh')} onClick={reload} disabled={busy}><IconRefreshOutlineRegular size={16} /></Button>
+          </Tooltip>
+          {reference === undefined ? null : <Button variant="outline" size="sm" onClick={() => { setCopied(null); setShareOpen(true) }}>{t('share')}</Button>}
+        </div>
       </header>
       {load.failure === undefined ? null : (
         <div className={css.notice}>
@@ -119,28 +133,37 @@ export function Dashboards({ port, t, longListThreshold, accessSignal }: Dashboa
       )}
       {load.status !== 'ready' ? null : (
         <>
-          {load.pages.length === 0 ? <p>{t('empty')}</p> : (
-            <select
-              className={css.select}
-              aria-label={t('choose')}
-              /* v8 ignore next -- an empty selection renders the empty state instead of this control */
-              value={load.selected?.page.id ?? ''}
-              onChange={(event) => { setSelectedId(event.target.value) }}
-            >
-              {load.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
-            </select>
-          )}
-          {load.selected === null ? null : (
-            <div className={css.cards} role="group" aria-label={t('cards')} data-long={longAttribute(load.selected.cards.length, threshold)}>
-              {load.selected.cards.map(card => <DashboardCard key={card.id} card={card} t={t} />)}
-            </div>
-          )}
+          {load.selected === null || firstDashboard === undefined ? null : <SegmentedTabs className={css.tabs} appearance="line" label={t('choose')}
+            value={load.selected.page.id} onChange={setSelectedId}
+            items={[toTab(firstDashboard), ...otherDashboards.map(toTab)]} />}
+          {load.pages.length === 0 ? <p className={css.empty}>{t('empty')}</p> : null}
           <form className={css.create} onSubmit={submit}>
-            <input aria-label={t('newTitle')} value={title} onChange={(event) => { setTitle(event.target.value) }} />
-            <Button type="submit" variant="outline" size="sm" disabled={busy || title.trim() === ''}>{t('create')}</Button>
+            <Input aria-label={t('newTitle')} placeholder={t('newTitle')} value={title} onChange={(event) => { setTitle(event.target.value) }} />
+            <Button type="submit" variant="primary" size="sm" disabled={busy || title.trim() === ''}>
+              <IconPlusOutlineRegular size={14} />{t('create')}</Button>
           </form>
+          {load.selected === null ? null : (
+            <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${load.selected.page.id}`}>
+              <div className={css.cards} role="group" aria-label={t('cards')} data-long={longAttribute(load.selected.cards.length, threshold)}>
+                {load.selected.cards.toSorted((a, b) => Number(b.kind === 'metric') - Number(a.kind === 'metric'))
+                  .map(card => <DashboardCard key={card.id} card={card} t={t} />)}
+              </div>
+            </section>
+          )}
         </>
       )}
+      {reference === undefined ? null : <Modal open={shareOpen} title={t('share')} closeLabel={t('share.close')}
+        onClose={() => { setShareOpen(false) }}>
+        <div className={css.share}>
+          <p>{t('share.scope')}</p>
+          <Input aria-label={t('share.reference')} readOnly value={reference} onFocus={(event) => { event.currentTarget.select() }} />
+          <Button size="sm" variant="primary" onClick={() => {
+            void Promise.resolve().then(() => navigator.clipboard.writeText(reference))
+              .then(() => { setCopied('success') }, () => { setCopied('failure') })
+          }}>{t('share.copy')}</Button>
+          {copied === 'success' ? <p role="status">{t('share.copied')}</p> : copied === 'failure' ? <p role="alert">{t('share.copyFailed')}</p> : null}
+        </div>
+      </Modal>}
     </article>
   )
 }

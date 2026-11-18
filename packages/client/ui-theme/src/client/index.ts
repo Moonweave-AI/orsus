@@ -23,14 +23,15 @@ import type { AppearanceRowInjected } from './AppearanceRow.tsx'
 import { AppearanceRow } from './AppearanceRow.tsx'
 import type { FontSettingsInjected } from './FontSettingsGroup.tsx'
 import { FontSettingsGroup } from './FontSettingsGroup.tsx'
-import { createAppearanceRowStore, createFontRowStore } from './settings-store.ts'
+import { createAppearanceRowStore, createFontRowStore, type PersonalAppearance } from './settings-store.ts'
 import { installThemeStyles } from './styles.ts'
 import { en, zh, type ThemeKey } from './locales.ts'
+import { appearanceTokens } from '../appearance-tokens.ts'
 import {
   DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
-  fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, sectionFontSizes,
+  fontFamilyVariable, isFontSize, isThemeAccent, isThemeDensity, isThemePreference, normalizeFontFamily, sectionFontSizes,
   THEME_PREFERENCE_FIELD, THEME_SETTINGS_NAMESPACE,
-  type FontFamilies, type FontRole, type FontSizes, type ThemePreference, type ThemeSettings,
+  type FontFamilies, type FontRole, type FontSizes, type ThemeAccent, type ThemeDensity, type ThemePreference, type ThemeSettings,
 } from '../theme-settings.ts'
 
 export type { AppearanceRowComponentProps, AppearanceRowInjected } from './AppearanceRow.tsx'
@@ -84,6 +85,8 @@ export interface ThemeDefinition {
 export interface ThemeSnapshot {
   /** The persisted preference (may be `system`). */
   preference: ThemePreference
+  /** Personal appearance controls on hosts exposing both fields. */
+  appearance?: PersonalAppearance
   /** Integer px font sizes by role, each within its `FONT_SIZE_SPECS` range (`text` is the conversation content size). */
   fontSizes: FontSizes
   /** Normalized user font lists by role; `''` selects the role's built-in stack. */
@@ -167,6 +170,9 @@ export class ThemeRuntime {
   private readonly host: ConfigForm<ThemeSettings>
   private themes: ThemeDefinition[] = [...BUILTIN_THEMES]
   private preference: ThemePreference
+  private density: ThemeDensity = 'default'
+  private accent: ThemeAccent = 'violet'
+  private appearanceAccess: 'hidden' | 'readonly' | 'writable' = 'hidden'
   private fontSizes: FontSizes = bootstrapFontSizes()
   private fontFamilies: FontFamilies = bootstrapFontFamilies()
   private revision = 0
@@ -187,6 +193,13 @@ export class ThemeRuntime {
     this.ctx = ctx
     this.host = host
     this.preference = DEFAULT_PREFERENCE
+    if (typeof document !== 'undefined') {
+      const { dsBootAccent, dsBootDensity } = document.body.dataset
+      const inlinedPreference = document.documentElement.dataset.dsThemeSource
+      if (isThemePreference(inlinedPreference)) this.preference = inlinedPreference
+      if (isThemeAccent(dsBootAccent)) this.accent = dsBootAccent
+      if (isThemeDensity(dsBootDensity)) this.density = dsBootDensity
+    }
     // Non-browser runs (node e2e booting the client tree) have no matchMedia.
     this.media = typeof matchMedia === 'undefined' ? undefined : matchMedia('(prefers-color-scheme: dark)')
     this.snapshot = this.buildSnapshot()
@@ -246,6 +259,28 @@ export class ThemeRuntime {
     if (this.preference === id) return
     this.preference = id as ThemePreference
     if (isThemePreference(id)) this.write(() => this.host.set(THEME_PREFERENCE_FIELD, id))
+    this.publish()
+  }
+
+  /**
+   * Apply and save the personal list density when the Host accepts preference writes.
+   * @param density - row density to apply across supported lists and navigation.
+   */
+  setDensity(density: ThemeDensity): void {
+    if (this.appearanceAccess !== 'writable' || !isThemeDensity(density) || this.density === density) return
+    this.density = density
+    this.write(() => this.host.set('density', density).catch(() => false))
+    this.publish()
+  }
+
+  /**
+   * Apply and save the personal accent when the Host accepts preference writes.
+   * @param accent - preset used for emphasis in the active color scheme.
+   */
+  setAccent(accent: ThemeAccent): void {
+    if (this.appearanceAccess !== 'writable' || !isThemeAccent(accent) || this.accent === accent) return
+    this.accent = accent
+    this.write(() => this.host.set('accent', accent).catch(() => false))
     this.publish()
   }
 
@@ -313,13 +348,21 @@ export class ThemeRuntime {
   /** Adopt the scope's accepted durable preference without writing it back. */
   private adopt(): void {
     if (this.pendingWrites > 0) return
-    const section = this.host.getSnapshot().value
+    const { value: section, status, writable } = this.host.getSnapshot()
     if (section === undefined) return
+    const appearanceAccess = status === 'ready' && isThemeDensity(section.density) && isThemeAccent(section.accent)
+      ? (writable ? 'writable' : 'readonly') : 'hidden'
+    const density = isThemeDensity(section.density) ? section.density : 'default'
+    const accent = isThemeAccent(section.accent) ? section.accent : 'violet'
     const fontFamilies = durableFontFamilies(section)
     const fontSizes = sectionFontSizes(section)
     if (this.preference === section.preference
+      && this.appearanceAccess === appearanceAccess && this.density === density && this.accent === accent
       && FONT_ROLES.every(role => this.fontSizes[role] === fontSizes[role] && this.fontFamilies[role] === fontFamilies[role])) return
     this.preference = section.preference
+    this.appearanceAccess = appearanceAccess
+    this.density = density
+    this.accent = accent
     this.fontSizes = fontSizes
     this.fontFamilies = fontFamilies
     this.publish()
@@ -388,6 +431,9 @@ export class ThemeRuntime {
     if (active === undefined) throw new Error(`theme registry lost "${resolvedId}"`)
     return Object.freeze({
       preference: this.preference,
+      ...(this.appearanceAccess === 'hidden' ? {} : {
+        appearance: Object.freeze({ density: this.density, accent: this.accent, writable: this.appearanceAccess === 'writable' }),
+      }),
       fontSizes: this.fontSizes,
       fontFamilies: this.fontFamilies,
       active: this.composeActive(active),
@@ -403,8 +449,9 @@ export class ThemeRuntime {
    * Without layers the registered definition passes through by identity.
    */
   private composeActive(active: ThemeDefinition): ThemeDefinition {
-    if (this.overrides.size === 0) return active
-    const tokens: ThemeTokens = { ...active.tokens }
+    const personal = appearanceTokens(this.density, this.accent, active.colorScheme === 'dark')
+    if (this.overrides.size === 0 && Object.keys(personal).length === 0) return active
+    const tokens: ThemeTokens = { ...personal, ...active.tokens }
     for (const layer of [...this.overrides.values()].sort((a, b) => a.seq - b.seq)) {
       for (const [name, modes] of Object.entries(layer.tokens)) {
         tokens[name] = modes[active.colorScheme]
@@ -554,7 +601,7 @@ export function apply(ctx: ClientContext): void {
   const fontStore = createFontRowStore()
   let fontBound: BoundActions<typeof fontStore> | undefined
   const sync = (snapshot: ThemeSnapshot): void => {
-    bound?.sync(snapshot.preference, snapshot.revision)
+    bound?.sync(snapshot.preference, snapshot.revision, snapshot.appearance)
     fontBound?.sync(snapshot.fontSizes, snapshot.fontFamilies, snapshot.revision)
   }
   ctx.on('theme/change', sync)
@@ -565,6 +612,8 @@ export function apply(ctx: ClientContext): void {
     sync(theme.getTheme())
     return {
       setTheme: (id) => { theme.setTheme(id) },
+      setDensity: (density) => { theme.setDensity(density) },
+      setAccent: (accent) => { theme.setAccent(accent) },
     }
   }
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({

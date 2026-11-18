@@ -29,7 +29,7 @@ describe('SidebarRoot.module.css', () => {
   it('scrolls navigation as one bounded column while controls and footer retain their height', () => {
     const region = declarations('.regionArea')
     expect(region?.get('flex')).toBe('var(--dsh-sidebar-list-share) 1 0%')
-    expect(region?.get('min-height')).toBe('96px')
+    expect(region?.get('min-height')).toBe('0')
     expect(region?.get('overflow-y')).toBe('auto')
     expect(region?.get('overflow-x')).toBe('hidden')
     expect(region?.get('scrollbar-gutter')).toBe('stable')
@@ -59,13 +59,14 @@ describe('SidebarRoot.module.css', () => {
     expect(nav?.get('overflow-y')).toBe('auto')
     expect(nav?.get('overflow-x')).toBe('hidden')
     expect(list?.get('overflow-y')).toBe('auto')
-    expect(Number.parseInt(list?.get('min-height') ?? '0', 10)).toBeGreaterThan(0)
+    expect(Number.parseInt(list?.get('min-height') ?? '0', 10)).toBe(0)
   })
 
   it('keeps navigation rows compact and signals overflow', () => {
-    expect(declarations('.panelRow')?.get('min-height')).toBe('32px')
-    expect(declarations('.groupHeader')?.get('min-height')).toBe('24px')
-    expect(declarations('.panelList')?.get('scroll-snap-type')).toBe('y proximity')
+    expect(declarations('.root')?.get('--dsh-sidebar-section-height')).toBe('calc(32px + var(--dsh-ui-density-offset, 0px))')
+    expect(declarations('.panelRow')?.get('min-height')).toBe('var(--dsh-sidebar-section-height)')
+    expect(declarations('.groupHeader')?.get('min-height')).toBe('var(--dsh-sidebar-section-height)')
+    expect(declarations('.panelList')?.get('scroll-snap-type')).toBeUndefined()
     // The fade sits in an @supports block that the flat declaration reader skips.
     expect(css).toMatch(/@supports \(animation-timeline: scroll\(\)\)[^}]*\.panelList \{[^}]*mask-image:[^}]*var\(--dsh-nav-fade\)/)
     expect(css).toContain('animation-timeline: scroll(self block);')
@@ -73,7 +74,7 @@ describe('SidebarRoot.module.css', () => {
 
   it('shares and cancels the wide shell trailing padding structurally', () => {
     const root = declarations('.root')
-    expect(root?.get('--dsh-sidebar-inline-padding')).toBe('12px')
+    expect(root?.get('--dsh-sidebar-inline-padding')).toBe('8px')
     expect(root?.get('padding')).toBe('6px var(--dsh-sidebar-inline-padding)')
     expect(declarations('.regionArea')?.get('margin-left')).toBe('-4px')
     expect(declarations('.regionArea')?.get('padding-left')).toBe('4px')
@@ -113,8 +114,8 @@ describe('SidebarRoot.module.css', () => {
     expect(declarations('.brandIdentity')?.get('height')).toBe('24px')
     expect(declarations('.brandName')?.get('height')).toBe('24px')
     expect(declarations('.brandName')?.get('line-height')).toBe('24px')
-    expect(declarations('.brandName')?.get('font-size')).toBe('18px')
-    expect(declarations('.fallbackBrandName')?.get('font-size')).toBe('17px')
+    expect(declarations('.brandName')?.get('font-size')).toBe('16px')
+    expect(declarations('.fallbackBrandName')?.get('font-size')).toBe('16px')
     expect(declarations('.fallbackBrandName')?.get('white-space')).toBe('nowrap')
   })
 })

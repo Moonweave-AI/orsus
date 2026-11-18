@@ -3,6 +3,7 @@ import { Button, IconSendOutlineRegular } from '@moonweaveai/dsh-client-ui-primi
 import { insertMention, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { ChatMemberView } from './types.ts'
 import css from './SpaceChat.module.css'
+import { ChatAvatar } from './ChatPlaceholders.tsx'
 
 /** Props of the message composer. */
 export interface ComposerProps {
@@ -26,6 +27,8 @@ export interface ComposerProps {
  */
 export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps): ReactNode {
   const [menu, setMenu] = useState(false)
+  const [query, setQuery] = useState<string>()
+  const [highlighted, setHighlighted] = useState(0)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<Notice>()
   const area = useRef<HTMLTextAreaElement>(null)
@@ -35,6 +38,20 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
   const caret = useRef<number>()
   const selection = useRef({ start: 0, end: 0 })
   const menuId = useId()
+  const matches = query === undefined ? residents : residents.filter(resident =>
+    resident.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
+  const closeMenu = (): void => { setMenu(false); setQuery(undefined); setHighlighted(0) }
+
+  const readMention = (target: HTMLTextAreaElement): void => {
+    const end = target.selectionStart
+    const match = target.selectionStart === target.selectionEnd && /(?:^|\s)@([^@\s:]*)$/u.exec(target.value.slice(0, end))
+    if (!match) { closeMenu(); return }
+    const fragment = match[1] ?? ''
+    selection.current = { start: end - fragment.length - 1, end }
+    setQuery(fragment)
+    setHighlighted(0)
+    setMenu(true)
+  }
 
   useLayoutEffect(() => {
     if (caret.current === undefined) return
@@ -58,7 +75,23 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
     selection.current = { start: target.selectionStart, end: target.selectionEnd }
   }
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+    if (event.nativeEvent.isComposing) return
+    if (menu && query !== undefined) {
+      if (event.key === 'Escape') { event.preventDefault(); closeMenu(); return }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        const step = event.key === 'ArrowDown' ? 1 : -1
+        setHighlighted(index => Math.max(0, Math.min(matches.length - 1, index + step)))
+        return
+      }
+      const selected = matches[highlighted]
+      if (event.key === 'Enter' && !event.shiftKey && selected !== undefined) {
+        event.preventDefault()
+        mention(selected.id)
+        return
+      }
+    }
+    if (event.key !== 'Enter' || event.shiftKey) return
     event.preventDefault()
     send()
   }
@@ -66,12 +99,12 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
     const next = insertMention(draft, selection.current, residentId)
     caret.current = next.caret
     onDraft(next.text)
-    setMenu(false)
+    closeMenu()
   }
   useEffect(() => {
     if (!menu) return undefined
     const away = (event: PointerEvent): void => {
-      if (!wrap.current?.contains(event.target as Node)) setMenu(false)
+      if (!wrap.current?.contains(event.target as Node) && event.target !== area.current) closeMenu()
     }
     document.addEventListener('pointerdown', away)
     return () => { document.removeEventListener('pointerdown', away) }
@@ -79,7 +112,7 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
   const menuKey = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return
     event.stopPropagation()
-    setMenu(false)
+    closeMenu()
     mentionButton.current?.focus()
   }
 
@@ -96,30 +129,40 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
         aria-describedby={`${menuId}-hint`}
         readOnly={sending}
         aria-busy={sending}
-        onChange={(event) => { remember(event.target); onDraft(event.target.value) }}
-        onBlur={(event) => { remember(event.target) }}
+        aria-controls={menu && query !== undefined ? menuId : undefined}
+        aria-activedescendant={menu && query !== undefined && matches[highlighted] ? `${menuId}-${highlighted}` : undefined}
+        onChange={(event) => { remember(event.target); readMention(event.target); onDraft(event.target.value) }}
+        onBlur={(event) => {
+          if (query === undefined) remember(event.target)
+          else if (!wrap.current?.contains(event.relatedTarget)) closeMenu()
+        }}
         onKeyDown={keyDown}
       />
-      <p id={`${menuId}-hint`} className={css.hint}>{t('composer.hint')}</p>
       {problem === undefined ? null : <p className={css.problem} role="alert">{t(problem.key, problem.params)}</p>}
       <div className={css.composerBar}>
         <div
           ref={wrap}
           className={css.mentionWrap}
           onKeyDown={menuKey}
-          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false) }}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeMenu() }}
         >
           <Button
             ref={mentionButton} variant="ghost" size="sm" aria-haspopup="true" aria-expanded={menu} aria-controls={menuId}
-            onClick={() => { setMenu(open => !open) }}
+            onClick={() => {
+              if (menu) closeMenu()
+              else { setQuery(undefined); setMenu(true) }
+            }}
           >
             {t('composer.mention')}
           </Button>
           {menu ? (
             <ul id={menuId} className={css.mentionList} aria-label={t('composer.mentionList')}>
-              {residents.length === 0 ? <li className={css.hint}>{t('composer.mentionNone')}</li> : residents.map(resident => (
+              {matches.length === 0 ? <li className={css.hint}>{t('composer.mentionNone')}</li> : matches.map((resident, index) => (
                 <li key={resident.id}>
-                  <button type="button" className={css.mentionItem} onClick={() => { mention(resident.id) }}>{resident.name}</button>
+                  <button id={`${menuId}-${index}`} type="button" className={css.mentionItem}
+                    data-highlighted={query !== undefined && index === highlighted ? 'true' : undefined}
+                    onPointerDown={(event) => { if (query !== undefined) event.preventDefault() }}
+                    onClick={() => { mention(resident.id) }}><ChatAvatar member={resident} />{resident.name}</button>
                 </li>
               ))}
             </ul>
@@ -129,6 +172,7 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
           {t('composer.send')}
         </Button>
       </div>
+      <p id={`${menuId}-hint`} className={css.composerHint}>{t('composer.hint')}</p>
     </form>
   )
 }

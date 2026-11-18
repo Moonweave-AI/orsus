@@ -19,6 +19,7 @@ type TimelineProps = {
 type BarPosition = { readonly left: number; readonly width: number; readonly point: number | null; readonly outside: boolean }
 type TimelinePosition = BarPosition & { readonly y: number }
 const UNDATED_HEADER_HEIGHT = 64
+const FULL_MONTH_LABEL_WIDTH = 104
 const date = (at: number): string => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 const month = (at: number): string => new Date(at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 
@@ -83,8 +84,14 @@ export function SpaceProjectTimeline({ model, selected, t, onSelect }: TimelineP
     <div className={css.viewport} role="region" aria-label={t('workbench.projectMap.gantt')} tabIndex={0} ref={viewport}>
       <div className={css.calendar} style={{ width: calendar.width, '--day-width': `${calendar.dayWidth}px` } as CSSProperties}>
         <div className={css.axis}>
-          <div className={css.months}>{calendar.months.map(item => <span key={item.at}
-            style={{ left: item.start * calendar.dayWidth, width: item.count * calendar.dayWidth }}>{month(item.at)}</span>)}</div>
+          <div className={css.months}>{calendar.months.map((item) => {
+            const width = item.count * calendar.dayWidth
+            const narrow = width < FULL_MONTH_LABEL_WIDTH
+            const label = month(item.at)
+            const text = narrow ? new Date(item.at).toLocaleDateString(undefined, { month: 'short' }) : label
+            return <span key={item.at} title={label} data-narrow={narrow}
+              style={{ left: item.start * calendar.dayWidth, width }}>{text}</span>
+          })}</div>
           <div className={css.days}>{calendar.days.map((day, index) => <time key={day.at} dateTime={new Date(day.at).toISOString()}
             data-weekend={day.weekend} data-today={index === todayIndex} style={{ width: calendar.dayWidth }}>
             <span>{scale === 'month' || day.number === 1 || day.number % 3 === 0 ? day.number : ''}</span>

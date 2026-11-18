@@ -6,6 +6,12 @@
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { HomeView } from './types.ts'
 
+/** Optional projection of the signal radar Remote used in Today’s summary. */
+export interface HomeSignalsPort {
+  /** Read the authorized radar summary. Older Hosts may omit the count. */
+  listStories(request: { readonly minRelevance?: number }, signal?: AbortSignal): Promise<RemoteResult<{ readonly newToday?: number }>>
+}
+
 /** Client-side view of the `home` Remote namespace. */
 export interface HomePort {
   /**

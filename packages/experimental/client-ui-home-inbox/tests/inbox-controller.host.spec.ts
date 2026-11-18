@@ -83,6 +83,7 @@ function fixture(options: Options = {}) {
   const principals = options.principals ?? { [ME]: { displayName: 'Me' }, [OTHER]: { displayName: 'Other Person' } }
   const residents = options.residents ?? { 'res-1': { name: 'Analyst' } }
   ctx.provide('spaceRegistry', {
+    listMembers: () => [],
     getPrincipal: (id: string) => {
       if (options.principalError !== undefined) throw options.principalError
       return principals[id]

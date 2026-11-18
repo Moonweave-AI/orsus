@@ -1,7 +1,7 @@
 /** Searchable editable shortcut reference and its General Settings row. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, IconCloseOutlineRegular, IconRefreshOutlineRegular, Modal, ShortcutKeys, Tooltip, Toast, focusWithoutRing, isBehindModal, rankByName } from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { ObservableSnapshot, PropsStore } from '@moonweaveai/dsh-client-store'
 import type { ShortcutCatalogEntry, ShortcutPlatform, Shortcuts } from '@moonweaveai/dsh-client-shortcuts/client'
 import { ShortcutEditor } from './Editor.tsx'
@@ -51,7 +51,7 @@ const coreActionOrder = new Map<string, number>([
  * @param props - shared dialog action and localized labels.
  * @returns the settings row.
  */
-export function ShortcutsRow({ actions, t, useCatalog }: PropsRuntime<'settings.general.item'> & Store & Locale & InjectFace<ReferenceInjected>) {
+export function ShortcutsRow({ actions, t, useCatalog }: Store & Locale & InjectFace<ReferenceInjected>) {
   const shortcut = useCatalog(rows => rows.find(row => row.id === 'shortcuts.open'))
   return <div className={css.setting}>
     <div className={css.settingText}>
@@ -71,10 +71,11 @@ export function ShortcutsRow({ actions, t, useCatalog }: PropsRuntime<'settings.
  * @returns the single reference dialog when open.
  */
 export function ShortcutReference({
-  useStore, actions, useCatalog, useConfig, useFixedCatalog, platform, runtime, edit, recording, describeBinding, t,
+  useStore, actions, useCatalog, useConfig, useFixedCatalog, platform, runtime, edit, recording, describeBinding, t, embedded = false,
 }:
-  PropsRuntime<'shell.overlay'> & Store & Locale & InjectFace<ReferenceInjected>) {
-  const { open, query, focusRequest } = useStore(state => state)
+  Store & Locale & InjectFace<ReferenceInjected> & { embedded?: boolean }) {
+  const { open: modalOpen, query, focusRequest } = useStore(state => state)
+  const open = embedded || modalOpen
   const catalog = useCatalog(value => value)
   const config = useConfig(value => value)
   const fixedCatalog = useFixedCatalog(value => value)
@@ -100,6 +101,7 @@ export function ShortcutReference({
     const dialog = search.current?.closest<HTMLElement>('[role="dialog"]')
     /* v8 ignore next -- Editor callbacks run while its reference dialog and search input are mounted. */
     if (dialog != null) focusWithoutRing(dialog, { preventScroll: true })
+    else search.current?.focus()
   }
   const closeReference = (): void => {
     if (busy) return
@@ -130,8 +132,8 @@ export function ShortcutReference({
     onError: (message: string) => { notify(message, true) } }
   useLayoutEffect(() => {
     const input = search.current
-    if (open && input !== null && !isBehindModal(input)) focusWithoutRing(input)
-  }, [open, focusRequest])
+    if (!embedded && open && input !== null && !isBehindModal(input)) focusWithoutRing(input)
+  }, [embedded, open, focusRequest])
   // Stop stays after the other fixed input actions.
   const entries = [
     ...catalog.map(row => ({
@@ -152,73 +154,79 @@ export function ShortcutReference({
       focusWithoutRing(input)
     }
   }, [open, resetRevision, modifiedCount])
-  return <><Modal open={open} onClose={closeReference} title={t('title')} headless
-    shortcutModal="shortcuts" className={css.dialog as string}>
-    <div className={css.contents} onPointerDownCapture={(event) => {
-      if (target === null || busy || !(event.target instanceof Element) || event.target.closest('button, input, a, [contenteditable="true"], [role="group"]') !== null) return
-      event.preventDefault()
-      closeEditor()
-    }}>
-      <header className={css.header}>
-        <h2 className={css.title}>{t('title')}</h2>
-        <button type="button" className={css.close} aria-label={t('close')} disabled={busy} onClick={closeReference}>
-          <IconCloseOutlineRegular size={14} />
-        </button>
-      </header>
-      <div className={css.searchRow}>
-        <div className={css.searchField} role="search" aria-label={t('search')}>
-          <svg className={css.searchIcon} width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-            <path d="M10.28 5.86536C10.28 3.41381 8.29245 1.42644 5.84094 1.42627C3.38929 1.42627 1.40186 3.4137 1.40186 5.86536C1.40203 8.31686 3.38939 10.3044 5.84094 10.3044C8.29234 10.3043 10.2799 8.31676 10.28 5.86536ZM11.4174 5.86536C11.4172 8.94498 8.92057 11.4416 5.84094 11.4418C2.76117 11.4418 0.263843 8.94509 0.263672 5.86536C0.263672 2.78548 2.76106 0.288086 5.84094 0.288086C8.92067 0.288258 11.4174 2.78559 11.4174 5.86536Z" fill="currentColor" />
-            <path d="M13.7372 12.9078L12.9323 13.7127L9.9732 10.7536L10.7781 9.94867L13.7372 12.9078Z" fill="currentColor" />
-          </svg>
-          <input ref={search} data-modal-autofocus className={css.search} type="search" aria-label={t('search')}
-            placeholder={t('search')} value={query} onChange={(event) => { actions.search(event.target.value) }} />
-          {query !== '' && <button type="button" className={css.clearSearch} aria-label={t('clear-search')}
-            onClick={() => { actions.search(''); search.current?.focus() }}><IconCloseOutlineRegular size={10} /></button>}
-        </div>
+  const resetButton = <button type="button" className={css.resetAll} disabled={busy || config.status !== 'ready' || modifiedCount === 0}
+    onClick={(event) => { event.currentTarget.focus(); setTarget(null); setResetRevision(config.revision) }}>
+    <IconRefreshOutlineRegular size={12} />{t('reset-all')}
+  </button>
+  const content = <div className={css.contents} onPointerDownCapture={(event) => {
+    if (target === null || busy || !(event.target instanceof Element) || event.target.closest('button, input, a, [contenteditable="true"], [role="group"]') !== null) return
+    event.preventDefault()
+    closeEditor()
+  }}>
+    {!embedded && <header className={css.header}>
+      <h2 className={css.title}>{t('title')}</h2>
+      <button type="button" className={css.close} aria-label={t('close')} disabled={busy} onClick={closeReference}>
+        <IconCloseOutlineRegular size={14} />
+      </button>
+    </header>}
+    {embedded && <p className={css.recordHelp}>{t('page-record-help')}</p>}
+    <div className={css.searchRow}>
+      <div className={css.searchField} role="search" aria-label={t('search')}>
+        <svg className={css.searchIcon} width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <path d="M10.28 5.86536C10.28 3.41381 8.29245 1.42644 5.84094 1.42627C3.38929 1.42627 1.40186 3.4137 1.40186 5.86536C1.40203 8.31686 3.38939 10.3044 5.84094 10.3044C8.29234 10.3043 10.2799 8.31676 10.28 5.86536ZM11.4174 5.86536C11.4172 8.94498 8.92057 11.4416 5.84094 11.4418C2.76117 11.4418 0.263843 8.94509 0.263672 5.86536C0.263672 2.78548 2.76106 0.288086 5.84094 0.288086C8.92067 0.288258 11.4174 2.78559 11.4174 5.86536Z" fill="currentColor" />
+          <path d="M13.7372 12.9078L12.9323 13.7127L9.9732 10.7536L10.7781 9.94867L13.7372 12.9078Z" fill="currentColor" />
+        </svg>
+        <input ref={search} data-modal-autofocus className={css.search} type="search" aria-label={t('search')}
+          placeholder={t('search')} value={query} onChange={(event) => { actions.search(event.target.value) }} />
+        {query !== '' && <button type="button" className={css.clearSearch} aria-label={t('clear-search')}
+          onClick={() => { actions.search(''); search.current?.focus() }}><IconCloseOutlineRegular size={10} /></button>}
       </div>
-      <div className={css.list} aria-busy={config.status === 'loading'}>
-        {(['application', 'input', 'menus', 'approval'] as const).map((group) => {
-          const rows = matches.filter(row => row.group === group)
-          if (rows.length === 0) return null
-          return <section key={group} aria-label={t(group)}>
-            {group !== 'application' && <h3 className={css.group}>{t(group)}</h3>}
-            <ul className={css.rows}>{rows.map(row => <li key={row.id} className={css.row}>
-              {'modified' in row && target?.id !== row.id && <button type="button" className={css.rowButton}
-                aria-label={t('edit-label', { command: row.label })} disabled={busy || config.status !== 'ready'}
-                onClick={() => { setTarget(row) }} />}
-              <span className={css.commandLabel}>{row.label}</span>
-              <span className={css.binding}>
-                {'modified' in row
-                  ? target?.id === row.id
-                    ? <ShortcutEditor key={row.id} target={row} {...editorProps} />
-                    : <>
-                      <span className={css.rowActions}><ShortcutIcon kind="edit" /></span>
-                      {row.keys.length === 0 ? <span className={css.unbound}>{t('unbound')}</span> : <ShortcutKeys keys={row.keys} className={css.keyBadge} />}
-                    </>
-                  : <ShortcutKeys keys={row.keys} className={css.fixedKeyBadge} />}
-              </span>
-            </li>)}</ul>
-          </section>
-        })}
-        {matches.length === 0 && <p className={css.hint} role="status">{t('empty')}</p>}
-      </div>
-      <footer className={css.footer}>
-        <button type="button" className={css.resetAll} disabled={busy || config.status !== 'ready' || modifiedCount === 0}
-          onClick={(event) => { event.currentTarget.focus(); setTarget(null); setResetRevision(config.revision) }}>
-          <IconRefreshOutlineRegular size={12} />{t('reset-all')}
-        </button>
-        {modifiedCount > 0 && <span className={css.modifiedCount}>{t('modified-count', { count: modifiedCount })}</span>}
-      </footer>
+      {embedded && resetButton}
     </div>
-  </Modal>
-  <Modal open={open && resetRevision !== null} title={t('reset-title')} description={t('reset-description')}
-    closeLabel={t('close-confirmation')} onClose={() => { if (!busy) setResetRevision(null) }}
-    footer={<>
-      <Button data-modal-autofocus disabled={busy} onClick={() => { setResetRevision(null) }}>{t('cancel')}</Button>
-      <Button variant="primary" disabled={busy || config.status !== 'ready'} onClick={() => { void resetAll() }}>{t('reset')}</Button>
-    </>} />
-  {toast !== null && <Toast key={toast.seq} text={toast.text} onDone={dismissToast}
-    icon={<ShortcutIcon kind={toast.error ? 'error' : 'success'} className={toast.error ? css.toastError : css.toastSuccess} />} />}
+    <div className={css.list} aria-busy={config.status === 'loading'}>
+      {(['application', 'input', 'menus', 'approval'] as const).map((group) => {
+        const rows = matches.filter(row => row.group === group)
+        if (rows.length === 0) return null
+        return <section key={group} aria-label={t(group)}>
+          {group !== 'application' && <h3 className={css.group}>{t(group)}</h3>}
+          <ul className={css.rows}>{rows.map(row => <li key={row.id} className={css.row}>
+            {!embedded && 'modified' in row && target?.id !== row.id && <button type="button" className={css.rowButton}
+              aria-label={t('edit-label', { command: row.label })} disabled={busy || config.status !== 'ready'}
+              onClick={() => { setTarget(row) }} />}
+            <span className={css.commandLabel}>{row.label}</span>
+            <span className={css.binding}>
+              {'modified' in row
+                ? target?.id === row.id
+                  ? <ShortcutEditor key={row.id} target={row} {...editorProps} />
+                  : <>
+                    {!embedded && <span className={css.rowActions}><ShortcutIcon kind="edit" /></span>}
+                    {row.keys.length === 0 ? <span className={css.unbound}>{t('unbound')}</span> : <ShortcutKeys keys={row.keys} className={css.keyBadge} />}
+                    {embedded && <button type="button" className={css.recordButton}
+                      aria-label={t('edit-label', { command: row.label })} disabled={busy || config.status !== 'ready'}
+                      onClick={() => { setTarget(row) }}>{t('record-action')}</button>}
+                  </>
+                : <ShortcutKeys keys={row.keys} className={css.fixedKeyBadge} />}
+            </span>
+          </li>)}</ul>
+        </section>
+      })}
+      {matches.length === 0 && <p className={css.hint} role="status">{t('empty')}</p>}
+    </div>
+    {(!embedded || modifiedCount > 0) && <footer className={css.footer}>
+      {!embedded && resetButton}
+      {modifiedCount > 0 && <span className={css.modifiedCount}>{t('modified-count', { count: modifiedCount })}</span>}
+    </footer>}
+  </div>
+  return <>
+    {embedded ? <div className={css.page}>{content}</div> :
+      <Modal open={open} onClose={closeReference} title={t('title')} headless shortcutModal="shortcuts" className={css.dialog as string}>{content}</Modal>}
+    <Modal open={open && resetRevision !== null} title={t('reset-title')} description={t('reset-description')}
+      closeLabel={t('close-confirmation')} onClose={() => { if (!busy) setResetRevision(null) }}
+      footer={<>
+        <Button data-modal-autofocus disabled={busy} onClick={() => { setResetRevision(null) }}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={busy || config.status !== 'ready'} onClick={() => { void resetAll() }}>{t('reset')}</Button>
+      </>} />
+    {toast !== null && <Toast key={toast.seq} text={toast.text} onDone={dismissToast}
+      icon={<ShortcutIcon kind={toast.error ? 'error' : 'success'} className={toast.error ? css.toastError : css.toastSuccess} />} />}
   </>
 }

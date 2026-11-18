@@ -6,7 +6,7 @@
 import type { SidebarPanelMetadata } from './contract/slots.ts'
 
 /** Group ids of the top navigation; each id keys a `group.<id>` dictionary entry. */
-export type NavigationGroupId = 'organization' | 'work' | 'insights'
+export type NavigationGroupId = 'personal' | 'organization' | 'work' | 'automation' | 'insights'
 
 /** One top-navigation entry: a single panel row or a labelled group of rows. */
 export type NavigationEntry =
@@ -18,21 +18,13 @@ interface GroupSpec {
   readonly members: readonly string[]
 }
 
-/**
- * Top-level order of the navigation. A string is a panel id shown as its own row; a group lists the panel ids it
- * holds, in display order. Organization holds the org-system pages (Org chart, Residents, Workforce), Work holds the
- * Space Projects & tasks panel, and Insights holds Goals, Signals, and Dashboards. The `schedules` panel (labelled
- * Automations) is its own row between Chat and Plugins.
- */
+/** Grouped navigation order; only registered panels appear. */
 export const NAVIGATION_LAYOUT: readonly (string | GroupSpec)[] = [
-  'home',
-  'inbox',
-  'planner',
+  { group: 'personal', members: ['home', 'inbox', 'planner', 'space-chat'] },
   { group: 'organization', members: ['org-chart', 'org-residents', 'workforce'] },
-  'space-chat',
-  'schedules',
   { group: 'work', members: ['teams'] },
-  { group: 'insights', members: ['goals', 'signals', 'dashboards'] },
+  { group: 'automation', members: ['goals', 'schedules'] },
+  { group: 'insights', members: ['signals', 'dashboards'] },
   'plugins',
 ]
 

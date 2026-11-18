@@ -10,6 +10,7 @@ import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
 import type { BonusNotice } from './bonus-notices.ts'
 import { ProfileHome } from './ProfileHome.tsx'
+import { SignOutDialog } from './SignOutDialog.tsx'
 import { UsageBoard } from './UsageBoard.tsx'
 import type { UsageReport } from './usage-view.ts'
 import css from './AccountSection.module.css'
@@ -107,11 +108,12 @@ export type AccountSectionProps =
   PropsRuntime<'settings.section'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>
 /** @param props - localized actions, account subscription, and the shared Platform page channel. @returns account settings UI. */
 export function AccountSection({
-  t, useAccount, useTheme, showLogin, cancel, avatarFailed, loadUsage, updateProfile,
+  t, useAccount, useTheme, showLogin, cancel, avatarFailed, loadUsage, updateProfile, fullPage, signOut, hasRunningAccountTasks,
 }: AccountSectionProps) {
   const { view: state, details, avatar, failed: streamFailed } = useAccount(value => value)
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
   const [failed, setFailed] = useState(false)
+  const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
   const [busy, setBusy] = useState(false)
   const profile = details?.profile?.status === 'ready' ? details.profile.value : undefined
   const attempt = state?.attempt
@@ -167,6 +169,11 @@ export function AccountSection({
         <ProfileHome loadUsage={loadUsage} name={profile?.name ?? null} contact={profile?.contact ?? null}
           avatar={avatar} avatarFailed={avatarFailed} {...(updateProfile === undefined ? {} : { updateProfile })} t={t} />
         <UsageBoard loadUsage={loadUsage} t={t} />
+        {fullPage && <div className={css.actions}><Button variant="outline" disabled={busy} onClick={() => {
+          void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
+        }}>{t('signOut')}</Button></div>}
+        {signOutImpact !== undefined && <SignOutDialog running={signOutImpact} signOut={signOut}
+          close={() => { setSignOutImpact(undefined) }} t={t} />}
       </>}
     </section>
   )

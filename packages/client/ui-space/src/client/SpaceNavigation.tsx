@@ -1,10 +1,7 @@
 /** Compact space navigation, with stable page identities and explicit management destinations. */
 import { useState } from 'react'
 import {
-  Button,
-  Input,
   Menu,
-  Modal,
   Tooltip,
   IconArchiveOutlineRegular,
   IconAgentPresetOutlineRegular,
@@ -28,6 +25,7 @@ import type { PageRecord } from '@moonweaveai/dsh-api-space-controller/types'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'
+import { SpaceCreationDialog } from './SpaceCreationWizard.tsx'
 import { SpaceProjectTree } from './SpaceProjectTree.tsx'
 import { ordinaryNavigationPages } from './ordinary-navigation.ts'
 import css from './SpaceNavigation.module.css'
@@ -78,7 +76,6 @@ export function SpaceNavigation({
   const [newOpen, setNewOpen] = useState(false)
   const [spacesOpen, setSpacesOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [spaceTitle, setSpaceTitle] = useState('')
   const pages = ordinaryNavigationPages(screen.snapshot)
   const recentPages = (screen.snapshot?.recentVisits ?? [])
     .flatMap((visit) => {
@@ -358,40 +355,8 @@ export function SpaceNavigation({
           }
         />
       </div>
-      <Modal
-        open={createOpen}
-        title={t('create.title')}
-        closeLabel={t('confirm.cancel')}
-        onClose={() => {
-          setCreateOpen(false)
-        }}
-      >
-        <form
-          className={css.createForm}
-          onSubmit={(event) => {
-            event.preventDefault()
-            void actions.createSpace(spaceTitle).then((created) => {
-              if (!created) return
-              setCreateOpen(false)
-              setSpaceTitle('')
-              onPageCreated()
-            })
-          }}
-        >
-          <Input
-            aria-label={t('create.placeholder')}
-            placeholder={t('create.placeholder')}
-            value={spaceTitle}
-            onChange={(event) => {
-              setSpaceTitle(event.target.value)
-            }}
-            required
-          />
-          <Button type="submit" variant="primary" disabled={spaceTitle.trim() === ''}>
-            {t('create.action')}
-          </Button>
-        </form>
-      </Modal>
+      {createOpen && <SpaceCreationDialog t={t} createSpace={actions.createSpace} onCancel={() => { setCreateOpen(false) }}
+        onFinish={(destination) => { setCreateOpen(false); select(destination) }} />}
     </aside>
   )
 }

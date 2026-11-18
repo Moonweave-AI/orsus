@@ -1177,6 +1177,7 @@ function installRangeGeometry(): void {
 }
 
 test('opens a new Workspace conversation through the Space panel action', async ({ mock, start }) => {
+  await evidenceLibrary(mock)
   const selectionKey = 'dsh.sessions.current'
   const previousSelection = localStorage.getItem(selectionKey)
   onTestFinished(() => {
@@ -1216,7 +1217,9 @@ test('opens a new Workspace conversation through the Space panel action', async 
   await act(async () => { ctx.uiWorkspace.openSession(currentId) })
   await expect.poll(() => ctx.sessions.retainInfo(currentId).getSnapshot().retainedBy.mainView, { timeout: 5000 }).toBe(1)
   const sidebar = within(await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 }))
-  fireEvent.click(sidebar.getByRole('button', { name: en['page.menu'] }))
+  const pageActions = sidebar.getByRole('button', { name: en['page.new'] }).parentElement
+  if (pageActions === null) throw new Error('The Space page actions did not mount')
+  fireEvent.click(within(pageActions).getByRole('button', { name: en['page.menu'] }))
   fireEvent.click(await within(document.body).findByRole('menuitem', { name: en['entry.home'] }, { timeout: 5000 }))
   expect(ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('spaces')
 

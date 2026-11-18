@@ -35,6 +35,7 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
     diff: z.string().optional(),
   }),
   section: z.string().min(1),
+  deferredFor: z.array(z.string().min(1)).optional(),
   state: z.enum(INBOX_ITEM_STATES),
   createdAt: epochMs,
   expiresAt: epochMs.optional(),

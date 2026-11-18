@@ -63,7 +63,7 @@
 }
 .navButton {
   width: 100%;
-  min-height: 32px;
+  min-height: calc(32px + var(--dsh-ui-density-offset, 0px));
   padding: 6px 10px;
   text-align: start;
 }
@@ -88,7 +88,7 @@
   margin-bottom: 4px;
   padding: 4px 62px 4px 4px;
   font-size: var(--dsh-sidebar-section-font-size, 14px) !important;
-  color: var(--dsw-alias-label-tertiary) !important;
+  color: var(--dsw-alias-label-secondary) !important;
 }
 .empty {
   margin: 3px 10px 7px;
@@ -101,7 +101,7 @@
 .pageRow {
   display: flex;
   align-items: center;
-  min-height: 30px;
+  min-height: calc(30px + var(--dsh-ui-density-offset, 0px));
   border-radius: var(--dsw-radius-md);
   position: relative;
 }
@@ -128,7 +128,7 @@
 .pageLink {
   flex: 1;
   min-width: 0;
-  min-height: 30px;
+  min-height: calc(30px + var(--dsh-ui-density-offset, 0px));
   padding: 4px 3px;
   text-align: start;
 }
@@ -207,11 +207,6 @@
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-bg-layer-2);
   font-size: 12px;
-}
-.createForm {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 .navigation button:focus-visible {
   outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));

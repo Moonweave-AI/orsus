@@ -11,6 +11,7 @@ import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-signals'
 import type {} from '@moonweaveai/dsh-experimental-workforce'
 import type {} from '@moonweaveai/dsh-space'
+import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import {
@@ -217,7 +218,11 @@ export class DashboardsController extends TypertRemoteService {
 
   private read(member: VerifiedSpaceMember, pageId: string, signal: AbortSignal): DashboardView {
     const page = this.dashboard(member, pageId)
-    return { page: summary(page), cards: projectCards(this.parseHead(page), this.gather(member, signal), signal) }
+    return {
+      page: summary(page),
+      cards: projectCards(this.parseHead(page), this.gather(member, signal), signal),
+      reference: contentReferenceLink({ type: 'page', spaceId: page.spaceId, pageId: page.id }),
+    }
   }
 
   private dashboard(member: VerifiedSpaceMember, pageId: string) {

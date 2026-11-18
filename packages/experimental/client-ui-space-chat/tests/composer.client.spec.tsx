@@ -80,11 +80,21 @@ describe('mentions', () => {
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     const list = screen.getByRole('list', { name: en['composer.mentionList'] })
-    expect(Array.from(list.querySelectorAll('button')).map(node => node.textContent)).toEqual(['Analyst', 'Builder'])
+    expect(Array.from(list.querySelectorAll('button')).map(node => node.lastChild?.textContent)).toEqual(['Analyst', 'Builder'])
     fireEvent.click(screen.getByRole('button', { name: 'Builder' }))
     expect(area.value).toBe('hello @agent:res-builder  world')
     expect(screen.queryByRole('list', { name: en['composer.mentionList'] })).toBeNull()
     await waitFor(() => { expect(document.activeElement).toBe(area) })
+  })
+
+  it('filters a typed @ mention and substitutes its token without sending', () => {
+    const { area, send } = setup()
+    fireEvent.change(area, { target: { value: 'Review @bu' } })
+    expect(screen.queryByRole('button', { name: 'Analyst' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Builder' })).toBeTruthy()
+    fireEvent.keyDown(area, { key: 'Enter' })
+    expect(area.value).toBe('Review @agent:res-builder ')
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('closes the list on Escape and returns focus to the Mention button, ignoring other keys', () => {

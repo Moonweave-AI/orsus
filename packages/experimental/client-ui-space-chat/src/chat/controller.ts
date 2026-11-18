@@ -133,7 +133,17 @@ export class SpaceChatController extends TypertRemoteService {
     const member = this.authenticate()
     const channelId = requireText(request, 'channelId', undefined)
     const content = requireText(request, 'content', this.config.spaceChat.contentMaxChars)
-    const posted = await this.guard(() => this.ctx.spaceChat.postMessage(actorOf(member), { channelId: ChannelId(channelId), content }))
+    const actor = actorOf(member)
+    const channel = ChannelId(channelId)
+    const reply = request.replyTo === undefined ? undefined : requireText(request, 'replyTo', 256)
+    if (reply !== undefined) {
+      const messages = await this.guard(() => this.ctx.spaceChat.messages(channel, actor))
+      if (!messages.some(message => message.id === reply)) throw invalidRequest('replyTo')
+      signal.throwIfAborted()
+    }
+    const posted = await this.guard(() => this.ctx.spaceChat.postMessage(actor, {
+      channelId: channel, content, ...(reply === undefined ? {} : { refs: [{ kind: 'message' as const, id: reply }] }),
+    }))
     return {
       message: this.messageView(posted.message, new Map()),
       deliveries: posted.deliveries.map(delivery => this.deliveryView(delivery)),

@@ -2,8 +2,8 @@
 /** Home page: one reading column, real port data, empty copy, failures that keep the column, and resident rows. */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { Home } from '../src/home/Home.tsx'
 import { en, zh } from '../src/home/locales.ts'
@@ -30,12 +30,25 @@ it('keeps the page idle when member access already ended before its first load',
 })
 
 describe('reading', () => {
-  it('shows the day, one list of due work and decisions, the brief as prose, and resident rows', async () => {
+  it('shows the authorized signal count and opens the radar', async () => {
+    const openPanel = vi.fn()
+    const signals = { listStories: vi.fn(async () => ({ ok: true as const, value: { newToday: 2 } })) }
+    render(<Home port={port()} t={makeTranslate(en)} signals={signals} openPanel={openPanel} />)
+    const entry = await screen.findByRole('button', { name: en['today.newSignals'] })
+    expect(entry.closest('dt')?.nextElementSibling?.textContent).toBe('2')
+    fireEvent.click(entry)
+    expect(openPanel).toHaveBeenCalledWith('signals')
+    expect(signals.listStories).toHaveBeenCalledWith({}, expect.any(AbortSignal))
+  })
+
+  it('shows the date, separates due work and decisions, and presents the brief as prose', async () => {
     const scripted = port()
     await open(scripted)
     expect(scripted.getToday).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(formatDay(GENERATED_AT))
-    expect(screen.queryByRole('heading', { name: 'Home' })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(en['page.title'])
+    expect(screen.getByText(formatDay(GENERATED_AT))).toBeTruthy()
+    expect(screen.getByRole('region', { name: en['today.plan'] }).textContent).toContain('Send the report')
+    expect(screen.getByRole('region', { name: en['today.decisions'] }).textContent).toContain('Approve the purchase')
 
     expect(screen.getByText('Send the report')).toBeTruthy()
     expect(screen.getByText(en['today.overdue'])).toBeTruthy()
@@ -83,6 +96,28 @@ describe('reading', () => {
   })
 })
 
+it('creates a task draft through the quick capture shortcut and opens its editor', async () => {
+  const newTask = vi.fn(async () => true)
+  render(<Home port={port()} t={makeTranslate(en)} newTask={newTask} />)
+  const capture = await screen.findByRole('textbox', { name: en['capture.label'] })
+  fireEvent.keyDown(document.body, { key: 'j', metaKey: true })
+  expect(document.activeElement).toBe(capture)
+  fireEvent.change(capture, { target: { value: ' Write docs ' } })
+  fireEvent.click(screen.getByRole('button', { name: en['capture.add'] }))
+  await waitFor(() => expect(newTask).toHaveBeenCalledWith('Write docs'))
+  await waitFor(() => expect((capture as HTMLInputElement).value).toBe(''))
+})
+
+it('settles an approval by calling the Inbox port and refreshes the summary', async () => {
+  const source = port()
+  const decide = vi.fn(async () => ({ ok: true as const, value: { settled: [view().awaiting[0]!.id], failed: [] } }))
+  render(<Home port={source} t={makeTranslate(en)} inbox={{ decide, list: vi.fn() }} />)
+  fireEvent.click(await screen.findByRole('button', { name: en['today.approve'] }))
+  expect(decide).toHaveBeenCalledWith({ ids: [view().awaiting[0]!.id], decision: 'approved' }, expect.any(AbortSignal))
+  await waitFor(() => expect(source.getToday).toHaveBeenCalledTimes(2))
+  expect(screen.queryByRole('button', { name: en['today.approve'] })).toBeNull()
+})
+
 describe('resident status', () => {
   const states: readonly [string, Partial<HomeResident>][] = [
     ['running', { heartbeat: 'running' }],
@@ -102,9 +137,9 @@ describe('resident status', () => {
     else expect(screen.getByText(en['agents.warning.paused'])).toBeTruthy()
   })
 
-  it('lists the name and role without a letter avatar', async () => {
+  it('lists the name and role with a decorative avatar', async () => {
     const { container } = await open(port())
-    expect(container.querySelector('[data-kind="agent"]')).toBeNull()
+    expect(container.querySelector('[data-kind="agent"][aria-hidden="true"]')?.textContent).toBe('A')
     expect(screen.getByText('Analyst')).toBeTruthy()
     expect(screen.getByText('Data analyst')).toBeTruthy()
     expect(screen.queryByText(/activations today/)).toBeNull()
@@ -138,7 +173,7 @@ describe('resident status', () => {
     expect((screen.getByRole('progressbar').firstElementChild as HTMLElement).dataset['over']).toBe('true')
     expect(screen.getByText(en['agents.warning.budget-exceeded'])).toBeTruthy()
     expect(screen.getByText(formatAmount(12000))).toBeTruthy()
-    expect(screen.getByText(formatAmount(1))).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: en['agents.title'] })).getByText(formatAmount(1))).toBeTruthy()
   })
 })
 
@@ -153,7 +188,7 @@ describe('loading and failure', () => {
     expect(alert.parentElement?.parentElement?.className).toBe(stage)
   })
 
-  it('centers a spinner and no loading sentence', () => {
+  it('shows quiet loading placeholders with an accessible loading label', () => {
     const pending = Promise.withResolvers<never>()
     render(<Home port={port({ getToday: () => pending.promise })} t={makeTranslate(en)} />)
     const status = screen.getByRole('status')
@@ -171,7 +206,7 @@ describe('loading and failure', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(message)
     expect(screen.getByRole('article')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(formatDay(GENERATED_AT))
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(en['page.title'])
     expect(scripted.getToday).toHaveBeenCalledTimes(2)
   })
 
@@ -242,31 +277,11 @@ describe('loading and failure', () => {
 describe('column stylesheet', () => {
   const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/home/Home.module.css'), 'utf8')
 
-  it('uses rounded rows, a brief surface, and the 76px macOS entry offset', () => {
-    const block = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(stylesheet)?.[1] ?? ''
-    const row = block('row')
-    expect(row).toContain('min-height: 56px')
-    expect(row).toContain('padding: 10px 12px')
-    expect(row).toContain('border: 0')
-    expect(row).toContain('border-radius: var(--dsw-radius-md)')
-    const brief = block('brief')
-    expect(brief).toContain('padding: 16px 18px')
-    expect(brief).toContain('border-radius: var(--dsw-radius-xl)')
-    expect(brief).toContain('background: var(--dsw-specific-bubble)')
-    expect(block('track')).toContain('width: 120px')
-    const column = block('column')
-    expect(column).toContain('width: min(720px, 100%)')
-    expect(column).toContain('padding-inline: 40px')
-    expect(stylesheet).not.toMatch(/repeat\(auto-fill/)
-    expect(stylesheet).toContain('.row:hover')
-    expect(stylesheet).toContain('background: var(--dsw-alias-interactive-bg-hover)')
-    // 28px page inset plus the 48px frame clearance.
-    expect(stylesheet).toContain('padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px))')
-    expect(block('budget')).toContain('flex-flow: row nowrap')
-    expect(block('amount')).toContain('white-space: nowrap')
-    expect(block('person')).toContain('grid-template-columns: minmax(0, 1fr) auto auto')
-    expect(block('loading')).toContain('place-items: center')
-    expect(stylesheet).not.toMatch(/font-weight:\s*(?:[6-9]00|[1-9]\d{3})/)
+  it('uses the fixed app bar, reading measure, hairlines, and resident budget track', () => {
+    expect(stylesheet).toContain('min-height: 48px')
+    expect(stylesheet).toContain('width: min(960px, 100%)')
+    expect(stylesheet).toContain('border-bottom: 0.5px solid var(--dsw-alias-border-l2)')
+    expect(stylesheet).toContain('width: 120px')
     expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
   })
 

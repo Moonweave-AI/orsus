@@ -8,7 +8,8 @@
 .calendar { position: relative; min-width: 100%; }
 .axis { position: sticky; z-index: 6; top: 0; background: var(--dsw-alias-bg-base); }
 .months { position: relative; height: 28px; color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 500; }
-.months > span { position: absolute; top: 0; box-sizing: border-box; padding: 7px 10px 3px; white-space: nowrap; }
+.months > span { position: absolute; top: 0; box-sizing: border-box; padding: 7px 10px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.months > span[data-narrow='true'] { padding-inline: 3px; text-align: center; }
 .days { display: flex; box-sizing: border-box; height: 30px; border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
 .days > time { flex: none; display: grid; place-items: center; box-sizing: border-box; color: var(--dsw-alias-label-secondary); font-size: 11px; }
 .days > time > span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; corner-shape: round; }

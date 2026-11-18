@@ -1,4 +1,7 @@
 - region "How much detail would you like to see?":
+  - progressbar "How much detail would you like to see?"
+  - strong: Cantilune
+  - text: 4 / 4
   - heading "How much detail would you like to see?" [level=1]
   - paragraph: This only changes how progress is shown, not what Cantilune can do.
   - radiogroup "How much detail would you like to see?":

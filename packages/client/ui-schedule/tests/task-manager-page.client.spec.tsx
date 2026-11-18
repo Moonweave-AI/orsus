@@ -704,20 +704,16 @@ describe('Task manager catalog', () => {
     const row = screen.getByRole('button', {
       name: 'Check metrics', description: /^Every 301 seconds.*Next scheduled time:/,
     })
-    const descriptionId = row.getAttribute('aria-describedby')!
-    const metadata = document.getElementById(descriptionId)!
-    const time = metadata.querySelector('time')!
+    const time = row.querySelector('time')!
     expect(time.dateTime).toBe(every.scheduledAt)
     // The line leads with the absolute stamp in the device zone and keeps the
     // distance in parentheses beside it.
     expect(time.textContent).toBe(absoluteNextRun(every.scheduledAt, en))
-    expect(relativeText(metadata)).toBe(relativeNextRun(every.scheduledAt, en))
+    expect(relativeText(row)).toBe(relativeNextRun(every.scheduledAt, en))
     expect(time.parentElement?.textContent)
       .toBe(`${en['list.nextPrefix']}${time.textContent} ${relativeNextRun(every.scheduledAt, en)}`)
-    expect(metadata.textContent).not.toContain(every.sessionId)
-    // Rows carry no Enabled word: every listed task is running unless the line
-    // says otherwise, so only the ended state is named.
-    expect(metadata.textContent).not.toContain(en['status.active'])
+    expect(row.textContent).not.toContain(every.sessionId)
+    expect(within(row).getByText(en['status.active'])).toBeDefined()
     row.focus()
     expect(document.activeElement).toBe(row)
     h.view.rerender(<TaskManagerPage {...h.props} t={makeTranslate(zh)} />)
@@ -725,7 +721,7 @@ describe('Task manager catalog', () => {
       name: 'Check metrics', description: /^每 301 秒.*下次计划时间：/,
     })).toBe(row)
     expect(time.textContent).toBe(absoluteNextRun(every.scheduledAt, zh))
-    expect(relativeText(metadata)).toBe(relativeNextRun(every.scheduledAt, zh))
+    expect(relativeText(row)).toBe(relativeNextRun(every.scheduledAt, zh))
     expect(time.parentElement?.textContent)
       .toBe(`${zh['list.nextPrefix']}${time.textContent} ${relativeNextRun(every.scheduledAt, zh)}`)
   })
@@ -770,8 +766,7 @@ describe('Task manager catalog', () => {
       const h = mount({ records: [soon] }, dictionary)
       const expected = dictionary === en ? 'in 2 hours' : '2小时后'
       const row = screen.getByRole('button', { name: 'Two hours out' })
-      const summary = row.querySelector<HTMLElement>(`.${css.rowSummary!}`)?.textContent ?? ''
-      expect(summary).toContain(expected)
+      expect(row.textContent).toContain(expected)
       // The distance itself renders no clock; the absolute stamp beside it does.
       expect(relativeText(row)).toBe(`(${expected})`)
       expect(relativeText(row) ?? '').not.toMatch(/\d{1,2}:\d{2}/)
@@ -1269,8 +1264,8 @@ describe('Task manager details', () => {
     expect(screen.getByRole('complementary')).toBe(detail)
     expect(screen.getByRole('button', { name: 'Review release' })).toBe(row)
     expect(row.getAttribute('aria-expanded')).toBe('true')
-    expect(row.querySelector('time')).toBeNull()
-    expect(document.getElementById(row.getAttribute('aria-describedby')!)?.textContent).toContain(dictionary['status.inactive'])
+    expect(row.querySelector('time')?.dateTime).toBe(ended.lastDelivery?.deliveredAt)
+    expect(within(row).getByText(dictionary['status.inactive'])).toBeDefined()
     expect(within(detail).getByText(dictionary['status.inactive'])).toBeDefined()
     expect(visibleText(detail, dictionary['detail.nextRun'])).toHaveLength(0)
     expect(nextRunTime(detail)).toBeNull()
@@ -1395,9 +1390,8 @@ describe('Task manager details', () => {
       useSessions: select => select(sessionsWithTitles({ [at.sessionId]: title })),
     })
     const row = screen.getByRole('button', { name: 'Review release' })
-    const metadata = document.getElementById(row.getAttribute('aria-describedby')!)!
-    expect(metadata.textContent).not.toContain(title)
-    expect(metadata.textContent).not.toContain(at.sessionId)
+    expect(row.textContent).not.toContain(title)
+    expect(row.textContent).not.toContain(at.sessionId)
     fireEvent.click(row)
     const detail = screen.getByRole('complementary', { name: en['detail.label'] })
     const link = within(detail).getByRole('button', {
@@ -1417,7 +1411,7 @@ describe('Task manager details', () => {
       useSessions: select => select(title === undefined ? sessions : sessionsWithTitles({ [at.sessionId]: title })),
     })
     const row = screen.getByRole('button', { name: 'Review release' })
-    expect(document.getElementById(row.getAttribute('aria-describedby')!)?.textContent).not.toContain(at.sessionId)
+    expect(row.textContent).not.toContain(at.sessionId)
     fireEvent.click(row)
     const detail = screen.getByRole('complementary', { name: en['detail.label'] })
     const link = within(detail).getByRole('button', { name: en['detail.openSession'] })
@@ -1429,7 +1423,7 @@ describe('Task manager details', () => {
       useSessions: select => select({ ...sessions, ids: [], byId: {} }),
     })
     const row = screen.getByRole('button', { name: 'Review release' })
-    expect(document.getElementById(row.getAttribute('aria-describedby')!)?.textContent).not.toContain(at.sessionId)
+    expect(row.textContent).not.toContain(at.sessionId)
     fireEvent.click(row)
     const detail = screen.getByRole('complementary', { name: en['detail.label'] })
     const link = within(detail).getByRole('button', { name: en['detail.openSession'] })

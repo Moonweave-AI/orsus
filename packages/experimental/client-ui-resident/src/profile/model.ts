@@ -105,6 +105,10 @@ export interface DraftForm {
   readonly accountabilities: string
   /** Chosen autonomy matrix. */
   readonly autonomy: AutonomyMatrix
+  /** Daily cost limit in dollars; empty leaves the policy uncapped. */
+  readonly costLimit: string
+  /** Daily token limit; empty leaves the policy uncapped. */
+  readonly tokenLimit: string
   /** Reason for the change. */
   readonly reason: string
 }
@@ -119,6 +123,8 @@ export function initialDraft(profile: ResidentProfileView): DraftForm {
     purpose: profile.charter.purpose,
     accountabilities: profile.charter.accountabilities.join('\n'),
     autonomy: profile.autonomy,
+    costLimit: profile.charter.budget.dailyCostLimitUsd?.toString() ?? '',
+    tokenLimit: profile.charter.budget.dailyTokenLimit?.toString() ?? '',
     reason: '',
   }
 }
@@ -133,7 +139,16 @@ export function draftPatch(profile: ResidentProfileView, form: DraftForm): Draft
   const purpose = form.purpose.trim()
   const accountabilities = form.accountabilities.split('\n').map(line => line.trim()).filter(line => line !== '')
   const autonomyChanged = ACTION_CLASSES.some(action => form.autonomy[action] !== profile.autonomy[action])
+  const cost = form.costLimit.trim() === '' ? undefined : Number(form.costLimit)
+  const tokens = form.tokenLimit.trim() === '' ? undefined : Number(form.tokenLimit)
+  if ((cost !== undefined && (!Number.isFinite(cost) || cost < 0))
+    || (tokens !== undefined && (!Number.isSafeInteger(tokens) || tokens < 0))) return null
+  const budgetChanged = cost !== profile.charter.budget.dailyCostLimitUsd || tokens !== profile.charter.budget.dailyTokenLimit
   const patch = {
+    ...(budgetChanged ? { budget: {
+      ...(cost === undefined ? {} : { dailyCostLimitUsd: cost }),
+      ...(tokens === undefined ? {} : { dailyTokenLimit: tokens }),
+    } } : {}),
     ...(purpose !== profile.charter.purpose ? { purpose } : {}),
     ...(accountabilities.join('\n') !== profile.charter.accountabilities.join('\n') ? { accountabilities } : {}),
     ...(autonomyChanged ? { autonomy: form.autonomy } : {}),

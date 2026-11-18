@@ -32,11 +32,10 @@ describe('MemberAvatar', () => {
 describe('MemberPicker', () => {
   it('lists humans and agents with the same options and labels their kind', () => {
     picker([agent], true)
-    const rows = screen.getAllByRole('option')
-    expect(rows.map(row => row.getAttribute('aria-selected'))).toEqual(['false', 'true'])
+    const rows = screen.getAllByRole('button')
+    expect(rows.map(row => row.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
     expect(rows[0]?.textContent).toContain(en['member.kind.human'])
     expect(rows[1]?.textContent).toContain(en['member.kind.agent'])
-    expect(screen.getByRole('listbox').getAttribute('aria-multiselectable')).toBe('true')
   })
 
   it('replaces the selection in single mode and clears a selected member', () => {
@@ -47,12 +46,12 @@ describe('MemberPicker', () => {
     expect(onChange).toHaveBeenLastCalledWith([])
   })
 
-  it('adds and removes members in multiple mode and accepts Enter and Space', () => {
+  it('adds and removes members in multiple mode through native toggle buttons', () => {
     const onChange = picker([human], true)
-    const [first, second] = screen.getAllByRole('option')
-    fireEvent.keyDown(second as HTMLElement, { key: 'Enter' })
+    const [first, second] = screen.getAllByRole('button')
+    fireEvent.click(second as HTMLElement)
     expect(onChange).toHaveBeenLastCalledWith([human, agent])
-    fireEvent.keyDown(first as HTMLElement, { key: ' ' })
+    fireEvent.click(first as HTMLElement)
     expect(onChange).toHaveBeenLastCalledWith([])
     fireEvent.keyDown(first as HTMLElement, { key: 'a' })
     expect(onChange).toHaveBeenCalledTimes(2)
@@ -62,10 +61,10 @@ describe('MemberPicker', () => {
     picker([], true, zh)
     const search = screen.getByLabelText(zh['member.search'])
     fireEvent.change(search, { target: { value: ' rev ' } })
-    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(screen.getAllByRole('button')).toHaveLength(1)
     expect(screen.queryByRole('status')).toBeNull()
     fireEvent.change(search, { target: { value: 'zzz' } })
-    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
     expect(screen.getByRole('status').textContent).toBe(zh['member.empty'])
   })
 })

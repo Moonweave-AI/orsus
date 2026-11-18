@@ -1,10 +1,10 @@
 /* At 390px nested objectives wrap within the reading column. */
 .page {
   box-sizing: border-box;
-  width: min(720px, 100%);
+  width: min(960px, 100%);
   min-width: 0;
   margin-inline: auto;
-  padding: 28px 40px 80px;
+  padding: 28px 32px 64px;
   color: var(--dsw-alias-label-primary);
   font-size: 14px;
   line-height: 22px;
@@ -46,7 +46,7 @@
 }
 
 .page h1 {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 500;
   line-height: 28px;
 }
@@ -58,8 +58,7 @@
   font-weight: 500;
 }
 
-.northStar,
-.node {
+.northStar {
   padding: 12px;
   background: var(--dsw-specific-bubble);
   border-radius: var(--dsw-radius-md);
@@ -165,3 +164,56 @@
 .tree[data-long='true'] > li :focus-visible {
   outline-offset: -2px;
 }
+
+.page > .empty { display: grid; place-content: center; min-height: clamp(128px, 25vh, 240px); text-align: center; color: var(--dsw-alias-label-secondary); }
+
+.node { min-width: 0; padding-block: 12px; border-block-end: 0.5px solid var(--dsw-alias-border-l2); }
+.node .tree { margin-inline-start: 16px; padding-inline-start: 12px; border-inline-start: 0.5px solid var(--dsw-alias-border-l2); }
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 16px 4px;
+}
+
+.filters > :last-child { margin-inline-start: auto; }
+.loading { align-content: start; justify-items: start; gap: 20px; min-height: 180px; padding-block-start: 28px; }
+.loading span { width: 66%; height: 14px; border-radius: var(--dsw-radius-xs); background: var(--dsw-alias-interactive-bg-hover); }
+.loading span:nth-child(2) { width: 52%; }
+.loading span:nth-child(3) { width: 71%; }
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) minmax(90px, auto) auto minmax(90px, 180px);
+  gap: 12px;
+  align-items: center;
+  min-height: calc(40px + var(--dsh-ui-density-offset, 0px));
+  list-style: none;
+}
+.summary::-webkit-details-marker { display: none; }
+.summary::marker { content: ''; }
+.summary > span { margin: 0; }
+.summary .title { display: flex; align-items: center; gap: 8px; }
+.summary .title svg { flex: none; color: var(--dsw-alias-label-secondary); }
+details[open] > .summary .title svg { transform: rotate(90deg); }
+.owner { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.result { padding: 8px 0 8px 12px; border-inline-start: 0.5px solid var(--dsw-alias-border-l2); }
+.resultHeader { display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 180px); gap: 8px; align-items: center; }
+.resultHeader p { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.progress { font-variant-numeric: tabular-nums; gap: 6px; }
+.progress progress { height: 4px; accent-color: var(--dsw-alias-brand-accent); }
+.page > .empty { justify-items: center; gap: 12px; }
+@media (max-width: 650px) {
+  .summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .summary .title { grid-column: 1 / -1; }
+  .summary .progress { grid-column: 1 / -1; }
+}
+
+.headerActions, .editForm footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.editForm, .editForm label { display: grid; min-width: 0; gap: 6px; }
+.editForm { gap: 16px; }
+.editForm > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.editForm label { color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.body > button, .result > button { align-self: flex-start; }

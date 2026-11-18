@@ -28,12 +28,13 @@ const MemberPanel = memberPanel(Inbox)
 /**
  * Register the dictionary, the Inbox main panel, and its sidebar entry.
  * @param ctx - Client Context carrying the injected services.
+ * @param takeInitialItem - optional one-time navigation from an authorized surface.
  */
-export function registerInbox(ctx: ClientContext): void {
+export function registerInbox(ctx: ClientContext, takeInitialItem?: () => string | undefined): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-home-inbox: inbox dictionaries')
   const t = ctx.locale.bind(NS)
   const injected = () => ({
-    port: ctx.remote.inbox, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
+    takeInitialItem, port: ctx.remote.inbox, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
   })
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, MemberPanel))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

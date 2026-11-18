@@ -159,7 +159,7 @@ vi.mock('../src/welcome-window.ts', () => ({
     state.welcomeLocale = locale
     state.operations = operations
     await state.beforeWelcome()
-    return { once: vi.fn(), close: state.closeWelcome, isDestroyed: () => false,
+    return { once: vi.fn(), close: state.closeWelcome, isDestroyed: () => false, isMinimized: () => false, restore: vi.fn(),
       show: vi.fn(), focus: vi.fn(), webContents: { send: vi.fn() } }
   },
 }))

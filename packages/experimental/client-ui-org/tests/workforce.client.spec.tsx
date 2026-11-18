@@ -232,7 +232,7 @@ describe('requisitions', () => {
     await waitFor(() => { expect(scripted.decideRequisition).toHaveBeenCalledTimes(1) })
     expect(scripted.decideRequisition).toHaveBeenCalledWith({ requisitionId: 'rq-1', decision: 'approved', revision: 2, note: 'fine' })
     await waitFor(() => { expect(scripted.listRequisitions).toHaveBeenCalledTimes(2) })
-    expect(screen.queryByRole('region')).toBeNull()
+    expect(screen.queryByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Data analyst') })).toBeNull()
   })
 
   it('rejects without a note and reports a stale revision', async () => {
@@ -244,7 +244,7 @@ describe('requisitions', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.stale'])
     expect(scripted.decideRequisition).toHaveBeenCalledWith({ requisitionId: 'rq-1', decision: 'rejected', revision: 2 })
     click(en['page.close'])
-    expect(screen.queryByRole('region')).toBeNull()
+    expect(screen.queryByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Data analyst') })).toBeNull()
   })
 
   it('shows settled requisitions without decision buttons, including cancellation and empty facts', async () => {
@@ -256,13 +256,13 @@ describe('requisitions', () => {
     const plain = requisition({ id: 'rq-3', role: 'Editor', state: 'assembly', canDecide: false, decision: { decision: 'rejected', by: 'Owner', at: 1 } })
     await open(port({ requisitions: () => Promise.resolve(ok([settled, plain])) }))
     click(en['requisition.open'].replace('{role}', 'Temp writer'))
-    const view = screen.getByRole('region')
+    const view = screen.getByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Temp writer') })
     expect(within(view).getByText(en['decision.approvedBy'].replace('{name}', 'Owner'), { exact: false })).toBeTruthy()
     expect(within(view).getByText(en['decision.cancelled'].replace('{reason}', 'expired'))).toBeTruthy()
     expect(within(view).getAllByText(en['value.none'])).toHaveLength(3)
     expect(within(view).queryByRole('button', { name: en['decision.approve'] })).toBeNull()
     click(en['requisition.open'].replace('{role}', 'Editor'))
-    expect(within(screen.getByRole('region')).getByText(en['decision.rejectedBy'].replace('{name}', 'Owner'))).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Editor') })).getByText(en['decision.rejectedBy'].replace('{name}', 'Owner'))).toBeTruthy()
   })
 })
 
@@ -310,6 +310,9 @@ describe('residents', () => {
     fireEvent.click(screen.getByRole('tab', { name: zh['tab.residents'] }))
     fireEvent.click(await screen.findByRole('button', { name: zh['resident.open'].replace('{name}', 'Analyst') }))
     click(zh['offboarding.start'])
+    fireEvent.click(await screen.findByRole('radio', { name: zh['offboarding.reason.other'] }))
+    type(zh['offboarding.detail'], '交接说明')
+    for (let step = 0; step < 3; step += 1) click(zh['offboarding.next'])
     expect(await screen.findByText(zh['offboarding.exportPage'].replace('{title}', zh['offboarding.exportTitle'].replace('{name}', 'Analyst')))).toBeTruthy()
   })
 
@@ -370,23 +373,29 @@ describe('offboarding wizard', () => {
     return scripted
   }
 
-  it('previews handoff, export, and revocations, then sends the request to the owner', async () => {
+  function fillReason(detail = 'Role closed', reason = en['offboarding.reason.role-removed']): void {
+    fireEvent.click(screen.getByRole('radio', { name: reason }))
+    type(en['offboarding.detail'], detail)
+    click(en['offboarding.next'])
+  }
+
+  it('previews handoff, revocations, and export before sending the request', async () => {
     const scripted = await wizard()
     expect(scripted.previewOffboarding).toHaveBeenCalledWith({ residentId: 'res-1' }, expect.any(AbortSignal))
+    expect(screen.getByRole('button', { name: en['offboarding.next'] })).toHaveProperty('disabled', true)
+    fillReason(' Role closed ')
     expect(screen.getByText(en['offboarding.handoffAgent'].replace('{name}', 'Lead'))).toBeTruthy()
-    expect(screen.getByText(en['offboarding.exportPage'].replace('{title}', 'Handover: Analyst'))).toBeTruthy()
-    expect(screen.getByText(en['offboarding.exportAccountabilities'].replace('{count}', '1'))).toBeTruthy()
-    expect(screen.getByText(en['offboarding.exportDuties'].replace('{count}', '2'))).toBeTruthy()
-    expect(screen.getByText(en['offboarding.exportKpis'].replace('{count}', '1'))).toBeTruthy()
+    click(en['offboarding.next'])
     expect(screen.getByText(en['offboarding.revokeScope'].replace('{access}', 'write').replace('{id}', 'page-1'))).toBeTruthy()
-    expect(screen.getByText(en['offboarding.revokeDuties'].replace('{count}', '2'))).toBeTruthy()
     expect(screen.getByText(en['offboarding.closeBudget'])).toBeTruthy()
     click(en['offboarding.next'])
-    const submit = screen.getByRole('button', { name: en['offboarding.submit'] }) as HTMLButtonElement
-    expect(submit.disabled).toBe(true)
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'role-removed' } })
-    type(en['offboarding.detail'], ' Role closed ')
-    fireEvent.submit(screen.getByRole('form'))
+    expect(screen.getByText(en['offboarding.exportPage'].replace('{title}', 'Handover: Analyst'))).toBeTruthy()
+    expect(screen.getByText(en['offboarding.exportDuties'].replace('{count}', '2'))).toBeTruthy()
+    expect(screen.getByText(en['offboarding.exportKpis'].replace('{count}', '1'))).toBeTruthy()
+    click(en['offboarding.next'])
+    expect(screen.getByRole('button', { name: en['offboarding.submit'] })).toHaveProperty('disabled', true)
+    type(en['offboarding.confirmName'].replace('{name}', 'Analyst'), 'Analyst')
+    click(en['offboarding.submit'])
     await waitFor(() => { expect(scripted.startOffboarding).toHaveBeenCalledTimes(1) })
     expect(scripted.startOffboarding).toHaveBeenCalledWith({ residentId: 'res-1', reason: 'role-removed', detail: 'Role closed' })
     await waitFor(() => { expect(scripted.listResidents).toHaveBeenCalledTimes(2) })
@@ -396,11 +405,11 @@ describe('offboarding wizard', () => {
     const scripted = port()
     scripted.startOffboarding.mockImplementation(() => Promise.resolve(refused('reviewer-protected')))
     await wizard(scripted)
-    click(en['offboarding.next'])
+    fillReason('why')
     click(en['offboarding.back'])
-    expect(screen.getByText(en['offboarding.handoff'])).toBeTruthy()
-    click(en['offboarding.next'])
-    type(en['offboarding.detail'], 'why')
+    expect(screen.getByRole('radio', { name: en['offboarding.reason.role-removed'] })).toHaveProperty('checked', true)
+    for (let step = 0; step < 4; step += 1) click(en['offboarding.next'])
+    type(en['offboarding.confirmName'].replace('{name}', 'Analyst'), 'Analyst')
     click(en['offboarding.submit'])
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.reviewerProtected'])
     click(en['offboarding.back'])
@@ -413,11 +422,13 @@ describe('offboarding wizard', () => {
     const human = port()
     human.previewOffboarding.mockImplementation(() => Promise.resolve(ok(preview({ handoff: { name: 'Ada', kind: 'human' } }))))
     await wizard(human)
+    fillReason()
     expect(screen.getByText(en['offboarding.handoffHuman'].replace('{name}', 'Ada'))).toBeTruthy()
     cleanup()
     const none = port()
     none.previewOffboarding.mockImplementation(() => Promise.resolve(ok(preview({ handoff: {} }))))
     await wizard(none)
+    fillReason()
     expect(screen.getByText(en['offboarding.noHandoff'])).toBeTruthy()
   })
 

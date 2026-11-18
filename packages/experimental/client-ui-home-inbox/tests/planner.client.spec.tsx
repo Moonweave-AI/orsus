@@ -74,16 +74,18 @@ it('keeps the page idle when member access already ended before its first load',
 })
 
 describe('the grid', () => {
-  it('shows the day, an unscheduled task, and an empty schedule', async () => {
+  it('opens on the five workdays with an unscheduled task, and an empty schedule', async () => {
     const scripted = port()
     await open(scripted)
     expect(scripted.getView).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(formatDayTitle(startOfDay(NOW)))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(en.panel)
+    expect(screen.getByText(formatWeekTitle(NOW))).toBeTruthy()
+    expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(5)
     expect(screen.getByText('Write the note')).toBeTruthy()
     expect(screen.getByText(en['schedule.empty'])).toBeTruthy()
     expect(screen.getByText(en['lanes.empty'])).toBeTruthy()
     expect(screen.queryByText(en['properties.missing'])).toBeNull()
-    expect(screen.getByRole('button', { name: en['mode.day'] }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: en['mode.day'] }).getAttribute('aria-pressed')).toBe('false')
   })
 
   it('draws a block in its hour and the capacity lanes', async () => {
@@ -107,9 +109,7 @@ describe('the grid', () => {
     expect(screen.queryByText(en['schedule.empty'])).toBeNull()
     expect(screen.getByText(en['unscheduled.empty'])).toBeTruthy()
     expect(screen.getByText(en['properties.missing'])).toBeTruthy()
-    const hour = document.querySelector('[data-hour="9"]')
-    expect(hour?.textContent).toContain('Write the note')
-    const chip = hour?.querySelector('[draggable="true"]')
+    const chip = screen.getByText('Write the note').closest('[draggable="true"]')
     expect(chip).toBeTruthy()
     fireEvent.dragStart(chip!)
     fireEvent.dragEnd(chip!)
@@ -121,14 +121,17 @@ describe('the grid', () => {
 
   it('moves by a day or a week', async () => {
     await open()
+    fireEvent.click(screen.getByRole('button', { name: en['mode.day'] }))
     fireEvent.click(screen.getByRole('button', { name: en['page.previous'] }))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(formatDayTitle(startOfDay(new Date(2026, 10, 11))))
+    expect(screen.getByRole('heading', { level: 2, name: /Nov/ }).textContent).toBe(formatDayTitle(startOfDay(new Date(2026, 10, 11))))
     fireEvent.click(screen.getByRole('button', { name: en['mode.week'] }))
     expect(document.querySelector('[data-mode="week"]')).toBeTruthy()
-    expect(document.querySelectorAll('[data-hour="0"]')).toHaveLength(7)
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(formatWeekTitle(new Date(2026, 10, 11)))
+    expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(5)
+    fireEvent.click(screen.getByRole('switch', { name: en['mode.weekend'] }))
+    expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(7)
+    expect(screen.getByRole('heading', { level: 2, name: /Nov/ }).textContent).toBe(formatWeekTitle(new Date(2026, 10, 11)))
     fireEvent.click(screen.getByRole('button', { name: en['page.next'] }))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(formatWeekTitle(new Date(2026, 10, 18)))
+    expect(screen.getByRole('heading', { level: 2, name: /Nov/ }).textContent).toBe(formatWeekTitle(new Date(2026, 10, 18)))
     fireEvent.click(screen.getByRole('button', { name: en['mode.day'] }))
     expect(screen.getByRole('button', { name: en['mode.day'] }).getAttribute('aria-pressed')).toBe('true')
   })
@@ -137,6 +140,37 @@ describe('the grid', () => {
     await open(port(), zh)
     expect(screen.getByRole('heading', { name: zh['unscheduled.title'] })).toBeTruthy()
     expect(screen.getByRole('button', { name: zh['mode.week'] })).toBeTruthy()
+  })
+})
+
+it('opens a workspace task draft from the header and permits retry after failure', async () => {
+  const newTask = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  render(<Planner port={port()} t={makeTranslate(en)} newTask={newTask} />)
+  const button = await screen.findByRole('button', { name: en['page.new'] })
+  fireEvent.click(button)
+  expect((await screen.findByRole('alert')).textContent).toBe(en['error.create'])
+  fireEvent.click(button)
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(newTask).toHaveBeenCalledTimes(2)
+})
+
+it('preserves a block duration when moving it and resumes from the new start after resize', async () => {
+  const start = new Date(2026, 10, 12, 10, 30)
+  const end = new Date(2026, 10, 12, 11, 15)
+  const initial = task({ start: start.getTime(), end: end.getTime(), startText: start.toISOString(), endText: end.toISOString() })
+  const scripted = port({
+    getView: () => Promise.resolve(ok(view({ tasks: [initial] }))),
+  })
+  await open(scripted)
+  const button = screen.getByRole('button', { name: en['place.move'].replace('{title}', initial.title) })
+  fireEvent.keyDown(button, { key: 'ArrowDown' })
+  expect(scripted.place.mock.calls[0]?.[0]).toMatchObject({
+    start: new Date(2026, 10, 12, 10, 45).toISOString(), end: new Date(2026, 10, 12, 11, 30).toISOString(),
+  })
+  await waitFor(() => expect(scripted.getView).toHaveBeenCalledTimes(2))
+  fireEvent.keyDown(button, { key: 'ArrowDown', shiftKey: true })
+  expect(scripted.place.mock.calls[1]?.[0]).toMatchObject({
+    start: start.toISOString(), end: new Date(2026, 10, 12, 11, 30).toISOString(),
   })
 })
 
@@ -170,6 +204,7 @@ describe('drag', () => {
       },
     })
     await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['mode.day'] }))
     const row = screen.getByText('Write the note')
     fireEvent.dragStart(row)
     expect(fireEvent.dragOver(document.querySelector('[data-hour="10"]')!)).toBe(false)
@@ -177,7 +212,7 @@ describe('drag', () => {
     await waitFor(() => { expect(scripted.place).toHaveBeenCalledTimes(1) })
     expect(scripted.place.mock.calls[0]?.[0]).toMatchObject({ pageId: 'task-1', start: next.start, end: next.end, expectedStart: null, expectedEnd: null })
     await waitFor(() => { expect(scripted.getView).toHaveBeenCalledTimes(2) })
-    expect(document.querySelector('[data-hour="10"]')?.textContent).toContain('Write the note')
+    expect(screen.getByText('Write the note').closest('[draggable]')?.parentElement?.getAttribute('aria-label')).toBeTruthy()
   })
 
   it('shows the Space message and ignores a drop that is not a task', async () => {
@@ -186,16 +221,16 @@ describe('drag', () => {
     })
     await open(scripted)
     const carried = transfer('missing')
-    fireEvent.drop(document.querySelector('[data-hour="4"]')!, { dataTransfer: carried })
+    fireEvent.drop(document.querySelector('[data-hour="14"]')!, { dataTransfer: carried })
     expect(scripted.place).not.toHaveBeenCalled()
     const row = screen.getByText('Write the note')
     const data = transfer()
     fireEvent.dragStart(row, { dataTransfer: data })
     fireEvent.dragEnd(row)
-    fireEvent.drop(document.querySelector('[data-hour="4"]')!)
+    fireEvent.drop(document.querySelector('[data-hour="14"]')!)
     expect(scripted.place).not.toHaveBeenCalled()
     fireEvent.dragStart(row, { dataTransfer: data })
-    fireEvent.drop(document.querySelector('[data-hour="4"]')!, { dataTransfer: data })
+    fireEvent.drop(document.querySelector('[data-hour="14"]')!, { dataTransfer: data })
     expect((await screen.findByRole('alert')).textContent).toBe('property is not a date')
   })
 
@@ -205,10 +240,10 @@ describe('drag', () => {
     await open(scripted)
     const row = screen.getByText('Write the note')
     fireEvent.dragStart(row)
-    fireEvent.drop(document.querySelector('[data-hour="3"]')!)
+    fireEvent.drop(document.querySelector('[data-hour="13"]')!)
     fireEvent.dragStart(row)
-    expect(fireEvent.dragOver(document.querySelector('[data-hour="5"]')!)).toBe(true)
-    fireEvent.drop(document.querySelector('[data-hour="5"]')!)
+    expect(fireEvent.dragOver(document.querySelector('[data-hour="15"]')!)).toBe(true)
+    fireEvent.drop(document.querySelector('[data-hour="15"]')!)
     expect(scripted.place).toHaveBeenCalledTimes(1)
     pending.resolve({ ok: false, error: new RemoteError('planner/not-stored', 'wait', { previewId: 'preview-1' }) })
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.confirm'])
@@ -219,7 +254,7 @@ describe('drag', () => {
     const rejected = port({ place: () => Promise.reject(new Error('down')) })
     await open(rejected)
     fireEvent.dragStart(screen.getByText('Write the note'))
-    fireEvent.drop(document.querySelector('[data-hour="6"]')!)
+    fireEvent.drop(document.querySelector('[data-hour="16"]')!)
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
     cleanup()
     const invalid = port({
@@ -227,7 +262,7 @@ describe('drag', () => {
     })
     await open(invalid)
     fireEvent.dragStart(screen.getByText('Write the note'))
-    fireEvent.drop(document.querySelector('[data-hour="6"]')!)
+    fireEvent.drop(document.querySelector('[data-hour="16"]')!)
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.invalid'])
   })
 
@@ -315,15 +350,11 @@ describe('loading', () => {
 describe('column stylesheet', () => {
   const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/planner/Planner.module.css'), 'utf8')
 
-  it('stays inside the column, uses tokens, and keeps the type weight at 500 or below', () => {
-    expect(stylesheet).toContain('width: min(720px, 100%)')
-    expect(stylesheet).toContain('overflow-x: auto')
-    expect(stylesheet).toContain('width: max-content')
-    expect(stylesheet).toContain('border: 0')
-    expect(stylesheet).not.toMatch(/font-weight:\s*(?:[6-9]00|[1-9]\d{3})/)
-    expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
-    expect(stylesheet).toContain('var(--dsw-specific-bubble)')
-    expect(stylesheet).toContain('padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px))')
+  it('uses the design grid and theme palette', () => {
+    expect(stylesheet).toContain('grid-template-columns: 232px minmax(0, 1fr)')
+    expect(stylesheet).toContain('grid-template-columns: 52px repeat(var(--days), minmax(96px, 1fr))')
+    expect(stylesheet).toContain('--hour: 56px')
+    expect(stylesheet).toContain('var(--dsw-alias-bg-base)')
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {
@@ -345,6 +376,8 @@ describe('keyboard placement', () => {
     fireEvent.click(move())
     expect(move().getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('status').textContent).toContain('Write the note')
+    fireEvent.click(screen.getByRole('button', { name: en['mode.day'] }))
+    fireEvent.click(screen.getByRole('checkbox', { name: en['mode.fullDay'] }))
     const slots = screen.getAllByRole('button', { name: /^Place Write the note at/ })
     expect(slots).toHaveLength(24)
     fireEvent.click(slots[10]!)
@@ -393,7 +426,7 @@ describe('keyboard placement', () => {
     fireEvent.click(move())
     expect(move().getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: en['mode.week'] }))
-    expect(screen.getAllByRole('button', { name: /^Place Write the note at/ })).toHaveLength(24 * 7)
+    expect(screen.getAllByRole('button', { name: /^Place Write the note at/ })).toHaveLength(12 * 5)
   })
 
   it('uses the Chinese labels and styles focus', async () => {

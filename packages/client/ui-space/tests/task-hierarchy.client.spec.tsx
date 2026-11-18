@@ -24,7 +24,7 @@ function Workspace({ host, store }: { host: Awaited<ReturnType<typeof api>>; sto
     listener => store.subscribe(listener), () => store.getSnapshot()))
   const actions = createSpaceActions(store)
   return <><SpaceSidebar wide expandSidebar={() => { throw new Error('Wide sidebar does not expand') }}
-    useSpace={useSpace} actions={actions} t={t} navigate={(destination) =>{  actions.navigate(destination === 'tasks' ? 'home' : destination) }}
+    renderSlot={() => null} useSpace={useSpace} actions={actions} t={t} navigate={(destination) =>{  actions.navigate(destination === 'tasks' ? 'home' : destination) }}
     openPage={(id) => { actions.navigate('page'); void actions.selectPage(id) }} /><SpacePage
     useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
     requestNativeReview={async () => { throw new Error('No independent reviewer requested') }}

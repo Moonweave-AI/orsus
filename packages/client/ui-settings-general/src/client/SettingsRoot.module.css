@@ -75,7 +75,7 @@
   backdrop-filter: var(--dsw-mask-blur);
 }
 
-/* Settings uses a shared 800×800 panel; longer sections scroll
+/* Settings uses a shared wide two-column panel; longer sections scroll
    inside the options column; the navigation scrolls independently. One height for
    every section, taken from the viewport rather than the content, because a
    content-sized panel would resize under the pointer on every nav click.
@@ -86,7 +86,7 @@
   position: relative;
   z-index: 1;
   display: flex;
-  width: 800px;
+  width: 1080px;
   height: min(800px, calc(100vh - 2 * max(24px, var(--dsh-frame-overlay-top, 24px))));
   max-width: calc(100vw - 48px);
   border-radius: var(--dsw-radius-panel);
@@ -106,14 +106,14 @@
   outline: none;
 }
 
-/* Nav rail (figma .Setting-nav 501:29958): 188 wide, pad (12,22,12,0),
+/* Nav rail (figma .Setting-nav 501:29958): up to 216px wide, pad (12,22,12,0),
    gap 18, no own fill — the panel white shows through. */
 .nav {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 18px;
-  width: 188px;
+  width: clamp(168px, 20vw, 216px);
   padding: 22px 12px 0;
   box-sizing: border-box;
 }
@@ -246,3 +246,31 @@
    ui-web base.css's `body > :not(#root)` subtraction covers it wherever it
    overlaps a chrome row's drag — including above every column, which an in-root
    overlay could not promise once a chrome row declares drag itself. */
+
+.pageMount { height: 100%; width: 100%; min-width: 0; overflow: auto; container-type: inline-size; }
+.pageLayout { color: var(--dsw-alias-label-primary); }
+.pagePanel {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  align-items: start;
+  gap: 40px;
+  box-sizing: border-box;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: max(24px, var(--dsh-frame-chrome-top, 0px)) 32px 64px;
+  outline: none;
+}
+.pagePanel .nav { position: sticky; top: 16px; width: 100%; padding: 0; gap: 12px; }
+.pagePanel .navTitle { padding-inline: 8px; font-size: 20px; line-height: 28px; font-weight: 600; }
+.pagePanel .navList { gap: 2px; }
+.pagePanel .navCell { height: 36px; padding: 6px 10px; }
+.pagePanel .header { height: auto; align-items: center; padding: 0 0 12px; }
+.pagePanel .options { padding: 0; overflow: visible; }
+@container (max-width: 700px) {
+  .pagePanel { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; gap: 20px; }
+  .pagePanel .nav { position: static; }
+  .pagePanel .navList { flex-direction: row; overflow-x: auto; }
+  .pagePanel .navCell { flex: none; }
+}
+
+.pageHeading { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }

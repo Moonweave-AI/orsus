@@ -17,7 +17,7 @@ import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId } from './types.ts'
 import type {
-  HumanInboxService, InboxAuditActor, InboxAuditEntry, InboxChange, InboxChangeListener,
+  HumanInboxService, InboxAuditAction, InboxAuditActor, InboxAuditEntry, InboxChange, InboxChangeListener,
   InboxDecision, HumanInboxItem, InboxItemState, InboxPage, InboxPageResult, MemberRef, NewInboxItem, NewSystemAlert, PrincipalId,
   SystemAlertReceipt,
 } from './types.ts'
@@ -182,6 +182,54 @@ export class HumanInboxProvider implements HumanInboxService {
   }
 
   /** @inheritDoc */
+  setLater(id: InboxItemId, later: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
+    return this.serial(async () => {
+      const item = await this.domain.transaction((tx) => {
+        if (actor.kind !== 'human' || authorize?.() === false) throw new InboxDecisionForbidden(id)
+        const current = this.requireRecipient(tx, id, actor.principal)
+        const now = this.options.clock.now().getTime()
+        if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
+        if (current.expiresAt !== undefined && current.expiresAt <= now) throw new InboxItemNotOpen(id, 'expired')
+        const recipients = current.deferredFor ?? []
+        if (recipients.includes(actor.principal) === later) return current
+        const deferredFor = later ? [...recipients, actor.principal] : recipients.filter(id => id !== actor.principal)
+        return this.store(tx, { ...current, deferredFor }, actor, now, undefined, later ? 'deferred' : 'restored')
+      })
+      return structuredClone(item)
+    })
+  }
+
+  /** @inheritDoc */
+  reply(id: InboxItemId, body: string, actor: MemberRef, authorize: (sender: PrincipalId) => boolean): Promise<HumanInboxItem> {
+    return this.serial(async () => {
+      const reply = await this.domain.transaction((tx) => {
+        if (actor.kind !== 'human') throw new InboxDecisionForbidden(id)
+        const original = this.requireRecipient(tx, id, actor.principal)
+        if (original.from.kind !== 'human' || original.from.principal === actor.principal || !authorize(original.from.principal)) {
+          throw new InboxDecisionForbidden(id)
+        }
+        const text = body.trim()
+        if (text === '' || text.length > 4000) throw new InboxItemInvalid('its reply is empty or too long')
+        const now = this.options.clock.now().getTime()
+        const item = inboxItemSchema.parse({
+          id: InboxItemId(randomUUID()), kind: 'mention', to: [original.from.principal], from: actor,
+          title: original.title, body: text, basis: { trigger: original.id }, section: 'mention', state: 'open', createdAt: now,
+        })
+        return this.store(tx, item, actor, now)
+      })
+      this.notify({ type: 'posted', item: reply })
+      return structuredClone(reply)
+    })
+  }
+
+  private requireRecipient(tx: DomainTransaction<typeof inboxItemDomainSpec>, id: InboxItemId, principal: PrincipalId): HumanInboxItem {
+    const item = tx.table('items').get(id)
+    if (item === undefined) throw new InboxItemNotFound(id)
+    if (!item.to.includes(principal)) throw new InboxDecisionForbidden(id)
+    return item
+  }
+
+  /** @inheritDoc */
   get(id: InboxItemId): HumanInboxItem | undefined {
     return structuredClone(this.domain.table('items').get(id))
   }
@@ -327,10 +375,10 @@ export class HumanInboxProvider implements HumanInboxService {
     actor: InboxAuditActor,
     at: number,
     note?: string,
+    action: InboxAuditAction = item.state === 'open' ? 'posted' : item.state,
   ): HumanInboxItem {
     const audit = tx.table('inbox_audit')
     const seq = audit.size + 1
-    const action = item.state === 'open' ? 'posted' : item.state
     const entry: InboxAuditEntry = { seq, itemId: item.id, action, actor, at, ...note === undefined ? {} : { note } }
     audit.put(auditKey(seq), entry)
     tx.table('items').put(item.id, item)

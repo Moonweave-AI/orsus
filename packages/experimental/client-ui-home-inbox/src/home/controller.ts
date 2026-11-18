@@ -123,7 +123,8 @@ export class HomeController extends TypertRemoteService {
     signal.throwIfAborted()
     const current = this.authenticate()
     const residents = currentResidentRows(this.ctx.spaceRegistry, current, this.ctx.residents.list(), projected)
-    const awaiting = this.scan(current, ['open'], isAwaiting, false)
+    const awaiting = this.scan(current, ['open'], (item): item is AwaitingInboxItem =>
+      isAwaiting(item) && !item.deferredFor?.includes(current.principalId), false)
     const brief = this.latestBrief(current)
     const view = {
       generatedAt: now.getTime(),

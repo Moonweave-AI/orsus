@@ -33,7 +33,7 @@ export function registerPlanner(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-home-inbox: planner dictionaries')
   const t = ctx.locale.bind(NS)
   const injected = () => ({
-    port: ctx.remote.planner, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
+    newTask: ctx.get('uiSpaceNewTask'), port: ctx.remote.planner, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
   })
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, MemberPanel))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
