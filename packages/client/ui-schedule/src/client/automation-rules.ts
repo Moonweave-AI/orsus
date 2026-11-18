@@ -23,6 +23,10 @@ export interface AutomationRuleRow {
   readonly summary: () => string
   /** Whether the rule is switched off or read-only for the viewer; the page dims it and counts it as Inactive. */
   readonly inactive: boolean
+  /** Revision-checked toggle for an editable native rule. */
+  readonly setEnabled?: (enabled: boolean) => Promise<string | null>
+  /** Localized outcome of the last visible run, when available. */
+  readonly latest?: () => string
 }
 
 /** Provider state the shared list renders. */

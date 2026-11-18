@@ -273,7 +273,7 @@ describe('CommandPalette dialog', () => {
     const calls: string[] = []
     const { runtime, service } = await serviceWith(fullHost(calls), lang)
     extra(service)
-    await runtime.declare({ 'shell.overlay': { kind: 'list', scope: 'root' } })
+    await runtime.declare({ 'sidebar.command': { kind: 'single', scope: 'root' }, 'shell.overlay': { kind: 'list', scope: 'root' } })
     const overlay = paletteOverlay(service)
     runtime.slots.register({ name: 'shell.overlay', id: 'command-palette', locale: NS, inject: () => overlay }, CommandPalette)
     runtime.renderSlot('shell.overlay', {})
@@ -476,7 +476,7 @@ describe('CommandPalette dialog', () => {
 describe('Browser entry', () => {
   async function setup() {
     const { runtime } = await runtimeWithLocale('en', false)
-    await runtime.declare({ 'shell.overlay': { kind: 'list', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' } })
+    await runtime.declare({ 'sidebar.command': { kind: 'single', scope: 'root' }, 'shell.overlay': { kind: 'list', scope: 'root' }, 'sidebar.panellist': { kind: 'list', scope: 'root' } })
     let launcher: (() => void) | undefined
     interface RecordedCommand {
       name: string
@@ -746,6 +746,15 @@ describe('Browser entry', () => {
     expect(runtime.ctx.commandPalette.isOpen()).toBe(false)
     await handle.dispose()
     expect(launcher()).toBeUndefined()
+  })
+
+  it('opens the live palette from the sidebar command row and withdraws it on disposal', async () => {
+    const { runtime, handle } = await setup()
+    runtime.renderSlot('sidebar.command', { wide: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Search or enter a command' }))
+    expect(runtime.ctx.commandPalette.isOpen()).toBe(true)
+    await handle.dispose()
+    expect(runtime.slots.entries('sidebar.command')).toHaveLength(0)
   })
 
   it('registers the /palette action and the shell overlay, and removes the overlay on dispose', async () => {

@@ -2,24 +2,28 @@
 import type {} from '@moonweaveai/dsh-settings'
 
 import type { Volatile } from '@moonweaveai/cordis'
-import type { ThemePreference } from './theme-settings.ts'
+import type { ThemeAccent, ThemeDensity, ThemePreference } from './theme-settings.ts'
 import z from '@moonweaveai/schemastery'
 
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-host-webserver'
 import { bootThemeInjections } from './boot-theme.ts'
-import { DEFAULT_PREFERENCE, FONT_SIZE_SPECS, fontSizeSchema, THEME_PREFERENCES } from './theme-settings.ts'
+import { DEFAULT_PREFERENCE, FONT_SIZE_SPECS, fontSizeSchema, THEME_PREFERENCES, themeAccentSchema, themeDensitySchema } from './theme-settings.ts'
 
 export {
   DEFAULT_FONT_SIZE, DEFAULT_PREFERENCE, FONT_SIZE_FIELD, FONT_SIZE_MAX, FONT_SIZE_MIN,
   THEME_PREFERENCE_FIELD, THEME_PREFERENCES, THEME_SETTINGS_NAMESPACE,
-  type ThemePreference, type ThemeSettings,
+  type ThemeAccent, type ThemeDensity, type ThemePreference, type ThemeSettings,
 } from './theme-settings.ts'
 
 /** Runtime preferences projected to the browser. */
 export interface Config {
   /** Browser palette preference. */
   preference: Volatile<ThemePreference>
+  /** List row density. */
+  density: Volatile<ThemeDensity>
+  /** Personal accent preset. */
+  accent: Volatile<ThemeAccent>
   /** Browser font size in pixels. */
   fontSize: Volatile<number>
   /** Code-block font size in pixels. */
@@ -37,6 +41,8 @@ export interface Config {
 /** Live theme and typography preferences. */
 export const Config = z.object({
   preference: z.union([...THEME_PREFERENCES]).default(DEFAULT_PREFERENCE).volatile(),
+  density: themeDensitySchema.volatile(),
+  accent: themeAccentSchema.volatile(),
   fontSize: fontSizeSchema(FONT_SIZE_SPECS.text).volatile(),
   codeFontSize: fontSizeSchema(FONT_SIZE_SPECS.code).volatile(),
   terminalFontSize: fontSizeSchema(FONT_SIZE_SPECS.terminal).volatile(),
@@ -60,6 +66,6 @@ export function apply(ctx: Context, config: Config): void {
       text: config.textFontFamily.get(),
       code: config.codeFontFamily.get(),
       terminal: config.terminalFontFamily.get(),
-    }))
+    }, config.density.get(), config.accent.get()))
   }, { prepend: true })
 }

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package mounts the Organization Web panel and contains the experimental Workforce implementation. The Host serves the chart through `orgChart`. The Organization page lists circles as two-line rows, shows the selected circle as one filled surface of members, roles, heartbeat, and autonomy, and opens a resident profile when a member who is a resident is clicked. The Workforce page drafts and decides requisitions, shows probation results, scorecards, and improvement targets, walks an offboarding, and lists archived residents for rehire.
+Search organization circles, roles, and members in a chart or list. Open a role to see current assignments, or open a resident’s profile. Use Workforce to draft and decide requisitions, review probation and scorecards, handle offboarding, and find archived residents for rehire. Organization pages require access to the bound Space.
 
 ## Table of Contents
 
@@ -24,6 +24,8 @@ This package mounts the Organization Web panel and contains the experimental Wor
 
 <a id="use-this-package"></a>
 ## Use this package
+
+The expanded Space tree adds an **Agents** entry and, with the chat plugin registered, a **Channels** entry. They open the authorized Residents and Chat pages. An empty Space shows no sample members or channels.
 
 The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). The Workforce page also needs [`workforce`](../workforce/README.md) and [`human-inbox`](../human-inbox/README.md). Enabling this package adds Org chart, Residents, and Workforce to the Organization group of the sidebar navigation ([`ui-sidebar`](../../client/ui-sidebar/README.md) owns the grouping). The Residents entry opens the Workforce page on its Residents tab, titled Residents. The browser plugin mounts the generated `remote.orgChart` and `remote.workforcePage` methods before registering the pages and withdraws them when it unloads.
 
@@ -59,7 +61,7 @@ The Organization page reads `spaceId` and `orgChart`. The experimental Workforce
 
 ### What the page shows
 
-The page sits in the Space shell and does not add a second application header. Its title is Organization. Circles are one list of two-line rows. The selected circle is the only filled surface: purpose, domains, roles, heartbeat, autonomy, and members. A resident member row is a control that opens [`resident.profile`](../client-ui-resident/README.md). A human member is not a control.
+Org chart uses a 48px app bar. Both the chart and list show roles and holders in the circle hierarchy. Search matches a circle, role, or member, and the chart supports zoom. Select a circle or role to open details beside the chart. Select a resident in details to open their profile. A vacant role links to Workforce requisitions. Circle creation requires the owner of the bound organization. The Host rechecks identity and permissions just before writing.
 
 | Part | Source and behavior |
 |---|---|
@@ -72,7 +74,7 @@ The page sits in the Space shell and does not add a second application header. I
 
 "Today" starts at midnight in the Host's time zone.
 
-The circle picker is a roving-tabindex list: the selected circle is the only tab stop, and Up, Down, Home, and End select and focus the neighbor. Lists carry accessible names, truncated circle names keep the full text as a `title`, and Escape in a resident profile returns to the chart. Rows, icon buttons, and Workforce fields show a `:focus-visible` ring. Below 520px both pages use a 20px gutter and wrapping rows, so they have no horizontal scroll at 375px. Workforce closes its requisition form, decision view, and offboarding wizard with Escape and returns focus to the opener. Escape is ignored during a request, during input-method composition, and in a native select. A surface with typed input asks for a second Escape before discarding it. In a resident profile, Escape from an input or from the fact editor does not leave the profile. and a Workforce tab above `longListThreshold` rows (a positive-integer prop, default 100; invalid values throw `OrgConfigError`) uses `content-visibility: auto`. Real-browser verification is not recorded; jsdom tests cover roles, labels, and keys.
+Circles use roving tabindex. Up, Down, Home and End move or select a circle. Role cards and disclosure actions have their own keyboard stops. Lists carry accessible names, truncated circle names keep the full text as a `title`, and Escape in a resident profile returns to the chart. Rows, icon buttons, and Workforce fields show a `:focus-visible` ring. Below 520px both pages use a 20px gutter and wrapping rows, so they have no horizontal scroll at 375px. Workforce closes its requisition form, decision view, and offboarding wizard with Escape and returns focus to the opener. Escape is ignored during a request, during input-method composition, and in a native select. A surface with typed input asks for a second Escape before discarding it. In a resident profile, Escape from an input or from the fact editor does not leave the profile. and a Workforce tab above `longListThreshold` rows (a positive-integer prop, default 100; invalid values throw `OrgConfigError`) uses `content-visibility: auto`. The native Web test verifies the owner chart and circle creation through the Loader.
 
 ### What the Workforce page shows
 
@@ -81,8 +83,8 @@ The page has three tabs. A requisition is visible to its human drafter and to th
 | Part | Source and behavior |
 |---|---|
 | Requisitions | `ctx.workforce.requisitions()`, newest first. A row opens a decision view with purpose, justification, access, tools, budget, revision, and the inbox item id that carries the same request. Approve and Reject call `decide` under the member and the revision shown; the workforce service settles the inbox item. A new requisition is drafted from a form (role, circle, purpose, justification, standing or temporary with days, accountabilities, skills, tools, access as `kind:id:access` lines, daily cost limit). |
-| Residents | Records that are not archived, with state, probation result, scorecard, and improvement targets. The scorecard lists review periods from the record history and warns after two consecutive periods below targets. |
-| Offboarding | A wizard for active, improving, and dormant residents. Step one previews the handoff target (the circle coordinator), the knowledge export (a draft page from the charter), and the revocations (access, duties, budget). Step two sends the request to the owner's inbox. Nothing changes until the owner approves; approval executes the offboarding. A resident left in offboarding after an approved request offers Resume. |
+| Residents | Records that are not archived, with a probation-review filter, recorded pass rates and safety verdicts, scorecards, and improvement targets. The scorecard lists review periods from the record history and warns after two consecutive periods below targets. |
+| Offboarding | A wizard for active, improving, and dormant residents. The five steps collect the reason, preview the coordinator handoff, review revocations and knowledge export, and confirm by resident name. Submit sends the request to the owner's inbox. Nothing changes until the owner approves; approval executes the offboarding. A resident left in offboarding after an approved request offers Resume. |
 | Archived | Archived residents with the archive date. A rehire reason sends a request to the owner; a pending request is approved or declined in place, and approval reassembles the resident. |
 
 A decision made here is recorded in the inbox under the member, so it appears in Inbox like any other decision; a decision already made in Inbox is adopted.

@@ -2,7 +2,7 @@
 /** Resident profile page: reading, paging facts, fact corrections, and charter drafts. */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { ResidentFactView } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
@@ -58,6 +58,20 @@ describe('profile reading', () => {
     expect(within(threads).getByText('main')).toBeTruthy()
     expect(within(threads).getByText('Main · Open')).toBeTruthy()
     expect(within(threads).getByText(`Last active ${formatTime(1_700_000_000_000)}`)).toBeTruthy()
+  })
+
+  it('opens the existing main session and hides the action when there is no open main thread', async () => {
+    const openSession = vi.fn()
+    const scripted = port()
+    const view = render(<ResidentProfile residentId={RESIDENT} port={scripted} t={makeTranslate(en)} openSession={openSession} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['profile.message'] }))
+    expect(openSession).toHaveBeenCalledExactlyOnceWith('sess-1')
+    const [main] = profile().threads
+    assert(main !== undefined)
+    const closed = port({ getProfile: () => Promise.resolve(ok(profile({ threads: [{ ...main, state: 'closed' }] }))) })
+    view.rerender(<ResidentProfile residentId={RESIDENT} port={closed} t={makeTranslate(en)} openSession={openSession} />)
+    await screen.findByRole('article')
+    expect(screen.queryByRole('button', { name: en['profile.message'] })).toBeNull()
   })
 
   it('draws the agent avatar as a rounded square with the name monogram and tolerates an empty name', async () => {
@@ -422,11 +436,15 @@ describe('fact correction', () => {
 })
 
 describe('charter draft', () => {
+  async function edit(scripted: Port) {
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['charter.edit'] }))
+  }
   const submit = () => screen.getByRole('button', { name: en['draft.submit'] })
   const reason = () => screen.getByRole('textbox', { name: en['draft.reason'] })
 
   it('starts unchanged with submission disabled and says nothing changed', async () => {
-    await open(port())
+    await edit(port())
     expect(submit()).toHaveProperty('disabled', true)
     expect(screen.getByText(en['draft.unchanged'])).toBeTruthy()
     fireEvent.change(reason(), { target: { value: 'Because' } })
@@ -435,7 +453,7 @@ describe('charter draft', () => {
 
   it('stores a draft of the changed fields against the applied revision and keeps the active charter', async () => {
     const scripted = port()
-    await open(scripted)
+    await edit(scripted)
     fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: 'Summarize daily metrics' } })
     fireEvent.change(screen.getByRole('combobox', { name: en['autonomy.class.read'] }), { target: { value: '1' } })
     expect(submit()).toHaveProperty('disabled', true)
@@ -457,7 +475,7 @@ describe('charter draft', () => {
 
   it('blocks a duplicate submit until a charter field changes again', async () => {
     const scripted = port()
-    await open(scripted)
+    await edit(scripted)
     fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: 'Changed' } })
     fireEvent.change(reason(), { target: { value: 'Because' } })
     fireEvent.click(submit())
@@ -472,15 +490,28 @@ describe('charter draft', () => {
   })
 
   it('offers only levels up to each category cap', async () => {
-    await open(port())
+    await edit(port())
     const spend = screen.getByRole('combobox', { name: en['autonomy.class.spend'] })
     expect(within(spend).getAllByRole('option').map(option => option.textContent)).toEqual([en['level.0'], en['level.1'], en['level.2']])
     const read = screen.getByRole('combobox', { name: en['autonomy.class.read'] })
     expect(within(read).getAllByRole('option')).toHaveLength(5)
   })
 
+  it('drafts a daily budget change without modifying the active limit', async () => {
+    const scripted = port()
+    await edit(scripted)
+    fireEvent.change(screen.getByRole('spinbutton', { name: en['draft.costLimit'] }), { target: { value: '12' } })
+    fireEvent.change(reason(), { target: { value: 'More routine work' } })
+    fireEvent.click(submit())
+    await screen.findByText(/Draft saved/)
+    expect(scripted.draftCharter).toHaveBeenCalledWith(expect.objectContaining({
+      patch: expect.objectContaining({ budget: expect.objectContaining({ dailyCostLimitUsd: 12 }) }),
+    }))
+    expect(screen.queryByText('USD 12')).toBeNull()
+  })
+
   it('reports a stale base revision and does not claim a saved draft', async () => {
-    await open(port({ draftCharter: () => Promise.resolve(conflict()) }))
+    await edit(port({ draftCharter: () => Promise.resolve(conflict()) }))
     fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: 'Changed' } })
     fireEvent.change(reason(), { target: { value: 'Because' } })
     fireEvent.click(submit())
@@ -490,7 +521,7 @@ describe('charter draft', () => {
 
   it('shows the controller refusal and clears it on the next attempt', async () => {
     const draftCharter = vi.fn<ResidentProfilePort['draftCharter']>().mockResolvedValueOnce(badRequest()).mockResolvedValueOnce(ok({ proposalId: 'p', state: 'draft' }))
-    await open(port({ draftCharter }))
+    await edit(port({ draftCharter }))
     fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: 'Changed' } })
     fireEvent.change(reason(), { target: { value: 'Because' } })
     fireEvent.click(submit())
@@ -502,7 +533,7 @@ describe('charter draft', () => {
 
   it('ignores a submit while nothing changed', async () => {
     const scripted = port()
-    await open(scripted)
+    await edit(scripted)
     fireEvent.submit(reason().closest('form')!)
     expect(scripted.draftCharter).not.toHaveBeenCalled()
   })

@@ -1,6 +1,6 @@
 .section { margin-top: 14px; min-width: 0; }
 .header { display: flex; align-items: center; min-height: var(--dsh-sidebar-section-height, 36px); margin-bottom: 4px; }
-.heading { display: flex; flex: 1; align-items: center; justify-content: space-between; min-width: 0; min-height: var(--dsh-sidebar-section-height, 36px); padding: 4px; border: 0; background: transparent; cursor: pointer; color: var(--dsw-alias-label-tertiary) !important; font-size: var(--dsh-sidebar-section-font-size, 14px) !important; }
+.heading { display: flex; flex: 1; align-items: center; justify-content: space-between; min-width: 0; min-height: var(--dsh-sidebar-section-height, 36px); padding: 4px; border: 0; background: transparent; cursor: pointer; color: var(--dsw-alias-label-secondary) !important; font-size: var(--dsh-sidebar-section-font-size, 14px) !important; }
 .iconButton, .refresh { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; cursor: pointer; }
 .tree, .children { list-style: none; margin: 0; padding: 0; min-width: 0; }
 .children { margin-left: 14px; border-left: 0.5px solid var(--dsw-alias-border-l1); padding-left: 2px; }

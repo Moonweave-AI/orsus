@@ -18,6 +18,8 @@
 }
 
 .list {
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -28,6 +30,12 @@
 }
 
 .option {
+  width: 100%;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -43,7 +51,7 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.option[aria-selected='true'] {
+.option[aria-pressed='true'] {
   color: var(--dsw-alias-brand-accent);
   font-weight: 500;
 }
@@ -83,6 +91,7 @@
 
 .avatar[data-kind='human'] {
   border-radius: 50%;
+  corner-shape: round;
 }
 
 .avatar[data-kind='agent'] {

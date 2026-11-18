@@ -74,6 +74,22 @@ describe('ruleRow', () => {
 })
 
 describe('createRuleSource', () => {
+  it('toggles only a writable rule at the displayed revision without granting an approval', async () => {
+    const native = card({ editable: true, draft: draft({ approveExternal: true }) })
+    const scripted = port()
+    scripted.list.mockResolvedValue(ok(list({ rules: [native] })))
+    const { source, unsubscribe } = setup(new AbortController().signal, scripted)
+    const stop = unsubscribe()
+    const feed = await settled(source, 'ready')
+    if (feed.status !== 'ready') throw new Error('Expected the rule list')
+    scripted.save.mockResolvedValueOnce(ok(card({ enabled: false, revision: native.revision + 1 })))
+    await expect(feed.rows[0]?.setEnabled?.(false)).resolves.toBeNull()
+    expect(scripted.save).toHaveBeenCalledWith({
+      id: native.id, expectedRevision: native.revision, draft: { ...native.draft, enabled: false, approveExternal: false },
+    }, expect.any(AbortSignal))
+    stop()
+  })
+
   it('labels the type and the create entry and exposes the editor', () => {
     const { source } = setup()
     expect(source.label()).toBe(en['rules.type'])

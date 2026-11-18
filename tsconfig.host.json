@@ -20,6 +20,7 @@
   ],
   "include": [
     "apps/web/tests/project-map.e2e.ts",
+    "apps/web/tests/project-workbench-showcase.e2e.ts",
     "apps/web/tests/space-document-editing.e2e.ts",
     "apps/web/tests/team-navigation.e2e.ts",
     "apps/web/tests/org-remotes.e2e.ts",

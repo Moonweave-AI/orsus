@@ -1488,3 +1488,58 @@
     gap: 0;
   }
 }
+
+.pageContent { container-type: inline-size; }
+@container (min-width: 760px) {
+  .catalogTools { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+  .catalogTools .filters { margin: 0; }
+  .catalogTools .searchField { flex: 0 1 260px; min-width: 160px; margin: 0; }
+}
+
+.listHeader, .listEntry .row {
+  display: grid;
+  grid-template-columns: 16px minmax(150px, 2fr) minmax(86px, 1fr) minmax(80px, 1fr) minmax(54px, auto);
+  min-width: 0;
+  align-items: center;
+  column-gap: 12px;
+}
+.listHeader {
+  min-height: 32px;
+  padding: 0 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+.listHeader > :first-child { grid-column: span 2; }
+.listEntry { position: relative; border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
+.listEntry .row { min-height: calc(58px + var(--dsh-ui-density-offset, 0px)); border-radius: 0; }
+.nextCell, .lastCell, .statusCell {
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.statusCell { display: flex; align-items: center; gap: 5px; justify-content: flex-end; min-width: 58px; }
+.rowSwitch { position: absolute; inset-inline-end: 14px; inset-block-start: 50%; transform: translateY(-50%); }
+.nextPrefix {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@container (max-width: 530px) {
+  .listHeader { display: none; }
+  .listEntry .row { grid-template-columns: 16px minmax(75px, 1fr) auto; gap: 4px 10px; }
+  .rowGlyph { grid-row: 1; }
+  .rowContent { grid-row: 1; grid-column: 2; }
+  .statusCell { grid-row: 1; grid-column: 3; }
+  .nextCell, .lastCell { grid-column: 2; font-size: 11px; }
+  .lastCell { display: none; }
+}
+
+.catalogSkeleton { display: grid; gap: 20px; padding: 20px 8px; }
+.catalogSkeleton span { width: 66%; height: 16px; border-radius: var(--dsw-radius-xs); background: var(--dsw-alias-interactive-bg-hover); }
+.catalogSkeleton span:nth-child(2) { width: 48%; }
+.catalogSkeleton span:nth-child(3) { width: 72%; }

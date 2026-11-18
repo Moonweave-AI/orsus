@@ -6,11 +6,13 @@
  * active theme.
  */
 import clsx from 'clsx'
+import type { CSSProperties } from 'react'
 import {
   IconDarkOutlineMedium, IconFollowsystemOutlineMedium, IconLightOutlineMedium,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
-import type { ThemePreference } from '../theme-settings.ts'
+import { THEME_ACCENTS, THEME_DENSITIES, type ThemeAccent, type ThemeDensity, type ThemePreference } from '../theme-settings.ts'
+import { accentSwatch } from '../appearance-tokens.ts'
 import type { ThemeKey } from './locales.ts'
 import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import type { createAppearanceRowStore } from './settings-store.ts'
@@ -20,6 +22,10 @@ import css from './AppearanceRow.module.css'
 export interface AppearanceRowInjected {
   /** Switch the theme preference. */
   setTheme: (id: ThemePreference) => void
+  /** Save the personal list density. */
+  setDensity: (density: ThemeDensity) => void
+  /** Save the personal accent preset. */
+  setAccent: (accent: ThemeAccent) => void
 }
 
 /** Full component props: runtime share + store share + locale seat + injected face. */
@@ -39,25 +45,57 @@ const CUBES: readonly { id: ThemePreference; labelKey: ThemeKey; Icon: typeof Ic
  * @param props - composed slot props.
  * @returns the row element tree.
  */
-export function AppearanceRow({ t, setTheme, useStore }: AppearanceRowComponentProps) {
+export function AppearanceRow({ t, setTheme, setDensity, setAccent, useStore }: AppearanceRowComponentProps) {
   const preference = useStore(s => s.preference)
+  const appearance = useStore(s => s.appearance)
   return (
-    <div className={css.group}>
-      <div className={css.title}>{t('appearance.title')}</div>
-      <div className={css.cubeRow}>
-        {CUBES.map(({ id, labelKey, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            className={clsx(css.themeCube, preference === id && css.selected)}
-            aria-pressed={preference === id}
-            onClick={() => { setTheme(id) }}
-          >
-            <Icon />
-            {t(labelKey)}
-          </button>
-        ))}
+    <>
+      <div className={css.group}>
+        <div className={css.title}>{t('appearance.title')}</div>
+        <div className={css.cubeRow} role="group" aria-label={t('appearance.title')}>
+          {CUBES.map(({ id, labelKey, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={clsx(css.themeCube, preference === id && css.selected)}
+              aria-pressed={preference === id}
+              onClick={() => { setTheme(id) }}
+            >
+              <Icon />
+              {t(labelKey)}
+            </button>
+          ))}
+        </div>
       </div>
-    </div>
+      {appearance !== undefined && <>
+        <div className={css.group}>
+          <div className={css.title}>{t('density.title')}</div>
+          <div className={css.cubeRow} role="group" aria-label={t('density.title')}>
+            {THEME_DENSITIES.map(density => (
+              <button key={density} type="button" className={clsx(css.themeCube, appearance.density === density && css.selected)}
+                aria-pressed={appearance.density === density} disabled={!appearance.writable} onClick={() => { setDensity(density) }}>
+                {t(`density.${density}`)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className={css.group}>
+          <div className={css.title}>{t('accent.title')}</div>
+          <div className={css.accentControls}>
+            <div className={css.swatches} role="group" aria-label={t('accent.title')}>
+              {THEME_ACCENTS.map(accent => (
+                <button key={accent} type="button" className={css.swatch} style={{ '--swatch-fill': accentSwatch(accent) } as CSSProperties}
+                  aria-label={t(`accent.${accent}`)} title={t(`accent.${accent}`)} aria-pressed={appearance.accent === accent}
+                  disabled={!appearance.writable} onClick={() => { setAccent(accent) }}>
+                  {appearance.accent === accent && <span aria-hidden="true">✓</span>}
+                </button>
+              ))}
+            </div>
+            <button type="button" className={css.reset} disabled={!appearance.writable || appearance.accent === 'violet'}
+              onClick={() => { setAccent('violet') }}>{t('accent.reset')}</button>
+          </div>
+        </div>
+      </>}
+    </>
   )
 }

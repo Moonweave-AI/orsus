@@ -82,7 +82,7 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: SIDEBAR,
     selector: '.logoRow',
     markup: 'client/ui-sidebar/src/client/SidebarRoot.tsx',
-    height: ['height', '60px'],
+    height: ['height', '40px'],
   },
   {
     file: CONVERSATION,
@@ -117,11 +117,6 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     selector: '.header',
     markup: 'client/ui-settings-account/src/client/PlatformOverlay.tsx',
     height: ['height', '48px'],
-  },
-  {
-    file: 'client/ui-space/src/client/SpaceTeams.module.css',
-    selector: '.header',
-    markup: 'client/ui-space/src/client/SpaceTeams.tsx',
   },
   {
     file: 'client/ui-space/src/client/SpaceTeamWorkbench.module.css',

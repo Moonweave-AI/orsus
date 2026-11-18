@@ -24,6 +24,7 @@
   // cannot see both sides of the cordis Context merges).
   "exclude": [
     "tests/project-map.e2e.ts",
+    "tests/project-workbench-showcase.e2e.ts",
     "tests/feed.e2e.ts",
     "tests/feed-public-native-detail.e2e.ts",
     "tests/native-project-chat.e2e.ts",

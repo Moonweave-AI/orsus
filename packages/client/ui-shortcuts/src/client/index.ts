@@ -43,6 +43,11 @@ export function apply(ctx: Context): void {
     name: 'settings.general.item', id: 'shortcuts', order: 16, locale: 'shortcuts', store,
     inject: injected,
   }, ShortcutsRow))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: 'shortcuts', order: 85, label: () => t('settings'),
+    locale: 'shortcuts', store: createShortcutsStore(),
+    inject: () => ({ ...injected(), embedded: true }),
+  }, ShortcutReference))
   ctx.slots.inject('shell.overlay', () => {
     const disposeCommand = ctx.shortcuts.register({
       id: 'shortcuts.open' as ShortcutCommandId, label: () => t('open'), aliases: ['shortcuts', 'keyboard shortcuts'],

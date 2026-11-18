@@ -119,6 +119,8 @@ export interface ChatPostRequest {
   readonly channelId: string
   /** Message text. */
   readonly content: string
+  /** Optional message in this same channel that the post replies to. */
+  readonly replyTo?: string
 }
 
 /** A resident thread received the message. */

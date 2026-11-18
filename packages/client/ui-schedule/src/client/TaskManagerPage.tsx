@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import clsx from 'clsx'
 import {
   Button, IconClockOutlineRegular, IconCloseOutlineRegular, IconListPenOutlineRegular, IconPlusOutlineRegular,
-  IconSearchOutlineRegular, Input,
+  IconSearchOutlineRegular, Input, StateDot, Switch, Tag,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-layout/client'
@@ -86,6 +86,8 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
   const [selectedId, setSelectedId] = useState<ScheduleId | null>(null)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [newOpen, setNewOpen] = useState(false)
+  const [ruleError, setRuleError] = useState<string | null>(null)
+  const [pendingRules, setPendingRules] = useState<ReadonlySet<string>>(new Set())
   // `{ id: undefined }` is the open editor of a rule that does not exist yet.
   const [ruleSelection, setRuleSelection] = useState<{ readonly id: string | undefined } | null>(null)
   const source = useSyncExternalStore(rules.subscribe, rules.getSnapshot)
@@ -152,6 +154,8 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
 
   useEffect(() => {
     // A provider that unregisters takes its open editor with it.
+    setRuleError(null)
+    setPendingRules(new Set())
     if (source === undefined) setRuleSelection(null)
   }, [source])
 
@@ -220,50 +224,57 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                   />}
               </div>
             </div>
-            <div className={css.filters}>
-              <div className={css.filterTabs} role="group" aria-label={t('statusFilter.label')}>
-                {(['all', 'active', 'inactive'] as const).map(value => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={clsx(css.filterTab, statusFilter === value && css.filterTabActive)}
-                    aria-pressed={statusFilter === value}
-                    onClick={() => { setStatusFilter(value) }}
-                  >
-                    {t(value === 'all' ? 'statusFilter.all' : `status.${value}`)}
-                  </button>
-                ))}
+            <div className={css.catalogTools}>
+              <div className={css.filters}>
+                <div className={css.filterTabs} role="group" aria-label={t('statusFilter.label')}>
+                  {(['all', 'active', 'inactive'] as const).map(value => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={clsx(css.filterTab, statusFilter === value && css.filterTabActive)}
+                      aria-pressed={statusFilter === value}
+                      onClick={() => { setStatusFilter(value) }}
+                    >
+                      {t(value === 'all' ? 'statusFilter.all' : `status.${value}`)}
+                    </button>
+                  ))}
+                </div>
+                {source !== undefined && <div className={css.filterTabs} role="group" aria-label={t('typeFilter.label')}>
+                  {([
+                    ['all', t('typeFilter.all')], ['tasks', t('typeFilter.tasks')], ['rules', source.label()],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={clsx(css.filterTab, typeFilter === value && css.filterTabActive)}
+                      aria-pressed={typeFilter === value}
+                      onClick={() => { setTypeFilter(value) }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>}
               </div>
-              {source !== undefined && <div className={css.filterTabs} role="group" aria-label={t('typeFilter.label')}>
-                {([
-                  ['all', t('typeFilter.all')], ['tasks', t('typeFilter.tasks')], ['rules', source.label()],
-                ] as const).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={clsx(css.filterTab, typeFilter === value && css.filterTabActive)}
-                    aria-pressed={typeFilter === value}
-                    onClick={() => { setTypeFilter(value) }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>}
-            </div>
-            <div className={css.searchField}>
-              <Input
-                type="search"
-                icon={<IconSearchOutlineRegular />}
-                aria-label={t('search.label')}
-                placeholder={t('search.placeholder')}
-                value={search}
-                onChange={(event) => { setSearch(event.target.value) }}
-              />
-              {search !== '' && <Button size="sm" className={css.searchClear} aria-label={t('search.clear')} onClick={() => { setSearch('') }}>
-                <IconCloseOutlineRegular />
-              </Button>}
+              <div className={css.searchField}>
+                <Input
+                  type="search"
+                  icon={<IconSearchOutlineRegular />}
+                  aria-label={t('search.label')}
+                  placeholder={t('search.placeholder')}
+                  value={search}
+                  onChange={(event) => { setSearch(event.target.value) }}
+                />
+                {search !== '' && <Button size="sm" className={css.searchClear} aria-label={t('search.clear')} onClick={() => { setSearch('') }}>
+                  <IconCloseOutlineRegular />
+                </Button>}
+              </div>
             </div>
             <div className={css.list}>
+              {ruleError === null ? null : <p className={css.notice} role="alert">{ruleError}</p>}
+              {rows.length === 0 && ruleRows.length === 0 ? null : <div className={css.listHeader} aria-hidden="true">
+                <span>{t('catalog.name')}</span><span>{t('detail.nextRun')}</span>
+                <span>{t('catalog.lastRun')}</span><span>{t('statusFilter.label')}</span>
+              </div>}
               {showTasks && selected === undefined
                 && <CatalogFeedback status={status} populated={rows.length > 0} onRetry={onRetry} t={t} />}
               {ruleNotice !== undefined && <div className={css.notice}>
@@ -288,12 +299,12 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                   // both halves, from one formatting call.
                   const nextRun = nextRunParts(record.scheduledAt, t('time.locale'), now, t)
                   return (
-                    <li key={record.id}>
+                    <li key={record.id} className={css.listEntry}>
                       <Button
                         className={clsx(css.row, selectedId === record.id && css.selectedRow,
                           record.status === 'inactive' && css.endedRow)}
                         aria-label={taskName(record)}
-                        aria-describedby={`${detailId}-metadata-${record.id}`}
+                        aria-describedby={`${detailId}-metadata-${record.id} ${detailId}-next-${record.id}`}
                         aria-expanded={selectedId === record.id}
                         aria-controls={selectedId === record.id ? detailId : undefined}
                         onClick={(event) => {
@@ -306,24 +317,22 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                         <IconClockOutlineRegular className={css.rowGlyph} />
                         <span className={css.rowContent}>
                           <span className={css.rowTitle}>{taskName(record)}</span>
-                          <span className={css.rowSummary} id={`${detailId}-metadata-${record.id}`}>
-                            {record.status === 'inactive'
-                              && <span className={css.metadata}>{t('status.inactive')}</span>}
-                            <span className={css.metadata}>{frequency(record)}</span>
-                            {record.status === 'active' && <span className={css.metadata}>
-                              {t('list.nextPrefix')}<time dateTime={record.scheduledAt}>
-                                {nextRun.absolute}
-                              </time>
-                              {' '}<span className={css.nextRunRelative}>{nextRun.relative}</span>
-                            </span>}
-                          </span>
+                          <span className={css.rowSummary} id={`${detailId}-metadata-${record.id}`}>{frequency(record)}</span>
                         </span>
+                        <span id={`${detailId}-next-${record.id}`} className={css.nextCell}>
+                          {record.status === 'inactive' ? '–' : <><span className={css.nextPrefix}>{t('list.nextPrefix')}</span><time dateTime={record.scheduledAt}>{nextRun.absolute}</time>
+                            {' '}<span className={css.nextRunRelative}>{nextRun.relative}</span></>}
+                        </span>
+                        <span className={css.lastCell}>{record.lastDelivery === undefined ? '–'
+                          : <time dateTime={record.lastDelivery.deliveredAt}>{nextRunParts(record.lastDelivery.deliveredAt, t('time.locale'), now, t).absolute}</time>}</span>
+                        <span className={css.statusCell}><StateDot state={record.status === 'active' ? 'done' : 'idle'} size={8} />
+                          {t(`status.${record.status}`)}</span>
                       </Button>
                     </li>
                   )
                 })}
                 {ruleRows.map(row => (
-                  <li key={`rule:${row.id}`}>
+                  <li key={`rule:${row.id}`} className={css.listEntry} data-toggle={row.setEnabled !== undefined}>
                     <Button
                       className={clsx(css.row, ruleSelection?.id === row.id && css.selectedRow, row.inactive && css.endedRow)}
                       aria-label={row.title}
@@ -338,11 +347,29 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                       <span className={css.rowContent}>
                         <span className={css.rowTitle}>{row.title}</span>
                         <span className={css.rowSummary}>
-                          {row.inactive && <span className={css.metadata}>{t('status.inactive')}</span>}
                           <span className={css.metadata}>{row.summary()}</span>
                         </span>
                       </span>
+                      <span className={css.nextCell}>–</span>
+                      <span className={css.lastCell}>{row.latest?.() ?? '–'}</span>
+                      {row.setEnabled === undefined ? <span className={css.statusCell}>
+                        <Tag tone={row.inactive ? 'quiet' : 'success'}>{t(row.inactive ? 'status.inactive' : 'status.active')}</Tag>
+                      </span> : <span className={css.statusCell} />}
                     </Button>
+                    {row.setEnabled === undefined ? null : <Switch className={css.rowSwitch} label={t('catalog.ruleToggle', { title: row.title })}
+                      checked={!row.inactive} disabled={pendingRules.has(row.id)} onChange={(enabled) => {
+                        const toggle = row.setEnabled
+                        if (toggle === undefined) return
+                        setRuleError(null)
+                        setPendingRules(current => new Set([...current, row.id]))
+                        void toggle(enabled).then(setRuleError).finally(() => {
+                          setPendingRules((current) => {
+                            const next = new Set(current)
+                            next.delete(row.id)
+                            return next
+                          })
+                        })
+                      }} />}
                   </li>
                 ))}
               </ul>

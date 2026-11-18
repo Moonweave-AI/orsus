@@ -7,9 +7,10 @@
  */
 
 import type { IndexInjection } from '@moonweaveai/dsh-host-webserver'
+import { appearanceTokens } from './appearance-tokens.ts'
 import {
   DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_ROLES, FONT_SIZE_SPECS, fontFamilyVariable, normalizeFontFamily,
-  type FontFamilies, type FontSizes, type ThemePreference,
+  type FontFamilies, type FontSizes, type ThemeAccent, type ThemeDensity, type ThemePreference,
 } from './theme-settings.ts'
 
 const LIGHT_BACKGROUND = '#fff'
@@ -25,13 +26,21 @@ function bootThemeStyle(preference: ThemePreference): string {
 }
 
 /** Build the body script that installs the palette selector and font variables. */
-function bootThemeBodyScript(preference: ThemePreference, fontSizes: FontSizes, fontFamilies: FontFamilies): string {
+function bootThemeBodyScript(
+  preference: ThemePreference, fontSizes: FontSizes, fontFamilies: FontFamilies,
+  density: ThemeDensity, accent: ThemeAccent,
+): string {
   const sizes = FONT_ROLES.map(role =>
     `\n  document.body.style.setProperty(${JSON.stringify(FONT_SIZE_SPECS[role].variable)}, ${JSON.stringify(`${fontSizes[role]}px`)})`).join('')
   const families = FONT_ROLES.flatMap((kind) => {
     const list = normalizeFontFamily(fontFamilies[kind])
     return list === '' ? [] : [`\n  document.body.style.setProperty(${JSON.stringify(fontFamilyVariable(kind))}, ${JSON.stringify(list)})`]
   }).join('')
+  const appearance = density === 'default' && accent === 'violet' ? '' : `
+  document.body.dataset.dsBootDensity = ${JSON.stringify(density)}
+  document.body.dataset.dsBootAccent = ${JSON.stringify(accent)}
+  const tokens = dark ? ${JSON.stringify(appearanceTokens(density, accent, true))} : ${JSON.stringify(appearanceTokens(density, accent, false))}
+  for (const [name, value] of Object.entries(tokens)) document.body.style.setProperty(name, value)`
   return `(() => {
   const preference = ${JSON.stringify(preference)}
   const systemDark = preference === 'system'
@@ -39,7 +48,7 @@ function bootThemeBodyScript(preference: ThemePreference, fontSizes: FontSizes, 
     && matchMedia('(prefers-color-scheme: dark)').matches
   const dark = preference === 'dark' || systemDark
   document.documentElement.dataset.dsThemeSource = preference
-  document.body.toggleAttribute('data-ds-dark-theme', dark)${sizes}${families}
+  document.body.toggleAttribute('data-ds-dark-theme', dark)${sizes}${families}${appearance}
 })()`
 }
 
@@ -50,15 +59,19 @@ function bootThemeBodyScript(preference: ThemePreference, fontSizes: FontSizes, 
  * @param preference - Current Host-backed built-in preference.
  * @param fontSizes - Current Host-backed font sizes in px by role.
  * @param fontFamilies - Current Host-backed font lists; each is normalized before embedding.
+ * @param density - Current list density.
+ * @param accent - Current personal accent preset.
  * @returns head and body script rows in execution order.
  */
 export function bootThemeInjections(
   preference: ThemePreference = DEFAULT_PREFERENCE,
   fontSizes: FontSizes = DEFAULT_FONT_SIZES,
   fontFamilies: FontFamilies = { text: '', code: '', terminal: '' },
+  density: ThemeDensity = 'default',
+  accent: ThemeAccent = 'violet',
 ): IndexInjection[] {
   return [
     { kind: 'style', text: bootThemeStyle(preference) },
-    { kind: 'script', placement: 'body', text: bootThemeBodyScript(preference, fontSizes, fontFamilies) },
+    { kind: 'script', placement: 'body', text: bootThemeBodyScript(preference, fontSizes, fontFamilies, density, accent) },
   ]
 }

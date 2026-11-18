@@ -17,6 +17,8 @@ export type GoalsTranslate = TranslateNS<typeof NS>
 export function failureKey(error: RemoteFailure): GoalsKey {
   if (error.code === 'goals/unauthenticated') return 'error.unauthenticated'
   if (error.code === 'goals/forbidden') return 'error.forbidden'
+  if (error.code === 'goals/invalid') return 'error.invalid'
+  if (error.code === 'goals/limit') return 'error.limit'
   return 'error.generic'
 }
 

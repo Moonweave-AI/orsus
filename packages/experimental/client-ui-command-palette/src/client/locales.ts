@@ -6,6 +6,7 @@ export const NS = 'command-palette' as const
 /** Chinese dictionary. */
 export const zh = {
   title: '命令面板',
+  'sidebar.search': '搜索或输入命令',
   placeholder: '输入以跳转、新建、运行命令或搜索',
   'aria.search': '搜索命令、页面与会话',
   'aria.clear': '清除搜索内容',
@@ -30,6 +31,7 @@ export const zh = {
   'item.navigate.conversation': '会话',
   'item.navigate.conversation.desc': '返回当前会话',
   'item.navigate.panel.desc': '打开此页面',
+  'item.create.task': '新建任务',
   'item.create.session': '新建会话',
   'item.create.session.desc': '开始一段新的对话',
   'item.command.sidebar': '切换侧边栏',
@@ -42,6 +44,7 @@ export const zh = {
 /** English dictionary with the same keys. */
 export const en: Record<keyof typeof zh, string> = {
   title: 'Command palette',
+  'sidebar.search': 'Search or enter a command',
   placeholder: 'Jump, create, run a command, or search',
   'aria.search': 'Search commands, pages and sessions',
   'aria.clear': 'Clear search',
@@ -66,6 +69,7 @@ export const en: Record<keyof typeof zh, string> = {
   'item.navigate.conversation': 'Conversation',
   'item.navigate.conversation.desc': 'Return to the current conversation',
   'item.navigate.panel.desc': 'Open this page',
+  'item.create.task': 'New task',
   'item.create.session': 'New session',
   'item.create.session.desc': 'Start a new conversation',
   'item.command.sidebar': 'Toggle sidebar',

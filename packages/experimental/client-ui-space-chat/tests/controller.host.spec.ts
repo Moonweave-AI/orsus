@@ -285,6 +285,22 @@ describe('request parsing', () => {
 })
 
 describe('post', () => {
+  it('stores replies to a message in this channel and refuses other message ids', async () => {
+    const { controller, spaceChat } = fixture({ messages: [stored('root')] })
+    spaceChat.postMessage.mockResolvedValue({
+      message: stored('answer', { author: human(ME), refs: [{ kind: 'message', id: 'root' }] }),
+      trigger: {}, deliveries: [],
+    } as never)
+    await expect(controller.post({ channelId: 'chan-1', content: 'hello', replyTo: 'other' }, signal()))
+      .rejects.toMatchObject({ code: 'space-chat/invalid-request', details: { reason: 'replyTo' } })
+    expect(spaceChat.postMessage).not.toHaveBeenCalled()
+    const response = await controller.post({ channelId: 'chan-1', content: 'hello', replyTo: 'root' }, signal())
+    expect(spaceChat.postMessage).toHaveBeenCalledWith(human(ME), {
+      channelId: 'chan-1', content: 'hello', refs: [{ kind: 'message', id: 'root' }],
+    })
+    expect(response.message.refs).toEqual([{ kind: 'message', id: 'root' }])
+  })
+
   it('posts as the verified member and returns every delivery result, including failures', async () => {
     const { controller, spaceChat } = fixture()
     spaceChat.postMessage.mockResolvedValue({

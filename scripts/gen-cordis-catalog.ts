@@ -226,6 +226,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   appleNewsCachedChannelProvider: 'Host-injected provider without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-cache-provider.ts own its protocol',
   appleNewsCachedFollowingProvider: 'Host-injected provider alias without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-following-cache-provider.ts own its protocol',
   appleNewsEditorialCacheProvider: 'Host-injected provider without a named catalog entrypoint export; docs/subsystems/workspace.md#native-feed-authorization and packages/workspace/feed-collector/src/apple-news-editorial-cache-provider.ts own its protocol',
+  uiSpaceNewTask: 'Client task creation action for the active Space, owned by packages/client/ui-space/README.md',
   uiSpaceMemberAccess: 'Client projection of the active member lease and access notifications owned by packages/client/ui-space/README.md',
   messageRuntime: 'internal Host capture runtime documented in packages/experimental/messages/README.md',
   invocation: 'not a service: per-call accessor (RemoteInvocation | undefined) the Gateway derives for each Remote call — packages/api/gateway/README.md owns the contract',

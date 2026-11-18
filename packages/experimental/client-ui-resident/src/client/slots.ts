@@ -4,6 +4,8 @@
 export interface ResidentProfileOwnerProps {
   /** The resident whose profile the page shows; a plain string because the controller's wire types are unbranded. */
   readonly residentId: string
+  /** Navigate to an authorized thread session supplied by the profile controller. */
+  readonly openSession?: ((id: string) => void) | undefined
 }
 
 declare module '@moonweaveai/dsh-client-ui-slots' {

@@ -1,4 +1,7 @@
 - region "欢迎使用 Cantilune":
+  - progressbar "欢迎使用 Cantilune"
+  - strong: Cantilune
+  - text: 1 / 4
   - heading "欢迎使用 Cantilune" [level=1]:
     - text: 欢迎使用
     - emphasis: Cantilune

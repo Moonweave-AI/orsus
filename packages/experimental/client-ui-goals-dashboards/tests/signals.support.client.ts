@@ -26,7 +26,7 @@ export function story(patch: Partial<SignalsStoryView> = {}): SignalsStoryView {
 }
 
 export function radar(patch: Partial<SignalsRadarView> = {}): SignalsRadarView {
-  return { stories: [story()], withheld: 0, truncated: false, since: 1_699_000_000_000, ...patch }
+  return { stories: [story()], newToday: 0, withheld: 0, truncated: false, since: 1_699_000_000_000, ...patch }
 }
 
 /** A port whose single method is a spy that answers with the given radar view. */

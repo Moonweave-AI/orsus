@@ -64,7 +64,7 @@ export class OrgRegistry implements OrgService {
   }
 
   /** @inheritDoc */
-  createCircle(input: NewCircle): Promise<Circle> {
+  createCircle(input: NewCircle, authorize?: () => void): Promise<Circle> {
     return this.serial(async () => {
       const name = requiredText(input.name, 'name')
       const purpose = requiredText(input.purpose, 'purpose')
@@ -72,6 +72,7 @@ export class OrgRegistry implements OrgService {
       const coordinatorRole = this.mint(RoleId)
       const parent = input.parent
       const stored = await this.domains.circle.transaction((tx) => {
+        authorize?.()
         if (parent !== undefined && tx.table('records').get(parent) === undefined) throw new OrgCircleNotFound(parent)
         const id = this.mint(CircleId)
         const circle: Circle = {

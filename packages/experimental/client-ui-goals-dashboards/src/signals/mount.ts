@@ -33,7 +33,10 @@ export function registerSignals(ctx: ClientContext): void {
   const t = ctx.locale.bind(NS)
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Signals, () => t('error.unauthenticated'))
   const port = ctx.get('remote.signalsPage') as NonNullable<ClientContext['remote']['signalsPage']>
-  const injected = (): SignalsInjected => ({ port })
+  const injected = (): SignalsInjected => {
+    const createTask = ctx.get('uiSpaceNewTask')
+    return { port, ...(createTask === undefined ? {} : { createTask }) }
+  }
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 12, locale: NS, label: () => t('panel'),

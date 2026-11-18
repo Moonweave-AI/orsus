@@ -35,8 +35,9 @@ type DiscussionActions = Pick<SpaceActions, 'comment' | 'editComment' | 'resolve
  * @returns the contextual discussion region, retained while closed so unsent text survives dismissal.
  */
 export function SpaceComments({ open, context, comments, authors, actorId, canModerate, activeId, actions, canComment,
-  pages, t, onSelect, onClose, onNew, onOpenPage }: {
+  pages, t, onSelect, onClose, onNew, onOpenPage, embedded = false }: {
   readonly open: boolean
+  readonly embedded?: boolean
   readonly context: SpaceCommentContext
   readonly comments: readonly Comment[]
   readonly authors: readonly SpaceCommentAuthor[]
@@ -76,14 +77,14 @@ export function SpaceComments({ open, context, comments, authors, actorId, canMo
   return <MarkdownDelegateProvider openFile={(path) => {
     const page = pages.find(item => path === `space-page/${item.id}`)
     if (page !== undefined) onOpenPage(page.id)
-  }}><aside className={css.discussions} hidden={!open} aria-label={t('comment.action')}
+  }}><aside className={css.discussions} data-embedded={embedded || undefined} hidden={!open} aria-label={t('comment.action')}
       onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.stopPropagation(); onClose() } }}>
-      <header className={css.heading}>
+      {embedded ? null : <header className={css.heading}>
         <span><IconNewChatOutlineRegular size={16} />{t('comment.action')}</span>
         <Tooltip label={t('comment.close')}><Button size="sm" variant="ghost" aria-label={t('comment.close')} onClick={onClose}>
           <IconCloseOutlineRegular size={16} />
         </Button></Tooltip>
-      </header>
+      </header>}
       <div className={css.filters}>
         <Button size="sm" variant="ghost" aria-pressed={!resolved} onClick={() => { setResolved(false) }}>{t('comment.open')}</Button>
         <Button size="sm" variant="ghost" aria-pressed={resolved} onClick={() => { setResolved(true) }}>{t('comment.resolved')}</Button>

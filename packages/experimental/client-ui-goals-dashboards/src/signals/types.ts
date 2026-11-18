@@ -77,6 +77,8 @@ export interface SignalsListRequest {
 export interface SignalsRadarView {
   /** Stories ordered by relevance, then most recent activity. */
   readonly stories: readonly SignalsStoryView[]
+  /** Visible stories first seen today in the Host’s time zone, before applying the row limit. */
+  readonly newToday: number
   /** Stories of the window that the viewer may not see: message-derived or with no recorded source. */
   readonly withheld: number
   /** True when more stories matched than `storyLimit` returned. */

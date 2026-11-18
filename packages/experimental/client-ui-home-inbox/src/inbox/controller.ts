@@ -18,6 +18,8 @@ import type {
   InboxDecisionFailure,
   InboxDecisionReport,
   InboxDecisionRequest,
+  InboxLaterRequest,
+  InboxReplyRequest,
   InboxRow,
   InboxView,
 } from './types.ts'
@@ -42,6 +44,7 @@ function failureCode(name: string): InboxDecisionFailure['code'] | undefined {
     case 'InboxItemNotFound':
     case 'InboxDecisionForbidden': return 'not-found'
     case 'InboxItemNotOpen': return 'not-open'
+    case 'InboxItemInvalid':
     case 'InboxDecisionInvalid': return 'invalid'
     case 'InboxClosed': return 'closed'
     default: return undefined
@@ -74,9 +77,10 @@ export class InboxController extends TypertRemoteService {
     const { member } = this.authorizePeer()
     const read = this.readItems(member)
     signal.throwIfAborted()
+    const recipients = new Set(this.ctx.spaceRegistry.listMembers(member.spaceId).map(row => row.principalId))
     return {
       generatedAt: new Date().getTime(),
-      items: read.items.map(item => this.row(item)),
+      items: read.items.map(item => this.row(item, member, recipients)),
       truncated: read.truncated,
     }
   }
@@ -90,6 +94,45 @@ export class InboxController extends TypertRemoteService {
    */
   @Remote
   async decide(request: InboxDecisionRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
+    const parsed = parseDecision(request)
+    return this.applyToItems(parsed.ids, signal, (id, actor, authorize) =>
+      this.ctx.humanInbox.decide(id, parsed.decision, actor, parsed.note, authorize))
+  }
+
+  /**
+   * Move items into or out of one authenticated member's Later queue.
+   * @param request - ids and the intended queue.
+   * @param signal - cancel before applying the next mutation.
+   * @returns the ids moved or refused.
+   */
+  @Remote
+  async setLater(request: InboxLaterRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
+    validateIds(request.ids)
+    return this.applyToItems(request.ids, signal, (id, actor, authorize) =>
+      this.ctx.humanInbox.setLater(id, request.later, actor, authorize))
+  }
+
+  /**
+   * Reply to the active human author of an item.
+   * @param request - original item and reply text.
+   * @param signal - cancel before the note is stored.
+   * @returns the original item id on success or its refusal.
+   */
+  @Remote
+  async reply(request: InboxReplyRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
+    validateIds([request.id])
+    const body = request.body.trim()
+    if (body === '' || body.length > 4000) throw invalidRequest('body')
+    return this.applyToItems([request.id], signal, (id, actor, authorize, member) =>
+      this.ctx.humanInbox.reply(id, body, actor, sender => authorize()
+        && this.ctx.spaceRegistry.listMembers(member.spaceId).some(row => row.principalId === sender)))
+  }
+
+  private async applyToItems(
+    ids: readonly string[],
+    signal: AbortSignal,
+    apply: (id: InboxItemId, actor: MemberRef, authorize: () => boolean, member: VerifiedSpaceMember) => Promise<HumanInboxItem>,
+  ): Promise<InboxDecisionReport> {
     signal.throwIfAborted()
     const { member, peer } = this.authorizePeer()
     const authorize = (): boolean => {
@@ -97,15 +140,14 @@ export class InboxController extends TypertRemoteService {
       const current = this.ctx.verifiedSpaceMember(peer)
       return current?.spaceId === member.spaceId && current.principalId === member.principalId
     }
-    const parsed = parseDecision(request)
     const actor = { kind: 'human' as const, principal: member.principalId }
     const settled: string[] = []
     const failed: InboxDecisionFailure[] = []
-    for (const id of parsed.ids) {
+    for (const id of ids) {
       signal.throwIfAborted()
       try {
-        const item = await this.ctx.humanInbox.decide(brandString<InboxItemId>(id), parsed.decision, actor, parsed.note, authorize)
-        settled.push(item.id)
+        await apply(brandString<InboxItemId>(id), actor, authorize, member)
+        settled.push(id)
       } catch (error: unknown) {
         const failure = decisionFailure(id, error)
         if (failure === undefined) throw error
@@ -136,14 +178,18 @@ export class InboxController extends TypertRemoteService {
     return { items, truncated: true }
   }
 
-  private row(item: HumanInboxItem): InboxRow {
+  private row(item: HumanInboxItem, viewer: VerifiedSpaceMember, recipients: ReadonlySet<string>): InboxRow {
+    const deferred = item.deferredFor?.includes(viewer.principalId) === true
+    const canReply = item.from.kind === 'human' && item.from.principal !== viewer.principalId && recipients.has(item.from.principal)
     const row: InboxRow = {
       id: item.id,
       kind: item.kind,
       title: item.title,
       body: item.body,
-      section: sectionOf({ kind: item.kind, state: item.state, storedSection: item.section }),
+      section: sectionOf({ kind: item.kind, state: item.state, storedSection: deferred ? 'later' : item.section }),
       storedSection: item.section,
+      ...(deferred ? { deferred: true } : {}),
+      ...(canReply ? { canReply: true } : {}),
       state: item.state,
       from: this.memberName(item.from),
       fromAgent: item.from.kind === 'agent',
@@ -185,16 +231,20 @@ function parseDecision(request: InboxDecisionRequest): {
   readonly decision: InboxDecisionName
   readonly note?: string
 } {
-  if (request.ids.length === 0 || request.ids.length > MAX_IDS) throw invalidRequest('ids')
-  const seen = new Set<string>()
-  for (const id of request.ids) {
-    if (id.trim() === '' || seen.has(id)) throw invalidRequest('ids')
-    seen.add(id)
-  }
+  validateIds(request.ids)
   if (!(INBOX_DECISIONS as readonly string[]).includes(request.decision)) throw invalidRequest('decision')
   const note = request.note?.trim()
   if (note === undefined || note === '') return { ids: request.ids, decision: request.decision }
   return { ids: request.ids, decision: request.decision, note }
+}
+
+function validateIds(ids: readonly string[]): void {
+  if (ids.length === 0 || ids.length > MAX_IDS) throw invalidRequest('ids')
+  const seen = new Set<string>()
+  for (const id of ids) {
+    if (id.trim() === '' || seen.has(id)) throw invalidRequest('ids')
+    seen.add(id)
+  }
 }
 
 function decisionFailure(id: string, error: unknown): InboxDecisionFailure | undefined {

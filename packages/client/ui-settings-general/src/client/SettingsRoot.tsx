@@ -1,16 +1,7 @@
-/**
- * Settings shell root: the sidebar-foot trigger row plus the centered modal
- * panel (figma 2552:26025, 760x500) with the section nav rail. The shell is
- * a pure composition face — slot-owned text (trigger label, panel title,
- * close label, sections) arrives from registrants through slots; accessible
- * names resolve from localized content (trigger: shell locale; dialog:
- * aria-labelledby the title node; close: visually-hidden slot text). Modal
- * open state and the active section id belong to the declared owner store;
- * the onboarding coordinator mounts exactly one ordered registrant while the
- * sessions-derived empty-Hero fact is active. Visible dialog chrome belongs
- * to the step, so a mounted-but-deciding step paints nothing here.
- */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+/** Settings sections are registered once. The sidebar opens them in the main pane,
+ * while account and shortcut entry points present the same sections in a dialog.
+ * The onboarding coordinator mounts one eligible step at a time. */
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
@@ -38,7 +29,26 @@ function navIcon(id: string) {
   return <IconSettingsOutlineMedium className={css.navIcon} size={16} />
 }
 
+/** Layout outlet for the page opened from the navigation sidebar. */
+export function SettingsPageOutlet({ attach }: { attach: (node: HTMLDivElement | null) => void }) {
+  return <div className={css.pageMount} ref={attach} />
+}
+
+const noPage = () => null
+const preferenceGroups = {
+  appearance: ['appearance', 'language', 'font-size'],
+  autonomy: ['permission'],
+  privacy: ['session-log-cantilune'],
+} as const
+type PreferenceGroup = keyof typeof preferenceGroups
+const emptyIds: readonly string[] = []
+const noIds = () => emptyIds
+const idleSubscribe = () => () => {}
+
 type PanelProps = {
+  target: HTMLDivElement | null
+  generalIds: readonly string[]
+  groupLabels: Record<PreferenceGroup, string>
   rows: readonly SettingsSectionRow[]
   renderSlot: SettingsRootComponentProps['renderSlot']
   activeId: string | undefined
@@ -46,32 +56,43 @@ type PanelProps = {
   onClose: () => void
 }
 
-/**
- * Body-portaled modal layer: full-viewport mask + centered panel. Close paths: the
- * header button, a mask click, and document-level Escape (mounted only while
- * open, so the listener lifetime is the panel's).
- */
-function SettingsPanel({ rows, renderSlot, activeId, onSelect, onClose }: PanelProps) {
-  // Entries can unmount underneath the requested id, so the render-time
-  // projection falls back to the first row when the id is gone.
-  const active = rows.find(r => r.id === activeId)?.id ?? rows[0]?.id
+function SettingsPanel({ target, rows: sections, generalIds, groupLabels, renderSlot, activeId, onSelect, onClose }: PanelProps) {
+  const groups = target ? (Object.keys(preferenceGroups) as PreferenceGroup[]).map(id => ({
+    id, order: 0, label: groupLabels[id], items: preferenceGroups[id].filter(item => generalIds.includes(item)),
+  })).filter(group => group.items.length && !sections.some(section => section.id === group.id)) : []
+  const rows = groups.length ? sections.flatMap(row => row.id === 'general' ? [...groups, row] : [row]) : sections
+  const active = rows.find(row => row.id === activeId)?.id ?? (target && rows.find(row => row.id === 'account')?.id) ?? rows[0]?.id
+  const group = groups.find(entry => entry.id === active)
+  const groupedItems = new Set<string>(groups.flatMap(entry => [...entry.items]))
+  if (sections.some(row => row.id === 'shortcuts')) groupedItems.add('shortcuts')
+  const generalItemIds = group?.items ?? (target && active === 'general' ? generalIds.filter(id => !groupedItems.has(id)) : undefined)
   const titleId = useId()
 
   const panel = useRef<HTMLDivElement>(null)
-  useModalLayer(panel, true, onClose)
+  useModalLayer(panel, target === null, onClose)
 
   // Portalled beside #root like the Modal primitive: a covering surface mounted
   // inside the root would precede the columns' chrome in document order, so a
   // chrome row that declares window drag after it would override its subtraction.
   // Beside the root, base.css's `body > :not(#root)` rule subtracts it instead.
   return createPortal((
-    <div className={css.overlay} role="presentation">
-      <div className={css.mask} aria-hidden="true" onClick={onClose} />
-      <div ref={panel} tabIndex={-1} data-shortcut-modal="settings" className={css.panel} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className={target ? css.pageLayout : css.overlay} role="presentation">
+      {!target && <div className={css.mask} aria-hidden="true" onClick={onClose} />}
+      <div ref={panel} tabIndex={-1} data-shortcut-modal={target ? undefined : 'settings'} className={target ? css.pagePanel : css.panel} role={target ? 'region' : 'dialog'} aria-modal={target ? undefined : true} aria-labelledby={titleId}>
         <nav className={css.nav}>
           <div className={css.navTitle} id={titleId} tabIndex={-1}
             data-modal-autofocus={active === undefined ? '' : undefined}>{renderSlot('settings.header', {})}</div>
-          <div className={css.navList}>
+          <div className={css.navList} onKeyDown={(event) => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+            const buttons = Array.from(event.currentTarget.querySelectorAll('button'))
+            const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+            if (index < 0) return
+            event.preventDefault()
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+              : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+            buttons[next]?.focus()
+            buttons[next]?.click()
+          }}>
             {rows.map(row => (
               <button
                 key={row.id}
@@ -89,6 +110,7 @@ function SettingsPanel({ rows, renderSlot, activeId, onSelect, onClose }: PanelP
         </nav>
         <div className={css.content}>
           <div className={css.header}>
+            {target && <h2 className={css.pageHeading}>{rows.find(row => row.id === active)?.label}</h2>}
             <div className={css.actions}>{renderSlot('settings.action', {})}</div>
             <button type="button" className={css.close} onClick={onClose}>
               <IconCloseOutlineRegular size={14} />
@@ -96,12 +118,12 @@ function SettingsPanel({ rows, renderSlot, activeId, onSelect, onClose }: PanelP
             </button>
           </div>
           <div className={css.options}>
-            {active !== undefined && renderSlot('settings.section', { close: onClose }, { only: active })}
+            {active !== undefined && renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), ...(generalItemIds ? { generalItemIds } : {}) }, { only: group ? 'general' : active })}
           </div>
         </div>
       </div>
     </div>
-  ), document.body)
+  ), target ?? document.body)
 }
 
 /**
@@ -114,6 +136,8 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
     wide, reconnect, useConnectionState, useSections, useOnboardingSteps, useSessions, renderSlot, t,
     useDesktopUpdate, openDesktopUpdate, useStore, actions, useShortcuts,
   } = props
+  const generalIds = useSyncExternalStore(props.generalItems?.subscribe ?? idleSubscribe, props.generalItems?.getSnapshot ?? noIds)
+  const pageTarget = useSyncExternalStore(props.pageHost?.subscribe ?? idleSubscribe, props.pageHost?.getSnapshot ?? noPage)
   const { open, activeId } = useStore(state => state)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'settings.open'))
   const { close, openSection } = actions
@@ -243,13 +267,16 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
         <DesktopUpdateIndicator wide={wide} hidden={connectionIndicator !== undefined && desktopUpdate.presentation?.phase !== 'installing'}
           t={t} view={desktopUpdate} onOpen={openDesktopUpdate} />
       </div>
-      {open && (
+      {(open || pageTarget !== null) && (
         <SettingsPanel
+          target={open ? null : pageTarget}
+          generalIds={generalIds}
+          groupLabels={{ appearance: t('appearance.nav'), autonomy: t('autonomy.nav'), privacy: t('privacy.nav') }}
           rows={rows}
           renderSlot={renderSlot}
           activeId={activeId}
           onSelect={actions.select}
-          onClose={close}
+          onClose={open ? close : (props.closePage ?? close)}
         />
       )}
       {/* Dialog chrome and `#root` inert ownership live inside each step's

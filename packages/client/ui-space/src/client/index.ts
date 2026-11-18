@@ -60,6 +60,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Authorized page titles in the active Space. */
     uiSpaceSearch: UiSpaceSearch
+    /** Create a task draft and open its editor in the active workspace. */
+    uiSpaceNewTask: (title?: string) => Promise<boolean>
     /** Current verified member access for protected Client content. */
     uiSpaceMemberAccess: UiSpaceMemberAccess
     /** Optional connection exchange for Space sign-in. */
@@ -70,6 +72,10 @@ declare module '@moonweaveai/cordis' {
 }
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
+  interface SlotMap {
+    /** Authorized feature-owned children of the expanded Space. */
+    'space.sidebar.children': { kind: 'list'; scope: 'root'; owner: { spaceId: string } }
+  }
   interface LocaleNamespaceMap {
     /** Space page copy. */
     space: SpaceKey
@@ -103,6 +109,11 @@ export function apply(ctx: ClientContext): void {
     const unprovide = ctx.provide('uiSpaceMemberAccess', access)
     return () => { access.dispose(); unprovide() }
   }, 'ui-space: member access')
+  ctx.effect(() => ctx.provide('uiSpaceNewTask', async (title?: string) => {
+    if (!await store.createPage('task', title?.trim() || t('task.new'))) return false
+    ctx.layout.selectPanel(PANEL_ID)
+    return true
+  }), 'ui-space: new task draft')
   const openPage = (pageId: string): void => {
     store.navigate('page')
     void store.selectPage(pageId)
@@ -418,6 +429,7 @@ export function apply(ctx: ClientContext): void {
   }, WorkIcon))
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation', id: 'spaces', order: 10, locale: NS,
+    children: { 'space.sidebar.children': { kind: 'list', scope: 'root' } },
     inject: () => injection,
   }, SpaceSidebar))
   ctx.slots.inject('conversation.session.header.utilities', () =>

@@ -199,12 +199,13 @@ isOwner(principal: string): boolean
 /**
  * Store a circle and mint its coordinator role id. The role row is not written here.
  * @param input - name, purpose, responsibility labels, and optional parent.
+ * @param authorize - optional guard that runs inside the transaction before writing.
  * @returns the stored circle.
  * @throws OrgInvalid when a required field is blank or a label is blank or repeated.
  * @throws OrgCircleNotFound when `parent` does not name a circle.
  * @throws OrgClosed when the registry is shutting down.
  */
-createCircle(input: NewCircle): Promise<Circle>
+createCircle(input: NewCircle, authorize?: () => void): Promise<Circle>
 
 /**
  * Read one circle.

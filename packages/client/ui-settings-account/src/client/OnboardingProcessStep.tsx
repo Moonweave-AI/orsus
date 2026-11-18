@@ -33,7 +33,7 @@ export function OnboardingProcessStep({ t, heading, busy, process, onSelect, onC
     onSelect(next.value)
     event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-process="${next.value}"]`)?.focus()
   }
-  return <div className={`${css.content} ${css.process}`}>
+  return <div className={css.content}>
     <div className={css.copy}>
       <h1 id="desktop-onboarding-title" ref={heading} tabIndex={-1}>{t('onboardingProcess')}</h1>
       <p className={css.subtitle}>{t('onboardingProcessDescription')}</p>

@@ -9,5 +9,9 @@
       name: '@moonweaveai/dsh-experimental-org'
       config:
         ownerPrincipal: unavailable
+    - id: org-test-workforce
+      name: '@moonweaveai/dsh-experimental-workforce'
+      config:
+        ownerPrincipal: unavailable
     - id: org-test-chart
       name: '@moonweaveai/dsh-experimental-client-ui-org'

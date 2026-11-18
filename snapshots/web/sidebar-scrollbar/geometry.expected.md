@@ -14,7 +14,7 @@
 - list overflows: true
 - reserved band: 5px
 - scrollbar inset from the sidebar edge: 0px
-- row background inset from the sidebar edge: 17px
+- row background inset from the sidebar edge: 13px
 - relative time covered by the bar: 0px
 - relative time ends inside the content area: true
 - content area ends before the border box: true
@@ -33,7 +33,7 @@
 - list overflows: true
 - reserved band: 5px
 - scrollbar inset from the sidebar edge: 0px
-- row background inset from the sidebar edge: 17px
+- row background inset from the sidebar edge: 13px
 - relative time covered by the bar: 0px
 - relative time ends inside the content area: true
 - content area ends before the border box: true

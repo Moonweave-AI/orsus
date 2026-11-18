@@ -40,13 +40,15 @@ A page that knows a member is a resident renders `resident.profile` with the own
 | Current threads | Topic key, kind, state, and last activity of each thread. |
 | Current facts | Facts in recall order, 20 per page, with validity start, trust, and entities. Load more continues after the last loaded fact. A failed page shows its error with a Retry button that repeats the same request, on the first page too. |
 
+When the host page supplies session navigation, the Message button opens the resident’s existing main session. The profile header is followed by last thread activity, daily budget limits, highest autonomy and open-thread count. Filter loaded memory facts by their text or entities. Each fact shows the source session and event number.
+
 ### Mark a fact wrong
 
 Mark as wrong opens a form that needs a reason of 1 to 500 characters. Confirming calls `correctFact`. The Host sets the invalidation time to its current time and records the member as the actor, so the fact stops being current at once: the page removes it, and a fresh read no longer lists it. Focus moves to the reason field when the form opens, and to the next fact (or the notice, for the last one) after a confirmation; Escape or Cancel returns focus to the fact's button. A fact that is already inactive is removed with a notice. A member without write access sees the refusal in place and the fact stays.
 
 ### Submit a charter draft
 
-The draft form edits purpose, accountabilities, and the autonomy level of each category, and offers only levels up to the category's cap. Submit sends only the changed fields with the applied revision as the base revision. The controller stores the draft; the applied charter stays in effect and the page says "Draft saved" with the draft id and "awaiting approval". Submit stays disabled until a charter field changes again, so the same edit is not stored twice. Routing drafts to the human inbox arrives in a later phase. A draft against an outdated base revision is refused with the current revision.
+Choose Edit charter to open the draft form. The editable fields are purpose, accountabilities, autonomy per category, and daily cost and token limits. Each category offers only levels up to its cap. Submit sends only the changed fields with the applied revision as the base revision. The controller stores the draft; the applied charter stays in effect and the page says "Draft saved" with the draft id and "awaiting approval". Submit stays disabled until a charter field changes again, so the same edit is not stored twice. Routing drafts to the human inbox arrives in a later phase. A draft against an outdated base revision is refused with the current revision.
 
 
 ### Accessibility and responsive behavior
@@ -107,7 +109,7 @@ None.
 - **No page mounts the slot yet** — a Space page that knows which members are residents must render `resident.profile`; until then the plugin has no visible surface.
 - **Remote namespace** — `remote.residentProfile` is served by the controller package's generated `./remote` contribution. The Client entry mounts it before registering the slot occupant; the typed view in `src/client/port.ts` is declared here by hand.
 - **Drafts stay inert** — the draft is stored without approval routing until the human inbox exists, and the page shows no list of pending drafts.
-- **Draft fields** — the form edits purpose, accountabilities, and autonomy levels; other charter fields are not editable here.
+- **Draft fields** — the form edits purpose, accountabilities, autonomy levels and daily budget limits.
 - **Corrections only invalidate** — the page marks a fact wrong but does not write a replacement fact.
 
 <a id="dev-note"></a>

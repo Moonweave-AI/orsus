@@ -71,6 +71,7 @@
     "@moonweaveai/dsh-experimental-automations": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-experimental-objectives": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-signals": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",

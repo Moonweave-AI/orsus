@@ -113,10 +113,13 @@ export class SignalsController extends TypertRemoteService {
     const member = this.authenticate()
     const floor = minRelevance(request)
     const { windowDays, storyLimit } = this.config.signals
-    const since = systemClock.now().getTime() - windowDays * DAY_MS
+    const now = systemClock.now().getTime()
+    const since = now - windowDays * DAY_MS
+    const today = new Date(now).setHours(0, 0, 0, 0)
     const proposals = this.proposals(member)
     const rows: SignalsStoryView[] = []
     let withheld = 0
+    let newToday = 0
     for (const story of this.ctx.signals.stories()) {
       signal.throwIfAborted()
       if (story.lastSeen < since) continue
@@ -126,10 +129,11 @@ export class SignalsController extends TypertRemoteService {
         continue
       }
       if (story.score.relevance < floor) continue
+      if (story.firstSeen >= today && story.firstSeen <= now) newToday += 1
       rows.push(this.view(story, records, member, proposals.get(story.id)))
     }
     rows.sort((a, b) => b.score.relevance - a.score.relevance || b.lastSeen - a.lastSeen || compare(a.id, b.id))
-    return { stories: rows.slice(0, storyLimit), withheld, truncated: rows.length > storyLimit, since }
+    return { stories: rows.slice(0, storyLimit), newToday, withheld, truncated: rows.length > storyLimit, since }
   }
 
   private authenticate(): VerifiedSpaceMember {

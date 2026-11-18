@@ -4,19 +4,31 @@
  * row components read via props.useStore.
  */
 import { defineStore, type EngineStoreHandle } from '@moonweaveai/dsh-client-store'
-import { DEFAULT_FONT_SIZES, type FontFamilies, type FontSizes, type ThemePreference } from '../theme-settings.ts'
+import { DEFAULT_FONT_SIZES, type FontFamilies, type FontSizes, type ThemeAccent, type ThemeDensity, type ThemePreference } from '../theme-settings.ts'
+
+/** Personal appearance fields made available by the current Host. */
+export interface PersonalAppearance {
+  /** Effective list density. */
+  readonly density: ThemeDensity
+  /** Effective accent preset. */
+  readonly accent: ThemeAccent
+  /** Whether the Host accepts preference writes. */
+  readonly writable: boolean
+}
 
 /** Store state mirrored from the theme snapshot. */
 export interface AppearanceRowState {
   /** Persisted preference (selection state reads this, never the resolved active theme). */
   preference: ThemePreference
+  /** Undefined while the Host section loads or omits the personal fields. */
+  appearance?: PersonalAppearance
   /** Service revision; -1 until first sync so revision 0 lands as a change. */
   revision: number
 }
 
 /** Declared action shape giving the exported factory a stable return type. */
 type AppearanceRowActions = {
-  sync: (draft: AppearanceRowState, preference: ThemePreference, revision: number) => void
+  sync: (draft: AppearanceRowState, preference: ThemePreference, revision: number, appearance?: PersonalAppearance) => void
 }
 
 /**
@@ -27,9 +39,11 @@ export function createAppearanceRowStore(): EngineStoreHandle<AppearanceRowState
   return defineStore({
     init: (): AppearanceRowState => ({ preference: 'system', revision: -1 }),
     actions: {
-      sync: (d, preference: ThemePreference, revision: number) => {
+      sync: (d, preference: ThemePreference, revision: number, appearance?: PersonalAppearance) => {
         if (revision <= d.revision) return
         d.preference = preference
+        if (appearance === undefined) delete d.appearance
+        else d.appearance = appearance
         d.revision = revision
       },
     },

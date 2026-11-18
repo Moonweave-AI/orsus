@@ -9,6 +9,7 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type {} from '@moonweaveai/dsh-client-ui-commands/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import { SidebarCommand } from './SidebarCommand.tsx'
 import { CommandPalette } from './CommandPalette.tsx'
 import { en, NS, zh, type CommandPaletteKey } from './locales.ts'
 import { CommandPaletteService, paletteOverlay } from './service.ts'
@@ -126,9 +127,23 @@ export function apply(ctx: ClientContext): void {
     else service.open()
   }), 'command-palette: shortcut launcher')
 
+  ctx.slots.inject('sidebar.command', () => ctx.slots.register({
+    name: 'sidebar.command', locale: NS,
+    inject: () => ({ open: () => { service.open() }, hooks: { shortcuts: ctx.shortcuts.catalog } }),
+  }, SidebarCommand))
+
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'command-palette', locale: NS, inject: () => overlay,
   }, CommandPalette))
+
+  ctx.inject(['uiSpaceNewTask'], (scope: ClientContext) => {
+    scope.effect(() => service.registerProvider(() => [{
+      id: 'create:task', title: t('item.create.task'), section: 'create',
+      onSelect: async () => {
+        if (!await scope.uiSpaceNewTask()) throw new Error('Task creation failed')
+      },
+    }]), 'command-palette: create a Space task')
+  })
 
   ctx.inject(['uiSpaceSearch'], (scope: ClientContext) => {
     const spaceSearch = scope.uiSpaceSearch

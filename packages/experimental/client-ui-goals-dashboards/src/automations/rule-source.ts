@@ -4,9 +4,10 @@ import type {
   AutomationRuleDetailProps, AutomationRuleFeed, AutomationRuleRow, AutomationRuleSource,
 } from '@moonweaveai/dsh-client-ui-schedule/client'
 import type { ComponentType } from 'react'
-import { failureKey, kindLabel, type AutomationsTranslate } from './model.ts'
+import { compileDraft } from './compile.ts'
+import { failureKey, kindLabel, outcomeKey, type AutomationsTranslate } from './model.ts'
 import type { AutomationsPort } from './port.ts'
-import type { AutomationCard } from './types.ts'
+import type { AutomationCard, EditorLimits } from './types.ts'
 
 /** Inputs of {@link createRuleSource}. */
 export interface RuleSourceDeps {
@@ -79,12 +80,37 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
       const { rules, truncated } = result.value
       publish({
         status: 'ready',
-        rows: rules.map(card => ruleRow(card, t)),
+        rows: rules.map((card) => {
+          const row = ruleRow(card, t)
+          const latest = card.latest
+          return {
+            ...row,
+            ...(latest === undefined ? {} : { latest: () =>
+              `${t(outcomeKey(latest.outcome))} · ${new Date(latest.startedAt).toLocaleString()}` }),
+            ...(card.editable !== true || compileDraft(card.draft, result.value.limits) === undefined ? {} : {
+              setEnabled: (enabled: boolean) => setEnabled(card, enabled, result.value.limits),
+            }),
+          }
+        }),
         ...truncated ? { notice: () => t('truncated') } : {},
       })
     }, () => {
       if (mine === generation) publish(unavailable('error.generic'))
     })
+  }
+  const setEnabled = async (card: AutomationCard, enabled: boolean, limits: EditorLimits): Promise<string | null> => {
+    const { signal } = access.getSnapshot()
+    if (signal === undefined || signal.aborted) return t('error.unauthenticated')
+    const draft = { ...card.draft, enabled, approveExternal: false }
+    if (compileDraft(draft, limits) === undefined) return t('error.invalid')
+    try {
+      const result = await port.save({ id: card.id, expectedRevision: card.revision, draft }, signal)
+      if (signal.aborted) return null
+      if (listeners.size > 0) load()
+      return result.ok ? null : t(failureKey(result.error))
+    } catch {
+      return signal.aborted ? null : t('error.generic')
+    }
   }
   return {
     label: () => t('rules.type'),

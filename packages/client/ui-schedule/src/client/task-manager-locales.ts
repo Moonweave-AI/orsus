@@ -5,6 +5,10 @@ import { frequencyEn, frequencyZh } from './frequency-locales.ts'
 export const en = {
   'panel': 'Automations',
   'title': 'Automations',
+  'catalog.ruleToggle': 'Enable {title}',
+  'catalog.clear': 'Clear filters',
+  'catalog.lastRun': 'Last run',
+  'catalog.name': 'Name',
   'new.action': 'New',
   'new.task': 'Scheduled task',
   'typeFilter.label': 'Automation type',
@@ -155,6 +159,10 @@ export type TaskManagerKey = keyof typeof en
 export const zh: Record<TaskManagerKey, string> = {
   'panel': '自动化',
   'title': '自动化',
+  'catalog.ruleToggle': '启用 {title}',
+  'catalog.clear': '清除筛选',
+  'catalog.lastRun': '上次运行',
+  'catalog.name': '名称',
   'new.action': '新建',
   'new.task': '定时任务',
   'typeFilter.label': '自动化类型',

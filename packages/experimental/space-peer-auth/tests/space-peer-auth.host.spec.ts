@@ -149,6 +149,9 @@ async function boot(web = false) {
     }
 
     @Remote
+    async checkIn() { return this.getTree() }
+
+    @Remote
     write() {
       const invocation = this.ctx.invocation
       return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
@@ -413,18 +416,25 @@ describe('Space peer authentication', () => {
     expect(observed).not.toContain('space-peer.unbind')
   })
 
-  it('allows only the exact Goals read route and revokes its proof on membership removal', async () => {
+  it('allows only the exact Goals routes and revokes their proof on membership removal', async () => {
     const { ctx, login, member } = await boot()
     const fetch = workerFetch(ctx)
     const proof = await exchange(fetch, login.token)
+    expect(spacePeerUnaryEndpoints.filter(endpoint => endpoint.startsWith('goalsPage/'))).toEqual([
+      'goalsPage/getTree', 'goalsPage/createObjective', 'goalsPage/addKeyResult', 'goalsPage/checkIn',
+    ])
     const allowed = await rawCall(fetch, 'goalsPage/getTree', {}, proof)
     expect(allowed.status).toBe(200)
     expect(await allowed.json()).toMatchObject({ result: { ok: true, value: { principalId: member.principalId } } })
     expect(await (await rawCall(fetch, 'goalsPage/write', {}, proof)).json())
       .toMatchObject({ result: { ok: true, value: null } })
+    expect(await (await rawCall(fetch, 'goalsPage/checkIn', {}, proof)).json())
+      .toMatchObject({ result: { ok: true, value: { principalId: member.principalId } } })
+    expect((await rawCall(fetch, 'goalsPage/checkIn', {})).status).toBe(401)
     expect((await rawCall(fetch, 'goalsPage/getTree', {})).status).toBe(401)
     await ctx.spaceRegistry.removeMember(member.spaceId, 'owner', member.principalId)
     expect((await rawCall(fetch, 'goalsPage/getTree', {}, proof)).status).toBe(401)
+    expect((await rawCall(fetch, 'goalsPage/checkIn', {}, proof)).status).toBe(401)
   })
 
   it('allows only the exact knowledge routes and revokes their proof on membership removal', async () => {

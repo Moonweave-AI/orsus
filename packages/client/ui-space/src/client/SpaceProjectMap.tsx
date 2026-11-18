@@ -18,6 +18,7 @@ type MapProps = {
   readonly t: SpaceTranslate
   readonly onTask: (id: string) => void
   readonly onTasks?: () => void
+  readonly lockedView?: 'graph' | 'gantt'
   readonly graph?: Omit<ComponentProps<typeof SpaceProjectGraph>, 't' | 'onTask'>
 }
 type MapViewProps = {
@@ -33,9 +34,10 @@ const date = (at: number): string => new Date(at).toLocaleDateString(undefined, 
  * @param props - authorized timeline facts, graph resources, localized labels, and existing task navigation.
  * @returns a bounded relationship graph, a factual timeline, and keyboard-accessible item details.
  */
-export function SpaceProjectMap({ project, tasks, plan, relations, pages, t, onTask, onTasks, graph }: MapProps) {
+export function SpaceProjectMap({ project, tasks, plan, relations, pages, t, onTask, onTasks, graph, lockedView }: MapProps) {
   const model = useMemo(() => projectMap({ project, tasks, plan, relations, pages }), [project, tasks, plan, relations, pages])
-  const [view, setView] = useState<'graph' | 'gantt'>('gantt')
+  const [storedView, setView] = useState<'graph' | 'gantt'>('gantt')
+  const view = lockedView ?? storedView
   const [selected, setSelected] = useState<string | null>(null)
   const current = model.nodes.find(node => node.id === selected)
   const labelId = useId()
@@ -43,13 +45,13 @@ export function SpaceProjectMap({ project, tasks, plan, relations, pages, t, onT
     <header className={css.header}><div className={css.heading}><h2 id={labelId}>{t('workbench.projectMap.title')}</h2>
       {project.progress.planned === 0 ? null : <span>{t('workbench.acceptedProgress', { accepted: project.progress.accepted, planned: project.progress.planned })}</span>}</div>
     </header>
-    <div className={css.views} role="group" aria-label={t('workbench.projectMap.title')}>
+    {lockedView === undefined ? <div className={css.views} role="group" aria-label={t('workbench.projectMap.title')}>
       <button type="button" aria-pressed={view === 'gantt'} onClick={() => { setView('gantt'); setSelected(null) }}>
         <IconClockOutlineRegular size={15} />{t('workbench.projectMap.gantt')}</button>
       <button type="button" aria-pressed={view === 'graph'} onClick={() => { setView('graph'); setSelected(null) }}>
         <IconBranchOutlineRegular size={15} />{t('workbench.projectMap.graph')}</button>
       {onTasks === undefined ? null : <Button size="sm" variant="ghost" onClick={onTasks}>{t('workbench.viewTasks')}</Button>}
-    </div>
+    </div> : onTasks === undefined ? null : <Button size="sm" variant="ghost" onClick={onTasks}>{t('workbench.viewTasks')}</Button>}
     {view === 'graph' ? graph === undefined ? <p className={css.hint}>{t('projectGraph.failed')}</p>
       : <SpaceProjectGraph {...graph} t={t} onTask={onTask} />
       : model.nodes.length === 0 ? <p className={css.hint}>{t('workbench.projectMap.empty')}</p> : <>

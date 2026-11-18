@@ -77,14 +77,14 @@ describe('reading', () => {
     const scripted = port({}, items)
     await open(scripted)
     expect(scripted.list).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('heading', { name: 'Inbox' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Inbox', level: 1 })).toBeTruthy()
     expect(screen.getByRole('tab', { name: /Important/ }).getAttribute('aria-selected')).toBe('true')
     expect(screen.getAllByText('Approve the purchase').length).toBeGreaterThan(0)
     expect(document.querySelector('[class*="summary"]')?.textContent).toContain('Line one')
     expect(document.querySelector('[class*="body"]')?.textContent).toContain('Line three')
     expect(screen.getAllByText(formatTime(GENERATED_AT - 1000, GENERATED_AT)).length).toBeGreaterThan(0)
     expect(screen.getAllByText(en['kind.approval']).length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Approve the purchase')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Approve the purchase')
     expect(screen.getByText(en['detail.from'].replace('{from}', 'Analyst'))).toBeTruthy()
     expect(screen.getByText(en['detail.expires'].replace('{time}', formatTime(GENERATED_AT + 3_600_000, GENERATED_AT)))).toBeTruthy()
     expect(screen.getByText('feed:1')).toBeTruthy()
@@ -96,6 +96,27 @@ describe('reading', () => {
     expect(screen.getByRole('button', { name: en['action.reject'] })).toBeTruthy()
     const avatar = document.querySelector('[data-from="agent"]')
     expect(avatar?.textContent).toBe('A')
+  })
+
+  it('navigates the details with previous and next controls and returns to the queue', async () => {
+    await open(port({}, items))
+    expect((screen.getByRole('button', { name: en['detail.previous'] }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: en['detail.next'] }))
+    expect(screen.getByRole('heading', { name: 'Draft the reply' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['detail.previous'] }))
+    expect(screen.getByRole('heading', { name: 'Approve the purchase' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Draft the reply, from/ }))
+    expect(document.querySelector('[data-pane="detail"]')).toBeTruthy()
+    fireEvent.click(screen.getByTitle(en['detail.back']))
+    expect(document.querySelector('[data-pane="queue"]')).toBeTruthy()
+  })
+
+  it('selects the requested item and its current queue when opened from another panel', async () => {
+    const takeInitialItem = vi.fn(() => 'l1')
+    render(<Inbox port={port({}, items)} t={makeTranslate(en)} takeInitialItem={takeInitialItem} />)
+    await screen.findByRole('heading', { name: 'Read later' })
+    expect(screen.getByRole('tab', { name: /Later/ }).getAttribute('aria-selected')).toBe('true')
+    expect(document.querySelector('[data-pane="detail"]')).toBeTruthy()
   })
 
   it('shows an empty body, a person with no name, and no basis', async () => {
@@ -118,10 +139,12 @@ describe('reading', () => {
     expect(screen.queryByText(en['detail.expires'].replace('{time}', ''))).toBeNull()
   })
 
-  it('lists Other, Later, and Cleared, and says Later cannot be written', async () => {
+  it('lists All, Later, and Cleared, and says Later cannot be written', async () => {
     await open(port({}, items))
-    fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /All/ }))
     expect(screen.getAllByText('You were mentioned').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Approve the purchase').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: /You were mentioned/ }))
     expect(screen.getByRole('button', { name: en['action.done'] })).toBeTruthy()
     expect(screen.getByText(en['state.rejected'])).toBeTruthy()
     expect(screen.getByText(en['kind.unknown'])).toBeTruthy()
@@ -139,14 +162,55 @@ describe('reading', () => {
     await open(scripted)
     expect(screen.getByText(en['section.empty'])).toBeTruthy()
     expect(screen.getByText(en['truncated'])).toBeTruthy()
-    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
   })
 
   it('renders the section labels in Chinese', async () => {
     await open(port(), zh)
     expect(screen.getByRole('tab', { name: /重要/ })).toBeTruthy()
     expect(screen.getByRole('tab', { name: /已清除/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh['keys.help'] }))
     expect(screen.getByText(zh['keys.hint'])).toBeTruthy()
+  })
+})
+
+describe('Later and replies', () => {
+  it('moves the selected item to Later, restores it via Undo, and refreshes the queue', async () => {
+    let later = false
+    const scripted = port({ list: () => Promise.resolve(ok(view([
+      row(later ? { section: 'later', deferred: true } : {}),
+    ]))) })
+    const setLater = vi.fn<NonNullable<InboxPort['setLater']>>(async (request) => {
+      later = request.later
+      return ok({ settled: request.ids, failed: [] })
+    })
+    render(<Inbox t={makeTranslate(en)} port={{ ...scripted, setLater }} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['later.save'] }))
+    await screen.findByText(en['later.moved'])
+    expect(setLater).toHaveBeenCalledWith({ ids: ['a1'], later: true }, expect.any(AbortSignal))
+    await screen.findByText(en['section.empty'])
+    await waitFor(() => expect((screen.getByRole('button', { name: en['later.undo'] }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: en['later.undo'] }))
+    expect(setLater).toHaveBeenLastCalledWith({ ids: ['a1'], later: false }, expect.any(AbortSignal))
+    await screen.findByRole('heading', { name: 'Approve the purchase' })
+  })
+
+  it('retains a refused reply and sends only for a replyable sender', async () => {
+    const scripted = port({}, [row({ fromAgent: false, canReply: true })])
+    const reply = vi.fn<NonNullable<InboxPort['reply']>>()
+      .mockResolvedValueOnce(ok({ settled: [], failed: [{ id: 'a1', code: 'not-found' }] }))
+      .mockResolvedValueOnce(ok({ settled: ['a1'], failed: [] }))
+    render(<Inbox t={makeTranslate(en)} port={{ ...scripted, reply }} />)
+    const area = await screen.findByLabelText(en['reply.label']) as HTMLInputElement
+    fireEvent.change(area, { target: { value: ' Details ' } })
+    fireEvent.click(screen.getByRole('button', { name: en['reply.send'] }))
+    await screen.findByRole('alert')
+    expect(area.value).toBe(' Details ')
+    await waitFor(() => expect((screen.getByRole('button', { name: en['reply.send'] }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: en['reply.send'] }))
+    expect(reply).toHaveBeenLastCalledWith({ id: 'a1', body: 'Details' }, expect.any(AbortSignal))
+    await screen.findByText(en['reply.sent'])
+    expect(area.value).toBe('')
   })
 })
 
@@ -177,7 +241,7 @@ describe('decisions', () => {
     await waitFor(() => { expect(scripted.list).toHaveBeenCalledTimes(2) })
     expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved', note: 'ship it' }, expect.any(AbortSignal))
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Second')
   })
 
   it('sends no note when the field is blank', async () => {
@@ -206,7 +270,7 @@ describe('decisions', () => {
   it('marks done for an acknowledgement and skips approve', async () => {
     const scripted = port({}, [row({ kind: 'mention', section: 'other' })])
     await open(scripted)
-    fireEvent.click(screen.getByRole('tab', { name: /Other/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /All/ }))
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.select'].replace('{title}', 'Approve the purchase') }))
     expect((screen.getByRole('button', { name: en['batch.approve'] }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: en['batch.done'] }) as HTMLButtonElement).disabled).toBe(false)
@@ -230,7 +294,7 @@ describe('decisions', () => {
     const items = [row(), row({ id: 'a2', title: 'Second' })]
     await open(port({}, items))
     fireEvent.click(screen.getByRole('button', { name: /Second, from/ }))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Second')
     const all = screen.getByRole('checkbox', { name: en['list.selectAll'] }) as HTMLInputElement
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Approve the purchase' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Approve the purchase' }))
@@ -260,9 +324,9 @@ describe('decisions', () => {
     fireEvent.keyDown(screen.getByLabelText(en['note.label']), { key: 'j' })
     expect((screen.getByLabelText(en['note.label']) as HTMLTextAreaElement).value).toBe('keep')
     fireEvent.keyDown(article, { key: 'j' })
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Second')
     fireEvent.keyDown(article, { key: 'j' })
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Second')
     fireEvent.keyDown(article, { key: 'a' })
     expect(scripted.decide).not.toHaveBeenCalled()
     fireEvent.keyDown(article, { key: 'k' })
@@ -308,15 +372,15 @@ describe('keyboard and accessibility', () => {
     await open(port({}, many()))
     const list = screen.getByRole('list', { name: en['list.label'] })
     fireEvent.keyDown(list, { key: 'ArrowDown' })
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Second')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Second')
     expect(document.activeElement?.getAttribute('aria-label')).toContain('Second')
     fireEvent.keyDown(list, { key: 'End' })
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Third')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Third')
     fireEvent.keyDown(list, { key: 'ArrowDown' })
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Third')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Third')
     fireEvent.keyDown(list, { key: 'Home' })
     fireEvent.keyDown(list, { key: 'ArrowUp' })
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Approve the purchase')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Approve the purchase')
   })
 
   it('ignores modified keys and typing in the list, and unrelated keys', async () => {
@@ -326,9 +390,9 @@ describe('keyboard and accessibility', () => {
     fireEvent.keyDown(list, { key: 'ArrowDown', metaKey: true })
     fireEvent.keyDown(list, { key: 'ArrowDown', altKey: true })
     fireEvent.keyDown(list, { key: 'q' })
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Approve the purchase')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Approve the purchase')
     fireEvent.keyDown(screen.getByLabelText(en['note.label']), { key: 'ArrowDown' })
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Approve the purchase')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Approve the purchase')
   })
 
   it('navigates tabs with arrow keys and keeps one tab stop', async () => {
@@ -547,10 +611,10 @@ describe('column stylesheet', () => {
   it('uses one column, a two-line summary, the chat bubble, and the 76px macOS entry offset', () => {
     const block = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(stylesheet)?.[1] ?? ''
     const column = block('column')
-    expect(column).toContain('width: min(720px, 100%)')
+    expect(column).toContain('width: min(1200px, 100%)')
     expect(column).toContain('max-width: 100%')
     expect(column).toContain('min-width: 0')
-    expect(column).toContain('padding-inline: 40px')
+    expect(column).toContain('padding-inline: 32px')
     expect(stylesheet).toContain('padding-inline: 20px')
     expect(stylesheet).toContain('-webkit-line-clamp: 2')
     expect(block('detail')).toContain('background: var(--dsw-specific-bubble)')

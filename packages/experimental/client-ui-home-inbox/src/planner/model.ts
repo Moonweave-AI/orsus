@@ -150,3 +150,48 @@ export function visibleRange(anchor: Date, mode: 'day' | 'week'): { readonly sta
   const start = startOfDay(anchor)
   return { start, end: addDays(start, 1) }
 }
+
+/** Visible part of a task on one day, including its horizontal lane during overlaps. */
+export interface CalendarBlock {
+  task: PlannerTask & { start: number; end: number }
+  startMinute: number
+  endMinute: number
+  lane: number
+  laneCount: number
+}
+
+/**
+ * Clip scheduled intervals to the local day and lay overlapping intervals side by side.
+ * @param tasks - tasks that may intersect the day.
+ * @param day - local calendar day to show.
+ * @returns the visible task portions in start-time order with their column assignments.
+ */
+export function dayBlocks(tasks: readonly PlannerTask[], day: Date): CalendarBlock[] {
+  const midnight = startOfDay(day).getTime()
+  const tomorrow = addDays(startOfDay(day), 1).getTime()
+  const minute = (instant: number) => {
+    const local = new Date(instant)
+    return local.getHours() * 60 + local.getMinutes()
+  }
+  const blocks = tasks.filter(isPlaced).filter(task => task.start < tomorrow && task.end > midnight).map((task) => {
+    const startMinute = task.start <= midnight ? 0 : minute(task.start)
+    const endMinute = task.end >= tomorrow ? 1440 : minute(task.end)
+    return { task, startMinute, endMinute: Math.max(startMinute + 1, endMinute), lane: 0, laneCount: 1 }
+  }).sort((a, b) => a.startMinute - b.startMinute || b.endMinute - a.endMinute)
+  let group: CalendarBlock[] = []
+  let ends: number[] = []
+  const finish = () => {
+    for (const block of group) block.laneCount = ends.length
+    group = []
+    ends = []
+  }
+  for (const block of blocks) {
+    if (ends.every(end => end <= block.startMinute)) finish()
+    const free = ends.findIndex(end => end <= block.startMinute)
+    block.lane = free < 0 ? ends.length : free
+    ends[block.lane] = block.endMinute
+    group.push(block)
+  }
+  finish()
+  return blocks
+}

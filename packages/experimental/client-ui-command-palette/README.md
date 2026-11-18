@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The command palette opens over the Web app from the keyboard and groups its rows into four sections: Navigate, Create, Commands, and Search. Navigate jumps to the Conversation or to any page listed in the sidebar, Create starts a new Session, Commands runs actions available to the current Session, and Search finds authorized Space pages and Session titles and messages. Other plugins add rows, asynchronous search sources, and prefix modes through `ctx.commandPalette`. The palette registers a `/palette` action in the composer menu and shows each row's keys from the shortcut reference.
+Open the command palette from the sidebar, the keyboard, or the composer. Jump to a page, start a session, run an action available to the current session, or search authorized pages, session titles, and messages. With the Space task service installed, you can also start a task draft in the current Space.
 
 ## Table of Contents
 
@@ -24,6 +24,8 @@ The command palette opens over the Web app from the keyboard and groups its rows
 
 <a id="use-this-package"></a>
 ## Use this package
+
+The flat **Search or enter a command** row occupies `sidebar.command`. Its trailing hint uses the effective **Search sessions** shortcut, and collapsed navigation keeps the icon and tooltip. **Navigate** jumps to the Conversation or a sidebar page. **Create** starts a new Session or opens a task draft when the task service is available. **Commands** runs actions for the current Session. **Search** finds authorized Space pages and Session titles and messages.
 
 Enable the package as a Web Client plugin. It has no configuration fields. Open or close the palette with the existing Search sessions binding. Its defaults are Mod+K on Desktop and Mod+Alt+K on macOS and Windows Web. Linux Web leaves it unbound until configured. The keyboard reference lets you change the binding. You can also type `/palette` in the composer. The workspace Search button opens the sidebar search.
 

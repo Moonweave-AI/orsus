@@ -1,7 +1,7 @@
 /** Host tests for the organization-chart controller: authorization and circle assembly. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Circle, Role } from '@moonweaveai/dsh-experimental-org'
+import type { Circle, NewCircle, Role } from '@moonweaveai/dsh-experimental-org'
 import { CircleId, RoleId } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -62,6 +62,7 @@ function resident(id: string, patch: {
 
 interface Options {
   readonly circles?: readonly Circle[]
+  readonly authorizeCircleWrite?: () => Promise<void>
   readonly roles?: readonly Role[]
   readonly assignments?: Readonly<Record<string, readonly { member: { kind: 'agent'; resident: string } | { kind: 'human'; principal: string }; until?: number }[]>>
   readonly residents?: readonly ResidentView[]
@@ -87,7 +88,13 @@ function fixture(options: Options = {}) {
   ctx.root.accessor('invocation', { get: () => invocation })
   const circles = options.circles ?? []
   const roles = options.roles ?? []
+  const createCircle = vi.fn(async (input: NewCircle, authorize?: () => void) => {
+    await options.authorizeCircleWrite?.()
+    authorize?.()
+    return circle('created-circle', input)
+  })
   ctx.provide('org', {
+    createCircle,
     circles: () => circles,
     isOwner: (principal: string) => options.anyOwner === true || principal === (options.owner ?? ME),
     circle: (id: string) => circles.find(row => row.id === id),
@@ -127,10 +134,49 @@ function fixture(options: Options = {}) {
   } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
   const controller = new OrgChartController(ctx, Config({ spaceId: SPACE, ...options.config }))
-  return { controller, ctx, assertPageAction, ledger }
+  return { controller, ctx, assertPageAction, ledger, createCircle }
 }
 
 const signal = () => new AbortController().signal
+
+describe('circle creation authority', () => {
+  const draft = { name: ' Support ', purpose: ' Help customers ', domains: [' onboarding '], parentId: 'product' }
+
+  it('normalizes an owner draft and returns the stored identity', async () => {
+    const { controller, createCircle } = fixture()
+    await expect(controller.createCircle(draft, signal())).resolves.toEqual({ id: 'created-circle' })
+    expect(createCircle).toHaveBeenCalledWith({ name: 'Support', purpose: 'Help customers', domains: ['onboarding'], parent: 'product' }, expect.any(Function))
+  })
+
+  it('refuses invalid domains, unauthorized members, and the wrong Space', async () => {
+    const bound = fixture()
+    await expect(bound.controller.createCircle({ ...draft, domains: ['same ', 'same'] }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
+    const nonOwner = fixture({ owner: 'someone-else' })
+    await expect(nonOwner.controller.createCircle(draft, signal())).rejects.toMatchObject({ code: 'org-chart/forbidden' })
+    const otherSpace = fixture({ config: { spaceId: 'another-space' } })
+    await expect(otherSpace.controller.createCircle(draft, signal())).rejects.toMatchObject({ code: 'org-chart/forbidden' })
+    for (const row of [bound, nonOwner, otherSpace]) expect(row.createCircle).not.toHaveBeenCalled()
+  })
+
+  it('rechecks the calling identity before committing a queued write', async () => {
+    const gate = Promise.withResolvers<undefined>()
+    const { controller } = fixture({ authorizeCircleWrite: () => gate.promise })
+    const queued = controller.createCircle(draft, signal())
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
+    gate.resolve(undefined)
+    await expect(queued).rejects.toMatchObject({ code: 'org-chart/unauthenticated' })
+  })
+
+  it('cancels a queued write when its calling lease is aborted', async () => {
+    const gate = Promise.withResolvers<undefined>()
+    const { controller } = fixture({ authorizeCircleWrite: () => gate.promise })
+    const request = new AbortController()
+    const queued = controller.createCircle(draft, request.signal)
+    request.abort()
+    gate.resolve(undefined)
+    await expect(queued).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})
 
 describe('authorization', () => {
   it('refuses a call outside a Remote invocation', async () => {

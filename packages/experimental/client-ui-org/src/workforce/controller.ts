@@ -476,6 +476,7 @@ export class WorkforceController extends TypertRemoteService {
   ): WorkforceResidentView {
     const offboarding = pending.find(row => row.proposal.type === 'offboarding' && row.proposal.residentId === record.residentId)
     const reviews = record.history.flatMap(entry => entry.kind === 'review' ? [entry] : [])
+    const probationStart = record.history.findLast(entry => entry.kind === 'transition' && entry.to === 'probation')
     let consecutiveBelow = 0
     for (const entry of [...reviews].reverse()) {
       if (entry.outcome !== 'below') break
@@ -499,12 +500,14 @@ export class WorkforceController extends TypertRemoteService {
         consecutiveBelow,
       },
       ...record.expiresAt === undefined ? {} : { expiresAt: record.expiresAt },
+      ...probationStart === undefined ? {} : { probationStartedAt: probationStart.at },
       ...record.probation === undefined ? {} : {
         probation: {
           passRate: record.probation.passRate,
           evaluated: record.probation.evaluated,
           passed: record.probation.passed,
           threshold: record.probation.threshold,
+          ...record.probation.safetyPassed === undefined ? {} : { safetyPassed: record.probation.safetyPassed },
           ...record.probation.note === undefined ? {} : { note: record.probation.note },
         },
       },

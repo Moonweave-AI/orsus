@@ -1,6 +1,7 @@
 /** Shortcut reference copy; only implemented operations appear in the catalog. */
 export const zh = {
   'edit-label': '修改{command}快捷键',
+  'record-action': '录制', 'page-record-help': '点击「录制」，然后按下新的组合键。如果与现有快捷键冲突，会提示你。',
   record: '按下快捷键', 'record-help': '松开组合键即保存。Tab 切换操作，Esc 退出录键。',
   'web-help': '浏览器可用组合：Mod+/、Mod+Shift+,、Mod+Shift+.。Mod 在 Mac 上为 Command，其他系统为 Ctrl。',
   'unsupported-key': '暂不支持这个按键。', reserved: '此组合由系统或文本编辑操作保留。',
@@ -36,6 +37,7 @@ export const zh = {
 /** Typed English counterpart. */
 export const en: Record<keyof typeof zh, string> = {
   'edit-label': 'Edit shortcut for {command}',
+  'record-action': 'Record', 'page-record-help': 'Choose Record and press a new key combination. You’ll see a warning if it conflicts with another shortcut.',
   record: 'Press a shortcut', 'record-help': 'Release the keys to save. Tab moves between actions; Esc cancels.',
   'web-help': 'Browser combinations: Mod+/, Mod+Shift+,, Mod+Shift+.. Mod is Command on Mac and Ctrl elsewhere.',
   'unsupported-key': 'This key is not supported.', reserved: 'This combination is reserved for system or text editing actions.',

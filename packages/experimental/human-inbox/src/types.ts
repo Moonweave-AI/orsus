@@ -73,6 +73,8 @@ export interface HumanInboxItem {
   readonly basis: InboxBasis
   /** Inbox section the item is listed under. */
   readonly section: string
+  /** Recipients who put this open item in their own Later queue. */
+  readonly deferredFor?: readonly PrincipalId[] | undefined
   readonly state: InboxItemState
   /** Epoch milliseconds. */
   readonly createdAt: number
@@ -102,7 +104,7 @@ export interface NewInboxItem {
 export type InboxAuditActor = MemberRef | { readonly kind: 'system'; readonly source?: string | undefined }
 
 /** Every audited action. */
-export const INBOX_AUDIT_ACTIONS = ['posted', 'approved', 'rejected', 'done', 'expired'] as const
+export const INBOX_AUDIT_ACTIONS = ['posted', 'approved', 'rejected', 'done', 'expired', 'deferred', 'restored'] as const
 
 /** What happened to an item. */
 export type InboxAuditAction = (typeof INBOX_AUDIT_ACTIONS)[number]
@@ -221,6 +223,28 @@ export interface HumanInboxService {
    * @throws InboxItemNotOpen when the item is already final, including by expiry.
    */
   decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string, authorize?: () => boolean): Promise<HumanInboxItem>
+
+  /**
+   * Move an open item into or out of one human recipient's Later queue.
+   * Repeated requests do not append another entry. The shared decision state and expiry stay intact.
+   * @param id - existing inbox item.
+   * @param later - whether the actor wants the item in Later.
+   * @param actor - human recipient.
+   * @param authorize - current recipient authority check at transaction admission.
+   * @returns the item after the change.
+   */
+  setLater(id: InboxItemId, later: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>
+
+  /**
+   * Deliver a reply to the original human sender and link it to the original item.
+   * The actor must be a recipient. The caller verifies both humans belong to the same active Space.
+   * @param id - existing inbox item.
+   * @param body - reply text.
+   * @param actor - replying human recipient.
+   * @param authorize - current actor and sender authority check at transaction admission.
+   * @returns the new mention addressed to the sender.
+   */
+  reply(id: InboxItemId, body: string, actor: MemberRef, authorize: (sender: PrincipalId) => boolean): Promise<HumanInboxItem>
 
   /**
    * Read one item for trusted Host code. A caller serving a human must verify they are a recipient before disclosure.

@@ -1,4 +1,7 @@
 - region "准备可用额度":
+  - progressbar "准备可用额度"
+  - strong: Cantilune
+  - text: 2 / 4
   - heading "准备可用额度" [level=1]
   - paragraph: Cantilune 执行任务时，会根据模型与工具使用的 token 量扣除额度。请提前添加额度，避免任务在执行过程中被迫中断。你的余额只会在 Agent 实际执行任务时消耗。
   - button "去充值"

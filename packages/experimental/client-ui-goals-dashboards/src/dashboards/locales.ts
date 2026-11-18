@@ -6,6 +6,13 @@ export const NS = 'dashboards'
 /** Chinese dictionary and key source. */
 export const zh = {
   'panel': '仪表盘',
+  'share.copyFailed': '无法写入剪贴板，可选中引用手动复制。',
+  'share.copied': '已复制引用',
+  'share.copy': '复制引用',
+  'share.reference': '仪表盘引用',
+  'share.scope': '拥有此页面访问权限的成员可以打开此引用。',
+  'share.close': '关闭分享',
+  'share': '分享',
   'pluginSummary': '阅读仪表盘页面及其卡片',
   'loading': '正在加载仪表盘',
   'empty': '当前没有你可以查看的仪表盘',
@@ -71,6 +78,13 @@ export type DashboardKey = keyof typeof zh
 /** English dictionary checked against Chinese keys. */
 export const en = {
   'panel': 'Dashboards',
+  'share.copyFailed': 'Select and copy the reference manually.',
+  'share.copied': 'Reference copied.',
+  'share.copy': 'Copy reference',
+  'share.reference': 'Dashboard reference',
+  'share.scope': 'Members with access to this page can open this reference.',
+  'share.close': 'Close sharing',
+  'share': 'Share',
   'pluginSummary': 'Read dashboard pages and the cards stored with them.',
   'loading': 'Loading dashboards',
   'empty': 'No dashboards are visible to you.',

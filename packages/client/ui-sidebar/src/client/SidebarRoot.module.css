@@ -1,5 +1,4 @@
-/* Sidebar column (figma 133:7629): vertical stack, padding 12/6, sidebar
-   fill + 1px right border painted by the layout column. Collapse is a
+/* Sidebar column: flat theme surface with compact navigation. Collapse is a
    slide + crossfade, not a morph: the content holds its frozen expanded
    layout (inline width set by the component) and fades in place (.fading)
    while the sliding column (AppFrame grid tracks) clips it; the rail layout
@@ -7,9 +6,9 @@
    mid-slide. */
 
 .root {
-  --dsh-sidebar-inline-padding: 12px;
-  --dsh-sidebar-section-font-size: 14px;
-  --dsh-sidebar-section-height: 36px;
+  --dsh-sidebar-inline-padding: 8px;
+  --dsh-sidebar-section-font-size: 13px;
+  --dsh-sidebar-section-height: calc(32px + var(--dsh-ui-density-offset, 0px));
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -17,24 +16,22 @@
   box-sizing: border-box;
   background: var(--dsw-specific-sidebar-fill);
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 20px;
   /* The sidebar is elevated above the conversation surface, so a revealed
      scrollbar uses the l2 pair. .quietBars hides it without changing layout. */
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
-/* macOS desktop: the AppFrame column owns the translucent sidebar tint; an
-   opaque fill here would sit on top of it and block the window vibrancy. */
+/* AppFrame owns the macOS sidebar surface. */
 :global([data-platform='darwin']) .root {
   background: transparent;
 }
 
-/* Rail geometry (figma rail spec): 36x36 control boxes centered in the 56px
-   rail (10px side padding), 12px vertical rhythm, 18px from the rail top to
-   the whale's box (24px to the 24-wide whale glyph itself). */
+/* Rail controls are 36px, centered in a 52px column with 8px side padding. */
 .root.collapsed {
-  padding: 18px 10px 6px;
+  padding: 12px 8px 8px;
 }
 
 /* The brand stays in the sidebar; fixed caption controls survive zero-width collapse. */
@@ -224,8 +221,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  height: 60px;
-  padding: 8px 0 8px 4px;
+  height: 40px;
+  padding: 0 4px 0 8px;
   margin-bottom: 4px;
   box-sizing: border-box;
   overflow: hidden;
@@ -287,14 +284,14 @@
   gap: 6px;
   min-width: 0;
   height: 24px;
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 500;
   line-height: 24px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
 }
 
 .fallbackBrandName {
-  font-size: 17px;
+  font-size: 16px;
   letter-spacing: 0px;
   white-space: nowrap;
 }
@@ -393,8 +390,7 @@
   white-space: nowrap;
 }
 
-/* New Session: 38px bar, 12px radius (figma 133:7634 geometry, squared-off
-   corners); collapsed it renders as the rail's plain icon control. */
+/* New Session shares the navigation row geometry and uses a flat surface. */
 .newSession {
   container-type: inline-size;
   position: relative;
@@ -403,13 +399,13 @@
   align-items: center;
   justify-content: center;
   gap: 0;
-  height: 38px;
-  padding: 8px 12px;
-  margin: 0 2px 12px;
+  height: 32px;
+  padding: 4px 8px;
+  margin: 4px 0 8px;
   box-sizing: border-box;
-  border: 0.5px solid var(--dsw-alias-border-l3);
+  border: 0;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-button-elevated-fill);
+  background: transparent;
   color: var(--dsw-alias-label-primary);
   font-size: 14px;
   font-weight: 500;
@@ -419,26 +415,7 @@
 }
 
 .newSession:hover {
-  background: var(--dsw-alias-button-floating-hover);
-}
-
-/* macOS: the themed elevated fill reads as a foreign slab on the vibrancy
-   sidebar; a white wash sits in the glass like native macOS sidebar
-   controls. Dark keeps the same white ink at lower alpha. */
-:global([data-platform='darwin']) .newSession {
-  background: rgb(255 255 255 / 0.55);
-}
-
-:global([data-platform='darwin']) .newSession:hover {
-  background: rgb(255 255 255 / 0.3);
-}
-
-:global([data-platform='darwin']) :global([data-ds-dark-theme]) .newSession {
-  background: rgb(255 255 255 / 0.15);
-}
-
-:global([data-platform='darwin']) :global([data-ds-dark-theme]) .newSession:hover {
-  background: rgb(255 255 255 / 0.2);
+  background: var(--dsw-specific-sidebar-nav-item-hover);
 }
 
 .collapsed .newSession {
@@ -482,9 +459,8 @@
 .newSession:is(:hover, :focus-visible) .newSessionShortcut { opacity: 1; }
 
 /* The body is the sidebar content between the controls and the foot. Its two
-   children split its height 7:13 — navigation about 35%, workspace and
-   session list about 65% — whatever they hold. Both bases are 0 so content
-   never moves the split; each part scrolls inside its own share. */
+   children start at 7:13; the divider supplies updated shares. Both bases
+   are 0 so content never moves the split; each pane scrolls independently. */
 .body {
   --dsh-sidebar-nav-share: 7;
   --dsh-sidebar-list-share: 13;
@@ -500,13 +476,13 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-bottom: 8px;
+  margin-bottom: 0;
+  margin-right: calc(-1 * var(--dsh-sidebar-inline-padding));
+  padding-right: var(--dsh-sidebar-inline-padding);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
-  /* Rows snap to the top edge so a scrolled list never rests with a row clipped mid-height. */
-  scroll-snap-type: y proximity;
 }
 
 /* Scroll affordance: while more rows lie below, the last visible row fades out; the fade ends at the scroll end.
@@ -534,14 +510,17 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin-top: 8px;
 }
+
+.group:first-child { margin-top: 0; }
 
 .groupHeader {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 2px;
-  min-height: 24px;
+  margin: 0;
+  min-height: var(--dsh-sidebar-section-height);
   padding: 2px 8px;
   box-sizing: border-box;
   border: none;
@@ -549,7 +528,8 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--dsh-sidebar-section-font-size);
+  font-weight: 500;
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -574,6 +554,7 @@
 }
 
 .groupLabel {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -581,23 +562,19 @@
 }
 
 .groupItems {
+  padding-left: 16px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.panelNested {
-  margin-left: 14px;
-}
-
-/* Panel entries share the New Session bar's 12px radius and 2px inset, the
-   session rows' hover/selected surface, and the primary ink. */
+/* Group children are indented; standalone utility entries retain the root edge. */
 .panelRow {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 2px;
-  min-height: 32px;
+  margin: 0;
+  min-height: var(--dsh-sidebar-section-height);
   padding: 4px 8px;
   box-sizing: border-box;
   border: none;
@@ -608,17 +585,19 @@
   line-height: 22px;
   text-align: left;
   cursor: pointer;
-  scroll-snap-align: start;
 }
 
-.panelRow:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .panelRow:hover { background: var(--dsw-specific-sidebar-nav-item-hover); }
 }
 
 .panelRow.panelActive {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-specific-sidebar-nav-item-active);
   color: var(--dsw-alias-label-primary);
+  font-weight: 500;
 }
+
+.panelActive .panelGlyph { color: inherit; }
 
 .panelRow:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
@@ -626,6 +605,7 @@
 }
 
 .panelGlyph {
+  color: var(--dsw-alias-label-tertiary);
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -640,8 +620,10 @@
 }
 
 .collapsed .panelList {
-  gap: 12px;
-  margin-bottom: 12px;
+  margin-right: 0;
+  padding-right: 0;
+  gap: 4px;
+  margin-bottom: 8px;
   scrollbar-gutter: auto;
   scrollbar-width: none;
 }
@@ -658,8 +640,8 @@
 /* Work, Spaces, and Projects share this scrollport; controls and account remain fixed. */
 .regionArea {
   flex: var(--dsh-sidebar-list-share) 1 0%;
-  /* The list keeps a usable floor on very short windows. */
-  min-height: 96px;
+  /* Both panes may shrink so the account row stays reachable in short windows. */
+  min-height: 0;
   display: flex;
   flex-direction: column;
   margin-left: -4px;
@@ -719,4 +701,33 @@
     transition: none;
     animation: none;
   }
+}
+
+/* Nine-pixel hit strip between independently scrollable sidebar panes. */
+.divider {
+  position: relative;
+  flex: 0 0 9px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.divider::after {
+  content: '';
+  position: absolute;
+  inset: 4px 8px auto;
+  height: 0.5px;
+  background: var(--dsw-alias-border-l2);
+}
+
+.divider:hover::after,
+.divider:focus-visible::after,
+.divider[data-dragging]::after {
+  background: var(--dsw-alias-brand-accent);
+  height: 2px;
+}
+
+.divider:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+  border-radius: var(--dsw-radius-xs);
 }

@@ -4,7 +4,7 @@
  */
 
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { OrgChartView } from './types.ts'
+import type { CreatedOrgCircle, CreateOrgCircleRequest, OrgChartView } from './types.ts'
 
 /** Client-side view of the `orgChart` Remote namespace. */
 export interface OrgChartPort {
@@ -14,4 +14,11 @@ export interface OrgChartPort {
    * @returns the view, or the failure the controller reported.
    */
   getChart(signal?: AbortSignal): Promise<RemoteResult<OrgChartView>>
+  /**
+   * Create a circle as the current organization owner.
+   * @param request - the draft fields.
+   * @param signal - cancels a queued write.
+   * @returns the stored circle id.
+   */
+  createCircle?(request: CreateOrgCircleRequest, signal?: AbortSignal): Promise<RemoteResult<CreatedOrgCircle>>
 }

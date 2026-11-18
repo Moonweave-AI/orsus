@@ -63,7 +63,7 @@
   box-sizing: border-box;
   border-radius: var(--dsw-radius-md);
   overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .root:not(.rail) .sectionHeader {

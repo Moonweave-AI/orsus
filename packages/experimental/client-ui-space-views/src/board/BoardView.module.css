@@ -219,6 +219,8 @@
   min-height: 120px;
   max-height: 600px;
   overflow-y: auto;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   transition: background-color 120ms ease;
 }
 

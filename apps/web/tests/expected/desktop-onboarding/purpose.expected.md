@@ -1,4 +1,7 @@
 - region "你希望 Cantilune 帮你做什么？":
+  - progressbar "你希望 Cantilune 帮你做什么？"
+  - strong: Cantilune
+  - text: 3 / 4
   - heading "你希望 Cantilune 帮你做什么？" [level=1]:
     - text: 你希望
     - emphasis: Cantilune

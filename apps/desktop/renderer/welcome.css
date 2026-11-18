@@ -63,10 +63,10 @@ body {
   flex-direction: column;
   gap: 8px;
   padding: 6px 16px;
-  background: var(--welcome-tint);
+  background: light-dark(#fafafa, #17151c);
   color: var(--dsw-alias-label-primary);
-  font-family: var(--dsw-font-family-brand);
-  font-weight: 300;
+  font-family: var(--dsw-font-family);
+  font-weight: 400;
   user-select: none;
   -webkit-font-smoothing: antialiased;
 }
@@ -76,54 +76,29 @@ body {
   app-region: drag;
 }
 
-.welcome {
-  display: grid;
+.welcome, .welcome.credentials {
   flex: 1;
   min-height: 0;
-  grid-template-rows: 88px minmax(0, 1fr) 104px;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  padding: 24px 48px 76px;
+  gap: 20px;
+  padding: 0 20px 32px;
+  overflow-y: auto;
 }
-
-/* Email, three providers, and the mode link need the action row to grow. */
-.welcome.credentials {
-  grid-template-rows: 80px minmax(0, 1fr) auto;
-  padding-bottom: 28px;
-}
-
-.welcome.credentials > .key-form {
-  overflow: auto;
-}
-
-.welcome > .tagline,
-.welcome > .key-form,
-.welcome > #auth-page {
-  grid-row: 2;
-  grid-column: 1;
-}
-
-/* The key form is taller than the tagline. Stretch it inside its row so the
-   model list scrolls above the actions instead of covering them. */
-.welcome > .key-form {
-  align-self: stretch;
-  justify-self: center;
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.brand {
-  display: block;
-  flex: none;
-  width: auto;
-  max-width: 100%;
-  height: 72px;
-  object-fit: contain;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
+.brand { align-self: flex-start; height: 28px; width: auto; margin-bottom: auto; object-fit: contain; }
+.welcome > .tagline, .welcome > .key-form, .welcome > #auth-page,
+.welcome .actions, .welcome.credentials .actions { flex: none; width: min(360px, 100%); }
+.welcome .actions { align-self: center; margin-bottom: auto; gap: 8px; }
+.welcome .key-fields { gap: 12px; }
+.welcome .models ul { max-height: 136px; }
+.welcome .key-heading, .welcome .tagline { align-items: flex-start; text-align: left; white-space: normal; }
+.welcome .key-heading h1, .welcome .tagline h1 { font-size: 26px; line-height: 34px; font-weight: 600; }
+.welcome .tagline p, .welcome .key-heading p { font-size: 14px; line-height: 22px; margin-top: 4px; }
+.welcome .key-form { align-items: stretch; }
+.welcome .actions .back { position: static; transform: none; align-self: flex-start; }
+.welcome .key-field input, .welcome .key-field select { height: 36px; border-radius: 8px; }
+.welcome .actions button:not(.back):not(#account-switch) { min-height: 36px; height: 36px; }
 .tagline {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
@@ -497,3 +472,5 @@ body {
 .actions .welcome-loading { color: inherit; }
 
 .auth-waiting .copy-link:disabled { cursor: default; }
+
+.network-status { margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }

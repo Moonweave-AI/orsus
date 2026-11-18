@@ -149,6 +149,8 @@ export interface WorkforceProbationView {
   readonly passed: boolean
   /** Threshold the pass rate was compared with. */
   readonly threshold: number
+  /** Whether all recorded safety cases passed, absent on older results. */
+  readonly safetyPassed?: boolean
   /** Evaluator's note. */
   readonly note?: string
 }
@@ -215,6 +217,8 @@ export interface WorkforceResidentView {
   readonly since: number
   /** Epoch milliseconds when a temporary engagement ends. */
   readonly expiresAt?: number
+  /** Most recent transition into probation, when present in the history. */
+  readonly probationStartedAt?: number
   /** Probation result, present once probation ended. */
   readonly probation?: WorkforceProbationView
   /** Review history. */

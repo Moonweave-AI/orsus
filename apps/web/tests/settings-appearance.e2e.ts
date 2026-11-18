@@ -109,3 +109,42 @@ it('shares settings card materials and control sizes in both palettes', async ()
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
   }
 })
+
+it('applies personal row density and accent and restores both from the Host on reload', async () => {
+  const scaffold = await launchWebScaffold()
+  onTestFinished(() => scaffold.close())
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1249, height: 820 }, locale: 'en-US', colorScheme: 'light' })
+  await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+
+  async function openAppearance() {
+    await openSettings(page, 'en')
+    const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
+    await dialog.getByRole('button', { name: 'General', exact: true }).click()
+    return dialog
+  }
+
+  const dialog = await openAppearance()
+  const density = dialog.getByRole('group', { name: 'Density', exact: true })
+  const accent = dialog.getByRole('group', { name: 'Accent colour', exact: true })
+  const bodyToken = (name: string) => page.locator('body').evaluate((element, property) => getComputedStyle(element).getPropertyValue(property).trim(), name)
+  const rowHeight = () => density.evaluate(element => element.parentElement?.getBoundingClientRect().height ?? 0)
+  const defaultRow = await rowHeight()
+
+  await density.getByRole('button', { name: 'Comfortable', exact: true }).click()
+  await accent.getByRole('button', { name: 'Teal', exact: true }).click()
+  await expect.poll(() => bodyToken('--dsh-ui-density-offset')).toBe('4px')
+  await expect.poll(rowHeight).toBe(defaultRow + 4)
+  await expect.poll(() => bodyToken('--dsw-alias-link')).toBe('#166d73')
+  await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-theme')?.value)
+    .toMatchObject({ density: 'comfortable', accent: 'teal' })
+
+  await page.reload({ waitUntil: 'load' })
+  await expect.poll(() => bodyToken('--dsw-alias-link')).toBe('#166d73')
+  const restored = await openAppearance()
+  await expect.poll(() => restored.getByRole('button', { name: 'Comfortable', exact: true }).getAttribute('aria-pressed')).toBe('true')
+  await expect.poll(() => restored.getByRole('button', { name: 'Teal', exact: true }).getAttribute('aria-pressed')).toBe('true')
+  await restored.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect.poll(() => bodyToken('--dsw-alias-link')).not.toBe('#166d73')
+})

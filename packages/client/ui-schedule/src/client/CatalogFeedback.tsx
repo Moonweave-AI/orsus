@@ -1,6 +1,6 @@
 /** Catalog query states shared by the task list, the detail, and the task tab. */
 import type { ReactNode } from 'react'
-import { Button, IconWarningOutlineRegular, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconWarningOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import css from './TaskManagerPage.module.css'
 
@@ -20,7 +20,7 @@ export type CatalogFeedbackProps = PropsLocale<'schedule.manager'> & {
 /**
  * Render the catalog's loading and query-failure states.
  *
- * An empty panel centers a bare spinner while loading and the failure with its
+ * An empty panel shows the catalog skeleton while loading and centers the failure with its
  * retry; a panel that already shows content keeps a compact notice for a failed
  * refresh, and stays silent while a refresh loads, so the retained rows remain
  * readable. Deletion outcomes are not catalog states: the app-wide toast
@@ -30,8 +30,8 @@ export type CatalogFeedbackProps = PropsLocale<'schedule.manager'> & {
  */
 export function CatalogFeedback({ status, populated, onRetry, t }: CatalogFeedbackProps): ReactNode {
   return <>
-    {status === 'loading' && !populated && <div className={css.empty} role="status" aria-label={t('list.loading')}>
-      <StateDot state="ongoing" />
+    {status === 'loading' && !populated && <div className={css.catalogSkeleton} role="status" aria-label={t('list.loading')}>
+      <span /><span /><span />
     </div>}
     {status === 'error' && (populated
       ? <div className={css.notice}>

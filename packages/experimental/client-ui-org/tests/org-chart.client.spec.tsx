@@ -3,8 +3,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createElement, type ReactNode } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { OrgChart } from '../src/chart/OrgChart.tsx'
 import { en, zh } from '../src/chart/locales.ts'
@@ -47,7 +47,7 @@ describe('reading', () => {
     expect(screen.getAllByText('Ship the product').length).toBeGreaterThan(0)
     expect(screen.getByText('product · engineering')).toBeTruthy()
     expect(screen.getByText(en['circle.roles'].replace('{names}', 'Data analyst'))).toBeTruthy()
-    expect(screen.getByText('Analyst')).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: en['chart.details'] })).getByText('Analyst')).toBeTruthy()
     expect(screen.getByText(en['member.coordinator'])).toBeTruthy()
     expect(screen.getAllByText(en['heartbeat.idle']).length).toBeGreaterThan(0)
     expect(screen.getAllByText(en['autonomy.level'].replace('{level}', '3')).length).toBeGreaterThan(0)
@@ -61,6 +61,7 @@ describe('reading', () => {
       name: 'Knowledge',
       purpose: 'Keep the library',
       domains: ['ops'],
+      parentId: circle().id,
       parentName: 'Product engineering',
       roles: [{ id: 'role-lib', name: 'Librarian', purpose: 'Index', filled: true }],
       members: [member({ id: 'res-2', name: 'Librarian', role: 'Librarian', roleId: 'role-lib', coordinator: false, heartbeat: 'running' })],
@@ -68,16 +69,31 @@ describe('reading', () => {
       autonomyLevel: 2,
     })
     await open(port({ getChart: () => Promise.resolve(ok(view({ circles: [circle(), other] }))) }))
-    expect(screen.getByRole('button', { name: en['circle.select'].replace('{name}', 'Product engineering') }).getAttribute('aria-current')).toBe('true')
+    const root = screen.getByRole('button', { name: en['circle.select'].replace('{name}', 'Product engineering') })
+    const child = screen.getByRole('button', { name: en['circle.select'].replace('{name}', 'Knowledge') })
+    expect(root.getAttribute('aria-current')).toBe('true')
+    expect(root.closest('li')?.contains(child)).toBe(true)
     expect(screen.getAllByRole('heading', { level: 2 }).map(node => node.textContent)).toEqual(['Product engineering'])
-    expect(screen.getByText('Analyst')).toBeTruthy()
-    expect(screen.queryByText('Librarian')).toBeNull()
+    expect(within(screen.getByRole('complementary', { name: en['chart.details'] })).getByText('Analyst')).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: en['chart.details'] })).queryByText('Librarian')).toBeNull()
     expect(document.querySelectorAll('[class*="focus"]').length).toBe(1)
     fireEvent.click(screen.getByRole('button', { name: en['circle.select'].replace('{name}', 'Knowledge') }))
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Knowledge')
     expect(screen.getByText(en['circle.parent'].replace('{name}', 'Product engineering'))).toBeTruthy()
     expect(screen.getAllByText('Librarian').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Analyst')).toBeNull()
+    expect(within(screen.getByRole('complementary', { name: en['chart.details'] })).queryByText('Analyst')).toBeNull()
+  })
+
+  it('opens recruitment from an unfilled role and keeps the action out of filled roles', async () => {
+    const openRequisitions = vi.fn()
+    const vacancy = { id: 'role-empty', name: 'Librarian', purpose: 'Index', filled: false }
+    const scripted = port({ getChart: () => Promise.resolve(ok(view({ circles: [circle({ roles: [...circle().roles, vacancy] })] }))) })
+    render(<OrgChart port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} openRequisitions={openRequisitions} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Librarian/ }))
+    fireEvent.click(screen.getByRole('button', { name: en['role.requisitions'] }))
+    expect(openRequisitions).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: /Data analyst.*Analyst/ }))
+    expect(screen.queryByRole('button', { name: en['role.requisitions'] })).toBeNull()
   })
 
   it('falls back to the first circle when the selected circle disappears on refresh', async () => {
@@ -102,7 +118,7 @@ describe('reading', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Product engineering')
     })
-    expect(screen.getByText('Analyst')).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: en['chart.details'] })).getByText('Analyst')).toBeTruthy()
   })
 
   it('uses one empty sentence when there are no circles, and a member empty sentence inside a circle', async () => {
@@ -145,7 +161,7 @@ describe('members', () => {
     expect(renderSlot).toHaveBeenCalledWith('resident.profile', { residentId: 'res-1' }, expect.objectContaining({ fallback: expect.anything() }))
     expect(screen.getByText('resident profile')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['page.back'] }))
-    expect(screen.getByText('Analyst')).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: en['chart.details'] })).getByText('Analyst')).toBeTruthy()
   })
 
   it('shows a circle-level needs-attention heartbeat when no member carries a warning', async () => {
@@ -245,7 +261,7 @@ describe('loading and failure', () => {
     await open(scripted)
     fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
-    expect(screen.getByText('Analyst')).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: en['chart.details'] })).getByText('Analyst')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
     await waitFor(() => { expect(screen.queryByRole('alert')).toBeNull() })
     expect(scripted.getChart).toHaveBeenCalledTimes(3)
@@ -257,7 +273,7 @@ describe('loading and failure', () => {
     await open(scripted)
     fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.transport'])
-    expect(screen.getByText('Analyst')).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: en['chart.details'] })).getByText('Analyst')).toBeTruthy()
   })
 
   it('reports a rejected first read as an unreachable local service', async () => {
@@ -278,7 +294,7 @@ describe('loading and failure', () => {
     await waitFor(() => { expect(scripted.getChart).toHaveBeenCalledTimes(2) })
     expect(first?.aborted).toBe(true)
     expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('Analyst')).toBeTruthy()
+    expect(within(screen.getByRole('complementary', { name: en['chart.details'] })).getByText('Analyst')).toBeTruthy()
     second.resolve(ok(view()))
     await waitFor(() => { expect((screen.getByRole('button', { name: en['page.refresh'] }) as HTMLButtonElement).disabled).toBe(false) })
   })
@@ -306,28 +322,28 @@ describe('loading and failure', () => {
 describe('column stylesheet', () => {
   const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/chart/OrgChart.module.css'), 'utf8')
 
-  it('uses two-line rows, filled circle cards, an icon control, and the 76px macOS entry offset', () => {
+  it('uses a compact app header, one divider at the detail pane, and token-based controls', () => {
     const block = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(stylesheet)?.[1] ?? ''
     expect(stylesheet).toMatch(/\.row,\s*button\.row\s*\{[^}]*min-height: 56px/)
     expect(stylesheet).toMatch(/\.row,\s*button\.row\s*\{[^}]*padding: 10px 12px/)
     expect(stylesheet).toMatch(/\.row,\s*button\.row\s*\{[^}]*border: 0/)
     expect(stylesheet).toMatch(/\.row,\s*button\.row\s*\{[^}]*border-radius: var\(--dsw-radius-md\)/)
     const focus = block('focus')
-    expect(focus).toContain('padding: 16px 18px')
-    expect(focus).toContain('border-radius: var(--dsw-radius-xl)')
-    expect(focus).toContain('background: var(--dsw-specific-bubble)')
+    expect(focus).toContain('padding: 16px 32px 16px 16px')
+    expect(focus).not.toMatch(/background:|box-shadow:/)
     expect(focus).toContain('border: 0')
     const column = block('column')
-    expect(column).toContain('width: min(720px, 100%)')
-    expect(column).toContain('padding-inline: 40px')
+    expect(column).toContain('width: min(1200px, 100%)')
+    expect(column).toContain('padding-inline: 32px')
     expect(stylesheet).not.toMatch(/repeat\(auto-fill/)
     expect(stylesheet).toContain('@media (hover: hover)')
     expect(stylesheet).toContain('.row:hover')
     expect(stylesheet).toContain('background: var(--dsw-alias-interactive-bg-hover)')
-    expect(stylesheet).toContain('padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px))')
+    expect(block('heading')).toContain('min-height: 48px')
+    expect(stylesheet).toContain('var(--dsh-frame-leading-clearance, 0px)')
     expect(block('loading')).toContain('place-items: center')
     expect(block('iconButton')).toContain('width: 28px')
-    expect(stylesheet).not.toMatch(/font-weight:\s*(?:[6-9]00|[1-9]\d{3})/)
+    expect(stylesheet).not.toMatch(/font-weight:\s*(?:[7-9]00|[1-9]\d{3})/)
     expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
   })
 })
@@ -340,7 +356,7 @@ describe('keyboard and accessibility', () => {
 
   async function openMany() {
     await open(port({ getChart: () => Promise.resolve(ok(view({ circles: [circle(), second(), third()] }))) }))
-    return screen.getAllByRole('button').filter(node => node.getAttribute('aria-label')?.startsWith('View '))
+    return screen.getAllByRole('button').filter(node => node.hasAttribute('data-circle'))
   }
 
   it('labels the picker and the member list and keeps one tab stop in the picker', async () => {
@@ -429,5 +445,44 @@ describe('profile Escape handling', () => {
     stillOpen()
     fireEvent.keyDown(article, { key: 'Escape' })
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Product engineering')
+  })
+})
+
+describe('showcase controls', () => {
+  it('finds role holders, updates zoom, and opens the role detail', async () => {
+    await open(port())
+    fireEvent.click(screen.getByRole('button', { name: en['chart.zoomIn'] }))
+    expect(screen.getByText('110%')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['chart.zoomReset'] }))
+    expect(screen.getByText('100%')).toBeTruthy()
+    const search = screen.getByRole('searchbox', { name: en['chart.search'] })
+    fireEvent.change(search, { target: { value: 'absent name' } })
+    expect(screen.getByText(en['chart.noResults'])).toBeTruthy()
+    fireEvent.change(search, { target: { value: 'analyst' } })
+    fireEvent.click(screen.getByRole('button', { name: 'View role Data analyst (Analyst)' }))
+    expect(screen.getByRole('heading', { name: 'Data analyst' })).toBeTruthy()
+    expect(screen.getByText('Read signals')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['chart.closeDetail'] }))
+    expect(screen.queryByRole('complementary')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['chart.details'] }))
+    expect(screen.getByRole('heading', { name: 'Data analyst' })).toBeTruthy()
+  })
+
+  it('creates a circle in the active Space and opens the new circle', async () => {
+    const createCircle = vi.fn(() => Promise.resolve(ok({ id: 'new-circle' })))
+    const original = circle()
+    let reads = 0
+    const getChart = vi.fn(() => Promise.resolve(ok(view({
+      circles: ++reads === 1 ? [original] : [original, circle({ id: 'new-circle', name: 'Support', parentId: original.id, roles: [], members: [] })],
+    }))))
+    render(<OrgChart port={{ getChart, createCircle }} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['circle.create'] }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: en['circle.name'] }), { target: { value: ' Support ' } })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: en['circle.purpose'] }), { target: { value: ' Assist ' } })
+    fireEvent.change(within(dialog).getByRole('combobox', { name: en['circle.parentField'] }), { target: { value: original.id } })
+    fireEvent.click(within(dialog).getByRole('button', { name: en['circle.create'] }))
+    await screen.findByRole('heading', { name: 'Support' })
+    expect(createCircle).toHaveBeenCalledWith({ name: 'Support', purpose: 'Assist', domains: [], parentId: original.id }, expect.any(AbortSignal))
   })
 })

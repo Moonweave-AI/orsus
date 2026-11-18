@@ -39,6 +39,12 @@ export interface SettingsOnboardingStep {
  * sources, while the reconnect command remains a plain callback.
  */
 export type SettingsRootInjected = {
+  /** Registered preference IDs in display order. */
+  generalItems?: HostObservable<readonly string[]>
+  /** Page surface supplied by the main layout while Settings is selected. */
+  pageHost?: HostObservable<HTMLDivElement | null>
+  /** Return to the previously active main panel. */
+  closePage?: () => void
   /** Request the current shell-owned update action. */
   openDesktopUpdate: () => void
   /** Request a fresh logical generation and physical WebSocket immediately. */

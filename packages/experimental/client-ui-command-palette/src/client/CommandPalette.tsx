@@ -9,9 +9,10 @@ import {
   IconPlusOutlineRegular,
   IconSearchOutlineRegular,
   IconSlidersTwoOutlineRegular,
-  Modal,
+  Modal, MenuSurface,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
+import { parseQuery } from './filter.ts'
 import { PALETTE_SECTIONS } from './types.ts'
 import type { CommandPaletteInjected, PaletteFilter, PaletteSection } from './types.ts'
 import css from './CommandPalette.module.css'
@@ -20,6 +21,12 @@ const FILTERS: readonly PaletteFilter[] = ['all', ...PALETTE_SECTIONS]
 
 /** Props of the palette overlay. */
 export type CommandPaletteProps = PropsLocale<'command-palette'> & InjectFace<CommandPaletteInjected>
+
+function Match({ title, text }: { title: string; text: string }) {
+  const at = text ? title.toLowerCase().indexOf(text.toLowerCase()) : -1
+  if (at < 0) return <>{title}</>
+  return <>{title.slice(0, at)}<mark>{title.slice(at, at + text.length)}</mark>{title.slice(at + text.length)}</>
+}
 
 function SectionIcon({ section }: { readonly section: PaletteSection }) {
   switch (section) {
@@ -38,6 +45,7 @@ function SectionIcon({ section }: { readonly section: PaletteSection }) {
  */
 export function CommandPalette({ usePalette, close, setFilter, setQuery, setSelectedIndex, selectItem, t }: CommandPaletteProps) {
   const state = usePalette(value => value)
+  const parsed = parseQuery(state.query, state.filter)
   const rows = state.rows
   const input = useRef<HTMLInputElement>(null)
   const listId = useId()
@@ -101,7 +109,7 @@ export function CommandPalette({ usePalette, close, setFilter, setQuery, setSele
             <IconCloseOutlineRegular size={14} />
           </button>
         )}
-        <span className={css.escBadge} aria-hidden="true">{t('key.esc')}</span>
+        <button type="button" className={css.escBadge} aria-label={t('hint.close')} onClick={close}>{t('key.esc')}</button>
       </div>
 
       {state.mode !== null ? (
@@ -115,9 +123,9 @@ export function CommandPalette({ usePalette, close, setFilter, setQuery, setSele
                 type="button"
                 role="tab"
                 tabIndex={-1}
-                aria-selected={state.filter === filter}
-                className={clsx(css.categoryPill, state.filter === filter && css.categoryPillActive)}
-                onClick={() => { setFilter(filter); input.current?.focus() }}
+                aria-selected={parsed.filter === filter}
+                className={clsx(css.categoryPill, parsed.filter === filter && css.categoryPillActive)}
+                onClick={() => { setQuery(parsed.text); setFilter(filter); input.current?.focus() }}
               >
                 {filter === 'all' ? t('filter.all') : t(`section.${filter}`)}
               </button>
@@ -127,12 +135,14 @@ export function CommandPalette({ usePalette, close, setFilter, setQuery, setSele
           {state.runFailed && <p role="alert" className={css.notice}>{t('error.run')}</p>}
           {state.failedSources > 0 && <p role="status" className={css.notice}>{t('error.search')}</p>}
 
-          <div id={listId} className={css.list} role="listbox" aria-label={t('aria.results')}>
+          <MenuSurface id={listId} className={css.list} role="listbox" aria-label={t('aria.results')}>
             {rows.length === 0
               ? (
                 <div className={css.empty} role="status">
                   <div className={css.emptyTitle}>{state.searching ? t('searching') : t('empty.title')}</div>
                   {!state.searching && <div className={css.emptyDesc}>{t('empty.description')}</div>}
+                  {!state.searching && (state.query !== '' || state.filter !== 'all') &&
+                    <button type="button" className={css.categoryPill} onClick={() => { setFilter('all'); setQuery(''); input.current?.focus() }}>{t('aria.clear')}</button>}
                 </div>
               )
               : rows.map((row, index) => (
@@ -151,8 +161,10 @@ export function CommandPalette({ usePalette, close, setFilter, setQuery, setSele
                   >
                     <span className={css.itemIcon}><SectionIcon section={row.section} /></span>
                     <span className={css.itemText}>
-                      <span className={css.itemTitle}>{row.title}</span>
-                      {row.description !== undefined && <span className={css.itemDesc}>{row.description}</span>}
+                      <span className={css.itemTitle}><Match title={row.title} text={parsed.text} /></span>
+                      {row.description !== undefined && (
+                        <span className={css.itemDesc}><Match title={row.description} text={parsed.text} /></span>
+                      )}
                     </span>
                     {row.keys.length > 0 && (
                       <span className={css.shortcutKeys} aria-hidden="true">
@@ -163,7 +175,7 @@ export function CommandPalette({ usePalette, close, setFilter, setQuery, setSele
                 </Fragment>
               ))}
             {state.searching && rows.length > 0 && <div className={css.sectionHeading} role="status">{t('searching')}</div>}
-          </div>
+          </MenuSurface>
 
           <div className={css.footer} aria-hidden="true">
             <span className={css.hint}><kbd className={css.keyCap}>↑↓</kbd>{t('hint.navigate')}</span>

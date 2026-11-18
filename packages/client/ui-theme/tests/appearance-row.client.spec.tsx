@@ -45,6 +45,8 @@ function mount(preference: ThemePreference = 'system') {
   const store = createAppearanceRowStore().create()
   store.actions.sync(preference, 0)
   const setTheme = vi.fn()
+  const setDensity = vi.fn()
+  const setAccent = vi.fn()
   const props: AppearanceRowComponentProps = {
     useSessions: emptySessions(),
     useSessionStatus,
@@ -55,9 +57,11 @@ function mount(preference: ThemePreference = 'system') {
     actions: store.actions,
     t: (key: string) => COPY[key] ?? key,
     setTheme,
+    setDensity,
+    setAccent,
   }
   render(<AppearanceRow {...props} />)
-  return { store, setTheme }
+  return { store, setTheme, setDensity, setAccent }
 }
 
 const pressed = (name: RegExp): string | null =>
@@ -81,5 +85,19 @@ describe('AppearanceRow', () => {
     act(() => { b.store.actions.sync('light', 1) })
     expect(pressed(/Light/)).toBe('true')
     expect(pressed(/Dark/)).toBe('false')
+  })
+
+  it('follows Host availability and calls the preference writers and reset', () => {
+    const { store, setDensity, setAccent } = mount()
+    expect(screen.queryByRole('button', { name: /^density\.compact$/u })).toBeNull()
+    act(() => { store.actions.sync('system', 1, { density: 'compact', accent: 'teal', writable: false }) })
+    expect((screen.getByRole('button', { name: /^density\.compact$/u }) as HTMLButtonElement).disabled).toBe(true)
+    expect(pressed(/^accent\.teal$/u)).toBe('true')
+    act(() => { store.actions.sync('system', 2, { density: 'compact', accent: 'teal', writable: true }) })
+    fireEvent.click(screen.getByRole('button', { name: /^density\.comfortable$/u }))
+    fireEvent.click(screen.getByRole('button', { name: /^accent\.rose$/u }))
+    fireEvent.click(screen.getByRole('button', { name: /^accent\.reset$/u }))
+    expect(setDensity).toHaveBeenCalledWith('comfortable')
+    expect(setAccent.mock.calls).toEqual([['rose'], ['violet']])
   })
 })

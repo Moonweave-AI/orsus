@@ -1,10 +1,11 @@
 /** Project and task workbench over the authorized space ledger and existing execution surfaces. */
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, Input, Modal, Pill, SegmentedTabs, StateDot, Tooltip, IconPlusOutlineRegular,
   IconFolderOpenOutlineRegular, IconChevronRightOutlineRegular, IconPinOutlineRegular, IconPinFillRegular,
   IconAgentPresetOutlineRegular, IconCloseOutlineRegular, IconDeliverDocRegular, IconSearchOutlineRegular,
-  IconWarningOutlineRegular, IconGoalOutlineRegular, IconChecklistOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+  IconBranchOutlineRegular, IconClockOutlineRegular,
+  IconWarningOutlineRegular, IconChecklistOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { teamMembers, teamTasks, teamTaskPage } from '@moonweaveai/dsh-space/types'
@@ -26,6 +27,32 @@ import { TASK_VIEWS, healthTone, inTaskView, nextMilestone, participantAvatars, 
   type TaskView } from './team-view.ts'
 import { AvatarStack, ProgressRing, StatusChip } from './SpaceWorkVisuals.tsx'
 import css from './SpaceTeamWorkbench.module.css'
+
+const BOARD_FILTERS = ['all', 'mine', 'agent', 'overdue'] as const
+type BoardFilter = typeof BOARD_FILTERS[number]
+type WorkbenchView = 'projects' | 'tasks' | 'board' | 'timeline' | 'graph'
+
+// The five line icons used by the project workbench in ui-showcase.
+const WORKBENCH_TAB_ICONS = {
+  projects: <><path d="m12 4 8.5 4.5L12 13 3.5 8.5z" /><path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5" /></>,
+  tasks: <><path d="M9 6.5h11M9 12h11M9 17.5h11" />
+    <circle cx="4.8" cy="6.5" r=".9" fill="currentColor" stroke="none" />
+    <circle cx="4.8" cy="12" r=".9" fill="currentColor" stroke="none" />
+    <circle cx="4.8" cy="17.5" r=".9" fill="currentColor" stroke="none" /></>,
+  board: <><rect x="4" y="4.5" width="4.8" height="15" rx="1.4" />
+    <rect x="9.6" y="4.5" width="4.8" height="9" rx="1.4" />
+    <rect x="15.2" y="4.5" width="4.8" height="12" rx="1.4" /></>,
+  timeline: <><circle cx="6.5" cy="5.5" r="2" /><circle cx="6.5" cy="18.5" r="2" /><circle cx="17.5" cy="8.5" r="2" />
+    <path d="M6.5 7.5v9M17.5 10.5c0 3-4.5 3-9 6" /></>,
+  graph: <><rect x="9" y="3.5" width="6" height="5" rx="1.5" />
+    <rect x="3" y="15.5" width="6" height="5" rx="1.5" /><rect x="15" y="15.5" width="6" height="5" rx="1.5" />
+    <path d="M12 8.5V12M6 15.5V12h12v3.5" /></>,
+} as const satisfies Record<WorkbenchView, ReactNode>
+
+function workbenchTabLabel(view: WorkbenchView, label: string) {
+  return <><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{WORKBENCH_TAB_ICONS[view]}</svg>{label}</>
+}
 
 type WorkbenchProps = SpaceInjected & PropsRuntime<'main'>
 const GROUPS: readonly TeamTaskGroup[] = ['needsAttention', 'inProgress', 'notStarted', 'recentComplete']
@@ -60,6 +87,12 @@ function Workbench(props: WorkbenchProps) {
   const [projectLimit, setProjectLimit] = useState(12)
   const [aiError, setAIError] = useState<string | null>(null)
   const [taskView, setTaskView] = useState<TaskView>('all')
+  const [boardFilter, setBoardFilter] = useState<BoardFilter>('all')
+  const [alternateView, setAlternateView] = useState<Exclude<WorkbenchView, 'projects' | 'tasks'> | null>(null)
+  const [quickTask, setQuickTask] = useState('')
+  const [quickAdding, setQuickAdding] = useState(false)
+  const quickRequest = useRef(randomUUID())
+  const view: WorkbenchView = alternateView ?? selection.mode
   const [now] = useState(() => Date.now())
   const searchRef = useRef<HTMLInputElement>(null)
   const createRequest = useRef(randomUUID())
@@ -80,7 +113,7 @@ function Workbench(props: WorkbenchProps) {
   const filter = projects.find(item => item.projectId === selection.taskProjectFilterId)
   const taskScope = filter === undefined ? tasks : tasks.filter(task => filter.taskIds.includes(task.id))
   const task = taskScope.find(item => item.id === selection.taskId) ?? taskScope.find(item => item.group !== 'history') ?? taskScope[0]
-  const query = selection.mode === 'projects' ? selection.projectQuery : selection.taskQuery
+  const query = selection.mode === 'projects' && view !== 'board' ? selection.projectQuery : selection.taskQuery
   const matchingProjects = currentProjects.filter(item => `${item.title} ${item.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
     .toSorted((a, b) => Number(selection.pinnedProjectIds.includes(b.projectId)) - Number(selection.pinnedProjectIds.includes(a.projectId))
       || Number(b.health === 'needs_attention' || b.health === 'at_risk') - Number(a.health === 'needs_attention' || a.health === 'at_risk')
@@ -90,25 +123,43 @@ function Workbench(props: WorkbenchProps) {
   const searchedTasks = taskScope.filter(item => `${item.title} ${teamTaskLabel(item, t)} ${snapshot?.agents.find(agent => agent.id === item.assigneeId)?.name ?? ''}`
     .toLocaleLowerCase().includes(selection.taskQuery.toLocaleLowerCase()))
   const matchingTasks = searchedTasks.filter(item => inTaskView(item, taskView))
+  const boardTasks = searchedTasks.filter((task) => {
+    if (boardFilter === 'all') return true
+    if (boardFilter === 'mine') return task.assigneeId === (screen.actorId ?? 'owner')
+    if (boardFilter === 'agent') return snapshot?.agents.some(agent => agent.id === task.assigneeId) === true
+    const dueAt = snapshot?.pages.find(page => page.id === task.id)?.dueAt
+    return task.status !== 'done' && task.status !== 'cancelled' && dueAt != null && Date.parse(dueAt) < now
+  })
   const running = tasks.filter(item => item.activeRunCount > 0).length
   const attention = tasks.filter(item => item.group === 'needsAttention').length
+  const completionCutoff = Date.now()
+  const weekStart = new Date(completionCutoff)
+  weekStart.setHours(0, 0, 0, 0)
+  weekStart.setDate(weekStart.getDate() - (weekStart.getDay() + 6) % 7)
+  const completedThisWeek = tasks.filter((item) => {
+    if (item.status !== 'done' || item.acceptedAt === null || item.verificationFor !== undefined) return false
+    const acceptedAt = Date.parse(item.acceptedAt)
+    return acceptedAt >= weekStart.getTime() && acceptedAt <= completionCutoff
+  }).length
   const focus = selection.aiBinding.mode === 'pinned' ? selection.aiBinding
     : selection.mode === 'projects' && project !== undefined ? { type: 'project' as const, id: project.projectId }
       : task === undefined ? null : { type: 'task' as const, id: task.id }
   const focusProject = focus?.type === 'project' ? projects.find(item => item.projectId === focus.id) : undefined
   const focusTask = focus?.type === 'task' ? tasks.find(item => item.id === focus.id) : undefined
   const focusTitle = focusProject?.title ?? focusTask?.title
-  const selectTask = (id: string): void => { actions.setTeamSelection({ taskId: id, mode: 'tasks' }); setNavigationOpen(false) }
+  const selectTask = (id: string): void => { setAlternateView(null); actions.setTeamSelection({ taskId: id, mode: 'tasks' }); setNavigationOpen(false) }
   const viewTasks = (id: string): void => {
+    setAlternateView(null)
     const next = projects.find(item => item.projectId === id)
     actions.setTeamSelection({ mode: 'tasks', taskProjectFilterId: id, taskQuery: '',
       ...(next?.taskIds.includes(selection.taskId ?? '') === true ? {} : { taskId: next?.taskIds[0] ?? null }) })
     setNavigationOpen(false)
   }
-  const startCreation = (): void => {
+  const canCreate = snapshot !== null && (snapshot.canCreateRoot || snapshot.creatableParentPageIds.length > 0)
+  const startCreation = (kind: 'project' | 'task' = selection.mode === 'projects' ? 'project' : 'task'): void => {
     setNewTitle(''); setNewGoal(''); createRequest.current = randomUUID()
     setParent(snapshot?.canCreateRoot === true ? null : snapshot?.creatableParentPageIds[0] ?? null)
-    setCreating(selection.mode === 'projects' ? 'project' : 'task')
+    setCreating(kind)
   }
   const focusSearch = (event: KeyboardEvent<HTMLElement>): void => {
     const target = event.target as HTMLElement
@@ -129,8 +180,9 @@ function Workbench(props: WorkbenchProps) {
       <span className={css.navCount}>{selection.mode === 'projects' ? matchingProjects.length : matchingTasks.length}</span></h2>
     <Tooltip label={t(selection.mode === 'projects' ? 'workbench.newProject' : 'task.new')}><Button size="sm" variant="ghost"
       aria-label={t(selection.mode === 'projects' ? 'workbench.newProject' : 'task.new')}
-      disabled={!snapshot.canCreateRoot && snapshot.creatableParentPageIds.length === 0} onClick={startCreation}>
+      disabled={!snapshot.canCreateRoot && snapshot.creatableParentPageIds.length === 0} onClick={() => { startCreation() }}>
       <IconPlusOutlineRegular size={16} />
+      {selection.mode === 'projects' ? t('workbench.newProject') : null}
     </Button>
     </Tooltip>
     </div>
@@ -154,34 +206,56 @@ function Workbench(props: WorkbenchProps) {
       </Button>
       </Tooltip>
     </div>}
-    <div className={css.navScroll} role="tabpanel" id={`${tabsId}-list`} aria-labelledby={`${tabsId}-${selection.mode}`} onKeyDown={moveFocus}>
+    <div className={css.navScroll} role="tabpanel" id={`${tabsId}-${selection.mode}-panel`} aria-labelledby={`${tabsId}-${selection.mode}`} onKeyDown={moveFocus}>
       {selection.mode === 'projects' ? <>
         {matchingProjects.length === 0 ? <p className={css.emptyLine}>{t(currentProjects.length === 0 ? 'workbench.noProjects' : 'workbench.noMatches')}</p>
-          : matchingProjects.slice(0, projectLimit).map((item) => {
-            const attention = tasks.filter(task => item.taskIds.includes(task.id) && task.group === 'needsAttention').length
-            const ratio = projectRatio(item)
-            const next = nextMilestone(item)
-            const people = participantAvatars(item, members, screen.avatars)
-            return <button type="button" key={item.projectId} className={css.projectCard} data-nav-item data-health={item.health}
-              aria-current={project?.projectId === item.projectId ? 'true' : undefined}
-              onClick={() => { actions.setTeamSelection({ projectId: item.projectId }); setNavigationOpen(false) }}>
-              <ProgressRing ratio={ratio} tone={ringTone(item, ratio)} size={40} />
-              <span className={css.cardBody}><strong>{item.title}</strong><small>
-                {t('workbench.runningCount', { count: item.taskCounts.inProgress })} · {t('workbench.attentionCount', { count: attention })}</small>
-              {item.milestones.length === 0 ? null : <small className={css.nextMilestone}><IconGoalOutlineRegular size={12} />
-                <span>{next === null ? t('workbench.allMilestonesAccepted') : t('workbench.nextMilestone', { title: next })}</span></small>}
-              </span>
-              <span className={css.cardAside}>
-                {selection.pinnedProjectIds.includes(item.projectId) ? <IconPinFillRegular size={12} /> : null}
-                {item.health !== 'needs_attention' && item.health !== 'at_risk' ? null : <StateDot state="warning" size={8} />}
-                <AvatarStack people={people} limit={2} label={t('workbench.participantsLabel', { names: people.map(person => person.name).join(', ') })} />
-              </span>
-            </button>
-          })}
+          : <>
+            <div className={css.projectTableHeading} aria-hidden="true"><span>{t('workbench.projects')}</span>
+              <span>{t('workbench.projectHealth')}</span><span>{t('workbench.progressColumn')}</span>
+              <span>{t('workbench.peopleAgents')}</span><span>{t('workbench.milestonesColumn')}</span></div>
+            {matchingProjects.slice(0, projectLimit).map((item) => {
+              const attention = tasks.filter(task => item.taskIds.includes(task.id) && task.group === 'needsAttention').length
+              const ratio = projectRatio(item)
+              const next = nextMilestone(item)
+              const people = participantAvatars(item, members, screen.avatars)
+              return <button type="button" key={item.projectId} className={css.projectCard} data-nav-item data-health={item.health}
+                aria-current={project?.projectId === item.projectId ? 'true' : undefined}
+                onClick={() => { actions.setTeamSelection({ projectId: item.projectId }); setNavigationOpen(false) }}>
+                <span className={css.cardBody}><strong>{item.title}</strong><small>
+                  {t('workbench.runningCount', { count: item.taskCounts.inProgress })} · {t('workbench.attentionCount', { count: attention })}</small>
+                </span>
+                <span className={css.rowHealth}><StatusChip tone={healthTone(item.health)}>{t(`workbench.health.${item.health}`)}</StatusChip></span>
+                <span className={css.projectRowProgress}>{ratio === null
+                  ? <span title={t('workbench.progressUnmeasured')}>–</span>
+                  : <><progress value={ratio} max={1} aria-label={t('workbench.progressPercent', { percent: Math.round(ratio * 100) })} />
+                    <span>{Math.round(ratio * 100)}%</span></>}</span>
+                <span className={css.cardAside}>
+                  {selection.pinnedProjectIds.includes(item.projectId) ? <IconPinFillRegular size={12} /> : null}
+                  {item.health !== 'needs_attention' && item.health !== 'at_risk' ? null : <StateDot state="warning" size={8} />}
+                  <AvatarStack people={people} limit={3} label={t('workbench.participantsLabel', { names: people.map(person => person.name).join(', ') })} />
+                </span>
+                <span className={css.rowMilestone}>{next ?? (item.milestones.length === 0 ? t('teams.none') : t('workbench.allMilestonesAccepted'))}</span>
+              </button>
+            })}</>}
         {matchingProjects.length <= projectLimit ? null : <Button size="sm" variant="ghost" onClick={() => { setProjectLimit(value => value + 12) }}>{t('teams.more')}</Button>}
         <label className={css.archivedToggle}>
           <input type="checkbox" checked={selection.showArchived === true} onChange={(event) => { actions.setTeamSelection({ showArchived: event.target.checked }) }} />{t('workbench.showArchived')}</label>
       </> : <>
+        {canCreate ? <form className={css.quickTask} onSubmit={(event) => {
+          event.preventDefault()
+          const title = quickTask.trim()
+          if (title === '' || quickAdding) return
+          const target = filter?.projectId
+          const parent = target !== undefined && snapshot.creatableParentPageIds.includes(target) ? target
+            : snapshot.canCreateRoot ? null : snapshot.creatableParentPageIds[0] ?? null
+          setQuickAdding(true)
+          void actions.createTeamTask(title, parent, quickRequest.current).then((created) => {
+            if (created) { setQuickTask(''); quickRequest.current = randomUUID() }
+          }).finally(() => { setQuickAdding(false) })
+        }}><Input aria-label={t('workbench.quickTask')} placeholder={t('workbench.quickTask')}
+            icon={<IconPlusOutlineRegular size={16} />} value={quickTask} maxLength={200} disabled={quickAdding}
+            onChange={(event) => { setQuickTask(event.target.value); quickRequest.current = randomUUID() }} />
+          <Button size="sm" type="submit" variant="outline" disabled={quickAdding || quickTask.trim() === ''}>{t('task.new')}</Button></form> : null}
         {[...GROUPS, 'history' as const].filter(group => taskView === 'all' ? group !== 'history' || matchingTasks.some(task => task.group === 'history')
           : matchingTasks.some(task => task.group === group)).map(group => <WorkbenchTaskGroup
           key={`${group}:${selection.taskProjectFilterId}:${selection.taskQuery}:${taskView}`} group={group} forceOpen={taskView !== 'all'}
@@ -194,15 +268,18 @@ function Workbench(props: WorkbenchProps) {
     </div>
   </>
   return <div className={css.page} data-team-workbench onKeyDown={focusSearch}>
-    <header className={css.header} data-window-drag><div className={css.heading}>
-      <IconFolderOpenOutlineRegular size={22} /><span className={css.spaceName}>{snapshot?.space.title ?? t('teams.chooseSpace')}</span>
-      <IconChevronRightOutlineRegular size={14} />
-      <h1>{t('teams.panel')}</h1>
-      <IconChevronRightOutlineRegular size={14} />
-      <span>{t('workbench.overview')}</span>
-    </div>
-    <div className={css.headerActions}>
-      <Button size="sm" variant="ghost" onClick={() => { navigate('settings') }}>{t('settings.heading')}</Button></div></header>
+    <header className={css.header} data-window-drag>
+      <div className={css.appBreadcrumb}>
+        <span>{snapshot?.space.title ?? t('teams.chooseSpace')}</span>
+        <IconChevronRightOutlineRegular size={14} />
+        <strong>{t('teams.panel')}</strong>
+      </div>
+      <div className={css.headerActions}>
+        <Button size="sm" variant="ghost" onClick={() => { navigate('settings') }}>{t('settings.heading')}</Button>
+        <Button size="sm" variant="primary" disabled={!canCreate} onClick={() => { startCreation('task') }}>
+          <IconPlusOutlineRegular size={14} />{t('task.new')}</Button>
+      </div>
+    </header>
     {screen.spaceId === null ? <main className={css.empty}>
       <span className={css.emptyTile}><IconFolderOpenOutlineRegular size={22} /></span>
       <p>{t('teams.chooseSpace')}</p>
@@ -213,75 +290,115 @@ function Workbench(props: WorkbenchProps) {
           <p className={css.errorLine} role="alert">{teamResource.failure?.message ?? screen.error ?? t('teams.loadFailed')}</p>
           <Button onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></>
         : <StateDot state="ongoing" size={24} />}</main> : <>
-        <div className={css.summary} aria-label={t('workbench.overview')}>
-          <span className={css.stat} data-tone={running > 0 ? 'ongoing' : 'idle'}>
-            <StateDot state={running > 0 ? 'ongoing' : 'idle'} />
-            <strong>{running}</strong><small>{t('teams.running')}</small></span>
-          <span className={css.stat} data-tone={attention > 0 ? 'warning' : 'idle'}>
-            <StateDot state={attention > 0 ? 'warning' : 'idle'} />
-            <strong>{attention}</strong><small>{t('teams.group.needsAttention')}</small></span>
-          <span className={css.stat} data-tone="idle"><IconFolderOpenOutlineRegular size={14} />
-            <strong>{projects.filter(item => item.status === 'active').length}</strong><small>{t('workbench.activeProjects')}</small></span>
-        </div>
+        <div className={css.workspaceHeading}><span>{snapshot.space.title}</span><h1>{t('teams.panel')}</h1></div>
         {screen.error === null ? null : <div className={css.notice} role="alert">{screen.error}<Button size="sm" variant="ghost"
           onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></div>}
         <div className={css.modeBar}>
-          <SegmentedTabs label={t('workbench.mode')} appearance="line" value={selection.mode}
-            onChange={(mode) => { actions.setTeamSelection(mode === 'tasks' ? { mode, taskProjectFilterId: null } : { mode }) }}
-            items={[{ value: 'projects', label: t('workbench.projects'), id: `${tabsId}-projects`, panelId: `${tabsId}-list` },
-              { value: 'tasks', label: t('teams.tasks'), id: `${tabsId}-tasks`, panelId: `${tabsId}-list` }]} />
-          <div className={css.mobileNavigation}>
-            <Tooltip label={t(selection.mode === 'projects' ? 'workbench.projectList' : 'teams.tasks')}>
-              <Button size="sm" variant="ghost" aria-label={t(selection.mode === 'projects' ? 'workbench.projectList' : 'teams.tasks')}
-                onClick={() => { setNavigationOpen(true) }}>
+          <div className={css.modeScroll}>
+            <SegmentedTabs<WorkbenchView> label={t('workbench.mode')} appearance="line" value={view}
+              className={css.modeTabs}
+              onChange={(mode) => {
+                if (mode === 'tasks' || mode === 'projects') {
+                  setAlternateView(null)
+                  actions.setTeamSelection(mode === 'tasks' ? { mode, taskProjectFilterId: null } : { mode })
+                } else setAlternateView(mode)
+              }}
+              items={[{ value: 'projects', label: workbenchTabLabel('projects', t('workbench.overview')), id: `${tabsId}-projects`, panelId: `${tabsId}-projects-panel` },
+                { value: 'tasks', label: workbenchTabLabel('tasks', t('teams.tasks')), id: `${tabsId}-tasks`, panelId: `${tabsId}-tasks-panel` },
+                { value: 'board', label: workbenchTabLabel('board', t('view.board')), id: `${tabsId}-board`, panelId: `${tabsId}-board-panel` },
+                { value: 'timeline', label: workbenchTabLabel('timeline', t('workbench.timeline')), id: `${tabsId}-timeline`, panelId: `${tabsId}-timeline-panel` },
+                { value: 'graph', label: workbenchTabLabel('graph', t('workbench.graph')), id: `${tabsId}-graph`, panelId: `${tabsId}-graph-panel` }]} />
+          </div>
+          {view !== 'tasks' ? null : <div className={css.mobileNavigation}>
+            <Tooltip label={t('teams.tasks')}>
+              <Button size="sm" variant="ghost" aria-label={t('teams.tasks')} onClick={() => { setNavigationOpen(true) }}>
                 <IconFolderOpenOutlineRegular size={16} /><IconChevronRightOutlineRegular size={12} /></Button>
             </Tooltip>
+          </div>}
+        </div>
+        {view !== 'projects' ? null : <div className={css.summary} aria-label={t('workbench.overview')}>
+          <span className={css.stat} data-tone="idle"><IconFolderOpenOutlineRegular size={14} />
+            <strong>{projects.filter(item => item.status === 'active').length}<small> / {projects.length}</small></strong><small>{t('workbench.activeProjects')}</small></span>
+          <span className={css.stat} data-tone={completedThisWeek > 0 ? 'success' : 'idle'}>
+            <IconChecklistOutlineRegular size={14} />
+            <strong>{completedThisWeek}</strong><small>{t('workbench.completedThisWeek')}</small></span>
+          <span className={css.stat} data-tone={attention > 0 ? 'warning' : 'idle'}>
+            <StateDot state={attention > 0 ? 'warning' : 'idle'} />
+            <strong>{attention}</strong><small>{t('teams.group.needsAttention')}</small></span>
+        </div>}
+        {view === 'board' ? <section className={css.alternatePanel} role="tabpanel" id={`${tabsId}-board-panel`} aria-labelledby={`${tabsId}-board`}>
+          <div className={css.boardTools}><Input ref={searchRef} icon={<IconSearchOutlineRegular size={14} />}
+            aria-label={t('workbench.searchTasks')} placeholder={t('workbench.searchTasks')} value={selection.taskQuery}
+            onChange={(event) => { actions.setTeamSelection({ taskQuery: event.target.value }) }} />
+          <Button size="sm" variant="outline" disabled={!canCreate} onClick={() => { startCreation('task') }}><IconPlusOutlineRegular size={14} />{t('task.new')}</Button></div>
+          <div className={css.boardFilters} role="group" aria-label={t('workbench.views')}>
+            {BOARD_FILTERS.map(item => <Pill key={item} active={boardFilter === item} aria-pressed={boardFilter === item}
+              onClick={() => { setBoardFilter(item) }}>{t(`workbench.board.${item}`)}</Pill>)}
+            {filter === undefined ? null : <Pill active aria-label={t('workbench.clearFilter')}
+              onClick={() => { actions.setTeamSelection({ taskProjectFilterId: null }) }}>
+              {filter.title}<IconCloseOutlineRegular size={13} /></Pill>}
           </div>
-        </div>
-        <div className={css.canvas}>
-          {navigationOpen ? null : <aside className={css.navigation} aria-label={t('workbench.mode')}>{navigation}</aside>}
+          <WorkbenchBoard tasks={boardTasks} snapshot={snapshot} avatars={screen.avatars} t={t} onSelect={selectTask}
+            onStart={id => props.humanTask(id, 'start')} />
+        </section> : view === 'timeline' || view === 'graph' ? <section className={css.alternatePanel} role="tabpanel"
+          id={`${tabsId}-${view}-panel`} aria-labelledby={`${tabsId}-${view}`}>
+          {project === undefined ? <div className={css.empty}><p>{t('workbench.noProjects')}</p>
+            <Button variant="primary" disabled={!canCreate} onClick={() => { startCreation('project') }}>{t('workbench.newProject')}</Button></div> : <>
+            <label className={css.mapPicker}>
+              {view === 'timeline' ? <IconClockOutlineRegular size={16} /> : <IconBranchOutlineRegular size={16} />}
+              <span>{t('workbench.projects')}</span>
+              <select value={project.projectId} onChange={(event) => { actions.setTeamSelection({ projectId: event.target.value }) }}>
+                {currentProjects.map(item => <option key={item.projectId} value={item.projectId}>{item.title}</option>)}</select>
+            </label>
+            <ProjectMapPanel key={`${project.projectId}:${view}`} {...props} screen={{ ...screen, snapshot }} project={project}
+              tasks={tasks.filter(item => project.taskIds.includes(item.id))} initialView={view === 'timeline' ? 'gantt' : 'graph'}
+              onTasks={viewTasks} onTask={selectTask} />
+          </>}
+        </section> :
+          <div className={css.canvas} data-mode={view}>
+            {navigationOpen ? null : <aside className={css.navigation} aria-label={t('workbench.mode')}>{navigation}</aside>}
 
-          <main className={css.main}>
-            <div className={css.collaboration} aria-label={t('workbench.scope')}><IconAgentPresetOutlineRegular size={18} />
-              <span className={css.collaborationTitle} title={`${t(selection.aiBinding.mode === 'pinned' ? 'workbench.pinned' : 'workbench.follow')} · ${focusTitle ?? t('workbench.noSelection')}`}>
-                {focusTitle ?? t(focus === null ? 'workbench.noSelection' : 'workbench.unavailableFocus')}</span>
-              <Tooltip label={t(selection.aiBinding.mode === 'pinned' ? 'workbench.unpin' : 'workbench.pin')}>
-                <Button size="sm" variant="ghost"
-                  aria-label={t(selection.aiBinding.mode === 'pinned' ? 'workbench.unpin' : 'workbench.pin')} aria-pressed={selection.aiBinding.mode === 'pinned'} disabled={focus === null}
-                  onClick={() => { if (focus !== null) actions.setTeamSelection({ aiBinding: selection.aiBinding.mode === 'pinned' ? { mode: 'follow' } : { mode: 'pinned', type: focus.type, id: focus.id } }) }}>
-                  {selection.aiBinding.mode === 'pinned' ? <IconPinFillRegular size={16} /> : <IconPinOutlineRegular size={16} />}</Button>
-              </Tooltip>
-              <Button size="sm" variant="ghost" aria-label={t('workbench.openAI')} disabled={focusTitle === undefined} onClick={() => {
-                setAIError(null)
-                const latest = snapshot.runs.filter(run => focusTask?.id === run.taskPageId && run.sessionId !== null)
-                  .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
-                void props.openTeamCollaboration(latest?.sessionId ?? undefined).catch((error: unknown) => {
-                  setAIError(error instanceof Error ? error.message : String(error))
-                })
-              }}>{t('workbench.openAICompact')}</Button>
-            </div>
-            {aiError === null ? null : <p className={css.notice} role="alert">{aiError}</p>}
-            {selection.mode === 'projects' ? project === undefined ? <div className={css.empty}>
-              <span className={css.emptyTile}><IconFolderOpenOutlineRegular size={26} /></span><h2>{t('workbench.noProjects')}</h2><p>{t('workbench.noProjectsHint')}</p>
-              <Button variant="primary" disabled={!snapshot.canCreateRoot && snapshot.creatableParentPageIds.length === 0} onClick={startCreation}>{t('workbench.newProject')}</Button>
-            </div>
-              : <ProjectOverviewPanel key={project.projectId} {...props} screen={{ ...screen, snapshot }} project={project} tasks={tasks}
-                selection={selection} onTasks={viewTasks} onTask={selectTask} />
-              : task === undefined ? <div className={css.empty}>
-                <span className={css.emptyTile}><IconChecklistOutlineRegular size={26} /></span>
-                <p>{t('workbench.chooseTask')}</p>
-                <Button onClick={startCreation}>{t('task.new')}</Button>
+            <main className={css.main}>
+              <div className={css.collaboration} aria-label={t('workbench.scope')}><IconAgentPresetOutlineRegular size={18} />
+                <span className={css.collaborationTitle} title={`${t(selection.aiBinding.mode === 'pinned' ? 'workbench.pinned' : 'workbench.follow')} · ${focusTitle ?? t('workbench.noSelection')}`}>
+                  {focusTitle ?? t(focus === null ? 'workbench.noSelection' : 'workbench.unavailableFocus')}</span>
+                <Tooltip label={t(selection.aiBinding.mode === 'pinned' ? 'workbench.unpin' : 'workbench.pin')}>
+                  <Button size="sm" variant="ghost"
+                    aria-label={t(selection.aiBinding.mode === 'pinned' ? 'workbench.unpin' : 'workbench.pin')} aria-pressed={selection.aiBinding.mode === 'pinned'} disabled={focus === null}
+                    onClick={() => { if (focus !== null) actions.setTeamSelection({ aiBinding: selection.aiBinding.mode === 'pinned' ? { mode: 'follow' } : { mode: 'pinned', type: focus.type, id: focus.id } }) }}>
+                    {selection.aiBinding.mode === 'pinned' ? <IconPinFillRegular size={16} /> : <IconPinOutlineRegular size={16} />}</Button>
+                </Tooltip>
+                <Button size="sm" variant="ghost" aria-label={t('workbench.openAI')} disabled={focusTitle === undefined} onClick={() => {
+                  setAIError(null)
+                  const latest = snapshot.runs.filter(run => focusTask?.id === run.taskPageId && run.sessionId !== null)
+                    .toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
+                  void props.openTeamCollaboration(latest?.sessionId ?? undefined).catch((error: unknown) => {
+                    setAIError(error instanceof Error ? error.message : String(error))
+                  })
+                }}>{t('workbench.openAICompact')}</Button>
               </div>
-                : <div className={css.taskDetail}>
-                  <SpaceTaskPeek key={task.id} {...props} taskId={task.id} screen={screen} embedded onClose={() => { actions.setTeamSelection({ mode: 'projects' }) }} />
-                  <TaskAssociations key={`relations:${task.id}`} {...props} screen={{ ...screen, snapshot }} task={task} />
-                  <SpaceStructuredPlan key={`plan:${task.id}`} ownerPageId={task.id} defaultGoal={snapshot.taskMeta.find(meta => meta.pageId === task.id)?.objective ?? task.title}
-                    state={snapshot.structuredPlans.find(plan => plan.ownerPageId === task.id)}
-                    tasks={[task]}
-                    editable={snapshot.creatableParentPageIds.includes(task.id)}
-                    t={t} actions={actions} /></div>}
-          </main>
-        </div>
+              {aiError === null ? null : <p className={css.notice} role="alert">{aiError}</p>}
+              {selection.mode === 'projects' ? project === undefined ? <div className={css.empty}>
+                <span className={css.emptyTile}><IconFolderOpenOutlineRegular size={26} /></span><h2>{t('workbench.noProjects')}</h2><p>{t('workbench.noProjectsHint')}</p>
+                <Button variant="primary" disabled={!snapshot.canCreateRoot && snapshot.creatableParentPageIds.length === 0} onClick={() => { startCreation() }}>{t('workbench.newProject')}</Button>
+              </div>
+                : <ProjectOverviewPanel key={project.projectId} {...props} screen={{ ...screen, snapshot }} project={project} tasks={tasks}
+                  selection={selection} onTasks={viewTasks} onTask={selectTask} />
+                : task === undefined ? <div className={css.empty}>
+                  <span className={css.emptyTile}><IconChecklistOutlineRegular size={26} /></span>
+                  <p>{t('workbench.chooseTask')}</p>
+                  <Button onClick={() => { startCreation() }}>{t('task.new')}</Button>
+                </div>
+                  : <div className={css.taskDetail}>
+                    <SpaceTaskPeek key={task.id} {...props} taskId={task.id} screen={screen} embedded onClose={() => { actions.setTeamSelection({ mode: 'projects' }) }} />
+                    <TaskAssociations key={`relations:${task.id}`} {...props} screen={{ ...screen, snapshot }} task={task} />
+                    <SpaceStructuredPlan key={`plan:${task.id}`} ownerPageId={task.id} defaultGoal={snapshot.taskMeta.find(meta => meta.pageId === task.id)?.objective ?? task.title}
+                      state={snapshot.structuredPlans.find(plan => plan.ownerPageId === task.id)}
+                      tasks={[task]}
+                      editable={snapshot.creatableParentPageIds.includes(task.id)}
+                      t={t} actions={actions} /></div>}
+            </main>
+          </div>}
         <footer className={css.activity}><button type="button" className={css.activityToggle} aria-expanded={activityOpen}
           onClick={() => { setActivityOpen(value => !value) }}>
           <StateDot state={running > 0 ? 'ongoing' : 'idle'} />
@@ -485,17 +602,7 @@ function ProjectOverviewPanel({ project, tasks, screen, selection, onTasks, onTa
         <AvatarStack people={stack} label={t('workbench.participantsLabel', { names: stack.map(person => person.name).join(', ') })} />
         <Button size="sm" variant="ghost" onClick={() => { setSettings(true) }}>{t('workbench.projectSettings')}</Button></div>
     </header>
-    <SpaceProjectMap key={project.projectId} project={project} tasks={projectTasks} plan={plan} relations={snapshot.taskRelations}
-      pages={snapshot.pages} t={t} onTask={onTask} onTasks={() => { onTasks(project.projectId) }}
-      graph={{ spaceId: project.spaceId, actorId: screen.actorId ?? 'owner', projectId: project.projectId,
-        useResource: props.useResource, actions, openPage, openSession: props.openSession, openContentReference: props.openContentReference,
-        openGraphDataReference: props.openGraphDataReference,
-        phases: project.phases.map(phase => ({ id: phase.id, title: phase.title })),
-        owners: project.participants.map((person) => {
-          const member = people.find(member => member.id === person.principalId)
-          return { id: person.principalId, title: member?.name
-            ?? snapshot.principals.find(principal => principal.id === person.principalId)?.displayName ?? person.principalId }
-        }) }} />
+    <ProjectMapPanel {...props} screen={screen} project={project} tasks={projectTasks} onTasks={onTasks} onTask={onTask} />
     {attentionCount === 0 ? null : <section className={css.section} aria-label={t('teams.group.needsAttention')}>
       <div className={css.sectionHeading}>
         <h2>{t('teams.group.needsAttention')}</h2><span>{attentionCount}</span></div>
@@ -574,6 +681,102 @@ function ProjectOverviewPanel({ project, tasks, screen, selection, onTasks, onTa
     <Modal open={settings} title={t('workbench.projectSettings')} closeLabel={t('confirm.cancel')} onClose={() => { setSettings(false) }}>
       <ProjectSettings {...props} project={project} screen={screen} editable={editable} /></Modal>
   </article>
+}
+
+const BOARD_COLUMNS = [
+  { label: 'board.start', tone: 'idle' },
+  { label: 'board.active', tone: 'ongoing' },
+  { label: 'board.review', tone: 'warning' },
+  { label: 'board.done', tone: 'done' },
+] as const
+
+function WorkbenchBoard({ tasks, snapshot, avatars, t, onSelect, onStart }: {
+  tasks: readonly TeamTask[]
+  snapshot: NonNullable<SpaceScreen['snapshot']>
+  avatars: SpaceScreen['avatars']
+  t: SpaceInjected['t']
+  onSelect: (id: string) => void
+  onStart: (id: string) => Promise<void>
+}) {
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [starting, setStarting] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const start = async (id: string): Promise<void> => {
+    if (starting !== null || !tasks.some(task => task.id === id && task.humanActions.includes('start'))) return
+    setStarting(id)
+    setError(null)
+    try { await onStart(id) }
+    catch (failure) { setError(failure instanceof Error ? failure.message : t('teams.loadFailed')) }
+    finally { setStarting(null) }
+  }
+  return <>
+    {error === null ? null : <p role="alert" className={css.notice}>{error}</p>}
+    <div className={css.board}>{BOARD_COLUMNS.map((column, index) => {
+      const items = tasks.filter(task => task.group !== 'history' && (task.status === 'done' ? 3 : task.status === 'review' ? 2
+        : task.status === 'running' || task.status === 'waiting' || task.status === 'paused' || task.status === 'failed' ? 1 : 0) === index)
+      const dropTarget = index === 1 && dragging !== null
+      return <section className={css.boardColumn} key={column.label} aria-label={t(column.label)}
+        data-drop-ready={dropTarget || undefined}
+        onDragOver={(event) => { if (dropTarget) event.preventDefault() }}
+        onDrop={(event) => {
+          if (!dropTarget || dragging === null) return
+          event.preventDefault()
+          void start(dragging)
+          setDragging(null)
+        }}>
+        <h2><StateDot state={column.tone} size={10} />{t(column.label)}<small>{items.length}</small></h2>
+        {items.length === 0 ? <p className={css.emptyLine}>{t('db.empty')}</p> : items.map((task) => {
+          const owner = snapshot.agents.find(item => item.id === task.assigneeId)
+          ?? snapshot.principals.find(item => item.id === task.assigneeId)
+          const avatar = owner?.avatar ?? { kind: 'monogram' as const }
+          const due = snapshot.pages.find(page => page.id === task.id)?.dueAt
+          const canStart = task.humanActions.includes('start')
+          return <article className={css.boardTask} key={task.id} draggable={canStart && starting === null}
+            onDragStart={(event) => {
+              if (!canStart || starting !== null) return
+              event.dataTransfer.effectAllowed = 'move'
+              event.dataTransfer.setData('text/plain', task.id)
+              setDragging(task.id)
+            }}
+            onDragEnd={() => { setDragging(null) }}>
+            <button type="button" className={css.boardOpen} onClick={() => { onSelect(task.id) }}>
+              <strong>{task.title}</strong>
+              <span><small>{teamTaskLabel(task, t)}</small>
+                {due == null ? null : <time dateTime={due}>{new Date(due).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>}
+                {owner === undefined ? null : <Avatar avatar={avatar} name={'name' in owner ? owner.name : owner.displayName}
+                  src={avatar.kind === 'image' ? avatars[avatar.blobId] : undefined} />}</span>
+            </button>
+            {canStart ? <Button size="sm" variant="ghost" aria-label={t('workbench.board.start', { title: task.title })}
+              disabled={starting !== null} onClick={() => { void start(task.id) }}>
+              <IconChevronRightOutlineRegular size={14} /></Button> : null}
+          </article>
+        })}
+      </section>
+    })}</div></>
+}
+
+function ProjectMapPanel({ project, tasks, screen, t, actions, openPage, initialView, onTask, onTasks, ...props }: WorkbenchProps & {
+  project: ProjectOverview
+  tasks: readonly TeamTask[]
+  screen: SpaceScreen & { snapshot: NonNullable<SpaceScreen['snapshot']> }
+  initialView?: 'gantt' | 'graph'
+  onTask: (id: string) => void
+  onTasks: (id: string) => void
+}) {
+  const snapshot = screen.snapshot
+  const people = teamMembers(snapshot)
+  return <SpaceProjectMap project={project} tasks={tasks}
+    plan={snapshot.structuredPlans.find(plan => plan.ownerPageId === project.projectId)}
+    relations={snapshot.taskRelations} pages={snapshot.pages} t={t} onTask={onTask}
+    onTasks={() => { onTasks(project.projectId) }} {...(initialView === undefined ? {} : { lockedView: initialView })}
+    graph={{ spaceId: project.spaceId, actorId: screen.actorId ?? 'owner', projectId: project.projectId,
+      useResource: props.useResource, actions, openPage, openSession: props.openSession, openContentReference: props.openContentReference,
+      openGraphDataReference: props.openGraphDataReference,
+      phases: project.phases.map(phase => ({ id: phase.id, title: phase.title })),
+      owners: project.participants.map(person => ({
+        id: person.principalId, title: people.find(member => member.id === person.principalId)?.name
+          ?? snapshot.principals.find(principal => principal.id === person.principalId)?.displayName ?? person.principalId,
+      })) }} />
 }
 
 function ProjectSettings({ project, screen, editable, t, actions }: Pick<WorkbenchProps, 't' | 'actions'> & {

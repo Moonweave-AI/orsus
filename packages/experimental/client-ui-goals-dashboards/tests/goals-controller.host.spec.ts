@@ -8,17 +8,25 @@ import { hostNode } from './support.host.ts'
 const roots: Context[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })
 
-function fixture(options: { invocation?: boolean; memberSpace?: string | null; roots?: readonly ObjectiveNode[] } = {}) {
+function fixture(options: { invocation?: boolean; memberSpace?: string | null; role?: 'member' | 'guest'; roots?: readonly ObjectiveNode[] } = {}) {
   const ctx = new Context()
   roots.push(ctx)
   ctx.root.accessor('invocation', { get: () => options.invocation === false ? undefined : { peer: {} } })
-  const member = options.memberSpace === null ? undefined : { spaceId: options.memberSpace ?? 'space' }
+  const member = options.memberSpace === null ? undefined : { spaceId: options.memberSpace ?? 'space', principalId: 'ada' }
   ctx.provide('verifiedSpaceMember', vi.fn(() => member) as never)
   const tree = vi.fn(() => options.roots ?? [])
   const northStar = vi.fn((): { title: string; statement: string; setBy: string } | undefined => undefined)
-  ctx.provide('objectives', { tree, northStar } as never)
+  const root = hostNode()
+  const objective = vi.fn(() => root.objective)
+  const keyResult = vi.fn(() => root.keyResults[0])
+  const recordValue = vi.fn(async () => ({ id: 'result-1' }))
+  const createObjective = vi.fn(async () => ({ id: 'new-1' }))
+  const createKeyResult = vi.fn(async () => ({ id: 'result-1' }))
+  ctx.provide('objectives', { tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult } as never)
+  ctx.provide('spaceRegistry', { getPrincipal: () => ({ kind: 'account' }),
+    listMembers: () => [{ principalId: 'ada', status: 'active', role: options.role ?? 'member' }] } as never)
   const controller = new GoalsController(ctx, Config({ spaceId: 'space' }))
-  return { ctx, controller, tree, northStar }
+  return { ctx, controller, tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult }
 }
 
 const signal = (): AbortSignal => new AbortController().signal
@@ -40,7 +48,7 @@ describe('Goals Host adapter', () => {
 
   it('rechecks membership on every call', async () => {
     const { ctx, controller, tree } = fixture()
-    await expect(controller.getTree(signal())).resolves.toEqual({ roots: [] })
+    await expect(controller.getTree(signal())).resolves.toMatchObject({ roots: [] })
     vi.mocked(ctx.verifiedSpaceMember).mockReturnValue(undefined)
     await expect(controller.getTree(signal())).rejects.toMatchObject({ code: 'goals/unauthenticated' })
     expect(tree).toHaveBeenCalledTimes(1)
@@ -59,6 +67,35 @@ describe('Goals Host adapter', () => {
     expect(measurement).not.toHaveProperty('binding')
     expect(measurement).not.toHaveProperty('setBy')
     expect(measurement?.history[0]).toEqual({ at: 1, value: 0, state: 'ok' })
+  })
+
+  it('creates goals only as an active writer of the configured Space', async () => {
+    const { controller, createObjective } = fixture()
+    const guest = fixture({ role: 'guest' })
+    const request = { title: '  Improve retention  ', startsAt: 1, endsAt: 10 }
+    await expect(guest.controller.createObjective(request, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    expect(guest.createObjective).not.toHaveBeenCalled()
+    await expect(controller.createObjective(request, signal())).resolves.toEqual({ id: 'new-1' })
+    expect(createObjective).toHaveBeenCalledWith({
+      title: 'Improve retention', period: { startsAt: 1, endsAt: 10 }, state: 'active', owner: { kind: 'human', principal: 'ada' },
+    })
+  })
+
+  it('records a manual result for the verified owner without accepting another actor', async () => {
+    const { controller, objective, keyResult, recordValue, createKeyResult } = fixture()
+    const root = hostNode()
+    objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'other' } })
+    const result = root.keyResults[0]!
+    keyResult.mockReturnValue({ ...result, binding: { kind: 'manual' } })
+    await expect(controller.checkIn({ resultId: result.id, value: 75 }, signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
+    expect(recordValue).not.toHaveBeenCalled()
+    objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'ada' }, state: 'active' })
+    await expect(controller.checkIn({ resultId: result.id, value: 75 }, signal())).resolves.toEqual({ id: 'result-1' })
+    expect(recordValue).toHaveBeenCalledWith(result.id, 75, { kind: 'human', principal: 'ada' })
+    await expect(controller.addKeyResult({ objectiveId: root.objective.id, title: 'Value', start: 0, goal: 5 }, signal()))
+      .resolves.toEqual({ id: 'result-1' })
+    expect(createKeyResult).toHaveBeenCalledWith({ objectiveId: root.objective.id, title: 'Value', target: { kind: 'number', start: 0, goal: 5 } },
+      { kind: 'human', principal: 'ada' })
   })
 
   it('stops cancellation before reads, during projection, and after the last read', async () => {
@@ -89,6 +126,7 @@ describe('Goals Host adapter', () => {
     roots.push(ctx)
     ctx.provide('objectives', { tree: () => [], northStar: () => undefined } as never)
     ctx.provide('verifiedSpaceMember', (() => undefined) as never)
+    ctx.provide('spaceRegistry', {} as never)
     const objectives = ctx.objectives
     const fiber = ctx.plugin(GoalsController, Config({ spaceId: 'space' }))
     await fiber.await()

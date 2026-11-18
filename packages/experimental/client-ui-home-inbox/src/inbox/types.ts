@@ -51,6 +51,10 @@ export interface InboxRow {
   readonly section: InboxSection
   /** Section string stored on the item. */
   readonly storedSection: string
+  /** Whether the viewer can return this item from their Later queue. */
+  readonly deferred?: boolean
+  /** Whether the original sender can receive the viewer's reply in this Space. */
+  readonly canReply?: boolean
   /** Lifecycle state. */
   readonly state: InboxItemStateName
   /** Display name of the poster, or the member id when the Host cannot resolve a name. */
@@ -83,6 +87,18 @@ export interface InboxDecisionRequest {
   readonly decision: InboxDecisionName
   /** Note stored on each audit row, when the member wrote one. */
   readonly note?: string
+}
+
+/** Update the viewer’s Later queue. */
+export interface InboxLaterRequest {
+  readonly ids: readonly string[]
+  readonly later: boolean
+}
+
+/** Reply to the active human sender of an item. */
+export interface InboxReplyRequest {
+  readonly id: string
+  readonly body: string
 }
 
 /**

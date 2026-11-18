@@ -74,6 +74,10 @@ export interface AutomationCard {
   readonly authorizerActive: boolean
   /** Whether the rule is enabled. */
   readonly enabled: boolean
+  /** Whether the viewer owns and may edit this native rule. */
+  readonly editable?: boolean
+  /** Last recorded run that the viewer may read. */
+  readonly latest?: Pick<RunCard, 'startedAt' | 'outcome'>
   /** Stored revision. */
   readonly revision: number
   /** Rule source. */

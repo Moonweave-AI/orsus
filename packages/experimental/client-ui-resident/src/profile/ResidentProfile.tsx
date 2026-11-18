@@ -31,7 +31,7 @@ type Load =
  * @param props - the resident id, the Remote port, and the translator.
  * @returns the profile page, or an in-place loading or failure notice.
  */
-export function ResidentProfile({ residentId, port, t }: ResidentProfileProps): ReactNode {
+export function ResidentProfile({ residentId, port, t, openSession }: ResidentProfileProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading', residentId })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -42,12 +42,17 @@ export function ResidentProfile({ residentId, port, t }: ResidentProfileProps): 
       setLoad(result.ok
         ? { status: 'ready', residentId, profile: result.value }
         : { status: 'failed', residentId, message: failureMessage(result.error) })
+    }, () => {
+      if (!controller.signal.aborted) setLoad({ status: 'failed', residentId, message: { key: 'error.transport' } })
     })
     return () => { controller.abort() }
   }, [port, residentId, attempt])
   const retry = useCallback(() => { setAttempt(value => value + 1) }, [])
   // A result for the previous resident is never drawn under the new prop, not even for the commit before the effect runs.
-  if (load.residentId !== residentId || load.status === 'loading') return <p className={css.status} role="status">{t('profile.loading')}</p>
+  if (load.residentId !== residentId || load.status === 'loading') return <div className={css.status} data-loading role="status" aria-label={t('profile.loading')}>
+    <span className={css.srOnly}>{t('profile.loading')}</span>
+    <span /><span /><span />
+  </div>
   if (load.status === 'failed') {
     return (
       <div className={css.status}>
@@ -56,30 +61,58 @@ export function ResidentProfile({ residentId, port, t }: ResidentProfileProps): 
       </div>
     )
   }
-  return <Loaded key={load.profile.residentId} profile={load.profile} port={port} t={t} />
+  return <Loaded key={load.profile.residentId} profile={load.profile} port={port} t={t} openSession={openSession} />
 }
 
 interface LoadedProps extends ResidentProfileInjected {
   readonly profile: ResidentProfileView
+  readonly openSession: ResidentProfileOwnerProps['openSession']
   readonly t: ProfileTranslate
 }
 
-function Loaded({ profile, port, t }: LoadedProps): ReactNode {
+function Loaded({ profile, port, t, openSession }: LoadedProps): ReactNode {
   const { charter } = profile
+  const [editing, setEditing] = useState(false)
+  const rows = matrixRows(profile.autonomy)
+  const highest = rows.reduce((level, row) => row.level > level ? row.level : level, 0 as (typeof rows)[number]['level'])
+  const lastActivity = profile.threads.reduce<number | undefined>((latest, thread) =>
+    latest === undefined || thread.lastActivityAt > latest ? thread.lastActivityAt : latest, undefined)
+  const dateTime = lastActivity === undefined ? undefined : new Date(lastActivity).toISOString()
+  const usd = charter.budget.dailyCostLimitUsd
+  const tokens = charter.budget.dailyTokenLimit
+  const main = profile.threads.find(thread => thread.kind === 'main' && thread.state === 'open')
   return (
     <article className={css.profile} aria-label={t('profile.label')}>
       <header className={css.header}>
         <span className={css.avatar} data-kind="agent" aria-hidden="true">{Array.from(profile.name)[0] ?? ''}</span>
         <div className={css.identity}>
-          <h2 className={css.name} title={profile.name}>{profile.name}</h2>
-          <p className={css.meta}>
-            <span data-state={profile.state}>{t(`profile.state.${profile.state}`)}</span>
-            <span>{t('profile.revision', { revision: profile.revision })}</span>
-          </p>
+          <div className={css.identityLine}>
+            <h2 className={css.name} title={profile.name}>{profile.name}</h2>
+            <span className={css.stateTag} data-state={profile.state}>{t(`profile.state.${profile.state}`)}</span>
+          </div>
+          <p className={css.meta}>{charter.role.title}</p>
         </div>
+        {main !== undefined && openSession !== undefined && <button type="button" className={`${css.button} ${css.message}`}
+          onClick={() => { openSession(main.sessionId) }}>{t('profile.message')}</button>}
       </header>
+      <dl className={css.summary}>
+        <div><dt>{t('summary.activity')}</dt><dd>{lastActivity === undefined
+          ? t('summary.noActivity')
+          : <time dateTime={dateTime}>{formatTime(lastActivity)}</time>}</dd></div>
+        <div><dt>{t('summary.budget')}</dt><dd>
+          {usd === undefined ? t('summary.noCostLimit') : t('summary.cost', { usd: usd.toLocaleString() })}
+          {tokens === undefined ? null : <small>{t('summary.tokens', { tokens: tokens.toLocaleString() })}</small>}
+        </dd></div>
+        <div><dt>{t('summary.autonomy')}</dt><dd>{t(`level.${highest}`)}</dd></div>
+        <div><dt>{t('summary.openThreads')}</dt><dd>{profile.threads.filter(thread => thread.state === 'open').length}</dd></div>
+      </dl>
       <section className={css.section} aria-labelledby="resident-charter">
-        <h3 id="resident-charter" className={css.heading}>{t('charter.title')}</h3>
+        <div className={css.sectionHead}>
+          <h3 id="resident-charter" className={css.heading}>{t('charter.title')}</h3>
+          <span className={css.secondary}>{t('profile.revision', { revision: profile.revision })}</span>
+          <button type="button" className={css.ghost} aria-expanded={editing}
+            onClick={() => { setEditing(value => !value) }}>{t(editing ? 'charter.closeEditor' : 'charter.edit')}</button>
+        </div>
         <dl className={css.fields}>
           <dt>{t('charter.role')}</dt>
           <dd>{charter.role.title}</dd>
@@ -92,6 +125,7 @@ function Loaded({ profile, port, t }: LoadedProps): ReactNode {
               : <ul className={css.list}>{charter.accountabilities.map((line, index) => <li key={`${index}:${line}`}>{line}</li>)}</ul>}
           </dd>
         </dl>
+        {editing && <CharterDraft profile={profile} port={port} t={t} />}
       </section>
       <section className={css.section} aria-labelledby="resident-duties">
         <h3 id="resident-duties" className={css.heading}>{t('duties.title')}</h3>
@@ -123,7 +157,7 @@ function Loaded({ profile, port, t }: LoadedProps): ReactNode {
               </tr>
             </thead>
             <tbody>
-              {matrixRows(profile.autonomy).map(row => (
+              {rows.map(row => (
                 <tr key={row.action}>
                   <th scope="row">{t(`autonomy.class.${row.action}`)}</th>
                   <td>{t(`level.${row.level}`)}</td>
@@ -158,7 +192,6 @@ function Loaded({ profile, port, t }: LoadedProps): ReactNode {
           )}
       </section>
       <Facts residentId={profile.residentId} port={port} t={t} />
-      <CharterDraft profile={profile} port={port} t={t} />
     </article>
   )
 }

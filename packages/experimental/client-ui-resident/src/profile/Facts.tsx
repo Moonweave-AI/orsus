@@ -50,6 +50,7 @@ export interface FactsProps {
  * @returns the facts section.
  */
 export function Facts({ residentId, port, t }: FactsProps): ReactNode {
+  const [query, setQuery] = useState('')
   const [list, setList] = useState<FactList>(EMPTY)
   const [request, setRequest] = useState<PageRequest>({ after: undefined, nonce: 0 })
   const [correcting, setCorrecting] = useState<string | null>(null)
@@ -72,6 +73,8 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
         setList(previous => result.ok
           ? { items: [...previous.items, ...result.value.items], next: result.value.next, loaded: true, loading: false, failure: null }
           : { ...previous, loaded: true, loading: false, failure: failureMessage(result.error) })
+      }, () => {
+        if (!controller.signal.aborted) setList(previous => ({ ...previous, loaded: true, loading: false, failure: { key: 'error.transport' } }))
       })
     return () => { controller.abort() }
   }, [port, residentId, request])
@@ -105,11 +108,12 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
   const confirm = async (fact: ResidentFactView): Promise<void> => {
     setNotice(null); setCorrectionFailure(null)
     setBusy(true)
-    const result = await port.correctFact({ residentId, factId: fact.id, reason: reason.trim() })
+    const result = await port.correctFact({ residentId, factId: fact.id, reason: reason.trim() }).catch(() => undefined)
     setBusy(false)
+    if (result === undefined) { setCorrectionFailure({ key: 'error.transport' }); return }
     if (result.ok || result.error.code === 'resident-profile/fact-not-found') {
-      const index = list.items.findIndex(item => item.id === fact.id)
-      const following = list.items[index + 1]
+      const index = visibleFacts.findIndex(item => item.id === fact.id)
+      const following = visibleFacts[index + 1]
       setFocusTarget(following === undefined ? { kind: 'notice' } : { kind: 'fact', id: following.id })
       setList(previous => ({ ...previous, items: previous.items.filter(item => item.id !== fact.id) }))
       setNotice(result.ok ? 'facts.corrected' : 'facts.gone')
@@ -118,9 +122,17 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
     }
     setCorrectionFailure(failureMessage(result.error))
   }
+  const needle = query.trim().toLocaleLowerCase()
+  const visibleFacts = list.items.filter(fact => fact.id === correcting
+    || [fact.statement, ...fact.entities].some(text => text.toLocaleLowerCase().includes(needle)))
   return (
     <section className={css.section} aria-labelledby="resident-facts">
-      <h3 id="resident-facts" className={css.heading}>{t('facts.title')}</h3>
+      <div className={css.sectionHead}>
+        <h3 id="resident-facts" className={css.heading}>{t('facts.title')}</h3>
+        {list.items.length === 0 ? null : <input type="search" className={css.search}
+          aria-label={t('facts.search')} placeholder={t('facts.search')} value={query}
+          onChange={(event) => { setQuery(event.target.value) }} />}
+      </div>
       {notice === null ? null : <p ref={noticeRef} tabIndex={-1} className={css.notice} role="status">{t(notice)}</p>}
       {list.failure === null
         ? null
@@ -130,17 +142,18 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
             <button type="button" className={css.button} onClick={retry}>{t('facts.retry')}</button>
           </div>
         )}
-      {list.loaded && list.items.length === 0 && list.failure === null
-        ? <p className={css.empty}>{t('facts.empty')}</p>
+      {list.loaded && visibleFacts.length === 0 && list.failure === null
+        ? <p className={css.empty}>{t(needle === '' ? 'facts.empty' : 'facts.noMatches')}</p>
         : (
           <ul className={css.list}>
-            {list.items.map(fact => (
+            {visibleFacts.map(fact => (
               <li key={fact.id} className={css.fact}>
                 <p className={css.statement}>{fact.statement}</p>
                 <p className={css.secondary}>
                   {t('facts.validFrom', { time: formatTime(fact.validFrom) })} · {t('facts.trust', { trust: t(`trust.${fact.trust}`) })}
                   {fact.entities.length === 0 ? null : ` · ${t('facts.entities', { entities: fact.entities.join(', ') })}`}
                 </p>
+                <p className={css.sourceEvent}>{t('facts.sourceEvent', { session: fact.source.session, seq: fact.source.seq })}</p>
                 {correcting === fact.id
                   ? (
                     <form
