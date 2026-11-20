@@ -1,0 +1,86 @@
+/* Extensions over the primitive Button (double-class selectors outrank the primitive's single classes). */
+.root.lg {
+  height: var(--dsx-h-lg);
+  padding-inline: 14px;
+}
+
+.root.iconOnly {
+  width: var(--dsx-h-md);
+  padding: 0;
+}
+
+.root.iconOnly.lg {
+  width: var(--dsx-h-lg);
+}
+
+.root.iconOnlySm {
+  width: var(--dsx-h-sm);
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.root.accent {
+  background: var(--dsw-alias-accent-fill);
+  color: var(--dsx-on-accent);
+}
+
+.root.accent:hover:not(:disabled) {
+  background: var(--dsw-alias-accent-fill-hover);
+}
+
+.root.danger {
+  color: var(--dsw-alias-state-error-primary);
+  background: var(--dsw-alias-state-error-tertiary);
+}
+
+.root.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 18%, transparent);
+}
+
+.root.danger:active:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 24%, transparent);
+}
+
+.root.loading {
+  cursor: progress;
+}
+
+.spinner {
+  animation: spin 800ms linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Hold-to-confirm: a fill sweeps left to right over --ds-hold-ms; early release drains in 220ms. */
+.root.hold {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms var(--dsx-ease-out);
+}
+
+.root[data-holding] .fill {
+  transform: scaleX(1);
+  transition: transform var(--ds-hold-ms, 1000ms) linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 1600ms;
+  }
+}

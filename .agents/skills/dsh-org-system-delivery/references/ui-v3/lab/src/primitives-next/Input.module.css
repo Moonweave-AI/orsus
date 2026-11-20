@@ -1,0 +1,70 @@
+/* v3 Input: 32px (density-scaled), 1px strong hairline, hover darkens the border, focus swaps it for a
+ * 2px accent edge (no glow). */
+.wrap {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--dsx-h-lg);
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  transition: border-color var(--dsx-dur-instant) var(--dsx-ease-standard), box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard);
+}
+
+.wrap:hover {
+  border-color: color-mix(in srgb, var(--dsx-ink) 28%, transparent);
+}
+
+.wrap:focus-within {
+  border-color: var(--dsw-alias-accent-fill);
+  box-shadow: 0 0 0 1px var(--dsw-alias-accent-fill);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: var(--dsx-type-ui-regular);
+  color: var(--dsw-alias-label-primary);
+}
+
+.input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 1;
+}
+
+.input:disabled {
+  cursor: not-allowed;
+}
+
+.wrap:has(.input:disabled) {
+  opacity: 0.55;
+  background: var(--dsw-alias-bg-sunken);
+}
+
+@media (pointer: coarse) {
+  .input {
+    font-size: 16px;
+  }
+}

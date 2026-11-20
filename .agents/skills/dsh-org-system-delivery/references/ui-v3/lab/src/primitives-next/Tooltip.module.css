@@ -1,0 +1,58 @@
+/* v3 Tooltip: inverted ink bubble r6, 12/16, no shadow; 160ms fade. Placement transforms come from data-side. */
+.bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: fixed;
+  z-index: 100;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, 50vw);
+  padding: 4px 8px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-tooltip-bg);
+  color: var(--dsw-alias-label-primary-inverted);
+  font: var(--dsx-type-meta-strong);
+  font-weight: 500;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  animation: tooltip-in var(--dsx-dur-quick) var(--dsx-ease-out);
+}
+
+.bubble[data-portal] { z-index: 1100; }
+.bubble[data-pinned] { pointer-events: auto; }
+.label { min-width: 0; }
+
+.bubble[data-has-shortcut] { padding-inline-end: 4px; }
+.bubble[data-has-shortcut]:not(:has(.label)) { padding: 3px; }
+
+.bubble[data-side='right'] {
+  transform: translateY(-50%);
+}
+
+.bubble[data-side='bottom'] {
+  transform: translateX(-50%);
+}
+
+.bubble[data-side='top'] {
+  transform: translate(-50%, -100%);
+}
+
+.bubble[data-side='bottom'][data-align='end'] {
+  transform: translateX(-100%);
+}
+
+.bubble[data-side='top'][data-align='end'] {
+  transform: translate(-100%, -100%);
+}
+
+@keyframes tooltip-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
+}

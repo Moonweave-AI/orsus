@@ -1,0 +1,28 @@
+.editor {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--dsx-h-md);
+  /* Six 20px text lines plus padding and border, then the editor scrolls. */
+  max-height: 134px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  outline: none;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsx-type-ui-regular);
+  overflow-y: auto;
+  resize: none;
+  transition: border-color var(--dsx-dur-instant) var(--dsx-ease-standard);
+}
+
+.editor:hover {
+  border-color: color-mix(in srgb, var(--dsx-ink) 28%, transparent);
+}
+
+.editor:focus {
+  border-color: var(--dsw-alias-accent-fill);
+  box-shadow: 0 0 0 1px var(--dsw-alias-accent-fill);
+}

@@ -1,0 +1,21 @@
+.tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+
+.inner { display: inline-flex; align-items: center; gap: 6px; }
+.icon { display: inline-flex; }
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-sunken);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsx-type-micro);
+  font-feature-settings: var(--dsx-features-num);
+}

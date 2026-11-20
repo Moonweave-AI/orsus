@@ -1,0 +1,7 @@
+.page { box-sizing: border-box; width: 100%; margin-inline: auto; padding: 20px var(--dsx-page-pad) 48px; }
+.content { max-width: calc(var(--dsx-content-w) + var(--dsx-page-pad) * 2); }
+.wide { max-width: calc(var(--dsx-wide-w) + var(--dsx-page-pad) * 2); }
+.full { max-width: none; }
+.header { margin-bottom: 8px; }
+.body { display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 760px) { .page { --dsx-page-pad: 16px; padding-top: 12px; } }

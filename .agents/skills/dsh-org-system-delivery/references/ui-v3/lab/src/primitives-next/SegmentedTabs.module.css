@@ -1,0 +1,94 @@
+/* v3 SegmentedTabs. Segmented: sunken r12 tray, surface indicator r8 glides (inline width/translate come from
+ * the component and assume a 4px tray inset). Line: page-level underline tabs, 2px accent bar under the
+ * selected tab, hairline beneath the row. */
+.tabs {
+  position: relative;
+  display: grid;
+  padding: 4px;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-sunken);
+}
+
+.indicator {
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-panel);
+  transition: transform var(--dsx-dur-std) var(--dsx-ease-out);
+  pointer-events: none;
+}
+
+.tabs .tab {
+  position: relative;
+  justify-content: center;
+  height: var(--dsx-h-md);
+  padding: 0 12px;
+  border-radius: var(--dsw-radius-md);
+  font: var(--dsx-type-ui);
+  background: transparent;
+  box-shadow: none;
+  color: var(--dsw-alias-label-secondary);
+  transition: color var(--dsx-dur-instant) var(--dsx-ease-standard), box-shadow var(--dsx-dur-std) var(--dsx-ease-out);
+}
+
+.tabs .tab:hover,
+.tabs .tab[aria-selected='true'] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--dsw-alias-label-primary);
+}
+
+.tabs .tab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.tabs[data-appearance='line'] {
+  display: flex !important;
+  gap: 4px;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: inset 0 -1px 0 var(--dsw-alias-border-l2);
+  background: transparent;
+}
+
+.tabs[data-appearance='line'] .indicator {
+  display: none;
+}
+
+.tabs[data-appearance='line'] .tab {
+  flex: none;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--dsw-radius-md) var(--dsw-radius-md) 0 0;
+}
+
+.tabs[data-appearance='line'] .tab:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.tabs[data-appearance='line'] .tab[aria-selected='true'] {
+  box-shadow: inset 0 -2px 0 var(--dsw-alias-accent-fill);
+}
+
+@media (max-width: 480px) {
+  .tabs[data-appearance='line'] .tab {
+    padding: 0 8px;
+  }
+}
+
+@media (pointer: coarse) {
+  .tabs .tab {
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator,
+  .tabs .tab {
+    transition: none;
+  }
+}

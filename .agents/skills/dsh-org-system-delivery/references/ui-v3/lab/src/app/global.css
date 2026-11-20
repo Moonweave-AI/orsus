@@ -1,0 +1,7 @@
+/* App-document globals (lab). */
+html, body { margin: 0; height: 100%; }
+body { background: var(--dsx-canvas); color: var(--dsx-text-1); font: var(--dsx-type-ui-regular); font-feature-settings: var(--dsx-features); -webkit-font-smoothing: antialiased; text-autospace: normal; }
+#root { height: 100%; }
+a { color: inherit; }
+/* Keep ds toasts above the mobile tab bar. */
+@media (max-width: 760px) { body > div[class*='toastStack'] { bottom: calc(68px + env(safe-area-inset-bottom)) !important; } }

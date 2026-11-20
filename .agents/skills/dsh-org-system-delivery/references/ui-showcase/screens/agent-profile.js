@@ -1,5 +1,5 @@
 /* Agent profile (resident agent): charter, heartbeat timeline, autonomy dial with change-request flow, daily budget with forecast,
-   memory facts with provenance, recent duties ledger, probation badge. Registered as #/agents so the product sidebar link resolves.
+   memory facts with their sources, recent duties ledger, probation badge. Registered as #/agents so the product sidebar link resolves.
    Keyboard: arrows move across heartbeat ticks and autonomy levels; Enter/Space activates; Esc cancels inline edits. */
 (function () {
   var SC = window.Showcase, I = SC.icon, esc = SC.esc, U = SC.ui, $ = SC.$, $$ = SC.$$;
@@ -91,7 +91,7 @@
 
   SC.register({
     id: 'agents', group: 'org', icon: 'bot', title: { zh: '智能体档案', en: 'Agent profile' },
-    desc: { zh: '常驻智能体：章程、心跳、自主度（含变更申请）、每日预算与预测、记忆来源、职责账本、试用期', en: 'Resident agent: charter, heartbeat, autonomy with change requests, daily budget forecast, memory provenance, duties ledger, probation' }, keywords: 'agent profile charter heartbeat autonomy budget memory duties probation',
+    desc: { zh: '常驻智能体：章程、心跳、自主度（含变更申请）、每日预算与预测、记忆来源、职责账本、试用期', en: 'Resident agent: charter, heartbeat, autonomy with change requests, daily budget forecast, memory sources, duties ledger, probation' }, keywords: 'agent profile charter heartbeat autonomy budget memory duties probation',
     render: function (el) {
       var mode = 'normal', content, paused = false, level = 1, pick = null /* level being requested */, reqErr = false, request = null, limit = 60, policy = 'pause', edit = false, hbSel = 47;
       var charter = { mission: 'mTxt', duties: ['d1', 'd2', 'd3'], never: ['n1', 'n2', 'n3'], version: 3 };

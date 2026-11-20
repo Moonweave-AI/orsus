@@ -1,0 +1,24 @@
+.root { display: flex; flex-direction: column; gap: 16px; }
+.sentence { margin: 0; padding: 12px 14px; border-radius: var(--dsw-radius-lg); background: var(--dsx-sunken); font: var(--dsx-type-body); color: var(--dsx-text-2); }
+.chip { display: inline-block; padding: 0 8px; border-radius: var(--dsw-radius-sm); background: var(--dsx-surface); box-shadow: 0 0 0 1px var(--dsx-hairline); color: var(--dsx-text-1); font-weight: 500; }
+.chip[data-k='who'], .chip[data-k='do'] { background: var(--dsx-agent-soft); color: var(--dsx-agent); box-shadow: none; }
+.chip[data-k='ask'] { background: var(--dsx-warn-soft); color: var(--dsx-warn); box-shadow: none; }
+.chip[data-k='auto'] { background: var(--dsx-success-soft); color: var(--dsx-success); box-shadow: none; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.steps > li { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 0 0 16px 28px; }
+.steps > li::before { content: ''; position: absolute; left: 7px; top: 22px; bottom: 0; width: 1px; background: var(--dsx-hairline); }
+.steps > li:last-child::before { display: none; }
+.steps > li::after { content: ''; position: absolute; left: 0; top: 4px; width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--dsx-idle); background: var(--dsx-surface); }
+.steps h3 { margin: 0; font: var(--dsx-type-card); }
+.opt { font: var(--dsx-type-meta); color: var(--dsx-text-3); font-weight: 400; margin-inline-start: 6px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row > * { flex: 1 1 160px; min-width: 0; }
+.dry { border-top: 1px solid var(--dsx-hairline); padding-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+.dryHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dryHead h3 { margin: 0; font: var(--dsx-type-card); }
+.dryHead p { margin: 2px 0 0; font: var(--dsx-type-meta); color: var(--dsx-text-3); }
+.result { display: flex; flex-direction: column; gap: 8px; }
+.samples { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.samples li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--dsw-radius-md); background: var(--dsx-sunken); font: var(--dsx-type-ui-regular); }
+.warn { margin: 0; color: var(--dsx-warn); font: var(--dsx-type-meta); }
+.muted { margin: 0; color: var(--dsx-text-3); font: var(--dsx-type-meta); }

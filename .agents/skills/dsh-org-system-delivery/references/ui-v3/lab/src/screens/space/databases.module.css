@@ -1,0 +1,20 @@
+.muted { color: var(--dsx-text-3); font: var(--dsx-type-meta); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.card { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.icon { font-size: 20px; }
+.form { display: flex; flex-direction: column; gap: 16px; }
+.props { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.props legend { font: var(--dsx-type-ui); padding: 0; margin-bottom: 4px; }
+.propRow { display: grid; grid-template-columns: 1fr 120px auto; gap: 8px; align-items: center; }
+.optionsInput { grid-column: 1 / -1; }
+.tabsRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-x: auto; }
+.config { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.cfg { min-width: 140px; }
+.filter { display: inline-flex; gap: 8px; }
+.cfgActions { display: inline-flex; gap: 8px; align-items: center; margin-left: auto; }
+.formView { max-width: 520px; display: flex; flex-direction: column; gap: 16px; }
+.formTitle { margin: 0; font: var(--dsx-type-section); }
+.propList { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-direction: column; }
+.propList li { display: flex; align-items: center; gap: 8px; min-height: var(--dsx-row-h); border-bottom: 1px solid var(--dsx-hairline); flex-wrap: wrap; }
+.propList .muted { margin-left: auto; }
+.h3 { margin: 0; font: var(--dsx-type-card); }

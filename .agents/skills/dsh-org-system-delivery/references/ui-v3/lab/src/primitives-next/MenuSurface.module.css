@@ -1,0 +1,31 @@
+/* v3: menus are opaque elevated surfaces (no backdrop blur); radius 12, compact 8. */
+.surface,
+.backing {
+  border-radius: var(--dsw-radius-lg);
+}
+
+.compact {
+  border-radius: var(--dsw-radius-md);
+}
+
+:where(.surface) {
+  position: relative;
+}
+
+.surface {
+  anchor-name: var(--dsh-menu-anchor);
+  isolation: isolate;
+}
+
+.material {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--dsw-menu-surface-fill);
+  pointer-events: none;
+}
+
+.backing {
+  display: none;
+}

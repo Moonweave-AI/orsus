@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Cantilune UI v3 Lab</title>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    /* Apply stored prefs before first paint so dark mode never flashes light and transitions from it. */
+    try {
+      var p = JSON.parse(localStorage.getItem('cl-v3-prefs') || '{}');
+      var dark = p.theme === 'dark' || (p.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      if (dark) document.body.setAttribute('data-ds-dark-theme', '');
+      if (p.accent) document.body.dataset.accent = p.accent;
+      if (p.density) document.documentElement.dataset.density = p.density;
+      if (p.lang) document.documentElement.lang = p.lang === 'zh' ? 'zh-CN' : 'en';
+    } catch (e) { /* unreadable prefs: React applies defaults */ }
+  </script>
+  <script type="module" src="./src/main.tsx"></script>
+</body>
+</html>

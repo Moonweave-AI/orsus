@@ -1,0 +1,36 @@
+.panel { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 12px; border-radius: var(--dsw-radius-xl); background: var(--dsx-surface); box-shadow: inset 0 0 0 1px var(--dsx-strong), var(--dsx-shadow-2); animation: rise var(--dsx-dur-std) var(--dsx-ease-out); }
+.panel:focus { outline: none; }
+.panel::before { content: ''; position: absolute; left: 16px; right: 16px; top: 0; height: 3px; border-radius: 0 0 3px 3px; background: var(--dsx-warn-dot); }
+.top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.needs { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--dsw-radius-sm); background: var(--dsx-warn-soft); color: var(--dsx-warn); font: var(--dsx-type-meta-strong); }
+.needs i { width: 6px; height: 6px; border-radius: 50%; background: var(--dsx-warn-dot); }
+.spacer { flex: 1; }
+.risk { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--dsw-radius-sm); font: var(--dsx-type-meta-strong); }
+.risk[data-risk='risky'] { background: var(--dsx-warn-soft); color: var(--dsx-warn); }
+.risk[data-risk='low'] { background: var(--dsx-success-soft); color: var(--dsx-success); }
+.title { margin: 0; font: var(--dsx-type-card); color: var(--dsx-text-1); font-weight: 500; }
+.title b { font-weight: 650; }
+.target { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; height: 22px; padding: 0 8px; border-radius: var(--dsw-radius-sm); background: var(--dsx-sunken); color: var(--dsx-text-2); font: var(--dsx-type-mono); font-size: 12px; vertical-align: 1px; }
+.reason { margin: 0; padding-left: 10px; border-left: 2px solid var(--dsx-strong); color: var(--dsx-text-2); font: var(--dsx-type-body); }
+.cmd { margin: 0; padding: 8px 10px; border-radius: var(--dsw-radius-md); background: var(--dsx-sunken); color: var(--dsx-text-1); font: var(--dsx-type-mono); font-size: 12px; overflow-x: auto; white-space: pre; }
+.label { margin: 0 0 4px; color: var(--dsx-text-3); font: var(--dsx-type-meta-strong); }
+.effects { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font: var(--dsx-type-meta); color: var(--dsx-text-2); }
+.effects li { display: flex; gap: 8px; align-items: baseline; }
+.effects li::before { content: ''; flex: none; width: 4px; height: 4px; border-radius: 50%; background: var(--dsx-text-3); transform: translateY(-2px); }
+.scopeRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.scopeRow > span { color: var(--dsx-text-3); font: var(--dsx-type-meta-strong); }
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.actions kbd { margin-left: 6px; }
+.hint { flex: 1; color: var(--dsx-text-3); font: var(--dsx-type-meta); }
+.done { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 0; color: var(--dsx-text-2); font: var(--dsx-type-meta); animation: fold var(--dsx-dur-calm) var(--dsx-ease-out); }
+.done .ok { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--dsx-success-soft); color: var(--dsx-success); animation: pop var(--dsx-dur-std) var(--dsx-ease-pop); }
+.done .no { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--dsx-danger-soft); color: var(--dsx-danger); }
+.done b { color: var(--dsx-text-1); font-weight: 600; }
+.done code { font: var(--dsx-type-mono); font-size: 12px; color: var(--dsx-text-3); }
+.waiting { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--dsx-warn); font: var(--dsx-type-meta-strong); }
+.waiting i { width: 6px; height: 6px; border-radius: 50%; background: var(--dsx-warn-dot); }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { transform: scale(0.86); } to { transform: none; } }
+@keyframes fold { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .panel, .done, .done .ok { animation: none; } }
+@media (max-width: 760px) { .actions { flex-wrap: wrap; } .hint { display: none; } .actions button { flex: 1; min-height: 40px; } }

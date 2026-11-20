@@ -1,0 +1,86 @@
+/* Status map: queued text-3 hollow, running info + sheen, needs-you amber, done success, failed danger,
+ * paused neutral, probation agent dashed ring, offboarding hatch. 11px Latin / 12px CJK. */
+.chip {
+  --ds-chip-bg: var(--dsw-alias-bg-sunken);
+  --ds-chip-fg: var(--dsw-alias-label-secondary);
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  overflow: hidden;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--ds-chip-bg);
+  color: var(--ds-chip-fg);
+  font: var(--dsx-type-micro);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.chip:lang(zh) {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.label { min-width: 0; }
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  margin-inline-start: 1px;
+  padding: 0 4px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: currentColor;
+  font-feature-settings: var(--dsx-features-num);
+}
+
+.count {
+  color: inherit;
+  /* The count text uses the chip fill so it reads against the currentColor pill. */
+  -webkit-text-fill-color: var(--ds-chip-bg);
+}
+
+.chip[data-status='queued'] { --ds-chip-bg: var(--dsw-alias-bg-sunken); --ds-chip-fg: var(--dsw-alias-label-secondary); }
+.chip[data-status='running'] { --ds-chip-bg: var(--dsw-alias-state-info-tertiary); --ds-chip-fg: var(--dsw-alias-state-info-primary); }
+.chip[data-status='needs-you'] { --ds-chip-bg: var(--dsw-alias-state-warn-tertiary); --ds-chip-fg: var(--dsw-alias-state-warn-label); }
+.chip[data-status='done'] { --ds-chip-bg: var(--dsw-alias-state-success-tertiary); --ds-chip-fg: var(--dsw-alias-state-success-primary); }
+.chip[data-status='failed'] { --ds-chip-bg: var(--dsw-alias-state-error-tertiary); --ds-chip-fg: var(--dsw-alias-state-error-primary); }
+.chip[data-status='paused'] { --ds-chip-bg: var(--dsw-alias-bg-sunken); --ds-chip-fg: var(--dsw-alias-label-secondary); }
+.chip[data-status='probation'] {
+  --ds-chip-bg: var(--dsw-alias-agent-soft);
+  --ds-chip-fg: var(--dsw-alias-agent);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-agent-ring);
+}
+.chip[data-status='offboarding'] {
+  --ds-chip-fg: var(--dsw-alias-label-secondary);
+  background: repeating-linear-gradient(135deg, var(--dsw-alias-bg-sunken) 0 4px, color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, var(--dsw-alias-bg-sunken)) 4px 6px);
+}
+.chip[data-status='draft'] { --ds-chip-bg: transparent; --ds-chip-fg: var(--dsw-alias-label-secondary); box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l4); }
+.chip[data-status='archived'] { --ds-chip-bg: var(--dsw-alias-bg-sunken); --ds-chip-fg: var(--dsw-alias-label-tertiary); }
+
+.spin { animation: spin 1.1s linear infinite; }
+
+/* Running sheen: a faint band sweeps across the chip every 1.4s. */
+.chip[data-status='running']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ds-chip-fg) 12%, transparent) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: sheen 1.4s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes sheen { to { transform: translateX(100%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin, .chip[data-status='running']::after { animation: none; }
+}

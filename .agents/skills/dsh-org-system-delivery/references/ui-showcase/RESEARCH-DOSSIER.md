@@ -1,6 +1,6 @@
 # Cantilune UI Redesign: Research Dossier
 
-Provenance legend used throughout:
+Source legend used throughout:
 - [F] = read from a fetched page this session (URL given in Section 0).
 - [S] = from a web search summary (secondary).
 - [K] = my own prior knowledge of the product or standard; not re-verified this session. Treat as opinion until checked in the live product.
@@ -255,7 +255,7 @@ Sentence-style builder: **When** (trigger: event, schedule, webhook) → **If** 
 Tree: Objective → Key results → linked work. Each KR: progress bar with target and current, confidence chip (on track/at risk/off track with last updated and who set it), auto-progress from linked tasks with a "manual" badge if overridden. Goal detail has updates feed (weekly check-ins with prompts, agents may draft). Visuals: horizontal bars and small rings; avoid dials. Timeline strip showing quarter and today marker. States: no KRs yet, stale (no update > 14 days badge), achieved (quiet check, no confetti by default).
 
 ### 4.12 Signals and news radar
-Feed plus radar. Feed: cards with source favicon, title, 2-line summary, relevance tag (why this matters to you, tied to goals/projects), provenance (source, time, agent that filed it), actions (Save, Create task, Dismiss, Mute source). Radar view: concentric rings (Now/Soon/Watch) with dots by topic cluster, for scanning; ensure list equivalence for accessibility. Filters by topic and confidence. Rank explanation on hover ("matched Goal Q4 pricing"). Duplicate clustering with expandable "7 more sources". The repo recently moved feed navigation into Plugins; keep radar as plugin-contributed page that uses core components.
+Feed plus radar. Feed: cards with source favicon, title, 2-line summary, relevance tag (why this matters to you, tied to goals/projects), origin details (source, time, agent that filed it), actions (Save, Create task, Dismiss, Mute source). Radar view: concentric rings (Now/Soon/Watch) with dots by topic cluster, for scanning; ensure list equivalence for accessibility. Filters by topic and confidence. Rank explanation on hover ("matched Goal Q4 pricing"). Duplicate clustering with expandable "7 more sources". The repo recently moved feed navigation into Plugins; keep radar as plugin-contributed page that uses core components.
 
 ### 4.13 Dashboards and charts
 Grid of tiles on 12 columns; tile = title, big number, delta, sparkline, optional drill-down. Chart rules: max 2-3 series, direct labels over legends, categorical colours from a validated colourblind-safe ramp of about 6 hues sourced from our semantic scales at step 9 with step 11 labels, gridlines at step 5-6 alpha, tabular numerals, tooltips following keyboard focus, a table-view toggle for every chart (accessibility), consistent time-range control with presets. Build charts with plain SVG for spark/bar/line; add a charting library only when axes with brushing are needed. Reference: Stripe/Geist [K]. Budget charts show forecast as dashed line and cap as a red threshold.
@@ -307,7 +307,7 @@ Source base: Smashing 2026 article [F] and a roundup of practitioner guides [S];
 1. **Agent presence**: always visible, never ambiguous: identical presence component across sidebar, avatars, chat headers and profile (Section 4.6). Beyond "online", show *what it is doing* in one line ("Drafting reply to Acme, step 3 of 5").
 2. **Heartbeat honesty**: a missed beat is shown as missed, not hidden; agent cannot appear "working" if last beat is stale beyond its window (switch to "unresponsive").
 3. **Confidence**: display only where calibrated and useful; pair a number with scope ("good at: invoices; unsure: contracts") and a visual cue that raises scrutiny for low values. Gate approvals primarily by irreversibility and cost, not confidence alone [S]. Show "estimated" labels and evidence counts. Smashing suggests calibration (correlation of confidence and acceptance) as a metric [F]; plan telemetry for that.
-4. **Provenance and citations**: every claim from a source gets a footnote chip; every autonomous action stores inputs, tools, outputs, cost; "Why did it do that?" link on any agent action opens rationale tied to the instruction/pre-approval that licensed it [F Explainable Rationale]. The repo rule "model-visible implies logged" gives us the data; UI must expose it.
+4. **Sources and citations**: every claim from a source gets a footnote chip; every autonomous action stores inputs, tools, outputs, cost; "Why did it do that?" link on any agent action opens rationale tied to the instruction/pre-approval that licensed it [F Explainable Rationale]. The repo rule "model-visible implies logged" gives us the data; UI must expose it.
 5. **Human-in-the-loop approvals**: Intent Preview with Proceed / Edit / Take over [F]; inline in chat plus mirrored in Inbox; batch approvals; expiry and escalation; approvals show context to avoid blind click-through [S].
 6. **Autonomy dials**: four levels (observe, propose, act with confirmation, act freely within limits) per agent and per task type, defaulting low for new agents and increased only by explicit user action; the system may *suggest* raising autonomy after a clean record, but never auto-raise [F, S]. Track setting churn as signal.
 7. **Cost and budget transparency**: cost shown before action when above a threshold (preview), running during, and total after; budgets as meters with forecast; hard stop behaviour explicit ("pauses at 100%, asks to extend"); per-agent and per-automation caps; currency formatting locale-aware.
@@ -329,7 +329,7 @@ Source base: Smashing 2026 article [F] and a roundup of practitioner guides [S];
 5. **Instant and optimistic.** Perceived latency is a feature; undo instead of "are you sure".
 6. **Humans and agents are peers on one canvas**: same avatars, threads, task properties, with distinct shape cues for agents.
 7. **Autonomy is visible and adjustable.** The current level, budget and last heartbeat are never more than one glance away.
-8. **Every agent claim has provenance.** Click through to source, tools, cost, and the rule that permitted the action.
+8. **Every agent claim links to its sources.** Click through to source, tools, cost, and the rule that permitted the action.
 9. **Approvals carry context.** What, why, scope, cost, reversibility, evidence; never a bare yes/no.
 10. **Density is a user setting, not a redesign.** Compact/default/comfortable from one attribute.
 11. **Accessible and international from the start.** AA contrast, keyboard, reduced motion, CJK typography, all copy in locale dictionaries.

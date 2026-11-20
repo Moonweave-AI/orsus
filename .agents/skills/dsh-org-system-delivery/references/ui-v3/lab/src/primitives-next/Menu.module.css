@@ -1,0 +1,268 @@
+/* v3 Menu: opaque elevated card (r12, L3), rows 32px r8 so inner = outer - 4px inset. Entry is a 160ms
+ * scale+fade from 98%. Compact and dense lists shrink rows for toolbars. */
+.root {
+  position: relative;
+  display: inline-flex;
+}
+
+.list,
+.submenu {
+  box-sizing: border-box;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 0;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+  box-shadow: var(--dsw-elevation-prominent);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  animation: menuIn var(--dsx-dur-quick) var(--dsx-ease-out);
+  transform-origin: top left;
+}
+
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+.list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 100;
+  min-width: 180px;
+  max-width: 360px;
+}
+
+.portal {
+  position: fixed;
+  top: auto;
+  left: auto;
+  z-index: 1100;
+}
+
+.sideTop {
+  top: auto;
+  bottom: calc(100% + 4px);
+  transform-origin: bottom left;
+}
+
+.alignEnd {
+  left: auto;
+  right: 0;
+}
+
+.scrollable {
+  max-height: calc(100vh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));
+}
+
+.viewport {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.scrollable .viewport {
+  overflow-y: auto;
+}
+
+.footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.itemWrap {
+  position: relative;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  cursor: pointer;
+  font: var(--dsx-type-ui-regular);
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
+  transition: background-color var(--dsx-dur-instant) var(--dsx-ease-standard);
+}
+
+.item:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* Arrow navigation moves real focus; the fill is the focus indication for rows. */
+.item:focus-visible:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+  outline: none;
+}
+
+.denseList .item {
+  min-height: 28px;
+}
+
+.denseList .label {
+  padding-block: 2px;
+}
+
+.list.compactList,
+.submenu.compactList {
+  min-width: 156px;
+  padding: 3px;
+}
+
+.compactList .item {
+  min-height: 24px;
+  gap: 6px;
+  padding: 0 6px;
+  border-radius: var(--dsw-radius-sm);
+  font: var(--dsx-type-meta);
+}
+
+.compactList .itemIcon {
+  width: 14px;
+  height: 14px;
+}
+
+.compactList .separator {
+  margin: 3px 0;
+}
+
+.compactList .label {
+  padding: 3px 6px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.itemIcon {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  color: var(--dsw-alias-menu-icon);
+}
+
+.itemIcon svg,
+.check {
+  width: 16px;
+  height: 16px;
+}
+
+.compactList .itemIcon svg,
+.compactList .check {
+  width: 14px;
+  height: 14px;
+}
+
+.itemLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.shortcut .shortcutKeys {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.check {
+  flex: none;
+  color: var(--dsw-alias-accent-text);
+}
+
+.selected {
+  background: transparent;
+}
+
+.selectedFill {
+  background: var(--dsw-alias-interactive-bg-selected);
+}
+
+.danger {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.danger .itemIcon {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.danger:hover:not(:disabled),
+.danger:focus-visible:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  outline: none;
+}
+
+.label {
+  padding: 6px 8px 4px;
+  font: var(--dsx-type-meta-strong);
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--dsw-alias-border-l2);
+}
+
+.separator + .separator,
+.separator + .itemWrap > .separator:first-child,
+.itemWrap:first-child > .separator:first-child {
+  display: none;
+}
+
+.submenu {
+  position: absolute;
+  top: auto;
+  bottom: -4px;
+  left: calc(100% + 10px);
+  z-index: 101;
+  min-width: 180px;
+}
+
+.submenu::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -10px;
+  width: 10px;
+}
+
+@media (pointer: coarse) {
+  .item {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list,
+  .submenu {
+    animation: none;
+  }
+}

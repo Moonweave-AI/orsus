@@ -1,0 +1,11 @@
+/* v3 theme entry: the product's original theme sheets load first so every
+ * existing name stays defined, then v3 fonts and values override them. */
+@import '@theme/brand-font.css';
+@import '@theme/base.css';
+@import '@theme/design-platform.css';
+@import '@theme/gradient-shadow-text.css';
+@import '@theme/corner-shape.css';
+@import '@theme/focus.css';
+@import '@theme/scrollbar.css';
+@import './fonts.css';
+@import './tokens.css';

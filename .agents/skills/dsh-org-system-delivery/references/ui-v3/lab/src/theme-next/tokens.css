@@ -1,0 +1,726 @@
+/* Cantilune v3 "Paper & Ink" tokens.
+ *
+ * Lands in ui-theme/src/styles/{base,design-platform,gradient-shadow-text}.css as new VALUES for the
+ * existing --dsw-* names. Light rides `body`, dark rides `body[data-ds-dark-theme]` (the product selector).
+ * New names: --dsw-alias-agent*, --dsw-alias-state-info-*, --dsw-alias-accent-*, --dsw-alias-bg-sunken,
+ * --dsx-* (motion, type roles, density, control geometry).
+ *
+ * Neutrals are warm gray. Hover / selected / pressed are alpha overlays of the ink colour so both themes
+ * derive from one rule. Text-role status colours (success, warning, danger, info, agent) are the AA-safe
+ * values; dots and fills use the *-primary / *-dot steps.
+ *
+ * WCAG 2.x contrast (computed by lab/contrast.mjs from these exact values; alpha fills composited over
+ * the surface they sit on). Targets: text 4.5, UI graphics / control outlines / focus 3.
+ *   light text-1 on surface                              17.40  >=4.5 ok
+ *   light text-1 on canvas                               15.95  >=4.5 ok
+ *   light text-1 on sunken                               14.98  >=4.5 ok
+ *   light text-1 on elevated                             17.40  >=4.5 ok
+ *   light text-2 on surface                               7.46  >=4.5 ok
+ *   light text-2 on canvas                                6.84  >=4.5 ok
+ *   light text-2 on sunken                                6.42  >=4.5 ok
+ *   light text-2 on elevated                              7.46  >=4.5 ok
+ *   light text-3 on surface                               5.24  >=4.5 ok
+ *   light text-3 on canvas                                4.81  >=4.5 ok
+ *   light text-3 on sunken                                4.51  >=4.5 ok
+ *   light text-3 on elevated                              5.24  >=4.5 ok
+ *   light placeholder = text-3 on surface                 5.24  >=4.5 ok
+ *   light disabled text (exempt) on surface               3.59  >=3   ok
+ *   light accent text on surface                          7.10  >=4.5 ok
+ *   light accent text on canvas                           6.51  >=4.5 ok
+ *   light accent text on accent-soft                      6.11  >=4.5 ok
+ *   light white text on accent fill                       7.10  >=4.5 ok
+ *   light primary button label on ink fill               17.40  >=4.5 ok
+ *   light agent text on surface                           6.73  >=4.5 ok
+ *   light agent text on canvas                            6.17  >=4.5 ok
+ *   light agent text on its soft fill                     5.72  >=4.5 ok
+ *   light success text on surface                         5.71  >=4.5 ok
+ *   light success text on canvas                          5.23  >=4.5 ok
+ *   light success text on its soft fill                   5.03  >=4.5 ok
+ *   light warning text on surface                         5.92  >=4.5 ok
+ *   light warning text on canvas                          5.43  >=4.5 ok
+ *   light warning text on its soft fill                   5.30  >=4.5 ok
+ *   light danger text on surface                          5.62  >=4.5 ok
+ *   light danger text on canvas                           5.16  >=4.5 ok
+ *   light danger text on its soft fill                    4.92  >=4.5 ok
+ *   light info text on surface                            5.98  >=4.5 ok
+ *   light info text on canvas                             5.48  >=4.5 ok
+ *   light info text on its soft fill                      5.19  >=4.5 ok
+ *   light idle on surface (graphic)                       3.36  >=3   ok
+ *   light warning dot on surface (graphic)                3.35  >=3   ok
+ *   light agent ring on surface (graphic)                 4.23  >=3   ok
+ *   light control outline (switch/checkbox/radio)         3.55  >=3   ok
+ *   light focus ring on surface                           3.65  >=3   ok
+ *   light focus ring on canvas                            3.48  >=3   ok
+ *   light accent indigo: text on surface                  7.10  >=4.5 ok
+ *   light accent indigo: white on fill                    7.10  >=4.5 ok
+ *   light accent indigo: text on soft                     6.11  >=4.5 ok
+ *   light accent violet: text on surface                  5.98  >=4.5 ok
+ *   light accent violet: white on fill                    5.98  >=4.5 ok
+ *   light accent violet: text on soft                     5.10  >=4.5 ok
+ *   light accent teal: text on surface                    5.47  >=4.5 ok
+ *   light accent teal: white on fill                      5.47  >=4.5 ok
+ *   light accent teal: text on soft                       4.79  >=4.5 ok
+ *   light accent green: text on surface                   6.03  >=4.5 ok
+ *   light accent green: white on fill                     6.03  >=4.5 ok
+ *   light accent green: text on soft                      5.31  >=4.5 ok
+ *   light accent amber: text on surface                   5.43  >=4.5 ok
+ *   light accent amber: white on fill                     5.43  >=4.5 ok
+ *   light accent amber: text on soft                      4.82  >=4.5 ok
+ *   light accent rose: text on surface                    5.66  >=4.5 ok
+ *   light accent rose: white on fill                      5.66  >=4.5 ok
+ *   light accent rose: text on soft                       4.84  >=4.5 ok
+ *   dark  text-1 on surface                              15.29  >=4.5 ok
+ *   dark  text-1 on canvas                               16.35  >=4.5 ok
+ *   dark  text-1 on sunken                               15.98  >=4.5 ok
+ *   dark  text-1 on elevated                             13.88  >=4.5 ok
+ *   dark  text-2 on surface                               7.26  >=4.5 ok
+ *   dark  text-2 on canvas                                7.76  >=4.5 ok
+ *   dark  text-2 on sunken                                7.59  >=4.5 ok
+ *   dark  text-2 on elevated                              6.59  >=4.5 ok
+ *   dark  text-3 on surface                               5.53  >=4.5 ok
+ *   dark  text-3 on canvas                                5.91  >=4.5 ok
+ *   dark  text-3 on sunken                                5.78  >=4.5 ok
+ *   dark  text-3 on elevated                              5.02  >=4.5 ok
+ *   dark  placeholder = text-3 on surface                 5.53  >=4.5 ok
+ *   dark  disabled text (exempt) on surface               3.35  >=3   ok
+ *   dark  accent text on surface                          7.66  >=4.5 ok
+ *   dark  accent text on canvas                           8.19  >=4.5 ok
+ *   dark  accent text on accent-soft                      6.57  >=4.5 ok
+ *   dark  white text on accent fill                       4.80  >=4.5 ok
+ *   dark  primary button label on ink fill               16.35  >=4.5 ok
+ *   dark  agent text on surface                           8.01  >=4.5 ok
+ *   dark  agent text on canvas                            8.57  >=4.5 ok
+ *   dark  agent text on its soft fill                     6.00  >=4.5 ok
+ *   dark  success text on surface                         8.63  >=4.5 ok
+ *   dark  success text on canvas                          9.23  >=4.5 ok
+ *   dark  success text on its soft fill                   6.39  >=4.5 ok
+ *   dark  warning text on surface                         9.60  >=4.5 ok
+ *   dark  warning text on canvas                         10.26  >=4.5 ok
+ *   dark  warning text on its soft fill                   6.94  >=4.5 ok
+ *   dark  danger text on surface                          7.10  >=4.5 ok
+ *   dark  danger text on canvas                           7.59  >=4.5 ok
+ *   dark  danger text on its soft fill                    5.51  >=4.5 ok
+ *   dark  info text on surface                            8.32  >=4.5 ok
+ *   dark  info text on canvas                             8.89  >=4.5 ok
+ *   dark  info text on its soft fill                      6.20  >=4.5 ok
+ *   dark  idle on surface (graphic)                       4.17  >=3   ok
+ *   dark  warning dot on surface (graphic)                9.60  >=3   ok
+ *   dark  agent ring on surface (graphic)                 8.01  >=3   ok
+ *   dark  control outline (switch/checkbox/radio)         3.82  >=3   ok
+ *   dark  focus ring on surface                           4.37  >=3   ok
+ *   dark  focus ring on canvas                            4.53  >=3   ok
+ *   dark  accent indigo: text on surface                  7.66  >=4.5 ok
+ *   dark  accent indigo: white on fill                    4.80  >=4.5 ok
+ *   dark  accent violet: text on surface                  8.63  >=4.5 ok
+ *   dark  accent violet: white on fill                    5.26  >=4.5 ok
+ *   dark  accent teal: text on surface                    9.61  >=4.5 ok
+ *   dark  accent teal: white on fill                      5.06  >=4.5 ok
+ *   dark  accent green: text on surface                   9.45  >=4.5 ok
+ *   dark  accent green: white on fill                     5.39  >=4.5 ok
+ *   dark  accent amber: text on surface                   9.60  >=4.5 ok
+ *   dark  accent amber: white on fill                     4.68  >=4.5 ok
+ *   dark  accent rose: text on surface                    8.27  >=4.5 ok
+ *   dark  accent rose: white on fill                      4.86  >=4.5 ok
+ *   result: every pair meets its target (0 failures)
+ */
+
+/* ------------------------------------------------------------------ fonts, radii, motion (theme-independent) */
+:root {
+  --dsh-font-family-text-default: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei UI',
+    'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --dsh-font-family-code-default: 'JetBrains Mono', 'SF Mono', ui-monospace, 'Fira Code', Consolas, 'Liberation Mono',
+    Menlo, 'PingFang SC', 'Microsoft YaHei UI';
+  --dsw-font-family: var(--dsh-font-family-text-default);
+  --dsw-font-family-brand: 'Cantilune Display', 'Montserrat', var(--dsh-font-family-text-default);
+  --ds-font-family-code: var(--dsh-font-family-code-default);
+
+  /* Radii (concentric: inner = outer - inset). */
+  --dsw-radius-xs: 4px; /* kbd, chips */
+  --dsw-radius-sm: 6px; /* badges, small inputs, agent avatar */
+  --dsw-radius-md: 8px; /* buttons, inputs, nav rows, cards inside panels */
+  --dsw-radius-lg: 12px; /* cards, popovers, table wrapper, toasts */
+  --dsw-radius-xl: 16px; /* dialogs, composer, inset panel, sheets */
+  --dsw-radius-panel: 16px;
+  --dsx-radius-pill: 9999px;
+
+  /* Motion. Rise / glide / fold / pop; exits = enter x 0.65. */
+  --dsx-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dsx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --dsx-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dsx-dur-instant: 120ms;
+  --dsx-dur-quick: 160ms;
+  --dsx-dur-std: 220ms;
+  --dsx-dur-calm: 320ms;
+  --dsx-dur-slow: 420ms;
+  --dsx-exit-factor: 0.65;
+  --ds-ease-in-out: var(--dsx-ease-standard);
+  --ds-transition-duration: var(--dsx-dur-std);
+  --ds-transition-duration-fast: var(--dsx-dur-instant);
+  --ds-transition-duration-slow: var(--dsx-dur-calm);
+
+  /* Type roles (size / line-height, family). Latin tracking only under :lang(en). */
+  --dsx-type-title: 600 24px/32px var(--dsw-font-family);
+  --dsx-type-section: 600 16px/24px var(--dsw-font-family);
+  --dsx-type-card: 600 15px/22px var(--dsw-font-family);
+  --dsx-type-body: 400 14px/22px var(--dsw-font-family);
+  --dsx-type-ui: 500 13px/20px var(--dsw-font-family);
+  --dsx-type-ui-regular: 400 13px/20px var(--dsw-font-family);
+  --dsx-type-meta: 400 12px/16px var(--dsw-font-family);
+  --dsx-type-meta-strong: 600 12px/16px var(--dsw-font-family);
+  --dsx-type-micro: 500 11px/14px var(--dsw-font-family);
+  --dsx-type-kpi: 600 28px/32px var(--dsw-font-family);
+  --dsx-type-mono: 400 12px/18px var(--dsw-font-family-mono, var(--ds-font-family-code));
+  --dsx-track-title: 0;
+  --dsx-track-section: 0;
+  --dsx-track-kpi: 0;
+  --dsx-features: 'cv11', 'ss03';
+  --dsx-features-num: 'cv11', 'ss03', 'tnum';
+  --dsx-body-lh: 22px;
+
+  /* Density: html[data-density] re-derives these. */
+  --dsx-h-md: 28px;
+  --dsx-row-h: 36px;
+  --dsx-table-row-h: 40px;
+  --dsx-nav-h: 32px;
+  --dsx-gap: 8px;
+  --dsx-page-pad: 24px;
+  --dsx-card-pad: 16px;
+  --dsx-sidebar-w: 248px;
+  --dsx-rail-w: 56px;
+  --dsx-content-w: 720px;
+  --dsx-wide-w: 1120px;
+
+  --dsw-focus-ring-width: 2px;
+}
+
+:root:lang(en) {
+  --dsx-track-title: -0.02em;
+  --dsx-track-section: -0.01em;
+  --dsx-track-kpi: -0.02em;
+}
+
+:root:lang(zh) {
+  --dsx-body-lh: 24px;
+  --dsx-type-body: 400 14px/24px var(--dsw-font-family);
+  --dsx-type-title: 600 24px/34px var(--dsw-font-family);
+}
+
+html[data-density='compact'],
+[data-density-scope='compact'] {
+  --dsx-h-md: 24px;
+  --dsx-row-h: 32px;
+  --dsx-table-row-h: 32px;
+  --dsx-nav-h: 28px;
+  --dsx-gap: 6px;
+  --dsx-page-pad: 16px;
+  --dsx-card-pad: 12px;
+}
+
+html[data-density='comfortable'],
+[data-density-scope='comfortable'] {
+  --dsx-h-md: 32px;
+  --dsx-row-h: 44px;
+  --dsx-table-row-h: 48px;
+  --dsx-nav-h: 36px;
+  --dsx-gap: 10px;
+  --dsx-page-pad: 32px;
+  --dsx-card-pad: 20px;
+}
+
+/* Derived control heights re-resolve wherever a density is applied (document or a scoped preview). */
+:root,
+[data-density-scope] {
+  --dsx-h-sm: calc(var(--dsx-h-md) - 4px);
+  --dsx-h-lg: calc(var(--dsx-h-md) + 4px);
+}
+
+/* Touch: 40px minimum targets and 16px inputs (iOS zoom guard). */
+@media (pointer: coarse) {
+  :root {
+    --dsx-h-md: 40px;
+    --dsx-nav-h: 40px;
+    --dsx-row-h: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dsx-dur-instant: 80ms;
+    --dsx-dur-quick: 80ms;
+    --dsx-dur-std: 80ms;
+    --dsx-dur-calm: 80ms;
+    --dsx-dur-slow: 80ms;
+    --ds-transition-duration: 80ms;
+    --ds-transition-duration-fast: 80ms;
+    --ds-transition-duration-slow: 80ms;
+  }
+}
+
+/* ------------------------------------------------------------------ LIGHT ("Paper") */
+body {
+  /* v3 raw palette (new names). */
+  --dsx-canvas: #f6f5f1;
+  --dsx-surface: #ffffff;
+  --dsx-sunken: #efeee9;
+  --dsx-elevated: #ffffff;
+  --dsx-ink: #1b1a17;
+  --dsx-ink-rgb: 27 26 23;
+  --dsx-shadow-rgb: 20 18 14;
+  --dsx-hover: rgb(27 26 23 / 4.5%);
+  --dsx-selected: rgb(27 26 23 / 7%);
+  --dsx-pressed: rgb(27 26 23 / 10%);
+  --dsx-hairline: rgb(27 26 23 / 9%);
+  --dsx-strong: rgb(27 26 23 / 16%);
+  --dsx-control-outline: rgb(27 26 23 / 52%);
+  --dsx-text-1: #1b1a17;
+  --dsx-text-2: #57554e;
+  --dsx-text-3: #6f6c64;
+  --dsx-disabled: #8a877e;
+  --dsx-ring: rgb(63 68 209 / 70%);
+
+  /* Indigo accent (default); presets below only rebind these four. */
+  --dsx-accent-text: #3f44d1;
+  --dsx-accent-fill: #3f44d1;
+  --dsx-accent-fill-hover: #353ac0;
+  --dsx-accent-soft: #ecedfb;
+
+  --dsx-agent: #6a3fc4;
+  --dsx-agent-soft: #f0eafb;
+  --dsx-agent-ring: #8b5cf6;
+  --dsx-success: #17754a;
+  --dsx-success-soft: #e3f5ea;
+  --dsx-success-dot: #17754a;
+  --dsx-warn: #8a5a0b;
+  --dsx-warn-soft: #fff1d6;
+  --dsx-warn-dot: #c97a06;
+  --dsx-danger: #c42b2f;
+  --dsx-danger-soft: #fdecea;
+  --dsx-danger-dot: #c42b2f;
+  --dsx-info: #1f63b5;
+  --dsx-info-soft: #e6f0fb;
+  --dsx-info-dot: #1f63b5;
+  --dsx-idle: #8f8c83;
+  --dsx-scrim: rgb(27 26 23 / 36%);
+
+  /* Elevation shadows (L2..L4). */
+  --dsx-shadow-2: 0 1px 2px rgb(20 18 14 / 6%);
+  --dsx-shadow-3: 0 8px 24px -6px rgb(20 18 14 / 18%);
+  --dsx-shadow-4: 0 24px 64px -12px rgb(20 18 14 / 28%);
+
+  --dsw-focus-ring-color: var(--dsx-ring);
+  color-scheme: light;
+  background-color: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+  font-feature-settings: var(--dsx-features);
+  font-synthesis: none;
+  text-autospace: normal;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ------------------------------------------------------------------ DARK ("Graphite") */
+body[data-ds-dark-theme] {
+  --dsx-canvas: #0f0f10;
+  --dsx-surface: #171718;
+  --dsx-sunken: #121213;
+  --dsx-elevated: #202022;
+  --dsx-ink: #ededec;
+  --dsx-ink-rgb: 255 255 255;
+  --dsx-shadow-rgb: 0 0 0;
+  --dsx-hover: rgb(255 255 255 / 5%);
+  --dsx-selected: rgb(255 255 255 / 8%);
+  --dsx-pressed: rgb(255 255 255 / 11%);
+  --dsx-hairline: rgb(255 255 255 / 8%);
+  --dsx-strong: rgb(255 255 255 / 16%);
+  --dsx-control-outline: rgb(255 255 255 / 40%);
+  --dsx-text-1: #ededec;
+  --dsx-text-2: #a5a5a3;
+  --dsx-text-3: #8f8f8d;
+  --dsx-disabled: #6b6b69;
+  --dsx-ring: rgb(157 161 255 / 70%);
+
+  --dsx-accent-text: #9da1ff;
+  --dsx-accent-fill: #5b60f0;
+  --dsx-accent-fill-hover: #6b70f5;
+  --dsx-accent-soft: rgb(91 96 240 / 16%);
+
+  --dsx-agent: #be9cff;
+  --dsx-agent-soft: rgb(190 156 255 / 16%);
+  --dsx-agent-ring: #be9cff;
+  --dsx-success: #5fc88a;
+  --dsx-success-soft: rgb(95 200 138 / 16%);
+  --dsx-success-dot: #5fc88a;
+  --dsx-warn: #f2b24c;
+  --dsx-warn-soft: rgb(242 178 76 / 16%);
+  --dsx-warn-dot: #f2b24c;
+  --dsx-danger: #ff7b70;
+  --dsx-danger-soft: rgb(255 123 112 / 16%);
+  --dsx-danger-dot: #ff7b70;
+  --dsx-info: #6ab6ff;
+  --dsx-info-soft: rgb(106 182 255 / 16%);
+  --dsx-info-dot: #6ab6ff;
+  --dsx-idle: #7a7a78;
+  --dsx-scrim: rgb(0 0 0 / 55%);
+
+  --dsx-shadow-2: 0 1px 2px rgb(0 0 0 / 30%);
+  --dsx-shadow-3: 0 12px 32px -8px rgb(0 0 0 / 60%);
+  --dsx-shadow-4: 0 24px 64px -12px rgb(0 0 0 / 70%);
+
+  color-scheme: dark;
+}
+
+/* ------------------------------------------------------------------ ALIAS TOKENS (both themes)
+ * The original dark sheet redeclares these on `body[data-ds-dark-theme]`, so v3 values are declared on the same
+ * selector (later wins) and resolve from the --dsx-* palette above. */
+body,
+body[data-ds-dark-theme] {
+  /* ---- existing alias tokens, v3 values ---- */
+  --dsw-alias-bg-base: var(--dsx-canvas);
+  --dsw-alias-bg-document-preview: var(--dsx-sunken);
+  --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsx-accent-fill) 30%, transparent);
+  --dsw-alias-label-document-preview: var(--dsx-text-2);
+  --dsw-alias-bg-layer-1: var(--dsx-surface);
+  --dsw-alias-bg-layer-2: var(--dsx-surface);
+  --dsw-alias-bg-layer-3: var(--dsx-elevated);
+  --dsw-alias-bg-mask-1: var(--dsx-scrim);
+  --dsw-alias-bg-mask-2: rgb(27 26 23 / 12%);
+  --dsw-alias-bg-mask-3: rgb(27 26 23 / 48%);
+  --dsw-alias-bg-mask-photo: rgb(0 0 0 / 88%);
+  --dsw-alias-bg-mask-drop: rgb(246 245 241 / 72%);
+  --dsw-alias-bg-module-platform: var(--dsx-sunken);
+  --dsw-alias-bg-sunken: var(--dsx-sunken);
+  --dsw-alias-bg-multi-select: var(--dsx-sunken);
+  --dsw-alias-bg-overlay: var(--dsx-sunken);
+  --dsw-alias-bg-skeleton: rgb(27 26 23 / 6%);
+  --dsw-alias-border-inverted2: transparent;
+  --dsw-alias-border-inverted: transparent;
+  --dsw-alias-border-l1: rgb(27 26 23 / 5%);
+  --dsw-alias-border-l2-darkmode-thin: var(--dsx-hairline);
+  --dsw-alias-border-l2: var(--dsx-hairline);
+  --dsw-alias-border-l3: rgb(27 26 23 / 12%);
+  --dsw-alias-border-l4: var(--dsx-strong);
+  --dsw-alias-brand-primary-invert: var(--dsx-ink);
+  --dsw-alias-brand-accent: var(--dsx-accent-fill);
+  --dsw-alias-brand-primary: var(--dsx-ink);
+  --dsw-alias-brand-text: var(--dsx-ink);
+  --dsw-alias-button-contrast-fill: var(--dsx-text-2);
+  --dsw-alias-button-elevated-fill: var(--dsx-elevated);
+  --dsw-alias-button-floating-fill: var(--dsx-elevated);
+  --dsw-alias-button-floating-hover: #f1f0ec;
+  --dsw-alias-button-ghost-active-border: var(--dsx-strong);
+  --dsw-alias-button-ghost-active-fill: var(--dsx-selected);
+  --dsw-alias-button-ghost-active-hover: var(--dsx-pressed);
+  --dsw-alias-button-info-fill: var(--dsx-accent-fill);
+  --dsw-alias-button-info-hover: var(--dsx-accent-fill-hover);
+  --dsw-alias-button-primary-dimmed: var(--dsx-sunken);
+  --dsw-alias-button-primary-fill: var(--dsx-ink);
+  --dsw-alias-button-primary-hover: #34322d;
+  --dsw-alias-button-tool-bar-fill-invisible: rgb(31 31 31 / 36%);
+  --dsw-alias-button-tool-bar-fill: rgb(60 58 54 / 62%);
+  --dsw-alias-button-tool-bar-hover: rgb(60 58 54 / 74%);
+  --dsw-alias-interactive-bg-active: var(--dsx-pressed);
+  --dsw-alias-interactive-bg-hover-accent: var(--dsx-selected);
+  --dsw-alias-interactive-bg-hover-danger: rgb(196 43 47 / 7%);
+  --dsw-alias-interactive-bg-hover-solid: #f1f0ec;
+  --dsw-alias-interactive-bg-hover: var(--dsx-hover);
+  --dsw-alias-interactive-bg-selected: var(--dsx-selected);
+  --dsw-alias-label-caption: var(--dsx-disabled);
+  --dsw-alias-label-deep-diving: var(--dsx-agent);
+  --dsw-alias-label-deep-diving-shimmer: #4f2c9c;
+  --dsw-alias-label-dimmed: #c9c6bc;
+  --dsw-alias-label-primary-bluish: var(--dsx-text-1);
+  --dsw-alias-label-primary-dimmed: var(--dsx-text-1);
+  --dsw-alias-label-primary-foreground: #ffffff;
+  --dsw-alias-label-primary-inverted: #ffffff;
+  --dsw-alias-label-primary: var(--dsx-text-1);
+  --dsw-alias-label-secondary: var(--dsx-text-2);
+  --dsw-alias-label-shimmer: rgb(27 26 23 / 30%);
+  --dsw-alias-label-tertiary: var(--dsx-text-3);
+  --dsw-alias-menu-icon: var(--dsx-text-2);
+  --dsw-alias-link: var(--dsx-accent-text);
+  --dsw-alias-markdown-citation: var(--dsx-sunken);
+  --dsw-alias-markdown-code-block-banner: #e9e8e2;
+  --dsw-alias-markdown-code-block: var(--dsx-sunken);
+  --dsw-alias-markdown-code-segment-selected: var(--dsx-surface);
+  --dsw-alias-markdown-code-segment-unselected: var(--dsx-sunken);
+  --dsw-alias-markdown-inline-code: var(--dsx-sunken);
+  --dsw-alias-markdown-placeholder: var(--dsx-sunken);
+  --dsw-alias-markdown-tag: var(--dsx-sunken);
+  --dsw-alias-scrollbar-bg-l1: rgb(27 26 23 / 18%);
+  --dsw-alias-scrollbar-bg-l2: rgb(27 26 23 / 18%);
+  --dsw-alias-scrollbar-hover-l1: rgb(27 26 23 / 32%);
+  --dsw-alias-scrollbar-hover-l2: rgb(27 26 23 / 32%);
+  --dsw-alias-state-business-primary: var(--dsx-accent-text);
+  --dsw-alias-state-business-tertiary: var(--dsx-accent-soft);
+  --dsw-alias-code-diff-added: rgb(23 117 74 / 9%);
+  --dsw-alias-code-diff-deleted: rgb(196 43 47 / 8%);
+  --dsw-alias-file-diff-added-bg: #e3f5ea;
+  --dsw-alias-file-diff-added-gutter: #eaf7ef;
+  --dsw-alias-file-diff-added-marker: #17754a;
+  --dsw-alias-file-diff-deleted-bg: #fdecea;
+  --dsw-alias-file-diff-deleted-gutter: #fef1ef;
+  --dsw-alias-file-diff-deleted-marker: #c42b2f;
+  --dsw-alias-state-error-primary: var(--dsx-danger);
+  --dsw-alias-state-error-secondary: #e5484d;
+  --dsw-alias-state-error-tertiary: var(--dsx-danger-soft);
+  --dsw-alias-state-idle-primary: var(--dsx-idle);
+  --dsw-alias-state-success-primary: var(--dsx-success);
+  --dsw-alias-state-success-secondary: #2e9e68;
+  --dsw-alias-state-success-tertiary: var(--dsx-success-soft);
+  --dsw-alias-state-warn-label: var(--dsx-warn);
+  --dsw-alias-state-warn-primary: var(--dsx-warn-dot);
+  --dsw-alias-state-warn-secondary: #e0a13a;
+  --dsw-alias-state-warn-tertiary: var(--dsx-warn-soft);
+  --dsw-alias-switch-thumb: #ffffff;
+  --dsw-alias-toast-bg: var(--dsx-elevated);
+  --dsw-alias-toast-label: var(--dsx-text-1);
+  --dsw-alias-tooltip-bg: var(--dsx-ink);
+  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 22%);
+  --dsw-alias-turn-trigger-bg: var(--dsx-sunken);
+  --dsw-alias-turn-trigger-bg-hover: var(--dsx-selected);
+  --dsw-specific-bubble-highlight: var(--dsx-accent-soft);
+  --dsw-specific-bubble: rgb(27 26 23 / 5%);
+  --dsw-specific-input-major: var(--dsx-surface);
+  --dsw-specific-login-input: var(--dsx-sunken);
+  --dsw-menu-surface-fill: var(--dsx-elevated);
+  --dsw-alias-menu-group-header-fill: var(--dsx-elevated);
+  --dsw-specific-menu: var(--dsx-elevated);
+  --dsw-specific-selector: var(--dsx-sunken);
+  --dsw-specific-sidebar-fill: var(--dsx-canvas);
+  --dsw-specific-sidebar-nav-item-active-accent: var(--dsx-accent-fill);
+  --dsw-specific-sidebar-nav-item-active: var(--dsx-surface);
+  --dsw-specific-sidebar-nav-item-hover: var(--dsx-hover);
+  --dsw-specific-tip: var(--dsx-sunken);
+
+  /* ---- new alias tokens ---- */
+  --dsw-alias-agent: var(--dsx-agent);
+  --dsw-alias-agent-soft: var(--dsx-agent-soft);
+  --dsw-alias-agent-ring: var(--dsx-agent-ring);
+  --dsw-alias-state-info-primary: var(--dsx-info);
+  --dsw-alias-state-info-secondary: #3b82d6;
+  --dsw-alias-state-info-tertiary: var(--dsx-info-soft);
+  --dsw-alias-accent-text: var(--dsx-accent-text);
+  --dsw-alias-accent-fill: var(--dsx-accent-fill);
+  --dsw-alias-accent-fill-hover: var(--dsx-accent-fill-hover);
+  --dsw-alias-accent-soft: var(--dsx-accent-soft);
+  --dsw-alias-control-outline: var(--dsx-control-outline);
+
+}
+
+body[data-ds-dark-theme] {
+  --dsw-alias-bg-mask-2: rgb(0 0 0 / 24%);
+  --dsw-alias-bg-mask-3: rgb(0 0 0 / 64%);
+  --dsw-alias-bg-mask-drop: rgb(15 15 16 / 72%);
+  --dsw-alias-bg-skeleton: rgb(255 255 255 / 7%);
+  --dsw-alias-border-inverted2: rgb(255 255 255 / 8%);
+  --dsw-alias-border-inverted: rgb(255 255 255 / 6%);
+  --dsw-alias-border-l1: rgb(255 255 255 / 5%);
+  --dsw-alias-border-l3: rgb(255 255 255 / 12%);
+  --dsw-alias-button-floating-hover: #2a2a2c;
+  --dsw-alias-button-primary-hover: #ffffff;
+  --dsw-alias-button-tool-bar-fill: rgb(60 60 62 / 70%);
+  --dsw-alias-button-tool-bar-hover: rgb(78 78 80 / 80%);
+  --dsw-alias-interactive-bg-hover-danger: rgb(255 123 112 / 12%);
+  --dsw-alias-interactive-bg-hover-solid: #2a2a2c;
+  --dsw-alias-label-deep-diving-shimmer: #e3d3ff;
+  --dsw-alias-label-dimmed: #4a4a49;
+  --dsw-alias-label-primary-foreground: #0f0f10;
+  --dsw-alias-label-primary-inverted: #0f0f10;
+  --dsw-alias-label-shimmer: rgb(255 255 255 / 45%);
+  --dsw-alias-markdown-code-block-banner: #1b1b1c;
+  --dsw-alias-scrollbar-bg-l1: rgb(255 255 255 / 16%);
+  --dsw-alias-scrollbar-bg-l2: rgb(255 255 255 / 16%);
+  --dsw-alias-scrollbar-hover-l1: rgb(255 255 255 / 30%);
+  --dsw-alias-scrollbar-hover-l2: rgb(255 255 255 / 30%);
+  --dsw-alias-code-diff-added: rgb(95 200 138 / 12%);
+  --dsw-alias-code-diff-deleted: rgb(255 123 112 / 12%);
+  --dsw-alias-file-diff-added-bg: #16281d;
+  --dsw-alias-file-diff-added-gutter: #112017;
+  --dsw-alias-file-diff-added-marker: #5fc88a;
+  --dsw-alias-file-diff-deleted-bg: #2e1816;
+  --dsw-alias-file-diff-deleted-gutter: #251311;
+  --dsw-alias-file-diff-deleted-marker: #ff7b70;
+  --dsw-alias-state-error-secondary: #ff7b70;
+  --dsw-alias-state-success-secondary: #5fc88a;
+  --dsw-alias-state-warn-secondary: #f2b24c;
+  --dsw-alias-state-info-secondary: #6ab6ff;
+  --dsw-alias-switch-thumb: #ffffff;
+  --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), black 12%);
+  --dsw-specific-bubble: rgb(255 255 255 / 6%);
+
+}
+
+/* ------------------------------------------------------------------ ACCENT PRESETS (agent violet is fixed) */
+body[data-accent='violet'] {
+  --dsx-accent-text: #7a3fd6;
+  --dsx-accent-fill: #7a3fd6;
+  --dsx-accent-fill-hover: #6b34c4;
+  --dsx-accent-soft: #f1eafc;
+  --dsx-ring: rgb(122 63 214 / 70%);
+}
+
+body[data-accent='violet'][data-ds-dark-theme] {
+  --dsx-accent-text: #c2a5ff;
+  --dsx-accent-fill: #7c4de0;
+  --dsx-accent-fill-hover: #8c60e8;
+  --dsx-accent-soft: rgb(124 77 224 / 18%);
+  --dsx-ring: rgb(194 165 255 / 70%);
+}
+
+body[data-accent='teal'] {
+  --dsx-accent-text: #0f766e;
+  --dsx-accent-fill: #0f766e;
+  --dsx-accent-fill-hover: #0b6159;
+  --dsx-accent-soft: #e0f4f1;
+  --dsx-ring: rgb(15 118 110 / 70%);
+}
+
+body[data-accent='teal'][data-ds-dark-theme] {
+  --dsx-accent-text: #4fd1c5;
+  --dsx-accent-fill: #0d7c73;
+  --dsx-accent-fill-hover: #11918a;
+  --dsx-accent-soft: rgb(13 124 115 / 22%);
+  --dsx-ring: rgb(79 209 197 / 70%);
+}
+
+body[data-accent='green'] {
+  --dsx-accent-text: #16722f;
+  --dsx-accent-fill: #16722f;
+  --dsx-accent-fill-hover: #11602a;
+  --dsx-accent-soft: #e3f5e8;
+  --dsx-ring: rgb(22 114 47 / 70%);
+}
+
+body[data-accent='green'][data-ds-dark-theme] {
+  --dsx-accent-text: #6fd08c;
+  --dsx-accent-fill: #1a7a3d;
+  --dsx-accent-fill-hover: #1f8c47;
+  --dsx-accent-soft: rgb(26 122 61 / 24%);
+  --dsx-ring: rgb(111 208 140 / 70%);
+}
+
+body[data-accent='amber'] {
+  --dsx-accent-text: #9a5b00;
+  --dsx-accent-fill: #9a5b00;
+  --dsx-accent-fill-hover: #864e00;
+  --dsx-accent-soft: #fff0d1;
+  --dsx-ring: rgb(154 91 0 / 70%);
+}
+
+body[data-accent='amber'][data-ds-dark-theme] {
+  --dsx-accent-text: #f2b24c;
+  --dsx-accent-fill: #a86400;
+  --dsx-accent-fill-hover: #bb7100;
+  --dsx-accent-soft: rgb(168 100 0 / 24%);
+  --dsx-ring: rgb(242 178 76 / 70%);
+}
+
+body[data-accent='rose'] {
+  --dsx-accent-text: #c2255c;
+  --dsx-accent-fill: #c2255c;
+  --dsx-accent-fill-hover: #a81d4f;
+  --dsx-accent-soft: #fde8ef;
+  --dsx-ring: rgb(194 37 92 / 70%);
+}
+
+body[data-accent='rose'][data-ds-dark-theme] {
+  --dsx-accent-text: #ff8db0;
+  --dsx-accent-fill: #d12f69;
+  --dsx-accent-fill-hover: #de4278;
+  --dsx-accent-soft: rgb(209 47 105 / 22%);
+  --dsx-ring: rgb(255 141 176 / 70%);
+}
+
+/* ------------------------------------------------------------------ ELEVATION */
+/* L0 canvas · L1 surface + hairline · L2 raised card · L3 popover/menu · L4 dialog. Hairline is the first
+ * shadow layer (components keep border: 0). Declared per element so a rebound stroke colour re-resolves. */
+body,
+body * {
+  --dsw-elevation-stroke-color: var(--dsx-hairline);
+  --dsw-elevation-stroke: 0 0 0 1px var(--dsw-elevation-stroke-color);
+  --dsw-elevation-panel: var(--dsw-elevation-stroke), var(--dsx-shadow-2);
+  --dsw-elevation-prominent: var(--dsw-elevation-stroke), var(--dsx-shadow-3);
+  --dsw-elevation-soft: var(--dsw-elevation-stroke), 0 1px 2px rgb(var(--dsx-shadow-rgb) / 5%);
+  --dsx-elevation-dialog: var(--dsw-elevation-stroke), var(--dsx-shadow-4);
+}
+
+body {
+  --dsw-shadow-lv1: var(--dsx-shadow-2);
+  --dsw-shadow-lv1-blur: 0 4px 12px 0 rgb(var(--dsx-shadow-rgb) / 4%);
+  --dsw-shadow-lv2: 0 1px 2px rgb(var(--dsx-shadow-rgb) / 6%), 0 4px 12px 0 rgb(var(--dsx-shadow-rgb) / 5%);
+  --dsw-shadow-lv3: 0 0 0 1px var(--dsx-hairline), var(--dsx-shadow-3);
+  --dsw-linear-gradient-think: linear-gradient(180deg, var(--dsx-surface) 20%, transparent 100%);
+  --dsw-linear-think-select: linear-gradient(180deg, var(--dsx-sunken) 20%, transparent 100%);
+  --dsw-mask-blur: none;
+  /* Menus are opaque elevated surfaces in v3; no backdrop blur. */
+  --dsw-menu-backdrop-filter: none;
+}
+
+html[data-platform='darwin'] body,
+html[data-platform='darwin'] body[data-ds-dark-theme] {
+  --dsw-specific-menu: var(--dsx-elevated);
+}
+
+/* ------------------------------------------------------------------ TYPE (existing --dsw-font-* roles) */
+body {
+  --dsw-font-m-18: 600 16px/24px var(--dsw-font-family);
+  --dsw-font-m-18-font-weight: 600;
+  --dsw-font-m-18-line-height: 24px;
+  --dsw-font-xxs-12: 12px/16px var(--dsw-font-family);
+  --dsw-font-xxs-12-line-height: 16px;
+  --dsw-font-xxs-strong-12: 500 12px/16px var(--dsw-font-family);
+  --dsw-font-xxs-strong-12-line-height: 16px;
+  --dsw-font-s-14: 14px/var(--dsx-body-lh) var(--dsw-font-family);
+  --dsw-font-s-14-line-height: var(--dsx-body-lh);
+  --dsw-font-s-strong-14: 500 14px/var(--dsx-body-lh) var(--dsw-font-family);
+  --dsw-font-s-strong-14-line-height: var(--dsx-body-lh);
+  --dsw-font-xs-strong-13: 500 13px/20px var(--dsw-font-family);
+  --dsw-font-markdown-h1: 600 calc(21px + var(--dsh-content-font-delta)) / calc(30px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-h1-font-weight: 600;
+  --dsw-font-markdown-h2: 600 calc(19px + var(--dsh-content-font-delta)) / calc(28px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-h2-font-weight: 600;
+  --dsw-font-markdown-h3: 600 calc(17px + var(--dsh-content-font-delta)) / calc(26px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-h3-font-weight: 600;
+  --dsw-font-markdown-h3-font-size: calc(17px + var(--dsh-content-font-delta));
+  --dsw-font-markdown-base: var(--dsh-content-font-size, 14px) / calc(var(--dsx-body-lh) + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-base-line-height: calc(var(--dsx-body-lh) + var(--dsh-content-font-delta));
+  --dsw-font-markdown-base-strong: 600 var(--dsh-content-font-size, 14px) / calc(var(--dsx-body-lh) + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-base-strong-line-height: calc(var(--dsx-body-lh) + var(--dsh-content-font-delta));
+  --dsw-font-markdown-small: 12px/18px var(--dsw-font-family);
+  --dsw-font-markdown-small-line-height: 18px;
+}
+
+/* CJK: no italics, no negative tracking. */
+:lang(zh) em,
+:lang(zh) i {
+  font-style: normal;
+}
+
+/* ------------------------------------------------------------------ FOCUS */
+:focus-visible {
+  outline-offset: 2px;
+}
+
+/* Numbers that align or update use tabular figures. */
+.dsx-num,
+[data-tabular] {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: var(--dsx-features-num);
+}
+
+/* Product icons ship a 1px stroke attribute; v3 draws every outline icon at 1.5px. */
+svg[stroke-width='1'] {
+  stroke-width: 1.5px;
+}
+
+/* ------------------------------------------------------------------ FIXED PRESET SWATCHES (accent pickers, Space tiles) */
+:root {
+  --dsx-on-accent: #fff;
+  --dsx-preset-indigo: #3f44d1;
+  --dsx-preset-violet: #7a3fd6;
+  --dsx-preset-teal: #0f766e;
+  --dsx-preset-green: #16722f;
+  --dsx-preset-amber: #9a5b00;
+  --dsx-preset-rose: #c2255c;
+}

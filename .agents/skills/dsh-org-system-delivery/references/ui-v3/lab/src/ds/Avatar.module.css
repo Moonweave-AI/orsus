@@ -1,0 +1,95 @@
+.avatar {
+  --ds-avatar: 28px;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--ds-avatar);
+  height: var(--ds-avatar);
+  font: 600 calc(var(--ds-avatar) * 0.4) / 1 var(--dsw-font-family);
+  font-size: max(10px, calc(var(--ds-avatar) * 0.4));
+  user-select: none;
+}
+
+.human {
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-sunken);
+  color: var(--dsw-alias-label-secondary);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+}
+
+.agent {
+  border-radius: max(5px, calc(var(--ds-avatar) * 0.26));
+  background: var(--dsw-alias-agent-soft);
+  color: var(--dsw-alias-agent);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-agent-ring);
+}
+
+.img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.initials {
+  letter-spacing: 0;
+}
+
+.status {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  box-sizing: border-box;
+  width: max(8px, calc(var(--ds-avatar) * 0.32));
+  height: max(8px, calc(var(--ds-avatar) * 0.32));
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-state-idle-primary);
+  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1);
+}
+
+.status[data-status='online'],
+.status[data-status='running'] { background: var(--dsw-alias-state-success-primary); }
+.status[data-status='running'] { background: var(--dsw-alias-state-info-primary); }
+.status[data-status='busy'] { background: var(--dsw-alias-state-error-primary); }
+.status[data-status='away'],
+.status[data-status='needs-you'] { background: var(--dsw-alias-state-warn-primary); }
+.status[data-status='offline'] { background: var(--dsw-alias-bg-layer-1); box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1), inset 0 0 0 1.5px var(--dsw-alias-state-idle-primary); }
+
+.stack {
+  display: inline-flex;
+  align-items: center;
+}
+
+.stack .stacked {
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2), 0 0 0 2px var(--dsw-alias-bg-layer-1);
+}
+
+.stack .stacked.agent {
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-agent-ring), 0 0 0 2px var(--dsw-alias-bg-layer-1);
+}
+
+.stack > * + * {
+  margin-inline-start: calc(var(--ds-avatar) * -0.28);
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: var(--ds-avatar);
+  height: var(--ds-avatar);
+  padding: 0 6px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-sunken);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsx-type-micro);
+  font-feature-settings: var(--dsx-features-num);
+  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1);
+}
