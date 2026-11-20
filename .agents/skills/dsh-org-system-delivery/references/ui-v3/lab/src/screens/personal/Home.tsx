@@ -4,16 +4,18 @@
  * Zero-value stats are hidden; an empty Space shows helpful first-run content instead.
  */
 import { useMemo, useState } from 'react'
-import { Avatar, Button, Card, Checkbox, EmptyState, IconArrowRight, IconCheck, IconPlus, IconRadar, IconSparkle, ProgressBar, Skeleton, StatStrip, StatusChip, TextInput, cx, toast, type StatItem } from '../../ds/index.ts'
+import { Avatar, AvatarStack, BentoCell, BentoGrid, Button, Card, CardHeader, Checkbox, EmptyState, IconArrowRight, IconCheck, IconPlus, IconRadar, IconSparkle, Illustration, KpiCard, Kbd, ProgressBar, Skeleton, StatusChip, cx, toast } from '../../ds/index.ts'
+import { AreaChart, RadialProgress, Sparkline } from '../../ds/charts/index.ts'
 import { actions, useCurrentSpace, usePeople, useStore } from '../../store/index.ts'
-import { formatDate, loc, relativeTime, useLang, useT } from '../../i18n/index.ts'
-import { Page } from '../../app/Page.tsx'
+import { formatDate, loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
+import pageCss from '../../app/Page.module.css'
 import { StateGate } from '../../app/StateGate.tsx'
 import { navigate } from '../../app/router.ts'
 import { clearForcedState, useScreenState } from '../../app/screenState.tsx'
 import { openPalette } from '../../app/chrome.ts'
 import { ROUTES } from '../../app/routes.ts'
-import { KIND_ICON, effectiveState } from './model.ts'
+import { DECISION_KINDS, KIND_ICON, effectiveState } from './model.ts'
+import { perDay, smooth, spread } from './series.ts'
 import './i18n.ts'
 import css from './home.module.css'
 
@@ -52,24 +54,33 @@ function useHomeData(blank: boolean) {
       agent: !blank && c.residents.some((r) => r.spaceId === spaceId && r.state !== 'archived'),
       task: !blank && tasks.length > 0,
     }
-    return { needs, brief, todayBlocks, proposals, dueTasks, agents, running, stories, newStories, done, checklist, tasks, today }
+    const objectives = blank ? [] : c.objectives.filter((o) => o.spaceId === spaceId && !o.deletedAt)
+    const spend = agents.reduce((n, a) => n + a.stats.cost, 0)
+    const newToday = inbox.filter((i) => i.needsYou && effectiveState(i, now) === 'open' && i.createdAt >= start.getTime()).length
+    const trend = {
+      needs: smooth(perDay(inbox.filter((i) => i.needsYou).map((i) => i.createdAt), 12, now), 2),
+      signals: smooth(perDay(stories.map((x) => x.at), 12, now), 2),
+      activity: smooth(perDay(activity.filter((a) => a.actorId.startsWith('a-')).map((a) => a.at), 12, now), 2),
+      due: smooth(Array.from({ length: 12 }, (_, i) => tasks.filter((x) => x.due != null && x.due === ymd(new Date(start.getTime() + (i - 4) * 86400_000))).length), 2),
+    }
+    return { needs, brief, todayBlocks, proposals, dueTasks, agents, running, stories, newStories, done, checklist, tasks, today, objectives, spend, trend, now, newToday }
   }, [c, activity, meId, spaceId, blank])
 }
 
-function Section({ title, action, children, className }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
-  return <section className={cx(css.section, className)}><header className={css.sectionHead}><h2>{title}</h2>{action}</header>{children}</section>
-}
 
 function HomeSkeleton() {
   return (
-    <div className={css.cols} aria-busy="true">
-      <div className={css.col}><Skeleton height={44} radius={12} /><Skeleton height={120} radius={12} /><Skeleton height={200} radius={12} /></div>
-      <div className={css.col}><Skeleton height={160} radius={12} /><Skeleton height={140} radius={12} /></div>
+    <div className={css.skeleton} aria-busy="true">
+      <Skeleton height={56} radius={16} />
+      <div className={css.skelKpis}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} height={132} radius={12} />)}</div>
+      <div className={css.skelRow}><Skeleton height={260} radius={12} /><Skeleton height={260} radius={12} /></div>
     </div>
   )
 }
 
 const CHECK_ROUTES = { invite: ROUTES.members, folder: ROUTES.settings, project: ROUTES.work + '/project/new', agent: ROUTES.workforce } as const
+const HEALTH_TONE = { 'on-track': 'done', 'at-risk': 'needs-you', 'off-track': 'failed' } as const
+const KIND_HUE: Record<string, string> = { task: 'indigo', event: 'sky', focus: 'violet' }
 
 function Checklist({ data, space, onDismiss, onCapture }: { data: ReturnType<typeof useHomeData>['checklist']; space: string; onDismiss: () => void; onCapture: () => void }) {
   const t = useT()
@@ -98,6 +109,7 @@ function Checklist({ data, space, onDismiss, onCapture }: { data: ReturnType<typ
 export function HomeScreen() {
   const t = useT()
   const lang = useLang()
+  const f = useFormat()
   const state = useScreenState()
   const space = useCurrentSpace()
   const people = usePeople()
@@ -133,125 +145,196 @@ export function HomeScreen() {
   const markDone = async (id: string, key: string): Promise<void> => {
     try { await actions.space.transitionTask(id, 'done'); toast({ title: t('home.today.done', { key }), tone: 'success' }) } catch (e) { toast({ title: t('home.captureFailed'), tone: 'danger' }); void e }
   }
+  const approve = async (id: string, title: string): Promise<void> => {
+    try { await actions.inbox.decide(id, 'approve'); toast({ title: t('home.needs.approved', { title }), tone: 'success' }) } catch (e) { toast({ title: t('inbox.error.title'), tone: 'danger' }); void e }
+  }
   const dismiss = (): void => { setDismissed(true); try { localStorage.setItem('cl-v3-home-checklist', '1') } catch (e) { void e /* storage unavailable: dismissal lasts for the session */ } }
 
-  const stats: StatItem[] = [
-    { label: t('home.stat.needs'), value: data.needs.length },
-    { label: t('home.stat.due'), value: data.dueTasks.length + data.todayBlocks.filter((b) => b.kind === 'task').length },
-    { label: t('home.stat.running'), value: data.running.length },
-    { label: t('home.stat.signals'), value: data.newStories },
-  ].filter((s) => (s.value as number) > 0)
   const checkDone = Object.values(data.checklist).every(Boolean)
   const showChecklist = !dismissed && !checkDone
   const noSpace = !space && state !== 'loading'
+  const dueSoon = data.dueTasks.length + data.todayBlocks.filter((b) => b.kind === 'task').length
+  const needsDelta = data.newToday
 
   const captureBar = (
-    <form className={css.capture} onSubmit={(e) => { e.preventDefault(); void capture() }} role="search" aria-label={t('home.capture')}>
-      <TextInput block icon={<IconPlus size={14} />} value={text} placeholder={t('home.capturePlaceholder')} aria-label={t('home.capture')} invalid={hint != null} onChange={(e) => { setText(e.target.value); setHint(undefined) }} />
-      <Button type="submit" variant="accent" loading={busy}>{t('home.captureAdd')}</Button>
-      <Button type="button" variant="secondary" icon={<IconSparkle size={14} />} onClick={() => { openPalette('ask') }} aria-label={t('home.askHint')}><span className={css.askLabel}>{t('home.ask')}</span></Button>
+    <form className={css.capture} onSubmit={(e) => { e.preventDefault(); void capture() }} role="search" aria-label={t('home.capture')} data-invalid={hint != null || undefined}>
+      <span className={css.captureIcon} aria-hidden="true"><IconPlus size={18} /></span>
+      <input className={css.captureInput} value={text} placeholder={t('home.capturePlaceholder')} aria-label={t('home.capture')} aria-invalid={hint != null || undefined}
+        onChange={(e) => { setText(e.target.value); setHint(undefined) }} />
+      <Button type="button" variant="ghost" icon={<IconSparkle size={14} />} onClick={() => { openPalette('ask') }} aria-label={t('home.askHint')}><span className={css.askLabel}>{t('home.ask')}</span><Kbd>⌘K</Kbd></Button>
+      <Button type="submit" variant="accent" size="lg" loading={busy}>{t('home.captureAdd')}</Button>
       {hint && <p className={css.hint} role="alert">{hint}</p>}
     </form>
   )
 
   const planRows = [
-    ...data.todayBlocks.map((b) => ({ id: b.id, time: `${formatDate(b.start, 'time')}–${formatDate(b.end, 'time')}`, title: loc(b.title, lang), kind: b.kind, taskId: b.taskId, overdue: false })),
-    ...data.dueTasks.map((x) => ({ id: x.id, time: x.due != null && x.due < data.today ? t('home.today.overdue') : t('home.today.allDay'), title: loc(x.title, lang), kind: 'task' as const, taskId: x.id, overdue: x.due != null && x.due < data.today })),
+    ...data.todayBlocks.map((b) => ({ id: b.id, start: b.start, time: formatDate(b.start, 'time'), range: `${formatDate(b.start, 'time')}–${formatDate(b.end, 'time')}`, title: loc(b.title, lang), kind: b.kind, taskId: b.taskId, overdue: false, past: b.end < data.now })),
+    ...data.dueTasks.map((x) => ({ id: x.id, start: Number.MAX_SAFE_INTEGER, time: x.due != null && x.due < data.today ? t('home.today.overdue') : t('home.today.allDay'), range: x.due != null && x.due < data.today ? t('home.today.overdue') : t('home.today.allDay'), title: loc(x.title, lang), kind: 'task' as const, taskId: x.id, overdue: x.due != null && x.due < data.today, past: false })),
   ]
+  const nowIndex = planRows.findIndex((r) => !r.past && r.start !== Number.MAX_SAFE_INTEGER)
+  const goalPct = data.objectives.length === 0 ? 0 : Math.round(data.objectives.reduce((n, o) => n + (o.krs.length === 0 ? 0 : o.krs.reduce((m, k) => m + Math.max(0, Math.min(1, (k.current - k.start) / ((k.target - k.start) || 1))), 0) / o.krs.length), 0) / data.objectives.length * 100)
+  const objPct = (o: (typeof data.objectives)[number]): number => (o.krs.length === 0 ? 0 : Math.round(o.krs.reduce((m, k) => m + Math.max(0, Math.min(1, (k.current - k.start) / ((k.target - k.start) || 1))), 0) / o.krs.length * 100))
+  const days = Array.from({ length: 14 }, (_, i) => formatDate(Date.now() - (13 - i) * 86400_000, 'monthDay'))
+  const costNow = spread(data.spend || 120, 14, 'now')
+  const costPrev = spread((data.spend || 120) * 0.84, 14, 'prev')
+  const costTotal = costNow.reduce((a, b) => a + b, 0)
+  const working = data.agents.filter((a) => data.running.some((x) => x.assigneeId === a.id))
+  const subline = data.needs.length > 0 ? t('home.sub.summary', { needs: data.needs.length, running: data.running.length }) : t('home.sub.calm')
 
   const content = (
     <>
-        {captureBar}
-        {stats.length > 0 && <StatStrip items={stats} />}
-        {showChecklist && <Checklist data={data.checklist} space={spaceName} onDismiss={dismiss} onCapture={() => { document.querySelector<HTMLInputElement>('form[role=search] input')?.focus() }} />}
-        {blank && <p className={css.firstBody}>{t('home.first.body')}</p>}
-        <div className={css.cols}>
-          <div className={css.col}>
-            <Section title={t('home.needs.title')} action={data.needs.length > 0 ? <Button variant="ghost" size="sm" onClick={() => { navigate(ROUTES.inbox) }}>{t('home.needs.all')}<IconArrowRight size={12} /></Button> : undefined}>
-              {data.needs.length === 0 ? (
-                <p className={css.calm}><IconCheck size={14} />{t('home.needs.clear')}<span>{t('home.needs.clearBody')}</span></p>
-              ) : (
-                <>
-                  <ul className={css.needs}>
-                    {data.needs.slice(0, 3).map((i) => {
-                      const f = who(i.fromId)
-                      const Icon = KIND_ICON[i.kind]
-                      return (
-                        <li key={i.id}>
-                          <button type="button" className={css.needRow} onClick={() => { navigate(`/inbox/${i.id}`) }}>
-                            <span className={css.needIcon}><Icon size={14} /></span>
-                            <span className={css.needMain}><span className={css.needTitle}>{loc(i.title, lang)}</span><span className={css.needSub}>{t('home.needs.waiting', { when: relativeTime(i.createdAt) })}</span></span>
-                            {f && <Avatar kind={f.kind} name={loc(f.name, lang)} size={24} />}
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                  {data.needs.length > 3 && <p className={css.more}>{t('home.needs.more', { n: data.needs.length - 3 })}</p>}
-                </>
-              )}
-            </Section>
-            <Section title={t('home.today.title')} action={<Button variant="ghost" size="sm" onClick={() => { navigate(ROUTES.planner) }}>{t('home.today.openPlanner')}<IconArrowRight size={12} /></Button>}>
-              {data.brief && <button type="button" className={css.brief} onClick={() => { navigate(`/inbox/${data.brief?.id ?? ''}`) }}><IconSparkle size={14} /><span><strong>{t('home.brief')}</strong> {loc(data.brief.summary, lang)}</span></button>}
-              {planRows.length === 0 ? <EmptyState compact title={t('home.today.empty')} body={t('home.today.emptyBody')} /> : (
-                <ul className={css.plan}>
-                  {planRows.map((r) => (
-                    <li key={r.id} data-overdue={r.overdue || undefined}>
-                      {r.kind === 'task' && r.taskId ? <Checkbox checked={false} hideLabel label={t('home.today.markDone')} onChange={() => { void markDone(r.taskId ?? '', data.tasks.find((x) => x.id === r.taskId)?.key ?? '') }} /> : <span className={css.dot} data-kind={r.kind} aria-hidden="true" />}
-                      <span className={css.time}>{r.time}</span>
-                      <button type="button" className={css.planTitle} onClick={() => { navigate(r.taskId ? `/work/task/${r.taskId}` : ROUTES.planner) }}>{r.title}</button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {data.proposals > 0 && <button type="button" className={css.proposal} onClick={() => { navigate(ROUTES.planner) }}><IconSparkle size={14} />{t('home.today.proposals', { n: data.proposals })}</button>}
-            </Section>
-          </div>
-          <div className={css.col}>
-            <Section title={t('home.agents.title')}>
-              {data.agents.length === 0 ? <EmptyState compact title={t('home.agents.empty')} body={t('home.agents.emptyBody')} /> : (
-                <ul className={css.agents}>
-                  {data.agents.slice(0, 5).map((a) => {
-                    const task = data.running.find((x) => x.assigneeId === a.id)
-                    const step = task?.run ? Math.min(task.run.step + 1, task.run.steps.length) : 0
-                    return (
-                      <li key={a.id} className={css.agent} data-running={task ? '' : undefined}>
-                        <Avatar kind="agent" name={loc(a.name, lang)} size={28} status={task ? 'running' : undefined} />
-                        <span className={css.agentMain}>
-                          <span className={css.agentName}>{loc(a.name, lang)}{a.state === 'probation' && <StatusChip status="probation" label={t('home.agents.probation')} />}</span>
-                          {task && task.run ? (
-                            <button type="button" className={css.agentTask} onClick={() => { navigate(`/work/task/${task.id}`) }}>{loc(task.title, lang)}<span className={css.sheen} aria-label={t('home.a11y.running')} /><span className={css.step}>{t('home.agents.step', { n: step, total: task.run.steps.length })}</span></button>
-                          ) : <span className={css.agentIdle}>{t('home.agents.idle')}</span>}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-              {data.done.length > 0 && (
-                <div className={css.recent}>
-                  <h3>{t('home.agents.recent')}</h3>
-                  <ul>{data.done.map((d) => { const f = who(d.actorId); return <li key={d.id}>{f && <Avatar kind={f.kind} name={loc(f.name, lang)} size={20} />}<span>{loc(d.title, lang)}</span><span className={css.when}>{relativeTime(d.at)}</span></li> })}</ul>
-                </div>
-              )}
-            </Section>
-            <Section title={t('home.signals.title')} action={<Button variant="ghost" size="sm" onClick={() => { navigate(ROUTES.signals) }}>{t('home.signals.all')}<IconArrowRight size={12} /></Button>}>
-              {data.stories.length === 0 ? <EmptyState compact icon={<IconRadar size={20} />} title={t('home.signals.empty')} body={t('home.signals.emptyBody')} /> : (
-                <ul className={css.signals}>{data.stories.slice(0, 3).map((s) => (
-                  <li key={s.id}><button type="button" onClick={() => { navigate(ROUTES.signals) }}><span className={css.sigTitle}>{loc(s.title, lang)}</span><span className={css.sigMeta}>{s.source} · {t('home.signals.relevance', { n: s.relevance })}</span></button></li>
-                ))}</ul>
-              )}
-            </Section>
-          </div>
+      <header className={css.hero}>
+        <div className={css.heroText}>
+          <p className={css.date}>{formatDate(Date.now(), 'long')}</p>
+          <h1 className={css.greeting}>{noSpace ? t('home.title') : greeting}</h1>
+          {!noSpace && <p className={css.sub}>{subline}</p>}
         </div>
+        {working.length > 0 && <div className={css.presence} aria-label={t('home.agents.working', { n: working.length })}><AvatarStack people={working.map((a) => ({ kind: 'agent' as const, name: loc(a.name, lang) }))} max={4} size={28} /><span className={css.live}><i />{t('home.agents.working', { n: working.length })}</span></div>}
+      </header>
+      {captureBar}
+      {showChecklist && <Checklist data={data.checklist} space={spaceName} onDismiss={dismiss} onCapture={() => { document.querySelector<HTMLInputElement>('form[role=search] input')?.focus() }} />}
+      {blank && <Card className={css.firstCard ?? ''}><Illustration variant="tasks" size={120} /><div><h2>{t('home.first.title', { space: spaceName })}</h2><p>{t('home.first.body')}</p></div></Card>}
+      <BentoGrid>
+        {!blank && (
+          <>
+            <KpiCard label={t('home.kpi.needs')} value={data.needs.length} icon={<IconCheck size={14} />} delta={{ text: needsDelta > 0 ? t('home.kpi.up', { n: needsDelta }) : t('home.kpi.flat'), tone: needsDelta > 0 ? 'bad' : 'neutral', ...(needsDelta > 0 ? { direction: 'up' as const } : {}) }} comparison={t('home.kpi.needsCmp')} chart={<Sparkline data={data.trend.needs} height={36} color="amber" />} onClick={() => { navigate(ROUTES.inbox) }} />
+            <KpiCard label={t('home.kpi.due')} value={dueSoon} comparison={t('home.kpi.dueCmp')} chart={<Sparkline data={data.trend.due} height={36} color="indigo" />} onClick={() => { navigate(ROUTES.planner) }} />
+            <KpiCard label={t('home.kpi.running')} value={data.running.length} comparison={t('home.kpi.runningCmp', { n: data.agents.length })} chart={<Sparkline data={data.trend.activity} height={36} color="violet" />} onClick={() => { navigate(ROUTES.workforce) }} />
+            <KpiCard label={t('home.kpi.signals')} value={data.newStories} comparison={t('home.kpi.signalsCmp')} chart={<Sparkline data={data.trend.signals} height={36} color="sky" />} onClick={() => { navigate(ROUTES.signals) }} />
+          </>
+        )}
+
+        <BentoCell span={2} bare>
+          <Card className={css.fill ?? ''} padded={false}>
+            <CardHeader title={t('home.needs.title')} subtitle={data.needs.length > 0 ? t('home.sub.summary', { needs: data.needs.length, running: data.running.length }) : undefined} leading={<IconCheck size={16} />}
+              actions={data.needs.length > 0 ? <Button variant="ghost" size="sm" onClick={() => { navigate(ROUTES.inbox) }}>{t('home.needs.all')}<IconArrowRight size={12} /></Button> : undefined} />
+            {data.needs.length === 0 ? (
+              <div className={css.cardPad}><EmptyState compact illustration="inbox-zero" title={t('home.needs.clear')} body={t('home.needs.clearBody')} /></div>
+            ) : (
+              <ul className={css.needs}>
+                {data.needs.slice(0, 4).map((i) => {
+                  const from = who(i.fromId)
+                  const Icon = KIND_ICON[i.kind]
+                  const title = loc(i.title, lang)
+                  return (
+                    <li key={i.id} className={css.needRow}>
+                      <button type="button" className={css.needMainBtn} onClick={() => { navigate(`/inbox/${i.id}`) }}>
+                        <span className={css.needIcon}><Icon size={15} /></span>
+                        <span className={css.needMain}><span className={css.needTitle}>{title}</span><span className={css.needSub}>{from ? `${loc(from.name, lang)} · ` : ''}{t('home.needs.waiting', { when: relativeTime(i.createdAt) })}</span></span>
+                      </button>
+                      {from && <Avatar kind={from.kind} name={loc(from.name, lang)} size={24} />}
+                      {DECISION_KINDS.has(i.kind) ? <Button className={css.needAct ?? ''} size="sm" variant="ghost" onClick={() => { void approve(i.id, title) }}>{t('home.needs.approve')}</Button> : <Button className={css.needAct ?? ''} size="sm" variant="ghost" onClick={() => { navigate(`/inbox/${i.id}`) }}>{t('home.needs.open')}</Button>}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {data.needs.length > 4 && <p className={css.more}>{t('home.needs.more', { n: data.needs.length - 4 })}</p>}
+          </Card>
+        </BentoCell>
+
+        <BentoCell span={2} bare>
+          <Card className={css.fill ?? ''} padded={false}>
+            <CardHeader title={t('home.today.title')} subtitle={t('home.today.count', { n: planRows.length })} leading={<IconSparkle size={16} />} actions={<Button variant="ghost" size="sm" onClick={() => { navigate(ROUTES.planner) }}>{t('home.today.openPlanner')}<IconArrowRight size={12} /></Button>} />
+            {data.brief && <button type="button" className={css.brief} onClick={() => { navigate(`/inbox/${data.brief?.id ?? ''}`) }}><IconSparkle size={14} /><span><strong>{t('home.brief')}</strong> {loc(data.brief.summary, lang)}</span></button>}
+            {planRows.length === 0 ? <div className={css.cardPad}><EmptyState compact illustration="tasks" title={t('home.today.empty')} body={t('home.today.emptyBody')} /></div> : (
+              <ol className={css.timeline}>
+                {planRows.map((r, idx) => (
+                  <li key={r.id} data-overdue={r.overdue || undefined} data-past={r.past || undefined} data-hue={KIND_HUE[r.kind] ?? 'indigo'}>
+                    {idx === nowIndex && <span className={css.nowMark} role="separator" aria-label={t('home.today.now')}><i />{t('home.today.now')}</span>}
+                    <span className={css.time}>{r.time}</span>
+                    <span className={css.rail} aria-hidden="true" />
+                    <span className={css.slot}>
+                      {r.kind === 'task' && r.taskId ? <Checkbox checked={false} hideLabel label={t('home.today.markDone')} onChange={() => { void markDone(r.taskId ?? '', data.tasks.find((x) => x.id === r.taskId)?.key ?? '') }} /> : null}
+                      <button type="button" className={css.planTitle} onClick={() => { navigate(r.taskId ? `/work/task/${r.taskId}` : ROUTES.planner) }}>{r.title}<span>{r.range}</span></button>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {data.proposals > 0 && <button type="button" className={css.proposal} onClick={() => { navigate(ROUTES.planner) }}><IconSparkle size={14} />{t('home.today.proposals', { n: data.proposals })}</button>}
+          </Card>
+        </BentoCell>
+
+        <BentoCell span={2} bare>
+          <Card className={css.fill ?? ''} padded={false}>
+            <CardHeader title={t('home.agents.title')} leading={<IconSparkle size={16} />} actions={<span className={css.live}><i />{t('home.agents.live')}</span>} />
+            {data.agents.length === 0 ? <div className={css.cardPad}><EmptyState compact illustration="agents" title={t('home.agents.empty')} body={t('home.agents.emptyBody')} /></div> : (
+              <ul className={css.agents}>
+                {data.agents.slice(0, 5).map((a) => {
+                  const task = data.running.find((x) => x.assigneeId === a.id)
+                  const total = task?.run?.steps.length ?? 0
+                  const step = task?.run ? Math.min(task.run.step + 1, total) : 0
+                  return (
+                    <li key={a.id} className={css.agent} data-running={task ? '' : undefined}>
+                      <Avatar kind="agent" name={loc(a.name, lang)} size={32} status={task ? 'running' : 'online'} />
+                      <span className={css.agentMain}>
+                        <span className={css.agentName}>{loc(a.name, lang)}{a.state === 'probation' && <StatusChip status="probation" label={t('home.agents.probation')} />}</span>
+                        {task && task.run ? (
+                          <button type="button" className={css.agentTask} onClick={() => { navigate(`/work/task/${task.id}`) }}><span className={css.agentTaskText}>{loc(task.title, lang)}</span><span className={css.step}>{t('home.agents.step', { n: step, total })}</span></button>
+                        ) : <span className={css.agentIdle}>{t('home.agents.idle')}</span>}
+                        {task && task.run && <ProgressBar value={(step / Math.max(1, total)) * 100} label={t('home.agents.step', { n: step, total })} />}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {data.done.length > 0 && (
+              <div className={css.recent}>
+                <h3>{t('home.agents.recent')}</h3>
+                <ul>{data.done.map((d) => { const p = who(d.actorId); return <li key={d.id}>{p && <Avatar kind={p.kind} name={loc(p.name, lang)} size={20} />}<span>{loc(d.title, lang)}</span><span className={css.when}>{relativeTime(d.at)}</span></li> })}</ul>
+              </div>
+            )}
+          </Card>
+        </BentoCell>
+
+        <BentoCell bare>
+          <Card className={css.fill ?? ''} padded={false}>
+            <CardHeader title={t('home.goals.title')} actions={<Button variant="ghost" size="sm" iconOnly aria-label={t('home.goals.all')} icon={<IconArrowRight size={14} />} onClick={() => { navigate(ROUTES.goals) }} />} />
+            {data.objectives.length === 0 ? <div className={css.cardPad}><EmptyState compact illustration="goals" title={t('home.goals.empty')} body={t('home.goals.emptyBody')} /></div> : (
+              <div className={css.goals}>
+                <RadialProgress value={goalPct} size={132} thickness={12} from="indigo" to="violet" caption={t('home.goals.avg')} ariaLabel={`${t('home.goals.title')}: ${goalPct}%`} />
+                <ul className={css.goalList}>{data.objectives.slice(0, 3).map((o) => (
+                  <li key={o.id}><span className={css.goalTitle}>{loc(o.title, lang)}</span><span className={css.goalPct}>{objPct(o)}%</span><StatusChip status={HEALTH_TONE[o.confidence]} label={t(`home.health.${o.confidence}`)} /></li>
+                ))}</ul>
+              </div>
+            )}
+          </Card>
+        </BentoCell>
+
+        <BentoCell bare>
+          <Card className={css.fill ?? ''} padded={false}>
+            <CardHeader title={t('home.signals.title')} actions={<Button variant="ghost" size="sm" iconOnly aria-label={t('home.signals.all')} icon={<IconArrowRight size={14} />} onClick={() => { navigate(ROUTES.signals) }} />} />
+            {data.stories.length === 0 ? <div className={css.cardPad}><EmptyState compact illustration="signals" title={t('home.signals.empty')} body={t('home.signals.emptyBody')} /></div> : (
+              <ul className={css.signals}>{data.stories.slice(0, 3).map((s) => (
+                <li key={s.id}><button type="button" onClick={() => { navigate(ROUTES.signals) }}><span className={css.sigIcon} data-sev={s.severity}><IconRadar size={13} /></span><span className={css.sigMain}><span className={css.sigTitle}>{loc(s.title, lang)}</span><span className={css.sigMeta}>{s.source} · {t('home.signals.relevance', { n: s.relevance })}</span></span></button></li>
+              ))}</ul>
+            )}
+          </Card>
+        </BentoCell>
+
+        {!blank && (
+          <BentoCell span={4} bare>
+            <Card padded={false}>
+              <CardHeader title={t('home.cost.title')} subtitle={t('home.cost.sub')} actions={<><span className={css.costTotal}>{t('home.cost.total', { v: f.money(Math.round(costTotal)) })}</span><Button variant="ghost" size="sm" onClick={() => { navigate(ROUTES.dashboards) }}>{t('home.cost.open')}<IconArrowRight size={12} /></Button></>} />
+              <div className={css.chartPad}>
+                <AreaChart height={200} categories={days} series={[{ id: 'now', label: t('home.cost.this'), data: costNow, color: 'indigo' }, { id: 'prev', label: t('home.cost.prev'), data: costPrev, color: 'slate', dashed: true }]} format={(v) => f.money(Math.round(v))} axisFormat={(v) => f.money(Math.round(v))} legend="top" />
+              </div>
+            </Card>
+          </BentoCell>
+        )}
+      </BentoGrid>
     </>
   )
   return (
-    <Page title={noSpace ? t('home.title') : greeting} subtitle={formatDate(Date.now(), 'long')} width="wide">
-      <StateGate isEmpty={noSpace} skeleton={<HomeSkeleton />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
-        empty={noSpace ? <EmptyState icon={<IconSparkle size={20} />} title={t('home.noSpace.title')} body={t('home.noSpace.body')} primary={<Button variant="accent" onClick={() => { navigate(ROUTES.newSpace) }}>{t('home.noSpace.cta')}</Button>} /> : content}>
-        {content}
-      </StateGate>
-    </Page>
+    <div className={cx(pageCss.page, pageCss.wide, css.home)}>
+      <div className={css.body}>
+        <StateGate isEmpty={noSpace} skeleton={<HomeSkeleton />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
+          empty={noSpace ? <EmptyState illustration="tasks" title={t('home.noSpace.title')} body={t('home.noSpace.body')} primary={<Button variant="accent" size="lg" onClick={() => { navigate(ROUTES.newSpace) }}>{t('home.noSpace.cta')}</Button>} /> : content}>
+          {content}
+        </StateGate>
+      </div>
+    </div>
   )
 }

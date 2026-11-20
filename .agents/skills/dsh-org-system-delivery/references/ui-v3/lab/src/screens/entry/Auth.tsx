@@ -1,17 +1,17 @@
 /** A2/A3: sign in and create account on one surface, with browser hand-off, return page and profile step. */
 import { useEffect, useRef, useState } from 'react'
-import { Avatar, Button, Checkbox, Field, IconCheck, IconClose, IconAlert, IconLogoApple, IconLogoGithub, IconLogoGoogle, IconCopy, Tabs, TextInput, toast } from '../../ds/index.ts'
+import { Avatar, Button, Checkbox, Field, IconCheck, IconClose, IconAlert, IconCopy, Tabs, TextInput, toast } from '../../ds/index.ts'
 import { IconExternal } from '../../app/_pending/icons.tsx'
 import { useT } from '../../i18n/index.ts'
 import { navigate } from '../../app/router.ts'
 import type { ScreenProps } from '../../app/registry.ts'
 import { actions, useStore } from '../../store/index.ts'
 import { entry, errorCode, useEntry, type BrowserResult, type OAuthProvider } from '../../store/domains/entry.ts'
-import { ErrorNotice, Head, PasswordInput, SplitLayout, StrengthMeter } from './parts.tsx'
+import { BrandMark, ErrorNotice, Head, PasswordInput, SplitLayout, StrengthMeter } from './parts.tsx'
 import './i18n.ts'
 import css from './entry.module.css'
 
-const PROVIDERS: { id: OAuthProvider; icon: typeof IconLogoGoogle }[] = [{ id: 'google', icon: IconLogoGoogle }, { id: 'github', icon: IconLogoGithub }, { id: 'apple', icon: IconLogoApple }]
+const PROVIDERS: { id: 'google' | 'github' | 'apple' }[] = [{ id: 'google' }, { id: 'github' }, { id: 'apple' }]
 const EMAIL = /^\S+@\S+\.\S+$/
 
 function afterAuth(): void {
@@ -56,7 +56,7 @@ export function AuthScreen({ query }: ScreenProps) {
       <Head title={mode === 'login' ? t('entry.auth.signInTitle') : t('entry.auth.registerTitle')} sub={mode === 'login' ? t('entry.auth.signInSub') : t('entry.auth.registerSub')} />
       <Tabs appearance="pill" value={mode} onChange={setMode} label={t('entry.title.signIn')} items={[{ value: 'login', label: t('entry.auth.tabSignIn') }, { value: 'register', label: t('entry.auth.tabRegister') }]} />
       <div className={css.sso}>
-        {PROVIDERS.map(({ id, icon: Icon }) => <Button key={id} size="lg" icon={<Icon size={16} />} aria-label={t('entry.auth.withProvider', { p: t(`entry.provider.${id}`) })} onClick={() => { provider(id) }}>{t(`entry.provider.${id}`)}</Button>)}
+        {PROVIDERS.map(({ id }) => <Button key={id} size="lg" icon={<BrandMark id={id} />} aria-label={t('entry.auth.withProvider', { p: t(`entry.provider.${id}`) })} onClick={() => { provider(id) }}>{t(`entry.provider.${id}`)}</Button>)}
       </div>
       <div className={css.divider}>{t('entry.or')}</div>
       <form className={css.form} onSubmit={(e) => { e.preventDefault(); void submit() }} noValidate>

@@ -1,0 +1,16 @@
+.svg { display: block; flex: none; color: var(--ds-ill-text); overflow: visible; }
+.ring { fill: none; stroke: var(--ds-ill); stroke-opacity: 0.35; stroke-width: 1; }
+.orbit { fill: none; stroke: var(--ds-ill); stroke-opacity: 0.45; stroke-width: 1.2; stroke-dasharray: 2 5; stroke-linecap: round; }
+.star { fill: var(--ds-ill); fill-opacity: 0.7; }
+.spark { stroke: var(--ds-ill); stroke-opacity: 0.8; stroke-width: 1.6; stroke-linecap: round; fill: none; }
+.confetti > * { fill: var(--ds-ill); fill-opacity: 0.8; }
+.confetti > :nth-child(2) { fill: var(--dsx-cat-amber); }
+.confetti > :nth-child(3) { fill: var(--dsx-cat-rose); }
+.confetti > :nth-child(5) { fill: var(--dsx-cat-sky); }
+.shadowTile { fill: rgb(16 24 40 / 10%); filter: blur(5px); }
+.tile { fill: var(--dsx-raised); stroke: var(--dsx-strong); stroke-width: 1; }
+.glyph { color: var(--ds-ill-text); }
+@media (prefers-reduced-motion: no-preference) {
+  .orbit { animation: orbit 60s linear infinite; transform-origin: 80px 82px; }
+}
+@keyframes orbit { to { stroke-dashoffset: -70; } }

@@ -1,6 +1,6 @@
 /** B3 Space settings: identity (rename, icon, accent, purpose), linked folders (attach, sync, detach), archive and delete. */
 import { useEffect, useState } from 'react'
-import { Button, Dialog, EmptyState, Field, IconAlert, IconArchive, IconRestore, IconTrash, ListRow, Notice, StatusChip, Tabs, cx, TextArea, TextInput, confirm, toast } from '../../ds/index.ts'
+import { Button, Dialog, EmptyState, Field, IconAlert, IconArchive, IconMore, IconRestore, IconTrash, ListRow, Menu, Notice, StatusChip, Tabs, cx, TextArea, TextInput, confirm, toast } from '../../ds/index.ts'
 import { IconFolder, IconSync } from '../../domain/ui-space/icons.tsx'
 import { AccentPicker, IconPicker, SpaceTile } from '../../domain/ui-space/SpaceParts.tsx'
 import { actions, store, useCurrentSpace, useStore, type Accent, type Mount, type Space } from '../../store/index.ts'
@@ -26,7 +26,7 @@ function General({ space, canManage }: { space: Space; canManage: boolean }) {
   const [purpose, setPurpose] = useState(loc(space.purpose))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { setName(loc(space.name)); setIcon(space.icon); setAccent(space.accent); setPurpose(loc(space.purpose)) }, [space.id, space.revision]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setName(loc(space.name)); setIcon(space.icon); setAccent(space.accent); setPurpose(loc(space.purpose)) }, [space.id, space.revision])
   const canRename = store.hasMethod('space.renameSpace')
   const dirty = name !== loc(space.name) || icon !== space.icon || accent !== space.accent || purpose !== loc(space.purpose)
   const save = async (): Promise<void> => {
@@ -81,6 +81,7 @@ function Folders({ space, canManage }: { space: Space; canManage: boolean }) {
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
   const [syncing, setSyncing] = useState<string[]>([])
+  const [menuFor, setMenuFor] = useState<string | null>(null)
   const add = async (): Promise<void> => {
     setAdding(true); setErr('')
     try { await actions.spaceExt.attachMount(space.id, path); setPath(''); toast({ title: t('space.folders.linked'), tone: 'success' }) } catch (e) { setErr(errorText(e)) } finally { setAdding(false) }
@@ -102,12 +103,15 @@ function Folders({ space, canManage }: { space: Space; canManage: boolean }) {
         {space.mounts.length === 0
           ? <EmptyState compact icon={<IconFolder size={20} />} title={t('space.folders.empty')} body={t('space.folders.emptyBody')} />
           : <div className={css.rows}>{space.mounts.map((m) => (
-            <ListRow key={m.id} leading={<IconFolder size={16} />} title={<code className={css.path}>{m.path}</code>}
+            <ListRow key={m.id} className={css.folderRow ?? ''} leading={<IconFolder size={16} />} title={<code className={css.path}>{m.path}</code>}
               subtitle={m.synced ? undefined : t('space.folders.unsyncedHint')}
               trailing={<span className={css.rowActions}>
                 <StatusChip status={m.synced ? 'done' : 'queued'} label={m.synced ? t('space.folders.statusSynced') : t('space.folders.statusNot')} />
-                <Button size="sm" icon={<IconSync size={14} />} loading={syncing.includes(m.id)} disabled={!canManage} onClick={() => { void sync(m) }}>{t('space.folders.sync')}</Button>
-                <Button size="sm" variant="ghost" disabled={!canManage} onClick={() => { void detach(m) }}>{t('space.folders.detach')}</Button>
+                <Button size="sm" variant="ghost" className={css.hoverAct} icon={<IconSync size={14} />} loading={syncing.includes(m.id)} disabled={!canManage} onClick={() => { void sync(m) }}>{t('space.folders.sync')}</Button>
+                <Menu open={menuFor === m.id} onClose={() => { setMenuFor(null) }} portal align="end"
+                  items={[{ id: 'sync', label: t('space.folders.sync'), icon: <IconSync size={14} />, disabled: !canManage }, { type: 'separator', id: 's' }, { id: 'detach', label: t('space.folders.detach'), icon: <IconTrash size={14} />, danger: true, disabled: !canManage }]}
+                  onSelect={(x) => { setMenuFor(null); if (x === 'sync') void sync(m); else void detach(m) }}
+                  anchor={<Button iconOnly size="sm" variant="ghost" aria-label={t('space.folders.more')} aria-haspopup="menu" aria-expanded={menuFor === m.id} icon={<IconMore size={16} />} onClick={() => { setMenuFor(menuFor === m.id ? null : m.id) }} />} />
               </span>} />))}</div>}
         {canManage && (
           <form className={css.addFolder} onSubmit={(e) => { e.preventDefault(); void add() }}>

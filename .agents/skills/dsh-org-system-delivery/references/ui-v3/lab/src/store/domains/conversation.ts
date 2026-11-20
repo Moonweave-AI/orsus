@@ -26,10 +26,15 @@ export interface Tool {
 }
 export interface Att { id: Id; name: string; kind: 'image' | 'file' | 'ref-file' | 'ref-session'; size?: string }
 export interface Usage { inTok: number; outTok: number; cache: number; secs: number; cost: number; tools: number }
-export type Scope = 'once' | 'hour' | 'always'
+export type Scope = string
+export interface ScopeOption { value: string; label: Text }
 export interface ApprovalReq {
   action: Text; target: string; reason: Text; effects: Text[]; risk: 'low' | 'risky'; command?: string
   state: 'pending' | 'approved' | 'denied' | 'expired' | 'auto'; scope?: Scope; decidedAt?: number
+  /** Replaces the default once / hour / always choices (an empty list hides the scope row). */
+  scopes?: ScopeOption[]
+  /** Budget the approval commits, e.g. "$120 / month"; shown next to the scope. */
+  budget?: Text
 }
 export interface QuestionOption { label: Text; desc?: Text }
 export interface AskQuestion { title: Text; options: QuestionOption[]; free: boolean }
@@ -37,7 +42,22 @@ export interface Question { questions: AskQuestion[]; answers: (string | null)[]
 export interface Plan { title: Text; steps: Text[]; state: 'pending' | 'approved' | 'rejected'; note?: string }
 export interface ChangedFile { path: string; status: 'M' | 'A' | 'D'; add: number; del: number; oldText: string; newText: string; reviewed?: boolean }
 export interface Presented { name: string; kind: 'md' | 'pdf' | 'image' | 'code'; size: string; summary: Text }
-export type Item =
+/** Charter / requisition draft reviewed in a Creator session (`SpecReviewPanel`). */
+export interface HireDraft { roleName: Text; circleId: Id; circleName: Text; purpose: Text; kind: 'standing' | 'temporary'; duties: Text[]; autonomy: 'ask' | 'notify' | 'auto'; budget: number; probationDays: number; roleId?: Id }
+export interface SpecRow { label: Text; value: Text }
+export interface Spec {
+  title: Text; eyebrow: Text; rows: SpecRow[]; state: 'pending' | 'approved' | 'rejected'; note?: string
+  /** Current and proposed text of a charter edit; the proposed text is editable before approval. */
+  before?: Text; after?: Text
+  /** Which "Edit details" editor opens: the hire form, or the charter text. */
+  edit?: 'hire' | 'charter'
+  hire?: HireDraft
+}
+/** Automation drafted in conversation (`ScheduleCreateCard`). */
+export interface ScheduleDraft { kind: 'schedule' | 'rule'; name: Text; when: Text; what: Text; whoId: Id; needsApproval: boolean; state: 'draft' | 'enabled' | 'discarded'; automationId?: Id }
+/** A finished object the agent produced, linked from the transcript (agent on probation, charter version, archive receipt). */
+export interface EntityCardData { type: 'resident' | 'charter' | 'offboarding' | 'automation'; id: Id; title: Text; body: Text; href: string; action: Text }
+export type ItemBody =
   | { id: Id; kind: 'user'; text: Text; at: number; atts?: Att[] }
   | { id: Id; kind: 'assistant'; text: Text; at: number; streaming?: boolean; usage?: Usage }
   | { id: Id; kind: 'reasoning'; text: Text; secs: number; live?: boolean }
@@ -45,18 +65,26 @@ export type Item =
   | { id: Id; kind: 'approval'; req: ApprovalReq; at: number }
   | { id: Id; kind: 'question'; q: Question; at: number }
   | { id: Id; kind: 'plan'; plan: Plan; at: number }
+  | { id: Id; kind: 'spec'; spec: Spec; at: number }
+  | { id: Id; kind: 'schedule'; draft: ScheduleDraft; at: number }
+  | { id: Id; kind: 'entity'; card: EntityCardData; at: number }
   | { id: Id; kind: 'deliverables'; files: ChangedFile[]; presented: Presented[]; at: number }
   | { id: Id; kind: 'notice'; text: Text; tone: 'info' | 'warn' | 'danger'; at: number }
+/** Every item may carry its author (a person id): channels show several speakers in one transcript. */
+export type Item = ItemBody & { authorId?: Id }
 export interface Todo { id: Id; text: Text; status: 'todo' | 'doing' | 'done' }
 export interface Queued { id: Id; text: string }
 export interface Job { id: Id; command: string; status: 'running' | 'done' | 'failed'; output: string; startedAt: number }
-export interface SessionGoal { text: string; status: 'active' | 'paused' | 'complete'; turns: number; budget: number }
+export interface SessionGoal { text: Text; status: 'active' | 'paused' | 'complete'; turns: number; budget: number }
 export type Permission = 'read-only' | 'workspace-write' | 'auto-review' | 'full-access'
+/** Scripted session kinds: Creator sessions (hire, offboard, charter, automation), an agent's own session, and a channel run. */
+export interface FlowInfo { key: string; kind: 'hire' | 'offboard' | 'charter' | 'automation' | 'agent' | 'channel-run'; params: Record<string, string> }
 export interface Lineage { parent?: { id: Id; title: Text }; children: { id: Id; name: Text; status: 'running' | 'done'; task: Text }[] }
 export interface Extra {
   goal: SessionGoal | null; todos: Todo[]; queue: Queued[]; jobs: Job[]; ctx: number; ctxMax: number
   permission: Permission; planMode: boolean; model: string; effort: 'low' | 'medium' | 'high'
   lineage: Lineage; turns: number; steps: number; tokens: number
+  flow?: FlowInfo
 }
 export interface Conv { items: Item[]; extra: Extra }
 export const MODELS = ['DeepSeek-V4.1-Flash', 'Claude Sonnet 5.5', 'Claude Opus 5', 'GPT-5.2'] as const
@@ -147,7 +175,7 @@ function demoConv(): Conv {
   const e = newExtra('DeepSeek-V4.1-Flash')
   e.todos = [{ id: 'td1', text: L('Find why the order is unstable', '找出顺序不稳定的原因'), status: 'done' }, { id: 'td2', text: L('Sort files and replace the timestamp', '排序文件并替换时间戳'), status: 'done' }, { id: 'td3', text: L('Verify over 200 runs', '连续运行 200 次验证'), status: 'done' }]
   e.ctx = 38_400; e.turns = 1; e.steps = 7; e.tokens = 19_660
-  e.goal = { text: 'Keep the export test green for a week', status: 'active', turns: 3, budget: 8 }
+  e.goal = { text: L('Keep the export test green for a week', '让导出测试保持一周全绿'), status: 'active', turns: 3, budget: 8 }
   e.jobs = [{ id: 'j1', command: 'pnpm test export --watch', status: 'running', startedAt: now() - 0.2 * H, output: ' ✓ tests/export.test.ts (1)\n Waiting for file changes…\n' }]
   e.lineage = { children: [{ id: 'sub1', name: L('Test runner', '测试执行者'), status: 'done', task: L('Run the repeated export test', '重复运行导出测试') }] }
   return { items, extra: e }
@@ -231,11 +259,13 @@ async function streamText(id: Id, itemId: Id, full: Text): Promise<void> {
 
 interface Script { id: Id; prompt: string; planMode: boolean; permission: Permission }
 const has = (s: string, re: RegExp): boolean => re.test(s.toLowerCase())
+/** Does this item wait for the human (approval, question, plan or spec review)? */
+export const isPending = (i: Item): boolean => (i.kind === 'approval' && i.req.state === 'pending') || (i.kind === 'question' && i.q.state === 'pending') || (i.kind === 'plan' && i.plan.state === 'pending') || (i.kind === 'spec' && i.spec.state === 'pending') || (i.kind === 'schedule' && i.draft.state === 'draft')
 
 async function toolRow(id: Id, groupId: Id, tool: Tool, work: (patch: (p: Partial<Tool>) => void) => Promise<void> = async () => wait(id, 700)): Promise<void> {
   mut(id, (c) => ({ ...c, items: c.items.map((i) => (i.id === groupId && i.kind === 'tools' ? { ...i, tools: [...i.tools, { ...tool, status: 'running' as const }] } : i)) }))
   const t0 = performance.now()
-  await work((p) => { patchTool(id, groupId, tool.id, p) })
+  try { await work((p) => { patchTool(id, groupId, tool.id, p) }) } catch (e) { if (!(e instanceof Cancelled)) patchTool(id, groupId, tool.id, { status: 'failed', ms: Math.round(performance.now() - t0) }); throw e }
   patchTool(id, groupId, tool.id, { status: tool.status === 'failed' ? 'failed' : 'ok', ms: Math.round(performance.now() - t0) })
   mut(id, (c) => ({ ...c, extra: { ...c.extra, steps: c.extra.steps + 1 } }))
 }
@@ -341,7 +371,7 @@ async function drive(id: Id, fn: () => Promise<void>): Promise<void> {
   } finally {
     runs.delete(id)
     convCore.setLive(id, false)
-    const pending = getConv(id)?.items.some((i) => (i.kind === 'approval' && i.req.state === 'pending') || (i.kind === 'question' && i.q.state === 'pending') || (i.kind === 'plan' && i.plan.state === 'pending')) ?? false
+    const pending = getConv(id)?.items.some(isPending) ?? false
     if (store.get('sessions', id)) store.update('sessions', id, { status: pending ? 'needs-you' : 'idle', updatedAt: now() }, 'session', 'Idle', { quiet: true })
     // Send the next queued message.
     const q = getConv(id)?.extra.queue ?? []
@@ -365,6 +395,7 @@ export const convActions = {
     const c = getConv(id)
     if (!c) return
     if (convCore.live.has(id) || c.items.some((i) => (i.kind === 'approval' && i.req.state === 'pending') || (i.kind === 'question' && i.q.state === 'pending'))) { patchExtra(id, { queue: [...c.extra.queue, { id: uid('qm'), text }] }); return }
+    if (c.extra.flow) { await flowHooks.followUp?.(id, text, atts); return }
     const goal = text.match(/^\/goal\s+(.+)/)
     if (goal) { patchExtra(id, { goal: { text: goal[1] as string, status: 'active', turns: 0, budget: 8 } }); return }
     pushItem(id, { id: uid('u'), kind: 'user', text, at: now(), ...(atts?.length ? { atts } : {}) })
@@ -384,7 +415,7 @@ export const convActions = {
   },
   decideApproval(id: Id, itemId: Id, ok: boolean, scope: Scope = 'once'): void {
     patchItem<'approval'>(id, itemId, { req: { ...(getConv(id)?.items.find((i) => i.id === itemId) as Extract<Item, { kind: 'approval' }>).req, state: ok ? 'approved' : 'denied', scope, decidedAt: now() } })
-    void actions.session.decideApproval(id, itemId, ok, scope).catch(() => undefined)
+    void actions.session.decideApproval(id, itemId, ok, scope === 'hour' || scope === 'always' ? scope : 'once').catch(() => undefined)
     const w = waiters.get(itemId)
     if (w) { w({ ok, scope }); return }
     void drive(id, () => runContinuation(id, ok ? L('Approved. I published the draft and the preview link is ready.', '已批准。我已发布草稿，预览链接已就绪。') : L('Understood, I did not publish anything. The draft stays in the workspace.', '明白，我没有发布任何内容。草稿仍保留在工作区里。')))
@@ -402,6 +433,41 @@ export const convActions = {
     patchExtra(id, { planMode: false })
     void drive(id, () => runContinuation(id, ok ? L('Plan approved. I will start with step 1 and report after each step.', '方案已批准。我会从第 1 步开始，并在每一步后汇报。') : L('Understood, I will revise the plan with your note.', '明白，我会根据你的备注修改方案。')))
   },
+  /** Decide a spec review; the Creator script waiting on the item receives `{ ok, spec }` (the edited draft). */
+  decideSpec(id: Id, itemId: Id, ok: boolean, edited?: Partial<Spec>): void {
+    const cur = (getConv(id)?.items.find((i) => i.id === itemId) as Extract<Item, { kind: 'spec' }> | undefined)?.spec
+    if (!cur) return
+    const next: Spec = { ...cur, ...edited, state: ok ? 'approved' : 'rejected' }
+    patchItem<'spec'>(id, itemId, { spec: next })
+    const w = waiters.get(itemId)
+    if (w) { w({ ok, spec: next }); return }
+    void drive(id, () => runContinuation(id, ok ? L('Approved. I will continue with the next step.', '已批准，我会继续下一步。') : L('Understood, I will not go ahead.', '明白，我不会继续。')))
+  },
+  /** "Edit details" on a hire review: replace the drafted values shown in the review rows. */
+  setSpecDraft(id: Id, itemId: Id, draft: HireDraft): void {
+    const cur = (getConv(id)?.items.find((i) => i.id === itemId) as Extract<Item, { kind: 'spec' }> | undefined)?.spec
+    if (!cur) return
+    const lang = (v: Text): { en: string; zh: string } => (typeof v === 'string' ? { en: v, zh: v } : v)
+    const join = (xs: Text[], f: 'en' | 'zh'): string => xs.map((x) => lang(x)[f]).join(' · ')
+    const val = (en: string, zh: string): Text => ({ en, zh })
+    const rows: SpecRow[] = [
+      { label: val('Role', '岗位'), value: draft.roleName }, { label: val('Circle', '圈子'), value: draft.circleName }, { label: val('Purpose', '目的'), value: draft.purpose },
+      { label: val('Duties', '职责'), value: val(join(draft.duties, 'en'), join(draft.duties, 'zh')) },
+      { label: val('Autonomy', '自主程度'), value: draft.autonomy === 'ask' ? val('Ask before acting', '行动前先询问') : draft.autonomy === 'notify' ? val('Act, then tell me', '先行动，再告诉我') : val('Act on its own', '自主行动') },
+      { label: val('Budget', '预算'), value: val(`$${draft.budget} / month`, `每月 ${draft.budget} 美元`) },
+      { label: val('Probation', '试用期'), value: draft.kind === 'temporary' ? val('None (temporary)', '无（临时）') : val(`${draft.probationDays} days`, `${draft.probationDays} 天`) },
+    ]
+    patchItem<'spec'>(id, itemId, { spec: { ...cur, hire: draft, rows } })
+  },
+  /** Enable or discard an automation drafted in conversation; the script waiting on the item receives the outcome. */
+  decideSchedule(id: Id, itemId: Id, ok: boolean, edited?: Partial<ScheduleDraft>): void {
+    const cur = (getConv(id)?.items.find((i) => i.id === itemId) as Extract<Item, { kind: 'schedule' }> | undefined)?.draft
+    if (!cur) return
+    const draft: ScheduleDraft = { ...cur, ...edited, state: ok ? 'enabled' : 'discarded' }
+    const w = waiters.get(itemId)
+    if (w) { w({ ok, draft }); return }
+    patchItem<'schedule'>(id, itemId, { draft })
+  },
   setExtra: patchExtra,
   setGoal(id: Id, goal: SessionGoal | null): void { patchExtra(id, { goal }) },
   markReviewed(id: Id, itemId: Id, path: string, reviewed: boolean): void { mut(id, (c) => ({ ...c, items: c.items.map((i) => (i.id === itemId && i.kind === 'deliverables' ? { ...i, files: i.files.map((f) => (f.path === path ? { ...f, reviewed } : f)) } : i)) })) },
@@ -409,18 +475,30 @@ export const convActions = {
   /** A session left in `running` by the seed starts moving when it is opened. */
   resumeIfRunning(id: Id): void {
     const x = store.get('sessions', id)
-    if (!x || x.status !== 'running' || convCore.live.has(id) || x.id === 's-1') return
+    if (!x || x.status !== 'running' || convCore.live.has(id) || x.id === 's-1' || getConv(id)?.extra.flow) return
     void drive(id, async () => { await wait(id, 900); await runContinuation(id, L('I read the invoice schema. Two tables hold line items; I would add a metered usage table next to them and dual-write for a week before switching.', '我读完了发票结构：有两张表保存明细。我会在旁边新增一张按量用量表，并在切换前双写一周。')) })
   },
   /** `workspace.deleteSession`: be-gap (no Remote deletes a session). Soft delete with the shared 8 second undo. */
   deleteSession: (id: Id) => store.call('workspace.deleteSession', { write: true }, () => store.softDelete('sessions', id, 'session')),
-  fork: (id: Id) => actions.session.fork(id),
+  /** Forks the session and copies its transcript so the branch starts from the same history. */
+  fork: async (id: Id) => { const f = await actions.session.fork(id); const src = getConv(id); if (src) convCore.set(f.id, JSON.parse(JSON.stringify(src)) as Conv); return f },
 }
 /** Does the session have anything waiting for the human? */
-export function pendingOf(c: Conv | undefined): { approval?: Extract<Item, { kind: 'approval' }>; question?: Extract<Item, { kind: 'question' }>; plan?: Extract<Item, { kind: 'plan' }> } {
+export function pendingOf(c: Conv | undefined): { approval?: Extract<Item, { kind: 'approval' }>; question?: Extract<Item, { kind: 'question' }>; plan?: Extract<Item, { kind: 'plan' }>; spec?: Extract<Item, { kind: 'spec' }> } {
   if (!c) return {}
+  const spec = c.items.find((i): i is Extract<Item, { kind: 'spec' }> => i.kind === 'spec' && i.spec.state === 'pending')
   const approval = c.items.find((i): i is Extract<Item, { kind: 'approval' }> => i.kind === 'approval' && i.req.state === 'pending')
   const question = c.items.find((i): i is Extract<Item, { kind: 'question' }> => i.kind === 'question' && i.q.state === 'pending')
   const plan = c.items.find((i): i is Extract<Item, { kind: 'plan' }> => i.kind === 'plan' && i.plan.state === 'pending')
-  return { ...(approval ? { approval } : {}), ...(question ? { question } : {}), ...(plan ? { plan } : {}) }
+  return { ...(approval ? { approval } : {}), ...(question ? { question } : {}), ...(plan ? { plan } : {}), ...(spec ? { spec } : {}) }
+}
+
+/** Late-bound handlers so the Creator scripts (`creator.ts`) can plug into this module without an import cycle. */
+export const flowHooks: { followUp?: (id: Id, text: string, atts?: Att[]) => Promise<void>; resume?: (id: Id) => Promise<void> } = {}
+
+/** Scripting kit shared with `creator.ts` and `channelRuns.ts`: transcript mutation, timing and the pause-for-human primitive. */
+export const kit = {
+  uid, L, now, mut, patchExtra, pushItem, patchItem, patchTool, toolRow, streamText, streamOutput, wait, decision, drive, newExtra, runContinuation, Cancelled,
+  /** Session record + transcript for a scripted conversation. */
+  start(id: Id, items: Item[], extra: Extra): void { convCore.set(id, { items, extra }) },
 }

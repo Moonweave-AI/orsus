@@ -1,11 +1,11 @@
-/** Grouped task list (C7): group by status, project, assignee, priority or due week; groups collapse. */
+/** Grouped task list (C7): one card with sticky collapsible group headers and rich rows; group by status, project, assignee or priority. */
 import { useState } from 'react'
-import { ListRow, StatusChip } from '../../ds/index.ts'
+import { IconChevronDown } from '../../ds/index.ts'
 import { loc, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { type Task } from '../../store/index.ts'
 import { navigate } from '../../app/router.ts'
-import { CHIP, PRIORITIES, STATUS_ORDER, effStatus } from './model.ts'
-import { Avatar, DueBadge, PriorityDot, useTaskCard } from './parts.tsx'
+import { PRIORITIES, STATUS_ORDER, effStatus, workHref } from './model.ts'
+import { Avatar, DueChip, PriorityMark, ProjectTag, StatusGlyph, useTaskCard, useTaskCat } from './parts.tsx'
 import css from './work.module.css'
 
 export type GroupBy = 'status' | 'project' | 'assignee' | 'priority'
@@ -14,13 +14,20 @@ function TaskRow({ task, selected }: { task: Task; selected: boolean }) {
   const t = useT()
   const lang = useLang()
   const c = useTaskCard()(task)
+  const cat = useTaskCat()(task)
   const s = effStatus(task)
+  const open = (): void => { navigate(workHref(`/work/task/${task.id}`)) }
   return (
-    <ListRow selected={selected} onClick={() => { navigate(`/work/task/${task.id}`) }}
-      leading={<StatusChip status={CHIP[s]} label={t(`common.status_${s}`)} className={css.rowChip} />}
-      title={<span className={css.rowTitle}>{loc(task.title, lang)}</span>}
-      subtitle={<span className={css.rowSub}><code>{task.key}</code>{c.project ? ` · ${c.project}` : ''}</span>}
-      trailing={<span className={css.rowTrail}><PriorityDot priority={task.priority} /><DueBadge task={task} />{c.who ? <Avatar kind={c.who.kind} name={c.who.name} size={24} /> : <span className={css.unassigned}>{t('common.unassigned')}</span>}</span>} />
+    <div className={css.trow} role="button" tabIndex={0} aria-pressed={selected} data-selected={selected || undefined} onClick={open}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open() } }}>
+      <StatusGlyph status={s} />
+      <code className={css.tkey}>{task.key}</code>
+      <span className={css.ttitle} data-done={s === 'done' || s === 'cancelled' || undefined}>{loc(task.title, lang)}</span>
+      <span className={css.tproj}>{c.project && <ProjectTag name={c.project} cat={cat} />}</span>
+      <PriorityMark priority={task.priority} />
+      <span className={css.tdue}><DueChip task={task} /></span>
+      {c.who ? <Avatar kind={c.who.kind} name={c.who.name} size={24} /> : <span className={css.tnobody} role="img" aria-label={t('common.unassigned')} title={t('common.unassigned')} />}
+    </div>
   )
 }
 
@@ -40,14 +47,18 @@ export function ListView({ tasks, selectedId, groupBy = 'status' }: { tasks: Tas
   for (const x of tasks) { const { k, label } = keyOf(x); const g = map.get(k) ?? { label, items: [] }; g.items.push(x); map.set(k, g) }
   const groups = [...map.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[1].label.localeCompare(b[1].label, f.lang))
   return (
-    <div className={css.groups}>
+    <div className={css.listCard}>
       {groups.map(([k, { label, items }]) => {
         const closed = collapsed.includes(k)
+        const done = items.filter((x) => effStatus(x) === 'done').length
         return (
           <section key={k} className={css.group}>
             <h2 className={css.groupHead}>
               <button type="button" aria-expanded={!closed} onClick={() => { setCollapsed(closed ? collapsed.filter((x) => x !== k) : [...collapsed, k]) }}>
-                <span className={css.chev} data-closed={closed || undefined} aria-hidden="true">▾</span>{label}<span className={css.count}>{items.length}</span>
+                <span className={css.chev} data-closed={closed || undefined}><IconChevronDown size={14} /></span>
+                {groupBy === 'status' && <StatusGlyph status={k as Task['status']} size={14} />}
+                <span className={css.groupName}>{label}</span><span className={css.count}>{items.length}</span>
+                {groupBy !== 'status' && done > 0 && <span className={css.groupDone}>{t('work.group.doneN', { n: done })}</span>}
               </button>
             </h2>
             {!closed && <div className={css.rows}>{items.map((x) => <TaskRow key={x.id} task={x} selected={x.id === selectedId} />)}</div>}

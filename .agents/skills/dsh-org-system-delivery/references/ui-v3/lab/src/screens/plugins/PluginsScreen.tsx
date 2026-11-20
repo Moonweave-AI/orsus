@@ -1,6 +1,6 @@
 /** H2 plugins: market browse/search, installed list, detail sheet (enable, configure, remove with undo), install dialog. */
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Checkbox, Dialog, EmptyState, Field, FilterBar, IconCheck, IconPuzzle, IconTrash, ListRow, Notice, ProgressBar, Segmented, Select, Sheet, SkeletonRows, StatusChip, Switch, Tabs, TextInput, toast, confirm, type FilterChip } from '../../ds/index.ts'
+import { Button, Card, Checkbox, Dialog, EmptyState, Field, FilterBar, IconCheck, IconPuzzle, IconStar, IconTrash, Illustration, Notice, ProgressBar, Segmented, Select, Sheet, Skeleton, StatusChip, Switch, Tabs, TextInput, toast, confirm, type FilterChip } from '../../ds/index.ts'
 import { useFormat, useLoc, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
@@ -17,6 +17,9 @@ import css from './plugins.module.css'
 const metaOf = (id: string): PluginMeta | undefined => PLUGIN_META[id]
 const isInstalled = (p: Plugin): boolean => p.kind === 'installed'
 const SOURCES: InstallSource[] = ['package', 'git', 'tarball', 'path']
+const CAT_HUE: Record<string, string> = { integrations: 'sky', data: 'emerald', productivity: 'amber', dev: 'violet' }
+/** Demo rating in 4.2 to 4.9, stable per plugin id (the Host has no rating field yet). */
+const ratingOf = (id: string): string => (4.2 + ([...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 8) / 10).toFixed(1)
 const CATS = ['all', 'integrations', 'data', 'productivity', 'dev'] as const
 
 function PermLine({ perm }: { perm: string }) {
@@ -50,7 +53,7 @@ function Detail({ id }: { id: string }) {
   }
   return (
     <Sheet open onClose={close} title={p?.name ?? t('plug.title.detail')} width={480}
-      footer={p && isInstalled(p) ? <><Button variant="danger" icon={<IconTrash size={14} />} onClick={() => { void remove() }}>{t('plug.detail.remove')}</Button><Button onClick={close}>{t('common.close')}</Button></> : <Button onClick={close}>{t('common.close')}</Button>}>
+      footer={p && isInstalled(p) ? <><Button variant="danger-soft" icon={<IconTrash size={14} />} onClick={() => { void remove() }}>{t('plug.detail.remove')}</Button><Button onClick={close}>{t('common.close')}</Button></> : <Button onClick={close}>{t('common.close')}</Button>}>
       {!p ? <EmptyState title={t('plug.detail.notFound')} body={t('plug.detail.notFoundBody')} primary={<Button onClick={close}>{t('plug.detail.back')}</Button>} /> : (
         <div className={css.body}>
           <div className={css.detailHead}><span className={css.tile}>{p.name.charAt(0)}</span><div><h3>{p.name}</h3><div className={css.sub}>{t('plug.by', { a: p.author })} · {t('plug.v', { v: p.version })}</div></div></div>
@@ -113,7 +116,7 @@ function InstallDialog() {
         {(phase === 'idle' || phase === 'resolving') && (
           <form onSubmit={(e) => { e.preventDefault(); void resolve() }} className={css.dialogBody} noValidate>
             <Segmented label={t('plug.i.sourceLabel')} value={source} onChange={(v) => { setSource(v); setErr(null) }} options={SOURCES.map((s) => ({ value: s, label: t(`plug.i.${s}`) }))} />
-            <Field label={t('plug.i.specLabel')} required help={t(`plug.i.help.${source}`, { m: mirror?.label ?? '…', ms: mirror?.ms ?? 0 })} error={touched && spec.trim() === '' ? t('plug.i.specError') : undefined}>
+            <Field label={t('plug.i.specLabel')} required help={t(source === 'package' && !mirror ? 'plug.i.help.package0' : `plug.i.help.${source}`, { m: mirror?.label ?? '', ms: mirror?.ms ?? 0 })} error={touched && spec.trim() === '' ? t('plug.i.specError') : undefined}>
               <TextInput autoFocus value={spec} placeholder={t(`plug.i.ph.${source}`)} onChange={(e) => { setSpec(e.target.value) }} />
             </Field>
             <ErrorNotice err={err} ns="plug.i.err" titleKey="plug.i.failedTitle" onRetry={errorCode(err) === 'offline' ? () => { void resolve() } : undefined} />
@@ -167,22 +170,35 @@ export function PluginsScreen({ params, query }: ScreenProps) {
   return (
     <Page title={t('plug.title')} subtitle={t('plug.subtitle')} actions={<Button variant="accent" icon={<IconPuzzle size={14} />} onClick={() => { navigate('/plugins/install') }}>{t('plug.install')}</Button>}
       tabs={<Tabs appearance="underline" value={tab} onChange={(v) => { setQuery('tab', v === 'discover' ? null : v, { replace: true }) }} label={t('plug.title')} items={[{ value: 'discover', label: t('plug.tab.discover') }, { value: 'installed', label: t('plug.tab.installed'), count: installed.length }]} />}>
+      {!filtering && tab === 'discover' && <Card className={css.hero ?? ''} padded={false}><div className={css.heroText}><h2>{t('plug.hero.title')}</h2><p>{t('plug.hero.body')}</p><div className={css.heroStats}><span><b>{rows.length}</b>{t('plug.hero.plugins')}</span><span><b>{installed.length}</b>{t('plug.hero.installed')}</span></div></div><Illustration variant="automations" size={132} className={css.heroArt} /></Card>}
       <FilterBar filters={chips} value={cat} onChange={(c) => { setQuery('cat', c === 'all' ? null : c, { replace: true }) }} search={{ value: q, onChange: setQ, placeholder: canSearch ? t('plug.search') : t('plug.searchMissing') }} />
       {!canSearch && <Notice tone="info">{t('plug.searchMissing')}</Notice>}
       <StateGate isEmpty={list.length === 0 && !filtering && tab === 'installed'} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
-        skeleton={<SkeletonRows rows={7} avatar label={t('common.loading')} />}
-        empty={<EmptyState icon={<IconPuzzle size={20} />} title={t('plug.empty.installed')} body={t('plug.empty.installedBody')} primary={<Button variant="accent" onClick={() => { setQuery('tab', null) }}>{t('plug.browse')}</Button>} secondary={<Button onClick={() => { navigate('/plugins/install') }}>{t('plug.install')}</Button>} />}>
-        {list.length === 0 ? <EmptyState compact title={t('plug.empty.discover')} body={t('plug.empty.discoverBody')} primary={<Button onClick={() => { setQ(''); setQuery('cat', null) }}>{t('plug.clear')}</Button>} /> : (
-          <div className={css.rows}>
+        skeleton={<div className={css.grid} aria-busy="true">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} height={188} radius={12} />)}</div>}
+        empty={<EmptyState illustration="automations" title={t('plug.empty.installed')} body={t('plug.empty.installedBody')} primary={<Button variant="accent" onClick={() => { setQuery('tab', null) }}>{t('plug.browse')}</Button>} secondary={<Button onClick={() => { navigate('/plugins/install') }}>{t('plug.install')}</Button>} />}>
+        {list.length === 0 ? <EmptyState compact illustration="search-none" title={t('plug.empty.discover')} body={t('plug.empty.discoverBody')} primary={<Button onClick={() => { setQ(''); setQuery('cat', null) }}>{t('plug.clear')}</Button>} /> : (
+          <div className={css.grid}>
             {list.map((p) => {
               const m = metaOf(p.id)
+              const hue = CAT_HUE[m?.category ?? ''] ?? 'indigo'
               return (
-                <ListRow key={p.id} onClick={() => { navigate(`/plugins/${p.id}`) }} leading={<span className={css.tile}>{p.name.charAt(0)}</span>}
-                  title={p.name} subtitle={<span className={css.sub}>{loc(p.desc)} · {t('plug.by', { a: p.author })}{m ? ` · ${t('plug.downloads', { n: f.num(m.downloads) })}` : ''}</span>}
-                  trailing={<span className={css.trail} onClick={(e) => { e.stopPropagation() }}>
-                    {isInstalled(p) ? <Switch hideLabel label={`${p.name}: ${p.enabled ? t('plug.enabled') : t('plug.disabled')}`} checked={p.enabled} onChange={(on) => { toggle(p, on) }} />
-                      : <Button size="sm" onClick={() => { void actions.pluginManager.install(p.id).then(() => { toast({ title: t('plug.installedChip') + ': ' + p.name, tone: 'success' }) }).catch(() => { toast({ title: t('common.errorTitle'), tone: 'danger' }) }) }}>{t('plug.installBtn')}</Button>}
-                  </span>} />
+                <Card key={p.id} variant="tile" interactive className={css.pcard ?? ''} padded={false} onClick={() => { navigate(`/plugins/${p.id}`) }} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); navigate(`/plugins/${p.id}`) } }} role="button" aria-label={p.name} style={{ '--hue': `var(--dsx-cat-${hue})`, '--hue-tint': `var(--dsx-cat-${hue}-tint)`, '--hue-text': `var(--dsx-cat-${hue}-text)` } as React.CSSProperties}>
+                  <div className={css.pHead}>
+                    <span className={css.pTile}>{p.name.charAt(0)}</span>
+                    <div className={css.pTitle}><strong>{p.name}</strong><span>{t('plug.by', { a: p.author })}</span></div>
+                  </div>
+                  <p className={css.pDesc}>{loc(p.desc)}</p>
+                  <div className={css.pMeta}>
+                    {m && <span className={css.catChip}>{t(`plug.cat.${m.category}`)}</span>}
+                    <span className={css.rating}><IconStar size={12} />{ratingOf(p.id)}</span>
+                    {m && <span>{t('plug.downloads', { n: f.num(m.downloads) })}</span>}
+                  </div>
+                  <div className={css.pFoot} onClick={(e) => { e.stopPropagation() }} onKeyDown={(e) => { e.stopPropagation() }}>
+                    {isInstalled(p) ? <Switch label={p.enabled ? t('plug.enabled') : t('plug.disabled')} checked={p.enabled} onChange={(on) => { toggle(p, on) }} />
+                      : <Button size="sm" variant="ghost" icon={<IconPuzzle size={14} />} onClick={() => { void actions.pluginManager.install(p.id).then(() => { toast({ title: t('plug.installedChip') + ': ' + p.name, tone: 'success' }) }).catch(() => { toast({ title: t('common.errorTitle'), tone: 'danger' }) }) }}>{t('plug.installBtn')}</Button>}
+                    <Button size="sm" variant="ghost" onClick={() => { navigate(`/plugins/${p.id}`) }}>{t('plug.open')}</Button>
+                  </div>
+                </Card>
               )
             })}
           </div>

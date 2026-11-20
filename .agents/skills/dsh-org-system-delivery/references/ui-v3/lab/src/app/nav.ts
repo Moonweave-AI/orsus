@@ -33,9 +33,10 @@ export const NAV_GROUPS: NavGroup[] = [
 ]
 export const NAV_FOOTER: NavItem[] = [
   { id: 'plugins', route: ROUTES.plugins, icon: IconPuzzle, labelKey: 'shell.nav.plugins', shortcut: 'l' },
-  { id: 'settings', route: ROUTES.settings, icon: IconSettings, labelKey: 'shell.nav.settings', shortcut: ',' },
 ]
-export const ALL_NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...NAV_FOOTER]
+/** Settings is not a navigation item: it opens from the account menu or with ⌘, (palette and `g ,` still reach it). */
+export const SETTINGS_NAV: NavItem = { id: 'settings', route: ROUTES.settings, icon: IconSettings, labelKey: 'shell.nav.settings', shortcut: ',' }
+export const ALL_NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...NAV_FOOTER, SETTINGS_NAV]
 /** Mobile bottom tab bar (≤760px): four destinations and a menu. */
 export const TAB_BAR = ['home', 'inbox', 'work', 'chat']
 

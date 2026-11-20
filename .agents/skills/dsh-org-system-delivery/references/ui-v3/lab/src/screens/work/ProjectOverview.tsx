@@ -3,7 +3,8 @@
  * timeline, graph and activity views. Archive has no Remote today (be-gap); it is a soft archive with undo.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Avatar, Button, ConflictNotice, EmptyState, IconAlertCircle, IconArchive, IconCheck, IconClose, IconPlus, ListRow, MemberPicker, Notice, ProgressRing, Segmented, Select, StatStrip, StatusChip, Tabs, TextArea, TextInput, Timeline, Checkbox, confirm, cx } from '../../ds/index.ts'
+import { Avatar, AvatarStack, Button, Card, CardBody, CardHeader, ConflictNotice, EmptyState, IconAlertCircle, IconArchive, IconCheck, IconClose, IconFlag, IconPlus, ListRow, MemberPicker, Notice, Segmented, Select, StatusChip, Tabs, TextArea, TextInput, Timeline, Checkbox, confirm, cx } from '../../ds/index.ts'
+import { AreaChart, BarList, RadialProgress } from '../../ds/charts/index.ts'
 import { actions, isRemoteError, useStore, type Project, type Task } from '../../store/index.ts'
 import { loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
@@ -13,12 +14,14 @@ import { clearForcedState } from '../../app/screenState.tsx'
 import { toastUndo } from '../../app/undo.ts'
 import type { ScreenProps } from '../../app/registry.ts'
 import { ROUTES } from '../../app/routes.ts'
-import { CHIP, HEALTH_CHIP, HEALTH_KEY, effStatus, isOpen, projectStats, reportError, usePersonName, usePersonOptions } from './model.ts'
+import { CHIP, HEALTH_CHIP, HEALTH_KEY, burnUp, catVars, effStatus, isOpen, projectStats, reportError, useProjectCat, usePersonName, usePersonOptions } from './model.ts'
 import { ActionMenu } from './ActionMenu.tsx'
 import { TimelineView } from './TimelineView.tsx'
 import './i18n2.ts'
+import './i18n3.ts'
 import css from './projects.module.css'
 
+const HEALTH_COLOR = { 'on-track': 'emerald', 'at-risk': 'amber', 'off-track': 'rose' } as const
 type Tab = 'overview' | 'map' | 'timeline' | 'graph' | 'activity'
 type Patch = Parameters<typeof actions.projectsExt.update>[1]
 
@@ -88,13 +91,18 @@ function Milestones({ project }: { project: Project }) {
     <div>
       {sorted.length === 0 && <p className={css.muted}>{t('work.ms.empty')}</p>}
       <ul className={css.ms}>
-        {sorted.map((m) => (
-          <li key={m.id} data-done={m.done || undefined}>
-            <Checkbox checked={m.done} hideLabel label={loc(m.title, lang)} onChange={() => { void actions.projectsExt.toggleMilestone(project.id, m.id).catch((e: unknown) => { reportError(e) }) }} />
-            <span className={css.msTitle}>{loc(m.title, lang)}</span>
-            <span className={cx(css.muted, !m.done && m.due < today && css.late)}>{f.date(m.due, 'monthDay')}</span>
-          </li>
-        ))}
+        {sorted.map((m, i) => {
+          const late = !m.done && m.due < today
+          const next = !m.done && sorted.findIndex((x) => !x.done) === i
+          return (
+            <li key={m.id} data-done={m.done || undefined} data-next={next || undefined} data-late={late || undefined}>
+              <Checkbox checked={m.done} hideLabel label={loc(m.title, lang)} onChange={() => { void actions.projectsExt.toggleMilestone(project.id, m.id).catch((e: unknown) => { reportError(e) }) }} />
+              <span className={css.msTitle}>{loc(m.title, lang)}</span>
+              {next && <span className={css.msNext}>{t('work.ms.next')}</span>}
+              <span className={cx(css.msDate, late && css.late)}>{f.date(m.due, 'monthDay')}</span>
+            </li>
+          )
+        })}
       </ul>
       <form className={css.addMs} onSubmit={(e) => { e.preventDefault(); void add() }}>
         <TextInput value={title} onChange={(e) => { setTitle(e.target.value) }} placeholder={t('work.ms.add')} aria-label={t('work.ms.add')} />
@@ -196,6 +204,11 @@ export function ProjectOverview({ params, query }: ScreenProps) {
   useEffect(() => { if (project) { setGoal(loc(project.goal, lang)); setName(loc(project.name, lang)) } }, [project?.revision, project?.id, lang])
   const st = useMemo(() => projectStats(tasks), [tasks])
   const back = (): void => { navigate(ROUTES.work + '/projects') }
+  const cat = useProjectCat()
+  const burn = useMemo(() => burnUp(tasks), [tasks])
+  const optionsAll = usePersonOptions()
+  const peopleRows = [project?.ownerId ?? '', ...(project?.memberIds ?? []).filter((m) => m !== project?.ownerId)].map((pid) => optionsAll.find((o) => o.id === pid)).filter((x): x is NonNullable<typeof x> => !!x)
+  const load = peopleRows.map((o) => ({ id: o.id, label: o.name, value: tasks.filter((x) => x.assigneeId === o.id && isOpen(x)).length, hint: o.role, leading: <Avatar kind={o.kind} name={o.name} size={20} /> })).filter((r) => r.value > 0)
   if (!project) return <Page title={t('work.title')} breadcrumb={[{ label: t('work.tab.projects'), onClick: back }, { label: t('work.project.missing') }]}><EmptyState icon={<IconAlertCircle size={20} />} title={t('work.project.missing')} body={t('work.project.missingBody')} primary={<Button onClick={back}>{t('work.backToProjects')}</Button>} /></Page>
   const archive = async (): Promise<void> => {
     const ok = await confirm({ title: t('work.archive.title'), body: t('work.archive.body', { name: loc(project.name, lang) }), confirmLabel: t('work.archive.confirm') })
@@ -212,35 +225,62 @@ export function ProjectOverview({ params, query }: ScreenProps) {
         {project.archivedAt ? <Button onClick={() => { void actions.projectsExt.restore(project.id) }}>{t('common.restore')}</Button> : <ActionMenu label={t('common.more')} items={[{ id: 'archive', label: t('work.archive.confirm'), icon: <IconArchive size={14} />, onSelect: () => { void archive() } }]} />}
         <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(`${ROUTES.work}/new?project=${project.id}`) }}>{t('work.newTask')}</Button>
       </>}>
-      <StateGate skeleton={<div className={css.skel} aria-busy="true"><i /><i /><i /></div>} empty={<EmptyState title={t('work.project.missing')} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}>
+      <StateGate skeleton={<div className={css.skel} aria-busy="true"><i data-k="band" /><div className={css.skelCols}><div><i /><i /></div><div><i /><i /></div></div></div>} empty={<EmptyState title={t('work.project.missing')} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}>
         {conflict && <ConflictNotice title={t('common.conflictTitle')} body={t('common.conflictBody')} reloadLabel={t('common.reload')} keepLabel={t('common.keepMine')} onReload={clearConflict} onKeepMine={() => { const p = conflict; clearConflict(); void save(p, true) }} />}
         {project.archivedAt && <Notice tone="warn" title={t('work.pf.archived')}>{t('work.archive.note')}</Notice>}
         {tab === 'overview' && (
           <div className={css.overview}>
-            <StatStrip items={[{ label: t('work.progress'), value: `${st.progress}%` }, { label: t('work.stat.openTasks'), value: f.num(st.open) }, { label: t('work.stat.inReview'), value: f.num(st.review) }, { label: t('work.stat.overdueTasks'), value: f.num(st.overdue), ...(st.overdue > 0 ? { delta: { text: t('work.stat.needsAttention'), tone: 'bad' as const } } : {}) }]} />
+            <Card className={css.band} style={catVars(cat(project.id))}>
+              <div className={css.bandRing}><RadialProgress value={st.progress} size={104} thickness={10} from={HEALTH_COLOR[project.health]} to={HEALTH_COLOR[project.health]} caption={t('work.progress')} ariaLabel={t('work.progress')} /></div>
+              <div className={css.bandMain}>
+                <p className={css.bandGoal}>{loc(project.goal, lang) || t('work.project.goalHelp')}</p>
+                <div className={css.bandMeta}>
+                  <Segmented value={project.health} label={t('work.health')} onChange={(v) => { void save({ health: v }) }} options={(['on-track', 'at-risk', 'off-track'] as const).map((h) => ({ value: h, label: t(HEALTH_KEY[h]) }))} />
+                  <span className={css.bandPeople}><AvatarStack people={peopleRows.map((o) => ({ kind: o.kind, name: o.name }))} size={28} max={5} /><span className={css.muted}>{t('work.band.people', { n: peopleRows.length })}</span></span>
+                  {dueNext && <span className={css.bandChip}><IconFlag size={12} />{t('work.nextMs', { title: loc(dueNext.title, lang), when: f.date(dueNext.due, 'monthDay') })}</span>}
+                </div>
+              </div>
+              <dl className={css.bandStats}>
+                <div><dt>{t('work.stat.openTasks')}</dt><dd>{f.num(st.open)}</dd></div>
+                <div><dt>{t('work.stat.inReview')}</dt><dd>{f.num(st.review)}</dd></div>
+                <div data-bad={st.overdue > 0 || undefined}><dt>{t('work.stat.overdueTasks')}</dt><dd>{f.num(st.overdue)}</dd></div>
+                <div><dt>{t('work.stat.doneTasks')}</dt><dd>{f.num(st.done)}</dd></div>
+              </dl>
+            </Card>
             <div className={css.cols}>
               <div className={css.col}>
-                <section>
-                  <h2 className={css.h2}>{t('work.project.nameGoal')}</h2>
-                  <TextInput aria-label={t('work.project.name')} value={name} onChange={(e) => { setName(e.target.value) }} onBlur={() => { if (name.trim() && name !== loc(project.name, lang)) void save({ name: name.trim() }); else setName(loc(project.name, lang)) }} />
-                  <TextArea className={css.gap} rows={3} aria-label={t('work.project.goal')} value={goal} placeholder={t('work.project.goalHelp')} onChange={(e) => { setGoal(e.target.value) }} onBlur={() => { if (goal !== loc(project.goal, lang)) void save({ goal }) }} />
-                  <p className={css.saveLine} role="status" aria-live="polite">{saved ? <><IconCheck size={12} />{t('work.savedField')}</> : <span className={css.muted}>{t('work.project.autosave')}</span>}</p>
-                </section>
-                <section>
-                  <div className={css.sectionHead}><h2 className={css.h2}>{t('work.milestones')}</h2><span className={css.muted}>{dueNext ? t('work.nextMs', { title: loc(dueNext.title, lang), when: f.date(dueNext.due, 'monthDay') }) : ''}</span></div>
-                  <Milestones project={project} />
-                </section>
+                <Card>
+                  <CardHeader title={t('work.burn.title')} subtitle={t('work.burn.sub')} />
+                  <CardBody>{tasks.length === 0 ? <p className={css.muted}>{t('work.noOpen')}</p> : <AreaChart height={190} categories={burn.labels.map((d) => f.date(d, 'monthDay'))} series={[{ id: 'scope', label: t('work.burn.scope'), data: burn.scope, color: 'slate', dashed: true }, { id: 'done', label: t('work.burn.done'), data: burn.done, color: cat(project.id) }]} ariaLabel={t('work.burn.title')} />}</CardBody>
+                </Card>
+                <Card>
+                  <CardHeader title={t('work.milestones')} subtitle={dueNext ? t('work.nextMs', { title: loc(dueNext.title, lang), when: f.date(dueNext.due, 'monthDay') }) : undefined} />
+                  <CardBody><Milestones project={project} /></CardBody>
+                </Card>
+                <Card>
+                  <CardHeader title={t('work.tab.tasks')} subtitle={t('work.project.meta', { open: st.open, done: st.done })} actions={<Button size="sm" variant="ghost" onClick={() => { navigate(`${ROUTES.work}?project=${project.id}`) }}>{t('work.viewAll')}</Button>} />
+                  <CardBody flush>
+                    <div className={css.taskRows}>{tasks.filter(isOpen).slice(0, 6).map((x) => <ListRow key={x.id} onClick={() => { navigate(`${ROUTES.work}/task/${x.id}`) }} leading={<StatusChip status={CHIP[effStatus(x)]} label={t(`common.status_${effStatus(x)}`)} />} title={loc(x.title, lang)} subtitle={x.key} />)}{st.open === 0 && <p className={css.muted}>{t('work.noOpen')}</p>}</div>
+                  </CardBody>
+                </Card>
               </div>
               <div className={css.col}>
-                <section>
-                  <div className={css.sectionHead}><h2 className={css.h2}>{t('work.health')}</h2><ProgressRing value={st.progress} size={36} tone={project.health === 'off-track' ? 'danger' : project.health === 'at-risk' ? 'warn' : 'accent'} label={t('work.progress')} /></div>
-                  <Segmented value={project.health} label={t('work.health')} onChange={(v) => { void save({ health: v }) }} options={(['on-track', 'at-risk', 'off-track'] as const).map((h) => ({ value: h, label: t(HEALTH_KEY[h]) }))} />
-                </section>
-                <section><h2 className={css.h2}>{t('work.people')}</h2><People project={project} save={save} /></section>
-                <section>
-                  <div className={css.sectionHead}><h2 className={css.h2}>{t('work.tab.tasks')}</h2><Button size="sm" variant="ghost" onClick={() => { navigate(`${ROUTES.work}?project=${project.id}`) }}>{t('work.viewAll')}</Button></div>
-                  <div className={css.taskRows}>{tasks.filter(isOpen).slice(0, 6).map((x) => <ListRow key={x.id} onClick={() => { navigate(`${ROUTES.work}/task/${x.id}`) }} leading={<StatusChip status={CHIP[effStatus(x)]} label={t(`common.status_${effStatus(x)}`)} />} title={loc(x.title, lang)} subtitle={x.key} />)}{st.open === 0 && <p className={css.muted}>{t('work.noOpen')}</p>}</div>
-                </section>
+                <Card>
+                  <CardHeader title={t('work.wl.title')} subtitle={t('work.wl.sub')} />
+                  <CardBody>{load.length === 0 ? <p className={css.muted}>{t('work.noOpen')}</p> : <BarList items={load} limit={6} color={cat(project.id)} format={(v) => t('work.wl.n', { n: v })} onItemClick={(i) => { navigate(`${ROUTES.work}?project=${project.id}&assignee=${i.id}`) }} />}</CardBody>
+                </Card>
+                <Card>
+                  <CardHeader title={t('work.people')} />
+                  <CardBody><People project={project} save={save} /></CardBody>
+                </Card>
+                <Card>
+                  <CardHeader title={t('work.project.nameGoal')} />
+                  <CardBody>
+                    <TextInput aria-label={t('work.project.name')} value={name} onChange={(e) => { setName(e.target.value) }} onBlur={() => { if (name.trim() && name !== loc(project.name, lang)) void save({ name: name.trim() }); else setName(loc(project.name, lang)) }} />
+                    <TextArea className={css.gap} rows={3} aria-label={t('work.project.goal')} value={goal} placeholder={t('work.project.goalHelp')} onChange={(e) => { setGoal(e.target.value) }} onBlur={() => { if (goal !== loc(project.goal, lang)) void save({ goal }) }} />
+                    <p className={css.saveLine} role="status" aria-live="polite">{saved ? <><IconCheck size={12} />{t('work.savedField')}</> : <span className={css.muted}>{t('work.project.autosave')}</span>}</p>
+                  </CardBody>
+                </Card>
               </div>
             </div>
           </div>

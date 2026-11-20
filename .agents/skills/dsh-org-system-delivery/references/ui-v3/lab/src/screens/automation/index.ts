@@ -39,13 +39,13 @@ registerScreen({
 
 registerFlow({ id: 'F1', area: 'F', title: { en: 'Scheduled automation', zh: '定时自动化' }, steps: [
   { route: ROUTES.automations, caption: { en: 'One list for scheduled automations and rules. Filter by type; switch one off to pause it.', zh: '定时任务和规则合并在一个列表。按类型筛选，关掉开关即可暂停。' } },
-  { route: ROUTES.automations + '/new?kind=schedule', caption: { en: 'Build it as a sentence: when, only if, do what, which agent, ask first? Then run a dry run.', zh: '用一句话搭建：何时、仅当、做什么、哪个智能体、是否先询问。然后试运行。' } },
+  { route: '/session/new?creator=automation&kind=schedule', caption: { en: 'New automation opens a Creator conversation: describe it, review the schedule card, then Enable. The old builder stays at /automations/new.', zh: '“新建自动化”会打开创建者对话：描述需求，审阅定时卡片，然后点“启用”。原构建器仍在 /automations/new。' } },
   { route: ROUTES.automations + '/au-3', caption: { en: 'Edit saves with a revision check. The Runs tab shows history and lets you run it now.', zh: '编辑时会检查修订。“运行记录”标签页显示历史，可立即运行。' } },
   { route: ROUTES.automations + '/au-6', caption: { en: 'Delete from the editor; an Undo toast stays for 8 seconds.', zh: '在编辑器中删除，8 秒内可撤销。' } },
 ] })
 registerFlow({ id: 'F2', area: 'F', title: { en: 'Rule automation', zh: '规则自动化' }, steps: [
   { route: ROUTES.automations + '?type=rule', caption: { en: 'Filter to Rules.', zh: '筛选到“规则”。' } },
-  { route: ROUTES.automations + '/new?kind=rule', caption: { en: 'A rule reacts to an event. Add a condition, an action and approval, then test it.', zh: '规则会响应某个事件。添加条件、操作与审批，然后测试。' } },
+  { route: '/session/new?creator=automation&kind=rule', caption: { en: 'A rule is created the same way: the conversation drafts the event, condition and action, then a rule card enables it.', zh: '规则的创建方式相同：对话起草事件、条件与操作，再由规则卡片启用。' } },
   { route: ROUTES.automations + '/au-7', caption: { en: 'Existing rule with its history and revisions.', zh: '已有规则及其历史与修订。' } },
 ] })
 registerFlow({ id: 'F3', area: 'F', title: { en: 'Goals', zh: '目标' }, steps: [

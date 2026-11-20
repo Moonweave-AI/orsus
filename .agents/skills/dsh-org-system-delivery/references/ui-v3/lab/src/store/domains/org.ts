@@ -172,6 +172,13 @@ function finishAssembly(residentId: Id): void {
   if (req) store.update('requisitions', req.id, { state: 'approved' }, 'requisition', L('Assembly finished', '组建完成'))
   setOrg((x) => ({ ...x, assembly: { ...x.assembly, [residentId]: { ...(x.assembly[residentId] as AssemblyRun), state: 'done', done: ASSEMBLY_STEPS.length } } }))
 }
+/** Creator sessions narrate assembly step by step: record progress, or finish the run (probation opens) at the last step. */
+export function advanceAssembly(residentId: Id, done: number): void {
+  const run = getOrg().assembly[residentId]
+  if (!run || run.state !== 'running') return
+  if (done >= run.steps.length) finishAssembly(residentId)
+  else if (done > run.done) setOrg((x) => ({ ...x, assembly: { ...x.assembly, [residentId]: { ...run, done } } }))
+}
 function ensureAssemblyTicker(): void { if (!assemblyTimer) assemblyTimer = setInterval(tickAssembly, 1000) }
 /** Resume timers for runs persisted as running (called on module load). */
 export function resumeOrgRuns(): void { if (Object.values(getOrg().assembly).some((a) => a.state === 'running')) ensureAssemblyTicker() }

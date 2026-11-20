@@ -17,9 +17,9 @@ export function WelcomeScreen({ query }: ScreenProps) {
   const expired = query.get('expired') === '1'
   const signedOut = query.get('signedout') === '1'
   const choices = [
-    { id: 'in', icon: <IconUser size={18} />, title: t('entry.welcome.signIn'), body: t('entry.welcome.signInBody'), to: '/entry/sign-in', primary: true },
-    { id: 'reg', icon: <IconPlus size={18} />, title: t('entry.welcome.register'), body: t('entry.welcome.registerBody'), to: '/entry/sign-in?mode=register' },
-    { id: 'key', icon: <IconKey size={18} />, title: t('entry.welcome.key'), body: t('entry.welcome.keyBody'), to: '/entry/key' },
+    { id: 'in', hue: 'indigo', icon: <IconUser size={20} />, title: t('entry.welcome.signIn'), body: t('entry.welcome.signInBody'), to: '/entry/sign-in', primary: true },
+    { id: 'reg', hue: 'emerald', icon: <IconPlus size={20} />, title: t('entry.welcome.register'), body: t('entry.welcome.registerBody'), to: '/entry/sign-in?mode=register' },
+    { id: 'key', hue: 'amber', icon: <IconKey size={20} />, title: t('entry.welcome.key'), body: t('entry.welcome.keyBody'), to: '/entry/key' },
   ]
   return (
     <SplitLayout>
@@ -29,7 +29,7 @@ export function WelcomeScreen({ query }: ScreenProps) {
       {signedOut && <Notice tone="info" title={t('entry.welcome.signedOutTitle')}>{t('entry.welcome.signedOutBody')}</Notice>}
       <div className={css.choices} role="group" aria-label={t('entry.welcome.title')}>
         {choices.map((c) => (
-          <button key={c.id} type="button" className={css.choice} data-primary={c.primary || undefined} disabled={offline && c.id !== 'key'} onClick={() => { navigate(c.to) }}>
+          <button key={c.id} type="button" className={css.choice} data-primary={c.primary || undefined} style={{ '--hue': `var(--dsx-cat-${c.hue})`, '--hue-tint': `var(--dsx-cat-${c.hue}-tint)`, '--hue-text': `var(--dsx-cat-${c.hue}-text)` } as React.CSSProperties} disabled={offline && c.id !== 'key'} onClick={() => { navigate(c.to) }}>
             <span className={css.choiceIcon}>{c.icon}</span>
             <span className={css.choiceText}><span className={css.choiceTitle}>{c.title}</span><span className={css.choiceBody}>{c.body}</span></span>
             <span className={css.choiceArrow}><IconArrowRight size={16} /></span>

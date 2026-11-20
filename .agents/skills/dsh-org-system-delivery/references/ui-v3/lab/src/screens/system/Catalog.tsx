@@ -13,7 +13,7 @@ import { ConfigField } from '@prim/ConfigField.tsx'
 import { PathLabel } from '@prim/PathLabel.tsx'
 import { Menu } from '@prim/Menu.tsx'
 import {
-  Avatar, AvatarStack, BoardCard, BoardColumn, Breadcrumb, Button, Card, Checkbox, Combobox, ConflictNotice, DataTable, Dialog, EmptyState, Field,
+  Avatar, AvatarStack, BentoCell, BentoGrid, BoardCard, CardBody, CardFooter, CardHeader, Illustration, illustrationVariants, KpiCard, Stat, BoardColumn, Breadcrumb, Button, Card, Checkbox, Combobox, ConflictNotice, DataTable, Dialog, EmptyState, Field,
   FilterBar, IconArchive, IconBell, IconCalendar, IconChat, IconCheck, IconDownload, IconEdit, IconInbox, IconPlus, IconSearch, IconSettings, IconTrash,
   Kbd, ListRow, MemberPicker, Notice, PageHeader, ProgressBar, ProgressRing, Radio, RadioCard, RadioGroup, Segmented, Select, ShortcutKeys, Sheet, Skeleton,
   SkeletonRows, Sparkline, StatStrip, StatusChip, Stepper, Switch, Tabs, TextArea, TextInput, Timeline, Tooltip, confirm, statuses, toast, type Column, type Status,
@@ -77,9 +77,9 @@ export function Catalog() {
         <PreviewControls />
       </header>
 
-      <Section id="buttons" title={tx('Buttons', '按钮')} note={tx('Real @prim/Button wrapped by ds/Button. Heights 24 / 28 / 32.', '包装真实 @prim/Button。高度 24 / 28 / 32。')}>
+      <Section id="buttons" title={tx('Buttons', '按钮')} note={tx('Real @prim/Button wrapped by ds/Button. Only primary is filled; secondary is ghost with a subtle fill; ghost (default) is text-only. Heights 28 / 32 / 40.', '基于真实 @prim/Button。只有 primary 是实心；secondary 为带浅底的幽灵按钮；ghost（默认）为纯文字。高度 28 / 32 / 40。')}>
         <div className={css.demos}>
-          {(['primary', 'accent', 'secondary', 'ghost', 'danger'] as const).map(v => (
+          {(['primary', 'accent', 'secondary', 'ghost', 'danger', 'danger-soft', 'link'] as const).map(v => (
             <Demo key={v} label={v}>
               <Button variant={v} size="sm">{tx('Small', '小')}</Button>
               <Button variant={v}>{tx('Default', '默认')}</Button>
@@ -91,6 +91,7 @@ export function Catalog() {
             <Button variant="secondary" icon={<IconDownload size={16} />}>{tx('Export', '导出')}</Button>
             <Button variant="ghost" iconOnly icon={<IconSettings size={16} />} aria-label={tx('Settings', '设置')} />
             <Button variant="secondary" iconOnly size="sm" icon={<IconEdit size={14} />} aria-label={tx('Edit', '编辑')} />
+            <Button variant="accent" iconOnly round size="lg" icon={<IconPlus size={16} />} aria-label={tx('Add', '添加')} />
           </Demo>
           <Demo label={tx('Loading · disabled', '加载中 · 禁用')}>
             <Button variant="primary" loading>{tx('Saving', '保存中')}</Button>
@@ -269,6 +270,45 @@ export function Catalog() {
           </div>
         </Sheet>
         <RiskConfirmation open={risk} title={tx('Allow shell access?', '允许 Shell 访问？')} description={tx('This agent can run commands in your workspace.', '该智能体可在你的工作区运行命令。')} acknowledgeLabel={tx('I understand the risk', '我了解风险')} cancelLabel={tx('Cancel', '取消')} closeLabel={tx('Close', '关闭')} confirmLabel={tx('Allow', '允许')} acknowledged={ack} onAcknowledgedChange={setAck} onCancel={() => { setRisk(false); setAck(false) }} onConfirm={() => { setRisk(false); setAck(false) }} />
+      </Section>
+
+      <Section id="material" title={tx('Cards, bento and KPIs', '卡片、Bento 与 KPI')} note={tx('v5: no box around sections. Card is plain by default (no fill, border or shadow); tile is a borderless grid object with a hover fill; raised is for floating use only. KPIs are plain stats; charts and tables sit on the canvas.', 'v5：区块不再加框。Card 默认为纯分组（无填充、边框、阴影）；tile 是网格里的无边框对象，悬停有底色；raised 仅用于浮层。KPI 是纯数字，图表与表格直接放在画布上。')}>
+        <div className={css.demos}>
+          <Demo label="BentoGrid · BentoCell" wide>
+            <div className={css.fill}>
+              <BentoGrid>
+                <BentoCell span={2} bare><KpiCard hero label={tx('Agent success rate', '智能体成功率')} value={98.2} decimals={1} unit="%" delta={{ text: '0.8 pt', tone: 'good', direction: 'up' }} comparison={tx('vs last week', '较上周')} chart={<Sparkline data={[4, 6, 5, 8, 7, 10, 9, 12, 11, 14]} width={320} height={56} />} /></BentoCell>
+                <BentoCell bare><KpiCard label={tx('Open tasks', '未完成任务')} value={42} delta={{ text: '3', tone: 'bad', direction: 'up' }} comparison={tx('vs yesterday', '较昨日')} /></BentoCell>
+                <BentoCell bare><KpiCard label={tx('Spend', '花费')} value={412} format={n => `$${Math.round(n)}`} delta={{ text: '8%', tone: 'neutral', direction: 'up' }} chart={<Sparkline data={[3, 4, 4, 6, 5, 7]} width={120} height={32} tone="neutral" />} /></BentoCell>
+                <BentoCell span={2}>
+                  <CardHeader title={tx('Needs you', '待你处理')} subtitle={tx('2 items waiting', '2 项等待')} actions={<Button size="sm" variant="ghost">{tx('Open inbox', '打开收件箱')}</Button>} />
+                  <CardBody flush><ListRow leading={<Avatar kind="agent" name="Atlas" size={32} />} title={tx('Approve release notes', '批准发布说明')} subtitle="Atlas · 2m" trailing={<StatusChip status="needs-you" label={tx('Needs you', '待处理')} />} onClick={() => undefined} /><ListRow leading={<Avatar kind="human" name="林子墨" size={32} />} title={tx('Review budget', '审阅预算')} subtitle="林子墨 · 1h" trailing={<StatusChip status="running" label={tx('Running', '运行中')} />} onClick={() => undefined} /></CardBody>
+                  <CardFooter><Button size="sm" variant="ghost">{tx('Dismiss all', '全部忽略')}</Button><Button size="sm" variant="primary">{tx('Approve all', '全部批准')}</Button></CardFooter>
+                </BentoCell>
+                <BentoCell span={2}>
+                  <CardHeader title={tx('Team', '团队')} subtitle={tx('Humans and agents', '成员与智能体')} />
+                  <CardBody><div className={css.row}><AvatarStack size={32} max={5} people={[{ kind: 'human', name: 'Mira Okafor' }, { kind: 'agent', name: 'Atlas' }, { kind: 'human', name: '林子墨' }, { kind: 'agent', name: 'Ledger' }, { kind: 'human', name: 'Noor Haddad' }, { kind: 'human', name: 'Sora Kim' }]} /><Stat value={6} unit={tx('members', '位成员')} /></div></CardBody>
+                </BentoCell>
+              </BentoGrid>
+            </div>
+          </Demo>
+          <Demo label={tx('Card variants · plain, tile, raised', 'Card 变体 · plain、tile、raised')}>
+            <Card padded={false}>{tx('plain', '纯分组')}</Card>
+            <Card variant="tile" interactive onClick={() => undefined}>{tx('tile · hover me', 'tile · 悬停试试')}</Card>
+            <Card variant="raised">{tx('raised · floating only', 'raised · 仅浮层')}</Card>
+          </Demo>
+          <Demo label={tx('Avatar sizes · presence · agents', '头像尺寸 · 在线状态 · 智能体')}>
+            {([20, 24, 28, 32, 40, 56] as const).map(n => <Avatar key={n} kind="human" name="Mira Okafor" size={n} status={n === 32 ? 'online' : undefined} />)}
+            {([28, 40] as const).map(n => <Avatar key={`a${n}`} kind="agent" name="Atlas" size={n} status="running" />)}
+          </Demo>
+        </div>
+      </Section>
+
+      <Section id="illustrations" title={tx('Illustrations and empty states', '插画与空状态')}>
+        <div className={css.illGrid}>
+          {illustrationVariants.map(v => <Card key={v} variant="tile" className={css.illCell}><Illustration variant={v} size={112} /><span className={css.swName}>{v}</span></Card>)}
+        </div>
+        <Card padded={false}><EmptyState illustration="inbox-zero" title={tx('Inbox zero', '收件箱已清空')} body={tx('Nothing needs you right now. Agents will ping you when something does.', '目前没有需要你处理的事项，有新情况智能体会通知你。')} primary={<Button variant="primary">{tx('Open planner', '打开规划')}</Button>} secondary={<Button variant="secondary">{tx('Browse agents', '浏览智能体')}</Button>} /></Card>
       </Section>
 
       <Section id="data" title={tx('Data and structure', '数据与结构')}>

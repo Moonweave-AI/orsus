@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:#888;overflow:hidden">
+<script>
+const q=new URLSearchParams(location.search);const w=+q.get('w')||1440,h=+q.get('h')||900;
+localStorage['cl-v3-prefs']=JSON.stringify({theme:q.get('t')||'light',lang:q.get('l')||'zh',density:q.get('d')||'default',accent:'indigo'});
+const s=+q.get('z')||Math.min(innerWidth/w,innerHeight/h);
+const f=document.createElement('iframe');f.style.cssText=`width:${w}px;height:${h}px;border:0;transform:scale(${s});transform-origin:0 0;background:#fff`;
+f.src='/?embed=1#'+(q.get('r')||'/home');document.body.append(f);
+window.A=()=>f.contentWindow;
+window.go=(r)=>{f.contentWindow.location.hash=r;setTimeout(()=>f.contentWindow.document.querySelectorAll('*').forEach(e=>{if(e.scrollTop&&e.tagName!=='HTML')e.scrollTop=0}),1500)};
+window.top0=()=>f.contentWindow.document.querySelectorAll('*').forEach(e=>{if(e.scrollTop)e.scrollTop=0});
+</script>

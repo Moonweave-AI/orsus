@@ -25,6 +25,7 @@
   position: absolute;
   inset: 0;
   background: var(--dsw-alias-bg-mask-1);
+  backdrop-filter: blur(2px);
   opacity: 0;
   transition: opacity 210ms var(--dsx-ease-standard);
 }
@@ -38,9 +39,9 @@
   box-sizing: border-box;
   width: min(var(--ds-sheet-w, 440px), 100%);
   height: 100%;
-  background: var(--dsw-alias-bg-layer-3);
+  background: var(--dsx-raised);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsx-elevation-dialog);
+  box-shadow: var(--dsx-elevation-dialog), var(--dsx-sh-inset);
   border-radius: var(--dsw-radius-xl) 0 0 var(--dsw-radius-xl);
   transform: translateX(32px);
   opacity: 0;
@@ -61,18 +62,18 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 12px 12px 20px;
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  padding: 20px 14px 16px 24px;
+  border-bottom: 1px solid var(--dsx-hairline);
 }
 
 .sheetTitles { min-width: 0; padding-top: 3px; }
-.sheetTitle { margin: 0; font: var(--dsx-type-card); }
+.sheetTitle { margin: 0; font: var(--dsx-type-section); letter-spacing: var(--dsx-track-section); }
 .sheetSub { margin: 2px 0 0; font: var(--dsx-type-meta); color: var(--dsw-alias-label-secondary); }
 
 .sheetBody {
   flex: 1;
   min-height: 0;
-  padding: 16px 20px;
+  padding: 20px 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -81,8 +82,9 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 12px 20px 16px;
-  border-top: 1px solid var(--dsw-alias-border-l2);
+  padding: 14px 24px 16px;
+  border-top: 1px solid var(--dsx-hairline);
+  background: color-mix(in srgb, var(--dsx-sunken) 50%, transparent);
 }
 
 @media (max-width: 639px) {
@@ -99,10 +101,12 @@
 }
 
 /* ---- Toast stack ---- */
+/* Top-centre like the native DSH Toast, but below the page header row so header actions stay clickable. */
 .toastStack {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  left: 50%;
+  top: 72px;
+  translate: -50% 0;
   z-index: 1200;
   display: flex;
   flex-direction: column;
@@ -117,14 +121,14 @@
   align-items: flex-start;
   gap: 10px;
   box-sizing: border-box;
-  padding: 12px 12px 12px 14px;
+  padding: 12px 12px 14px 14px;
   overflow: hidden;
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-layer-3);
-  box-shadow: var(--dsw-elevation-prominent);
-  color: var(--dsw-alias-label-primary);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsx-toast-bg);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 8%), var(--dsx-sh-lg), var(--dsx-hl);
+  color: var(--dsx-toast-fg);
   pointer-events: auto;
-  animation: toastIn var(--dsx-dur-calm) var(--dsx-ease-out);
+  animation: toastIn var(--dsx-dur-calm) var(--dsx-ease-pop);
   transition: opacity 200ms var(--dsx-ease-standard), transform 200ms var(--dsx-ease-standard);
 }
 
@@ -134,19 +138,20 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-top: 0;
-  color: var(--dsw-alias-state-info-primary);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgb(56 189 248 / 22%);
+  color: #7dd3fc;
 }
 
-.toast[data-tone='success'] .toastIcon { color: var(--dsw-alias-state-success-primary); }
-.toast[data-tone='warn'] .toastIcon { color: var(--dsw-alias-state-warn-label); }
-.toast[data-tone='danger'] .toastIcon { color: var(--dsw-alias-state-error-primary); }
+.toast[data-tone='success'] .toastIcon { background: rgb(16 185 129 / 24%); color: #6ee7b7; }
+.toast[data-tone='warn'] .toastIcon { background: rgb(245 158 11 / 24%); color: #fcd34d; }
+.toast[data-tone='danger'] .toastIcon { background: rgb(244 63 94 / 24%); color: #fda4af; }
 
 .toastText { flex: 1; min-width: 0; }
 .toastTitle { font: var(--dsx-type-ui); }
-.toastBody { margin-top: 2px; font: var(--dsx-type-meta); color: var(--dsw-alias-label-secondary); }
+.toastBody { margin-top: 2px; font: var(--dsx-type-meta); color: var(--dsx-toast-fg-2); }
 
 .toastAction,
 .toastClose {
@@ -158,12 +163,12 @@
   font: var(--dsx-type-meta-strong);
 }
 
-.toastAction { height: 24px; padding: 0 8px; color: var(--dsw-alias-accent-text); }
-.toastClose { display: grid; place-items: center; width: 24px; height: 24px; color: var(--dsw-alias-label-tertiary); }
+.toastAction { height: 24px; padding: 0 8px; color: #a5b4fc; }
+.toastClose { display: grid; place-items: center; width: 24px; height: 24px; color: var(--dsx-toast-fg-2); }
 .toastAction:hover,
-.toastClose:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.toastClose:hover { background: rgb(255 255 255 / 10%); }
 .toastAction:focus-visible,
-.toastClose:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
+.toastClose:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 1px; }
 
 .toastTimer {
   position: absolute;
@@ -171,7 +176,7 @@
   bottom: 0;
   height: 2px;
   width: 100%;
-  background: var(--dsw-alias-border-l4);
+  background: linear-gradient(90deg, #818cf8, #a78bfa);
   transform-origin: left;
   animation: toastTimer linear forwards;
 }
@@ -185,10 +190,14 @@
 }
 
 @media (max-width: 639px) {
-  .toastStack { right: 16px; left: 16px; width: auto; bottom: max(16px, env(safe-area-inset-bottom)); }
+  .toastStack { left: 16px; right: 16px; translate: none; width: auto; top: max(64px, calc(env(safe-area-inset-top) + 56px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sheet, .scrim, .toast { transition-duration: 80ms; animation: none; transform: none; }
   .toastTimer { animation: none; display: none; }
 }
+
+/* Dialog bodies scroll, so an inline option list needs room to open below its trigger. */
+.dialog:has([aria-haspopup='listbox']) { min-height: min(480px, 90dvh); }
+.dialog:has([aria-haspopup='listbox']) [class*='_content_'] { flex: 1 1 auto; }

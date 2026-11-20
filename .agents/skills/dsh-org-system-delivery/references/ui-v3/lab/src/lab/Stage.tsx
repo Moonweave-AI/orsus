@@ -1,7 +1,6 @@
 /** Device stage: the app runs in an iframe so media queries, dialogs and portals see the device viewport. */
-import { appUrl } from '../shared.ts'
+import { DEVICE_SIZES, appUrl, shared } from '../shared.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { DEVICE_SIZES, shared } from '../shared.ts'
 import { useT } from '../i18n/index.ts'
 import { usePrefs } from '../app/usePrefs.ts'
 import css from './Lab.module.css'

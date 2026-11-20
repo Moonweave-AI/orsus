@@ -23,6 +23,7 @@ export function useGlobalKeyboard(): void {
         else shared.prefs.set({ sidebarCollapsed: !shared.prefs.state.sidebarCollapsed })
         return
       }
+      if (mod && e.key === ',') { e.preventDefault(); navigate('/settings'); return }
       if (e.key === 'Escape' && chrome.state.drawer) { setDrawer(false); return }
       if (mod || e.altKey || isTyping(e.target) || chrome.state.palette) return
       if (pendingG && Date.now() - pendingG < 1200) {

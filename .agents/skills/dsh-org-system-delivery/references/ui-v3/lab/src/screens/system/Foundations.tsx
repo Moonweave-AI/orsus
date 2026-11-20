@@ -1,6 +1,6 @@
 /** Foundations: every v3 token rendered live (colour with contrast, type, radii, elevation, motion, icons, density). */
 import { useState, type CSSProperties } from 'react'
-import { Button, Segmented, ShortcutKeys, Switch, iconCatalog, Avatar, ProgressBar, SkeletonRows, Field, TextInput, StatusChip } from '../../ds/index.ts'
+import { Button, Card, Illustration, illustrationVariants, KpiCard, Segmented, Sparkline, ShortcutKeys, Switch, iconCatalog, Avatar, ProgressBar, SkeletonRows, Field, TextInput, StatusChip } from '../../ds/index.ts'
 import { ContrastProbe, Demo, Section, useTx, useThemeEpoch } from './demo.tsx'
 import { PreviewControls } from './PreviewControls.tsx'
 import css from './system.module.css'
@@ -49,18 +49,22 @@ const statusSwatches = [
 ] as const
 
 const typeRoles = [
-  ['title', '--dsx-type-title', 'Page title 24/32 · 600', 'Cantilune workspace', 'Cantilune 工作台', '24/32'],
+  ['display', '--dsx-type-display', 'Display 32/38 · 650 · −0.025em', 'Good evening, Lin', '晚上好，林舟', '32/38'],
+  ['title', '--dsx-type-title', 'Page title 24/30 · 640 · −0.02em', 'Cantilune workspace', 'Cantilune 工作台', '24/32'],
   ['section', '--dsx-type-section', 'Section 16/24 · 600', 'Residents and headcount', '常驻成员与编制', '16/24'],
-  ['card', '--dsx-type-card', 'Card and dialog title 15/22 · 600', 'New requisition', '新建需求单', '15/22'],
+  ['card', '--dsx-type-card', 'Card title 14/20 · 600', 'New requisition', '新建需求单', '14/20'],
   ['body', '--dsx-type-body', 'Reading body 14/22 (CJK 14/24) · 400', 'The agent continues to the next step once you approve.', '智能体会在你批准之后继续执行下一步。', '14/22'],
   ['ui', '--dsx-type-ui', 'UI default 13/20 · 500', 'Open project', '打开项目', '13/20'],
   ['ui-regular', '--dsx-type-ui-regular', 'UI text 13/20 · 400', 'Last edited 3 minutes ago', '上次更新于 3 分钟前', '13/20'],
   ['meta', '--dsx-type-meta', 'Meta 12/16 · 400', 'Updated 3 minutes ago', '更新于 3 分钟前', '12/16'],
   ['micro', '--dsx-type-micro', 'Micro 11/14 · 500 (Latin badges; CJK 12)', 'RUNNING', '运行中', '11/14'],
-  ['kpi', '--dsx-type-kpi', 'KPI 28/32 · 600 tabular', '1,284.50', '1,284.50', '28/32'],
+  ['kpi', '--dsx-type-kpi', 'KPI 30/36 · 650 tabular', '1,284.50', '1,284.50', '30/36'],
+  ['kpi-hero', '--dsx-type-kpi-hero', 'Hero KPI 40/44 · 650 tabular', '98.2%', '98.2%', '40/44'],
 ] as const
 
-const radii = [['xs', 4, 'kbd, chips'], ['sm', 6, 'badges, agent avatar'], ['md', 8, 'buttons, inputs, nav rows'], ['lg', 12, 'cards, popovers, toasts'], ['xl', 16, 'dialogs, composer, panel']] as const
+const radii = [['xs', 6, 'chips, kbd'], ['sm', 8, 'buttons sm, inputs'], ['md', 10, 'buttons md, menu items'], ['lg', 12, 'cards, popovers'], ['xl', 16, 'panels, dialogs, sheets'], ['2xl', 20, 'hero cards, onboarding']] as const
+const hues = ['indigo', 'violet', 'sky', 'teal', 'emerald', 'amber', 'orange', 'rose', 'fuchsia', 'slate'] as const
+const shadows = ['xs', 'sm', 'md', 'lg', 'xl'] as const
 
 const durations = [['instant', 120], ['quick', 160], ['std', 220], ['calm', 320], ['slow', 420]] as const
 const eases = [['out', '--dsx-ease-out'], ['standard', '--dsx-ease-standard'], ['pop', '--dsx-ease-pop']] as const
@@ -80,11 +84,11 @@ export function Foundations() {
     <div className={css.page}>
       <header className={css.pageHead}>
         <h1 className={css.pageTitle}>{tx('Foundations', '设计基础')}</h1>
-        <p className={css.pageLead}>{tx('Paper & Ink. Every value below is read live from the token sheet in the active theme, accent and density.', '纸与墨。以下每个值都从当前主题、强调色与密度的令牌表实时读取。')}</p>
+        <p className={css.pageLead}>{tx('v4 layered material. Every value below is read live from the token sheet in the active theme, accent and density.', '纸与墨。以下每个值都从当前主题、强调色与密度的令牌表实时读取。')}</p>
         <PreviewControls />
       </header>
       <nav className={css.toc} aria-label={tx('On this page', '本页内容')}>
-        {[['color', tx('Color', '颜色')], ['type', tx('Type', '字体')], ['radii', tx('Radii', '圆角')], ['elevation', tx('Elevation', '层级')], ['motion', tx('Motion', '动效')], ['icons', tx('Icons', '图标')], ['density', tx('Density', '密度')]].map(([id, label]) => <a key={id} href={`#${id}`} className={css.tocLink} onClick={e => { e.preventDefault(); document.getElementById(id as string)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{label}</a>)}
+        {[['color', tx('Color', '颜色')], ['type', tx('Type', '字体')], ['radii', tx('Radii', '圆角')], ['elevation', tx('Elevation', '层级')], ['material', tx('Material', '材质')], ['motion', tx('Motion', '动效')], ['icons', tx('Icons', '图标')], ['density', tx('Density', '密度')]].map(([id, label]) => <a key={id} href={`#${id}`} className={css.tocLink} onClick={e => { e.preventDefault(); document.getElementById(id as string)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{label}</a>)}
       </nav>
 
       <Section id="color" title={tx('Color', '颜色')} note={tx('Neutrals are warm-gray paper; hover, selected and pressed are ink overlays. Ratios are WCAG 2 computed from the rendered colours.', '中性色为暖灰纸色；悬停、选中、按下均为墨色叠层。对比度为按实际渲染颜色计算的 WCAG 2 比值。')}>
@@ -98,13 +102,27 @@ export function Foundations() {
             </div>
           ))}
         </div>
-        <h3 className={css.sub}>{tx('Status and identity', '状态与身份')}</h3>
+        <h3 className={css.sub}>{tx('Status and identity · dot + text on a 10% tint with a 20% ring', '状态与身份 · 圆点 + 10% 浅底 + 20% 描边')}</h3>
         <div className={css.statusRow}>
           {statusSwatches.map(([name, fg, bg]) => (
             <div className={css.statusSw} key={name} style={{ '--fg': `var(${fg})`, '--bg': `var(${bg})` } as CSSProperties}>
               <span className={css.statusDot} /><span>{name}</span>
             </div>
           ))}
+        </div>
+        <h3 className={css.sub}>{tx('Categorical palette · base, tint, text (projects, Spaces, series, tags)', '分类色板 · 基色、浅底、文字（项目、Space、图表系列、标签）')}</h3>
+        <div className={css.palette}>
+          {hues.map(h => (
+            <div className={css.palCell} key={h} style={{ '--b': `var(--dsx-cat-${h})`, '--t': `var(--dsx-cat-${h}-tint)`, '--x': `var(--dsx-cat-${h}-text)` } as CSSProperties}>
+              <span className={css.palBase} /><span className={css.palTint}><span className={css.palText}>Aa</span></span>
+              <span className={css.swName}>{h}</span>
+            </div>
+          ))}
+        </div>
+        <h3 className={css.sub}>{tx('Avatars and accent gradient', '头像与强调渐变')}</h3>
+        <div className={css.row}>
+          {['Mira Okafor', 'Atlas', '林子墨', 'Noor Haddad', 'Sora Kim', 'Ledger', 'Ivy Chen', 'Dmitri', 'Paloma', 'Quill'].map((n, i) => <Avatar key={n} kind={i % 3 === 1 || i === 5 ? 'agent' : 'human'} name={n} size={40} />)}
+          <span className={css.gradBar} />
         </div>
         <h3 className={css.sub}>{tx('Contrast', '对比度')}</h3>
         <div className={css.contrastGrid}>
@@ -123,7 +141,7 @@ export function Foundations() {
           {typeRoles.map(([name, token, spec, en, zh, size]) => (
             <div className={css.typeRow} key={name}>
               <div className={css.typeMeta}><code>{name}</code><span>{spec}</span><span className={css.typeSize}>{size}</span></div>
-              <div className={css.typeSample} style={{ '--role': `var(${token})`, '--track': name === 'title' ? 'var(--dsx-track-title)' : name === 'section' ? 'var(--dsx-track-section)' : name === 'kpi' ? 'var(--dsx-track-kpi)' : '0' } as CSSProperties}>
+              <div className={css.typeSample} style={{ '--role': `var(${token})`, '--track': name === 'display' ? 'var(--dsx-track-display)' : name === 'title' ? 'var(--dsx-track-title)' : name === 'section' ? 'var(--dsx-track-section)' : name === 'kpi' || name === 'kpi-hero' ? 'var(--dsx-track-kpi)' : '0' } as CSSProperties}>
                 <span>{en}</span><span lang="zh-CN">{zh}</span>
               </div>
             </div>
@@ -152,14 +170,25 @@ export function Foundations() {
         </div>
       </Section>
 
-      <Section id="elevation" title={tx('Elevation', '层级')} note={tx('Shadows only on floating layers. A hairline rides inside the shadow so the edge never shifts layout.', '阴影仅用于浮层。描边画在阴影内，不影响布局。')}>
+      <Section id="elevation" title={tx('Elevation', '层级')} note={tx('Layered tinted shadows for floating layers only (menus, popovers, dialogs, sheets, toasts). Sections and rows carry no shadow or border; cards are plain, tiles fill on hover.', '分层着色阴影，仅用于浮层（菜单、气泡、对话框、侧栏、提示条）。区块与行不带阴影和边框；卡片默认纯分组，tile 悬停才有底色。')}>
         <div className={css.elev}>
-          {([['L0', tx('canvas', '画布'), 'none'], ['L1', tx('surface + hairline', '表面 + 发丝线'), 'var(--dsw-elevation-stroke)'], ['L2', tx('raised card', '悬浮卡片'), 'var(--dsw-elevation-panel)'], ['L3', tx('popover / menu', '弹层 / 菜单'), 'var(--dsw-elevation-prominent)'], ['L4', tx('dialog', '对话框'), 'var(--dsx-elevation-dialog)']] as const).map(([lv, name, shadow], i) => (
-            <div className={css.elevCell} key={lv}>
-              <div className={css.elevBox} style={{ '--shadow': shadow, '--fill': i === 0 ? 'var(--dsw-alias-bg-base)' : i >= 3 ? 'var(--dsw-alias-bg-layer-3)' : 'var(--dsw-alias-bg-layer-1)' } as CSSProperties}>{lv}</div>
-              <span className={css.swName}>{name}</span>
+          {shadows.map(n => (
+            <div className={css.elevCell} key={n}>
+              <div className={css.elevBox} style={{ '--shadow': `var(--dsw-elevation-stroke), var(--dsx-sh-${n}), var(--dsx-sh-inset)`, '--fill': 'var(--dsx-raised)' } as CSSProperties}>sh-{n}</div>
+              <span className={css.swName}>{n === 'xs' ? tx('raised card', '悬浮卡片') : n === 'sm' ? tx('thumb, chip', '滑块、标签') : n === 'md' ? tx('card hover', '卡片悬停') : n === 'lg' ? tx('popover, menu, tooltip', '弹层、菜单') : tx('dialog, sheet', '对话框、抽屉')}</span>
             </div>
           ))}
+        </div>
+      </Section>
+
+      <Section id="material" title={tx('Material and brand', '材质与品牌')} note={tx('Cards, KPI shells and the illustration set that empty states, onboarding and errors use. Illustrations are SVG built from tokens (moon and orbit motif).', '卡片、KPI 外壳，以及空状态、引导和错误使用的插画。插画由令牌绘制的 SVG（月亮与轨道）组成。')}>
+        <div className={css.kpiRow}>
+          <KpiCard label={tx('Tasks completed', '已完成任务')} value={1284} delta={{ text: '12.4%', tone: 'good', direction: 'up' }} comparison={tx('vs last week', '较上周')} chart={<Sparkline data={[12, 18, 15, 24, 22, 31, 28, 38, 35, 44]} width={240} height={44} />} />
+          <KpiCard hero label={tx('Agent success rate', '智能体成功率')} value={98.2} decimals={1} unit="%" delta={{ text: '0.8 pt', tone: 'good', direction: 'up' }} comparison={tx('vs last week', '较上周')} />
+        </div>
+        <h3 className={css.sub}>{tx('Illustration set', '插画集')}</h3>
+        <div className={css.illGrid}>
+          {illustrationVariants.map(v => <Card key={v} variant="tile" className={css.illCell}><Illustration variant={v} size={120} /><span className={css.swName}>{v}</span></Card>)}
         </div>
       </Section>
 

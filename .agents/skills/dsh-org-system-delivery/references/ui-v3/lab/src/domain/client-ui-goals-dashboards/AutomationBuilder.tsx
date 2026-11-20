@@ -55,11 +55,12 @@ export function AutomationBuilder({ value, onChange, errors = {}, touched = fals
   return (
     <div className={css.root}>
       <p className={css.sentence} aria-live="polite">
+        <span className={css.eyebrow}>{t('autoB.reads')}</span>
         <span className={css.chip} data-k="when">{sentence}</span>
         {s.condition ? <> {t('autoB.if')} <span className={css.chip} data-k="if">{s.condition}</span></> : null}
-        {' → '}<span className={css.chip} data-k="who">{who ? loc(who.name, lang) : t('autoB.pickAgent')}</span>
+        <span className={css.arrow} aria-hidden="true">→</span><span className={css.chip} data-k="who">{who && <Avatar kind="agent" name={loc(who.name, lang)} size={20} />}{who ? loc(who.name, lang) : t('autoB.pickAgent')}</span>
         {' '}<span className={css.chip} data-k="do">{s.action.trim() || t('autoB.actionPh')}</span>
-        {' · '}<span className={cx(css.chip)} data-k={value.needsApproval ? 'ask' : 'auto'}>{value.needsApproval ? t('autoB.asks') : t('autoB.auto')}</span>
+        {' '}<span className={cx(css.chip)} data-k={value.needsApproval ? 'ask' : 'auto'}>{value.needsApproval ? t('autoB.asks') : t('autoB.auto')}</span>
       </p>
 
       <Field label={t('autoB.name')} required error={touched ? errors.name : undefined}>

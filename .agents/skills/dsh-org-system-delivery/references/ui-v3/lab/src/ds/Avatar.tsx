@@ -2,7 +2,7 @@
 import { cx } from './cx.ts'
 import css from './Avatar.module.css'
 
-export type AvatarSize = 20 | 24 | 28 | 32 | 40 | 56
+export type AvatarSize = 20 | 24 | 28 | 32 | 40 | 56 | 72
 export type AvatarStatus = 'online' | 'busy' | 'away' | 'offline' | 'running' | 'needs-you'
 
 /** One person or agent. */
@@ -31,6 +31,16 @@ export function initialsOf(name: string): string {
   return letters.join('').toUpperCase()
 }
 
+/** The ten categorical hues, in palette order; human avatars pick one by name hash. */
+export const avatarHues = ['indigo', 'violet', 'sky', 'teal', 'emerald', 'amber', 'orange', 'rose', 'fuchsia', 'slate'] as const
+
+/** Deterministic hue index (0-9) for a name; the same name always gets the same gradient. */
+export function hueOf(name: string): number {
+  let h = 5381
+  for (const ch of name) h = ((h << 5) + h + ch.codePointAt(0)!) | 0
+  return Math.abs(h) % avatarHues.length
+}
+
 /**
  * Render an avatar.
  * @param props.kind - human (circle) or agent (rounded square, violet ring).
@@ -38,10 +48,10 @@ export function initialsOf(name: string): string {
  */
 export function Avatar({ kind, name, src, size = 28, status, className }: AvatarProps) {
   return (
-    <span className={cx(css.avatar, kind === 'agent' ? css.agent : css.human, className)} style={{ '--ds-avatar': `${size}px` } as React.CSSProperties}
+    <span className={cx(css.avatar, kind === 'agent' ? css.agent : css.human, className)} style={{ '--ds-avatar': `${size}px`, ...(kind === 'human' ? { '--ds-av-bg': `var(--dsx-avatar-${avatarHues[hueOf(name)]})`, '--ds-av-fg': `var(--dsx-avatar-${avatarHues[hueOf(name)]}-text)` } : {}) } as React.CSSProperties}
       role="img" aria-label={name} data-kind={kind} data-size={size}>
       {src !== undefined ? <img className={css.img} src={src} alt="" draggable={false} /> : <span className={css.initials} aria-hidden="true">{initialsOf(name)}</span>}
-      {status !== undefined && <span className={css.status} data-status={status} aria-hidden="true" />}
+      {status !== undefined && <span className={cx(css.status, status === 'running' && css.pulse)} data-status={status} aria-hidden="true" />}
     </span>
   )
 }

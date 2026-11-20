@@ -1,5 +1,5 @@
 /** Dialog (wraps the real Modal), Sheet (right drawer / bottom sheet), toast() and confirm() with their hosts. */
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Modal } from '@prim/Modal.tsx'
 import { useModalLayer } from '@prim/useModalLayer.ts'
@@ -51,6 +51,46 @@ export function usePresence(open: boolean, exitMs: number): { mounted: boolean; 
   return { mounted, shown }
 }
 
+/** Most recent control pressed or focused outside a dialog; route-driven sheets mount after the trigger has already been replaced. */
+let lastTrigger: HTMLElement | null = null
+if (typeof document !== 'undefined') {
+  const note = (e: Event): void => {
+    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('button, a[href], [role="button"], [role="tab"], [tabindex]') : null
+    if (el !== null && !el.closest('[role="dialog"]')) lastTrigger = el
+  }
+  document.addEventListener('pointerdown', note, true)
+  document.addEventListener('focusin', note, true)
+}
+
+/**
+ * Remember the trigger while `open` is true and refocus it after close or unmount. When the trigger was replaced
+ * by a re-render (route-driven sheets remount their list), it is found again by its `data-return-focus` value, id, aria-label or, last, tag and text.
+ */
+function useReturnFocus(open: boolean): void {
+  useLayoutEffect(() => {
+    if (!open) return
+    const active = document.activeElement
+    const trigger = active instanceof HTMLElement && active !== document.body && !active.closest('[role="dialog"]') ? active : lastTrigger
+    if (trigger === null) return
+    const key = trigger.getAttribute('data-return-focus') ?? (trigger.id !== '' ? trigger.id : null)
+    const label = trigger.getAttribute('aria-label')
+    const text = (trigger.innerText ?? '').trim()
+    const byText = (): HTMLElement | null => text === '' ? null
+      : [...document.querySelectorAll<HTMLElement>(trigger.tagName)].find(el => !el.closest('[role="dialog"]') && (el.innerText ?? '').trim() === text) ?? null
+    return () => {
+      setTimeout(() => {
+        const active = document.activeElement
+        if (active !== null && active !== document.body && !active.closest('[role="dialog"][aria-modal="true"]')) return
+        if (document.querySelector('[role="dialog"][aria-modal="true"]') !== null) return
+        const found = trigger.isConnected ? trigger
+          : key !== null ? document.querySelector<HTMLElement>(`[data-return-focus="${CSS.escape(key)}"], #${CSS.escape(key)}`)
+            : label !== null ? document.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`) : byText()
+        found?.focus({ preventScroll: true })
+      }, 240)
+    }
+  }, [open])
+}
+
 /**
  * Right drawer (bottom sheet under 640px). Focus trap, Escape, scrim click and focus return come from the
  * shared modal layer; enter 320ms, exit 210ms.
@@ -69,6 +109,7 @@ export function Sheet({ open, onClose, title, width = 440, children, footer, clo
   const labels = useDsLabels()
   const ref = useRef<HTMLDivElement>(null)
   const { mounted, shown } = usePresence(open, 210)
+  useReturnFocus(open)
   useModalLayer(ref, open && mounted, onClose)
   const titleId = useId()
   if (!mounted) return null

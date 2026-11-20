@@ -8,13 +8,15 @@
 .list,
 .submenu {
   box-sizing: border-box;
-  padding: 4px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 0;
   border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+  --dsw-elevation-stroke-color: var(--dsx-strong);
   box-shadow: var(--dsw-elevation-prominent);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsx-raised);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   animation: menuIn var(--dsx-dur-quick) var(--dsx-ease-out);
@@ -87,7 +89,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 32px;
+  min-height: 34px;
   padding: 0 8px;
   border: none;
   border-radius: var(--dsw-radius-md);

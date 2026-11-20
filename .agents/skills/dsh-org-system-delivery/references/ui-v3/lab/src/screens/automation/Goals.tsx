@@ -2,8 +2,11 @@
  * Goals (F3): north star (edit), objectives with key results, check-in for manual KRs, edit and delete with undo.
  * Routes: /goals, /goals/new, /goals/:id (edit sheet).
  */
+import { LayoutSkeleton } from '../../domain/client-ui-goals-dashboards/LayoutSkeleton.tsx'
+import kpiBand from '../../domain/client-ui-goals-dashboards/KpiBand.module.css'
 import { useEffect, useState } from 'react'
-import { Avatar, Button, Dialog, EmptyState, Field, FilterBar, IconAlertCircle, IconEdit, IconPlus, IconTarget, IconTrash, MemberPicker, Segmented, Select, Sheet, TextInput, toast, type FilterChip } from '../../ds/index.ts'
+import { BentoCell, BentoGrid, Button, Dialog, EmptyState, Field, FilterBar, IconAlertCircle, IconEdit, IconPlus, IconTarget, IconTrash, KpiCard, MemberPicker, Segmented, Select, Sheet, TextInput, toast, type FilterChip } from '../../ds/index.ts'
+import { ProgressBar, RadialProgress } from '../../ds/charts/index.ts'
 import { actions, usePeople, useStore, store, type Health, type KeyResult, type Objective } from '../../store/index.ts'
 import { loc, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
@@ -13,10 +16,11 @@ import { clearForcedState } from '../../app/screenState.tsx'
 import { toastUndo } from '../../app/undo.ts'
 import type { ScreenProps } from '../../app/registry.ts'
 import { ROUTES } from '../../app/routes.ts'
-import { GoalCard, krProgress } from '../../domain/client-ui-goals-dashboards/GoalCard.tsx'
+import { GoalCard, daysLeft, krProgress, objectiveProgress } from '../../domain/client-ui-goals-dashboards/GoalCard.tsx'
 import { ActionMenu } from '../work/ActionMenu.tsx'
 import { reportError, SheetStates } from './parts.tsx'
 import './i18n.ts'
+import './i18n2.ts'
 import css from './goals.module.css'
 
 const iso = (n: number): string => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
@@ -38,12 +42,13 @@ function NorthStar() {
   const empty = !loc(ns.text, lang)
   return (
     <section className={css.ns} aria-label={t('goals.ns.title')}>
+      <span className={css.nsIcon} aria-hidden="true"><IconTarget size={22} /></span>
       <div className={css.nsText}>
         <span className={css.eyebrow}>{t('goals.ns.title')}</span>
         {empty ? <p className={css.nsEmpty}>{t('goals.ns.empty')}</p> : <p className={css.nsMain}>{loc(ns.text, lang)}</p>}
         {!empty && loc(ns.metric, lang) && <span className={css.nsMetric}>{t('goals.ns.metric', { m: loc(ns.metric, lang) })}</span>}
       </div>
-      <Button size="sm" icon={<IconEdit size={14} />} onClick={begin}>{empty ? t('goals.ns.set') : t('common.edit')}</Button>
+      <Button size="sm" variant="ghost" icon={<IconEdit size={14} />} onClick={begin}>{empty ? t('goals.ns.set') : t('common.edit')}</Button>
       <Dialog open={open} onClose={() => { setOpen(false) }} title={t('goals.ns.edit')} description={t('goals.ns.help')}
         footer={<><Button variant="ghost" onClick={() => { setOpen(false) }}>{t('common.cancel')}</Button><Button variant="primary" loading={busy} disabled={!text.trim()} onClick={() => { void save() }}>{t('common.save')}</Button></>}>
         <div className={css.form}>
@@ -63,7 +68,10 @@ function CheckInDialog({ target, onClose }: { target: { o: Objective; k: KeyResu
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (target) { setValue(String(target.k.current)); setNote('') } }, [target])
   const num = Number(value)
-  const bad = value.trim() === '' || Number.isNaN(num)
+  const lo = target ? Math.min(target.k.start, target.k.target) : 0
+  const hi = target ? Math.max(target.k.start, target.k.target) : 0
+  const outOfRange = value.trim() !== '' && !Number.isNaN(num) && (num < lo || num > hi)
+  const bad = value.trim() === '' || Number.isNaN(num) || outOfRange
   const save = async (): Promise<void> => {
     if (!target || bad) return
     setBusy(true)
@@ -72,8 +80,8 @@ function CheckInDialog({ target, onClose }: { target: { o: Objective; k: KeyResu
   return (
     <Dialog open={target !== null} onClose={onClose} title={t('goals.checkin.title')} description={target ? loc(target.k.title, lang) : undefined}
       footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" loading={busy} disabled={bad} onClick={() => { void save() }}>{t('goals.checkin.save')}</Button></>}>
-      <div className={css.form}>
-        <Field label={t('goals.checkin.value', { unit: target?.k.unit ?? '' })} help={target ? t('goals.checkin.help', { from: target.k.start, to: target.k.target }) : undefined} error={value.trim() !== '' && Number.isNaN(num) ? t('goals.checkin.nan') : undefined}>
+      <div className={css.form} onKeyDown={(e) => { if (e.key === 'Enter' && !busy) { e.preventDefault(); void save() } }}>
+        <Field label={t('goals.checkin.value', { unit: target?.k.unit ?? '' })} help={target ? t('goals.checkin.help', { from: target.k.start, to: target.k.target }) : undefined} error={value.trim() !== '' && Number.isNaN(num) ? t('goals.checkin.nan') : outOfRange ? t('goals.checkin.range', { from: lo, to: hi }) : undefined}>
           <TextInput autoFocus inputMode="decimal" value={value} onChange={(e) => { setValue(e.target.value) }} />
         </Field>
         <Field label={t('goals.checkin.note')}><TextInput value={note} placeholder={t('goals.checkin.notePh')} onChange={(e) => { setNote(e.target.value) }} /></Field>
@@ -154,7 +162,7 @@ function ObjectiveSheet({ id, open }: { id: string | undefined; open: boolean })
   const remove = async (): Promise<void> => { if (!o) return; try { const { undoToken } = await actions.goalsPage.removeObjective(o.id); close(); toastUndo(t('goals.deleted', { title: loc(o.title, lang) }), undoToken) } catch (e) { reportError(e, () => { void remove() }) } }
   return (
     <Sheet open={open} onClose={close} title={o ? t('goals.edit') : t('goals.new')} subtitle={o ? undefined : t('goals.newSub')} width={520}
-      footer={<>{o && <Button variant="danger" icon={<IconTrash size={14} />} onClick={() => { void remove() }}>{t('common.delete')}</Button>}<span className={css.grow} /><Button variant="ghost" onClick={close}>{o ? t('common.close') : t('common.cancel')}</Button><Button variant="primary" loading={busy} onClick={() => { void submit() }}>{o ? t('common.save') : t('goals.create')}</Button></>}>
+      footer={<>{o && <Button variant="ghost" iconOnly icon={<IconTrash size={14} />} aria-label={t('common.delete')} onClick={() => { void remove() }} />}<span className={css.grow} /><Button variant="ghost" onClick={close}>{o ? t('common.close') : t('common.cancel')}</Button><Button variant="primary" loading={busy} onClick={() => { void submit() }}>{o ? t('common.save') : t('goals.create')}</Button></>}>
       <SheetStates>
         {id && !o ? <EmptyState icon={<IconAlertCircle size={20} />} title={t('goals.missing')} body={t('goals.missingBody')} primary={<Button onClick={close}>{t('goals.back')}</Button>} /> : (
           <div className={css.form}>
@@ -186,15 +194,25 @@ export function Goals({ params, query }: ScreenProps) {
   const canCheck = store.hasMethod('goalsPage.checkIn')
   const chips: FilterChip[] = [{ id: 'all', label: t('goals.f.all'), count: list.length }, ...(['on-track', 'at-risk', 'off-track'] as const).map((h) => ({ id: h, label: t('common.health_' + h.replace('-', '_')), count: list.filter((o) => o.confidence === h).length }))]
   const shown = list.filter((o) => filter === 'all' || o.confidence === filter)
+  const avg = list.length === 0 ? 0 : Math.round(list.reduce((n, o) => n + objectiveProgress(o), 0) / list.length)
+  const krTotal = list.reduce((n, o) => n + o.krs.length, 0)
+  const reached = list.reduce((n, o) => n + o.krs.filter((k) => krProgress(k) >= 100).length, 0)
+  const soonest = list.length === 0 ? undefined : Math.max(0, Math.min(...list.map((o) => daysLeft(o.end))))
   const newBtn = <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(ROUTES.goals + '/new') }}>{t('goals.new')}</Button>
   const del = async (o: Objective): Promise<void> => { try { const { undoToken } = await actions.goalsPage.removeObjective(o.id); toastUndo(t('goals.deleted', { title: loc(o.title, lang) }), undoToken) } catch (e) { reportError(e, () => { void del(o) }) } }
   return (
     <Page title={t('goals.title')} subtitle={t('goals.subtitle', { n: list.length })} actions={newBtn}>
       <NorthStar />
-      <StateGate isEmpty={list.length === 0} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
-        empty={<EmptyState icon={<IconTarget size={20} />} title={t('goals.empty.title')} body={t('goals.empty.body')} primary={newBtn} />}>
+      <StateGate isEmpty={list.length === 0} skeleton={<LayoutSkeleton kpis={4} blocks={[2, 2]} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
+        empty={<EmptyState illustration="goals" title={t('goals.empty.title')} body={t('goals.empty.body')} primary={newBtn} />}>
+        <BentoGrid className={kpiBand.band ?? ''}>
+          <BentoCell bare><KpiCard label={t('goals.kpi.progress')} value={avg} unit="%" comparison={t('goals.kpi.progressBody', { n: list.length })} chartPlacement="end" chart={<RadialProgress value={avg} size={68} thickness={8} ariaLabel={t('goals.kpi.progress')} />} /></BentoCell>
+          <BentoCell bare><KpiCard label={t('goals.kpi.krs')} value={reached} unit={`/ ${krTotal}`} comparison={t('goals.kpi.krsBody')} chart={<ProgressBar value={reached} max={Math.max(1, krTotal)} segments={Math.min(krTotal, 12) || 1} color="emerald" to="teal" size="sm" ariaLabel={t('goals.kpi.krs')} />} /></BentoCell>
+          <BentoCell bare><KpiCard label={t('goals.kpi.risk')} value={list.filter((o) => o.confidence !== 'on-track').length} comparison={t('goals.kpi.riskBody')} chart={<ProgressBar value={list.filter((o) => o.confidence !== 'on-track').length} max={Math.max(1, list.length)} color="amber" to="rose" size="sm" ariaLabel={t('goals.kpi.risk')} />} /></BentoCell>
+          <BentoCell bare><KpiCard label={t('goals.kpi.next')} value={soonest === undefined ? '—' : soonest} {...(soonest === undefined ? {} : { unit: t('goals.kpi.days') })} comparison={t('goals.kpi.nextBody')} /></BentoCell>
+        </BentoGrid>
         <FilterBar filters={chips} value={filter} onChange={(id) => { setQuery('filter', id === 'all' ? null : id, { replace: true }) }} />
-        {shown.length === 0 ? <EmptyState compact title={t('goals.empty.filtered')} primary={<Button onClick={() => { navigate(ROUTES.goals) }}>{t('work.clearFilters')}</Button>} /> : (
+        {shown.length === 0 ? <EmptyState compact illustration="search-none" title={t('goals.empty.filtered')} primary={<Button onClick={() => { navigate(ROUTES.goals) }}>{t('work.clearFilters')}</Button>} /> : (
           <div className={css.list}>
             {shown.map((o) => {
               const p = people.find((x) => x.id === o.ownerId)

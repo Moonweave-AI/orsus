@@ -1,0 +1,9 @@
+.root { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.header { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 16px 0 8px; }
+.lineage { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--dsx-text-3); font: var(--dsx-type-ui-regular); white-space: nowrap; overflow: hidden; }
+.lineage strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dsx-text-1); font: var(--dsx-type-ui); font-weight: 600; }
+.crumb { all: unset; cursor: pointer; border-radius: 6px; padding: 0 4px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.crumb:hover { color: var(--dsx-text-1); background: var(--dsx-hover); }
+.crumb:focus-visible { outline: 2px solid var(--dsx-ring); }
+.readonly { display: flex; align-items: center; gap: 8px; width: 100%; max-width: calc(var(--dsx-content-w) + 48px); margin: 0 auto; padding: 8px 24px 16px; box-sizing: border-box; color: var(--dsx-text-3); font: var(--dsx-type-meta); flex-wrap: wrap; }
+.spacer { flex: 1; }

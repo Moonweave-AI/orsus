@@ -1,0 +1,8 @@
+.tile { display: flex; align-items: flex-start; gap: 12px; padding: 14px; min-width: 0; }
+.icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; font-size: 18px; line-height: 1; color: var(--hue); }
+.body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.title { font: var(--dsx-type-card); color: var(--dsx-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snippet { font: var(--dsx-type-meta); color: var(--dsx-text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; font: var(--dsx-type-meta); color: var(--dsx-text-3); }
+.aud { padding: 0 6px; border-radius: 6px; background: var(--dsx-sunken); color: var(--dsx-text-2); font-weight: 500; }
+.compact .snippet { display: none; }

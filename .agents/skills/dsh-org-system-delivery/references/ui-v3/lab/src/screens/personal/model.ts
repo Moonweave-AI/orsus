@@ -7,6 +7,8 @@ import { isRemoteError, useStore, type InboxItem, type InboxKind, type Text } fr
 
 export const KIND_ORDER: InboxKind[] = ['approval', 'requisition', 'proposal', 'draft', 'alert', 'mention', 'assignment', 'reminder', 'brief']
 export const KIND_ICON: Record<InboxKind, ComponentType<IconProps>> = { approval: IconShield, requisition: IconBriefcase, proposal: IconFlag, draft: IconEdit, alert: IconAlert, mention: IconChat, assignment: IconUser, reminder: IconClock, brief: IconSparkle }
+/** Categorical hue per kind, used for icon tiles and chips. */
+export const KIND_HUE: Record<InboxKind, string> = { approval: 'amber', requisition: 'violet', proposal: 'indigo', draft: 'sky', alert: 'rose', mention: 'teal', assignment: 'emerald', reminder: 'orange', brief: 'fuchsia' }
 /** Kinds that ask for a yes/no decision; the rest are acknowledged with Done. */
 export const DECISION_KINDS: ReadonlySet<InboxKind> = new Set<InboxKind>(['approval', 'requisition', 'proposal', 'draft'])
 export const isDecision = (k: InboxKind): boolean => DECISION_KINDS.has(k)

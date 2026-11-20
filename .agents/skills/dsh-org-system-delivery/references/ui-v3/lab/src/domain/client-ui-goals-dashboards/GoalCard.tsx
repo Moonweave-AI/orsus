@@ -1,6 +1,7 @@
-/** Objective card (P22): progress ring, confidence chip, key results with current/target and check-in. Lands in `client-ui-goals-dashboards` (Goals). */
+/** Objective card (P22): radial progress, confidence chip, key results with current/target, trend sparkline and check-in. Lands in `client-ui-goals-dashboards` (Goals). */
 import type { ReactNode } from 'react'
-import { Avatar, Button, IconCheck, ProgressBar, ProgressRing, StatusChip, Tooltip } from '../../ds/index.ts'
+import { Avatar, Button, Card, IconCheck, StatusChip, Tooltip } from '../../ds/index.ts'
+import { ProgressBar, RadialProgress, Sparkline } from '../../ds/charts/index.ts'
 import { loc, useFormat, useLang, useT } from '../../i18n/index.ts'
 import type { KeyResult, Objective } from '../../store/index.ts'
 import './i18n.ts'
@@ -10,6 +11,18 @@ export const krProgress = (k: KeyResult): number => { const span = k.target - k.
 export const objectiveProgress = (o: Objective): number => o.krs.length === 0 ? 0 : Math.round(o.krs.reduce((n, k) => n + krProgress(k), 0) / o.krs.length)
 export const CONF_CHIP = { 'on-track': 'done', 'at-risk': 'needs-you', 'off-track': 'failed' } as const
 export const CONF_KEY = { 'on-track': 'common.health_on_track', 'at-risk': 'common.health_at_risk', 'off-track': 'common.health_off_track' } as const
+export const CONF_COLOR = { 'on-track': 'emerald', 'at-risk': 'amber', 'off-track': 'rose' } as const
+
+/** Trend values for a key result: start, each check-in, current; padded with an eased ramp when there are fewer than four points. */
+export function krSeries(k: KeyResult): number[] {
+  const pts = [k.start, ...[...k.checkIns].sort((a, b) => a.at - b.at).map((c) => c.value), k.current]
+  if (pts.length >= 4) return pts
+  const n = 8
+  return Array.from({ length: n }, (_, i) => { const x = i / (n - 1); return k.start + (k.current - k.start) * (1 - (1 - x) ** 2) })
+}
+
+/** Whole days from today to an ISO date; negative when past. */
+export const daysLeft = (end: string): number => Math.ceil((new Date(end + 'T23:59:59').getTime() - Date.now()) / 864e5)
 
 export function GoalCard({ objective: o, owner, onCheckIn, canCheckIn = true, checkInReason, menu, onOpen }: {
   objective: Objective
@@ -24,32 +37,43 @@ export function GoalCard({ objective: o, owner, onCheckIn, canCheckIn = true, ch
   const lang = useLang()
   const f = useFormat()
   const p = objectiveProgress(o)
+  const left = daysLeft(o.end)
+  const color = CONF_COLOR[o.confidence]
   return (
-    <article className={css.card} aria-label={loc(o.title, lang)}>
+    <Card as="article" aria-label={loc(o.title, lang)} className={css.card} padded={false}>
       <header className={css.head}>
-        <ProgressRing value={p} size={44} stroke={4} tone={o.confidence === 'off-track' ? 'danger' : o.confidence === 'at-risk' ? 'warn' : 'accent'} label={t('goalCard.progress')}><span className={css.ringNum}>{p}</span></ProgressRing>
+        <RadialProgress value={p} size={68} thickness={7} from={color} to={color} ariaLabel={t('goalCard.progress')} />
         <div className={css.titles}>
           <button type="button" className={css.title} onClick={onOpen}>{loc(o.title, lang)}</button>
-          <div className={css.meta}>{owner && <Avatar kind={owner.kind} name={owner.name} size={20} />}<span>{owner?.name}</span><span aria-hidden="true">·</span><span>{f.date(o.start, 'monthDay')} – {f.date(o.end, 'monthDay')}</span></div>
+          <div className={css.meta}>{owner && <Avatar kind={owner.kind} name={owner.name} size={20} />}<span>{owner?.name}</span><span aria-hidden="true">·</span><span>{f.date(o.start, 'monthDay')} – {f.date(o.end, 'monthDay')}</span><span aria-hidden="true">·</span><span className={css.left} data-late={left < 0 || undefined}>{left < 0 ? t('goalCard.ended') : t('goalCard.days', { n: left })}</span></div>
         </div>
         <StatusChip status={CONF_CHIP[o.confidence]} label={t(CONF_KEY[o.confidence])} />
         {menu}
       </header>
       {o.krs.length === 0 ? <p className={css.empty}>{t('goalCard.noKr')}</p> : (
         <ul className={css.krs}>
-          {o.krs.map((k) => (
-            <li key={k.id}>
-              <span className={css.krTitle}>{loc(k.title, lang)}</span>
-              <span className={css.krNums}><b>{f.num(k.current)}{k.unit}</b><span>/ {f.num(k.target)}{k.unit}</span></span>
-              <span className={css.bar}><ProgressBar value={krProgress(k)} tone={krProgress(k) >= 100 ? 'success' : 'accent'} label={loc(k.title, lang)} /></span>
-              {k.kind === 'manual' ? (
-                canCheckIn ? <Button size="sm" variant="ghost" icon={<IconCheck size={14} />} onClick={() => { onCheckIn(k) }}>{t('goalCard.checkIn')}</Button>
-                  : <Tooltip label={checkInReason ?? ''}><span><Button size="sm" variant="ghost" disabled>{t('goalCard.checkIn')}</Button></span></Tooltip>
-              ) : <span className={css.metric}>{t('goalCard.metric')}</span>}
-            </li>
-          ))}
+          {o.krs.map((k) => {
+            const kp = krProgress(k)
+            return (
+              <li key={k.id}>
+                <div className={css.krTop}>
+                  <span className={css.krTitle}>{loc(k.title, lang)}</span>
+                  <span className={css.krNums}><b>{f.num(k.current)}{k.unit}</b><span>/ {f.num(k.target)}{k.unit}</span></span>
+                </div>
+                <div className={css.krBottom}>
+                  <span className={css.bar}><ProgressBar value={kp} color={kp >= 100 ? 'emerald' : color} to={kp >= 100 ? 'teal' : undefined} size="sm" ariaLabel={loc(k.title, lang)} /></span>
+                  <b className={css.pct}>{kp}%</b>
+                  <span className={css.spark}><Sparkline data={krSeries(k)} width={72} height={26} color={kp >= 100 ? 'emerald' : color} labels={krSeries(k).map((_, i) => String(i + 1))} format={(v) => `${f.num(v)}${k.unit}`} ariaLabel={t('goalCard.trend', { name: loc(k.title, lang) })} /></span>
+                  {k.kind === 'manual' ? (
+                    canCheckIn ? <Button size="sm" variant="ghost" icon={<IconCheck size={14} />} onClick={() => { onCheckIn(k) }}>{t('goalCard.checkIn')}</Button>
+                      : <Tooltip label={checkInReason ?? ''}><span><Button size="sm" variant="ghost" disabled>{t('goalCard.checkIn')}</Button></span></Tooltip>
+                  ) : <span className={css.metric}>{t('goalCard.metric')}</span>}
+                </div>
+              </li>
+            )
+          })}
         </ul>
       )}
-    </article>
+    </Card>
   )
 }

@@ -1,12 +1,14 @@
 /** Workforce sheets and dialogs: hire form (E4), requisition decision and assembly, probation review (E5), offboarding (E7), rehire (E8). */
 import { useEffect, useState } from 'react'
 import { Avatar, Button, ConflictNotice, Dialog, EmptyState, Field, IconClose, IconPlus, MemberPicker, Notice, ProgressBar, RadioGroup, Segmented, Select, Sheet, SkeletonRows, Stepper, StatusChip, TextArea, TextInput, Timeline, toast } from '../../ds/index.ts'
+import { RadarChart } from '../../ds/charts/index.ts'
 import { loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { StateGate } from '../../app/StateGate.tsx'
 import { clearForcedState } from '../../app/screenState.tsx'
 import { navigate } from '../../app/router.ts'
 import { actions, isRemoteError, usePeople, type Id, type Requisition, type Text } from '../../store/index.ts'
 import { ASSEMBLY_STEPS, type OffboardingExtra } from '../../store/domains/org.ts'
+import type { HireDraft } from '../../store/domains/conversation.ts'
 import { RES_CHIP, reportError, useOrgData, usePersonOptions } from './model.ts'
 import { REQ_CHIP, isDue, useWorkforce } from './workforceModel.ts'
 import { RevisionList } from './Revisions.tsx'
@@ -18,23 +20,26 @@ const BUDGETS = [60, 120, 200, 300]
 const search = (): URLSearchParams => new URLSearchParams(location.hash.split('?')[1] ?? '')
 
 // ---------------- requisition form (create and revise) ----------------
-function RequisitionBody({ req, onDone, onCancel }: { req?: Requisition; onDone: (r: Requisition) => void; onCancel: () => void }) {
+/** Hire form values reviewed in a Creator session; "Edit details" there opens this form and returns the edited draft. */
+interface DraftMode { initial: HireDraft; onSave: (d: HireDraft) => void }
+function RequisitionBody({ req, draft, onDone, onCancel }: { req?: Requisition; draft?: DraftMode; onDone: (r: Requisition) => void; onCancel: () => void }) {
   const t = useT()
   const lang = useLang()
   const data = useOrgData()
   const wf = useWorkforce()
   const q = search()
   const extra = req ? wf.org.requisitionExtra[req.id] : undefined
-  const [circleId, setCircleId] = useState(req?.circleId ?? q.get('circle') ?? '')
-  const [roleId, setRoleId] = useState(req ? (extra?.roleId ?? NEW_ROLE) : q.get('role') ?? '')
-  const [roleName, setRoleName] = useState(req ? loc(req.roleName, lang) : '')
-  const [kind, setKind] = useState<'standing' | 'temporary'>(req?.kind ?? 'standing')
-  const [purpose, setPurpose] = useState(req ? loc(req.purpose, lang) : '')
-  const [duties, setDuties] = useState<string[]>(req ? req.duties.map((d) => loc(d, lang)) : [])
+  const init = draft?.initial
+  const [circleId, setCircleId] = useState(init?.circleId ?? req?.circleId ?? q.get('circle') ?? '')
+  const [roleId, setRoleId] = useState(init ? (init.roleId ?? NEW_ROLE) : req ? (extra?.roleId ?? NEW_ROLE) : q.get('role') ?? '')
+  const [roleName, setRoleName] = useState(init ? loc(init.roleName, lang) : req ? loc(req.roleName, lang) : '')
+  const [kind, setKind] = useState<'standing' | 'temporary'>(init?.kind ?? req?.kind ?? 'standing')
+  const [purpose, setPurpose] = useState(init ? loc(init.purpose, lang) : req ? loc(req.purpose, lang) : '')
+  const [duties, setDuties] = useState<string[]>(init ? init.duties.map((d) => loc(d, lang)) : req ? req.duties.map((d) => loc(d, lang)) : [])
   const [duty, setDuty] = useState('')
-  const [budget, setBudget] = useState(String(req?.budget ?? 120))
-  const [autonomy, setAutonomy] = useState<'ask' | 'notify' | 'auto'>(req?.autonomy ?? 'ask')
-  const [probation, setProbation] = useState(String(extra?.probationDays ?? 30))
+  const [budget, setBudget] = useState(String(init?.budget ?? req?.budget ?? 120))
+  const [autonomy, setAutonomy] = useState<'ask' | 'notify' | 'auto'>(init?.autonomy ?? req?.autonomy ?? 'ask')
+  const [probation, setProbation] = useState(String(init?.probationDays ?? extra?.probationDays ?? 30))
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState(false)
@@ -58,6 +63,11 @@ function RequisitionBody({ req, onDone, onCancel }: { req?: Requisition; onDone:
     setBusy(true)
     try {
       const name: Text = chosenRole && !newRole ? chosenRole.role.name : roleName.trim()
+      if (draft) {
+        const keep = (cur: string, was: Text): Text => (cur === loc(was, lang) ? was : cur)
+        draft.onSave({ roleName: chosenRole && !newRole ? name : keep(roleName.trim(), draft.initial.roleName), circleId, circleName: data.circleName(circleId), purpose: keep(purpose.trim(), draft.initial.purpose), kind, duties: all.map((d, i) => (draft.initial.duties[i] && loc(draft.initial.duties[i], lang) === d ? draft.initial.duties[i] as Text : d)), autonomy, budget: amount, probationDays: kind === 'temporary' ? 0 : Number(probation), ...(chosenRole && !newRole ? { roleId: chosenRole.role.id } : {}) })
+        return
+      }
       if (req) {
         const r = await actions.workforcePage.reviseRequisition(req.id, { roleName: roleName.trim() === loc(req.roleName, lang) ? req.roleName : roleName.trim(), circleId, purpose: purpose.trim() === loc(req.purpose, lang) ? req.purpose : purpose.trim(), kind, duties: all, budget: amount, autonomy, probationDays: Number(probation) }, force ? undefined : req.revision)
         toast({ title: t('org.hire.revised'), tone: 'success' })
@@ -103,12 +113,22 @@ function RequisitionBody({ req, onDone, onCancel }: { req?: Requisition; onDone:
       <Field label={t('org.hire.probation')} help={kind === 'temporary' ? t('org.hire.probationTemp') : t('org.hire.probationHelp')}>
         <Segmented value={kind === 'temporary' ? '0' : probation} onChange={setProbation} disabled={kind === 'temporary'} label={t('org.hire.probation')} options={kind === 'temporary' ? [{ value: '0', label: t('org.hire.noProbation') }] : [14, 30, 60].map((d) => ({ value: String(d), label: t('org.hire.days', { n: d }) }))} />
       </Field>
-      <div className={css.formActions}><Button variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button><Button variant="primary" type="submit" loading={busy}>{req ? t('org.hire.saveRevision') : t('org.hire.submit')}</Button></div>
+      <div className={css.formActions}><Button variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button><Button variant="primary" type="submit" loading={busy}>{draft ? t('org.hire.saveDraft') : req ? t('org.hire.saveRevision') : t('org.hire.submit')}</Button></div>
     </form>
   )
 }
 
-/** Hire an agent (E4): requisition form in a drawer. */
+/** "Edit details" of a charter review (E4): the requisition form in a drawer, returning the edited draft instead of filing it. */
+export function RequisitionDraftSheet({ open, initial, onSave, onClose }: { open: boolean; initial: HireDraft; onSave: (d: HireDraft) => void; onClose: () => void }) {
+  const t = useT()
+  return (
+    <Sheet open={open} onClose={onClose} title={t('org.hire.title')} subtitle={t('org.hire.draftSubtitle')} width={560}>
+      {open && <RequisitionBody draft={{ initial, onSave }} onDone={onClose} onCancel={onClose} />}
+    </Sheet>
+  )
+}
+
+/** Hire an agent (E4): the requisition form; Creator sessions use it only as "Edit details". */
 export function RequisitionForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT()
   return (
@@ -253,10 +273,13 @@ export function ProbationDetail({ id, onClose }: { id: Id | undefined; onClose: 
             <div className={css.holderCard}><span className={css.avatarWrap} data-state={r.state}><Avatar kind="agent" name={loc(r.name, lang)} size={40} /></span><div className={css.holderCardText}><strong>{loc(r.name, lang)}</strong><span className={css.muted}>{data.roleView(r.roleId) ? loc(data.roleView(r.roleId)?.role.name ?? '', lang) : ''} · {data.circleName(r.circleId)}</span></div><StatusChip status={RES_CHIP[r.state]} label={t(`org.state.${r.state}`)} /></div>
             {improving && plan ? <Notice tone="warn" title={t('org.prob.improveGoal')}>{loc(plan.goal, lang)} {t('org.prob.until', { when: relativeTime(plan.until, lang) })}</Notice> : p && (
               <>
-                <section><h3 className={css.h3}>{t('org.prob.timeline')}</h3><ProgressBar value={Math.min(100, (p.day / p.total) * 100)} tone="agent" label={t('org.prob.dayLabel')} /><Timeline items={timeline} /></section>
+                <section className={css.probHero}><h3 className={css.h3}>{t('org.prob.hero')}</h3><div className={css.probHeroRow}><span className={css.probDay}>{t('org.prob.dayOf', { n: p.day, total: p.total })}</span>{p.scorecard.length > 0 && <span className={css.probAvg}>{t('org.prob.avgScore')} <strong>{Math.round(p.scorecard.reduce((a, x) => a + x.value, 0) / p.scorecard.length)}</strong></span>}</div><ProgressBar value={Math.min(100, (p.day / p.total) * 100)} tone="agent" label={t('org.prob.dayLabel')} /></section>
+                <section><h3 className={css.h3}>{t('org.prob.timeline')}</h3><Timeline items={timeline} /></section>
                 <section>
                   <h3 className={css.h3}>{t('org.prob.scorecard')}</h3>
+                  {p.scorecard.length >= 3 && <div className={css.probRadarLg}><RadarChart axes={p.scorecard.map((x) => ({ id: loc(x.label, lang), label: loc(x.label, lang) }))} series={[{ id: 'score', label: t('org.wf.prob.score'), values: p.scorecard.map((x) => x.value) }]} max={100} legend={false} height={200} ariaLabel={t('org.wf.prob.radar')} /></div>}
                   {p.scorecard.length === 0 ? <p className={css.muted}>{t('org.prob.noScoreBody')}</p> : <div className={css.scores}>{p.scorecard.map((s, i) => <div key={i} className={css.score}><span>{loc(s.label, lang)}</span><ProgressBar value={s.value} tone={s.value >= 85 ? 'success' : s.value >= 75 ? 'agent' : 'warn'} label={loc(s.label, lang)} /><span className={css.num}>{s.value}</span></div>)}</div>}
+                  <h3 className={css.h3}>{t('org.prob.testsTitle')}</h3>
                   <p className={css.muted}>{t('org.prob.tests', { pass: p.hiddenTests.pass, total: p.hiddenTests.total })} · {t('org.prob.testsHidden')}</p>
                 </section>
               </>
@@ -320,6 +343,7 @@ export function OffboardingWizard({ open, onClose }: { open: boolean; onClose: (
     <Sheet open={open} onClose={onClose} title={t('org.off.title')} subtitle={t('org.off.subtitle')} width={540}
       footer={<><Button variant="ghost" onClick={step === 0 ? onClose : () => { setStep(step - 1) }}>{step === 0 ? t('common.cancel') : t('common.back')}</Button>{step < 3 ? <Button variant="primary" onClick={next}>{t('common.next')}</Button> : <Button variant="primary" loading={busy} onClick={() => { void submit() }}>{t('org.off.propose')}</Button>}</>}>
       <div className={css.detail}>
+        <div className={css.stepHead}><span className={css.stepKicker}>{t('org.off.stepOf', { n: step + 1, total: steps.length })}</span><h3 className={css.stepTitle}>{steps[step]?.label}</h3><p className={css.muted}>{t(`org.off.stepHint.${steps[step]?.id ?? 'who'}`)}</p></div>
         <Stepper steps={steps} current={step} />
         {step === 0 && (
           <>

@@ -3,12 +3,12 @@
  * pause / resume / complete / clear. Lands in `ui-goal`; state comes from the `goals.*` Remote.
  */
 import { useState } from 'react'
-import { Button, IconCheck, IconClose, IconPause, IconPlay, IconTarget, ProgressBar, StatusChip, TextInput, cx } from '../../ds/index.ts'
-import { useT } from '../../i18n/index.ts'
+import { Button, IconCheck, IconClose, IconMore, IconPause, IconPlay, IconTarget, Menu, ProgressBar, StatusChip, TextInput, cx } from '../../ds/index.ts'
+import { loc, useLang, useT } from '../../i18n/index.ts'
 import './i18n.ts'
 import css from './GoalBar.module.css'
 
-export interface SessionGoal { text: string; status: 'active' | 'paused' | 'complete'; turns: number; budget: number }
+export interface SessionGoal { text: string | { en: string; zh: string }; status: 'active' | 'paused' | 'complete'; turns: number; budget: number }
 
 export function GoalBar({ goal, onSet, onPause, onResume, onComplete, onClear }: {
   goal: SessionGoal | null
@@ -18,14 +18,15 @@ export function GoalBar({ goal, onSet, onPause, onResume, onComplete, onClear }:
   onComplete: () => void
   onClear: () => void
 }) {
-  const t = useT()
+  const t = useT(); const lang = useLang()
   const [draft, setDraft] = useState('')
+  const [menu, setMenu] = useState(false)
   if (goal === null) {
     return (
       <form className={css.bar} data-state="none" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) { onSet(draft.trim()); setDraft('') } }}>
         <IconTarget size={16} className={css.icon} />
         <TextInput block aria-label={t('goalBar.set')} value={draft} placeholder={t('goalBar.placeholder')} onChange={(e) => { setDraft(e.target.value) }} />
-        <Button type="submit" size="sm" variant="secondary" disabled={!draft.trim()}>{t('goalBar.setBtn')}</Button>
+        <Button type="submit" size="sm" variant="ghost" disabled={!draft.trim()}>{t('goalBar.setBtn')}</Button>
       </form>
     )
   }
@@ -34,7 +35,7 @@ export function GoalBar({ goal, onSet, onPause, onResume, onComplete, onClear }:
     <div className={css.bar} data-state={goal.status} role="group" aria-label={t('goalBar.label')}>
       <IconTarget size={16} className={css.icon} />
       <div className={css.main}>
-        <span className={cx(css.text, goal.status === 'complete' && css.done)} title={goal.text}>{goal.text}</span>
+        <span className={cx(css.text, goal.status === 'complete' && css.done)} title={loc(goal.text, lang)}>{loc(goal.text, lang)}</span>
         <span className={css.meta}>
           <StatusChip status={goal.status === 'active' ? 'running' : goal.status === 'paused' ? 'paused' : 'done'} label={t('goalBar.status.' + goal.status)} />
           <span className={css.turns}>{t('goalBar.turns', { n: goal.turns, total: goal.budget })}</span>
@@ -44,8 +45,10 @@ export function GoalBar({ goal, onSet, onPause, onResume, onComplete, onClear }:
       <div className={css.acts}>
         {goal.status === 'active' && <Button size="sm" variant="ghost" icon={<IconPause size={14} />} onClick={onPause}>{t('goalBar.pause')}</Button>}
         {goal.status === 'paused' && <Button size="sm" variant="ghost" icon={<IconPlay size={14} />} onClick={onResume}>{t('goalBar.resume')}</Button>}
-        {goal.status !== 'complete' && <Button size="sm" variant="ghost" icon={<IconCheck size={14} />} onClick={onComplete}>{t('goalBar.complete')}</Button>}
-        <Button size="sm" variant="ghost" iconOnly icon={<IconClose size={14} />} aria-label={t('goalBar.clear')} onClick={onClear} />
+        <Menu open={menu} onClose={() => { setMenu(false) }} align="end" side="top"
+          anchor={<Button size="sm" variant="ghost" iconOnly icon={<IconMore size={14} />} aria-label={t('goalBar.more')} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu((o) => !o) }} />}
+          items={[...(goal.status !== 'complete' ? [{ id: 'complete', label: t('goalBar.complete'), icon: <IconCheck size={14} /> }] : []), { id: 'clear', label: t('goalBar.clear'), icon: <IconClose size={14} />, danger: true }]}
+          onSelect={(id) => { setMenu(false); if (id === 'complete') onComplete(); else onClear() }} />
       </div>
     </div>
   )

@@ -43,11 +43,13 @@ export function ProjectForm({ open }: { open: boolean }) {
       <form className={css.form} onSubmit={(e) => { e.preventDefault(); void submit() }} noValidate>
         <Field label={t('work.project.name')} required error={nameError}><TextInput autoFocus value={name} placeholder={t('work.project.namePh')} onChange={(e) => { setName(e.target.value) }} onBlur={() => { setTouched(true) }} /></Field>
         <Field label={t('work.project.goal')} help={t('work.project.goalHelp')}><TextArea rows={3} value={goal} onChange={(e) => { setGoal(e.target.value) }} /></Field>
+        <div className={css.formCard}>
         <Field label={t('work.project.owner')}><MemberPicker people={humans} value={ownerId} onChange={setOwner} aria-label={t('work.project.owner')} /></Field>
         <Field label={t('work.project.members')} help={t('work.project.membersHelp')}><MemberPicker multiple people={people.filter((p) => p.id !== ownerId)} value={members} onChange={setMembers} placeholder={t('work.project.membersPh')} aria-label={t('work.project.members')} /></Field>
         <Field label={t('work.project.folder')} help={space && space.mounts.length === 0 ? t('work.project.folderNone') : t('work.project.folderHelp')}>
           <Select value={folder} onChange={setFolder} options={[{ value: '', label: t('work.project.folderSkip') }, ...(space?.mounts ?? []).map((m) => ({ value: m.path, label: m.path }))]} />
         </Field>
+        </div>
         <button type="submit" hidden />
       </form>
     </Sheet>

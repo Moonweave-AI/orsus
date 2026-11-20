@@ -3,8 +3,9 @@
  * task peek (/work/task/:id) and trash (/work/trash). Pattern for domain builders: Page + FilterBar + StateGate +
  * peek Sheet driven by the route, every mutation through `actions.*`, errors through `reportError`, deletes through `toastUndo`.
  */
-import { useMemo, useState } from 'react'
-import { Button, EmptyState, FilterBar, IconKanban, IconList, IconPlus, IconRestore, IconTrash, ListRow, Select, SkeletonRows, Tabs, confirm, toast, type FilterChip } from '../../ds/index.ts'
+import { useMemo } from 'react'
+import { Button, EmptyState, FilterBar, IconPlus, IconRestore, IconTrash, ListRow, Select, SkeletonRows, Tabs, confirm, toast, type FilterChip } from '../../ds/index.ts'
+import { ViewSwitch } from './parts.tsx'
 import { actions, usePeople, useStore } from '../../store/index.ts'
 import { loc, relativeTime, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
@@ -13,7 +14,7 @@ import { navigate, setQuery } from '../../app/router.ts'
 import { clearForcedState } from '../../app/screenState.tsx'
 import type { ScreenProps } from '../../app/registry.ts'
 import { ROUTES } from '../../app/routes.ts'
-import { effStatus, reportError, useWorkTasks } from './model.ts'
+import { effStatus, reportError, useWorkTasks, workHref } from './model.ts'
 import { BoardView } from './BoardView.tsx'
 import { CalendarView } from './CalendarView.tsx'
 import { ListView, type GroupBy } from './ListView.tsx'
@@ -23,6 +24,7 @@ import { TaskComposer } from './TaskComposer.tsx'
 import { TaskPeek } from './TaskPeek.tsx'
 import './i18n.ts'
 import './i18n2.ts'
+import './i18n3.ts'
 import css from './work.module.css'
 
 type FilterId = 'all' | 'mine' | 'review' | 'active' | 'done'
@@ -32,14 +34,14 @@ function TrashView() {
   const lang = useLang()
   const { trashed } = useWorkTasks()
   const act = async (fn: () => Promise<unknown>, ok: string): Promise<void> => { try { await fn(); toast({ title: ok, tone: 'success' }) } catch (e) { reportError(e) } }
-  if (trashed.length === 0) return <EmptyState icon={<IconTrash size={20} />} title={t('work.empty.trash')} body={t('work.empty.trashBody')} primary={<Button onClick={() => { navigate(ROUTES.work) }}>{t('work.backToList')}</Button>} />
+  if (trashed.length === 0) return <EmptyState illustration="inbox-zero" title={t('work.empty.trash')} body={t('work.empty.trashBody')} primary={<Button onClick={() => { navigate(ROUTES.work) }}>{t('work.backToList')}</Button>} />
   return (
-    <div className={css.rows}>
+    <div className={css.trashCard}>
       {trashed.map((x) => (
         <ListRow key={x.id} title={<span className={css.rowTitle}>{loc(x.title, lang)}</span>} subtitle={<span className={css.rowSub}><code>{x.key}</code> · {t('work.deletedAgo', { when: relativeTime(x.deletedAt ?? Date.now()) })}</span>}
           trailing={<span className={css.rowTrail}>
-            <Button size="sm" icon={<IconRestore size={14} />} onClick={() => { void act(() => actions.space.untrashTask(x.id), t('work.restoredTask', { key: x.key })) }}>{t('work.restore')}</Button>
-            <Button size="sm" variant="danger" onClick={() => { void confirm({ title: t('work.delete.title'), body: t('work.delete.body', { title: loc(x.title, lang) }), confirmLabel: t('work.delete.confirm'), tone: 'danger', holdToConfirm: true }).then((ok) => { if (ok) void act(() => actions.space.purgeTask(x.id), t('work.purged')) }) }}>{t('work.purge')}</Button>
+            <Button size="sm" variant="ghost" icon={<IconRestore size={14} />} onClick={() => { void act(() => actions.space.untrashTask(x.id), t('work.restoredTask', { key: x.key })) }}>{t('work.restore')}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { void confirm({ title: t('work.delete.title'), body: t('work.delete.body', { title: loc(x.title, lang) }), confirmLabel: t('work.delete.confirm'), tone: 'danger', holdToConfirm: true }).then((ok) => { if (ok) void act(() => actions.space.purgeTask(x.id), t('work.purged')) }) }}>{t('work.purge')}</Button>
           </span>} />
       ))}
     </div>
@@ -64,7 +66,8 @@ export function WorkScreen({ params, query }: ScreenProps) {
   const meId = useStore((s) => s.meId)
   const people = usePeople()
   const projects = useStore((s) => s.c.projects.filter((p) => !p.deletedAt))
-  const [search, setSearch] = useState('')
+  const search = query.get('q') ?? ''
+  const setSearch = (v: string): void => { setQuery('q', v || null, { replace: true }) }
   const filter = (query.get('filter') ?? 'all') as FilterId
   const qv = query.get('view') as View | null
   const view: View = qv && VIEWS.includes(qv) ? qv : 'list'
@@ -80,37 +83,37 @@ export function WorkScreen({ params, query }: ScreenProps) {
   const open = live.filter((x) => { const s = effStatus(x); return s !== 'done' && s !== 'cancelled' }).length
   const filters: FilterChip[] = (['all', 'mine', 'review', 'active', 'done'] as const).map((id) => ({ id, label: t(`work.filter.${id}`), count: counts[id] }))
   const filtering = filter !== 'all' || search !== '' || projectId !== '' || assignee !== ''
-  const clear = (): void => { setSearch(''); navigate(ROUTES.work + (view !== 'list' ? `?view=${view}` : '')) }
+  const clear = (): void => { navigate(ROUTES.work + (view !== 'list' ? `?view=${view}` : '')) }
   const inTrash = mode === 'trash'
   const projectOptions = [{ value: '', label: t('work.allProjects') }, ...projects.map((p) => ({ value: p.id, label: loc(p.name, lang) }))]
   const personOptions = [{ value: '', label: t('work.allPeople') }, { value: 'none', label: t('common.unassigned') }, ...people.map((p) => ({ value: p.id, label: loc(p.name, lang) }))]
   return (
     <Page
       title={inTrash ? t('work.title.trash') : t('work.title')}
-      subtitle={inTrash ? t('work.empty.trashBody') : t('work.subtitle', { tasks: open, projects: projects.filter((p) => !p.archivedAt).length })}
+      subtitle={inTrash ? (trashed.length > 0 ? t('work.empty.trashBody') : undefined) : t('work.subtitle', { tasks: open, projects: projects.filter((p) => !p.archivedAt).length })}
       breadcrumb={inTrash ? [{ label: t('work.title'), onClick: () => { navigate(ROUTES.work) } }, { label: t('work.title.trash') }] : undefined as never}
       tabs={inTrash ? undefined : <WorkTabs value="tasks" />}
-      actions={inTrash ? <Button onClick={() => { navigate(ROUTES.work) }}>{t('work.backToList')}</Button> : <>
-        <Button icon={<IconTrash size={14} />} onClick={() => { navigate(ROUTES.work + '/trash') }}>{t('work.trashCount', { n: trashed.length })}</Button>
-        <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(ROUTES.work + '/new') }}>{t('work.newTask')}</Button>
+      actions={inTrash ? undefined : <>
+        <Button variant="ghost" icon={<IconTrash size={14} />} onClick={() => { navigate(ROUTES.work + '/trash') }}>{t('work.trashCount', { n: trashed.length })}</Button>
+        <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(workHref(ROUTES.work + '/new')) }}>{t('work.newTask')}</Button>
       </>}>
-      {inTrash ? <StateGate empty={<EmptyState icon={<IconTrash size={20} />} title={t('work.empty.trash')} body={t('work.empty.trashBody')} />} isEmpty={trashed.length === 0} onRetry={() => { void 0 }}><TrashView /></StateGate> : (
+      {inTrash ? <StateGate empty={<EmptyState illustration="inbox-zero" title={t('work.empty.trash')} body={t('work.empty.trashBody')} />} isEmpty={trashed.length === 0} onRetry={() => { void 0 }}><TrashView /></StateGate> : (
         <>
           <FilterBar filters={filters} value={filter} onChange={(id) => { setQuery('filter', id === 'all' ? null : id, { replace: true }) }}
             search={{ value: search, onChange: setSearch, placeholder: t('work.search') }}
-            views={{ label: t('work.viewLabel'), value: view, onChange: (v) => { setQuery('view', v === 'list' ? null : v, { replace: true }) }, options: VIEWS.map((v) => ({ value: v, label: t(`work.view.${v}`) })) }} />
+            primary={<ViewSwitch label={t('work.viewLabel')} value={view} onChange={(v) => { setQuery('view', v === 'list' ? null : v, { replace: true }) }} options={VIEWS.map((v) => ({ value: v, label: t(`work.view.${v}`) }))} />} />
           <div className={css.scopeRow}>
-            <Select aria-label={t('work.project')} value={projectId} onChange={(v) => { setQuery('project', v || null, { replace: true }) }} options={projectOptions} />
-            <Select aria-label={t('work.composer.assignee')} value={assignee} onChange={(v) => { setQuery('assignee', v || null, { replace: true }) }} options={personOptions} />
-            {view === 'list' && <Select aria-label={t('work.groupBy')} value={groupBy} onChange={(v) => { setQuery('group', v === 'status' ? null : v, { replace: true }) }} options={(['status', 'project', 'assignee', 'priority'] as const).map((g) => ({ value: g, label: t('work.groupBy.' + g) }))} />}
+            <Select className={css.filterMenu} aria-label={t('work.project')} value={projectId} onChange={(v) => { setQuery('project', v || null, { replace: true }) }} options={projectOptions} />
+            <Select className={css.filterMenu} aria-label={t('work.composer.assignee')} value={assignee} onChange={(v) => { setQuery('assignee', v || null, { replace: true }) }} options={personOptions} />
+            {view === 'list' && <Select className={css.filterMenu} aria-label={t('work.groupBy')} value={groupBy} onChange={(v) => { setQuery('group', v === 'status' ? null : v, { replace: true }) }} options={(['status', 'project', 'assignee', 'priority'] as const).map((g) => ({ value: g, label: t('work.groupBy.' + g) }))} />}
           </div>
           <StateGate isEmpty={live.length === 0}
-            skeleton={<SkeletonRows rows={8} avatar label={t('common.loading')} />}
-            empty={<EmptyState icon={view === 'board' ? <IconKanban size={20} /> : <IconList size={20} />} title={t('work.empty.title')} body={t('work.empty.body')} primary={<Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(ROUTES.work + '/new') }}>{t('work.newTask')}</Button>} />}
+            skeleton={<div className={css.listCard}><SkeletonRows rows={8} avatar label={t('common.loading')} /></div>}
+            empty={<EmptyState illustration="tasks" title={t('work.empty.title')} body={t('work.empty.body')} primary={<Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(workHref(ROUTES.work + '/new')) }}>{t('work.newTask')}</Button>} />}
             onRetry={() => { clearForcedState() }} onReload={clearForcedState} onKeepMine={clearForcedState}>
             {filtered.length === 0 ? (
-              <EmptyState compact title={t('work.empty.filtered')} body={t('work.empty.filteredBody')} primary={filtering ? <Button onClick={clear}>{t('work.clearFilters')}</Button> : undefined} />
-            ) : view === 'board' ? <BoardView tasks={filtered} selectedId={params['id']} onAdd={() => { navigate(ROUTES.work + '/new') }} />
+              <EmptyState compact illustration="search-none" title={t('work.empty.filtered')} body={t('work.empty.filteredBody')} primary={filtering ? <Button onClick={clear}>{t('work.clearFilters')}</Button> : undefined} />
+            ) : view === 'board' ? <BoardView tasks={filtered} selectedId={params['id']} onAdd={() => { navigate(workHref(ROUTES.work + '/new')) }} />
               : view === 'timeline' ? <TimelineView tasks={filtered} />
               : view === 'workload' ? <WorkloadView tasks={filtered} />
               : view === 'calendar' ? <CalendarView tasks={filtered} />

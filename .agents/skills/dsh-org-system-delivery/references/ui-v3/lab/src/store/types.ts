@@ -145,6 +145,8 @@ export interface ChannelMessage extends Base {
   body: Text
   at: number
   taskId?: Id
+  /** Session id of the agent run that produced this reply. */
+  runId?: Id
   card?: { kind: 'reassign' | 'freeze' | 'escalate'; toId?: Id; reason?: Text }
 }
 
@@ -231,7 +233,10 @@ export interface Automation extends Base {
 export interface AutomationRun extends Base { automationId: Id; at: number; status: 'ok' | 'failed' | 'skipped' | 'needs-approval'; ms: number; summary: Text }
 
 export interface Story extends Base { spaceId: Id; title: Text; summary: Text; source: string; relevance: number; at: number; severity: 'info' | 'watch' | 'urgent'; saved: boolean; taskId?: Id }
-export interface DashCard { id: Id; kind: 'stat' | 'chart' | 'list'; title: Text; value: string; unit?: string; delta?: string; data: number[]; chart?: 'line' | 'bar' | 'donut' | 'heatmap'; labels?: string[] }
+/** Chart kinds a dashboard card can show; `data`, `labels`/`labelsZh` and optional `series` feed each kind (see `DashCharts.tsx`). */
+export type DashChartKind = 'line' | 'area' | 'bar' | 'stacked' | 'donut' | 'barlist' | 'radial' | 'gauge' | 'funnel' | 'radar' | 'heatmap' | 'tracker'
+export interface DashSeries { id: string; label: Text; data: number[] }
+export interface DashCard { id: Id; kind: 'stat' | 'chart' | 'list'; title: Text; value: string; unit?: string; delta?: string; data: number[]; chart?: DashChartKind; labels?: string[]; labelsZh?: string[]; series?: DashSeries[]; caption?: Text }
 export interface Dashboard extends Base { spaceId: Id; name: Text; summary: Text; cards: DashCard[]; shared: boolean }
 
 export interface Plugin extends Base { name: string; desc: Text; kind: 'builtin' | 'market' | 'installed'; enabled: boolean; version: string; author: string; installing?: number }

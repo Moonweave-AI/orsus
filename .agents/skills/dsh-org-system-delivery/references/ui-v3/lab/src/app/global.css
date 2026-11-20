@@ -1,5 +1,6 @@
 /* App-document globals (lab). */
 html, body { margin: 0; height: 100%; }
+html { scroll-behavior: auto; }
 body { background: var(--dsx-canvas); color: var(--dsx-text-1); font: var(--dsx-type-ui-regular); font-feature-settings: var(--dsx-features); -webkit-font-smoothing: antialiased; text-autospace: normal; }
 #root { height: 100%; }
 a { color: inherit; }

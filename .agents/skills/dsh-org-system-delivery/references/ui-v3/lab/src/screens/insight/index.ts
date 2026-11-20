@@ -19,7 +19,7 @@ registerScreen({ id: 'dashboards.list', route: ROUTES.dashboards, area: 'insight
 registerScreen({ id: 'dashboards.new', route: ROUTES.dashboards + '/new', area: 'insight', title: 'dash.new', component: Dashboards,
   meta: { package: pkg, i18nNs: 'client-ui-goals-dashboards (dashboards.*)', flows: ['G2'], slot: 'dialog', files: { change: [], add: [] }, remotes: ['dashboardPage.create'], status: 'live', notes: 'Create dialog.' } })
 registerScreen({ id: 'dashboards.detail', route: ROUTES.dashboards + '/:id', sampleRoute: ROUTES.dashboards + '/db-1', area: 'insight', title: 'dash.title', component: Dashboards,
-  meta: { package: pkg, i18nNs: 'client-ui-goals-dashboards (dashboards.*)', flows: ['G2'], slot: 'main#dashboards', files: { change: ['packages/client/client-ui-goals-dashboards/src/DashboardPage.tsx'], add: ['packages/client/client-ui-goals-dashboards/src/Charts.tsx'] }, remotes: ['dashboardPage.get', 'dashboardPage.save', 'dashboardPage.rewriteSummary'], status: 'live',
+  meta: { package: pkg, i18nNs: 'client-ui-goals-dashboards (dashboards.*)', flows: ['G2'], slot: 'main#dashboards', files: { change: ['packages/client/client-ui-goals-dashboards/src/DashboardPage.tsx'], add: ['packages/client/client-ui-goals-dashboards/src/DashCharts.tsx'] }, remotes: ['dashboardPage.get', 'dashboardPage.save', 'dashboardPage.rewriteSummary'], status: 'live',
     notes: 'Stat strip (P23), charts (P24: line, bar, donut, heatmap with direct labels), arrange mode, add card, rewrite summary, share, delete with undo.' } })
 
 registerFlow({ id: 'G1', area: 'G', title: { en: 'Signals', zh: '信号' }, steps: [

@@ -25,3 +25,9 @@ defineDict('chat', {
   'offline.composer': '你已离线，无法发送消息。', 'error.send': '消息未发送', 'error.generic': 'Host 返回了错误。', 'error.offline': '你已离线。', 'error.forbidden': '你的角色无法在此发言。', 'error.conflict': '频道已变化，请重试。', 'error.missing': '当前 Host 暂不支持此操作。', retry: '重试',
   'perm.who': 'Space 所有者', notFound: '找不到该频道', notFoundBody: '它可能已被移除。', loadFailed: '无法加载聊天',
 })
+
+defineDict('chat', {
+  composer: 'Message #{name}', placeholderTo: 'Message {name}', to: 'Send to', toName: 'To {name}', toEveryone: 'To the channel',
+}, {
+  composer: '发消息到 #{name}', placeholderTo: '发消息给 {name}', to: '发送给', toName: '发给 {name}', toEveryone: '发给整个频道',
+})

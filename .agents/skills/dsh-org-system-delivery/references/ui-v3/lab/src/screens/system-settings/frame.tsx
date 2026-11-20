@@ -23,7 +23,7 @@ export function Group({ title, desc, save, actions, children }: { title: string;
   return (
     <section className={css.group}>
       <div className={css.groupHead}>
-        <div><h2>{title}</h2>{desc && <p>{desc}</p>}</div>
+        <div>{title !== '' && <h2>{title}</h2>}{desc && <p>{desc}</p>}</div>
         <div aria-live="polite">
           {save?.status === 'saved' && <span className={css.saved}><IconCheck size={12} />{t('settings.saved')}</span>}
           {save?.status === 'failed' && <span className={css.failed}><IconAlertCircle size={14} />{save.error === 'offline' ? t('settings.offlineSave') : t('settings.saveFailed')}<Button size="sm" variant="ghost" onClick={save.retry}>{t('settings.retry')}</Button></span>}

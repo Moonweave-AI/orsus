@@ -11,7 +11,7 @@ import css from './deliverables.module.css'
 export function ReviewTab({ files, initial, onMark, onAcceptAll }: { files: ChangedFile[]; initial?: string | undefined; onMark: (path: string, reviewed: boolean) => void; onAcceptAll: () => void }) {
   const t = useT(); const labels = useDiffLabels()
   const [active, setActive] = useState<string | undefined>(initial ?? files[0]?.path)
-  if (files.length === 0) return <EmptyState compact icon={<IconDiff size={20} />} title={t('conv.review.empty')} body={t('conv.review.emptyBody')} />
+  if (files.length === 0) return <EmptyState compact illustration="docs" title={t('conv.review.empty')} body={t('conv.review.emptyBody')} />
   const reviewed = files.filter((f) => f.reviewed).length
   const cur = files.find((f) => f.path === active) ?? files[0] as ChangedFile
   return (

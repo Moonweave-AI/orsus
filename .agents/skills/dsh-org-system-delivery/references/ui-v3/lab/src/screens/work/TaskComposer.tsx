@@ -5,7 +5,7 @@ import { actions, isRemoteError, useStore } from '../../store/index.ts'
 import { loc, useLang, useT } from '../../i18n/index.ts'
 import { navigate } from '../../app/router.ts'
 import { ROUTES } from '../../app/routes.ts'
-import { PRIORITIES, dueOptions, reportError, usePersonOptions } from './model.ts'
+import { PRIORITIES, dueOptions, reportError, usePersonOptions, workHref } from './model.ts'
 import './i18n.ts'
 import type { Priority } from '../../store/index.ts'
 import css from './work.module.css'
@@ -23,7 +23,7 @@ export function TaskComposer({ open, defaultProject }: { open: boolean; defaultP
   const [due, setDue] = useState('')
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
-  const close = (): void => { navigate(ROUTES.work) }
+  const close = (): void => { navigate(workHref(ROUTES.work)) }
   const reset = (): void => { setTitle(''); setDescription(''); setAssigneeId(''); setPriority('medium'); setDue(''); setTouched(false) }
   const nameError = touched && title.trim() === '' ? t('work.composer.nameError') : undefined
 
@@ -51,6 +51,7 @@ export function TaskComposer({ open, defaultProject }: { open: boolean; defaultP
         <Field label={t('work.composer.description')} help={t('work.composer.descriptionHelp')}>
           <TextArea rows={4} value={description} onChange={(e) => { setDescription(e.target.value) }} />
         </Field>
+        <div className={css.formCard}>
         <div className={css.twoCol}>
           <Field label={t('work.project')}>
             <Select value={projectId} onChange={setProjectId} options={[{ value: '', label: t('work.noProject') }, ...projects.map((p) => ({ value: p.id, label: `${p.key} · ${loc(p.name, lang)}` }))]} />
@@ -65,6 +66,7 @@ export function TaskComposer({ open, defaultProject }: { open: boolean; defaultP
         <Field label={t('work.composer.due')}>
           <Select value={due} onChange={setDue} options={dueOptions(due || undefined)} />
         </Field>
+        </div>
         <button type="submit" hidden />
       </form>
     </Sheet>

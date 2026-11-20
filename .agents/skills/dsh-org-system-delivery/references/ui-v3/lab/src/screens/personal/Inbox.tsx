@@ -4,7 +4,7 @@
  * The selected item lives in the route (`/inbox/:id`); on phones the list and the detail are separate pages.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Avatar, Button, Checkbox, EmptyState, FilterBar, IconArrowRight, IconCheck, IconCheckCircle, IconClock, IconClose, IconInbox, IconRestore, IconSend, Kbd, Menu, Notice, SkeletonRows, StatusChip, TextArea, Tabs, Tooltip, confirm, cx, toast, type TabItem } from '../../ds/index.ts'
+import { Avatar, Button, Card, Checkbox, EmptyState, FilterBar, IconArrowRight, IconCheck, IconCheckCircle, IconClock, IconClose, IconInbox, IconRestore, IconSend, Kbd, Menu, Notice, SkeletonRows, StatusChip, TextArea, Tabs, Tooltip, confirm, cx, toast, type TabItem } from '../../ds/index.ts'
 import { actions, isRemoteError, usePeople, useStore, type InboxItem, type Person } from '../../store/index.ts'
 import { formatDate, loc, relativeTime, t as tr, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
@@ -14,7 +14,7 @@ import { clearForcedState, useScreenState } from '../../app/screenState.tsx'
 import type { ScreenProps } from '../../app/registry.ts'
 import { ROUTES } from '../../app/routes.ts'
 import { chrome } from '../../app/chrome.ts'
-import { DECISION_KINDS, KIND_ICON, KIND_ORDER, STATIC_EVIDENCE, effectiveState, isDecision, laterPresets, reportError, useHasMethod, useInboxItems } from './model.ts'
+import { DECISION_KINDS, KIND_HUE, KIND_ICON, KIND_ORDER, STATIC_EVIDENCE, effectiveState, isDecision, laterPresets, reportError, useHasMethod, useInboxItems } from './model.ts'
 import './i18n.ts'
 import css from './inbox.module.css'
 
@@ -23,7 +23,7 @@ type Decision = 'approve' | 'reject' | 'done'
 type Prev = Pick<InboxItem, 'state' | 'needsYou' | 'laterUntil'>
 
 const snap = (i: InboxItem): Prev => ({ state: i.state, needsYou: i.needsYou, ...(i.laterUntil != null ? { laterUntil: i.laterUntil } : {}) })
-const REF_ROUTE: Record<string, (id: string) => string> = { task: (id) => `/work/task/${id}`, requisition: () => ROUTES.workforce, offboarding: () => ROUTES.workforce, resident: () => ROUTES.members }
+const REF_ROUTE: Record<string, (id: string) => string> = { task: (id) => `/work/task/${id}`, requisition: (id) => `/session/new?creator=hire&requisition=${id}`, offboarding: () => ROUTES.workforce, resident: () => ROUTES.members }
 
 function useWho(): (id: string) => Person | undefined {
   const people = usePeople()
@@ -78,10 +78,14 @@ function Evidence({ item }: { item: InboxItem }) {
   for (const e of STATIC_EVIDENCE[item.id] ?? []) rows.push({ value: loc(e, lang) })
   if (rows.length === 0 && !chips) return null
   return (
-    <section className={css.section} aria-label={t('inbox.detail.evidence')}>
-      <h3 className={css.h3}>{t('inbox.detail.evidence')}</h3>
+    <section className={css.evCard} aria-label={t('inbox.detail.evidence')}>
+      <h3 className={css.evHead}><IconCheckCircle size={14} />{t('inbox.detail.evidence')}<span className={css.count}>{rows.length}</span></h3>
       <ul className={css.evidence}>
-        {rows.map((r, i) => <li key={i}>{r.label && <span className={css.evLabel}>{r.label}</span>}<span>{r.value}</span></li>)}
+        {rows.map((r, i) => {
+          const mark = r.value.startsWith('✓ ') ? 'ok' : r.value.startsWith('○ ') ? 'todo' : undefined
+          const value = mark ? r.value.slice(2) : r.value
+          return <li key={i} data-mark={mark}>{mark ? <span className={css.evMark} aria-hidden="true">{mark === 'ok' && <IconCheck size={10} />}</span> : <span className={css.evDot} aria-hidden="true" />}{r.label && <span className={css.evLabel}>{r.label}</span>}<span className={css.evValue}>{value}</span></li>
+        })}
       </ul>
       {chips && <p className={css.diffStat}>{chips}</p>}
     </section>
@@ -94,34 +98,34 @@ function Row({ item, selected, active, selectMode, checked, onToggle, now }: { i
   const who = useWho()(item.fromId)
   const Icon = KIND_ICON[item.kind]
   const st = effectiveState(item, now)
+  const needs = item.needsYou && st === 'open'
   return (
-    <div className={cx(css.row, selected && css.rowOn, active && css.rowActive)} data-item={item.id} data-needs={item.needsYou && st === 'open' ? '' : undefined}
+    <div className={cx(css.row, selected && css.rowOn, active && css.rowActive)} data-item={item.id} data-needs={needs ? '' : undefined} style={{ '--hue': `var(--dsx-cat-${KIND_HUE[item.kind]})`, '--hue-tint': `var(--dsx-cat-${KIND_HUE[item.kind]}-tint)`, '--hue-text': `var(--dsx-cat-${KIND_HUE[item.kind]}-text)` } as React.CSSProperties}
       role="button" tabIndex={0} aria-pressed={selected} onClick={() => { if (selectMode) onToggle(); else navigate(`/inbox/${item.id}${location.hash.includes('?') ? '?' + location.hash.split('?')[1] : ''}`) }}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (selectMode) onToggle(); else navigate(`/inbox/${item.id}`) } }}>
-      {selectMode ? <span onClick={(e) => { e.stopPropagation() }}><Checkbox checked={checked} onChange={onToggle} hideLabel label={t('inbox.selectRow', { title: loc(item.title, lang) })} /></span> : <span className={css.kindTile} aria-hidden="true"><Icon size={14} /></span>}
+      {selectMode ? <span className={css.check} onClick={(e) => { e.stopPropagation() }}><Checkbox checked={checked} onChange={onToggle} hideLabel label={t('inbox.selectRow', { title: loc(item.title, lang) })} /></span> : <span className={css.kindTile} aria-hidden="true"><Icon size={16} /></span>}
       <span className={css.rowMain}>
-        <span className={css.rowTitle}>{loc(item.title, lang)}</span>
+        <span className={css.rowTitle}>{needs && <i className={css.unread} aria-hidden="true" />}{loc(item.title, lang)}</span>
         <span className={css.rowSub}>{loc(item.summary, lang)}</span>
+        <span className={css.rowMeta}>{who && <><Avatar kind={who.kind} name={loc(who.name, lang)} size={20} /><span>{loc(who.name, lang)}</span></>}<span className={css.kindPill}>{t(`inbox.kindOne.${item.kind}`)}</span></span>
       </span>
-      <span className={css.rowTrail}>
-        {who && <Avatar kind={who.kind} name={loc(who.name, lang)} size={20} />}
-        <span className={css.when}>{st === 'later' && item.laterUntil ? t('inbox.later.back', { when: formatDate(item.laterUntil, 'datetime') }) : relativeTime(item.createdAt)}</span>
-      </span>
+      <span className={css.when}>{st === 'later' && item.laterUntil ? t('inbox.later.back', { when: formatDate(item.laterUntil, 'datetime') }) : relativeTime(item.createdAt)}</span>
     </div>
   )
 }
 
-function LaterMenu({ onPick, disabled, size = 'md' }: { onPick: (hours: number, label: string) => void; disabled?: boolean; size?: 'sm' | 'md' }) {
+function LaterMenu({ onPick, onDone, disabled, size = 'md', side = 'top' }: { onPick: (hours: number, label: string) => void; onDone?: () => void; disabled?: boolean; size?: 'sm' | 'md'; side?: 'top' | 'bottom' }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const presets = laterPresets()
+  // Icon-only so the decision footer shows two text actions (approve/reject) plus this menu, never a row of three buttons.
   const trigger = (
-    <Button size={size} icon={<IconClock size={14} />} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen((o) => !o) }}>{t('inbox.action.later')}</Button>
+    <Button size={size} variant="ghost" icon={<IconClock size={14} />} disabled={disabled} aria-label={t('inbox.action.later')} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen((o) => !o) }} />
   )
   return (
-    <Menu open={open} anchor={disabled ? <Tooltip label={t('inbox.detail.laterMissing')}><span>{trigger}</span></Tooltip> : trigger} onClose={() => { setOpen(false) }} side="top" align="start"
-      items={[{ type: 'label', id: 'l', text: t('inbox.later.label') }, ...presets.map((p) => ({ id: p.id, label: t(`inbox.later.${p.id}`), icon: <IconClock size={14} /> }))]}
-      onSelect={(id) => { const p = presets.find((x) => x.id === id); setOpen(false); if (p) onPick(p.hours, t(`inbox.later.${p.id}`)) }} />
+    <Menu open={open} anchor={<Tooltip label={disabled ? t('inbox.detail.laterMissing') : t('inbox.action.later')}>{disabled ? <span>{trigger}</span> : trigger}</Tooltip>} onClose={() => { setOpen(false) }} side={side} align="end"
+      items={[{ type: 'label', id: 'l', text: t('inbox.later.label') }, ...presets.map((p) => ({ id: p.id, label: t(`inbox.later.${p.id}`), icon: <IconClock size={14} /> })), ...(onDone ? [{ type: 'separator' as const, id: 'sep' }, { id: 'done', label: t('inbox.action.done'), icon: <IconCheck size={14} /> }] : [])]}
+      onSelect={(id) => { if (id === 'done') { setOpen(false); onDone?.(); return } const p = presets.find((x) => x.id === id); setOpen(false); if (p) onPick(p.hours, t(`inbox.later.${p.id}`)) }} />
   )
 }
 
@@ -148,7 +152,7 @@ function Detail({ item, onAct, onLater, onReopen, onBack }: { item: InboxItem; o
     try { await actions.inbox.reply(item.id, body); setReply(''); toast({ title: t('inbox.toast.reply'), tone: 'success' }) } catch (e) { reportError('inbox', e, () => { void send() }) } finally { setSending(false) }
   }
   return (
-    <article className={css.detail} aria-label={loc(item.title, lang)}>
+    <Card className={css.detailCard ?? ''} padded={false}><article className={css.detail} aria-label={loc(item.title, lang)}>
       <button type="button" className={css.back} onClick={onBack}><IconArrowRight size={14} className={css.backIcon} />{t('inbox.detail.close')}</button>
       <header className={css.dHead}>
         <div className={css.dMeta}>
@@ -177,15 +181,14 @@ function Detail({ item, onAct, onLater, onReopen, onBack }: { item: InboxItem; o
       <footer className={css.actions}>
         {st === 'open' || st === 'later' ? (
           <>
-            {decision ? <><Button variant="accent" icon={<IconCheck size={14} />} onClick={() => { onAct(item, 'approve') }}>{label('approve')}<Kbd className={css.kbdIn ?? ''}>A</Kbd></Button><Button variant="danger" icon={<IconClose size={14} />} onClick={() => { onAct(item, 'reject') }}>{label('reject')}<Kbd className={css.kbdIn ?? ''}>R</Kbd></Button></>
+            {decision ? <><Button variant="accent" icon={<IconCheck size={14} />} onClick={() => { onAct(item, 'approve') }}>{label('approve')}<Kbd className={css.kbdIn ?? ''}>A</Kbd></Button><Button variant="ghost" icon={<IconClose size={14} />} onClick={() => { onAct(item, 'reject') }}>{label('reject')}<Kbd className={css.kbdIn ?? ''}>R</Kbd></Button></>
               : <Button variant="accent" icon={<IconCheck size={14} />} onClick={() => { onAct(item, 'done') }}>{t('inbox.action.done')}<Kbd className={css.kbdIn ?? ''}>E</Kbd></Button>}
             <span className={css.grow} />
-            <LaterMenu disabled={!canLater} onPick={(h) => { onLater(item, h) }} />
-            {decision && <Button variant="ghost" onClick={() => { onAct(item, 'done') }}>{t('inbox.action.done')}<Kbd className={css.kbdIn ?? ''}>E</Kbd></Button>}
+            <LaterMenu disabled={!canLater} onPick={(h) => { onLater(item, h) }} {...(decision ? { onDone: () => { onAct(item, 'done') } } : {})} />
           </>
         ) : <Button icon={<IconRestore size={14} />} onClick={() => { onReopen(item) }}>{t('inbox.action.reopen')}</Button>}
       </footer>
-    </article>
+    </article></Card>
   )
 }
 
@@ -219,7 +222,10 @@ export function InboxScreen({ params, query }: ScreenProps) {
     go(next && next.id !== id ? next.id : undefined)
   }, [flat, go])
 
+  const inFlight = useRef(new Set<string>())
   const act = useCallback(async (item: InboxItem, d: Decision): Promise<void> => {
+    if (inFlight.current.has(item.id)) return // a held or repeated key must not decide the same item twice
+    inFlight.current.add(item.id)
     const prev = snap(item)
     try {
       await actions.inbox.decide(item.id, d)
@@ -227,9 +233,8 @@ export function InboxScreen({ params, query }: ScreenProps) {
       advance(item.id)
       const title = loc(item.title, lang)
       toast({ title: tr(`inbox.toast.${d}`, { title }), tone: 'success', durationMs: 8000, action: { label: tr('common.undo'), onClick: () => { void undo() } } })
-    } catch (e) { reportError('inbox', e, () => { void act(item, d) }) }
-    // eslint-disable-next-line @typescript-eslint/no-use-before-define
-  }, [advance, lang]) // eslint-disable-line react-hooks/exhaustive-deps
+    } catch (e) { reportError('inbox', e, () => { void act(item, d) }) } finally { setTimeout(() => { inFlight.current.delete(item.id) }, 400) }
+  }, [advance, lang])
   const undo = useCallback(async (): Promise<void> => {
     const last = undoStack.current.pop()
     if (!last) { toast({ title: tr('inbox.toast.nothingUndo'), tone: 'info' }); return }
@@ -306,6 +311,7 @@ export function InboxScreen({ params, query }: ScreenProps) {
       <StateGate isEmpty={false} empty={emptyFor()} skeleton={<SkeletonRows rows={7} avatar label={t('common.loading')} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState} whoCanGrant={t('inbox.perm.who')}>
         <div className={css.split} data-mode={mode}>
           <section className={css.listCol} aria-label={t(`inbox.tab.${tab}`)}>
+            <Card className={css.listCard ?? ''} padded={false}>
             <FilterBar search={{ value: search, onChange: setSearch, placeholder: t('inbox.search') }} primary={<Button size="sm" variant={selectMode ? 'secondary' : 'ghost'} onClick={() => { if (selectMode) exitSelect(); else setSelectMode(true) }}>{selectMode ? t('inbox.selectCancel') : t('inbox.select')}</Button>} />
             {selectMode && (
               <div className={css.bulk} role="toolbar" aria-label={t('inbox.selected', { n: checked.length })}>
@@ -313,8 +319,7 @@ export function InboxScreen({ params, query }: ScreenProps) {
                 <span className={css.bulkCount}>{t('inbox.selected', { n: checked.length })}</span>
                 <span className={css.grow} />
                 <Tooltip label={t('inbox.bulk.approveOnly')} disabled={allDecisions || checked.length === 0}><span><Button size="sm" variant="accent" disabled={!allDecisions} onClick={() => { void bulk('approve') }}>{t('inbox.bulk.approve')}</Button></span></Tooltip>
-                <Button size="sm" disabled={checked.length === 0} onClick={() => { void bulk('done') }}>{t('inbox.bulk.done')}</Button>
-                <Button size="sm" disabled={checked.length === 0 || !canLater} onClick={() => { void bulk('later', laterPresets()[2]?.hours ?? 16) }}>{t('inbox.bulk.later')}</Button>
+                <LaterMenu size="sm" side="bottom" disabled={checked.length === 0 || !canLater} onPick={(h) => { void bulk('later', h) }} onDone={() => { void bulk('done') }} />
               </div>
             )}
             {flat.length === 0 ? emptyFor() : (
@@ -333,6 +338,7 @@ export function InboxScreen({ params, query }: ScreenProps) {
             <p className={css.keys} aria-label={t('inbox.keys.label')}>
               <span><Kbd>J</Kbd><Kbd>K</Kbd> {t('inbox.keys.move')}</span><span><Kbd>A</Kbd> {t('inbox.keys.approve')}</span><span><Kbd>R</Kbd> {t('inbox.keys.reject')}</span><span><Kbd>E</Kbd> {t('inbox.keys.done')}</span><span><Kbd>H</Kbd> {t('inbox.keys.later')}</span><span><Kbd>Z</Kbd> {t('inbox.keys.undo')}</span>
             </p>
+            </Card>
           </section>
           <section className={css.detailCol}>
             {selected ? <Detail item={selected} onAct={(i, d) => { void act(i, d) }} onLater={(i, h) => { void later(i, h) }} onReopen={(i) => { void reopen(i) }} onBack={() => { go(undefined) }} />

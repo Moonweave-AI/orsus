@@ -14,7 +14,7 @@
 .mask {
   position: absolute;
   inset: var(--dsh-frame-chrome-top, 0px) 0 0;
-  backdrop-filter: var(--dsw-mask-blur);
+  backdrop-filter: blur(2px);
 }
 
 .mask::after {
@@ -38,9 +38,9 @@
   overflow: hidden;
   border: 0;
   border-radius: var(--dsw-radius-xl);
-  background: var(--dsw-alias-bg-layer-3);
+  background: var(--dsx-raised);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsx-elevation-dialog);
+  box-shadow: var(--dsx-elevation-dialog), var(--dsx-sh-inset);
   animation: dialogIn var(--dsx-dur-std) var(--dsx-ease-out);
 }
 
@@ -79,12 +79,13 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding: 20px 16px 0 24px;
+  padding: 24px 16px 0 28px;
 }
 
 .title {
   margin: 2px 0 0;
-  font: var(--dsx-type-card);
+  font: var(--dsx-type-section);
+  letter-spacing: var(--dsx-track-section);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -110,13 +111,13 @@
 }
 
 .close:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 0;
+  outline: none;
+  box-shadow: var(--dsx-focus);
 }
 
 .description {
   margin: 4px 0 0;
-  padding: 0 24px;
+  padding: 0 28px;
   font: var(--dsx-type-ui-regular);
   color: var(--dsw-alias-label-secondary);
 }
@@ -125,8 +126,8 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  margin-top: 16px;
-  padding: 0 24px;
+  margin-top: 20px;
+  padding: 0 28px;
 }
 
 .footer {
@@ -135,7 +136,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 20px 24px 20px;
+  padding: 24px 28px 24px;
 }
 
 .content:not(:has(.body)) + .footer {

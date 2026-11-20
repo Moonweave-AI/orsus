@@ -10,8 +10,7 @@
 .composerBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .linkBox { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
 .history { display: flex; flex-direction: column; gap: 16px; }
-.revList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 220px; overflow: auto; border: 1px solid var(--dsx-hairline); border-radius: var(--dsw-radius-lg); }
-.revList li + li { border-top: 1px solid var(--dsx-hairline); }
+.revList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 260px; min-height: min(260px, 40vh); overflow: auto; flex: none; }
 .revBtn { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--dsx-row-h); padding: 6px 12px; cursor: pointer; }
 .revBtn:hover { background: var(--dsx-hover); }
 .revBtn[aria-current='true'] { background: var(--dsx-selected); box-shadow: inset 2px 0 0 var(--dsx-accent-fill); }

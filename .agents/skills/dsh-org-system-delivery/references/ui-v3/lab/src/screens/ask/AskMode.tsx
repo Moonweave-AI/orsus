@@ -4,10 +4,11 @@
  */
 import { useEffect, useState } from 'react'
 import { IconFile } from '../../app/_pending/icons.tsx'
-import { Button, IconArrowRight, IconCheckCircle, IconCopy, IconRefresh, IconSparkle, Notice, cx, toast } from '../../ds/index.ts'
+import { Button, IconArrowRight, IconCheckCircle, IconCopy, IconRefresh, Illustration, Notice, cx, toast } from '../../ds/index.ts'
 import { actions, isRemoteError, type Text } from '../../store/index.ts'
 import { loc, useLang, useT } from '../../i18n/index.ts'
 import { navigate } from '../../app/router.ts'
+import { AssistantTurn, UserMessage, type Speaker } from '../../domain/ui-chat/ChatView.tsx'
 import type { AskResult, AskSource } from '../../store/domains/personal.ts'
 import './i18n.ts'
 import css from './ask.module.css'
@@ -18,6 +19,7 @@ let seq = 0
 
 export interface AskModeProps { query: string; setQuery: (q: string) => void; close: () => void }
 
+const ASKER: Speaker = { id: 'ask', name: 'Cantilune', kind: 'agent' }
 const SRC_ICON: Record<AskSource['type'], string> = { page: 'source.page', task: 'source.task', story: 'source.story' }
 
 function Answer({ text, onCite }: { text: string; onCite: (n: number) => void }) {
@@ -73,7 +75,7 @@ export function AskMode({ query, setQuery, close }: AskModeProps) {
     return (
       <div className={css.root}>
         <div className={css.intro}>
-          <span className={css.tile}><IconSparkle size={20} /></span>
+          <Illustration variant="signals" size={96} />
           <h3>{t('ask.empty.title')}</h3>
           <p>{t('ask.empty.body')}</p>
           <p className={css.try}>{t('ask.try')}</p>
@@ -88,12 +90,15 @@ export function AskMode({ query, setQuery, close }: AskModeProps) {
       <div className={css.thread}>
         {entries.map((e) => (
           <article key={e.id} className={css.entry}>
-            <p className={css.q}>{e.q}</p>
+            <UserMessage text={e.q} />
+            <AssistantTurn speaker={ASKER}>
             {e.status === 'loading' && <div className={css.sheen} role="status" aria-busy="true" aria-label={t('ask.asking')}><i /><i /><i /><span>{t('ask.asking')}</span></div>}
             {e.status === 'error' && <Notice tone={e.error === 'generic' ? 'danger' : 'warn'} title={t('ask.error.title')} action={<Button size="sm" icon={<IconRefresh size={14} />} onClick={() => { run(e.q, e.id) }}>{t('ask.retry')}</Button>}>{t(`ask.error.${e.error ?? 'generic'}`)}</Notice>}
             {e.status === 'done' && e.result && (e.result.answer ? (
               <>
                 <Answer text={loc(e.result.answer, lang)} onCite={(n) => { document.querySelector(`[data-src="${e.id}-${n}"]`)?.scrollIntoView({ block: 'nearest' }) }} />
+                <details className={css.srcWrap}>
+                <summary className={css.srcSum}>{t('ask.sources')} · {e.result.sources.length}</summary>
                 <ol className={css.sources} aria-label={t('ask.sources')}>
                   {e.result.sources.map((s, i) => (
                     <li key={s.id} data-src={`${e.id}-${i + 1}`}>
@@ -104,15 +109,17 @@ export function AskMode({ query, setQuery, close }: AskModeProps) {
                     </li>
                   ))}
                 </ol>
+                </details>
                 <div className={css.actions}>
-                  {e.pageId ? <Button size="sm" icon={<IconCheckCircle size={14} />} onClick={() => { close(); navigate(`/space/page/${e.pageId ?? ''}`) }}>{t('ask.openPage')}</Button> : <Button size="sm" variant="accent" loading={e.saving ?? false} onClick={() => { void save(e) }}>{t('ask.save')}</Button>}
-                  {e.taskKey ? <Button size="sm" icon={<IconCheckCircle size={14} />} onClick={() => { close(); navigate(`/work/task/${e.taskId ?? ''}`) }}>{e.taskKey}</Button> : <Button size="sm" onClick={() => { void makeTask(e) }}>{t('ask.makeTask')}</Button>}
-                  <Button size="sm" variant="ghost" icon={<IconCopy size={14} />} onClick={() => { copy(e) }}>{t('ask.copy')}</Button>
+                  {e.pageId ? <Button size="sm" variant="ghost" icon={<IconCheckCircle size={14} />} onClick={() => { close(); navigate(`/space/page/${e.pageId ?? ''}`) }}>{t('ask.openPage')}</Button> : <Button size="sm" variant="ghost" loading={e.saving ?? false} onClick={() => { void save(e) }}>{t('ask.save')}</Button>}
+                  {e.taskKey ? <Button size="sm" variant="ghost" icon={<IconCheckCircle size={14} />} onClick={() => { close(); navigate(`/work/task/${e.taskId ?? ''}`) }}>{e.taskKey}</Button> : <Button size="sm" variant="ghost" onClick={() => { void makeTask(e) }}>{t('ask.makeTask')}</Button>}
+                  <Button size="sm" variant="ghost" iconOnly aria-label={t('ask.copy')} title={t('ask.copy')} icon={<IconCopy size={14} />} onClick={() => { copy(e) }} />
                 </div>
               </>
             ) : (
               <div className={css.none}><strong>{t('ask.none.title')}</strong><span>{t('ask.none.body')}</span><div className={css.actions}><Button size="sm" onClick={() => { void actions.knowledgeExt.makeTask(e.q, '').then((task) => { patch(e.id, { taskKey: task.key, taskId: task.id }); toast({ title: t('ask.taskMade', { key: task.key }), tone: 'success' }) }) }}>{t('ask.makeTask')}</Button></div></div>
             ))}
+            </AssistantTurn>
           </article>
         ))}
         <div data-ask-end />

@@ -1,6 +1,6 @@
 /** B4 invitee first sign-in: email + temporary password, then choose a new password, then enter the Space. Full-window screen. */
 import { useState } from 'react'
-import { Avatar, Button, Field, IconCheck, IconLock, Notice, ProgressBar, TextInput } from '../../ds/index.ts'
+import { Avatar, Button, Field, IconCheck, Illustration, IconLock, Notice, ProgressBar, TextInput } from '../../ds/index.ts'
 import { actions, useStore } from '../../store/index.ts'
 import { useLoc, useT } from '../../i18n/index.ts'
 import { navigate } from '../../app/router.ts'
@@ -48,7 +48,7 @@ export function Join() {
   }
   return (
     <div className={css.join}>
-      <aside className={css.joinBrand} aria-hidden="true"><span className={css.joinWord}>Cantilune</span><p>{t('space.join.brand')}</p></aside>
+      <aside className={css.joinBrand} aria-hidden="true"><span className={css.joinWord}>Cantilune</span><Illustration variant="people" size={220} className={css.joinArt} /><p>{t('space.join.brand')}</p></aside>
       <main className={css.joinMain}>
         <div className={css.joinCard}>
           {step === 'login' && (
@@ -69,7 +69,7 @@ export function Join() {
               <p className={css.wizLead}>{t('space.join.chooseLead')}</p>
               {err && <Notice tone="danger">{err}</Notice>}
               <Field label={t('space.join.newPassword')} help={t('space.invite.passwordHelp')}><TextInput type="password" autoFocus autoComplete="new-password" value={next} onChange={(e) => { setNext(e.target.value) }} /></Field>
-              <div className={css.meter} aria-label={t('space.join.strength')}><ProgressBar value={level * 25} tone={level >= 3 ? 'success' : level === 2 ? 'warn' : 'danger'} /><span className={css.muted}>{t(`space.join.strength${level}`)}</span></div>
+              {next.length > 0 && <div className={css.meter} aria-label={t('space.join.strength')}><ProgressBar value={level * 25} tone={level >= 3 ? 'success' : level === 2 ? 'warn' : 'danger'} /><span className={css.muted}>{t(`space.join.strength${level}`)}</span></div>}
               <Field label={t('space.join.confirmPassword')} error={mismatch ? t('space.join.mismatch') : undefined}><TextInput type="password" autoComplete="new-password" value={again} onChange={(e) => { setAgain(e.target.value) }} /></Field>
               <Button type="submit" variant="accent" size="lg" loading={busy} disabled={next.length < 8 || next !== again}>{t('space.join.save')}</Button>
             </form>

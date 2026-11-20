@@ -6,7 +6,7 @@ import { extendOrgSeed } from './domains/org.ts'
 const L = (en: string, zh: string): T.Loc => ({ en, zh })
 const H = 3600_000
 const D = 24 * H
-export const SEED_VERSION = 6
+export const SEED_VERSION = 9
 const SPACE = 'sp-moonloom'
 
 function day(now: number, off: number): string { return new Date(now + off * D).toISOString().slice(0, 10) }
@@ -322,8 +322,8 @@ export function seedState(now = Date.now()): T.State {
   ]
   const runs: T.AutomationRun[] = []
   c.automations.forEach((a, ai) => {
-    for (let k = 0; k < 4; k++) {
-      const bad = (a.lastStatus === 'failed' && k === 0) || (ai === 2 && k === 2)
+    for (let k = 0; k < 14; k++) {
+      const bad = (a.lastStatus === 'failed' && k === 0) || (ai === 2 && (k === 2 || k === 9)) || (ai % 3 === 1 && k === 6 + ai)
       runs.push({ ...b(`ar-${ai}-${k}`, 20 + k * 24), automationId: a.id, at: now - (20 + k * 24) * H, status: bad ? 'failed' : a.lastStatus === 'needs-approval' && k === 0 ? 'needs-approval' : 'ok', ms: 1800 + ai * 900 + k * 200, summary: bad ? L('Stripe API returned 429; retried twice.', 'Stripe API 返回 429；已重试两次。') : L('Completed without changes needing review.', '已完成，无需评审的改动。') })
     }
   })
@@ -343,16 +343,54 @@ export function seedState(now = Date.now()): T.State {
     sg('sg-9', 'Cloud outage affected two vendors', '云故障影响了两家供应商', 'No impact on Atlas so far.', '目前对 Atlas 没有影响。', 'status feeds', 49, 60, 'info'),
     sg('sg-10', 'Churn survey draft finished', '流失问卷草稿完成', 'Weft recommends adding a price-sensitivity question.', 'Weft 建议加入价格敏感度问题。', 'Weft', 66, 70, 'info'),
   ]
-  const spark = (a: number, n: number): number[] => Array.from({ length: n }, (_, i) => Math.round(a + Math.sin(i / 1.7) * a * 0.12 + i * a * 0.02))
+  /** Smooth deterministic series: base with a gentle trend and two sine components, so charts read as curves rather than steps. */
+  const wave = (base: number, n: number, trend: number, phase: number, amp = 0.09): number[] => Array.from({ length: n }, (_, i) => {
+    const v = base * (1 + (trend * i) / Math.max(1, n - 1) + amp * Math.sin(i * 0.55 + phase) + amp * 0.4 * Math.sin(i * 1.3 + phase * 2))
+    return base < 40 ? Math.round(v * 10) / 10 : Math.round(v)
+  })
+  const spark = (a: number, n: number): number[] => wave(a, n, 0.25, 0.6, 0.1)
+  const sr = (id: string, en: string, zh: string, data: number[]): T.DashSeries => ({ id, label: L(en, zh), data })
+  const dayArr = (n: number, f: (i: number) => number): number[] => Array.from({ length: n }, (_, i) => f(i))
+  const heat = (n: number, seedv: number): number[] => dayArr(n, (i) => { const wd = (i + seedv) % 7; return wd === 5 || wd === 6 ? Math.round(1 + ((i * 3 + seedv) % 3)) : Math.round(4 + ((i * 7 + seedv * 3) % 9) + Math.sin(i / 3) * 2) })
+  const trk = (n: number, bad: number[], warn: number[]): number[] => dayArr(n, (i) => (bad.includes(i) ? 2 : warn.includes(i) ? 1 : 0))
   c.dashboards = [
     { ...b('db-1', 24 * 30), spaceId: SPACE, name: L('Launch health', '发布健康度'), summary: L('Release candidate is one flaky test from green; upgrades start next week.', '发布候选版只差一个不稳定测试就能转绿；升级将于下周开始。'), shared: true, cards: [
-      { id: 'dc1', kind: 'stat', title: L('Tasks done', '已完成任务'), value: '9', unit: '/ 40', delta: '+3', data: spark(5, 12) }, { id: 'dc2', kind: 'stat', title: L('Open P1 bugs', '未关闭 P1 缺陷'), value: '1', delta: '-2', data: spark(3, 12) }, { id: 'dc3', kind: 'chart', title: L('Builds per day', '每日构建数'), value: '14', data: spark(14, 20) },
+      { id: 'dc1', kind: 'stat', title: L('Tasks done', '已完成任务'), value: '9', unit: '/ 40', delta: '+3', data: spark(5, 14) },
+      { id: 'dc2', kind: 'stat', title: L('Open P1 bugs', '未关闭 P1 缺陷'), value: '1', delta: '-2', data: wave(3, 14, -0.6, 1.2, 0.12) },
+      { id: 'dc9', kind: 'stat', title: L('Build success', '构建成功率'), value: '96.4', unit: '%', delta: '+2.1%', data: wave(92, 14, 0.05, 0.3, 0.015) },
+      { id: 'dc10', kind: 'stat', title: L('Review time', '评审耗时'), value: '3.2', unit: 'h', delta: '-18%', data: wave(4.2, 14, -0.25, 2, 0.08) },
+      { id: 'dc3', kind: 'chart', chart: 'area', title: L('Builds per day', '每日构建数'), value: '14', data: wave(14, 21, 0.3, 0.4, 0.14), series: [sr('prior', 'Previous 3 weeks', '前三周', wave(12, 21, 0.1, 1.4, 0.12))] },
+      { id: 'dc11', kind: 'chart', chart: 'radial', title: L('Release readiness', '发布就绪度'), value: '82', unit: '%', data: [82], caption: L('Checklist items passed', '已通过的检查项') },
+      { id: 'dc12', kind: 'chart', chart: 'stacked', title: L('Tests by suite', '各套件测试数'), value: '1,284', data: [], labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], labelsZh: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'], series: [sr('pass', 'Passed', '通过', [212, 230, 244, 251, 262, 120, 98]), sr('retry', 'Retried', '重试', [14, 12, 18, 9, 11, 4, 3]), sr('fail', 'Failed', '失败', [6, 4, 7, 3, 2, 1, 1])] },
+      { id: 'dc13', kind: 'chart', chart: 'funnel', title: L('Rollout pipeline', '发布流水线'), value: '100%', data: [4200, 3600, 2100, 880], labels: ['Staged', 'Canary 5%', 'Half', 'Everyone'], labelsZh: ['预发布', '灰度 5%', '半量', '全量'] },
+      { id: 'dc14', kind: 'chart', chart: 'barlist', title: L('Flaky tests by area', '不稳定测试分布'), value: '23', data: [9, 6, 4, 3, 1], labels: ['Export', 'Billing', 'Auth', 'Editor', 'Search'], labelsZh: ['导出', '计费', '认证', '编辑器', '搜索'] },
+      { id: 'dc15', kind: 'chart', chart: 'heatmap', title: L('Deploy activity', '部署活跃度'), value: '212', data: heat(140, 2) },
+      { id: 'dc16', kind: 'chart', chart: 'tracker', title: L('CI health, last 30 days', '近 30 天 CI 健康度'), value: '98.1%', data: trk(30, [6, 19], [3, 11, 12, 24]) },
     ] },
     { ...b('db-2', 24 * 25), spaceId: SPACE, name: L('Growth', '增长'), summary: L('Qualified signups up 46% since the first newsletter.', '自首期简报以来，合格注册增长 46%。'), shared: false, cards: [
-      { id: 'dc4', kind: 'stat', title: L('Qualified signups', '合格注册'), value: '175', unit: '/ wk', delta: '+46%', data: spark(120, 12) }, { id: 'dc5', kind: 'chart', title: L('Traffic', '流量'), value: '12.4k', data: spark(90, 24) },
+      { id: 'dc4', kind: 'stat', title: L('Qualified signups', '合格注册'), value: '175', unit: '/ wk', delta: '+46%', data: wave(120, 14, 0.46, 0.2, 0.06) },
+      { id: 'dc17', kind: 'stat', title: L('Signup to activation', '注册到激活'), value: '38.2', unit: '%', delta: '+4.0%', data: wave(33, 14, 0.15, 1, 0.03) },
+      { id: 'dc18', kind: 'stat', title: L('Paid conversion', '付费转化'), value: '6.4', unit: '%', delta: '-0.3%', data: wave(6.6, 14, -0.05, 0.4, 0.04) },
+      { id: 'dc19', kind: 'stat', title: L('Pipeline value', '销售管线价值'), value: '$184k', delta: '+12%', data: wave(150, 14, 0.2, 2.2, 0.05) },
+      { id: 'dc5', kind: 'chart', chart: 'line', title: L('Traffic', '流量'), value: '12.4k', data: wave(520, 28, 0.55, 0.8, 0.1), series: [sr('prior', 'Previous 4 weeks', '前四周', wave(450, 28, 0.2, 1.6, 0.1))] },
+      { id: 'dc20', kind: 'chart', chart: 'donut', title: L('Signups by channel', '各渠道注册'), value: '175', data: [62, 41, 33, 24, 15], labels: ['Content', 'Partners', 'Direct', 'Referral', 'Paid'], labelsZh: ['内容', '合作伙伴', '直接访问', '推荐', '付费'] },
+      { id: 'dc21', kind: 'chart', chart: 'funnel', title: L('Signup funnel', '注册漏斗'), value: '6.4%', data: [12400, 3900, 1480, 790], labels: ['Visits', 'Signups', 'Activated', 'Paid'], labelsZh: ['访问', '注册', '激活', '付费'] },
+      { id: 'dc22', kind: 'chart', chart: 'radar', title: L('Channel scorecard', '渠道评分卡'), value: '4.1', data: [4.6, 3.8, 4.2, 3.1, 4.4], labels: ['Reach', 'Quality', 'Speed', 'Cost', 'Retention'], labelsZh: ['触达', '质量', '速度', '成本', '留存'], series: [sr('prior', 'Last quarter', '上季度', [3.9, 3.5, 3.6, 3.3, 3.8])] },
+      { id: 'dc23', kind: 'chart', chart: 'barlist', title: L('Top landing pages', '热门落地页'), value: '8', data: [4120, 3380, 2210, 1540, 980], labels: ['/pricing', '/atlas-2', '/docs/start', '/blog/launch', '/customers'], labelsZh: ['/pricing', '/atlas-2', '/docs/start', '/blog/launch', '/customers'] },
+      { id: 'dc24', kind: 'chart', chart: 'bar', title: L('Signups per weekday', '每周各日注册'), value: '175', data: [31, 38, 35, 29, 24, 9, 9], labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], labelsZh: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] },
     ] },
     { ...b('db-3', 24 * 20), spaceId: SPACE, name: L('Agent spend', '智能体开销'), summary: L('Agents spent $562 this month, 71% of budget.', '本月智能体花费 562 美元，占预算 71%。'), shared: false, cards: [
-      { id: 'dc6', kind: 'stat', title: L('Month to date', '本月累计'), value: '$562', delta: '+9%', data: spark(300, 14) }, { id: 'dc7', kind: 'stat', title: L('Accepted outputs', '被采纳的产出'), value: '91', unit: '%', data: spark(88, 14) }, { id: 'dc8', kind: 'list', title: L('Top spenders', '花费最高'), value: 'Warp', unit: '$', data: [201, 143, 118, 77, 19] },
+      { id: 'dc6', kind: 'stat', title: L('Month to date', '本月累计'), value: '$562', delta: '+9%', data: wave(300, 14, 0.5, 0.5, 0.05) },
+      { id: 'dc7', kind: 'stat', title: L('Accepted outputs', '被采纳的产出'), value: '91', unit: '%', delta: '+3%', data: wave(86, 14, 0.06, 1.4, 0.015) },
+      { id: 'dc25', kind: 'stat', title: L('Cost per task', '单任务成本'), value: '$1.84', delta: '-11%', data: wave(2.2, 14, -0.18, 0.9, 0.06) },
+      { id: 'dc26', kind: 'stat', title: L('Runs this month', '本月运行次数'), value: '306', delta: '+24', data: wave(250, 14, 0.3, 2.4, 0.05) },
+      { id: 'dc27', kind: 'chart', chart: 'area', title: L('Daily spend by agent', '各智能体每日花费'), value: '$562', data: [], series: [sr('warp', 'Warp', 'Warp', wave(8, 21, 0.2, 0.3)), sr('spindle', 'Spindle', '纱锭', wave(6, 21, 0.3, 1.1)), sr('weft', 'Weft', '纬线', wave(4, 21, 0.1, 2.0)), sr('bobbin', 'Bobbin', '梭芯', wave(3, 21, 0.35, 2.9))] },
+      { id: 'dc28', kind: 'chart', chart: 'gauge', title: L('Budget used', '预算使用率'), value: '71', unit: '%', data: [71], caption: L('$562 of $800 this month', '本月 800 美元中已用 562 美元') },
+      { id: 'dc8', kind: 'list', chart: 'barlist', title: L('Top spenders', '花费最高'), value: 'Warp', unit: '$', data: [201, 143, 118, 77, 19], labels: ['Warp', 'Spindle', 'Weft', 'Bobbin', 'Shuttle'], labelsZh: ['Warp', '纱锭', '纬线', '梭芯', '飞梭'] },
+      { id: 'dc29', kind: 'chart', chart: 'donut', title: L('Spend by model', '各模型花费'), value: '$562', unit: '$', data: [296, 168, 98], labels: ['Large', 'Medium', 'Small'], labelsZh: ['大模型', '中模型', '小模型'] },
+      { id: 'dc30', kind: 'chart', chart: 'bar', title: L('Cost per task type', '各任务类型成本'), value: '$1.84', unit: '$', data: [3.4, 2.6, 1.9, 1.2, 0.6], labels: ['Research', 'Build', 'Review', 'Write', 'Triage'], labelsZh: ['研究', '构建', '评审', '写作', '分诊'] },
+      { id: 'dc31', kind: 'chart', chart: 'tracker', title: L('Agent run health', '智能体运行健康度'), value: '97.3%', data: trk(28, [9], [2, 14, 15, 22]) },
+      { id: 'dc32', kind: 'chart', chart: 'line', title: L('Accepted output rate', '产出采纳率'), value: '91%', unit: '%', data: wave(86, 21, 0.07, 0.7, 0.02) },
     ] },
   ]
   c.plugins = seedPlugins(now)
@@ -363,6 +401,15 @@ export function seedState(now = Date.now()): T.State {
     { id: 'ac-1', at: now - 4.5 * H, actorId: 'a-warp', verb: 'updated', entityType: 'task', entityId: 't-6', title: L('Fix the flaky export test', '修复不稳定的导出测试'), summary: L('Moved to done', '已移到完成') },
     { id: 'ac-2', at: now - 3 * H, actorId: 'a-shuttle', verb: 'escalated', entityType: 'inbox', entityId: 'i-4', title: L('Refund of $480', '480 美元退款'), summary: L('Escalated to a human', '已升级给人工') },
     { id: 'ac-3', at: now - 24 * H, actorId: 'm-lin', verb: 'created', entityType: 'task', entityId: 't-30', title: L('Offboarding checklist for Spindle', '纱锭下线交接清单') },
+    { id: 'ac-p1', at: now - 2 * H, actorId: 'm-alex', verb: 'updated', entityType: 'page', entityId: 'pg-runbook', spaceId: SPACE, title: L('Rollback runbook', '回滚预案') },
+    { id: 'ac-p2', at: now - 7 * H, actorId: 'a-weft', verb: 'created', entityType: 'page', entityId: 'pg-research', spaceId: SPACE, title: L('Onboarding interview notes', '引导访谈笔记') },
+    { id: 'ac-p3', at: now - 26 * H, actorId: 'm-mei', verb: 'commented', entityType: 'page', entityId: 'pg-launch', spaceId: SPACE, title: L('Atlas 2.0 launch plan', 'Atlas 2.0 发布计划') },
+    { id: 'ac-p4', at: now - 50 * H, actorId: 'm-lin', verb: 'updated', entityType: 'database', entityId: 'db-roadmap', spaceId: SPACE, title: L('Atlas roadmap', 'Atlas 路线图') },
+    { id: 'ac-p5', at: now - 3 * 24 * H, actorId: 'm-priya', verb: 'updated', entityType: 'page', entityId: 'pg-brand', spaceId: SPACE, title: L('Brand voice guide', '品牌语气指南') },
+    { id: 'ac-p6', at: now - 4 * 24 * H, actorId: 'a-weft', verb: 'created', entityType: 'database', entityId: 'db-interviews', spaceId: SPACE, title: L('Customer interviews', '客户访谈') },
+    { id: 'ac-p7', at: now - 6 * 24 * H, actorId: 'm-alex', verb: 'updated', entityType: 'page', entityId: 'pg-launch', spaceId: SPACE, title: L('Atlas 2.0 launch plan', 'Atlas 2.0 发布计划') },
+    { id: 'ac-p8', at: now - 9 * 24 * H, actorId: 'm-mei', verb: 'updated', entityType: 'page', entityId: 'pg-policy', spaceId: SPACE, title: L('Expense policy', '报销政策') },
+    { id: 'ac-p9', at: now - 11 * 24 * H, actorId: 'm-lin', verb: 'updated', entityType: 'page', entityId: 'pg-ret', spaceId: SPACE, title: L('Retro: Beta week', '复盘：内测周') },
   ]
   return { v: SEED_VERSION, account, currentSpaceId: SPACE, meId: 'm-lin', northStar: { text: L('Make every small team feel like a large one.', '让每个小团队都拥有大团队的实力。'), metric: L('Weekly active teams', '每周活跃团队') }, settings: DEFAULT_SETTINGS, c, revisions: revs, activity, seq: 1000 }
 }

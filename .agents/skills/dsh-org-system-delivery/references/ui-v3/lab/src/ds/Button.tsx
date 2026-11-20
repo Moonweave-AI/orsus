@@ -4,30 +4,33 @@ import { Button as PrimButton } from '@prim/Button.tsx'
 import { cx } from './cx.ts'
 import css from './Button.module.css'
 
-/** Visual family. `secondary` is the surface + hairline button. */
-export type DsButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger'
+/** Visual family. `secondary` is ghost with a subtle fill; `ghost` (default) is text-only; only `primary` is filled. */
+export type DsButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'danger-soft' | 'link'
 
 /** Props: native button attributes plus the v3 extensions. */
 export interface DsButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   variant?: DsButtonVariant
-  /** sm 24, md 28 (density-scaled), lg 32. */
+  /** sm 28, md 32 (density-scaled), lg 40 (onboarding and dialog main actions). */
   size?: 'sm' | 'md' | 'lg'
   icon?: ReactNode
   /** Shows a spinner, sets aria-busy and refuses clicks while keeping the button's width. */
   loading?: boolean
   /** Square icon-only button; pass an aria-label. */
   iconOnly?: boolean
+  /** Fully rounded (pill) shape; with `iconOnly` gives a round icon button. */
+  round?: boolean
   /** Press and hold (ms, or `true` for 1000) to fire `onConfirm`, or `onClick` when `onConfirm` is absent. */
   holdToConfirm?: boolean | number
   onConfirm?: () => void
   children?: ReactNode
 }
 
-const primVariant = { primary: 'primary', accent: 'primary', secondary: 'outline', ghost: 'ghost', danger: 'ghost' } as const
+const primVariant = { primary: 'primary', accent: 'primary', secondary: 'outline', ghost: 'ghost', danger: 'primary', 'danger-soft': 'ghost', link: 'ghost' } as const
+const variantClass = { primary: 'primary', accent: 'accent', secondary: 'secondary', ghost: 'ghost', danger: 'danger', 'danger-soft': 'dangerSoft', link: 'link' } as const
 
 /** Render a button. The ref targets the native button. */
 export const Button = forwardRef<HTMLButtonElement, DsButtonProps>(function Button({
-  variant = 'secondary', size = 'md', icon, loading = false, iconOnly = false, holdToConfirm, onConfirm, className,
+  variant = 'ghost', size = 'md', icon, loading = false, iconOnly = false, round = false, holdToConfirm, onConfirm, className,
   children, disabled, style, onClick, onPointerDown, onPointerUp, onPointerLeave, onPointerCancel, onKeyDown, onKeyUp, onBlur, ...rest
 }, ref) {
   const hold = holdToConfirm === undefined || holdToConfirm === false ? 0 : holdToConfirm === true ? 1000 : holdToConfirm
@@ -66,7 +69,7 @@ export const Button = forwardRef<HTMLButtonElement, DsButtonProps>(function Butt
       variant={primVariant[variant]}
       size={size === 'sm' ? 'sm' : 'md'}
       icon={loading ? <Spinner /> : icon}
-      className={cx(css.root, css[variant], size === 'lg' && css.lg, iconOnly && css.iconOnly, iconOnly && size === 'sm' && css.iconOnlySm, hold > 0 && css.hold, loading && css.loading, className)}
+      className={cx(css.root, css[variantClass[variant]], round && css.round, size === 'lg' && css.lg, iconOnly && css.iconOnly, iconOnly && size === 'sm' && css.iconOnlySm, hold > 0 && css.hold, loading && css.loading, className)}
       disabled={disabled}
       aria-busy={loading || undefined}
       data-holding={holding || undefined}

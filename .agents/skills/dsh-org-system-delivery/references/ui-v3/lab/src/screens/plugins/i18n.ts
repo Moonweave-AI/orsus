@@ -12,7 +12,7 @@ defineDict('plug', {
   'perm.network': 'Network: {x}', 'perm.read': 'Reads: {x}', 'perm.write': 'Writes: {x}', 'perm.device': 'Device: {x}',
   'i.title': 'Install a plugin', 'i.sourceLabel': 'Source', 'i.package': 'Package', 'i.git': 'Git', 'i.tarball': 'Tarball', 'i.path': 'Local path',
   'i.ph.package': '@scope/cantilune-plugin-name', 'i.ph.git': 'https://github.com/owner/repo#v1.0.0', 'i.ph.tarball': 'https://example.com/plugin-1.0.0.tgz', 'i.ph.path': '~/code/my-plugin',
-  'i.help.package': 'Resolved from the registry. Fastest mirror: {m} ({ms} ms).', 'i.help.git': 'Cloned and built on this computer. Unsigned.', 'i.help.tarball': 'Downloaded and unpacked. Unsigned.', 'i.help.path': 'Linked from your disk. Unsigned.',
+  'i.help.package0': 'Resolved from the registry.', 'i.help.package': 'Resolved from the registry. Fastest mirror: {m} ({ms} ms).', 'i.help.git': 'Cloned and built on this computer. Unsigned.', 'i.help.tarball': 'Downloaded and unpacked. Unsigned.', 'i.help.path': 'Linked from your disk. Unsigned.',
   'i.specLabel': 'Package, URL or path', 'i.specError': 'Enter a source to install from', 'i.resolve': 'Continue', 'i.resolving': 'Resolving…', 'i.cancel': 'Cancel',
   'i.err.spec_missing': 'Enter a source to install from', 'i.err.not_found': 'We could not find that source. Check the name or address.', 'i.err.offline': 'You are offline. Connect to install a plugin.', 'i.err.error': 'The Host could not resolve this source.', 'i.err.forbidden': 'Your role cannot install plugins.', 'i.err.missing': 'This Host cannot install plugins.',
   'i.approveTitle': 'Approve {name}', 'i.approveBody': '{name} {v} from {pub} wants these permissions.', 'i.unsigned': 'This source is not signed. Install it only if you trust where it came from.', 'i.trust': 'I trust this source', 'i.signed': 'Signed by the registry', 'i.size': '{n} KB', 'i.approve': 'Approve and install', 'i.back': 'Back',
@@ -32,7 +32,7 @@ defineDict('plug', {
   'perm.network': '网络：{x}', 'perm.read': '读取：{x}', 'perm.write': '写入：{x}', 'perm.device': '设备：{x}',
   'i.title': '安装插件', 'i.sourceLabel': '来源', 'i.package': '包', 'i.git': 'Git', 'i.tarball': '压缩包', 'i.path': '本地路径',
   'i.ph.package': '@scope/cantilune-plugin-name', 'i.ph.git': 'https://github.com/owner/repo#v1.0.0', 'i.ph.tarball': 'https://example.com/plugin-1.0.0.tgz', 'i.ph.path': '~/code/my-plugin',
-  'i.help.package': '从注册表解析。最快镜像：{m}（{ms} 毫秒）。', 'i.help.git': '在这台电脑上克隆并构建，未签名。', 'i.help.tarball': '下载并解压，未签名。', 'i.help.path': '链接到你磁盘上的目录，未签名。',
+  'i.help.package0': '从注册表解析。', 'i.help.package': '从注册表解析。最快镜像：{m}（{ms} 毫秒）。', 'i.help.git': '在这台电脑上克隆并构建，未签名。', 'i.help.tarball': '下载并解压，未签名。', 'i.help.path': '链接到你磁盘上的目录，未签名。',
   'i.specLabel': '包名、网址或路径', 'i.specError': '请输入要安装的来源', 'i.resolve': '继续', 'i.resolving': '解析中…', 'i.cancel': '取消',
   'i.err.spec_missing': '请输入要安装的来源', 'i.err.not_found': '找不到该来源，请检查名称或地址。', 'i.err.offline': '你已离线，联网后才能安装插件。', 'i.err.error': 'Host 无法解析该来源。', 'i.err.forbidden': '你的角色无法安装插件。', 'i.err.missing': '当前 Host 不支持安装插件。',
   'i.approveTitle': '批准 {name}', 'i.approveBody': '来自 {pub} 的 {name} {v} 请求以下权限。', 'i.unsigned': '该来源没有签名，只有在你信任其出处时才安装。', 'i.trust': '我信任这个来源', 'i.signed': '已由注册表签名', 'i.size': '{n} KB', 'i.approve': '批准并安装', 'i.back': '上一步',
@@ -40,4 +40,10 @@ defineDict('plug', {
   'i.doneTitle': '{name} 已安装', 'i.doneBody': '已启用，智能体可以使用了。', 'i.openPlugin': '打开插件', 'i.close': '关闭',
   'i.failedTitle': '安装失败', 'i.failedBody': '构建没有完成，未做任何改动。', 'i.retry': '重试',
   conflictNote: '另一个窗口修改了这个插件。',
+})
+
+defineDict('plug', {
+  'hero.title': 'Give your agents new abilities', 'hero.body': 'Connect trackers, chat, databases and devices. Every plugin lists what it can access before you approve it.', 'hero.plugins': 'plugins available', 'hero.installed': 'installed',
+}, {
+  'hero.title': '给你的智能体新的能力', 'hero.body': '接入任务系统、聊天、数据库和设备。每个插件在你批准前都会列出它能访问的内容。', 'hero.plugins': '个可用插件', 'hero.installed': '个已安装',
 })

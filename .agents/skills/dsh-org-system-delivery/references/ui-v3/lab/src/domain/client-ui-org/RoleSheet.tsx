@@ -1,6 +1,6 @@
 /** Role drawer (E3): add role, assign a holder (human or agent), hand off, end assignment (role becomes a vacancy, undoable). */
 import { useState } from 'react'
-import { Avatar, Button, Dialog, EmptyState, Field, MemberPicker, Notice, Segmented, Select, Sheet, SkeletonRows, StatusChip, TextArea, TextInput, Timeline, toast } from '../../ds/index.ts'
+import { Avatar, Button, Dialog, EmptyState, Field, MemberPicker, Segmented, Select, Sheet, SkeletonRows, StatusChip, TextArea, TextInput, Timeline, toast } from '../../ds/index.ts'
 import { loc, relativeTime, useLang, useT } from '../../i18n/index.ts'
 import { actions, type Id } from '../../store/index.ts'
 import { StateGate } from '../../app/StateGate.tsx'
@@ -104,8 +104,8 @@ function RoleDetail({ id, onClose }: { id: Id; onClose: () => void }) {
             )}
           </div>
         ))}
-        {!v.vacant && <div className={css.btnRow}><Button onClick={() => { setDlg('handoff') }}>{t('org.role.handoff')}</Button><Button variant="danger" onClick={() => { void end() }}>{t('org.role.end')}</Button></div>}
-        {!v.vacant && <Notice tone="info">{t('org.role.endHint')}</Notice>}
+        {!v.vacant && <div className={css.btnRow}><Button variant="ghost" onClick={() => { setDlg('handoff') }}>{t('org.role.handoff')}</Button><Button variant="danger-soft" onClick={() => { void end() }}>{t('org.role.end')}</Button></div>}
+        {!v.vacant && <p className={css.muted}>{t('org.role.endHint')}</p>}
       </section>
       {past.length > 0 && <section><h3 className={css.h3}>{t('org.role.past')}</h3><Timeline items={past.map((a) => ({ id: a.id, title: nameOf(a.holderId, a.holderKind), meta: `${relativeTime(a.since, lang)} → ${relativeTime(a.endedAt ?? 0, lang)}` }))} /></section>}
       <PickDialog open={dlg === 'assign'} onClose={() => { setDlg(null) }} title={t('org.role.assignTitle', { role: loc(v.role.name, lang) })} body={t('org.role.assignBody')} confirmLabel={t('org.role.assign')} onPick={async (hid, kind) => { await actions.orgChart.assign(id, hid, kind); toast({ title: t('org.role.assigned'), tone: 'success' }) }} />

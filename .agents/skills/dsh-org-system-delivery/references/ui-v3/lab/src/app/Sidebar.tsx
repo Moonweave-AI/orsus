@@ -1,12 +1,12 @@
-/** Sidebar (P2–P5): Space switcher, ⌘K row, grouped nav with counts, collapsible recents, usage card, identity row. */
+/** Sidebar (native ui-sidebar): space row, ⌘K row, panel navigation, work tree (Spaces, workspaces with nested Sessions), account launcher. */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Menu } from '../ds/index.ts'
-import { Avatar, IconChevronDown, IconChevronRight, IconChevronsUpDown, IconPlus, IconSearch, IconSidebar, cx } from '../ds/index.ts'
+import { Avatar, IconChevronDown, IconChevronRight, IconFilter, IconMore, IconPlus, IconSearch, IconSend, IconSettings, IconSidebar, cx, toast } from '../ds/index.ts'
 import { IconFolder } from './_pending/icons.tsx'
 import { getSp } from '../store/domains/space.ts'
 import { shared } from '../shared.ts'
 import { actions, useCurrentSpace, useStore } from '../store/index.ts'
-import { useFormat, useLang, useLoc, useT } from '../i18n/index.ts'
+import { useFormat, useLoc, useT } from '../i18n/index.ts'
 import { NAV_FOOTER, NAV_GROUPS, isActive, type NavItem } from './nav.ts'
 import { navigate, useRoute } from './router.ts'
 import { ROUTES } from './routes.ts'
@@ -58,7 +58,7 @@ function SpaceTree({ onGo }: { onGo: () => void }) {
   const sid = useStore((s) => s.currentSpaceId)
   const allPages = useStore((s) => s.c.pages)
   const sp = useStore((s) => s.sp)
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem(TREE_KEY) !== 'closed' } catch { return true } })
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(TREE_KEY) === 'open' } catch { return false } })
   useEffect(() => { try { localStorage.setItem(TREE_KEY, open ? 'open' : 'closed') } catch (e) { void e /* storage unavailable: state is per-session */ } }, [open])
   if (!space) return null
   const pages = allPages.filter((p) => p.spaceId === sid && !p.deletedAt)
@@ -72,6 +72,7 @@ function SpaceTree({ onGo }: { onGo: () => void }) {
   )
   return (
     <section className={css.recent} aria-label={loc(space.name)}>
+      <div className={css.recentLabel}>{t('shell.spaces')}</div>
       <div className={css.recentHead}>
         <button type="button" className={css.recentToggle} aria-expanded={open} onClick={() => { setOpen(!open) }}>
           {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
@@ -92,86 +93,94 @@ function SpaceTree({ onGo }: { onGo: () => void }) {
   )
 }
 
-function Recent({ onGo }: { onGo: () => void }) {
+const WS_KEY = 'cl-v5-wstree'
+const WS_LIMIT = 4
+function readWs(): Record<string, boolean> { try { return JSON.parse(localStorage.getItem(WS_KEY) ?? '{}') as Record<string, boolean> } catch { return {} } }
+
+/** Work tree (`sidebar.workspaces`): header with search / filter / new-session icons, then workspaces with their Sessions nested. */
+function WorkTree({ onGo }: { onGo: () => void }) {
   const t = useT()
   const loc = useLoc()
-  const prefs = usePrefs()
+  const route = useRoute()
   const sessions = useStore((s) => s.c.sessions.filter((x) => !x.deletedAt && !x.archivedAt))
   const workspaces = useStore((s) => s.c.workspaces.filter((x) => !x.deletedAt))
-  const route = useRoute()
-  const sorted = [...sessions].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt).slice(0, 6)
-  const open = prefs.recentOpen
+  const [q, setQ] = useState<string | null>(null)
+  const [busyOnly, setBusyOnly] = useState(false)
+  const [open, setOpen] = useState<Record<string, boolean>>(readWs)
+  const [more, setMore] = useState<Record<string, boolean>>({})
+  useEffect(() => { try { localStorage.setItem(WS_KEY, JSON.stringify(open)) } catch (e) { void e /* storage unavailable: state is per-session */ } }, [open])
+  const match = (title: string): boolean => q === null || q === '' || title.toLowerCase().includes(q.toLowerCase())
+  const visible = (s: (typeof sessions)[number]): boolean => match(loc(s.title)) && (!busyOnly || s.status !== 'idle')
+  const rank = (a: (typeof sessions)[number], b: (typeof sessions)[number]): number => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt
+  const groups = [
+    ...workspaces.map((w) => ({ id: w.id, name: w.name, items: sessions.filter((x) => x.workspaceId === w.id).filter(visible).sort(rank) })),
+    { id: '__default', name: t('shell.defaultWorkspace'), items: sessions.filter((x) => x.workspaceId === undefined || !workspaces.some((w) => w.id === x.workspaceId)).filter(visible).sort(rank) },
+  ].filter((g) => g.items.length > 0 || (q === null && !busyOnly && g.id !== '__default'))
+  const filtering = q !== null && q !== '' || busyOnly
   return (
-    <section className={css.recent} aria-label={t('shell.recent')}>
-      <div className={css.recentHead}>
-        <button type="button" className={css.recentToggle} aria-expanded={open} onClick={() => { shared.prefs.set({ recentOpen: !open }) }}>
-          {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
-          <span>{t('shell.recent')}</span>
-        </button>
+    <section className={css.work} aria-label={t('shell.work')}>
+      <div className={css.workHead}>
+        <span className={css.workTitle}>{t('shell.work')}</span>
+        <button type="button" className={css.iconBtn} aria-label={t('shell.searchWork')} title={t('shell.searchWork')} aria-pressed={q !== null} onClick={() => { setQ(q === null ? '' : null) }}><IconSearch size={14} /></button>
+        <button type="button" className={css.iconBtn} aria-label={t('shell.filterWork')} title={t('shell.filterWork')} aria-pressed={busyOnly} onClick={() => { setBusyOnly(!busyOnly) }}><IconFilter size={14} /></button>
         <button type="button" className={css.iconBtn} aria-label={t('shell.newSession')} title={t('shell.newSession')} onClick={() => { navigate(ROUTES.newSession); onGo() }}><IconPlus size={14} /></button>
       </div>
-      {open && (
-        <div className={css.recentBody}>
-          {sorted.length === 0 && <p className={css.recentEmpty}>{t('shell.recentEmpty')}</p>}
-          {sorted.map((s) => (
-            <a key={s.id} className={cx(css.sessionRow, route.path === ROUTES.session(s.id) && css.active)} href={'#' + ROUTES.session(s.id)} onClick={onGo}>
-              <span className={css.dot} data-state={s.status} aria-hidden="true" />
-              <span className={css.sessionTitle}>{loc(s.title)}</span>
-              {s.status !== 'idle' && <span className={css.srOnly}>{s.status === 'running' ? t('shell.running') : t('shell.needsYou')}</span>}
-            </a>
-          ))}
-          {workspaces.length > 0 && <div className={css.recentLabel}>{t('shell.workspaces')}</div>}
-          {workspaces.map((w) => (
-            <div key={w.id} className={css.sessionRow}><IconFolder size={14} /><span className={css.sessionTitle}>{w.name}</span></div>
-          ))}
-        </div>
-      )}
+      {q !== null && <input className={css.workSearch} autoFocus value={q} placeholder={t('shell.searchWork')} aria-label={t('shell.searchWork')} onChange={(e) => { setQ(e.target.value) }} onKeyDown={(e) => { if (e.key === 'Escape') setQ(null) }} />}
+      <div className={css.recentBody}>
+        {groups.length === 0 && <p className={css.recentEmpty}>{filtering ? t('shell.workNoMatch') : t('shell.recentEmpty')}</p>}
+        {groups.map((g) => {
+          const isOpen = filtering || (open[g.id] ?? true)
+          const shown = more[g.id] || filtering ? g.items : g.items.slice(0, WS_LIMIT)
+          return (
+            <div key={g.id} className={css.wsGroup}>
+              <button type="button" className={css.wsRow} aria-expanded={isOpen} onClick={() => { setOpen({ ...open, [g.id]: !isOpen }) }}>
+                <IconFolder size={14} /><span className={css.sessionTitle}>{g.name}</span>
+                {g.items.length > 0 && <span className={css.wsCount}>{g.items.length}</span>}
+              </button>
+              {isOpen && shown.map((s) => (
+                <a key={s.id} className={cx(css.sessionRow, css.nested, route.path === ROUTES.session(s.id) && css.active)} href={'#' + ROUTES.session(s.id)} onClick={onGo}>
+                  <span className={css.dot} data-state={s.status} aria-hidden="true" />
+                  <span className={css.sessionTitle}>{loc(s.title)}</span>
+                  {s.status !== 'idle' && <span className={css.srOnly}>{s.status === 'running' ? t('shell.running') : t('shell.needsYou')}</span>}
+                </a>
+              ))}
+              {isOpen && !more[g.id] && !filtering && g.items.length > WS_LIMIT && <button type="button" className={cx(css.treeMore, css.nested)} onClick={() => { setMore({ ...more, [g.id]: true }) }}>{t('shell.moreSessions', { n: g.items.length - WS_LIMIT })}</button>}
+            </div>
+          )
+        })}
+      </div>
     </section>
   )
 }
 
-function UsageCard() {
+/** Account launcher (`sidebar.settings` seat): the avatar row opens the account menu (Settings, Feedback, Sign out). "More" before sign-in. */
+function Identity({ collapsed }: { collapsed: boolean }) {
   const t = useT()
   const f = useFormat()
   const acc = useStore((s) => s.account)
-  if (!acc) return null
-  const pct = Math.min(100, Math.round((acc.used / acc.limit) * 100))
-  return (
-    <div className={css.usage} role="group" aria-label={t('shell.usage')}>
-      <div className={css.usageTop}><span className={css.usageLabel}>{t('shell.usage')}</span><span className={css.usageValue}>{pct}%</span></div>
-      <div className={css.track} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t('shell.usage')}><span style={{ '--v': `${pct}%` } as React.CSSProperties} /></div>
-      <div className={css.usageMeta}>{t('shell.usageValue', { used: f.num(acc.used), limit: f.num(acc.limit) })} · {t('shell.usageReset', { n: acc.resetsInDays })}</div>
-    </div>
-  )
-}
-
-function Identity({ collapsed }: { collapsed: boolean }) {
-  const t = useT()
-  const lang = useLang()
-  const acc = useStore((s) => s.account)
   const [open, setOpen] = useState(false)
-  if (!acc) {
-    return <button type="button" className={css.identity} onClick={() => { navigate(ROUTES.signIn) }}><Avatar kind="human" name="?" size={28} /><span className={css.idText}><span className={css.idName}>{t('shell.signedOut')}</span><span className={css.idMeta}>{t('shell.signIn')}</span></span></button>
-  }
   const onSelect = (id: string): void => {
     setOpen(false)
-    if (id === 'profile') navigate(ROUTES.settings + '/account')
-    else if (id === 'shortcuts') navigate(ROUTES.settings + '/shortcuts')
-    else if (id === 'lang') shared.prefs.set({ lang: lang === 'zh' ? 'en' : 'zh' })
+    if (id === 'settings') navigate(ROUTES.settings)
+    else if (id === 'feedback') toast({ title: t('shell.feedback'), body: t('shell.feedbackBody') })
+    else if (id === 'signIn') navigate(ROUTES.signIn)
     else if (id === 'out') { void actions.account.signOut().then(() => { navigate(ROUTES.welcome) }) }
   }
+  const pct = acc ? Math.min(100, Math.round((acc.used / acc.limit) * 100)) : 0
+  const items = [
+    ...(acc ? [{ type: 'label' as const, id: 'usage', text: `${t('shell.usageShort', { pct })} · ${t('shell.usageReset', { n: acc.resetsInDays })}` }] : []),
+    { id: 'settings', label: t('shell.nav.settings'), icon: <IconSettings size={14} />, shortcut: { keys: ['⌘', ','] } },
+    { id: 'feedback', label: t('shell.feedback'), icon: <IconSend size={14} /> },
+    { type: 'separator' as const, id: 'sep' },
+    acc ? { id: 'out', label: t('shell.signOut'), danger: true } : { id: 'signIn', label: t('shell.signIn') },
+  ]
+  void f
   return (
-    <Menu open={open} onClose={() => { setOpen(false) }} onSelect={onSelect} portal side="top" align="start" className={css.menuAnchor}
-      items={[
-        { id: 'profile', label: t('shell.profile') }, { id: 'shortcuts', label: t('shell.shortcuts') },
-        { id: 'lang', label: `${t('shell.language')}: ${lang === 'zh' ? 'English' : '中文'}` },
-        { type: 'separator', id: 'sep' }, { id: 'out', label: t('shell.signOut'), danger: true },
-      ]}
+    <Menu open={open} onClose={() => { setOpen(false) }} onSelect={onSelect} portal side="top" align="start" className={css.menuAnchor} items={items}
       anchor={(
-        <button type="button" className={css.identity} aria-haspopup="menu" aria-expanded={open} aria-label={collapsed ? acc.name : undefined} onClick={() => { setOpen(!open) }}>
-          <Avatar kind="human" name={acc.name} size={28} />
-          <span className={css.idText}><span className={css.idName}>{acc.name}</span><span className={css.idMeta}>{acc.email}</span></span>
-          <span className={css.idChevron}><IconChevronsUpDown size={14} /></span>
+        <button type="button" className={css.identity} aria-haspopup="menu" aria-expanded={open} aria-label={collapsed ? (acc?.name ?? t('shell.more')) : undefined} onClick={() => { setOpen(!open) }}>
+          {acc ? <Avatar kind="human" name={acc.name} size={24} /> : <span className={css.moreIcon}><IconMore size={16} /></span>}
+          <span className={css.idName}>{acc ? acc.name : t('shell.more')}</span>
         </button>
       )}
     />
@@ -222,11 +231,9 @@ export function Sidebar() {
           {collapsed ? <div className={css.railSep} role="presentation" /> : <div className={css.divider} role="presentation" />}
           {NAV_FOOTER.map((item) => <NavRow key={item.id} item={item} collapsed={collapsed} badges={badges} path={route.path} onGo={onGo} />)}
         </div>
-        {!collapsed && <SpaceTree onGo={onGo} />}
-        {!collapsed && <Recent onGo={onGo} />}
       </nav>
+      {!collapsed && <div className={css.lower}><SpaceTree onGo={onGo} /><WorkTree onGo={onGo} /></div>}
       <div className={css.bottom}>
-        {!collapsed && <UsageCard />}
         <Identity collapsed={collapsed} />
       </div>
     </aside>

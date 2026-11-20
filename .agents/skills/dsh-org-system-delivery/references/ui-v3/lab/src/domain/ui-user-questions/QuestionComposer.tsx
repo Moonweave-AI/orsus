@@ -4,7 +4,8 @@
  * Lands in `ui-user-questions`.
  */
 import { useEffect, useState } from 'react'
-import { Button, IconChevronLeft, IconChevronRight, IconClose } from '../../ds/index.ts'
+import { Button, IconChat, IconChevronLeft, IconChevronRight, IconClose } from '../../ds/index.ts'
+import { Tile } from '../ui-conversation/Tile.tsx'
 import { loc, useLang, useT } from '../../i18n/index.ts'
 import type { Question } from '../../store/domains/conversation.ts'
 import css from './questions.module.css'
@@ -20,12 +21,13 @@ export function QuestionComposer({ q, onSubmit, onSkip }: { q: Question; onSubmi
     const onKey = (e: KeyboardEvent): void => {
       const el = document.activeElement
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || e.isComposing || !cur) return
+      if (e.key === 'Enter' && !(el instanceof HTMLButtonElement) && answers[page]) { e.preventDefault(); if (last) onSubmit(answers); else setPage(page + 1); return }
       const n = Number(e.key)
       if (n >= 1 && n <= cur.options.length) setAnswers((a) => a.map((v, i) => (i === page ? loc(cur.options[n - 1]?.label, lang) : v)))
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey) }
-  }, [cur, page, lang])
+  }, [cur, page, lang, answers, last, onSubmit])
   if (!cur) return null
   const ans = answers[page] ?? null
   const choose = (v: string): void => { setAnswers((a) => a.map((x, i) => (i === page ? v : x))) }
@@ -34,6 +36,7 @@ export function QuestionComposer({ q, onSubmit, onSkip }: { q: Question; onSubmi
   return (
     <div className={css.card} role="group" aria-labelledby="q-title">
       <div className={css.head}>
+        <Tile hue="violet" size={40}><IconChat size={20} /></Tile>
         <div className={css.headText}><p className={css.eyebrow}>{t('conv.question.eyebrow')}</p><h3 className={css.title} id="q-title">{loc(cur.title, lang)}</h3></div>
         <Button iconOnly variant="ghost" size="sm" aria-label={t('conv.question.skip')} icon={<IconClose size={14} />} onClick={onSkip} />
       </div>
@@ -51,8 +54,8 @@ export function QuestionComposer({ q, onSubmit, onSkip }: { q: Question; onSubmi
           <Button iconOnly variant="ghost" size="sm" aria-label={t('conv.question.next')} icon={<IconChevronRight size={14} />} disabled={last || !answered} onClick={() => { setPage(page + 1) }} />
         </span>
         <span className={css.spacer} />
-        <Button variant="ghost" onClick={onSkip}>{t('conv.question.skip')}</Button>
-        <Button variant="accent" disabled={!answered} onClick={go}>{last ? t('conv.question.submit') : t('conv.question.continue')}</Button>
+        <Button variant="ghost" size="lg" onClick={onSkip}>{t('conv.question.skip')}</Button>
+        <Button variant="accent" size="lg" disabled={!answered} onClick={go}>{last ? t('conv.question.submit') : t('conv.question.continue')}</Button>
       </div>
     </div>
   )

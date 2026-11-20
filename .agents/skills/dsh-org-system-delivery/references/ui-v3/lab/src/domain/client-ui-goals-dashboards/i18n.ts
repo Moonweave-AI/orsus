@@ -21,8 +21,5 @@ defineDict('autoB', {
   'err.name': '请输入名称', 'err.action': '请描述操作内容', 'err.who': '请选择智能体',
 })
 
-defineDict('charts', {
-  line: 'Line chart from {from} to {to}, peak {max}', bar: 'Bar chart with {n} bars, tallest {max}', donut: 'Donut chart with {n} parts, largest {top}', heat: 'Heatmap, peak {max}', total: 'Total', less: 'Less', more: 'More', peak: 'Peak {v}', week: 'W{n}',
-}, {
-  line: '折线图，从 {from} 到 {to}，峰值 {max}', bar: '柱状图，共 {n} 根，最高 {max}', donut: '环形图，共 {n} 部分，最大为{top}', heat: '热力图，峰值 {max}', total: '合计', less: '少', more: '多', peak: '峰值 {v}', week: '第{n}周',
-})
+defineDict('autoB', { reads: 'This automation reads as' }, { reads: '这条自动化的含义' })
+defineDict('goalCard', { target: 'Target {n}', trend: 'Trend of {name}', onTrack: 'On pace', behind: 'Behind pace', done: 'Reached', days: '{n} days left', ended: 'Ended' }, { target: '目标 {n}', trend: '{name} 的趋势', onTrack: '进度正常', behind: '落后于计划', done: '已达成', days: '还剩 {n} 天', ended: '已结束' })

@@ -15,6 +15,13 @@ function snapshot(): Route {
 }
 function subscribe(cb: () => void): () => void { window.addEventListener('hashchange', cb); return () => { window.removeEventListener('hashchange', cb) } }
 
+let outside = '/home'
+const track = (): void => { const r = read(); if (!r.startsWith('/settings')) outside = r }
+track()
+window.addEventListener('hashchange', track)
+/** Last route outside Settings; the Settings close button returns here. */
+export function settingsReturn(): string { return outside }
+
 export function useRoute(): Route { return useSyncExternalStore(subscribe, snapshot) }
 export function currentRoute(): Route { return snapshot() }
 

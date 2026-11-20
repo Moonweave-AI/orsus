@@ -21,7 +21,7 @@ export function SpacePageShare({ page, open, onClose, readOnly = false }: { page
     <Sheet open={open} onClose={onClose} title={t('space.share.title')} subtitle={loc(page.title) || t('space.page.untitled')}
       footer={<Button variant="primary" onClick={onClose}>{t('common.done')}</Button>}>
       {readOnly && <Notice tone="info">{t('space.page.readOnlyBody')}</Notice>}
-      <RadioGroup name="audience" label={t('space.share.title')} value={page.audience} onChange={(v) => { if (!busy && !readOnly) void set(v as Page['audience']) }} appearance="card"
+      <RadioGroup name="audience" label={t('space.share.title')} value={page.audience} onChange={(v) => { if (!busy && !readOnly) void set(v as Page['audience']) }}
         options={[
           { value: 'private', label: t('space.share.private'), description: t('space.share.privateDesc'), icon: <IconLock size={16} />, disabled: readOnly },
           { value: 'space', label: t('space.share.space', { name: space ? loc(space.name) : '' }), description: t('space.share.spaceDesc'), icon: <IconUsers size={16} />, disabled: readOnly },

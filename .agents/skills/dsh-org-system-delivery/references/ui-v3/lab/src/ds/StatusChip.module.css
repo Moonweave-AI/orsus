@@ -1,28 +1,23 @@
-/* Status map: queued text-3 hollow, running info + sheen, needs-you amber, done success, failed danger,
- * paused neutral, probation agent dashed ring, offboarding hatch. 11px Latin / 12px CJK. */
+/* v4 status chip: glyph + 12px 500 label on a 10% tint with a 1px ring of the same hue at 20%. Never colour alone. */
 .chip {
-  --ds-chip-bg: var(--dsw-alias-bg-sunken);
+  --ds-chip-bg: var(--dsx-neutral-soft);
   --ds-chip-fg: var(--dsw-alias-label-secondary);
+  --ds-chip-ring: var(--dsx-neutral-ring);
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   box-sizing: border-box;
-  height: 20px;
-  padding: 0 7px 0 5px;
+  height: 22px;
+  padding: 0 8px 0 6px;
   overflow: hidden;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-xs);
   background: var(--ds-chip-bg);
   color: var(--ds-chip-fg);
-  font: var(--dsx-type-micro);
-  letter-spacing: 0.01em;
+  box-shadow: inset 0 0 0 1px var(--ds-chip-ring);
+  font: 500 12px/16px var(--dsw-font-family);
   white-space: nowrap;
-}
-
-.chip:lang(zh) {
-  font-size: 12px;
-  letter-spacing: 0;
 }
 
 .label { min-width: 0; }
@@ -31,43 +26,61 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 14px;
-  height: 14px;
+  min-width: 15px;
+  height: 15px;
   margin-inline-start: 1px;
   padding: 0 4px;
   border-radius: 999px;
   corner-shape: round;
   background: currentColor;
+  font: 600 11px/1 var(--dsw-font-family);
   font-feature-settings: var(--dsx-features-num);
-}
-
-.count {
-  color: inherit;
-  /* The count text uses the chip fill so it reads against the currentColor pill. */
   -webkit-text-fill-color: var(--ds-chip-bg);
 }
 
-.chip[data-status='queued'] { --ds-chip-bg: var(--dsw-alias-bg-sunken); --ds-chip-fg: var(--dsw-alias-label-secondary); }
-.chip[data-status='running'] { --ds-chip-bg: var(--dsw-alias-state-info-tertiary); --ds-chip-fg: var(--dsw-alias-state-info-primary); }
-.chip[data-status='needs-you'] { --ds-chip-bg: var(--dsw-alias-state-warn-tertiary); --ds-chip-fg: var(--dsw-alias-state-warn-label); }
-.chip[data-status='done'] { --ds-chip-bg: var(--dsw-alias-state-success-tertiary); --ds-chip-fg: var(--dsw-alias-state-success-primary); }
-.chip[data-status='failed'] { --ds-chip-bg: var(--dsw-alias-state-error-tertiary); --ds-chip-fg: var(--dsw-alias-state-error-primary); }
-.chip[data-status='paused'] { --ds-chip-bg: var(--dsw-alias-bg-sunken); --ds-chip-fg: var(--dsw-alias-label-secondary); }
-.chip[data-status='probation'] {
-  --ds-chip-bg: var(--dsw-alias-agent-soft);
-  --ds-chip-fg: var(--dsw-alias-agent);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-agent-ring);
-}
+.chip[data-status='queued'] { --ds-chip-fg: var(--dsw-alias-label-secondary); }
+.chip[data-status='running'] { --ds-chip-bg: var(--dsx-info-soft); --ds-chip-fg: var(--dsx-info); --ds-chip-ring: var(--dsx-info-ring); }
+.chip[data-status='needs-you'] { --ds-chip-bg: var(--dsx-warn-soft); --ds-chip-fg: var(--dsx-warn); --ds-chip-ring: var(--dsx-warn-ring); }
+.chip[data-status='done'] { --ds-chip-bg: var(--dsx-success-soft); --ds-chip-fg: var(--dsx-success); --ds-chip-ring: var(--dsx-success-ring); }
+.chip[data-status='failed'] { --ds-chip-bg: var(--dsx-danger-soft); --ds-chip-fg: var(--dsx-danger); --ds-chip-ring: var(--dsx-danger-ring); }
+.chip[data-status='paused'] { --ds-chip-fg: var(--dsw-alias-label-secondary); }
+.chip[data-status='probation'] { --ds-chip-bg: var(--dsx-agent-soft); --ds-chip-fg: var(--dsx-agent); --ds-chip-ring: color-mix(in srgb, var(--dsx-agent-ring) 40%, transparent); }
 .chip[data-status='offboarding'] {
   --ds-chip-fg: var(--dsw-alias-label-secondary);
-  background: repeating-linear-gradient(135deg, var(--dsw-alias-bg-sunken) 0 4px, color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, var(--dsw-alias-bg-sunken)) 4px 6px);
+  background: repeating-linear-gradient(135deg, var(--dsx-neutral-soft) 0 4px, color-mix(in srgb, var(--dsw-alias-label-tertiary) 16%, var(--dsx-neutral-soft)) 4px 6px);
 }
-.chip[data-status='draft'] { --ds-chip-bg: transparent; --ds-chip-fg: var(--dsw-alias-label-secondary); box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l4); }
-.chip[data-status='archived'] { --ds-chip-bg: var(--dsw-alias-bg-sunken); --ds-chip-fg: var(--dsw-alias-label-tertiary); }
+.chip[data-status='draft'] { --ds-chip-bg: transparent; --ds-chip-ring: var(--dsx-strong); --ds-chip-fg: var(--dsw-alias-label-secondary); }
+.chip[data-status='archived'] { --ds-chip-fg: var(--dsw-alias-label-tertiary); }
+
+/* v5: dot + text. Only needs-you and failed keep the tinted pill with a glyph. */
+.chip:not([data-status='needs-you'], [data-status='failed']) {
+  gap: 6px;
+  padding: 0;
+  height: 20px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--dsw-alias-label-secondary);
+  overflow: visible;
+}
+
+.chip:not([data-status='needs-you'], [data-status='failed'])::after { display: none; }
+.chip:not([data-status='needs-you'], [data-status='failed']) > svg { display: none; }
+.chip:not([data-status='needs-you'], [data-status='failed'])::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ds-chip-fg);
+}
+
+.chip:is([data-status='queued'], [data-status='draft'], [data-status='paused'])::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ds-chip-fg); }
+.chip[data-status='offboarding'] { background: transparent; }
+.chip[data-status='running']::before { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }
 
 .spin { animation: spin 1.1s linear infinite; }
 
-/* Running sheen: a faint band sweeps across the chip every 1.4s. */
 .chip[data-status='running']::after {
   content: '';
   position: absolute;
@@ -82,5 +95,5 @@
 @keyframes sheen { to { transform: translateX(100%); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin, .chip[data-status='running']::after { animation: none; }
+  .spin, .chip[data-status='running']::after, .chip[data-status='running']::before { animation: none; }
 }

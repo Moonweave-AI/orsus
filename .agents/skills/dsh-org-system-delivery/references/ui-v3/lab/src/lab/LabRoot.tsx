@@ -1,9 +1,8 @@
 /** Lab chrome (top window): slim bar, index, device stage, flow bar, inspector. */
-import { appUrl } from '../shared.ts'
+import { appUrl, shared, type Density, type Device, type Theme } from '../shared.ts'
 import { useEffect, useState } from 'react'
 import { DsHost, DsLabelsProvider, IconSidebar, IconSparkle, Segmented, Select, Tooltip, cx } from '../ds/index.ts'
 import { IconExternal } from '../app/_pending/icons.tsx'
-import { shared, type Density, type Device, type Theme } from '../shared.ts'
 import { useLang, useT } from '../i18n/index.ts'
 import { bindPrefs } from '../app/prefsApply.ts'
 import { usePrefs } from '../app/usePrefs.ts'

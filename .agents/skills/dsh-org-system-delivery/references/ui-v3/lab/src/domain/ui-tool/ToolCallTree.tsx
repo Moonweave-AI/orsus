@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { TerminalBlock } from '@prim/TerminalBlock.tsx'
 import { DiffBlock } from '@prim/DiffBlock.tsx'
-import { Button, IconChevronRight, IconGlobe, IconBot, IconRefresh, IconSearch, cx } from '../../ds/index.ts'
+import { Button, IconChevronRight, IconCheckCircleFill, IconCloseCircleFill, IconGlobe, IconBot, IconRefresh, IconSearch, cx } from '../../ds/index.ts'
 import { IconChecklist, IconDiff, IconFile, IconTerminal } from '../ui-conversation/icons.tsx'
 import { loc, useLang, useT } from '../../i18n/index.ts'
 import { fmtDuration } from '../../screens/conversation/model.ts'
@@ -47,14 +47,14 @@ function Row({ tool, onOpenFile, onOpenDiff, onRetry }: { tool: Tool; onOpenFile
   return (
     <div className={css.item} data-status={tool.status}>
       <button type="button" className={css.row} aria-expanded={open} onClick={() => { setOpen((o) => !o) }}>
-        <span className={css.status} aria-label={t('conv.tool.status.' + tool.status)}>
-          {tool.status === 'running' ? <span className={css.spin} /> : <span className={cx(css.dot, tool.status === 'failed' && css.dotFail, (tool.status === 'stopped' || tool.status === 'queued') && css.dotStop)} />}
-        </span>
-        <span className={css.tile}><Icon size={13} /></span>
+        <span className={css.kindIcon} aria-hidden="true"><Icon size={14} /></span>
         <span className={css.name}>{tool.name}</span>
         <span className={css.target}>{tool.target}</span>
         {tool.add != null && <span className={css.add}>+{tool.add}</span>}
         {tool.del != null && <span className={css.del}>−{tool.del}</span>}
+        <span className={css.status} role="img" aria-label={t('conv.tool.status.' + tool.status)} data-s={tool.status}>
+          {tool.status === 'running' ? <span className={css.spin} /> : tool.status === 'failed' ? <IconCloseCircleFill size={14} /> : tool.status === 'ok' ? <IconCheckCircleFill size={14} /> : <span className={cx(css.dot, css.dotStop)} />}
+        </span>
         {tool.status === 'stopped' ? <span className={css.dur}>{t('conv.tool.status.stopped')}</span> : tool.status !== 'running' && <span className={css.dur}>{fmtDuration(tool.ms)}</span>}
         <span className={css.chev} data-open={open ? '' : undefined}><IconChevronRight size={14} /></span>
       </button>
@@ -68,14 +68,22 @@ export function ToolCallTree({ tools, live, onOpenFile, onOpenDiff, onRetry }: {
   const failed = tools.filter((x) => x.status === 'failed').length
   const [open, setOpen] = useState(live)
   const running = tools.some((x) => x.status === 'running')
+  const total = tools.reduce((n, x) => n + (x.status === 'running' ? 0 : x.ms), 0)
+  const add = tools.reduce((n, x) => n + (x.add ?? 0), 0)
+  const del = tools.reduce((n, x) => n + (x.del ?? 0), 0)
   useEffect(() => { if (running) setOpen(true) }, [running])
   if (tools.length === 0) return null
   return (
     <div className={css.group} role="group" aria-label={t('conv.tool.group', { n: tools.length })}>
       <button type="button" className={css.head} aria-expanded={open} onClick={() => { setOpen((o) => !o) }}>
-        <span className={css.chev} data-open={open ? '' : undefined}><IconChevronRight size={14} /></span>
+        <span className={css.headStatus} data-s={running ? 'running' : failed > 0 ? 'failed' : 'ok'}>{running ? <span className={css.spin} /> : failed > 0 ? <IconCloseCircleFill size={14} /> : <IconCheckCircleFill size={14} />}</span>
         <span className={css.count}>{t('conv.tool.group', { n: tools.length })}</span>
-        {failed > 0 && <span className={css.failedTag}>· {t('conv.tool.failedN', { n: failed })}</span>}
+        {failed > 0 && <span className={css.failedTag}>{t('conv.tool.failedN', { n: failed })}</span>}
+        <span className={css.headStats}>
+          {(add > 0 || del > 0) && <span className={css.diffStat}><span className={css.add}>+{add}</span><span className={css.del}>−{del}</span></span>}
+          {!running && <span className={css.dur}>{fmtDuration(total)}</span>}
+        </span>
+        <span className={css.chev} data-open={open ? '' : undefined}><IconChevronRight size={14} /></span>
       </button>
       <div className={css.fold} data-open={open ? '' : undefined}><div className={css.foldInner}><div className={css.list}>{tools.map((x) => <Row key={x.id} tool={x} {...(onOpenFile ? { onOpenFile } : {})} {...(onOpenDiff ? { onOpenDiff } : {})} {...(onRetry ? { onRetry } : {})} />)}</div></div></div>
     </div>

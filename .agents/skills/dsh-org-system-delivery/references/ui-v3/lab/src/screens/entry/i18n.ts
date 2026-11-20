@@ -144,3 +144,11 @@ defineDict('entry', {
   'cl.space': '创建第一个 Space', 'cl.spaceBody': 'Space 容纳你的项目、文档和团队。', 'cl.invite': '邀请一位队友', 'cl.inviteBody': '人和智能体一起协作效果更好。', 'cl.agent': '聘用第一个智能体', 'cl.agentBody': '描述一个岗位，让智能体来承担。', 'cl.session': '开始一次对话', 'cl.sessionBody': '让智能体做一件真正的事。', 'cl.model': '检查你的模型', 'cl.modelBody': '确认默认模型与权限。',
   'cl.go': '开始', 'cl.done': '已完成', 'cl.homeTitle': '早上好，{name}', 'cl.homeSub': '这是你的第一次使用，一切从这里开始。', 'cl.homeNote': '首页本身由个人区域构建。这里的预览展示首次使用清单的位置。',
 })
+
+defineDict('entry', {
+  'panel.needs': 'Needs you', 'panel.row1': 'Approve refund over the limit', 'panel.row2': 'Review release notes draft', 'panel.agent': 'Weft is drafting release notes', 'panel.progress': 'Step 4 of 6', 'panel.done': '12 tasks done by agents today',
+  'panel.proof': 'Trusted by 2,400 teams shipping with agents',
+}, {
+  'panel.needs': '待你处理', 'panel.row1': '批准超出额度的退款', 'panel.row2': '评审发布说明草稿', 'panel.agent': '织丝正在起草发布说明', 'panel.progress': '第 4/6 步', 'panel.done': '今天智能体完成了 12 项任务',
+  'panel.proof': '2,400 个团队正与智能体一起交付',
+})

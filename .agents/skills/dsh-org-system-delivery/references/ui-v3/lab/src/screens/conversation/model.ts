@@ -30,3 +30,5 @@ export function reportError(e: unknown): void {
 }
 export function fmtTokens(n: number): string { return n >= 1_000_000 ? (n / 1_000_000).toFixed(1) + 'M' : n >= 1000 ? (n / 1000).toFixed(n >= 10_000 ? 0 : 1) + 'k' : String(n) }
 export function fmtDuration(ms: number): string { return ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s` }
+/** Display status of a session for chips and tiles. */
+export function sessionStatus(s: { status: string }): 'running' | 'needs-you' | 'done' { return s.status === 'running' ? 'running' : s.status === 'needs-you' ? 'needs-you' : 'done' }

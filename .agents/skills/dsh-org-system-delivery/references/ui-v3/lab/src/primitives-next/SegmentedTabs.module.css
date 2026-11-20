@@ -1,12 +1,13 @@
-/* v3 SegmentedTabs. Segmented: sunken r12 tray, surface indicator r8 glides (inline width/translate come from
- * the component and assume a 4px tray inset). Line: page-level underline tabs, 2px accent bar under the
- * selected tab, hairline beneath the row. */
+/* v4 SegmentedTabs. Segmented: sunken r12 tray, raised thumb r9 glides (inline width/translate come from the
+ * component and assume a 4px tray inset). Line: page-level tabs; the 2px accent indicator is drawn and slid by
+ * ds/Tabs (this file only draws the hairline and the selected text weight). */
 .tabs {
   position: relative;
   display: grid;
   padding: 4px;
   border-radius: var(--dsw-radius-lg);
   background: var(--dsw-alias-bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--dsx-hairline), inset 0 1px 2px rgb(16 24 40 / 4%);
 }
 
 .indicator {
@@ -15,9 +16,9 @@
   box-sizing: border-box;
   border: 0;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: var(--dsw-elevation-panel);
-  transition: transform var(--dsx-dur-std) var(--dsx-ease-out);
+  background: var(--dsx-raised);
+  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-sm), var(--dsx-sh-inset);
+  transition: transform var(--dsx-dur-std) cubic-bezier(0.34, 1.3, 0.64, 1);
   pointer-events: none;
 }
 
@@ -31,7 +32,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--dsw-alias-label-secondary);
-  transition: color var(--dsx-dur-instant) var(--dsx-ease-standard), box-shadow var(--dsx-dur-std) var(--dsx-ease-out);
+  transition: color var(--dsx-dur-instant) var(--dsx-ease-standard);
 }
 
 .tabs .tab:hover,
@@ -42,8 +43,8 @@
 }
 
 .tabs .tab:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -2px;
+  outline: none;
+  box-shadow: var(--dsx-focus);
 }
 
 .tabs[data-appearance='line'] {
@@ -51,8 +52,8 @@
   gap: 4px;
   padding: 0;
   border-radius: 0;
-  box-shadow: inset 0 -1px 0 var(--dsw-alias-border-l2);
   background: transparent;
+  box-shadow: none;
 }
 
 .tabs[data-appearance='line'] .indicator {
@@ -61,9 +62,10 @@
 
 .tabs[data-appearance='line'] .tab {
   flex: none;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: var(--dsw-radius-md) var(--dsw-radius-md) 0 0;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--dsw-radius-sm) var(--dsw-radius-sm) 0 0;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .tabs[data-appearance='line'] .tab:hover {
@@ -71,7 +73,12 @@
 }
 
 .tabs[data-appearance='line'] .tab[aria-selected='true'] {
-  box-shadow: inset 0 -2px 0 var(--dsw-alias-accent-fill);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: none;
+}
+
+.tabs[data-appearance='line'] .tab:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--dsx-ring-stroke);
 }
 
 @media (max-width: 480px) {

@@ -30,9 +30,11 @@ function UpdateDialog() {
       footer={state === 'ready'
         ? <><Button variant="ghost" onClick={close}>{t('chrome.u.restartLater')}</Button><Button variant="accent" onClick={() => { actions.desktop.setUpdate({ state: 'idle' }); navigate('/entry/welcome') }}>{t('chrome.u.restart')}</Button></>
         : <><Button variant="ghost" onClick={close} disabled={state === 'downloading'}>{t('chrome.u.later')}</Button><Button variant="accent" loading={state === 'downloading'} onClick={go}>{state === 'downloading' ? t('chrome.u.downloading', { pct: u.pct }) : t('chrome.u.download')}</Button></>}>
+      <div className={css.stackGap}>
       {err && <Notice tone="danger" title={t('chrome.u.failed')}>{t('chrome.u.failedBody')}</Notice>}
       {state === 'downloading' && <ProgressBar value={u.pct} label={t('chrome.u.downloading', { pct: u.pct })} />}
       {state !== 'ready' && <><b>{t('chrome.u.notes')}</b><Notes /></>}
+      </div>
     </Dialog>
   )
 }
@@ -70,8 +72,10 @@ function QuitDialog() {
       <Notice tone={tray ? 'success' : 'info'}>{tray ? t('chrome.q.hidden') : <Button onClick={() => { setOpen(true) }}>{t('chrome.q.open')}</Button>}</Notice>
       <Dialog open={open} onClose={() => { setOpen(false) }} title={t('chrome.q.title')} description={t('chrome.q.body')} size="sm"
         footer={<><Button variant="ghost" onClick={() => { setOpen(false) }}>{t('chrome.q.cancel')}</Button><Button onClick={() => { setTray(true); setOpen(false) }}>{t('chrome.q.tray')}</Button><Button variant="danger" onClick={() => { setOpen(false); navigate('/entry/welcome') }}>{t('chrome.q.quit')}</Button></>}>
+        <div className={css.stackGap}>
         <Notice tone="info">{t('chrome.q.draft')}</Notice>
         <Checkbox checked={remember} onChange={setRemember} label={t('chrome.q.remember')} />
+        </div>
       </Dialog>
     </>
   )
@@ -94,9 +98,12 @@ function Offline() {
   )
 }
 
+/** Static `/system/chrome/mandatory` route: the router gives it no `:mode` param. */
+export function MandatoryChromeScreen() { return <Mandatory /> }
+
 export function DesktopChromeScreen({ params }: ScreenProps) {
   const t = useT()
-  const mode = params['mode'] ?? 'update'
+  const mode = params['mode'] ?? (/\/system\/chrome\/([a-z]+)/.exec(location.hash)?.[1] ?? 'update')
   if (mode === 'mandatory') return <Mandatory />
   return (
     <Page title={t('chrome.pageTitle')} subtitle={t('chrome.pageSub')} width="content">

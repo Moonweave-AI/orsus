@@ -1,4 +1,4 @@
-/* Cantilune v3 "Paper & Ink" tokens.
+/* Cantilune v4 tokens (layered depth, categorical palette; see V4-VISUAL-SPEC.md). Supersedes the v3 values below.
  *
  * Lands in ui-theme/src/styles/{base,design-platform,gradient-shadow-text}.css as new VALUES for the
  * existing --dsw-* names. Light rides `body`, dark rides `body[data-ds-dark-theme]` (the product selector).
@@ -11,49 +11,54 @@
  *
  * WCAG 2.x contrast (computed by lab/contrast.mjs from these exact values; alpha fills composited over
  * the surface they sit on). Targets: text 4.5, UI graphics / control outlines / focus 3.
- *   light text-1 on surface                              17.40  >=4.5 ok
- *   light text-1 on canvas                               15.95  >=4.5 ok
- *   light text-1 on sunken                               14.98  >=4.5 ok
- *   light text-1 on elevated                             17.40  >=4.5 ok
- *   light text-2 on surface                               7.46  >=4.5 ok
- *   light text-2 on canvas                                6.84  >=4.5 ok
- *   light text-2 on sunken                                6.42  >=4.5 ok
- *   light text-2 on elevated                              7.46  >=4.5 ok
- *   light text-3 on surface                               5.24  >=4.5 ok
- *   light text-3 on canvas                                4.81  >=4.5 ok
- *   light text-3 on sunken                                4.51  >=4.5 ok
- *   light text-3 on elevated                              5.24  >=4.5 ok
- *   light placeholder = text-3 on surface                 5.24  >=4.5 ok
- *   light disabled text (exempt) on surface               3.59  >=3   ok
- *   light accent text on surface                          7.10  >=4.5 ok
- *   light accent text on canvas                           6.51  >=4.5 ok
- *   light accent text on accent-soft                      6.11  >=4.5 ok
- *   light white text on accent fill                       7.10  >=4.5 ok
- *   light primary button label on ink fill               17.40  >=4.5 ok
- *   light agent text on surface                           6.73  >=4.5 ok
- *   light agent text on canvas                            6.17  >=4.5 ok
- *   light agent text on its soft fill                     5.72  >=4.5 ok
- *   light success text on surface                         5.71  >=4.5 ok
- *   light success text on canvas                          5.23  >=4.5 ok
- *   light success text on its soft fill                   5.03  >=4.5 ok
- *   light warning text on surface                         5.92  >=4.5 ok
- *   light warning text on canvas                          5.43  >=4.5 ok
- *   light warning text on its soft fill                   5.30  >=4.5 ok
- *   light danger text on surface                          5.62  >=4.5 ok
- *   light danger text on canvas                           5.16  >=4.5 ok
- *   light danger text on its soft fill                    4.92  >=4.5 ok
- *   light info text on surface                            5.98  >=4.5 ok
- *   light info text on canvas                             5.48  >=4.5 ok
- *   light info text on its soft fill                      5.19  >=4.5 ok
- *   light idle on surface (graphic)                       3.36  >=3   ok
- *   light warning dot on surface (graphic)                3.35  >=3   ok
- *   light agent ring on surface (graphic)                 4.23  >=3   ok
- *   light control outline (switch/checkbox/radio)         3.55  >=3   ok
- *   light focus ring on surface                           3.65  >=3   ok
- *   light focus ring on canvas                            3.48  >=3   ok
- *   light accent indigo: text on surface                  7.10  >=4.5 ok
- *   light accent indigo: white on fill                    7.10  >=4.5 ok
- *   light accent indigo: text on soft                     6.11  >=4.5 ok
+ * @@BEGIN
+ *   light text-1 on surface                              17.72  >=4.5 ok
+ *   light text-1 on canvas                               16.52  >=4.5 ok
+ *   light text-1 on sunken                               15.80  >=4.5 ok
+ *   light text-1 on elevated                             17.72  >=4.5 ok
+ *   light text-2 on surface                               7.73  >=4.5 ok
+ *   light text-2 on canvas                                7.21  >=4.5 ok
+ *   light text-2 on sunken                                6.89  >=4.5 ok
+ *   light text-2 on elevated                              7.73  >=4.5 ok
+ *   light text-3 on surface                               5.51  >=4.5 ok
+ *   light text-3 on canvas                                5.14  >=4.5 ok
+ *   light text-3 on sunken                                4.91  >=4.5 ok
+ *   light text-3 on elevated                              5.51  >=4.5 ok
+ *   light placeholder = text-3 on surface                 5.51  >=4.5 ok
+ *   light disabled text (exempt) on surface               3.24  >=3   ok
+ *   light accent text on surface                          7.90  >=4.5 ok
+ *   light accent text on canvas                           7.37  >=4.5 ok
+ *   light accent text on accent-soft                      7.07  >=4.5 ok
+ *   light white text on accent fill                       6.29  >=4.5 ok
+ *   light primary button label on ink fill               17.72  >=4.5 ok
+ *   light agent text on surface                           7.10  >=4.5 ok
+ *   light agent text on canvas                            6.62  >=4.5 ok
+ *   light agent text on its tint                          6.48  >=4.5 ok
+ *   light agent text on tint over sunken                  5.49  >=4.5 ok
+ *   light success text on surface                         7.68  >=4.5 ok
+ *   light success text on canvas                          7.16  >=4.5 ok
+ *   light success text on its tint                        6.99  >=4.5 ok
+ *   light success text on tint over sunken                6.29  >=4.5 ok
+ *   light warning text on surface                         7.09  >=4.5 ok
+ *   light warning text on canvas                          6.61  >=4.5 ok
+ *   light warning text on its tint                        6.57  >=4.5 ok
+ *   light warning text on tint over sunken                5.91  >=4.5 ok
+ *   light danger text on surface                          6.29  >=4.5 ok
+ *   light danger text on canvas                           5.86  >=4.5 ok
+ *   light danger text on its tint                         5.52  >=4.5 ok
+ *   light danger text on tint over sunken                 4.95  >=4.5 ok
+ *   light info text on surface                            5.93  >=4.5 ok
+ *   light info text on canvas                             5.53  >=4.5 ok
+ *   light info text on its tint                           5.37  >=4.5 ok
+ *   light info text on tint over sunken                   4.82  >=4.5 ok
+ *   light idle on surface (graphic)                       3.65  >=3   ok
+ *   light agent ring on surface (graphic)                 5.70  >=3   ok
+ *   light control outline (switch/checkbox/radio)         3.59  >=3   ok
+ *   light focus ring stroke on surface                    6.29  >=3   ok
+ *   light focus ring stroke on canvas                     5.86  >=3   ok
+ *   light accent indigo: text on surface                  7.90  >=4.5 ok
+ *   light accent indigo: white on fill                    6.29  >=4.5 ok
+ *   light accent indigo: text on soft                     7.07  >=4.5 ok
  *   light accent violet: text on surface                  5.98  >=4.5 ok
  *   light accent violet: white on fill                    5.98  >=4.5 ok
  *   light accent violet: text on soft                     5.10  >=4.5 ok
@@ -69,59 +74,104 @@
  *   light accent rose: text on surface                    5.66  >=4.5 ok
  *   light accent rose: white on fill                      5.66  >=4.5 ok
  *   light accent rose: text on soft                       4.84  >=4.5 ok
- *   dark  text-1 on surface                              15.29  >=4.5 ok
- *   dark  text-1 on canvas                               16.35  >=4.5 ok
- *   dark  text-1 on sunken                               15.98  >=4.5 ok
- *   dark  text-1 on elevated                             13.88  >=4.5 ok
- *   dark  text-2 on surface                               7.26  >=4.5 ok
+ *   light cat indigo: text on tint                        4.74  >=4.5 ok
+ *   light avatar indigo: initials on both gradient stops  4.63  >=4.5 ok
+ *   light cat violet: text on tint                        4.69  >=4.5 ok
+ *   light avatar violet: initials on both gradient stops  4.61  >=4.5 ok
+ *   light cat sky: text on tint                           4.63  >=4.5 ok
+ *   light avatar sky: initials on both gradient stops     4.81  >=4.5 ok
+ *   light cat teal: text on tint                          4.71  >=4.5 ok
+ *   light avatar teal: initials on both gradient stops    4.71  >=4.5 ok
+ *   light cat emerald: text on tint                       4.77  >=4.5 ok
+ *   light avatar emerald: initials on both gradient stops  4.78  >=4.5 ok
+ *   light cat amber: text on tint                         4.95  >=4.5 ok
+ *   light avatar amber: initials on both gradient stops   4.81  >=4.5 ok
+ *   light cat orange: text on tint                        4.68  >=4.5 ok
+ *   light avatar orange: initials on both gradient stops  4.76  >=4.5 ok
+ *   light cat rose: text on tint                          4.61  >=4.5 ok
+ *   light avatar rose: initials on both gradient stops    4.75  >=4.5 ok
+ *   light cat fuchsia: text on tint                       4.79  >=4.5 ok
+ *   light avatar fuchsia: initials on both gradient stops  4.78  >=4.5 ok
+ *   light cat slate: text on tint                         4.70  >=4.5 ok
+ *   light avatar slate: initials on both gradient stops   4.72  >=4.5 ok
+ *   dark  text-1 on surface                              17.16  >=4.5 ok
+ *   dark  text-1 on canvas                               18.10  >=4.5 ok
+ *   dark  text-1 on sunken                               17.78  >=4.5 ok
+ *   dark  text-1 on elevated                             16.12  >=4.5 ok
+ *   dark  text-2 on surface                               7.36  >=4.5 ok
  *   dark  text-2 on canvas                                7.76  >=4.5 ok
- *   dark  text-2 on sunken                                7.59  >=4.5 ok
- *   dark  text-2 on elevated                              6.59  >=4.5 ok
- *   dark  text-3 on surface                               5.53  >=4.5 ok
- *   dark  text-3 on canvas                                5.91  >=4.5 ok
- *   dark  text-3 on sunken                                5.78  >=4.5 ok
- *   dark  text-3 on elevated                              5.02  >=4.5 ok
- *   dark  placeholder = text-3 on surface                 5.53  >=4.5 ok
- *   dark  disabled text (exempt) on surface               3.35  >=3   ok
- *   dark  accent text on surface                          7.66  >=4.5 ok
- *   dark  accent text on canvas                           8.19  >=4.5 ok
- *   dark  accent text on accent-soft                      6.57  >=4.5 ok
- *   dark  white text on accent fill                       4.80  >=4.5 ok
- *   dark  primary button label on ink fill               16.35  >=4.5 ok
- *   dark  agent text on surface                           8.01  >=4.5 ok
- *   dark  agent text on canvas                            8.57  >=4.5 ok
- *   dark  agent text on its soft fill                     6.00  >=4.5 ok
- *   dark  success text on surface                         8.63  >=4.5 ok
- *   dark  success text on canvas                          9.23  >=4.5 ok
- *   dark  success text on its soft fill                   6.39  >=4.5 ok
- *   dark  warning text on surface                         9.60  >=4.5 ok
- *   dark  warning text on canvas                         10.26  >=4.5 ok
- *   dark  warning text on its soft fill                   6.94  >=4.5 ok
- *   dark  danger text on surface                          7.10  >=4.5 ok
- *   dark  danger text on canvas                           7.59  >=4.5 ok
- *   dark  danger text on its soft fill                    5.51  >=4.5 ok
- *   dark  info text on surface                            8.32  >=4.5 ok
- *   dark  info text on canvas                             8.89  >=4.5 ok
- *   dark  info text on its soft fill                      6.20  >=4.5 ok
- *   dark  idle on surface (graphic)                       4.17  >=3   ok
- *   dark  warning dot on surface (graphic)                9.60  >=3   ok
- *   dark  agent ring on surface (graphic)                 8.01  >=3   ok
+ *   dark  text-2 on sunken                                7.63  >=4.5 ok
+ *   dark  text-2 on elevated                              6.91  >=4.5 ok
+ *   dark  text-3 on surface                               5.51  >=4.5 ok
+ *   dark  text-3 on canvas                                5.81  >=4.5 ok
+ *   dark  text-3 on sunken                                5.71  >=4.5 ok
+ *   dark  text-3 on elevated                              5.18  >=4.5 ok
+ *   dark  placeholder = text-3 on surface                 5.51  >=4.5 ok
+ *   dark  disabled text (exempt) on surface               3.17  >=3   ok
+ *   dark  accent text on surface                          9.46  >=4.5 ok
+ *   dark  accent text on canvas                           9.98  >=4.5 ok
+ *   dark  accent text on accent-soft                      8.13  >=4.5 ok
+ *   dark  white text on accent fill                       5.29  >=4.5 ok
+ *   dark  primary button label on ink fill               19.06  >=4.5 ok
+ *   dark  agent text on surface                          10.22  >=4.5 ok
+ *   dark  agent text on canvas                           10.78  >=4.5 ok
+ *   dark  agent text on its tint                          8.07  >=4.5 ok
+ *   dark  agent text on tint over sunken                  8.51  >=4.5 ok
+ *   dark  success text on surface                        12.37  >=4.5 ok
+ *   dark  success text on canvas                         13.05  >=4.5 ok
+ *   dark  success text on its tint                        9.78  >=4.5 ok
+ *   dark  success text on tint over sunken               10.30  >=4.5 ok
+ *   dark  warning text on surface                        13.08  >=4.5 ok
+ *   dark  warning text on canvas                         13.80  >=4.5 ok
+ *   dark  warning text on its tint                        9.97  >=4.5 ok
+ *   dark  warning text on tint over sunken               10.53  >=4.5 ok
+ *   dark  danger text on surface                          9.97  >=4.5 ok
+ *   dark  danger text on canvas                          10.52  >=4.5 ok
+ *   dark  danger text on its tint                         8.50  >=4.5 ok
+ *   dark  danger text on tint over sunken                 8.90  >=4.5 ok
+ *   dark  info text on surface                           11.31  >=4.5 ok
+ *   dark  info text on canvas                            11.93  >=4.5 ok
+ *   dark  info text on its tint                           9.08  >=4.5 ok
+ *   dark  info text on tint over sunken                   9.55  >=4.5 ok
+ *   dark  idle on surface (graphic)                       4.44  >=3   ok
+ *   dark  agent ring on surface (graphic)                 6.93  >=3   ok
  *   dark  control outline (switch/checkbox/radio)         3.82  >=3   ok
- *   dark  focus ring on surface                           4.37  >=3   ok
- *   dark  focus ring on canvas                            4.53  >=3   ok
- *   dark  accent indigo: text on surface                  7.66  >=4.5 ok
- *   dark  accent indigo: white on fill                    4.80  >=4.5 ok
- *   dark  accent violet: text on surface                  8.63  >=4.5 ok
+ *   dark  focus ring stroke on surface                    3.67  >=3   ok
+ *   dark  focus ring stroke on canvas                     3.74  >=3   ok
+ *   dark  accent indigo: text on surface                  9.46  >=4.5 ok
+ *   dark  accent indigo: white on fill                    5.29  >=4.5 ok
+ *   dark  accent violet: text on surface                  9.09  >=4.5 ok
  *   dark  accent violet: white on fill                    5.26  >=4.5 ok
- *   dark  accent teal: text on surface                    9.61  >=4.5 ok
+ *   dark  accent teal: text on surface                   10.11  >=4.5 ok
  *   dark  accent teal: white on fill                      5.06  >=4.5 ok
- *   dark  accent green: text on surface                   9.45  >=4.5 ok
+ *   dark  accent green: text on surface                   9.95  >=4.5 ok
  *   dark  accent green: white on fill                     5.39  >=4.5 ok
- *   dark  accent amber: text on surface                   9.60  >=4.5 ok
+ *   dark  accent amber: text on surface                  10.10  >=4.5 ok
  *   dark  accent amber: white on fill                     4.68  >=4.5 ok
- *   dark  accent rose: text on surface                    8.27  >=4.5 ok
+ *   dark  accent rose: text on surface                    8.70  >=4.5 ok
  *   dark  accent rose: white on fill                      4.86  >=4.5 ok
+ *   dark  cat indigo: text on tint                        4.73  >=4.5 ok
+ *   dark  avatar indigo: initials on both gradient stops  4.73  >=4.5 ok
+ *   dark  cat violet: text on tint                        4.73  >=4.5 ok
+ *   dark  avatar violet: initials on both gradient stops  4.65  >=4.5 ok
+ *   dark  cat sky: text on tint                           5.46  >=4.5 ok
+ *   dark  avatar sky: initials on both gradient stops     4.65  >=4.5 ok
+ *   dark  cat teal: text on tint                          5.96  >=4.5 ok
+ *   dark  avatar teal: initials on both gradient stops    4.66  >=4.5 ok
+ *   dark  cat emerald: text on tint                       5.88  >=4.5 ok
+ *   dark  avatar emerald: initials on both gradient stops  4.60  >=4.5 ok
+ *   dark  cat amber: text on tint                         6.70  >=4.5 ok
+ *   dark  avatar amber: initials on both gradient stops   4.82  >=4.5 ok
+ *   dark  cat orange: text on tint                        5.42  >=4.5 ok
+ *   dark  avatar orange: initials on both gradient stops  4.64  >=4.5 ok
+ *   dark  cat rose: text on tint                          4.64  >=4.5 ok
+ *   dark  avatar rose: initials on both gradient stops    4.61  >=4.5 ok
+ *   dark  cat fuchsia: text on tint                       4.67  >=4.5 ok
+ *   dark  avatar fuchsia: initials on both gradient stops  4.67  >=4.5 ok
+ *   dark  cat slate: text on tint                         4.62  >=4.5 ok
+ *   dark  avatar slate: initials on both gradient stops   4.75  >=4.5 ok
  *   result: every pair meets its target (0 failures)
+ * @@END
  */
 
 /* ------------------------------------------------------------------ fonts, radii, motion (theme-independent) */
@@ -135,12 +185,14 @@
   --ds-font-family-code: var(--dsh-font-family-code-default);
 
   /* Radii (concentric: inner = outer - inset). */
-  --dsw-radius-xs: 4px; /* kbd, chips */
-  --dsw-radius-sm: 6px; /* badges, small inputs, agent avatar */
-  --dsw-radius-md: 8px; /* buttons, inputs, nav rows, cards inside panels */
+  --dsw-radius-xs: 6px; /* chips, kbd */
+  --dsw-radius-sm: 8px; /* buttons sm, inputs */
+  --dsw-radius-md: 10px; /* buttons md, menu items, nav rows */
   --dsw-radius-lg: 12px; /* cards, popovers, table wrapper, toasts */
-  --dsw-radius-xl: 16px; /* dialogs, composer, inset panel, sheets */
+  --dsw-radius-xl: 16px; /* panels, dialogs, sheets */
   --dsw-radius-panel: 16px;
+  --dsx-radius-2xl: 20px; /* hero cards, onboarding */
+  --dsw-radius-2xl: 20px;
   --dsx-radius-pill: 9999px;
 
   /* Motion. Rise / glide / fold / pop; exits = enter x 0.65. */
@@ -159,17 +211,20 @@
   --ds-transition-duration-slow: var(--dsx-dur-calm);
 
   /* Type roles (size / line-height, family). Latin tracking only under :lang(en). */
-  --dsx-type-title: 600 24px/32px var(--dsw-font-family);
+  --dsx-type-display: 650 32px/38px var(--dsw-font-family);
+  --dsx-type-title: 640 24px/30px var(--dsw-font-family);
   --dsx-type-section: 600 16px/24px var(--dsw-font-family);
-  --dsx-type-card: 600 15px/22px var(--dsw-font-family);
+  --dsx-type-card: 600 14px/20px var(--dsw-font-family);
   --dsx-type-body: 400 14px/22px var(--dsw-font-family);
   --dsx-type-ui: 500 13px/20px var(--dsw-font-family);
   --dsx-type-ui-regular: 400 13px/20px var(--dsw-font-family);
-  --dsx-type-meta: 400 12px/16px var(--dsw-font-family);
+  --dsx-type-meta: 450 12px/16px var(--dsw-font-family);
   --dsx-type-meta-strong: 600 12px/16px var(--dsw-font-family);
   --dsx-type-micro: 500 11px/14px var(--dsw-font-family);
-  --dsx-type-kpi: 600 28px/32px var(--dsw-font-family);
+  --dsx-type-kpi: 650 30px/36px var(--dsw-font-family);
+  --dsx-type-kpi-hero: 650 40px/44px var(--dsw-font-family);
   --dsx-type-mono: 400 12px/18px var(--dsw-font-family-mono, var(--ds-font-family-code));
+  --dsx-track-display: 0;
   --dsx-track-title: 0;
   --dsx-track-section: 0;
   --dsx-track-kpi: 0;
@@ -178,22 +233,23 @@
   --dsx-body-lh: 22px;
 
   /* Density: html[data-density] re-derives these. */
-  --dsx-h-md: 28px;
-  --dsx-row-h: 36px;
-  --dsx-table-row-h: 40px;
+  --dsx-h-md: 32px;
+  --dsx-row-h: 52px;
+  --dsx-table-row-h: 44px;
   --dsx-nav-h: 32px;
-  --dsx-gap: 8px;
-  --dsx-page-pad: 24px;
-  --dsx-card-pad: 16px;
-  --dsx-sidebar-w: 248px;
-  --dsx-rail-w: 56px;
+  --dsx-gap: 12px;
+  --dsx-page-pad: 28px;
+  --dsx-card-pad: 20px;
+    --dsx-rail-w: 56px;
   --dsx-content-w: 720px;
   --dsx-wide-w: 1120px;
 
   --dsw-focus-ring-width: 2px;
+  --dsx-sidebar-w: 256px;
 }
 
 :root:lang(en) {
+  --dsx-track-display: -0.025em;
   --dsx-track-title: -0.02em;
   --dsx-track-section: -0.01em;
   --dsx-track-kpi: -0.02em;
@@ -202,36 +258,38 @@
 :root:lang(zh) {
   --dsx-body-lh: 24px;
   --dsx-type-body: 400 14px/24px var(--dsw-font-family);
-  --dsx-type-title: 600 24px/34px var(--dsw-font-family);
+  --dsx-type-title: 640 24px/34px var(--dsw-font-family);
+  --dsx-type-display: 650 32px/44px var(--dsw-font-family);
 }
 
 html[data-density='compact'],
 [data-density-scope='compact'] {
-  --dsx-h-md: 24px;
-  --dsx-row-h: 32px;
-  --dsx-table-row-h: 32px;
+  --dsx-h-md: 28px;
+  --dsx-row-h: 44px;
+  --dsx-table-row-h: 36px;
   --dsx-nav-h: 28px;
-  --dsx-gap: 6px;
-  --dsx-page-pad: 16px;
-  --dsx-card-pad: 12px;
+  --dsx-gap: 8px;
+  --dsx-page-pad: 20px;
+  --dsx-card-pad: 14px;
 }
 
 html[data-density='comfortable'],
 [data-density-scope='comfortable'] {
-  --dsx-h-md: 32px;
-  --dsx-row-h: 44px;
-  --dsx-table-row-h: 48px;
+  --dsx-h-md: 36px;
+  --dsx-row-h: 60px;
+  --dsx-table-row-h: 52px;
   --dsx-nav-h: 36px;
-  --dsx-gap: 10px;
-  --dsx-page-pad: 32px;
-  --dsx-card-pad: 20px;
+  --dsx-gap: 16px;
+  --dsx-page-pad: 36px;
+  --dsx-card-pad: 24px;
 }
 
 /* Derived control heights re-resolve wherever a density is applied (document or a scoped preview). */
 :root,
 [data-density-scope] {
   --dsx-h-sm: calc(var(--dsx-h-md) - 4px);
-  --dsx-h-lg: calc(var(--dsx-h-md) + 4px);
+  --dsx-h-lg: calc(var(--dsx-h-md) + 8px);
+  --dsx-h-input: calc(var(--dsx-h-md) + 4px);
 }
 
 /* Touch: 40px minimum targets and 16px inputs (iOS zoom guard). */
@@ -239,7 +297,7 @@ html[data-density='comfortable'],
   :root {
     --dsx-h-md: 40px;
     --dsx-nav-h: 40px;
-    --dsx-row-h: 48px;
+    --dsx-row-h: 56px;
   }
 }
 
@@ -256,58 +314,91 @@ html[data-density='comfortable'],
   }
 }
 
-/* ------------------------------------------------------------------ LIGHT ("Paper") */
+/* ------------------------------------------------------------------ LIGHT */
 body {
-  /* v3 raw palette (new names). */
-  --dsx-canvas: #f6f5f1;
+  /* Material: canvas < panel < raised card; sunken wells. */
+  --dsx-canvas: #f7f7f5;
   --dsx-surface: #ffffff;
-  --dsx-sunken: #efeee9;
+  --dsx-raised: #ffffff;
+  --dsx-sunken: #f2f2ef;
   --dsx-elevated: #ffffff;
-  --dsx-ink: #1b1a17;
-  --dsx-ink-rgb: 27 26 23;
-  --dsx-shadow-rgb: 20 18 14;
-  --dsx-hover: rgb(27 26 23 / 4.5%);
-  --dsx-selected: rgb(27 26 23 / 7%);
-  --dsx-pressed: rgb(27 26 23 / 10%);
-  --dsx-hairline: rgb(27 26 23 / 9%);
-  --dsx-strong: rgb(27 26 23 / 16%);
-  --dsx-control-outline: rgb(27 26 23 / 52%);
-  --dsx-text-1: #1b1a17;
-  --dsx-text-2: #57554e;
-  --dsx-text-3: #6f6c64;
-  --dsx-disabled: #8a877e;
-  --dsx-ring: rgb(63 68 209 / 70%);
+  --dsx-ink: #18181b;
+  --dsx-ink-rgb: 24 24 27;
+  --dsx-shadow-rgb: 16 24 40;
+  --dsx-hover: rgb(15 15 20 / 4.5%);
+  --dsx-selected: rgb(15 15 20 / 7%);
+  --dsx-pressed: rgb(15 15 20 / 10%);
+  --dsx-hairline: rgb(15 15 20 / 7%);
+  --dsx-strong: rgb(15 15 20 / 12%);
+  --dsx-control-outline: rgb(24 24 27 / 52%);
+  --dsx-text-1: #18181b;
+  --dsx-text-2: #52525b;
+  --dsx-text-3: #686872;
+  --dsx-disabled: #8e8e98;
+  --dsx-ring: rgb(79 70 229 / 70%);
+  --dsx-ring-stroke: #4f46e5;
+  --dsx-ring-halo: rgb(79 70 229 / 25%);
+  --dsx-focus: 0 0 0 1px var(--dsx-ring-stroke), 0 0 0 4px var(--dsx-ring-halo);
 
-  /* Indigo accent (default); presets below only rebind these four. */
-  --dsx-accent-text: #3f44d1;
-  --dsx-accent-fill: #3f44d1;
-  --dsx-accent-fill-hover: #353ac0;
-  --dsx-accent-soft: #ecedfb;
+  /* Indigo accent (default); presets below rebind these. */
+  --dsx-accent-text: #4338ca;
+  --dsx-accent-fill: #4f46e5;
+  --dsx-accent-fill-hover: #4338ca;
+  --dsx-accent-soft: #eef2ff;
+  --dsx-accent-grad: linear-gradient(180deg, color-mix(in srgb, var(--dsx-accent-fill) 88%, white) 0%, var(--dsx-accent-fill) 100%);
+  --dsx-accent-grad-hover: linear-gradient(180deg, var(--dsx-accent-fill) 0%, var(--dsx-accent-fill-hover) 100%);
+  --dsx-accent-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 55%, #d946ef 100%);
+  --dsx-hl: inset 0 1px 0 rgb(255 255 255 / 18%);
 
-  --dsx-agent: #6a3fc4;
-  --dsx-agent-soft: #f0eafb;
-  --dsx-agent-ring: #8b5cf6;
-  --dsx-success: #17754a;
-  --dsx-success-soft: #e3f5ea;
-  --dsx-success-dot: #17754a;
-  --dsx-warn: #8a5a0b;
-  --dsx-warn-soft: #fff1d6;
-  --dsx-warn-dot: #c97a06;
-  --dsx-danger: #c42b2f;
-  --dsx-danger-soft: #fdecea;
-  --dsx-danger-dot: #c42b2f;
-  --dsx-info: #1f63b5;
-  --dsx-info-soft: #e6f0fb;
-  --dsx-info-dot: #1f63b5;
-  --dsx-idle: #8f8c83;
-  --dsx-scrim: rgb(27 26 23 / 36%);
+  --dsx-agent: #6d28d9;
+  --dsx-agent-soft: #f5f3ff;
+  --dsx-agent-ring: #7c3aed;
+  --dsx-agent-grad: linear-gradient(135deg, #8b5cf6 0%, #4f46e5 100%);
+  --dsx-success: #065f46;
+  --dsx-success-soft: #e7f8f1;
+  --dsx-success-dot: #10b981;
+  --dsx-success-ring: rgb(16 185 129 / 22%);
+  --dsx-warn: #92400e;
+  --dsx-warn-soft: #fef5e4;
+  --dsx-warn-dot: #f59e0b;
+  --dsx-warn-ring: rgb(245 158 11 / 26%);
+  --dsx-danger: #be123c;
+  --dsx-danger-soft: #fee9ed;
+  --dsx-danger-dot: #f43f5e;
+  --dsx-danger-ring: rgb(244 63 94 / 22%);
+  --dsx-info: #0369a1;
+  --dsx-info-soft: #e5f4fc;
+  --dsx-info-dot: #0ea5e9;
+  --dsx-info-ring: rgb(14 165 233 / 22%);
+  --dsx-neutral-soft: #f0f0ed;
+  --dsx-neutral-ring: rgb(15 15 20 / 10%);
+  --dsx-idle: #85858f;
+  --dsx-scrim: rgb(9 9 11 / 45%);
+  --dsx-toast-bg: #18181b;
+  --dsx-toast-fg: #fafafa;
+  --dsx-toast-fg-2: #d4d4d8;
 
-  /* Elevation shadows (L2..L4). */
-  --dsx-shadow-2: 0 1px 2px rgb(20 18 14 / 6%);
-  --dsx-shadow-3: 0 8px 24px -6px rgb(20 18 14 / 18%);
-  --dsx-shadow-4: 0 24px 64px -12px rgb(20 18 14 / 28%);
+  /* Shadows: layered, tinted slate (sh-xs..sh-xl). */
+  --dsx-sh-xs: 0 1px 2px rgb(16 24 40 / 5%);
+  --dsx-sh-sm: 0 1px 2px rgb(16 24 40 / 4%), 0 1px 3px rgb(16 24 40 / 6%);
+  --dsx-sh-md: 0 2px 4px -2px rgb(16 24 40 / 6%), 0 4px 8px -2px rgb(16 24 40 / 8%);
+  --dsx-sh-lg: 0 12px 16px -4px rgb(16 24 40 / 8%), 0 4px 6px -2px rgb(16 24 40 / 3%);
+  --dsx-sh-xl: 0 24px 48px -12px rgb(16 24 40 / 18%);
+  --dsx-sh-inset: inset 0 0 0 0 transparent;
+  /* Legacy elevation names resolve to the new scale. */
+  --dsx-shadow-2: var(--dsx-sh-xs);
+  --dsx-shadow-3: var(--dsx-sh-lg);
+  --dsx-shadow-4: var(--dsx-sh-xl);
 
-  --dsw-focus-ring-color: var(--dsx-ring);
+  /* Chart tokens. */
+  --dsx-chart-grid: rgb(15 15 20 / 6%);
+  --dsx-chart-axis: var(--dsx-text-3);
+  --dsx-chart-tooltip-bg: var(--dsx-raised);
+  --dsx-chart-tooltip-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-lg);
+  --dsx-chart-area-top: 0.24;
+  --dsx-chart-cursor: rgb(15 15 20 / 18%);
+
+  --dsw-focus-ring-color: var(--dsx-ring-stroke);
   color-scheme: light;
   background-color: var(--dsw-alias-bg-base);
   color: var(--dsw-alias-label-primary);
@@ -319,53 +410,71 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* ------------------------------------------------------------------ DARK ("Graphite") */
+/* ------------------------------------------------------------------ DARK */
 body[data-ds-dark-theme] {
-  --dsx-canvas: #0f0f10;
-  --dsx-surface: #171718;
-  --dsx-sunken: #121213;
-  --dsx-elevated: #202022;
-  --dsx-ink: #ededec;
+  --dsx-canvas: #09090b;
+  --dsx-surface: #111113;
+  --dsx-raised: #18181b;
+  --dsx-sunken: #0c0c0e;
+  --dsx-elevated: #18181b;
+  --dsx-ink: #f4f4f5;
   --dsx-ink-rgb: 255 255 255;
   --dsx-shadow-rgb: 0 0 0;
   --dsx-hover: rgb(255 255 255 / 5%);
   --dsx-selected: rgb(255 255 255 / 8%);
   --dsx-pressed: rgb(255 255 255 / 11%);
-  --dsx-hairline: rgb(255 255 255 / 8%);
-  --dsx-strong: rgb(255 255 255 / 16%);
+  --dsx-hairline: rgb(255 255 255 / 7%);
+  --dsx-strong: rgb(255 255 255 / 12%);
   --dsx-control-outline: rgb(255 255 255 / 40%);
-  --dsx-text-1: #ededec;
-  --dsx-text-2: #a5a5a3;
-  --dsx-text-3: #8f8f8d;
-  --dsx-disabled: #6b6b69;
-  --dsx-ring: rgb(157 161 255 / 70%);
+  --dsx-text-1: #f4f4f5;
+  --dsx-text-2: #a1a1aa;
+  --dsx-text-3: #8a8a93;
+  --dsx-disabled: #63636b;
+  --dsx-ring: rgb(129 140 248 / 70%);
+  --dsx-ring-stroke: #818cf8;
+  --dsx-ring-halo: rgb(129 140 248 / 32%);
 
-  --dsx-accent-text: #9da1ff;
-  --dsx-accent-fill: #5b60f0;
-  --dsx-accent-fill-hover: #6b70f5;
-  --dsx-accent-soft: rgb(91 96 240 / 16%);
+  --dsx-accent-text: #a5b4fc;
+  --dsx-accent-fill: #5b54f0;
+  --dsx-accent-fill-hover: #6b65f5;
+  --dsx-accent-soft: rgb(91 84 240 / 18%);
+  --dsx-accent-grad: linear-gradient(180deg, color-mix(in srgb, var(--dsx-accent-fill) 86%, white) 0%, var(--dsx-accent-fill) 100%);
+  --dsx-accent-gradient: linear-gradient(135deg, #5b54f0 0%, #8b5cf6 55%, #c026d3 100%);
+  --dsx-hl: inset 0 1px 0 rgb(255 255 255 / 20%);
 
-  --dsx-agent: #be9cff;
-  --dsx-agent-soft: rgb(190 156 255 / 16%);
-  --dsx-agent-ring: #be9cff;
-  --dsx-success: #5fc88a;
-  --dsx-success-soft: rgb(95 200 138 / 16%);
-  --dsx-success-dot: #5fc88a;
-  --dsx-warn: #f2b24c;
-  --dsx-warn-soft: rgb(242 178 76 / 16%);
-  --dsx-warn-dot: #f2b24c;
-  --dsx-danger: #ff7b70;
-  --dsx-danger-soft: rgb(255 123 112 / 16%);
-  --dsx-danger-dot: #ff7b70;
-  --dsx-info: #6ab6ff;
-  --dsx-info-soft: rgb(106 182 255 / 16%);
-  --dsx-info-dot: #6ab6ff;
-  --dsx-idle: #7a7a78;
-  --dsx-scrim: rgb(0 0 0 / 55%);
+  --dsx-agent: #c4b5fd;
+  --dsx-agent-soft: rgb(167 139 250 / 16%);
+  --dsx-agent-ring: #a78bfa;
+  --dsx-agent-grad: linear-gradient(135deg, #8b5cf6 0%, #5b54f0 100%);
+  --dsx-success: #6ee7b7;
+  --dsx-success-soft: rgb(16 185 129 / 16%);
+  --dsx-success-ring: rgb(16 185 129 / 30%);
+  --dsx-warn: #fcd34d;
+  --dsx-warn-soft: rgb(245 158 11 / 16%);
+  --dsx-warn-ring: rgb(245 158 11 / 32%);
+  --dsx-danger: #fda4af;
+  --dsx-danger-soft: rgb(244 63 94 / 16%);
+  --dsx-danger-ring: rgb(244 63 94 / 32%);
+  --dsx-info: #7dd3fc;
+  --dsx-info-soft: rgb(14 165 233 / 16%);
+  --dsx-info-ring: rgb(14 165 233 / 30%);
+  --dsx-neutral-soft: rgb(255 255 255 / 6%);
+  --dsx-neutral-ring: rgb(255 255 255 / 10%);
+  --dsx-idle: #7a7a84;
+  --dsx-scrim: rgb(9 9 11 / 60%);
+  --dsx-toast-bg: #1f1f23;
+  --dsx-toast-fg: #f4f4f5;
+  --dsx-toast-fg-2: #a1a1aa;
 
-  --dsx-shadow-2: 0 1px 2px rgb(0 0 0 / 30%);
-  --dsx-shadow-3: 0 12px 32px -8px rgb(0 0 0 / 60%);
-  --dsx-shadow-4: 0 24px 64px -12px rgb(0 0 0 / 70%);
+  --dsx-sh-xs: 0 1px 2px rgb(0 0 0 / 40%);
+  --dsx-sh-sm: 0 1px 2px rgb(0 0 0 / 40%), 0 1px 3px rgb(0 0 0 / 30%);
+  --dsx-sh-md: 0 2px 4px -2px rgb(0 0 0 / 50%), 0 4px 8px -2px rgb(0 0 0 / 40%);
+  --dsx-sh-lg: 0 12px 16px -4px rgb(0 0 0 / 50%), 0 4px 6px -2px rgb(0 0 0 / 30%);
+  --dsx-sh-xl: 0 24px 48px -12px rgb(0 0 0 / 70%);
+  --dsx-sh-inset: inset 0 1px 0 rgb(255 255 255 / 4%);
+
+  --dsx-chart-grid: rgb(255 255 255 / 7%);
+  --dsx-chart-cursor: rgb(255 255 255 / 22%);
 
   color-scheme: dark;
 }
@@ -384,30 +493,30 @@ body[data-ds-dark-theme] {
   --dsw-alias-bg-layer-2: var(--dsx-surface);
   --dsw-alias-bg-layer-3: var(--dsx-elevated);
   --dsw-alias-bg-mask-1: var(--dsx-scrim);
-  --dsw-alias-bg-mask-2: rgb(27 26 23 / 12%);
-  --dsw-alias-bg-mask-3: rgb(27 26 23 / 48%);
+  --dsw-alias-bg-mask-2: rgb(9 9 11 / 12%);
+  --dsw-alias-bg-mask-3: rgb(9 9 11 / 48%);
   --dsw-alias-bg-mask-photo: rgb(0 0 0 / 88%);
-  --dsw-alias-bg-mask-drop: rgb(246 245 241 / 72%);
+  --dsw-alias-bg-mask-drop: rgb(247 247 245 / 72%);
   --dsw-alias-bg-module-platform: var(--dsx-sunken);
   --dsw-alias-bg-sunken: var(--dsx-sunken);
   --dsw-alias-bg-multi-select: var(--dsx-sunken);
   --dsw-alias-bg-overlay: var(--dsx-sunken);
-  --dsw-alias-bg-skeleton: rgb(27 26 23 / 6%);
+  --dsw-alias-bg-skeleton: rgb(15 15 20 / 5%);
   --dsw-alias-border-inverted2: transparent;
   --dsw-alias-border-inverted: transparent;
-  --dsw-alias-border-l1: rgb(27 26 23 / 5%);
+  --dsw-alias-border-l1: rgb(15 15 20 / 4%);
   --dsw-alias-border-l2-darkmode-thin: var(--dsx-hairline);
   --dsw-alias-border-l2: var(--dsx-hairline);
-  --dsw-alias-border-l3: rgb(27 26 23 / 12%);
+  --dsw-alias-border-l3: rgb(15 15 20 / 10%);
   --dsw-alias-border-l4: var(--dsx-strong);
   --dsw-alias-brand-primary-invert: var(--dsx-ink);
   --dsw-alias-brand-accent: var(--dsx-accent-fill);
   --dsw-alias-brand-primary: var(--dsx-ink);
   --dsw-alias-brand-text: var(--dsx-ink);
   --dsw-alias-button-contrast-fill: var(--dsx-text-2);
-  --dsw-alias-button-elevated-fill: var(--dsx-elevated);
+  --dsw-alias-button-elevated-fill: var(--dsx-raised);
   --dsw-alias-button-floating-fill: var(--dsx-elevated);
-  --dsw-alias-button-floating-hover: #f1f0ec;
+  --dsw-alias-button-floating-hover: #f4f4f1;
   --dsw-alias-button-ghost-active-border: var(--dsx-strong);
   --dsw-alias-button-ghost-active-fill: var(--dsx-selected);
   --dsw-alias-button-ghost-active-hover: var(--dsx-pressed);
@@ -415,14 +524,14 @@ body[data-ds-dark-theme] {
   --dsw-alias-button-info-hover: var(--dsx-accent-fill-hover);
   --dsw-alias-button-primary-dimmed: var(--dsx-sunken);
   --dsw-alias-button-primary-fill: var(--dsx-ink);
-  --dsw-alias-button-primary-hover: #34322d;
+  --dsw-alias-button-primary-hover: #27272a;
   --dsw-alias-button-tool-bar-fill-invisible: rgb(31 31 31 / 36%);
   --dsw-alias-button-tool-bar-fill: rgb(60 58 54 / 62%);
   --dsw-alias-button-tool-bar-hover: rgb(60 58 54 / 74%);
   --dsw-alias-interactive-bg-active: var(--dsx-pressed);
   --dsw-alias-interactive-bg-hover-accent: var(--dsx-selected);
-  --dsw-alias-interactive-bg-hover-danger: rgb(196 43 47 / 7%);
-  --dsw-alias-interactive-bg-hover-solid: #f1f0ec;
+  --dsw-alias-interactive-bg-hover-danger: rgb(244 63 94 / 8%);
+  --dsw-alias-interactive-bg-hover-solid: #f6f6f3;
   --dsw-alias-interactive-bg-hover: var(--dsx-hover);
   --dsw-alias-interactive-bg-selected: var(--dsx-selected);
   --dsw-alias-label-caption: var(--dsx-disabled);
@@ -435,52 +544,52 @@ body[data-ds-dark-theme] {
   --dsw-alias-label-primary-inverted: #ffffff;
   --dsw-alias-label-primary: var(--dsx-text-1);
   --dsw-alias-label-secondary: var(--dsx-text-2);
-  --dsw-alias-label-shimmer: rgb(27 26 23 / 30%);
+  --dsw-alias-label-shimmer: rgb(15 15 20 / 30%);
   --dsw-alias-label-tertiary: var(--dsx-text-3);
   --dsw-alias-menu-icon: var(--dsx-text-2);
   --dsw-alias-link: var(--dsx-accent-text);
   --dsw-alias-markdown-citation: var(--dsx-sunken);
-  --dsw-alias-markdown-code-block-banner: #e9e8e2;
+  --dsw-alias-markdown-code-block-banner: #ebebe7;
   --dsw-alias-markdown-code-block: var(--dsx-sunken);
   --dsw-alias-markdown-code-segment-selected: var(--dsx-surface);
   --dsw-alias-markdown-code-segment-unselected: var(--dsx-sunken);
   --dsw-alias-markdown-inline-code: var(--dsx-sunken);
   --dsw-alias-markdown-placeholder: var(--dsx-sunken);
   --dsw-alias-markdown-tag: var(--dsx-sunken);
-  --dsw-alias-scrollbar-bg-l1: rgb(27 26 23 / 18%);
-  --dsw-alias-scrollbar-bg-l2: rgb(27 26 23 / 18%);
-  --dsw-alias-scrollbar-hover-l1: rgb(27 26 23 / 32%);
-  --dsw-alias-scrollbar-hover-l2: rgb(27 26 23 / 32%);
+  --dsw-alias-scrollbar-bg-l1: rgb(15 15 20 / 16%);
+  --dsw-alias-scrollbar-bg-l2: rgb(15 15 20 / 16%);
+  --dsw-alias-scrollbar-hover-l1: rgb(15 15 20 / 30%);
+  --dsw-alias-scrollbar-hover-l2: rgb(15 15 20 / 30%);
   --dsw-alias-state-business-primary: var(--dsx-accent-text);
   --dsw-alias-state-business-tertiary: var(--dsx-accent-soft);
-  --dsw-alias-code-diff-added: rgb(23 117 74 / 9%);
-  --dsw-alias-code-diff-deleted: rgb(196 43 47 / 8%);
-  --dsw-alias-file-diff-added-bg: #e3f5ea;
-  --dsw-alias-file-diff-added-gutter: #eaf7ef;
-  --dsw-alias-file-diff-added-marker: #17754a;
-  --dsw-alias-file-diff-deleted-bg: #fdecea;
-  --dsw-alias-file-diff-deleted-gutter: #fef1ef;
-  --dsw-alias-file-diff-deleted-marker: #c42b2f;
+  --dsw-alias-code-diff-added: rgb(16 185 129 / 10%);
+  --dsw-alias-code-diff-deleted: rgb(244 63 94 / 9%);
+  --dsw-alias-file-diff-added-bg: #e7f8f1;
+  --dsw-alias-file-diff-added-gutter: #eefaf5;
+  --dsw-alias-file-diff-added-marker: #059669;
+  --dsw-alias-file-diff-deleted-bg: #fee9ed;
+  --dsw-alias-file-diff-deleted-gutter: #fef0f3;
+  --dsw-alias-file-diff-deleted-marker: #e11d48;
   --dsw-alias-state-error-primary: var(--dsx-danger);
-  --dsw-alias-state-error-secondary: #e5484d;
+  --dsw-alias-state-error-secondary: #f43f5e;
   --dsw-alias-state-error-tertiary: var(--dsx-danger-soft);
   --dsw-alias-state-idle-primary: var(--dsx-idle);
   --dsw-alias-state-success-primary: var(--dsx-success);
-  --dsw-alias-state-success-secondary: #2e9e68;
+  --dsw-alias-state-success-secondary: #10b981;
   --dsw-alias-state-success-tertiary: var(--dsx-success-soft);
   --dsw-alias-state-warn-label: var(--dsx-warn);
   --dsw-alias-state-warn-primary: var(--dsx-warn-dot);
-  --dsw-alias-state-warn-secondary: #e0a13a;
+  --dsw-alias-state-warn-secondary: #f59e0b;
   --dsw-alias-state-warn-tertiary: var(--dsx-warn-soft);
   --dsw-alias-switch-thumb: #ffffff;
-  --dsw-alias-toast-bg: var(--dsx-elevated);
-  --dsw-alias-toast-label: var(--dsx-text-1);
+  --dsw-alias-toast-bg: var(--dsx-toast-bg);
+  --dsw-alias-toast-label: var(--dsx-toast-fg);
   --dsw-alias-tooltip-bg: var(--dsx-ink);
   --dsw-alias-tooltip-key-bg: color-mix(in srgb, var(--dsw-alias-tooltip-bg), white 22%);
   --dsw-alias-turn-trigger-bg: var(--dsx-sunken);
   --dsw-alias-turn-trigger-bg-hover: var(--dsx-selected);
   --dsw-specific-bubble-highlight: var(--dsx-accent-soft);
-  --dsw-specific-bubble: rgb(27 26 23 / 5%);
+  --dsw-specific-bubble: rgb(15 15 20 / 5%);
   --dsw-specific-input-major: var(--dsx-surface);
   --dsw-specific-login-input: var(--dsx-sunken);
   --dsw-menu-surface-fill: var(--dsx-elevated);
@@ -489,7 +598,7 @@ body[data-ds-dark-theme] {
   --dsw-specific-selector: var(--dsx-sunken);
   --dsw-specific-sidebar-fill: var(--dsx-canvas);
   --dsw-specific-sidebar-nav-item-active-accent: var(--dsx-accent-fill);
-  --dsw-specific-sidebar-nav-item-active: var(--dsx-surface);
+  --dsw-specific-sidebar-nav-item-active: var(--dsx-raised);
   --dsw-specific-sidebar-nav-item-hover: var(--dsx-hover);
   --dsw-specific-tip: var(--dsx-sunken);
 
@@ -498,7 +607,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-agent-soft: var(--dsx-agent-soft);
   --dsw-alias-agent-ring: var(--dsx-agent-ring);
   --dsw-alias-state-info-primary: var(--dsx-info);
-  --dsw-alias-state-info-secondary: #3b82d6;
+  --dsw-alias-state-info-secondary: #0ea5e9;
   --dsw-alias-state-info-tertiary: var(--dsx-info-soft);
   --dsw-alias-accent-text: var(--dsx-accent-text);
   --dsw-alias-accent-fill: var(--dsx-accent-fill);
@@ -558,6 +667,8 @@ body[data-accent='violet'] {
   --dsx-accent-fill-hover: #6b34c4;
   --dsx-accent-soft: #f1eafc;
   --dsx-ring: rgb(122 63 214 / 70%);
+  --dsx-ring-stroke: rgb(122 63 214);
+  --dsx-ring-halo: rgb(122 63 214 / 28%);
 }
 
 body[data-accent='violet'][data-ds-dark-theme] {
@@ -566,6 +677,8 @@ body[data-accent='violet'][data-ds-dark-theme] {
   --dsx-accent-fill-hover: #8c60e8;
   --dsx-accent-soft: rgb(124 77 224 / 18%);
   --dsx-ring: rgb(194 165 255 / 70%);
+  --dsx-ring-stroke: rgb(194 165 255);
+  --dsx-ring-halo: rgb(194 165 255 / 28%);
 }
 
 body[data-accent='teal'] {
@@ -574,6 +687,8 @@ body[data-accent='teal'] {
   --dsx-accent-fill-hover: #0b6159;
   --dsx-accent-soft: #e0f4f1;
   --dsx-ring: rgb(15 118 110 / 70%);
+  --dsx-ring-stroke: rgb(15 118 110);
+  --dsx-ring-halo: rgb(15 118 110 / 28%);
 }
 
 body[data-accent='teal'][data-ds-dark-theme] {
@@ -582,6 +697,8 @@ body[data-accent='teal'][data-ds-dark-theme] {
   --dsx-accent-fill-hover: #11918a;
   --dsx-accent-soft: rgb(13 124 115 / 22%);
   --dsx-ring: rgb(79 209 197 / 70%);
+  --dsx-ring-stroke: rgb(79 209 197);
+  --dsx-ring-halo: rgb(79 209 197 / 28%);
 }
 
 body[data-accent='green'] {
@@ -590,6 +707,8 @@ body[data-accent='green'] {
   --dsx-accent-fill-hover: #11602a;
   --dsx-accent-soft: #e3f5e8;
   --dsx-ring: rgb(22 114 47 / 70%);
+  --dsx-ring-stroke: rgb(22 114 47);
+  --dsx-ring-halo: rgb(22 114 47 / 28%);
 }
 
 body[data-accent='green'][data-ds-dark-theme] {
@@ -598,6 +717,8 @@ body[data-accent='green'][data-ds-dark-theme] {
   --dsx-accent-fill-hover: #1f8c47;
   --dsx-accent-soft: rgb(26 122 61 / 24%);
   --dsx-ring: rgb(111 208 140 / 70%);
+  --dsx-ring-stroke: rgb(111 208 140);
+  --dsx-ring-halo: rgb(111 208 140 / 28%);
 }
 
 body[data-accent='amber'] {
@@ -606,6 +727,8 @@ body[data-accent='amber'] {
   --dsx-accent-fill-hover: #864e00;
   --dsx-accent-soft: #fff0d1;
   --dsx-ring: rgb(154 91 0 / 70%);
+  --dsx-ring-stroke: rgb(154 91 0);
+  --dsx-ring-halo: rgb(154 91 0 / 28%);
 }
 
 body[data-accent='amber'][data-ds-dark-theme] {
@@ -614,6 +737,8 @@ body[data-accent='amber'][data-ds-dark-theme] {
   --dsx-accent-fill-hover: #bb7100;
   --dsx-accent-soft: rgb(168 100 0 / 24%);
   --dsx-ring: rgb(242 178 76 / 70%);
+  --dsx-ring-stroke: rgb(242 178 76);
+  --dsx-ring-halo: rgb(242 178 76 / 28%);
 }
 
 body[data-accent='rose'] {
@@ -622,6 +747,8 @@ body[data-accent='rose'] {
   --dsx-accent-fill-hover: #a81d4f;
   --dsx-accent-soft: #fde8ef;
   --dsx-ring: rgb(194 37 92 / 70%);
+  --dsx-ring-stroke: rgb(194 37 92);
+  --dsx-ring-halo: rgb(194 37 92 / 28%);
 }
 
 body[data-accent='rose'][data-ds-dark-theme] {
@@ -630,6 +757,8 @@ body[data-accent='rose'][data-ds-dark-theme] {
   --dsx-accent-fill-hover: #de4278;
   --dsx-accent-soft: rgb(209 47 105 / 22%);
   --dsx-ring: rgb(255 141 176 / 70%);
+  --dsx-ring-stroke: rgb(255 141 176);
+  --dsx-ring-halo: rgb(255 141 176 / 28%);
 }
 
 /* ------------------------------------------------------------------ ELEVATION */
@@ -639,21 +768,23 @@ body,
 body * {
   --dsw-elevation-stroke-color: var(--dsx-hairline);
   --dsw-elevation-stroke: 0 0 0 1px var(--dsw-elevation-stroke-color);
-  --dsw-elevation-panel: var(--dsw-elevation-stroke), var(--dsx-shadow-2);
-  --dsw-elevation-prominent: var(--dsw-elevation-stroke), var(--dsx-shadow-3);
-  --dsw-elevation-soft: var(--dsw-elevation-stroke), 0 1px 2px rgb(var(--dsx-shadow-rgb) / 5%);
-  --dsx-elevation-dialog: var(--dsw-elevation-stroke), var(--dsx-shadow-4);
+  --dsw-elevation-panel: var(--dsw-elevation-stroke), var(--dsx-sh-xs), var(--dsx-sh-inset);
+  --dsw-elevation-prominent: var(--dsw-elevation-stroke), var(--dsx-sh-lg), var(--dsx-sh-inset);
+  --dsw-elevation-soft: var(--dsw-elevation-stroke), var(--dsx-sh-xs), var(--dsx-sh-inset);
+  --dsx-elevation-dialog: var(--dsw-elevation-stroke), var(--dsx-sh-xl);
+  /* Raised card: ring + sh-xs (+ dark top highlight); hover lifts to sh-md with the strong ring. */
+  --dsx-raised-shadow: var(--dsw-elevation-stroke), var(--dsx-sh-xs), var(--dsx-sh-inset);
+  --dsx-raised-shadow-hover: 0 0 0 1px var(--dsx-strong), var(--dsx-sh-md), var(--dsx-sh-inset);
 }
 
 body {
-  --dsw-shadow-lv1: var(--dsx-shadow-2);
-  --dsw-shadow-lv1-blur: 0 4px 12px 0 rgb(var(--dsx-shadow-rgb) / 4%);
-  --dsw-shadow-lv2: 0 1px 2px rgb(var(--dsx-shadow-rgb) / 6%), 0 4px 12px 0 rgb(var(--dsx-shadow-rgb) / 5%);
-  --dsw-shadow-lv3: 0 0 0 1px var(--dsx-hairline), var(--dsx-shadow-3);
+  --dsw-shadow-lv1: var(--dsx-sh-xs);
+  --dsw-shadow-lv1-blur: var(--dsx-sh-sm);
+  --dsw-shadow-lv2: var(--dsx-sh-md);
+  --dsw-shadow-lv3: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-lg);
   --dsw-linear-gradient-think: linear-gradient(180deg, var(--dsx-surface) 20%, transparent 100%);
   --dsw-linear-think-select: linear-gradient(180deg, var(--dsx-sunken) 20%, transparent 100%);
   --dsw-mask-blur: none;
-  /* Menus are opaque elevated surfaces in v3; no backdrop blur. */
   --dsw-menu-backdrop-filter: none;
 }
 
@@ -667,7 +798,7 @@ body {
   --dsw-font-m-18: 600 16px/24px var(--dsw-font-family);
   --dsw-font-m-18-font-weight: 600;
   --dsw-font-m-18-line-height: 24px;
-  --dsw-font-xxs-12: 12px/16px var(--dsw-font-family);
+  --dsw-font-xxs-12: 450 12px/16px var(--dsw-font-family);
   --dsw-font-xxs-12-line-height: 16px;
   --dsw-font-xxs-strong-12: 500 12px/16px var(--dsw-font-family);
   --dsw-font-xxs-strong-12-line-height: 16px;
@@ -717,7 +848,7 @@ svg[stroke-width='1'] {
 /* ------------------------------------------------------------------ FIXED PRESET SWATCHES (accent pickers, Space tiles) */
 :root {
   --dsx-on-accent: #fff;
-  --dsx-preset-indigo: #3f44d1;
+  --dsx-preset-indigo: #4f46e5;
   --dsx-preset-violet: #7a3fd6;
   --dsx-preset-teal: #0f766e;
   --dsx-preset-green: #16722f;

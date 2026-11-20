@@ -119,7 +119,8 @@ export class StoreCore extends Emitter {
   }
   private registerUndo(fn: () => void): string {
     const token = this.nextId('undo')
-    this.undoTimers.set(token, setTimeout(() => { this.undoTimers.delete(token); this.undoMap.delete(token) }, 8000))
+    // Outlives the 8s undo toast so a click on its last frame still works.
+    this.undoTimers.set(token, setTimeout(() => { this.undoTimers.delete(token); this.undoMap.delete(token) }, 12000))
     this.undoMap.set(token, fn)
     return token
   }
@@ -176,6 +177,8 @@ function same(a: unknown, b: unknown): boolean {
 /** Subscribe a component to a slice of the store. Selectors may return fresh arrays; results are shallow-compared. */
 export function useStore<T>(selector: (s: State) => T): T {
   const last = useRef<{ v: T } | null>(null)
+  /* Re-render when the simulator's missing-method list changes, so store.hasMethod() read during render stays current. */
+  useSyncExternalStore(shared.sim.subscribe, () => shared.sim.state.missing)
   return useSyncExternalStore(store.subscribe, () => {
     const v = selector(store.state)
     if (last.current && same(last.current.v, v)) return last.current.v

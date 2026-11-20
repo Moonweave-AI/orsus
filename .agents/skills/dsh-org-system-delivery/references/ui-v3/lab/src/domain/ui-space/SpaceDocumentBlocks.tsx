@@ -46,7 +46,7 @@ export function SpaceDocumentBlocks({ blocks, onChange, readOnly = false, focusF
     if (el) { el.focus(); const at = focus.at < 0 ? el.value.length : focus.at; el.setSelectionRange(at, at) }
     setFocus(null)
   }, [focus, blocks])
-  useEffect(() => { if (focusFirst && blocks[0]) setFocus({ id: blocks[0].id, at: -1 }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (focusFirst && blocks[0]) setFocus({ id: blocks[0].id, at: -1 }) }, [])
 
   const text = (b: Block): string => loc(b.text)
   const patch = (id: string, p: Partial<Block>): void => { onChange(blocks.map((b) => (b.id === id ? { ...b, ...p } : b))) }

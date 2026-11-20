@@ -7,6 +7,7 @@ import { useRef, useState, type CSSProperties } from 'react'
 import { MarkdownText } from '@prim/markdown/MarkdownText.tsx'
 import { Button, EmptyState, IconChevronDown, IconChevronRight, IconClose, IconGlobe, IconRefresh, IconList, Notice, Tooltip } from '../../ds/index.ts'
 import { IconBack, IconDiff, IconFile, IconFolder, IconForward, IconMaximize, IconMinimize, IconTerminal, IconZoomIn, IconZoomOut } from '../ui-conversation/icons.tsx'
+import { Tile, hueOfFile } from '../ui-conversation/Tile.tsx'
 import { ReviewTab } from '../ui-deliverables/ReviewTab.tsx'
 import { PlanCard } from '../ui-user-questions/PlanReviewPanel.tsx'
 import { useMarkdownLabels } from '../ui-tool/labels.ts'
@@ -29,7 +30,7 @@ function FilesBody({ changed, current, onOpen }: { changed: Set<string>; current
           <button key={n.path} type="button" role="treeitem" className={css.node} aria-current={current === n.path} aria-expanded={n.kind === 'dir' ? !closed.has(n.path) : undefined} data-depth={depth} onClick={() => { if (n.kind === 'dir') setClosed((c) => { const x = new Set(c); if (x.has(n.path)) x.delete(n.path); else x.add(n.path); return x }); else onOpen(n.path) }}>
             <span className={css.indent} style={{ '--depth': depth } as CSSProperties} aria-hidden="true" />
             {n.kind === 'dir' ? (closed.has(n.path) ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />) : <span className={css.glyphGap} />}
-            {n.kind === 'dir' ? <IconFolder size={14} /> : <IconFile size={14} />}{name}{changed.has(n.path) && <i className={css.changed} />}
+            {n.kind === 'dir' ? <IconFolder size={14} /> : <Tile hue={hueOfFile(n.path)} size={18}><IconFile size={11} /></Tile>}{name}{changed.has(n.path) && <i className={css.changed} />}
           </button>
         )
       })}
@@ -41,7 +42,7 @@ function PreviewBody({ path }: { path: string | undefined }) {
   const t = useT(); const labels = useMarkdownLabels()
   const [zoom, setZoom] = useState(100)
   const [page, setPage] = useState(1)
-  if (!path) return <EmptyState compact icon={<IconFile size={20} />} title={t('conv.preview.empty')} body={t('conv.preview.emptyBody')} />
+  if (!path) return <EmptyState compact illustration="docs" title={t('conv.preview.empty')} body={t('conv.preview.emptyBody')} />
   const node = FS_TREE.find((n) => n.path === path)
   const lang = node?.lang ?? 'text'
   const body = FILE_BODY[path] ?? ''
@@ -142,7 +143,7 @@ export function RightSidebar(p: RightSidebarProps) {
         {p.tab === 'preview' && <PreviewBody path={p.previewPath} />}
         {p.tab === 'terminal' && <TerminalBody />}
         {p.tab === 'browser' && <BrowserBody />}
-        {p.tab === 'plan' && (plan ? <div className={css.planList}><PlanCard plan={plan.plan} /></div> : <EmptyState compact icon={<IconList size={20} />} title={t('conv.plan.empty')} body={t('conv.plan.emptyBody')} />)}
+        {p.tab === 'plan' && (plan ? <div className={css.planList}><PlanCard plan={plan.plan} /></div> : <EmptyState compact illustration="tasks" title={t('conv.plan.empty')} body={t('conv.plan.emptyBody')} />)}
         {p.tab === 'review' && <ReviewTab key={p.reviewPath ?? ''} files={p.files} initial={p.reviewPath} onMark={(path, v) => { if (p.deliverablesId) p.onMark(p.deliverablesId, path, v) }} onAcceptAll={() => { for (const f of p.files) if (p.deliverablesId) p.onMark(p.deliverablesId, f.path, true) }} />}
       </div>
     </aside>

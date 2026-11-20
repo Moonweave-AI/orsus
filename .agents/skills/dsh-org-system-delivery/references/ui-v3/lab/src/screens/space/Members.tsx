@@ -152,7 +152,7 @@ export function Members({ query }: ScreenProps) {
 
   const columns: Column<Member>[] = [
     { key: 'name', header: t('space.members.colName'), render: (m) => (
-      <span className={css.person}><Avatar kind="human" name={loc(m.name)} size={28} /><span className={css.personText}><strong>{loc(m.name)}{m.id === me?.id && <span className={css.you}>{t('space.members.you')}</span>}</strong><span className={css.muted}>{m.email}</span></span></span>) },
+      <span className={css.person}><Avatar kind="human" name={loc(m.name)} size={32} /><span className={css.personText}><strong>{loc(m.name)}{m.id === me?.id && <span className={css.you}>{t('space.members.you')}</span>}</strong><span className={css.muted}>{m.email}</span></span></span>) },
     { key: 'role', header: t('space.members.colRole'), width: 150, render: (m) => m.role === 'owner' || !canManage || m.id === me?.id
       ? <span className={css.roleBadge}>{t(`space.role.${m.role}`)}</span>
       : <Select className={cx(css.roleSelect)} value={m.role} aria-label={t('space.members.colRole')} onChange={(v) => { void changeRole(m, v as MemberRole) }} options={ROLES.filter((r) => r !== 'owner' || me?.role === 'owner').map((r) => ({ value: r, label: t(`space.role.${r}`) }))} /> },

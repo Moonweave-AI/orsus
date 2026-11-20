@@ -9,6 +9,13 @@ export const BOARD_COLUMNS: TaskStatus[] = ['todo', 'doing', 'review', 'done']
 export const PRIORITIES: Priority[] = ['urgent', 'high', 'medium', 'low']
 export const CHIP: Record<TaskStatus, Status> = { todo: 'queued', doing: 'running', review: 'needs-you', done: 'done', cancelled: 'archived' }
 
+/** Work-screen path with the current list query (view, filters, grouping) carried over, so peeks and sheets return to the same list. */
+export function workHref(path: string): string {
+  const h = location.hash
+  const q = h.includes('?') && /^#\/work(\/(task\/[^/?]+|new|trash))?\?/.test(h) ? h.slice(h.indexOf('?')) : ''
+  return path + q
+}
+
 export function useWorkTasks(): { live: Task[]; trashed: Task[] } {
   const all = useStore((s) => s.c.tasks)
   const spaceId = useStore((s) => s.currentSpaceId)
@@ -76,3 +83,33 @@ export function useProjects(opts: { archived?: boolean } = {}): Project[] {
 }
 export const HEALTH_CHIP: Record<Project['health'], Status> = { 'on-track': 'done', 'at-risk': 'needs-you', 'off-track': 'failed' }
 export const HEALTH_KEY: Record<Project['health'], string> = { 'on-track': 'common.health_on_track', 'at-risk': 'common.health_at_risk', 'off-track': 'common.health_off_track' }
+
+/** Categorical colour names shared with the chart kit; projects pick one by their position in the store. */
+export const CAT_NAMES = ['indigo', 'violet', 'sky', 'teal', 'emerald', 'amber', 'orange', 'rose', 'fuchsia', 'slate'] as const
+export type CatName = (typeof CAT_NAMES)[number]
+/** Custom properties `--cat`, `--cat-tint`, `--cat-text`, `--cat-ring` for one categorical colour. */
+export const catVars = (c: CatName): React.CSSProperties => ({ '--cat': `var(--dsx-cat-${c})`, '--cat-tint': `var(--dsx-cat-${c}-tint)`, '--cat-text': `var(--dsx-cat-${c}-text)`, '--cat-ring': `var(--dsx-cat-${c}-ring)` }) as React.CSSProperties
+/** Stable categorical colour per project id (position in the full project list, so archived projects keep theirs). */
+export function useProjectCat(): (projectId: string | undefined) => CatName {
+  const all = useStore((s) => s.c.projects)
+  return (id) => { const i = all.findIndex((p) => p.id === id); return CAT_NAMES[(i < 0 ? CAT_NAMES.length - 1 : i) % CAT_NAMES.length] as CatName }
+}
+
+const dayKey = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
+/**
+ * Scope and completed counts per day for the last `days` days, derived from task creation dates and the due date of done tasks.
+ * @returns cumulative `scope` (tasks that existed) and `done` (tasks finished) with matching `labels` (ISO dates).
+ */
+export function burnUp(tasks: Task[], days = 21): { scope: number[]; done: number[]; labels: string[] } {
+  const live = tasks.filter((x) => !x.deletedAt && x.status !== 'cancelled')
+  const labels = Array.from({ length: days }, (_, i) => dayKey(Date.now() - (days - 1 - i) * 864e5))
+  const doneOn = (x: Task): string => (x.due !== undefined && x.due < todayIso() ? x.due : dayKey(x.updatedAt))
+  const scope = labels.map((d) => live.filter((x) => dayKey(x.createdAt) <= d).length)
+  const done = labels.map((d) => live.filter((x) => effStatus(x) === 'done' && doneOn(x) <= d).length)
+  return { scope, done, labels }
+}
+
+/** Centered moving average, used to turn count series that change in single steps into readable trend lines. */
+export function smoothen(data: readonly number[], radius = 2): number[] {
+  return data.map((_, i) => { const w = data.slice(Math.max(0, i - radius), Math.min(data.length, i + radius + 1)); return w.reduce((a, b) => a + b, 0) / w.length })
+}

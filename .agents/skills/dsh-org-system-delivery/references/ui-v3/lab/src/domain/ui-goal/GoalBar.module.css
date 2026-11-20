@@ -1,7 +1,4 @@
-.bar { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: var(--dsw-radius-lg); background: var(--dsx-agent-soft); }
-.bar[data-state='paused'] { background: var(--dsx-sunken); }
-.bar[data-state='complete'] { background: var(--dsx-success-soft); }
-.bar[data-state='none'] { background: var(--dsx-sunken); }
+.bar { display: flex; align-items: center; gap: 12px; padding: 8px 4px; }
 .icon { flex: none; color: var(--dsx-agent); }
 .bar[data-state='paused'] .icon { color: var(--dsx-text-3); }
 .bar[data-state='complete'] .icon { color: var(--dsx-success); }

@@ -89,3 +89,17 @@ defineDict('conv', {
   'traj.col.time': '时间', 'traj.col.type': '类型', 'traj.col.step': '步骤', 'traj.col.duration': '耗时', 'traj.col.tokens': 'Tokens',
   'err.title': '操作未能完成', 'err.offline': '你已离线，没有任何改动。', 'err.forbidden': '你的角色无权执行此操作。', 'err.conflict': '会话已被他人修改，请重新加载后再试。', 'err.missing': '当前 Host 暂不支持此功能。', 'err.generic': 'Host 返回了错误，请重试。',
 })
+
+defineDict('conv', {
+  'hero.ideas': 'Suggestions',
+  'hero.idea1Sub': 'Find the cause and verify over 200 runs', 'hero.idea2Sub': 'Edits, tests, then a shell command that needs approval', 'hero.idea3Sub': 'Cantilune asks you before it decides', 'hero.idea4Sub': 'Search, read and summarize into a doc',
+  'sess.col.session': 'Session', 'sess.col.status': 'Status', 'sess.col.model': 'Model', 'sess.col.messages': 'Messages', 'sess.col.updated': 'Updated',
+  'sess.kpi.messages': 'Messages', 'sess.kpi.week': 'Last 7 days', 'sess.kpi.runningNote': 'Agents working now', 'sess.kpi.needsNote': 'Waiting for your decision', 'sess.kpi.act': 'Open',
+  'traj.total': 'Total time', 'traj.steps': 'Steps', 'traj.tokens': 'Tokens', 'traj.errors': 'Errors', 'traj.slowest': 'Slowest step',
+}, {
+  'hero.ideas': '建议',
+  'hero.idea1Sub': '找出原因并连续运行 200 次验证', 'hero.idea2Sub': '修改、测试，再执行需要审批的命令', 'hero.idea3Sub': 'Cantilune 会先问你再决定', 'hero.idea4Sub': '检索、阅读并整理成文档',
+  'sess.col.session': '会话', 'sess.col.status': '状态', 'sess.col.model': '模型', 'sess.col.messages': '消息数', 'sess.col.updated': '更新',
+  'sess.kpi.messages': '消息', 'sess.kpi.week': '近 7 天', 'sess.kpi.runningNote': '正在工作的智能体', 'sess.kpi.needsNote': '等待你的决定', 'sess.kpi.act': '去处理',
+  'traj.total': '总耗时', 'traj.steps': '步数', 'traj.tokens': 'Tokens', 'traj.errors': '错误', 'traj.slowest': '最慢的一步',
+})

@@ -71,9 +71,11 @@ export function ShortcutsSection() {
                     <span className={css.shortLabel}>{t(`settings.sc.${d.id}`)}{custom && <span className={css.notSet}> · {t('settings.s.custom')}</span>}</span>
                     {recording ? <span className={css.recording} role="status">{pending ? `${formatBinding([pending]).join('')} …` : t('settings.s.recording')}</span>
                       : keys ? <ShortcutKeys keys={formatBinding(keys)} /> : <span className={css.notSet}>{t('settings.s.notSet')}</span>}
-                    {recording ? <Button size="sm" variant="ghost" onClick={() => { setRec(null); setPending(null); setHint(false) }}>{t('settings.s.cancel')}</Button> : <Button size="sm" onClick={() => { setConflict(null); setRec(d.id) }}>{t('settings.s.record')}</Button>}
-                    {!recording && custom && <Button size="sm" variant="ghost" onClick={() => { apply(d.id, d.keys) }}>{t('settings.s.reset')}</Button>}
-                    {!recording && keys && !custom && <Button size="sm" variant="ghost" onClick={() => { apply(d.id, null) }}>{t('settings.s.clear')}</Button>}
+                    <span className={css.shortActs} data-on={recording || undefined}>
+                      {recording ? <Button size="sm" variant="ghost" onClick={() => { setRec(null); setPending(null); setHint(false) }}>{t('settings.s.cancel')}</Button> : <Button size="sm" onClick={() => { setConflict(null); setRec(d.id) }}>{t('settings.s.record')}</Button>}
+                      {!recording && custom && <Button size="sm" variant="ghost" onClick={() => { apply(d.id, d.keys) }}>{t('settings.s.reset')}</Button>}
+                      {!recording && keys && !custom && <Button size="sm" variant="ghost" onClick={() => { apply(d.id, null) }}>{t('settings.s.clear')}</Button>}
+                    </span>
                   </div>
                   {recording && hint && <div className={css.conflict}><Notice tone="warn">{t('settings.s.needMod')}</Notice></div>}
                   {conflict?.id === d.id && (

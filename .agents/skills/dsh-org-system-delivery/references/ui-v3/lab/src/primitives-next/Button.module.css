@@ -1,6 +1,8 @@
-/* v3 Button: 24 / 28 / 32 control heights follow density (--dsx-h-*), radius 8 (6 at 24), ink primary,
- * secondary = surface + hairline ring, ghost = overlay hover, press dips 1px on filled buttons. */
+/* v4 Button: heights sm 28 / md 32 / lg 40 follow density (--dsx-h-*). Primary = ink with an inner top highlight,
+ * secondary = raised white + ring + sh-xs, ghost = overlay. Press dips 0.5px; focus = 1px accent ring + 3px halo.
+ * Each variant sets --ds-sh (its resting shadow) so the focus ring can stack on top without losing it. */
 .button {
+  --ds-sh: 0 0 0 0 transparent; /* a list-valid no-op: `none` would invalidate the focus box-shadow list */
   box-sizing: border-box;
   position: relative;
   display: inline-flex;
@@ -16,6 +18,7 @@
   white-space: nowrap;
   color: var(--dsw-alias-label-primary);
   background: transparent;
+  box-shadow: var(--ds-sh);
   padding: 0 12px;
   text-decoration: none;
   user-select: none;
@@ -28,8 +31,8 @@
 }
 
 .button:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--dsx-focus), var(--ds-sh);
 }
 
 .button:disabled {
@@ -43,14 +46,16 @@
 
 .sm {
   height: var(--dsx-h-sm);
-  padding: 0 8px;
+  padding: 0 10px;
   gap: 4px;
   font: var(--dsx-type-meta-strong);
   font-weight: 500;
   border-radius: var(--dsw-radius-sm);
 }
 
+/* Primary (ink). */
 .primary {
+  --ds-sh: var(--dsx-hl), var(--dsx-sh-xs);
   background: var(--dsw-alias-button-primary-fill);
   color: var(--dsw-alias-label-primary-foreground);
 }
@@ -59,9 +64,32 @@
   background: var(--dsw-alias-button-primary-hover);
 }
 
-.primary:active:not(:disabled),
+.primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-alias-button-primary-hover) 88%, black);
+  transform: translateY(0.5px);
+}
+
+body[data-ds-dark-theme] .primary {
+  --ds-sh: inset 0 -1px 0 rgb(0 0 0 / 10%), var(--dsx-sh-xs);
+}
+
+body[data-ds-dark-theme] .primary:active:not(:disabled) {
+  background: #d4d4d8;
+}
+
+/* Secondary (v5): ghost with a subtle fill; no ring, no shadow. */
+.outline {
+  --ds-sh: 0 0 0 0 transparent; /* a list-valid no-op: `none` would invalidate the focus box-shadow list */
+  background: color-mix(in srgb, var(--dsx-ink) 5%, transparent);
+}
+
+.outline:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsx-ink) 9%, transparent);
+}
+
 .outline:active:not(:disabled) {
-  transform: translateY(1px);
+  background: color-mix(in srgb, var(--dsx-ink) 13%, transparent);
+  transform: translateY(0.5px);
 }
 
 .ghost:hover:not(:disabled) {
@@ -70,21 +98,7 @@
 
 .ghost:active:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-active);
-}
-
-/* Secondary: surface fill with a hairline ring drawn in the shadow so geometry never shifts. */
-.outline {
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l4), 0 1px 1px rgb(var(--dsx-shadow-rgb) / 4%);
-}
-
-.outline:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsx-ink) 26%, transparent), 0 1px 1px rgb(var(--dsx-shadow-rgb) / 4%);
-}
-
-.outline:active:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-active);
+  transform: translateY(0.5px);
 }
 
 .toolbar {
@@ -121,7 +135,8 @@
     transition: background-color 80ms linear, color 80ms linear;
   }
   .primary:active:not(:disabled),
-  .outline:active:not(:disabled) {
+  .outline:active:not(:disabled),
+  .ghost:active:not(:disabled) {
     transform: none;
   }
 }

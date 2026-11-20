@@ -1,5 +1,5 @@
 /** DataTable and ListRow. */
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { cx } from './cx.ts'
 import { Checkbox } from './Controls.tsx'
 import { SkeletonRows } from './Skeleton.tsx'
@@ -16,7 +16,7 @@ export interface Column<T> {
   /** First column is emphasised automatically; set to override. */
   strong?: boolean
   render?: (row: T) => ReactNode
-  /** Hide below this viewport width (px) to keep phones scannable. */
+  /** Hide this column while the table container is narrower than this many pixels. */
   hideBelow?: number
 }
 
@@ -29,7 +29,7 @@ export interface Column<T> {
  * @param props.empty - node shown when there are no rows.
  * @param props.loading - show skeleton rows.
  */
-export function DataTable<T extends { id: string }>({ columns, rows, selectable = false, selected, onSelectionChange, onRowClick, empty, loading = false, caption, maxHeight, className }: {
+export function DataTable<T extends { id: string }>({ columns: allColumns, rows, selectable = false, selected, onSelectionChange, onRowClick, empty, loading = false, caption, maxHeight, className }: {
   columns: readonly Column<T>[]
   rows: readonly T[]
   selectable?: boolean
@@ -47,16 +47,28 @@ export function DataTable<T extends { id: string }>({ columns, rows, selectable 
   const sel = selected ?? inner
   const setSel = (ids: string[]) => { if (onSelectionChange !== undefined) onSelectionChange(ids); if (selected === undefined) setInner(ids) }
   const all = rows.length > 0 && rows.every(r => sel.includes(r.id))
+  // Columns with `hideBelow` drop out when the table's own container is narrower than that width.
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(Number.POSITIVE_INFINITY)
+  useLayoutEffect(() => {
+    const el = wrapRef.current
+    if (el === null) return undefined
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver(entries => { for (const e of entries) setWidth(e.contentRect.width) })
+    ro.observe(el)
+    return () => { ro.disconnect() }
+  }, [])
+  const columns = allColumns.filter(c => c.hideBelow === undefined || width >= c.hideBelow)
   const colCount = columns.length + (selectable ? 1 : 0)
   const key = (e: KeyboardEvent<HTMLTableRowElement>, row: T) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRowClick?.(row) } }
   return (
-    <div className={cx(css.wrap, className)} style={maxHeight !== undefined ? { maxHeight } : undefined}>
+    <div ref={wrapRef} className={cx(css.wrap, className)} style={maxHeight !== undefined ? { maxHeight } : undefined}>
       <table className={css.table}>
         {caption !== undefined && <caption className={css.caption}>{caption}</caption>}
         <thead>
           <tr>
             {selectable && <th className={css.check} scope="col"><Checkbox hideLabel label={labels.selectAll} checked={all} onChange={on => { setSel(on ? rows.map(r => r.id) : []) }} /></th>}
-            {columns.map(c => <th key={c.key} scope="col" className={cx(css[c.align ?? (c.numeric ? 'end' : 'start')], c.hideBelow !== undefined && css.hideable)} style={{ width: c.width, '--ds-hide': `${c.hideBelow ?? 0}px` } as React.CSSProperties}>{c.header}</th>)}
+            {columns.map(c => <th key={c.key} scope="col" className={cx(css[c.align ?? (c.numeric ? 'end' : 'start')])} style={c.width !== undefined ? { width: c.width } : undefined}>{c.header}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -72,7 +84,7 @@ export function DataTable<T extends { id: string }>({ columns, rows, selectable 
                     onKeyDown={onRowClick !== undefined ? e => { if (e.target === e.currentTarget) key(e, row) } : undefined}>
                     {selectable && <td className={css.check} onClick={e => { e.stopPropagation() }}><Checkbox hideLabel label={labels.selectRow} checked={on} onChange={v => { setSel(v ? [...sel, row.id] : sel.filter(i => i !== row.id)) }} /></td>}
                     {columns.map((c, i) => (
-                      <td key={c.key} className={cx(css[c.align ?? (c.numeric ? 'end' : 'start')], (c.strong ?? i === 0) && css.strong, c.numeric && css.numeric, c.hideBelow !== undefined && css.hideable)} style={{ '--ds-hide': `${c.hideBelow ?? 0}px` } as React.CSSProperties}>
+                      <td key={c.key} className={cx(css[c.align ?? (c.numeric ? 'end' : 'start')], (c.strong ?? i === 0) && css.strong, c.numeric && css.numeric)}>
                         {c.render !== undefined ? c.render(row) : String((row as Record<string, unknown>)[c.key] ?? '')}
                       </td>
                     ))}

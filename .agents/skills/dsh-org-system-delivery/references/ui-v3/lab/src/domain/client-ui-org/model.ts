@@ -113,3 +113,14 @@ export function useNarrow(width = 760): boolean {
   useEffect(() => { const m = window.matchMedia(q); const f = (): void => { setV(m.matches) }; f(); m.addEventListener('change', f); return () => { m.removeEventListener('change', f) } }, [q])
   return v
 }
+
+/** Categorical colour order for top-level circles; nested circles and their roles inherit it. */
+export const CIRCLE_CATS = ['indigo', 'sky', 'teal', 'amber', 'rose', 'violet', 'emerald', 'orange', 'fuchsia'] as const
+
+/** Circle id → categorical colour name, so the chart, directory and workforce tint a circle the same way. */
+export function circleColors(tree: readonly CircleView[]): Map<Id, string> {
+  const map = new Map<Id, string>()
+  const walk = (v: CircleView, color: string): void => { map.set(v.circle.id, color); v.children.forEach((c) => { walk(c, color) }) }
+  tree.forEach((c, i) => { walk(c, CIRCLE_CATS[i % CIRCLE_CATS.length] as string) })
+  return map
+}

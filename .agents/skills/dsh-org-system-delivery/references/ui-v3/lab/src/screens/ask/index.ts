@@ -23,7 +23,7 @@ registerFlow({
   id: 'D7', area: 'D', title: { en: 'Ask your Space', zh: '向 Space 提问' },
   steps: [
     { route: '/ask', caption: { en: 'Press ⌘K, then Tab to Ask. Pick an example or type a question and press Enter.', zh: '按 ⌘K，再按 Tab 切到“提问”。选一个示例，或输入问题后按 Enter。' } },
-    { route: '/ask', caption: { en: 'The answer cites numbered sources. Save it as a page or make a task from it.', zh: '回答会引用带编号的来源。可以把它保存为页面，或转为任务。' } },
+    { route: '/ask', caption: { en: 'The answer is an assistant turn with a Sources row. Save it as a page or make a task from it.', zh: '回答是一条助手回合，带“来源”行。可以把它保存为页面，或转为任务。' } },
     { route: ROUTES.work + '?project=p-inbox', caption: { en: 'Tasks made from answers land in the Inbox project.', zh: '由回答创建的任务会进入“收集箱”项目。' } },
   ],
 })

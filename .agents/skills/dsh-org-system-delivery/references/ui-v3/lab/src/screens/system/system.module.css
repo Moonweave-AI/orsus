@@ -189,3 +189,14 @@ code.swToken { font-family: var(--ds-font-family-code); font-size: 11px; line-he
 }
 
 @media (pointer: coarse) { .accentBtn { width: 40px; height: 40px; } }
+
+/* ---- v4 additions ---- */
+.palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; }
+.palCell { display: flex; flex-direction: column; gap: 6px; }
+.palBase { display: block; height: 36px; border-radius: var(--dsw-radius-md); background: var(--b); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 6%); }
+.palTint { display: grid; place-items: center; height: 36px; border-radius: var(--dsw-radius-md); background: var(--t); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--b) 24%, transparent); }
+.palText { font: 600 13px/1 var(--dsw-font-family); color: var(--x); }
+.gradBar { margin-inline-start: 12px; flex: 1; min-width: 160px; height: 40px; border-radius: var(--dsw-radius-lg); background: var(--dsx-accent-gradient); box-shadow: var(--dsx-hl), var(--dsx-sh-sm); }
+.kpiRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.illGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 16px; }
+.illCell { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 8px 12px; text-align: center; }

@@ -6,7 +6,7 @@ defineDict('common', {
   needsBackend: 'Needs backend', errorTitle: 'Something went wrong', errorBody: 'The Host returned an error. Your data is unchanged.',
   offlineTitle: 'You are offline', offlineBody: 'Showing the last data we had. Changes will not save until the connection returns.',
   forbiddenTitle: 'You do not have access', forbiddenBody: 'Your role cannot do this. Ask {who} to grant access.', forbiddenWho: 'a Space owner',
-  conflictTitle: 'Someone else changed this', conflictBody: 'Reload to see their version, or keep yours and overwrite.', reload: 'Reload', keepMine: 'Keep mine',
+  holdHint: 'Hold to confirm', dismiss: 'Dismiss', conflictTitle: 'Someone else changed this', conflictBody: 'Reload to see their version, or keep yours and overwrite.', reload: 'Reload', keepMine: 'Keep mine',
   missingMethod: 'This Host does not support this action yet.', savedToast: 'Saved',
   priority_low: 'Low', priority_medium: 'Medium', priority_high: 'High', priority_urgent: 'Urgent',
   status_todo: 'To do', status_doing: 'In progress', status_review: 'In review', status_done: 'Done', status_cancelled: 'Cancelled',
@@ -17,7 +17,7 @@ defineDict('common', {
   needsBackend: '需要后端', errorTitle: '出了点问题', errorBody: 'Host 返回了错误。你的数据没有变化。',
   offlineTitle: '你已离线', offlineBody: '显示的是最近一次的数据。网络恢复前，改动不会保存。',
   forbiddenTitle: '你没有权限', forbiddenBody: '你的角色无法执行此操作。请联系{who}授权。', forbiddenWho: 'Space 所有者',
-  conflictTitle: '其他人修改了它', conflictBody: '重新加载以查看对方的版本，或保留你的版本并覆盖。', reload: '重新加载', keepMine: '保留我的',
+  holdHint: '长按确认', dismiss: '忽略', conflictTitle: '其他人修改了它', conflictBody: '重新加载以查看对方的版本，或保留你的版本并覆盖。', reload: '重新加载', keepMine: '保留我的',
   missingMethod: '当前 Host 暂不支持此操作。', savedToast: '已保存',
   priority_low: '低', priority_medium: '中', priority_high: '高', priority_urgent: '紧急',
   status_todo: '待办', status_doing: '进行中', status_review: '待评审', status_done: '已完成', status_cancelled: '已取消',
@@ -41,6 +41,7 @@ defineDict('shell', {
   toastUndone: 'Undone', undoFailed: 'Too late to undo. You can still restore it from the trash.',
   notBuilt: 'This screen is not built yet', notBuiltBody: 'The lab has no screen registered for {route}. Domain builders add it with registerScreen.', goHome: 'Go to Home',
   notFound: 'Page not found',
+  work: 'Work', searchWork: 'Search sessions', filterWork: 'Show running and waiting only', defaultWorkspace: 'Default workspace', workNoMatch: 'No matching sessions', moreSessions: '{n} more', more: 'More', feedback: 'Feedback', feedbackBody: 'The full app opens the feedback form here.', usageShort: 'Credit {pct}% used',
 }, {
   brand: 'Cantilune', search: '搜索或跳转…', searchHint: '搜索', collapse: '收起侧边栏', expand: '展开侧边栏', openMenu: '打开导航', closeMenu: '关闭导航', mainContent: '主内容',
   'group.personal': '个人', 'group.organization': '组织', 'group.work': '工作', 'group.automation': '自动化', 'group.insights': '洞察',
@@ -58,6 +59,7 @@ defineDict('shell', {
   toastUndone: '已撤销', undoFailed: '已超过撤销时间。你仍可从回收站恢复。',
   notBuilt: '此页面尚未构建', notBuiltBody: '实验室里没有为 {route} 注册页面。领域构建者用 registerScreen 添加。', goHome: '回到首页',
   notFound: '页面不存在',
+  work: '工作', searchWork: '搜索会话', filterWork: '只看运行中和待处理', defaultWorkspace: '默认工作区', workNoMatch: '没有匹配的会话', moreSessions: '还有 {n} 个', more: '更多', feedback: '意见反馈', feedbackBody: '完整应用会在这里打开反馈表单。', usageShort: '额度已用 {pct}%',
 })
 
 defineDict('lab', {

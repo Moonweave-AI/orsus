@@ -42,7 +42,7 @@ function CircleForm({ circle, onDone, onCancel }: { circle?: Circle; onDone: (c:
         onDone(next)
       } else {
         const c = await actions.orgChart.createCircle({ name: name.trim(), purpose: purpose.trim(), domains: rest, ...(parentId ? { parentId } : {}) })
-        toast({ title: t('org.circle.created', { name: name.trim() }), tone: 'success', action: { label: t('common.open'), onClick: () => { navigate(`/org/circle/${c.id}`) } } })
+        toast({ title: t('org.circle.created', { name: name.trim() }), tone: 'success' })
         onDone(c)
       }
     } catch (e) {
@@ -122,7 +122,7 @@ function CircleDetail({ id, onClose }: { id: Id; onClose: () => void }) {
       {!circle.archivedAt && (
         <div className={css.detailFoot}>
           {canEdit ? <Button onClick={() => { setEditing(true) }}>{t('common.edit')}</Button> : <Tooltip label={t('common.missingMethod')}><span><Button disabled>{t('common.edit')}</Button></span></Tooltip>}
-          {blocker ? <Tooltip label={blocker}><span><Button variant="danger" disabled>{t('org.circle.archive')}</Button></span></Tooltip> : <Button variant="danger" onClick={() => { void archive() }}>{t('org.circle.archive')}</Button>}
+          {blocker ? <Tooltip label={blocker}><span><Button variant="danger-soft" disabled>{t('org.circle.archive')}</Button></span></Tooltip> : <Button variant="danger-soft" onClick={() => { void archive() }}>{t('org.circle.archive')}</Button>}
         </div>
       )}
     </div>

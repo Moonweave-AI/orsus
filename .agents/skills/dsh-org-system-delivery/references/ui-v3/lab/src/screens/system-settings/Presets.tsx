@@ -1,15 +1,17 @@
 /** H1 agent presets: list, default, duplicate, create and edit in a sheet, delete with undo. Built-ins are read only. */
 import { useState } from 'react'
-import { Button, Checkbox, ConflictNotice, EmptyState, Field, IconPlus, ListRow, Menu, IconMore, Notice, Select, Sheet, StatusChip, TextArea, TextInput, toast, IconBot } from '../../ds/index.ts'
+import { Button, Checkbox, ConflictNotice, EmptyState, Field, IconPlus, IconSparkle, ListRow, Menu, IconMore, Notice, Select, Sheet, StatusChip, TextArea, TextInput, toast } from '../../ds/index.ts'
 import { useT } from '../../i18n/index.ts'
+import { navigate } from '../../app/router.ts'
 import { StateGate } from '../../app/StateGate.tsx'
 import { clearForcedState } from '../../app/screenState.tsx'
 import { actions, isRemoteError } from '../../store/index.ts'
 import { TOOL_IDS, useEntry, type Permission, type Preset } from '../../store/domains/entry.ts'
 import { ErrorNotice } from '../entry/parts.tsx'
-import { Group, Rows, useAutosave } from './frame.tsx'
+import { Group, Row, Rows, useAutosave } from './frame.tsx'
 import '../entry/i18n.ts'
 import './i18n.ts'
+import './i18n2.ts'
 import css from './settings.module.css'
 
 const PERMS: Permission[] = ['read-only', 'workspace-write', 'auto-review', 'full-access']
@@ -57,16 +59,18 @@ export function PresetsSection() {
   const [edit, setEdit] = useState<Preset | 'new' | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const [save, run] = useAutosave()
+  const presetDesc = (p: Preset): string => { if (!p.builtin) return p.description; const k = `settings2.preset.${p.id}`; const v = t(k); return v === k ? p.description : v }
   const del = (p: Preset): void => { run(async () => { await actions.presets.remove(p.id); toast({ title: t('settings.p.deleted', { name: p.name }), tone: 'success', durationMs: 8000, action: { label: t('common.undo'), onClick: () => { void actions.presets.restore(p) } } }) }) }
   return (
-    <StateGate isEmpty={presets.length === 0} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState} empty={<EmptyState icon={<IconBot size={20} />} title={t('settings.p.empty')} primary={<Button variant="accent" onClick={() => { setEdit('new') }}>{t('settings.p.new')}</Button>} />}>
+    <StateGate isEmpty={presets.length === 0} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState} empty={<EmptyState illustration="agents" title={t('settings.p.empty')} body={t('settings.p.intro')} primary={<Button variant="accent" onClick={() => { setEdit('new') }}>{t('settings.p.new')}</Button>} />}>
       <p className={css.rowDesc}>{t('settings.p.intro')}</p>
+      <Row label={t('settings2.presetCreator')} desc={t('settings2.presetCreatorDesc')}><Button variant="ghost" size="sm" icon={<IconSparkle size={14} />} onClick={() => { navigate('/session/new?mode=creator') }}>{t('settings2.presetCreator')}</Button></Row>
       <Group title={t('settings.nav.presets')} save={save} actions={<Button variant="primary" size="sm" icon={<IconPlus size={14} />} onClick={() => { setEdit('new') }}>{t('settings.p.new')}</Button>}>
         <Rows>
           {presets.map((p) => (
-            <ListRow key={p.id} onClick={() => { setEdit(p) }} leading={<span className={css.provIcon}>{p.name.charAt(0)}</span>}
+            <ListRow key={p.id} onClick={() => { setEdit(p) }} leading={<span className={css.provIcon} style={{ '--hue': `var(--dsx-cat-${['violet', 'indigo', 'teal', 'amber', 'rose', 'sky'][[...p.id].reduce((n, c) => n + c.charCodeAt(0), 0) % 6]})` } as React.CSSProperties}>{p.name.charAt(0)}</span>}
               title={<span>{p.name} {p.id === defId && <StatusChip status="done" label={t('settings.p.default')} />} {p.builtin && <StatusChip status="draft" label={t('settings.p.builtin')} />}</span>}
-              subtitle={`${p.description} · ${t(`settings.perm.${p.permission}`)} · ${t('settings.p.tools', { n: p.tools.length })}`}
+              subtitle={`${p.builtin ? presetDesc(p) : p.description} · ${t(`settings.perm.${p.permission}`)} · ${t('settings.p.tools', { n: p.tools.length })}`}
               trailing={
                 <span onClick={(e) => { e.stopPropagation() }}>
                   <Menu open={menu === p.id} onClose={() => { setMenu(null) }} portal side="bottom" align="end"

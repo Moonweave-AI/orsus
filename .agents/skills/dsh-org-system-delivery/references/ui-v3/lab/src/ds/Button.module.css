@@ -1,7 +1,10 @@
-/* Extensions over the primitive Button (double-class selectors outrank the primitive's single classes). */
+/* v4 extensions over the primitive Button (double-class selectors outrank the primitive's single classes). */
 .root.lg {
   height: var(--dsx-h-lg);
-  padding-inline: 14px;
+  padding-inline: 16px;
+  gap: 8px;
+  font-size: 14px;
+  border-radius: var(--dsw-radius-md);
 }
 
 .root.iconOnly {
@@ -17,32 +20,75 @@
   width: var(--dsx-h-sm);
 }
 
+.root.round {
+  border-radius: 999px;
+  corner-shape: round;
+}
+
 .label {
   display: inline-flex;
   align-items: center;
   min-width: 0;
 }
 
-.root.accent {
-  background: var(--dsw-alias-accent-fill);
+/* Accent: subtle indigo gradient, inner top highlight, sh-xs. */
+.root.root.accent {
+  --ds-sh: var(--dsx-hl), 0 0 0 1px color-mix(in srgb, var(--dsx-accent-fill) 80%, black), var(--dsx-sh-xs);
+  background: var(--dsx-accent-grad);
   color: var(--dsx-on-accent);
 }
 
-.root.accent:hover:not(:disabled) {
-  background: var(--dsw-alias-accent-fill-hover);
+.root.root.accent:hover:not(:disabled) {
+  background: var(--dsx-accent-grad-hover);
 }
 
-.root.danger {
-  color: var(--dsw-alias-state-error-primary);
-  background: var(--dsw-alias-state-error-tertiary);
+.root.root.accent:active:not(:disabled) {
+  background: var(--dsx-accent-fill-hover);
+  transform: translateY(0.5px);
 }
 
-.root.danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 18%, transparent);
+/* Danger: solid rose. Danger-soft: tinted, for in-row destructive actions. */
+.root.root.danger {
+  --ds-sh: inset 0 1px 0 rgb(255 255 255 / 18%), 0 0 0 1px rgb(159 18 57 / 70%), var(--dsx-sh-xs);
+  background: linear-gradient(180deg, #f0486a 0%, #e11d48 100%);
+  color: #fff;
 }
 
-.root.danger:active:not(:disabled) {
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 24%, transparent);
+.root.root.danger:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e11d48 0%, #be123c 100%);
+}
+
+.root.root.danger:active:not(:disabled) {
+  background: #be123c;
+  transform: translateY(0.5px);
+}
+
+.root.root.dangerSoft {
+  --ds-sh: inset 0 0 0 1px var(--dsx-danger-ring);
+  color: var(--dsx-danger);
+  background: var(--dsx-danger-soft);
+}
+
+.root.root.dangerSoft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsx-danger-dot) 20%, transparent);
+}
+
+.root.root.dangerSoft:active:not(:disabled) {
+  background: color-mix(in srgb, var(--dsx-danger-dot) 26%, transparent);
+  transform: translateY(0.5px);
+}
+
+.root.link {
+  height: auto;
+  padding: 0 2px;
+  color: var(--dsx-accent-text);
+  border-radius: var(--dsw-radius-xs);
+}
+
+.root.link:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .root.loading {

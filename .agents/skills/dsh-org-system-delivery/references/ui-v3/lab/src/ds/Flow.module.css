@@ -10,16 +10,16 @@
   height: 20px;
   border-radius: 50%;
   corner-shape: round;
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: inset 0 0 0 1.5px var(--dsw-alias-control-outline);
+  background: var(--dsx-raised);
+  box-shadow: inset 0 0 0 1.5px var(--dsw-alias-control-outline), var(--dsx-sh-xs);
   color: var(--dsw-alias-label-secondary);
   font: var(--dsx-type-micro);
   font-feature-settings: var(--dsx-features-num);
   transition: background-color var(--dsx-dur-std) var(--dsx-ease-out), box-shadow var(--dsx-dur-std) var(--dsx-ease-out);
 }
 
-.step[data-state='current'] .node { background: var(--dsw-alias-accent-fill); box-shadow: none; color: var(--dsx-on-accent); }
-.step[data-state='done'] .node { background: var(--dsw-alias-state-success-primary); box-shadow: none; color: var(--dsw-alias-label-primary-foreground); }
+.step[data-state='current'] .node { background: var(--dsx-accent-grad); box-shadow: var(--dsx-hl), 0 0 0 3px var(--dsx-ring-halo); color: var(--dsx-on-accent); }
+.step[data-state='done'] .node { background: #059669; box-shadow: var(--dsx-hl); color: #fff; }
 
 .stepText { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 1px; }
 .stepLabel { font: var(--dsx-type-ui); color: var(--dsw-alias-label-secondary); }
@@ -78,8 +78,8 @@
   margin-top: 1px;
   border-radius: 50%;
   corner-shape: round;
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: inset 0 0 0 1.5px var(--dsw-alias-control-outline);
+  background: var(--dsx-raised);
+  box-shadow: inset 0 0 0 1.5px var(--dsw-alias-control-outline), var(--dsx-sh-xs);
   color: var(--dsw-alias-label-primary-foreground);
 }
 

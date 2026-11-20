@@ -1,29 +1,30 @@
-/* v3 SegmentedControl: sunken track r8 with 2px inset, one surface indicator that glides under the selected
- * segment. Segments are equal-width grid tracks so the indicator is placed arithmetically from the count
- * and index custom properties set by the component. */
+/* v4 SegmentedControl: sunken track r10 with a 3px inset; one raised thumb (sh-sm + ring) springs under the
+ * selected segment. Segments are equal-width grid tracks so the thumb is placed arithmetically from the count and
+ * index custom properties set by the component. */
 .control {
   position: relative;
   display: inline-grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   gap: 2px;
-  padding: 2px;
+  padding: 3px;
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--dsx-hairline), inset 0 1px 2px rgb(16 24 40 / 4%);
 }
 
 .indicator {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: calc((100% - 4px - 2px * (var(--dsh-segment-count) - 1)) / var(--dsh-segment-count));
-  height: calc(100% - 4px);
+  top: 3px;
+  left: 3px;
+  width: calc((100% - 6px - 2px * (var(--dsh-segment-count) - 1)) / var(--dsh-segment-count));
+  height: calc(100% - 6px);
   border: 0;
-  border-radius: calc(var(--dsw-radius-md) - 2px);
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: var(--dsw-elevation-panel);
+  border-radius: calc(var(--dsw-radius-md) - 3px);
+  background: var(--dsx-raised);
+  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-sm), var(--dsx-sh-inset);
   transform: translateX(calc(var(--dsh-segment-index) * (100% + 2px)));
-  transition: transform var(--dsx-dur-std) var(--dsx-ease-out);
+  transition: transform var(--dsx-dur-std) cubic-bezier(0.34, 1.3, 0.64, 1);
   pointer-events: none;
 }
 
@@ -31,10 +32,10 @@
   box-sizing: border-box;
   position: relative;
   z-index: 1;
-  height: calc(var(--dsx-h-md) - 4px);
+  height: calc(var(--dsx-h-md) - 6px);
   padding: 0 12px;
   border: 0;
-  border-radius: calc(var(--dsw-radius-md) - 2px);
+  border-radius: calc(var(--dsw-radius-md) - 3px);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: var(--dsx-type-ui);
@@ -54,8 +55,8 @@
 }
 
 .tab:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: -1px;
+  outline: none;
+  box-shadow: var(--dsx-focus);
 }
 
 @media (pointer: coarse) {
@@ -69,10 +70,4 @@
   .tab {
     transition: none;
   }
-}
-
-/* Dark: surface and sunken differ by ~5/255, so the selected segment uses the elevated step and a strong hairline. */
-body[data-ds-dark-theme] .indicator {
-  background: var(--dsx-elevated);
-  box-shadow: 0 0 0 1px var(--dsx-strong);
 }

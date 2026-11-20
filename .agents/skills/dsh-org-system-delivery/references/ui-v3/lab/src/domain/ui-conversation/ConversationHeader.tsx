@@ -32,7 +32,7 @@ export function ConversationHeader({ session, extra, live, needsYou, view, onVie
     try { await actions.session.rename(session.id, v) } catch (e) { reportError(e) }
   }
   const running = extra.jobs.filter((j) => j.status === 'running').length
-  const status = live ? 'running' : needsYou ? 'needs-you' : 'done'
+  const status = needsYou ? 'needs-you' : live ? 'running' : 'done'
   const kids = extra.lineage.children
   return (
     <header className={css.header}>
@@ -63,7 +63,7 @@ export function ConversationHeader({ session, extra, live, needsYou, view, onVie
           anchor={<Button iconOnly variant="ghost" aria-label={t('conv.sess.menu')} aria-haspopup="menu" icon={<IconMore size={16} />} onClick={() => { setMenu((o) => !o) }} />}
           items={items.flatMap((i) => [...(i.separatorBefore ? [{ type: 'separator' as const, id: 's' + i.id }] : []), { id: i.id, label: i.label, icon: i.icon, ...(i.danger ? { danger: true } : {}), ...(i.disabled ? { disabled: true } : {}) }])}
           onSelect={(id) => { setMenu(false); items.find((x) => x.id === id)?.onSelect() }} />
-        <Tooltip label={t('conv.side.toggle')}><Button iconOnly variant={sideOpen ? 'secondary' : 'ghost'} aria-pressed={sideOpen} aria-label={t('conv.side.toggle')} icon={<IconPanelRight size={16} />} onClick={onSide} /></Tooltip>
+        <Tooltip label={t('conv.side.toggle')}><Button iconOnly variant="ghost" aria-pressed={sideOpen} aria-label={t('conv.side.toggle')} icon={<IconPanelRight size={16} />} onClick={onSide} /></Tooltip>
       </div>
       {dialog}
     </header>

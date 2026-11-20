@@ -14,7 +14,7 @@ function useDsLabelsFromI18n(): Partial<DsLabels> {
   const t = useT()
   return {
     close: t('common.close'), clear: t('common.clear'), search: t('common.search'), noResults: t('common.noResults'), loading: t('common.loading'), required: t('common.required'), more: t('common.more'),
-    conflictTitle: t('common.conflictTitle'), conflictBody: t('common.conflictBody'), reload: t('common.reload'), keepMine: t('common.keepMine'), cancel: t('common.cancel'), confirm: t('common.confirm'),
+    conflictTitle: t('common.conflictTitle'), conflictBody: t('common.conflictBody'), reload: t('common.reload'), keepMine: t('common.keepMine'), cancel: t('common.cancel'), confirm: t('common.confirm'), holdHint: t('common.holdHint'), dismiss: t('common.dismiss'),
   }
 }
 

@@ -1,5 +1,5 @@
 /** In-app desktop onboarding (welcome, credit, purpose, process, done) as a split layout, plus the first-run checklist. */
-import { Button, Card, IconBriefcase, IconCheck, IconChat, IconCheckCircle, IconSparkle, IconShield, IconTarget, IconUsers, IconZap, Notice, ProgressRing, RadioGroup, toast } from '../../ds/index.ts'
+import { Button, Card, IconCheck, IconCheckCircle, IconSparkle, IconShield, IconTarget, IconUsers, Notice, ProgressRing, RadioGroup, toast } from '../../ds/index.ts'
 import { useFormat, useT } from '../../i18n/index.ts'
 import { navigate } from '../../app/router.ts'
 import { Page } from '../../app/Page.tsx'
@@ -53,7 +53,7 @@ export function OnboardingScreen({ query }: ScreenProps) {
           <Card>
             <div className={css.profileHead}><ProgressRing value={100} size={56} tone="success" label={t('entry.ob.creditAmount')}><IconCheck size={18} /></ProgressRing><div><div className={css.stepBadge}>{t('entry.ob.creditAmount')}</div><div className={css.kpi}>{f.money(acked ? 7 : 5)}</div></div></div>
           </Card>
-          <Notice tone={acked ? 'success' : 'info'} title={t('entry.ob.creditBonus')} action={<Button size="sm" variant="accent" disabled={acked} icon={acked ? <IconCheck size={14} /> : <IconSparkle size={14} />} onClick={claim}>{acked ? t('entry.ob.creditClaimed') : t('entry.ob.creditClaim')}</Button>}>{t('entry.ob.creditBonusBody')}</Notice>
+          <Notice tone={acked ? 'success' : 'info'} title={t('entry.ob.creditBonus')} action={<Button size="sm" variant="ghost" disabled={acked} icon={acked ? <IconCheck size={14} /> : <IconSparkle size={14} />} onClick={claim}>{acked ? t('entry.ob.creditClaimed') : t('entry.ob.creditClaim')}</Button>}>{t('entry.ob.creditBonusBody')}</Notice>
           <p className={css.legal}>{t('entry.ob.creditTopUp')}</p>
         </>
       ))}
@@ -61,14 +61,14 @@ export function OnboardingScreen({ query }: ScreenProps) {
         <>
           <Head title={t('entry.ob.purposeTitle')} sub={t('entry.ob.purposeSub')} />
           <RadioGroup name="purpose" label={t('entry.ob.purposeTitle')} appearance="card" value={ob.purpose ?? ''} onChange={(v) => { actions.entry.setOnboarding({ purpose: v as Purpose }) }}
-            options={(['office', 'development', 'both'] as const).map((p) => ({ value: p, label: t(`entry.ob.purpose.${p}`), description: t(`entry.ob.purpose.${p}Body`), icon: p === 'office' ? <IconBriefcase size={16} /> : p === 'development' ? <IconZap size={16} /> : <IconSparkle size={16} /> }))} />
+            options={(['office', 'development', 'both'] as const).map((p) => ({ value: p, label: t(`entry.ob.purpose.${p}`), description: t(`entry.ob.purpose.${p}Body`) }))} />
         </>
       )}
       {step === 'process' && (
         <>
           <Head title={t('entry.ob.processTitle')} sub={t('entry.ob.processSub')} />
           <RadioGroup name="process" label={t('entry.ob.processTitle')} appearance="card" value={ob.process ?? ''} onChange={(v) => { actions.entry.setOnboarding({ process: v as ProcessLevel }) }}
-            options={(['compact', 'standard', 'detailed'] as const).map((p) => ({ value: p, label: t(`entry.ob.process.${p}`), description: t(`entry.ob.process.${p}Body`), icon: <IconChat size={16} /> }))} />
+            options={(['compact', 'standard', 'detailed'] as const).map((p) => ({ value: p, label: t(`entry.ob.process.${p}`), description: t(`entry.ob.process.${p}Body`) }))} />
         </>
       )}
       {step === 'done' && (

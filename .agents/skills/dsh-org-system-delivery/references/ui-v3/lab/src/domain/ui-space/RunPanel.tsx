@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { Avatar, Button, EmptyState, Field, IconCheck, IconClose, IconPlay, IconPause, IconSparkle, IconChevronDown, Notice, ProgressBar, StatusChip, TextArea, TextInput, confirm, toast, cx } from '../../ds/index.ts'
 import { actions, usePeople, type Task } from '../../store/index.ts'
 import { formatCurrency, loc, relativeTime, useLang, useT } from '../../i18n/index.ts'
+import { navigate } from '../../app/router.ts'
 import { reportError, usePersonName } from '../../screens/work/model.ts'
 import css from './RunPanel.module.css'
 
@@ -61,10 +62,6 @@ export function RunPanel({ task }: { task: Task }) {
   const accepted = task.plan.filter((p) => p.status === 'accepted' || p.status === 'done').length
   const live = task.plan.filter((p) => p.status !== 'dropped').length
   const stepNow = run ? Math.min(run.step, run.steps.length) : 0
-  const reopen = async (): Promise<void> => {
-    const ok = await confirm({ title: t('work.reopen.title'), body: t('work.reopen.body'), confirmLabel: t('work.peek.reopen') })
-    if (ok) void act('reopen', async () => { await actions.taskExt.reopen(task.id); toast({ title: t('work.reopened'), tone: 'info' }) })
-  }
   return (
     <div className={css.root}>
       <section aria-labelledby="pl-h">
@@ -78,7 +75,7 @@ export function RunPanel({ task }: { task: Task }) {
               <li key={p.id} data-status={p.status}>
                 <span className={css.glyph} aria-hidden="true">{p.status === 'done' || p.status === 'accepted' ? <IconCheck size={12} /> : p.status === 'dropped' ? <IconClose size={12} /> : null}</span>
                 <span className={css.planTitle}>{loc(p.title, lang)}</span>
-                {p.status === 'proposed' ? <span className={css.acts}><Button size="sm" variant="ghost" onClick={() => { void act('p' + p.id, () => actions.space.dropPlanItem(task.id, p.id)) }}>{t('work.drop')}</Button><Button size="sm" onClick={() => { void act('p' + p.id, () => actions.space.acceptPlanItem(task.id, p.id)) }}>{t('work.accept')}</Button></span> : <span className={css.muted}>{t(`work.plan.${p.status}`)}</span>}
+                {p.status === 'proposed' ? <span className={css.acts}><Button size="sm" variant="ghost" onClick={() => { void act('p' + p.id, () => actions.space.dropPlanItem(task.id, p.id)) }}>{t('work.drop')}</Button><Button size="sm" variant="ghost" onClick={() => { void act('p' + p.id, () => actions.space.acceptPlanItem(task.id, p.id)) }}>{t('work.accept')}</Button></span> : <span className={css.muted}>{t(`work.plan.${p.status}`)}</span>}
               </li>
             ))}
           </ul>
@@ -98,7 +95,8 @@ export function RunPanel({ task }: { task: Task }) {
               {agent && <Avatar kind="agent" name={loc(agent.name, lang)} size={24} />}
               <div className={css.stripTitle}><strong>{loc(task.title, lang)}</strong><span className={css.muted}>{run.status === 'running' ? t('work.strip.step', { n: Math.min(stepNow + 1, run.steps.length), total: run.steps.length }) : t(`work.run.${run.status}`)}</span></div>
               <StatusChip status={run.status === 'running' ? 'running' : run.status === 'done' ? 'done' : run.status === 'failed' ? 'failed' : 'queued'} label={run.status === 'running' ? t('work.strip.running', { time: mmss(now - run.startedAt) }) : run.finishedAt ? t('work.strip.took', { time: mmss(run.finishedAt - run.startedAt) }) : t(`work.run.${run.status}`)} />
-              {run.status === 'running' && <Button size="sm" variant="secondary" icon={<IconPause size={14} />} loading={busy === 'stop'} onClick={() => { void act('stop', () => actions.taskExt.stopRun(task.id)) }}>{t('work.stopRun')}</Button>}
+              {agent && <Button size="sm" variant="ghost" onClick={() => { navigate(`/session/new?creator=agent&resident=${agent.id}&task=${task.id}`) }}>{t('work.openRun')}</Button>}
+              {run.status === 'running' && <Button size="sm" variant="ghost" icon={<IconPause size={14} />} loading={busy === 'stop'} onClick={() => { void act('stop', () => actions.taskExt.stopRun(task.id)) }}>{t('work.stopRun')}</Button>}
             </div>
             <ProgressBar value={Math.round((stepNow / run.steps.length) * 100)} tone={run.status === 'failed' ? 'danger' : run.status === 'done' ? 'success' : 'agent'} label={t('work.run')} />
             <ol className={css.steps}>{run.steps.map((s, i) => { const st = i < stepNow ? 'done' : i === stepNow && run.status === 'running' ? 'current' : 'pending'; return <li key={i} data-state={st}><span aria-hidden="true" />{loc(s, lang)}<em>{st === 'done' ? `${stepSeconds(run.id, i)}s` : ''}</em></li> })}</ol>
@@ -107,7 +105,7 @@ export function RunPanel({ task }: { task: Task }) {
         )}
         {agent && run?.status !== 'running' && (
           <div className={css.runBtns}>
-            <Button size="sm" variant={run || accepted === 0 ? 'secondary' : 'accent'} icon={<IconPlay size={14} />} loading={busy === 'run'} onClick={() => { void act('run', () => actions.space.startRun(task.id)) }}>{run ? t('work.rerun') : t('work.startRun')}</Button>
+            <Button size="sm" variant={run ? 'ghost' : accepted === 0 ? 'secondary' : 'accent'} icon={<IconPlay size={14} />} loading={busy === 'run'} onClick={() => { void act('run', async () => { await actions.space.startRun(task.id); navigate(`/session/new?creator=agent&resident=${agent.id}&task=${task.id}`) }) }}>{run ? t('work.rerun') : t('work.startRun')}</Button>
             {!run && task.plan.length > 0 && accepted === 0 && <span className={css.muted}>{t('work.runNoAccepted')}</span>}
           </div>
         )}
@@ -128,7 +126,7 @@ export function RunPanel({ task }: { task: Task }) {
             <StatusChip status={review.state === 'accepted' ? 'done' : review.state === 'changes' ? 'paused' : 'needs-you'} label={t(`work.review.${review.state}`)} /></div>
           {review.state === 'pending' && <p className={css.lead}>{t('work.reviewBody', { who: name(task.assigneeId) })}</p>}
           {review.state === 'accepted' && <p className={css.lead}>{t('work.reviewAccepted')}</p>}
-          {review.note && <Notice tone="warn" title={t('work.review.changes')}>{loc(review.note, lang)}</Notice>}
+          {review.note && review.state !== 'accepted' && <Notice tone="warn" title={t('work.review.changes')}>{loc(review.note, lang)}</Notice>}
           <h4 className={css.h4}>{t('work.evidence')}</h4>
           <ul className={css.evidence}>{review.evidence.map((e, i) => <li key={i}><IconCheck size={12} />{loc(e, lang)}</li>)}</ul>
           <h4 className={css.h4}>{t('work.changes', { files: review.files, add: review.additions, del: review.deletions })}</h4>
@@ -145,10 +143,9 @@ export function RunPanel({ task }: { task: Task }) {
               <div className={css.btns}><Button variant="ghost" onClick={() => { setChanging(false) }}>{t('common.cancel')}</Button><Button variant="primary" disabled={!note.trim()} loading={busy === 'reject'} onClick={() => { void act('reject', async () => { await actions.space.rejectPreview(task.id, note.trim()); setChanging(false); setNote('') }) }}>{t('work.sendChanges')}</Button></div>
             </div>
           )}
-          {review.state === 'accepted' && <div className={css.btns}><span className={css.muted}>{relativeTime(task.updatedAt)}</span><Button variant="secondary" loading={busy === 'reopen'} onClick={() => { void reopen() }}>{t('work.peek.reopen')}</Button></div>}
+          {review.state === 'accepted' && <p className={css.muted}>{relativeTime(task.updatedAt)}</p>}
         </section>
       )}
-      {!review && task.status === 'done' && <div className={css.btns}><Button variant="secondary" loading={busy === 'reopen'} onClick={() => { void reopen() }}>{t('work.peek.reopen')}</Button></div>}
     </div>
   )
 }

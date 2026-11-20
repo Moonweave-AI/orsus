@@ -1,3 +1,6 @@
+/* v4 Avatar. Humans: circle, deterministic soft gradient by name hash (two adjacent categorical hues), 600 initials in
+ * the hue's AA text colour. Agents: rounded square, violet-to-indigo gradient, white initial, 1.5px violet ring at 60%.
+ * Photos fill the shape. Presence dot sits on a surface-coloured ring. */
 .avatar {
   --ds-avatar: 28px;
   position: relative;
@@ -16,16 +19,20 @@
 .human {
   border-radius: 50%;
   corner-shape: round;
-  background: var(--dsw-alias-bg-sunken);
-  color: var(--dsw-alias-label-secondary);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+  background: var(--ds-av-bg, var(--dsw-alias-bg-sunken));
+  color: var(--ds-av-fg, var(--dsw-alias-label-secondary));
+  box-shadow: inset 0 0 0 1px rgb(15 15 20 / 6%);
+}
+
+body[data-ds-dark-theme] .human {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
 }
 
 .agent {
-  border-radius: max(5px, calc(var(--ds-avatar) * 0.26));
-  background: var(--dsw-alias-agent-soft);
-  color: var(--dsw-alias-agent);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-agent-ring);
+  border-radius: max(6px, calc(var(--ds-avatar) * 0.3));
+  background: var(--dsx-agent-grad);
+  color: #fff;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--dsx-agent-ring) 60%, transparent), inset 0 1px 0 rgb(255 255 255 / 22%);
 }
 
 .img {
@@ -35,47 +42,47 @@
   object-fit: cover;
 }
 
-.initials {
-  letter-spacing: 0;
-}
+.avatar:has(.img) { box-shadow: 0 0 0 1px var(--dsx-hairline); }
+.agent:has(.img) { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--dsx-agent-ring) 60%, transparent); }
+
+.initials { letter-spacing: 0; }
 
 .status {
   position: absolute;
   right: -1px;
   bottom: -1px;
   box-sizing: border-box;
-  width: max(8px, calc(var(--ds-avatar) * 0.32));
-  height: max(8px, calc(var(--ds-avatar) * 0.32));
+  width: max(8px, calc(var(--ds-avatar) * 0.3));
+  height: max(8px, calc(var(--ds-avatar) * 0.3));
   border-radius: 50%;
   corner-shape: round;
   background: var(--dsw-alias-state-idle-primary);
-  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 0 0 2px var(--dsx-raised);
 }
 
-.status[data-status='online'],
-.status[data-status='running'] { background: var(--dsw-alias-state-success-primary); }
-.status[data-status='running'] { background: var(--dsw-alias-state-info-primary); }
-.status[data-status='busy'] { background: var(--dsw-alias-state-error-primary); }
+.status[data-status='online'] { background: var(--dsx-success-dot); }
+.status[data-status='running'] { background: var(--dsx-info-dot); }
+.status[data-status='busy'] { background: var(--dsx-danger-dot); }
 .status[data-status='away'],
-.status[data-status='needs-you'] { background: var(--dsw-alias-state-warn-primary); }
-.status[data-status='offline'] { background: var(--dsw-alias-bg-layer-1); box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1), inset 0 0 0 1.5px var(--dsw-alias-state-idle-primary); }
+.status[data-status='needs-you'] { background: var(--dsx-warn-dot); }
+.status[data-status='offline'] { background: var(--dsx-raised); box-shadow: 0 0 0 2px var(--dsx-raised), inset 0 0 0 1.5px var(--dsw-alias-state-idle-primary); }
 
-.stack {
-  display: inline-flex;
-  align-items: center;
+.pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--dsx-info-dot);
+  animation: pulse 1.8s ease-out infinite;
 }
 
-.stack .stacked {
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2), 0 0 0 2px var(--dsw-alias-bg-layer-1);
-}
+@keyframes pulse { from { transform: scale(1); opacity: 0.55; } to { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pulse::after { animation: none; display: none; } }
 
-.stack .stacked.agent {
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-agent-ring), 0 0 0 2px var(--dsw-alias-bg-layer-1);
-}
-
-.stack > * + * {
-  margin-inline-start: calc(var(--ds-avatar) * -0.28);
-}
+.stack { display: inline-flex; align-items: center; }
+.stack .stacked { box-shadow: 0 0 0 2px var(--dsx-raised); }
+.stack .stacked.agent { box-shadow: 0 0 0 2px var(--dsx-raised), inset 0 0 0 1.5px color-mix(in srgb, var(--dsx-agent-ring) 60%, transparent); }
+.stack > * + * { margin-inline-start: calc(var(--ds-avatar) * -0.26); }
 
 .more {
   display: inline-flex;
@@ -91,5 +98,5 @@
   color: var(--dsw-alias-label-secondary);
   font: var(--dsx-type-micro);
   font-feature-settings: var(--dsx-features-num);
-  box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 0 0 2px var(--dsx-raised), inset 0 0 0 1px var(--dsx-hairline);
 }

@@ -2,9 +2,11 @@
  * Dashboards (G2): list, create, add and arrange cards (stat strip, line, bar, donut, heatmap), rewrite the summary,
  * share and delete with undo. Routes: /dashboards, /dashboards/new, /dashboards/:id.
  */
+import { LayoutSkeleton } from '../../domain/client-ui-goals-dashboards/LayoutSkeleton.tsx'
 import { useEffect, useMemo, useState } from 'react'
-import { Avatar, Button, Dialog, EmptyState, Field, IconAlertCircle, IconArrowDown, IconArrowUp, IconChart, IconCheck, IconClose, IconCopy, IconEdit, IconGlobe, IconPlus, IconSparkle, IconTrash, RadioGroup, Select, StatStrip, Switch, TextInput, Tooltip, toast, type StatItem } from '../../ds/index.ts'
-import { actions, useStore, store, type DashCard, type Dashboard } from '../../store/index.ts'
+import { Avatar, BentoCell, BentoGrid, Button, Card, CardBody, CardHeader, Dialog, EmptyState, Field, IconAlertCircle, IconArrowDown, IconArrowUp, IconCheck, IconClose, IconCopy, IconEdit, IconGlobe, IconPlus, IconSparkle, IconTrash, KpiCard, Select, Switch, TextInput, Tooltip, toast } from '../../ds/index.ts'
+import { Sparkline } from '../../ds/charts/index.ts'
+import { actions, useStore, store, type DashCard, type DashChartKind, type Dashboard } from '../../store/index.ts'
 import { loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
@@ -13,13 +15,14 @@ import { clearForcedState } from '../../app/screenState.tsx'
 import { toastUndo } from '../../app/undo.ts'
 import type { ScreenProps } from '../../app/registry.ts'
 import { ROUTES } from '../../app/routes.ts'
-import { BarChart, Donut, Heatmap, LineChart } from '../../domain/client-ui-goals-dashboards/Charts.tsx'
+import { DashChart, chartKind, packSpans, preferredSpan, useCardFormat } from '../../domain/client-ui-goals-dashboards/DashCharts.tsx'
 import { ActionMenu } from '../work/ActionMenu.tsx'
 import { reportError } from '../automation/parts.tsx'
 import './i18n.ts'
+import './i18n2.ts'
 import css from './dashboards.module.css'
 
-type ChartKind = NonNullable<DashCard['chart']>
+type ChartKind = DashChartKind
 const NAMES_EN = ['Warp', 'Spindle', 'Weft', 'Bobbin', 'Shuttle']
 const NAMES_ZH = ['经线', '纱锭', '纬线', '梭芯', '飞梭']
 
@@ -33,41 +36,46 @@ const SOURCES: { id: string; en: string; zh: string; unit: string; base: number;
 ]
 const series = (base: number, n: number, seed: number): number[] => Array.from({ length: n }, (_, i) => Math.max(1, Math.round(base * (1 + Math.sin((i + seed) / 1.9) * 0.22 + (i / n) * 0.25 + ((i * 7 + seed) % 5) * 0.02))))
 
-function defaultChart(c: DashCard): ChartKind { return c.chart ?? (c.kind === 'list' ? 'donut' : c.id.endsWith('3') || c.id.endsWith('5') ? (c.id.endsWith('5') ? 'line' : 'bar') : 'line') }
-
-function CardBody({ c, lang }: { c: DashCard; lang: 'en' | 'zh' }) {
-  const kind = defaultChart(c)
-  const labels = c.labels ?? (c.kind === 'list' ? (lang === 'zh' ? NAMES_ZH : NAMES_EN).slice(0, c.data.length) : undefined)
-  if (kind === 'bar') return <BarChart data={c.data} labels={labels} {...(c.unit ? { unit: '' } : {})} />
-  if (kind === 'donut') return <Donut data={c.data} labels={labels} unit={c.unit ?? ''} />
-  if (kind === 'heatmap') return <Heatmap data={c.data} />
-  return <LineChart data={c.data} labels={labels} />
-}
-
 function AddCard({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (c: DashCard) => Promise<void> }) {
   const t = useT()
   const lang = useLang()
-  const [type, setType] = useState<'stat' | ChartKind>('line')
+  const [type, setType] = useState<'stat' | ChartKind>('area')
   const [src, setSrc] = useState('tasks')
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) { setType('line'); setSrc('tasks'); setTitle('') } }, [open])
+  useEffect(() => { if (open) { setType('area'); setSrc('tasks'); setTitle('') } }, [open])
   const source = SOURCES.find((x) => x.id === src) ?? (SOURCES[0] as (typeof SOURCES)[number])
   const submit = async (): Promise<void> => {
     setBusy(true)
     const name = title.trim() || (lang === 'zh' ? source.zh : source.en)
-    const n = type === 'heatmap' ? 28 : type === 'donut' ? 5 : type === 'bar' ? 7 : 14
-    const card = actions.dashboardExt.newCard(type === 'stat'
-      ? { kind: 'stat', title: name, value: source.stat, ...(source.unit ? {} : {}), delta: '+8%', data: series(source.base, 12, src.length) }
-      : { kind: 'chart', chart: type, title: name, value: source.stat, data: type === 'donut' ? [41, 28, 17, 9, 5].map((v) => Math.round(v * source.base / 10)) : series(source.base, n, src.length), ...(type === 'donut' ? { labels: lang === 'zh' ? source.partsZh : source.partsEn } : {}) })
+    const wavy = (base: number, n: number, seedv: number): number[] => series(base, n, seedv)
+    const parts = lang === 'zh' ? source.partsZh : source.partsEn
+    const donutData = [41, 28, 17, 9, 5].map((v) => Math.round((v * source.base) / 10))
+    const draft: Omit<DashCard, 'id'> = type === 'stat'
+      ? { kind: 'stat', title: name, value: source.stat, delta: '+8%', data: wavy(source.base, 14, src.length) }
+      : { kind: 'chart', chart: type, title: name, value: source.stat, ...(source.unit ? { unit: source.unit } : {}),
+        data: type === 'donut' || type === 'barlist' || type === 'funnel' ? (type === 'funnel' ? [100, 72, 48, 31, 20].map((v) => Math.round((v * source.base) / 10)) : donutData)
+          : type === 'radial' || type === 'gauge' ? [Math.min(96, 55 + src.length * 7)]
+          : type === 'radar' ? [4.2, 3.6, 4.4, 3.1, 3.9]
+          : type === 'tracker' ? Array.from({ length: 30 }, (_, i) => (i % 11 === 6 ? 2 : i % 7 === 3 ? 1 : 0))
+          : type === 'heatmap' ? wavy(source.base / 10, 98, src.length) : type === 'bar' ? wavy(source.base, 7, src.length) : wavy(source.base, 21, src.length),
+        ...(type === 'donut' || type === 'barlist' || type === 'funnel' ? { labels: source.partsEn, labelsZh: source.partsZh } : {}),
+        ...(type === 'radar' ? { labels: ['Reach', 'Quality', 'Speed', 'Cost', 'Retention'], labelsZh: ['触达', '质量', '速度', '成本', '留存'] } : {}),
+        ...(type === 'bar' ? { labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], labelsZh: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] } : {}),
+        ...(type === 'stacked' ? { data: [], labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], labelsZh: ['周一', '周二', '周三', '周四', '周五'], series: parts.slice(0, 3).map((p, i) => ({ id: 's' + i, label: p, data: wavy(source.base / (i + 1.5), 5, i + src.length) })) } : {}) }
+    const card = actions.dashboardExt.newCard(draft)
     try { await onAdd(card); onClose() } finally { setBusy(false) }
   }
   return (
     <Dialog open={open} onClose={onClose} title={t('dash.add.title')} description={t('dash.add.sub')} size="md"
       footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" loading={busy} onClick={() => { void submit() }}>{t('dash.add.confirm')}</Button></>}>
       <div className={css.form}>
-        <RadioGroup name="card-type" label={t('dash.add.type')} appearance="card" orientation="horizontal" value={type} onChange={(v) => { setType(v as typeof type) }}
-          options={(['stat', 'line', 'bar', 'donut', 'heatmap'] as const).map((k) => ({ value: k, label: t('dash.type.' + k) }))} />
+        <fieldset className={css.kinds2}>
+          <legend>{t('dash.add.type')}</legend>
+          {(['stat', 'area', 'line', 'bar', 'stacked', 'donut', 'barlist', 'radial', 'funnel', 'radar', 'heatmap', 'tracker'] as const).map((k) => (
+            <label key={k} className={css.kindOpt}><input type="radio" name="card-type" value={k} checked={type === k} onChange={() => { setType(k) }} /><span>{t('dash.type.' + k)}</span></label>
+          ))}
+        </fieldset>
         <Field label={t('dash.add.source')}><Select value={src} onChange={setSrc} options={SOURCES.map((s) => ({ value: s.id, label: lang === 'zh' ? s.zh : s.en }))} /></Field>
         <Field label={t('dash.add.name')} help={t('dash.add.nameHelp')}><TextInput value={title} placeholder={lang === 'zh' ? source.zh : source.en} onChange={(e) => { setTitle(e.target.value) }} /></Field>
       </div>
@@ -90,6 +98,36 @@ function ShareDialog({ d, open, onClose }: { d: Dashboard; open: boolean; onClos
   )
 }
 
+/** One dashboard cell: a KPI card for stats, otherwise a chart card with title, kind chip and arrange controls. */
+function DashCell({ c, i, span, actions, arrange }: { c: DashCard; i: number; span: 1 | 2 | 3 | 4; actions: React.ReactNode; arrange: boolean }) {
+  const t = useT()
+  const lang = useLang()
+  const fmt = useCardFormat(c.unit)
+  if (c.kind === 'stat') {
+    const lowerIsBetter = /bug|缺陷|time|耗时|cost|成本/i.test(loc(c.title, lang))
+    const up = c.delta?.startsWith('+') === true
+    const bad = lowerIsBetter ? up : !up
+    const dir = up ? 'up' as const : 'down' as const
+    return (
+      <BentoCell bare span={span} className={css.statCell ?? ''}>
+        <KpiCard label={loc(c.title, lang)} value={c.value} {...(c.unit && c.unit !== '$' ? { unit: c.unit } : {})} {...(c.delta ? { delta: { text: c.delta, tone: bad ? 'bad' as const : 'good' as const, direction: dir } } : {})}
+          comparison={t('dash.vsPrior')} chart={<Sparkline data={c.data} height={36} tone={bad ? 'bad' : 'good'} />} />
+        {arrange && <span className={css.statArr}>{actions}</span>}
+      </BentoCell>
+    )
+  }
+  const kind = chartKind(c)
+  return (
+    <BentoCell bare span={span} className={css.chartCell ?? ''} data-kind={kind} data-i={i}>
+      <Card className={css.chartCard}>
+        <CardHeader title={loc(c.title, lang)} actions={arrange ? actions : <span className={css.kindChip}>{t('dash.type.' + kind)}</span>} />
+        <CardBody className={css.chartBody ?? ''}><DashChart card={c} index={i} /></CardBody>
+      </Card>
+      <span hidden>{fmt(0)}</span>
+    </BentoCell>
+  )
+}
+
 function Detail({ id }: { id: string }) {
   const t = useT()
   const lang = useLang()
@@ -108,9 +146,14 @@ function Detail({ id }: { id: string }) {
   const move = (i: number, dir: -1 | 1): void => { const cards = [...d.cards]; const j = i + dir; if (j < 0 || j >= cards.length) return; [cards[i], cards[j]] = [cards[j] as DashCard, cards[i] as DashCard]; void run('move', () => saveCards(cards)) }
   const remove = (c: DashCard): void => { const prev = d.cards; void run('rm', async () => { await saveCards(d.cards.filter((x) => x.id !== c.id)); toast({ title: t('dash.card.removed'), tone: 'info', durationMs: 8000, action: { label: t('common.undo'), onClick: () => { void actions.dashboardPage.save(d.id, { cards: prev }) } } }) }) }
   const del = async (): Promise<void> => { try { const { undoToken } = await actions.dashboardExt.remove(d.id); back(); toastUndo(t('dash.deleted', { name: loc(d.name, lang) }), undoToken) } catch (e) { reportError(e, () => { void del() }) } }
-  const stats = d.cards.filter((c) => c.kind === 'stat')
-  const others = d.cards.filter((c) => c.kind !== 'stat')
-  const items: StatItem[] = stats.map((c) => { const d2 = c.delta; const bad = d2?.startsWith('-') && !/bug|缺陷/i.test(loc(c.title, lang)) ; return { label: loc(c.title, lang), value: c.value, ...(c.unit ? { unit: c.unit } : {}), ...(d2 ? { delta: { text: d2, tone: (bad ? 'bad' : 'good') as 'bad' | 'good', direction: (d2.startsWith('-') ? 'down' : 'up') as 'up' | 'down' } } : {}), spark: c.data } })
+  const spans = packSpans(d.cards.map(preferredSpan))
+  /* A compact chart (donut, radial, gauge) alone in a row keeps two columns instead of stretching across the row. */
+  for (let i = 0, col = 0; i < spans.length; i++) {
+    const loneInRow = col === 0 && (col + (spans[i] as number) >= 4)
+    const k = d.cards[i]?.kind === 'stat' ? 'stat' : chartKind(d.cards[i] as DashCard)
+    if (loneInRow && spans[i] === 4 && (k === 'donut' || k === 'radial' || k === 'gauge')) spans[i] = 2
+    col = (col + (spans[i] as number)) % 4
+  }
   const cardActions = (c: DashCard, i: number) => arrange && (
     <span className={css.arr}>
       <Button size="sm" variant="ghost" iconOnly icon={<IconArrowUp size={14} />} aria-label={t('dash.card.up', { name: loc(c.title, lang) })} disabled={i === 0} onClick={() => { move(i, -1) }} />
@@ -122,32 +165,27 @@ function Detail({ id }: { id: string }) {
     <Page title={loc(d.name, lang)} breadcrumb={[{ label: t('dash.title'), onClick: back }, { label: loc(d.name, lang) }]}
       subtitle={<span className={css.sub}>{d.shared ? <span className={css.shared}><IconGlobe size={12} />{t('dash.shared')}</span> : <span>{t('dash.private')}</span>}<span>{t('dash.updated', { when: relativeTime(d.updatedAt, f.lang) })}</span></span>}
       actions={<>
-        <Button icon={<IconGlobe size={14} />} onClick={() => { setSharing(true) }}>{t('dash.share')}</Button>
-        <Button variant={arrange ? 'secondary' : 'secondary'} icon={arrange ? <IconCheck size={14} /> : <IconEdit size={14} />} aria-pressed={arrange} onClick={() => { setArrange(!arrange) }}>{arrange ? t('common.done') : t('dash.arrange')}</Button>
-        <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { setAdding(true) }}>{t('dash.add')}</Button>
-        <ActionMenu label={t('common.more')} items={[{ id: 'del', label: t('dash.delete'), icon: <IconTrash size={14} />, danger: true, onSelect: () => { void del() } }]} />
+        {arrange && <Button variant="ghost" icon={<IconCheck size={14} />} onClick={() => { setArrange(false) }}>{t('common.done')}</Button>}
+        {d.cards.length > 0 && <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { setAdding(true) }}>{t('dash.add')}</Button>}
+        <ActionMenu label={t('common.more')} items={[
+          { id: 'share', label: t('dash.share'), icon: <IconGlobe size={14} />, onSelect: () => { setSharing(true) } },
+          ...(arrange || d.cards.length === 0 ? [] : [{ id: 'arrange', label: t('dash.arrange'), icon: <IconEdit size={14} />, onSelect: () => { setArrange(true) } }]),
+          { id: 'del', label: t('dash.delete'), icon: <IconTrash size={14} />, danger: true, separatorBefore: true, onSelect: () => { void del() } },
+        ]} />
       </>}>
       <StateGate isEmpty={false} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState} empty={null}>
         <section className={css.summary} aria-label={t('dash.summary')}>
           <Avatar kind="agent" name="Weft" size={24} />
           <p>{loc(d.summary, lang) || t('dash.summary.empty')}</p>
-          <Tooltip label={t('dash.summary.hint')}><span><Button size="sm" icon={<IconSparkle size={14} />} loading={busy === 'sum'} onClick={() => { void run('sum', () => actions.dashboardPage.rewriteSummary(d.id)) }}>{t('dash.rewrite')}</Button></span></Tooltip>
+          <Tooltip label={t('dash.summary.hint')}><span><Button size="sm" variant="ghost" icon={<IconSparkle size={14} />} loading={busy === 'sum'} onClick={() => { void run('sum', () => actions.dashboardPage.rewriteSummary(d.id)) }}>{t('dash.rewrite')}</Button></span></Tooltip>
         </section>
         {arrange && <p className={css.muted}>{t('dash.arrange.hint')}</p>}
         {d.cards.length === 0 ? (
-          <EmptyState icon={<IconChart size={20} />} title={t('dash.empty.cards')} body={t('dash.empty.cardsBody')} primary={<Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { setAdding(true) }}>{t('dash.add')}</Button>} />
+          <EmptyState illustration="dashboards" title={t('dash.empty.cards')} body={t('dash.empty.cardsBody')} primary={<Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { setAdding(true) }}>{t('dash.add')}</Button>} />
         ) : (
-          <>
-            {items.length > 0 && <div className={css.statWrap}><StatStrip items={items.slice(0, 4)} />{arrange && <div className={css.statArr}>{stats.map((c) => <span key={c.id} className={css.statChip}>{loc(c.title, lang)}{cardActions(c, d.cards.indexOf(c))}</span>)}</div>}</div>}
-            <div className={css.grid}>
-              {others.map((c) => (
-                <article key={c.id} className={css.card} data-kind={defaultChart(c)}>
-                  <header><h3>{loc(c.title, lang)}</h3><span className={css.cardKind}>{t('dash.type.' + (c.kind === 'list' ? 'donut' : defaultChart(c)))}</span>{cardActions(c, d.cards.indexOf(c))}</header>
-                  <CardBody c={c} lang={lang} />
-                </article>
-              ))}
-            </div>
-          </>
+          <BentoGrid>
+            {d.cards.map((c, i) => <DashCell key={c.id} c={c} i={i} span={spans[i] as 1 | 2 | 3 | 4} actions={cardActions(c, i)} arrange={arrange} />)}
+          </BentoGrid>
         )}
       </StateGate>
       <AddCard open={adding} onClose={() => { setAdding(false) }} onAdd={async (c) => { try { await saveCards([...d.cards, c]); toast({ title: t('dash.card.added'), tone: 'success' }) } catch (e) { reportError(e); throw e } }} />
@@ -192,19 +230,28 @@ export function Dashboards({ params }: ScreenProps) {
   if (id) return <Detail id={id} />
   const newBtn = <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(ROUTES.dashboards + '/new') }}>{t('dash.new')}</Button>
   return (
-    <Page title={t('dash.title')} subtitle={t('dash.subtitle', { n: list.length })} actions={newBtn}>
-      <StateGate isEmpty={list.length === 0} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
-        empty={<EmptyState icon={<IconChart size={20} />} title={t('dash.empty.title')} body={t('dash.empty.body')} primary={newBtn} />}>
+    <Page title={t('dash.title')} subtitle={t('dash.subtitle', { n: list.length })} {...(list.length > 0 ? { actions: newBtn } : {})}>
+      <StateGate isEmpty={list.length === 0} skeleton={<LayoutSkeleton kpis={0} blocks={[1, 1, 1, 1]} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
+        empty={<EmptyState illustration="dashboards" title={t('dash.empty.title')} body={t('dash.empty.body')} primary={newBtn} />}>
         <ul className={css.list}>
-          {list.map((d) => (
-            <li key={d.id}>
-              <button type="button" className={css.listCard} onClick={() => { navigate(`${ROUTES.dashboards}/${d.id}`) }}>
-                <span className={css.listTop}><strong>{loc(d.name, lang)}</strong>{d.shared && <span className={css.shared}><IconGlobe size={12} />{t('dash.shared')}</span>}</span>
-                <span className={css.listSummary}>{loc(d.summary, lang) || t('dash.summary.empty')}</span>
-                <span className={css.listFoot}>{t('dash.cards', { n: d.cards.length })} · {t('dash.updated', { when: relativeTime(d.updatedAt, f.lang) })}</span>
-              </button>
-            </li>
-          ))}
+          {list.map((d, di) => {
+            const stats = d.cards.filter((c) => c.kind === 'stat')
+            const firstChart = d.cards.find((c) => c.kind !== 'stat' && ['line', 'area', 'bar'].includes(chartKind(c)))
+            const spark = firstChart?.data.length ? firstChart.data : stats[0]?.data ?? []
+            const kinds = [...new Set(d.cards.filter((c) => c.kind !== 'stat').map(chartKind))]
+            const cover = (['indigo', 'emerald', 'amber', 'sky', 'violet', 'rose'] as const)[di % 6]
+            return (
+              <li key={d.id}>
+                <button type="button" className={css.listCard} style={{ '--cat': `var(--dsx-cat-${cover})`, '--cat-tint': `var(--dsx-cat-${cover}-tint)`, '--cat-text': `var(--dsx-cat-${cover}-text)` } as React.CSSProperties} onClick={() => { navigate(`${ROUTES.dashboards}/${d.id}`) }}>
+                  <span className={css.cover} aria-hidden="true">{spark.length > 1 && <Sparkline data={spark} height={72} color={cover} bare />}</span>
+                  <span className={css.listTop}><strong>{loc(d.name, lang)}</strong>{d.shared && <span className={css.shared}><IconGlobe size={12} />{t('dash.shared')}</span>}</span>
+                  <span className={css.listSummary}>{loc(d.summary, lang) || t('dash.summary.empty')}</span>
+                  <span className={css.kinds}>{kinds.slice(0, 6).map((k) => <span key={k} className={css.kindChip}>{t('dash.type.' + k)}</span>)}</span>
+                  <span className={css.listFoot}>{t('dash.cards', { n: d.cards.length })} · {t('dash.updated', { when: relativeTime(d.updatedAt, f.lang) })}</span>
+                </button>
+              </li>
+            )
+          })}
         </ul>
       </StateGate>
       <NewDashboard open={isNew} />

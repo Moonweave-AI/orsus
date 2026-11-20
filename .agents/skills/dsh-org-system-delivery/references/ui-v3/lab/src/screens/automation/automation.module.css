@@ -2,10 +2,25 @@
 .rowBetween { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .grow { flex: 1; }
 .muted { color: var(--dsx-text-3); font: var(--dsx-type-meta); font-variant-numeric: tabular-nums; }
-.nameCell { display: flex; flex-direction: column; min-width: 0; max-width: max(200px, min(560px, calc(100vw - 640px))); padding: 4px 0; }
+.nameCell { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 6px 0; }
+.nameText { display: flex; flex-direction: column; min-width: 0; max-width: min(520px, 100%); }
+.kindTile { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--dsx-cat-amber-text); }
+.kindTile[data-k='rule'] { color: var(--dsx-agent); }
 .nameMain { font: var(--dsx-type-ui); color: var(--dsx-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sentence { font: var(--dsx-type-meta); color: var(--dsx-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.tracker { display: block; width: 100%; max-width: 150px; }
 .kind { display: inline-flex; align-items: center; gap: 4px; font: var(--dsx-type-meta-strong); color: var(--dsx-text-2); }
 .kind[data-k='rule'] { color: var(--dsx-agent); }
 .who { display: inline-flex; align-items: center; gap: 6px; }
 .runTitle { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 560px) { .nameText { max-width: 190px; } }
+
+.filterMenu { display: inline-block; width: auto; min-width: 0; }
+.filterMenu select { width: auto; height: 28px; padding: 0 26px 0 8px; background: transparent; color: var(--dsx-text-2); font: var(--dsx-type-meta-strong); }
+.filterMenu select:hover { background: var(--dsx-hover); color: var(--dsx-text-1); }
+.filterMenu svg { right: 8px; }
+
+/* Fixed layout: the name column takes the width left by the sized columns and truncates instead of widening the table. */
+.autoTable table { table-layout: fixed; }
+.autoTable th { box-sizing: border-box; }
+.autoTable td:first-child { overflow: hidden; }

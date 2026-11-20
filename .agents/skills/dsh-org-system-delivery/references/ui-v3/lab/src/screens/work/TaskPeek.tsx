@@ -7,10 +7,12 @@ import { clearForcedState, useScreenState } from '../../app/screenState.tsx'
 import { navigate } from '../../app/router.ts'
 import { toastUndo } from '../../app/undo.ts'
 import { ROUTES } from '../../app/routes.ts'
+import { ActionMenu } from './ActionMenu.tsx'
 import { RunPanel } from '../../domain/ui-space/RunPanel.tsx'
-import { CHIP, PRIORITIES, dueOptions, effStatus, reportError, usePersonName, usePersonOptions } from './model.ts'
+import { CHIP, PRIORITIES, dueOptions, effStatus, reportError, usePersonName, usePersonOptions, workHref } from './model.ts'
 import './i18n.ts'
 import './i18n2.ts'
+import './i18n3.ts'
 import css from './work.module.css'
 
 type Tab = 'details' | 'run' | 'history'
@@ -57,6 +59,8 @@ function Details({ task, save }: { task: Task; save: (p: TaskPatch) => Promise<b
           onBlur={() => { if (title.trim() && title !== loc(task.title, lang)) void commit({ title: title.trim() }); else setTitle(loc(task.title, lang)) }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
       </Field>
+      <section className={css.propCard} aria-label={t('work.peek.props')}>
+      <h3 className={css.cardEyebrow}>{t('work.peek.props')}</h3>
       <div className={css.fieldGrid}>
         <Field label={t('work.peek.status')}>
           <Segmented value={task.status === 'cancelled' ? 'todo' : effStatus(task)} label={t('work.peek.status')} onChange={(v) => { void actions.taskExt.move(task.id, v as TaskStatus, task.revision).then(flash).catch((e: unknown) => { reportError(e) }) }} options={STATUS_CHOICES.map((s) => ({ value: s, label: t(`common.status_${s}`) }))} />
@@ -74,12 +78,15 @@ function Details({ task, save }: { task: Task; save: (p: TaskPatch) => Promise<b
           <Select value={task.projectId} onChange={(v) => { void commit({ projectId: v }) }} options={[{ value: '', label: t('work.noProject') }, ...projects.map((p) => ({ value: p.id, label: `${p.key} · ${loc(p.name, lang)}` }))]} />
         </Field>
       </div>
+      </section>
+      <section className={css.secCard}>
       <Field label={t('work.peek.description')}>
         <TextArea rows={4} value={desc} placeholder={t('work.peek.descriptionEmpty')} onChange={(e) => { setDesc(e.target.value) }} onBlur={() => { if (desc !== loc(task.description, lang)) void commit({ description: desc }) }} />
       </Field>
       <p className={css.savedLine} role="status" aria-live="polite">{saved ? <><IconCheck size={12} />{t('work.savedField')}</> : <span className={css.muted}>{t('work.peek.created', { who: name(task.creatorId), when: relativeTime(task.createdAt) })}</span>}</p>
 
-      <section aria-labelledby="cm-h">
+      </section>
+      <section aria-labelledby="cm-h" className={css.secCard}>
         <h3 id="cm-h" className={css.h3}>{t('work.comments')} <span className={css.count}>{task.comments.length}</span></h3>
         {task.comments.length === 0 && <p className={css.muted}>{t('work.commentEmpty')}</p>}
         <ul className={css.comments}>
@@ -146,7 +153,7 @@ export function TaskPeek({ taskId }: { taskId: string | undefined }) {
   const shown = task ?? lastTask.current
   const open = taskId !== undefined
   useEffect(() => { setTab(lastTask.current?.review?.state === 'pending' && lastTask.current.run ? 'run' : 'details'); setConflict(null) }, [taskId])
-  const close = (): void => { navigate(ROUTES.work) }
+  const close = (): void => { navigate(workHref(ROUTES.work)) }
   const save = useTaskSave(shown as Task, (p) => { setConflict(p) })
 
   const remove = async (): Promise<void> => {
@@ -161,7 +168,7 @@ export function TaskPeek({ taskId }: { taskId: string | undefined }) {
     if (!shown) return
     try {
       if (effStatus(shown) === 'done' || shown.status === 'cancelled') await actions.taskExt.reopen(shown.id)
-      else if (shown.review?.state === 'pending') { setTab('run') }
+      else if (shown.review?.state === 'pending') { setTab('run'); window.setTimeout(() => { document.getElementById('rv-h')?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, 60) }
       else await actions.space.transitionTask(shown.id, 'done', shown.revision)
     } catch (e) { if (isRemoteError(e) && e.kind === 'conflict') setConflict({}); else reportError(e, () => { void complete() }) }
   }
@@ -178,11 +185,12 @@ export function TaskPeek({ taskId }: { taskId: string | undefined }) {
     <Sheet open={open} onClose={close} title={title} subtitle={shown ? (project ? loc(project.name, lang) : t('work.noProject')) : undefined} width={560}
       footer={shown && !shown.deletedAt ? (
         <>
-          <Button variant="danger" size="md" icon={<IconTrash size={14} />} onClick={() => { void remove() }}>{t('work.peek.delete')}</Button>
-          {shown.status !== 'cancelled' && effStatus(shown) !== 'done' && <Button variant="ghost" onClick={() => { void cancel() }}>{t('work.peek.cancelTask')}</Button>}
+          <ActionMenu label={t('common.more')} align="start" side="top" items={[
+            ...(shown.status !== 'cancelled' && effStatus(shown) !== 'done' ? [{ id: 'cancel', label: t('work.peek.cancelTask'), onSelect: () => { void cancel() } }] : []),
+            { id: 'delete', label: t('work.peek.delete'), icon: <IconTrash size={14} />, danger: true, onSelect: () => { void remove() } },
+          ]} />
           <span className={css.grow} />
-          <Button variant="ghost" onClick={close}>{t('work.peek.close')}</Button>
-          <Button variant="primary" icon={<IconCheck size={14} />} onClick={() => { void complete() }}>{effStatus(shown) === 'done' || shown.status === 'cancelled' ? t('work.peek.reopen') : shown.review?.state === 'pending' ? t('work.peek.reviewNow') : t('work.peek.complete')}</Button>
+          {!(shown.review?.state === 'pending' && tab === 'run') && <Button variant="primary" icon={<IconCheck size={14} />} onClick={() => { void complete() }}>{effStatus(shown) === 'done' || shown.status === 'cancelled' ? t('work.peek.reopen') : shown.review?.state === 'pending' ? t('work.peek.reviewNow') : t('work.peek.complete')}</Button>}
         </>
       ) : undefined}>
       {!shown ? (
@@ -202,7 +210,7 @@ export function TaskPeek({ taskId }: { taskId: string | undefined }) {
           )}
           {shown.deletedAt && <Notice tone="warn" title={t('work.trash')} action={<Button size="sm" onClick={() => { void actions.space.untrashTask(shown.id) }}>{t('work.restore')}</Button>}>{t('work.deletedAgo', { when: relativeTime(shown.deletedAt) })}</Notice>}
           <div className={css.peekHead}><StatusChip status={CHIP[effStatus(shown)]} label={t(`common.status_${effStatus(shown)}`)} /></div>
-          <Tabs value={tab} onChange={setTab} label={t('work.title.peek')} appearance="pill" items={[{ value: 'details', label: t('work.tab.details') }, { value: 'run', label: t('work.tab.run') }, { value: 'history', label: t('work.tab.history') }]} />
+          <Tabs value={tab} onChange={setTab} label={t('work.title.peek')} items={[{ value: 'details', label: t('work.tab.details') }, { value: 'run', label: t('work.tab.run') }, { value: 'history', label: t('work.tab.history') }]} />
           <div role="tabpanel">
             {tab === 'details' && <Details task={shown} save={save} />}
             {tab === 'run' && <RunPanel task={shown} />}

@@ -3,13 +3,13 @@
  * and optional milestone markers. Window: 2 weeks back to 6 weeks ahead. Bars open the task peek.
  */
 import { useMemo } from 'react'
-import { cx } from '../../ds/index.ts'
+import { EmptyState, cx } from '../../ds/index.ts'
 import type { Milestone, Task } from '../../store/index.ts'
 import { loc, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { navigate } from '../../app/router.ts'
 import { ROUTES } from '../../app/routes.ts'
-import { effStatus } from './model.ts'
-import { useTaskCard } from './parts.tsx'
+import { catVars, effStatus, workHref } from './model.ts'
+import { useTaskCard, useTaskCat } from './parts.tsx'
 import css from './views.module.css'
 
 const BACK = 14
@@ -21,6 +21,7 @@ export function TimelineView({ tasks, milestones = [], groupBy = 'project' }: { 
   const f = useFormat()
   const lang = useLang()
   const card = useTaskCard()
+  const catOf = useTaskCat()
   const origin = useMemo(() => { const d = new Date(new Date().toDateString()); d.setDate(d.getDate() - BACK); return d }, [])
   const weeks = Array.from({ length: SPAN / 7 }, (_, i) => { const d = new Date(origin); d.setDate(d.getDate() + i * 7); return d })
   const rows = useMemo(() => {
@@ -60,8 +61,8 @@ export function TimelineView({ tasks, milestones = [], groupBy = 'project' }: { 
                   <div key={task.id} className={css.tlRow}>
                     <div className={css.tlLabel} title={loc(task.title, lang)}><code>{task.key}</code> {loc(task.title, lang)}</div>
                     <div className={css.tlTrack}>
-                      <button type="button" className={cx(css.bar)} data-status={s} style={{ '--c1': Math.max(start, 0) + 1, '--c2': Math.min(end, SPAN) + 2 } as React.CSSProperties}
-                        aria-label={`${loc(task.title, lang)}${task.due ? ' · ' + f.date(task.due, 'monthDay') : ''}`} onClick={() => { navigate(`${ROUTES.work}/task/${task.id}`) }}><span>{card(task).who?.name ?? ''}</span></button>
+                      <button type="button" className={cx(css.bar)} data-status={s} style={{ ...catVars(catOf(task)), '--c1': Math.max(start, 0) + 1, '--c2': Math.min(end, SPAN) + 2 } as React.CSSProperties}
+                        aria-label={`${loc(task.title, lang)}${task.due ? ' · ' + f.date(task.due, 'monthDay') : ''}`} onClick={() => { navigate(workHref(`${ROUTES.work}/task/${task.id}`)) }}><span>{card(task).who?.name ?? ''}</span></button>
                     </div>
                   </div>
                 )
@@ -71,7 +72,7 @@ export function TimelineView({ tasks, milestones = [], groupBy = 'project' }: { 
           <div className={css.tlToday} aria-hidden="true"><span>{t('work.today')}</span></div>
         </div>
       </div>
-      {rows.length === 0 && <p className={css.colEmpty}>{t('work.timeline.empty')}</p>}
+      {rows.length === 0 && <EmptyState compact illustration="search-none" title={t('work.timeline.empty')} />}
     </div>
   )
 }

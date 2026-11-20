@@ -1,0 +1,15 @@
+.card { display: flex; flex-direction: column; gap: 12px; margin: 8px 0; max-width: 560px; }
+.head { display: flex; align-items: center; gap: 12px; }
+.headText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.eyebrow { margin: 0; color: var(--dsx-text-3); font: var(--dsx-type-meta-strong); }
+.title { margin: 0; font: 600 16px/24px var(--dsw-font-family); color: var(--dsx-text-1); }
+.props { display: flex; flex-direction: column; gap: 8px; margin: 0 0 0 44px; }
+.props > div { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 24px; }
+.props dt { color: var(--dsx-text-3); font: var(--dsx-type-meta); }
+.props dd { margin: 0; color: var(--dsx-text-1); font: var(--dsx-type-ui-regular); overflow-wrap: anywhere; }
+.who { display: inline-flex; align-items: center; gap: 8px; }
+.foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: 44px; }
+.state { margin-right: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--dsx-text-2); font: var(--dsx-type-meta-strong); }
+.state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--dsx-idle); }
+.state[data-state='enabled']::before { background: var(--dsx-success-dot); }
+@media (max-width: 760px) { .props, .foot { margin-left: 0; } .props > div { grid-template-columns: 1fr; gap: 0; } }

@@ -12,6 +12,7 @@ import '../entry/i18n.ts'
 import './i18n.ts'
 import css from './settings.module.css'
 
+const PROV_HUE: Record<string, string> = { openai: 'emerald', anthropic: 'orange', deepseek: 'sky', openrouter: 'violet', custom: 'slate', cantilune: 'indigo' }
 const KINDS: ProviderKind[] = ['openai', 'anthropic', 'deepseek', 'openrouter', 'custom']
 
 function ProviderSheet({ open, provider, onClose }: { open: boolean; provider: Provider | null; onClose: () => void }) {
@@ -93,7 +94,7 @@ export function ModelsSection() {
   }
   return (
     <StateGate isEmpty={providers.length === 0} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
-      empty={<EmptyState icon={<IconPlus size={20} />} title={t('settings.m.empty')} body={t('settings.m.emptyBody')} primary={<Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { setEdit('new') }}>{t('settings.m.add')}</Button>} />}>
+      empty={<EmptyState illustration="automations" title={t('settings.m.empty')} body={t('settings.m.emptyBody')} primary={<Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { setEdit('new') }}>{t('settings.m.add')}</Button>} />}>
       <Group title={t('settings.m.providers')} desc={t('settings.m.providersDesc')} save={save} actions={<Button variant="primary" size="sm" icon={<IconPlus size={14} />} disabled={!canEdit} onClick={() => { setEdit('new') }}>{t('settings.m.add')}</Button>}>
         <Rows>
           {providers.map((p) => {
@@ -101,14 +102,16 @@ export function ModelsSection() {
             const managed = p.kind === 'cantilune'
             return (
               <div key={p.id} className={css.provRow}>
-                <span className={css.provIcon} aria-hidden="true">{p.name.charAt(0)}</span>
+                <span className={css.provIcon} aria-hidden="true" style={{ '--hue': `var(--dsx-cat-${PROV_HUE[p.kind] ?? 'slate'})` } as React.CSSProperties}>{p.name.charAt(0)}</span>
                 <div className={css.provText}>
                   <b>{p.name} {def && defaultModel === def.label && <StatusChip status="done" label={t('settings.m.default')} />}</b>
                   <span>{managed ? (account ? t('settings.m.managed') : t('settings.m.needsAccount')) : `${p.keyTail ? t('settings.m.key', { tail: p.keyTail }) + ' · ' : ''}${t('settings.m.models', { n: p.models.filter((m) => m.enabled).length })}`}{def ? ` · ${def.label}` : ''}</span>
                 </div>
-                {def && defaultModel !== def.label && <Button size="sm" variant="ghost" onClick={() => { run(() => actions.models.setDefault(p.id, def.id).then(() => { toast({ title: t('settings.m.defaultSet', { name: def.label }), tone: 'success' }) })) }}>{t('settings.m.setDefault')}</Button>}
-                <Button size="sm" onClick={() => { setEdit(p) }}>{t('settings.m.edit')}</Button>
-                {!managed && <Button size="sm" variant="ghost" iconOnly aria-label={t('settings.m.remove')} icon={<IconTrash size={14} />} onClick={() => { remove(p) }} />}
+                <div className={css.provActs}>
+                  {def && defaultModel !== def.label && <Button size="sm" variant="ghost" onClick={() => { run(() => actions.models.setDefault(p.id, def.id).then(() => { toast({ title: t('settings.m.defaultSet', { name: def.label }), tone: 'success' }) })) }}>{t('settings.m.setDefault')}</Button>}
+                  <Button size="sm" variant="ghost" onClick={() => { setEdit(p) }}>{t('settings.m.edit')}</Button>
+                  {managed ? <span className={css.provPad} aria-hidden="true" /> : <Button size="sm" variant="ghost" iconOnly aria-label={t('settings.m.remove')} icon={<IconTrash size={14} />} onClick={() => { remove(p) }} />}
+                </div>
               </div>
             )
           })}

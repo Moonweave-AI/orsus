@@ -1,13 +1,12 @@
-.root { display: flex; flex-direction: column; gap: 20px; padding-top: 12px; }
+.root { display: flex; flex-direction: column; gap: 28px; padding-top: 12px; }
 .head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .head .h3 { flex: 1; }
 .h3 { margin: 0; font: var(--dsx-type-card); }
 .h4 { margin: 12px 0 4px; font: var(--dsx-type-meta-strong); color: var(--dsx-text-3); }
 .count, .muted { color: var(--dsx-text-3); font: var(--dsx-type-meta); font-variant-numeric: tabular-nums; }
 .lead { margin: 0; font: var(--dsx-type-ui-regular); }
-.plan { list-style: none; margin: 0; padding: 0; border: 1px solid var(--dsx-hairline); border-radius: var(--dsw-radius-lg); }
+.plan { list-style: none; margin: 0; padding: 0; }
 .plan li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; }
-.plan li + li { border-top: 1px solid var(--dsx-hairline); }
 .plan li[data-status='dropped'] .planTitle { text-decoration: line-through; color: var(--dsx-text-3); }
 .glyph { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--dsx-idle); color: var(--dsx-surface); }
 .plan li[data-status='done'] .glyph, .plan li[data-status='accepted'] .glyph { background: var(--dsx-success-dot); box-shadow: none; }
@@ -15,8 +14,8 @@
 .planTitle { flex: 1; min-width: 0; font: var(--dsx-type-ui-regular); }
 .acts { display: inline-flex; gap: 4px; }
 .addStep { display: flex; gap: 8px; margin-top: 8px; }
-.strip { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--dsw-radius-lg); background: var(--dsx-sunken); }
-.strip[data-status='running'] { background: var(--dsx-agent-soft); }
+.strip { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+.strip[data-status='running'] { box-shadow: inset 3px 0 0 var(--dsx-agent); padding-left: 12px; }
 .stripHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .stripTitle { flex: 1; min-width: 120px; display: flex; flex-direction: column; font: var(--dsx-type-ui); }
 .stripTitle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -37,15 +36,12 @@
 .outputs button:focus-visible { outline: 2px solid var(--dsx-ring); outline-offset: 1px; }
 .outputs code { flex: 1; font-family: var(--ds-font-family-code); font-size: 12px; }
 .kind { font: var(--dsx-type-meta); color: var(--dsx-text-2); }
-.previewBox { margin: 4px 0 0; padding: 8px 10px; border-radius: var(--dsw-radius-md); border: 1px dashed var(--dsx-strong); color: var(--dsx-text-2); font: var(--dsx-type-meta); }
-.review { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--dsw-radius-lg); background: var(--dsx-warn-soft); }
-.review[data-state='accepted'] { background: var(--dsx-success-soft); }
-.review[data-state='changes'] { background: var(--dsx-sunken); }
+.previewBox { margin: 4px 0 0; padding: 8px 10px; border-radius: var(--dsw-radius-md); background: var(--dsx-sunken); color: var(--dsx-text-2); font: var(--dsx-type-meta); }
+.review { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; }
 .evidence { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font: var(--dsx-type-ui-regular); }
 .evidence li { display: flex; align-items: center; gap: 6px; }
 .evidence svg { color: var(--dsx-success); flex: none; }
-.diff { list-style: none; margin: 0; padding: 0; border-radius: var(--dsw-radius-md); background: var(--dsx-surface); box-shadow: 0 0 0 1px var(--dsx-hairline); overflow: hidden; }
-.diff li + li { border-top: 1px solid var(--dsx-hairline); }
+.diff { list-style: none; margin: 0; padding: 0; overflow: hidden; }
 .diffHead { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 0 10px; cursor: pointer; }
 .diffHead:hover { background: var(--dsx-hover); }
 .diffHead:focus-visible { outline: 2px solid var(--dsx-ring); outline-offset: -2px; }
@@ -60,4 +56,4 @@
 .btns { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .btns .muted { margin-inline-end: auto; }
 .changeBox { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-@media (prefers-reduced-motion: reduce) { .steps li > span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .steps li > span { animation: none; } .chev { transition: none; } }

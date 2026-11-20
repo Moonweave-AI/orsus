@@ -1,5 +1,5 @@
-/* v3 Toast: elevated r12 card (L3) at top centre. One value (--dsh-toast-hold) drives both the unmount timer
- * and the fade delay; the fade duration must stay 1000ms to agree with FADE_MS in Toast.tsx. */
+/* v4 Toast: raised ink pill-card (light) / elevated (dark) at top centre with sh-lg. One value (--dsh-toast-hold)
+ * drives the unmount timer and fade delay; the fade must stay 1000ms to agree with FADE_MS in Toast.tsx. */
 .toast {
   position: fixed;
   top: 24px;
@@ -12,15 +12,15 @@
   box-sizing: border-box;
   width: max-content;
   max-width: min(560px, calc(100vw - 32px));
-  padding: 10px 14px;
-  border-radius: var(--dsw-radius-lg);
+  padding: 10px 16px 10px 12px;
+  border-radius: var(--dsx-radius-2xl);
   background: var(--dsw-alias-toast-bg);
   color: var(--dsw-alias-toast-label);
   font: var(--dsx-type-ui);
-  box-shadow: var(--dsw-elevation-prominent);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 8%), var(--dsx-sh-lg), var(--dsx-hl);
   transform: translateX(-50%);
   animation:
-    dsh-toast-in var(--dsx-dur-calm) var(--dsx-ease-out),
+    dsh-toast-in var(--dsx-dur-calm) var(--dsx-ease-pop),
     dsh-toast-fade 1000ms ease var(--dsh-toast-hold, 3000ms) forwards;
 }
 
@@ -28,13 +28,16 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--dsw-alias-state-warn-label);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgb(245 158 11 / 22%);
+  color: #fcd34d;
 }
 
 .icon.success {
-  color: var(--dsw-alias-state-success-primary);
+  background: rgb(16 185 129 / 24%);
+  color: #6ee7b7;
 }
 
 .text {
@@ -46,7 +49,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--dsw-alias-accent-text);
+  color: #a5b4fc;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -60,32 +63,20 @@
 }
 
 .action:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: 2px solid #a5b4fc;
   outline-offset: 2px;
   border-radius: 2px;
 }
 
 @keyframes dsh-toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -12px) scale(0.98);
-  }
-
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
+  from { opacity: 0; transform: translate(-50%, -14px) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 @keyframes dsh-toast-fade {
-  to {
-    opacity: 0;
-    visibility: hidden;
-  }
+  to { opacity: 0; visibility: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: dsh-toast-fade 1000ms ease var(--dsh-toast-hold, 3000ms) forwards;
-  }
+  .toast { animation: dsh-toast-fade 1000ms ease var(--dsh-toast-hold, 3000ms) forwards; }
 }

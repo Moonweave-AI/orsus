@@ -4,7 +4,7 @@
  * stores two date properties per task today, so this screen needs backend support (see registration notes).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Avatar, Button, EmptyState, Field, IconChevronLeft, IconChevronRight, IconClock, IconPlus, IconSparkle, IconTrash, Notice, Segmented, Select, Sheet, SkeletonRows, TextInput, cx, toast } from '../../ds/index.ts'
+import { Avatar, Button, Card, EmptyState, Field, IconChevronLeft, IconChevronRight, IconClock, IconPlus, IconSparkle, IconTrash, Notice, Segmented, Select, Sheet, SkeletonRows, TextInput, cx, toast } from '../../ds/index.ts'
 import { actions, isRemoteError, usePeople, useStore, type Task } from '../../store/index.ts'
 import { formatDate, loc, locale, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
@@ -23,6 +23,8 @@ const H1 = 21
 const ROW = 48
 const MIN = 60_000
 const SNAP = 15
+const HUES = ['indigo', 'emerald', 'teal', 'orange', 'rose', 'amber'] as const
+const hueOf = (b: PlanBlock): string => (b.state === 'proposed' ? 'fuchsia' : b.kind === 'event' ? 'sky' : b.kind === 'focus' ? 'violet' : HUES[[...(b.taskId ?? b.id)].reduce((n, ch) => n + ch.charCodeAt(0), 0) % HUES.length] ?? 'indigo')
 const dayStart = (ts: number): number => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime() }
 const addDays = (ts: number, n: number): number => { const d = new Date(ts); d.setDate(d.getDate() + n); return d.getTime() }
 const minutesOf = (ts: number): number => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes() }
@@ -245,7 +247,7 @@ export function PlannerScreen(_props: ScreenProps) {
   const wk = new Intl.DateTimeFormat(locale(lang), { weekday: 'short' })
 
   const grid = (
-    <div className={css.gridWrap}>
+    <Card className={css.gridWrap ?? ''} padded={false}>
       <div className={css.dayHeads} style={{ '--cols': days.length } as React.CSSProperties}>
         <span />
         {days.map((d) => <div key={d} className={css.dayHead} data-today={d === today || undefined}><span>{wk.format(d)}</span><strong>{new Date(d).getDate()}</strong></div>)}
@@ -260,7 +262,7 @@ export function PlannerScreen(_props: ScreenProps) {
                 onClick={(e) => { if (e.target === e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); openNew(d, ((e.clientY - r.top) / ROW) * 60 + H0 * 60) } }}
                 onDragOver={(e) => { if (e.dataTransfer.types.includes('text/plain')) { e.preventDefault(); setDropDay(d) } }} onDragLeave={() => { setDropDay(null) }}
                 onDrop={(e) => { e.preventDefault(); setDropDay(null); const id = e.dataTransfer.getData('text/plain'); const task = tray.find((x) => x.id === id); if (task) void scheduleFromTray(task, d, colFromEvent(e, d)) }}>
-                {d === today && now >= atMinutes(d, H0 * 60) && now < atMinutes(d, H1 * 60) && <span className={css.nowLine} style={{ top: `${((minutesOf(now) - H0 * 60) / 60) * ROW}px` } as React.CSSProperties} aria-label={t('planner.now')} />}
+                {d === today && now >= atMinutes(d, H0 * 60) && now < atMinutes(d, H1 * 60) && <span className={css.nowLine} style={{ top: `${((minutesOf(now) - H0 * 60) / 60) * ROW}px` } as React.CSSProperties} aria-label={t('planner.now')}><em>{formatDate(now, 'time')}</em></span>}
                 {placed.map(({ b, lane, lanes }) => {
                   const top = ((minutesOf(b.start) - H0 * 60) / 60) * ROW
                   const h = Math.max(((b.end - b.start) / MIN / 60) * ROW, 20)
@@ -269,7 +271,7 @@ export function PlannerScreen(_props: ScreenProps) {
                   return (
                     <div key={b.id} className={css.block} data-kind={b.kind} data-state={b.state} data-conflict={conflict || undefined} data-dragging={drag?.id === b.id || undefined} role="button" tabIndex={0}
                       aria-label={t('planner.a11y.block', { title, from: formatDate(b.start, 'time'), to: formatDate(b.end, 'time') })}
-                      style={{ top: `${top}px`, height: `${h}px`, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` } as React.CSSProperties}
+                      style={{ top: `${top}px`, height: `${h}px`, left: `calc(${(lane / lanes) * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)`, '--hue': `var(--dsx-cat-${hueOf(b)})`, '--hue-tint': `var(--dsx-cat-${hueOf(b)}-tint)`, '--hue-text': `var(--dsx-cat-${hueOf(b)}-text)` } as React.CSSProperties}
                       onPointerDown={(e) => { startDrag(e, b, 'move') }} onClick={(e) => { e.stopPropagation(); if (b.state === 'proposed') openEdit(b) }} onKeyDown={(e) => { onKey(e, b) }}>
                       <span className={css.bTitle}>{b.state === 'proposed' && <IconSparkle size={11} />}{title}</span>
                       {h >= 36 && <span className={css.bTime}>{formatDate(b.start, 'time')}–{formatDate(b.end, 'time')}{conflict && <em>{t('planner.conflict.badge')}</em>}{b.state === 'proposed' && <em>{t('planner.prop.badge')}</em>}</span>}
@@ -282,7 +284,7 @@ export function PlannerScreen(_props: ScreenProps) {
           })}
         </div>
       </div>
-    </div>
+    </Card>
   )
 
   const side = (
@@ -299,7 +301,7 @@ export function PlannerScreen(_props: ScreenProps) {
                   <strong>{loc(b.title, lang)}</strong>
                   <span className={css.propWhen}>{formatDate(b.start, 'weekday')} · {formatDate(b.start, 'time')}–{formatDate(b.end, 'time')}</span>
                   {b.reason && <p>{loc(b.reason, lang)}</p>}
-                  <div className={css.propBtns}><Button size="sm" variant="accent" onClick={() => { void accept(b) }}>{t('planner.prop.accept')}</Button><Button size="sm" variant="ghost" onClick={() => { void dismiss(b) }}>{t('planner.prop.dismiss')}</Button></div>
+                  <div className={css.propBtns}><Button size="sm" variant="link" onClick={() => { void accept(b) }}>{t('planner.prop.accept')}</Button><Button size="sm" variant="ghost" onClick={() => { void dismiss(b) }}>{t('planner.prop.dismiss')}</Button></div>
                 </li>
               )
             })}
@@ -315,7 +317,7 @@ export function PlannerScreen(_props: ScreenProps) {
               {tray.map((x) => (
                 <li key={x.id} draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', x.id); e.dataTransfer.effectAllowed = 'move' }}>
                   <span className={css.trayMain}><span className={css.trayTitle}>{loc(x.title, lang)}</span><span className={css.muted}><code>{x.key}</code>{x.due ? ` · ${t('planner.tray.due', { d: f.due(x.due) })}` : ''}</span></span>
-                  <Button size="sm" icon={<IconClock size={14} />} onClick={() => { void scheduleFromTray(x) }}>{t('planner.tray.schedule')}</Button>
+                  <Button className={css.trayAct ?? ''} size="sm" variant="ghost" icon={<IconClock size={14} />} onClick={() => { void scheduleFromTray(x) }}>{t('planner.tray.schedule')}</Button>
                 </li>
               ))}
             </ul>

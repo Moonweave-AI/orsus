@@ -6,6 +6,8 @@ import { BoardView, CalendarView, CellEditor, GalleryView, RowForm, TableView, T
 import { actions, store } from '../../store/index.ts'
 import { applyView, type DbDraft, type DbRow, type DbValue, type DbView, type PropKind, type ViewKind } from '../../store/domains/space.ts'
 import { loc as locText, useLang, useLoc, useT } from '../../i18n/index.ts'
+import { useNarrow } from '../../domain/client-ui-org/model.ts'
+import './i18nV4.ts'
 import { Page } from '../../app/Page.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
 import { navigate, setQuery } from '../../app/router.ts'
@@ -16,6 +18,8 @@ import css from './databases.module.css'
 
 const KINDS: PropKind[] = ['text', 'number', 'select', 'multiselect', 'date', 'checkbox', 'person', 'url']
 const VIEW_KINDS: ViewKind[] = ['table', 'board', 'calendar', 'timeline', 'gallery', 'form']
+/** Content width (px) below which sort, direction and filter collapse into one View options sheet. */
+const OPTIONS_INLINE_MIN = 900
 const DB_ICONS = ['🗂️', '🗺️', '🎙️', '📊', '🧾', '🧪']
 
 export function DatabaseList() {
@@ -85,6 +89,17 @@ export function DatabaseScreen({ params, query }: ScreenProps) {
   const [rowErr, setRowErr] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [schema, setSchema] = useState(false)
+  const [optsOpen, setOptsOpen] = useState(false)
+  const phone = useNarrow()
+  const [wrap, setWrap] = useState<HTMLDivElement | null>(null)
+  const [wrapW, setWrapW] = useState(0)
+  useEffect(() => {
+    if (!wrap) return
+    const ro = new ResizeObserver(() => { setWrapW(wrap.clientWidth) })
+    ro.observe(wrap)
+    return () => { ro.disconnect() }
+  }, [wrap])
+  const narrow = phone || (wrapW > 0 && wrapW < OPTIONS_INLINE_MIN)
   const [pName, setPName] = useState('')
   const [pKind, setPKind] = useState<PropKind>('text')
   const [pOpts, setPOpts] = useState('')
@@ -93,12 +108,13 @@ export function DatabaseScreen({ params, query }: ScreenProps) {
   const [draft, setDraft] = useState<DbView | null>(null)
   const [formDone, setFormDone] = useState(false)
   const saved = db?.views.find((v) => v.id === query.get('view')) ?? db?.views[0]
-  useEffect(() => { setDraft(saved ?? null); setFormDone(false) }, [saved?.id, db?.updatedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDraft(saved ?? null); setFormDone(false) }, [saved?.id, db?.updatedAt])
   const view = draft ?? saved
   const rows = useMemo(() => (db && view ? applyView(db, view) : []), [db, view])
   if (!db || !saved || !view) {
     return <Page width="content" title={t('space.db.notFound')}><EmptyState icon={<IconDatabase size={20} />} title={t('space.db.notFound')} primary={<Button onClick={() => { navigate(ROUTES_SPACE.databases) }}>{t('space.db.title')}</Button>} /></Page>
   }
+  const activeOpts = (view.filterProp ? 1 : 0) + (view.sortBy ? 1 : 0)
   const dirty = JSON.stringify(view) !== JSON.stringify(saved)
   const selectProps = db.props.filter((p) => p.kind === 'select')
   const dateProps = db.props.filter((p) => p.kind === 'date')
@@ -106,7 +122,10 @@ export function DatabaseScreen({ params, query }: ScreenProps) {
   const openRow = (r: DbRow | null): void => { setVals(r ? { ...r.values } : {}); setRowErr({}); setRowSheet({ row: r }) }
   const patchRow = (r: DbRow, values: Record<string, DbValue>): void => { actions.spaceExt.updateRow(db.id, r.id, values).catch((e: unknown) => { reportError(e, () => { patchRow(r, values) }) }) }
   const submit = async (fromForm = false): Promise<void> => {
-    setBusy(true); setRowErr({})
+    setRowErr({})
+    const title = tp ? vals[tp.id] : undefined
+    if (tp && (title === undefined || (typeof title === 'string' && title.trim() === ''))) { setRowErr({ [tp.id]: t('space.db.nameRequired') }); return }
+    setBusy(true)
     try {
       if (rowSheet?.row) await actions.spaceExt.updateRow(db.id, rowSheet.row.id, vals); else await actions.spaceExt.submitForm(db.id, vals)
       if (fromForm) { setFormDone(true); setVals({}) } else { setRowSheet(null); toast({ title: t('space.db.rowSaved'), tone: 'success' }) }
@@ -131,18 +150,20 @@ export function DatabaseScreen({ params, query }: ScreenProps) {
     <Page width="wide" title={`${db.icon} ${loc(db.name)}`} subtitle={loc(db.description)} breadcrumb={[{ label: t('space.db.title'), onClick: () => { navigate(ROUTES_SPACE.databases) } }, { label: loc(db.name) }]}
       actions={<>
         <Button icon={<IconSettings size={16} />} onClick={() => { setSchema(true) }}>{t('space.db.properties', { n: db.props.length })}</Button>
-        <Button variant="accent" icon={<IconPlus size={16} />} disabled={!canManage} onClick={() => { openRow(null) }}>{t('space.db.newRow')}</Button>
+        <Button variant={view.kind === 'form' ? 'ghost' : 'accent'} icon={<IconPlus size={16} />} disabled={!canManage} onClick={() => { openRow(null) }}>{t('space.db.newRow')}</Button>
       </>}
       tabs={<div className={css.tabsRow}>
-        <Tabs value={saved.id} onChange={(v) => { setQuery('view', v) }} label={t('space.db.views')} items={db.views.map((v) => ({ value: v.id, label: loc(v.name), icon: (() => { const I = VIEW_ICON[v.kind]; return <I size={14} /> })() }))} />
+        <div className={css.tabsScroll}><Tabs value={saved.id} onChange={(v) => { setQuery('view', v) }} label={t('space.db.views')} items={db.views.map((v) => ({ value: v.id, label: loc(v.name), icon: (() => { const I = VIEW_ICON[v.kind]; return <I size={14} /> })() }))} /></div>
         <Menu open={addMenu} onClose={() => { setAddMenu(false) }} portal align="end"
           items={VIEW_KINDS.map((k) => ({ id: k, label: t(`space.view.${k}`), disabled: (k === 'board' && selectProps.length === 0) || ((k === 'calendar' || k === 'timeline') && dateProps.length === 0) }))}
           onSelect={(k) => { setAddMenu(false); void addView(k as ViewKind) }}
-          anchor={<Button size="sm" variant="ghost" icon={<IconPlus size={14} />} aria-haspopup="menu" aria-expanded={addMenu} disabled={!canManage} onClick={() => { setAddMenu(!addMenu) }}>{t('space.db.addView')}</Button>} />
+          anchor={<Button size="sm" variant="ghost" iconOnly title={t('space.db.addView')} aria-label={t('space.db.addView')} icon={<IconPlus size={14} />} aria-haspopup="menu" aria-expanded={addMenu} disabled={!canManage} onClick={() => { setAddMenu(!addMenu) }} />} />
       </div>}>
+      <div ref={setWrap}>
       <StateGate empty={null}>
         {view.kind !== 'form' && (
           <div className={css.config} role="group" aria-label={t('space.db.viewSettings')}>
+            {narrow ? <Button size="sm" icon={<IconSettings size={14} />} aria-haspopup="dialog" onClick={() => { setOptsOpen(true) }}>{t('space.db.viewOptions')}{activeOpts > 0 ? ` · ${activeOpts}` : ''}</Button> : <>
             {view.kind === 'board' && <Field label={t('space.db.groupBy')} className={cx(css.cfg)}><Select value={view.groupBy ?? ''} onChange={(v) => { setDraft({ ...view, groupBy: v }) }} options={selectProps.map((p) => ({ value: p.id, label: locText(p.name, lang) }))} /></Field>}
             {(view.kind === 'calendar' || view.kind === 'timeline') && <Field label={t('space.db.dateBy')} className={cx(css.cfg)}><Select value={view.dateProp ?? ''} onChange={(v) => { setDraft({ ...view, dateProp: v }) }} options={dateProps.map((p) => ({ value: p.id, label: locText(p.name, lang) }))} /></Field>}
             {view.kind === 'table' && <>
@@ -155,12 +176,30 @@ export function DatabaseScreen({ params, query }: ScreenProps) {
                 {view.filterProp && <TextInput value={view.filterValue ?? ''} placeholder={t('space.db.filterValue')} aria-label={t('space.db.filterValue')} onChange={(e) => { setDraft({ ...view, filterValue: e.target.value }) }} />}
               </span>
             </Field>
+            </>}
             <span className={css.cfgActions}>
               {dirty && <Button variant="primary" size="sm" disabled={!canManage} onClick={() => { void saveView() }}>{t('space.db.saveView')}</Button>}
               {dirty && <Button variant="ghost" size="sm" onClick={() => { setDraft(saved) }}>{t('space.settings.discard')}</Button>}
               {db.views.length > 1 && !dirty && canManage && <Button variant="ghost" size="sm" icon={<IconTrash size={14} />} onClick={() => { void deleteView() }}>{t('space.db.deleteView')}</Button>}
             </span>
           </div>)}
+        <Sheet open={narrow && optsOpen && view.kind !== 'form'} onClose={() => { setOptsOpen(false) }} title={t('space.db.viewOptions')} subtitle={t('space.db.viewOptionsBody')} width={420}
+          footer={<Button variant="primary" onClick={() => { setOptsOpen(false) }}>{t('space.db.done')}</Button>}>
+          <div className={css.optsSheet}>
+            {view.kind === 'board' && <Field label={t('space.db.groupBy')} ><Select value={view.groupBy ?? ''} onChange={(v) => { setDraft({ ...view, groupBy: v }) }} options={selectProps.map((p) => ({ value: p.id, label: locText(p.name, lang) }))} /></Field>}
+            {(view.kind === 'calendar' || view.kind === 'timeline') && <Field label={t('space.db.dateBy')} ><Select value={view.dateProp ?? ''} onChange={(v) => { setDraft({ ...view, dateProp: v }) }} options={dateProps.map((p) => ({ value: p.id, label: locText(p.name, lang) }))} /></Field>}
+            {view.kind === 'table' && <>
+              <Field label={t('space.db.sortBy')} ><Select value={view.sortBy ?? ''} onChange={(v) => { const { sortBy: _s, ...rest } = view; void _s; setDraft(v ? { ...rest, sortBy: v } : rest) }} options={[{ value: '', label: t('space.db.none') }, ...db.props.map((p) => ({ value: p.id, label: locText(p.name, lang) }))]} /></Field>
+              <Field label={t('space.db.direction')} ><Select value={view.sortDir ?? 'asc'} onChange={(v) => { setDraft({ ...view, sortDir: v as 'asc' | 'desc' }) }} options={[{ value: 'asc', label: t('space.db.asc') }, { value: 'desc', label: t('space.db.desc') }]} /></Field>
+            </>}
+            <Field label={t('space.db.filter')} >
+              <span className={css.filter}>
+                <Select value={view.filterProp ?? ''} aria-label={t('space.db.filter')} onChange={(v) => { const { filterProp: _f, ...rest } = view; void _f; setDraft(v ? { ...rest, filterProp: v } : { ...rest, filterValue: '' }) }} options={[{ value: '', label: t('space.db.none') }, ...db.props.map((p) => ({ value: p.id, label: locText(p.name, lang) }))]} />
+                {view.filterProp && <TextInput value={view.filterValue ?? ''} placeholder={t('space.db.filterValue')} aria-label={t('space.db.filterValue')} onChange={(e) => { setDraft({ ...view, filterValue: e.target.value }) }} />}
+              </span>
+            </Field>
+          </div>
+        </Sheet>
         {view.kind === 'table' && <TableView {...vp} />}
         {view.kind === 'board' && <BoardView {...vp} />}
         {view.kind === 'calendar' && <CalendarView {...vp} />}
@@ -177,6 +216,7 @@ export function DatabaseScreen({ params, query }: ScreenProps) {
               </>}
           </div>)}
       </StateGate>
+      </div>
       <Sheet open={rowSheet !== null} onClose={() => { setRowSheet(null) }} title={rowSheet?.row ? rowTitle(db, rowSheet.row, lang) || t('space.db.editRow') : t('space.db.newRow')}
         footer={<><Button variant="ghost" onClick={() => { setRowSheet(null) }}>{t('common.cancel')}</Button>{rowSheet?.row && <Button variant="danger" onClick={() => { const id = rowSheet.row?.id; if (id) void actions.spaceExt.deleteRow(db.id, id).then(() => { setRowSheet(null) }) }}>{t('common.delete')}</Button>}<Button variant="accent" loading={busy} disabled={!canManage} onClick={() => { void submit() }}>{t('common.save')}</Button></>}>
         <RowForm db={db} props={db.props} values={vals} errors={rowErr} onChange={(id, v) => { setVals({ ...vals, [id]: v }) }} />

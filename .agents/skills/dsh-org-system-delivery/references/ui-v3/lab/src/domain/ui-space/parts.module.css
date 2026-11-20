@@ -2,11 +2,11 @@
 [data-accent-tile='indigo'] { --tile-bg: var(--dsx-preset-indigo); } [data-accent-tile='violet'] { --tile-bg: var(--dsx-preset-violet); } [data-accent-tile='teal'] { --tile-bg: var(--dsx-preset-teal); } [data-accent-tile='green'] { --tile-bg: var(--dsx-preset-green); } [data-accent-tile='amber'] { --tile-bg: var(--dsx-preset-amber); } [data-accent-tile='rose'] { --tile-bg: var(--dsx-preset-rose); }
 .iconPicker { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .iconGrid { display: flex; gap: 4px; flex-wrap: wrap; }
-.iconBtn { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--dsw-radius-md); font-size: 16px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--dsx-hairline); }
+.iconBtn { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--dsw-radius-md); font-size: 16px; cursor: pointer; }
 .iconBtn:hover { background: var(--dsx-hover); }
 .iconBtn[aria-checked='true'] { background: var(--dsx-accent-soft); box-shadow: inset 0 0 0 2px var(--dsx-accent-fill); }
 .iconBtn:focus-visible, .accentBtn:focus-visible { outline: 2px solid var(--dsx-ring); outline-offset: 2px; }
-.customIcon { width: 72px; text-align: center; }
+.customIcon { width: 104px; text-align: center; }
 .accents { display: flex; gap: 8px; flex-wrap: wrap; }
 .accentBtn { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; color: var(--dsx-on-accent); background: var(--tile-bg); box-shadow: 0 0 0 1px var(--dsx-hairline); }
 .accentBtn[aria-checked='true'] { box-shadow: 0 0 0 2px var(--dsx-surface), 0 0 0 4px var(--dsx-text-1); }
