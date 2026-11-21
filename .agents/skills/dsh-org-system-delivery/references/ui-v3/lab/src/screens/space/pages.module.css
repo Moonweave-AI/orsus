@@ -18,3 +18,4 @@
 .topActions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 760px) { .article { padding: 0 16px 28px; } .cover { margin: 0 -16px; height: 64px; } .titleRow { margin-left: 0; margin-top: -20px; } }
 @media (max-width: 560px) { .lbl { display: none; } }
+.actions .purge.purge.purge { color: var(--dsx-danger); }

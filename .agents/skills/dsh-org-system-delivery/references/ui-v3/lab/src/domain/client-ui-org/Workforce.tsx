@@ -2,8 +2,8 @@
  * Workforce: the hiring → probation → offboarding → archive pipeline (who is joining, being reviewed or leaving).
  * "Members & agents" answers who is here; this page answers what needs a decision.
  */
-import { useEffect } from 'react'
-import { Avatar, BentoCell, BentoGrid, BoardColumn, Button, Card, CardBody, CardHeader, EmptyState, IconChevronRight, IconPlus, KpiCard, ListRow, StatusChip, Tabs, cx } from '../../ds/index.ts'
+import { useEffect, useState } from 'react'
+import { Avatar, BentoCell, BentoGrid, BoardColumn, Button, Card, CardBody, CardHeader, EmptyState, IconChevronRight, IconMore, IconPlus, KpiCard, ListRow, Menu, StatusChip, Tabs, cx } from '../../ds/index.ts'
 import { Funnel, ProgressBar, RadarChart } from '../../ds/charts/index.ts'
 import { loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
@@ -164,27 +164,41 @@ function OffboardingTab({ wf }: { wf: WF }) {
   )
 }
 
-function ArchivedTab({ wf }: { wf: WF }) {
+function ArchivedRow({ r, wf, decide }: { r: WF['archived'][number]; wf: WF; decide: (id: Id, ok: boolean) => Promise<void> }) {
   const t = useT()
   const lang = useLang()
   const org = useOrgData()
+  const [menu, setMenu] = useState(false)
+  const ob = wf.offboardingFor(r.id)
+  const pending = wf.rehires.find((x) => x.residentId === r.id && x.state === 'pending')
+  const role = org.roleView(r.roleId)
+  const items = [
+    ...(ob ? [{ id: 'receipt', label: t('org.arch.receipt') }] : []),
+    ...(pending ? [{ id: 'decline', label: t('org.decline') }] : []),
+  ]
+  return (
+    <ListRow leading={<Avatar kind="agent" name={loc(r.name, lang)} size={32} />} title={loc(r.name, lang)}
+      subtitle={`${role ? loc(role.role.name, lang) : ''} · ${org.circleName(r.circleId)} · ${(Date.now() - (r.archivedAt ?? r.updatedAt) < 6e4 ? t('org.arch.archivedNow') : t('org.arch.archivedAt', { when: relativeTime(r.archivedAt ?? r.updatedAt, lang) }))}`}
+      trailing={<span className={css.arcTrail}>
+        {pending
+          ? <><StatusChip status="needs-you" label={t('org.arch.rehirePending')} /><Button size="sm" variant="ghost" onClick={() => { void decide(pending.id, true) }}>{t('org.approve')}</Button></>
+          : <Button size="sm" variant="ghost" onClick={() => { navigate(`/workforce/rehire/${r.id}`) }}>{t('org.arch.rehire')}</Button>}
+        {items.length > 0 && (
+          <Menu open={menu} onClose={() => { setMenu(false) }} portal align="end" items={items}
+            onSelect={(x) => { setMenu(false); if (x === 'receipt' && ob) navigate(`/workforce/offboarding/${ob.o.id}`); else if (x === 'decline' && pending) void decide(pending.id, false) }}
+            anchor={<Button iconOnly size="sm" variant="ghost" aria-label={t('org.arch.more')} aria-haspopup="menu" aria-expanded={menu} icon={<IconMore size={16} />} onClick={() => { setMenu(!menu) }} />} />
+        )}
+      </span>} />
+  )
+}
+
+function ArchivedTab({ wf }: { wf: WF }) {
+  const t = useT()
   const decide = async (id: Id, ok: boolean): Promise<void> => { try { await actions.workforcePage.decideProposal(id, ok) } catch (e) { reportError(e) } }
   if (wf.archived.length === 0) return <Card><EmptyState illustration="agents" title={t('org.arch.empty')} body={t('org.arch.emptyBody')} /></Card>
   return (
     <Card padded={false} className={css.rowsCard}>
-      {wf.archived.map((r) => {
-        const ob = wf.offboardingFor(r.id)
-        const pending = wf.rehires.find((x) => x.residentId === r.id && x.state === 'pending')
-        const role = org.roleView(r.roleId)
-        return (
-          <ListRow key={r.id} leading={<Avatar kind="agent" name={loc(r.name, lang)} size={32} />} title={loc(r.name, lang)}
-            subtitle={`${role ? loc(role.role.name, lang) : ''} · ${org.circleName(r.circleId)} · ${(Date.now() - (r.archivedAt ?? r.updatedAt) < 6e4 ? t('org.arch.archivedNow') : t('org.arch.archivedAt', { when: relativeTime(r.archivedAt ?? r.updatedAt, lang) }))}`}
-            trailing={<span className={css.arcTrail}>
-              {ob && !pending && <Button size="sm" variant="ghost" onClick={() => { navigate(`/workforce/offboarding/${ob.o.id}`) }}>{t('org.arch.receipt')}</Button>}
-              {pending ? <><StatusChip status="needs-you" label={t('org.arch.rehirePending')} /><Button size="sm" variant="ghost" onClick={() => { void decide(pending.id, false) }}>{t('org.decline')}</Button><Button size="sm" variant="ghost" onClick={() => { void decide(pending.id, true) }}>{t('org.approve')}</Button></> : <Button size="sm" variant="ghost" onClick={() => { navigate(`/workforce/rehire/${r.id}`) }}>{t('org.arch.rehire')}</Button>}
-            </span>} />
-        )
-      })}
+      {wf.archived.map((r) => <ArchivedRow key={r.id} r={r} wf={wf} decide={decide} />)}
     </Card>
   )
 }

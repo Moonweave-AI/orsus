@@ -86,7 +86,7 @@ defineDict('org', {
   'off.steps': 'Steps', 'off.failedTitle': 'Execution failed', 'off.stalledTitle': 'Execution stopped', 'off.failedAt': 'Stopped at: {step}.', 'off.resumeHint': 'Finished steps are not repeated.', 'off.resume': 'Resume',
   'off.rejectedTitle': 'Offboarding rejected', 'off.rejectedBody': '{name} went back to work.', 'off.receiptTitle': 'Archived', 'off.receiptBody': '{name} was archived {when}. Memory and charter are kept.', 'off.receiptBodyNow': '{name} was just archived. Memory and charter are kept.', 'off.gone': 'This offboarding no longer exists',
   // archived and rehire
-  'arch.empty': 'No archived agents', 'arch.emptyBody': 'Offboarded agents are kept here and can be rehired.', 'arch.archivedAt': 'archived {when}', 'arch.archivedNow': 'archived just now', 'arch.receipt': 'Receipt', 'arch.rehire': 'Rehire', 'arch.rehirePending': 'Rehire proposed',
+  'arch.empty': 'No archived agents', 'arch.emptyBody': 'Offboarded agents are kept here and can be rehired.', 'arch.archivedAt': 'archived {when}', 'arch.archivedNow': 'archived just now', 'arch.receipt': 'Receipt', 'arch.more': 'More actions', 'arch.rehire': 'Rehire', 'arch.rehirePending': 'Rehire proposed',
   'rehire.title': 'Rehire {name}', 'rehire.body': 'It returns with its memory and charter, on a short probation.', 'rehire.note': 'Why bring it back', 'rehire.noteHelp': 'The owner sees this with the proposal.', 'rehire.defaultNote': 'Needed again.', 'rehire.propose': 'Propose rehire', 'rehire.proposed': 'Proposed rehiring {name}',
   'rehire.roleVacant': '{role} is vacant, so it returns to that role.', 'rehire.roleFilled': '{role} now has a holder. It returns without a role.',
 }, {
@@ -164,7 +164,7 @@ defineDict('org', {
   'off.detailTitle': '下线{name}', 'off.detailShort': '下线详情', 'off.awaiting': '等待所有者', 'off.awaitingBody': '批准后开始执行下面的步骤；驳回则让智能体继续工作。', 'off.holdApprove': '长按以批准', 'off.approvedToast': '已开始下线{name}', 'off.rejectedToast': '{name}继续留任',
   'off.steps': '步骤', 'off.failedTitle': '执行失败', 'off.stalledTitle': '执行已中断', 'off.failedAt': '停在：{step}。', 'off.resumeHint': '已完成的步骤不会重复执行。', 'off.resume': '继续',
   'off.rejectedTitle': '下线方案已驳回', 'off.rejectedBody': '{name}已恢复工作。', 'off.receiptTitle': '已归档', 'off.receiptBody': '{name}已于{when}归档，记忆与章程已保留。', 'off.receiptBodyNow': '{name}刚刚归档，记忆与章程已保留。', 'off.gone': '这个下线流程已不存在',
-  'arch.empty': '没有已归档的智能体', 'arch.emptyBody': '下线的智能体会保存在这里，可以重新聘用。', 'arch.archivedAt': '{when}归档', 'arch.archivedNow': '刚刚归档', 'arch.receipt': '回执', 'arch.rehire': '重新聘用', 'arch.rehirePending': '已提议重新聘用',
+  'arch.empty': '没有已归档的智能体', 'arch.emptyBody': '下线的智能体会保存在这里，可以重新聘用。', 'arch.archivedAt': '{when}归档', 'arch.archivedNow': '刚刚归档', 'arch.receipt': '回执', 'arch.more': '更多操作', 'arch.rehire': '重新聘用', 'arch.rehirePending': '已提议重新聘用',
   'rehire.title': '重新聘用{name}', 'rehire.body': '它会带着原有的记忆与章程回来，并进入一段短试用期。', 'rehire.note': '为什么要请它回来', 'rehire.noteHelp': '所有者会连同方案一起看到。', 'rehire.defaultNote': '再次需要它。', 'rehire.propose': '提议重新聘用', 'rehire.proposed': '已提议重新聘用{name}',
   'rehire.roleVacant': '“{role}”仍然空缺，它会回到这个岗位。', 'rehire.roleFilled': '“{role}”已有任职者，它将不带岗位回来。',
 })

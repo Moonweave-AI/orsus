@@ -18,7 +18,7 @@ function TaskRow({ task, selected }: { task: Task; selected: boolean }) {
   const s = effStatus(task)
   const open = (): void => { navigate(workHref(`/work/task/${task.id}`)) }
   return (
-    <div className={css.trow} role="button" tabIndex={0} aria-pressed={selected} data-selected={selected || undefined} onClick={open}
+    <div className={css.trow} data-return-focus={`task-${task.id}`} role="button" tabIndex={0} aria-pressed={selected} data-selected={selected || undefined} onClick={open}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open() } }}>
       <StatusGlyph status={s} />
       <code className={css.tkey}>{task.key}</code>

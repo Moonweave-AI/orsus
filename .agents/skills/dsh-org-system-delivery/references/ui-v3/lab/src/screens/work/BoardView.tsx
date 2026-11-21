@@ -85,7 +85,7 @@ export function BoardView({ tasks, selectedId, onAdd }: { tasks: Task[]; selecte
               {items.map((x) => {
                 const c = card(x)
                 return (
-                  <article key={x.id} className={cx(css.tcard, x.id === selectedId && css.tcardSel, (dragId === x.id || pending[x.id] !== undefined) && css.tcardDrag)} data-p={x.priority}
+                  <article key={x.id} data-return-focus={`task-${x.id}`} className={cx(css.tcard, x.id === selectedId && css.tcardSel, (dragId === x.id || pending[x.id] !== undefined) && css.tcardDrag)} data-p={x.priority}
                     draggable aria-roledescription={t('work.board.draggable')} tabIndex={0} role="button" aria-pressed={x.id === selectedId} aria-label={loc(x.title, lang)}
                     onDragStart={(e: DragEvent) => { e.dataTransfer.setData('text/plain', x.id); e.dataTransfer.effectAllowed = 'move'; setDragId(x.id) }}
                     onDragEnd={() => { setDragId(null); setOver(null) }}

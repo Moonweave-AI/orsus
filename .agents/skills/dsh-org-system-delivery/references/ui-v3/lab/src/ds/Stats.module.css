@@ -99,5 +99,6 @@
 .kpiFoot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
 .comparison { font: var(--dsx-type-meta); color: var(--dsw-alias-label-tertiary); }
 .kpiChart { margin-top: auto; min-width: 0; }
-.kpiSplit { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: auto; }
+.kpiSplit { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; margin-top: auto; }
+.kpiSplit > .kpiFigures { flex: 1 0 auto; }
 .kpiChartEnd { flex: none; }

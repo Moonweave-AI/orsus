@@ -130,13 +130,14 @@ function KpiBand({ data }: { data: OrgData }) {
   const t = useT()
   const f = useFormat()
   const state = useScreenState()
+  const compactBand = useNarrow(480)
   if (state === 'loading' || state === 'empty' || state === 'error' || state === 'forbidden') return null
   const r = data.tree.reduce((a, c) => ({ roles: a.roles + c.rollup.roles, vac: a.vac + c.rollup.vacancies, agents: a.agents + c.rollup.agents, humans: a.humans + c.rollup.humans, cost: a.cost + c.rollup.cost, budget: a.budget + c.rollup.budget }), { roles: 0, vac: 0, agents: 0, humans: 0, cost: 0, budget: 0 })
   const filled = r.roles - r.vac
   return (
     <BentoGrid columns={4} className={cx(css.kpiBand)}>
       <KpiCard icon={<IconOrg size={16} />} label={t('org.stat.circles')} value={data.circles.length} comparison={t('org.stat.holdersMix', { people: r.humans, agents: r.agents })} />
-      <KpiCard icon={<IconUsers size={16} />} label={t('org.stat.roles')} value={filled} unit={t('org.stat.ofRoles', { n: r.roles })} chartPlacement="end" chart={<RadialProgress value={r.roles > 0 ? (filled / r.roles) * 100 : 0} size={64} thickness={8} from="indigo" to="violet" ariaLabel={t('org.stat.roles')} />} />
+      <KpiCard icon={<IconUsers size={16} />} label={t('org.stat.roles')} value={filled} unit={t('org.stat.ofRoles', { n: r.roles })} chartPlacement={compactBand ? 'bottom' : 'end'} chart={<RadialProgress value={r.roles > 0 ? (filled / r.roles) * 100 : 0} size={compactBand ? 60 : 64} thickness={compactBand ? 6 : 8} from="indigo" to="violet" ariaLabel={t('org.stat.roles')} />} />
       <KpiCard icon={<IconPlus size={16} />} label={t('org.stat.vacancies')} value={r.vac} {...(r.vac > 0 ? { delta: { text: t('org.stat.hireHint'), tone: 'bad' as const } } : { delta: { text: t('org.stat.allFilled'), tone: 'good' as const } })} />
       <KpiCard label={t('org.stat.agentCost')} value={f.money(Math.round(r.cost))} comparison={t('org.stat.ofBudget', { n: f.money(r.budget) })} chart={<ProgressBar value={r.budget > 0 ? (r.cost / r.budget) * 100 : 0} color="violet" to="indigo" size="sm" ariaLabel={t('org.stat.agentCost')} />} />
     </BentoGrid>

@@ -92,7 +92,7 @@ function Folders({ space, canManage }: { space: Space; canManage: boolean }) {
   }
   const detach = async (m: Mount): Promise<void> => {
     const ok = await confirm({ title: t('space.folders.detachTitle'), body: t('space.folders.detachBody', { path: m.path }), confirmLabel: t('space.folders.detach'), tone: 'danger' })
-    if (!ok) return
+    if (!ok) { setTimeout(() => { document.querySelector<HTMLElement>(`[data-return-focus="folder-more-${m.id}"]`)?.focus({ preventScroll: true }) }, 260); return }
     try { await actions.space.detachMount(space.id, m.id); toast({ title: t('space.folders.detached'), tone: 'success', action: { label: t('common.undo'), onClick: () => { void actions.space.attachMount(space.id, m.path) } } }) } catch (e) { reportError(e) }
   }
   return (
@@ -111,7 +111,7 @@ function Folders({ space, canManage }: { space: Space; canManage: boolean }) {
                 <Menu open={menuFor === m.id} onClose={() => { setMenuFor(null) }} portal align="end"
                   items={[{ id: 'sync', label: t('space.folders.sync'), icon: <IconSync size={14} />, disabled: !canManage }, { type: 'separator', id: 's' }, { id: 'detach', label: t('space.folders.detach'), icon: <IconTrash size={14} />, danger: true, disabled: !canManage }]}
                   onSelect={(x) => { setMenuFor(null); if (x === 'sync') void sync(m); else void detach(m) }}
-                  anchor={<Button iconOnly size="sm" variant="ghost" aria-label={t('space.folders.more')} aria-haspopup="menu" aria-expanded={menuFor === m.id} icon={<IconMore size={16} />} onClick={() => { setMenuFor(menuFor === m.id ? null : m.id) }} />} />
+                  anchor={<Button iconOnly size="sm" variant="ghost" data-return-focus={`folder-more-${m.id}`} aria-label={t('space.folders.more')} aria-haspopup="menu" aria-expanded={menuFor === m.id} icon={<IconMore size={16} />} onClick={() => { setMenuFor(menuFor === m.id ? null : m.id) }} />} />
               </span>} />))}</div>}
         {canManage && (
           <form className={css.addFolder} onSubmit={(e) => { e.preventDefault(); void add() }}>

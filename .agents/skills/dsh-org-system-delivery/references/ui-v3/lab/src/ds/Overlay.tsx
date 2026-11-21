@@ -26,6 +26,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   shortcutModal?: string
 }) {
   const labels = useDsLabels()
+  useReturnFocus(open)
   return (
     <Modal open={open} onClose={onClose} title={title} closeLabel={closeLabel ?? labels.close} {...(description !== undefined && { description })}
       footer={footer} className={cx(css.dialog, css[size])} {...(shortcutModal !== undefined && { shortcutModal })}>
@@ -78,15 +79,20 @@ function useReturnFocus(open: boolean): void {
     const byText = (): HTMLElement | null => text === '' ? null
       : [...document.querySelectorAll<HTMLElement>(trigger.tagName)].find(el => !el.closest('[role="dialog"]') && (el.innerText ?? '').trim() === text) ?? null
     return () => {
-      setTimeout(() => {
+      const startedAt = Date.now()
+      const attempt = (): void => {
         const active = document.activeElement
         if (active !== null && active !== document.body && !active.closest('[role="dialog"][aria-modal="true"]')) return
-        if (document.querySelector('[role="dialog"][aria-modal="true"]') !== null) return
+        const modalOpen = document.querySelector('[role="dialog"][aria-modal="true"]') !== null
         const found = trigger.isConnected ? trigger
           : key !== null ? document.querySelector<HTMLElement>(`[data-return-focus="${CSS.escape(key)}"], #${CSS.escape(key)}`)
             : label !== null ? document.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`) : byText()
-        found?.focus({ preventScroll: true })
-      }, 240)
+        if (!modalOpen && found !== null) { found.focus({ preventScroll: true }); return }
+        if (!modalOpen && Date.now() - startedAt > 2000) return
+        if (modalOpen && Date.now() - startedAt > 400) return
+        setTimeout(attempt, 80)
+      }
+      setTimeout(attempt, 240)
     }
   }, [open])
 }

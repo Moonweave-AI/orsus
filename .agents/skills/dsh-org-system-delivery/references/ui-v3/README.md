@@ -26,10 +26,6 @@ Open `http://localhost:8832/` for the lab (screen and flow index, flow player, i
 Type check: `cd lab && ../../../../../../node_modules/.pnpm/typescript@6.0.3/node_modules/typescript/bin/tsc -p tsconfig.json --noEmit` (the lab is outside the repository TypeScript programs and gates).
 
 ## Known limits
-Every flow step is reachable. The create, edit, undo, restore and Creator-conversation paths were clicked through, and almost every screen was viewed at 1440 light zh, 1440 dark en, 1024 light en, 390 dark zh and 390 light en. A few cells and interactions remain unchecked: trash with items in Space, a real-mouse hold on hold-to-confirm (only synthetic pointer events were used), and compact density on org and Space screens. Small known defects:
-- Focus falls to the page body after a route-driven task sheet or the folder-unlink confirmation closes.
-- Radar axis labels are truncated on narrow probation cards.
-- The org KPI row is cramped at 390.
-- Archived rows show two text actions.
+Every flow step is reachable. The create, edit, undo, restore and Creator-conversation paths were clicked through, and almost every screen was viewed at 1440 light zh, 1440 dark en, 1024 light en, 390 dark zh and 390 light en, plus compact density on org and Space screens. Hold-to-confirm works with a 1 s pointer press or a held Space/Enter key; the browser tools available here cannot produce a real 1 s press, so the hold was checked with timed synthetic events and quick real taps (which correctly do not confirm).
 
 The Inter font files are redistributed under the SIL Open Font License (`lab/src/fonts/Inter-OFL.txt`).

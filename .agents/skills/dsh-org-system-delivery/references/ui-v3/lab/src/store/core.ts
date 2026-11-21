@@ -96,7 +96,7 @@ export class StoreCore extends Emitter {
   }
   get<K extends CollectionName>(coll: K, id: Id): Item<K> | undefined { return this.list(coll).find((e) => e.id === id) as Item<K> | undefined }
 
-  insert<K extends CollectionName>(coll: K, entity: Item<K>, type: string, summary: Text = 'Created'): Item<K> {
+  insert<K extends CollectionName>(coll: K, entity: Item<K>, type: string, summary: Text = { en: 'Created', zh: '已创建' }): Item<K> {
     const e = entity as AnyEntity
     this.put(coll, [...this.list(coll), e])
     this.pushRevision(type, { ...e, revision: 0 }, e, summary)
@@ -126,11 +126,11 @@ export class StoreCore extends Emitter {
   }
   /** Soft delete into the trash; the returned token undoes it for 8 seconds (the item stays restorable from the trash). */
   softDelete<K extends CollectionName>(coll: K, id: Id, type: string): { undoToken: string; expiresAt: number } {
-    this.update(coll, id, { deletedAt: Date.now() } as Partial<Item<K>>, type, 'Moved to trash', { verb: 'deleted' })
+    this.update(coll, id, { deletedAt: Date.now() } as Partial<Item<K>>, type, { en: 'Moved to trash', zh: '已移到回收站' }, { verb: 'deleted' })
     return { undoToken: this.registerUndo(() => { this.restore(coll, id, type) }), expiresAt: Date.now() + 8000 }
   }
   archive<K extends CollectionName>(coll: K, id: Id, type: string): { undoToken: string } {
-    this.update(coll, id, { archivedAt: Date.now() } as Partial<Item<K>>, type, 'Archived', { verb: 'archived' })
+    this.update(coll, id, { archivedAt: Date.now() } as Partial<Item<K>>, type, { en: 'Archived', zh: '已归档' }, { verb: 'archived' })
     return { undoToken: this.registerUndo(() => { this.restore(coll, id, type) }) }
   }
   /** Run the undo registered by softDelete/archive. Returns false once the 8s window has passed. */
@@ -149,7 +149,7 @@ export class StoreCore extends Emitter {
     delete next.deletedAt
     delete next.archivedAt
     this.put(coll, this.list(coll).map((e) => (e.id === id ? next : e)))
-    this.pushRevision(type, cur, next, 'Restored')
+    this.pushRevision(type, cur, next, { en: 'Restored', zh: '已恢复' })
     this.log('restored', type, next)
     this.commit(this.state)
   }

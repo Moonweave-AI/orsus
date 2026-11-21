@@ -27,6 +27,24 @@ export interface RadarChartProps extends ChartCommon {
   onHiddenChange?: ((next: string[]) => void) | undefined
 }
 
+const CJK = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/
+const textW = (v: string): number => [...v].reduce((n, ch) => n + (CJK.test(ch) ? 12 : 6.4), 0)
+
+/** Split an axis label into at most two lines that fit `room` px; the second line is ellipsized when still too long. */
+function wrapLabel(label: string, room: number): string[] {
+  if (textW(label) <= room) return [label]
+  const chars = [...label]
+  const words = label.split(' ')
+  let first = ''
+  if (words.length > 1) {
+    for (const w of words) { const next = first === '' ? w : `${first} ${w}`; if (first !== '' && textW(next) > room) break; first = next }
+  } else {
+    for (const ch of chars) { if (textW(first + ch) > room) break; first += ch }
+  }
+  if (first === '') first = chars[0] ?? ''
+  return [first, fit(label.slice(first.length).trim(), room)]
+}
+
 /** Radar (spider) chart. */
 export function RadarChart({ axes, series, max = 5, rings = 4, format, legend = true, hiddenIds, onHiddenChange, height = 300, ariaLabel, className, loading, emptyLabel }: RadarChartProps) {
   const t = useT()
@@ -81,7 +99,16 @@ export function RadarChart({ axes, series, max = 5, rings = 4, format, legend = 
               {axes.map((a, i) => {
                 const p = polar(g.cx, g.cy, g.r + 14, ang(i))
                 const s = Math.sin(ang(i))
-                return <text key={a.id} x={p[0]} y={p[1]} textAnchor={Math.abs(s) < 0.2 ? 'middle' : s > 0 ? 'start' : 'end'} dominantBaseline="central" className={active === i ? css.axisOn : undefined}>{fit(a.label, Math.abs(s) < 0.2 ? g.labelPad * 2 : g.labelPad - 16)}</text>
+                const narrow = W < 300
+                const mid = Math.abs(s) < 0.2 || (narrow && Math.abs(s) < 0.9)
+                const low = narrow && Math.abs(s) >= 0.2 && p[1] > g.cy ? 6 : 0
+                const room = Math.max(24, mid ? Math.min(p[0], W - p[0]) * 2 - 4 : (s > 0 ? W - p[0] : p[0]) - 2)
+                const lines = wrapLabel(a.label, room)
+                return (
+                  <text key={a.id} x={p[0]} y={p[1] + low - (lines.length - 1) * 6.5} textAnchor={mid ? 'middle' : s > 0 ? 'start' : 'end'} dominantBaseline="central" className={active === i ? css.axisOn : undefined}>
+                    {lines.map((l, k) => <tspan key={k} x={p[0]} dy={k === 0 ? 0 : 13}>{l}</tspan>)}
+                  </text>
+                )
               })}
             </g>
             {visible.map((s, si) => {

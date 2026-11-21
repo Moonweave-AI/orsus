@@ -74,7 +74,7 @@ export function TrashScreen() {
             <ListRow key={p.id} leading={<span className={css.icon}>{p.icon}</span>} title={loc(p.title) || t('space.page.untitled')} subtitle={t('space.trash.deleted', { when: relativeTime(p.deletedAt ?? 0, lang) })}
               trailing={<span className={css.actions}>
                 <Button size="sm" icon={<IconRestore size={14} />} onClick={() => { void act(() => actions.space.untrashPage(p.id), t('space.trash.restored')) }}>{t('common.restore')}</Button>
-                <Button size="sm" variant="danger-soft" holdToConfirm aria-label={t('space.trash.holdLabel')} onConfirm={() => { purge(p.id) }}>{t('space.trash.hold')}</Button>
+                <Button size="sm" variant="ghost" className={css.purge} holdToConfirm aria-label={t('space.trash.holdLabel')} onConfirm={() => { purge(p.id) }}>{t('space.trash.hold')}</Button>
               </span>} />))}</div>}
       </StateGate>
     </Page>
