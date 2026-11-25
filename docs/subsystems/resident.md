@@ -503,6 +503,14 @@ registerIdentityMessage(reader: ResidentIdentityMessageReader): () => void
 archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>
 
 /**
+ * Apply a durable passing probation for a current resident enrollment.
+ * @param id - resident whose Workforce probation passed.
+ * @param settledAt - epoch milliseconds of the persisted passing transition.
+ * @returns whether the change was applied, already effective, or no longer eligible.
+ */
+activateProbation(id: ResidentId, settledAt: number): Promise<ResidentProbationActivation>
+
+/**
  * Restore an archived identity in probation using its latest applied charter. Memory and Session associations stay intact.
  * No grants are restored; the caller must obtain fresh approvals before granting access.
  * Repeating the same approval and reason returns the restored identity without another change.

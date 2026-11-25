@@ -49,6 +49,7 @@ import { createDeleteToastSource, ScheduleDeleteToast } from './DeleteToast.tsx'
 import { SCHEDULE_TASK_ID, SCHEDULE_TASK_KIND, scheduleTaskDefinition } from './definition.ts'
 import { ScheduleCatalogAction } from './ScheduleCatalogAction.tsx'
 import { ScheduleTurnCard, type ScheduleTurnCardInjected } from './ScheduleTurnCard.tsx'
+import { RuleProposalTurn } from './RuleProposalTurn.tsx'
 import { scheduleTurnDefinition } from './schedule-turn.ts'
 import { ScheduleTaskTab, type ScheduleTaskBindingInjected, type ScheduleTaskCatalogInjected, type ScheduleTaskTabInjected } from './ScheduleTaskTab.tsx'
 import { ScheduleTaskTabTitle } from './ScheduleTaskTabTitle.tsx'
@@ -58,6 +59,7 @@ import { createSessionScheduleSource, type SessionScheduleSourceFactory } from '
 import { TaskTabBindings } from './task-tab-bindings.ts'
 import { TaskManagerPage, type TaskManagerInjected } from './TaskManagerPage.tsx'
 import type { TaskDetailInjected } from './TaskDetail.tsx'
+import type { CreateScheduleFromEditor } from './ScheduleEditor.tsx'
 import { TaskManagerIcon } from './TaskManagerIcon.tsx'
 import { sessionLinkState } from './session-link.ts'
 import { en, NS, zh, type ScheduleCatalogKey } from './locales.ts'
@@ -65,10 +67,30 @@ import { en as managerEn, zh as managerZh, type TaskManagerKey } from './task-ma
 
 export {
   AutomationRuleRegistry, type AutomationRuleDetailProps, type AutomationRuleFeed, type AutomationRuleRow, type AutomationRuleSource,
+  type AutomationRuleProposalProps,
 } from './automation-rules.ts'
 
 const MANAGER_NS = 'schedule.manager'
 const PANEL_ID = 'schedules' as MainPanelId
+
+function creatorCopy(dictionary: typeof managerZh, kind: 'schedule' | 'rule') {
+  const suggestions = kind === 'schedule' ? [
+    ['weekly', 'creator.weekly', 'creator.scheduleExample'],
+    ['daily', 'creator.daily', 'creator.scheduleExample'],
+    ['monthly', 'creator.monthly', 'creator.scheduleExample'],
+  ] as const : [
+    ['rule', 'creator.rule', 'creator.ruleExample'],
+    ['comment', 'creator.comment', 'creator.ruleExample'],
+    ['assign', 'creator.assign', 'creator.ruleExample'],
+  ] as const
+  return {
+    title: dictionary['creator.heading'],
+    description: dictionary['creator.description'],
+    suggestions: suggestions.map(([id, label, description]) => ({
+      id, label: dictionary[label], description: dictionary[description], prompt: dictionary[label],
+    })),
+  }
+}
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -104,14 +126,20 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-schedule: dictionaries')
   ctx.effect(() => ctx.locale.register(MANAGER_NS, { zh: managerZh, en: managerEn }), 'ui-schedule: manager dictionaries')
   const t = ctx.locale.bind(MANAGER_NS)
-  const openScheduleCreator = (): boolean => {
+  const openCreator = (kind: 'schedule' | 'rule'): boolean => {
+    if (ctx.sessions.list.getSnapshot().phase !== 'ready' || ctx.workspaces.list.getSnapshot().phase !== 'ready') return false
     const layout = ctx.get('layout')
-    if (layout === undefined) ctx.uiWorkspace.startSession()
-    else ctx.uiWorkspace.startSession(undefined, { source: {
-      id: PANEL_ID, label: t('panel'), restore: () => { layout.selectPanel(PANEL_ID) },
-    }, label: t('empty.action') })
+    ctx.uiWorkspace.startSession(undefined, {
+      fresh: true,
+      agentPreset: kind === 'schedule' ? 'automation-schedule' : 'automation-rule',
+      emptyHero: { en: creatorCopy(managerEn, kind), zh: creatorCopy(managerZh, kind) },
+      ...(layout === undefined ? {} : { source: {
+        id: PANEL_ID, label: t('panel'), restore: () => { layout.selectPanel(PANEL_ID) },
+      }, label: t(kind === 'schedule' ? 'empty.action' : 'creator.newRule') }),
+    })
     return true
   }
+  const openScheduleCreator = (): boolean => openCreator('schedule')
   ctx.effect(() => ctx.provide('uiNewAutomation', openScheduleCreator), 'ui-schedule: new automation command')
   // Built at apply's top level, as the right-Sidebar tab registry is: a registry
   // other plugins register into cannot be hosted by an effect-internal scope.
@@ -161,6 +189,19 @@ export function apply(ctx: ClientContext): void {
     return result
   }
   const loadHistory = (request: ScheduleDeliveryHistoryRequest) => ctx.remote.schedule.history(request)
+  const createSchedule: CreateScheduleFromEditor = async (schedule, sessionId) => {
+    const target = sessionId ?? await ctx.sessions.create({})
+    try {
+      const result = await ctx.remote.schedule.createFromForm({ sessionId: target, schedule })
+      if (result.ok) return { record: result.value }
+      const code = result.error.code
+      if (code === 'gateway/bad-request') return { code: 'invalid', sessionId: target }
+      if (code === 'schedule/form-unavailable') return { code: 'unavailable' }
+      return { code: 'unconfirmed', sessionId: target }
+    } finally {
+      await manager.onRetry(manager.hooks.catalog.getSnapshot().readRequest)
+    }
+  }
   const openSession = (id: SessionId): void => {
     if (sessionLinkState(id, ctx.sessions.list.getSnapshot(), ctx.workspaces.list.getSnapshot()) === 'available') {
       ctx.uiWorkspace.openSession(id)
@@ -216,6 +257,7 @@ export function apply(ctx: ClientContext): void {
     inject: (): TaskManagerInjected => ({
       ...detail,
       rules,
+      onCreateSchedule: createSchedule,
       onSetScheduleTrashed: async (task, trashed) => {
         try {
           const result = await ctx.remote.schedule.setTrashed({ sessionId: task.sessionId, id: task.id, trashed })
@@ -237,6 +279,7 @@ export function apply(ctx: ClientContext): void {
         }
       },
       onNewTask: openScheduleCreator,
+      onNewRule: () => { openCreator('rule') },
     }),
   }, TaskManagerPage))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
@@ -258,11 +301,30 @@ export function apply(ctx: ClientContext): void {
     inject: (sessionId: SessionId): ScheduleTurnCardInjected => ({
       hooks: { catalog: manager.hooks.catalog },
       onRetry: manager.onRetry,
+      decideProposal: async (id, decision) => {
+        const proposal = { sessionId, id, reviewRequired: true } as const
+        try {
+          if (decision === 'enable') {
+            const result = await ctx.remote.schedule.setPaused({ ...proposal, paused: false })
+            return result.ok && result.value.changed
+          }
+          const result = await ctx.remote.schedule.setTrashed({ ...proposal, trashed: true })
+          return result.ok && result.value.stored
+        } finally {
+          await manager.onRetry(manager.hooks.catalog.getSnapshot().readRequest)
+        }
+      },
       openTaskDetail: (id) => {
         ctx.sidebarRight.openTab(SCHEDULE_TASK_KIND, { params: { sessionId, id } })
       },
     }),
   }, ScheduleTurnCard))
+  ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
+    name: 'conversation.chat.turnTail',
+    id: 'automation-rule-proposal',
+    order: 21,
+    inject: () => ({ hooks: { ruleProvider: rules } }),
+  }, RuleProposalTurn))
   // The Session header keeps one per-Session source: it lists the open
   // Session's active tasks and starts only while that header is mounted. The
   // Sidebar row seats read the shared `manager` catalog instead, so every

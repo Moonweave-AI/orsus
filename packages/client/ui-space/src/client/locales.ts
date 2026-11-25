@@ -1,10 +1,16 @@
 /** Copy for the space page and the conversation agent badge. */
 
+import { en as spaceLoginEn, zh as spaceLoginZh } from './space-login-locales.ts'
+import { documentPageEn, documentPageZh } from './space-document-page-locales.ts'
+import { en as memberRoleEn, zh as memberRoleZh } from './member-role-description-locales.ts'
 import { en as spaceSettingsEn, zh as spaceSettingsZh } from './space-settings-locales.ts'
 import { en as workProjectEn, zh as workProjectZh } from './work-project-locales.ts'
 
 /** Simplified Chinese labels for Space pages and actions. */
 export const zh = {
+  ...documentPageZh,
+  ...memberRoleZh,
+  ...spaceLoginZh,
   ...spaceSettingsZh,
   ...workProjectZh,
   'verification.history': '核验记录',
@@ -1325,6 +1331,9 @@ export type SpaceKey = keyof typeof zh
 
 /** English workspace interface copy. */
 export const en: Record<SpaceKey, string> = {
+  ...documentPageEn,
+  ...memberRoleEn,
+  ...spaceLoginEn,
   ...spaceSettingsEn,
   ...workProjectEn,
   'verification.history': 'Verification history',

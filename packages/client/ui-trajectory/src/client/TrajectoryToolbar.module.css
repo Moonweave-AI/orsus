@@ -5,7 +5,6 @@
   box-sizing: border-box;
   width: 100%;
   height: var(--dsh-trajectory-toolbar-height);
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-1);
 }
 
@@ -13,7 +12,8 @@
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  width: 100%;
+  width: min(calc(100% - 24px), 960px);
+  margin-inline: auto;
   height: 100%;
   padding: 0 6px;
   gap: 8px;

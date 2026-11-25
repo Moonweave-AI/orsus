@@ -114,7 +114,7 @@ async function collectClientBundles(
       tsconfig: resolve(root, 'tsconfig.base.client.json'),
     })
     try {
-      await bundle.generate({ ...client.outputOptions, format: 'cjs', sourcemap: false })
+      await bundle.generate({ dir: resolve(dir, client.outDir ?? 'dist'), ...client.outputOptions, format: 'cjs', sourcemap: false })
     } finally {
       await bundle.close()
     }

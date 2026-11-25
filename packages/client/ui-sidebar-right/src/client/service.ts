@@ -140,6 +140,8 @@ export interface SidebarRightHost {
   readonly openWithFocus: (sessionId: SessionId, open: () => PaneId | undefined) => void
   /** Record a visible page selection and its authorized restoration. */
   readonly visitTab?: (sessionId: SessionId, tab: TabRecord, restore: () => void) => void
+  /** Withdraw the foreground destination for an explicitly closed tab. */
+  readonly closedTab?: (sessionId: SessionId, tabId: TabId) => void
   /**
    * Commit a keyboard/menu close and retain focus on a surviving visible pane.
    * @param sessionId - the Session whose page is closing.
@@ -407,6 +409,7 @@ export class SidebarRightController implements ISidebarRight {
     const tab = surface.layout.tabs[tabId]
     if (tab === undefined || !canCloseTab(surface, tabId)) return
     this.removeAfterCleanup(sessionId, tab, () => { actions.closeTab(sessionId, tabId) })
+    this.host.closedTab?.(sessionId, tabId)
   }
 
   private removeAfterCleanup(sessionId: SessionId, tab: TabRecord, commit: () => void): void {

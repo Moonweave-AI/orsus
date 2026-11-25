@@ -1,5 +1,5 @@
 /** Cross-session retained reminders with local search and selection. */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconChevronDownOutlineRegular, IconClockOutlineRegular, IconCloseOutlineRegular,
@@ -10,7 +10,7 @@ import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moo
 import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/dsh-schedule/client'
 import {
-  AutomationRuleRegistry, type AutomationRuleFeed, type AutomationRuleRow, type AutomationRuleSource,
+  AutomationRuleRegistry, type AutomationCatalogRun, type AutomationRuleFeed, type AutomationRuleRow, type AutomationRuleSource,
 } from './automation-rules.ts'
 import type { CatalogSnapshot } from './catalog-source.ts'
 import { CatalogFeedback } from './CatalogFeedback.tsx'
@@ -19,6 +19,9 @@ import { useRelativeClock } from './relative-clock.ts'
 import { formatScheduleFrequency, nextRunParts, taskName, zoneLabel } from './schedule-format.ts'
 import type { FrequencyZone } from './schedule-format.ts'
 import { TaskMenu } from './TaskMenu.tsx'
+import { ScheduleEditor, type CreateScheduleFromEditor } from './ScheduleEditor.tsx'
+import { sessionLabel, sessionLinkState } from './session-link.ts'
+import editorCss from './ScheduleEditor.module.css'
 import css from './TaskManagerPage.module.css'
 
 /** Injected catalog and task actions for the management page. */
@@ -26,10 +29,13 @@ export interface TaskManagerInjected extends TaskDetailInjected {
   /** Host task catalog with its query and deletion state. */
   readonly hooks: { readonly catalog: HostObservable<CatalogSnapshot<ScheduleCatalogEntry>> }
   /**
-   * Start a new Session, where a reminder is created by asking the model to
-   * schedule it. The page deliberately has no creation form of its own.
+   * Start a new Session for a conversational reminder proposal.
    */
   readonly onNewTask: () => void
+  /** Save a manual reminder form using the selected delivery conversation. */
+  readonly onCreateSchedule?: CreateScheduleFromEditor
+  /** Open the native rule creator when the rule provider supports it. */
+  readonly onNewRule?: () => void
   /** Pause or resume one stored task and return a localized failure if its state could not be confirmed. */
   readonly onSetSchedulePaused?: (task: ScheduleCatalogEntry, paused: boolean) => Promise<string | null>
   /** Store or restore one schedule and confirm its catalog change. */
@@ -77,20 +83,45 @@ function ruleMatches(row: AutomationRuleRow, status: StatusFilter, query: string
     && (row.title.toLowerCase().includes(query) || row.summary().toLowerCase().includes(query))
 }
 
+type CatalogTranslate = TaskManagerPageProps['t']
+
+function RunHistory({ runs, t }: { readonly runs: readonly AutomationCatalogRun[]; readonly t: CatalogTranslate }) {
+  if (runs.length === 0) return <span className={css.historyCell} aria-hidden="true">–</span>
+  return <span className={css.historyCell} role="img" aria-label={t('catalog.observedRuns', { count: runs.length })}>
+    {runs.toReversed().map(run => <span key={run.id} className={css.runTick} data-outcome={run.outcome} />)}
+  </span>
+}
+
+function ExecutionSubject({ id, text, t }: { readonly id: string; readonly text: string; readonly t: CatalogTranslate }) {
+  return <span id={id} className={css.subjectCell}>
+    <span className={css.subjectCaption}>{t('catalog.subject')} ·</span>{` ${text}`}
+  </span>
+}
+
+function scheduleRuns(record: ScheduleCatalogEntry): readonly AutomationCatalogRun[] {
+  const receipts = record.recentDeliveries ?? (record.lastDelivery === undefined ? [] : [record.lastDelivery])
+  return receipts.map(receipt => ({ id: receipt.messageId, at: Date.parse(receipt.deliveredAt), outcome: 'succeeded' }))
+}
+
 /**
  * Render retained tasks with authoritative deletion and timing-only edits.
  * @param props - framework catalog snapshot, localized copy, and action callbacks.
  * @returns the searchable task list beside the selected task's detail.
  */
 export function TaskManagerPage(props: TaskManagerPageProps) {
-  const { useCatalog, onNewTask, onRetry, rules = NO_RULES, t } = props
+  const { useCatalog, onNewTask, onCreateSchedule, onRetry, rules = NO_RULES, t } = props
   const catalog = useCatalog(snapshot => snapshot)
-  const { records, status } = catalog
+  const sessions = props.useSessions(snapshot => snapshot)
+  const workspaces = props.useWorkspaces(snapshot => snapshot)
+  const creatorReady = sessions.phase === 'ready' && workspaces.phase === 'ready'
+  const { status } = catalog
+  const records = useMemo(() => catalog.records.filter(record => record.reviewRequired !== true), [catalog.records])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [selectedId, setSelectedId] = useState<ScheduleId | null>(null)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [newOpen, setNewOpen] = useState(false)
+  const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false)
   const [writeError, setWriteError] = useState<string | null>(null)
   const [undoTask, setUndoTask] = useState<ScheduleCatalogEntry | null>(null)
   const [pendingRules, setPendingRules] = useState<ReadonlySet<string>>(new Set())
@@ -131,15 +162,18 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
     + (feed.status === 'ready' ? feed.rows.filter(row => !row.inactive).length : 0)
   const totalCount = records.length + ruleCount
   const latestRules = feed.status === 'ready' ? feed.rows.flatMap(row => row.latestRun ?? []) : []
-  const ruleResults = latestRules.filter(run => run.outcome === 'succeeded' || run.outcome === 'failed')
-  const delivered = records.filter(record => record.lastDelivery !== undefined).length
-  const observedSuccess = delivered + ruleResults.filter(run => run.outcome === 'succeeded').length
-  const observedTotal = delivered + ruleResults.length
+  const storedRuns = records.flatMap(scheduleRuns)
+  const ruleResults = feed.status === 'ready'
+    ? feed.rows.flatMap<Pick<AutomationCatalogRun, 'at' | 'outcome'>>(
+      row => row.recentRuns ?? (row.latestRun === undefined ? [] : [row.latestRun]),
+    ) : []
+  const visibleRuns = [...storedRuns, ...ruleResults]
+  const finished = visibleRuns.filter(run => run.outcome === 'succeeded' || run.outcome === 'failed' || run.outcome === 'partial')
+  const observedSuccess = finished.filter(run => run.outcome === 'succeeded').length
+  const successRate = finished.length === 0 ? undefined : Math.round(observedSuccess / finished.length * 100)
   const pendingApprovals = latestRules.filter(run => run.outcome === 'pending-approval').length
   const recent = (time: number): boolean => time >= now - 604_800_000 && time <= now
-  const recentRuns = records.filter(record => record.lastDelivery !== undefined
-    && recent(Date.parse(record.lastDelivery.deliveredAt))).length
-    + latestRules.filter(run => recent(run.at)).length
+  const recentRuns = visibleRuns.filter(run => recent(run.at)).length
   const ruleNotice = showRules && (feed.status === 'failed' || feed.status === 'locked') ? feed : undefined
   const settled = (!showTasks || status === 'ready') && (!showRules || feed.status === 'ready')
   const ruleDetailId = `${detailId}-rule`
@@ -200,17 +234,37 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
     setSelectedId(null)
     setRuleSelection({ id })
   }
+  const startRule = source?.Proposal !== undefined && feed.status === 'ready' && feed.canReviewProposals === true
+    ? props.onNewRule : undefined
+  const editInSheet = onCreateSchedule !== undefined
+  const scheduleSessions = scheduleEditorOpen ? sessions.ids.flatMap((id) => {
+    const session = sessions.byId[id]
+    return session === undefined || session.origin === 'subagent' || session.blank
+      || sessionLinkState(id, sessions, workspaces) !== 'available'
+      ? [] : [{ id, title: session.displayTitle }]
+  }) : []
+  const taskDetail = selected === undefined ? null : <TaskDetail
+    {...detail.props}
+    {...!preview || props.onSetScheduleTrashed === undefined ? {} : {
+      deleteDescription: t('catalog.trashDescription'),
+      onDelete: async () => await setTrashed(selected, true) ? 'deleted' as const : 'failed' as const,
+    }}
+    {...editInSheet ? { onCancelEditor: closeDetails } : { onClose: closeDetails }}
+    task={selected}
+    authoritative={catalogRecord !== undefined}
+    onDeleted={closeDetails}
+  />
 
   return (
     <section
-      className={clsx(css.page, selected !== undefined && css.hasDetails, preview && css.automations)}
+      className={clsx(css.page, !editInSheet && selected !== undefined && css.hasDetails, preview && css.automations)}
       aria-label={t('title')}
       data-testid="task-manager-page"
       onKeyDown={(event) => {
         // A dropdown that closed on this Escape has already consumed the key: the
         // Menu primitive closes from the document capture phase and calls
         // preventDefault there, before React dispatches this handler.
-        if (event.key !== 'Escape' || event.defaultPrevented || confirmId !== null
+        if (editInSheet || event.key !== 'Escape' || event.defaultPrevented || confirmId !== null
           || selectedId === null) return
         event.preventDefault()
         event.stopPropagation()
@@ -224,12 +278,13 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
               <div><h1 ref={headingRef} tabIndex={-1}>{t('title')}</h1>
                 {!preview || !settled ? null : <p className={css.subtitle}>{t('catalog.subtitle', { active: activeCount, total: totalCount })}</p>}</div>
               <div className={css.creationActions}>
-                {source === undefined
+                {source === undefined && onCreateSchedule === undefined
                   ? <Button
                     variant="primary"
                     size="sm"
                     className={css.newButton}
                     icon={<IconPlusOutlineRegular size={13} />}
+                    disabled={!creatorReady}
                     onClick={onNewTask}
                   >{t('new.action')}</Button>
                   : <TaskMenu
@@ -238,12 +293,21 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                     align="end"
                     portal
                     items={[
-                      { id: 'task', label: t('new.task'), icon: <IconClockOutlineRegular /> },
-                      { id: 'rule', label: source.newLabel(), icon: <IconListPenOutlineRegular /> },
+                      { id: 'task', label: t('new.task'), icon: <IconClockOutlineRegular />, disabled: !creatorReady },
+                      ...(source === undefined ? [] : [{
+                        id: 'rule', label: source.newLabel(), icon: <IconListPenOutlineRegular />,
+                        disabled: source.Proposal !== undefined && (feed.status === 'loading' || startRule !== undefined && !creatorReady),
+                      }]),
+                      ...(onCreateSchedule === undefined ? [] : [
+                        { id: 'schedule-builder', label: t('editor.launch') },
+                      ]),
+                      ...(startRule === undefined ? [] : [{ id: 'builder', label: t('new.ruleBuilder') }]),
                     ]}
                     onSelect={(id) => {
                       setNewOpen(false)
                       if (id === 'task') onNewTask()
+                      else if (id === 'schedule-builder') setScheduleEditorOpen(true)
+                      else if (id === 'rule' && startRule !== undefined) startRule()
                       else openRule(undefined)
                     }}
                     anchor={<Button
@@ -258,8 +322,12 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
               </div>
             </div>
             {!preview || !settled || totalCount === 0 ? null : <dl className={css.metrics}>
-              <div><dt>{t('catalog.success')}</dt><dd>{observedTotal === 0 ? '—' : <>{Math.round(observedSuccess / observedTotal * 100)}<small>%</small></>}</dd>
-                <span>{t('catalog.lastResults')}</span></div>
+              <div className={css.successMetric}>
+                <dt>{t('catalog.success')}</dt><dd>{successRate === undefined ? '—' : <>{successRate}<small>%</small></>}</dd>
+                <span>{t('catalog.lastResults')}</span>
+                {successRate === undefined ? null : <span className={css.successRing} aria-hidden="true"
+                  style={{ '--schedule-success': `${successRate}%` } as CSSProperties}><strong>{successRate}%</strong></span>}
+              </div>
               <div><dt>{t('catalog.recentRuns')}</dt><dd>{recentRuns}</dd><span>{t('catalog.lastSevenDays')}</span></div>
               <div><dt>{t('catalog.active')}</dt><dd>{activeCount}<small>/ {totalCount}</small></dd>
                 <progress aria-label={t('catalog.active')} value={activeCount} max={totalCount} /></div>
@@ -323,7 +391,10 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
             <div className={css.list}>
               {writeError === null ? null : <p className={css.notice} role="alert">{writeError}</p>}
               {rows.length === 0 && ruleRows.length === 0 ? null : <div className={css.listHeader} aria-hidden="true">
-                <span>{t('catalog.name')}</span>{!preview ? null : <span>{t('typeFilter.label')}</span>}<span>{t('detail.nextRun')}</span>
+                <span>{t('catalog.name')}</span>{!preview ? null : <>
+                  <span>{t('typeFilter.label')}</span><span>{t('catalog.subject')}</span>
+                  <span className={css.historyCell}>{t('catalog.runHistory')}</span>
+                </>}<span>{t('detail.nextRun')}</span>
                 <span>{t('catalog.lastRun')}</span><span>{t('statusFilter.label')}</span>
               </div>}
               {showTasks && selected === undefined
@@ -339,7 +410,8 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                 <Button
                   variant="outline"
                   className={css.emptyAction}
-                  onClick={typeFilter === 'rules' ? () => { openRule(undefined) } : onNewTask}
+                  disabled={(typeFilter !== 'rules' || startRule !== undefined) && !creatorReady}
+                  onClick={typeFilter === 'rules' ? startRule ?? (() => { openRule(undefined) }) : onNewTask}
                 >
                   {typeFilter === 'rules' && source !== undefined ? source.newLabel() : t('empty.action')}
                 </Button>
@@ -349,13 +421,19 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                   // One pair per row: the same absolute stamp and distance reach
                   // both halves, from one formatting call.
                   const nextRun = nextRunParts(record.scheduledAt, t('time.locale'), now, t)
+                  const subjectId = `${detailId}-schedule-subject-${record.id}`
+                  const state = sessionLinkState(record.sessionId, sessions, workspaces)
+                  const bound = state === 'available' ? sessionLabel(record.sessionId, sessions) : undefined
+                  const subject = bound?.titled === true ? bound.text
+                    : t(state === 'available' ? 'catalog.subjectUntitled' : `catalog.subject.${state}`)
                   return (
                     <li key={record.id} className={css.listEntry} data-toggle={canToggleTask && record.status === 'active'}>
                       <Button
                         className={clsx(css.row, selectedId === record.id && css.selectedRow,
                           (record.status === 'inactive' || record.paused === true) && css.endedRow)}
                         aria-label={taskName(record)}
-                        aria-describedby={`${detailId}-metadata-${record.id} ${detailId}-next-${record.id}`}
+                        aria-describedby={`${detailId}-metadata-${record.id} ${detailId}-next-${record.id}`
+                          + (preview ? ` ${subjectId}` : '')}
                         aria-expanded={selectedId === record.id}
                         aria-controls={selectedId === record.id ? detailId : undefined}
                         onClick={(event) => {
@@ -370,7 +448,11 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                           <span className={css.rowTitle}>{taskName(record)}</span>
                           <span className={css.rowSummary} id={`${detailId}-metadata-${record.id}`}>{frequency(record)}</span>
                         </span>
-                        {!preview ? null : <span className={css.typeCell}>{t('typeFilter.tasks')}</span>}
+                        {!preview ? null : <>
+                          <span className={css.typeCell}>{t('typeFilter.tasks')}</span>
+                          <ExecutionSubject id={subjectId} text={subject} t={t} />
+                          <RunHistory runs={scheduleRuns(record)} t={t} />
+                        </>}
                         <span id={`${detailId}-next-${record.id}`} className={css.nextCell}>
                           {record.status === 'inactive' || record.paused === true ? '–' : <><span className={css.nextPrefix}>{t('list.nextPrefix')}</span><time dateTime={record.scheduledAt}>{nextRun.absolute}</time>
                             {' '}<span className={css.nextRunRelative}>{nextRun.relative}</span></>}
@@ -403,6 +485,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                     <Button
                       className={clsx(css.row, ruleSelection?.id === row.id && css.selectedRow, row.inactive && css.endedRow)}
                       aria-label={row.title}
+                      aria-describedby={`${detailId}-rule-subject-${row.id}`}
                       aria-expanded={ruleSelection?.id === row.id}
                       aria-controls={ruleSelection?.id === row.id ? ruleDetailId : undefined}
                       onClick={(event) => {
@@ -418,6 +501,9 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
                         </span>
                       </span>
                       <span className={css.typeCell}>{source?.label()}</span>
+                      <ExecutionSubject id={`${detailId}-rule-subject-${row.id}`}
+                        text={row.executionSubject?.() ?? t('catalog.subjectUnassigned')} t={t} />
+                      <RunHistory runs={row.recentRuns ?? []} t={t} />
                       <span className={css.nextCell}>{row.inactive ? '–' : t('catalog.onEvent')}</span>
                       <span className={css.lastCell}>{row.latest?.() ?? '–'}</span>
                       {row.setEnabled === undefined ? <span className={css.statusCell}>
@@ -454,16 +540,22 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
           <source.Detail key={ruleSelection.id ?? 'new'} ruleId={ruleSelection.id} onClose={closeDetails} onChanged={source.refresh} />
         </div>
       </Sheet>}
-      {selected !== undefined && <TaskDetail
-        {...detail.props}
-        {...!preview || props.onSetScheduleTrashed === undefined ? {} : {
-          deleteDescription: t('catalog.trashDescription'),
-          onDelete: async () => await setTrashed(selected, true) ? 'deleted' as const : 'failed' as const,
+      {selected !== undefined && editInSheet
+        ? <Sheet open title={taskName(selected)} description={t('typeFilter.tasks')} className={editorCss.sheet ?? ''}
+          contentClassName={editorCss.editBody ?? ''} closeLabel={t('detail.close')} onClose={closeDetails}>
+          <div className={editorCss.editFrame}>{taskDetail}</div>
+        </Sheet>
+        : taskDetail}
+      {scheduleEditorOpen && onCreateSchedule !== undefined && <ScheduleEditor sessions={scheduleSessions}
+        onCreate={onCreateSchedule}
+        onClose={() => { setScheduleEditorOpen(false) }}
+        onCreated={(id) => {
+          setScheduleEditorOpen(false)
+          setSelectedId(id)
+          setTab('rule')
         }}
-        task={selected}
-        authoritative={catalogRecord !== undefined}
-        onDeleted={closeDetails}
-        onClose={closeDetails}
+        {...source === undefined ? {} : { onRule: () => { setScheduleEditorOpen(false); openRule(undefined) } }}
+        t={t}
       />}
       {undoTask === null ? null : <Toast key={undoTask.id} tone="success" text={t('catalog.trashed')} holdMs={8000}
         actions={[{ label: t('catalog.undo'), onClick: () => { void setTrashed(undoTask, false) } }]}

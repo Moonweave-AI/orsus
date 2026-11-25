@@ -36,7 +36,7 @@ const REFUSAL_KEYS: Readonly<Record<string, WorkforceKey>> = {
   'reviewer-protected': 'error.reviewerProtected',
   'offboarding-not-due': 'error.notDue',
   'template-not-found': 'error.assemblyTemplate',
-  'assembler-unavailable': 'error.assemblyTemplate',
+  'assembler-unavailable': 'error.assemblyUnavailable',
   'assembly-step-failed': 'error.assemblyFailed',
   'provisioning-approval-pending': 'error.assemblyPending',
   'provisioning-approval-invalid': 'error.assemblyApproval',

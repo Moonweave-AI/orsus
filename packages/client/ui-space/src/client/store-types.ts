@@ -576,10 +576,6 @@ export interface SpaceApi {
     toAgentId: string
     text: string
   }): Promise<RemoteResult<{ delivered: boolean }>>
-  loginSaml(request: {
-    spaceId: string
-    samlResponse: string
-  }): Promise<RemoteResult<{ token: string; principalId: string }>>
   syncDirectory(request: { spaceId: string }): Promise<RemoteResult<{ count: number }>>
 }
 

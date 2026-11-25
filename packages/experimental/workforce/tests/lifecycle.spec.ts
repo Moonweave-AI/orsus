@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@moonweaveai/cordis'
+import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   IllegalWorkforceTransition, WORKFORCE_STATES, WORKFORCE_TRANSITIONS, WorkforceRecordNotFound,
@@ -44,6 +45,32 @@ describe('transition table', () => {
 })
 
 describe('lifecycle', () => {
+  it('retries runtime activation from the committed passing result without recording two settlements', async () => {
+    const activateProbation = vi.fn<ResidentService['activateProbation']>()
+      .mockRejectedValueOnce(new Error('Runtime storage unavailable'))
+      .mockResolvedValueOnce('activated')
+      .mockResolvedValue('already-active')
+    const h = await boot({ activateProbation })
+    const requisition = await approvedRequisition(h)
+    const { residentId } = await h.workforce.assemble(requisition.id)
+    await h.workforce.startProbation(residentId)
+    const transitions: WorkforceTransition[] = []
+    h.workforce.onTransition((change) => { transitions.push(change) })
+    const result = { passRate: 1, evaluated: 4, safetyPassed: true }
+    await expect(h.workforce.completeProbation(residentId, result)).rejects.toThrow('Runtime storage unavailable')
+    const pending = h.workforce.record(residentId)
+    expect(pending).toMatchObject({ state: 'active', probation: { ...result, passed: true } })
+    expect(transitions).toHaveLength(0)
+    await expect(h.workforce.completeProbation(residentId, { ...result, evaluated: 5 }))
+      .rejects.toBeInstanceOf(IllegalWorkforceTransition)
+    await expect(h.workforce.completeProbation(residentId, result)).resolves.toEqual(pending)
+    await expect(h.workforce.completeProbation(residentId, result)).resolves.toEqual(pending)
+    expect(transitions).toHaveLength(1)
+    expect(activateProbation.mock.calls).toEqual([
+      [residentId, pending?.since], [residentId, pending?.since], [residentId, pending?.since],
+    ])
+  })
+
   it('walks requisition to archived and back to assembly with history for every transition', async () => {
     const h = await boot()
     const events: WorkforceTransition[] = []

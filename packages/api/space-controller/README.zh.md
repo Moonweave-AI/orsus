@@ -30,6 +30,8 @@ kind: "package-reference"
 
 `inviteMember` 可通过邮箱地址创建邀请。`verifyInvitation` 验证临时密码，不签发令牌。使用临时密码和新密码调用 `login` 以接受邀请。`saveView` 保存排序方向，`deleteView` 检查成员身份与数据库写权限后移除视图。
 
+通过 `updateSettings` 保存 Space 受信任的 SAML 元数据 URL。[Space Peer 授权适配器](../../experimental/space-peer-auth/README.zh.md#enterprise-browser-sign-in)处理企业浏览器登录和断言验证。
+
 随附的 Web 和桌面组合通过 `cordis.yml` 挂载此控制器。客户端调用 `space` Remote，服务端使用 `ctx.spaceController`。可用字段及默认值见[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-api-space-controller)。
 
 逻辑项目变更、正式计划操作及任务关联分别使用 `applyProject`、`applyStructuredPlan` 和 `relateTask`。这些操作拒绝非所有者的 Remote 调用，并从空间中有效的本地所有者推导操作人；没有账户所有者的空间使用注册表保留的 Host 身份；请求不接受操作人身份。它们保留工作空间领域的请求标识与版本检查，不会创建挂载或执行运行。
@@ -143,6 +145,10 @@ AI 设置使用 `space.upsertAgent`，明确传入当前 `actorId`；Host 在保
 ### 任务执行
 
 `saveTask` 比较显示的任务约定修订号，返回已保存的目标和修订号。持久化成功后广播原因值为 `task-agreement` 的 `space/changed`；过期修订会被拒绝，不修改约定或广播成功。
+
+`taskRunMetrics` 为本地工作视图提供运行指标。只有仍能读取任务当前修订的运行授权人可以查看。它从本次运行的会话范围读取已记录的步骤开始与结束次数、最近一步的用时，以及已结算的模型用量。返回值只包含数值指标。缺少用量、服务商费用或可靠的步骤结束时间时，对应指标保持未知。服务商明确报告的零费用仍显示为零。会话范围不可读取时返回 null。
+
+`startTaskPlanning` 为指定任务、本地所有者和当前获分配的有效智能体保留原生会话。所选模型只用于这个规划会话。它按页面显示的正式计划修订接纳任务约定，并仅提供 `canti_task_plan_draft`。该工具保存有版本的草案，在提交时复查当前任务和负责人。宿主重启后，可以同一规划权限重新打开会话。只有本地工作界面的人审操作可以发布草案中选定的步骤。舍弃草案会保留现有的生效计划。另行确认执行后才会启动运行，并将已采纳的任务计划记录到执行上下文。
 
 `prepareRecordRun({ pageId, actorId, expectedHeadId, previewId, instruction, inputPageIds, sessionId, pinRanges?, command? })` 使用独立撰写的要求和明确选择的页面、图片、文件或网页输入执行已分配记录。空要求会失败，标题和正文均不能代替任务要求。`sessionId: null` 创建新会话。准备阶段返回确切要求、输入修订身份、所选会话及可选挂载项目命令，必须确认后才能执行。任何变化都会使预览失效。确认后的运行保留记录身份和属性，因此所有数据库视图读取同一执行状态。字符、行和块选区使用左闭右开的偏移；块选区还记录 `blockId`。捕获的选区传入 `expectedRevisionId`；来源变化会在预览或启动运行前被拒绝。输入修订保持固定，直到本次运行产生自己的修订。
 

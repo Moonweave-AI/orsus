@@ -72,6 +72,7 @@ export function Modal({
   }, [id, open, title, trail])
 
   if (!open) return null
+  const heading = <h2 className={css.title}>{title}</h2>
 
   return createPortal((
     <div className={css.root} data-placement={placement} role="presentation" onKeyDownCapture={onKeyDownCapture}>
@@ -86,14 +87,13 @@ export function Modal({
         aria-label={title}
       >
         <ParentDialog.Provider value={id}>
-          {placement !== 'palette' && trail?.renderTrail(id)}
           {headless
-            ? children
+            ? <>{placement !== 'palette' && trail?.renderTrail(id)}{children}</>
             : (
               <>
                 <div className={clsx(css.content, contentClassName)}>
                   <div className={css.header}>
-                    <h2 className={css.title}>{title}</h2>
+                    {placement !== 'palette' && trail !== undefined ? trail.renderTrail(id, heading) : heading}
                     <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}>
                       <IconCloseOutlineRegular size={14} />
                     </button>

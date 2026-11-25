@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button, IconRefreshOutlineRegular, IconGoalOutlineRegular, IconSettingsOutlineRegular, PageFrame, Switch, Tag, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { FILTERS, PROPOSAL_DISPLAY, failureKey, formatTime, percent, severity, type SignalsTranslate } from './model.ts'
 import type { SignalsKey } from './locales.ts'
@@ -97,6 +97,18 @@ export function Signals({ port, t, accessSignal, openTask, subscribeDispatches }
   for (const story of view.stories) {
     for (const name of new Set(story.sources)) sourceCounts.set(name, (sourceCounts.get(name) ?? 0) + 1)
   }
+  const sourceNames = [...sourceCounts.keys()]
+  const sectorWidth = 360 / Math.max(1, sourceNames.length)
+  const sourcePeaks = new Map<string, number>()
+  for (const story of view.stories) {
+    for (const name of story.sources) sourcePeaks.set(name, Math.max(sourcePeaks.get(name) ?? 0, story.score.relevance))
+  }
+  const sectors = sourceNames.map((name, index) => {
+    const tone = severity(sourcePeaks.get(name) ?? 0).tone
+    const start = index * sectorWidth
+    const gap = Math.min(2, sectorWidth / 4)
+    return `var(--radar-${tone}) ${start}deg ${start + sectorWidth - gap}deg, transparent ${start + sectorWidth - gap}deg ${start + sectorWidth}deg`
+  })
   const activeSource = source !== null && sourceCounts.has(source) ? source : null
   const stories = view.stories.filter(story => (activeSource === null || story.sources.includes(activeSource))
     && (level === 'all' || severity(story.score.relevance).tone === level) && (!saved || story.saved === true))
@@ -135,7 +147,7 @@ export function Signals({ port, t, accessSignal, openTask, subscribeDispatches }
         </select>
         <select value={activeSource ?? ''} aria-label={t('radar.sources')} onChange={(event) => { setSource(event.target.value || null) }}>
           <option value="">{t('radar.allSources')}</option>
-          {[...sourceCounts.keys()].map(name => <option key={name} value={name}>{name}</option>)}
+          {sourceNames.map(name => <option key={name} value={name}>{name}</option>)}
         </select>
         <select value={filter} aria-label={t('filter')} onChange={(event) => { setFilter(event.target.value) }}>
           {FILTERS.map(row => <option key={row.id} value={row.id}>{t(row.key)}</option>)}
@@ -147,22 +159,23 @@ export function Signals({ port, t, accessSignal, openTask, subscribeDispatches }
       <div className={css.radarLayout}>
         <aside className={css.radarSide} aria-label={t('radar.title')}>
           <h2>{t('radar.title')}</h2><p className={css.muted}>{t('radar.hint')}</p>
-          <div className={css.radarPlot}>
+          <div className={css.radarPlot}
+            style={sectors.length === 0 ? undefined : { '--radar-sectors': `conic-gradient(from ${-sectorWidth / 2}deg, ${sectors.join(', ')})` } as CSSProperties}>
             <span className={css.radarRing} /><span className={css.radarRing} /><span className={css.radarRing} />
-            {[...sourceCounts.keys()].map((name, index) => {
+            {sourceNames.map((name, index) => {
               const angle = index / sourceCounts.size * 2 * Math.PI - Math.PI / 2
               return <span key={name} className={css.spoke} aria-hidden="true"
                 style={{ transform: `rotate(${angle}rad)` }} />
             })}
             {stories.map((story, index) => {
-              const sourceIndex = [...sourceCounts.keys()].indexOf(story.sources[0] ?? '')
+              const sourceIndex = sourceNames.indexOf(story.sources[0] ?? '')
               const angle = Math.max(0, sourceIndex) / Math.max(1, sourceCounts.size) * 2 * Math.PI
                 - Math.PI / 2 + (index % 7 - 3) * 0.1
               const radius = 8 + 36 * (1 - story.score.relevance)
               const level = severity(story.score.relevance)
               return <Tooltip key={story.id} label={story.title}>
                 <button type="button" className={css.radarPoint} aria-label={story.title} data-severity={level.tone}
-                  style={{ left: `${50 + Math.cos(angle) * radius}%`, top: `${50 + Math.sin(angle) * radius}%` }}
+                  style={{ left: `${50 + Math.cos(angle) * radius}%`, top: `${50 + Math.sin(angle) * radius}%`, '--radar-point-size': `${5 + 6 * story.score.relevance}px` } as CSSProperties}
                   onClick={() => { setStoryId(story.id) }} />
               </Tooltip>
             })}

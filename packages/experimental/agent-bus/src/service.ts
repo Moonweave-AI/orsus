@@ -21,7 +21,7 @@ import { billableTokens } from './tokens.ts'
 import {
   EnvelopeId, ThreadId,
   type AgentBusService, type BusDirectory, type BusDraft, type BusEnvelope, type BusEnvelopeListener,
-  type BusLimits, type BusRef, type BusSessionRef, type BusTarget, type BusThread, type BusThreadTranscript,
+  type BusLimits, type BusRef, type BusSessionRef, type BusTarget, type BusThread, type BusThreadActivity, type BusThreadTranscript,
   type BusTrigger, type DeliveryReceipt, type OpenThreadRequest, type SendReceipt,
 } from './types.ts'
 
@@ -103,8 +103,13 @@ export class AgentBus implements AgentBusService {
     await this.threadDomain.table('revoked_residents').delete(resident)
   }
 
+  /** @inheritdoc */
+  isResidentRevoked(resident: ResidentId): boolean {
+    return this.threadDomain.table('revoked_residents').get(resident) === true
+  }
+
   private assertNotRevoked(member: MemberRef): void {
-    if (member.kind === 'agent' && this.threadDomain.table('revoked_residents').get(member.resident)) {
+    if (member.kind === 'agent' && this.isResidentRevoked(member.resident)) {
       throw new BusError('not-participant', 'Resident bus access has been revoked.')
     }
   }
@@ -266,6 +271,26 @@ export class AgentBus implements AgentBusService {
       .filter(envelope => envelope.threadId === threadId)
       .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id))
     return { thread, envelopes }
+  }
+
+  /** @inheritdoc */
+  activity(threadIds: ReadonlySet<ThreadId>): ReadonlyMap<ThreadId, BusThreadActivity> {
+    this.assertRunning()
+    const latest = new Map<ThreadId, BusEnvelope>()
+    for (const [, envelope] of this.envelopeDomain.table('envelope').entries()) {
+      if (!threadIds.has(envelope.threadId)) continue
+      const current = latest.get(envelope.threadId)
+      if (current === undefined || envelope.createdAt > current.createdAt
+        || (envelope.createdAt === current.createdAt && envelope.id.localeCompare(current.id) > 0)) {
+        latest.set(envelope.threadId, envelope)
+      }
+    }
+    return new Map([...latest].map(([id, { act, hop, createdAt, from, to, delivery: { receipts } }]) => [id, {
+      act, hop, createdAt, from, to, maxHop: this.limits.maxHop,
+      recipients: receipts.map(receipt => receipt.recipient),
+      delivery: receipts.some(receipt => receipt.state === 'failed') ? 'failed'
+        : receipts.some(receipt => receipt.state === 'pending') ? 'pending' : 'delivered',
+    }]))
   }
 
   triggering(sessionId: SessionId, sender: MemberRef): BusTrigger | undefined {

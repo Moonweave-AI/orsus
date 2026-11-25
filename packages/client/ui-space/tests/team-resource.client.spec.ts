@@ -86,6 +86,9 @@ function teamRemote(host: Awaited<ReturnType<typeof api>>): Parameters<typeof te
     history: async request => ({ ok: true, value: host.ctx.teamController.history(request) }),
     activity: async request => ({ ok: true, value: host.ctx.teamController.activity(request) }),
     taskOutputHistory: async request => ({ ok: true, value: host.ctx.spaceController.taskOutputHistory(request) }),
+    taskRunMetrics: async (request, signal) => ({
+      ok: true, value: await host.ctx.spaceController.taskRunMetrics(request, signal ?? new AbortController().signal),
+    }),
     verificationTargets: async request => ({ ok: true, value: host.ctx.spaceController.verificationTargets(request) }),
     verificationHistory: async request => ({ ok: true, value: host.ctx.spaceController.verificationHistory(request) }),
     referenceSources: async request => ({ ok: true, value: host.ctx.spaceController.referenceSources(request) }),

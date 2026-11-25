@@ -1,26 +1,30 @@
 /** People and residents in the current Space. */
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-resident/client'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import { Avatar, AvatarStack, Button, EmptyState, IconChevronDownOutlineRegular, IconPlusOutlineRegular, Input, PageFrame, Pill, SegmentedControl, Sheet, Tag } from '@moonweaveai/dsh-client-ui-primitives'
-import { failureKey, formatDate, STATE_TONE, transportFailureKey, type WorkforceTranslate } from './model.ts'
+import { failureKey, formatDate, OFFBOARDABLE, STATE_TONE, transportFailureKey, type WorkforceTranslate } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 import type { WorkforcePort } from './port.ts'
 import type { WorkforceMemberView } from './types.ts'
 import css from './Workforce.module.css'
+import { MemberAccessDetails } from './MemberAccessDetails.tsx'
 
 type Kind = 'all' | WorkforceMemberView['kind']
 type Layout = 'cards' | 'table'
 type Load = { readonly rows?: readonly WorkforceMemberView[]; readonly failure?: WorkforceKey }
 
-interface MembersProps extends PropsRenderSlots<'resident.profile.directory'> {
+interface MembersProps extends PropsRenderSlots<'resident.profile.directory' | 'org.templates.directory'> {
   readonly t: WorkforceTranslate
   readonly port: WorkforcePort
   readonly memberAccess: Context['uiSpaceMemberAccess']
   readonly openSession?: ((id: string, key: string) => void) | undefined
-  readonly openDraft?: ((prompt: string, presetId: string, key: string) => void) | undefined
+  readonly openDraft?: ((prompt: string, presetId: string, key: string, residentId: string) => void) | undefined
+  readonly openOffboarding?: ((residentId: string, name: string, key: string) => void) | undefined
+  readonly showInOrganization?: ((residentId: string) => void) | undefined
+  readonly openRole?: ((roleId: string) => void) | undefined
   readonly restoreMember?: (() => string | undefined) | undefined
   readonly openMembers?: (() => void) | undefined
   readonly openHiring?: (() => void) | undefined
@@ -38,7 +42,8 @@ export function Members(props: MembersProps): ReactNode {
 }
 
 function Directory({
-  port, t, signal, openSession, openDraft, restoreMember, openHiring, openMembers, renderSlot,
+  port, t, signal, openSession, openDraft, openOffboarding, showInOrganization, openRole,
+  restoreMember, openHiring, openMembers, renderSlot,
 }: MembersProps & { readonly signal: AbortSignal }): ReactNode {
   const [load, setLoad] = useState<Load>({})
   const [attempt, setAttempt] = useState(0)
@@ -75,14 +80,44 @@ function Directory({
     && (circleId === '' || row.circles.some(circle => circle.id === circleId))
     && [row.name, row.role, ...row.circles.map(circle => circle.name)].some(value => value.toLocaleLowerCase().includes(needle)))
   const selected = rows.find(row => memberKey(row) === selection)
+  const selectedResidentId = selected?.residentId
+  const loadActivation = useCallback(async (requestSignal: AbortSignal) => {
+    if (selectedResidentId === undefined) return null
+    const result = await port.listResidents(AbortSignal.any([signal, requestSignal]))
+    if (!result.ok) throw result.error
+    const resident = result.value.find(row => row.residentId === selectedResidentId)
+    if (resident?.state !== 'probation' || resident.probation?.passed !== true) return null
+    const { evaluated, passRate, safetyPassed } = resident.probation
+    const complete = port.completeProbation?.bind(port)
+    if (resident.canManageLifecycle !== true || safetyPassed !== true || complete === undefined) return {}
+    return {
+      retry: async (retrySignal: AbortSignal): Promise<boolean> => {
+        const lease = AbortSignal.any([signal, retrySignal])
+        const settled = await complete({ residentId: selectedResidentId, result: { evaluated, passRate, safetyPassed } }, lease)
+        if (settled.ok && !lease.aborted) setAttempt(value => value + 1)
+        return settled.ok
+      },
+    }
+  }, [port, selectedResidentId, signal])
   if (selected?.residentId !== undefined) {
     const key = memberKey(selected)
+    const residentId = selected.residentId
     return renderSlot('resident.profile.directory', {
-      residentId: selected.residentId,
+      residentId,
+      lifecycle: selected.state,
+      loadActivation,
+      extraActions: renderSlot('org.templates.directory', { initialResidentId: residentId }),
       goBack: () => { setSelection(undefined) },
       circleName: selected.circles.map(circle => circle.name).join(' · ') || undefined,
       openSession: openSession === undefined ? undefined : (id: string) => { openSession(id, key) },
-      openDraft: openDraft === undefined ? undefined : (prompt: string, presetId: string) => { openDraft(prompt, presetId, key) },
+      openDraft: openDraft === undefined ? undefined : (prompt: string, presetId: string) => {
+        openDraft(prompt, presetId, key, residentId)
+      },
+      showInOrganization: showInOrganization === undefined || selected.circles.length === 0
+        ? undefined : () => { showInOrganization(residentId) },
+      openOffboarding: openOffboarding === undefined || !OFFBOARDABLE.includes(selected.state) ? undefined : (name: string) => {
+        openOffboarding(residentId, name, key)
+      },
     }, {
       fallback: <div className={css.empty}>
         <p>{t('directory.profileUnavailable')}</p>
@@ -101,6 +136,7 @@ function Directory({
     <PageFrame title={t('nav.residents')} width="full"
       subtitle={load.rows === undefined ? undefined : t('directory.counts', { people: people.length, agents: residents.length })}
       actions={<>
+        {renderSlot('org.templates.directory', {})}
         {openHiring !== undefined && <Button variant="ghost" onClick={openHiring}>{t('requisition.new')}</Button>}
         {openMembers !== undefined && <Button variant="accent" icon={<IconPlusOutlineRegular size={14} />} onClick={openMembers}>{t('directory.invite')}</Button>}
       </>}
@@ -128,8 +164,10 @@ function Directory({
         </dl>
         <div className={css.directoryFilters}>
           <Input type="search" aria-label={t('directory.search')} placeholder={t('directory.search')} value={query} onChange={(event) => { setQuery(event.target.value) }} />
-          {(['all', 'human', 'resident'] as const).map(value => <Pill key={value} active={value === kind} aria-pressed={value === kind}
-            onClick={() => { setKind(value) }}>{t(`directory.kind.${value}`)} <span className={css.filterCount}>{counts[value]}</span></Pill>)}
+          <div className={css.directoryKinds}>
+            {(['all', 'human', 'resident'] as const).map(value => <Pill key={value} active={value === kind} aria-pressed={value === kind}
+              onClick={() => { setKind(value) }}>{t(`directory.kind.${value}`)} <span className={css.filterCount}>{counts[value]}</span></Pill>)}
+          </div>
           <div className={css.directoryFilterTail}>
             <SegmentedControl<Layout> id="org-directory-layout" value={layout} label={t('directory.view')} onChange={setLayout}
               options={[{ value: 'cards', label: t('directory.cards') }, { value: 'table', label: t('directory.table') }]} />
@@ -201,10 +239,7 @@ function Directory({
         <Avatar kind="human" size={72} name={selected.name} />
         <strong className={css.rowTitle}>{selected.name}</strong>
       </div>
-      <dl className={css.facts}>
-        <dt>{t('field.role')}</dt><dd>{displayRole(t, selected)}</dd>
-        <dt>{t('field.circle')}</dt><dd>{selected.circles.map(circle => circle.name).join(' · ') || t('value.none')}</dd>
-      </dl>
+      <MemberAccessDetails member={selected} spaceRole={displayRole(t, selected)} t={t} openRole={openRole} />
       {openMembers !== undefined && <Button variant="outline" onClick={openMembers}>{t('directory.manage')}</Button>}
     </Sheet>}
   </article>

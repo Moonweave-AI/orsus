@@ -2,8 +2,3 @@
 - id: session-controller
   config:
     nativeOpen: false
-
-# Replay the recorded filesystem-only conversation without the newer native
-# Space product context. Workspace review still runs through the shipped Host.
-- id: space-controller
-  disabled: true

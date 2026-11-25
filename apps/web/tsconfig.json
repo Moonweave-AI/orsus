@@ -35,6 +35,8 @@
     "tests/channel-attachment.ts",
     "tests/organization-chart.e2e.ts",
     "tests/knowledge-membership.e2e.ts",
+    "tests/space-member-sign-in.e2e.ts",
+    "tests/space-sign-in.ts",
     "tests/team-activity.e2e.ts",
     "tests/space-document-editing.e2e.ts",
     "tests/space-source-references.e2e.ts",

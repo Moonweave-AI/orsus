@@ -21,12 +21,13 @@ it('shows lifetime totals, edits the local name, and switches the heatmap', asyn
   expect((await screen.findAllByText('2.0B')).length).toBeGreaterThan(0)
   expect(screen.getByText('@ada')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Weekly' }))
-  const weekly = document.querySelector('button[style]') as HTMLButtonElement
-  fireEvent.mouseEnter(weekly)
-  expect(screen.getByRole('status').textContent).toContain('Week of')
+  const weekly = screen.getByRole('img', { name: en.usageWeeklyChart })
+  expect(weekly.querySelectorAll('circle')).toHaveLength(5)
+  expect(weekly.textContent?.replaceAll(',', '')).toContain('1200')
   fireEvent.click(screen.getByRole('button', { name: 'Cumulative' }))
-  fireEvent.mouseEnter(document.querySelector('button[style]') as HTMLButtonElement)
-  expect(screen.getByRole('status').textContent).toContain('Through the week of')
+  const cumulative = screen.getByRole('list', { name: en.usageCumulativeChart })
+  expect(cumulative.textContent).toContain(en.usageUnattributed)
+  expect(cumulative.textContent).toContain('2,000,001,200')
   fireEvent.click(screen.getByRole('button', { name: 'Daily' }))
   const cell = document.querySelector('button[style]') as HTMLButtonElement
   fireEvent.mouseEnter(cell)

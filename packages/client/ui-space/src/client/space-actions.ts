@@ -154,7 +154,6 @@ export function createSpaceActions(store: SpaceScreenStore): SpaceActions {
     batchTrash: store.batchTrash.bind(store),
     spawnAgent: store.spawnAgent.bind(store),
     sendAgent: store.sendAgent.bind(store),
-    loginSaml: store.loginSaml.bind(store),
     syncDirectory: store.syncDirectory.bind(store),
     submitRow: store.submitRow.bind(store),
     sweep: store.sweep.bind(store),

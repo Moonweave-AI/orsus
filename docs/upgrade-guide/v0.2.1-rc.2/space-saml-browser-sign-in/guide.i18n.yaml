@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/space-saml-browser-sign-in/guide.md
+/:
+  en: 42ecdc56bd88a72a
+  zh: b262b12ba0226e66
+/space-saml-uses-browser-sign-in:
+  en: 7601de55951563f4
+  zh: 8526c2d0c131840b
+/space-saml-uses-browser-sign-in/change:
+  en: 9def0cc31f1662d4
+  zh: 973d98f64616ec32
+/space-saml-uses-browser-sign-in/migration:
+  en: f29a138078248f10
+  zh: a95086359d13dd42

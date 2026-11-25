@@ -38,7 +38,7 @@ export interface PlatformPages {
    * the live page. A release or plugin teardown ends it without calling back.
    * @returns identity-safe release for this request.
    */
-  open(this: void, page: PlatformPage, onClose: (reason: PlatformPageExit) => void): () => void
+  open(this: void, page: PlatformPage, onClose?: (reason: PlatformPageExit) => void): () => void
   /** Viewer returned: clear the live request and run its owner's `onClose` once. */
   close(this: void): void
   /**

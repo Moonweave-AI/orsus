@@ -14,11 +14,17 @@ const WEB_TITLE_KEYS = {
   web_fetch: 'tool.title.webFetch',
 } as const
 
-/** Lets users expand a completed web search or fetch result. */
+/**
+ * Render a search or fetch call. A failed fetch keeps its address in plain text.
+ * @param props - The recorded call and its disclosure, inspection, and locale controls.
+ * @returns The web tool row.
+ */
 export function WebRow({ toolName, block, inspect, useDisclosure, t }: WebRowProps) {
   const model = toolRowModel(toolName, block)
   const web = webCardModel(block)
   const icon = toolName === 'web_fetch' ? <IconBrowseOutlineRegular size={14} /> : <IconGlobeOutlineRegular size={14} />
+  const address = webFetchHref(block)
+  const failedAddress = model.state === 'error' ? address : undefined
   return (
     <ToolRow
       useDisclosure={useDisclosure}
@@ -29,11 +35,11 @@ export function WebRow({ toolName, block, inspect, useDisclosure, t }: WebRowPro
       title={t(toolName === 'web_search'
         ? WEB_TITLE_KEYS.web_search
         : toolName === 'web_fetch' ? WEB_TITLE_KEYS.web_fetch : model.titleKey)}
-      summary={model.summary}
+      summary={failedAddress ?? model.summary}
       output={model.output}
-      errorSummary={model.errorSummary}
+      errorSummary={failedAddress === undefined ? model.errorSummary : null}
       web={web}
-      href={webFetchHref(block)}
+      href={address}
       state={model.state}
       inspect={inspect}
     />

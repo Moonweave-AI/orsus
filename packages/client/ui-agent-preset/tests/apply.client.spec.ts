@@ -216,6 +216,7 @@ function uiWorkspaceDouble() {
   return {
     starts,
     startSession: (workspaceId?: unknown, options?: unknown) => { starts.push({ workspaceId, options }) },
+    registerBlankReuseGuard: () => () => {},
   }
 }
 

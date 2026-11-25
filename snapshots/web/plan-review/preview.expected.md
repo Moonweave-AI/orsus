@@ -1,4 +1,5 @@
 - 'region "Add `--greeting` flag to CLI"':
+  - text: Pending review
   - heading "Add --greeting flag to CLI" [level=1]:
     - text: Add
     - code: "--greeting"

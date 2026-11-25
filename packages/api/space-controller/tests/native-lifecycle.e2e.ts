@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
-type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan' | 'scoped-planning'
+type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan' | 'scoped-planning' | 'task-planning'
 async function scenario(mode: Scenario): Promise<void> {
   const home = await mkdtemp(join(tmpdir(), 'cantilune-native-lifecycle-'))
   const workspace = join(home, 'chat-workspace')
@@ -67,6 +67,9 @@ it('automatically reviews a submission and accepts milestones and final delivery
   timeout: 90_000, retry: 0,
 }, () => scenario('automatic'))
 
+it('drafts a task through a confined native Session and applies only its human-selected steps', {
+  timeout: 90_000, retry: 0,
+}, () => scenario('task-planning'))
 
 it.each(['malformed-review', 'no-decision-review'] as const)('recovers %s once in the exact admitted reviewer Session and commits a real decision', {
   timeout: 90_000, retry: 0,

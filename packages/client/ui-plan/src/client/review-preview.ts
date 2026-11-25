@@ -5,7 +5,7 @@ import type { PlanDocument } from './plan.ts'
 declare module '@moonweaveai/dsh-client-ui-sidebar-right/client' {
   interface SidebarRightResourceParamsMap {
     /** Review text without a logged invocation; never persisted in sidebar layout. */
-    'plan-review': { planReview: PlanDocument }
+    'plan-review': { planReview: PlanDocument; planReviewKey: string }
   }
 }
 

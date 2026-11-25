@@ -148,13 +148,19 @@ export class WorkforceController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.authenticate()
     const rows = this.ctx.workforce.requisitions(request.state === undefined ? {} : { state: request.state })
-    const assembled = rows.some(row => row.state === 'assembly')
-      ? new Set(this.ctx.workforce.records().filter(record => !initialAssembly(record)).map(record => record.requisitionId))
-      : undefined
+    const records = rows.some(row => row.state === 'assembly') ? this.ctx.workforce.records() : []
+    const assembled = new Set(records.filter(record => !initialAssembly(record)).map(record => record.requisitionId))
+    const reachedActive = new Set(records.filter((record) => {
+      if (record.state === 'active') return this.ctx.residents.get(record.residentId)?.state !== 'probation'
+      return record.history.some(entry => entry.kind === 'transition' && entry.to === 'active')
+    }).map(record => record.requisitionId))
     const views: WorkforceRequisitionView[] = []
     for (const row of rows) {
       if (views.length >= this.config.workforce.requisitionLimit) break
-      if (this.canSee(row, member)) views.push(this.requisitionView(row, member, assembled?.has(row.id)))
+      if (this.canSee(row, member)) views.push({
+        ...this.requisitionView(row, member, assembled.has(row.id)),
+        reachedActive: reachedActive.has(row.id),
+      })
     }
     return views
   }
@@ -218,13 +224,16 @@ export class WorkforceController extends TypertRemoteService {
       || result.evaluated < 0 || !Number.isFinite(result.passRate) || result.passRate < 0 || result.passRate > 1
       || typeof result.safetyPassed !== 'boolean') throw badRequest('invalid probation result')
     const { safetyPassed } = result
+    const recorded = this.ctx.workforce.record(resident.id)
+    const priorNote = recorded?.state === 'active' ? recorded.probation?.note : undefined
     const updated = await this.guard(() => this.ctx.workforce.completeProbation(resident.id, {
       evaluated: request.result.evaluated,
       passRate: request.result.passRate,
       safetyPassed,
+      ...(priorNote === undefined ? {} : { note: priorNote }),
     }))
     const pending = this.pending(member, ['open', 'approved'], true)
-    return this.residentView(updated, resident, pending, member)
+    return this.residentView(updated, this.ctx.residents.get(resident.id) ?? resident, pending, member)
   }
 
   /**
@@ -411,6 +420,7 @@ export class WorkforceController extends TypertRemoteService {
     const entries: WorkforceMemberView[] = []
     const circles = this.ctx.org.circles().filter(circle => canReadCircle(this.ctx.org, member, circle))
     const membershipCircles = new Map<string, WorkforceCircleView[]>()
+    const humanAssignments = new Map<string, NonNullable<WorkforceMemberView['assignments']>[number][]>()
     for (const circle of circles) {
       const assigned = new Set<string>()
       for (const role of this.ctx.org.roles(circle.id)) {
@@ -418,6 +428,11 @@ export class WorkforceController extends TypertRemoteService {
           if (assignment.until !== undefined) continue
           const target = assignment.member
           assigned.add(target.kind === 'human' ? `human:${target.principal}` : `resident:${target.resident}`)
+          if (target.kind === 'human') {
+            const roles = humanAssignments.get(target.principal) ?? []
+            roles.push({ roleId: role.id, role: role.name, circle: circle.name })
+            humanAssignments.set(target.principal, roles)
+          }
         }
       }
       for (const id of assigned) {
@@ -430,6 +445,7 @@ export class WorkforceController extends TypertRemoteService {
       if (entry.status !== 'active') continue
       const principal = this.ctx.spaceRegistry.getPrincipal(entry.principalId)
       if (principal?.kind !== 'local-user' && principal?.kind !== 'account') continue
+      const assignments = humanAssignments.get(principal.id)
       entries.push({
         id: principal.id,
         kind: 'human',
@@ -437,6 +453,7 @@ export class WorkforceController extends TypertRemoteService {
         role: entry.role,
         state: 'active',
         circles: membershipCircles.get(`human:${principal.id}`) ?? [],
+        ...(assignments === undefined ? {} : { assignments }),
       })
     }
     const records = new Map(this.ctx.workforce.records().map(record => [record.residentId, record]))
@@ -462,7 +479,7 @@ export class WorkforceController extends TypertRemoteService {
         kind: 'resident',
         name: resident.name,
         role: resident.charter.role.title,
-        state: record?.state ?? resident.state,
+        state: record?.state === 'active' && resident.state === 'probation' ? resident.state : record?.state ?? resident.state,
         residentId: resident.id,
         circles: residentCircles,
         ...dailySpend(this.ctx, resident, dayStart.getTime()),
@@ -941,7 +958,7 @@ export class WorkforceController extends TypertRemoteService {
       name: resident.name,
       role: record.role,
       circleName: this.circleName(record.circleId),
-      state: record.state,
+      state: record.state === 'active' && resident.state === 'probation' ? resident.state : record.state,
       kind: record.kind,
       since: record.since,
       canManageLifecycle: this.ctx.org.isOwner(member.principalId),

@@ -49,8 +49,8 @@ export interface GoalsPort {
    */
   setArchived?(request: GoalsArchiveRequest, signal?: AbortSignal): Promise<RemoteResult<GoalsMutationReceipt>>
   /**
-   * Add a manual numeric key result to an owned objective.
-   * @param request - Parent objective and numerical target.
+   * Add a key result to an owned objective.
+   * @param request - Parent objective and measurement source.
    * @param signal - cancels an obsolete request.
    * @returns The new key result ID or a failure.
    */

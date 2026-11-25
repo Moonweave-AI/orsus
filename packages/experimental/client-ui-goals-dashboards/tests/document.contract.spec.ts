@@ -11,7 +11,7 @@ describe('dashboard document contract', () => {
     expect(local.DASHBOARD_MEDIA_TYPE).toBe(ledger.DASHBOARD_MEDIA_TYPE)
     expect(local.DEFAULT_DASHBOARD_LIMITS).toEqual(ledger.DEFAULT_DASHBOARD_LIMITS)
     expect(local.DASHBOARD_TASK_STATUSES).toEqual(ledger.DASHBOARD_TASK_STATUSES)
-    const text = local.serializeDashboardDocument({ cards: [] })
+    const text = local.serializeDashboardDocument({ cards: [{ kind: 'line', id: 'trend', title: 'History', source: 'goal-history' }] })
     expect(ledger.parseDashboardDocument(text)).toEqual(local.parseDashboardDocument(text))
   })
 })

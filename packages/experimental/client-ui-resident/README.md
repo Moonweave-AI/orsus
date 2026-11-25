@@ -41,7 +41,7 @@ The Org chart owns `resident.profile`, and Members & Agents owns `resident.profi
 | Current threads | Topic key, kind, state, and last activity of each thread. |
 | Current facts | Facts in recall order, 20 per page, with validity start, trust, and entities. Load more continues after the last loaded fact. A failed page shows its error with a Retry button that repeats the same request, on the first page too. |
 
-When the host page supplies session navigation, the Message button opens the resident’s main Session. The Host opens it on first contact when the caller can edit the persona page. The Space owner can pause or resume duty admission for an unarchived resident when the Host mounts Duty. The profile shows applied charter, agent config, duties, autonomy, memory, and threads in separate tabs. Filter loaded memory facts by their text or entities. Each fact shows the source session and event number.
+When the host page supplies session navigation, the Message button opens the resident’s main Session. The Host opens it on first contact when the caller can edit the persona page. When the Host mounts Duty, the Space owner can pause or resume duty admission for an unarchived resident from the profile actions menu or the Runtime and permissions section. The profile shows applied charter, agent config, duties, autonomy, memory, and threads in separate tabs. Agent config shows the active charter override and the current Host default from the model catalog. Runtime shows the applied Agent preset, duty admission, quiet hours and per-action permissions. From resident actions, show a visible role assignment in the chart or open a native offboarding draft for an eligible resident. If a saved probation pass is still awaiting runtime activation, the profile shows the pending state and authorized owners can retry the same evaluation. Use Edit runtime preset to stage a compatible registered preset. Filter loaded memory facts by their text or entities. Each fact shows the source Session and event number.
 
 ### Mark a fact wrong
 
@@ -49,7 +49,7 @@ Mark as wrong opens a form that needs a reason of 1 to 500 characters. Confirmin
 
 ### Submit a charter draft
 
-Choose Edit charter to open the side sheet. Edit purpose, accountabilities, autonomy levels, daily budget, and Agent capability configuration. The capability editor reads models, skills, MCP servers, and plugins from the Host and preserves line breaks in the system prompt. Submit stages the changed fields against the current charter revision. With Human Inbox available, an authorized editor can approve and apply the saved proposal. The Host refuses a stale revision and reports the current revision.
+Choose Edit charter to open the side sheet. Edit purpose, accountabilities, autonomy levels, daily budget, and Agent capability configuration. The capability editor reads models, skills, MCP servers, and plugins from the Host and preserves line breaks in the system prompt. Submit stages the changed fields against the current charter revision. The editor compares the changed fields in the saved proposal with the active revision. Draft with DSH opens a native Conversation with the same draft and approval controls. The profile can recover a pending proposal after restarting the Client. With Human Inbox available, an authorized editor can approve and apply the saved proposal. The Host refuses a stale revision and reports the current revision.
 
 
 ### Accessibility and responsive behavior

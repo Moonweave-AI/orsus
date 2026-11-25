@@ -277,6 +277,7 @@ describe('schedule event routing', () => {
     threads: unused,
     archive: unused,
     reactivate: unused,
+    activateProbation: unused,
     registerCharterResolver: unused,
     registerIdentityMessage: unused,
     onChange: unused,

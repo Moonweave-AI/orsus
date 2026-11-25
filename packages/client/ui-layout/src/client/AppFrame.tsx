@@ -316,7 +316,7 @@ export function AppFrame({
   const leadingMounted = darwin && sidebarCollapsed && !drawer
   const dialogTrail = useMemo<DialogTrail>(() => ({
     ...dialogCommands,
-    renderTrail: id => <DialogContextTrail dialogId={id} useTrail={useTrail} useDialogTrail={useDialogTrail}
+    renderTrail: (id, heading) => <DialogContextTrail dialogId={id} heading={heading} useTrail={useTrail} useDialogTrail={useDialogTrail}
       usePanelInfo={usePanelInfo} useSessions={useSessions} getPanelTrailLabel={getPanelTrailLabel}
       returnFromDialog={returnFromDialog} trailText={trailText} />,
   }), [dialogCommands, useTrail, useDialogTrail, usePanelInfo, useSessions, getPanelTrailLabel, returnFromDialog, trailText])

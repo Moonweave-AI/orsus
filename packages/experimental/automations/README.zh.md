@@ -67,6 +67,8 @@ kind: "package-reference"
 
 该服务是供受信任 Host 插件使用的进程内能力。修改规则的操作接收带有编辑主体的 `AutomationEditor`；本包信任调用方传入真实主体。
 
+将会话已记录的 `AutomationProposalId` 传给 `create`，批准与规则和修订在同一事务中写入。`discardProposal` 记录放弃决定。每位审核者的首次 `AutomationProposalDecision` 在规则删除后仍会保留。
+
 | 成员 | 用途 |
 |---|---|
 | `create` / `update` / `remove` | 管理已存储规则。只有规则的授权人可以编辑，且该主体必须对范围页面有写权限。新规则默认停用，除非 `enabled` 为 true。 编辑或删除已显示的规则时，将用户看到的修订号传给 `update` 或 `remove`。事务写入前会检查当前授权人、范围页面权限和预期修订号。 |

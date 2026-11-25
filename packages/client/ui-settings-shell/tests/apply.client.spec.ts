@@ -97,6 +97,7 @@ describe('ui-settings-shell apply', () => {
     await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
     const face = (slots.entries('plugins.item')[0]!.inject as () => Pick<ShellCardFace, 'hooks'>)()
     expect(Object.keys(face.hooks)).toEqual(['shellCard'])
+    expect(face).toMatchObject({ executor: 'pwsh' })
   })
 
   it('registers into a declaration that arrives after apply', async () => {

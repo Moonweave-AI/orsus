@@ -177,6 +177,8 @@ it('orders simultaneously committed native Sheets by nesting and cleans up their
   const nav = child.getByRole('navigation', { name: 'trail.label' })
   expect(within(nav).getByRole('button', { name: 'Test' })).toBeDefined()
   expect(within(nav).getByRole('button', { name: 'Parent sheet' })).toBeDefined()
+  expect(child.getAllByText('Child sheet')).toHaveLength(1)
+  expect(within(nav).getByRole('heading', { name: 'Child sheet' })).toBeDefined()
   expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Child sheet')
 
   await act(async () => { fireEvent.click(child.getByRole('button', { name: 'trail.back' })) })
@@ -202,7 +204,7 @@ it('keeps a refusing Sheet and its source page until cross-page return can dismi
   await act(async () => { fireEvent.click(child.getByRole('button', { name: 'Work' })) })
   expect(mounted.queryByRole('dialog', { name: 'Child sheet' })).toBeNull()
   const parent = within(mounted.getByRole('dialog', { name: 'Parent sheet' }))
-  expect(parent.getByRole('alert').textContent).toBe('trail.unavailable')
+  expect(within(parent.getByRole('navigation')).getByRole('alert').textContent).toBe('trail.unavailable')
   expect(restoreAncestor).not.toHaveBeenCalled()
   expect(trail.getSnapshot().at(-1)?.id).toBe('source')
 

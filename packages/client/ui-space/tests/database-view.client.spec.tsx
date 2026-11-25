@@ -57,6 +57,7 @@ function translate(key: SpaceKey, values?: Record<string, string | number>): str
 interface DatabaseOptions {
   readonlySchema?: boolean
   bare?: boolean
+  detailControls?: boolean
   noViews?: boolean
   query?: boolean
   avatars?: Record<string, string>
@@ -111,6 +112,7 @@ async function database(options: DatabaseOptions = {}) {
     return (
       <SpaceDatabaseView
         pages={snapshot.pages}
+        {...(options.detailControls === true ? { detailControls: true } : {})}
         assignment={options.bare === true ? undefined : { agents: snapshot.agents, avatars: options.avatars ?? {},
           onAssign: async (pageId, agentId) => {
             await controller.updatePage({ pageId, actorId: 'owner', expectedHeadId: ctx.spaceRegistry.getPage(pageId)!.headRevisionId,
@@ -378,6 +380,30 @@ it('creates a saved view from the compact menu and filters actual rows', async (
   })
 })
 
+it('keeps sort direction in the detail toolbar menu and persists the keyboard selection', async () => {
+  const host = await database({ detailControls: true })
+  const sort = screen.getByRole('button', { name: en['database.sort'] })
+  expect(screen.queryByRole('tablist', { name: en['space.sortDirection'] })).toBeNull()
+  sort.focus()
+  fireEvent.click(sort)
+  const field = screen.getByRole('button', { name: en['space.sortBy'] })
+  expect(document.activeElement).toBe(field)
+  const direction = screen.getByRole('tab', { name: en['space.sortAsc'], selected: true })
+  direction.focus()
+  await act(async () => {
+    fireEvent.keyDown(direction, { key: 'ArrowRight' })
+    await host.settled()
+  })
+  expect(document.activeElement).toBe(screen.getByRole('tab', { name: en['space.sortDesc'], selected: true }))
+  expect(host.ctx.spaceRegistry.snapshot(host.space.id).views[0]).toMatchObject({
+    sortPropertyId: null, sortDirection: 'desc',
+  })
+  fireEvent.keyDown(field, { key: 'Escape' })
+  expect(sort.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(sort)
+  expect(screen.queryByRole('tablist', { name: en['space.sortDirection'] })).toBeNull()
+})
+
 it('shows stored record metadata and regroups Table rows after editing a formula', async () => {
   const host = await database()
   const registry = host.ctx.spaceRegistry
@@ -544,6 +570,7 @@ it('submits dated records through a saved Form and opens them in Timeline and Ca
   const definition = () => snapshot().databases.find(item => item.pageId === host.page.id)!
   for (const property of [
     { name: 'Measured on', type: 'date' },
+    { name: 'Finished on', type: 'date' },
     { name: 'Created at', type: 'created-time' },
     { name: 'Run analysis', type: 'button' },
   ] as const) {
@@ -581,18 +608,27 @@ it('submits dated records through a saved Form and opens them in Timeline and Ca
   await createView('timeline', 'Measurement timeline')
   expect(screen.getByText(en['calendar.empty'])).toBeDefined()
   const measuredOn = definition().properties.find(property => property.name === 'Measured on')
-  if (measuredOn === undefined) throw new Error('Measurement date property is missing')
-  const record = async (title: string, date: string) => host.controller.submitForm({
-    actorId: 'owner', databasePageId: host.page.id, title, values: [{ propertyId: measuredOn.id, text: date }],
+  const finishedOn = definition().properties.find(property => property.name === 'Finished on')
+  if (measuredOn === undefined || finishedOn === undefined) throw new Error('Measurement date properties are missing')
+  const record = async (title: string, date: string, end?: string) => host.controller.submitForm({
+    actorId: 'owner', databasePageId: host.page.id, title, values: [
+      { propertyId: measuredOn.id, text: date },
+      ...(end === undefined ? [] : [{ propertyId: finishedOn.id, text: end }]),
+    ],
   })
-  await record('Later observation', laterDate)
-  const { page: earlier } = await record('Earlier observation', earlierDate)
+  await record('Later observation', laterDate, earlierDate)
+  const rangeEnd = `${earlierDate.slice(0, 8)}16`
+  const { page: earlier } = await record('Earlier observation', earlierDate, rangeEnd)
   host.refresh()
 
   fireEvent.click(screen.getByRole('tab', { name: 'Measurement timeline' }))
   const timeline = screen.getByRole('list')
-  expect(within(timeline).getAllByRole('listitem').map(item => item.querySelector('time')?.dateTime))
-    .toEqual([earlierDate, laterDate])
+  const items = within(timeline).getAllByRole('listitem')
+  expect(items.map(item => Array.from(item.querySelectorAll('time'), time => time.dateTime)))
+    .toEqual([[earlierDate, rangeEnd], [laterDate]])
+  const range = items[0]?.querySelector<HTMLElement>('[data-point="false"]')
+  const point = items[1]?.querySelector<HTMLElement>('[data-point="true"]')
+  expect(Number.parseFloat(range?.style.width ?? '')).toBeGreaterThan(Number.parseFloat(point?.style.width ?? ''))
   expect(within(timeline).queryByRole('button', { name: 'Unscheduled measurement' })).toBeNull()
   fireEvent.click(within(timeline).getByRole('button', { name: earlier.title }))
   expect(host.openedPage()).toBe(earlier.id)
@@ -605,6 +641,20 @@ it('submits dated records through a saved Form and opens them in Timeline and Ca
   fireEvent.click(screen.getByRole('button', { name: en['db.nextMonth'] }))
   expect(dayOf('Later observation')).toBe(laterDate)
   expect(screen.queryByRole('button', { name: earlier.title })).toBeNull()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Measurement timeline' }))
+  expect(screen.getByText('Measured on – Finished on')).toBeDefined()
+  const sortLabel = en['database.sort']
+  fireEvent.click(screen.getByRole('button', { name: sortLabel }))
+  fireEvent.click(screen.getAllByRole('button', { name: sortLabel }).at(-1)!)
+  await act(async () => {
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Finished on' }))
+    await host.settled()
+  })
+  expect(screen.getByText('Finished on', { selector: 'p' })).toBeDefined()
+  const explicit = within(screen.getByRole('list')).getAllByRole('listitem')
+  expect(explicit.map(item => Array.from(item.querySelectorAll('time'), time => time.dateTime)))
+    .toEqual([[earlierDate], [rangeEnd]])
 })
 
 it('uses task due dates in a saved Timeline without a Date column', async () => {

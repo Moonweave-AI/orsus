@@ -245,6 +245,22 @@ describe('QuestionComposer', () => {
     expect(answer).not.toHaveBeenCalled()
   })
 
+  it('selects a numbered option while focus is in the card and leaves digits in the custom field', () => {
+    const { carrier, answer } = wait([{
+      id: 'mode', question: 'Which mode?', options: [{ label: 'Alpha' }, { label: 'Beta' }],
+    }])
+    render(<QuestionComposer matched={carrier} {...kit} />)
+    const alpha = screen.getByRole('radio', { name: 'Alpha' })
+    const beta = screen.getByRole('radio', { name: 'Beta' })
+    const custom = screen.getByRole('textbox')
+    expect(fireEvent.keyDown(custom, { key: '2' })).toBe(true)
+    expect(fireEvent.keyDown(alpha, { key: '2', isComposing: true })).toBe(true)
+    expect(beta.getAttribute('aria-checked')).toBe('false')
+    expect(fireEvent.keyDown(alpha, { key: '2' })).toBe(false)
+    expect(beta.getAttribute('aria-checked')).toBe('true')
+    expect(answer).not.toHaveBeenCalled()
+  })
+
   it('collects single, custom, and multi-select answers before one batch submit', () => {
     const { carrier, answer } = wait()
     render(<QuestionComposer matched={carrier} {...kit} />)

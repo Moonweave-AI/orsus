@@ -31,9 +31,9 @@ import type {
 import type {
   AssistantMetricDetail, TrajectoryCellKind, TrajectoryCellProps, TrajectorySourceBlock,
 } from './trajectory-record.ts'
-import { formatElapsedSeconds, trajectoryRecordId } from './trajectory-record.ts'
+import { formatActionDuration, formatElapsedSeconds, trajectoryRecordId } from './trajectory-record.ts'
 import {
-  groupTrajectoryVirtualRows, trajectoryVirtualRecordKey,
+  groupTrajectoryVirtualRows, TRAJECTORY_CONTENT_ROW_HEIGHT, trajectoryVirtualRecordKey,
 } from './trajectory-virtual-rows.ts'
 import type { TrajectoryVirtualRow } from './trajectory-virtual-rows.ts'
 import type { TrajectoryTurnModel } from './layout.ts'
@@ -49,6 +49,13 @@ const HISTORY_LOAD_ROW_HEIGHT_PX = 30
 const VIRTUALIZATION_THRESHOLD = 100
 const VIRTUAL_OVERSCAN_ROWS = 12
 const VIRTUAL_INITIAL_VIEWPORT_HEIGHT_PX = 600
+const ROW_TIME = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+const ROW_TOKENS = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+const LEDGER_STYLE: CSSProperties & { '--trajectory-content-row-height': string } = {
+  '--trajectory-content-row-height': `${TRAJECTORY_CONTENT_ROW_HEIGHT}px`,
+}
 
 const KIND_LABEL_KEY: Record<TrajectoryCellKind, TrajectoryKey> = {
   system: 'kind.system',
@@ -1032,6 +1039,21 @@ function recordResultText(cell: TrajectoryCellProps): string | undefined {
   return cell.resultPreviewMarkdown === undefined
     ? cell.result
     : trajectoryPreviewText(cell.resultPreviewMarkdown)
+}
+
+function recordedActionDuration(cell: TrajectoryCellProps): number | undefined {
+  if (cell.kind === 'message' && cell.startedAt == null) return undefined
+  if (cell.kind !== 'message' && cell.kind !== 'tool' && cell.kind !== 'subtool'
+    && cell.kind !== 'compacted') return undefined
+  const seconds = cell.timeSeconds
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return undefined
+  return seconds
+}
+
+function recordedActionTokens(cell: TrajectoryCellProps): number | undefined {
+  const prompt = inputTotal(cell)
+  if (prompt === undefined && cell.output === undefined) return undefined
+  return (prompt ?? 0) + (cell.output ?? 0)
 }
 
 function toolCallTextParts(
@@ -2130,6 +2152,9 @@ export function TrajectoryTable({
   const [olderLoading, setOlderLoading] = useState(false)
   const olderLoadAnchor = useRef<OlderLoadAnchor | null>(null)
   const allRecords = useMemo(() => flattenRecords(turns), [turns])
+  const longestAction = useMemo(() => allRecords.reduce(
+    (longest, { cell }) => Math.max(longest, recordedActionDuration(cell) ?? 0), 0,
+  ), [allRecords])
   const streamingCellsByIndex = useMemo(
     () => new Map(streamingCells.map(cell => [cell.index, cell])),
     [streamingCells],
@@ -2624,8 +2649,12 @@ export function TrajectoryTable({
             </span>
           </div>
         )}
+        {!showInitialLoading && searchMatchIndexes?.size === 0 && (
+          <p className={css.empty} role="status">{t('summary.noMatches')}</p>
+        )}
         <table
           className={css.table}
+          style={LEDGER_STYLE}
           data-scroll-ready={tableScrollReady || undefined}
           aria-rowcount={records.length + historyRowOffset}
         >
@@ -2685,6 +2714,11 @@ export function TrajectoryTable({
                 {({ displayText, listDisplayText, resultText, toolCallOnly, toolCallText }) => {
                   const isCollapsedSummary = record.collapsedSummary !== undefined
                   const isRequestOnly = record.cell.requestOnly === true
+                  const seconds = isCollapsedSummary || isRequestOnly
+                    ? undefined : recordedActionDuration(record.cell)
+                  const tokens = recordedActionTokens(record.cell)
+                  const startedAt = record.cell.startedAt == null ? undefined : new Date(record.cell.startedAt)
+                  const hasStartTime = startedAt !== undefined && Number.isFinite(startedAt.getTime())
                   const isInitialSystem = record.cell.kind === 'system'
                 && record.cell.index === allRecords[0]?.cell.index
                   const key = requestKey(record.turn, record.group)
@@ -2856,6 +2890,11 @@ export function TrajectoryTable({
                             <span
                               className={css.kindSlot}
                             >
+                              {hasStartTime && (
+                                <time className={css.rowTime} dateTime={startedAt.toISOString()}>
+                                  {ROW_TIME.format(startedAt)}
+                                </time>
+                              )}
                               <span
                                 className={`${css.kindTag} ${
                                   record.cell.kind === 'system'
@@ -2901,32 +2940,49 @@ export function TrajectoryTable({
                               </span>
                             )
                             : (
-                              <span
-                                className={resultText === undefined ? css.contentText : css.resultPreview}
-                                title={resultText === undefined
-                                  ? listDisplayText
-                                  : `${listDisplayText} → ${resultText}`}
-                              >
-                                <span className={resultText === undefined ? undefined : css.resultRequest}>
-                                  <RecordListText
-                                    displayText={displayText}
-                                    toolCallOnly={toolCallOnly}
-                                    toolCallText={toolCallText}
-                                    t={t}
-                                  />
-                                </span>
-                                {resultText !== undefined && (
-                                  <span className={record.cell.isError ? `${css.inlineResult} ${css.error}` : css.inlineResult}>
-                                    <span className={css.arrow}>→</span>
-                                    <span className={resultText === t('record.noOutput')
-                                      ? `${css.inlineResultText} ${css.noOutputText}`
-                                      : css.inlineResultText}
-                                    >
-                                      {resultText}
-                                    </span>
+                              <div className={css.recordBody}>
+                                <span
+                                  className={resultText === undefined ? css.contentText : css.resultPreview}
+                                  title={resultText === undefined
+                                    ? listDisplayText
+                                    : `${listDisplayText} → ${resultText}`}
+                                >
+                                  <span className={resultText === undefined ? undefined : css.resultRequest}>
+                                    <RecordListText
+                                      displayText={displayText}
+                                      toolCallOnly={toolCallOnly}
+                                      toolCallText={toolCallText}
+                                      t={t}
+                                    />
                                   </span>
-                                )}
-                              </span>
+                                  {resultText !== undefined && (
+                                    <span className={record.cell.isError ? `${css.inlineResult} ${css.error}` : css.inlineResult}>
+                                      <span className={css.arrow}>→</span>
+                                      <span className={resultText === t('record.noOutput')
+                                        ? `${css.inlineResultText} ${css.noOutputText}`
+                                        : css.inlineResultText}
+                                      >
+                                        {resultText}
+                                      </span>
+                                    </span>
+                                  )}
+                                </span>
+                                <span className={css.recordMetrics}>
+                                  {seconds !== undefined && (
+                                    <span className={css.recordDuration} data-trajectory-duration="">
+                                      <span className={css.durationTrack} aria-hidden="true">
+                                        {longestAction > 0 && (
+                                          <span style={{ width: `${seconds / longestAction * 100}%` }} />
+                                        )}
+                                      </span>
+                                      <span>{formatActionDuration(seconds, t)}</span>
+                                    </span>
+                                  )}
+                                  {tokens !== undefined && (
+                                    <span className={css.recordTokens}>{t('unit.tokens', { value: ROW_TOKENS.format(tokens) })}</span>
+                                  )}
+                                </span>
+                              </div>
                             )}
                       </td>
                     </tr>

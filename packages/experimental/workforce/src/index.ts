@@ -284,6 +284,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
   })
   let scorecardDomain: Domain<typeof scorecardDomainSpec>
   try {
+    await workforce.reconcileProbationActivations()
     scorecardDomain = await openChecked(ctx, scorecardDomainSpec)
   } catch (error) {
     await workforce.close()

@@ -225,16 +225,33 @@ export class TeamController extends TypertRemoteService {
   }
 
   /**
-   * Save responsibility on an existing person, retaining their people-directory identity.
-   * @param request - existing member and their responsibility.
+   * Save fields on an existing person, retaining their people-directory identity.
+   * @param request - existing member, fields to update, and the optional loaded role description.
    * @returns the member id after a durable save.
    */
   @Remote('saveHuman')
-  async saveHuman(request: { readonly spaceId: string; readonly actorId: string; readonly principalId: string; readonly responsibility: string; readonly roleDescription?: string; readonly collaboratorIds?: readonly string[]; readonly displayName?: string; readonly avatar?: AgentRecord['avatar'] }): Promise<{ principalId: string }> {
+  async saveHuman(request: {
+    readonly spaceId: string
+    readonly actorId: string
+    readonly principalId: string
+    readonly responsibility?: string
+    readonly roleDescription?: string
+    readonly expectedRoleDescription?: string
+    readonly collaboratorIds?: readonly string[]
+    readonly displayName?: string
+    readonly avatar?: AgentRecord['avatar']
+  }): Promise<{ principalId: string }> {
     this.assertLocalActor()
-    await this.ctx.spaceRegistry.setMemberResponsibility(
-      request.spaceId, request.principalId, request.responsibility, request.actorId, request,
-    )
+    try {
+      await this.ctx.spaceRegistry.setMemberResponsibility(
+        request.spaceId, request.principalId, request.responsibility, request.actorId, request,
+      )
+    } catch (error) {
+      if (error instanceof SpaceStateError && error.code === 'page/revision-conflict') {
+        throw new RemoteError('teams/member-description-conflict', error.message, {})
+      }
+      throw error
+    }
     return { principalId: request.principalId }
   }
 

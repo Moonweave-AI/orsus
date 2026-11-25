@@ -33,6 +33,24 @@ Mount it beside the resident profile controller in a Host composition that provi
 
 With the Space UI mounted, password and SAML sign-in use this package’s optional Client provider to exchange the Host login. The Client keeps the binding only for the current Space, member, and Connection generation. A new sign-in, sign-out, Space switch, disconnect, or plugin unload ends local authorization and clears the selected member. If the release request cannot reach the Host, the binding still expires with the original login.
 
+<a id="enterprise-browser-sign-in"></a>
+### Enterprise browser sign-in
+
+Mount this package on the native Web Host and set the deployed Web base URL on its plugin row. Keep the scheme, host, port, and optional reverse-proxy path that members use in their browsers.
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-space-peer-auth'
+  config:
+    saml:
+      publicBaseUrl: https://cantilune.example.com/
+```
+
+In the Space's identity settings, save its trusted IdP SAML metadata URL as `samlMetadataUrl`. Use HTTPS for the Web deployment, metadata, and IdP sign-in endpoint. Loopback HTTP is reserved for local development. The Host reads a single SAML 2.0 IdP entity with an HTTP Redirect sign-in endpoint and a signing certificate from that metadata. The endpoint must accept unsigned authentication requests. Configure the IdP with the public base URL, including its trailing slash, as the service provider entity ID and audience. Configure `<publicBaseUrl>space-sso/acs` as its HTTP POST assertion consumer URL. Sign both the response and the assertion and send a stable `NameID` that matches the directory's external member ID. The IdP assignment policy controls who can use SAML to join the Space as a member.
+
+When deploying under a reverse-proxy path, forward `<publicBaseUrl>space-sso/` to the same Host's `/space-sso/` routes, stripping the public mount prefix just as for the Web application. Preserve the browser's `Origin` and cookies. Let the browser complete the full redirect flow in the same tab. `saml.attemptLifetimeMs` defaults to 300000, `saml.maxPendingAttempts` to 128 per Host, and `saml.metadataTimeoutMs` to 5000. Route startup, callback, and redemption to the same running Host. A Host restart or plugin reload asks the member to start sign-in again.
+
+From the Space's member sign-in dialog, select enterprise SSO, complete the IdP challenge, and confirm the member name after returning. A successful redemption uses the same active membership and scoped peer exchange as a password sign-in. If the attempt expires or the IdP configuration changes, reopen sign-in. The callback requires a browser that accepts its secure same-site exception cookie for the cross-site IdP POST. SAML requires a native HTTP listener and the optional Space Client provider.
+
 ### Local owner binding
 
 An unrestricted owner Peer of a Host whose Connection accepts no remote authority (`allowsRemoteAuthorities` is false, as on the desktop and a loopback Web Host) answers `verifiedSpaceMember` with the human owner member of the Space, and these pages need no sign-in. The Web server, when one is mounted, must also be bound to a loopback address: a Host bound to a LAN address never binds, even with empty `trustedHosts`, and neither does a Host with a non-loopback `trustedHosts` entry. Remote Web users therefore keep the explicit password or SAML sign-in. A Host without a Web server has no network listener and counts as local. Because the binding is read at every call, binding the Web server to a LAN address later ends it.

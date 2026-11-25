@@ -15,10 +15,10 @@ import type { CatalogSnapshot } from '../src/client/catalog-source.ts'
 import { TaskManagerPage, type TaskManagerPageProps } from '../src/client/TaskManagerPage.tsx'
 import { en, zh } from '../src/client/task-manager-locales.ts'
 
-const task: ScheduleCatalogEntry = {
+const task = {
   id: 'task-at' as ScheduleId, sessionId: 'session-alpha' as SessionId, kind: 'at', status: 'active',
   title: 'Review release', prompt: 'Review release', scheduledAt: '2099-10-01T09:00:00.000Z',
-}
+} satisfies ScheduleCatalogEntry
 const sessions: SessionListState = { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }
 const workspaces: WorkspaceSnapshot = {
   items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
@@ -67,14 +67,17 @@ function mount(options: {
   readonly records?: readonly ScheduleCatalogEntry[]
   readonly rules?: AutomationRuleRegistry
   readonly dictionary?: typeof en | typeof zh
+  readonly onNewRule?: () => void
+  readonly sessionState?: SessionListState
+  readonly workspaceState?: WorkspaceSnapshot
 } = {}) {
   const snapshot: CatalogSnapshot<ScheduleCatalogEntry> = {
     records: options.records ?? [task], status: 'ready', deleting: [], settled: true, readRequest: 0, readSettled: 0,
   }
   const props: TaskManagerPageProps = {
     useCatalog: select => select(snapshot),
-    useSessions: select => select(sessions),
-    useWorkspaces: select => select(workspaces),
+    useSessions: select => select(options.sessionState ?? sessions),
+    useWorkspaces: select => select(options.workspaceState ?? workspaces),
     usePanelInfo: select => select({ activePanelId: null }),
     useSessionStatus: select => select(new Map()),
     useSessionRetainInfo: () => undefined,
@@ -92,6 +95,7 @@ function mount(options: {
     } })),
     t: makeTranslate(options.dictionary ?? en),
     ...options.rules === undefined ? {} : { rules: options.rules },
+    ...(options.onNewRule === undefined ? {} : { onNewRule: options.onNewRule }),
   }
   const view = render(<TaskManagerPage {...props} />)
   return { props, view }
@@ -107,10 +111,57 @@ function withSource(feed: AutomationRuleFeed, records?: readonly ScheduleCatalog
 const names = (): string[] => within(screen.getByRole('list', { name: en['list.label'] })).queryAllByRole('button')
   .map(button => button.getAttribute('aria-label')!)
 
+function catalogWithSubjects() {
+  const registry = new AutomationRuleRegistry()
+  registry.register(fakeSource({ status: 'ready', rows: [{ ...active, executionSubject: () => 'Rule engine' }, dormant] }).source)
+  return registry
+}
+
+function taskSession(visible: boolean, title?: string): SessionListState {
+  return {
+    ...sessions,
+    ids: visible ? [task.sessionId] : [],
+    byId: { [task.sessionId]: {
+      id: task.sessionId, displayTitle: title ?? task.sessionId, running: false, blank: false, updatedAt: 0,
+      retainedBy: {}, ...(title === undefined ? {} : { title }),
+    } },
+  }
+}
+
 beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2099-09-01T00:00:00.000Z')) })
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+})
+
+describe('Automation execution subjects', () => {
+  it('shows the Host-bound conversation and the provider execution subject', () => {
+    mount({ rules: catalogWithSubjects(), sessionState: taskSession(true, 'Release planning') })
+    expect(screen.getByRole('button', { name: task.title, description: /Runs as · Release planning/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: active.title, description: 'Runs as · Rule engine' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: dormant.title, description: 'Runs as · Unassigned' })).toBeTruthy()
+  })
+
+  it('keeps the schedule visible without showing a deleted conversation’s cached title', () => {
+    mount({ rules: catalogWithSubjects(), sessionState: taskSession(false, 'Stale title'), dictionary: zh })
+    expect(screen.getByRole('button', { name: task.title, description: /执行主体 · 原会话不可用/ })).toBeTruthy()
+    expect(screen.queryByText('Stale title')).toBeNull()
+  })
+
+  it('reports an archived conversation without offering navigation', () => {
+    const { props } = mount({
+      rules: catalogWithSubjects(), sessionState: taskSession(true, 'Old planning'),
+      workspaceState: { ...workspaces, archivedSessionIds: [task.sessionId] },
+    })
+    expect(screen.getByRole('button', { name: task.title, description: /Runs as · Conversation archived/ })).toBeTruthy()
+    expect(screen.queryByText('Old planning')).toBeNull()
+    expect(props.onOpenSession).not.toHaveBeenCalled()
+  })
+
+  it('labels an available conversation with no title', () => {
+    mount({ rules: catalogWithSubjects(), sessionState: taskSession(true) })
+    expect(screen.getByRole('button', { name: task.title, description: /Runs as · Untitled conversation/ })).toBeTruthy()
+  })
 })
 
 describe('AutomationRuleRegistry', () => {
@@ -162,6 +213,25 @@ describe('Automations page without a rule provider', () => {
 })
 
 describe('Automations page with a rule provider', () => {
+  it('waits for creator access, then opens the native creator or the explicit manual builder', () => {
+    const registry = new AutomationRuleRegistry()
+    const provider = fakeSource({ status: 'loading' })
+    registry.register({ ...provider.source, Proposal: () => null })
+    const onNewRule = vi.fn()
+    mount({ rules: registry, onNewRule })
+    const open = screen.getByRole('button', { name: en['new.action'] })
+    fireEvent.click(open)
+    const rule = screen.getByRole<HTMLButtonElement>('menuitem', { name: 'Rule' })
+    expect(rule.disabled).toBe(true)
+    provider.set({ status: 'ready', rows: [], canReviewProposals: true })
+    fireEvent.click(rule)
+    expect(onNewRule).toHaveBeenCalledOnce()
+    expect(screen.queryByTestId('rule-detail')).toBeNull()
+    fireEvent.click(open)
+    fireEvent.click(screen.getByRole('menuitem', { name: en['new.ruleBuilder'] }))
+    expect(screen.getByTestId('rule-detail').dataset.rule).toBe('new')
+  })
+
   it('lists tasks and rules together and filters them by type', () => {
     withSource({ status: 'ready', rows: [active, dormant] })
     expect(names()).toEqual(['Review release', 'Tag new records', 'Archive old pages'])

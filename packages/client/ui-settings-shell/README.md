@@ -25,7 +25,7 @@ Open **Plugins** in the sidebar and select **Shell** in the Official group to se
 <a id="use-this-package"></a>
 ## Use this package
 
-Open the terminal form from Settings → Built-in plugins or from its Plugins card. Both show the configuration of the shell executor served by the current Host.
+Open the terminal form from Settings → Built-in plugins or from its Plugins card. Both show the composed shell. The Session’s active permissions determine sandboxing and command approval.
 
 The **Shell** card in the Official group opens the page. **Command timeout (ms)** ends a command that runs longer; **Output cap per stream (bytes)** spills output beyond it to a temporary file. Both render the effective value — the user's override over the composed default — and a field the user overrode carries an **Overridden** badge with **Reset to default** beside it. Nothing is written until **Save**; leaving the page drops the drafts, an empty field saves as a reset, and text that is not a number blocks the save and says so under the field.
 

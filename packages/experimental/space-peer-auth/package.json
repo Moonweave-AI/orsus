@@ -51,6 +51,8 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@node-saml/node-saml": "5.2.0",
+    "@xmldom/xmldom": "^0.8.15",
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
@@ -69,6 +71,8 @@
     "@moonweaveai/dsh-web-app": { "optional": true }
   },
   "devDependencies": {
+    "selfsigned": "^4.0.1",
+    "xml-crypto": "^6.4.0",
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-api-remote-access": "workspace:*",

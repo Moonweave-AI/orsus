@@ -12,7 +12,7 @@ import {
 } from './model.ts'
 import { summaryFacts } from './summary-facts.ts'
 import type { DashboardsPort } from './port.ts'
-import type { DashboardCard, DashboardCardView, DashboardEdit, DashboardPageSummary, DashboardView } from './types.ts'
+import { DASHBOARD_TASK_STATUSES, type DashboardCard, type DashboardCardView, type DashboardEdit, type DashboardPageSummary, type DashboardView } from './types.ts'
 import { Pulse, type PulseMetric } from './Pulse.tsx'
 import css from './Dashboards.module.css'
 
@@ -258,7 +258,7 @@ export function Dashboards({
         {dashboardPages.length === 0 ? <p className={css.empty}>{t('empty')}</p> : <ul className={css.dashboardList} aria-label={t('choose')}>
           {dashboardPages.map(page => <li key={page.id}>
             <button className={css.dashboardTile} type="button" onClick={() => { navigate(page.id) }}>
-              <span className={css.cover}><IconDataOutlineRegular size={24} /></span>
+              <DashboardCover preview={page.preview} />
               <span className={css.tileTitle}><strong>{page.title}</strong>
                 {page.shared === true ? <span>{t('share.shared')}</span> : null}</span>
               {page.summary === undefined ? null : <span className={css.preview}>{page.summary}</span>}
@@ -289,7 +289,7 @@ export function Dashboards({
           </section>
         )}
       </>}
-      <Modal open={createOpen} title={t('new')} closeLabel={t('cancel')} onClose={closeCreate} description={t('new.description')}>
+      <Modal open={createOpen} className={css.createModal ?? ''} title={t('new')} closeLabel={t('cancel')} onClose={closeCreate} description={t('new.description')}>
         <form className={css.create} onSubmit={submit}>
           <label>{t('newTitle')}<Input value={title} data-modal-autofocus required onChange={(event) => { setTitle(event.target.value) }} /></label>
           {writeError === undefined ? null : <p className={css.notice} role="alert">{t(writeError)}</p>}
@@ -371,7 +371,7 @@ export function DashboardCard({ card, t, actions }: {
   return (
     <section className={css.card} data-kind={card.kind} aria-labelledby={headingId}>
       <h2 id={headingId}>{card.title}</h2>
-      <p className={css.cardKind}>{t(`kind.${card.kind}`)}</p>
+      {card.kind === 'metric' ? null : <p className={css.cardKind}>{t(`kind.${card.kind}`)}</p>}
       {cardBody(card, t)}
       {actions}
     </section>
@@ -395,10 +395,14 @@ function CardEditor({ t, add, close, busy, error }: {
       const title = name.trim()
       if (title === '' || busy) return
       const id = randomUUID()
-      if (kind === 'metric') add({ kind, id, title, source: { kind: 'tasks' } })
+      if (kind === 'metric') {
+        const status = DASHBOARD_TASK_STATUSES.find(status => status === new FormData(event.currentTarget).get('status'))
+        add({ kind, id, title, source: { kind: 'tasks', ...(status === undefined ? {} : { status }) } })
+      }
       else if (kind === 'line' || kind === 'bar' || kind === 'pie') {
         const value = new FormData(event.currentTarget).get('source')
-        add({ kind, id, title, source: value === 'objectives' ? 'objectives' : 'task-status' })
+        if (kind === 'line' && value === 'goal-history') add({ kind, id, title, source: value })
+        else add({ kind, id, title, source: value === 'objectives' ? 'objectives' : 'task-status' })
       } else add({ kind, id, title })
     }}>
       <label>{t('card.title')}<Input value={name} data-modal-autofocus required onChange={(event) => { setName(event.target.value) }} /></label>
@@ -406,14 +410,41 @@ function CardEditor({ t, add, close, busy, error }: {
         {CARD_KINDS.map(value => <label key={value}><input type="radio" name="kind" value={value} checked={kind === value}
           onChange={() => { setKind(value) }} />{t(`kind.${value}`)}</label>)}
       </fieldset>
+      {kind !== 'metric' ? null : <label>{t('card.source')}
+        <select name="status"><option value="">{t('card.source.tasks')}</option>
+          {DASHBOARD_TASK_STATUSES.map(status => <option key={status} value={status}>{taskStatusLabel(status, t)}</option>)}
+        </select>
+      </label>}
       {kind === 'line' || kind === 'bar' || kind === 'pie' ? <label>{t('card.source')}
-        <select name="source"><option value="task-status">{t('card.source.tasks')}</option><option value="objectives">{t('card.source.objectives')}</option></select>
+        <select name="source">
+          {kind === 'line' ? <option value="goal-history">{t('card.source.goalHistory')}</option> : null}
+          <option value="task-status">{t('card.source.tasks')}</option>
+          <option value="objectives">{t('card.source.objectives')}</option>
+        </select>
       </label> : null}
       {error === undefined ? null : <p className={css.notice} role="alert">{t(error)}</p>}
       <div className={css.formActions}><Button onClick={close} disabled={busy}>{t('cancel')}</Button>
         <Button type="submit" variant="primary" disabled={busy || name.trim() === ''}>{t('card.add')}</Button></div>
     </form>
   </Modal>
+}
+
+function DashboardCover({ preview }: { readonly preview: DashboardPageSummary['preview'] }): ReactNode {
+  if (preview === undefined) return <span className={css.cover}><IconDataOutlineRegular size={24} /></span>
+  const series = preview.values.map((value, index) => ({ label: String(index), value }))
+  if (preview.kind === 'pie') return <span className={css.cover} aria-hidden="true">
+    <span className={css.coverDonut} style={pieStyle(series)} />
+  </span>
+  const points = linePoints(series)
+  const max = Math.max(0, ...preview.values)
+  return <span className={css.cover} aria-hidden="true">
+    {preview.kind === 'bar' ? <span className={css.coverBars}>
+      {series.map(point => <span key={point.label} style={{ height: barWidth(point.value, max) }} />)}
+    </span> : <svg className={css.coverLine} viewBox="0 0 100 40" preserveAspectRatio="none">
+      {series.length === 1 ? <circle cx="50" cy={points.split(',')[1]} r="1" fill="currentColor" />
+        : <polyline points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />}
+    </svg>}
+  </span>
 }
 
 function cardBody(card: DashboardCardView, t: DashboardTranslate): ReactNode {
@@ -438,7 +469,24 @@ type ChartCard = Extract<DashboardCardView, { kind: 'line' | 'bar' | 'pie' }>
 function metric(card: Extract<DashboardCardView, { kind: 'metric' }>, t: DashboardTranslate): ReactNode {
   if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
   if (card.status === 'missing' || card.value === null) return <p>{t('metricMissing')}</p>
-  return <p>{card.value}</p>
+  const activity = card.recentCreations
+  if (activity === undefined || activity.length === 0) return <>
+    <p className={css.metricValue}>{card.value}</p>
+    <p className={css.metricCaption}>{t('metric.historyUnavailable')}</p>
+  </>
+  const count = activity.reduce((sum, point) => sum + point.value, 0)
+  const caption = t('metric.creations', { count })
+  const points = linePoints(activity)
+  return <>
+    <p className={css.metricValue}>{card.value}</p>
+    <figure className={css.metricActivity}>
+      <figcaption className={css.metricCaption}>{caption}</figcaption>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+        <polygon points={`0,40 ${points} 100,40`} fill="var(--dsx-success-soft)" />
+        <polyline points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </figure>
+  </>
 }
 
 function chartLabel(card: ChartCard, label: string, t: DashboardTranslate): string {
@@ -447,6 +495,7 @@ function chartLabel(card: ChartCard, label: string, t: DashboardTranslate): stri
 
 function line(card: ChartCard, t: DashboardTranslate): ReactNode {
   if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
+  if (card.source === 'goal-history') return <HistoryLine card={card} t={t} />
   const points = linePoints(card.points)
   return (
     <>
@@ -470,15 +519,45 @@ function line(card: ChartCard, t: DashboardTranslate): ReactNode {
   )
 }
 
+function HistoryLine({ card, t }: { readonly card: ChartCard; readonly t: DashboardTranslate }): ReactNode {
+  const observed = card.points.flatMap(point => point.at === undefined ? [] : [{ ...point, at: point.at }])
+  const first = observed[0]
+  const last = observed[observed.length - 1]
+  if (first === undefined || last === undefined) return <p>{t('chart.historyEmpty')}</p>
+  const elapsed = last.at - first.at
+  const coordinates = observed.map(point => ({
+    x: elapsed === 0 ? 50 : (point.at - first.at) / elapsed * 100,
+    y: 36 - point.value * 0.32,
+  }))
+  const coordinatesText = coordinates.map(({ x, y }) => `${x},${y}`).join(' ')
+  const date = new Intl.DateTimeFormat(t('time.locale'), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return <figure className={css.figure} data-source="goal-history">
+    <svg className={css.line} viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={t('chart.line', { title: card.title })}>
+      {[4, 12, 20, 28, 36].map(y => <line key={y} x1="0" x2="100" y1={y} y2={y}
+        stroke="var(--dsx-chart-grid)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />)}
+      {elapsed === 0 ? <circle cx={coordinates[0]?.x} cy={coordinates[0]?.y} r="1" fill="currentColor" /> : <>
+        <polygon points={`0,36 ${coordinatesText} 100,36`} fill="var(--dsx-success-soft)" />
+        <polyline points={coordinatesText} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
+      </>}
+    </svg>
+    <figcaption className={css.historyCaption}>
+      <span>{date.formatRange(first.at, last.at)}</span>
+      <span>{t('chart.latestHistory', { count: observed.length, percent: Math.round(last.value) })}</span>
+    </figcaption>
+    {card.truncated ? <p>{t('truncated')}</p> : null}
+  </figure>
+}
+
 function bar(card: ChartCard, t: DashboardTranslate): ReactNode {
   if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
   const max = Math.max(0, ...card.points.map(point => point.value))
   return (
-    <ul className={css.series}>
+    <ul className={css.columns}>
       {card.points.map(point => (
         <li key={point.label} className={css.barRow}>
-          <span className={css.track}><span className={css.bar} style={{ width: barWidth(point.value, max) }} /></span>
-          <span>{chartLabel(card, point.label, t)}</span><span>{point.value}</span>
+          <span>{point.value}</span>
+          <span className={css.track}><span className={css.bar} style={{ height: barWidth(point.value, max) }} /></span>
+          <span>{chartLabel(card, point.label, t)}</span>
         </li>
       ))}
       {card.truncated ? <li>{t('truncated')}</li> : null}
@@ -488,19 +567,24 @@ function bar(card: ChartCard, t: DashboardTranslate): ReactNode {
 
 const PIE_COLORS = ['accent-fill', 'info-dot', 'success-dot', 'warn-dot', 'danger-dot'] as const
 
-function pie(card: ChartCard, t: DashboardTranslate): ReactNode {
-  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
-  const total = card.points.reduce((sum, point) => sum + point.value, 0)
+function pieStyle(points: ChartCard['points']): CSSProperties {
+  const total = points.reduce((sum, point) => sum + point.value, 0)
   let previous = 0
-  const segments = total <= 0 ? [] : card.points.map(({ value }, index) => {
+  const segments = total <= 0 ? [] : points.map(({ value }, index) => {
     const start = previous
     previous += value / total * 100
     return `var(--dsx-${PIE_COLORS[index % PIE_COLORS.length]}) ${start}% ${previous}%`
   })
+  return { '--card-distribution': segments.length === 0 ? 'var(--dsx-sunken)' : `conic-gradient(${segments.join(', ')})` } as CSSProperties
+}
+
+function pie(card: ChartCard, t: DashboardTranslate): ReactNode {
+  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
+  const total = card.points.reduce((sum, point) => sum + point.value, 0)
   return (
     <div className={css.distribution}>
       {total <= 0 ? null : <span className={css.donut} role="presentation"
-        style={{ '--card-distribution': `conic-gradient(${segments.join(', ')})` } as CSSProperties} />}
+        style={pieStyle(card.points)} />}
       <ul className={css.series}>
         {card.points.map((point, index) => (
           <li key={point.label}><span className={css.pieLegend} style={{ '--dot-color': `var(--dsx-${PIE_COLORS[index % PIE_COLORS.length]})` } as CSSProperties}>

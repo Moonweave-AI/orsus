@@ -171,7 +171,7 @@ export function AgentPresetSection({
       return <section key={String(builtIn)} className={css.group}>
         <div className={css.groupTitle}>
           <h3 className={css.groupHead}>{t(builtIn ? 'builtInGroup' : 'customGroup')}</h3>
-          {fullPage && ((!builtIn && managed !== undefined) || (builtIn && managed === undefined && creator !== undefined)) && <Button variant="accent" size="sm"
+          {fullPage && ((!builtIn && managed !== undefined) || (builtIn && managed === undefined && creator !== undefined)) && <Button variant="primary" size="sm"
             icon={<IconPlusOutlineRegular size={14} />} disabled={state.saving || state.status !== 'ready'}
             onClick={() => { startDraft() }}>{t('newPreset')}</Button>}
         </div>
@@ -190,6 +190,7 @@ export function AgentPresetSection({
                 disabled={row.isDefault || (row.broken === undefined && state.saving)}
                 aria-disabled={row.broken !== undefined} aria-label={`${selectionAction}: ${display.name}`} title={selectionAction}
                 onClick={() => { if (row.broken === undefined) void makeDefault(row.id) }}>
+                {fullPage && <span className={css.presetMark} aria-hidden="true">{[...display.name][0]}</span>}
                 <span className={css.cardHead}>
                   <span className={css.cardIdentity}>
                     <span className={css.cardName} title={display.name}>{display.name}</span>

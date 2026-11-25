@@ -21,8 +21,6 @@
   flex-wrap: wrap;
 }
 
-.controls { flex-wrap: nowrap; }
-
 .head {
   justify-content: space-between;
 }

@@ -16,9 +16,14 @@ export const zh = {
   'action.save': '保存目标',
   'action.cancel': '取消编辑',
   'action.pause': '暂停目标',
-  'action.resume': '恢复目标',
+  'action.resume': '继续目标',
+  'action.continue': '继续',
   'action.edit': '编辑目标',
-  'action.clear': '清除目标',
+  'action.clear': '移除目标',
+  'action.more': '更多目标操作',
+  'confirm.cancel': '取消',
+  'confirm.clear.description': '移除后，智能体将停止继续执行此目标',
+  'confirm.clear.action': '确认移除',
 } satisfies Record<string, string>
 
 /** The goal namespace key union. */
@@ -41,6 +46,11 @@ export const en = {
   'action.cancel': 'Cancel edit',
   'action.pause': 'Pause goal',
   'action.resume': 'Resume goal',
+  'action.continue': 'Resume',
   'action.edit': 'Edit goal',
-  'action.clear': 'Clear goal',
+  'action.clear': 'Remove goal',
+  'action.more': 'More goal actions',
+  'confirm.cancel': 'Cancel',
+  'confirm.clear.description': 'The assistant will stop pursuing this goal once it is removed.',
+  'confirm.clear.action': 'Confirm removal',
 } satisfies Record<GoalKey, string>

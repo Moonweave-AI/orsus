@@ -74,10 +74,18 @@ async function host(): Promise<Host> {
     },
     assignments: roleId => assignments.filter(item => item.roleId === roleId),
   }
-  const residents: Pick<ResidentService, 'get' | 'provision' | 'list' | 'validateCharter' | 'registerAdmissionPrecondition'> = {
+  const residents: Pick<ResidentService, 'get' | 'provision' | 'list' | 'validateCharter' | 'registerAdmissionPrecondition' | 'activateProbation'> = {
     get: id => views.find(view => view.id === id) ?? (id === leadId || id === assistantId
       ? { id, charter: { scopes: leadScopes } } as ResidentView : undefined),
     validateCharter: async () => undefined,
+    activateProbation: async (id) => {
+      const index = views.findIndex(view => view.id === id)
+      const current = views[index]
+      if (current?.state === 'active') return 'already-active'
+      if (current?.state !== 'probation') return 'ineligible'
+      views[index] = { ...current, state: 'active' }
+      return 'activated'
+    },
     provision: (request) => {
       if (failures.provision) return Promise.reject(new Error('provision exploded'))
       const id = ResidentId(`resident-${String(views.length + 1)}`)
@@ -364,6 +372,7 @@ describe('resuming assembly when the owner decides', () => {
     const assembled = await h.ctx.workforce.assemble(approved.id)
     await h.ctx.workforce.startProbation(assembled.residentId)
     const active = await h.ctx.workforce.completeProbation(assembled.residentId, { passRate: 1, evaluated: 4, safetyPassed: true, note: 'passed' })
+    expect(h.ctx.residents.get(active.residentId)?.state).toBe('active')
     const offboarding = await h.ctx.workforce.proposeOffboarding(active.residentId, { kind: 'other', detail: 'Retire' }, owner)
     await h.inbox.decide(InboxItemId(offboarding.inboxItemId), 'approved', owner)
     await h.ctx.workforce.offboard(offboarding.id, { kind: 'human', principal: 'owner', at: h.clock.now(), requestId: offboarding.inboxItemId })

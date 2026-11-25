@@ -243,18 +243,17 @@ describe('PlanReviewPanel', () => {
     expect(first.answer).not.toHaveBeenCalled()
     expect(second.answer).not.toHaveBeenCalled()
   })
-  it('shows the plan title and summary above two review actions', () => {
+  it('shows all plan steps above two review actions', () => {
     const { carrier } = wait()
     render(<QuestionComposer matched={carrier} {...kit} />)
 
     expect(document.querySelector('[data-plan-review-key]')?.getAttribute('data-plan-review-key')).toBe(carrier.key)
     expect(screen.getByText(zh['plan.header'])).toBeTruthy()
-    expect(document.querySelector('[data-plan-review-key] [data-state="warning"]')).not.toBeNull()
     expect(screen.getByRole('heading', { name: 'Ship the picker' })).toBeTruthy()
     expect(screen.getByText('read the store')).toBeTruthy()
     expect(screen.getAllByRole('button')).toHaveLength(2)
-    expect(screen.queryByText('render the rows')).toBeNull()
-    expect(document.querySelector('[data-plan-review-scroll]')).toBeNull()
+    expect(screen.getByText('render the rows')).toBeTruthy()
+    expect(document.querySelector('[data-plan-review-scroll]')).not.toBeNull()
     // The question text stays as the card's accessible name rather than a title
     // that reads like a test item.
     expect(screen.getByLabelText('Approve this plan and leave plan mode?')).toBeTruthy()
@@ -265,18 +264,18 @@ describe('PlanReviewPanel', () => {
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
-  it('extracts a plain summary and keeps a heading-only plan compact', () => {
+  it('keeps Markdown and a heading-only plan compact', () => {
     const question = questions()[0]!
     const detail = '# **Release** plan\n\nReview the [changes](https://example.com) before **shipping**.\n\n## Steps\n- Build'
     const { carrier } = wait([{ ...question, detail }])
     const view = render(<QuestionComposer matched={carrier} {...kit} />)
     expect(screen.getByRole('heading', { name: 'Release plan' })).toBeTruthy()
-    expect(screen.getByText('Review the changes before shipping.')).toBeTruthy()
-    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.getByText('changes')).toBeTruthy()
+    expect(screen.getByText('Build')).toBeTruthy()
     const onlyTitle = wait([{ ...question, detail: '# Plan without a summary' }])
     view.rerender(<QuestionComposer matched={onlyTitle.carrier} {...kit} />)
     expect(screen.getByRole('heading', { name: 'Plan without a summary' })).toBeTruthy()
-    expect(document.querySelector('[data-plan-review-key] p')).toBeNull()
+    expect(document.querySelector('[data-plan-review-scroll]')).toBeNull()
     const paragraph = wait([{ ...question, detail: 'A single paragraph plan.' }])
     view.rerender(<QuestionComposer matched={paragraph.carrier} {...kit} />)
     expect(screen.getAllByText('A single paragraph plan.')).toHaveLength(1)
@@ -290,7 +289,6 @@ describe('PlanReviewPanel', () => {
     expect(approve.getAttribute('title')).toBe('Leave plan mode; the plan is carried out from the next step.')
     fireEvent.click(approve)
     expect(answer).toHaveBeenCalledWith(decision('Approve'))
-    expect(document.querySelector('[data-plan-review-key] [data-state="ongoing"]')).not.toBeNull()
     expect(document.querySelector('[data-plan-review-key] section')?.getAttribute('aria-busy')).toBe('true')
     // One-shot: every action locks until the host's resolved frame lands.
     expect(approve.hasAttribute('disabled')).toBe(true)
@@ -333,8 +331,30 @@ describe('PlanReviewPanel', () => {
     render(<QuestionComposer matched={carrier} {...kit} />)
 
     fireEvent.click(screen.getByRole('button', { name: zh['plan.discuss'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['plan.sendFeedback'] }))
     expect(cancel).toHaveBeenCalledWith()
     expect(answer).not.toHaveBeenCalled()
+  })
+
+  it('keeps the revision note on Escape and submits it through the review wait', () => {
+    const { carrier, answer, cancel } = wait()
+    render(<QuestionComposer matched={carrier} {...kit} />)
+    const discuss = () => screen.getByRole('button', { name: zh['plan.discuss'] })
+    fireEvent.click(discuss())
+    const note = screen.getByRole<HTMLTextAreaElement>('textbox', { name: zh['plan.note'] })
+    expect(document.activeElement).toBe(note)
+    fireEvent.change(note, { target: { value: '  Verify the fallback.  ' } })
+    fireEvent.keyDown(note, { key: 'Escape', isComposing: true })
+    expect(document.activeElement).toBe(note)
+    fireEvent.keyDown(note, { key: 'Escape' })
+    expect(document.activeElement).toBe(discuss())
+    fireEvent.click(discuss())
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('  Verify the fallback.  ')
+    fireEvent.click(screen.getByRole('button', { name: zh['plan.sendFeedback'] }))
+    expect(answer).toHaveBeenCalledExactlyOnceWith({
+      answers: [{ id: 'plan-review', selected: [], custom: 'Verify the fallback.' }],
+    })
+    expect(cancel).not.toHaveBeenCalled()
   })
 
   it('omits the tooltip for an option carrying no description', () => {
@@ -379,6 +399,7 @@ describe('PlanReviewPanel', () => {
     render(<QuestionComposer matched={carrier} {...kit} />)
 
     fireEvent.click(screen.getByRole('button', { name: zh['plan.discuss'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['plan.sendFeedback'] }))
     expect(await screen.findByText('socket gone')).toBeTruthy()
   })
 

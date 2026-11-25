@@ -1085,6 +1085,7 @@ export type SessionUsePolicy = (request: SessionUseRequest) => string | undefine
 
 const managedSessionNamespaces = [
   { name: 'resident', pattern: /^resident-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ },
+  { name: 'task-planning', pattern: /^task-planning-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ },
 ] as const
 
 /** A reserved Session identity family requiring its mounted authority. */

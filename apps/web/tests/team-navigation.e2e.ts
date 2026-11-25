@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type {} from '@moonweaveai/dsh-api-space-controller'
 import { SessionId } from '@moonweaveai/dsh-session/types'
+import { createMessage, createUserMessage } from '@moonweaveai/dsh-llm'
 import { launchWebScaffold, watchConsole, selectedSessionFixture, fixtureUserPrompts, compareOrRefreshGolden, webSnapshotMode } from './scaffold.ts'
+import { openSpaceMembers, signInSpaceMember } from './space-sign-in.ts'
 import { REPO_ROOT, newEnglishPage, saveFailureShot, writeComposerDraft, connectFreshWorkspace } from './support.ts'
 
 async function setTheme(page: Page, colorScheme: 'light' | 'dark'): Promise<void> {
@@ -15,10 +17,26 @@ async function setTheme(page: Page, colorScheme: 'light' | 'dark'): Promise<void
     .toBe(colorScheme === 'dark')
 }
 
-/** Existing member-management scenarios enter the retained people view from the project workbench. */
-async function revealPeople(page: Page): Promise<void> {
-  const entry = page.getByRole('button', { name: 'People and responsibilities', exact: true })
-  if (await entry.count() !== 0) await entry.click()
+/** Enter the task list using the Work panel's own navigation. */
+async function openTasks(page: Page): Promise<void> {
+  await page.getByRole('navigation', { name: 'Global panels', exact: true })
+    .getByRole('button', { name: 'Projects & tasks', exact: true }).click()
+  const tabs = page.getByRole('tablist', { name: 'Projects & tasks', exact: true })
+  const taskTab = tabs.getByRole('tab', { name: 'Tasks', exact: true })
+  if (await taskTab.getAttribute('aria-selected') !== 'true') await taskTab.click()
+  await page.locator('[data-team-workbench]').getByRole('tabpanel', { name: 'List', exact: true }).waitFor()
+}
+
+/** Open the native Agent settings from the selected Space's page menu. */
+async function openAgentSettings(page: Page, space: string, name: string): Promise<void> {
+  const sidebar = page.getByRole('navigation', { name: 'Workspace navigation', exact: true })
+  const selectedSpace = sidebar.getByRole('region', { name: space, exact: true })
+  const tree = selectedSpace.getByRole('button', { name: space, exact: true })
+  if (await tree.getAttribute('aria-expanded') !== 'true') await tree.click()
+  await selectedSpace.getByRole('button', { name: 'Page menu', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Agents', exact: true }).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
+  await page.getByRole('tab', { name: 'Settings', exact: true }).click()
 }
 
 it('chooses existing assistant conversations A and B while retaining their separate unsent drafts across panel changes', async () => {
@@ -26,18 +44,34 @@ it('chooses existing assistant conversations A and B while retaining their separ
   const browser = await chromium.launch()
   let page: Page | undefined
   try {
+    await scaffold.ctx.spaceController.createSpace({ title: 'Assistant conversation choices' })
     const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd)
     for (const [id, title] of [['assistant-choice-a', 'Source comparison'], ['assistant-choice-b', 'Replication review']] as const) {
       const created = await scaffold.ctx.sessionController.create({ sessionId: SessionId(id), workspaceId: workspace.id })
+      const session = scaffold.ctx.agents.get(created.sessionId)?.session
+      if (session === undefined) throw new Error('Existing assistant conversation did not mount')
+      session.append('turn/start', { turn: 1 })
+      session.append('user/message', createUserMessage({ content: [{ type: 'text', text: title }], source: { kind: 'user' } }), { surfaceOp: 'append' })
+      session.append('step/start', { turn: 1, step: 1 })
+      session.append('assistant/message', { stream: [], turn: 1, step: 1, message: createMessage({
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Ready.' }],
+        source: { kind: 'model', provider: 'cantilune-official', model: 'cantilune-v4-flash' },
+      }) }, { surfaceOp: 'append' })
+      session.append('step/end', { turn: 1, step: 1 })
+      session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
       await scaffold.ctx.sessionController.rename({ sessionId: created.sessionId, title })
+      await scaffold.ctx.sessions.flush(session)
     }
     page = await newEnglishPage(browser)
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    await page.getByRole('treeitem').filter({ has: page.getByText('Source comparison', { exact: true }) }).click()
+    await page.getByText('Ready.', { exact: true }).waitFor()
     const before = (await scaffold.ctx.sessionController.list({}, new AbortController().signal)).items.length
-    await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
+    await openTasks(page)
     await page.getByRole('button', { name: 'AI assistant', exact: true }).click()
-    const dock = page.locator('[data-sidebar-right-session]:visible').first()
+    const dock = page.locator('[data-sidebar-right-open][data-sidebar-right-session]:visible')
     const choose = async (query: string, title: string, id: string): Promise<void> => {
       await dock.getByRole('button', { name: 'Choose an existing conversation', exact: true }).click()
       await page!.getByRole('textbox', { name: 'Search conversations', exact: true }).fill(query)
@@ -86,13 +120,21 @@ it('shows an accepted task as Done in the completed list while its submitted att
     await spaceRegistry.transitionTask(task.id, 'queued', 'owner')
     const { run } = await spaceRegistry.startRun({ taskPageId: task.id, ownerPrincipalId: agent.id, actorId: 'owner',
       readablePageIds: [], toolPreset: agent.toolPreset })
+    const report = await spaceRegistry.createPage({
+      spaceId: space.id, title: 'Source comparison report', kind: 'content', bodyKind: 'prose',
+      mediaType: 'text/plain', text: 'Compared the corroborating primary sources.',
+    })
+    await spaceRegistry.registerRunArtifacts(run.id, 'owner', [{
+      kind: 'page', pageId: report.page.id, revisionId: report.revision.id,
+      version: '1', evidence: 'Cites the primary sources used in the comparison.',
+    }])
     await spaceRegistry.submitRun(run.id)
     await spaceRegistry.acceptRun(run.id, 'owner', 'Independently checked the primary source citations.')
     expect(spaceRegistry.getRun(run.id).phase).toBe('submitted')
     page = await newEnglishPage(browser)
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
+    await openTasks(page)
     const completed = page.getByRole('region', { name: 'Done', exact: true })
     const disclosure = completed.getByRole('button', { name: /^Done/u })
     if (await disclosure.getAttribute('aria-expanded') === 'false') await disclosure.click()
@@ -107,7 +149,9 @@ it('shows an accepted task as Done in the completed list while its submitted att
     }
     await row.click()
     const peek = page.getByRole('dialog', { name: task.title, exact: true })
-    await peek.getByRole('heading', { name: 'Current progress', exact: true }).locator('..').getByText('Done', { exact: true }).waitFor()
+    await peek.getByText('Done', { exact: true }).first().waitFor()
+    await peek.getByRole('heading', { name: 'Current progress', exact: true }).locator('..')
+      .getByText('Selected version accepted', { exact: true }).waitFor()
     await peek.getByRole('tab', { name: 'Plan & run', exact: true }).click()
     await peek.getByText('Accepted', { exact: true }).first().waitFor()
     expect(tripwire.pageErrors).toEqual([])
@@ -120,7 +164,7 @@ it('shows an accepted task as Done in the completed list while its submitted att
   }
 })
 
-it('opens member roles and paged tasks from Teams, then sends through the existing conversation dock without replacing Teams', async () => {
+it('edits Space members and agents, reviews Work tasks, and sends through the assistant without replacing Work', async () => {
   const fixture = await selectedSessionFixture(fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v4.jsonl', import.meta.url)))
   const scaffold = await launchWebScaffold({ replayFixture: fixture, compareReplaySession: false })
   const screenshots = join(REPO_ROOT, '.artifacts', 'team-navigation')
@@ -151,100 +195,93 @@ it('opens member roles and paged tasks from Teams, then sends through the existi
       const tripwire = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       await connectFreshWorkspace(page, scaffold.workspaceCwd)
-      await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
-      await revealPeople(page)
-      await page.getByRole('heading', { name: 'People', exact: true }).waitFor()
-      await page.getByRole('region', { name: 'Tasks', exact: true }).getByRole('button', { name: /Review task/u }).first().waitFor()
+      const openWork = () => openTasks(page)
+      const tasks = page.locator('[data-team-workbench]').getByRole('tabpanel', { name: 'List', exact: true })
+      const workRows = tasks.getByRole('button', { name: /^Review task [0-6]$/u })
+      await openWork()
+      await expect.poll(() => workRows.count()).toBe(7)
+      for (const index of [5, 6]) {
+        const title = `Review task ${index}`
+        await tasks.getByRole('button', { name: title, exact: true }).click()
+        const task = page.getByRole('dialog', { name: title, exact: true })
+        await expect.poll(() => task.getByRole('textbox', { name: 'Description', exact: true }).inputValue()).toBe(`Review source ${index}`)
+        await task.getByRole('button', { name: 'Close', exact: true }).click()
+        await task.waitFor({ state: 'detached' })
+      }
       await page.screenshot({ path: join(screenshots, 'overview.png'), fullPage: true })
-      expect(await page.getByRole('navigation', { name: 'Workspace navigation' }).count()).toBe(1)
-      const sidebar = page.getByRole('navigation', { name: 'Workspace navigation' })
-      expect(await sidebar.getByText('Spaces', { exact: true }).count()).toBe(1)
-      expect(await sidebar.getByText('Projects', { exact: true }).count()).toBe(1)
-      await page.getByRole('button', { name: /Research partner.*Collaborators/u }).click()
-      await page.getByRole('region', { name: 'Role', exact: true }).waitFor()
-      const role = page.getByRole('region', { name: 'Role', exact: true })
-      expect(await role.getByRole('button', { name: 'Duty', exact: true }).textContent()).toBe('Review evidence')
-      expect(await role.getByRole('combobox', { name: /^Readable scope/u }).inputValue()).toBe('space')
-      expect(await page.getByRole('region', { name: 'Tasks', exact: true }).count()).toBe(0)
-      expect(await role.getByRole('button', { name: 'Save', exact: true }).count()).toBe(0)
-      await role.getByRole('button', { name: 'Duty', exact: true }).click()
-      await role.getByRole('textbox', { name: 'Duty', exact: true }).fill('Review primary evidence')
-      await page.getByRole('heading', { name: 'Activity', exact: true }).click()
-      await expect.poll(() => spaceRegistry.snapshot(space.id).agents.find(member => member.id === agent.id)?.duty).toBe('Review primary evidence')
-      await role.getByRole('button', { name: 'Duty', exact: true }).click()
-      const dutyInput = role.getByRole('textbox', { name: 'Duty', exact: true })
-      await dutyInput.dispatchEvent('compositionstart', { data: '' })
-      await dutyInput.fill('核验一手资料')
-      await page.getByRole('heading', { name: 'Activity', exact: true }).click()
-      expect(spaceRegistry.snapshot(space.id).agents.find(member => member.id === agent.id)?.duty).toBe('Review primary evidence')
-      await dutyInput.dispatchEvent('compositionend', { data: '核验一手资料' })
-      await expect.poll(() => spaceRegistry.snapshot(space.id).agents.find(member => member.id === agent.id)?.duty).toBe('核验一手资料')
-      await role.getByRole('button', { name: 'Duty', exact: true }).click()
-      await role.getByRole('textbox', { name: 'Duty', exact: true }).fill('Review primary evidence')
-      await page.getByRole('heading', { name: 'Activity', exact: true }).click()
-      await role.getByRole('button', { name: 'System prompt', exact: true }).click()
-      await role.getByRole('textbox', { name: 'System prompt', exact: true }).fill('Compare primary sources and preserve citations.')
-      await page.getByRole('heading', { name: 'Activity', exact: true }).click()
-      await expect.poll(() => spaceRegistry.snapshot(space.id).agents.find(member => member.id === agent.id)?.instructions)
-        .toBe('Compare primary sources and preserve citations.')
-      await page.getByRole('button', { name: 'Teams', exact: true }).last().click()
-      await revealPeople(page)
-      await page.getByRole('button', { name: /Research partner.*Collaborators/u }).click()
-      await role.getByRole('button', { name: 'Duty', exact: true }).waitFor()
-      expect(await role.getByRole('button', { name: 'Duty', exact: true }).textContent()).toBe('Review primary evidence')
-      expect(await role.getByRole('button', { name: 'System prompt', exact: true }).textContent())
-        .toBe('Compare primary sources and preserve citations.')
-      await role.getByRole('button', { name: 'Agent name', exact: true }).click()
-      await role.getByRole('textbox', { name: 'Agent name', exact: true }).fill('Research partner revised')
-      const beforeConflict = spaceRegistry.snapshot(space.id).agents.find(item => item.id === agent.id)
-      if (beforeConflict === undefined) throw new Error('The editable member is missing')
-      await spaceController.upsertAgent({ ...beforeConflict, actorId: 'owner', agentId: agent.id,
-        expectedName: beforeConflict.name, name: 'Research partner elsewhere' })
-      await page.getByRole('button', { name: 'Teams', exact: true }).last().click()
-      await revealPeople(page)
-      await page.getByRole('button', { name: /Research partner elsewhere.*Collaborators/u }).click()
-      await role.getByRole('alert').waitFor()
-      expect(await role.getByRole('button', { name: 'Agent name', exact: true }).textContent()).toBe('Research partner revised')
-      const conflicted = spaceRegistry.snapshot(space.id).agents.find(item => item.id === agent.id)
-      if (conflicted === undefined) throw new Error('The conflicting member is missing')
-      await spaceController.upsertAgent({ ...conflicted, actorId: 'owner', agentId: agent.id,
-        expectedName: conflicted.name, name: beforeConflict.name })
-      await role.getByRole('button', { name: 'Retry', exact: true }).click()
-      await expect.poll(() => spaceRegistry.snapshot(space.id).agents.find(item => item.id === agent.id)?.name).toBe('Research partner revised')
-      await role.getByRole('alert').waitFor({ state: 'detached' })
-      await role.getByRole('combobox', { name: 'Readable scope', exact: true }).selectOption('selected')
-      await role.getByRole('button', { name: 'Readable pages', exact: true }).click()
-      await page.getByRole('dialog', { name: 'Readable pages', exact: true }).getByRole('checkbox', { name: 'Review task 0', exact: true }).check()
-      await page.getByRole('heading', { name: 'Activity', exact: true }).click()
-      await role.getByRole('combobox', { name: 'Writable scope', exact: true }).selectOption('selected')
-      await role.getByRole('button', { name: 'Writable', exact: true }).click()
-      await page.getByRole('dialog', { name: 'Writable', exact: true }).getByRole('checkbox', { name: 'Review task 1', exact: true }).check()
-      await page.getByRole('heading', { name: 'Activity', exact: true }).click()
+      const sidebar = page.getByRole('navigation', { name: 'Workspace navigation', exact: true })
+      await sidebar.getByRole('button', { name: space.title, exact: true }).waitFor()
+
+      await openAgentSettings(page, space.title, agent.name)
+      const duty = page.getByRole('textbox', { name: 'Duty', exact: true })
+      const prompt = page.getByRole('textbox', { name: 'System prompt', exact: true })
+      await expect.poll(() => duty.inputValue()).toBe('Review evidence')
+      await duty.fill('Review primary evidence')
+      await duty.press('Tab')
+      const storedAgent = () => spaceRegistry.snapshot(space.id).agents.find(item => item.id === agent.id)
+      await expect.poll(() => storedAgent()?.duty).toBe('Review primary evidence')
+      await duty.focus()
+      await duty.dispatchEvent('compositionstart', { data: '' })
+      await duty.fill('核验一手资料')
+      await duty.press('Tab')
+      expect(storedAgent()?.duty).toBe('Review primary evidence')
+      await duty.dispatchEvent('compositionend', { data: '核验一手资料' })
+      await expect.poll(() => storedAgent()?.duty).toBe('核验一手资料')
+      await prompt.fill('Compare primary sources and preserve citations.')
+      await prompt.press('Tab')
+      await expect.poll(() => storedAgent()?.instructions).toBe('Compare primary sources and preserve citations.')
+      await openWork()
+      await openAgentSettings(page, space.title, agent.name)
+      expect(await duty.inputValue()).toBe('核验一手资料')
+      expect(await prompt.inputValue()).toBe('Compare primary sources and preserve citations.')
+
+      const agentName = page.getByRole('textbox', { name: 'Agent name', exact: true })
+      await agentName.fill('Research partner revised')
+      const initial = storedAgent()
+      if (initial === undefined) throw new Error('The editable agent is missing')
+      await spaceController.upsertAgent({ ...initial, actorId: 'owner', agentId: agent.id,
+        expectedName: initial.name, name: 'Research partner elsewhere' })
+      await agentName.press('Tab')
+      const retry = page.getByRole('button', { name: 'Retry', exact: true })
+      await retry.waitFor()
+      expect(await agentName.inputValue()).toBe('Research partner revised')
+      expect(storedAgent()?.name).toBe('Research partner elsewhere')
+      await openWork()
+      await openAgentSettings(page, space.title, 'Research partner elsewhere')
+      await retry.waitFor()
+      expect(await agentName.inputValue()).toBe('Research partner revised')
+      const conflicting = storedAgent()
+      if (conflicting === undefined) throw new Error('The competing update did not save')
+      await spaceController.upsertAgent({ ...conflicting, actorId: 'owner', agentId: agent.id,
+        expectedName: conflicting.name, name: initial.name })
+      await retry.click()
+      await expect.poll(() => storedAgent()?.name).toBe('Research partner revised')
+      await retry.waitFor({ state: 'detached' })
+
+      await page.getByText('Accessible pages', { exact: true }).click()
+      for (const [label, title] of [['Readable pages', 'Review task 0'], ['Writable', 'Review task 1']] as const) {
+        await page.getByRole('button', { name: label, exact: true }).click()
+        const picker = page.getByRole('dialog', { name: label, exact: true })
+        await picker.getByRole('checkbox', { name: title, exact: true }).check()
+        await page.keyboard.press('Escape')
+        await picker.waitFor({ state: 'detached' })
+      }
       const firstTask = spaceRegistry.snapshot(space.id).pages.find(item => item.title === 'Review task 0')?.id
       const secondTask = spaceRegistry.snapshot(space.id).pages.find(item => item.title === 'Review task 1')?.id
-      await expect.poll(() => spaceRegistry.snapshot(space.id).workSets.filter(item => item.aiMemberId === agent.id
-        && item.runId === null && item.sessionId === null).sort((a, b) => b.revision - a.revision)[0]?.readablePageIds).toEqual([firstTask])
-      await expect.poll(() => spaceRegistry.snapshot(space.id).workSets.filter(item => item.aiMemberId === agent.id
-        && item.runId === null && item.sessionId === null).sort((a, b) => b.revision - a.revision)[0]?.writablePageIds)
-        .toEqual([secondTask])
-      await role.getByRole('combobox', { name: 'Readable scope', exact: true }).selectOption('space')
-      await role.getByRole('combobox', { name: 'Writable scope', exact: true }).selectOption('space')
+      const savedWorkSet = () => spaceRegistry.snapshot(space.id).workSets.filter(item => item.aiMemberId === agent.id
+        && item.runId === null && item.sessionId === null).sort((a, b) => b.revision - a.revision)[0]
+      await expect.poll(() => savedWorkSet()?.readablePageIds).toEqual([firstTask])
+      await expect.poll(() => savedWorkSet()?.writablePageIds).toEqual([secondTask])
       await page.screenshot({ path: join(screenshots, 'member.png'), fullPage: true })
       await setTheme(page, 'light')
       await page.screenshot({ path: join(screenshots, 'member-light.png'), fullPage: true })
       await setTheme(page, 'dark')
       await page.screenshot({ path: join(screenshots, 'member-dark.png'), fullPage: true })
       await setTheme(page, 'light')
-      await page.getByRole('button', { name: 'Teams', exact: true }).last().click()
-      await revealPeople(page)
-      const tasks = page.getByRole('region', { name: 'Tasks', exact: true })
-      await tasks.getByRole('button', { name: /Review task/u }).first().waitFor()
-      expect(await tasks.getByRole('button', { name: /Review task/u }).count()).toBe(5)
-      await tasks.getByRole('button', { name: 'Show more', exact: true }).click()
-      await expect.poll(() => tasks.getByRole('button', { name: /Review task/u }).count()).toBe(7)
+      await openWork()
       await tasks.getByRole('button', { name: /Review task 0/u }).click()
       const peek = page.getByRole('dialog', { name: 'Review task 0', exact: true })
-      await peek.getByText('Review source 0', { exact: true }).waitFor()
+      await expect.poll(() => peek.getByRole('textbox', { name: 'Description', exact: true }).inputValue()).toBe('Review source 0')
       expect(await peek.getByText('Link the verified source.', { exact: true }).count()).toBe(1)
       await page.screenshot({ path: join(screenshots, 'task-peek.png'), fullPage: true })
       await peek.getByRole('button', { name: 'Start run', exact: true }).click()
@@ -253,43 +290,45 @@ it('opens member roles and paged tasks from Teams, then sends through the existi
       expect(spaceRegistry.snapshot(space.id).runs).toHaveLength(0)
       await execution.getByRole('button', { name: 'Cancel', exact: true }).last().click()
       await execution.waitFor({ state: 'detached' })
-      await tasks.getByRole('button', { name: /Review task 0/u }).click()
-      await peek.getByRole('tab', { name: 'Execution', exact: true }).click()
+      await peek.getByRole('tab', { name: 'Plan & run', exact: true }).click()
       await peek.getByText('No execution yet', { exact: true }).waitFor()
       await page.keyboard.press('Escape')
       await peek.waitFor({ state: 'detached' })
-      await page.getByRole('button', { name: /Project owner.*Human/u }).click()
-      await role.getByRole('button', { name: 'Name', exact: true }).click()
-      await role.getByRole('textbox', { name: 'Name', exact: true }).fill('Research owner')
-      await role.getByRole('button', { name: 'Role description', exact: true }).click()
-      await role.getByRole('textbox', { name: 'Role description', exact: true }).fill('Make the final evidence and publication decisions.')
-      await page.getByRole('heading', { name: 'Activity', exact: true }).click()
+      await openSpaceMembers(page, space.title)
+      const memberRow = page.getByRole('row').filter({ hasText: 'Project owner' })
+      await memberRow.getByRole('button', { name: 'Actions for Project owner', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'Edit display name', exact: true }).click()
+      const editName = page.getByRole('dialog', { name: 'Edit display name', exact: true })
+      await editName.getByRole('textbox', { name: 'Display name for Project owner', exact: true }).fill('Research owner')
+      await editName.getByRole('button', { name: 'Save changes', exact: true }).click()
+      await editName.waitFor({ state: 'detached' })
       await expect.poll(() => spaceRegistry.snapshot(space.id).principals.find(item => item.id === person.principalId)?.displayName)
         .toBe('Research owner')
+      const roleDescription = 'Make the final evidence and publication decisions.'
+      const roleActions = page.getByRole('row').filter({ hasText: 'Research owner' })
+        .getByRole('button', { name: 'Actions for Research owner', exact: true })
+      await roleActions.click()
+      await page.getByRole('menuitem', { name: 'Edit role description', exact: true }).click()
+      const editRole = page.getByRole('dialog', { name: 'Edit role description', exact: true })
+      await editRole.getByRole('textbox', { name: 'Role description', exact: true }).fill(roleDescription)
+      await editRole.getByRole('button', { name: 'Save changes', exact: true }).click()
+      await editRole.waitFor({ state: 'detached' })
       await expect.poll(() => spaceRegistry.snapshot(space.id).members
         .find(item => item.principalId === person.principalId)?.roleDescription)
-        .toBe('Make the final evidence and publication decisions.')
-      await page.getByRole('button', { name: 'Teams', exact: true }).last().click()
-      await revealPeople(page)
+        .toBe(roleDescription)
+      await page.getByRole('row').filter({ hasText: 'Research owner' }).getByText(roleDescription, { exact: true }).waitFor()
       const manual = await scaffold.ctx.teamController.sendMessage({ spaceId: space.id, actorId: 'owner',
         targetPrincipalId: person.principalId, requestId: 'manual-review-task', text: 'Review the research methodology' })
       if (manual.taskPageId === null) throw new Error('Manual task dispatch did not create a task')
       const login = async (name: string, password: string): Promise<void> => {
-        await page.getByRole('button', { name: 'Members', exact: true }).click()
-        await page.getByLabel('Member name', { exact: true }).fill(name)
-        await page.getByLabel('Password', { exact: true }).fill(password)
-        await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-        await page.getByText(`Signed in as ${name}`, { exact: true }).waitFor()
-        await page.keyboard.press('Escape')
-        await page.getByRole('dialog', { name: 'Members', exact: true }).waitFor({ state: 'detached' })
-        await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
-        await revealPeople(page)
+        await signInSpaceMember(page, { space: space.title, name, password })
+        await openWork()
         await page.getByRole('textbox', { name: 'Search tasks', exact: true }).fill('Review the research methodology')
-        await page.getByRole('region', { name: 'Tasks', exact: true })
-          .getByRole('button', { name: /Review the research methodology/u }).click()
+        await tasks.getByRole('button', { name: 'Review the research methodology', exact: true }).click()
       }
       await login('Research owner', 'isolated-test-password')
       const humanPeek = page.getByRole('dialog', { name: 'Review the research methodology', exact: true })
+      await humanPeek.getByRole('tab', { name: 'Plan & run', exact: true }).click()
       await humanPeek.getByRole('button', { name: 'Start task', exact: true }).click()
       await humanPeek.getByLabel('Submission note', { exact: true }).fill('Checked the methodology against its primary sources.')
       await humanPeek.getByRole('button', { name: 'Submit for review', exact: true }).click()
@@ -298,6 +337,7 @@ it('opens member roles and paged tasks from Teams, then sends through the existi
       await page.screenshot({ path: join(screenshots, 'human-submission.png'), fullPage: true })
       await page.keyboard.press('Escape')
       await login('Evidence reviewer', 'isolated-review-password')
+      await humanPeek.getByRole('tab', { name: 'Plan & run', exact: true }).click()
       await humanPeek.getByLabel('Acceptance basis', { exact: true }).fill('Independently checked the cited primary sources.')
       await humanPeek.getByRole('button', { name: 'Accept', exact: true }).click()
       await expect.poll(() => spaceRegistry.snapshot(space.id).pages.find(item => item.id === manual.taskPageId)?.status).toBe('done')
@@ -306,10 +346,13 @@ it('opens member roles and paged tasks from Teams, then sends through the existi
         .toBe(reviewer.principalId)
       expect(spaceRegistry.snapshot(space.id).runs.filter(run => run.taskPageId === manual.taskPageId)).toHaveLength(0)
       await humanPeek.getByText('Done', { exact: true }).first().waitFor()
-      await expect.poll(() => page.getByText('Completed this week', { exact: false }).textContent()).toMatch(/Completed this week\s*1$/u)
       await page.screenshot({ path: join(screenshots, 'human-accepted.png'), fullPage: true })
       await page.keyboard.press('Escape')
       await humanPeek.waitFor({ state: 'detached' })
+      const doneGroup = tasks.getByRole('region', { name: 'Done', exact: true })
+      const done = doneGroup.getByRole('button', { name: /^Done/u })
+      if (await done.getAttribute('aria-expanded') === 'false') await done.click()
+      await doneGroup.getByRole('button', { name: 'Review the research methodology', exact: true }).waitFor()
       await page.getByRole('textbox', { name: 'Search tasks', exact: true }).fill('')
       await page.getByRole('button', { name: 'New task', exact: true }).click()
       const creation = page.getByRole('dialog', { name: 'New task', exact: true })
@@ -319,14 +362,13 @@ it('opens member roles and paged tasks from Teams, then sends through the existi
       await creation.getByRole('button', { name: 'Create task', exact: true }).click()
       await expect.poll(() => spaceRegistry.snapshot(space.id).pages.find(item => item.title === 'Nested navigation review')?.parentId)
         .toBe(spaceRegistry.snapshot(space.id).pages.find(item => item.title === 'Review task 0')?.id)
-      await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
-      await revealPeople(page)
-      await page.getByRole('heading', { name: 'People', exact: true }).waitFor()
+      const createdTask = page.getByRole('dialog', { name: 'Nested navigation review', exact: true })
+      await createdTask.getByRole('button', { name: 'Close', exact: true }).click()
+      await openTasks(page)
       await setTheme(page, 'dark')
       await page.screenshot({ path: join(screenshots, 'overview-dark.png'), fullPage: true })
       await setTheme(page, 'light')
       await page.screenshot({ path: join(screenshots, 'overview-light.png'), fullPage: true })
-      const before = new Set(scaffold.ctx.agents.list().map(item => item.session.id))
       const launcher = page.getByRole('button', { name: 'AI assistant', exact: true })
       const launcherStyle = await launcher.evaluate((element) => {
         const style = getComputedStyle(element)
@@ -341,26 +383,30 @@ it('opens member roles and paged tasks from Teams, then sends through the existi
       const content = dock.locator('[data-conversation-content]')
       await content.locator('[data-composer-seat]').waitFor()
       await expect.poll(() => content.getAttribute('data-content-phase')).toBe('hero')
+      await dock.getByRole('button', { name: 'Choose an existing conversation', exact: true }).waitFor()
       const heroGeometry = await content.evaluate((element) => {
         const outer = element.closest('[data-sidebar-right-open]')?.getBoundingClientRect()
+        const picker = element.previousElementSibling?.getBoundingClientRect()
         const body = element.getBoundingClientRect()
         const seat = element.querySelector('[data-composer-seat]')?.getBoundingClientRect()
-        if (outer === undefined || seat === undefined) throw new Error('Assistant layout elements are missing')
-        return { outer: outer.height, body: body.height, center: (seat.top + seat.height / 2 - body.top) / body.height }
+        if (outer === undefined || picker === undefined || seat === undefined) throw new Error('Assistant layout elements are missing')
+        return { topGap: body.top - picker.bottom, bottomGap: outer.bottom - body.bottom,
+          center: (seat.top + seat.height / 2 - body.top) / body.height }
       })
-      expect(heroGeometry.body).toBeGreaterThanOrEqual(heroGeometry.outer - 60)
+      expect(Math.abs(heroGeometry.topGap)).toBeLessThanOrEqual(2)
+      expect(Math.abs(heroGeometry.bottomGap)).toBeLessThanOrEqual(2)
       expect(heroGeometry.center).toBeGreaterThanOrEqual(0.35)
       expect(heroGeometry.center).toBeLessThanOrEqual(0.65)
       await composer.waitFor()
-      expect(await page.getByRole('heading', { name: 'Teams', exact: true }).count()).toBe(1)
-      const session = scaffold.ctx.agents.list().find(item => !before.has(item.session.id))?.session
-      expect(session).toBeDefined()
+      expect(await page.getByRole('heading', { name: 'Projects & tasks', exact: true }).count()).toBe(1)
+      const sessionId = await content.getAttribute('data-conversation-session')
+      if (sessionId === null) throw new Error('The assistant did not select a conversation')
       const draft = fixtureUserPrompts(await readFile(fixture, 'utf8'))[0]
       if (draft === undefined) throw new Error('The recorded dock prompt is missing')
       const ended = scaffold.whenTurnSettled()
       await writeComposerDraft(page, composer, draft)
       await dock.getByRole('button', { name: 'Send message', exact: true }).click()
-      await expect.poll(() => session?.snapshotEvents().some(event => event.type === 'user/message'
+      await expect.poll(() => scaffold.ctx.agents.get(SessionId(sessionId))?.session.snapshotEvents().some(event => event.type === 'user/message'
         && event.data.content.some(block => block.type === 'text' && block.text === draft))).toBe(true)
       await ended
       await dock.getByText('DONE', { exact: true }).waitFor()
@@ -374,18 +420,15 @@ it('opens member roles and paged tasks from Teams, then sends through the existi
       expect(Math.abs(bottomGap)).toBeLessThanOrEqual(4)
       await page.screenshot({ path: join(screenshots, 'assistant.png'), fullPage: true })
       await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
-      expect(await page.getByRole('heading', { name: 'Teams', exact: true }).count()).toBe(1)
-      await page.getByRole('button', { name: /Research partner.*Collaborators/u }).click()
+      expect(await page.getByRole('heading', { name: 'Projects & tasks', exact: true }).count()).toBe(1)
+      await openAgentSettings(page, space.title, 'Research partner revised')
       await page.setViewportSize({ width: 390, height: 844 })
       await page.locator('[data-sidebar-collapsed]').waitFor()
       await expect.poll(() => page.locator('[data-sidebar-collapsed]').evaluate(element =>
         Number.parseFloat(getComputedStyle(element).gridTemplateColumns))).toBeLessThanOrEqual(80)
-      await expect.poll(async () => (await role.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(270)
-      const memberName = role.getByRole('button', { name: 'Agent name', exact: true })
-      expect((await memberName.boundingBox())?.width).toBeGreaterThanOrEqual(180)
-      expect((await memberName.boundingBox())?.height).toBeLessThanOrEqual(96)
+      await expect.poll(async () => (await duty.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(180)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-      await role.getByRole('button', { name: 'System prompt', exact: true }).waitFor()
+      await prompt.waitFor()
       await page.screenshot({ path: join(screenshots, 'member-mobile.png'), fullPage: true })
       expect(tripwire.pageErrors).toEqual([])
     } catch (error) {
@@ -411,16 +454,14 @@ it('connects the first workspace inside the assistant while preserving the Teams
       const page = await newEnglishPage(browser)
       const tripwire = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
-      await revealPeople(page)
-      await page.getByRole('heading', { name: 'People', exact: true }).waitFor()
+      await openTasks(page)
       await page.getByRole('button', { name: 'AI assistant', exact: true }).click()
       const dock = page.locator('[data-sidebar-right-open]')
       await dock.locator('[data-conversation-content][data-content-phase="hero"]').waitFor()
       await connectFreshWorkspace(page, scaffold.workspaceCwd, 'assistant-workspace', dock)
       await dock.locator('[data-composer-input][contenteditable="true"]:visible').waitFor()
-      expect(await page.getByRole('heading', { name: 'Teams', exact: true }).count()).toBe(1)
-      expect(await page.getByRole('heading', { name: 'People', exact: true }).count()).toBe(1)
+      expect(await page.getByRole('heading', { name: 'Projects & tasks', exact: true }).count()).toBe(1)
+      expect(await page.getByRole('tabpanel', { name: 'List', exact: true }).count()).toBe(1)
       expect(tripwire.pageErrors).toEqual([])
       await page.screenshot({ path: join(REPO_ROOT, '.artifacts', 'team-navigation', 'assistant-first-workspace.png'), fullPage: true })
     } finally { await browser.close() }
@@ -493,9 +534,12 @@ it('presents task agreement and prepared execution in compact light, dark, and n
         .items.some(item => item.target?.pageId === task.id && (item.action === 'run' || item.action === 'start-run') && item.detail === 'denied: confirm')).toBe(true)
       expect(spaceRegistry.snapshot(space.id).runs).toHaveLength(0)
       expect(await review.getByRole('region', { name: 'Attached context', exact: true }).textContent()).toContain(source.title)
-      const confirmGeometry = await review.getByRole('button', { name: 'Confirm', exact: true }).boundingBox()
-      const cancelGeometry = await review.getByRole('button', { name: 'Cancel', exact: true }).last().boundingBox()
-      expect(confirmGeometry?.height).toBe(cancelGeometry?.height)
+      const confirmHeight = await review.getByRole('button', { name: 'Confirm', exact: true })
+        .evaluate(button => Number.parseFloat(getComputedStyle(button).height))
+      const cancelHeight = await review.getByRole('button', { name: 'Cancel', exact: true }).last()
+        .evaluate(button => Number.parseFloat(getComputedStyle(button).height))
+      expect(confirmHeight).toBeGreaterThan(0)
+      expect(confirmHeight).toBe(cancelHeight)
       await compareOrRefreshGolden(join(REPO_ROOT, 'apps/web/tests/expected/team-navigation/execution-review.expected.md'),
         await review.ariaSnapshot(), webSnapshotMode())
       for (const colorScheme of ['light', 'dark'] as const) {
@@ -522,19 +566,21 @@ it('presents task agreement and prepared execution in compact light, dark, and n
       await spaceRegistry.submitRun(run.id, null)
       if (await execution.isVisible()) await execution.getByRole('button', { name: 'Cancel', exact: true }).last().click()
       if (!await peek.isVisible()) await list.getByRole('button', { name: /Review the research evidence/u }).click()
+      await peek.getByRole('tab', { name: 'Plan & run', exact: true }).click()
       const basis = peek.getByRole('textbox', { name: 'Acceptance basis', exact: true })
+      const accept = peek.getByRole('button', { name: 'Accept and complete', exact: true })
       await basis.fill('Checked the measurements and their source citations.')
-      await peek.getByRole('tab', { name: 'Details', exact: true }).click()
+      await accept.waitFor({ state: 'visible' })
       const fieldGeometry = await basis.evaluate((element) => {
         const field = element.parentElement!
-        const action = field.closest('form')!.querySelector('button')!
-        return { background: getComputedStyle(field).backgroundColor,
-          fieldHeight: field.getBoundingClientRect().height, actionHeight: action.getBoundingClientRect().height,
-          fieldFont: getComputedStyle(element).fontSize, actionFont: getComputedStyle(action).fontSize }
+        return { background: getComputedStyle(field).backgroundColor, height: getComputedStyle(field).height,
+          font: getComputedStyle(element).fontSize }
       })
-      expect(fieldGeometry.background).toBe('rgba(0, 0, 0, 0)')
-      expect(fieldGeometry.fieldHeight).toBe(fieldGeometry.actionHeight)
-      expect(fieldGeometry.fieldFont).toBe(fieldGeometry.actionFont)
+      const actionGeometry = await accept.evaluate(element => ({ height: getComputedStyle(element).height,
+        font: getComputedStyle(element).fontSize }))
+      expect(fieldGeometry.background).not.toBe('rgba(0, 0, 0, 0)')
+      expect(fieldGeometry.height).toBe(actionGeometry.height)
+      expect(fieldGeometry.font).toBe(actionGeometry.font)
       for (const colorScheme of ['light', 'dark'] as const) {
         await setTheme(page, colorScheme)
         await page.screenshot({ path: join(screenshots, `task-acceptance-${colorScheme}.png`), fullPage: true, animations: 'disabled' })

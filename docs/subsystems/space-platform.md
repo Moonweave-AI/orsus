@@ -48,12 +48,29 @@ Space automation engine Service Definition. Providers store rules and runs and d
  * Create a rule. A new rule is disabled unless `enabled` is true.
  * @param input - rule fields.
  * @param editor - the editing principal; it must be the authorizer.
- * @returns the stored rule at revision 1.
+ * @param proposalId - optional logged proposal to resolve atomically with the creation.
+ * @returns the new rule, or the current rule previously created for the same proposal and reviewer.
  * @throws AutomationInvalid when a field violates the rule limits.
  * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
  * @throws AutomationLimitExceeded when a configured count is reached.
  */
-create(input: NewAutomationRule, editor: AutomationEditor): Promise<AutomationRule>
+create(input: NewAutomationRule, editor: AutomationEditor, proposalId?: AutomationProposalId): Promise<AutomationRule>
+
+/**
+ * Read a proposal decision for one reviewer.
+ * @param proposalId - identity of the logged proposal.
+ * @param principal - authenticated reviewer.
+ * @returns the committed decision, or undefined while undecided.
+ */
+proposalDecision(proposalId: AutomationProposalId, principal: PrincipalId): AutomationProposalDecision | undefined
+
+/**
+ * Discard an undecided proposal for one reviewer.
+ * @param proposalId - identity of the logged proposal.
+ * @param principal - authenticated reviewer.
+ * @returns the first committed decision, including one made by a concurrent request.
+ */
+discardProposal(proposalId: AutomationProposalId, principal: PrincipalId): Promise<AutomationProposalDecision>
 
 /**
  * Replace fields of a stored rule. Changing an external action voids the stored approval.
@@ -143,6 +160,8 @@ registerExecutor(kind: (typeof EXTERNAL_ACTION_KINDS)[number], executor: Externa
  */
 onRun(listener: AutomationRunListener): () => void
 ```
+
+Types: [PrincipalId](resident.md)
 
 Source: [`packages/experimental/automations/src/types.ts`](../../packages/experimental/automations/src/types.ts)
 

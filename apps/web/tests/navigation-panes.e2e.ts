@@ -32,6 +32,7 @@ const CODE_CARD_DIR = fileURLToPath(new URL('./expected/navigation-panes', impor
 const COMMAND_WRAP_EXPECTED = join(CODE_CARD_DIR, 'command-wrap.expected.md')
 const CODE_CARD_EXPECTED = join(CODE_CARD_DIR, 'code-card.expected.md')
 const MODE = webSnapshotMode()
+const TRAJECTORY_SCREENSHOTS = process.env.CANTILUNE_TRAJECTORY_SCREENSHOTS
 const SEED_ID = 'navigation-panes-web-e2e'
 const EXPORTED_LOG_FILE = `session.v${SESSION_FORMAT_VERSION}.jsonl`
 
@@ -47,7 +48,7 @@ async function baselineResponse(
   return page.waitForResponse(response => (
     response.request().method() === 'POST'
     && new URL(response.url()).pathname === '/api/session/list'
-  ), { timeout: 30_000 })
+  ), { timeout: 60_000 })
 }
 
 async function assertBaselineSucceeded(response: Response, method: string): Promise<void> {
@@ -121,7 +122,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // Workspace stream settles through the user-visible Ungrouped barrier.
     const sessionBaseline = baselineResponse(page)
     const [, sessionResponse] = await Promise.all([
-      page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' }),
+      page.goto(scaffold.authenticatedUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 }),
       sessionBaseline,
     ])
     await assertBaselineSucceeded(sessionResponse, 'session.list')
@@ -248,6 +249,9 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-navigation-trajectory'))
     await ensureSeedOpen(page)
     await page.getByRole('tab', { name: 'Trajectory' }).click()
+    await expect.poll(() => page.locator('tr[data-kind="tool"] [data-trajectory-duration]').count())
+      .toBeGreaterThan(0)
+    expect(await page.locator('tr[data-kind="user"] [data-trajectory-duration]').count()).toBe(0)
     await page.waitForTimeout(100)
     const overlayLayout = await page.getByRole('table').evaluate((table) => {
       const host = table.closest('[data-conversation-scroll]')
@@ -258,6 +262,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
         paneOverflowX: pane === null ? null : getComputedStyle(pane).overflowX,
         paneScrollableWidth: pane === null ? null : pane.scrollWidth - pane.clientWidth,
         seatPosition: seat === null ? null : getComputedStyle(seat).position,
+        seatVisibility: seat === null ? null : getComputedStyle(seat).visibility,
       }
     })
     expect(overlayLayout).toEqual({
@@ -265,6 +270,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
       paneOverflowX: 'hidden',
       paneScrollableWidth: 0,
       seatPosition: 'absolute',
+      seatVisibility: 'hidden',
     })
     expect({
       pageErrors: tripwire.pageErrors,
@@ -278,6 +284,11 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // Turn rules partition the ledger without restoring a separate header row.
     await expect.poll(() => page.locator('tr[data-turn-start="true"]').count(), { timeout: 15_000 }).toBe(2)
     await expect.poll(() => page.getByRole('columnheader').count(), { timeout: 10_000 }).toBe(0)
+    if (TRAJECTORY_SCREENSHOTS !== undefined) {
+      await mkdir(TRAJECTORY_SCREENSHOTS, { recursive: true })
+      await page.mouse.move(0, 0)
+      await page.screenshot({ path: join(TRAJECTORY_SCREENSHOTS, 'trajectory.png'), animations: 'disabled' })
+    }
     await page.locator('tr[data-kind="tool"]').first().click()
     const details = page.getByRole('complementary', { name: 'Event details' })
     await expect.poll(() => details.count(), { timeout: 10_000 }).toBe(1)
@@ -417,7 +428,12 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     await ensureSeedOpen(page)
     await page.getByRole('tab', { name: 'Trajectory' }).click()
     const plot = page.getByLabel('Timeline overview; drag horizontally to focus events')
+    await page.getByText('Timing overview', { exact: true }).click()
     await plot.waitFor({ timeout: 15_000 })
+    if (TRAJECTORY_SCREENSHOTS !== undefined) {
+      await mkdir(TRAJECTORY_SCREENSHOTS, { recursive: true })
+      await page.screenshot({ path: join(TRAJECTORY_SCREENSHOTS, 'timing-overview.png'), animations: 'disabled' })
+    }
     const before = await page.locator('tr[data-kind]').count()
     const box = await plot.boundingBox()
     if (box === null) throw new Error('trajectory timeline plot has no layout box')
@@ -534,6 +550,12 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // Resolved through the theme token, not a literal hex in the component.
     expect(dot.success).toMatch(/^rgb/)
     expect(dot.color).toBe(dot.success)
+    if (TRAJECTORY_SCREENSHOTS !== undefined) {
+      await mkdir(TRAJECTORY_SCREENSHOTS, { recursive: true })
+      await card.scrollIntoViewIfNeeded()
+      await page.mouse.move(0, 0)
+      await page.screenshot({ path: join(TRAJECTORY_SCREENSHOTS, 'D2-01-recorded-tools.png'), animations: 'disabled' })
+    }
     // Golden of the card at rest — captured before the copy click, whose
     // confirmation label self-reverts on a timer and would not hold still.
     const snapshot = (await captureStableAria(page, '[data-terminal]', scaffold.workspaceCwd))

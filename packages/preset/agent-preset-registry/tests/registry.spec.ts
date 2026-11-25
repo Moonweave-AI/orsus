@@ -56,6 +56,30 @@ describe('declarative preset revisions', () => {
     expect(ctx.tools.schemas(fresh).map(row => row.name)).toEqual(['replacement'])
   })
 
+  it('keeps a dedicated creator resolvable outside the new-session picker', async () => {
+    const ctx = await setup()
+    await declare(ctx, contribution('standard'))
+    await declare(ctx, { ...contribution('creator'), listed: false })
+    const roster = await ctx.agentPresets.remoteExportList()
+    expect(roster.presets.map(row => row.id)).toEqual(['standard'])
+    expect(roster.selectionLockedIds).toBeUndefined()
+    expect((await ctx.agentPresets.resolve('creator')).id).toBe('creator')
+    const agent = await agentOn(ctx, 'unlocked-session', 'creator')
+    expect(await ctx.agentPresets.select(agent, 'standard')).toBe('standard')
+  })
+
+  it('reserves a creator Session even when its declaration is removed from the roster', async () => {
+    const ctx = await setup()
+    await declare(ctx, contribution('standard'))
+    const creator = await declare(ctx, { ...contribution('creator'), listed: false, lockSelection: true })
+    const agent = await agentOn(ctx, 'creator-session', 'creator')
+    expect((await ctx.agentPresets.remoteExportList()).selectionLockedIds).toEqual(['creator'])
+    await expect(ctx.agentPresets.select(agent, 'standard')).rejects.toMatchObject({ code: 'agent-preset/locked' })
+    await creator.dispose()
+    await expect(ctx.agentPresets.select(agent, 'standard')).rejects.toMatchObject({ code: 'agent-preset/locked' })
+    expect(ctx.agentPresets.composedPreset(agent.ctx)).toBe('creator')
+  })
+
   it('removes definitions without revoking live bindings', async () => {
     const ctx = await setup()
     const definition = await declare(ctx, contribution('standard'))

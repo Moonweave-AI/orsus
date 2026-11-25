@@ -3,8 +3,8 @@ import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import { defineDomain, DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import { AutomationId, AutomationRunId, runDomainMigration, runDomainSpec } from '../src/index.ts'
-import { START } from './harness.ts'
+import { AutomationId, AutomationRunId, ruleDomainMigration, ruleDomainSpec, runDomainMigration, runDomainSpec } from '../src/index.ts'
+import { ruleInput, START } from './harness.ts'
 
 const contexts: Context[] = []
 
@@ -33,4 +33,24 @@ it('reopens a version 1 run store through its migration and keeps its rows', asy
   await expect(next.open(runDomainSpec)).rejects.toMatchObject({ code: 'version-mismatch' })
   const upgraded = await next.open(runDomainSpec, runDomainMigration)
   expect(upgraded.table('runs').get(run.id)).toEqual(run)
+})
+
+it('keeps stored rules and revisions when adding the proposal decisions table', async () => {
+  const pool = new MemoryMediaPool()
+  const { rules, revisions } = ruleDomainSpec.tables
+  const legacy = await (await facility(pool)).open(defineDomain({
+    name: ruleDomainSpec.name, version: 1, tables: { rules, revisions },
+  }))
+  const rule = {
+    ...ruleInput(), id: AutomationId('retained'), revision: 1, enabled: true,
+    conditions: { kind: 'all' as const, of: [] }, createdAt: 1, updatedAt: 1,
+  }
+  const revision = { rule, savedBy: rule.authorizer }
+  await legacy.table('rules').put(rule.id, rule)
+  await legacy.table('revisions').put('retained-1', revision)
+  await legacy.close()
+  const upgraded = await (await facility(pool)).open(ruleDomainSpec, ruleDomainMigration)
+  expect(upgraded.table('rules').get(rule.id)).toEqual(rule)
+  expect(upgraded.table('revisions').get('retained-1')).toEqual(revision)
+  expect([...upgraded.table('proposal_decisions').entries()]).toEqual([])
 })

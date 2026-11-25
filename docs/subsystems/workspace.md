@@ -44,11 +44,13 @@ The [workstream types](../../packages/workspace/space/src/workstreams.ts) define
 |---|---|
 | `ProjectApplyRequest` | `spaceId`, trusted `actorId`, `requestId`, and `action` identify one creation, update, resource binding change, archive, or restoration. Existing projects supply `projectId` and `expectedRevision`; `project`, `resource`, and `resourceId` carry the action-specific fields. |
 | `ProjectOverview` | Project metadata, `projectId`, title, authorized `taskIds` and `attentionTaskIds`, complete `taskCounts`, current `participants` with explicit or actual task roles, and separate human/AI `participantCounts`. `phases` and `milestones` report mapped task IDs, counts, and current states; milestones retain historical acceptance instants. `progress` counts currently valid milestone acceptances with a nullable ratio. Internal retry receipts are omitted. |
-| `PlanApplyRequest` | `ownerPageId`, `actorId`, `requestId`, and `expectedRevision` identify the project or task aggregate. `action` creates or revises a draft, activates it, or accepts a milestone; `plan`, `milestoneId`, and `basis` supply the selected operation's data. |
+| `PlanApplyRequest` | `ownerPageId`, `actorId`, `requestId`, and `expectedRevision` identify the project or task aggregate. `action` creates, revises, adopts, or activates a draft, or accepts a milestone. `plan`, `milestoneId`, and `basis` carry the data for those operations. `taskSelection` carries the reviewed draft version and selected phase IDs for `adopt_task_draft`. |
 | `StructuredPlanState` | Owner, level, aggregate revision, immutable versions with explicit draft/active/superseded status, selected draft and active versions, activation history, and milestone acceptance evidence. Internal retry receipts are omitted. |
 | `StructuredPlanRequestReceipt` | Exact request identity, recorded actor, argument digest, and committed aggregate revision. Explicit recovery reads check current page read access and return only the caller's own receipt. |
 | `TaskRelationsRequest` | `taskPageId`, `actorId`, `requestId`, and `expectedRevision`, with optional `projectIds`, `primaryProjectId`, and `dependencyTaskIds`. Omitted sets retain their values; empty sets remove their links, and a null primary project clears the selection. |
 | `TaskRelations` | Space and task identities, relation revision, associated project IDs, nullable primary project, and dependency task IDs. Internal retry receipts are omitted. |
+
+Agent-authored task drafts require explicit selection. `adopt_task_draft` checks the current draft version, then creates a new active version with the selected phases in their original order. Dependencies and plan items tied to removed phases are omitted. An empty selection discards the current draft and preserves the previously active version.
 
 ### Queued writes and command requests
 
@@ -1599,6 +1601,14 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  */
 @Remote('getProjectPlanningSession') async getProjectPlanningSession(request: { projectId: string }): Promise<{ sessionId: string | null }>
 
+/**
+ * Ask the assigned Agent to save a task draft for the local owner to review.
+ * @param request - exact task, current assignee, displayed plan revision, and retry identity.
+ * @param signal - cancellation before prompt admission.
+ * @returns the native task planning Session, without starting a task run.
+ */
+@Remote('startTaskPlanning') async startTaskPlanning(request: { taskId: string; plannerId: string; expectedRevision: number; requestId: string }, signal: AbortSignal): Promise<{ sessionId: string }>
+
 /** Publish the selected draft milestones and create their approved task pages.
  * @param request - Immutable draft, selection, displayed revision and retry identity.
  * @returns Current plan after adoption.
@@ -1718,6 +1728,15 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @returns authorized historical cases without changing their acceptance.
  */
 @Remote('verificationHistory') verificationHistory(request: { readonly targetId: string; readonly actorId: string; readonly cursor?: string; readonly limit?: number }): VerificationHistory
+
+/**
+ * Read recorded step progress and provider-reported usage for the current Work viewer's attempt.
+ * @param request - task, attempt, and the viewer selected on the trusted local product session.
+ * @param signal - cancellation of this observation.
+ * @returns attempt metrics, or null when the viewer or recorded Session range cannot supply them.
+ * @throws {RemoteError} if the caller is external, the read fails, or it is cancelled.
+ */
+@Remote('taskRunMetrics') async taskRunMetrics(request: { readonly taskId: string; readonly runId: string; readonly actorId: string }, signal: AbortSignal): Promise<SpaceTaskRunMetrics | null>
 
 /**
  * Load one historical body only after the reader requests its details.
@@ -2348,13 +2367,6 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
 @Remote('sendAgentMessage') async sendAgentMessage(request: { readonly fromAgentId: string readonly toAgentId: string readonly text: string }): Promise<{ delivered: boolean }>
 
 /**
- * Authenticate a signed assertion against the configured SAML trust.
- * @param request - signed SAML response.
- * @returns a space login.
- */
-@Remote('loginSaml') async loginSaml(request: { readonly spaceId: string; readonly samlResponse: string }): Promise<{ token: string; principalId: string }>
-
-/**
  * Fetch and apply the configured directory membership.
  * @param request - space whose directory URL is pulled.
  * @returns how many rows were applied.
@@ -2742,12 +2754,12 @@ async upsertAgent(input: UpsertAgentInput, authorize?: () => void): Promise<Stor
  * Save an existing human member's responsibility without creating another identity.
  * @param spaceId - space containing the member.
  * @param principalId - existing active human.
- * @param responsibility - member's role description.
+ * @param responsibility - short responsibility, or undefined to retain it.
  * @param actorId - member editing themselves, or a space administrator.
- * @param settings - optional description and selected collaborators; omitted fields retain their current values.
+ * @param settings - optional description and other profile fields; a supplied baseline guards changes to the description.
  * @returns the saved membership.
  */
-async setMemberResponsibility(spaceId: string, principalId: string, responsibility: string, actorId: string, settings: { roleDescription?: string; collaboratorIds?: readonly string[]; displayName?: string; avatar?: AgentRecord['avatar'] } = {}): Promise<MemberRecord>
+async setMemberResponsibility(spaceId: string, principalId: string, responsibility: string | undefined, actorId: string, settings: { roleDescription?: string expectedRoleDescription?: string collaboratorIds?: readonly string[] displayName?: string avatar?: AgentRecord['avatar'] } = {}): Promise<MemberRecord>
 
 /**
  * Read durable operations with current page permissions applied before pagination.
@@ -3656,9 +3668,10 @@ listProjects(spaceId: string, actorId: string, scope?: (pageId: string) => boole
  * Mutate a formal plan without creating tasks or starting execution.
  * @param input - formal plan action and expected revision.
  * @param authorize - optional live delegation check; omitted for trusted host calls.
+ * @param source - trusted Host marker for an Agent-authored task draft.
  * @returns current authorized plan history; unchanged content and repeated activation retain its revision.
  */
-applyPlan(input: PlanApplyRequest, authorize?: () => void): Promise<StructuredPlanState>
+applyPlan(input: PlanApplyRequest, authorize?: () => void, source?: 'task_agent'): Promise<StructuredPlanState>
 
 /**
  * Read a formal plan with its immutable content and activation history.
@@ -4149,6 +4162,14 @@ async resetPassword(spaceId: string, actorId: string, principalId: string, passw
  * @returns the stored run.
  */
 getRun(runId: string): RunRecord & { id: string }
+
+/**
+ * Look up a retained attempt without treating an unknown ID as a ledger error.
+ * Callers must separately authorize readers.
+ * @param runId - exact attempt identity.
+ * @returns a detached run, or undefined when the ID is unknown.
+ */
+findRun(runId: string): Stored<RunRecord> | undefined
 
 /**
  * Spaces the actor may list. A null actor is the host and sees every space that is not archived.
@@ -4731,11 +4752,11 @@ Owns member projections and committed message dispatch; reads never start execut
 @Remote('activity') activity(request: { readonly spaceId: string readonly actorId: string readonly memberId?: string readonly cursor?: string | null }): TeamActivityPage
 
 /**
- * Save responsibility on an existing person, retaining their people-directory identity.
- * @param request - existing member and their responsibility.
+ * Save fields on an existing person, retaining their people-directory identity.
+ * @param request - existing member, fields to update, and the optional loaded role description.
  * @returns the member id after a durable save.
  */
-@Remote('saveHuman') async saveHuman(request: { readonly spaceId: string; readonly actorId: string; readonly principalId: string; readonly responsibility: string; readonly roleDescription?: string; readonly collaboratorIds?: readonly string[]; readonly displayName?: string; readonly avatar?: AgentRecord['avatar'] }): Promise<{ principalId: string }>
+@Remote('saveHuman') async saveHuman(request: { readonly spaceId: string readonly actorId: string readonly principalId: string readonly responsibility?: string readonly roleDescription?: string readonly expectedRoleDescription?: string readonly collaboratorIds?: readonly string[] readonly displayName?: string readonly avatar?: AgentRecord['avatar'] }): Promise<{ principalId: string }>
 
 /**
  * Commit Send exactly once: humans receive a queued task, AI members receive a native run.

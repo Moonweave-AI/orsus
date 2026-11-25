@@ -18,7 +18,8 @@ export const WORK_GROUPS = ['status', 'project', 'assignee', 'priority'] as cons
 /** Work list grouping. */
 export type WorkGroup = typeof WORK_GROUPS[number]
 type State = 'attention' | 'active' | 'todo' | 'done' | 'cancelled'
-const STATES: readonly State[] = ['attention', 'active', 'todo', 'done', 'cancelled']
+type ListState = State | 'review'
+const LIST_STATES: readonly ListState[] = ['review', 'attention', 'active', 'todo', 'done', 'cancelled']
 const TONES = { todo: 'idle', active: 'ongoing', attention: 'warning', done: 'done', cancelled: 'idle' } as const
 const getState = (task: TeamTask): State => task.group === 'needsAttention' || task.status === 'review' ? 'attention'
   : task.status === 'done' || task.status === 'cancelled' ? task.status
@@ -55,12 +56,15 @@ export function WorkTaskList({ tasks, snapshot, avatars, t, onSelect, grouping, 
       default: return String(value)
     }
   }
-  const groups = new Map<string, { label: string; state?: State; tasks: TeamTask[] }>()
-  if (grouping === 'status') for (const state of STATES) {
-    groups.set(state, { label: t(`work.page.taskStatus.${state}`), state, tasks: [] })
+  const stateOf = (task: TeamTask): ListState => task.status === 'review' ? 'review' : getState(task)
+  const stateLabel = (state: ListState): string => state === 'attention' ? t('work.page.risk')
+    : t(`work.page.taskStatus.${state === 'review' ? 'attention' : state}`)
+  const groups = new Map<string, { label: string; state?: ListState; tasks: TeamTask[] }>()
+  if (grouping === 'status') for (const state of LIST_STATES) {
+    groups.set(state, { label: stateLabel(state), state, tasks: [] })
   }
   for (const task of tasks) {
-    const section = grouping === 'status' ? { id: getState(task), label: '' }
+    const section = grouping === 'status' ? { id: stateOf(task), label: '' }
       : grouping === 'project' ? { id: project(task)?.projectId ?? '', label: project(task)?.title ?? t('work.page.noProject') }
         : grouping === 'assignee' ? { id: owner(task)?.id ?? '', label: owner(task)?.name ?? t('work.page.unassigned') }
           : { id: String(priority(task)), label: priorityLabel(priority(task)) }
@@ -79,15 +83,28 @@ export function WorkTaskList({ tasks, snapshot, avatars, t, onSelect, grouping, 
       const due = snapshot.pages.find(page => page.id === task.id)?.dueAt
       const dueLabel = due == null ? '' : new Date(due).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
       const value = priority(task)
+      const projectTitle = project(task)?.title
+      const state = stateOf(task)
+      const facts = [stateLabel(state), projectTitle, value > 0 ? priorityLabel(value) : null, dueLabel, assignee?.name]
+        .filter(Boolean).join(' · ')
       return <button className={css.taskRow} type="button" data-work-task-row key={task.id} aria-current={selected === task.id ? true : undefined}
-        aria-label={task.title} data-assignee-kind={assignee?.kind} onClick={() => { onSelect(task.id) }}>
-        <StateDot state={TONES[getState(task)]} size={12} />
-        <strong title={task.title}>{task.title}</strong>
-        <span>{project(task)?.title}</span>
-        <span aria-label={priorityLabel(value)}>{value > 0 ? '▂▅▇'.slice(0, Math.min(value, 3)) : ''}</span>
-        <time dateTime={due ?? undefined}>{dueLabel}</time>
-        <span>{assignee === undefined || ownerAvatar === undefined ? null : <Avatar name={assignee.name} avatar={ownerAvatar}
-          src={ownerAvatar.kind === 'image' ? avatars[ownerAvatar.blobId] : undefined} />}</span>
+        aria-label={task.title} aria-description={facts} data-assignee-kind={assignee?.kind}
+        data-metadata={projectTitle !== undefined || value > 0 || due != null || undefined} onClick={() => { onSelect(task.id) }}>
+        <StateDot className={css.taskState} appearance="step" state={task.status === 'failed' ? 'error'
+          : TONES[state === 'review' ? 'attention' : state]} size={16} />
+        <strong className={css.taskTitle} title={task.title}>{task.title}</strong>
+        <span className={css.taskProject} title={projectTitle}>{projectTitle}</span>
+        <span className={css.taskPriority} data-priority={value > 0 ? value : undefined}
+          title={value > 0 ? priorityLabel(value) : undefined}>
+          {value <= 0 ? null : value === 4 ? <b aria-hidden="true">!</b> : <span aria-hidden="true">
+            {[1, 2, 3].map(level => <i key={level} data-filled={level <= value || undefined} />)}
+          </span>}
+        </span>
+        <time className={css.taskDue} dateTime={due ?? undefined}>
+          {due == null ? null : <><IconClockOutlineRegular size={12} />{dueLabel}</>}
+        </time>
+        <span className={css.taskAssignee}>{assignee === undefined || ownerAvatar === undefined ? null
+          : <Avatar name={assignee.name} avatar={ownerAvatar} src={ownerAvatar.kind === 'image' ? avatars[ownerAvatar.blobId] : undefined} />}</span>
       </button>
     })}
   </TaskGroup>)}</div>
@@ -95,7 +112,7 @@ export function WorkTaskList({ tasks, snapshot, avatars, t, onSelect, grouping, 
 
 function TaskGroup({ label, state, count, initialOpen, children }: {
   label: string
-  state: State | undefined
+  state: ListState | undefined
   initialOpen: boolean
   count: number
   children: React.ReactNode
@@ -103,7 +120,8 @@ function TaskGroup({ label, state, count, initialOpen, children }: {
   const [open, setOpen] = useState(initialOpen)
   return <section className={css.taskGroup} aria-label={label}>
     <button type="button" className={css.groupToggle} aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
-      <IconChevronDownOutlineRegular size={13} />{state === undefined ? null : <StateDot state={TONES[state]} />}
+      <IconChevronDownOutlineRegular size={13} />{state === undefined ? null
+        : <StateDot appearance="step" size={12} state={TONES[state === 'review' ? 'attention' : state]} />}
       <strong>{label}</strong><span className={css.groupCount}>{count}</span>
     </button>
     {open && children}
@@ -170,6 +188,7 @@ const displayDay = (date: Date): string => date.toLocaleDateString('en-CA', { ye
 /** @param props - authorized tasks and their due dates. @returns a navigable calendar or timeline. */
 export function WorkTaskDates({ tasks, snapshot, t, onSelect, calendar }: ViewsProps & { calendar: boolean }) {
   const [anchor, setAnchor] = useState(() => monthDate(new Date()))
+  const [selectedDay, setSelectedDay] = useState(() => displayDay(new Date()))
   const start = anchor.getTime()
   const end = monthDate(anchor, 1).getTime()
   const dueTasks = useMemo(() => {
@@ -182,36 +201,66 @@ export function WorkTaskDates({ tasks, snapshot, t, onSelect, calendar }: ViewsP
   const startDay = new Date(anchor.getFullYear(), anchor.getMonth(), 1 - (anchor.getDay() + 6) % 7)
   const days = Array.from({ length: 42 }, (_, index) => new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + index))
   const today = displayDay(new Date())
-  const timeline = dueTasks.filter(({ task, due }) => Date.parse(task.createdAt) < end && Date.parse(due) >= start)
+  const timeline = dueTasks.filter(({ task, due }) => Date.parse(task.startedAt ?? task.createdAt) < end && Date.parse(due) >= start)
+  const fraction = (at: number): string => `${(at - start) / (end - start) * 100}%`
+  const selectedTasks = dueTasks.filter(({ due }) => due.slice(0, 10) === selectedDay)
+  const selectedLabel = new Date(`${selectedDay}T00:00:00.000Z`).toLocaleDateString(undefined,
+    { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
+  const shiftMonth = (offset: number): void => {
+    const next = monthDate(anchor, offset)
+    setAnchor(next)
+    const now = new Date()
+    setSelectedDay(displayDay(monthDate(now).getTime() === next.getTime() ? now : next))
+  }
   return <>
     <header className={css.calendarNav}>
       <strong>{anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</strong>
       <div>
         <Tooltip label={t('work.page.timelineBefore')}><Button size="sm" variant="ghost" aria-label={t('work.page.timelineBefore')}
-          onClick={() => { setAnchor(date => monthDate(date, -1)) }}><IconChevronLeftOutlineRegular size={14} /></Button></Tooltip>
-        <Button size="sm" variant="ghost" onClick={() => { setAnchor(monthDate(new Date())) }}>{t('workbench.projectMap.today')}</Button>
+          onClick={() => { shiftMonth(-1) }}><IconChevronLeftOutlineRegular size={14} /></Button></Tooltip>
+        <Button size="sm" variant="ghost" onClick={() => {
+          const now = new Date()
+          setAnchor(monthDate(now)); setSelectedDay(displayDay(now))
+        }}>{t('workbench.projectMap.today')}</Button>
         <Tooltip label={t('work.page.timelineAfter')}><Button size="sm" variant="ghost" aria-label={t('work.page.timelineAfter')}
-          onClick={() => { setAnchor(date => monthDate(date, 1)) }}><IconChevronRightOutlineRegular size={14} /></Button></Tooltip>
+          onClick={() => { shiftMonth(1) }}><IconChevronRightOutlineRegular size={14} /></Button></Tooltip>
       </div>
     </header>
-    {calendar ? <div className={css.calendar}>
+    {calendar ? <><div className={css.calendar}>
       {days.slice(0, 7).map(day => <span key={day.getDay()} className={css.calendarWeekday}>{day.toLocaleDateString(undefined, { weekday: 'short' })}</span>)}
       {days.map((day) => {
         const date = displayDay(day)
-        return <div key={date} data-outside={day.getMonth() !== anchor.getMonth() || undefined} data-today={date === today || undefined}>
-          <time dateTime={date}>{day.getDate()}</time>
+        return <div key={date} data-outside={day.getMonth() !== anchor.getMonth() || undefined} data-today={date === today || undefined}
+          data-selected={date === selectedDay || undefined}>
+          <button type="button" className={css.calendarDay} aria-pressed={date === selectedDay}
+            aria-label={day.toLocaleDateString(undefined, { dateStyle: 'full' })} onClick={() => { setSelectedDay(date) }}>
+            <time dateTime={date}>{day.getDate()}</time></button>
           {dueTasks.filter(({ due }) => due.slice(0, 10) === date).map(({ task }) => <Button size="sm" variant="ghost"
             key={task.id} aria-label={task.title} title={task.title} onClick={() => { onSelect(task.id) }}>{task.title}</Button>)}
         </div>
       })}
-    </div> : timeline.length === 0 ? <EmptyState icon={<IconClockOutlineRegular size={22} />} title={t('work.page.emptyTime')} /> :
+    </div>
+    <section className={css.calendarSummary} aria-label={selectedLabel}>
+      <h2>{selectedLabel}</h2>
+      {selectedTasks.length === 0 ? <p>{t('work.page.noTasksOnDay')}</p>
+        : <ul>{selectedTasks.map(({ task }) => <li key={task.id}><Button size="sm" variant="ghost"
+          onClick={() => { onSelect(task.id) }}><StateDot state={TONES[getState(task)]} />{task.title}</Button></li>)}</ul>}
+    </section>
+    </> : timeline.length === 0 ? <EmptyState icon={<IconClockOutlineRegular size={22} />} title={t('work.page.emptyTime')} /> :
       <div className={css.taskTimeline}>
+        <div className={css.taskTimelineDates} aria-hidden="true"><span />
+          <div>{[1, 8, 15, 22, 29].filter(day => day <= new Date(end - 1).getDate()).map((day) => {
+            const date = new Date(anchor.getFullYear(), anchor.getMonth(), day)
+            return <time key={day} dateTime={displayDay(date)} style={{ insetInlineStart: fraction(date.getTime()) }}>
+              {day}</time>
+          })}</div></div>
         {timeline.map(({ task, due }) => {
-          const barStart = Math.max(start, Date.parse(task.createdAt))
+          const barStart = Math.max(start, Date.parse(task.startedAt ?? task.createdAt))
           const barEnd = Math.max(barStart, Math.min(end, Date.parse(due)))
-          const fraction = (at: number): string => `${(at - start) / (end - start) * 100}%`
           return <button type="button" key={task.id} onClick={() => { onSelect(task.id) }}
-            style={{ '--work-start': fraction(barStart), '--work-end': fraction(barEnd) } as CSSProperties}><span>{task.title}</span><i /></button>
+            style={{ '--work-start': fraction(barStart), '--work-end': fraction(barEnd) } as CSSProperties}>
+            <span title={task.title}>{task.title}</span><i data-state={getState(task)} />
+          </button>
         })}
       </div>}
   </>

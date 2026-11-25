@@ -129,6 +129,15 @@
   cursor: default;
 }
 
+.continueBtn {
+  flex-shrink: 0;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+
+.removeBtn { color: var(--dsw-alias-state-error-primary); }
+.removeObjective { overflow-wrap: anywhere; }
+
 .rounds { display: flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 11px; white-space: nowrap; }
 .rounds progress { width: clamp(24px, 4vw, 64px); height: 4px; accent-color: var(--dsw-alias-brand-accent); }
 @media (max-width: 560px) {

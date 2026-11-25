@@ -111,6 +111,8 @@ export interface WorkforceRequisitionView {
   readonly canAssemble?: boolean
   /** Whether this requisition already produced a resident. */
   readonly assembled?: boolean
+  /** Whether the resident produced by this requisition has ever reached active service. */
+  readonly reachedActive?: boolean
 }
 
 /** Requisition to open from Workforce or its approval in Inbox. */
@@ -145,6 +147,20 @@ export interface WorkforceCircleView {
   readonly id: string
   /** Circle name. */
   readonly name: string
+}
+
+/** Vacancy details copied into the hiring draft for the member to review. */
+export interface WorkforceHiringRole {
+  /** Title to prefill in the requisition. */
+  readonly name: string
+  /** Circle targeted by the requisition if it is still available to the member. */
+  readonly circleId: string
+  /** Circle display name for the initial conversation draft. */
+  readonly circleName: string
+  /** Purpose to prefill in the requisition. */
+  readonly purpose: string
+  /** Role accountabilities to prefill in the requisition. */
+  readonly accountabilities: readonly string[]
 }
 
 /** Agent preset of a role template used to assemble new residents. */
@@ -490,6 +506,8 @@ export interface WorkforceMemberView {
   readonly heartbeat?: 'running' | 'idle'
   /** Visible circles in which the member holds a role. */
   readonly circles: readonly WorkforceCircleView[]
+  /** Current role assignments from circles visible to the requesting member. */
+  readonly assignments?: readonly { readonly roleId: string; readonly role: string; readonly circle: string }[]
   /** Model and enabled capability counts. */
   readonly capabilities?: { readonly model: string; readonly skills: number; readonly mcpServers: number; readonly plugins: number }
 }

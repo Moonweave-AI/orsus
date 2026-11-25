@@ -68,4 +68,5 @@ export function port(patch: Partial<OrgChartPort> = {}) {
 export const renderSlotSpy = vi.fn<(name: 'resident.profile', owner: object, opts?: object) => ReactNode>(() => 'resident profile')
 
 /** Callable slot renderer preserving the generic dispatch signature. */
-export const renderSlot: OrgChartProps['renderSlot'] = (name, owner, opts) => renderSlotSpy(name, owner, opts)
+export const renderSlot: OrgChartProps['renderSlot'] = (name, owner, opts) =>
+  name === 'resident.profile' ? renderSlotSpy(name, owner, opts) : null

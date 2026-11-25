@@ -62,9 +62,10 @@ export function ChangedFiles({ changes, cwd, openReview, t, sessionId, useChange
         <span className={css.statCounts}>{singleFile?.binary === true ? t('changes.binary')
           : singleFile?.oversized === true ? t('changes.oversized')
             : <Counts t={t} added={changes.added} deleted={changes.deleted} />}</span>
-        <span className={css.previewHint}>{t('presented.preview')}</span>
+        {singleFile !== undefined && <span className={css.previewHint}>{t('presented.preview')}</span>}
       </span>
     </span>
+    {singleFile === undefined && <span className={css.reviewAction}>{t('changes.reviewAction')}</span>}
   </button>
   return <div ref={cardRef} className={css.card} data-changed-files data-single={singleFile !== undefined || undefined}>
     {singleFile === undefined ? header : <>
@@ -84,7 +85,10 @@ export function ChangedFiles({ changes, cwd, openReview, t, sessionId, useChange
               aria-label={t('changes.viewDiff', { name: file.display })}
               aria-describedby={`${pathDescriptionId}-${index}`}
               onClick={() => { openReview(index) }}>
-              <span className={css.path}>{file.display}</span>
+              <span className={css.path}>
+                <span className={css.fileIcon} aria-hidden="true"><FileTypeIcon path={file.path} size={14} /></span>
+                <span className={css.pathText}>{file.display}</span>
+              </span>
               <span className={css.counts}>
                 {file.binary === true ? t('changes.binary')
                   : file.oversized === true ? t('changes.oversized')

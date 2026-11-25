@@ -2,6 +2,7 @@
 
 import { mountLocalOrganizationSpace } from './organization.ts'
 import { SpacePublicLinksController } from './public-link-controller.ts'
+import { mountSpaceSaml } from './saml-browser.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Branded } from '@moonweaveai/dsh-brand'
@@ -192,7 +193,8 @@ function unauthorized(): Response {
  * @returns once the load-time local owner provisioning, when it applies, has finished or failed with a logged error.
  */
 export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
-  const owner = resolveConfig(input).localOwner
+  const { localOwner: owner, saml } = resolveConfig(input)
+  await mountSpaceSaml(ctx, saml)
   let provisioning: Promise<void> = Promise.resolve()
   const ownerFor = (spaceId?: string): VerifiedSpaceMember | undefined => {
     if (!owner.enabled || !isLoopbackOnlyHost(ctx) || (spaceId && owner.spaceId && spaceId !== owner.spaceId)) return undefined

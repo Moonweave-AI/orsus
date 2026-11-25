@@ -331,12 +331,12 @@ describe('retained Schedule delivery', () => {
     const record = await first.service.create(sessionId, { prompt: 'Retain me', after_seconds: 1, title: 'Retain me' })
     await vi.advanceTimersByTimeAsync(1000)
     const catalog = await first.service.catalog()
+    const receipt = {
+      scheduledAt: record.scheduledAt, deliveredAt: '2026-09-16T00:00:01.000Z',
+      messageId: followup.mock.calls[0]![0].id,
+    }
     expect(catalog).toEqual([{
-      ...record, sessionId, status: 'inactive',
-      lastDelivery: {
-        scheduledAt: record.scheduledAt, deliveredAt: '2026-09-16T00:00:01.000Z',
-        messageId: followup.mock.calls[0]![0].id,
-      },
+      ...record, sessionId, status: 'inactive', lastDelivery: receipt, recentDeliveries: [receipt],
     }])
     expect(await first.service.list({ sessionId })).toEqual([])
     await first.ctx.fiber.dispose()
@@ -410,15 +410,15 @@ describe('Schedule activation and shutdown', () => {
     const remaining = await test.service.list({ sessionId })
     expect(remaining).toHaveLength(1)
     expect(remaining[0]).toMatchObject({ kind: 'every', scheduledAt: '2026-09-16T00:10:00.000Z' })
+    const oneShotDelivery = {
+      scheduledAt: pending.scheduledAt, deliveredAt: '2026-09-16T00:00:01.000Z', messageId: followup.mock.calls[0]![0].id,
+    }
+    const recurringDelivery = {
+      scheduledAt: '2026-09-16T00:05:00.000Z', deliveredAt: '2026-09-16T00:05:00.000Z', messageId: followup.mock.calls[1]![0].id,
+    }
     expect(await test.service.catalog()).toEqual([
-      { ...pending, sessionId, status: 'inactive', lastDelivery: {
-        scheduledAt: pending.scheduledAt, deliveredAt: '2026-09-16T00:00:01.000Z',
-        messageId: followup.mock.calls[0]![0].id,
-      } },
-      { ...remaining[0], sessionId, status: 'active', lastDelivery: {
-        scheduledAt: '2026-09-16T00:05:00.000Z', deliveredAt: '2026-09-16T00:05:00.000Z',
-        messageId: followup.mock.calls[1]![0].id,
-      } },
+      { ...pending, sessionId, status: 'inactive', lastDelivery: oneShotDelivery, recentDeliveries: [oneShotDelivery] },
+      { ...remaining[0], sessionId, status: 'active', lastDelivery: recurringDelivery, recentDeliveries: [recurringDelivery] },
     ])
     expect(changed).toHaveBeenCalledTimes(2)
   })

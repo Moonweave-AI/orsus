@@ -152,6 +152,17 @@ export class NavigationTrail {
     this.clearDialogFailure()
   }
 
+  /**
+   * Withdraw a foreground destination after its owner closes it.
+   * @param id - identity of the closed destination.
+   */
+  closeCurrent(id: string): void {
+    const entries = this.entries.getSnapshot()
+    if (entries.at(-1)?.id !== id) return
+    this.entries.set(entries.slice(0, -1))
+    this.clearDialogFailure()
+  }
+
   /** Restore a previous selection and remove its descendants after success.
    * @param id - identity of a breadcrumb currently in the trail.
    */

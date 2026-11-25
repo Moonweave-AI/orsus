@@ -35,9 +35,11 @@ type DiscussionActions = Pick<SpaceActions, 'comment' | 'editComment' | 'resolve
  * @returns the contextual discussion region, retained while closed so unsent text survives dismissal.
  */
 export function SpaceComments({ open, context, comments, authors, actorId, canModerate, activeId, actions, canComment,
-  pages, t, onSelect, onClose, onNew, onOpenPage, embedded = false }: {
+  pages, t, onSelect, onClose, onNew, onOpenPage, embedded = false, focusComposerOnOpen = true }: {
   readonly open: boolean
   readonly embedded?: boolean
+  /** Move focus to the root composer when the discussion opens. Explicit replies and new comments always focus. */
+  readonly focusComposerOnOpen?: boolean
   readonly context: SpaceCommentContext
   readonly comments: readonly Comment[]
   readonly authors: readonly SpaceCommentAuthor[]
@@ -54,6 +56,7 @@ export function SpaceComments({ open, context, comments, authors, actorId, canMo
   readonly onOpenPage: (pageId: string) => void
 }) {
   const [resolved, setResolved] = useState(false)
+  const [newCommentRequest, setNewCommentRequest] = useState(0)
   const roots = comments.filter(comment => comment.parentId === null)
   const belongsTo = (comment: Comment, rootId: string): boolean => {
     let parentId = comment.parentId
@@ -88,7 +91,11 @@ export function SpaceComments({ open, context, comments, authors, actorId, canMo
       <div className={css.filters}>
         <Button size="sm" variant="ghost" aria-pressed={!resolved} onClick={() => { setResolved(false) }}>{t('comment.open')}</Button>
         <Button size="sm" variant="ghost" aria-pressed={resolved} onClick={() => { setResolved(true) }}>{t('comment.resolved')}</Button>
-        <Button size="sm" variant="ghost" onClick={() => { setResolved(false); onNew() }} aria-label={t('comment.new')}>
+        <Button size="sm" variant="ghost" onClick={() => {
+          setResolved(false)
+          setNewCommentRequest(request => request + 1)
+          onNew()
+        }} aria-label={t('comment.new')}>
           <IconNewChatOutlineRegular size={15} />
         </Button>
       </div>
@@ -97,7 +104,8 @@ export function SpaceComments({ open, context, comments, authors, actorId, canMo
         {draft.selection?.quote ? <blockquote>{draft.selection.quote}</blockquote>
           : draft.unit !== 'page' && draft.unit !== 'block' ? <blockquote>{draft.anchor}</blockquote> : null}
         <CommentComposer context={draft} authors={authors} pages={pages} actions={actions} t={t} canComment={canComment}
-          active={open && activeId === null && contextKey(draft) === rootComposerKey} />
+          active={open && activeId === null && contextKey(draft) === rootComposerKey}
+          focusOnOpen={focusComposerOnOpen} focusRequest={newCommentRequest} />
       </div>)}
       {!roots.some(visible) && activeId !== null ? <p className={css.empty}>{t('comment.empty')}</p> : null}
       {roots.map(root => <Discussion key={root.id} root={root}
@@ -247,7 +255,7 @@ function CommentAttachment({ attachment, title, actions, t }: {
   </span>
 }
 
-function CommentComposer({ context, authors, pages, actions, t, active, canComment }: {
+function CommentComposer({ context, authors, pages, actions, t, active, canComment, focusOnOpen = true, focusRequest = 0 }: {
   readonly context: SpaceCommentContext
   readonly authors: readonly SpaceCommentAuthor[]
   readonly pages: readonly { id: string; title: string }[]
@@ -255,6 +263,8 @@ function CommentComposer({ context, authors, pages, actions, t, active, canComme
   readonly t: SpaceTranslate
   readonly active: boolean
   readonly canComment: boolean
+  readonly focusOnOpen?: boolean
+  readonly focusRequest?: number
 }) {
   const [body, setBody] = useState('')
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -280,7 +290,8 @@ function CommentComposer({ context, authors, pages, actions, t, active, canComme
   ]
   const input = useRef<HTMLTextAreaElement>(null)
   const upload = useRef<HTMLInputElement>(null)
-  useEffect(() => { if (active && canComment) input.current?.focus() }, [active, canComment])
+  useEffect(() => { if (active && canComment && (focusOnOpen || focusRequest > 0)) input.current?.focus() },
+    [active, canComment, focusOnOpen, focusRequest])
   const updateText = (next: string, token?: { id: string; start: number; end: number }): void => {
     const previous = latestBody.current
     let start = 0, previousEnd = previous.length, nextEnd = next.length

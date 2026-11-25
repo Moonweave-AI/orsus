@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-主设置页以列表显示预设、当前默认值及可用的查看或帮助操作。
+主设置页以名称徽标标识预设，标出当前默认项，并显示各预设可用的查看或帮助操作。
 
 设置页按内置和自定义预设分组，并标记当前默认值。**新建预设**会将名称、描述、原样追加的系统指令以及选择的文件读取、编辑和搜索工具保存到当前可写配置。会话沿用常规的模型与权限设置。可以编辑、复制表单创建的预设，或从选择器中移除它。移除须经确认，当前默认项不可移除，已使用该预设的会话仍可读取保存的定义。
 
@@ -47,7 +47,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-`agentPresets/list` 提供列表并标记当前默认值，`agentPresets/read` 为查看器提供一条声明的 YAML；默认值和表单预设的修改写入 `agent-preset-registry` settings 命名空间。表单使用打开时读取的配置修订，遇到并发写入时会拒绝保存。选择器、空白会话同步和只读会话标签使用记录的 preset 标识。连接重置和设置更新会刷新列表。
+`agentPresets/list` 提供列表并标记当前默认值，`agentPresets/read` 为查看器提供一条声明的 YAML；默认值和表单预设的修改写入 `agent-preset-registry` settings 命名空间。表单使用打开时读取的配置修订，遇到并发写入时会拒绝保存。选择器、空白会话同步和只读会话标签使用记录的 preset 标识。连接重置和设置更新会刷新列表。在已绑定的草稿中选择的预设只应用到该会话。列表标记锁定选择的专用预设。设置中的默认预设更新后，这些会话仍使用原有预设，在重新打开时选择器也禁止切换。
 
 `CreatePluginMenuItem` 使用共享的预设列表 store，向 `plugins.add.actions` 贡献菜单项。选择时先调用页面传入的 `onDismiss()`，再调用与设置页 `creatorDraft` 相同的 `startCreatorDraft` 回调。该回调通过 `AgentPresetSeatController` 暂存 `cordis`，再通过显式保留草稿并传入 `agentPreset: 'cordis'` 的 `uiWorkspace.startSession` 调用打开任务，由 Host 以创造模式组合被复用的空白 Session 或新 Session；没有目标工作区时，暂存选择在 Session 绑定可用时应用。暂存选择应用后即清除。代码工作工具开启或关闭时均使用同一个选择器和选择 store，`AgentPresetSeat` 通过共享的 `Toast` 组件显示拒绝原因。
 

@@ -354,6 +354,7 @@ button.back {
 }
 
 .composer {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -656,6 +657,8 @@ button.channel[aria-current='true'] { background: var(--dsx-selected); color: va
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
+.mentionWrap[data-typing] { position: static; }
+.mentionWrap[data-typing] .mentionList { inset-inline: 0; width: auto; max-width: none; }
 button.mentionItem { display: flex; align-items: center; gap: 8px; }
 .mentionItem[data-highlighted='true'] { background: var(--dsw-specific-sidebar-nav-item-active); }
 .emptyState { display: grid; place-content: center; justify-items: center; gap: 8px; min-height: 180px; height: 100%; color: var(--dsw-alias-label-secondary); }
@@ -671,6 +674,17 @@ button.mentionItem { display: flex; align-items: center; gap: 8px; }
   .page button.back { display: inline-flex; }
   .page .channels { border-inline-end: 0; }
   .threadHead, .messages, .composerArea { padding-inline: 12px; }
+}
+
+@container (width < 420px) {
+  .threadHead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  .threadHead .back { grid-area: 1 / 1; justify-self: start; }
+  .threadHead .memberToggle { grid-area: 1 / 2; }
+  .threadIdentity { grid-area: 2 / 1 / auto / -1; }
 }
 
 .replyPreview {
@@ -699,7 +713,12 @@ button.mentionItem { display: flex; align-items: center; gap: 8px; }
 }
 .quote p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-button.replyButton { margin-inline-start: auto; }
+.messageActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
 
 @container (width < 900px) {
   :global([data-rightbar-collapsed]:not([data-rightbar-fullscreen])) .composerArea {
@@ -725,8 +744,8 @@ button.replyButton { margin-inline-start: auto; }
 }
 
 @media (hover: hover) {
-  .message .replyButton { opacity: 0; }
-  .message:hover .replyButton, .message:focus-within .replyButton { opacity: 1; }
+  .messageActions { opacity: 0; }
+  .message:hover .messageActions, .message:focus-within .messageActions { opacity: 1; }
   .message[data-mine='true']:not([data-card]) .byline {
     position: absolute;
     inset-block-start: 0;
@@ -821,19 +840,30 @@ button.replyButton { margin-inline-start: auto; }
 
 .runHeader {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.runHeader button {
+.runControls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-inline-start: auto;
 }
 
-.runActions {
-  display: grid;
-  justify-items: start;
-  gap: 6px;
-  margin-block-start: 6px;
+.confirmForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+button.freezeConfirm,
+button.freezeConfirm:hover:not(:disabled),
+button.freezeConfirm:active:not(:disabled) {
+  background: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-bg-base);
 }
 
 .runReply { padding-block: 8px 4px; }

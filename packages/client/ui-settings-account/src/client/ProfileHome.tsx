@@ -4,7 +4,7 @@ import { Button, Modal } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { AccountAvatar } from './AccountAvatar.tsx'
-import { lifetimeStats, type UsageReport } from './usage-view.ts'
+import { PLOT, activityTotals, activityWeeks, axisTicks, axisTop, lifetimeStats, plotX, plotY, type UsageReport } from './usage-view.ts'
 import dialogCss from './SignInDialog.module.css'
 import css from './ProfileHome.module.css'
 
@@ -16,7 +16,6 @@ const LEVELS = [
   'var(--dsw-static-cantilune-500)',
   'var(--dsw-static-cantilune-600)',
 ]
-const DAY = 86_400_000
 const WEEKS = 53
 const FRAME = 240
 type Heat = 'day' | 'week' | 'total'
@@ -103,7 +102,9 @@ export function ProfileHome({ loadUsage, name, contact, avatar, avatarFailed, up
         </button>)}
       </div>
     </div>
-    <Heatmap mode={heat} days={report?.days ?? []} tip={tip} setTip={setTip} t={t} now={Date.now()} />
+    {heat === 'day' ? <Heatmap days={report?.days ?? []} tip={tip} setTip={setTip} t={t} now={Date.now()} />
+      : heat === 'week' ? <WeeklyActivity report={report} t={t} />
+        : <CumulativeActivity report={report} t={t} />}
     {crop !== null && updateProfile !== undefined && <AvatarCrop src={crop} t={t} onCancel={() => { setCrop(null) }}
       onConfirm={(url) => { setCrop(null); void updateProfile({ avatar: url }) }} />}
   </div>
@@ -116,15 +117,14 @@ function Stat({ value, label }: { value: string; label: string }) {
 interface HeatCell { time: number; value: number; tokens: number; label: string }
 interface HeatColumn { time: number; month: string; cells: HeatCell[] }
 
-function Heatmap({ mode, days, tip, setTip, t, now }: {
-  mode: Heat
+function Heatmap({ days, tip, setTip, t, now }: {
   days: readonly { time: number; tokens: number }[]
   tip: Tip | null
   setTip: (tip: Tip | null) => void
   t: (key: AccountKey) => string
   now: number
 }) {
-  const columns = heatColumns(days, mode, now, t)
+  const columns = heatColumns(days, now, t)
   const max = Math.max(1, ...columns.flatMap(column => column.cells.map(cell => cell.value)))
   const show = (cell: HeatCell) => { setTip({ label: cell.label, tokens: `${compact(cell.tokens, t)}${t('usageHeatTokens')}` }) }
   return <div className={css.heat}>
@@ -145,49 +145,75 @@ function Heatmap({ mode, days, tip, setTip, t, now }: {
   </div>
 }
 
-function heatColumns(
-  days: readonly { time: number; tokens: number }[], mode: Heat, now: number, t: (key: AccountKey) => string,
-): HeatColumn[] {
-  const byDay = new Map(days.map(day => [day.time, day.tokens]))
-  const today = new Date(now)
-  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  const weekEnd = end.getTime() - ((end.getDay() + 6) % 7) * DAY
-  const drafts: { time: number; days: { time: number; tokens: number }[]; weekTokens: number; running: number }[] = []
-  let running = 0
-  for (let week = WEEKS - 1; week >= 0; week -= 1) {
-    const start = weekEnd - week * 7 * DAY
-    const weekDays = []
-    let weekTokens = 0
-    for (let day = 0; day < 7; day += 1) {
-      const time = start + day * DAY
-      const tokens = byDay.get(time) ?? 0
-      weekTokens += tokens
-      running += tokens
-      weekDays.push({ time, tokens })
-    }
-    drafts.push({ time: start, days: weekDays, weekTokens, running })
-  }
-  const peak = Math.max(1, ...drafts.map(draft => mode === 'total' ? draft.running : draft.weekTokens))
+function heatColumns(days: readonly { time: number; tokens: number }[], now: number, t: (key: AccountKey) => string): HeatColumn[] {
+  const byDay = new Map(days.map(day => [new Date(day.time).toDateString(), day.tokens]))
+  const end = new Date(now)
+  end.setHours(0, 0, 0, 0)
+  end.setDate(end.getDate() - (end.getDay() + 6) % 7)
   let previousMonth = ''
-  return drafts.map((draft) => {
-    const month = monthLabel(draft.time, t)
+  return Array.from({ length: WEEKS }, (_, index) => {
+    const start = new Date(end)
+    start.setDate(start.getDate() - (WEEKS - 1 - index) * 7)
+    const month = monthLabel(start.getTime(), t)
     const shown = month === previousMonth ? '' : month
     previousMonth = month
-    const amount = mode === 'day' ? 0 : mode === 'week' ? draft.weekTokens : draft.running
-    const height = mode === 'day' || amount <= 0 ? 0 : Math.min(7, Math.max(1, Math.ceil(amount / peak * 7)))
-    const cells = draft.days.map((day, index) => {
-      if (mode === 'day') return { time: day.time, value: day.tokens, tokens: day.tokens, label: labelFor(day.time, mode, t) }
-      const filled = 6 - index < height
-      return { time: day.time, value: filled ? amount : 0, tokens: amount, label: labelFor(draft.time, mode, t) }
+    const cells = Array.from({ length: 7 }, (_, offset) => {
+      const day = new Date(start)
+      day.setDate(day.getDate() + offset)
+      const tokens = byDay.get(day.toDateString()) ?? 0
+      return {
+        time: day.getTime(), value: tokens, tokens,
+        label: day.toLocaleDateString(dateLocale(t), { year: 'numeric', month: 'long', day: 'numeric' }),
+      }
     })
-    return { time: draft.time, month: shown, cells }
+    return { time: start.getTime(), month: shown, cells }
   })
 }
 
-function labelFor(time: number, mode: Heat, t: (key: AccountKey) => string): string {
-  const text = new Date(time).toLocaleDateString(dateLocale(t), { year: 'numeric', month: 'long', day: 'numeric' })
-  if (mode === 'day') return text
-  return (mode === 'total' ? t('usageHeatUntil') : t('usageHeatWeek')).replace('{date}', text)
+function WeeklyActivity({ report, t }: { report: UsageReport | null; t: (key: AccountKey) => string }) {
+  if (report === null) return <p>{t('usageLoading')}</p>
+  const weeks = activityWeeks(report.days ?? [], Date.now())
+  if (!weeks.some(week => week.tokens > 0)) return <p>{t('usageActivityEmpty')}</p>
+  const peak = Math.max(...weeks.map(week => week.tokens))
+  const top = axisTop(peak)
+  const line = weeks.map((week, index) => `${plotX(index, weeks.length)},${plotY(week.tokens, top)}`).join(' ')
+  const floor = plotY(0, top)
+  return <svg className={css.trend} viewBox={`0 0 ${PLOT.width} ${PLOT.height}`} role="img" aria-label={t('usageWeeklyChart')}>
+    {axisTicks(peak).map(tick => <g key={tick}>
+      <line x1={PLOT.left} x2={plotX(weeks.length - 1, weeks.length)} y1={plotY(tick, top)} y2={plotY(tick, top)} />
+      <text x={PLOT.left - 8} y={plotY(tick, top)} textAnchor="end">{compact(tick, t)}</text>
+    </g>)}
+    <polygon points={`${PLOT.left},${floor} ${line} ${plotX(weeks.length - 1, weeks.length)},${floor}`} />
+    <polyline points={line} />
+    {weeks.map((week, index) => <g key={week.time}>
+      <circle cx={plotX(index, weeks.length)} cy={plotY(week.tokens, top)} r="4">
+        <title>{`${new Date(week.time).toLocaleDateString(dateLocale(t))} · ${week.tokens.toLocaleString()}${t('usageHeatTokens')}`}</title>
+      </circle>
+      <text x={plotX(index, weeks.length)} y={PLOT.height - 8} textAnchor="middle">
+        {new Date(week.time).toLocaleDateString(dateLocale(t), { month: 'short', day: 'numeric' })}
+      </text>
+    </g>)}
+  </svg>
+}
+
+function CumulativeActivity({ report, t }: { report: UsageReport | null; t: (key: AccountKey) => string }) {
+  if (report === null) return <p>{t('usageLoading')}</p>
+  const { models, unattributed } = activityTotals(report)
+  const total = models.reduce((sum, row) => sum + row.value, unattributed)
+  if (total === 0) return <p>{t('usageActivityEmpty')}</p>
+  const peak = Math.max(unattributed, ...models.map(row => row.value))
+  const renderRow = (name: string, tokens: number, key: string) => <li key={key}>
+    <span className={css.totalFill} aria-hidden="true" style={{ width: `${tokens / peak * 100}%` }} />
+    <span>{name} <small>{Math.round(tokens / total * 100)}%</small></span>
+    <strong>{tokens.toLocaleString(dateLocale(t))}</strong>
+  </li>
+  return <div>
+    <ul className={css.activityTotals} aria-label={t('usageCumulativeChart')}>
+      {models.map(row => renderRow(row.key, row.value, `model:${row.key}`))}
+      {unattributed > 0 && renderRow(t('usageUnattributed'), unattributed, 'unattributed')}
+    </ul>
+    <p className={css.activityScope}>{t('usageRecordedScope')}</p>
+  </div>
 }
 
 function monthLabel(time: number, t: (key: AccountKey) => string): string {

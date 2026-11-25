@@ -389,6 +389,12 @@ describe('keyboard placement', () => {
     fireEvent.click(move())
     expect(move().getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('status').textContent).toContain('Write the note')
+    const focusedSlot = document.activeElement
+    expect(focusedSlot?.getAttribute('aria-label')).toMatch(/^Place Write the note at/)
+    fireEvent.keyDown(focusedSlot!, { key: 'Escape' })
+    expect(document.activeElement).toBe(move())
+    expect(screen.queryByRole('button', { name: /^Place Write the note at/ })).toBeNull()
+    fireEvent.click(move())
     fireEvent.click(screen.getByRole('button', { name: en['mode.day'] }))
     fireEvent.click(screen.getByRole('checkbox', { name: en['mode.fullDay'] }))
     const slots = screen.getAllByRole('button', { name: /^Place Write the note at/ })

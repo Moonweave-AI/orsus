@@ -19,11 +19,12 @@ export interface DialogTrail {
    */
   rename(id: string, title: string): void
   /**
-   * Render the active path inside the foreground dialog.
+   * Render the active path inside the foreground dialog, with its heading when supplied.
    * @param id - dialog requesting the controls.
-   * @returns the application's breadcrumb and return controls.
+   * @param heading - visible dialog heading to place at the end of the path.
+   * @returns the application's navigation path, or the supplied heading when this dialog is outside it.
    */
-  renderTrail(id?: string): ReactNode
+  renderTrail(id?: string, heading?: ReactNode): ReactNode
 }
 
 /** Optional application breadcrumb integration for the shared Modal and Sheet components. */

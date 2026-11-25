@@ -4,7 +4,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   AutomationClosed, AutomationForbidden, AutomationId, AutomationInvalid, AutomationLimitExceeded, AutomationNotFound,
   AutomationRevisionConflict, AutomationRunId,
-  createA2aCallExecutor, type AutomationAction, type AutomationRun, type ExternalExecutor,
+  createA2aCallExecutor, type AutomationAction, type AutomationProposalId, type AutomationRun, type ExternalExecutor,
 } from '../src/index.ts'
 import { ada, bootEngine, contexts, createRule, event, MINUTE, record, ruleInput, SCOPE, setStatus, START, type EngineHarness } from './harness.ts'
 
@@ -34,6 +34,32 @@ function okExecutor(h: EngineHarness, detail?: string): ExternalExecutor {
 }
 
 describe('rule storage', () => {
+  it('enables one proposal once and remembers the decision after the rule is deleted', async () => {
+    const h = await bootEngine()
+    const proposal = 'space/session/assistant-seq' as AutomationProposalId
+    const [rule, duplicate] = await Promise.all([
+      h.engine.create(ruleInput({ enabled: true }), { principal: ada }, proposal),
+      h.engine.create(ruleInput({ enabled: true }), { principal: ada }, proposal),
+    ])
+    expect(duplicate.id).toBe(rule.id)
+    expect(h.engine.list()).toHaveLength(1)
+    await h.engine.remove(rule.id, { principal: ada }, rule.revision)
+    expect(h.engine.proposalDecision(proposal, ada)).toEqual({ kind: 'enabled', ruleId: rule.id })
+    expect(await h.engine.discardProposal(proposal, ada)).toEqual({ kind: 'enabled', ruleId: rule.id })
+    await expect(h.engine.create(ruleInput({ enabled: true }), { principal: ada }, proposal)).rejects.toBeInstanceOf(AutomationNotFound)
+    expect(h.engine.list()).toHaveLength(0)
+  })
+
+  it('keeps a discarded proposal disabled even when an approval is issued later', async () => {
+    const h = await bootEngine()
+    const proposal = 'space/session/discarded-seq' as AutomationProposalId
+    expect(await h.engine.discardProposal(proposal, ada)).toEqual({ kind: 'discarded' })
+    expect(h.engine.proposalDecision(proposal, 'another-reviewer')).toBeUndefined()
+    await expect(h.engine.create(ruleInput({ enabled: true }), { principal: ada }, proposal))
+      .rejects.toBeInstanceOf(AutomationRevisionConflict)
+    expect(h.engine.list()).toHaveLength(0)
+  })
+
   it('creates a disabled rule by default and lists it with Space triggers adapted at read time', async () => {
     const h = await bootEngine()
     const rule = await h.engine.create(ruleInput({ enabled: undefined }), { principal: ada })

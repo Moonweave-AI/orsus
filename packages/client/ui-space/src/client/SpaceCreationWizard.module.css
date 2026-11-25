@@ -31,15 +31,27 @@
 .iconChoice input { position: absolute; opacity: 0; }
 .iconChoice:has(input:checked) { background: var(--dsw-alias-bg-document-selection); }
 .iconChoice:has(input:focus-visible) { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); }
-.preview, .notice { padding: 10px 12px; border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); }
-.preview { display: flex; align-items: center; gap: 10px; min-height: 38px; }
+.preview { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 10px 12px; border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); }
 .preview strong { overflow-wrap: anywhere; }
 .suggestions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .summary { margin: 0; }
 .summary > div { display: grid; grid-template-columns: 108px minmax(0, 1fr); gap: 8px; padding: 10px 0; border-block-end: 0.5px solid var(--dsw-alias-border-l2); }
 .summary dt { color: var(--dsw-alias-label-secondary); }
 .summary dd { display: flex; align-items: center; gap: 8px; margin: 0; overflow-wrap: anywhere; }
-.notice { margin: 0; color: var(--dsw-alias-label-secondary); }
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-info-primary) 30%, transparent);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-state-info-tertiary);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.notice > svg { flex: none; margin-block-start: 2px; color: var(--dsw-alias-state-info-primary); }
 .doneMark { display: grid; place-items: center; width: 40px; height: 40px; margin: 0 0 8px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-state-success-tertiary); color: var(--dsw-alias-state-success-primary); }
 .setupRow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: var(--dsw-radius-lg); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .setupRow > span { flex: 1; }

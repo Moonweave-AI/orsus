@@ -204,9 +204,17 @@ describe('chat row web body', () => {
     expect(view.container.querySelector('[data-web]')).toBeNull()
   })
 
-  it('a failed web fetch keeps its plain error summary', () => {
-    const view = render(<WebRow {...rowProps(settledFetch({ isError: true }), 'web_fetch')} />)
+  it('keeps a failed fetch address in the row and the recorded error in its details', () => {
+    const error = 'The address did not respond.'
+    const view = render(<WebRow {...rowProps(settledFetch({
+      isError: true,
+      content: [{ type: 'text', text: error }],
+    }), 'web_fetch')} />)
+    expect(view.getByText('https://example.com/page', { exact: true })).toBeTruthy()
     expect(view.queryByRole('link')).toBeNull()
+    expect(view.queryByText(error)).toBeNull()
+    toggleRow(view)
+    expect(view.getByText(error)).toBeTruthy()
   })
 
   it('a running web call is the summary row alone, with nothing to expand', () => {

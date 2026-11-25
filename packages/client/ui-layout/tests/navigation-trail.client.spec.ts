@@ -2,6 +2,21 @@ import { describe, expect, it, vi } from 'vitest'
 import { NavigationTrail } from '../src/client/navigation-trail.ts'
 
 describe('NavigationTrail', () => {
+  it('withdraws only the closed foreground destination', async () => {
+    const trail = new NavigationTrail()
+    const restore = vi.fn()
+    trail.visit({ id: 'session:one', label: 'Conversation', restore })
+    trail.visit({ id: 'file:previous', label: 'Previous file', restore })
+    trail.visit({ id: 'turn:review', label: 'Turn changes', restore })
+
+    trail.closeCurrent('file:previous')
+    expect(trail.getSnapshot().at(-1)?.id).toBe('turn:review')
+    trail.closeCurrent('turn:review')
+
+    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['session:one', 'file:previous'])
+    expect(restore).not.toHaveBeenCalled()
+  })
+
   it('returns to the current page without restoring it and removes renamed dialog entries', async () => {
     const trail = new NavigationTrail()
     const restore = vi.fn()

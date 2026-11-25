@@ -15,7 +15,9 @@
     "src/dashboard-endpoints.ts",
     "src/public-link-controller.ts",
     "src/public-link-route.ts",
-    "src/public-link-types.ts"
+    "src/public-link-types.ts",
+    "src/saml-browser.ts",
+    "src/saml-trust.ts"
   ],
   "references": [
     { "path": "../../storage/storage-domain" },

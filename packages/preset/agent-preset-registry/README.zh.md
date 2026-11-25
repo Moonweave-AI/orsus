@@ -27,6 +27,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
+预设列表包含锁定选择的预设 ID。使用此类预设的空白会话会保留原组合，即使收到切换到其他预设的请求。
+
 ### 最小配置
 
 ```yaml
@@ -45,7 +47,7 @@ kind: "package-reference"
 |---|---|---|
 | `default` | 必填 | 未显式指定时使用的 preset ID |
 
-Web 内置定义来自 `dsh-web-app` bundle。定义使用普通插件行；注册表不扫描目录，也不接受 preset 路径。`agent-preset-registry` 条目的 volatile 字段 `selectedDefault` 保留用户默认值，新会话优先使用它而不是部署 `default`。profile patch 仍可能带有已废弃的 `modeSelectionEnabled` 字段；注册表未声明该字段，既不读取也不重写它。
+Web 内置定义来自 `dsh-web-app` bundle。定义使用普通插件行；注册表不扫描目录，也不接受 preset 路径。`agent-preset-registry` 条目的 volatile 字段 `selectedDefault` 保留用户默认值，新会话优先使用它而不是部署 `default`。profile patch 仍可能带有已废弃的 `modeSelectionEnabled` 字段；注册表未声明该字段，既不读取也不重写它。 选择器隐藏标为 `listed: false` 的定义，配置的默认预设仍会显示。专用入口和已保存会话可按 ID 使用这些预设。
 
 `read` Remote 按 entry-list YAML 方言返回声明的子插件列表，保留 `!!js` 条件。创造模式将完整组合写入 bundle 补丁。`managedPresets` volatile 字段保存经身份验证的配置表单提交的预设，字段包含显示信息、原样追加的系统指令，以及可选的文件读取、编辑和搜索工具。宿主解析已安装的模块，会话沿用常规的模型和权限设置。移除表单预设后，新会话选择器隐藏该预设，已有会话仍可按 ID 查找其定义。
 

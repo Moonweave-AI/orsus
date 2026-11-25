@@ -111,6 +111,7 @@
 
 .split {
   display: grid;
+  flex: none;
   grid-template-columns: 300px minmax(0, 1fr);
   align-items: stretch;
   min-height: 600px;
@@ -232,7 +233,7 @@
 .note p { margin: 0 0 8px; }
 
 @media (hover: hover) {
-    .crumbs button:hover,
+  .crumbs button:hover,
   .mount:hover,
   .sidebarLink:hover,
   .sidebarMount:hover { background: var(--dsx-hover); }
@@ -247,9 +248,18 @@
 }
 
 @container (max-width: 600px) {
-  .split { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .pane { min-height: 0; }
-  .explorer { max-height: 44dvh; }
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .explorer {
+    min-height: 0;
+    max-height: max(220px, 44dvh);
+  }
+
   .pane:last-child { min-height: 360px; }
 }
 

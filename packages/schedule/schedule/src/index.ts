@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import z from '@moonweaveai/schemastery'
 import { Context, Service } from '@moonweaveai/cordis'
-import { TypertRemoteService, Remote } from '@moonweaveai/dsh-typert-protocol'
+import { TypertRemoteService, Remote, RemoteError, principalOf } from '@moonweaveai/dsh-typert-protocol'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { delegationDepthOf } from '@moonweaveai/dsh-subagent'
 import type { SessionId } from '@moonweaveai/dsh-session'
@@ -18,7 +18,7 @@ import {
 } from './domain.ts'
 import type {
   DeliveryRetentionBounds, ScheduleCatalogEntry, ScheduleCreateRequest, ScheduleDeleteRequest, ScheduleDeleteResult,
-  ScheduleDeliveryHistoryRequest, ScheduleDeliveryHistoryResult, ScheduleListRequest, SchedulePauseRequest,
+  ScheduleDeliveryHistoryRequest, ScheduleDeliveryHistoryResult, ScheduleFormCreateRequest, ScheduleListRequest, SchedulePauseRequest,
   SchedulePauseResult, ScheduleRecord, ScheduleRunNowRequest, ScheduleRunNowResult, ScheduleTrashRequest,
   ScheduleUpdateRequest, ScheduleUpdateResult, SubagentSessionError,
 } from './types.ts'
@@ -225,12 +225,36 @@ export class ScheduleService extends TypertRemoteService {
    * The record is built from the clock reading taken before the request joins the
    * serialized queue, so a create that waits behind a longer operation keeps its
    * request-time anchor and may already be due when the queue reaches it.
+   * With `review_required`, the same write stores the reminder and pauses it until approval.
    * @param sessionId - Original Session receiving the reminder.
    * @param request - Validated tool selector, required title, and reminder content.
    * @param signal - Optional cancellation checked before persistence begins, including after FIFO waits.
    * @returns The durably stored schedule. Cancellation does not roll back an in-flight write.
    */
   async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord> {
+    return this.createTask(sessionId, request, signal)
+  }
+
+  /**
+   * Save an owner-submitted reminder form for an existing, accessible Session.
+   * @param request - existing Session binding, instruction, title and one timing selector.
+   * @param signal - optional cancellation before persistence starts.
+   * @returns the durably stored schedule.
+   */
+  @Remote({ resources: { session: request => request.sessionId } })
+  async createFromForm(request: ScheduleFormCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord> {
+    if (principalOf(this.ctx.invocation) !== undefined) throw formUnavailable()
+    try {
+      return await this.createTask(request.sessionId, { ...request.schedule, review_required: false }, signal, true)
+    } catch (error) {
+      if (error instanceof ScheduleInputError) throw new RemoteError('gateway/bad-request', error.message, {})
+      throw error
+    }
+  }
+
+  private async createTask(
+    sessionId: SessionId, request: ScheduleCreateRequest, signal?: AbortSignal, fromForm = false,
+  ): Promise<ScheduleRecord> {
     if (Number(request.at !== undefined) + Number(request.after_seconds !== undefined)
       + Number(request.every_seconds !== undefined) + Number(request.daily !== undefined)
       + Number(request.weekly !== undefined) + Number(request.cron !== undefined) > 1) {
@@ -239,6 +263,7 @@ export class ScheduleService extends TypertRemoteService {
     const title = scheduleTitle(request.title)
     const id = ScheduleId(`schedule-${randomUUID()}`)
     const now = Date.now()
+    const awaitingReview = request.review_required === true
     let record: ScheduleRecord
     if (request.at !== undefined) {
       record = createAtScheduleRecord(id, request.prompt, request.at, now, title)
@@ -254,17 +279,29 @@ export class ScheduleService extends TypertRemoteService {
     else if (request.cron !== undefined) record = createCronScheduleRecord(id, request.prompt, request.cron, now, title)
     else throw new ScheduleInputError('invalid_selector', 'Exactly one reminder selector is required.')
     return this.serialize(async () => {
+      const domain = await this.getDomain()
+      signal?.throwIfAborted()
+      if (fromForm) await this.assertFormTarget(sessionId, signal)
       const refusal = this.reminderTargetRefusal(sessionId)
       if (refusal !== undefined) throw new ScheduleInputError('subagent_session', refusal.message)
-      const domain = await this.getDomain()
       signal?.throwIfAborted()
       await domain.table('tasks').put(id, {
         sessionId, record, status: 'active', deliveryHistory: { records: [], earlierRecordsUnavailable: false },
+        ...(awaitingReview ? { paused: true, reviewRequired: true } : {}),
       })
       this.emitChanged()
       this.runtime?.requestDrive()
       return record
     })
+  }
+
+  private async assertFormTarget(sessionId: SessionId, signal?: AbortSignal): Promise<void> {
+    const header = this.ctx.sessions.get(sessionId)?.header
+      ?? (await this.ctx.sessionPersistence.stat(sessionId, signal === undefined ? undefined : { signal }))?.header
+    if (header === undefined || header.origin === 'subagent' || (header.delegationDepth ?? 0) > 0
+      || this.manualTargetRefusal(sessionId) !== undefined || this.ctx.sessions.checkUse(sessionId, 'open') !== undefined) {
+      throw formUnavailable()
+    }
   }
 
   /**
@@ -283,6 +320,7 @@ export class ScheduleService extends TypertRemoteService {
   /**
    * Read all active and inactive Host reminders with their original Session bindings.
    * A deleted reminder has no row, so it is absent here.
+   * Includes the newest fourteen saved delivery receipts without their prompts.
    * Does not activate Sessions or read Session history.
    * @returns Reminders ordered by scheduledAt ascending, then lexicographically by id.
    */
@@ -291,12 +329,19 @@ export class ScheduleService extends TypertRemoteService {
     const domain = await this.getDomain()
     return [...domain.table('tasks').entries()]
       .filter(([, task]) => task.trashed !== true)
-      .map(([, task]) => ({
-        ...task.record, sessionId: task.sessionId, status: task.status,
-        ...(task.manualRun === undefined ? {} : { manualRun: task.manualRun }),
-        ...(task.paused === undefined ? {} : { paused: task.paused }),
-        ...(task.lastDelivery === undefined ? {} : { lastDelivery: task.lastDelivery }),
-      }))
+      .map(([, task]): ScheduleCatalogEntry => {
+        const recentDeliveries = task.deliveryHistory?.records.slice(-14).reverse().map(
+          ({ scheduledAt, deliveredAt, messageId }) => ({ scheduledAt, deliveredAt, messageId }),
+        )
+        return {
+          ...task.record, sessionId: task.sessionId, status: task.status,
+          ...(task.manualRun === undefined ? {} : { manualRun: task.manualRun }),
+          ...(task.paused === undefined ? {} : { paused: task.paused }),
+          ...(task.reviewRequired === undefined ? {} : { reviewRequired: task.reviewRequired }),
+          ...(task.lastDelivery === undefined ? {} : { lastDelivery: task.lastDelivery }),
+          ...(recentDeliveries === undefined || recentDeliveries.length === 0 ? {} : { recentDeliveries }),
+        }
+      })
       .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id))
   }
 
@@ -326,6 +371,7 @@ export class ScheduleService extends TypertRemoteService {
    * saved delivery records go with it. A task bound to a Session a delegated child owns
    * stays deletable even though creation and timing edits refuse that binding, so a task
    * stored before that rule existed remains removable.
+   * Discard a proposal awaiting approval through `setTrashed`.
    * @param request - Session and exact task identity.
    * @param signal - Optional cancellation checked before persistence begins, including after FIFO waits.
    * @returns Whether that Session owned a deleted task. Cancellation does not roll back an in-flight write.
@@ -336,7 +382,7 @@ export class ScheduleService extends TypertRemoteService {
       const tasks = (await this.getDomain()).table('tasks')
       signal?.throwIfAborted()
       const current = tasks.get(request.id)
-      if (current === undefined || current.sessionId !== request.sessionId) {
+      if (current === undefined || current.sessionId !== request.sessionId || current.reviewRequired === true) {
         return { id: request.id, deleted: false, code: 'schedule_not_found' }
       }
       await tasks.delete(request.id)
@@ -349,6 +395,7 @@ export class ScheduleService extends TypertRemoteService {
   /**
    * Pause a retained active task, or resume it at its next future recurrence.
    * A past-due one-shot reminder becomes ready immediately after a resume.
+   * Resuming a pending proposal approves it. A review-bound request can only act while approval is pending.
    * @param request - original Session, task id, and desired pause state.
    * @param signal - cancels before the serialized write begins.
    * @returns the stored pause state, or a refusal that did not change the task.
@@ -360,7 +407,8 @@ export class ScheduleService extends TypertRemoteService {
       const tasks = (await this.getDomain()).table('tasks')
       signal?.throwIfAborted()
       const current = tasks.get(request.id)
-      if (current === undefined || current.sessionId !== request.sessionId || current.trashed === true) return { changed: false, code: 'schedule_not_found' }
+      if (current === undefined || current.sessionId !== request.sessionId || current.trashed === true
+        || (request.reviewRequired === true && current.reviewRequired !== true)) return { changed: false, code: 'schedule_not_found' }
       if (current.status === 'inactive') return { changed: false, code: 'schedule_ended' }
       if (request.paused === (current.paused === true)) return { changed: true, paused: request.paused }
       if (request.paused) {
@@ -368,7 +416,7 @@ export class ScheduleService extends TypertRemoteService {
       } else {
         const unavailable = this.manualTargetRefusal(request.sessionId)
         if (unavailable !== undefined) return { changed: false, code: unavailable }
-        const { paused: _paused, ...rest } = current
+        const { paused: _paused, reviewRequired: _reviewRequired, ...rest } = current
         const record = nextRestoredTarget(current.record, Date.now())
         if (record === undefined) return { changed: false, code: 'no_next_occurrence' }
         await tasks.put(request.id, { ...rest, record })
@@ -381,6 +429,7 @@ export class ScheduleService extends TypertRemoteService {
 
   /**
    * Trash or restore a task and its retained records. A restored overdue one-shot becomes due immediately.
+   * Discarding or restoring a proposal preserves its approval requirement.
    * @param request - original Session, task id, and desired trash state.
    * @param signal - cancels before the serialized write.
    * @returns whether the requested state is stored.
@@ -392,7 +441,8 @@ export class ScheduleService extends TypertRemoteService {
       const tasks = (await this.getDomain()).table('tasks')
       signal?.throwIfAborted()
       const current = tasks.get(request.id)
-      if (current === undefined || current.sessionId !== request.sessionId) return { stored: false }
+      if (current === undefined || current.sessionId !== request.sessionId
+        || (request.reviewRequired === true && current.reviewRequired !== true)) return { stored: false }
       if ((current.trashed === true) === request.trashed) return { stored: true }
       if (request.trashed) await tasks.put(request.id, { ...current, trashed: true })
       else {
@@ -412,6 +462,7 @@ export class ScheduleService extends TypertRemoteService {
   /**
    * Deliver one reminder immediately. A recorder crash or failed inbox flush leaves an unconfirmed admission
    * so another request cannot send it again by accident.
+   * A proposal must be approved before any delivery.
    * @param request - original Session, task, new request id, and last observed request id.
    * @param signal - cancels before admission. An accepted delivery settles independently of the caller.
    * @returns a persisted receipt outcome, an unconfirmed admission, or a refusal before admission.
@@ -428,6 +479,7 @@ export class ScheduleService extends TypertRemoteService {
       if (current === undefined || current.sessionId !== request.sessionId || current.trashed === true) {
         return { state: 'refused', code: 'schedule_not_found' }
       }
+      if (current.reviewRequired === true) return { state: 'refused', code: 'schedule_review_required' }
       if (current.manualRun?.requestId === request.requestId) return { state: current.manualRun.state }
       if (current.manualRun?.state === 'unconfirmed') return { state: 'unconfirmed' }
       if (current.manualRun?.requestId !== request.expectedRunId) return { state: 'refused', code: 'stale_run' }
@@ -461,6 +513,7 @@ export class ScheduleService extends TypertRemoteService {
    * child owns returns the non-mutating `subagent_session` result, so an edit cannot
    * re-arm a task bound to a Session delivery can never reach, and the Web editor can
    * explain the refusal through the ordinary result it already renders.
+   * A proposal awaiting approval cannot be edited in place.
    * @param request - Task binding, complete observed record, and any combination of timing, name, and instruction.
    * @param signal - Cancellation checked after domain readiness and FIFO waits, before persistence begins.
    * @returns The committed record, unchanged record for a no-op, or a non-mutating input/lookup/conflict/refusal result.
@@ -474,7 +527,7 @@ export class ScheduleService extends TypertRemoteService {
       const tasks = (await this.getDomain()).table('tasks')
       signal?.throwIfAborted()
       const current = tasks.get(request.id)
-      if (current === undefined || current.sessionId !== request.sessionId || current.trashed === true) {
+      if (current === undefined || current.sessionId !== request.sessionId || current.trashed === true || current.reviewRequired === true) {
         return { id: request.id, updated: false, code: 'schedule_not_found' }
       }
       if (current.status === 'inactive') return { id: request.id, updated: false, code: 'schedule_ended' }
@@ -588,6 +641,10 @@ export class ScheduleService extends TypertRemoteService {
 }
 
 export default ScheduleService
+
+function formUnavailable(): RemoteError<'schedule/form-unavailable'> {
+  return new RemoteError('schedule/form-unavailable', 'Choose an available conversation to schedule a reminder.', {})
+}
 
 
 function nextRestoredTarget(record: ScheduleRecord, now: number): ScheduleRecord | undefined {

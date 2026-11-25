@@ -7,6 +7,7 @@ import type { SpaceScreen } from './store.ts'
 import { teamMembers } from '@moonweaveai/dsh-space/types'
 import { AvatarStack, StatusChip } from './SpaceWorkVisuals.tsx'
 import { healthTone, nextMilestone, participantAvatars } from './team-view.ts'
+import { workMetricHistory } from './work-metric-history.ts'
 import css from './SpaceWorkPages.module.css'
 
 type Snapshot = NonNullable<SpaceScreen['snapshot']>
@@ -84,6 +85,7 @@ export function workProjectDashboard({ projects, shown, tasks, snapshot, avatars
   const activeTasks = tasks.filter(task => activeTaskIds.has(task.id))
   const totals = workTaskMetrics(activeTasks, snapshot.pages, now)
   const risks = active.filter(project => project.health === 'needs_attention' || project.health === 'at_risk').length
+  const history = workMetricHistory(projects, activeTasks, now)
   const mix = [
     { key: 'todo', count: activeTasks.filter(task => workTaskOpen(task) && !['running', 'waiting', 'paused', 'review'].includes(task.status)).length, tone: 'scope' },
     { key: 'active', count: activeTasks.filter(task => ['running', 'waiting', 'paused'].includes(task.status)).length, tone: 'active' },
@@ -102,10 +104,16 @@ export function workProjectDashboard({ projects, shown, tasks, snapshot, avatars
   const people = teamMembers(snapshot)
   return {
     metrics: <><div className={css.kpis}>
-      <div><span><IconGoalOutlineRegular size={14} />{t('work.page.activeProjects')}</span><strong>{active.length}</strong><small>{t('work.page.archivedCount', { count: projects.length - active.length })}</small></div>
-      <div><span>{t('work.page.openTasks')}</span><strong>{totals.open}</strong><small>{t('work.page.reviewCount', { count: totals.review })}</small></div>
-      <div><span>{t('work.page.doneTasks')}</span><strong>{totals.done}</strong><small>{t('work.page.share', { percent: total === 0 ? 0 : Math.round(totals.done / total * 100) })}</small></div>
-      <div><span>{t('work.page.risk')}</span><strong>{risks}</strong><progress value={risks} max={Math.max(1, active.length)} aria-label={t('work.page.risk')} /></div>
+      <div><span><IconGoalOutlineRegular size={14} />{t('work.page.activeProjects')}</span><strong>{active.length}</strong>
+        <small>{t('work.page.archivedCount', { count: projects.length - active.length })}</small>
+        <WorkTrend values={history.map(sample => sample.active)} tone="projects" label={t('work.page.activeProjects')} t={t} /></div>
+      <div><span>{t('work.page.openTasks')}</span><strong>{totals.open}</strong><small>{t('work.page.reviewCount', { count: totals.review })}</small>
+        <WorkTrend values={history.map(sample => sample.open)} tone="open" label={t('work.page.openTasks')} t={t} /></div>
+      <div><span>{t('work.page.doneTasks')}</span><strong>{totals.done}</strong>
+        <small>{t('work.page.share', { percent: total === 0 ? 0 : Math.round(totals.done / total * 100) })}</small>
+        <WorkTrend values={history.map(sample => sample.done)} tone="done" label={t('work.page.doneTasks')} t={t} /></div>
+      <div><span>{t('work.page.risk')}</span><strong>{risks}</strong>
+        <WorkTrend values={history.map(sample => sample.risk)} tone="risk" label={t('work.page.risk')} t={t} /></div>
     </div><div className={css.charts}>
       <WorkBurnUp tasks={activeTasks} now={now} t={t} />
       <section className={css.chart} aria-label={t('work.page.mix')}>
@@ -137,4 +145,35 @@ export function workProjectDashboard({ projects, shown, tasks, snapshot, avatars
       </li>
     })}</ul>,
   }
+}
+
+function WorkTrend({ values, tone, label, t }: {
+  values: readonly (number | null)[]
+  tone: 'projects' | 'open' | 'done' | 'risk'
+  label: string
+  t: SpaceTranslate
+}) {
+  const max = Math.max(1, ...values.map(value => value ?? 0))
+  type Point = { x: number; y: number }
+  const segments: [Point, ...Point[]][] = []
+  let current: [Point, ...Point[]] | null = null
+  values.forEach((value, index) => {
+    if (value === null) {
+      current = null
+      return
+    }
+    const point = { x: 2 + index / (values.length - 1) * 196, y: 27 - value / max * 23 }
+    if (current === null) {
+      current = [point]
+      segments.push(current)
+    } else current.push(point)
+  })
+  return <svg className={css.kpiTrend} data-tone={tone} viewBox="0 0 200 30" preserveAspectRatio="none"
+    role="img" aria-label={t('work.page.metricTrendLabel', { metric: label })}>
+    {segments.map((segment) => {
+      const [first] = segment
+      return segment.length === 1 ? <circle key={first.x} cx={first.x} cy={first.y} r={2} />
+        : <polyline key={first.x} points={segment.map(({ x, y }) => `${x},${y}`).join(' ')} />
+    })}
+  </svg>
 }

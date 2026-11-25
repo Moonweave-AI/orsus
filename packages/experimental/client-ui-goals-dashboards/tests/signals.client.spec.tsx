@@ -184,14 +184,39 @@ describe('story actions', () => {
     const table = await screen.findByRole('table')
     fireEvent.click(within(table).getByRole('button', { name: 'Competitor ships feature' }))
     const sheet = screen.getByRole('dialog', { name: 'Competitor ships feature' })
-    fireEvent.click(within(sheet).getByRole('button', { name: en['task.create'] }))
     fireEvent.change(await within(sheet).findByRole('combobox', { name: en['triage.project'] }), { target: { value: 'project-1' } })
     fireEvent.change(within(sheet).getByRole('combobox', { name: en['triage.owner'] }), { target: { value: 'person-1' } })
-    fireEvent.click(within(sheet).getByRole('button', { name: en['triage.apply'] }))
+    fireEvent.click(within(sheet).getByRole('button', { name: en['task.create'] }))
     await screen.findByText(en['triage.done.task'])
     expect(triage).toHaveBeenCalledWith({
       kind: 'task', storyId: 'story-1', projectId: 'project-1', ownerId: 'person-1',
     }, expect.any(AbortSignal))
+  })
+
+  it('keeps task, agent, and goal selections available without switching modes', async () => {
+    const triage = vi.fn(async () => ok({ taskId: 'task-1' }))
+    const destinations = vi.fn(async () => ok({
+      projects: [{ id: 'project', label: 'Research' }], owners: [{ id: 'owner', label: 'Ada' }],
+      agents: [{ id: 'agent', label: 'Planner' }], goals: [{ id: 'goal', label: 'Ship' }],
+    }))
+    render(<Signals port={{ ...port(), triage, destinations }} t={t} />)
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('button', { name: 'Competitor ships feature' }))
+    const sheet = within(screen.getByRole('dialog', { name: 'Competitor ships feature' }))
+    const project = await sheet.findByRole('combobox', { name: en['triage.project'] })
+    fireEvent.change(project, { target: { value: 'project' } })
+    fireEvent.change(sheet.getByRole('combobox', { name: en['triage.agentLabel'] }), { target: { value: 'agent' } })
+    fireEvent.change(sheet.getByRole('combobox', { name: en['triage.goal'] }), { target: { value: 'goal' } })
+    expect(project).toHaveProperty('value', 'project')
+    expect(sheet.getByRole('button', { name: en['task.create'] })).toHaveProperty('disabled', true)
+    fireEvent.click(sheet.getByRole('button', { name: en['triage.ignore'] }))
+    expect(sheet.getByRole('status').textContent).toBe(en['triage.ignoreHint'])
+    fireEvent.click(sheet.getByRole('button', { name: en['triage.cancelIgnore'] }))
+    expect(sheet.getByRole('combobox', { name: en['triage.goal'] })).toHaveProperty('value', 'goal')
+    expect(triage).not.toHaveBeenCalled()
+    fireEvent.click(sheet.getByRole('button', { name: en['triage.risk'] }))
+    await screen.findByText(en['triage.done.risk'])
+    expect(triage).toHaveBeenCalledWith({ kind: 'risk', storyId: 'story-1', goalId: 'goal' }, expect.any(AbortSignal))
   })
 
   it('refreshes dispatch receipts, reports model failure separately, and offers another recipient', async () => {
@@ -217,11 +242,10 @@ describe('story actions', () => {
     expect(await within(sheet).findByText(en['dispatch.state.sent'])).toBeTruthy()
     expect(within(sheet).getByText(/Run failed.*CONTEXT_WINDOW_EXCEEDED/)).toBeTruthy()
 
-    fireEvent.click(within(sheet).getByRole('button', { name: en['triage.agent'] }))
     const select = await within(sheet).findByRole('combobox', { name: en['triage.agentLabel'] })
     expect(within(select).queryByRole('option', { name: 'Planner' })).toBeNull()
     fireEvent.change(select, { target: { value: 'second' } })
-    fireEvent.click(within(sheet).getByRole('button', { name: en['triage.apply'] }))
+    fireEvent.click(within(sheet).getByRole('button', { name: en['triage.agent'] }))
     await screen.findByText(en['triage.done.agent'])
     expect(triage).toHaveBeenCalledWith({ kind: 'agent', storyId: 'story-1', agentId: 'second' }, expect.any(AbortSignal))
   })

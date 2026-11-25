@@ -1,12 +1,14 @@
 /** Space identity, folder connections, and lifecycle actions. */
 import { useId, useState, type ReactNode } from 'react'
-import { Button, IconFolderOpenOutlineRegular, Input, Modal, SegmentedTabs, Switch, Toast } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconFolderOpenOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
+  Input, Modal, SegmentedTabs, Switch, Toast } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceActions, SpaceScreen } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import { SpaceIconValue } from './SpaceIconPicker.tsx'
 import { SpaceIdentityInputs, type SpaceAccent } from './SpaceIdentityInputs.tsx'
 import landingCss from './SpaceLanding.module.css'
 import css from './SpacePage.module.css'
+import settingsCss from './SpaceSettings.module.css'
 
 type Space = NonNullable<SpaceScreen['snapshot']>['space']
 type Tab = 'general' | 'folders' | 'danger'
@@ -53,6 +55,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome>()
+  const [lifecycleFailed, setLifecycleFailed] = useState(false)
   if (space === undefined) return <p>{t('space.empty')}</p>
   const settings = space.settings
   const name = nameDraft ?? space.title
@@ -99,10 +102,12 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
   }
   const changeLifecycle = async (next: Intent): Promise<void> => {
     setBusy(true)
+    setLifecycleFailed(false)
+    const reportFailure = (): void => { if (intent === undefined) setOutcome('failure'); else setLifecycleFailed(true) }
     try {
       const archived = !space.archived
       const saved = next === 'delete' ? await actions.deleteSpace(space.id) : await actions.setArchived(space.id, archived)
-      if (!saved) { setOutcome('failure'); return }
+      if (!saved) { reportFailure(); return }
       setIntent(undefined)
       setTyped('')
       if (next === 'delete' || archived) {
@@ -110,7 +115,7 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
         onExit(undo, t(next === 'delete' ? 'space.deleted' : 'space.archived', { name: space.title }))
       } else setOutcome('restored')
     } catch {
-      setOutcome('failure')
+      reportFailure()
     } finally {
       setBusy(false)
     }
@@ -120,8 +125,10 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
     if (busy) return
     setIntent(undefined)
     setTyped('')
+    setLifecycleFailed(false)
   }
   const disabled = busy || !canManage
+  const nameMismatch = intent === 'delete' && typed !== '' && typed !== space.title
   return <>
     <div className={landingCss.settingsTabs}><SegmentedTabs label={t('settings.heading')} appearance="line" items={[tabItem('general'), tabItem('folders'), tabItem('danger')]}
       value={tab} onChange={setTab} /></div>
@@ -179,26 +186,36 @@ export function SpaceSettings({ space, actions, t, canManage, folders, folderCou
       {tab === 'folders' && <section className={landingCss.identityForm} aria-label={t('space.linkedFolders')}>
         <h2>{t('space.linkedFolders')}</h2><p className={landingCss.muted}>{t('space.linkedFoldersHelp')}</p>{folders}
       </section>}
-      {tab === 'danger' && <section className={landingCss.settingsLifecycle} aria-label={t('space.deleteHeading')}>
-        <div><h2>{t('space.deleteHeading')}</h2><p>{t('space.deleteBody')}</p></div>
-        <Button size="sm" variant="outline" className={css.spaceDanger} disabled={disabled} onClick={() => { setIntent('delete') }}>{t('space.deleteAction')}</Button>
+      {tab === 'danger' && <section className={settingsCss.dangerZone} aria-label={t('space.deleteHeading')}>
+        <h2>{t('space.deleteHeading')}</h2>
+        <div className={settingsCss.dangerRow}><p>{t('space.deleteBody')}</p>
+          <Button className={settingsCss.dangerAction} icon={<IconTrashOutlineRegular size={16} />} disabled={disabled}
+            onClick={() => { setIntent('delete') }}>{t('space.deleteAction')}</Button>
+        </div>
       </section>}
     </div>
     {intent !== undefined && <Modal open onClose={close} title={t(intent === 'delete' ? 'space.deleteConfirm' : 'space.archiveConfirm', { name: space.title })}
-      closeLabel={t('confirm.cancel')} description={t(intent === 'delete' ? 'space.deleteBody' : 'space.archiveBody')}
+      closeLabel={t('confirm.cancel')} description={t(intent === 'delete' ? 'space.deleteConfirmBody' : 'space.archiveBody')}
       footer={<><Button variant="ghost" disabled={busy} onClick={close}>{t('confirm.cancel')}</Button>
-        <Button variant={intent === 'delete' ? 'outline' : 'primary'} className={intent === 'delete' ? css.spaceDanger : undefined} type="submit" form={`${id}-confirm`}
-          disabled={busy || intent === 'delete' && typed !== space.title}>{t(intent === 'delete' ? 'space.deleteAction' : 'space.archiveAction')}</Button></>}>
+        <Button variant={intent === 'delete' ? 'ghost' : 'primary'} className={intent === 'delete' ? settingsCss.dangerAction : undefined}
+          type="submit" form={`${id}-confirm`} disabled={disabled || intent === 'delete' && typed !== space.title}>
+          {t(intent === 'delete' ? 'space.deleteAction' : 'space.archiveAction')}</Button></>}>
       <form id={`${id}-confirm`} className={css.spaceSettingForm} onSubmit={(event) => {
         event.preventDefault()
-        if (!busy && (intent !== 'delete' || typed === space.title)) void changeLifecycle(intent)
+        if (!disabled && (intent !== 'delete' || typed === space.title)) void changeLifecycle(intent)
       }}>
         {intent === 'delete' && <>
+          <div id={`${id}-warning`} className={settingsCss.dangerNotice}>
+            <IconWarningOutlineRegular aria-hidden="true" size={16} />
+            <div><strong>{t('space.deleteWarningTitle')}</strong><p>{t('space.deleteWarningBody')}</p></div>
+          </div>
           <label htmlFor={`${id}-typed`}>{t('space.deleteName', { name: space.title })}</label>
-          <Input id={`${id}-typed`} autoComplete="off" data-modal-autofocus value={typed} disabled={busy}
+          <Input id={`${id}-typed`} autoComplete="off" data-modal-autofocus value={typed} disabled={disabled}
+            aria-invalid={nameMismatch} aria-describedby={nameMismatch ? `${id}-warning ${id}-mismatch` : `${id}-warning`}
             onChange={(event) => { setTyped(event.target.value) }} />
+          {nameMismatch && <p id={`${id}-mismatch`} className={settingsCss.error} role="status">{t('space.deleteNameMismatch')}</p>}
         </>}
-        {outcome === 'failure' && <p className={css.error} role="alert">{t('space.actionError')}</p>}
+        {lifecycleFailed && <p className={settingsCss.error} role="alert">{t('space.actionError')}</p>}
       </form>
     </Modal>}
     {outcome !== undefined && intent === undefined && <Toast

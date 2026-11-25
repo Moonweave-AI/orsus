@@ -1,17 +1,14 @@
 /**
- * GoalBar: the goal indicator docked above the message composer (input dock
- * strip). A present goal shows a goal glyph, a phase label, the truncated
- * objective, and icon actions — resume when active-disarmed or paused, edit
- * (inline form in the same strip), and clear. Goal creation lives on the
- * `/goal` command. Loading (undefined) and absent goals (null) render nothing. Durable state arrives as the projected whole snapshot;
- * process-local activation arrives through the injected activation hook.
+ * The goal card above the composer. Its phase and round budget come from the
+ * Session projection, and its continuation state comes from the activation hook.
+ * Goal creation belongs to `/goal`.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GoalActivation, GoalSnapshot } from '@moonweaveai/dsh-goal/client'
+import type { GoalActivation, GoalRef, GoalSnapshot } from '@moonweaveai/dsh-goal/client'
 import {
-  IconCheckOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconGoalOutlineRegular,
-  IconPauseOutlineRegular, IconPlayOutlineRegular, IconTrashOutlineRegular, InlineEditor, Tooltip,
+  Button, IconCheckOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
+  IconGoalOutlineRegular, IconPauseOutlineRegular, IconPlayOutlineRegular, IconTrashOutlineRegular, InlineEditor, Menu, Modal, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { GoalActionResult, GoalBarActions, GoalBarInjected } from './slots.ts'
@@ -47,17 +44,21 @@ function activeLabel(activation: GoalActivation | undefined, t: TranslateNS<'goa
  */
 export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onResume, onComplete, onClear, t }: GoalBarProps & PropsLocale<'goal'>) {
   const [editing, setEditing] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [clearTarget, setClearTarget] = useState<GoalRef>()
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [clearedGoalId, setClearedGoalId] = useState<GoalSnapshot['id'] | null>(null)
   const pendingRef = useRef(false)
+  const menuAnchor = useRef<HTMLButtonElement>(null)
 
-  // A new goal identity (cleared/completed/replaced externally) invalidates the local edit
-  // state: without the reset a surviving draft's Enter would write over the NEW goal.
+  // An edit or confirmation belongs to the goal that opened it.
   const goalId = goal?.id
   useEffect(() => {
     setEditing(false)
+    setMenuOpen(false)
+    setClearTarget(undefined)
     setActionError(null)
     setClearedGoalId(null)
   }, [goalId])
@@ -89,9 +90,10 @@ export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onRe
     if (result?.ok) setEditing(false)
   }, [draft, onEdit, runAction])
 
-  const handleClear = useCallback(async (clearedId: GoalSnapshot['id']) => {
-    const result = await runAction(onClear)
-    if (result?.ok) setClearedGoalId(clearedId)
+  const handleClear = useCallback(async (target: GoalRef) => {
+    setClearTarget(undefined)
+    const result = await runAction(() => onClear(target))
+    if (result?.ok) setClearedGoalId(target.id)
   }, [onClear, runAction])
 
   if (goal === undefined || goal === null || goal.id === clearedGoalId) return null
@@ -142,6 +144,9 @@ export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onRe
   const label = goal.phase === 'active' ? activeLabel(activation, t) : t(PHASE_LABELS[goal.phase])
   const showResume = goal.phase === 'paused'
     || (goal.phase === 'active' && activation === 'disarmed')
+  const showPause = goal.phase === 'active' && activation === 'armed'
+  const confirming = clearTarget?.id === goal.id && clearTarget.revision === goal.revision ? clearTarget : undefined
+  const dismissClear = () => { setClearTarget(undefined) }
   return (
     <div className={css.dock} data-goal-bar>
       <div className={css.bar} data-state={goal.phase} data-activation={activation} title={title}>
@@ -149,7 +154,7 @@ export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onRe
         <div className={css.main}>
           <span className={css.objective} title={goal.objective}>{goal.objective}</span>
           <div className={css.rounds}>
-            <span className={css.label}>{label}</span>
+            <span className={css.label} aria-live="polite">{label}</span>
             {roundsStarted === undefined ? null : <>
               <span>{t('rounds.count', { started: roundsStarted, total: goal.maxGoalRounds })}</span>
               <progress value={roundsStarted} max={goal.maxGoalRounds} aria-label={t('rounds.progress')} />
@@ -158,44 +163,52 @@ export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onRe
         </div>
         {actionError !== null && <span className={css.error} role="alert">{actionError}</span>}
         <div className={css.actions}>
-          {goal.phase === 'active' && activation === 'armed' && (
-            <Tooltip portal label={t('action.pause')} side="bottom" delayMs={500}>
-              <button type="button" className={css.iconBtn} disabled={pending} onClick={() => { void runAction(onPause) }} aria-label={t('action.pause')}>
-                <IconPauseOutlineRegular size={14} />
-              </button>
+          {(showPause || showResume) && (
+            <Tooltip portal label={t('action.pause')} side="bottom" delayMs={500} disabled={showResume}>
+              <Button size="sm" variant={showResume ? 'outline' : 'ghost'} className={showResume ? css.continueBtn : css.iconBtn}
+                disabled={pending} aria-label={t(showResume ? 'action.resume' : 'action.pause')}
+                icon={showResume ? <IconPlayOutlineRegular size={14} /> : <IconPauseOutlineRegular size={14} />}
+                onClick={() => { void runAction(showResume ? onResume : onPause) }}>
+                {showResume ? t('action.continue') : null}
+              </Button>
             </Tooltip>
           )}
-          {showResume && (
-            <Tooltip portal label={t('action.resume')} side="bottom" delayMs={500}>
-              <button type="button" className={css.iconBtn} disabled={pending} onClick={() => { void runAction(onResume) }} aria-label={t('action.resume')}>
-                <IconPlayOutlineRegular size={14} />
+          <Menu open={menuOpen} onClose={() => { setMenuOpen(false) }} portal autoFocus align="end" side="top"
+            items={[
+              ...(complete ? [] : [{ id: 'edit', label: t('action.edit'), icon: <IconEditOutlineRegular size={14} /> }]),
+              ...(complete || onComplete === undefined ? [] : [{ id: 'complete', label: t('action.complete'), icon: <IconCheckOutlineRegular size={14} /> }]),
+              { id: 'clear', label: t('action.clear'), icon: <IconTrashOutlineRegular size={14} />, danger: true },
+            ]}
+            onSelect={(id) => {
+              setMenuOpen(false)
+              if (id === 'edit') { setDraft(goal.objective); setEditing(true) }
+              else if (id === 'complete' && onComplete !== undefined) void runAction(onComplete)
+              else if (id === 'clear') {
+                menuAnchor.current?.focus({ preventScroll: true })
+                setClearTarget({ id: goal.id, revision: goal.revision })
+              }
+            }}
+            anchor={<Tooltip portal label={t('action.more')} side="bottom" delayMs={500}>
+              <button ref={menuAnchor} type="button" className={css.iconBtn} disabled={pending} aria-label={t('action.more')}
+                aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(value => !value) }}>
+                <IconEllipsisOutlineRegular size={14} />
               </button>
-            </Tooltip>
-          )}
-          {complete ? null : <Tooltip portal label={t('action.edit')} side="bottom" delayMs={500}>
-            <button
-              type="button"
-              className={css.iconBtn}
-              disabled={pending}
-              onClick={() => { setDraft(goal.objective); setEditing(true) }}
-              aria-label={t('action.edit')}
-            >
-              <IconEditOutlineRegular size={14} />
-            </button>
-          </Tooltip>}
-          {complete || onComplete === undefined ? null : <Tooltip portal label={t('action.complete')} side="bottom" delayMs={500}>
-            <button type="button" className={css.iconBtn} disabled={pending}
-              onClick={() => { void runAction(onComplete) }} aria-label={t('action.complete')}>
-              <IconCheckOutlineRegular size={14} />
-            </button>
-          </Tooltip>}
-          <Tooltip portal label={t('action.clear')} side="bottom" delayMs={500}>
-            <button type="button" className={css.iconBtn} disabled={pending} onClick={() => { void handleClear(goal.id) }} aria-label={t('action.clear')}>
-              <IconTrashOutlineRegular size={14} />
-            </button>
-          </Tooltip>
+            </Tooltip>}
+          />
         </div>
       </div>
+      <Modal open={confirming !== undefined} title={t('action.clear')} description={t('confirm.clear.description')}
+        closeLabel={t('close')} onClose={dismissClear}
+        footer={<>
+          <Button variant="outline" data-modal-autofocus onClick={dismissClear}>{t('confirm.cancel')}</Button>
+          <Button variant="outline" className={css.removeBtn} disabled={pending || confirming === undefined}
+            onClick={() => { if (confirming !== undefined) void handleClear(confirming) }}>
+            {t('confirm.clear.action')}
+          </Button>
+        </>}
+      >
+        <p className={css.removeObjective}>{goal.objective}</p>
+      </Modal>
     </div>
   )
 }

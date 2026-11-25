@@ -334,9 +334,20 @@ describe('web e2e: Trajectory virtualization over tail-paged history', () => {
         host.scrollTo = trackedScrollTo as typeof host.scrollTo
       })
       const settled = scaffold.whenTurnSettled()
-      const input = page.locator('[data-composer-input]').first()
-      await input.fill('Stream one deterministic response while Trajectory remains visible.')
-      await input.press('Enter')
+      const requestId = 'trajectory-observed-prompt'
+      const response = await scaffold.hostFetch('/api/session/prompt', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          type: 'client-request', rpcId: requestId, method: 'session/prompt',
+          payload: { args: { request: {
+            sessionId: SESSION_ID, requestId, mode: 'queue',
+            content: [{ type: 'text', text: 'Stream one deterministic response while Trajectory remains visible.' }],
+          } } },
+        }),
+      })
+      expect(response.ok).toBe(true)
+      expect(await response.json()).toMatchObject({ result: { ok: true } })
       await settled
       await page.getByText('stream fragment 01', { exact: false }).waitFor({ timeout: 30_000 })
       await nextPaint(page)

@@ -1,5 +1,10 @@
 /** Keyboard navigation of the circle picker. */
 
+/** Visible assignment to reveal in the organization chart. */
+export type OrgRoleReveal =
+  | { readonly residentId: string }
+  | { readonly roleId: string }
+
 /**
  * Pick the index a vertical roving-tabindex list moves to.
  * @param key - `KeyboardEvent.key`.

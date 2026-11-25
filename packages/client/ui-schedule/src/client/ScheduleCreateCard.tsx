@@ -1,4 +1,5 @@
-import { Button, IconClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { useRef, useState } from 'react'
+import { Button, IconClockOutlineRegular, Tag } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import type { ToolCallViewProps } from '@moonweaveai/dsh-client-ui-tool/client'
 import type { ScheduleId, ScheduleRecord } from '@moonweaveai/dsh-schedule/client'
@@ -13,13 +14,20 @@ export interface ScheduleCreateCardInjected {
    * @param id - Task created by this call.
    */
   readonly openTaskDetail: (id: ScheduleId) => void
+  /**
+   * Confirm a still-pending proposal through the original Session's Host schedule service.
+   * @param id - proposed task.
+   * @param decision - enable or discard the unchanged proposal.
+   * @returns whether the Host confirmed the decision.
+   */
+  readonly decideProposal?: (id: ScheduleId, decision: 'enable' | 'discard') => Promise<boolean>
 }
 
 /** Props of the `schedule_create` transcript card. */
 export type ScheduleCreateCardProps = ToolCallViewProps
   & PropsLocale<'schedule.manager'>
   & InjectFace<ScheduleCreateCardInjected>
-  & { readonly currentTask?: ScheduleRecord | null }
+  & { readonly currentTask?: (ScheduleRecord & { readonly reviewRequired?: true }) | null }
 
 /**
  * Fields one card reads.
@@ -30,7 +38,7 @@ export type ScheduleCreateCardProps = ToolCallViewProps
  * owner field fails to compile here.
  */
 export type ScheduleCreateCardInput = Pick<ScheduleCreateCardProps,
-  'callId' | 'toolName' | 'block' | 'openTaskDetail' | 't' | 'currentTask'>
+  'callId' | 'toolName' | 'block' | 'openTaskDetail' | 't' | 'currentTask' | 'decideProposal'>
 
 /**
  * Render one `schedule_create` call as the created task's card.
@@ -43,12 +51,58 @@ export type ScheduleCreateCardInput = Pick<ScheduleCreateCardProps,
  * @param props - the settled card payload, injected task navigation, and copy.
  * @returns the created task's transcript card.
  */
-export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, currentTask }: ScheduleCreateCardInput) {
+export function ScheduleCreateCard({ block, toolName, openTaskDetail, t, currentTask, decideProposal }: ScheduleCreateCardInput) {
   const model = scheduleCreateCardModel(block, toolName)
   const task = currentTask ?? model.task
-  const deleted = currentTask === null
+  const write = useRef(false)
+  const [decision, setDecision] = useState<'enable' | 'discard'>()
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const deleted = currentTask === null || decision === 'discard'
   const title = currentTask === undefined || currentTask === null ? model.title : taskName(currentTask)
   const openable = task !== undefined && !deleted
+  if (model.reviewRequired && task !== undefined) {
+    const pending = !deleted && decision === undefined
+      && (currentTask === undefined || currentTask.reviewRequired === true)
+    const resolve = async (choice: 'enable' | 'discard'): Promise<void> => {
+      if (write.current || decideProposal === undefined) return
+      write.current = true
+      setBusy(true)
+      setFailed(false)
+      try {
+        if (await decideProposal(task.id, choice)) setDecision(choice)
+        else setFailed(true)
+      } catch {
+        setFailed(true)
+      } finally {
+        write.current = false
+        setBusy(false)
+      }
+    }
+    return (
+      <section className={css.proposal} aria-label={t('proposal.schedule')} data-tool="schedule_create">
+        <div className={css.proposalHeader}>
+          <span className={css.leading}><IconClockOutlineRegular size={18} /></span>
+          <div><span className={css.frequency}>{t('proposal.schedule')}</span><h3>{title}</h3></div>
+          <Tag>{t(deleted ? 'card.deleted' : pending ? 'proposal.draft' : 'proposal.reviewed')}</Tag>
+        </div>
+        <dl className={css.proposalDetails}>
+          <dt>{t('proposal.when')}</dt><dd>{formatScheduleFrequency(task, t)}</dd>
+          <dt>{t('proposal.what')}</dt><dd>{task.prompt}</dd>
+          <dt>{t('proposal.runsAs')}</dt><dd>{t('proposal.originalSession')}</dd>
+        </dl>
+        {failed && pending ? <p role="alert" className={css.proposalError}>{t('proposal.failed')}</p> : null}
+        {deleted ? null : <div className={css.proposalActions}>
+          {pending && decideProposal !== undefined ? <>
+            <Button size="sm" disabled={busy || currentTask === undefined}
+              onClick={() => { void resolve('discard') }}>{t('proposal.discard')}</Button>
+            <Button size="sm" variant="accent" disabled={busy || currentTask === undefined}
+              onClick={() => { void resolve('enable') }}>{t('proposal.enable')}</Button>
+          </> : <Button size="sm" variant="outline" onClick={() => { openTaskDetail(task.id) }}>{t('card.open')}</Button>}
+        </div>}
+      </section>
+    )
+  }
   return (
     <div className={css.card} data-tool="schedule_create">
       {openable

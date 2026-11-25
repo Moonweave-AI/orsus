@@ -4,7 +4,7 @@ import type { FormEvent } from 'react'
 import { Toast } from '@moonweaveai/dsh-client-ui-primitives/src/Toast.tsx'
 import { StateDot } from '@moonweaveai/dsh-client-ui-primitives/src/StateDot.tsx'
 import { ProviderMark } from '@moonweaveai/dsh-client-ui-primitives/src/ProviderMark.tsx'
-import { IconChevronRightOutlineRegular, IconPlusOutlineRegular, IconShieldOutlineRegular, IconSparkleRegular, IconUserOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives/src/icons/index.tsx'
+import { IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconLinkOutlineRegular, IconPlusOutlineRegular, IconShieldOutlineRegular, IconSparkleRegular, IconUserOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives/src/icons/index.tsx'
 import { PasswordRecovery } from '@moonweaveai/dsh-client-ui-settings-account/src/client/PasswordRecovery.tsx'
 import { en, zh } from '@moonweaveai/dsh-client-ui-settings-account/src/client/locales.ts'
 import type { AccountView } from '@moonweaveai/dsh-cantilune-account/types'
@@ -59,6 +59,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const validPasswordLength = password.length >= 8 && password.length <= 128
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [keyVisible, setKeyVisible] = useState(false)
   const [passwordLimit, setPasswordLimit] = useState<{ email: string; until: number } | null>(null)
@@ -251,7 +252,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     const address = email.trim()
     if (passwordRetry > 0) return
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 320) { setAccountError(m.welcomeEmailInvalid); return }
-    if (password.length < 8 || password.length > 128) { setAccountError(m.welcomePasswordShort); return }
+    if (!validPasswordLength) { setAccountError(m.welcomePasswordLength); return }
     if (intent === 'register' && password !== confirm) { setAccountError(m.welcomePasswordMismatch); return }
     await begin(() => intent === 'register' ? api.register(address, password) : api.signInWithPassword(address, password), intent === 'register', true)
   }
@@ -366,6 +367,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
         <div className="brand-chip"><IconSparkleRegular size={14} />{m.welcomePreviewWork}</div>
       </div>
       <div className="brand-pitch"><h2>{m.welcomePitchTitle}</h2><p>{m.welcomePitchDescription}</p></div>
+      <footer className="brand-version">{m.welcomeBuildVersion.replace('{version}', api.buildVersion)}</footer>
     </aside>
     <main className={page === 'credentials' || page === 'recovery' ? 'welcome credentials' : 'welcome'} aria-labelledby={heading} data-page={page}>
       <div className="welcome-content">
@@ -440,8 +442,12 @@ export function Welcome({ api }: { api: WelcomeApi }) {
             <div className="key-field">
               <label htmlFor="account-password">{m.welcomePassword}</label>
               <input id="account-password" className="revealable" type={passwordVisible ? 'text' : 'password'} autoComplete={intent === 'register' ? 'new-password' : 'current-password'} value={password}
+                aria-describedby={intent === 'register' ? 'account-password-rule' : undefined}
                 onChange={(event) => { setPassword(event.target.value); setAccountError('') }} />
               <button type="button" className="reveal" aria-controls="account-password" onClick={() => { setPasswordVisible(value => !value) }}>{passwordVisible ? m.welcomeHide : m.welcomeShow}</button>
+              {intent === 'register' && <p id="account-password-rule" className="account-password-rule" data-valid={validPasswordLength}>
+                {m.welcomePasswordLength}
+              </p>}
             </div>
             {intent === 'login' && <button type="button" className="copy-link" onClick={() => {
               setPassword('')
@@ -457,18 +463,25 @@ export function Welcome({ api }: { api: WelcomeApi }) {
           </div>
         </form>
         <section id="auth-page" className={`key-heading ${waiting ? 'auth-waiting' : phase === 'expired' ? 'auth-expired' : ''}`}
-          hidden={page !== 'account'} aria-live="polite">
-          <h1 id="auth-status">{title}</h1>
-          <p id="auth-description" hidden={!waiting && phase !== 'expired'}>{waiting ? m.welcomeAuthWaitingDescription : m.welcomeAuthExpiredDescription}</p>
-          {waiting && <p>{m.welcomeAuthWaitTime.replace('{seconds}', String(waitSeconds))}</p>}
-          {waiting && <button className="secondary" type="button" onClick={() => { void reopenBrowser() }}>{m.welcomeAuthReopen}</button>}
+          hidden={page !== 'account'}>
+          <div aria-live="polite">
+            <h1 id="auth-status">{title}</h1>
+            {phase === 'expired' && <p id="auth-description">{m.welcomeAuthExpiredDescription}</p>}
+          </div>
+          {waiting && <p className="auth-wait-time"><StateDot state="ongoing" size={14} />{m.welcomeAuthWaitTime.replace('{seconds}', String(waitSeconds))}</p>}
+          <div className="auth-browser-actions" hidden={!waiting}>
+            {waiting && <button className="secondary" type="button" onClick={() => { void reopenBrowser() }}>
+              <IconLinkOutlineRegular size={14} />{m.welcomeAuthReopen}
+            </button>}
+            <button id="auth-copy" className="secondary" type="button" hidden={!waiting} disabled={!waiting || (copyState === 'busy' || copyState === 'copied')} onClick={() => { void copyLink() }}>
+              <IconCopyOutlineRegular size={14} />{copyState === 'copied' ? m.welcomeAuthCopied : copyState === 'failed' ? m.welcomeAuthCopyFailed : m.welcomeAuthCopyLink}
+            </button>
+          </div>
           {waiting && reopenFailed && <p className="key-error" role="alert">{m.welcomeAuthReopenFailed}</p>}
-          <button id="auth-copy" className="copy-link" type="button" hidden={!waiting} disabled={!waiting || (copyState === 'busy' || copyState === 'copied')} onClick={() => { void copyLink() }}>
-            {copyState === 'copied' ? m.welcomeAuthCopied : copyState === 'failed' ? m.welcomeAuthCopyFailed : m.welcomeAuthCopyLink}
-          </button>
+          {waiting && <p id="auth-description">{m.welcomeAuthWaitingDescription}</p>}
         </section>
-        <div id="auth-actions" className="actions" hidden={page !== 'account'}>
-          <button id="auth-loading" className="primary" type="button" hidden={failed} disabled aria-label={m.welcomeAuthExchanging}>
+        <div id="auth-actions" className={`actions${waiting ? ' auth-wait-actions' : ''}`} hidden={page !== 'account'}>
+          <button id="auth-loading" className="primary" type="button" hidden={failed || waiting} disabled aria-label={m.welcomeAuthExchanging}>
             <StateDot state="ongoing" size={16} className="welcome-loading" />
           </button>
           <button id="auth-retry" className="primary" type="button" hidden={!failed} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); void returnToForm() }}>{m.welcomeAuthRetry}</button>

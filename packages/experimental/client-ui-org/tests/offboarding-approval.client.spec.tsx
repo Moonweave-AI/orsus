@@ -56,8 +56,7 @@ it('rereads the approval after partial failure and resumes with the recorded dec
   expect(screen.queryByRole('button', { name: en['decision.reject'] })).toBeNull()
   expect(screen.getByRole('alert')).toBeTruthy()
   const progress = screen.getByRole('region', { name: en['offboarding.progress'] })
-  const firstStep = within(progress).getAllByRole('listitem')[0]
-  expect(firstStep?.textContent).toContain(en['offboarding.stepFailed'])
+  expect(within(progress).getByText(en['offboarding.stepStoppedAt'].replace('{stage}', en['offboarding.phase.baseline']))).toBeTruthy()
   fireEvent.click(resume)
   await screen.findByText(en['offboarding.nativeState.approved'])
   expect(screen.queryByRole('button', { name: en['offboarding.resume'] })).toBeNull()

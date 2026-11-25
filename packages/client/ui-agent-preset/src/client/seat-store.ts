@@ -1,12 +1,10 @@
 /**
  * Hero-chip controller: which preset the NEXT session gets.
  *
- * The new-session screen has no session, so a pick is staged rather than
- * applied. It reaches a session when one becomes current and is still blank —
- * whether the workspace connect created it or reused an existing blank one. A
- * flow that knows its preset before it starts (the settings section's creator
- * entry) passes it to session creation instead, and its stage only drives the
- * chip's display.
+ * A pick made before workspace selection waits for an eligible blank Session.
+ * A pick made in a bound draft applies only to that Session. The Settings
+ * Creator entry also requests its preset at creation and uses the stage for
+ * the receiving chip's introduction.
  *
  * The stage is forgotten once applied. The next new session starts from the
  * Host-effective default again.
@@ -16,6 +14,7 @@ import type { Context as ClientContext } from '@moonweaveai/cordis'
 // Type-only: pulls the ctx.remote merge into this program.
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type { SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
 import type {} from '@moonweaveai/dsh-agent-preset-registry/types'
 import { presetOptions, readRoster } from './settings-store.ts'
@@ -29,6 +28,8 @@ export interface AgentPresetSeatState {
   current: string
   /** An error message; explicit selection failures also carry the preset for a Toast. */
   error: string | { readonly preset: AgentPresetOption; readonly reason: string } | null
+  /** Whether the current Session requires its dedicated preset. */
+  locked: boolean
   busy: boolean
   /**
    * One-shot cue that the chip should introduce itself (the creator-draft
@@ -39,16 +40,20 @@ export interface AgentPresetSeatState {
 }
 
 const INITIAL: AgentPresetSeatState = {
-  options: [], current: '', error: null, busy: false, introduce: false,
+  options: [], current: '', error: null, locked: false, busy: false, introduce: false,
 }
 
 /** Mutable one-shot preset choice shared across Provider-bound seat controllers. */
 export interface AgentPresetStage {
   /** Preset awaiting application; absence means no staged choice. */
   id: string | undefined
+  /** Bound draft that owns the choice. An unbound choice waits for a new Session. */
+  sessionId?: SessionId | undefined
   /** Whether the receiving chip should announce the applied choice once. */
   introduce: boolean
 }
+
+type PresetSession = Pick<SessionSummary, 'id' | 'blank' | 'projectionValues'>
 
 /** Stages the next session's preset and applies it when one appears. */
 export class AgentPresetSeatController {
@@ -65,15 +70,15 @@ export class AgentPresetSeatController {
   private loadGeneration = 0
   /** Completion of the active Host selection; Settings choices wait before staging. */
   private pendingSelection: Promise<undefined> | undefined
+  private rosterReady = false
+  private lockedPresets = new Set<string>()
 
   constructor(
     private readonly ctx: ClientContext,
     /** The session the hero is about to hand over to, when there is one. */
-    private readonly currentSession: () => Pick<
-      SessionSummary,
-      'id' | 'blank' | 'projectionValues'
-    > | undefined,
+    private readonly currentSession: () => PresetSession | undefined,
     private readonly staged: AgentPresetStage = { id: undefined, introduce: false },
+    private readonly boundSessionId?: SessionId,
   ) {}
 
   private set(patch: Partial<AgentPresetSeatState>): void {
@@ -82,13 +87,26 @@ export class AgentPresetSeatController {
 
   private clearStage(): void {
     this.staged.id = undefined
+    this.staged.sessionId = undefined
     this.staged.introduce = false
+  }
+
+  private locked(session: PresetSession | undefined): boolean {
+    const preset = presetOf(session)
+    return preset !== undefined && this.lockedPresets.has(preset)
+  }
+
+  private stagedFor(session: PresetSession | undefined): string | undefined {
+    if (this.locked(session)) return undefined
+    const target = this.staged.sessionId
+    if (target === undefined && session !== undefined && !this.rosterReady) return undefined
+    return target === undefined || target === session?.id ? this.staged.id : undefined
   }
 
   /**
    * Read the roster and open the chip on the Host-effective default.
-  * @returns once the snapshot reflects the host.
-  */
+   * @returns once the snapshot reflects the Host.
+   */
   async load(): Promise<void> {
     const generation = ++this.loadGeneration
     const roster = await readRoster(this.ctx)
@@ -100,8 +118,11 @@ export class AgentPresetSeatController {
       return
     }
     const { presets } = roster.value
+    this.lockedPresets = new Set(roster.value.selectionLockedIds)
+    this.rosterReady = true
     this.fallback = presets.find(preset => preset.isDefault)?.id ?? presets[0]?.id ?? ''
     const session = this.currentSession()
+    const staged = this.stagedFor(session)
     this.set({
       options: presetOptions(presets),
       // Staged pick first, then the composition the current session
@@ -110,9 +131,10 @@ export class AgentPresetSeatController {
       // an applied stage was consumed — the chip mounts (and loads) only
       // once the flow's session is current, so the reply can arrive after
       // apply() already composed it.
-      current: this.staged.id ?? (session === undefined ? this.fallback : presetOf(session) ?? ''),
+      current: staged ?? (session === undefined ? this.fallback : presetOf(session) ?? ''),
       error: typeof error === 'object' ? error : null,
-      introduce: this.staged.introduce,
+      locked: this.locked(session),
+      introduce: staged !== undefined && this.staged.introduce,
     })
     await this.apply()
   }
@@ -127,24 +149,23 @@ export class AgentPresetSeatController {
    * @returns the refusal text, or undefined once the pick settled.
    */
   async select(id: string): Promise<string | undefined> {
-    if (this.store.getSnapshot().busy) return undefined
+    const session = this.currentSession()
+    if (this.store.getSnapshot().busy || this.locked(session)
+      || (this.boundSessionId !== undefined && session?.id !== this.boundSessionId)) return undefined
     this.stage(id)
     return await this.apply()
   }
 
   /**
-   * Stage a pick WITHOUT the immediate apply, for a flow that starts the
-   * receiving session after the pick (the settings section's creator entry).
-   * `select()`'s immediate apply would meet the still-current running session
-   * and drop the stage as unservable; staging alone leaves it for the
-   * list-change applier, which fires when the started session becomes
-   * current.
+   * Stage a pick for the current draft or, from the unbound seat, for the
+   * next eligible blank Session.
    * @param id - the preset to stage.
    * @param introduce - true when the stage came from another screen and the
    * chip should announce itself on the session it lands on.
    */
   stage(id: string, introduce = false): void {
     this.staged.id = id
+    this.staged.sessionId = this.currentSession()?.id
     this.staged.introduce = introduce
     this.set({ current: id, error: null, introduce })
   }
@@ -180,7 +201,7 @@ export class AgentPresetSeatController {
   ): Promise<string | undefined> {
     while (this.pendingSelection !== undefined) await this.pendingSelection
     const session = this.currentSession()
-    if (session === undefined || !session.blank || session.id !== expectedSessionId) return undefined
+    if (session === undefined || !session.blank || session.id !== expectedSessionId || this.locked(session)) return undefined
     this.stage(id)
     return await this.apply()
   }
@@ -188,7 +209,7 @@ export class AgentPresetSeatController {
   /** Acknowledge the introduction cue once the chip has played it. */
   introduced(): void {
     if (!this.store.getSnapshot().introduce) return
-    this.staged.introduce = false
+    if (this.stagedFor(this.currentSession()) !== undefined) this.staged.introduce = false
     this.set({ introduce: false })
   }
 
@@ -202,28 +223,36 @@ export class AgentPresetSeatController {
    */
   async apply(): Promise<string | undefined> {
     if (this.store.getSnapshot().busy) return
-    const staged = this.staged.id
     const session = this.currentSession()
+    const staged = this.stagedFor(session)
     if (staged === undefined) {
       const current = session === undefined ? this.fallback : presetOf(session) ?? ''
+      const locked = this.locked(session)
       const shown = this.store.getSnapshot()
-      if (current !== shown.current) this.set({ current })
+      if (current !== shown.current || locked !== shown.locked) this.set({ current, locked })
       return
     }
     if (session === undefined) return
     // A started session's history was produced under its own composition; the
     // host refuses the swap, so the stage is no longer meaningful.
-    if (!session.blank || presetOf(session) === staged) {
+    if (!session.blank) {
       this.clearStage()
+      return
+    }
+    if (presetOf(session) === staged) {
+      const introduce = this.staged.introduce || this.store.getSnapshot().introduce
+      this.clearStage()
+      this.set({ current: staged, introduce })
       return
     }
     const completion = Promise.withResolvers<undefined>()
     this.pendingSelection = completion.promise
     this.clearStage()
     const refuse = (reason: string) => {
+      const receiving = this.currentSession()
       this.set({
         error: { reason, preset: this.store.getSnapshot().options.find(option => option.id === staged) ?? { id: staged } },
-        current: this.staged.id ?? presetOf(session) ?? '',
+        current: this.stagedFor(receiving) ?? presetOf(receiving) ?? '',
       })
       return reason
     }
@@ -238,7 +267,9 @@ export class AgentPresetSeatController {
           : error.message
         return refuse(refusal)
       }
-      this.set({ current: this.staged.id ?? result.value })
+      const receiving = this.currentSession()
+      const current = receiving?.id === session.id ? result.value : presetOf(receiving) ?? this.fallback
+      this.set({ current: this.stagedFor(receiving) ?? current })
     } catch (error) {
       return refuse(error instanceof Error ? error.message : String(error))
     } finally {

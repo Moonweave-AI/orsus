@@ -2,6 +2,7 @@ import type { AccountAuthIntent, AccountOAuthProvider, AccountView, SignInAttemp
 /** Localized welcome copy and write-only credential actions. */
 
 import { contextBridge, ipcRenderer } from 'electron'
+import { desktopClientVersion } from './client-metadata.ts'
 import { resolveDesktopLocale } from './locale.ts'
 import { WELCOME_IPC, type WelcomeApi, type WelcomeModel, type WelcomeNotice, type WelcomeProvider, type WelcomeSaveResult } from './welcome-api.ts'
 
@@ -10,6 +11,7 @@ const locale = process.argv.find(argument => argument.startsWith(prefix))?.slice
 if (locale === undefined) throw new Error('desktop welcome: missing window locale')
 const api: WelcomeApi = {
   ...resolveDesktopLocale(locale),
+  buildVersion: desktopClientVersion(),
   analytics: async (eventName, attributes) => {
     if (await api.analyticsEnabled()) await ipcRenderer.invoke(WELCOME_IPC.analytics, eventName, attributes)
   },

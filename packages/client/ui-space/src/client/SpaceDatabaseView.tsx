@@ -1,11 +1,12 @@
 /** Database views share persisted properties, filters, and row editing. */
 import { DiagramPreview } from './SpaceDiagram.tsx'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   Button,
   Input,
   Menu,
   Modal,
+  SegmentedControl,
   Tooltip,
   IconDatabaseOutlineRegular,
   IconFlatListOutlineRegular,
@@ -126,7 +127,7 @@ export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfigura
   readonly onSelectView: (id: string | null) => void
   readonly onCreateView?: (view: { name: string; kind: CreateViewKind }) => Promise<boolean>
   readonly onProperties?: () => void
-  /** Document databases can show persistent sort and filter controls above their records. */
+  /** Document databases use the row name as the default sort field and place view deletion by the toolbar. */
   readonly detailControls?: boolean
   readonly onDeleteView?: (id: string) => Promise<boolean>
   readonly onAddRow: () => void
@@ -160,6 +161,8 @@ const KINDS: readonly Kind[] = [
   'chart',
   'dashboard',
 ]
+const DAY_MS = 86_400_000
+const TIMELINE_DATE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const CHART_TYPES = ['bar', 'line', 'donut'] as const
 const EMPTY_FILTER: Filter = {
   filterPropertyId: null,
@@ -206,6 +209,8 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   const [removeBusy, setRemoveBusy] = useState(false)
   const [removeFailed, setRemoveFailed] = useState(false)
   const [search, setSearch] = useState('')
+  const filterButton = useRef<HTMLButtonElement>(null)
+  const sortDirectionId = useId()
   const [queryKind, setQueryKind] = useState<Kind>('table')
   const [queryFilter, setQueryFilter] = useState<Filter>({ ...EMPTY_FILTER, showAssignee: true })
   const kind: Kind = props.queryRows === undefined
@@ -248,6 +253,12 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
   }
   if (props.rowLimit !== undefined) rows = rows.slice(0, props.rowLimit)
   const bodyProps = { ...props, onView, assignment: filter.showAssignee === true ? props.assignment : undefined, rows, filter }
+  const deleteView = props.detailControls && selected !== undefined && props.onDeleteView !== undefined && (
+    <Button size="sm" variant="ghost" icon={<IconTrashOutlineRegular size={15} />} onClick={() => {
+      setRemoveFailed(false)
+      setRemoving({ id: selected.id, name: selected.name })
+    }}>{t('space.deleteView')}</Button>
+  )
   return (
     <section className={css.database} data-detail={props.detailControls || undefined} aria-label={t('database.title')}>
       <div className={css.topbar}>
@@ -278,6 +289,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
               aria-selected={selected?.id === view.id}
               className={css.tab}
               onClick={() => {
+                setMenu(null)
                 onSelectView(view.id)
               }}
             >
@@ -345,55 +357,27 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
           </form>
         </Menu>}
       </div>
-      {props.detailControls && <div className={css.detailControls}>
-        {selectedRouted === undefined && <>
-          <div>
-            <span>{t('space.sortBy')}</span>
-            <SpaceValuePicker label={t('space.sortBy')} value={filter.sortPropertyId ?? ''} locked={false} t={t}
-              options={[{ id: '', label: t('space.sortName'), icon: <IconDeliverDocRegular size={15} /> },
-                ...properties.map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
-              onSelect={(id) => { onView({ ...filter, sortPropertyId: id || null }) }} />
-          </div>
-          <div>
-            <span>{t('space.sortDirection')}</span>
-            <SpaceValuePicker label={t('space.sortDirection')} value={filter.sortDirection ?? 'asc'} locked={false} t={t}
-              options={[{ id: 'asc', label: t('space.sortAsc'), icon: null }, { id: 'desc', label: t('space.sortDesc'), icon: null }]}
-              onSelect={(value) => {
-                if (value === 'asc' || value === 'desc') onView({ ...filter, sortDirection: value })
-              }} />
-          </div>
-          <div>
-            <span>{t('database.filter')}</span>
-            <SpaceValuePicker label={t('database.filter')} value={filter.filterPropertyId ?? ''} locked={false} t={t}
-              options={[{ id: '', label: t('db.none'), icon: <IconSlidersTwoOutlineRegular size={15} /> },
-                ...properties.map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
-              onSelect={(id) => { onView({ ...filter, filterPropertyId: id || null, filterEquals: null }) }} />
-          </div>
-          {filter.filterPropertyId !== null && <label>
-            <span>{t('db.equals')}</span>
-            <Input key={`${selected?.id ?? ''}:${filter.filterPropertyId}`} aria-label={t('db.equals')} defaultValue={filter.filterEquals ?? ''}
-              onBlur={(event) => { if (event.target.value !== (filter.filterEquals ?? '')) onView({ ...filter, filterEquals: event.target.value }) }} />
-          </label>}
-        </>}
-        {selected !== undefined && props.onDeleteView !== undefined && <Button size="sm" variant="ghost" className={css.deleteView ?? ''}
-          icon={<IconTrashOutlineRegular size={15} />} onClick={() => {
-            setRemoveFailed(false); setRemoving({ id: selected.id, name: selected.name })
-          }}>{t('space.deleteView')}</Button>}
-      </div>}
-      {selectedRouted !== undefined ? props.renderView?.(selectedRouted) : <>
+      {selectedRouted !== undefined ? <>
+        {deleteView && <div className={css.viewActions}>{deleteView}</div>}
+        {props.renderView?.(selectedRouted)}
+      </> : <>
         <div className={css.toolbar}>
           <div className={css.tools}>
-            {(props.detailControls ? ['group'] as const : ['filter', 'sort', 'group'] as const).map((control) => {
+            {(['filter', 'sort', 'group'] as const).map((control) => {
               const propertyId =
                 control === 'filter'
                   ? filter.filterPropertyId
                   : control === 'sort'
                     ? filter.sortPropertyId
                     : filter.groupPropertyId
+              const active = propertyId !== null || (control === 'sort' && props.detailControls && filter.sortDirection === 'desc')
+              const fieldLabel = control === 'sort' && props.detailControls ? t('space.sortBy') : t(`database.${control}`)
+              const unselected = control === 'sort' && props.detailControls ? t('space.sortName') : t('db.none')
               return (
                 <Menu compact dense listClassName={css.popover}
                   key={control}
                   portal
+                  autoFocus
                   open={menu === control}
                   onClose={() => {
                     setMenu(null)
@@ -402,23 +386,26 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                     <button
                       type="button"
                       className={css.tool}
-                      data-active={propertyId !== null}
+                      ref={control === 'filter' ? filterButton : undefined}
+                      data-active={active}
+                      aria-haspopup="menu"
+                      aria-expanded={menu === control}
                       onClick={() => {
                         setMenu(menu === control ? null : control)
                       }}
                     >
                       {control === 'filter' ? <IconSlidersTwoOutlineRegular /> : null}
                       {t(`database.${control}`)}
-                      {propertyId !== null ? <span className={css.dot} /> : null}
+                      {active ? <span className={css.dot} aria-hidden="true" /> : null}
                     </button>
                   }
                 >
                   <div className={css.menu}>
                     <label>
-                      {t(`database.${control}`)}
-                      <SpaceValuePicker label={t(`database.${control}`)} value={propertyId ?? ''}
+                      {fieldLabel}
+                      <SpaceValuePicker label={fieldLabel} value={propertyId ?? ''}
                         locked={false} embedded t={t}
-                        options={[{ id: '', label: t('db.none'), icon: <IconSlidersTwoOutlineRegular /> },
+                        options={[{ id: '', label: unselected, icon: <IconSlidersTwoOutlineRegular /> },
                           ...(props.assignment === undefined ? [] : [
                             { id: databaseSystemFields.assignee, label: t('task.assignee'), icon: <IconAgentPresetOutlineRegular /> },
                             { id: databaseSystemFields.status, label: t('database.status'), icon: <IconChecklistOutlineRegular /> },
@@ -427,10 +414,20 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                             icon: <PropertyIcon type={property.type} /> }))]}
                         onSelect={(value) => {
                           const id = value || null
-                          onView({ ...filter, ...(control === 'filter' ? { filterPropertyId: id }
+                          if (propertyId === id) return
+                          onView({ ...filter, ...(control === 'filter' ? { filterPropertyId: id, filterEquals: null }
                             : control === 'sort' ? { sortPropertyId: id } : { groupPropertyId: id }) })
                         }} />
                     </label>
+                    {control === 'sort' && (props.detailControls || propertyId !== null) && <div className={css.menuField}>
+                      <span>{t('space.sortDirection')}</span>
+                      <SegmentedControl id={sortDirectionId} label={t('space.sortDirection')} value={filter.sortDirection ?? 'asc'}
+                        options={[
+                          { value: 'asc', label: t('space.sortAsc') },
+                          { value: 'desc', label: t('space.sortDesc') },
+                        ]}
+                        onChange={(sortDirection) => { onView({ ...filter, sortDirection }) }} />
+                    </div>}
                     {control === 'filter' && (propertyId === databaseSystemFields.assignee || propertyId === databaseSystemFields.status)
                       ? <SpaceValuePicker label={t('db.equals')} value={filter.filterEquals ?? ''} locked={false} embedded t={t}
                         options={propertyId === databaseSystemFields.assignee
@@ -439,16 +436,24 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                           : [{ id: '', label: t('db.none'), icon: <IconChecklistOutlineRegular /> }, ...RECORD_STATUSES.map(status =>
                             ({ id: status, label: t(`status.${status}`), icon: <IconChecklistOutlineRegular /> }))]}
                         onSelect={(value) => { onView({ ...filter, filterEquals: value }) }} />
-                      : control === 'filter' ? (
-                        <Input
-                          key={`${selected?.id ?? ''}:${filter.filterEquals ?? ''}`}
-                          aria-label={t('db.equals')}
-                          placeholder={t('db.equals')}
-                          defaultValue={filter.filterEquals ?? ''}
-                          onBlur={(event) => {
-                            onView({ ...filter, filterEquals: event.target.value })
-                          }}
-                        />
+                      : control === 'filter' && propertyId !== null ? (
+                        <label>
+                          {t('db.equals')}
+                          <Input
+                            key={`${selected?.id ?? ''}:${propertyId}:${filter.filterEquals ?? ''}`}
+                            aria-label={t('db.equals')}
+                            defaultValue={filter.filterEquals ?? ''}
+                            onBlur={(event) => {
+                              if (event.target.value !== (filter.filterEquals ?? '')) onView({ ...filter, filterEquals: event.target.value })
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                                event.preventDefault()
+                                filterButton.current?.focus()
+                              }
+                            }}
+                          />
+                        </label>
                       ) : null}
                   </div>
                 </Menu>
@@ -473,8 +478,8 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
             </button>}
           </div>
           <div className={css.tools}>
-            <input
-              className={css.search}
+            <Input
+              className={css.search ?? ''}
               aria-label={t('db.search')}
               placeholder={t('db.search')}
               value={search}
@@ -486,6 +491,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
               <IconPlusOutlineRegular />
               {t('database.row')}
             </Button>}
+            {deleteView}
           </div>
         </div>
         {kind === 'dashboard' ? (
@@ -758,39 +764,35 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
       </div>
     )
   if (kind === 'calendar' || kind === 'timeline') {
-    const dateProperty = properties.find(property => property.type === 'date')
+    const dateColumns = properties.filter(property => property.type === 'date')
+    const selectedDate = dateColumns.find(property => property.id === filter.sortPropertyId)
+    const dateProperty = selectedDate ?? dateColumns[0]
+    const endProperty = selectedDate === undefined && kind === 'timeline' ? dateColumns[1] : undefined
+    const dateSource = dateProperty?.name ?? t('teams.peek.due')
+    const source = <p className={css.dateSource}>{dateSource}{endProperty === undefined ? null : <>{' – '}{endProperty.name}</>}</p>
     const dated = rows
       .flatMap((row) => {
         const date =
           dateProperty === undefined ? row.dueAt : cellText(row, dateProperty, values, pages, properties, members)
-        return date == null || date === '' || !Number.isFinite(Date.parse(date))
-          ? []
-          : [{ row, day: date.slice(0, 10) }]
+        if (date == null) return []
+        const from = calendarDay(date)
+        if (from === undefined) return []
+        const end = kind === 'timeline' && endProperty !== undefined
+          ? calendarDay(cellText(row, endProperty, values, pages, properties, members))
+          : undefined
+        return [{ row, day: date.slice(0, 10), start: from, end: Math.max(from, end ?? from) }]
       })
-      .sort((left, right) => left.day.localeCompare(right.day))
-    if (kind === 'timeline')
-      return dated.length === 0 ? (
-        <div className={css.empty}>{t('calendar.empty')}</div>
-      ) : (
-        <ol className={css.timeline}>
-          {dated.map(({ row, day }) => (
-            <li key={row.id}>
-              <time dateTime={day}>{day}</time>
-              <div>
-                {title(row)}{trash(row)}
-                {status(row)}{assignment(row)}
-                <div className={css.chips}>
-                  {properties
-                    .filter(property => property.type !== 'date')
-                    .map(property => (
-                      <span key={property.id}>{cellText(row, property, values, pages, properties, members)}</span>
-                    ))}
-                </div>
-              </div>
-            </li>
-          ))}
-        </ol>
-      )
+      .sort((left, right) => left.start - right.start)
+    if (kind === 'timeline') {
+      const first = dated[0]
+      return <>
+        {source}
+        {first === undefined ? <div className={css.empty}>{t('calendar.empty')}</div> :
+          <DatabaseTimeline dates={dated} first={first.start} label={t('view.timeline')} renderTitle={row => (
+            <>{title(row)}{trash(row)}{status(row)}{assignment(row)}</>
+          )} />}
+      </>
+    }
     const first = new Date(month.getFullYear(), month.getMonth(), 1)
     const start = new Date(first)
     start.setDate(1 - ((first.getDay() + 6) % 7))
@@ -801,6 +803,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
     })
     return (
       <section className={css.calendar}>
+        {source}
         <div className={css.month}>
           <Button
             size="sm"
@@ -919,6 +922,53 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
     </div>
   )
 }
+function calendarDay(text: string): number | undefined {
+  const day = text.slice(0, 10)
+  const milliseconds = Date.parse(day)
+  if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString().slice(0, 10) !== day) return undefined
+  return milliseconds / DAY_MS
+}
+
+function timelineDate(day: number) {
+  const milliseconds = day * DAY_MS
+  return <time dateTime={new Date(milliseconds).toISOString().slice(0, 10)}>{TIMELINE_DATE.format(milliseconds)}</time>
+}
+
+function DatabaseTimeline({ dates, first, label, renderTitle }: {
+  readonly dates: readonly { readonly row: Row; readonly start: number; readonly end: number }[]
+  readonly first: number
+  readonly label: string
+  readonly renderTitle: (row: Row) => ReactNode
+}) {
+  const last = dates.reduce((latest, item) => Math.max(latest, item.end), first)
+  const count = last - first + 1
+  const local = new Date()
+  const today = Date.UTC(local.getFullYear(), local.getMonth(), local.getDate()) / DAY_MS
+  const now = today >= first && today <= last ? (today - first + 0.5) / count * 100 : undefined
+  return <section className={css.timeline} aria-label={label}>
+    <div className={css.timelineAxis} aria-hidden="true">
+      {timelineDate(first)}
+      {last === first ? null : timelineDate(last)}
+    </div>
+    <ol>
+      {dates.map(({ row, start, end }) => (
+        <li key={row.id}>
+          <div className={css.timelineTitle}>{renderTitle(row)}</div>
+          <div className={css.timelineTrack} aria-hidden="true">
+            {now === undefined ? null : <span className={css.timelineToday} style={{ insetInlineStart: `${now}%` }} />}
+            <span className={css.timelineRange} data-past={end < today} data-point={start === end}
+              style={{ insetInlineStart: `${(start - first) / count * 100}%`, width: `${(end - start + 1) / count * 100}%` }} />
+          </div>
+          <div className={css.timelineDates}>
+            {timelineDate(start)}
+            {end === start ? null : <>{' – '}{timelineDate(end)}</>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+}
+
 function DatabaseRowTrash({ row, t, onTrash }: {
   row: Row
   t: Translate

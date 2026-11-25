@@ -9,12 +9,12 @@ import { RequisitionDecision, RequisitionForm } from './RequisitionsTab.tsx'
 import { failureKey, OFFBOARDABLE, transportFailureKey, type WorkforceTranslate } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 import type { WorkforcePort } from './port.ts'
-import type { WorkforceCircleView, WorkforceRequisitionView, WorkforceResidentView } from './types.ts'
+import type { WorkforceCircleView, WorkforceHiringRole, WorkforceRequisitionView, WorkforceResidentView } from './types.ts'
 import css from './Workforce.module.css'
 
 /** The Workforce operation chosen by the member when entering one native conversation. */
 export type WorkforceCreatorRequest =
-  | { readonly kind: 'hire' }
+  | { readonly kind: 'hire'; readonly role?: WorkforceHiringRole }
   | {
     readonly kind: 'offboarding'
     /** Target resident when the Creator was opened from a resident detail. */
@@ -112,6 +112,7 @@ function CreatorBody({ request, sessionId, knownReview, port, t, signal, loadCap
       ? <p role="status">{t('creator.hireSubmitted')}</p>
       : <Button size="sm" variant="accent" onClick={() => { setEditing(true) }}>{t('form.title')}</Button>}
     {editing && <RequisitionForm port={port} t={t} circles={load.circles} loadCapabilities={loadCapabilities}
+      hiringRole={request?.kind === 'hire' ? request.role : undefined}
       onDone={() => { setEditing(false); setSubmitted(true); refreshAttention?.() }}
       onCancel={() => { setEditing(false) }} />}
   </div>

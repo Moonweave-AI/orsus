@@ -38,12 +38,14 @@
     .result { display: grid; place-items: center; margin: 16px auto; width: 58px; height: 58px; border-radius: 22px; color: var(--failure); background: var(--failure-bg); }
     .result svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     [data-outcome="success"] .result { color: var(--success); background: var(--success-bg); }
-    .success, [data-outcome="success"] .failure { display: none; }
-    [data-outcome="success"] .success { display: inline; }
+    .result .success, [data-outcome="success"] .failure { display: none; }
+    [data-outcome="success"] .result .success { display: inline; }
     h1 { margin: 0 0 14px; font-size: 18px; font-weight: 650; }
     p { margin: 0 0 12px; color: var(--muted); }
     p:empty { display: none; }
-    .action { display: inline-block; margin-top: 6px; border: 0; border-radius: 7px; background: var(--text); color: var(--panel); padding: 7px 12px; font: inherit; text-decoration: none; cursor: pointer; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+    .action { display: inline-block; border: 0; border-radius: 7px; background: var(--text); color: var(--panel); padding: 7px 12px; font: inherit; text-decoration: none; cursor: pointer; }
+    .action.failure { background: transparent; color: var(--text); }
     .action[hidden] { display: none; }
     .action:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   </style>
@@ -57,8 +59,10 @@
     <h1>{{title}}</h1>
     <p>{{body}}</p>
     <p>{{hint}}</p>
-    <a class="action success" href="dsh://open">{{return}}</a>
-    <button id="close" class="action failure" type="button" hidden>{{close}}</button>
+    <div class="actions">
+      <a class="action" href="dsh://open">{{return}}</a>
+      <button id="close" class="action failure" type="button" hidden>{{close}}</button>
+    </div>
   </main>
   <script nonce="{{nonce}}">
     const result = document.getElementById('auth-result')

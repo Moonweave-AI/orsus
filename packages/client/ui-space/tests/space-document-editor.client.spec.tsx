@@ -81,6 +81,32 @@ function editor() {
 }
 
 describe('inline space document editing', () => {
+  it('appends a checklist from the visible block menu and preserves the preceding paragraph', async () => {
+    const original: SpaceBlock = { id: 'existing', type: 'paragraph', text: 'Existing text' }
+    const changes: { text: string; blocks: readonly SpaceBlock[]; base: string }[] = []
+    render(<SpaceDocumentEditor {...documentProps([original], changes)} />)
+    const addBlock = screen.getByRole('button', { name: en['editor.addBlock'] })
+    fireEvent.click(addBlock)
+    const option = await screen.findByRole('menuitem', { name: en['editor.todo'] })
+    option.focus()
+    fireEvent.keyDown(option, { key: 'Escape' })
+    expect(document.activeElement).toBe(addBlock)
+    expect(changes).toEqual([])
+    fireEvent.click(addBlock)
+    fireEvent.click(await screen.findByRole('menuitem', { name: en['editor.todo'] }))
+    await act(async () => {
+      editor().update(() => {
+        const last = $getRoot().getLastChild()
+        if (!$isElementNode(last)) throw new Error('Expected a list')
+        const item = last.getFirstChild()
+        if (!$isElementNode(item)) throw new Error('Expected a checklist item')
+        item.append($createTextNode('Review publishing checklist'))
+      }, { discrete: true })
+    })
+    expect(changes.at(-1)?.blocks[0]).toEqual(original)
+    expect(changes.at(-1)?.text).toContain('- [ ] Review publishing checklist')
+  })
+
   it('keeps unlabeled code literal and excludes its language controls from saved source', async () => {
     const block: SpaceBlock = { id: 'plain-code', type: 'code', language: null, text: 'const value = "literal"\n---' }
     const changes: { text: string; blocks: readonly SpaceBlock[]; base: string }[] = []

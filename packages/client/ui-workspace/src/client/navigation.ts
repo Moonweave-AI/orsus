@@ -9,6 +9,7 @@ import type {
   SessionReference,
   SessionTarget,
   SessionListState,
+  SessionSummary,
 } from '@moonweaveai/dsh-api-session-controller/client'
 // Type-only: pulls the `agentPreset` Session projection value into this program.
 import type {} from '@moonweaveai/dsh-agent-preset-registry/types'
@@ -19,7 +20,7 @@ import type {
 } from '@moonweaveai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { NavigationDestination } from '@moonweaveai/dsh-client-ui-layout/client'
-import type { DraftInitializationOptions } from '@moonweaveai/dsh-client-ui-conversation/client'
+import type { DraftInitializationOptions, EmptyHeroPresentation } from '@moonweaveai/dsh-client-ui-conversation/client'
 import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { SessionHierarchyRegistry } from './session-hierarchy.ts'
@@ -39,6 +40,8 @@ export interface StartSessionOptions extends DraftInitializationOptions, Session
   readonly fresh?: boolean
   /** Prepare the retained Session after any draft setup and before navigation commits. */
   readonly onPrepared?: (sessionId: SessionId) => void
+  /** Localized hero copy for a fresh blank Session, shown before its first message. */
+  readonly emptyHero?: EmptyHeroPresentation
 }
 
 /** Source to return to from a native Conversation opened by a domain. */
@@ -53,6 +56,12 @@ export interface SessionNavigationOptions {
 export interface UiWorkspace {
   /** Domain-owned, authorized sidebar group paths. */
   readonly sessionHierarchy: SessionHierarchyRegistry
+  /**
+   * Exclude dedicated drafts from automatic blank Session reuse.
+   * @param excludes - Predicate over an eligible candidate's catalog row.
+   * @returns Disposer for the predicate.
+   */
+  registerBlankReuseGuard(excludes: (session: SessionSummary) => boolean): () => void
   /**
    * Use an optional palette for the existing Session search shortcut.
    * The workspace search button continues to open workspace search.
@@ -197,6 +206,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     readonly attempt: Promise<SessionId>
   }>()
   private readonly lifetime = new AbortController()
+  private openingWorkspace: AbortSignal | undefined
+  private readonly blankReuseGuards = new Set<(session: SessionSummary) => boolean>()
   /** Session ids in the last ready catalog. An open Session leaves when a later catalog drops it. */
   private listedIds = new Set<SessionId>()
   private readonly selection = createSnapshotStore<MainSelection>(
@@ -239,6 +250,11 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     return this.connectBlank(workspaceId, options)
   }
 
+  registerBlankReuseGuard(excludes: (session: SessionSummary) => boolean): () => void {
+    this.blankReuseGuards.add(excludes)
+    return () => { this.blankReuseGuards.delete(excludes) }
+  }
+
   /**
    * @param reuse - preset for the reused or created blank; absent creates a fresh Session.
    */
@@ -271,8 +287,10 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const sessions = this.sessions.list.getSnapshot()
     const blank = sessions.ids.find((id) => {
       const summary = sessions.byId[id]
-      return summary !== undefined && summary.blank && summary.cwd === workspace.path
-        && workspace.sessionIds.includes(id) && !archived.includes(id)
+      if (summary === undefined || !summary.blank || summary.cwd !== workspace.path
+        || !workspace.sessionIds.includes(id) || archived.includes(id)) return false
+      for (const excludes of this.blankReuseGuards) if (excludes(summary)) return false
+      return true
     })
     return this.createNamed({
       workspaceId: workspace.workspaceId,
@@ -340,17 +358,20 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     options: (Pick<StartSessionOptions, 'agentPreset' | 'fresh'> & SessionNavigationOptions) | undefined,
   ): Promise<void> {
     const navigation = AbortSignal.any([this.ctx.layout.beginNavigation(), this.lifetime.signal])
-    let sessionId: SessionId
+    this.openingWorkspace = navigation
     try {
-      sessionId = await this.connectBlank(workspaceId, options)
-    } catch (error: unknown) {
-      // Reported here, not in connectWorkspace: startup restoration calls that
-      // directly and stays console-only.
-      if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
-      throw error
+      let sessionId: SessionId
+      try {
+        sessionId = await this.connectBlank(workspaceId, options)
+      } catch (error: unknown) {
+        // Startup restoration calls connectWorkspace directly and reports to the console.
+        if (!navigation.aborted) this.notify({ kind: 'createFailed', message: creationFailureMessage(error) })
+        throw error
+      }
+      if (!navigation.aborted) this.replaceMain(sessionId, navigation, 'reveal', beforeOpen, options)
+    } finally {
+      if (this.openingWorkspace === navigation) this.openingWorkspace = undefined
     }
-    if (navigation.aborted) return
-    this.replaceMain(sessionId, navigation, 'reveal', beforeOpen, options)
   }
 
   async forkSession(
@@ -367,7 +388,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   startSession(workspaceId?: WorkspaceId, options?: StartSessionOptions): void {
-    const { agentPreset, fresh, source, label, onPrepared, ...draftOptions } = options ?? {}
+    const { agentPreset, fresh, source, label, onPrepared, emptyHero, ...draftOptions } = options ?? {}
     const initializeDraft = draftOptions.prompt !== undefined || draftOptions.clearPreviousDraft === true
     const workspace = this.workspaces.list.getSnapshot()
     const sessions = this.sessions.list.getSnapshot()
@@ -380,18 +401,23 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       : undefined
     const target = workspaceId ?? currentWorkspaceId ?? recent
     if (target === undefined) {
-      if (initializeDraft || onPrepared !== undefined) {
+      if (initializeDraft || onPrepared !== undefined || emptyHero !== undefined) {
         this.notify({ kind: 'createFailed', message: this.ctx.locale.bind('workspace')('draft.workspaceRequired') })
         return
       }
       this.clearMain()
       return
     }
-    const beforeOpen = initializeDraft || onPrepared !== undefined ? (id: SessionId): void => {
-      if (initializeDraft) {
+    const beforeOpen = initializeDraft || onPrepared !== undefined || emptyHero !== undefined ? (id: SessionId): void => {
+      if (initializeDraft || emptyHero !== undefined) {
         const binding = this.sessions.binding(id)
         if (binding === undefined) this.draftPreparationFailed()
-        this.prepareDraft(binding, draftOptions)
+        if (initializeDraft) this.prepareDraft(binding, draftOptions)
+        if (emptyHero !== undefined) {
+          const conversation = this.ctx.get('conversation')
+          if (conversation === undefined) this.draftPreparationFailed()
+          conversation.setEmptyHero(binding, emptyHero)
+        }
       }
       onPrepared?.(id)
     } : undefined
@@ -402,8 +428,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }
     const opening = options === undefined
       ? this.openWorkspaceSession(target, undefined, undefined)
-      : fresh === true
-        ? this.openWorkspaceSession(target, beforeOpen, { ...navigationOptions, fresh })
+      : fresh === true || emptyHero !== undefined
+        ? this.openWorkspaceSession(target, beforeOpen, { ...navigationOptions, fresh: true })
         : this.openWorkspace(target, beforeOpen, navigationOptions)
     void opening.catch(
       (reason: unknown) => { console.warn('new session failed:', reason) },
@@ -490,6 +516,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
         initial = 'done'
         return
       }
+      if (this.openingWorkspace?.aborted === false) return
       initial = 'connecting'
       void this.restoreSelection(workspace, sessions).then(
         () => { initial = 'done' },

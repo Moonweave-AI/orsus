@@ -159,6 +159,7 @@ export function Composer({ residents, placeholder, t, draft, onDraft, onSend, ad
           <div
             ref={wrap}
             className={css.mentionWrap}
+            data-typing={query !== undefined || undefined}
             onKeyDown={menuKey}
             onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeMenu() }}
           >
@@ -188,7 +189,7 @@ export function Composer({ residents, placeholder, t, draft, onDraft, onSend, ad
           </div>
         </div>
         <Tooltip label={t('composer.send')}>
-          <Button variant="primary" size="sm" type="submit" className={css.sendButton}
+          <Button variant="accent" size="sm" type="submit" className={css.sendButton}
             aria-label={t('composer.send')} disabled={sending || !canSend} icon={<IconSendOutlineRegular size={16} />} />
         </Tooltip>
       </div>

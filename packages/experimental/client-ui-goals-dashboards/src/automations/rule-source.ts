@@ -1,7 +1,7 @@
 /** Rule provider that lists the editor's rules inside the shared Automations page. */
 import type { Context } from '@moonweaveai/cordis'
 import type {
-  AutomationRuleDetailProps, AutomationRuleFeed, AutomationRuleRow, AutomationRuleSource,
+  AutomationRuleDetailProps, AutomationRuleFeed, AutomationRuleProposalProps, AutomationRuleRow, AutomationRuleSource,
 } from '@moonweaveai/dsh-client-ui-schedule/client'
 import type { ComponentType } from 'react'
 import { compileDraft } from './compile.ts'
@@ -19,6 +19,8 @@ export interface RuleSourceDeps {
   readonly t: AutomationsTranslate
   /** Member-gated detail editor. */
   readonly Detail: ComponentType<AutomationRuleDetailProps>
+  /** Member-gated transcript card for a creator proposal. */
+  readonly Proposal?: ComponentType<AutomationRuleProposalProps>
 }
 
 /**
@@ -34,6 +36,7 @@ export function ruleRow(card: AutomationCard, t: AutomationsTranslate): Automati
     id: card.id,
     title: card.name,
     summary: () => [kindLabel(t, 'trigger', card.draft.triggerKind), card.scopeTitle].filter(part => part !== '').join(' · '),
+    executionSubject: () => t('catalog.ruleEngine'),
     inactive: !card.enabled || card.origin !== 'native' || !card.authorizerActive,
   }
 }
@@ -77,7 +80,7 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
         publish(unavailable(failureKey(result.error)))
         return
       }
-      const { rules, truncated } = result.value
+      const { rules, truncated, canReviewProposals } = result.value
       publish({
         status: 'ready',
         rows: rules.map((card) => {
@@ -85,6 +88,9 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
           const latest = card.latest
           return {
             ...row,
+            ...(card.recentRuns === undefined ? {} : { recentRuns: card.recentRuns.map(run => ({
+              id: run.id, at: run.startedAt, outcome: run.outcome,
+            })) }),
             ...(latest === undefined ? {} : { latestRun: { at: latest.startedAt, outcome: latest.outcome }, latest: () =>
               `${t(outcomeKey(latest.outcome))} · ${new Date(latest.startedAt).toLocaleString()}` }),
             ...(card.editable !== true || compileDraft(card.draft, result.value.limits) === undefined ? {} : {
@@ -92,6 +98,7 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
             }),
           }
         }),
+        ...(canReviewProposals === true ? { canReviewProposals } : {}),
         ...truncated ? { notice: () => t('truncated') } : {},
       })
     }, () => {
@@ -133,5 +140,6 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
     getSnapshot: () => feed,
     refresh: () => { if (listeners.size > 0) load() },
     Detail,
+    ...(deps.Proposal === undefined ? {} : { Proposal: deps.Proposal }),
   }
 }

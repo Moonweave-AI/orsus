@@ -7,7 +7,7 @@
 import { Context } from '@moonweaveai/cordis'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-experimental-budget'
-import type {} from '@moonweaveai/dsh-experimental-objectives'
+import type { KeyResultView } from '@moonweaveai/dsh-experimental-objectives'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-signals'
 import type {} from '@moonweaveai/dsh-experimental-workforce'
@@ -25,7 +25,7 @@ import type { SignalsControllerConfig } from '../signals/controller.ts'
 import { mutedRadarSources, radarKey } from '../signals/preferences.ts'
 import { SignalVisibility } from '../signals/visibility.ts'
 import { canServeLocalSpace, type LocalPageScope } from '../local-space.ts'
-import { projectCards, type ProjectInput, type ProjectObjective, type ProjectStory, type ProjectTask } from './project.ts'
+import { canInheritSpaceAccess, goalHistoryPoints, objectivePoints, projectCards, taskStatusPoints, type GoalHistory, type ProjectInput, type ProjectObjective, type ProjectStory, type ProjectTask } from './project.ts'
 import type { DashboardDocument, DashboardEditRequest, DashboardPageSummary, DashboardPulse, DashboardTrashRequest, DashboardView, RewriteRequest } from './types.ts'
 
 /** Dashboard tunables after validation. */
@@ -79,6 +79,7 @@ interface ObjectiveBranch {
   readonly objective: { readonly id: string; readonly title: string }
   readonly progress: number
   readonly children: readonly ObjectiveBranch[]
+  readonly keyResults?: readonly KeyResultView[]
 }
 
 /**
@@ -205,20 +206,39 @@ export class DashboardsController extends TypertRemoteService {
   /**
    * List dashboard pages in the caller's Space that the caller can read now.
    * @param signal - cancels the scan.
-   * @returns page identity and current head, without card bodies.
+   * @returns page identity, current head and caller-authorized chart previews.
    */
   @Remote
   async list(signal: AbortSignal): Promise<readonly DashboardPageSummary[]> {
     signal.throwIfAborted()
     const member = this.authenticate()
     const rows: DashboardPageSummary[] = []
+    const previews = new Map<'task-status' | 'objectives' | 'goal-history', readonly number[]>()
     for (const page of this.ctx.spaceRegistry.listPages(member.spaceId)) {
       signal.throwIfAborted()
       if (page.mediaType !== DASHBOARD_MEDIA_TYPE || page.lifecycle !== 'active') continue
       if (!this.can(page.id, member.principalId, 'read')) continue
       const shared = this.isShared(page)
       try {
-        rows.push({ ...summary(page, this.parseHead(page)), shared })
+        const document = this.parseHead(page)
+        const pageSummary = summary(page, document)
+        let preview: DashboardPageSummary['preview']
+        for (const card of document.cards) {
+          if (card.kind !== 'line' && card.kind !== 'bar' && card.kind !== 'pie') continue
+          let values = previews.get(card.source)
+          if (values === undefined) {
+            const points = card.source === 'task-status' ? taskStatusPoints(this.tasks(member, signal).tasks)
+              : card.source === 'goal-history' ? this.objectives(member, signal, true).goalHistory?.points ?? []
+                : objectivePoints(this.objectives(member, signal).objectives)
+            values = points.map(point => point.value)
+            previews.set(card.source, values)
+          }
+          if (values.length > 0) {
+            preview = { kind: card.kind, values }
+            break
+          }
+        }
+        rows.push({ ...pageSummary, shared, ...(preview === undefined ? {} : { preview }) })
       } catch (error) {
         if (!(error instanceof RemoteError) || error.code !== 'dashboard/invalid-document') throw error
         rows.push({ ...summary(page), shared })
@@ -335,7 +355,8 @@ export class DashboardsController extends TypertRemoteService {
     } else if (operation?.kind === 'create-summary') {
       this.text(operation.id)
       if (cards.some(card => card.id === operation.id || card.kind === 'agent-summary')) throw refused('card-id')
-      if (this.config.maxSources === 0 || summaryFacts(projectCards({ cards }, this.gather(member, signal), signal)).length === 0) {
+      if (this.config.maxSources === 0
+        || summaryFacts(projectCards({ cards }, this.gather(member, signal, { cards }), signal)).length === 0) {
         throw refused('summary-source')
       }
       cards.push({ kind: 'agent-summary', id: operation.id, title: operation.title, body: operation.body,
@@ -404,7 +425,7 @@ export class DashboardsController extends TypertRemoteService {
       const page = this.writable(active, pageId)
       registry.assertPageAction(pageId, active.principalId, 'share')
       const audience = registry.pageAudience(pageId)
-      if (audience === 'team' || shared && !this.canInheritSpaceAccess(page)) throw refused('share-policy')
+      if (audience === 'team' || shared && !canInheritSpaceAccess(this.ctx.spaceRegistry, page)) throw refused('share-policy')
       if (page.headRevisionId !== expectedHeadId || (audience === 'space') !== expectedShared) throw conflict()
     }
     await this.guard(() => registry.setAudience(pageId, shared ? 'space' : 'private', member.principalId, authorize))
@@ -418,22 +439,7 @@ export class DashboardsController extends TypertRemoteService {
     readonly spaceId: string
     readonly aclMode: string
   }): boolean {
-    return this.ctx.spaceRegistry.pageAudience(page.id) === 'space' && this.canInheritSpaceAccess(page)
-  }
-
-  private canInheritSpaceAccess(page: { readonly parentId: string | null; readonly spaceId: string; readonly aclMode: string }): boolean {
-    const registry = this.ctx.spaceRegistry
-    if (page.aclMode !== 'inherit' || registry.getSpace(page.spaceId)?.settings.memberCanReadInherited !== true) return false
-    const seen = new Set<string>()
-    let parentId = page.parentId
-    while (parentId !== null) {
-      const parent = registry.getPage(parentId)
-      if (parent === undefined || parent.spaceId !== page.spaceId || parent.lifecycle !== 'active' || parent.aclMode !== 'inherit'
-        || registry.pageAudience(parentId) !== 'space' || seen.has(parentId)) return false
-      seen.add(parentId)
-      parentId = parent.parentId
-    }
-    return true
+    return this.ctx.spaceRegistry.pageAudience(page.id) === 'space' && canInheritSpaceAccess(this.ctx.spaceRegistry, page)
   }
 
   private limits(): DashboardLimits {
@@ -465,9 +471,9 @@ export class DashboardsController extends TypertRemoteService {
     const audience = this.ctx.spaceRegistry.pageAudience(page.id)
     return {
       page: { ...summary(page, document), shared },
-      cards: projectCards(document, this.gather(member, signal), signal),
+      cards: projectCards(document, this.gather(member, signal, document), signal),
       canEdit,
-      canShare: canEdit && audience !== 'team' && this.canInheritSpaceAccess(page)
+      canShare: canEdit && audience !== 'team' && canInheritSpaceAccess(this.ctx.spaceRegistry, page)
         && this.can(page.id, member.principalId, 'share'),
       ...(shared ? { reference: contentReferenceLink({ type: 'page', spaceId: page.spaceId, pageId: page.id }) } : {}),
     }
@@ -525,9 +531,9 @@ export class DashboardsController extends TypertRemoteService {
     }))
   }
 
-  private gather(member: VerifiedSpaceMember, signal: AbortSignal): ProjectInput {
+  private gather(member: VerifiedSpaceMember, signal: AbortSignal, document: DashboardDocument): ProjectInput {
     const tasks = this.tasks(member, signal)
-    const objectives = this.objectives(member, signal)
+    const objectives = this.objectives(member, signal, document.cards.some(card => card.kind === 'line' && card.source === 'goal-history'))
     const workforce = this.workforce(member, signal)
     const stories = this.stories(member, signal)
     const registry = this.ctx.spaceRegistry
@@ -535,8 +541,8 @@ export class DashboardsController extends TypertRemoteService {
       .filter(row => row.status === 'active')
       .map(row => [row.principalId, registry.getPrincipal(row.principalId)?.displayName]))
     return {
-      tasks: tasks.tasks, tasksTruncated: tasks.truncated,
-      objectives: objectives.objectives, objectivesStatus: objectives.objectivesStatus,
+      tasks: tasks.tasks, tasksTruncated: tasks.truncated, sampledAt: Date.now(),
+      ...objectives,
       workforce: workforce.counts, workforceStatus: workforce.workforceStatus,
       stories: stories.stories, storiesTruncated: stories.storiesTruncated, storiesStatus: stories.storiesStatus,
       lanes: [...roster].map(([id, name]) => ({ id, name: name ?? id })),
@@ -557,26 +563,28 @@ export class DashboardsController extends TypertRemoteService {
         truncated = true
         break
       }
-      tasks.push({ id: page.id, title: page.title, status: page.status, assigneeId: page.assigneeAgentId })
+      tasks.push({ id: page.id, title: page.title, status: page.status, assigneeId: page.assigneeAgentId, createdAt: page.createdAt })
     }
     return { tasks, truncated }
   }
 
   private objectives(
-    member: VerifiedSpaceMember, signal: AbortSignal,
-  ): { readonly objectives: ProjectObjective[]; readonly objectivesStatus: 'ok' | 'unavailable' } {
+    member: VerifiedSpaceMember, signal: AbortSignal, history = false,
+  ): { readonly objectives: ProjectObjective[]; readonly objectivesStatus: 'ok' | 'unavailable'; readonly goalHistory?: GoalHistory } {
     if (member.spaceId !== this.config.spaceId) return { objectives: [], objectivesStatus: 'unavailable' }
     try {
       const objectives: ProjectObjective[] = []
+      const results: KeyResultView[] = []
       const walk = (nodes: readonly ObjectiveBranch[], root: boolean): void => {
         for (const node of nodes) {
           signal.throwIfAborted()
           objectives.push({ id: node.objective.id, title: node.objective.title, progress: node.progress, root })
+          if (history && root && node.keyResults !== undefined) results.push(...node.keyResults)
           walk(node.children, false)
         }
       }
       walk(this.ctx.objectives.tree(), true)
-      return { objectives, objectivesStatus: 'ok' }
+      return { objectives, objectivesStatus: 'ok', ...(history ? { goalHistory: goalHistoryPoints(results, Date.now(), signal) } : {}) }
     } catch (error: unknown) {
       if (isAbort(error)) throw error
       return { objectives: [], objectivesStatus: 'unavailable' }

@@ -817,8 +817,9 @@ const TOOL_PACKAGES: ToolPackage[] = [
       const unavailable = (): never => { throw new Error('gen-tool-catalog: agent-bus operations are unavailable during schema harvest') }
       ctx.provide('agentBus', {
         openThread: unavailable, send: unavailable, handoff: unavailable,
-        revokeResident: unavailable, restoreResident: unavailable, freeze: unavailable, unfreeze: unavailable,
-        thread: unavailable, threads: unavailable, read: unavailable, triggering: unavailable,
+        revokeResident: unavailable, restoreResident: unavailable, isResidentRevoked: unavailable,
+        freeze: unavailable, unfreeze: unavailable,
+        thread: unavailable, threads: unavailable, read: unavailable, activity: unavailable, triggering: unavailable,
         onEnvelope: unavailable, registerDirectory: unavailable, observe: unavailable,
       } satisfies AgentBusService)
       ctx.provide('residentBindings', { boundResidentId: () => undefined })

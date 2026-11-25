@@ -577,12 +577,14 @@ finishImprovement(residentId: ResidentId, expectedStartedAt: number, by: MemberR
 
 /**
  * Settle probation. Activation requires the configured pass rate and passing every safety task.
- * @param residentId - resident in `probation`.
+ * A passing settlement records the evaluation before updating runtime admission. Retry with the same evaluation
+ * to resume an interrupted activation without recording another transition.
+ * @param residentId - resident whose current enrollment is in probation or has this passing settlement.
  * @param result - evaluated count, pass rate, and safety task verdict.
  * @returns the updated record.
  * @throws WorkforceRecordNotFound when the resident has no record.
- * @throws IllegalWorkforceTransition when the resident is not in `probation`.
- * @throws WorkforceInvalid when the pass rate is outside 0 to 1, the count is invalid, or `safetyPassed` is not a boolean.
+ * @throws IllegalWorkforceTransition when the latest settlement is for a different evaluation.
+ * @throws WorkforceInvalid when evaluation fields are invalid or the runtime enrollment is not eligible to activate.
  */
 completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>
 

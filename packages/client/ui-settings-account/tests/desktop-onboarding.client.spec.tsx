@@ -89,8 +89,11 @@ it('stays on credit after the viewer returns from the shared recharge page', asy
 
 it('allows both purposes and retains choices across back navigation', async () => {
   const operations = mount('purpose')
-  expect(screen.queryByRole('button', { name: zh.onboardingContinue })).toBeNull()
+  const next = screen.getByRole<HTMLButtonElement>('button', { name: zh.onboardingContinue })
+  expect(next.disabled).toBe(true)
   await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: zh.onboardingOffice })) })
+  expect(screen.getByRole('button', { name: zh.onboardingContinue })).toBe(next)
+  expect(next.disabled).toBe(false)
   await act(async () => { fireEvent.click(screen.getByRole('checkbox', { name: zh.onboardingDevelopment })) })
   expect(operations.update).toHaveBeenLastCalledWith({ purpose: 'both' })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: zh.onboardingContinue })) })

@@ -96,6 +96,7 @@ function fixture(options: Options = {}) {
   } as never)
   ctx.provide('org', { circle: (id: string) => id === 'circ-1' ? { id, name: 'Product engineering' } : undefined } as never)
   ctx.provide('spaceRegistry', {
+    getSpace: (id: string) => id === SPACE ? { title: 'Launch Space' } : undefined,
     listMembers: () => [],
     getPrincipal: (id: string) => {
       if (options.brokenPrincipal === true) throw new Error('registry offline')
@@ -176,6 +177,7 @@ describe('channels', () => {
         chatChannel(),
         chatChannel({ id: 'chan-2', scope: { kind: 'project', ref: 'proj-9' }, projectionOf: undefined, members: [human(ME), human('gone'), human('ada'), agent('missing')] }),
         chatChannel({ id: 'chan-3', scope: { kind: 'space', ref: 'other-space' }, projectionOf: 'circ-unknown' }),
+        chatChannel({ id: 'chan-4', projectionOf: undefined }),
       ],
       principals: { ada: 'Ada Lovelace', [ME]: 'Mika' },
     })
@@ -192,6 +194,7 @@ describe('channels', () => {
       ],
     })
     expect(view.channels[1]).toMatchObject({ name: 'proj-9', projection: false, canConvert: false })
+    expect(view.channels[3]).toMatchObject({ name: 'Launch Space', projection: false, canConvert: true })
     expect(view.channels[1]?.members).toEqual([
       { kind: 'human', id: ME, name: 'Mika' },
       { kind: 'human', id: 'gone', name: 'gone' },

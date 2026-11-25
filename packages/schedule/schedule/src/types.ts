@@ -217,10 +217,14 @@ export type ScheduleCatalogEntry = ScheduleRecord & {
   readonly status: 'active' | 'inactive'
   /** Paused tasks retain their rule and history, with their timer disabled. */
   readonly paused?: true
+  /** The original proposal still awaits approval. */
+  readonly reviewRequired?: true
   /** Latest explicit Run now request and its recorded delivery state. */
   readonly manualRun?: ScheduleManualRun
   /** Most recent durably acknowledged inbox delivery, when available. */
   readonly lastDelivery?: ScheduleDeliveryReceipt
+  /** At most fourteen saved inbox deliveries, newest first in append order. */
+  readonly recentDeliveries?: readonly ScheduleDeliveryReceipt[]
 }
 
 /** Pause or resume one active task in its original Session. */
@@ -228,6 +232,8 @@ export interface SchedulePauseRequest {
   readonly id: ScheduleId
   readonly sessionId: SessionId
   readonly paused: boolean
+  /** Require the task to still be an unapproved proposal before changing it. */
+  readonly reviewRequired?: true
 }
 
 /** Result of a committed pause or resume, or a refusal with no write. */
@@ -240,6 +246,8 @@ export interface ScheduleTrashRequest {
   readonly id: ScheduleId
   readonly sessionId: SessionId
   readonly trashed: boolean
+  /** Require the task to still be an unapproved proposal before changing it. */
+  readonly reviewRequired?: true
 }
 
 /** Identity and outcome of the latest explicit run request. */
@@ -260,7 +268,7 @@ export interface ScheduleRunNowRequest {
 /** Dispatch is serialized with timers and refusal never queues a message. */
 export type ScheduleRunNowResult =
   | { readonly state: 'delivered' | 'unconfirmed' }
-  | { readonly state: 'refused'; readonly code: 'schedule_not_found' | 'schedule_ended' | 'stale_run' | 'subagent_session' | 'session_archived' }
+  | { readonly state: 'refused'; readonly code: 'schedule_not_found' | 'schedule_ended' | 'schedule_review_required' | 'stale_run' | 'subagent_session' | 'session_archived' }
 
 /** Creates one durable reminder record. */
 export interface ScheduleCreateChange {
@@ -378,8 +386,8 @@ export type ScheduleToolError =
   | SubagentSessionError
   | InternalScheduleError
 
-/** Canonical `schedule_create` value. */
-export type ScheduleCreateValue = ScheduleView | ScheduleToolError
+/** Canonical `schedule_create` value. A proposal is stored but awaits approval. */
+export type ScheduleCreateValue = (ScheduleView & { readonly reviewRequired?: true }) | ScheduleToolError
 
 /** Canonical `schedule_list` value. */
 export type ScheduleListValue = ScheduleView[] | ScheduleToolError
@@ -427,12 +435,29 @@ export interface ScheduleCreateRequest {
   weekly?: WeeklyInput
   /** Five-field cron expression evaluated in an explicit IANA zone. */
   cron?: CronInput
+  /** Store a paused proposal that requires explicit user approval to run. */
+  review_required?: boolean
 }
 
 /** Session-scoped task list, without Agent activation. */
 export interface ScheduleListRequest {
   /** Original Session binding. */
   sessionId: SessionId
+}
+
+/** Owner-submitted reminder form and its existing delivery conversation. */
+export interface ScheduleFormCreateRequest {
+  /** Existing ordinary Session receiving the reminder. */
+  readonly sessionId: SessionId
+  /** Instruction, name and one timing selector. Saving the form enables the reminder. */
+  readonly schedule: Omit<ScheduleCreateRequest, 'review_required'>
+}
+
+declare module '@moonweaveai/dsh-typert-protocol' {
+  interface RemoteErrorDetailsMap {
+    /** The caller or target Session is ineligible for the reminder form. */
+    'schedule/form-unavailable': Record<string, never>
+  }
 }
 
 /** Delete request identifying a task within its original Session binding. */

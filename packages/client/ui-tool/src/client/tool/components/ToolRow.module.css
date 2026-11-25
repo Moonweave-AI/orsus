@@ -188,6 +188,11 @@
   font: var(--dsw-font-markdown-code-block-small);
 }
 
+.root[data-tool="web_fetch"][data-state="error"] .ioCard {
+  border-color: transparent;
+  background: var(--dsw-alias-state-error-tertiary);
+}
+
 /* One card section (IN or OUT): the gutter-label grid, capped and scrolling
    independently so a long input never buries a short output (and vice versa). */
 .ioSection {

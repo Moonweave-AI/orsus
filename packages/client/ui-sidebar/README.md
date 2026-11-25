@@ -45,7 +45,7 @@ Selecting a different top-level panel starts a new contextual trail at that pane
 
 The shell arranges registered panels under Personal, Organization, Work, Automation, and Insights, followed by Plugins. A group appears when it has at least one registered panel. Other registered panels follow in registration order. The groups start expanded and stay folded until you reopen them or reload. Work has a static heading above Projects & tasks. The 56px Web rail shows all member icons.
 
-Narrow windows show a navigation drawer. Use the header button below 1024px and More in the tab bar at 760px or narrower. Escape closes the drawer and restores focus to the opener.
+Narrow windows show a navigation drawer. Use the header button below 1024px and More in the tab bar at 760px or narrower. Escape closes the drawer and restores focus to the opener. The opener retains focus when it moves between the header and tab bar.
 
 ### Collapse behavior
 

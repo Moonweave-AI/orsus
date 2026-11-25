@@ -51,9 +51,11 @@ A non-integer or non-positive value fails when the loader validates the config. 
 | `send(sender, draft, origin?)` | Delivers one envelope. `from`, `hop`, and `causedBy` on the draft are rejected. |
 | `freeze(threadId, reason, actor)` | Freezes an open thread. A human, the starter, or the starter's coordinator may call it. |
 | `unfreeze(threadId, actor)` | Opens a frozen thread. The same actors may call it. |
+| `isResidentRevoked(resident)` | Reads whether offboarding still bars new Bus work for this resident. |
 | `thread(threadId)` | Reads one thread, or `undefined`. |
 | `threads(participant)` | Lists that member's threads, newest first. |
 | `read(threadId, reader)` | Reads the thread and its envelopes for a participant. |
+| `activity(threadIds)` | Reads the latest delivery metadata and configured hop limit for selected threads. Host consumers authorize each thread and endpoint before disclosure. |
 | `triggering(sessionId, sender)` | The envelope that session may reply to, if the sender was a delivered recipient. |
 | `onEnvelope(listener)` | Called after delivery records are stored. |
 | `registerDirectory(directory)` | Supplies `members`, `coordinatorOf`, and `owner`. |

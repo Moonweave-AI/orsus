@@ -1,7 +1,7 @@
 /** Permission-filtered Teams queries through the shared client resource lifecycle. */
 import type { ResourceProvider, ResourceSnapshot } from '@moonweaveai/dsh-client-resources/client'
 import type { Context } from '@moonweaveai/cordis'
-import type { TeamOverview, SpaceReviewState, SpaceProjectExecutionState } from '@moonweaveai/dsh-api-space-controller/types'
+import type { TeamOverview, SpaceReviewState, SpaceProjectExecutionState, SpaceTaskRunMetrics } from '@moonweaveai/dsh-api-space-controller/types'
 import type { TeamTask, TeamTaskGroup, TeamTaskPage, TeamActivityPage, TaskOutputHistoryPage, VerificationTargetView, VerificationHistory, ReferenceSourceGroup } from '@moonweaveai/dsh-space/types'
 import { RemoteError, remoteErrorOf } from '@moonweaveai/dsh-typert-protocol'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
@@ -13,6 +13,7 @@ type TeamResource = { readonly kind: 'overview'; readonly value: TeamOverview }
   | { readonly kind: 'review'; readonly value: SpaceReviewState }
   | { readonly kind: 'project-execution'; readonly value: SpaceProjectExecutionState }
   | { readonly kind: 'task-output-history'; readonly value: TaskOutputHistoryPage }
+  | { readonly kind: 'task-run-metrics'; readonly value: SpaceTaskRunMetrics | null }
   | { readonly kind: 'verification-targets'; readonly value: readonly VerificationTargetView[] }
   | { readonly kind: 'verification-history'; readonly value: VerificationHistory }
   | { readonly kind: 'reference-sources'; readonly value: readonly ReferenceSourceGroup[] }
@@ -54,7 +55,7 @@ export function teamAddress(spaceId: string, actorId: string, kind: TeamResource
  * @returns the shared-resource provider with cancellation and retained-error behavior.
  */
 export function teamResourceProvider(remote: Pick<Context['remote']['teams'], 'overview' | 'tasks' | 'task' | 'history' | 'activity'>
-  & Pick<Context['remote']['space'], 'nativeReviewState' | 'nativeProjectState' | 'taskOutputHistory' | 'verificationTargets' | 'verificationHistory' | 'referenceSources'>,
+  & Pick<Context['remote']['space'], 'nativeReviewState' | 'nativeProjectState' | 'taskOutputHistory' | 'taskRunMetrics' | 'verificationTargets' | 'verificationHistory' | 'referenceSources'>,
 subscribe: (listener: () => void) => () => void,
 currentActor: () => string): ResourceProvider<'team'> {
   return { protocol: 'team', async *open(address, { signal }) {
@@ -67,6 +68,9 @@ currentActor: () => string): ResourceProvider<'team'> {
     let wake = Promise.withResolvers<void>()
     const notify = (): void => { changed = true; wake.resolve() }
     const stop = subscribe(notify)
+    // Model steps commit in the Session log independently of Space change notifications.
+    const timer = url.pathname === '/task-run-metrics' && url.searchParams.get('live') === '1'
+      ? setInterval(notify, 2_000) : undefined
     signal.addEventListener('abort', notify, { once: true })
     const aborted = (): boolean => signal.aborted
     try {
@@ -82,6 +86,10 @@ currentActor: () => string): ResourceProvider<'team'> {
           } else if (url.pathname === '/task-output-history') {
             const response = await remote.taskOutputHistory({ taskId: url.searchParams.get('taskId') ?? '', actorId, cursor })
             result = response.ok ? { ok: true, value: { kind: 'task-output-history', value: response.value } } : response
+          } else if (url.pathname === '/task-run-metrics') {
+            const response = await remote.taskRunMetrics({ taskId: url.searchParams.get('taskId') ?? '',
+              runId: url.searchParams.get('runId') ?? '', actorId }, signal)
+            result = response.ok ? { ok: true, value: { kind: 'task-run-metrics', value: response.value } } : response
           } else if (url.pathname === '/review') {
             const response = await remote.nativeReviewState({ taskId: url.searchParams.get('taskId') ?? '' })
             result = response.ok ? { ok: true, value: { kind: 'review', value: response.value } } : response
@@ -124,6 +132,10 @@ currentActor: () => string): ResourceProvider<'team'> {
         }
         if (!aborted() && actorId === currentActor()) yield result
       }
-    } finally { stop(); signal.removeEventListener('abort', notify) }
+    } finally {
+      clearInterval(timer)
+      stop()
+      signal.removeEventListener('abort', notify)
+    }
   } }
 }

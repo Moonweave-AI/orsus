@@ -41,6 +41,10 @@ const budget = z.object({
 /** Draft fields shared by requisitions as stored; `signalId` is only an input and is not stored here. */
 export const requisitionContent = {
   capabilities: agentCapabilityConfigSchema.optional(),
+  portableImport: z.object({
+    entryKey: z.string().regex(/^[a-f0-9]{64}:[0-9]+$/u),
+    residentName: z.string().trim().min(1).max(200),
+  }).optional(),
   role: text,
   circleId,
   purpose: text,

@@ -1,5 +1,4 @@
 /** Store member, directory, batch and form actions run through the production SQLite controller. */
-import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -56,18 +55,19 @@ it('publishes confirmed task removal and restoration while the next snapshot is 
 
 it('ignores space-scoped actions before a space is selected', async () => {
   const { host, store } = await fixture()
-  const calls = { batch: 0, saml: 0, directory: 0 }
-  const original = { batch: host.api.batch, loginSaml: host.api.loginSaml, syncDirectory: host.api.syncDirectory }
+  const calls = { batch: 0, directory: 0 }
+  const original = { batch: host.api.batch, syncDirectory: host.api.syncDirectory }
+  const issue = vi.fn(async () => ({ token: 'unused', principalId: 'unused' }))
   const counted = new SpaceScreenStore({ ...host.api,
     batch: (request) => { calls.batch += 1; return original.batch(request) },
-    loginSaml: (request) => { calls.saml += 1; return original.loginSaml(request) },
     syncDirectory: (request) => { calls.directory += 1; return original.syncDirectory(request) } })
   await counted.refresh()
   await counted.batchTrash(['page-1'])
-  await counted.loginSaml('assertion')
+  await expect(counted.completeSso('missing', issue, 'Sign in again', new AbortController().signal)).resolves.toBe(false)
   await counted.syncDirectory()
   await counted.submitRow('Row', [])
-  expect(calls).toEqual({ batch: 0, saml: 0, directory: 0 })
+  expect(calls).toEqual({ batch: 0, directory: 0 })
+  expect(issue).not.toHaveBeenCalled()
   expect(counted.getSnapshot().error).toBeNull()
   expect(store.getSnapshot().spaceId).toBeNull()
 })
@@ -134,18 +134,15 @@ it('creates a subordinate agent and refuses messages from members without an aut
   expect(host.space.snapshot(spaceId).agents.map(agent => agent.name)).not.toContain('Orphan')
 })
 
-it('applies a configured directory and rejects unreadable directories and assertions', async () => {
+it('applies a configured directory and rejects unreadable directories', async () => {
   const { host, store } = await fixture()
   await store.createSpace('Directory space')
   const spaceId = store.getSnapshot().spaceId!
   await store.syncDirectory()
   expect(store.getSnapshot().error).toBe('directory URL is empty')
-  await store.loginSaml('not-an-assertion')
-  expect(store.getSnapshot().error).toBe('SAML metadata URL is empty')
-
   const revision = () => host.space.getSpace(spaceId)!.settings.revision
-  const set = async (directoryUrl: string, samlMetadataUrl = ''): Promise<void> => {
-    await host.space.updateSettings(spaceId, revision(), { directoryUrl, samlMetadataUrl })
+  const set = async (directoryUrl: string): Promise<void> => {
+    await host.space.updateSettings(spaceId, revision(), { directoryUrl })
   }
   await set(await serve(JSON.stringify({ users: [] })))
   await store.syncDirectory()
@@ -160,17 +157,14 @@ it('applies a configured directory and rejects unreadable directories and assert
   expect(host.space.snapshot(spaceId).principals.map(principal => principal.displayName)).toContain('Ada')
   expect(host.space.snapshot(spaceId).principals.map(principal => principal.displayName)).not.toContain('No identity')
 
-  await set(await serve('[]'), await serve('unavailable', 503))
-  await store.loginSaml(Buffer.from('<Response/>').toString('base64'))
-  expect(store.getSnapshot().error).toBe('SAML metadata could not be read')
 })
 
-
-it('binds password and signed SAML logins using only their current Host-issued Space identity', async () => {
+it('binds password and provider returns using the current Host-issued Space identity', async () => {
   const { host } = await fixture()
   const space = await host.space.createSpace('Bound sign-in')
   const next = await host.space.createSpace('Next Space')
   const member = await host.space.inviteMember(space.id, 'owner', 'Local member', 'member', 'fixture-password')
+  const providerMember = await host.space.inviteMember(space.id, 'owner', 'Provider member', 'member', 'fixture-password')
   const scopes: AbortSignal[] = []
   const identities: string[] = []
   const binding = {
@@ -195,20 +189,13 @@ it('binds password and signed SAML logins using only their current Host-issued S
   expect(identities).toEqual([member.principalId])
   expect(scopes[0]?.aborted).toBe(false)
 
-  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-  const assertion = '<Assertion ID="member"><NameID>saml-reader@example.test</NameID></Assertion>'
-  const digest = createHash('sha256').update(assertion).digest('base64')
-  const info = `<SignedInfo><Reference URI="#member"><DigestValue>${digest}</DigestValue></Reference></SignedInfo>`
-  const signature = sign('RSA-SHA256', Buffer.from(info), privateKey).toString('base64')
-  const response = `<Response>${info}<Signature><SignatureValue>${signature}</SignatureValue></Signature>${assertion}</Response>`
-  const metadata = await serve(publicKey.export({ type: 'spki', format: 'pem' }).toString())
-  await host.space.updateSettings(space.id, space.settings.revision, { samlMetadataUrl: metadata })
-  await store.loginSaml(Buffer.from(response).toString('base64'))
+  const issue = vi.fn(() => host.space.login(space.id, 'Provider member', 'fixture-password'))
+  await expect(store.completeSso(space.id, issue, 'Try again', new AbortController().signal)).resolves.toBe(true)
+  expect(issue).toHaveBeenCalledOnce()
   expect(scopes[0]?.aborted).toBe(true)
   expect(scopes[1]?.aborted).toBe(false)
-  expect(identities).toHaveLength(2)
-  expect(identities[1]).not.toBe(member.principalId)
-  expect(store.getSnapshot()).toMatchObject({ actorId: identities[1], memberName: 'saml-reader@example.test' })
+  expect(identities).toEqual([member.principalId, providerMember.principalId])
+  expect(store.getSnapshot()).toMatchObject({ actorId: providerMember.principalId, memberName: 'Provider member' })
   listSpaces.mockClear()
   bindings.mockClear()
   snapshot.mockClear()
@@ -225,6 +212,27 @@ it('binds password and signed SAML logins using only their current Host-issued S
   expect(scopes[2]?.aborted).toBe(true)
   expect(store.getSnapshot().actorId).toBeNull()
   await store.refresh()
+})
+
+it('withdraws a provider return when its browser binding lifetime ends during redemption', async () => {
+  const { host } = await fixture()
+  const space = await host.space.createSpace('Provider return')
+  await host.space.inviteMember(space.id, 'owner', 'Provider member', 'member', 'fixture-password')
+  const token = await host.space.login(space.id, 'Provider member', 'fixture-password')
+  const bind = vi.fn((_: string, signal: AbortSignal) => Promise.resolve({ signal, search: async () => new Set<string>() }))
+  const store = new SpaceScreenStore(host.api, {
+    binding: () => ({ bind }),
+    bindingFailureMessage: () => 'Sign in again',
+  })
+  await store.selectSpace(space.id)
+  const lifetime = new AbortController()
+  const exchange = Promise.withResolvers<typeof token>()
+  const completing = store.completeSso(space.id, () => exchange.promise, 'Sign in again', lifetime.signal)
+  lifetime.abort()
+  exchange.resolve(token)
+  await expect(completing).resolves.toBe(false)
+  expect(bind).not.toHaveBeenCalled()
+  expect(store.getSnapshot().actorId).toBeNull()
 })
 
 it.each(['resolves', 'rejects'] as const)('ignores a binding that %s after sign-out and reports a current bind failure', async (outcome) => {

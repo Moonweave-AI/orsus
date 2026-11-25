@@ -21,6 +21,14 @@ export function AutomationId(value: string): AutomationId {
   return value as AutomationId
 }
 
+/** Space-scoped identity of one proposal in a Conversation log. */
+export type AutomationProposalId = Branded<'AutomationProposalId'>
+
+/** Outcome of the first committed review of a proposal by one principal. */
+export type AutomationProposalDecision =
+  | { readonly kind: 'enabled'; readonly ruleId: AutomationId }
+  | { readonly kind: 'discarded' }
+
 /** Identifies one stored run. */
 export type AutomationRunId = Branded<'AutomationRunId'>
 
@@ -448,12 +456,27 @@ export interface AutomationsService {
    * Create a rule. A new rule is disabled unless `enabled` is true.
    * @param input - rule fields.
    * @param editor - the editing principal; it must be the authorizer.
-   * @returns the stored rule at revision 1.
+   * @param proposalId - optional logged proposal to resolve atomically with the creation.
+   * @returns the new rule, or the current rule previously created for the same proposal and reviewer.
    * @throws AutomationInvalid when a field violates the rule limits.
    * @throws AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.
    * @throws AutomationLimitExceeded when a configured count is reached.
    */
-  create(input: NewAutomationRule, editor: AutomationEditor): Promise<AutomationRule>
+  create(input: NewAutomationRule, editor: AutomationEditor, proposalId?: AutomationProposalId): Promise<AutomationRule>
+  /**
+   * Read a proposal decision for one reviewer.
+   * @param proposalId - identity of the logged proposal.
+   * @param principal - authenticated reviewer.
+   * @returns the committed decision, or undefined while undecided.
+   */
+  proposalDecision(proposalId: AutomationProposalId, principal: PrincipalId): AutomationProposalDecision | undefined
+  /**
+   * Discard an undecided proposal for one reviewer.
+   * @param proposalId - identity of the logged proposal.
+   * @param principal - authenticated reviewer.
+   * @returns the first committed decision, including one made by a concurrent request.
+   */
+  discardProposal(proposalId: AutomationProposalId, principal: PrincipalId): Promise<AutomationProposalDecision>
 
   /**
    * Replace fields of a stored rule. Changing an external action voids the stored approval.

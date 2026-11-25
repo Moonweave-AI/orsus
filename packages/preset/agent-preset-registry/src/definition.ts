@@ -7,6 +7,10 @@ export interface PresetDefinition {
   readonly name?: string
   readonly description?: string
   readonly order?: number
+  /** False for task-specific presets opened by a dedicated product action. */
+  readonly listed?: boolean
+  /** Keep Sessions created with this preset on its composition before their first turn. */
+  readonly lockSelection?: boolean
   readonly plugins: readonly (Omit<EntryOptions, 'id' | 'disabled'> & { id?: string; disabled?: EntryOptions['disabled'] | JsExpr })[]
 }
 

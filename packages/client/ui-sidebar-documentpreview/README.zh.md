@@ -36,7 +36,7 @@ kind: "package-reference"
 
 `loading: 'text-pages'` 和 `'bytes-complete'` 使用共享文件读取器。选择 `'renderer'` 时，所选正文在读取任何字节前挂载，并接收 `content: { kind: 'renderer', revision, loaded, failed, reload }`。其注入 face 负责内容加载、错误、store 更新和取消。`loaded(version)` 记录已展示的源版本并结束加载。`failed()` 结束加载但不记录成功版本，使后续文件变化可以重试；已被替换的 revision 所发出的报告会被忽略。`reload()` 增加 revision，正文据此取消并替换当前请求。正文也在卸载和 tab 关闭时取消请求，将已完成内容保留在自己声明的 tab store 中，并在 tab 结束时释放。[Office 预览](#office-preview) 使用此模式，转换后的字节和字体元数据不会进入共享文件 store。
 
-根作用域的 `document.loaded` 工厂展示调用方已通过授权读取取得的内容。空间「文件」使用它展示 Markdown、代码、CSV 和 Excel、静态 HTML、图片、纯文本、PDF，以及 Host 从 Office 文件转换的 PDF。工具栏显示相对路径和格式，支持在 Markdown 与 HTML 的预览和源码间切换，也支持缩放 Markdown、图片和以 PDF 呈现的文档。以 PDF 呈现的文档每次显示一页。翻页控件位于滚动区域下方，翻页后从新一页的顶部开始显示。转换失败时仍可下载原始二进制文件。
+根作用域的 `document.loaded` 工厂展示调用方已通过授权读取取得的内容。空间「文件」使用它展示 Markdown、代码、CSV 和 Excel、静态 HTML、图片、纯文本、PDF，以及 Host 从 Office 文件转换的 PDF。工具栏显示相对路径和格式，支持在 Markdown 与 HTML 的预览和源码间切换，也支持缩放 Markdown、图片和以 PDF 呈现的文档。以 PDF 呈现的文档每次显示一页。翻页控件位于滚动区域下方，翻页后从新一页的顶部开始显示。转换失败时，预览区域显示提示，工具栏保留原文件下载入口。
 
 <a id="addresses"></a>
 ## 地址

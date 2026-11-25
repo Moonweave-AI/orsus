@@ -33,6 +33,9 @@ import { loadRecentTimeZones, rememberTimeZone } from './recent-time-zones.ts'
 import type { TaskManagerKey } from './task-manager-locales.ts'
 import { TaskMenu } from './TaskMenu.tsx'
 import type { TaskMenuEntry } from './TaskMenu.tsx'
+import { ScheduleEditorPreview, ScheduleEditorSection } from './ScheduleEditor.tsx'
+import { composeScheduleInstruction, scheduleInstructionFields } from './schedule-instruction.ts'
+import editorCss from './ScheduleEditor.module.css'
 import css from './TaskManagerPage.module.css'
 
 /** The two views of one task's detail: its rule, or its saved delivery records. */
@@ -215,6 +218,8 @@ export type TaskDetailProps = TaskDetailInjected
     readonly onDeleted: () => void
     /** Close this detail; a view with no list to return to omits the control. */
     readonly onClose?: () => void
+    /** Close the catalog editor rather than resetting the right-sidebar draft. */
+    readonly onCancelEditor?: () => void
     /** Session whose Sidebar hosts this detail; a task linked to it omits the redundant original-Session entry. */
     readonly withinSession?: SessionId
     /** Override the delete explanation when the caller retains tasks in Trash. */
@@ -294,8 +299,9 @@ export function useTaskDetail(
  */
 export function TaskDetail({
   onRunNow, deleteDescription, task, authoritative, id, status, deleting, onDelete, onRetry, onUpdateTiming, loadHistory, onOpenSession,
-  onEditState, tab, onTabChange, confirmId, onConfirm, onDeleted, onClose, withinSession, useSessions, useWorkspaces, t,
+  onEditState, tab, onTabChange, confirmId, onConfirm, onDeleted, onClose, onCancelEditor, withinSession, useSessions, useWorkspaces, t,
 }: TaskDetailProps): ReactNode {
+  const editor = onCancelEditor !== undefined
   const sessions = useSessions(snapshot => snapshot)
   const workspaces = useWorkspaces(snapshot => snapshot)
   const detailTabsRef = useRef<HTMLDivElement>(null)
@@ -312,7 +318,7 @@ export function TaskDetail({
   const sessionLink = sessionLinkState(task.sessionId, sessions, workspaces)
   const linkedSession = sessionLabel(task.sessionId, sessions)
   const sessionNotice = sessionLink === 'available' ? undefined : t(sessionLinkMessages[sessionLink])
-  const linkedShown = tab === 'rule' && withinSession !== task.sessionId
+  const linkedShown = !editor && tab === 'rule' && withinSession !== task.sessionId
   const linkedText = t('detail.session')
   const [linkedCompact, setLinkedCompact] = useState(false)
   const linkedRef = useRef<HTMLSpanElement>(null)
@@ -704,6 +710,27 @@ export function TaskDetail({
     void onDelete(task.id)
   }
 
+  const ruleCard = <RuleCard
+    key={taskIdentity}
+    task={task}
+    compact={editor}
+    disabled={busy || pending || task.status === 'inactive'}
+    values={shown}
+    intervalUnit={intervalUnit}
+    failure={shownFailure === 'timing.invalidInterval' ? INTERVAL_ERROR_KEYS[intervalUnit] : shownFailure}
+    onChooseKind={chooseKind}
+    onChooseZone={chooseZone}
+    onToggleWeekday={toggleWeekday}
+    onEditDraft={editDraft}
+    t={t}
+  />
+  const fields = editor ? scheduleInstructionFields(shown.prompt) : { condition: '', task: shown.prompt }
+  const instruction = task.status === 'inactive'
+    ? <p className={css.readonlyPrompt}>{fields.task}</p>
+    : <textarea className={css.instruction} aria-label={t('detail.instruction')}
+      disabled={busy || pending} value={fields.task}
+      onChange={(event) => { editContent({ prompt: composeScheduleInstruction(fields.condition, event.target.value) }) }} />
+
   return <>
     <aside ref={panelRef} className={css.detail} id={id} tabIndex={-1} aria-label={t('detail.label')}>
       <div className={css.detailTabsBar}>
@@ -736,7 +763,7 @@ export function TaskDetail({
                 onTabChange(next)
                 detailTabsRef.current?.querySelector<HTMLButtonElement>(`[data-detail-tab="${next}"]`)?.focus()
               }}
-            >{t(`detail.${value}`)}</button>
+            >{t(editor && value === 'rule' ? 'editor.settings' : `detail.${value}`)}</button>
           ))}
         </div>
         <div className={css.detailActions}>
@@ -776,7 +803,7 @@ export function TaskDetail({
           {/* The menu closes Escape from its own document keydown listener; this
               wrapper covers a menu whose own listener stands down, where the page's
               Escape handler would otherwise close the whole detail with it. */}
-          <span className={css.menuGuard} onKeyDown={(event) => {
+          {editor ? null : <span className={css.menuGuard} onKeyDown={(event) => {
             guardMenuEscape(event, menuOpen, () => {
               setMenuOpen(false)
               moreRef.current?.focus()
@@ -807,7 +834,7 @@ export function TaskDetail({
                 <IconEllipsisOutlineRegular />
               </Button>}
             />
-          </span>
+          </span>}
           {onClose !== undefined && <Button size="sm" className={css.detailIconButton} aria-label={t('detail.close')} onClick={onClose}>
             <IconCloseOutlineRegular />
           </Button>}
@@ -825,7 +852,7 @@ export function TaskDetail({
             rule left to show or edit, so both leave with it. An ended task can
             never be edited again, so its stored name is plain text rather than
             a read-only field. */}
-        {tab === 'rule' && !deleted && <header className={css.detailHeader}>
+        {tab === 'rule' && !deleted && !editor && <header className={css.detailHeader}>
           {task.status === 'inactive'
             ? <h2 className={css.readonlyName}>{shown.title}</h2>
             : <input
@@ -837,8 +864,8 @@ export function TaskDetail({
               onChange={(event) => { editContent({ title: event.target.value }) }}
             />}
         </header>}
-        {tab === 'rule' && !deleted && task.paused === true && <p className={css.nextRun}>{t('catalog.paused')}</p>}
-        {tab === 'rule' && !deleted && task.paused !== true && <div className={css.nextRun}>
+        {tab === 'rule' && !deleted && !editor && task.paused === true && <p className={css.nextRun}>{t('catalog.paused')}</p>}
+        {tab === 'rule' && !deleted && !editor && task.paused !== true && <div className={css.nextRun}>
           {task.status === 'active'
             ? <p>
               {t('detail.nextRun')}{' '}
@@ -853,29 +880,35 @@ export function TaskDetail({
         </div>}
         <div role="tabpanel" id={`${id}-rule-panel`} aria-labelledby={`${id}-rule-tab`}
           hidden={tab !== 'rule' || deleted} tabIndex={0}>
-          {!deleted && <>
-            {task.status === 'inactive'
-              ? <p className={css.readonlyPrompt}>{shown.prompt}</p>
-              : <textarea
-                className={css.instruction}
-                aria-label={t('detail.instruction')}
-                disabled={busy || pending}
-                value={shown.prompt}
-                onChange={(event) => { editContent({ prompt: event.target.value }) }}
-              />}
-            <RuleCard
-              key={JSON.stringify([task.sessionId, task.id])}
-              task={task}
-              disabled={busy || pending || task.status === 'inactive'}
-              values={shown}
-              intervalUnit={intervalUnit}
-              failure={shownFailure === 'timing.invalidInterval' ? INTERVAL_ERROR_KEYS[intervalUnit] : shownFailure}
-              onChooseKind={chooseKind}
-              onChooseZone={chooseZone}
-              onToggleWeekday={toggleWeekday}
-              onEditDraft={editDraft}
-              t={t}
-            />
+          {deleted ? null : !editor ? <>{instruction}{ruleCard}</> : <>
+            <ScheduleEditorPreview when={repeatValue(task, shown.kind, t, {
+              system: Intl.DateTimeFormat().resolvedOptions().timeZone, label: zone => zoneLabel(zone, t),
+            })} instruction={fields.task} t={t} />
+            <label className={clsx(editorCss.field, editorCss.editName)}>
+              <span>{t('editor.name')}</span>
+              <input ref={nameRef} className={editorCss.control} aria-label={t('detail.name')}
+                disabled={busy || pending || task.status === 'inactive'} value={shown.title} maxLength={120}
+                onChange={(event) => { editContent({ title: event.target.value }) }} />
+            </label>
+            <div className={editorCss.editSections}>
+              <ScheduleEditorSection number={1} title={t('editor.when')}>{ruleCard}</ScheduleEditorSection>
+              <ScheduleEditorSection number={2} title={t('editor.onlyWhen')}>
+                <input className={editorCss.control} aria-label={t('editor.onlyWhen')}
+                  disabled={busy || pending || task.status === 'inactive'}
+                  placeholder={t('editor.conditionPlaceholder')} value={fields.condition}
+                  onChange={(event) => { editContent({ prompt: composeScheduleInstruction(event.target.value, fields.task) }) }} />
+                {fields.condition === '' ? null : <p>{t('editor.conditionHelp')}</p>}
+              </ScheduleEditorSection>
+              <ScheduleEditorSection number={3} title={t('editor.what')}>
+                {instruction}
+                <p className={editorCss.value}>{t('editor.sendToSession')}</p>
+              </ScheduleEditorSection>
+              <ScheduleEditorSection number={4} title={t('editor.who')}>
+                <Button variant="outline" aria-label={linkedAction} disabled={sessionLink !== 'available'}
+                  onClick={() => { onOpenSession(task.sessionId) }}>{linkedSession.text}</Button>
+                <p>{t('editor.sessionHelp')}</p>
+              </ScheduleEditorSection>
+            </div>
           </>}
         </div>
         <div role="tabpanel" id={`${id}-records-panel`} aria-labelledby={`${id}-records-tab`}
@@ -914,12 +947,16 @@ export function TaskDetail({
         {t(shownFailure === 'timing.invalidInterval' ? INTERVAL_ERROR_KEYS[intervalUnit] : shownFailure)}</p>}
       {/* The mock's staged-edit bar sits under the detail tab strip and
           appears only while the draft differs from the stored task. */}
-      {dirty && !deleted && task.status !== 'inactive' && <footer className={css.saveFooter}>
-        <span className={css.saveNotice}>{t('rule.unsaved')}</span>
-        <Button disabled={pending} onClick={cancelDraft}>{t('rule.cancel')}</Button>
-        <Button variant="primary" disabled={pending || !dirty} onClick={() => { void saveDraft() }}>
+      {!deleted && ((dirty && task.status !== 'inactive') || (editor && tab === 'rule')) && <footer className={clsx(css.saveFooter, editor && editorCss.editFooter)}>
+        {editor && <Tooltip label={t('delete.title')} side="top">
+          <Button size="sm" className={editorCss.trash} aria-label={t('delete.title')} disabled={busy || pending || !authoritative}
+            onClick={() => { onConfirm(task.id) }}><IconTrashOutlineRegular /></Button>
+        </Tooltip>}
+        {dirty && <span className={css.saveNotice}>{t('rule.unsaved')}</span>}
+        <Button disabled={pending} onClick={onCancelEditor ?? cancelDraft}>{t('rule.cancel')}</Button>
+        {task.status === 'inactive' ? null : <Button variant="primary" disabled={pending || busy || !dirty} onClick={() => { void saveDraft() }}>
           {t(pending ? 'rule.saving' : 'rule.save')}
-        </Button>
+        </Button>}
       </footer>}
     </aside>
     <Modal
@@ -1142,7 +1179,7 @@ function validIsoDate(value: string): boolean {
 function draftError(shown: RuleShown): TaskManagerKey | undefined {
   const title = shown.title.trim()
   if (title.length === 0 || title.length > RULE_TITLE_MAX_LENGTH) return 'rule.invalidTitle'
-  if (shown.prompt.trim().length === 0) return 'rule.invalidPrompt'
+  if (scheduleInstructionFields(shown.prompt).task.trim().length === 0) return 'rule.invalidPrompt'
   if (shown.kind === 'every') {
     return /^\d+$/.test(shown.draft.seconds) && Number(shown.draft.seconds) >= MIN_INTERVAL_SECONDS
       ? undefined
@@ -1266,6 +1303,8 @@ function guardMenuEscape(event: KeyboardEvent<HTMLElement>, open: boolean, close
 
 /** Inputs of the Run time card: the detail's staged values, its blocking state, and the draft owners. */
 interface RuleCardProps extends PropsLocale<'schedule.manager'> {
+  /** The automation editor already provides a timing heading. */
+  readonly compact?: boolean
   /** Rule whose timing rows the card edits. */
   readonly task: ScheduleCatalogEntry
   /** Whether catalog loading, a pending save, an in-flight deletion, or an ended rule blocks every edit. */
@@ -1511,7 +1550,7 @@ function WeekdayRow({ weekdays, disabled, t, rowId, onToggle }: {
  * @returns the bordered Run time card with its staged rows.
  */
 function RuleCard({
-  task, disabled, values, intervalUnit, failure, onChooseKind, onChooseZone, onToggleWeekday, onEditDraft, t,
+  task, compact, disabled, values, intervalUnit, failure, onChooseKind, onChooseZone, onToggleWeekday, onEditDraft, t,
 }: RuleCardProps): ReactNode {
   const shown = values
   const [repeatOpen, setRepeatOpen] = useState(false)
@@ -1619,8 +1658,8 @@ function RuleCard({
     ? 'timing.zoneNoStored'
     : undefined
   const clockLine = failure ?? clockHint
-  return <section className={css.ruleCard} aria-label={t('rule.title')}>
-    <h3>{t('rule.title')}</h3>
+  return <section className={css.ruleCard} data-compact={compact || undefined} aria-label={t('rule.title')}>
+    {compact ? null : <h3>{t('rule.title')}</h3>}
     <div className={css.ruleRows}>
       {/* Same Escape guard as the header menu: the page's own Escape handler
           must not close the whole task detail while this list is open. */}

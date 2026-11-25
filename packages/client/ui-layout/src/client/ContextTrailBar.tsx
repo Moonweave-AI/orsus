@@ -1,5 +1,6 @@
 /** Breadcrumbs for restorable selections in the main panel and its tools. */
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { DialogTrailSnapshot, DialogTrailTarget, NavigationDestination } from './navigation-trail.ts'
 import type { MainPanelId } from './service.ts'
@@ -22,6 +23,8 @@ export interface DialogContextTrailProps extends Pick<ContextTrailBarProps, 'use
   /** Execute the selected dialog crumb. @param target - earlier dialog or source page. */
   readonly returnFromDialog: (target: DialogTrailTarget) => Promise<void>
   readonly dialogId: string | undefined
+  /** The dialog's visible heading, supplied for its default header. */
+  readonly heading: ReactNode
 }
 
 /**
@@ -30,7 +33,7 @@ export interface DialogContextTrailProps extends Pick<ContextTrailBarProps, 'use
  * @returns Breadcrumbs inside the active dialog.
  */
 export function DialogContextTrail({
-  dialogId, useTrail, useDialogTrail, usePanelInfo, useSessions, getPanelTrailLabel, returnFromDialog, trailText,
+  dialogId, heading, useTrail, useDialogTrail, usePanelInfo, useSessions, getPanelTrailLabel, returnFromDialog, trailText,
 }: DialogContextTrailProps) {
   const pages = useTrail(entries => entries)
   const dialogs = useDialogTrail(state => state)
@@ -42,8 +45,8 @@ export function DialogContextTrail({
     return [...sources, ...dialogs.entries.map(dialog => ({ id: `dialog:${dialog.id}`, label: dialog.label }))]
   }, [pages, dialogs.entries, panelLabel])
   const active = dialogs.entries.at(-1)
-  if (active === undefined || (dialogId !== undefined && active.id !== dialogId)) return null
-  return <TrailBar trail={trail} trailText={trailText} dialog blocked={dialogs.blocked}
+  if (active === undefined || (dialogId !== undefined && active.id !== dialogId)) return heading
+  return <TrailBar trail={trail} trailText={trailText} dialog heading={heading} blocked={dialogs.blocked}
     returnTo={id => returnFromDialog(id === 'page'
       ? { kind: 'page' }
       : id.startsWith('page:') ? { kind: 'page', id: id.slice(5) } : { kind: 'dialog', id: id.slice(7) })} />
@@ -61,13 +64,15 @@ export function ContextTrailBar({ useTrail, returnTo, trailText, useDialogTrail 
   return <TrailBar trail={trail} returnTo={returnTo} trailText={trailText} blocked={blocked} />
 }
 
-function TrailBar({ trail, returnTo, trailText: t, dialog = false, blocked }: Pick<ContextTrailBarProps, 'returnTo' | 'trailText'> & {
+function TrailBar({ trail, returnTo, trailText: t, dialog = false, heading, blocked }: Pick<ContextTrailBarProps, 'returnTo' | 'trailText'> & {
   readonly trail: readonly Pick<NavigationDestination, 'id' | 'label'>[]
   readonly dialog?: boolean
+  readonly heading?: ReactNode
   readonly blocked: boolean
 }) {
   const [returning, setReturning] = useState(false)
   const [failure, setFailure] = useState<typeof trail>()
+  const inline = heading !== undefined
   const current = trail.at(-1)
   const previous = trail.at(-2)
   if (previous === undefined || current === undefined) {
@@ -86,12 +91,17 @@ function TrailBar({ trail, returnTo, trailText: t, dialog = false, blocked }: Pi
     }
   }
 
+  const back = (
+    <button type="button" className={css.trailBack} aria-label={inline ? t('trail.back') : undefined}
+      disabled={returning} onClick={() => { void restore(previous.id) }}>
+      <span className={css.trailArrow} data-back aria-hidden="true" />
+      {!inline && t('trail.back')}
+    </button>
+  )
   return (
-    <nav className={css.trailBar} data-dialog-trail={dialog || undefined} aria-label={t('trail.label')} aria-busy={returning}>
-      <button type="button" className={css.trailBack} disabled={returning} onClick={() => { void restore(previous.id) }}>
-        <span className={css.trailArrow} data-back aria-hidden="true" />
-        {t('trail.back')}
-      </button>
+    <nav className={css.trailBar} data-dialog-trail={inline ? 'heading' : dialog || undefined}
+      aria-label={t('trail.label')} aria-busy={returning}>
+      {inline ? <Tooltip label={t('trail.back')} portal>{back}</Tooltip> : back}
       <ol className={css.trailCrumbs}>
         {trail.slice(0, -1).map(entry => (
           <li key={entry.id} className={css.trailSegment}>
@@ -100,8 +110,9 @@ function TrailBar({ trail, returnTo, trailText: t, dialog = false, blocked }: Pi
             <span className={css.trailArrow} aria-hidden="true" />
           </li>
         ))}
-        <li className={css.trailCurrent} aria-current="page" title={current.label}>{current.label}</li>
+        {!inline && <li className={css.trailCurrent} aria-current="page" title={current.label}>{current.label}</li>}
       </ol>
+      {inline && <div className={css.dialogTrailHeading} aria-current="page">{heading}</div>}
       {(failure === trail || blocked) && <span className={css.trailFailure} role="alert">{t('trail.unavailable')}</span>}
     </nav>
   )

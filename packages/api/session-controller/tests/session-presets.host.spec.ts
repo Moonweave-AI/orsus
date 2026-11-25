@@ -36,6 +36,8 @@ interface StoredSession {
 interface HarnessOptions {
   /** Declared presets; the first is the default. Omitted, no roster is composed. */
   readonly presets?: readonly string[]
+  /** Declared presets reserved for explicit creation and restoration. */
+  readonly selectionLockedPresets?: readonly string[]
   /** Stored Sessions keyed by id. */
   readonly stored?: ReadonlyMap<SessionId, StoredSession>
   /** Stored Sessions whose writer another owner holds. */
@@ -87,6 +89,7 @@ async function harness(options: HarnessOptions = {}) {
     }
     ctx.provide('agentPresets', {
       defaultId: presets[0],
+      isSelectionLocked: (id: string) => options.selectionLockedPresets?.includes(id) === true,
       resolve: (id?: string) => Promise.resolve(id === undefined ? undefined : options.resolving?.get(id))
         .then(() => ({ id: known(id) })),
       mount: (_ctx: Context, id?: string) => Promise.resolve().then(() => ({ id: usable(id) })),
@@ -422,6 +425,22 @@ describe('session.create reuse of a live blank Session', () => {
     expect(ctx.sessions.get(SessionId('s5'))?.header.agentPreset).toBeUndefined()
   })
 
+  it('preserves a live blank creator when an ordinary request names it', async () => {
+    const { remote, selections, presetOf } = await harness({
+      presets: ['standard', 'automation-schedule'],
+      selectionLockedPresets: ['automation-schedule'],
+    })
+    const creator = SessionId('schedule-creator')
+    await remote.create({ sessionId: creator, agentPreset: 'automation-schedule' })
+
+    const ordinary = await remote.create({ sessionId: creator })
+
+    expect(ordinary).toMatchObject({ ok: true, value: { agentPreset: 'standard' } })
+    expect(ordinary).not.toMatchObject({ value: { sessionId: creator } })
+    expect(presetOf(creator)).toBe('automation-schedule')
+    expect(selections).toEqual([])
+  })
+
   it('explains why a preset-less Session cannot be adopted under one', async () => {
     const { remote } = await harness()
     await remote.create({ sessionId: SessionId('s7') })
@@ -445,6 +464,51 @@ describe('session.create reuse of a live blank Session', () => {
 })
 
 describe('session.create reuse of a stored blank Session', () => {
+  it('rechecks the recorded preset after acquiring the writer', async () => {
+    const draft = SessionId('late-creator')
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-preset-stored-')))
+    tempDirs.push(cwd)
+    const { remote, resumed, presetOf } = await harness({
+      presets: ['standard', 'automation-rule'],
+      selectionLockedPresets: ['automation-rule'],
+      stored: new Map([[draft, {
+        header: storedHeader(draft, cwd, { agentPreset: 'standard' }), events: [modelSelection(0)],
+      }]]),
+      writtenSinceObservation: new Map([[draft, [presetSelection(1, 'automation-rule')]]]),
+    })
+
+    const ordinary = await remote.create({ sessionId: draft, cwd })
+
+    expect(resumed).toEqual([draft])
+    expect(ordinary).toMatchObject({ ok: true, value: { agentPreset: 'standard' } })
+    expect(ordinary).not.toMatchObject({ value: { sessionId: draft } })
+    expect(presetOf(draft)).toBeUndefined()
+  })
+
+  it('leaves a stored creator untouched for ordinary creation and reopens it by preset', async () => {
+    const draft = SessionId('rule-creator')
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-preset-stored-')))
+    tempDirs.push(cwd)
+    const { remote, resumed, presetOf, selectedEvents } = await harness({
+      presets: ['standard', 'automation-rule'],
+      selectionLockedPresets: ['automation-rule'],
+      stored: new Map([[draft, {
+        header: storedHeader(draft, cwd, { agentPreset: 'automation-rule' }), events: [modelSelection(0)],
+      }]]),
+    })
+
+    const ordinary = await remote.create({ sessionId: draft, cwd })
+    expect(ordinary).toMatchObject({ ok: true, value: { agentPreset: 'standard' } })
+    expect(ordinary).not.toMatchObject({ value: { sessionId: draft } })
+    expect(resumed).toEqual([])
+
+    const restored = await remote.create({ sessionId: draft, cwd, agentPreset: 'automation-rule' })
+    expect(restored).toMatchObject({ ok: true, value: { sessionId: draft, agentPreset: 'automation-rule' } })
+    expect(resumed).toEqual([draft])
+    expect(presetOf(draft)).toBe('automation-rule')
+    expect(selectedEvents(draft)).toEqual([])
+  })
+
   it('resumes a blank Session whose recorded preset is no longer declared under the default', async () => {
     const draft = SessionId('stale-draft')
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-session-preset-stored-')))

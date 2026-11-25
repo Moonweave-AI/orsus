@@ -109,6 +109,7 @@ async function boot(options: {
       threads: () => [],
       archive: vi.fn<ResidentService['archive']>(),
       reactivate: vi.fn<ResidentService['reactivate']>(),
+      activateProbation: vi.fn<ResidentService['activateProbation']>(() => Promise.reject(new Error('Unexpected probation activation'))),
       registerCharterResolver: () => () => undefined,
       registerIdentityMessage: () => () => undefined,
       onChange: () => () => undefined,

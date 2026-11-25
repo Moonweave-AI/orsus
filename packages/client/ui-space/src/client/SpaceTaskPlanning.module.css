@@ -1,0 +1,17 @@
+.kickoff { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.review { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.review p { margin: 0; color: var(--dsw-alias-label-secondary); white-space: pre-wrap; }
+.heading, .footer, .actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.heading { justify-content: space-between; }
+.heading h3 { margin: 0; font-size: 13px; font-weight: 500; }
+.steps { display: grid; gap: 8px; margin: 0; padding-inline-start: 20px; }
+.steps li { padding-inline-start: 2px; }
+.steps li::marker { color: var(--dsw-alias-label-secondary); }
+.actions { margin-block-start: 4px; }
+.footer { justify-content: flex-end; }
+.error, .review .error { margin: 0; color: var(--dsw-alias-state-error-primary); }

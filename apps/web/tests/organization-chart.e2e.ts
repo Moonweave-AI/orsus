@@ -4,6 +4,7 @@ import { chromium, type Page } from 'playwright'
 import { expect, it } from 'vitest'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-org'
 import { launchWebScaffold, webSnapshotMode } from './scaffold.ts'
+import { signInSpaceMember } from './space-sign-in.ts'
 import { newEnglishPage } from './support.ts'
 
 const packages = ['resident', 'duty', 'human-inbox', 'org', 'space-peer-auth', 'workforce', 'client-ui-org']
@@ -52,34 +53,27 @@ it('shows the bound owner’s chart and withdraws a loaded chart when membership
       const page = await newEnglishPage(browser)
       page.setDefaultTimeout(10_000)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      const login = async (page: Page, name: string): Promise<void> => {
-        await page.getByRole('navigation', { name: 'Workspace navigation' })
-          .getByRole('button', { name: pageTitle, exact: true }).click()
-        await page.getByRole('navigation', { name: 'Workspace navigation' })
-          .getByRole('button', { name: 'Page menu', exact: true }).first().click()
-        await page.getByRole('menuitem', { name: 'Members', exact: true }).click()
-        await page.getByLabel('Member name', { exact: true }).fill(name)
-        await page.getByLabel('Password', { exact: true }).fill(password)
-        const bound = page.waitForResponse(response => new URL(response.url()).pathname === '/api/space-peer.bind' && response.ok())
-        await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-        await bound
-        await page.getByText(`Signed in as ${name}`, { exact: true }).waitFor()
-        await page.keyboard.press('Escape')
-        await page.getByRole('dialog', { name: 'Members', exact: true }).waitFor({ state: 'detached' })
-      }
+      const login = (page: Page, name: string): Promise<void> =>
+        signInSpaceMember(page, { space: space.title, name, password, bindPeer: true })
       const shown = page.getByRole('button', { name: `View ${circle.name}`, exact: true })
       const openChart = async (page: Page): Promise<void> => {
-        const group = page.getByRole('button', { name: 'Organization', exact: true })
+        const panels = page.getByRole('navigation', { name: 'Global panels', exact: true })
+        const group = panels.getByRole('button', { name: 'Organization', exact: true })
         if (await group.count() && await group.getAttribute('aria-expanded') === 'false') await group.click()
-        await page.getByRole('button', { name: 'Org chart', exact: true }).click()
+        await panels.getByRole('button', { name: 'Org chart', exact: true }).click()
       }
       await login(page, ownerName)
       await openChart(page)
       await shown.waitFor()
       await page.getByRole('button', { name: 'View role Release planner (Vacant)', exact: true }).click()
-      await page.getByRole('button', { name: 'Open requisition', exact: true }).click()
+      await page.getByRole('button', { name: 'Hire an agent', exact: true }).click()
+      await page.getByRole('heading', { name: 'Which agent do you need?', exact: true }).waitFor()
+      const draft = page.locator('[data-composer-input]').first()
+      await expect.poll(() => draft.innerText()).toContain('Help me hire an agent for Release planner in Private engineering circle.')
+      await page.getByRole('navigation', { name: 'Navigation path', exact: true })
+        .getByRole('button', { name: 'Workforce', exact: true }).click()
       await page.getByRole('heading', { name: 'Workforce', exact: true }).waitFor()
-      expect(await page.getByRole('tab', { name: 'Requisitions', exact: true }).getAttribute('aria-selected')).toBe('true')
+      await page.getByRole('tab', { name: /^Hiring(?:\s*0)?$/u, selected: true }).waitFor()
       await openChart(page)
       await page.getByRole('button', { name: 'Create circle', exact: true }).click()
       const create = page.getByRole('dialog', { name: 'Create circle', exact: true })

@@ -359,7 +359,11 @@ export function SidebarRoot({
         )}
 
         <div className={clsx(css.regionArea, panels.length > 0 && css.regionAfterNav)}>
-          {renderSlot('sidebar.navigation', { wide, expandSidebar: () => { if (collapsed) toggleSidebar() } })}
+          {renderSlot('sidebar.navigation', {
+            wide,
+            expandSidebar: () => { if (collapsed) toggleSidebar() },
+            ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
+          })}
           {renderSlot('sidebar.workspaces', {
             wide,
             expandSidebar: () => { if (collapsed) toggleSidebar() },

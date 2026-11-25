@@ -66,10 +66,11 @@ kind: "package-reference"
 | `get(id)` / `list()` | 读取常驻 agent 及其当前章程；`list` 包含已归档的，按创建时间再按 id 排序。 |
 | `validateCharter(draft)` | 在分配角色或人设页之前检查引用与自主级别规则，不写入数据或授予审批。`provision` 会再次检查，包括审批。 |
 | `amendCharter(id, patch, expectedRevision, approval?)` | 校验结果后替换补丁中的章程字段。仅当 `expectedRevision` 是当前修订时才成功，成功后追加修订 `expectedRevision + 1`。 |
+| `activateProbation(id, settledAt)` | 将已持久化的编制试用通过结果应用于当前试用聘用周期。归档、冻结或之后复聘的成员不能使用这项结果。重复转正保持当前状态。 |
 | `archive(id, approval)` | 校验 `approval`，把常驻 agent 标记为 `archived`，并把 `approval` 连同 `archivedAt` 记为 `archivedBy`；其章程与各修订仍可读取。 |
 | `reactivate(id, { approvedBy, reason })` | 以最新已应用章程将归档身份恢复为试用期，保留记忆及 Session 关联。相同审批和理由可安全重试；外部授权需要新审批。失败抛出 `ResidentReactivationFailed`，保留归档状态。 |
 | `registerCharterResolver(resolver)` | 加入某个提供方对章程所指对象以及谁可以审批的回答；返回移除它的函数。 |
-| `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended`、`archived` 与 `reactivated`，并返回移除订阅的函数。 |
+| `onChange(listener)` | 每次变更持久化后报告 `provisioned`、`charter-amended`、`archived`、`reactivated` 与 `activated`，并返回移除订阅的函数。 |
 | `openThread(id, topic)` | 返回该常驻 agent 在 `topic` 上打开的线程的 Agent，见[工作线程](#work-threads)。已注册的准入前置检查拒绝该常驻 agent 时，以 `ResidentAdmissionDenied` 拒绝。 |
 | `registerAdmissionPrecondition(precondition)` | 注册 `deny(residentId)` 检查，在线程打开前、已绑定 Session 被使用前以及在线线程开始一轮前调用。第一个拒绝生效，空原因同样是拒绝，未注册时准入不变。返回移除该检查的函数；插件卸载后调用会抛出错误。 |
 

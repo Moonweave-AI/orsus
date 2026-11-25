@@ -1,6 +1,6 @@
 /** Durable stages of an approved offboarding, including its archived receipt. */
 import type { ReactNode } from 'react'
-import { Tag } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconCheckCircleFillRegular, IconCloseCircleFillRegular, IconWarningOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { formatDate, type WorkforceTranslate } from './model.ts'
 import type { WorkforceOffboardingProgress } from './types.ts'
 import css from './Workforce.module.css'
@@ -18,29 +18,46 @@ export function OffboardingProgress({ progress, t, compact = false }: {
   readonly compact?: boolean
 }): ReactNode {
   const done = progress.completed.length
-  const meter = <span className={css.personTop}>
+  const meter = <span className={css.offboardingMeter}>
     <progress max={STEPS.length} value={done} className={css.spendProgress} aria-label={t('offboarding.progress')} />
     <span className={css.rowSub}>{done}/{STEPS.length}</span>
   </span>
   if (compact) return meter
-  const failedStep = progress.failedAt === undefined ? undefined
-    : STEPS.find(step => step === progress.failedAt) ?? STEPS.find(step => !progress.completed.includes(step))
+  const failedAt = progress.failedAt
+  const failedStep = failedAt === 'handoff-cas' || failedAt === 'handoff-notification' ? 'handoff'
+    : STEPS.find(step => step === failedAt)
+  const failureLabel = failedStep === undefined
+    ? failedAt === 'baseline' ? t('offboarding.phase.baseline')
+      : failedAt === 'integrity' ? t('offboarding.phase.integrity') : undefined
+    : t(`offboarding.phase.${failedStep}`)
   return <section className={css.offboardingProgress} aria-label={t('offboarding.progress')}>
-    {meter}
-    <ol className={css.offboardingStages}>
+    {failedAt !== undefined && <div className={css.offboardingInterruption} role="status" aria-atomic="true">
+      <IconWarningOutlineRegular size={16} aria-hidden="true" />
+      <div>
+        <strong>{t('offboarding.interrupted')}</strong>
+        <p className={css.body}>{failureLabel === undefined ? t('offboarding.stepFailure')
+          : t('offboarding.stepStoppedAt', { stage: failureLabel })}</p>
+      </div>
+    </div>}
+    <div className={css.offboardingStagesHeader}>
+      <h3 className={css.subTitle}>{t('offboarding.steps')}</h3>
+      {meter}
+    </div>
+    <ol className={css.offboardingStages} aria-label={t('offboarding.steps')} role="list">
       {STEPS.map((step) => {
         const completed = progress.completed.includes(step)
         const failed = !completed && failedStep === step
-        return <li key={step}>
+        const state = completed ? 'offboarding.stepDone' : failed ? 'offboarding.stepFailed' : 'offboarding.stepPending'
+        return <li key={step} aria-current={failed ? 'step' : undefined}>
+          <span className={css.offboardingStageIcon} data-state={state} aria-hidden="true">
+            {completed ? <IconCheckCircleFillRegular size={20} /> : failed ? <IconCloseCircleFillRegular size={20} /> : null}
+          </span>
           <span>{t(`offboarding.phase.${step}`)}</span>
-          <Tag tone={completed ? 'success' : failed ? 'danger' : 'quiet'}>
-            {t(completed ? 'offboarding.stepDone' : failed ? 'offboarding.stepFailed' : 'offboarding.stepPending')}
-          </Tag>
+          <span className={css.offboardingStageStatus}>{t(state)}</span>
         </li>
       })}
     </ol>
     {progress.work !== undefined && <p className={css.rowSub}>{t('offboarding.workReceipt', progress.work)}</p>}
-    {progress.failedAt !== undefined && <p className={css.failure} role="status">{t('offboarding.stepFailure')}</p>}
     <p className={css.rowSub}>{t('offboarding.updatedAt', { date: formatDate(progress.updatedAt) })}</p>
   </section>
 }

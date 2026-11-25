@@ -84,3 +84,9 @@
 @media (max-width: 480px) { .milestoneToggle { gap: 6px; } .milestoneToggle small { max-width: 90px; } .milestoneDetail { padding-inline-start: 16px; } }
 
 .stageState { margin-inline-start: 12px; }
+.taskDraftPreview { display: grid; gap: 10px; overflow-wrap: anywhere; }
+.taskDraftPreview p { margin: 0; white-space: pre-wrap; color: var(--dsw-alias-label-secondary); }
+.taskDraftGroup h3 { margin: 0; font-size: 13px; font-weight: 500; }
+.taskDraftGroup ul { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.taskDraftGroup li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; }
+.taskDraftGroup li > :first-child { margin-block-start: 4px; }

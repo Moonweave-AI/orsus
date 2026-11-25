@@ -25,7 +25,7 @@ Choose Agent presets and the new-task default in Web, read what each mode does a
 <a id="use-this-package"></a>
 ## Use this package
 
-The main Settings pane shows the preset roster in rows with the active default and available view or help actions.
+The main Settings pane lists presets with name badges, marks the active default, and offers each preset’s view or help actions.
 
 Settings groups built-in and custom presets and highlights the default. **New preset** saves its name, description, literal system instructions, and selected file read, edit, and search tools in the current writable profile. Sessions use their normal model and permission settings. Form-owned presets can be edited, duplicated or removed from the picker. Removal requires confirmation, excludes the current default, and retains the saved definition for Sessions that already use it.
 
@@ -47,7 +47,7 @@ Entering Creator selects `cordis` for the receiving blank Session without changi
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`agentPresets/list` supplies the roster and marks the current default, and `agentPresets/read` one declaration's YAML for the viewer; default and form-owned preset changes write the `agent-preset-registry` settings namespace. Form writes use the settings revision shown at editor open and reject a concurrent edit. The picker, blank-session synchronization and read-only session label use recorded preset identities. Connection resets and settings updates refresh the roster.
+`agentPresets/list` supplies the roster and marks the current default, and `agentPresets/read` one declaration's YAML for the viewer; default and form-owned preset changes write the `agent-preset-registry` settings namespace. Form writes use the settings revision shown at editor open and reject a concurrent edit. The picker, blank-session synchronization and read-only session label use recorded preset identities. Connection resets and settings updates refresh the roster. A choice made in a bound draft applies only to that Session. The roster identifies dedicated presets with locked selection. Their Sessions keep their recorded preset when Settings changes the default, and the picker disables switching when reopened.
 
 `CreatePluginMenuItem` contributes to `plugins.add.actions` using the shared roster store. Its selection calls the owner's `onDismiss()` before the same `startCreatorDraft` callback exposed to Settings as `creatorDraft`. That callback stages `cordis` through `AgentPresetSeatController` and opens the task through `uiWorkspace.startSession` with explicit draft preservation and `agentPreset: 'cordis'`, so the Host composes the reused blank or new Session under Creator; without a target Workspace, the staged choice applies when a Session binding becomes available. The choice is consumed once applied. Both Coding Tools states use the same picker and selection store, and `AgentPresetSeat` renders refusals through the shared `Toast` component.
 

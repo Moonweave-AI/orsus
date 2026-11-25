@@ -1,6 +1,7 @@
 /** Card projection keeps only rows the caller can already see. */
 import { describe, expect, it } from 'vitest'
-import { projectCards, type ProjectInput } from '../src/dashboards/project.ts'
+import { goalHistoryPoints, projectCards, type ProjectInput } from '../src/dashboards/project.ts'
+import { hostNode } from './support.host.ts'
 import type { DashboardCard, DashboardDocument } from '../src/dashboards/document.ts'
 
 const signal = (): AbortSignal => new AbortController().signal
@@ -43,6 +44,49 @@ function cards(list: readonly DashboardCard[]): DashboardDocument {
 }
 
 describe('dashboard card projection', () => {
+  it('charts task creations only for a complete visible sample in completed UTC days', () => {
+    const sampledAt = Date.parse('2026-11-25T13:00:00Z')
+    const task = { id: 'task', title: 'A task', status: 'queued', assigneeId: null }
+    const tasks = [
+      { ...task, id: 'too-old', createdAt: '2026-11-17T23:59:00Z' },
+      { ...task, id: 'first', createdAt: '2026-11-18T00:00:00Z' },
+      { ...task, id: 'last', createdAt: '2026-11-24T23:59:00Z' },
+      { ...task, id: 'incomplete-day', createdAt: '2026-11-25T00:00:00Z' },
+    ]
+    const definition = cards([
+      { kind: 'metric', id: 'all', title: 'All', source: { kind: 'tasks' } },
+      { kind: 'metric', id: 'queued', title: 'Queued', source: { kind: 'tasks', status: 'queued' } },
+    ])
+    const options = { sampledAt, tasks, tasksTruncated: false }
+    const [all, queued] = projectCards(definition, input(options), signal())
+    expect(all).toMatchObject({ value: 4, recentCreations: [
+      { label: '2026-11-18', value: 1 }, { label: '2026-11-19', value: 0 },
+      { label: '2026-11-20', value: 0 }, { label: '2026-11-21', value: 0 },
+      { label: '2026-11-22', value: 0 }, { label: '2026-11-23', value: 0 },
+      { label: '2026-11-24', value: 1 },
+    ] })
+    expect(queued).not.toHaveProperty('recentCreations')
+    expect(projectCards(definition, input({ ...options, tasksTruncated: true }), signal())[0]).not.toHaveProperty('recentCreations')
+  })
+
+  it('draws only real manual observations within the week and combines simultaneous readings', () => {
+    const result = hostNode().keyResults[0]!
+    const before = 1
+    const first = 7 * 86_400_000 + 5
+    const second = first + 60_000
+    const actor = { kind: 'human', principal: 'ada' } as const
+    const reading = (at: number, value: number) => ({ at, value, state: 'ok' as const, by: actor })
+    const history = goalHistoryPoints([{
+      ...result, binding: { kind: 'manual' }, target: { kind: 'number', start: 0, goal: 100 }, weight: 1,
+      history: [reading(before, 100), reading(first, 20), reading(first, 40), reading(second, 60),
+        { ...reading(second + 1, 100), by: 'binding' }],
+    }], second + 1, signal())
+    expect(history.points.map(point => [point.at, point.value])).toEqual([[first, 40], [second, 60]])
+    expect(goalHistoryPoints([], second, signal())).toEqual({ points: [], truncated: false })
+    expect(projectCards(cards([{ kind: 'line', id: 'line', title: 'History', source: 'goal-history' }]), input({ goalHistory: history }), signal()))
+      .toMatchObject([{ points: history.points, source: 'goal-history' }])
+  })
+
   it('projects every card from the rows this caller can see', () => {
     const view = projectCards(cards([
       { kind: 'metric', id: 'count', title: 'Count', source: { kind: 'tasks', status: 'running' } },

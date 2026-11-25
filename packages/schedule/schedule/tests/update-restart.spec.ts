@@ -67,7 +67,9 @@ it.each([true, false])('persists same-ID daily edits with saved history=%s witho
   await first.ctx.fiber.dispose()
   const second = await setup(root)
   expect(await second.service.list({ sessionId })).toEqual([updated])
-  expect(await second.service.catalog()).toEqual([{ ...updated, sessionId, status: 'active', lastDelivery }])
+  expect(await second.service.catalog()).toEqual([{
+    ...updated, sessionId, status: 'active', lastDelivery, ...(withHistory ? { recentDeliveries: [lastDelivery] } : {}),
+  }])
   expect(await second.service.history({ sessionId, id, limit: 100 })).toEqual({
     id, records: withHistory ? [{ ...lastDelivery, prompt: record.prompt }] : [lastDelivery],
     earlierRecordsUnavailable: !withHistory, earlierRecordsPruned: false, retention: { days: 30, records: 200 },

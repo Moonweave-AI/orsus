@@ -2,10 +2,9 @@
 /**
  * ui-goal browser half on a real cordis Context with fake slots/api/
  * sessions faces: the plugin registers the GoalBar dock entry at
- * conversation.input.dock, the inject face's four verbs read the CAS ref
- * from the session's CURRENT projected value at call time (no fence — the
- * Remote method's compare-and-set is the guard), a missing projection short-circuits
- * to the no-current-goal error without touching the wire, and a Remote failure
+ * conversation.input.dock. The immediate actions use the current projected
+ * ref and removal passes the exact confirmed ref. A missing projection
+ * short-circuits without touching the wire, and a Remote failure
  * reaches the strip verbatim. Registration disposal rides the
  * plugin fiber (HMR safety), and the node half stays inert.
  */
@@ -236,7 +235,7 @@ describe('ui-goal browser plugin', () => {
     expect(b.chatEntry()?.locale).toBe('goal')
   })
 
-  it('verbs read the CAS ref from the current projected value at call time', async () => {
+  it('uses the current projection for immediate actions and forwards the reviewed removal revision', async () => {
     const b = await bench({ projection: makeProjection(5) })
     await b.fiber.await()
     const verbs = b.entry()!.inject!(sid('s1'))
@@ -246,13 +245,14 @@ describe('ui-goal browser plugin', () => {
     expect(await verbs.onEdit('New objective')).toEqual({ ok: true, value: { ref: answered } })
     expect(await verbs.onPause()).toEqual({ ok: true, value: { ref: answered } })
     expect(await verbs.onResume()).toEqual({ ok: true, value: { ref: answered } })
-    expect(await verbs.onClear()).toEqual({ ok: true, value: answered })
+    const confirmed = { id: GOAL_ID, revision: 4 }
+    expect(await verbs.onClear(confirmed)).toEqual({ ok: true, value: answered })
     expect(b.calls.map(c => c.method)).toEqual(['goals/edit', 'goals/pause', 'goals/resume', 'goals/clear'])
     const ref = { id: 'g-1', revision: 5 }
     expect(b.calls[0]?.args).toEqual(['s1', ref, { objective: 'New objective' }])
     expect(b.calls[1]?.args).toEqual(['s1', ref])
     expect(b.calls[2]?.args).toEqual(['s1', ref])
-    expect(b.calls[3]?.args).toEqual(['s1', ref])
+    expect(b.calls[3]?.args).toEqual(['s1', confirmed])
   })
 
   it('verbs read a remounted Remote namespace at action time', async () => {
@@ -295,7 +295,7 @@ describe('ui-goal browser plugin', () => {
     // declares remote.goals in `inject`, so cordis disposes the dock entry along
     // with the namespace. Only a React closure that outlived that disposal can
     // reach these verbs, so no consumer-side guard renders it as an error.
-    for (const verb of [() => verbs.onEdit('x'), () => verbs.onPause(), () => verbs.onResume(), () => verbs.onClear()]) {
+    for (const verb of [() => verbs.onEdit('x'), () => verbs.onPause(), () => verbs.onResume(), () => verbs.onClear({ id: GOAL_ID, revision: 3 })]) {
       await expect(verb()).rejects.toThrow(TypeError)
     }
     expect(b.calls).toHaveLength(0)
@@ -306,7 +306,7 @@ describe('ui-goal browser plugin', () => {
       const b = await bench({ projection })
       await b.fiber.await()
       const verbs = b.entry()!.inject!(sid('s1'))
-      for (const result of [await verbs.onEdit('x'), await verbs.onPause(), await verbs.onResume(), await verbs.onClear()]) {
+      for (const result of [await verbs.onEdit('x'), await verbs.onPause(), await verbs.onResume(), await verbs.onClear({ id: GOAL_ID, revision: 3 })]) {
         expect(result).toEqual({ ok: false, error: { code: 'no-current-goal', message: 'no current goal to mutate' } })
       }
       expect(b.calls).toHaveLength(0)
@@ -380,7 +380,7 @@ describe('GoalDock adapter', () => {
     const props = { useProjection, useGoalActivation, ...actions, t } as unknown as Parameters<typeof GoalDock>[0]
     const rendered = render(<GoalDock {...props} />)
     expect(rendered.getByText('已暂停的目标')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '恢复目标' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: zh['action.resume'] })).toBeTruthy()
     expect(rendered.queryByRole('button', { name: '暂停目标' })).toBeNull()
   })
 })

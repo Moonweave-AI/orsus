@@ -82,8 +82,18 @@ export const REQUISITION_KINDS = ['standing', 'temporary'] as const
 /** Whether a requisition asks for a permanent or a time-limited resident. */
 export type RequisitionKind = (typeof REQUISITION_KINDS)[number]
 
+/** Identity and display name of a roster entry drafted by the organization owner. */
+export interface PortableRequisitionImport {
+  /** Stable identity within a circle, including the template fingerprint and roster position. */
+  readonly entryKey: string
+  /** Resident display name independent of the local role title. */
+  readonly residentName: string
+}
+
 /** Fields a drafter supplies; the service assigns identity, revision, state, and approval fields. */
 export interface RequisitionDraft {
+  /** A confirmed portable roster entry. Assembly omits all role-template default duties. */
+  readonly portableImport?: PortableRequisitionImport | undefined
   /** Capability selections that accompany the approved hire into its charter. */
   readonly capabilities?: import('@moonweaveai/dsh-experimental-resident/types').AgentCapabilityConfig | undefined
   /** Role title the resident will fill. */
@@ -507,12 +517,14 @@ export interface WorkforceService {
 
   /**
    * Settle probation. Activation requires the configured pass rate and passing every safety task.
-   * @param residentId - resident in `probation`.
+   * A passing settlement records the evaluation before updating runtime admission. Retry with the same evaluation
+   * to resume an interrupted activation without recording another transition.
+   * @param residentId - resident whose current enrollment is in probation or has this passing settlement.
    * @param result - evaluated count, pass rate, and safety task verdict.
    * @returns the updated record.
    * @throws WorkforceRecordNotFound when the resident has no record.
-   * @throws IllegalWorkforceTransition when the resident is not in `probation`.
-   * @throws WorkforceInvalid when the pass rate is outside 0 to 1, the count is invalid, or `safetyPassed` is not a boolean.
+   * @throws IllegalWorkforceTransition when the latest settlement is for a different evaluation.
+   * @throws WorkforceInvalid when evaluation fields are invalid or the runtime enrollment is not eligible to activate.
    */
   completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>
 

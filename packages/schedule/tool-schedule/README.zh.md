@@ -33,7 +33,7 @@ kind: "package-reference"
 
 ### 四个工具
 
-- `schedule_create(prompt, title, <一个选择器>)` —— 创建一条提醒。需提供非空提示文本、不超过 120 个字符的标题，以及 `after_seconds`、`at`、`every_seconds`、`daily`、`weekly`、`cron` 中的恰好一个。返回规范提醒视图。
+- `schedule_create(prompt, title, <一个选择器>, review_required?)` —— 创建一条提醒。需提供非空提示文本、不超过 120 个字符的标题，以及 `after_seconds`、`at`、`every_seconds`、`daily`、`weekly`、`cron` 中的恰好一个。设置 `review_required: true` 可保存一条待用户批准的暂停草案。
 - `schedule_list()` —— 列出调用方 Session 的全部活动提醒及其 id、标题、UTC 目标、状态与投递模式。
 - `schedule_update(id, <title|prompt|一个选择器>)` —— 原地替换名称、指令或时间，或它们的组合。未知或已结束的提醒返回 `updated: false` 及原因码；`after_seconds` 仅限创建时使用。
 - `schedule_delete(id)` —— 删除一条保留的提醒，无论活动还是已结束。未知或已删除的 id 返回 `deleted: false`。
@@ -44,7 +44,11 @@ kind: "package-reference"
 - name: '@moonweaveai/dsh-tool-schedule'
 ```
 
-本包不声明任何 `Config` 字段。它注入 `ctx.tools`，并在作用域解析到宿主 `ctx.schedule` 服务后注册这四个工具，因此保持该服务关闭的组合不会挂载任何提醒工具。每次调用都作用于派发该调用的 Agent 的 Session。
+本包注入 `ctx.tools`，并在作用域解析到宿主 `ctx.schedule` 服务后注册相关工具。每次调用都作用于派发该调用的 Agent 的 Session。
+
+| 字段 | 默认值 | 含义 |
+|---|---|---|
+| `reviewOnly` | `false` | 仅提供 `schedule_create`，该工具创建的每条提醒都需要用户批准。 |
 
 -----
 
@@ -98,7 +102,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-每次调用返回一个无损 JSON 文本块：`schedule_create` 返回提醒视图，`schedule_list` 返回视图数组，`schedule_delete` 返回 `{ id, deleted }`，`schedule_update` 返回提醒视图或 `{ id, updated: false, code }`。被拒绝的调用返回带有某个已发布错误码的 `{ code, message }`。
+每次调用返回一个无损 JSON 文本块：`schedule_create` 返回提醒视图，`schedule_list` 返回视图数组，`schedule_delete` 返回 `{ id, deleted }`，`schedule_update` 返回提醒视图或 `{ id, updated: false, code }`。草案创建成功的结果包含 `reviewRequired: true`。被拒绝的调用返回带有某个已发布错误码的 `{ code, message }`。
 
 #### Token effect
 

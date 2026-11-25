@@ -383,12 +383,47 @@ button.closeDetail { position: absolute; top: 12px; inset-inline-end: 0; width: 
   font: inherit;
 }
 
+.circleFormContent:has(.circleForm) > div:first-child { padding-block-end: 8px; }
+.circleFormContent:has(.circleForm) > div:has(> .circleForm) { padding-block-start: 8px; }
+.circleForm { gap: 12px; }
+.circleForm label { gap: 4px; }
+.circleField { display: grid; gap: 4px; min-width: 0; }
+.circleField p, .vacancyDecision p {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.vacancyDecision {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+}
+.vacancyActions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 .column { padding-inline: 28px; }
 .inset { padding-block: 28px 12px; }
 .title { font-size: 24px; line-height: 32px; font-weight: 500; }
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; padding-block: 12px; }
 .kpis dt, .kpis small { color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 400; }
 .kpis dd { margin: 0; font-size: 28px; line-height: 36px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.occupancy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.occupancyRing {
+  display: grid;
+  width: 48px;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.occupancyRing > span { display: grid; place-items: center; width: 38px; aspect-ratio: 1; border-radius: 50%; background: var(--dsx-surface); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 12px; }
 .workspace { border: 0; }
 .stage[data-chart] {
   position: relative;
@@ -399,8 +434,8 @@ button.closeDetail { position: absolute; top: 12px; inset-inline-end: 0; width: 
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg);
   background-color: var(--dsw-alias-bg-layer-2);
-  background-image: radial-gradient(var(--dsw-alias-border-l2) 1px, transparent 1px);
-  background-size: 12px 12px;
+  background-image: radial-gradient(var(--dsw-alias-border-l3) 1px, transparent 1px);
+  background-size: 10px 10px;
   touch-action: none;
   cursor: grab;
 }

@@ -574,7 +574,9 @@ test('invites, promotes, and signs in a Space administrator who removes a guest'
     expect(host.space.snapshot(space.id).members.find(item => item.principalId === invited.id)?.role).toBe('admin')
 
     fireEvent.click(web.getByRole('button', { name: en['member.login'] }))
-    const signIn = within(await menus.findByRole('dialog', { name: en['space.joinTitle'] }, { timeout: 5000 }))
+    const signIn = within(await menus.findByRole('dialog', { name: en['space.loginTitle'].replace('{space}', space.title) }, { timeout: 5000 }))
+    expect(signIn.getByRole('textbox', { name: en['space.joinLoginName'] })).toBeDefined()
+    fireEvent.click(signIn.getByRole('button', { name: en['space.joinUseInvitation'] }))
     fireEvent.change(signIn.getByRole('textbox', { name: en['space.inviteEmail'] }), { target: { value: email } })
     fireEvent.change(signIn.getByLabelText(en['space.inviteTemporary']), { target: { value: password } })
     fireEvent.click(signIn.getByRole('button', { name: en['member.login'] }))

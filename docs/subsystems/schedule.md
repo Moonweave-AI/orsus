@@ -262,7 +262,9 @@ type ScheduleView = ScheduleRecord & {
 }
 ```
 
-The [tool catalog](../tool-catalog.md#moonweaveaidsh-tool-schedule) owns schemas for `schedule_create`, `schedule_list`, `schedule_delete`, and `schedule_update`, which [`@moonweaveai/dsh-tool-schedule`](../../packages/schedule/tool-schedule/README.md) contributes to each preset that mounts it; the Host service owns storage and delivery. Create, delete, and update acknowledge the storage-domain write. A Host-wide queue serializes these mutations against due delivery; deleting a task does not remove an already queued message. Model tools address the current Session, while the shared Host create, list, update, and delete methods accept an explicit Session binding. `create` and `update` refuse a Session a delegated child owns with `subagent_session` when its delegation depth is above zero, and delivery cannot reach such a Session. The four model tools refuse a delegated caller in the tool layer, while `list`, `catalog`, `history`, and `delete` still serve that Session. Creation requires a `title` that must be non-empty after trimming and at most 120 characters; a missing, blank, or over-long title is rejected with `invalid_prompt`, and creation never derives one from the instruction. Create and list views carry the stored `title` alongside the instruction, and a stored record whose `title` is missing or invalid is rejected at decode.
+The [tool catalog](../tool-catalog.md#moonweaveaidsh-tool-schedule) owns schemas for `schedule_create`, `schedule_list`, `schedule_delete`, and `schedule_update`, which [`@moonweaveai/dsh-tool-schedule`](../../packages/schedule/tool-schedule/README.md) contributes in ordinary presets. A mount with `reviewOnly: true` exposes only `schedule_create` and requires approval for every reminder. The Host service owns storage and delivery. Create, delete, and update acknowledge the storage-domain write. A Host-wide queue serializes these mutations against due delivery; deleting a task does not remove an already queued message. Model tools address the current Session, while the shared Host create, list, update, and delete methods accept an explicit Session binding. `create` and `update` refuse a Session a delegated child owns with `subagent_session` when its delegation depth is above zero, and delivery cannot reach such a Session. The four model tools refuse a delegated caller in the tool layer, while `list`, `catalog`, `history`, and `delete` still serve that Session. Creation requires a `title` that must be non-empty after trimming and at most 120 characters; a missing, blank, or over-long title is rejected with `invalid_prompt`, and creation never derives one from the instruction. Create and list views carry the stored `title` alongside the instruction, and a stored record whose `title` is missing or invalid is rejected at decode.
+
+A create with `review_required: true` stores a paused proposal and includes `reviewRequired: true` in the tool result. Approval resumes the task and clears its review flag in one write. Discarding moves the proposal to trash. A restored proposal still requires approval. While approval is pending, timing edits and direct deletion treat the proposal as missing, and Run now refuses delivery. The local owner can also save a reminder form for an existing eligible Session with `schedule.createFromForm()`. The form stores an active reminder.
 
 ```ts type-equiv
 /** Reminder creation selector, shared by the model consumer and Host service. */
@@ -283,6 +285,8 @@ interface ScheduleCreateRequest {
   weekly?: WeeklyInput
   /** Five-field cron expression evaluated in an explicit IANA zone. */
   cron?: CronInput
+  /** Store a paused proposal that requires explicit user approval to run. */
+  review_required?: boolean
 }
 ```
 
@@ -311,7 +315,7 @@ type ScheduleDeleteResult =
 
 ## Web catalog
 
-The Remote `schedule.catalog()` method returns active and inactive Host tasks with their original Session bindings, ordered by `scheduledAt` ascending and then lexicographically by `id`. It reads only the Schedule domain, without activating Sessions or reading their history. Browser consumers receive this browser-safe type:
+The Remote `schedule.catalog()` method returns retained Host tasks, including paused tasks and proposals awaiting approval, with their original Session bindings, ordered by `scheduledAt` ascending and then lexicographically by `id`. It reads only the Schedule domain, without activating Sessions or reading their history. The catalog includes up to fourteen saved inbox deliveries per task, newest first in append order. The history method pages earlier receipts. Browser consumers receive this browser-safe type:
 
 ```ts type-equiv
 /** Durable Session inbox delivery acknowledgment, not model execution completion. */
@@ -334,14 +338,18 @@ type ScheduleCatalogEntry = ScheduleRecord & {
   readonly status: 'active' | 'inactive'
   /** Paused tasks retain their rule and history, with their timer disabled. */
   readonly paused?: true
+  /** The original proposal still awaits approval. */
+  readonly reviewRequired?: true
   /** Latest explicit Run now request and its recorded delivery state. */
   readonly manualRun?: ScheduleManualRun
   /** Most recent durably acknowledged inbox delivery, when available. */
   readonly lastDelivery?: ScheduleDeliveryReceipt
+  /** At most fourteen saved inbox deliveries, newest first in append order. */
+  readonly recentDeliveries?: readonly ScheduleDeliveryReceipt[]
 }
 ```
 
-The Remote `schedule.list({ sessionId })`, model `schedule_list`, and Session-header catalog return only active tasks. A model view's derived timing `state` remains distinct from stored lifecycle `status`. Deletion uses `schedule.delete({ sessionId, id })` with the entry's original binding; a mismatched binding returns not found. Model tools supply the current Agent's Session, whereas the global user interface supplies the selected task's binding. The binding check alone does not establish caller authorization. The payload-free `schedule/changed` event invalidates client lists; reconnecting clients fetch current state again.
+The Remote `schedule.list({ sessionId })` and model `schedule_list` return active, unpaused tasks. The Session conversation shows proposals for review, and the Task Manager lists only regular tasks. A model view's derived timing `state` remains distinct from stored lifecycle `status`. Deletion uses `schedule.delete({ sessionId, id })` with the entry's original binding; a mismatched binding returns not found. Model tools supply the current Agent's Session, whereas the global user interface supplies the selected task's binding. The binding check alone does not establish caller authorization. The payload-free `schedule/changed` event invalidates client lists; reconnecting clients fetch current state again.
 
 The shipped Web composition mounts `ui-schedule` with the Host capability. The [client package](../../packages/client/ui-schedule/README.md) owns the catalog, empty state, and deletion controls. The page separately filters all, active, and inactive tasks, retains inactive details and an original-Session control in the detail tab strip, and requires explicit confirmed deletion. The Rules and Records tabs separate task settings from lazily paged saved receipts. Neither a receipt nor inactive status confirms model execution.
 
@@ -478,12 +486,21 @@ Shared management service; reads, deletion, and timing edits never activate a Se
  * The record is built from the clock reading taken before the request joins the
  * serialized queue, so a create that waits behind a longer operation keeps its
  * request-time anchor and may already be due when the queue reaches it.
+ * With `review_required`, the same write stores the reminder and pauses it until approval.
  * @param sessionId - Original Session receiving the reminder.
  * @param request - Validated tool selector, required title, and reminder content.
  * @param signal - Optional cancellation checked before persistence begins, including after FIFO waits.
  * @returns The durably stored schedule. Cancellation does not roll back an in-flight write.
  */
 async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord>
+
+/**
+ * Save an owner-submitted reminder form for an existing, accessible Session.
+ * @param request - existing Session binding, instruction, title and one timing selector.
+ * @param signal - optional cancellation before persistence starts.
+ * @returns the durably stored schedule.
+ */
+@Remote({ resources: { session: request => request.sessionId } }) async createFromForm(request: ScheduleFormCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord>
 
 /**
  * Read the selected Session's active tasks without resuming its Agent.
@@ -495,6 +512,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 /**
  * Read all active and inactive Host reminders with their original Session bindings.
  * A deleted reminder has no row, so it is absent here.
+ * Includes the newest fourteen saved delivery receipts without their prompts.
  * Does not activate Sessions or read Session history.
  * @returns Reminders ordered by scheduledAt ascending, then lexicographically by id.
  */
@@ -516,6 +534,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
  * saved delivery records go with it. A task bound to a Session a delegated child owns
  * stays deletable even though creation and timing edits refuse that binding, so a task
  * stored before that rule existed remains removable.
+ * Discard a proposal awaiting approval through `setTrashed`.
  * @param request - Session and exact task identity.
  * @param signal - Optional cancellation checked before persistence begins, including after FIFO waits.
  * @returns Whether that Session owned a deleted task. Cancellation does not roll back an in-flight write.
@@ -525,6 +544,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 /**
  * Pause a retained active task, or resume it at its next future recurrence.
  * A past-due one-shot reminder becomes ready immediately after a resume.
+ * Resuming a pending proposal approves it. A review-bound request can only act while approval is pending.
  * @param request - original Session, task id, and desired pause state.
  * @param signal - cancels before the serialized write begins.
  * @returns the stored pause state, or a refusal that did not change the task.
@@ -533,6 +553,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 
 /**
  * Trash or restore a task and its retained records. A restored overdue one-shot becomes due immediately.
+ * Discarding or restoring a proposal preserves its approval requirement.
  * @param request - original Session, task id, and desired trash state.
  * @param signal - cancels before the serialized write.
  * @returns whether the requested state is stored.
@@ -542,6 +563,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 /**
  * Deliver one reminder immediately. A recorder crash or failed inbox flush leaves an unconfirmed admission
  * so another request cannot send it again by accident.
+ * A proposal must be approved before any delivery.
  * @param request - original Session, task, new request id, and last observed request id.
  * @param signal - cancels before admission. An accepted delivery settles independently of the caller.
  * @returns a persisted receipt outcome, an unconfirmed admission, or a refusal before admission.
@@ -557,6 +579,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
  * child owns returns the non-mutating `subagent_session` result, so an edit cannot
  * re-arm a task bound to a Session delivery can never reach, and the Web editor can
  * explain the refusal through the ordinary result it already renders.
+ * A proposal awaiting approval cannot be edited in place.
  * @param request - Task binding, complete observed record, and any combination of timing, name, and instruction.
  * @param signal - Cancellation checked after domain readiness and FIFO waits, before persistence begins.
  * @returns The committed record, unchanged record for a no-op, or a non-mutating input/lookup/conflict/refusal result.

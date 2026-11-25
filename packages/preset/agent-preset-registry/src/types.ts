@@ -20,8 +20,10 @@ export interface AgentPresetRow {
 
 /** The roster one deployment currently supplies. */
 export interface AgentPresetRoster {
-  /** Every current declaration, including activation failures. */
+  /** Presets offered for general selection, including a configured default and activation failures. */
   readonly presets: readonly AgentPresetRow[]
+  /** Declared presets that a blank Session cannot switch away from, including dedicated creators. */
+  readonly selectionLockedIds?: readonly string[]
 }
 
 /** A profile-owned preset edited by the Settings form. Tools are fixed product capabilities. */
@@ -61,7 +63,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'agent-preset/not-found': { readonly agentPreset: string; readonly available: readonly string[] }
     /** The id is unusable, already taken, or its composition cannot be installed. */
     'agent-preset/invalid': { readonly agentPreset: string; readonly reason: string }
-    /** The session's conversation has started, so its composition is fixed. */
+    /** The Session started a turn or its current preset reserves its composition. */
     'agent-preset/locked': { readonly sessionId: SessionId; readonly agentPreset: string }
   }
 }

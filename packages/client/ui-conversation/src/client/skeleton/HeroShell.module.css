@@ -43,6 +43,10 @@
   padding: 6px var(--dsh-composer-side-clearance) 0;
 }
 
+.taskActions {
+  padding: 6px var(--dsh-composer-side-clearance) 0;
+}
+
 .ideas {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

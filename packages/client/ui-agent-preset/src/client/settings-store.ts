@@ -143,6 +143,7 @@ const INITIAL: AgentPresetSettingsState = {
 export class AgentPresetSettingsController {
   /** Roster snapshot the renderer subscribes to. */
   readonly store: SnapshotStore<AgentPresetSettingsState> = createSnapshotStore(INITIAL)
+  private lockedPresets = new Set<string>()
 
   /**
    * @param ctx - the browser plugin context (the roster read).
@@ -156,6 +157,15 @@ export class AgentPresetSettingsController {
   }
 
   /**
+   * Check the latest roster for a preset reserved for a dedicated Session.
+   * @param id - Recorded preset identity.
+   * @returns Whether its selection is locked.
+   */
+  isSelectionLocked(id: string): boolean {
+    return this.lockedPresets.has(id)
+  }
+
+  /**
    * Load the roster. An empty roster means the deployment composes no
    * presets, which is a valid deployment rather than a failure — the
    * surfaces report `unavailable` and render nothing.
@@ -165,6 +175,7 @@ export class AgentPresetSettingsController {
     const roster = await beginRosterRead(this.ctx, this.store)
     if (roster === undefined) return
     const { presets } = roster
+    this.lockedPresets = new Set(roster.selectionLockedIds)
     if (presets.length === 0) {
       this.set({ status: 'unavailable', options: [] })
       return

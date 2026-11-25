@@ -7,7 +7,7 @@ import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
-import type {} from '@moonweaveai/dsh-client-connection/client'
+import type { ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-api-space-controller/types'
 import type {} from '@moonweaveai/dsh-api-space-controller/remote'
@@ -32,6 +32,7 @@ import { ProjectFileOpenNotice } from './ProjectFileOpenNotice.tsx'
 import { SpaceAgentConversation, SpaceAgentSession } from './SpaceAgentConversation.tsx'
 import { SpaceActivityTimeline } from './SpaceTeamActivity.tsx'
 import { SpacePage, TurnFiles } from './SpacePage.tsx'
+import type { SaveMemberDescription } from './SpaceMembers.tsx'
 import type { PublicLinkActions } from './SpacePublicLink.tsx'
 import { AgentBadge, SidebarAgentIdentity, PlanMeter, TurnIdentity } from './SpaceConversationIdentity.tsx'
 import { en, zh, type SpaceKey } from './locales.ts'
@@ -40,6 +41,7 @@ import { createSpacePaletteSearch, type UiSpaceSearch } from './palette-search.t
 import type { SpaceLocalOwnerBinding, SpaceMemberPeerBinding, UiSpaceMemberAccess } from './member-peer.ts'
 import { createLocalOwnerSwitch, createSpaceMemberAccess } from './member-access.ts'
 import { createSpaceActions } from './space-actions.ts'
+import { createSpaceSsoBrowser, spaceSsoResource, waitForSpaceSsoConnection } from './space-sso.ts'
 import { provideSpaceFiles } from './space-files.ts'
 import type { HostObservable, InjectFace } from '@moonweaveai/dsh-client-ui-slots'
 import type { ModelCatalog } from '@moonweaveai/dsh-api-remotes/client'
@@ -132,7 +134,49 @@ export function apply(ctx: ClientContext): void {
     binding: () => ctx.get('spaceMemberPeerBinding'),
     bindingFailureMessage: () => t('member.peerBindingFailed'),
   })
-  ctx.effect(() => () => { store.clearMemberSignIn() }, 'ui-space: Space sign-in')
+  const signInLifetime = new AbortController()
+  ctx.effect(() => () => { signInLifetime.abort(); store.clearMemberSignIn() }, 'ui-space: Space sign-in')
+  const browserSso = createSpaceSsoBrowser(window)
+  if (browserSso !== undefined) {
+    let returning = browserSso.takeReturn()
+    ctx.inject(['connection', 'spaceMemberPeerBinding'], (bindingCtx) => {
+      bindingCtx.effect(() => bindingCtx.resources.register(spaceSsoResource(browserSso)), 'ui-space: single sign-on availability')
+      const returned = returning
+      if (returned === undefined) return
+      returning = undefined
+      const connection = bindingCtx.get('connection') as ConnectionHandle
+      const lifetime = new AbortController()
+      const signal = AbortSignal.any([lifetime.signal, signInLifetime.signal])
+      void (async () => {
+        await waitForSpaceSsoConnection(connection.generation, signal)
+        await store.selectSpace(returned.spaceId)
+        signal.throwIfAborted()
+        const accepted = await store.completeSso(returned.spaceId, (attempt) => {
+          if (returned.state === 'failed') return Promise.reject(new Error('Space provider declined sign-in'))
+          return browserSso.finish(returned, attempt)
+        }, t('space.loginSsoFailed'), signal)
+        if (signal.aborted || store.getSnapshot().spaceId !== returned.spaceId) return
+        store.navigate(accepted ? 'home' : 'members')
+        ctx.layout.selectPanel(PANEL_ID)
+      })().catch((error: unknown) => {
+        if (!signal.aborted) ctx.logger.error('Space SSO return did not restore the selected Space.', error)
+      })
+      return () => { lifetime.abort() }
+    })
+  }
+  const startSso = browserSso === undefined ? undefined : async (spaceId: string): Promise<void> => {
+    if (ctx.get('spaceMemberPeerBinding') === undefined) throw new Error('Space member binding is unavailable')
+    if (store.getSnapshot().spaceId !== spaceId) throw new Error('Space selection changed before sign-in')
+    const selection = new AbortController()
+    const stop = store.subscribe(() => {
+      if (store.getSnapshot().spaceId !== spaceId) selection.abort()
+    })
+    try {
+      await browserSso.start(spaceId, AbortSignal.any([selection.signal, signInLifetime.signal]))
+    } finally {
+      stop()
+    }
+  }
   const localOwner = createLocalOwnerSwitch()
   ctx.inject(['spaceLocalOwnerBinding'], binding => localOwner.attach(binding.spaceLocalOwnerBinding))
   ctx.effect(() => {
@@ -263,6 +307,7 @@ export function apply(ctx: ClientContext): void {
     nativeReviewState: request => ctx.remote.space.nativeReviewState(request),
     nativeProjectState: request => ctx.remote.space.nativeProjectState(request),
     taskOutputHistory: request => ctx.remote.space.taskOutputHistory(request),
+    taskRunMetrics: (request, signal) => ctx.remote.space.taskRunMetrics(request, signal),
     referenceSources: request => ctx.remote.space.referenceSources(request),
     verificationTargets: request => ctx.remote.space.verificationTargets(request),
     verificationHistory: request => ctx.remote.space.verificationHistory(request),
@@ -476,9 +521,21 @@ export function apply(ctx: ClientContext): void {
       },
     }
   }
+  const saveMemberDescription: SaveMemberDescription = async (principalId, roleDescription, expectedRoleDescription) => {
+    const { spaceId, actorId } = store.getSnapshot()
+    if (spaceId === null) return { status: 'failed' }
+    const result = await ctx.remote.teams.saveHuman({ spaceId, actorId: actorId ?? 'owner', principalId, roleDescription, expectedRoleDescription })
+    const current = store.getSnapshot()
+    if (current.spaceId !== spaceId || current.actorId !== actorId) return { status: 'failed' }
+    if (!result.ok && result.error.code !== 'teams/member-description-conflict') return { status: 'failed' }
+    await store.refresh()
+    return { status: result.ok ? 'saved' : 'conflict' }
+  }
   const injection = {
     t,
     actions: createSpaceActions(store),
+    startSso,
+    saveMemberDescription,
     navigationTrail: ctx.navigationTrail,
     publicLinks,
     finishWorkCreation: (id: number, restore: boolean): void => {
@@ -494,6 +551,11 @@ export function apply(ctx: ClientContext): void {
     startProjectPlanning: async (request: Parameters<NonNullable<SpaceInjected['startProjectPlanning']>>[0]) => {
       const result = await ctx.remote.space.startProjectPlanning(request)
       if (!result.ok) throw new Error(result.error.message)
+      return result.value
+    },
+    startTaskPlanning: async (request: Parameters<NonNullable<SpaceInjected['startTaskPlanning']>>[0]) => {
+      const result = await ctx.remote.space.startTaskPlanning(request)
+      if (!result.ok) throw result.error
       return result.value
     },
     getProjectPlanningSession: async (projectId: string) => {
@@ -691,11 +753,21 @@ export function apply(ctx: ClientContext): void {
 export type SpaceInjected = InjectFace<{
   t: (key: SpaceKey, values?: Record<string, string | number>) => string
   actions: ReturnType<typeof createSpaceActions>
+  /** Start a configured identity provider sign-in for the selected Space. */
+  startSso?: ((spaceId: string) => Promise<void>) | undefined
+  /** Save the displayed human member role description and refresh the member directory. */
+  saveMemberDescription?: SaveMemberDescription
   hooks: { space: { getSnapshot: SpaceScreenStore['getSnapshot']; subscribe: SpaceScreenStore['subscribe'] } }
   navigationTrail?: Pick<import('@moonweaveai/dsh-client-ui-layout/client').NavigationTrail, 'visit' | 'returnTo'>
   openWork?: (spaceId?: string) => Promise<void>
   finishWorkCreation?: (id: number, restore: boolean) => void
   startProjectPlanning?: (request: { projectId: string; agentId: string; requestId: string }) => Promise<{ sessionId: string }>
+  startTaskPlanning?: (request: {
+    taskId: string
+    plannerId: string
+    expectedRevision: number
+    requestId: string
+  }) => Promise<{ sessionId: string }>
   getProjectPlanningSession?: (projectId: string) => Promise<string | null>
   adoptProjectPlan?: (request: {
     projectId: string

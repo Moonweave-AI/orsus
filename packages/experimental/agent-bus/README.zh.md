@@ -51,9 +51,11 @@ kind: "package-reference"
 | `send(sender, draft, origin?)` | 投递一封信封。草稿中的 `from`、`hop` 和 `causedBy` 会被拒绝。 |
 | `freeze(threadId, reason, actor)` | 冻结一个打开的线程。人、发起者或发起者的协调人可以调用。 |
 | `unfreeze(threadId, actor)` | 重新打开一个冻结的线程。同一类调用者可以调用。 |
+| `isResidentRevoked(resident)` | 检查离职或重新录用后的常驻智能体是否仍被禁止接收新的总线任务。 |
 | `thread(threadId)` | 读取一个线程，不存在时为 `undefined`。 |
 | `threads(participant)` | 列出该成员的线程，最新的在前。 |
 | `read(threadId, reader)` | 为参与者读取线程及其信封。 |
+| `activity(threadIds)` | 读取所选线程的最新送达记录和配置的跳数上限。Host 消费者须核验每个线程和端点的查看权限。 |
 | `triggering(sessionId, sender)` | 该会话可以回复的信封，前提是发送者曾被成功投递。 |
 | `onEnvelope(listener)` | 投递记录写入后调用。 |
 | `registerDirectory(directory)` | 提供 `members`、`coordinatorOf` 和 `owner`。 |

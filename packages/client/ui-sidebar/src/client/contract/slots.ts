@@ -108,6 +108,8 @@ export interface SidebarSectionOwnerProps {
   wide: boolean
   /** Rail icons request expansion; the browser rides the wide flip for focus. */
   expandSidebar: () => void
+  /** Dismiss the responsive drawer after activating a route inside it. */
+  dismissDrawer?: () => void
 }
 
 /**

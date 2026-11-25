@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AccountBonusOrderId } from '@moonweaveai/dsh-cantilune-account/types'
-import { AccountNoticeStack } from '../src/client/AccountNotice.tsx'
+import { AccountNoticeStack, InlineAccountNotice } from '../src/client/AccountNotice.tsx'
 
 const disconnect = vi.fn()
 let visibility: 'visible' | 'hidden' = 'visible'
@@ -75,6 +75,20 @@ it('defers the display report until the document is visible', async () => {
   setVisibility('visible')
   await presentFrames()
   expect(onShown).toHaveBeenCalledOnce()
+})
+
+it('reports the inline Account notice only after a visible frame', async () => {
+  setVisibility('hidden')
+  const onShown = vi.fn()
+  const notice = { orderId: 'inline-order' as AccountBonusOrderId, message: 'Server copy', expiresAt: '' }
+  render(<InlineAccountNotice notice={notice} title="Bonus credited" dismissLabel="Got it"
+    onShown={onShown} onDismiss={vi.fn()} />)
+  expect(screen.getByRole('status').textContent).toBe('Bonus creditedServer copy')
+  await presentFrames()
+  expect(onShown).not.toHaveBeenCalled()
+  setVisibility('visible')
+  await presentFrames()
+  expect(onShown).toHaveBeenCalledExactlyOnceWith(notice.orderId)
 })
 
 it('waits for another visible frame when the document hides before the follow-up task', async () => {

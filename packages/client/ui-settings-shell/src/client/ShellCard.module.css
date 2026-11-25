@@ -1,0 +1,17 @@
+.runtime {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  font: var(--dsx-type-ui);
+}
+
+.runtime > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.runtime dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

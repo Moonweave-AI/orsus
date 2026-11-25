@@ -507,6 +507,27 @@ export type SpaceRecordRunValue = {
   readonly workSet: WorkSetRecord & { readonly id: string }
 }
 
+/** Recorded execution progress for one authorized task attempt. */
+export interface SpaceTaskRunMetrics {
+  /** Number of logged step starts in this attempt. */
+  readonly startedSteps: number
+  /** Number of steps with a recorded end, including failed steps that reached settlement. */
+  readonly completedSteps: number
+  /** Tokens for settled model calls so far, or null when usage is unavailable or incomplete. */
+  readonly tokens: number | null
+  /** Provider-reported USD for settled model calls so far, or null when pricing is unavailable or incomplete. */
+  readonly costUsd: number | null
+  /** Last step that began, if any. */
+  readonly latestStep: {
+    readonly turn: number
+    readonly step: number
+    /** Logged start in Unix epoch milliseconds. */
+    readonly startedAt: number
+    /** Recorded start-to-end time, or null without a reliable end. */
+    readonly elapsedMs: number | null
+  } | null
+}
+
 
 /** One path in an explicitly linked project; browsing never creates a page. */
 export interface SpaceProjectPathRequest {
@@ -579,6 +600,8 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'space/forbidden': {}
     /** Caller lacks local product authority or current member access for Teams. */
     'teams/forbidden': {}
+    /** The target member's role description changed after it was loaded. */
+    'teams/member-description-conflict': {}
     /** The authenticated caller cannot manage this data scope. */
     'project-graph/failure': { readonly kind: string }
     'data/forbidden': {}

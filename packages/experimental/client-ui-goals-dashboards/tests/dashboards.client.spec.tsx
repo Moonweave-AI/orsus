@@ -289,6 +289,20 @@ describe('dashboard reading', () => {
     expect(rendered.asFragment()).toMatchSnapshot()
   })
 
+  it('explains an empty history and draws only observed samples when present', () => {
+    const chart = { kind: 'line', id: 'history', title: 'History', source: 'goal-history', status: 'ok', truncated: false } as const
+    const t = makeTranslate(en)
+    const rendered = render(<DashboardCard card={{ ...chart, points: [] }} t={t} />)
+    expect(screen.getByText(en['chart.historyEmpty'])).toBeTruthy()
+    expect(screen.queryByRole('img')).toBeNull()
+    rendered.rerender(<DashboardCard card={{ ...chart, points: [
+      { label: 'First', at: 10_000, value: 30 },
+      { label: 'Second', at: 20_000, value: 60 },
+    ] }} t={t} />)
+    expect(screen.getByRole('img')).toBeTruthy()
+    expect(screen.getByText('2 samples · Latest 60% of current targets')).toBeTruthy()
+  })
+
   it('rejects an unknown card kind', () => {
     expect(() => render(<DashboardCard card={{ kind: 'nope' } as never} t={makeTranslate(en)} />)).toThrow()
   })

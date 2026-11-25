@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { OrgChart } from '../src/chart/OrgChart.tsx'
 import { en, zh } from '../src/chart/locales.ts'
@@ -36,7 +36,7 @@ async function open(scripted: Port, locale: typeof en | typeof zh = en) {
 const openCircle = (name = 'Product engineering') => {
   fireEvent.click(screen.getByRole('button', { name: en['circle.select'].replace('{name}', name) }))
 }
-const details = () => screen.getByRole('dialog', { name: en['circle.details'] })
+const details = () => screen.getByRole('dialog')
 
 describe('member access', () => {
   it('does not read the chart when the member access signal is already aborted', () => {
@@ -58,7 +58,8 @@ describe('reading', () => {
     openCircle()
     expect(within(details()).getByRole('heading', { name: 'Product engineering' })).toBeTruthy()
     expect(screen.getAllByText('Ship the product').length).toBeGreaterThan(0)
-    expect(screen.getByText('product · engineering')).toBeTruthy()
+    expect(within(details()).getByText('product')).toBeTruthy()
+    expect(within(details()).getByText('engineering')).toBeTruthy()
     expect(screen.getByText(en['circle.roles'].replace('{names}', 'Data analyst'))).toBeTruthy()
     expect(within(details()).getByRole('button', { name: en['member.openProfile'].replace('{name}', 'Analyst') })).toBeTruthy()
     expect(screen.getByText(en['member.coordinator'])).toBeTruthy()
@@ -101,11 +102,19 @@ describe('reading', () => {
   it('opens recruitment from an unfilled role and keeps the action out of filled roles', async () => {
     const openRequisitions = vi.fn()
     const vacancy = { id: 'role-empty', name: 'Librarian', purpose: 'Index', filled: false }
-    const scripted = port({ getChart: () => Promise.resolve(ok(view({ circles: [circle({ roles: [...circle().roles, vacancy] })] }))) })
+    const scripted = {
+      ...port({ getChart: () => Promise.resolve(ok(view({ circles: [circle({ roles: [...circle().roles, vacancy] })] }))) }),
+      assign: vi.fn(() => Promise.resolve(internal())),
+      listAssignmentCandidates: vi.fn(() => Promise.resolve(ok([]))),
+    }
     render(<OrgChart port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} openRequisitions={openRequisitions} />)
     fireEvent.click(await screen.findByRole('button', { name: /Librarian/ }))
-    fireEvent.click(screen.getByRole('button', { name: en['role.requisitions'] }))
+    const decision = within(within(details()).getByRole('group', { name: en['role.vacant'] }))
+    expect(decision.getByText(en['role.vacancyHint'])).toBeTruthy()
+    expect(decision.getByRole('button', { name: en['role.action.assign'] })).toBeTruthy()
+    fireEvent.click(decision.getByRole('button', { name: en['role.requisitions'] }))
     expect(openRequisitions).toHaveBeenCalledOnce()
+    expect(openRequisitions).toHaveBeenCalledWith(expect.objectContaining({ name: 'Librarian', purpose: 'Index' }))
     fireEvent.click(screen.getByRole('button', { name: /Data analyst.*Analyst/ }))
     expect(screen.queryByRole('button', { name: en['role.requisitions'] })).toBeNull()
   })
@@ -227,6 +236,74 @@ describe('members', () => {
     expect(screen.getAllByText('Owner').length).toBeGreaterThan(0)
     expect(screen.getByText(en['member.human'])).toBeTruthy()
     expect(within(details()).queryByRole('button', { name: /Open / })).toBeNull()
+  })
+})
+
+describe('assignment dialogs', () => {
+  it.each(['assign', 'handoff'] as const)('centers %s, preserves the role, and returns focus after closing', async (operation) => {
+    const role = { id: 'role-assignment', name: 'Release steward', purpose: 'Review releases', filled: operation === 'handoff' }
+    const priorHolder = member({ roleId: role.id })
+    const replacement = member({ kind: 'human', id: 'new-holder', name: 'Morgan', roleId: role.id })
+    let saved = false
+    const submit = vi.fn(() => {
+      saved = true
+      return Promise.resolve(ok({ roleId: role.id, memberId: replacement.id, memberKind: 'human' as const, since: 1 }))
+    })
+    const scripted = {
+      ...port({ getChart: () => Promise.resolve(ok(view({ circles: [circle({
+        roles: [{ ...role, filled: saved || role.filled }],
+        members: saved ? [replacement] : role.filled ? [priorHolder] : [],
+      })] }))) }),
+      listAssignmentCandidates: vi.fn(() => Promise.resolve(ok([
+        { kind: 'human' as const, id: replacement.id, name: replacement.name },
+      ]))),
+      ...(operation === 'assign' ? { assign: submit } : { handoffAssignment: submit }),
+    }
+    await act(async () => { render(<OrgChart port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} />) })
+    fireEvent.click(screen.getByRole('button', { name: /Release steward/ }))
+    const roleDetail = screen.getByRole('dialog', { name: role.name })
+    const action = en[`role.action.${operation}`]
+    const trigger = within(roleDetail).getByRole('button', { name: action })
+    trigger.focus()
+    await act(async () => { fireEvent.click(trigger) })
+    const firstDialog = screen.getByRole('dialog', { name: action })
+    expect(firstDialog.closest('[data-placement]')?.getAttribute('data-placement')).toBe('center')
+    expect(within(firstDialog).getByText(role.name)).toBeTruthy()
+    expect(roleDetail.closest('[data-placement]')?.getAttribute('data-placement')).toBe('end')
+    const cancel = within(firstDialog).getAllByRole('button', { name: en['circle.cancel'] }).at(-1)
+    expect(cancel).toBeDefined()
+    if (cancel !== undefined) fireEvent.click(cancel)
+    expect(document.activeElement).toBe(trigger)
+    expect(submit).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(trigger) })
+    const nextDialog = within(screen.getByRole('dialog', { name: action }))
+    expect(nextDialog.getByRole('option', { name: replacement.name })).toBeTruthy()
+    const confirm = nextDialog.getByRole('button', { name: action })
+    expect(confirm).toHaveProperty('disabled', true)
+    fireEvent.change(nextDialog.getByRole('combobox'), { target: { value: `human:${replacement.id}` } })
+    await act(async () => { fireEvent.click(confirm) })
+    expect(within(roleDetail).getByText(replacement.name)).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: action })).toBeNull()
+    expect(roleDetail.contains(document.activeElement)).toBe(true)
+    const target = { id: replacement.id, kind: 'human' }
+    const request = operation === 'assign' ? { roleId: role.id, member: target } : { roleId: role.id, to: target }
+    expect(submit).toHaveBeenCalledWith(request, expect.any(AbortSignal))
+  })
+
+  it('keeps approval disabled when the current holder is the only candidate', async () => {
+    const holder = member()
+    const submit = vi.fn(() => Promise.resolve(internal()))
+    const scripted = {
+      ...port(), handoffAssignment: submit,
+      listAssignmentCandidates: () => Promise.resolve(ok([{ id: holder.id, kind: holder.kind, name: holder.name }])),
+    }
+    await act(async () => { render(<OrgChart port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} />) })
+    fireEvent.click(screen.getByRole('button', { name: /Data analyst.*Analyst/ }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['role.action.handoff'] })) })
+    const picker = within(screen.getByRole('dialog', { name: en['role.action.handoff'] }))
+    expect(picker.getByText(en['role.noCandidates'])).toBeTruthy()
+    expect(picker.getByRole('button', { name: en['role.action.handoff'] })).toHaveProperty('disabled', true)
+    expect(submit).not.toHaveBeenCalled()
   })
 })
 
@@ -506,6 +583,14 @@ describe('showcase controls', () => {
     expect(screen.getByRole('heading', { name: 'Data analyst' })).toBeTruthy()
   })
 
+  it('opens the role holder’s authorization matrix from the autonomy menu', async () => {
+    await open(port())
+    fireEvent.click(screen.getByRole('button', { name: 'View role Data analyst (Analyst)' }))
+    fireEvent.click(within(details()).getByRole('button', { name: en['member.openAutonomy'] }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: en['member.viewAutonomy'] }))
+    expect(renderSlotSpy).toHaveBeenCalledWith('resident.profile', expect.objectContaining({ initialTab: 'autonomy' }), expect.anything())
+  })
+
   it('creates a circle in the active Space and opens the new circle', async () => {
     const createCircle = vi.fn(() => Promise.resolve(ok({ id: 'new-circle' })))
     const original = circle()
@@ -517,10 +602,15 @@ describe('showcase controls', () => {
     fireEvent.click(await screen.findByRole('button', { name: en['circle.create'] }))
     const dialog = screen.getByRole('dialog')
     fireEvent.change(within(dialog).getByRole('textbox', { name: en['circle.name'] }), { target: { value: ' Support ' } })
-    fireEvent.change(within(dialog).getByRole('textbox', { name: en['circle.purpose'] }), { target: { value: ' Assist ' } })
+    const purpose = within(dialog).getByRole('textbox', { name: en['circle.purpose'], description: en['circle.purposeHint'] })
+    const domains = within(dialog).getByRole('textbox', { name: en['circle.domains'], description: en['circle.domainsHint'] })
+    fireEvent.change(purpose, { target: { value: ' Assist ' } })
+    fireEvent.change(domains, { target: { value: ' Support playbooks ' } })
     fireEvent.change(within(dialog).getByRole('combobox', { name: en['circle.parentField'] }), { target: { value: original.id } })
     fireEvent.click(within(dialog).getByRole('button', { name: en['circle.create'] }))
     await screen.findByRole('heading', { name: 'Support' })
-    expect(createCircle).toHaveBeenCalledWith({ name: 'Support', purpose: 'Assist', domains: [], parentId: original.id }, expect.any(AbortSignal))
+    expect(createCircle).toHaveBeenCalledWith({
+      name: 'Support', purpose: 'Assist', domains: ['Support playbooks'], parentId: original.id,
+    }, expect.any(AbortSignal))
   })
 })

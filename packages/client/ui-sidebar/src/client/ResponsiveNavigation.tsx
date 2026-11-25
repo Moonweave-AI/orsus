@@ -17,17 +17,10 @@ type Props = Pick<NavigationSeat, 'mobile' | 'open' | 'openDrawer'>
 export function ResponsiveNavigation({ mobile, open, openDrawer, usePanelInfo, usePanels, selectPanel, renderSlot, t }: Props) {
   const panels = usePanels(value => value)
   const activeId = usePanelInfo(info => info.activePanelId)
-  const drawerButton = (
-    <button type="button" className={mobile ? css.tab : css.drawerTrigger} aria-expanded={open}
-      aria-label={t('drawer.open')} onClick={openDrawer}>
-      <IconFlatListOutlineRegular size={mobile ? 20 : 18} />
-      {mobile && <span>{t('drawer.more')}</span>}
-    </button>
-  )
-  if (!mobile) return <div className={css.tabletBar} data-window-drag>{drawerButton}<span>{t('brand.localBuild')}</span></div>
   return (
-    <nav className={css.tabBar} aria-label={t('panels.label')}>
-      {TAB_IDS.map((id) => {
+    <nav className={mobile ? css.tabBar : css.tabletBar} aria-label={t('panels.label')}
+      data-window-drag={!mobile || undefined}>
+      {mobile && TAB_IDS.map((id) => {
         const panel = panels.find(candidate => candidate.id === id)
         if (panel === undefined) return null
         const active = panel.id === activeId
@@ -39,7 +32,12 @@ export function ResponsiveNavigation({ mobile, open, openDrawer, usePanelInfo, u
           </button>
         )
       })}
-      {drawerButton}
+      <button type="button" className={mobile ? css.tab : css.drawerTrigger} aria-expanded={open}
+        aria-label={t('drawer.open')} onClick={openDrawer}>
+        <IconFlatListOutlineRegular size={mobile ? 20 : 18} />
+        {mobile && <span>{t('drawer.more')}</span>}
+      </button>
+      {!mobile && <span>{t('brand.localBuild')}</span>}
     </nav>
   )
 }

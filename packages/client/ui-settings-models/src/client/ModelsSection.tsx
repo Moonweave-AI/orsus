@@ -429,7 +429,8 @@ function Loaded({ injected, renderSlot, fullPage }: {
     ? undefined
     : state.rows.find(row => row.entry.provider === draft.target.provider)
   const addButton = catalogOffered || customOffered ? (
-    <button type="button" className={styles['addButton']}
+    <Button variant={fullPage ? 'primary' : 'outline'} size={fullPage ? 'sm' : 'md'}
+      className={fullPage ? undefined : styles['addButton']} icon={<IconPlusOutlineRegular size={14} />}
       disabled={!state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled)}
       onClick={() => {
         if (controller.store.getSnapshot().status !== 'ready') return
@@ -441,16 +442,17 @@ function Loaded({ injected, renderSlot, fullPage }: {
         setVisited(new Set([initial]))
         setAddOpen(true)
       }}>
-      <IconPlusOutlineRegular size={14} />
       {t('add')}
-    </button>
+    </Button>
   ) : null
 
   return (
     <div className={styles['section']} data-full-page={fullPage || undefined}>
       {!fullPage && <h2 className={styles['title']}>{t('title')}</h2>}
-      <p className={styles['intro']}>{t('intro')}</p>
-      {fullPage && <div className={styles['providerHeader']}><h3>{t('providers')}</h3>{addButton}</div>}
+      {fullPage ? <div className={styles['providerHeader']}>
+        <div><h3>{t('providers')}</h3><p className={styles['intro']}>{t('intro')}</p></div>
+        {addButton}
+      </div> : <p className={styles['intro']}>{t('intro')}</p>}
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
       {savedIdentity === undefined
         ? null
@@ -506,7 +508,10 @@ function Loaded({ injected, renderSlot, fullPage }: {
             <li key={row.entry.provider} className={styles['rowCard']}>
               <div className={styles['rowHead']}>
                 <span className={styles['rowIdentity']}>
-                  {fullPage && <span className={styles['providerMark']} aria-hidden="true">{row.entry.displayName.slice(0, 1)}</span>}
+                  {fullPage && <span className={styles['providerMark']} aria-hidden="true"
+                    data-provider-kind={row.entry.provider === 'cantilune-account' ? 'managed' : row.entry.declared ? 'custom' : 'catalog'}>
+                    {[...row.entry.displayName][0]}
+                  </span>}
                   <span className={styles['rowName']}>{row.entry.displayName}</span>
                   {/* Only the adapter can tell a hand-declared route from a
                       shipped one it also has a stored profile for, so the tag

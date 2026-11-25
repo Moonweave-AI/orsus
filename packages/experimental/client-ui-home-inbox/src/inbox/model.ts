@@ -8,8 +8,13 @@ import type { InboxItemStateName } from './types.ts'
 /** Translate in the Inbox namespace. */
 export type InboxTranslate = TranslateNS<typeof NS>
 
-/** Kinds the page has a label for. Any other kind uses `kind.unknown`. */
-const KNOWN_KINDS = ['approval', 'draft', 'requisition', 'proposal', 'mention', 'assignment', 'reminder', 'brief', 'alert'] as const
+/** Inbox presentation order. Unknown types follow the named groups. */
+export const INBOX_KIND_KEYS = [
+  'kind.approval', 'kind.requisition', 'kind.proposal', 'kind.draft', 'kind.alert', 'kind.mention',
+  'kind.assignment', 'kind.reminder', 'kind.brief', 'kind.unknown',
+] as const satisfies readonly InboxKey[]
+
+type InboxKindKey = typeof INBOX_KIND_KEYS[number]
 
 /** A translated failure notice. */
 export interface FailureMessage {
@@ -35,8 +40,8 @@ export function failureMessage(error: RemoteFailure): FailureMessage {
  * @param kind - stored kind.
  * @returns a `kind.*` key, or `kind.unknown` when the page has no label for it.
  */
-export function kindKey(kind: string): InboxKey {
-  return (KNOWN_KINDS as readonly string[]).includes(kind) ? `kind.${kind}` as InboxKey : 'kind.unknown'
+export function kindKey(kind: string): InboxKindKey {
+  return INBOX_KIND_KEYS.find(key => key === `kind.${kind}`) ?? 'kind.unknown'
 }
 
 /**

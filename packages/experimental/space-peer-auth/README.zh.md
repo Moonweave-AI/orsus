@@ -33,6 +33,24 @@ kind: "package-reference"
 
 挂载 Space 界面后，密码登录和 SAML 登录会通过本包的可选 Client 提供器交换 Host 登录令牌。Client 只为当前空间、成员和 Connection 代际保留绑定。重新登录、退出登录、切换空间、断开连接或卸载插件都会结束本地授权并清除当前成员身份。如果释放请求未能到达 Host，绑定仍随原始登录过期。
 
+<a id="enterprise-browser-sign-in"></a>
+### 企业浏览器登录
+
+在原生 Web Host 上挂载本包，并在插件配置中填写用户实际访问的 Web 基准 URL。保留浏览器使用的协议、主机、端口及可选的反向代理挂载路径。
+
+```yaml
+- name: '@moonweaveai/dsh-experimental-space-peer-auth'
+  config:
+    saml:
+      publicBaseUrl: https://cantilune.example.com/
+```
+
+在 Space 身份设置中，将受信任的身份提供方（IdP）SAML 元数据 URL 保存为 `samlMetadataUrl`。Web 部署、元数据及 IdP 登录地址使用 HTTPS。回环 HTTP 仅用于本地开发。Host 从元数据读取一个 SAML 2.0 IdP 实体及其 HTTP Redirect 登录地址与签名证书。登录地址必须接受未签名的认证请求。在 IdP 中将带末尾斜线的公开基准 URL 配置为服务提供方的实体 ID 和受众。将 `<publicBaseUrl>space-sso/acs` 配置为 HTTP POST 断言接收地址。签署响应和断言，并发送与目录外部成员 ID 相同的稳定 `NameID`。IdP 的分配策略决定哪些用户可经 SAML 加入 Space 成为成员。
+
+使用反向代理挂载路径时，将 `<publicBaseUrl>space-sso/` 转发至同一 Host 的 `/space-sso/` 路由，并像 Web 应用一样移除公开路径前缀。保留浏览器的 `Origin` 与 Cookie。在同一个浏览器标签页完成整个跳转流程。`saml.attemptLifetimeMs` 默认 300000，`saml.maxPendingAttempts` 默认每个 Host 128 次，`saml.metadataTimeoutMs` 默认 5000。启动、回调和兑换需要同一个运行中的 Host 处理。Host 重启或插件重新加载后，成员要重新开始登录。
+
+在 Space 成员登录对话框中选择企业 SSO，通过 IdP 验证，返回后核对成员名称。兑换成功后，使用与密码登录相同的有效成员资格及限定作用域的 Peer 交换。尝试超时或 IdP 配置变化时，重新打开登录。回调要求浏览器接收用于 IdP 跨站 POST 的安全 Cookie。SAML 依赖原生 HTTP 监听器与可选的 Space Client 提供器。
+
 ### 本机所有者绑定
 
 当 Host 的 Connection 不接受任何远程权限（`allowsRemoteAuthorities` 为 false，例如桌面端和回环 Web Host）时，未受限的所有者 Peer 调用 `verifiedSpaceMember` 会得到该空间的人类所有者成员，这些页面无需登录。若挂载了 Web 服务器，它还必须绑定在回环地址：绑定到局域网地址的 Host 即使 `trustedHosts` 为空也不会绑定，配置了非回环 `trustedHosts` 的 Host 同样不会绑定。因此远程 Web 用户仍需显式的密码或 SAML 登录。没有 Web 服务器的 Host 没有网络监听，视为本机。绑定在每次调用时读取，所以之后把 Web 服务器绑定到局域网地址会立即结束绑定。

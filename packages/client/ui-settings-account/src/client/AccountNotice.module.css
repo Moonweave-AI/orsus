@@ -10,3 +10,18 @@
 .icon { display: flex; flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--dsw-alias-brand-accent); }
 .close { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 4px; border: 0; background: transparent; color: var(--dsw-alias-label-caption); cursor: pointer; }
 .close:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; border-radius: 4px; }
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--dsx-hairline);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-settings-card-fill);
+}
+
+.inline > div { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.inline strong { color: var(--dsw-alias-state-success-primary); font: var(--dsx-type-ui); }
+.inline p { margin: 4px 0 0; color: var(--dsx-text-2); font: var(--dsx-type-ui-regular); }

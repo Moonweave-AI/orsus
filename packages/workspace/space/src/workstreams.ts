@@ -50,6 +50,8 @@ export const projectRecord = z.object({
 export const structuredPlanRevision = z.object({
   version: z.number().int().positive(), plan: structuredPlan,
   createdAt: z.string(), createdBy: id,
+  /** Task drafts that require a human selection before activation. */
+  source: z.literal('task_agent').optional(),
 })
 
 /** Plan history and lifecycle facts committed together in one record. */
@@ -165,12 +167,17 @@ export interface PlanApplyRequest {
   readonly actorId: string
   readonly requestId: string
   readonly expectedRevision: number
-  readonly action: 'create_draft' | 'revise_draft' | 'activate' | 'accept_milestone' | 'adopt_draft'
+  readonly action: 'create_draft' | 'revise_draft' | 'activate' | 'accept_milestone' | 'adopt_draft' | 'adopt_task_draft'
   /** When adopting, include the milestone of every linked task blueprint. */
   readonly selection?: {
     readonly draftVersion: number
     readonly milestoneIds: readonly string[]
     readonly taskBlueprintIds: readonly string[]
+  }
+  /** Steps selected from one exact task draft. An empty selection discards the draft. */
+  readonly taskSelection?: {
+    readonly draftVersion: number
+    readonly phaseIds: readonly string[]
   }
   readonly plan?: StructuredPlan
   readonly milestoneId?: string

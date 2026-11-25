@@ -160,7 +160,6 @@ export async function api(config: ConstructorParameters<typeof SpaceController>[
       batch: request => call(() => controller.batch(request)),
       spawnAgent: request => call(() => controller.spawnAgent(request)),
       sendAgentMessage: request => call(() => controller.sendAgentMessage(request)),
-      loginSaml: request => call(() => controller.loginSaml(request)),
       syncDirectory: request => call(() => controller.syncDirectory(request)),
       saveView: request => call(() => controller.saveView(request)),
       deleteView: request => call(() => controller.deleteView(request)),

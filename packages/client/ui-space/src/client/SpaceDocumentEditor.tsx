@@ -1067,7 +1067,8 @@ function EditorSurface({
   const [detailMenu, setDetailMenu] = useState<'color' | 'language' | null>(null)
   const [languageQuery, setLanguageQuery] = useState('')
   const blockAnchor = useRef<DOMRect | null>(null)
-  const [commandRect, setCommandRect] = useState<DOMRect | null>(null)
+  const [commandRect, setCommandRect] = useState<DOMRect | 'document-end' | null>(null)
+  const canAppend = !locked && !textOnly && embeddedLabel === undefined
   const isOnMenu = useCallback((element: HTMLElement): boolean =>
     blockMenu || detailMenu !== null || commandRect !== null || (menuRef.current?.contains(element) ?? false),
   [blockMenu, commandRect, detailMenu])
@@ -1149,7 +1150,8 @@ function EditorSurface({
     })
   }
   return (
-    <div ref={setAnchor} className={`${css.editor} ${embeddedLabel === undefined ? '' : css.embedded} ${textOnly ? css.inlineField : ''}`} onMouseUp={updateSelection} onKeyUp={updateSelection}>
+    <div ref={setAnchor} className={`${css.editor} ${embeddedLabel === undefined ? '' : css.embedded} ${textOnly ? css.inlineField : ''}`}
+      data-append-block={canAppend ? '' : undefined} onMouseUp={updateSelection} onKeyUp={updateSelection}>
       <RichTextPlugin
         contentEditable={<ContentEditable className={css.content} aria-label={embeddedLabel ?? t('body.placeholder')} />}
         placeholder={<div className={css.placeholder}>{embeddedLabel ?? t('editor.placeholder')}</div>}
@@ -1163,6 +1165,7 @@ function EditorSurface({
             onCreatePage={onCreatePage}
             textOnly={textOnly}
             commandRect={commandRect}
+            {...(canAppend ? { onAppendOpen: () => { setCommandRect('document-end') } } : {})}
             closeCommands={() => {
               setCommandRect(null)
             }}
@@ -1440,12 +1443,14 @@ export function SpaceDocumentInsertMenu({
   closeCommands,
   onCreatePage,
   textOnly,
+  onAppendOpen,
 }: {
   readonly textOnly?: boolean | undefined
   readonly onCreatePage: SpaceDocumentEditorProps['onCreatePage']
   readonly t: SpaceTranslate
   readonly renderEmbed: EmbedRenderer
-  readonly commandRect: DOMRect | null
+  readonly commandRect: DOMRect | 'document-end' | null
+  readonly onAppendOpen?: () => void
   readonly closeCommands: () => void
 }) {
   const [editor] = useLexicalComposerContext()
@@ -1571,13 +1576,18 @@ export function SpaceDocumentInsertMenu({
   const filtered = ordered.filter(
     option => query === null || option.searchTerms.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
   )
+  const appending = commandRect === 'document-end'
   return (
     <>
       <Menu
         portal compact dense listClassName={css.popover}
         open={commandRect !== null}
-        anchor={<span />}
-        getAnchorRect={() => commandRect}
+        autoFocus={appending}
+        anchor={onAppendOpen === undefined ? <span /> : <Button className={css.appendBlock} size="sm" variant="ghost"
+          aria-haspopup="menu" aria-expanded={appending} icon={<IconPlusOutlineRegular size={14} />} onClick={onAppendOpen}>
+          {t('editor.addBlock')}
+        </Button>}
+        {...(commandRect === 'document-end' ? {} : { getAnchorRect: () => commandRect })}
         onClose={closeCommands}
         items={COMMAND_GROUPS.flatMap(group => [
           { type: 'label' as const, id: group, text: t(`editor.group.${group}`) },
@@ -1586,7 +1596,17 @@ export function SpaceDocumentInsertMenu({
           })),
         ])}
         onSelect={(id) => {
-          editor.update(() => options.find(option => option.key === id)?.apply())
+          editor.update(() => {
+            if (appending) {
+              const root = $getRoot()
+              const last = root.getLastChild()
+              const paragraph = $isParagraphNode(last) && last.isEmpty() ? last : $createParagraphNode()
+              if (paragraph !== last) root.append(paragraph)
+              paragraph.selectEnd()
+            }
+            options.find(option => option.key === id)?.apply()
+          })
+          if (appending) editor.focus()
           closeCommands()
         }}
       />

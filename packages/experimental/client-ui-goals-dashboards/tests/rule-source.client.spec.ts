@@ -62,8 +62,10 @@ describe('ruleRow', () => {
     const live: typeof t = (...args) => translate(...args)
     const row = ruleRow(card({ scopeTitle: '' }), live)
     expect(row.summary()).toBe(en['trigger.record.created'])
+    expect(row.executionSubject?.()).toBe('Rule engine')
     translate = makeTranslate(zh)
     expect(row.summary()).toBe(zh['trigger.record.created'])
+    expect(row.executionSubject?.()).toBe('规则引擎')
   })
 
   it('marks disabled, legacy, and lapsed-authorizer rules inactive', () => {

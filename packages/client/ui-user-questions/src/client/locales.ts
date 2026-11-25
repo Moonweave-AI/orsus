@@ -29,10 +29,15 @@ export const zh = {
   'custom.placeholder': '输入你的答案',
   'action.skip': '跳过',
   'action.next': '下一题',
-  'plan.header': '计划待审',
-  'plan.approve': '同意执行',
+  'plan.header': '方案待评审',
+  'plan.approve': '批准并执行',
   'plan.decline': '拒绝',
   'plan.discuss': '要求修改',
+  'plan.note': '修改意见',
+  'plan.notePlaceholder': '说明你希望修改什么（可选）',
+  'plan.cancelFeedback': '取消',
+  'plan.sendFeedback': '发回修改',
+  'question.eyebrow': '智能体想确认',
 } satisfies Record<string, string>
 
 /** The question namespace key union. */
@@ -71,4 +76,9 @@ export const en = {
   'plan.approve': 'Approve',
   'plan.decline': 'Refuse',
   'plan.discuss': 'Request changes',
+  'plan.note': 'Revision feedback',
+  'plan.notePlaceholder': 'What should change? (Optional)',
+  'plan.cancelFeedback': 'Cancel',
+  'plan.sendFeedback': 'Send back',
+  'question.eyebrow': 'Agent question',
 } satisfies Record<QuestionKey, string>

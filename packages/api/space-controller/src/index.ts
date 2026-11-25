@@ -63,6 +63,8 @@ import { NativeProjectRuns } from './project-run.ts'
 import { assertHelperScope } from './delegation.ts'
 import { DispatchDecisions } from './dispatch-decisions.ts'
 import { ExecutionSessions } from './execution-sessions.ts'
+import { readTaskRunMetrics } from './run-metrics.ts'
+import { TaskPlanningSessions } from './task-planning.ts'
 
 export { NativeProjectRuns, NativeReviewController }
 import './conversation-native.ts'
@@ -70,7 +72,6 @@ import { createNativeRuntimeEvents } from './native-events.ts'
 import { TeamController } from './team.ts'
 export { TeamController } from './team.ts'
 import type { ReplyRuntime } from './reply.ts'
-import { trustPem, verifySaml } from './saml.ts'
 import { CommentReplyBridge } from './reply.ts'
 import { sessionReplyRuntime } from './session-reply.ts'
 import './events.ts'
@@ -110,6 +111,7 @@ import type {
   SpacePageMutationValue,
   SpaceRecordRunRequest,
   SpaceRecordRunValue,
+  SpaceTaskRunMetrics,
   SpaceTaskSessionsValue,
   SpacePageRequest,
   SpacePageUpdateRequest,
@@ -231,6 +233,7 @@ export class SpaceController extends TypertRemoteService {
 
   private readonly config: ResolvedConfig
   private readonly runtime: ReplyRuntime
+  private readonly taskPlanning: TaskPlanningSessions
   /** Durable Agent-authored node scheduling decisions. */
   readonly dispatchDecisions: DispatchDecisions
   /** Project-owned execution adapter; native delegation remains owned by subagents. */
@@ -269,6 +272,7 @@ export class SpaceController extends TypertRemoteService {
     registerNativeGraphSources(ctx)
     ctx.plugin(TeamController, { pageLimit: this.config.teamPageLimit })
     this.runtime = sessionReplyRuntime(ctx, this.config.replyTimeoutMs, (sessionId) =>{  this.installExecution(sessionId) })
+    this.taskPlanning = new TaskPlanningSessions(ctx, this.registry)
     ctx.plugin(NativeReviewController, { launch: request => this.executionSessions.launch(request),
       continue: (id, message) => this.executionSessions.continue(id, message), runtime: this.runtime, autoReview: this.config.autoReview,
       autoReviewMaxParallel: this.config.autoReviewMaxParallel, maxReviewsPerTask: this.config.maxReviewsPerTask,
@@ -375,6 +379,7 @@ export class SpaceController extends TypertRemoteService {
       })
     }, 'space.automaticReplies')
     ctx.on('agent/created', async ({ agent }) => {
+      if (await this.taskPlanning.install(agent)) return
       const assignment = await this.executionSessions.planningAssignment({ sessionId: agent.id })
       if (assignment?.plannerId !== undefined) {
         const { projectId, actorId, plannerId } = assignment
@@ -425,6 +430,10 @@ export class SpaceController extends TypertRemoteService {
         runId: work.run?.id ?? null, workSetRevision: work.set.revision, readablePageIds: [...work.set.readablePageIds], toolPreset })
     })
     for (const agent of ctx.get('agents')?.list() ?? []) {
+      if (this.taskPlanning.owns(agent.id)) {
+        void this.taskPlanning.install(agent).catch((error: unknown) => { ctx.logger.error('Task planning tools could not be restored.', error) })
+        continue
+      }
       this.installNative(agent)
       if (this.sessionWorkSet(String(agent.id)) !== undefined) this.installExecution(String(agent.id))
     }
@@ -762,6 +771,19 @@ export class SpaceController extends TypertRemoteService {
     this.registry.assertPageAction(request.projectId, actorId, 'read')
     const assignment = await this.executionSessions.planningAssignment({ projectId: request.projectId, actorId })
     return { sessionId: assignment?.sessionId ?? null }
+  }
+
+  /**
+   * Ask the assigned Agent to save a task draft for the local owner to review.
+   * @param request - exact task, current assignee, displayed plan revision, and retry identity.
+   * @param signal - cancellation before prompt admission.
+   * @returns the native task planning Session, without starting a task run.
+   */
+  @Remote('startTaskPlanning')
+  async startTaskPlanning(request: { taskId: string; plannerId: string; expectedRevision: number; requestId: string },
+    signal: AbortSignal): Promise<{ sessionId: string }> {
+    this.assertProjectHost()
+    return this.taskPlanning.start(request, this.localProjectOwner(this.requirePage(request.taskId).spaceId), signal)
   }
 
   /** Publish the selected draft milestones and create their approved task pages.
@@ -1163,6 +1185,37 @@ export class SpaceController extends TypertRemoteService {
         throw new RemoteError('space/forbidden', 'This history is no longer available to the current reader.', {})
       }
       throw error
+    }
+  }
+
+  /**
+   * Read recorded step progress and provider-reported usage for the current Work viewer's attempt.
+   * @param request - task, attempt, and the viewer selected on the trusted local product session.
+   * @param signal - cancellation of this observation.
+   * @returns attempt metrics, or null when the viewer or recorded Session range cannot supply them.
+   * @throws {RemoteError} if the caller is external, the read fails, or it is cancelled.
+   */
+  @Remote('taskRunMetrics')
+  async taskRunMetrics(request: { readonly taskId: string; readonly runId: string; readonly actorId: string },
+    signal: AbortSignal): Promise<SpaceTaskRunMetrics | null> {
+    if (principalOf(this.ctx.invocation) !== undefined) {
+      throw new RemoteError('space/forbidden', 'Task run metrics require the local product session.', {})
+    }
+    const query = this.ctx.get('sessionQuery')
+    if (query === undefined) return null
+    try {
+      return await readTaskRunMetrics(query, () => {
+        const task = this.registry.getPage(request.taskId)
+        if (task === undefined || this.registry.resolveReadableRevision(task.id, request.actorId)?.id !== task.headRevisionId) return null
+        const run = this.registry.findRun(request.runId)
+        if (run === undefined || run.taskPageId !== task.id || run.spaceId !== task.spaceId
+          || this.registry.getRunWorkSet(run.id).authorizedBy !== request.actorId) return null
+        if (run.sessionId !== null && run.sessionSeqTo === null && this.registry.getSessionRun(run.sessionId)?.id !== run.id) return null
+        return run
+      }, signal)
+    } catch (error) {
+      if (signal.aborted) throw new RemoteError('gateway/cancelled', 'Task run metrics read was cancelled.', {}, { cause: error })
+      throw new RemoteError('gateway/internal', 'Task run metrics could not be read. Try again.', {}, { cause: error })
     }
   }
 
@@ -2330,7 +2383,10 @@ export class SpaceController extends TypertRemoteService {
       }
       const mount = started.run.executionResource === null
         ? this.registry.getSpace(task.spaceId)?.mountWorkspaceId ?? null : started.run.executionResource.workspaceId
-      if (started.workSet.authorizedBy === null) throw new SpaceStateError('forbidden', 'Execution requires a retained authorizer.')
+      const authorizer = started.workSet.authorizedBy
+      if (authorizer === null) throw new SpaceStateError('forbidden', 'Execution requires a retained authorizer.')
+      const activePlan = started.run.executionResource === null ? this.registry.structuredPlan(task.id, authorizer) : null
+      const acceptedPlan = activePlan?.versions.find(item => item.version === activePlan.activeVersion)
       const prepare = async (agent: Agent): Promise<SessionPromptRequest['content']> => {
         const sessionId = String(agent.id)
         await this.registry.attachRunSession(started.run.id, sessionId)
@@ -2349,6 +2405,7 @@ export class SpaceController extends TypertRemoteService {
           `Execution context: ${JSON.stringify({ spaceId: run.spaceId, projectId: run.executionResource?.projectId ?? null,
             taskId: run.taskPageId, attemptId: run.id, resource: run.executionResource, cwd: agent.session.header.cwd })}`,
           `Task: ${title}`, `Objective: ${objective}`, `Acceptance criteria: ${acceptanceCriteria}`,
+          acceptedPlan === undefined ? '' : `Adopted task plan (version ${acceptedPlan.version}): ${JSON.stringify(acceptedPlan.plan)}`,
           `Readable page ids: ${started.workSet.readablePageIds.join(', ')}`,
           `Writable page ids: ${started.workSet.writablePageIds.join(', ')}`,
           started.workSet.spaceReadable ? 'Readable scope: all currently authorized pages in this space. Use space_list to browse.' : '',
@@ -2378,7 +2435,7 @@ export class SpaceController extends TypertRemoteService {
         if (mount !== null && workspace === undefined) throw new Error('the selected execution workspace is unavailable')
         sessionId = await this.executionSessions.launch({ key: `task:${started.run.id}`, spaceId: task.spaceId,
           projectId: started.run.executionResource?.projectId ?? task.id, taskId: task.id,
-          actorId: started.workSet.authorizedBy, memberId: started.run.ownerPrincipalId,
+          actorId: authorizer, memberId: started.run.ownerPrincipalId,
           parentSessionId: execution.initiatorSessionId ?? null, mode: execution.mode ?? 'spawn',
           label: title, cwd: workspace?.path ?? execution.unmountedCwd ?? null, prepare })
       }
@@ -3129,23 +3186,6 @@ export class SpaceController extends TypertRemoteService {
       source: { kind: 'agent-message', form: 'relay', senderSessionId: sendingAgent.id } }))
     await this.registry.recordTeamActivity(from.spaceId, from.id, 'collaborator-message', to.pageId, request.text)
     return { delivered: true }
-  }
-
-  /**
-   * Authenticate a signed assertion against the configured SAML trust.
-   * @param request - signed SAML response.
-   * @returns a space login.
-   */
-  @Remote('loginSaml')
-  async loginSaml(request: { readonly spaceId: string; readonly samlResponse: string }): Promise<{ token: string; principalId: string }> {
-    const space = this.registry.getSpace(request.spaceId)
-    if (space === undefined || space.settings.samlMetadataUrl === '') throw new Error('SAML metadata URL is empty')
-    const response = await fetch(space.settings.samlMetadataUrl)
-    if (!response.ok) throw new Error('SAML metadata could not be read')
-    const xml = decodeSaml(request.samlResponse)
-    const verified = verifySaml(xml, trustPem(await response.text()))
-    const session = await this.registry.admitSaml(request.spaceId, verified.nameId)
-    return { token: session.token, principalId: session.principalId }
   }
 
   /**
@@ -4077,11 +4117,6 @@ export class SpaceController extends TypertRemoteService {
 
 }
 
-
-function decodeSaml(value: string): string {
-  const decoded = Buffer.from(value, 'base64').toString('utf8')
-  return decoded.includes('<') ? decoded : value
-}
 
 function directoryUser(value: unknown): { externalId: string; displayName: string; active: boolean }[] {
   if (typeof value !== 'object' || value === null || !('externalId' in value) || typeof value.externalId !== 'string') return []

@@ -3,9 +3,9 @@ import { AvatarStack, Button, EmptyState, IconChevronLeftOutlineRegular, IconClo
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type { ChatRunTarget, RunOwner } from './NativeRun.tsx'
 import { Composer } from './Composer.tsx'
-import { ChatAvatar, ChatSkeleton } from './ChatPlaceholders.tsx'
+import { ChatSkeleton } from './ChatPlaceholders.tsx'
 import { ReferencePicker, type ChatDraftReference } from './ReferencePicker.tsx'
-import { Message, RunActions } from './Message.tsx'
+import { ChannelRun, Message } from './Message.tsx'
 import { failureNotice, mentionRuns, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import { CHAT_MAX_ATTACHMENTS, CHAT_MAX_ATTACHMENT_BYTES } from './types.ts'
@@ -222,6 +222,7 @@ export function Thread({
     return () => { observer.disconnect(); controller.abort() }
   }, [port, channel.id, hasUnread, throughMessageId, onChannelRead, attempt, refresh, accessSignal])
   const displayed = new Map(timeline.map(message => [message.id, message]))
+  const channelLabel = channel.scopeKind === 'dm' ? channel.name : `#${channel.name}`
   const activeRuns: ChatRunTarget[] = timeline.toReversed().flatMap(message =>
     (message.runs ?? []).filter(run => run.canApprove).map(run => ({ channelId: channel.id, messageId: message.id, run })))
   const channelComposer = <>
@@ -234,7 +235,7 @@ export function Thread({
         aria-label={t('message.replyCancel')} onClick={() => onReply(() => undefined)} icon={<IconCloseOutlineRegular size={16} />} />
     </div>}
     <Composer residents={residents} t={t} draft={draft}
-      placeholder={t('composer.channelPlaceholder', { name: channel.scopeKind === 'group' ? `#${channel.name}` : channel.name })}
+      placeholder={t('composer.channelPlaceholder', { name: channelLabel })}
       onDraft={(text) => { onDraft(() => text) }} onSend={send}
       add={{ items: draftItems, onFiles: selectFiles, onReference: () => { setPickingReference(true) },
         onRemove: (id) => { setDraftProblem(undefined); onDraftItems(items => items.filter(item => item.id !== id)) },
@@ -247,7 +248,7 @@ export function Thread({
           {t('thread.back')}
         </Button>
         <div className={css.threadIdentity}>
-          <h2 className={css.threadTitle}>{channel.scopeKind === 'group' && <span aria-hidden="true">#</span>}{channel.name}</h2>
+          <h2 className={css.threadTitle}>{channel.scopeKind !== 'dm' && <span aria-hidden="true">#</span>}{channel.name}</h2>
           <p className={css.channelTopic}>{channel.topic ?? t('thread.noTopic')}</p>
         </div>
         <Button variant="ghost" size="sm" className={css.memberToggle}
@@ -310,17 +311,10 @@ export function Thread({
                       onDismissDeliveries={() => { onDismiss(message.id) }}
                       nativeRuns={renderRun === undefined ? undefined : message.runs?.map((run) => {
                         const target = { channelId: channel.id, messageId: message.id, run }
-                        return <section className={css.channelRun} key={run.sessionId} aria-label={t('run.title', { name: run.resident.name })}>
-                          <div className={css.runHeader}>
-                            <ChatAvatar member={run.resident} />
-                            <span>{run.resident.name}</span>
-                            <Button size="sm" onClick={() => { setOpenedRun(target) }}>{t('run.open')}</Button>
-                          </div>
+                        return <ChannelRun key={run.sessionId} run={run} message={message} channel={channel} port={port} t={t}
+                          onChanged={reload} onOpen={() => { setOpenedRun(target) }} accessSignal={accessSignal}>
                           {renderRun({ ...target, region: 'transcript' })}
-                          {run.canManage || run.frozenReason !== undefined
-                            ? <RunActions run={run} message={message} channel={channel} port={port} t={t}
-                              onChanged={reload} accessSignal={accessSignal} /> : null}
-                        </section>
+                        </ChannelRun>
                       })}
                     />
                   </Fragment>

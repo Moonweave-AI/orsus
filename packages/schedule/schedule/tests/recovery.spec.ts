@@ -58,6 +58,48 @@ const repairedTask = {
   },
 }
 
+it('keeps due proposals unarmed across restart until approval and retains a discard', async () => {
+  const { root, path } = await rootWith({})
+  const sessionId = SessionId('original')
+  const first = await harness({ backend: new JsonStorageBackend(root), onContext: ctx => contexts.push(ctx) })
+  const proposal = await first.service.create(sessionId, {
+    prompt: 'Approved prompt', title: 'Approved', after_seconds: 1, review_required: true,
+  })
+  const discarded = await first.service.create(sessionId, {
+    prompt: 'Discarded prompt', title: 'Discarded', after_seconds: 1, review_required: true,
+  })
+  const review = { sessionId, id: proposal.id, reviewRequired: true } as const
+  const discard = { ...review, id: discarded.id, trashed: true } as const
+  expect(await first.service.setTrashed(discard)).toEqual({ stored: true })
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(first.resolve).not.toHaveBeenCalled()
+  expect(await first.service.catalog()).toEqual([{ ...proposal, sessionId, paused: true, status: 'active', reviewRequired: true }])
+  await first.ctx.fiber.dispose()
+
+  const second = await harness({ backend: new JsonStorageBackend(root), onContext: ctx => contexts.push(ctx) })
+  const agent = agentFor(second.ctx)
+  second.resolve.mockResolvedValue({ agent })
+  await vi.advanceTimersByTimeAsync(1)
+  expect(second.resolve).not.toHaveBeenCalled()
+  expect(await second.service.runNow({ ...review, requestId: 'pending-run' }))
+    .toEqual({ state: 'refused', code: 'schedule_review_required' })
+  expect(await second.service.setPaused({ ...review, sessionId: SessionId('unrelated'), paused: false }))
+    .toEqual({ changed: false, code: 'schedule_not_found' })
+  expect(await second.service.setPaused({ ...review, id: discarded.id, paused: false }))
+    .toEqual({ changed: false, code: 'schedule_not_found' })
+  expect(await second.service.setPaused({ ...review, paused: false })).toEqual({ changed: true, paused: false })
+  await vi.waitFor(async () => {
+    expect(await second.service.catalog()).toEqual([
+      expect.objectContaining({ id: proposal.id, status: 'inactive' }),
+    ])
+  })
+  expect(await second.service.setTrashed({ ...review, trashed: true })).toEqual({ stored: false })
+  expect(agent.followup).toHaveBeenCalledOnce()
+  expect((await second.service.catalog())[0]).not.toHaveProperty('reviewRequired')
+  const durable = JSON.parse(await readFile(path, 'utf8'))
+  expect(durable.tables.tasks[discarded.id]).toMatchObject({ paused: true, trashed: true, reviewRequired: true })
+})
+
 it.each([
   ['{broken json', 'malformed-medium'],
   [encoded({ 'a-good': oldTask, 'z-broken': repairedTask }, 2), 'version-mismatch'],

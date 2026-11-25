@@ -42,38 +42,63 @@
 .scope select:focus-visible, .dateSelect:focus-visible { outline: 2px solid var(--dsw-focus-ring-color); }
 .viewTabs { width: max-content; overflow-x: auto; max-width: 100%; }
 .viewTabs button { flex-shrink: 0; white-space: nowrap; }
-.taskGroup { min-width: 0; margin-block: 2px 10px; }
+.taskGroup { min-width: 0; margin-block: 2px 8px; }
 .groupToggle {
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px; width: 100%; border: 0;
+  display: flex; align-items: center; gap: 8px; padding: 7px 16px; width: 100%; border: 0;
   color: var(--dsw-alias-label-primary); background: transparent; font: inherit; text-align: start; cursor: pointer;
 }
 .groupToggle strong { font-size: 14px; font-weight: 500; }
 .groupToggle[aria-expanded='false'] svg { transform: rotate(-90deg); }
 .groupCount {
-  display: inline-grid; place-items: center; min-width: 32px; margin-left: 6px; padding-inline: 6px; border-radius: var(--dsw-radius-xs);
+  box-sizing: border-box; display: inline-grid; place-items: center; min-width: 32px; margin-inline-start: 6px;
+  padding-inline: 6px; border-radius: var(--dsw-radius-xs);
   background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); font-size: 11px;
 }
 .taskRow {
-  display: grid; grid-template-columns: 14px minmax(0, 1fr) minmax(100px, 16%) 30px 92px 24px;
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(100px, 170px) 14px 84px 24px;
+  grid-template-areas: 'state title project priority due assignee';
   align-items: center; gap: 12px; width: 100%; min-height: 52px; min-width: 0; padding: 8px 16px;
   border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer;
 }
 .taskRow:focus-visible { outline: 2px solid var(--dsw-focus-ring-color); outline-offset: -2px; }
 .taskRow[aria-current='true'] { background: var(--dsw-alias-interactive-bg-active); }
-.taskRow strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.taskRow > :nth-child(n + 3) { font-size: 12px; color: var(--dsw-alias-label-secondary); }
-.taskRow time { justify-self: end; white-space: nowrap; }
-.taskRow > :nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.taskRow > :last-child { width: 24px; height: 24px; }
+.taskState { grid-area: state; }
+.taskTitle { grid-area: title; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.taskProject { grid-area: project; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taskProject, .taskDue { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.taskProject:not(:empty)::before {
+  display: inline-block; width: 6px; height: 6px; margin-inline-end: 6px; border-radius: 50%;
+  background: var(--dsw-alias-brand-accent); content: '';
+}
+.taskDue { grid-area: due; display: flex; justify-self: end; align-items: center; gap: 4px; white-space: nowrap; }
+.taskDue svg { flex: none; }
+.taskPriority { grid-area: priority; display: flex; justify-content: end; color: var(--dsw-alias-label-secondary); }
+.taskPriority > span { display: inline-flex; align-items: end; height: 12px; gap: 1px; }
+.taskPriority i { width: 3px; height: 4px; border-radius: 1px; background: currentColor; opacity: 0.25; }
+.taskPriority i:nth-child(2) { height: 7px; }
+.taskPriority i:nth-child(3) { height: 10px; }
+.taskPriority i[data-filled] { opacity: 1; }
+.taskPriority[data-priority='3'] { color: var(--dsw-alias-state-warn-primary); }
+.taskPriority b {
+  display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 3px;
+  background: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-label-primary-foreground); font-size: 10px; line-height: 1;
+}
+.taskAssignee { grid-area: assignee; width: 24px; height: 24px; }
 .nothing { margin-top: 24px; }
-.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-block: 0 52px; }
-.kpis > div { display: grid; align-content: start; gap: 5px; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-block: 0 24px; }
+.kpis > div { display: grid; grid-template-rows: auto auto minmax(14px, 1fr) auto; gap: 5px; }
 .kpis > div > span { display: flex; align-items: center; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .kpis strong { font-size: 30px; font-weight: 500; line-height: 1.25; }
 .kpis small { color: var(--dsw-alias-label-secondary); font-size: 12px; }
-.kpis progress, .cardProgress progress, .workload progress { appearance: none; border: none; width: 100%; height: 4px; accent-color: var(--dsw-alias-brand-accent); }
-.kpis progress::-webkit-progress-bar, .cardProgress progress::-webkit-progress-bar, .workload progress::-webkit-progress-bar { border-radius: 4px; background: var(--dsw-alias-interactive-bg-hover); }
-.kpis progress::-webkit-progress-value, .cardProgress progress::-webkit-progress-value, .workload progress::-webkit-progress-value { border-radius: 4px; background: var(--dsw-alias-brand-accent); }
+.kpiTrend { grid-row: 4; display: block; width: 100%; height: 30px; color: var(--dsw-alias-brand-accent); }
+.kpiTrend[data-tone='open'] { color: var(--dsw-alias-info-default, #0ea5e9); }
+.kpiTrend[data-tone='done'] { color: var(--dsw-alias-state-success-primary); }
+.kpiTrend[data-tone='risk'] { color: var(--dsw-alias-state-warn-primary); }
+.kpiTrend polyline { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.kpiTrend circle { fill: currentColor; }
+.cardProgress progress, .workload progress { appearance: none; border: none; width: 100%; height: 4px; accent-color: var(--dsw-alias-brand-accent); }
+.cardProgress progress::-webkit-progress-bar, .workload progress::-webkit-progress-bar { border-radius: 4px; background: var(--dsw-alias-interactive-bg-hover); }
+.cardProgress progress::-webkit-progress-value, .workload progress::-webkit-progress-value { border-radius: 4px; background: var(--dsw-alias-brand-accent); }
 .charts { display: grid; grid-template-columns: minmax(0, 3fr) minmax(140px, 1fr); gap: 26px; margin-bottom: 20px; }
 .chart { min-width: 0; }
 .chart h2, .workload h2 { margin: 0; font-size: 14px; font-weight: 500; }
@@ -131,14 +156,23 @@
 @container work-page (max-width: 780px) {
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chartDates > :nth-child(even) { display: none; }
-  .taskRow { grid-template-columns: 14px minmax(0, 1fr) minmax(54px, 22%) 65px 24px; }
-  .taskRow > :nth-child(4) { display: none; }
+  .taskRow { grid-template-columns: 16px minmax(0, 1fr) minmax(54px, 20%) 14px 80px 24px; gap: 8px; }
 }
 @container work-page (max-width: 500px) {
   .cards, .charts, .overviewChartRow { grid-template-columns: minmax(0, 1fr); }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 28px; }
-  .taskRow { grid-template-columns: 14px minmax(0, 1fr) 65px 24px; gap: 7px; padding-inline: 4px; }
-  .taskRow > :nth-child(3) { display: none; }
+  .taskRow {
+    grid-template-columns: 16px minmax(0, 1fr) auto auto 24px;
+    grid-template-areas: 'state title title title assignee'; gap: 3px 7px; padding: 6px 4px;
+  }
+  .taskRow[data-metadata] { grid-template-areas: 'state title title title assignee' '. project priority due assignee'; }
+  .taskRow:not([data-metadata]) :is(.taskProject, .taskPriority, .taskDue) { display: none; }
+  .groupToggle { min-height: 44px; padding-inline: 4px; }
+  .taskTitle {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow-wrap: anywhere; white-space: normal; line-height: 1.35;
+  }
+  .taskProject, .taskDue { line-height: 1.35; }
   .calendar > div { padding: 2px; min-height: 64px; }
   .calendar > div button { font-size: 11px; padding-inline: 2px; }
 }
@@ -214,11 +248,11 @@
 .compactLoad { display: flex; justify-content: space-between; gap: 8px; padding: 0 8px; }
 .loadPerson { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
-.taskRow > :last-child > span, .loadPerson > span {
+.taskAssignee > span, .loadPerson > span {
   display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none;
   border-radius: 50%; corner-shape: round; background: var(--dsw-alias-interactive-bg-active);
 }
-.taskRow[data-assignee-kind='ai'] > :last-child > span, .loadPerson[data-assignee-kind='ai'] > span {
+.taskRow[data-assignee-kind='ai'] .taskAssignee > span, .loadPerson[data-assignee-kind='ai'] > span {
   border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-brand-accent); color: white;
 }
 
@@ -233,3 +267,20 @@
   .loadHeader, .loadRow { grid-template-columns: minmax(70px, 35%) minmax(0, 1fr) 52px 36px; gap: 6px; padding-inline: 0; }
 }
 .healthControls { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover); }
+.calendar > div[data-selected] { box-shadow: inset 0 0 0 1px var(--dsw-focus-ring-color); }
+.calendar > div > .calendarDay {
+  justify-self: start; width: auto; min-width: 24px; min-height: 24px; padding: 0;
+  border: 0; border-radius: var(--dsw-radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.calendarDay[aria-pressed='true'] { color: var(--dsw-alias-brand-accent); }
+.calendarSummary { margin-block-start: 12px; }
+.calendarSummary h2 { margin: 0; font-size: 13px; font-weight: 500; }
+.calendarSummary p { margin: 6px 0 0; color: var(--dsw-alias-label-secondary); }
+.calendarSummary ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.taskTimelineDates { display: grid; grid-template-columns: minmax(100px, 25%) minmax(0, 1fr); gap: 10px; padding-inline: 8px; }
+.taskTimelineDates > div { position: relative; min-height: 22px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.taskTimelineDates time { position: absolute; inset-block-start: 0; }
+.taskTimeline button i[data-state='attention']::after { background: var(--dsw-alias-state-warn-primary); }
+.taskTimeline button i[data-state='done']::after { background: var(--dsw-alias-state-success-primary); }
+.peekAssociations { display: grid; gap: 4px; min-width: 0; }
+.peekAssociations > p { margin: 0; overflow-wrap: anywhere; }

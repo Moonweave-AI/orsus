@@ -18,6 +18,29 @@ describe('brands', () => {
 })
 
 describe('provision, get, and list', () => {
+  it('activates only a current enrollment from a passing probation and emits once', async () => {
+    const { ctx } = await boot(await makeRoot())
+    const resident = await ctx.residents.provision(provisionRequest('Ada', { state: 'probation' }), approval)
+    const changes: ResidentChange[] = []
+    ctx.residents.onChange((change) => { changes.push(change) })
+    const settledAt = Date.now()
+    await expect(ctx.residents.activateProbation(resident.id, settledAt)).resolves.toBe('activated')
+    await expect(ctx.residents.activateProbation(resident.id, settledAt)).resolves.toBe('already-active')
+    expect(ctx.residents.get(resident.id)).toMatchObject({ state: 'active', charterRevision: resident.charterRevision })
+    expect(changes).toEqual([{ kind: 'activated', resident: ctx.residents.get(resident.id) }])
+
+    await ctx.residents.archive(resident.id, { ...approval, requestId: 'archive-after-probation' })
+    await expect(ctx.residents.activateProbation(resident.id, settledAt)).resolves.toBe('ineligible')
+    const rehire = { ...approval, requestId: 'rehire-after-probation', at: new Date(settledAt + 1000) }
+    await ctx.residents.reactivate(resident.id, { reason: 'Approved enrollment', approvedBy: rehire })
+    await expect(ctx.residents.activateProbation(resident.id, settledAt)).resolves.toBe('ineligible')
+    expect(ctx.residents.get(resident.id)?.state).toBe('probation')
+    await ctx.residentControls.freezeResident(resident.id, 'Operator froze this enrollment')
+    await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('ineligible')
+    await ctx.residentControls.releaseResident(resident.id, { ...approval, requestId: 'release-after-probation' })
+    await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('activated')
+  })
+
   it('stores revision 1 with the approval and serves the resident with its charter', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-08T09:00:00.000Z') })
     const { ctx } = await boot(await makeRoot())

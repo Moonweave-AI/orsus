@@ -1209,5 +1209,26 @@ it('shows task activity as a dated timeline in the peek panel', async () => {
   fireEvent.click(within(peek).getByRole('tab', { name: en['work.page.taskHistory'] }))
   expect(within(peek).getByRole('heading', { name: en['teams.section.timeline'] })).toBeTruthy()
   expect(within(peek).getByText(en['teams.timeline.created'])).toBeTruthy()
-  expect(within(peek).getAllByText(/Project A/u).length).toBeGreaterThan(0)
+  expect(within(screen.getByRole('dialog', { name: 'Shared task' })).getByText(/Project A/u)).toBeTruthy()
+})
+
+it('keeps the board capacity and editor available when a search hides every task', async () => {
+  const value = await fixture()
+  const settings = value.store.getSnapshot().snapshot!.space.settings
+  await value.host.space.updateSettings(value.spaceId, settings.revision, {
+    boardWipLimits: { todo: 1, active: null, review: null, done: null },
+  })
+  await value.store.refresh()
+  render(<value.Workbench />)
+  fireEvent.click(screen.getByRole('tab', { name: en['view.board'] }))
+  const lane = screen.getByRole('region', { name: en['work.page.taskStatus.todo'] })
+  fireEvent.change(screen.getByRole('textbox', { name: en['workbench.searchTasks'] }), { target: { value: 'no matching task' } })
+
+  expect(within(lane).queryByRole('button', { name: 'Shared task' })).toBeNull()
+  expect(within(lane).getByText('2/1')).toBeTruthy()
+  expect(lane.getAttribute('data-over-limit')).toBe('true')
+  fireEvent.click(within(lane).getByRole('button', {
+    name: t('work.page.boardLimit', { title: en['work.page.taskStatus.todo'] }),
+  }))
+  expect((within(lane).getByRole('spinbutton') as HTMLInputElement).value).toBe('1')
 })

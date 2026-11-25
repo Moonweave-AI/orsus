@@ -367,34 +367,41 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       views: { scope: 'session' },
       widthControls: { scope: 'root' },
     },
-    inject: (sessionId: SessionId | undefined): ConversationInjected => ({
-      openRecent: (id) => { workspaceNavigation.openSession(id) },
-      hooks: {
-        composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
-      },
-      selectWorkspace: (workspaceId, openWorkspace) => (openWorkspace
-        ?? ((id, prepare) => workspaceNavigation.openWorkspace(id, prepare)))(workspaceId, (nextId) => {
-        if (sessionId !== undefined && nextId !== sessionId) {
-          const from = inputHub.shell(sessionId)
-          const draft = from.draftSnapshot
-          const attachmentIds = from.snapshot.attachmentIds
-          const next = inputHub.shell(nextId)
-          if (attachmentIds.length === 0 || next.addAttachments(attachmentIds)) {
-            if (sessions.binding(nextId) === undefined) {
-              throw new Error(`ui-conversation: session "${nextId}" resolved no binding`)
-            }
-            concreteConversation(ctx).rebindDraftFiles(nextId, attachmentIds)
-            if (draft.text !== '') {
-              next.setDraft(draft)
-              from.setDraft('')
-            }
-            if (attachmentIds.length > 0) {
-              for (const id of attachmentIds) from.removeAttachment(id)
+    inject: (sessionId: SessionId | undefined): ConversationInjected => {
+      const emptyHero = sessionId === undefined
+        ? undefined
+        : concreteConversation(ctx).emptyHeroOf(sessions.binding(sessionId))
+      return {
+        openRecent: (id) => { workspaceNavigation.openSession(id) },
+        ...(emptyHero === undefined ? {} : { emptyHero }),
+        hooks: {
+          composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
+          heroLocale: ctx.locale,
+        },
+        selectWorkspace: (workspaceId, openWorkspace) => (openWorkspace
+          ?? ((id, prepare) => workspaceNavigation.openWorkspace(id, prepare)))(workspaceId, (nextId) => {
+          if (sessionId !== undefined && nextId !== sessionId) {
+            const from = inputHub.shell(sessionId)
+            const draft = from.draftSnapshot
+            const attachmentIds = from.snapshot.attachmentIds
+            const next = inputHub.shell(nextId)
+            if (attachmentIds.length === 0 || next.addAttachments(attachmentIds)) {
+              if (sessions.binding(nextId) === undefined) {
+                throw new Error(`ui-conversation: session "${nextId}" resolved no binding`)
+              }
+              concreteConversation(ctx).rebindDraftFiles(nextId, attachmentIds)
+              if (draft.text !== '') {
+                next.setDraft(draft)
+                from.setDraft('')
+              }
+              if (attachmentIds.length > 0) {
+                for (const id of attachmentIds) from.removeAttachment(id)
+              }
             }
           }
-        }
-      }),
-    }),
+        }),
+      }
+    },
   }, ConversationContent)
 
   const registerConversationSession = () => slots.register({

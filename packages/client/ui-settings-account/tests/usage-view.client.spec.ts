@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { axisLabels, axisTicks, axisTop, callSeries, combined, lifetimeStats, messageSeries, percents, plotX, plotY, pointParts, rankedChats, slots, slotWidth, stacked, type UsageReport } from '../src/client/usage-view.ts'
+import { activityTotals, activityWeeks, axisLabels, axisTicks, axisTop, callSeries, combined, lifetimeStats, messageSeries, percents, plotX, plotY, pointParts, rankedChats, slots, slotWidth, stacked, type UsageReport } from '../src/client/usage-view.ts'
 
 // Usage buckets use local calendar days, so their events share this local noon.
 const reportTime = new Date(2026, 9, 22, 12).getTime()
@@ -84,4 +84,16 @@ it('sums a day and ranks the chat', () => {
   ], day, width, 'model').map(row => row.name)).toEqual(['cantilune', 'other'])
   expect(slotWidth('hour')).toBe(3_600_000)
   expect(slotWidth('minute')).toBe(60_000)
+})
+
+it('groups calendar week totals and includes recorded usage without model detail', () => {
+  const monday = new Date(2026, 9, 19).getTime()
+  const sunday = new Date(2026, 9, 18).getTime()
+  const days = [{ time: monday, tokens: 13 }, { time: sunday, tokens: 21 }]
+  expect(activityWeeks(days, reportTime).slice(-2)).toEqual([
+    { time: new Date(2026, 9, 12).getTime(), tokens: 21 },
+    { time: monday, tokens: 13 },
+  ])
+  expect(activityTotals({ ...report, days })).toEqual({ models: [{ key: 'cantilune', value: 8 }], unattributed: 26 })
+  expect(activityTotals(report).unattributed).toBe(0)
 })

@@ -25,6 +25,7 @@ import { PluginDetailSheet } from './PluginDetailSheet.tsx'
 import type { createNavigationStore } from './navigation-store.ts'
 import { rowConfigKey, type OfficialItem } from './config-ledger.ts'
 import { INSTALL_GIT_EXAMPLE, INSTALL_PATH_EXAMPLE, type PluginManagerLocaleKey } from './locales.ts'
+import { INSTALL_SOURCES, INSTALL_SOURCE_FIELDS, installSourceOf, type InstallSource } from './install-source.ts'
 import {
   asksMirror, githubRecoveryRegistry, isInstallPending, offeredRegistries, rowKey,
   type InstallInputError, type InstallState, type InstallSubject, type PackageRow, type PackageView,
@@ -1037,13 +1038,24 @@ function InstallDialog({
 }): ReactNode {
   const errorId = useId()
   const templateHintId = useId()
+  const sourceHintId = useId()
+  const sourceId = useId()
   const guideId = useId()
   const approvalId = useId()
   const registryId = useId()
   const registryErrorId = useId()
   const [guideOpen, setGuideOpen] = useState(false)
+  const [chosenSource, setChosenSource] = useState<InstallSource>()
+  const [sourceMismatch, setSourceMismatch] = useState(false)
+  const sourceDrafts = useRef<Partial<Record<InstallSource, string>>>({})
   const [customRegistryDraft, setCustomRegistryDraft] = useState('')
   const { phase } = install
+  useEffect(() => {
+    if (install.open && !install.mirrorRecovery) return
+    sourceDrafts.current = {}
+    setChosenSource(undefined)
+    setSourceMismatch(false)
+  }, [install.open, install.mirrorRecovery])
   // The registry options float over the dialog from their toggle, so unfolding them never adds to its height;
   // the store folds them when a run starts, so they show at the spec only.
   const registryToggleRef = useRef<HTMLButtonElement | null>(null)
@@ -1135,59 +1147,103 @@ function InstallDialog({
   if (phase === 'idle' || phase === 'checking') {
     const checking = phase === 'checking'
     const empty = install.spec.trim() === ''
+    const inferredSource = installSourceOf(install.spec)
+    const source = install.mirrorRecovery ? 'package' : chosenSource ?? inferredSource ?? 'package'
+    const sourceField = INSTALL_SOURCE_FIELDS[source]
+    const sourceTab = (value: InstallSource) => ({
+      value, label: t(INSTALL_SOURCE_FIELDS[value].tab), id: `${sourceId}-${value}`, panelId: `${sourceId}-panel`,
+    })
+    const submit = (): void => {
+      if (checking || empty) return
+      if (chosenSource !== undefined && inferredSource !== source) {
+        setSourceMismatch(true)
+        return
+      }
+      onRun()
+    }
     const choice = install.registry
     const resolved = install.registries?.resolved ?? null
     const chosenTitle = choice.kind === 'custom' ? t('registryCustom') : registryText(choice.registry, t, resolved).name
-    const inputSentence = install.inputError === null ? null : inputProblemSentence(install.inputError, t, resolved)
+    const inputSentence = sourceMismatch
+      ? t('installSourceMismatch', { source: t(sourceField.tab) })
+      : install.inputError === null ? null : inputProblemSentence(install.inputError, t, resolved)
     const templateHint = install.spec === INSTALL_GIT_EXAMPLE
       ? t('installGitTemplateHint')
       : install.spec === INSTALL_PATH_EXAMPLE ? t('installPathTemplateHint') : null
+    const inputDescription = inputSentence !== null
+      ? errorId
+      : templateHint !== null
+        ? templateHintId
+        : install.mirrorRecovery ? undefined : sourceHintId
     return (
       <Modal
         open={install.open}
         onClose={onClose}
         title={t('installTitle')}
         closeLabel={t('close')}
-        {...install.mirrorRecovery ? {} : { description: t('installDescription') }}
-        className={css.installDialog as string}
+        className={`${css.installDialog} ${css.installSpecDialog}`}
         contentClassName={css.installContent as string}
         footer={(
           <div className={css.installFooter}>
             <p className={css.installSafety} role="note">
               <IconWarningOutlineRegular size={14} aria-hidden="true" />
-              <span className={css.installSafetyText}>
-                <span>{t('installGuideSafety')}</span>
-                <span>{t('installUpgradeNotice')}</span>
-              </span>
+              <span>{t('installGuideSafety')}</span>
             </p>
-            <Button variant="primary" className={css.wide} disabled={checking || empty} aria-busy={checking} onClick={onRun}>
-              {checking ? <StateDot state="ongoing" /> : null}
-              {t(checking ? 'installChecking' : 'installRun')}
-            </Button>
+            <div className={css.installSourceActions}>
+              {!install.mirrorRecovery && <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>}
+              <Button variant="primary" disabled={checking || empty} aria-busy={checking} onClick={submit}>
+                {checking ? <StateDot state="ongoing" /> : null}
+                {t(checking ? 'installChecking' : 'installRun')}
+              </Button>
+            </div>
           </div>
         )}
       >
         <div className={css.installBody}>
-          <div className={css.installField}>
+          {!install.mirrorRecovery && <fieldset disabled={checking} className={css.installSourceTabs}>
+            <SegmentedTabs
+              items={[sourceTab(INSTALL_SOURCES[0]), ...INSTALL_SOURCES.slice(1).map(sourceTab)]}
+              value={source}
+              label={t('installSourceLabel')}
+              onChange={(next) => {
+                setChosenSource(next)
+                if (source === next) return
+                sourceDrafts.current[source] = install.spec
+                setSourceMismatch(false)
+                onEditSpec(sourceDrafts.current[next] ?? '')
+              }}
+            />
+          </fieldset>}
+          <div className={css.installField} {...install.mirrorRecovery ? {} : {
+            role: 'tabpanel', id: `${sourceId}-panel`, 'aria-labelledby': `${sourceId}-${source}`,
+          }}>
+            {!install.mirrorRecovery && <label htmlFor={sourceId}>{t('installSpecLabel')}<span className={css.requiredSource} aria-hidden="true"> *</span></label>}
             <input
+              id={sourceId}
               type="text"
+              required
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
               autoFocus={install.mirrorRecovery === true}
               data-modal-autofocus
               value={install.spec}
-              placeholder={t('installSpecPlaceholder')}
+              placeholder={t(sourceField.placeholder)}
               disabled={checking}
               aria-label={t(install.mirrorRecovery ? 'installPackageLabel' : 'installSpecLabel')}
-              aria-invalid={install.inputError !== null}
-              aria-describedby={inputSentence !== null ? errorId : templateHint !== null ? templateHintId : undefined}
-              onChange={(event) => { onEditSpec(event.currentTarget.value) }}
+              aria-invalid={inputSentence !== null}
+              aria-describedby={inputDescription}
+              onChange={(event) => { setSourceMismatch(false); onEditSpec(event.currentTarget.value) }}
               onCompositionStart={specComposition.onCompositionStart}
               onCompositionEnd={specComposition.onCompositionEnd}
               onBlur={specComposition.onBlur}
               onKeyDown={(event) => {
                 if (specComposition.isComposing(event.nativeEvent)) return
-                if (event.key === 'Enter' && !empty && !checking) onRun()
+                if (event.key === 'Enter') submit()
               }}
             />
+            {inputSentence === null && templateHint === null && !install.mirrorRecovery &&
+              <p id={sourceHintId} className={css.sourceHint}>{t(sourceField.hint)}</p>}
           </div>
           {inputSentence === null
             ? null
@@ -1241,13 +1297,19 @@ function InstallDialog({
                         size="sm"
                         aria-label={t('installGuideFillAria', { example: t(exampleKey) })}
                         disabled={checking}
-                        onClick={() => { onEditSpec(t(exampleKey)) }}
+                        onClick={() => {
+                          if (source !== 'package') sourceDrafts.current[source] = install.spec
+                          setChosenSource('package')
+                          setSourceMismatch(false)
+                          onEditSpec(t(exampleKey))
+                        }}
                       >
                         {t('installGuideFill')}
                       </Button>
                     </li>
                   ))}
                 </ol>
+                <p className={css.guideHint}>{t('installUpgradeNotice')}</p>
               </div>
             )
             : null}
@@ -1322,7 +1384,7 @@ function InstallDialog({
                     onBlur={registryComposition.onBlur}
                     onKeyDown={(event) => {
                       if (registryComposition.isComposing(event.nativeEvent)) return
-                      if (event.key === 'Enter' && !empty) onRun()
+                      if (event.key === 'Enter') submit()
                     }}
                   />
                   {install.registryError
@@ -1516,6 +1578,7 @@ function ConfirmDialog({ name, t, onConfirm, onCancel }: {
       title={t('confirmUninstallTitle', { name })}
       closeLabel={t('close')}
       description={t('confirmUninstallDescription')}
+      className={css.uninstallDialog}
       footer={(
         <>
           <Button variant="outline" onClick={onCancel}>{t('cancel')}</Button>

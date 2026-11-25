@@ -8,11 +8,16 @@
   "include": [
     "src/client",
     "src/chart",
+    "src/governance",
+    "src/team-templates",
     "src/workforce",
     "src/css-modules.d.ts"
   ],
   "exclude": [
     "src/chart/controller.ts",
+    "src/governance/controller.ts",
+    "src/team-templates/controller.ts",
+    "src/team-templates/markdown.ts",
     "src/workforce/controller.ts"
   ],
   "references": [

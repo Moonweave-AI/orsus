@@ -16,7 +16,8 @@
     "packages/client/ui-space/src/client/project.ts",
     "packages/client/ui-space/src/client/navigation.ts",
     "packages/client/ui-space/src/client/member-peer.ts",
-    "packages/client/ui-space/src/client/reference-access.ts"
+    "packages/client/ui-space/src/client/reference-access.ts",
+    "apps/web/tests/space-sign-in.ts"
   ],
   "include": [
     "apps/web/tests/project-map.e2e.ts",
@@ -27,11 +28,13 @@
     "apps/web/tests/channel-duty.e2e.ts",
     "apps/web/tests/channel-attachment.ts",
     "apps/web/tests/organization-chart.e2e.ts",
+    "apps/web/tests/space-member-sign-in.e2e.ts",
     "apps/web/tests/native-project-chat.e2e.ts",
     "apps/web/tests/feed.e2e.ts",
     "apps/web/tests/feed-public-native-detail.e2e.ts",
     "apps/web/tests/team-activity.e2e.ts",
     "apps/web/tests/space-style-lifecycle.e2e.ts",
+    "apps/web/tests/space-settings.e2e.ts",
     "apps/web/tests/space-source-references.e2e.ts",
     "apps/web/tests/collapse-timing.e2e.ts",
     "apps/web/tests/notice-wake-tail.e2e.ts",

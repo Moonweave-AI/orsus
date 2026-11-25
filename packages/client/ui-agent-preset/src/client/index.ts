@@ -93,7 +93,7 @@ export function apply(ctx: ClientContext): void {
         && (ctx.sessions.retainInfo(binding.sessionId).getSnapshot().retainedBy.mainView ?? 0) > 0
         ? summary
         : undefined
-    }, staged)
+    }, staged, binding.sessionId)
     seats.set(binding, seat)
     const dispose = binding.ctx.effect(() => {
       const stop = ctx.sessions.list.subscribe(() => { void seat.apply() })
@@ -112,20 +112,11 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => developerTools.subscribe(() => {
     if (developerTools.getSnapshot()) return
     staged.id = undefined
+    staged.sessionId = undefined
     staged.introduce = false
     void unboundSeat.apply()
     for (const seat of seats.values) void seat.apply()
   }), 'ui-agent-preset: Developer tools gate')
-  const mainBlankSeat = (): AgentPresetSeatController | undefined => {
-    const summary = Object.values(ctx.sessions.list.getSnapshot().byId)
-      .find((session) => {
-        /* v8 ignore next -- retained source counts omit zero-valued entries. */
-        return session.blank && (session.retainedBy.mainView ?? 0) > 0
-      })
-    const binding = summary === undefined ? undefined : ctx.sessions.binding(summary.id)
-    return binding === undefined ? undefined : seatFor(binding)
-  }
-
   ctx.effect(() => ctx.locale.register('settings.agentPreset', { zh, en }), 'ui-agent-preset: settings row dictionaries')
 
   ctx.effect(() => {
@@ -199,7 +190,7 @@ export function apply(ctx: ClientContext): void {
 
     const startCreatorDraft = (prompt?: string) => {
       // The Host composes the reused draft or new Session; the stage only drives the chip's display and introduction.
-      if (prompt === undefined) (mainBlankSeat() ?? unboundSeat).stage('cordis', true)
+      if (prompt === undefined) unboundSeat.stage('cordis', true)
       scope.uiWorkspace.startSession(undefined, {
         clearPreviousDraft: false,
         agentPreset: 'cordis',
@@ -208,6 +199,11 @@ export function apply(ctx: ClientContext): void {
     }
 
     scope.effect(() => {
+      const disposeBlankGuard = scope.uiWorkspace.registerBlankReuseGuard((session) => {
+        const preset = session.projectionValues?.agentPreset
+        return typeof preset === 'string' && controller.isSelectionLocked(preset)
+      })
+      void controller.load()
       creatorDraft = startCreatorDraft
       const chip = scope.slots.register({
         name: 'conversation.hero.agentPreset',
@@ -223,6 +219,7 @@ export function apply(ctx: ClientContext): void {
         inject: labelInjected,
       }, AgentPresetLabel)
       return () => {
+        disposeBlankGuard()
         creatorDraft = undefined
         chip()
         label()
@@ -251,6 +248,8 @@ export function apply(ctx: ClientContext): void {
     return async (id: string) => {
       if (seat === undefined || sessionId === undefined || binding === undefined
         || seats.get(binding) !== seat) return undefined
+      const current = ctx.sessions.list.getSnapshot().byId[sessionId]?.projectionValues?.agentPreset
+      if (typeof current === 'string' && controller.isSelectionLocked(current)) return undefined
       return await seat.syncBlankSession(sessionId, id)
     }
   }

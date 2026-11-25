@@ -1,12 +1,13 @@
 /** Source-safe automation editor registration, owned by the plugin fiber. */
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-locale/client'
-import type { AutomationRuleDetailProps } from '@moonweaveai/dsh-client-ui-schedule/client'
+import type { AutomationRuleDetailProps, AutomationRuleProposalProps } from '@moonweaveai/dsh-client-ui-schedule/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import { createElement, type ReactNode } from 'react'
 import { memberPage } from '../client/member-page.ts'
 import { Automations } from './Automations.tsx'
 import { en, zh, NS, type AutomationsKey } from './locales.ts'
+import { RuleProposal } from './RuleProposal.tsx'
 import { createRuleSource } from './rule-source.ts'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-goals-dashboards/remote'
 
@@ -43,6 +44,16 @@ export function registerAutomations(ctx: Context): void {
     }),
     () => t('error.unauthenticated'),
   )
-  const source = createRuleSource({ port, access, t, Detail })
+  const Proposal = port.readProposal === undefined || port.decideProposal === undefined ? undefined : memberPage(
+    access,
+    (props: AutomationRuleProposalProps & { readonly accessSignal?: AbortSignal }): ReactNode => createElement(RuleProposal, {
+      request: { sessionId: props.sessionId, seq: props.seq },
+      accessSignal: props.accessSignal,
+      port,
+      t,
+    }),
+    () => t('error.unauthenticated'),
+  )
+  const source = createRuleSource({ port, access, t, Detail, ...(Proposal === undefined ? {} : { Proposal }) })
   ctx.effect(() => ctx.scheduleAutomationRules.register(source), 'client-ui-goals-dashboards: automation rule provider')
 }

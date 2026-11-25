@@ -685,7 +685,7 @@ describe('ChangedFiles card', () => {
     expect(within(card).getByText('Edited 11 files')).toBeTruthy()
     expect(within(card).getByText('+1,232')).toBeTruthy()
     expect(within(card).getByText('-326')).toBeTruthy()
-    expect(within(card).getByText('Preview in sidebar')).toBeTruthy()
+    expect(within(card).getByText('Review changes')).toBeTruthy()
     expect(within(card).getAllByRole('listitem')).toHaveLength(4)
     expect(within(within(card).getByRole('button', { name: 'View changes to config/design-token' })).getByText('config/design-token')).toBeTruthy()
     expect(within(card).getByText('+42')).toBeTruthy()

@@ -54,8 +54,8 @@ export class ApiSessionPresetConflict extends Error {
   }
 }
 
-/** A blank Session chosen for reuse started a turn before this Host acquired its writer. */
-class ApiSessionStartedSinceObserved extends Error {}
+/** A Session failed reuse eligibility after this Host acquired its writer. */
+class ApiSessionNoLongerReusable extends Error {}
 
 /** Placement and Agent preset for one Session created for a new conversation. */
 export interface ApiSessionCreateRequest {
@@ -522,7 +522,9 @@ export class ApiSessionAgentController {
       if (observed.header.cwd !== request.cwd) {
         throw new ApiSessionCwdConflict(sessionId, request.cwd, observed.header.cwd)
       }
+      const current = observed.projections?.values.agentPreset ?? undefined
       reusable = request.reusable(sessionId) && !observed.events.some(event => event.type === 'turn/start')
+        && this.canReusePreset(current, request.agentPreset)
     }
     const composition = await this.composeAgent(request.agentPreset)
     this.ctx.sessions.assertUse(sessionId, 'open')
@@ -532,10 +534,10 @@ export class ApiSessionAgentController {
       return (await this.ctx.agents.resume({
         resumeSessionId: sessionId,
         agentOptions: this.agentOptions(),
-        setup: this.reuseSetup(composition),
+        setup: this.reuseSetup(composition, request.agentPreset),
       })).agent
     } catch (error: unknown) {
-      if (error instanceof ApiSessionStartedSinceObserved) return this.createMinted(request.cwd, composition)
+      if (error instanceof ApiSessionNoLongerReusable) return this.createMinted(request.cwd, composition)
       if (!(error instanceof Error) || error.name !== 'SessionAlreadyOwnedError') throw error
       // Another resume in this process may hold the writer for the Agent it published.
       return this.ctx.agents.get(sessionId) === undefined
@@ -554,6 +556,7 @@ export class ApiSessionAgentController {
     if (!request.reusable(live.id) || !this.isBlank(live.session)) return undefined
     this.assertPresetApplicable(live.id, request.agentPreset)
     const current = this.presetForSession(live.session)
+    if (!this.canReusePreset(current, request.agentPreset)) return undefined
     const presets = this.ctx.get('agentPresets')
     const target = composition.agentPreset
     if (presets === undefined || target === undefined || target === current) return live
@@ -566,10 +569,12 @@ export class ApiSessionAgentController {
     return live
   }
 
-  /** Setup that re-checks blankness under the acquired writer, then records a preset change before publication. */
-  private reuseSetup(composition: ApiSessionComposition): AgentSetup {
+  /** Setup that re-checks reuse eligibility under the acquired writer. */
+  private reuseSetup(composition: ApiSessionComposition, requested: string | undefined): AgentSetup {
     return async (agentCtx, agent) => {
-      if (!this.isBlank(agent.session)) throw new ApiSessionStartedSinceObserved()
+      if (!this.isBlank(agent.session) || !this.canReusePreset(this.presetForSession(agent.session), requested)) {
+        throw new ApiSessionNoLongerReusable()
+      }
       const commit = await composition.setup(agentCtx, agent)
       this.ctx.sessions.assertUse(agent.id, 'open')
       const target = composition.agentPreset
@@ -578,6 +583,11 @@ export class ApiSessionAgentController {
       }
       return commit
     }
+  }
+
+  /** Explicit restoration may keep the dedicated preset recorded by a blank Session. */
+  private canReusePreset(current: string | undefined, requested: string | undefined): boolean {
+    return current === undefined || current === requested || this.ctx.get('agentPresets')?.isSelectionLocked(current) !== true
   }
 
   /** Whether no turn has started, by the predicate the preset registry's `select` enforces. */

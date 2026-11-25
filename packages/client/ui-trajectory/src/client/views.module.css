@@ -23,14 +23,13 @@
   min-width: 0;
   overflow: hidden;
 
-  /* ConversationRoot publishes the floating composer's live height. */
-  --dsh-trajectory-bottom-clearance: calc(var(--dsh-composer-height, 152px) + 16px);
 }
 
 .summary,
-.filters {
+.filters,
+.timingOverview {
   box-sizing: border-box;
-  width: min(100%, 1008px);
+  width: min(calc(100% - 24px), 960px);
   margin: 0 auto;
 }
 
@@ -38,7 +37,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
-  padding: 20px 24px 12px;
+  padding: 20px 0 12px;
 }
 
 .summary dt {
@@ -58,9 +57,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 4px;
-  padding: 6px 12px;
+  padding: 6px 0 0;
 }
 
 .filters button {
@@ -90,7 +88,29 @@
   font-variant-numeric: tabular-nums;
 }
 
+.timingOverview {
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta);
+}
+
+.timingOverview summary {
+  width: max-content;
+  max-width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--dsw-radius-sm);
+  cursor: pointer;
+}
+
+.timingOverview summary:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.timingOverview summary:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
 @media (max-width: 640px) {
-  .summary { gap: 8px; padding-inline: 16px; }
+  .summary { gap: 8px; }
   .summary dd { font: var(--dsx-type-section); }
 }

@@ -30,7 +30,7 @@ it('groups retained messages by local date and lets the member close the roster 
   expect(Array.from(log.querySelectorAll('li[role="presentation"] time'), node => node.getAttribute('datetime')))
     .toEqual([new Date(first).toISOString(), new Date(later).toISOString()])
   expect(screen.getByRole('textbox', { name: en['composer.label'] }).getAttribute('placeholder'))
-    .toBe('Message Product engineering')
+    .toBe('Message #Product engineering')
   const memberLabel = en['channel.members'].replace('{count}', '3')
   const toggle = screen.getByRole('button', { name: memberLabel })
   fireEvent.click(toggle)

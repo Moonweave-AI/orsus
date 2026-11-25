@@ -1,11 +1,12 @@
 /** Space member list and credential management. */
 import { useId, useRef, useState } from 'react'
 import {
-  Button, Input, Menu, Sheet, IconEllipsisOutlineRegular, IconPlusOutlineRegular,
+  Button, Input, Menu, Modal, Sheet, IconEllipsisOutlineRegular, IconPlusOutlineRegular,
   IconCopyOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, IconShareOutlineRegular, IconUsersOutlineRegular,
   type MenuEntry,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
+import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { SpaceJoin } from './SpaceJoin.tsx'
 import flowCss from './SpaceManagementFlows.module.css'
@@ -15,26 +16,55 @@ import { ManagementField } from './SpaceTaskManagement.tsx'
 import { SpaceLandingHeading } from './SpaceLanding.tsx'
 import landingCss from './SpaceLanding.module.css'
 import css from './SpacePage.module.css'
+import descriptionCss from './SpaceMemberRoleDescription.module.css'
 
 const roles = ['owner', 'admin', 'member', 'guest'] as const
 type Role = typeof roles[number]
+type MemberAction = 'name' | 'password' | 'remove' | 'description'
+
+/**
+ * Save a human member's description against the loaded value.
+ * @param principalId - membership identity in the current Space.
+ * @param description - replacement description, or empty text to clear it.
+ * @param expected - description the editor has reviewed.
+ * @returns whether the save succeeded, conflicted, or could not be confirmed.
+ */
+export type SaveMemberDescription = (
+  principalId: string, description: string, expected: string,
+) => Promise<{ readonly status: 'saved' | 'conflict' | 'failed' }>
 
 /**
  * List active members and show the signed-in viewer’s allowed membership actions.
  * @param props - identities, viewer role, shared actions, and translation.
  * @returns the member management surface.
  */
-export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, credentialIds, error, onBack, initialInvite }: {
+export function SpaceMembers({
+  store, t, name, spaceId, spaceTitle, startSso, useResource, members, viewerRole, viewerId, credentialIds, error, onBack,
+  initialInvite, saveDescription,
+}: Pick<PropsRuntime<'main'>, 'useResource'> & {
   readonly onBack: () => void
   readonly initialInvite: boolean
   readonly store: SpaceActions
   readonly t: SpaceTranslate
   readonly name: string | null
+  readonly spaceId: string | null
+  readonly spaceTitle: string
+  readonly startSso: ((spaceId: string) => Promise<void>) | undefined
   readonly viewerRole: Role | undefined
   readonly viewerId: string | null
   readonly credentialIds: readonly string[]
   readonly error: string | null
-  readonly members: readonly { principalId: string; name: string; role: 'owner' | 'admin' | 'member' | 'guest'; status: string; email?: string; pendingInvitation?: boolean }[]
+  readonly members: readonly {
+    principalId: string
+    name: string
+    role: Role
+    status: string
+    human: boolean
+    roleDescription: string
+    email?: string
+    pendingInvitation?: boolean
+  }[]
+  readonly saveDescription: SaveMemberDescription | undefined
 }) {
   const [entry, setEntry] = useState<'invite' | 'sent' | 'login' | null>(initialInvite ? 'invite' : null)
   const invitePending = useRef(false)
@@ -47,7 +77,10 @@ export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, cr
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<Role>('member')
   const [busy, setBusy] = useState(false)
-  const [editor, setEditor] = useState<{ id: string; kind: 'name' | 'password' | 'remove' }>()
+  const [editor, setEditor] = useState<{ id: string; kind: MemberAction }>()
+  const editPending = useRef(false)
+  const rowAnchors = useRef(new Map<string, HTMLButtonElement>())
+  const search = useRef<HTMLInputElement>(null)
   const [field, setField] = useState('')
   const [failed, setFailed] = useState(false)
   const editForm = useId()
@@ -61,19 +94,25 @@ export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, cr
   const canRemove = (role: Role): boolean => viewerRole === 'owner' && (role !== 'owner' || hasOtherOwner)
     || viewerRole === 'admin' && (role === 'member' || role === 'guest')
   const canRename = (id: string, role: Role): boolean => viewerRole === 'owner' || id === viewerId || canRemove(role)
+  const canDescribe = (id: string): boolean => saveDescription !== undefined && (canInvite || viewerRole === 'member' && id === viewerId)
   const canReset = (id: string): boolean => credentialIds.includes(id) && (id === viewerId || viewerRole === 'owner')
-  const edit = (id: string, kind: 'name' | 'password' | 'remove', value = ''): void => {
+  const edit = (id: string, kind: MemberAction, value = ''): void => {
+    rowAnchors.current.get(id)?.focus()
     setEditor({ id, kind })
     setField(value)
     setFailed(false)
   }
   const submitEdit = async (): Promise<void> => {
-    if (editor === undefined || selected === undefined || busy) return
+    if (editor === undefined || editor.kind === 'description' || selected === undefined || busy || editPending.current) return
     if (editor.kind !== 'remove' && (field.trim() === '' || editor.kind === 'name' && field.trim() === selected.name)) return
+    editPending.current = true
     setBusy(true)
     try {
       if (editor.kind === 'remove') {
-        if (await store.removeMember(editor.id)) setEditor(undefined)
+        if (await store.removeMember(editor.id)) {
+          search.current?.focus()
+          setEditor(undefined)
+        }
         else setFailed(true)
       } else {
         const saved = await (editor.kind === 'name'
@@ -85,9 +124,11 @@ export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, cr
     } catch {
       setFailed(true)
     } finally {
+      editPending.current = false
       setBusy(false)
     }
   }
+  const dismissEditor = (): void => { if (!editPending.current) setEditor(undefined) }
   const submit = async (): Promise<void> => {
     if (invitePending.current || memberName.trim() === '' || !email.trim() || password.length < 8) return
     invitePending.current = true
@@ -123,13 +164,15 @@ export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, cr
   return <section className={landingCss.wide}>
     <SpaceLandingHeading title={t('page.members')} subtitle={t('space.membersSubtitle', { count: active.length })}
       actions={<>
-        <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>{t('member.login')}</Button>
+        <Button size="sm" variant="ghost" onClick={() => { openForm('login') }}>
+          {t(name === null ? 'member.login' : 'space.loginSwitchMember')}
+        </Button>
         {canInvite && <Button size="sm" variant="accent" icon={<IconPlusOutlineRegular size={16} />}
           onClick={() => { openForm('invite') }}>{t('space.inviteMember')}</Button>}
       </>} />
     {name !== null && <p className={css.note}>{t('member.signed', { name })}</p>}
     <div className={landingCss.filters} data-align="start">
-      <Input type="search" aria-label={t('space.memberSearch')} placeholder={t('space.memberSearch')} value={query}
+      <Input ref={search} type="search" aria-label={t('space.memberSearch')} placeholder={t('space.memberSearch')} value={query}
         icon={<IconSearchOutlineRegular size={16} />} onChange={(event) => { setQuery(event.target.value) }} />
       <div className={landingCss.memberFilters} role="group" aria-label={t('member.role')}>
         {optionCounts.map(value => <Button key={value} size="sm" variant={filter === value ? 'outline' : 'ghost'}
@@ -145,6 +188,7 @@ export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, cr
         <tbody>{visible.map((member) => {
           const actions: MenuEntry[] = []
           if (canRename(member.principalId, member.role)) actions.push({ id: 'name', label: t('space.memberEditName') })
+          if (member.human && canDescribe(member.principalId)) actions.push({ id: 'description', label: t('space.memberDescriptionEdit') })
           if (canReset(member.principalId)) actions.push({ id: 'password', label: t('space.memberResetPassword') })
           if (canRemove(member.role)) actions.push({ id: 'remove', label: t('member.remove'), danger: true })
           return <tr key={member.principalId}>
@@ -153,6 +197,8 @@ export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, cr
               <span className={landingCss.tileText}>
                 <strong>{member.name}{(viewerId ?? 'owner') === member.principalId && <span className={landingCss.muted}> {t('space.wizardYou')}</span>}</strong>
                 {member.email !== undefined && <span className={landingCss.muted}>{member.email}</span>}
+                {!member.human || member.roleDescription === '' ? null
+                  : <span className={`${landingCss.muted} ${descriptionCss.description}`}>{member.roleDescription}</span>}
               </span>
             </span></td>
             <td>{viewerRole !== 'owner' || member.role === 'owner' && !hasOtherOwner
@@ -165,15 +211,18 @@ export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, cr
             <td>{actions.length > 0 && <Menu open={rowMenu === member.principalId} onClose={() => { setRowMenu(undefined) }}
               portal align="end" items={actions} onSelect={(action) => {
                 setRowMenu(undefined)
-                if (action === 'name' || action === 'password' || action === 'remove') {
+                if (action === 'name' || action === 'password' || action === 'remove' || action === 'description') {
                   edit(member.principalId, action, action === 'name' ? member.name : '')
                 }
               }}
-              anchor={<Button variant="ghost" size="sm" disabled={busy}
-                aria-label={t('space.memberActions', { name: member.name })} aria-expanded={rowMenu === member.principalId}
-                icon={<IconEllipsisOutlineRegular size={17} />} onClick={() => {
-                  setRowMenu(current => current === member.principalId ? undefined : member.principalId)
-                }} />} />}</td>
+              anchor={<Button ref={(element) => {
+                if (element === null) rowAnchors.current.delete(member.principalId)
+                else rowAnchors.current.set(member.principalId, element)
+              }} variant="ghost" size="sm" disabled={busy}
+              aria-label={t('space.memberActions', { name: member.name })} aria-expanded={rowMenu === member.principalId}
+              icon={<IconEllipsisOutlineRegular size={17} />} onClick={() => {
+                setRowMenu(current => current === member.principalId ? undefined : member.principalId)
+              }} />} />}</td>
           </tr>
         })}</tbody>
       </table>
@@ -221,15 +270,24 @@ export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, cr
       </dl>
       {copied !== undefined && <p role="status">{t(copied ? 'space.inviteCopied' : 'space.inviteCopyFailed')}</p>}
     </Sheet>}
-    {entry === 'login' && <SpaceJoin store={store} t={t} error={error} onClose={closeForm} onFinish={() => {
-      closeForm()
-      onBack()
-    }} />}
-    {editor !== undefined && selected !== undefined && <Sheet open title={t(editor.kind === 'name' ? 'space.memberEditName'
-      : editor.kind === 'password' ? 'space.memberResetPassword' : 'space.memberRemoveConfirm', { name: selected.name })}
-    closeLabel={t('confirm.cancel')} onClose={() => { if (!busy) setEditor(undefined) }}
-    footer={<><Button onClick={() => { setEditor(undefined) }} disabled={busy}>{t('confirm.cancel')}</Button>
-      <Button form={editForm} type="submit" variant="accent"
+    {entry === 'login' && <SpaceJoin store={store} t={t} spaceId={spaceId} spaceTitle={spaceTitle} startSso={startSso} useResource={useResource}
+      error={error} onClose={closeForm} onFinish={() => {
+        closeForm()
+        onBack()
+      }} />}
+    {editor?.kind === 'description' && selected?.human && canDescribe(selected.principalId) && saveDescription !== undefined
+      ? <MemberDescriptionEditor key={`${viewerId}:${selected.principalId}`} description={selected.roleDescription}
+        save={(draft, expected) => saveDescription(selected.principalId, draft, expected)} t={t}
+        onClose={() => { setEditor(undefined) }} /> : null}
+    {editor !== undefined && editor.kind !== 'description' && selected !== undefined && <Modal open
+      title={t(editor.kind === 'name' ? 'space.memberEditName'
+        : editor.kind === 'password' ? 'space.memberResetPassword' : 'space.memberRemoveConfirm', { name: selected.name })}
+      {...(editor.kind === 'remove' ? { description: t('space.memberRemoveConsequences') } : {})}
+      closeLabel={t('confirm.cancel')} onClose={dismissEditor}
+      footer={<><Button onClick={dismissEditor} data-modal-autofocus={editor.kind === 'remove' || undefined}
+        disabled={busy}>{t('confirm.cancel')}</Button>
+      <Button form={editForm} type="submit" variant={editor.kind === 'remove' ? 'outline' : 'accent'}
+        className={editor.kind === 'remove' ? css.spaceDanger : undefined}
         disabled={busy || editor.kind !== 'remove' && field.trim() === ''}>
         {t(editor.kind === 'remove' ? 'member.remove' : 'space.save')}
       </Button></>}>
@@ -242,6 +300,58 @@ export function SpaceMembers({ store, t, name, members, viewerRole, viewerId, cr
         </>}
         {failed && <p className={css.error} role="alert">{t('space.actionError')}</p>}
       </form>
-    </Sheet>}
+    </Modal>}
   </section>
+}
+
+function MemberDescriptionEditor({ description, save, t, onClose }: {
+  description: string
+  save: (draft: string, expected: string) => ReturnType<SaveMemberDescription>
+  t: SpaceTranslate
+  onClose: () => void
+}) {
+  const formId = useId()
+  const [draft, setDraft] = useState(description)
+  const [expected, setExpected] = useState(description)
+  const [status, setStatus] = useState<'ready' | 'saving' | 'conflict' | 'failed'>('ready')
+  const pending = useRef(false)
+  const conflict = status === 'conflict' || description !== expected && description !== draft
+  const saveAllowed = status !== 'saving' && !conflict && (draft !== description || status === 'failed')
+  const submit = async (): Promise<void> => {
+    if (pending.current || !saveAllowed) return
+    pending.current = true
+    setStatus('saving')
+    try {
+      const { status: outcome } = await save(draft, expected)
+      if (outcome === 'saved') onClose()
+      else setStatus(outcome)
+    } catch {
+      setStatus('failed')
+    } finally {
+      pending.current = false
+    }
+  }
+  const close = (): void => { if (!pending.current) onClose() }
+  return <Sheet open title={t('space.memberDescriptionEdit')} closeLabel={t('confirm.cancel')} onClose={close}
+    footer={<>
+      <Button onClick={close} disabled={status === 'saving'}>{t('confirm.cancel')}</Button>
+      <Button form={formId} type="submit" variant="accent" disabled={!saveAllowed}>
+        {t(status === 'failed' ? 'editor.retry' : 'space.save')}
+      </Button>
+    </>}>
+    <form id={formId} className={css.spaceSettingForm} onSubmit={(event) => { event.preventDefault(); void submit() }}>
+      <label htmlFor={`${formId}-description`}>{t('space.memberDescription')}</label>
+      <textarea id={`${formId}-description`} className={descriptionCss.editor} value={draft} maxLength={4000}
+        data-modal-autofocus disabled={status === 'saving'} onChange={(event) => { setDraft(event.target.value) }} />
+      {conflict ? <>
+        <p role="alert" className={css.error}>{t('space.memberDescriptionConflict')}</p>
+        <strong>{t('space.memberDescriptionCurrent')}</strong>
+        <p className={descriptionCss.baseline}>{description || t('space.memberDescriptionEmpty')}</p>
+        <Button type="button" variant="outline" disabled={status === 'saving'} onClick={() => {
+          setExpected(description)
+          setStatus('ready')
+        }}>{t('space.memberDescriptionContinue')}</Button>
+      </> : status === 'failed' ? <p role="alert" className={css.error}>{t('space.memberDescriptionFailed')}</p> : null}
+    </form>
+  </Sheet>
 }

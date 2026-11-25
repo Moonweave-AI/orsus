@@ -1,6 +1,6 @@
 /** Role and assignment forms owned by the current chart selection. */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, HoldToConfirm, Input, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Button, HoldToConfirm, Input, Modal, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { failureMessage, transportFailureMessage, type OrgChartTranslate } from './model.ts'
 import type { OrgChartPort } from './port.ts'
@@ -24,7 +24,7 @@ interface RoleSheetProps {
 /**
  * Edit a role or change its assignment through the authenticated chart controller.
  * @param props - operation, current circle and role, authorization lease, and completion.
- * @returns a focused side sheet with the applicable form.
+ * @returns a centered assignment picker or a side sheet for the other operations.
  */
 export function RoleSheet({ operation, circle, circles, role, port, t, accessSignal, onClose, onSaved }: RoleSheetProps): ReactNode {
   const [circleId, setCircleId] = useState(circle.id)
@@ -39,6 +39,7 @@ export function RoleSheet({ operation, circle, circles, role, port, t, accessSig
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string>()
   const pending = useRef<AbortController>()
+  const formId = useId()
   useEffect(() => () => { pending.current?.abort() }, [])
   const picking = operation === 'assign' || operation === 'handoff'
   useEffect(() => {
@@ -98,8 +99,16 @@ export function RoleSheet({ operation, circle, circles, role, port, t, accessSig
     }
   }
   const title = t(`role.action.${operation}`)
-  return <Sheet open title={title} closeLabel={t('circle.cancel')} onClose={() => { if (!busy) onClose() }}>
-    <form className={css.form} aria-label={title} onSubmit={(event) => {
+  const actions = <div className={css.actions}>
+    <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>{t('circle.cancel')}</Button>
+    {operation === 'end'
+      ? <HoldToConfirm label={t('role.confirmEnd')} disabled={busy} onConfirm={() => { void submit() }} />
+      : <Button type="submit" form={formId} variant="primary" size="sm" disabled={busy || !ready}>{title}</Button>}
+  </div>
+  const Dialog = picking ? Modal : Sheet
+  return <Dialog open title={title} closeLabel={t('circle.cancel')} onClose={() => { if (!busy) onClose() }}
+    {...picking ? { footer: actions, ...(role === undefined ? {} : { description: role.name }) } : {}}>
+    <form id={formId} className={css.form} aria-label={title} onSubmit={(event) => {
       event.preventDefault()
       if (operation !== 'end') void submit()
     }}>
@@ -119,7 +128,8 @@ export function RoleSheet({ operation, circle, circles, role, port, t, accessSig
           <Button variant="outline" size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('page.retry')}</Button>
         </div>}
         {eligible?.length === 0 ? <p className={css.empty}>{t('role.noCandidates')}</p>
-          : <label>{t('role.member')}<select data-modal-autofocus value={selection} disabled={busy || eligible === undefined}
+          : <label>{t('role.member')}<select data-modal-autofocus={eligible === undefined ? undefined : true}
+            value={selection} disabled={busy || eligible === undefined}
             onChange={(event) => { setSelection(event.target.value) }}>
             <option value="">{t(eligible === undefined ? 'page.loading' : 'role.pickMember')}</option>
             {eligible?.map(candidate => <option key={candidateKey(candidate)} value={candidateKey(candidate)}>{candidate.name}</option>)}
@@ -127,14 +137,9 @@ export function RoleSheet({ operation, circle, circles, role, port, t, accessSig
       </>}
       {operation === 'end' && <p>{t('role.endHint', { name: role?.name ?? '' })}</p>}
       {failure !== undefined && <p className={css.failure} role="alert">{failure}</p>}
-      <div className={css.actions}>
-        <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>{t('circle.cancel')}</Button>
-        {operation === 'end'
-          ? <HoldToConfirm label={t('role.confirmEnd')} disabled={busy} onConfirm={() => { void submit() }} />
-          : <Button type="submit" variant="primary" size="sm" disabled={busy || !ready}>{title}</Button>}
-      </div>
+      {!picking && actions}
     </form>
-  </Sheet>
+  </Dialog>
 }
 
 function candidateKey(candidate: OrgAssignmentCandidate): string {

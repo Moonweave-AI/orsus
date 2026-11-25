@@ -262,7 +262,9 @@ type ScheduleView = ScheduleRecord & {
 }
 ```
 
-[工具目录](../tool-catalog.zh.md#moonweaveaidsh-tool-schedule) 负责 `schedule_create`、`schedule_list`、`schedule_delete` 和 `schedule_update` 的 schema，这四个工具由 [`@moonweaveai/dsh-tool-schedule`](../../packages/schedule/tool-schedule/README.zh.md) 在挂载它的每个 preset 中贡献；宿主服务拥有存储与投递。创建、删除和更新在 storage domain 写入确认后返回成功。宿主级队列将这些变更与到期投递串行化；删除任务不会移除已入队消息。模型工具操作当前 Session，共享宿主的 create、list、update 和 delete 方法接受显式 Session 绑定。`create` 与 `update` 在其委派深度大于零时以 `subagent_session` 拒绝被委派子 agent 拥有的 Session，且投递无法到达这样的 Session。四个模型工具在工具层拒绝被委派的调用方，而 `list`、`catalog`、`history` 与 `delete` 仍服务该 Session。创建必须提供 `title`，其去除首尾空白后必须非空且不超过 120 个字符；缺失、空白或过长的标题以 `invalid_prompt` 拒绝，且创建过程绝不从指令派生标题。create 和 list 视图在指令之外同时携带已存储的 `title`，且 `title` 缺失或非法的已存储记录在解码时被拒绝。
+[工具目录](../tool-catalog.zh.md#moonweaveaidsh-tool-schedule) 负责 `schedule_create`、`schedule_list`、`schedule_delete` 和 `schedule_update` 的 schema，这四个工具由 [`@moonweaveai/dsh-tool-schedule`](../../packages/schedule/tool-schedule/README.zh.md) 在常规 preset 中贡献。挂载时配置 `reviewOnly: true` 仅提供 `schedule_create`，且每个提醒都需要批准。宿主服务负责存储和投递。创建、删除和更新在 storage domain 写入确认后返回成功。宿主级队列将这些变更与到期投递串行化；删除任务不会移除已入队消息。模型工具操作当前 Session，共享宿主的 create、list、update 和 delete 方法接受显式 Session 绑定。`create` 与 `update` 在其委派深度大于零时以 `subagent_session` 拒绝被委派子 agent 拥有的 Session，且投递无法到达这样的 Session。四个模型工具在工具层拒绝被委派的调用方，而 `list`、`catalog`、`history` 与 `delete` 仍服务该 Session。创建必须提供 `title`，其去除首尾空白后必须非空且不超过 120 个字符；缺失、空白或过长的标题以 `invalid_prompt` 拒绝，且创建过程绝不从指令派生标题。create 和 list 视图在指令之外同时携带已存储的 `title`，且 `title` 缺失或非法的已存储记录在解码时被拒绝。
+
+创建时指定 `review_required: true` 会保存一项已暂停的提案，并在工具结果中包含 `reviewRequired: true`。批准会在同一次写入中恢复任务并清除待审批标记。丢弃会将提案移至回收站。恢复后的提案仍须批准。等待批准期间，修改时间和直接删除会将提案视为不存在，“立即运行”会拒绝投递。本地所有者也可以使用 `schedule.createFromForm()` 为已有的可用 Session 保存提醒表单。表单保存的提醒立即生效。
 
 ```ts type-equiv
 /** Reminder creation selector, shared by the model consumer and Host service. */
@@ -283,6 +285,8 @@ interface ScheduleCreateRequest {
   weekly?: WeeklyInput
   /** Five-field cron expression evaluated in an explicit IANA zone. */
   cron?: CronInput
+  /** Store a paused proposal that requires explicit user approval to run. */
+  review_required?: boolean
 }
 ```
 
@@ -311,7 +315,7 @@ type ScheduleDeleteResult =
 
 ## Web 目录
 
-Remote 方法 `schedule.catalog()` 返回活动和未运行的宿主任务及其原始 Session 绑定，先按 `scheduledAt` 升序排列，再按 `id` 字典序排列。它只读取 Schedule domain，不激活 Session 或读取其历史。浏览器消费方接收以下可安全用于浏览器的类型：
+Remote 方法 `schedule.catalog()` 返回保留的宿主任务及其原始 Session 绑定，其中包括已暂停的任务和待批准的提案，先按 `scheduledAt` 升序排列，再按 `id` 字典序排列。它只读取 Schedule domain，不激活 Session 或读取其历史。目录按追加顺序从新到旧返回每项任务的最多十四条已保存收件箱投递记录。历史记录方法按页获取更早的回执。浏览器消费方接收以下可安全用于浏览器的类型：
 
 ```ts type-equiv
 /** Durable Session inbox delivery acknowledgment, not model execution completion. */
@@ -334,14 +338,18 @@ type ScheduleCatalogEntry = ScheduleRecord & {
   readonly status: 'active' | 'inactive'
   /** Paused tasks retain their rule and history, with their timer disabled. */
   readonly paused?: true
+  /** The original proposal still awaits approval. */
+  readonly reviewRequired?: true
   /** Latest explicit Run now request and its recorded delivery state. */
   readonly manualRun?: ScheduleManualRun
   /** Most recent durably acknowledged inbox delivery, when available. */
   readonly lastDelivery?: ScheduleDeliveryReceipt
+  /** At most fourteen saved inbox deliveries, newest first in append order. */
+  readonly recentDeliveries?: readonly ScheduleDeliveryReceipt[]
 }
 ```
 
-Remote 方法 `schedule.list({ sessionId })`、模型 `schedule_list` 和 Session 页头目录仅返回活动任务。模型视图派生的时间 `state` 与存储的生命周期 `status` 仍是不同概念。删除通过 `schedule.delete({ sessionId, id })` 使用条目的原始绑定；绑定不匹配时返回未找到。模型工具传入当前 Agent 的 Session，全局用户界面则传入所选任务的绑定。仅校验绑定并不构成调用者鉴权。无 payload 的 `schedule/changed` 事件通知客户端刷新列表；重新连接后，客户端再次获取当前状态。
+Remote 方法 `schedule.list({ sessionId })` 和模型 `schedule_list` 返回活动且未暂停的任务。待审核的提案显示在 Session 对话中，任务管理器仅列出常规任务。模型视图派生的时间 `state` 与存储的生命周期 `status` 仍是不同概念。删除通过 `schedule.delete({ sessionId, id })` 使用条目的原始绑定；绑定不匹配时返回未找到。模型工具传入当前 Agent 的 Session，全局用户界面则传入所选任务的绑定。仅校验绑定并不构成调用者鉴权。无 payload 的 `schedule/changed` 事件通知客户端刷新列表；重新连接后，客户端再次获取当前状态。
 
 随发行版交付的 Web 组合把 `ui-schedule` 与宿主能力一起挂载。[客户端包](../../packages/client/ui-schedule/README.zh.md) 负责目录、空状态与删除控件。页面单独筛选全部、活动和未运行任务，保留未运行任务详情及详情页签条内的原 Session 入口，并要求显式确认删除。“规则”和“任务运行记录”页签将任务设置与按需分页加载的已保存回执分开。回执与未运行状态均不确认模型执行。
 
@@ -478,12 +486,21 @@ Shared management service; reads, deletion, and timing edits never activate a Se
  * The record is built from the clock reading taken before the request joins the
  * serialized queue, so a create that waits behind a longer operation keeps its
  * request-time anchor and may already be due when the queue reaches it.
+ * With `review_required`, the same write stores the reminder and pauses it until approval.
  * @param sessionId - Original Session receiving the reminder.
  * @param request - Validated tool selector, required title, and reminder content.
  * @param signal - Optional cancellation checked before persistence begins, including after FIFO waits.
  * @returns The durably stored schedule. Cancellation does not roll back an in-flight write.
  */
 async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord>
+
+/**
+ * Save an owner-submitted reminder form for an existing, accessible Session.
+ * @param request - existing Session binding, instruction, title and one timing selector.
+ * @param signal - optional cancellation before persistence starts.
+ * @returns the durably stored schedule.
+ */
+@Remote({ resources: { session: request => request.sessionId } }) async createFromForm(request: ScheduleFormCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord>
 
 /**
  * Read the selected Session's active tasks without resuming its Agent.
@@ -495,6 +512,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 /**
  * Read all active and inactive Host reminders with their original Session bindings.
  * A deleted reminder has no row, so it is absent here.
+ * Includes the newest fourteen saved delivery receipts without their prompts.
  * Does not activate Sessions or read Session history.
  * @returns Reminders ordered by scheduledAt ascending, then lexicographically by id.
  */
@@ -516,6 +534,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
  * saved delivery records go with it. A task bound to a Session a delegated child owns
  * stays deletable even though creation and timing edits refuse that binding, so a task
  * stored before that rule existed remains removable.
+ * Discard a proposal awaiting approval through `setTrashed`.
  * @param request - Session and exact task identity.
  * @param signal - Optional cancellation checked before persistence begins, including after FIFO waits.
  * @returns Whether that Session owned a deleted task. Cancellation does not roll back an in-flight write.
@@ -525,6 +544,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 /**
  * Pause a retained active task, or resume it at its next future recurrence.
  * A past-due one-shot reminder becomes ready immediately after a resume.
+ * Resuming a pending proposal approves it. A review-bound request can only act while approval is pending.
  * @param request - original Session, task id, and desired pause state.
  * @param signal - cancels before the serialized write begins.
  * @returns the stored pause state, or a refusal that did not change the task.
@@ -533,6 +553,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 
 /**
  * Trash or restore a task and its retained records. A restored overdue one-shot becomes due immediately.
+ * Discarding or restoring a proposal preserves its approval requirement.
  * @param request - original Session, task id, and desired trash state.
  * @param signal - cancels before the serialized write.
  * @returns whether the requested state is stored.
@@ -542,6 +563,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
 /**
  * Deliver one reminder immediately. A recorder crash or failed inbox flush leaves an unconfirmed admission
  * so another request cannot send it again by accident.
+ * A proposal must be approved before any delivery.
  * @param request - original Session, task, new request id, and last observed request id.
  * @param signal - cancels before admission. An accepted delivery settles independently of the caller.
  * @returns a persisted receipt outcome, an unconfirmed admission, or a refusal before admission.
@@ -557,6 +579,7 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
  * child owns returns the non-mutating `subagent_session` result, so an edit cannot
  * re-arm a task bound to a Session delivery can never reach, and the Web editor can
  * explain the refusal through the ordinary result it already renders.
+ * A proposal awaiting approval cannot be edited in place.
  * @param request - Task binding, complete observed record, and any combination of timing, name, and instruction.
  * @param signal - Cancellation checked after domain readiness and FIFO waits, before persistence begins.
  * @returns The committed record, unchanged record for a no-op, or a non-mutating input/lookup/conflict/refusal result.

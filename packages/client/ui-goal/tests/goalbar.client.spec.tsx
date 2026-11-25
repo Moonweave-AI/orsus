@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GoalSnapshot } from '@moonweaveai/dsh-goal/client'
 import { makeTranslate, RemoteError } from '@moonweaveai/dsh-client-test-runtime'
@@ -33,6 +33,19 @@ function makeActions() {
   } satisfies GoalBarActions
 }
 
+function goalMenu(): void {
+  fireEvent.click(screen.getByRole('button', { name: zh['action.more'] }))
+}
+
+function clearConfirmation(): HTMLElement {
+  fireEvent.click(screen.getByRole('menuitem', { name: zh['action.clear'] }))
+  return screen.getByRole('dialog', { name: zh['action.clear'] })
+}
+
+function confirmClear(): void {
+  fireEvent.click(within(clearConfirmation()).getByRole('button', { name: zh['confirm.clear.action'] }))
+}
+
 describe('GoalBar', () => {
   it('renders no goal while loading or absent, and retains a completed goal for clearing', () => {
     const actions = makeActions()
@@ -46,8 +59,9 @@ describe('GoalBar', () => {
 
     render(<GoalBar goal={makeGoal({ phase: 'complete' })} {...actions} t={t} />)
     expect(screen.getByText(zh['phase.complete'])).toBeTruthy()
-    expect(screen.queryByRole('button', { name: zh['action.edit'] })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: zh['action.clear'] }))
+    goalMenu()
+    expect(screen.queryByRole('menuitem', { name: zh['action.edit'] })).toBeNull()
+    confirmClear()
     expect(actions.onClear).toHaveBeenCalledTimes(1)
   })
 
@@ -56,7 +70,8 @@ describe('GoalBar', () => {
     render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
     expect(screen.getByText('进行中的目标')).toBeTruthy()
     expect(screen.getByText('Ship the redesign')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '清除目标' }))
+    goalMenu()
+    confirmClear()
     expect(actions.onClear).toHaveBeenCalledTimes(1)
   })
 
@@ -65,8 +80,26 @@ describe('GoalBar', () => {
     render(<GoalBar goal={makeGoal()} roundsStarted={2} onComplete={onComplete} {...makeActions()} t={t} />)
     expect(screen.getByRole('progressbar', { name: zh['rounds.progress'] })).toHaveProperty('value', 2)
     expect(screen.getByText('2 / 4 轮')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: zh['action.complete'] }))
+    goalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['action.complete'] }))
     await waitFor(() => { expect(onComplete).toHaveBeenCalledOnce() })
+  })
+
+  it('asks before removing and cancels a confirmation once the goal revision changes', () => {
+    const actions = makeActions()
+    const first = makeGoal()
+    const { rerender } = render(<GoalBar goal={first} {...actions} t={t} />)
+    goalMenu()
+    fireEvent.click(within(clearConfirmation()).getByRole('button', { name: zh['confirm.cancel'] }))
+    expect(actions.onClear).not.toHaveBeenCalled()
+    goalMenu()
+    clearConfirmation()
+    rerender(<GoalBar goal={{ ...first, revision: 2 }} {...actions} t={t} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(actions.onClear).not.toHaveBeenCalled()
+    goalMenu()
+    confirmClear()
+    expect(actions.onClear).toHaveBeenCalledWith({ id: first.id, revision: 2 })
   })
 
   it('single-flights rapid clear clicks and hides the committed goal before its projection catches up', async () => {
@@ -74,14 +107,15 @@ describe('GoalBar', () => {
     let resolveClear!: (result: GoalActionResult) => void
     actions.onClear.mockImplementation(() => new Promise((resolve) => { resolveClear = resolve }))
     const { container, rerender } = render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
-    const clear = screen.getByRole<HTMLButtonElement>('button', { name: '清除目标' })
+    goalMenu()
+    const clear = within(clearConfirmation()).getByRole<HTMLButtonElement>('button', { name: zh['confirm.clear.action'] })
 
     act(() => {
       clear.click()
       clear.click()
     })
     expect(actions.onClear).toHaveBeenCalledTimes(1)
-    expect(clear.disabled).toBe(true)
+    expect(screen.getByRole('button', { name: zh['action.more'] })).toHaveProperty('disabled', true)
 
     await act(async () => { resolveClear({ ok: true, value: undefined }) })
     expect(container.firstChild).toBeNull()
@@ -93,7 +127,8 @@ describe('GoalBar', () => {
   it('edit swaps the strip for a prefilled form; Enter saves, empty stays disabled', async () => {
     const actions = makeActions()
     render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))
+    goalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     const box = screen.getByRole('textbox', { name: '目标内容' })
     expect(box).toHaveProperty('value', 'Ship the redesign')
 
@@ -109,7 +144,8 @@ describe('GoalBar', () => {
   it('edits a multi-line objective: Shift+Enter and IME confirmation do not save', () => {
     const actions = makeActions()
     render(<GoalBar goal={makeGoal({ objective: 'Line one\nLine two' })} {...actions} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))
+    goalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     const box = screen.getByRole('textbox', { name: '目标内容' })
     expect(box).toHaveProperty('value', 'Line one\nLine two')
 
@@ -128,7 +164,8 @@ describe('GoalBar', () => {
   it('Esc cancels the edit without calling onEdit', () => {
     const actions = makeActions()
     render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))
+    goalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     fireEvent.keyDown(screen.getByRole('textbox', { name: '目标内容' }), { key: 'Escape' })
     expect(actions.onEdit).not.toHaveBeenCalled()
     expect(screen.getByText('进行中的目标')).toBeTruthy()
@@ -137,20 +174,23 @@ describe('GoalBar', () => {
   it('the cancel button exits the form and drops the draft (re-edit starts from the objective)', () => {
     const actions = makeActions()
     render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))
+    goalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     fireEvent.change(screen.getByRole('textbox', { name: '目标内容' }), { target: { value: 'abandoned draft' } })
     fireEvent.click(screen.getByRole('button', { name: '取消编辑' }))
     expect(actions.onEdit).not.toHaveBeenCalled()
     expect(screen.getByText('进行中的目标')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))
+    goalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     expect(screen.getByRole('textbox', { name: '目标内容' })).toHaveProperty('value', 'Ship the redesign')
   })
 
   it('Enter with a blank draft neither saves nor closes the form', () => {
     const actions = makeActions()
     render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))
+    goalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     const box = screen.getByRole('textbox', { name: '目标内容' })
     fireEvent.change(box, { target: { value: '   ' } })
     fireEvent.keyDown(box, { key: 'Enter' })
@@ -169,7 +209,9 @@ describe('GoalBar', () => {
     const actions = makeActions()
     render(<GoalBar goal={makeGoal()} activation="disarmed" {...actions} t={t} />)
     expect(screen.getByText('已暂停的目标')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '恢复目标' }))
+    const resume = screen.getByRole('button', { name: zh['action.resume'] })
+    expect(resume.textContent).toBe(zh['action.continue'])
+    fireEvent.click(resume)
     expect(actions.onResume).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('button', { name: '暂停目标' })).toBeNull()
   })
@@ -178,7 +220,9 @@ describe('GoalBar', () => {
     const actions = makeActions()
     render(<GoalBar goal={makeGoal({ phase: 'paused' })} {...actions} t={t} />)
     expect(screen.getByText('已暂停的目标')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '恢复目标' }))
+    const resume = screen.getByRole('button', { name: zh['action.resume'] })
+    expect(resume.textContent).toBe(zh['action.continue'])
+    fireEvent.click(resume)
     expect(actions.onResume).toHaveBeenCalledTimes(1)
   })
 
@@ -199,7 +243,8 @@ describe('GoalBar', () => {
   it('a new goal identity drops the edit form (no stale draft over the new goal)', () => {
     const actions = makeActions()
     const { rerender } = render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))
+    goalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     fireEvent.change(screen.getByRole('textbox', { name: '目标内容' }), { target: { value: 'stale draft' } })
 
     rerender(<GoalBar goal={makeGoal({ id: 'g2' as GoalSnapshot['id'], objective: 'New goal' })} {...actions} t={t} />)
@@ -232,7 +277,8 @@ describe('GoalBar', () => {
       ok: false, error: new RemoteError('session/agent-busy', 'stale revision', { reason: 'stale revision' }),
     })
     render(<GoalBar goal={makeGoal()} {...actions} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))
+    goalMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '编辑目标' }))
     const box = screen.getByRole('textbox', { name: '目标内容' })
     fireEvent.change(box, { target: { value: 'retry this draft' } })
     fireEvent.click(screen.getByRole('button', { name: '保存目标' }))
@@ -245,17 +291,19 @@ describe('GoalBar', () => {
     const actions = makeActions()
     actions.onResume.mockResolvedValue({ ok: false, error: new RemoteError('gateway/internal', 'resume failed', {}) })
     const { rerender } = render(<GoalBar goal={makeGoal({ phase: 'paused' })} {...actions} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: '恢复目标' }))
+    fireEvent.click(screen.getByRole('button', { name: zh['action.resume'] }))
     expect((await screen.findByRole('alert')).textContent).toBe('resume failed (gateway/internal)')
 
     actions.onClear.mockResolvedValue({
       ok: false, error: new RemoteError('session/agent-busy', 'clear failed', { reason: 'clear failed' }),
     })
     rerender(<GoalBar goal={makeGoal()} {...actions} t={t} />)
-    fireEvent.click(screen.getByRole('button', { name: '清除目标' }))
+    goalMenu()
+    confirmClear()
     expect((await screen.findByRole('alert')).textContent).toBe('clear failed (session/agent-busy)')
     expect(screen.getByText('Ship the redesign')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '清除目标' }))
+    goalMenu()
+    confirmClear()
     await waitFor(() => { expect(actions.onClear).toHaveBeenCalledTimes(2) })
   })
 })

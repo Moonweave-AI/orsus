@@ -149,10 +149,9 @@ export function apply(ctx: ClientContext): void {
           if (ref === undefined) return noCurrentGoal
           return await ctx.remote.goals.complete(sessionId, ref)
         },
-        onClear: async () => {
-          const ref = refOf(sessionId)
-          if (ref === undefined) return noCurrentGoal
-          return await ctx.remote.goals.clear(sessionId, ref)
+        onClear: async (expected) => {
+          if (refOf(sessionId) === undefined) return noCurrentGoal
+          return await ctx.remote.goals.clear(sessionId, expected)
         },
       }
     },

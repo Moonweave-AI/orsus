@@ -529,6 +529,12 @@ async list(): Promise<AgentPreset[]>
  */
 @Remote('list') async remoteExportList(): Promise<AgentPresetRoster>
 
+/** Check whether blank Sessions using a declared preset must retain it.
+ * @param id - The current Session preset identity.
+ * @returns Whether this declaration fixes the selection before the first turn.
+ */
+isSelectionLocked(id: string): boolean
+
 /** Resolve an identity without starting an Agent.
  * @param id Explicit preset or the current default.
  * @returns Current metadata, including failure when activation failed.

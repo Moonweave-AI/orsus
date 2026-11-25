@@ -47,7 +47,6 @@
 .owner,
 .filters,
 .headerActions,
-.editForm footer,
 .resultMetrics,
 .resultHeader {
   display: flex;
@@ -62,8 +61,7 @@
   color: var(--dsx-danger);
 }
 
-.headerActions,
-.editForm footer {
+.headerActions {
   justify-content: flex-end;
 }
 
@@ -75,14 +73,19 @@
 }
 
 .tree {
-  columns: 2 420px;
-  column-gap: 40px;
+  columns: 2 340px;
+  column-gap: 28px;
 }
 
 .tree > li {
   break-inside: avoid;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
+
+.node { --goal-progress: var(--dsx-accent-fill); }
+.node[data-confidence='on-track'] { --goal-progress: var(--dsx-success-dot); }
+.node[data-confidence='at-risk'] { --goal-progress: var(--dsx-warn-dot); }
+.node[data-confidence='off-track'] { --goal-progress: var(--dsx-danger-dot); }
 
 .node .node {
   padding-inline-start: 12px;
@@ -102,7 +105,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding-block: 12px;
+  padding-block: 8px;
   list-style: none;
   cursor: pointer;
 }
@@ -167,8 +170,8 @@ details[open] > .summary .objectiveState > svg {
   display: grid;
   place-items: center;
   flex: none;
-  width: 68px;
-  height: 68px;
+  width: 56px;
+  height: 56px;
   font: var(--dsx-type-ui);
   color: var(--dsx-text-1);
 }
@@ -183,14 +186,14 @@ details[open] > .summary .objectiveState > svg {
 }
 
 .radial svg circle:last-child {
-  stroke: var(--dsx-accent-fill);
+  stroke: var(--goal-progress, var(--dsx-accent-fill));
   stroke-linecap: round;
 }
 
 .result {
   display: grid;
-  gap: 6px;
-  padding: 8px 0 8px 12px;
+  gap: 3px;
+  padding: 6px 0;
 }
 
 .resultHeader {
@@ -216,7 +219,7 @@ details[open] > .summary .objectiveState > svg {
 }
 
 .progress {
-  flex: 1 0 100px;
+  flex: 1 0 80px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -228,14 +231,14 @@ details[open] > .summary .objectiveState > svg {
   flex: 1;
   min-width: 28px;
   height: 4px;
-  accent-color: var(--dsx-accent-fill);
+  accent-color: var(--goal-progress, var(--dsx-accent-fill));
 }
 
 .sparkline {
   display: block;
   width: 72px;
   height: 26px;
-  color: var(--dsx-accent-fill);
+  color: var(--goal-progress, var(--dsx-accent-fill));
 }
 
 .history summary {
@@ -321,17 +324,21 @@ details[open] > .summary .objectiveState > svg {
 
 .editResults {
   display: grid;
-  justify-items: start;
+  margin-block-start: 20px;
   gap: 8px;
 }
 
+.editResults > button { justify-self: start; }
+.editResults .result { padding-inline-start: 0; border-block-end: 1px solid var(--dsx-hairline); }
+
 .editResults h3,
-.editResults p {
+.editResults > p {
   margin: 0;
   font: var(--dsx-type-ui);
 }
 
 .goalOverlay { --ds-sheet-w: 520px; }
+.goalOverlay > [data-dialog-trail] { display: none; }
 
 .metricRadial {
   position: relative;
@@ -352,3 +359,48 @@ details[open] > .summary .objectiveState > svg {
   .metricRadial > .radial { width: 44px; height: 44px; }
   .metricRadial:has(> .radial) { padding-inline-end: 46px; }
 }
+
+.resultSources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 8px 0 0;
+  border: 0;
+}
+
+.editForm .resultSources label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.editForm .resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+
+.objectiveMetadata:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+
+.periodFields,
+.customDates {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.node > details > .body > .results > li + li {
+  border-block-start: 1px solid var(--dsx-hairline);
+}
+
+.objectiveActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: center;
+  gap: 4px;
+}
+
+.addResult { margin-inline-end: auto; }

@@ -27,6 +27,8 @@ A resident may mount an isolated selection of its declared preset modules. Kept 
 <a id="use-this-package"></a>
 ## Use this package
 
+The roster reports selection-locked preset IDs. A blank Session using such a preset keeps its composition when another preset is requested.
+
 ### Minimal configuration
 
 ```yaml
@@ -45,7 +47,7 @@ A resident may mount an isolated selection of its declared preset modules. Kept 
 |---|---|---|
 | `default` | required | Preset ID used when none is requested |
 
-The Web definitions come from the `dsh-web-app` bundle. Definitions are ordinary plugin rows; the registry neither scans directories nor accepts preset paths. The `selectedDefault` volatile field of the `agent-preset-registry` entry retains the user default, which new sessions resolve over the deployment `default`. A profile patch may still carry the retired `modeSelectionEnabled` field; the registry declares no such field and neither reads nor rewrites it.
+The Web definitions come from the `dsh-web-app` bundle. Definitions are ordinary plugin rows; the registry neither scans directories nor accepts preset paths. The `selectedDefault` volatile field of the `agent-preset-registry` entry retains the user default, which new sessions resolve over the deployment `default`. A profile patch may still carry the retired `modeSelectionEnabled` field; the registry declares no such field and neither reads nor rewrites it. The picker omits a declaration with `listed: false` unless it is the configured default. Explicit selection and resumed sessions resolve it by ID.
 
 The `read` Remote returns a declaration’s child list as entry-list YAML, including `!!js` conditions. Creator mode authors complete compositions as bundle patches. The `managedPresets` volatile field stores presets saved through the authenticated profile settings form. Each value holds display details, literal system instructions, and selected file read, edit, or search tools. The form accepts only those fields. The Host resolves the installed modules and retains the session’s normal model and permission policy. Removing a form-owned preset hides it from new selections and keeps its ID resolvable for existing Sessions.
 

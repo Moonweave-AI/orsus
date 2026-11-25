@@ -2190,6 +2190,42 @@ export class SpaceScreenStore {
     return !attempt.signal.aborted && this.screen.spaceId === attempt.spaceId && this.screen.actorId === saved.value.principalId
   }
 
+  /**
+   * Complete the same-tab provider return and bind the verified member to this connection.
+   * @param spaceId - Space that began the browser sign-in.
+   * @param issue - one-use Host exchange for the already validated provider return.
+   * @param failure - localized instruction for an unavailable or refused exchange.
+   * @param signal - lifetime of the browser's peer binding provider.
+   * @returns whether the returned member is bound in the current Space.
+   */
+  async completeSso(
+    spaceId: string, issue: (signal: AbortSignal) => Promise<{ token: string; principalId: string }>,
+    failure: string, signal: AbortSignal,
+  ): Promise<boolean> {
+    if (this.screen.spaceId !== spaceId || this.memberPeer?.binding() === undefined || signal.aborted) return false
+    const attempt = this.beginMemberSignIn()
+    if (attempt === undefined) return false
+    const withdraw = (): void => { if (!attempt.signal.aborted) this.clearMemberSignIn() }
+    signal.addEventListener('abort', withdraw, { once: true })
+    try {
+      if (signal.aborted) {
+        withdraw()
+        return false
+      }
+      let member: Awaited<ReturnType<typeof issue>>
+      try {
+        member = await issue(attempt.signal)
+      } catch {
+        await this.failMemberSignIn(attempt, failure)
+        return false
+      }
+      await this.acceptMemberSignIn(attempt, member, null, true)
+      return !attempt.signal.aborted && this.screen.spaceId === spaceId && this.screen.actorId === member.principalId
+    } finally {
+      signal.removeEventListener('abort', withdraw)
+    }
+  }
+
   private beginMemberSignIn(): MemberSignIn | undefined {
     const spaceId = this.screen.spaceId
     if (spaceId === null) return
@@ -2209,9 +2245,15 @@ export class SpaceScreenStore {
     attempt: MemberSignIn,
     member: { readonly token: string; readonly principalId: string },
     name: string | null,
+    requireBinding = false,
   ): Promise<void> {
+    if (attempt.signal.aborted) return
     const peer = this.memberPeer
     const binding = peer?.binding()
+    if (peer !== undefined && requireBinding && binding === undefined) {
+      await this.failMemberSignIn(attempt, peer.bindingFailureMessage())
+      return
+    }
     if (peer !== undefined && binding !== undefined) {
       try {
         const bound = await binding.bind(member.token, attempt.signal)
@@ -3695,22 +3737,6 @@ export class SpaceScreenStore {
     await this.refresh()
   }
 
-  /**
-   * Exchange a SAML assertion for a space credential.
-   * @param samlResponse - signed response.
-   */
-  async loginSaml(samlResponse: string): Promise<void> {
-    const attempt = this.beginMemberSignIn()
-    if (attempt === undefined) return
-    const saved = await this.api.loginSaml({ spaceId: attempt.spaceId, samlResponse })
-    if (attempt.signal.aborted) return
-    if (!saved.ok) {
-      await this.failMemberSignIn(attempt, saved.error.message)
-      return
-    }
-    await this.acceptMemberSignIn(attempt, saved.value, null)
-  }
-
   /** Pull the space directory. */
   async syncDirectory(): Promise<void> {
     const spaceId = this.screen.spaceId
@@ -3952,4 +3978,4 @@ export class SpaceScreenStore {
 
 /** Plain commands injected into the space presentation. */
 export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
-  | 'memberPeerSignal' | 'updateTaskLifecycle'>
+  | 'memberPeerSignal' | 'completeSso' | 'updateTaskLifecycle'>

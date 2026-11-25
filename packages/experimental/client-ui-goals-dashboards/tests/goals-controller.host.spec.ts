@@ -1,7 +1,7 @@
 /** Space isolation, data minimization, cancellation, and Host plugin lifecycle. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { ObjectiveNode } from '@moonweaveai/dsh-experimental-objectives'
+import type { ObjectiveBindingResolver, ObjectiveNode } from '@moonweaveai/dsh-experimental-objectives'
 import { Config, GoalsController } from '../src/goals/controller.ts'
 import { hostNode } from './support.host.ts'
 
@@ -14,6 +14,8 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
   ctx.root.accessor('invocation', { get: () => options.invocation === false ? undefined : { peer: {} } })
   const member = options.memberSpace === null ? undefined : { spaceId: options.memberSpace ?? 'space', principalId: 'ada' }
   ctx.provide('verifiedSpaceMember', vi.fn(() => member) as never)
+  const registerResolver = vi.fn((_kind: string, _resolver: ObjectiveBindingResolver) => () => {})
+  const refresh = vi.fn(async () => ({ id: 'result-1', status: 'changed' }))
   const tree = vi.fn(() => options.roots ?? [])
   const northStar = vi.fn((): { title: string; statement: string; setBy: string } | undefined => undefined)
   const root = hostNode()
@@ -26,14 +28,14 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
   const updateObjective = vi.fn(async (id: string) => ({ id }))
   const removeObjective = vi.fn(async () => undefined)
   ctx.provide('objectives', {
-    tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult,
+    registerResolver, refresh, tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult,
     setNorthStar, updateObjective, removeObjective,
   } as never)
   ctx.provide('spaceRegistry', { getPrincipal: () => ({ kind: 'account' }),
     listMembers: () => [{ principalId: 'ada', status: 'active', role: options.role ?? 'member' }] } as never)
   const controller = new GoalsController(ctx, Config({ spaceId: 'space' }))
   return {
-    ctx, controller, tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult,
+    ctx, controller, registerResolver, refresh, tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult,
     setNorthStar, updateObjective, removeObjective,
   }
 }
@@ -108,6 +110,36 @@ describe('Goals Host adapter', () => {
       { kind: 'human', principal: 'ada' }, expect.any(Function))
   })
 
+  it('binds a result to the current rate while excluding private and role-restricted tasks', async () => {
+    const { ctx, controller, registerResolver, refresh, createKeyResult, objective } = fixture()
+    const root = hostNode()
+    objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'ada' }, state: 'active' })
+    Object.assign(ctx.spaceRegistry, {
+      getPrincipal: () => ({ kind: 'account' }),
+      listMembers: () => ['ada', 'bo'].map(principalId => ({ principalId, status: 'active', role: 'member' })),
+      listPages: () => [
+        { id: 'open', status: 'queued' }, { id: 'complete', status: 'done' }, { id: 'private', status: 'done' },
+        { id: 'restricted', status: 'done' }, { id: 'cancelled', status: 'cancelled' },
+        { id: 'restricted-by-parent', status: 'done', parentId: 'private-parent' },
+        { id: 'restricted-mode', status: 'done', aclMode: 'restrict' },
+      ].map(page => ({ aclMode: 'inherit', parentId: null, spaceId: 'space', ...page, kind: 'task', lifecycle: 'active', headRevisionId: 'head' })),
+      getSpace: () => ({ settings: { memberCanReadInherited: true } }),
+      getPage: () => ({ spaceId: 'space', lifecycle: 'active', aclMode: 'inherit', parentId: null }),
+      pageAudience: (id: string) => id === 'private' || id === 'private-parent' ? 'private' : 'space',
+      resolveReadableRevision: (id: string, actor: string) => id === 'restricted' && actor === 'bo' ? undefined : { id: 'head' },
+    })
+    await expect(controller.addKeyResult({ objectiveId: root.objective.id, title: 'Task rate', source: 'shared-task-rate' }, signal()))
+      .resolves.toEqual({ id: 'result-1' })
+    const binding = { kind: 'task-rate', scope: { kind: 'space-shared-tasks', id: 'space' } } as const
+    expect(createKeyResult).toHaveBeenCalledWith({ objectiveId: root.objective.id, title: 'Task rate', target: { kind: 'task-rate' }, binding },
+      { kind: 'human', principal: 'ada' }, expect.any(Function))
+    expect(refresh).toHaveBeenCalledWith('result-1')
+    const resolver = registerResolver.mock.calls[0]![1]
+    await expect(resolver.resolve(binding, { signal: signal() })).resolves.toMatchObject({ value: 0.5 })
+    await expect(resolver.resolve({ ...binding, scope: { ...binding.scope, id: 'other' } }, { signal: signal() }))
+      .resolves.toEqual({ missing: true })
+  })
+
   it('stops cancellation before reads, during projection, and after the last read', async () => {
     const aborted = new AbortController()
     aborted.abort()
@@ -134,7 +166,7 @@ describe('Goals Host adapter', () => {
   it('mounts and removes the controller without replacing objectives', async () => {
     const ctx = new Context()
     roots.push(ctx)
-    ctx.provide('objectives', { tree: () => [], northStar: () => undefined } as never)
+    ctx.provide('objectives', { tree: () => [], northStar: () => undefined, registerResolver: () => () => {} } as never)
     ctx.provide('verifiedSpaceMember', (() => undefined) as never)
     ctx.provide('spaceRegistry', {} as never)
     const objectives = ctx.objectives

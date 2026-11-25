@@ -235,7 +235,7 @@ describe('ui-plan browser apply', () => {
       const first = b.openResource.mock.calls.at(-1)!
       expect(type.canOpen!(first[0])).toBe(true)
       expect(first).toEqual([expect.stringMatching(/^dsh-resource:\/\/plan-review\/s-plan\//), {
-        params: { planReview: { title: 'Temporary', markdown: temporary.plan } },
+        params: { planReview: { title: 'Temporary', markdown: temporary.plan }, planReviewKey: 'question:2' },
       }])
       reviewInjected.openReview(temporary, 'question:2')
       expect(b.openResource).toHaveBeenLastCalledWith(...first)

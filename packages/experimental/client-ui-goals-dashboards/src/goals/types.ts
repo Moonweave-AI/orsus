@@ -21,6 +21,8 @@ export interface GoalsKeyResult {
   readonly state: KeyResultState
   readonly progress: number
   readonly history: readonly GoalsHistoryPoint[]
+  /** Whether measurements are entered manually or read from a resolver. */
+  readonly measurementSource?: 'manual' | 'resolver'
   /** Whether the signed-in member may record this manual result. */
   readonly checkIn?: boolean
   /** Whether the active member set this result and still owns its objective. */
@@ -66,14 +68,17 @@ export interface GoalsCreateRequest {
   readonly confidence?: ObjectiveConfidence
 }
 
-/** A manual numerical result on an objective owned by the caller. */
-export interface GoalsAddResultRequest {
+/**
+ * Add a manual result or bind the objective to the Space's shared task completion rate.
+ * The omitted source keeps existing manual callers compatible.
+ */
+export type GoalsAddResultRequest = {
   readonly objectiveId: string
   readonly title: string
-  readonly start: number
-  readonly goal: number
-  readonly unit?: string
-}
+} & (
+  | { readonly source?: 'manual'; readonly start: number; readonly goal: number; readonly unit?: string }
+  | { readonly source: 'shared-task-rate' }
+)
 
 /** Record one manual measurement for an owned, active objective. */
 export interface GoalsCheckInRequest {

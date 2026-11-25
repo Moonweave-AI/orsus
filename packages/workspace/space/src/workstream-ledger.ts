@@ -342,19 +342,20 @@ export class WorkstreamLedger {
   }
 
   /**
-   * Append, activate, or accept one formal plan without creating tasks or starting runs.
+   * Apply one formal plan lifecycle operation.
    * @param input - owner, expected revision, retry identity, and structured plan action.
    * @param authorize - optional live delegation check; omitted for trusted host calls.
+   * @param source - trusted Host marker for an Agent-authored task draft.
    * @returns the current authorized plan state; unchanged content and repeated activation retain its revision.
    */
-  async applyPlan(input: PlanApplyRequest, authorize?: () => void): Promise<StructuredPlanState> {
+  async applyPlan(input: PlanApplyRequest, authorize?: () => void, source?: 'task_agent'): Promise<StructuredPlanState> {
     return this.host.exclusive(`formal-plan:${input.ownerPageId}`, async () => {
       authorize?.()
       this.host.assert(input.ownerPageId, input.actorId, 'write')
       const page = this.host.page(input.ownerPageId)
       if (page.lifecycle !== 'active') this.host.fail('page/forbidden', 'the plan owner is not active')
       const current = this.host.plans.get(page.id) ?? this.emptyPlan(page)
-      const digest = this.digest(input)
+      const digest = this.digest(source === undefined ? input : { ...input, source })
       this.receipt(input, digest, 0)
       if (this.replay(current.requests, input, digest)) return this.structuredPlan(page.id, input.actorId)
       this.assertRevision(current.revision, input.expectedRevision)
@@ -363,19 +364,22 @@ export class WorkstreamLedger {
       switch (input.action) {
         case 'create_draft':
         case 'revise_draft': {
+          if (source === 'task_agent' && current.level !== 'task') this.host.fail('page/forbidden', 'A task planner can only draft a task plan.')
           if (input.action === 'revise_draft' && current.draftVersion === null) this.host.fail('page/revision-conflict', 'there is no draft to revise')
           if (input.plan === undefined) this.host.fail('page/forbidden', 'structured plan contents are required')
           const plan = structuredPlan.parse(input.plan)
           this.validatePlan(plan, page, input.actorId)
           const latest = current.versions.find(version => version.version === (current.draftVersion ?? current.activeVersion))
-          if (latest !== undefined && this.planDigest(latest.plan) === this.planDigest(plan)) {
+          const draftSource = source ?? (current.draftVersion === null ? undefined : latest?.source)
+          if (latest !== undefined && draftSource === latest.source && this.planDigest(latest.plan) === this.planDigest(plan)) {
             next = current
             break
           }
           if (input.action === 'create_draft' && current.draftVersion !== null) this.host.fail('page/revision-conflict', 'a draft already exists')
           const version = (current.versions.at(-1)?.version ?? 0) + 1
           next = { ...next, draftVersion: version,
-            versions: [...current.versions, { version, plan, createdAt: now, createdBy: input.actorId }] }
+            versions: [...current.versions, { version, plan, createdAt: now, createdBy: input.actorId,
+              ...(draftSource === undefined ? {} : { source: draftSource }) }] }
           break
         }
         case 'adopt_draft': {
@@ -424,6 +428,7 @@ export class WorkstreamLedger {
         case 'activate': {
           const draft = current.versions.find(version => version.version === (current.draftVersion ?? current.activeVersion))
           if (draft === undefined) this.host.fail('page/revision-conflict', 'there is no draft to activate')
+          if (draft.source === 'task_agent') this.host.fail('page/forbidden', 'Review and select the steps of the task draft.')
           this.validatePlan(draft.plan, page, input.actorId)
           if (current.draftVersion === null) {
             next = current
@@ -431,6 +436,36 @@ export class WorkstreamLedger {
           }
           next = { ...next, activeVersion: draft.version, draftVersion: null,
             activations: [...current.activations, { version: draft.version, at: now, actorId: input.actorId }] }
+          break
+        }
+        case 'adopt_task_draft': {
+          const draft = current.versions.find(version => version.version === current.draftVersion)
+          const selection = input.taskSelection
+          if (current.level !== 'task' || draft?.source !== 'task_agent' || selection?.draftVersion !== draft.version) {
+            this.host.fail('page/revision-conflict', 'Select the current Agent draft for this task.')
+          }
+          const phaseIds = new Set(selection.phaseIds)
+          if (phaseIds.size !== selection.phaseIds.length
+            || selection.phaseIds.some(id => !draft.plan.phases.some(phase => phase.id === id))) {
+            this.host.fail('page/forbidden', 'The selection contains an unknown task step.')
+          }
+          if (phaseIds.size === 0) {
+            next.draftVersion = null
+            break
+          }
+          const plan = {
+            ...draft.plan,
+            phases: draft.plan.phases.filter(phase => phaseIds.has(phase.id))
+              .map(phase => ({ ...phase, dependsOn: phase.dependsOn.filter(id => phaseIds.has(id)) })),
+            milestones: draft.plan.milestones.filter(item => item.phaseId === null || phaseIds.has(item.phaseId)),
+          }
+          plan.taskBlueprints = plan.taskBlueprints.filter(item => item.milestoneId === undefined
+            || plan.milestones.some(milestone => milestone.id === item.milestoneId))
+          this.validatePlan(plan, page, input.actorId)
+          const version = (current.versions.at(-1)?.version ?? 0) + 1
+          next = { ...next, draftVersion: null, activeVersion: version,
+            versions: [...current.versions, { version, plan, createdAt: now, createdBy: input.actorId }],
+            activations: [...current.activations, { version, at: now, actorId: input.actorId }] }
           break
         }
         case 'accept_milestone': {

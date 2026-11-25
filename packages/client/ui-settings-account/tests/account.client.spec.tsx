@@ -60,14 +60,14 @@ function operationsOf(state: Omit<AccountView, 'links'>, details?: Partial<Accou
 }
 
 function mount(state: Omit<AccountView, 'links'>, copy: typeof en | typeof zh = en, details?: Partial<AccountDetails>,
-  platform?: PlatformBridge, avatar?: AccountAvatarSnapshot) {
+  platform?: PlatformBridge, avatar?: AccountAvatarSnapshot, notices?: readonly BonusNotice[]) {
   const pages = platform === undefined ? undefined : createPlatformPages()
   const operations = operationsOf(state, details, pages, avatar)
   // AccountSection consumes no global hooks; the slot supplies them in the application.
   const globals = {} as GlobalStandardProps
   render(<>
     <AccountSection {...globals} {...operations}
-      useAccount={selector => selector(operations.hooks.account.getSnapshot())}
+      useAccount={selector => selector({ ...operations.hooks.account.getSnapshot(), ...(notices === undefined ? {} : { notices }) })}
       useTheme={selector => selector(operations.hooks.theme.getSnapshot())}
       close={() => {}} t={key => key in copy ? copy[key as AccountKey] : key} />
     {/* The application renders this from `shell.overlay`; the settings page only requests a page. */}
@@ -77,6 +77,23 @@ function mount(state: Omit<AccountView, 'links'>, copy: typeof en | typeof zh = 
   </>)
   return operations
 }
+
+it('renders and dismisses the pending Platform bonus in Account settings', () => {
+  const notice = { orderId: 'account-award' as BonusNotice['orderId'], message: 'Platform notice', expiresAt: '', title: 'Platform award' }
+  const operations = mount({ status: 'credential-stored', attempt: null }, en, undefined, undefined, undefined, [notice])
+  expect(screen.getByText(notice.title)).toBeTruthy()
+  expect(screen.getByText(notice.message)).toBeTruthy()
+  fireEvent.click(screen.getByText(en.bonusNoticeDismiss, { selector: 'button' }))
+  expect(operations.bonusNoticeDismissed).toHaveBeenCalledExactlyOnceWith(notice.orderId)
+})
+
+it('retries an unavailable wallet without reporting a zero balance', () => {
+  const operations = mount({ status: 'credential-stored', attempt: null }, en, { balance: { status: 'failed' } })
+  expect(screen.getByText(en.walletFailed)).toBeTruthy()
+  expect(screen.queryByRole('region', { name: en.walletTitle })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.usageRetry }))
+  expect(operations.refreshAccount).toHaveBeenCalledOnce()
+})
 
 /** Test scaffold for the shell's host: real page subscription plus the opener's return read. */
 function SharedPlatformHost({ Globals, pages, platform, copy, refreshAccount }: {
@@ -134,6 +151,38 @@ it.each([en, zh])('shows an unconnected Platform wallet for an identity-only bal
   mount(signedIn, copy, { balance: { status: 'not-provided' } })
   expect(screen.getByText(copy.balanceNotProvided).getAttribute('role')).toBe('status')
   expect(screen.queryByText(copy.balance)).toBeNull()
+})
+
+it('confirms the browser top-up destination before exposing the link', () => {
+  mount({ status: 'credential-stored', attempt: null }, en, {
+    balance: { status: 'ready', value: [{ currency: 'USD', balance: '1.00' }], bonusWallets: [] },
+  })
+  expect(screen.queryByRole('link', { name: en.topUpOpenBrowser })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.topUp }))
+  const dialog = screen.getByRole('dialog', { name: en.topUpDialogTitle })
+  const link = within(dialog).getByRole('link', { name: en.topUpOpenBrowser })
+  expect(link.getAttribute('href')).toBe('http://localhost:8081/top_up')
+  expect(link.getAttribute('target')).toBe('_blank')
+  fireEvent.click(within(dialog).getByRole('button', { name: en.cancel }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('requests the shared native top-up view after confirmation', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const bridge = {
+    open: vi.fn(async () => undefined), setBounds: vi.fn(async () => undefined), close: vi.fn(async () => undefined),
+  }
+  const operations = mount({ status: 'credential-stored', attempt: null }, en, {
+    balance: { status: 'ready', value: [], bonusWallets: [] },
+  }, bridge)
+  fireEvent.click(screen.getByRole('button', { name: en.topUp }))
+  const dialog = screen.getByRole('dialog', { name: en.topUpDialogTitle })
+  expect(bridge.open).not.toHaveBeenCalled()
+  fireEvent.click(within(dialog).getByRole('button', { name: en.topUpOpenPlatform }))
+  await vi.waitFor(() => { expect(bridge.open).toHaveBeenCalledExactlyOnceWith('top-up', expect.any(Object)) })
+  fireEvent.click(screen.getByRole('button', { name: en.backToHarness }))
+  expect(bridge.close).toHaveBeenCalledOnce()
+  expect(operations.refreshAccount).toHaveBeenCalledOnce()
 })
 
 it('does not show an unconnected wallet for a failed Platform balance query', () => {

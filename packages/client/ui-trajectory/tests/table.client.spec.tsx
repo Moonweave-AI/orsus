@@ -12,6 +12,7 @@ import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import { TrajectoryTable as LocalizedTrajectoryTable } from '../src/client/TrajectoryTable.tsx'
 import { deriveTrajectoryLayout, type TrajectoryTurnModel } from '../src/client/layout.ts'
 import { trajectoryRecordId } from '../src/client/trajectory-record.ts'
+import { TRAJECTORY_CONTENT_ROW_HEIGHT } from '../src/client/trajectory-virtual-rows.ts'
 import { t, tZh } from './locale.client.ts'
 
 const loadImage: MessageImageLoader = async () => 'blob:trajectory'
@@ -885,7 +886,7 @@ describe('TrajectoryTable', () => {
       />,
     )
     const tablePane = screen.getByRole('table').parentElement as HTMLElement
-    tablePane.scrollTop = 5_000
+    tablePane.scrollTop = turns.length * (TRAJECTORY_CONTENT_ROW_HEIGHT + 20) - 600
     fireEvent.scroll(tablePane)
 
     await waitFor(() => {

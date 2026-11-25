@@ -21,9 +21,10 @@ import { adaptLegacyTrigger, isLegacyId } from './legacy.ts'
 import type { PendingExternal, ruleDomainSpec, runDomainSpec } from './schema.ts'
 import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, TRIGGER_KINDS } from './types.ts'
 import type {
-  ActionReceipt, AutomationAction, AutomationEditor, AutomationEvent, AutomationRule, AutomationRulePatch,
+  ActionReceipt, AutomationAction, AutomationEditor, AutomationEvent, AutomationProposalDecision, AutomationProposalId,
+  AutomationRule, AutomationRulePatch,
   AutomationRuleView, AutomationRun, AutomationRunChange, AutomationRunListener, AutomationSpacePort, AutomationsService,
-  AutomationTestResult, ExternalAction, ExternalExecutor, NewAutomationRule, RecordSnapshot, RunQuery,
+  AutomationTestResult, ExternalAction, ExternalExecutor, NewAutomationRule, PrincipalId, RecordSnapshot, RunQuery,
 } from './types.ts'
 import { externalDigest, isExternal, validateBody } from './validate.ts'
 import type { RuleLimits } from './validate.ts'
@@ -164,7 +165,7 @@ export class AutomationsEngine implements AutomationsService {
   }
 
   /** @inheritDoc */
-  async create(input: NewAutomationRule, editor: AutomationEditor): Promise<AutomationRule> {
+  async create(input: NewAutomationRule, editor: AutomationEditor, proposalId?: AutomationProposalId): Promise<AutomationRule> {
     this.assertOpen()
     const body = validateBody({
       name: input.name, trigger: input.trigger, conditions: input.conditions ?? { kind: 'all', of: [] }, actions: input.actions,
@@ -187,8 +188,19 @@ export class AutomationsEngine implements AutomationsService {
       createdAt: now,
       updatedAt: now,
     }
-    await this.ruleDomain.transaction((tx) => {
+    const proposalKey = proposalId === undefined ? undefined : JSON.stringify([editor.principal, proposalId])
+    return this.ruleDomain.transaction((tx) => {
       this.assertEditor(editor, rule.authorizer, rule.scopePage)
+      if (proposalKey !== undefined) {
+        const prior = tx.table('proposal_decisions').get(proposalKey)
+        if (prior?.kind === 'discarded') throw new AutomationRevisionConflict()
+        if (prior?.kind === 'enabled') {
+          const existing = tx.table('rules').get(prior.ruleId)
+          if (existing === undefined) throw new AutomationNotFound(prior.ruleId)
+          this.assertEditor(editor, existing.authorizer, existing.scopePage)
+          return existing
+        }
+      }
       const rules = [...tx.table('rules').entries()].map(([, row]) => row)
       if (rules.length >= this.options.maxRules) throw new AutomationLimitExceeded('automation rules', this.options.maxRules)
       if (rules.filter(row => row.scopePage === rule.scopePage).length >= this.options.maxRulesPerScope) {
@@ -196,8 +208,28 @@ export class AutomationsEngine implements AutomationsService {
       }
       tx.table('rules').put(rule.id, rule)
       tx.table('revisions').put(JSON.stringify([rule.id, rule.revision]), { rule, savedBy: editor.principal })
+      if (proposalKey !== undefined) tx.table('proposal_decisions').put(proposalKey, { kind: 'enabled', ruleId: rule.id })
+      return rule
     })
-    return rule
+  }
+
+  /** @inheritDoc */
+  proposalDecision(proposalId: AutomationProposalId, principal: PrincipalId): AutomationProposalDecision | undefined {
+    return this.ruleDomain.table('proposal_decisions').get(JSON.stringify([principal, proposalId]))
+  }
+
+  /** @inheritDoc */
+  async discardProposal(proposalId: AutomationProposalId, principal: PrincipalId): Promise<AutomationProposalDecision> {
+    this.assertOpen()
+    const key = JSON.stringify([principal, proposalId])
+    return this.ruleDomain.transaction((tx): AutomationProposalDecision => {
+      const decisions = tx.table('proposal_decisions')
+      const previous = decisions.get(key)
+      if (previous !== undefined) return previous
+      const decision = { kind: 'discarded' } as const
+      decisions.put(key, decision)
+      return decision
+    })
   }
 
   /** @inheritDoc */

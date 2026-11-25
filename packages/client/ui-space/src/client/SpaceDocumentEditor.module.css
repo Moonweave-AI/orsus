@@ -13,6 +13,10 @@
   font: inherit;
   overflow-wrap: anywhere;
 }
+.editor[data-append-block] > .content {
+  min-height: 1.5em;
+  padding-block-end: 0;
+}
 .placeholder {
   position: absolute;
   top: 8px;
@@ -413,4 +417,7 @@
   background-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 32%, transparent);
   text-decoration: underline;
   text-decoration-color: var(--dsw-alias-state-warn-primary);
+}
+.appendBlock {
+  margin-block-start: 12px;
 }

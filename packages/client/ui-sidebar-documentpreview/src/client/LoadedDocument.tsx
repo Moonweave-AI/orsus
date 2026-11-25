@@ -92,7 +92,9 @@ export function LoadedDocument({ path, file, signal, markdown, html, pdf, code, 
   const canToggleSource = isMarkdown || isHtml
   const canZoom = isMarkdown || isPdf || isImage
   const zoomStyle = { '--loaded-document-zoom': zoom / 100 } as CSSProperties
-  const unavailable = <p className={css.status} role="alert">{t('unsupportedFile')}</p>
+  const unavailable = <p className={css.status} role="alert">{
+    t(file.kind === 'bytes' && file.previewError !== undefined ? 'previewConversionFailed' : 'unsupportedFile')
+  }</p>
   let body: ReactNode = unavailable
   if (file.kind === 'unavailable') {
     body = <p className={css.status} role="alert">{t(file.reason === 'too-large' ? 'previewTooLarge' : 'unsupportedFile')}</p>
@@ -139,7 +141,6 @@ export function LoadedDocument({ path, file, signal, markdown, html, pdf, code, 
           href={`data:application/octet-stream;base64,${file.data}`}><IconDownloadOutlineRegular size={14} /></a>
       </Tooltip>}
     </div>
-    {file.kind === 'bytes' && file.previewError !== undefined && <p className={css.status} role="status">{t('previewConversionFailed')}</p>}
     <div className={css.body}>{body}</div>
   </div>
 }

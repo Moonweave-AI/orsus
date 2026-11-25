@@ -6,17 +6,14 @@
  */
 
 import { z } from 'zod'
-import type { DashboardCard, DashboardDocument, DashboardTaskStatus } from './types.ts'
+import { DASHBOARD_TASK_STATUSES, type DashboardCard, type DashboardDocument } from './types.ts'
+
+export { DASHBOARD_TASK_STATUSES } from './types.ts'
 
 export type { DashboardCard, DashboardChartSource, DashboardDocument, DashboardMetricSource, DashboardTaskStatus } from './types.ts'
 
 /** Media type of a dashboard card document. */
 export const DASHBOARD_MEDIA_TYPE = 'application/vnd.cantilune.dashboard+json'
-
-/** Task statuses a metric card may count. Mirrors the ledger task statuses without importing that module. */
-export const DASHBOARD_TASK_STATUSES = [
-  'draft', 'queued', 'running', 'waiting', 'paused', 'failed', 'rework', 'review', 'done', 'cancelled',
-] as const satisfies readonly DashboardTaskStatus[]
 
 /** Bounds for one dashboard document. Callers pass deployment limits; the defaults match the client plugin. */
 export interface DashboardLimits {
@@ -65,7 +62,7 @@ function cardSchema(limits: DashboardLimits): z.ZodType<DashboardCard> {
         z.strictObject({ kind: z.literal('objective'), objectiveId: name }),
       ]),
     }),
-    z.strictObject({ id: name, title: name, kind: z.literal('line'), source: z.enum(['task-status', 'objectives']) }),
+    z.strictObject({ id: name, title: name, kind: z.literal('line'), source: z.enum(['task-status', 'objectives', 'goal-history']) }),
     z.strictObject({ id: name, title: name, kind: z.literal('bar'), source: z.enum(['task-status', 'objectives']) }),
     z.strictObject({ id: name, title: name, kind: z.literal('pie'), source: z.enum(['task-status', 'objectives']) }),
     ...plain,

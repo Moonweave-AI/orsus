@@ -50,11 +50,11 @@ async function retainedEvents(ctx: Context, sessionId: string) {
   try { return (await handle.read()).events } finally { await handle.close() }
 }
 
-type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan' | 'scoped-planning'
+type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan' | 'scoped-planning' | 'task-planning'
 function fixtureMode(): Scenario {
   const mode = process.env['CANTILUNE_NATIVE_LIFECYCLE_CASE'] ?? 'explicit'
   switch (mode) {
-    case 'explicit': case 'automatic': case 'malformed-review': case 'no-decision-review': case 'blocked-review': case 'partial-stage': case 'changed-input': case 'fresh-start': case 'producer-max-tokens': case 'unchanged-plan': case 'scoped-planning': return mode
+    case 'explicit': case 'automatic': case 'malformed-review': case 'no-decision-review': case 'blocked-review': case 'partial-stage': case 'changed-input': case 'fresh-start': case 'producer-max-tokens': case 'unchanged-plan': case 'scoped-planning': case 'task-planning': return mode
     default: throw new Error(`Unknown native lifecycle fixture: ${mode}`)
   }
 }
@@ -143,7 +143,9 @@ class LifecycleAdapter extends LlmAdapter {
       }
       const next = options.tools?.some(tool => tool.name === 'canti_dispatch_decide')
         ? this.dispatch(options)
-        : this.mode === 'scoped-planning' ? this.planning(options) : sessionId === this.parentId ? this.parent(options) : this.child(options)
+        : this.mode === 'scoped-planning' ? this.planning(options)
+          : this.mode === 'task-planning' ? this.taskPlanning(options)
+            : sessionId === this.parentId ? this.parent(options) : this.child(options)
       if (next.type === 'text' && next.text === 'Fixed malformed reviewer response.') {
         const call = { type: 'tool-call' as const, id: ToolCallId(`native-lifecycle-${++this.ordinal}`),
           name: 'canti_review_decide', arguments: '{"comment":"unterminated' }
@@ -183,6 +185,18 @@ class LifecycleAdapter extends LlmAdapter {
     } })
     check(reply(options)['draftVersion'] === 1, 'the draft was not saved')
     return { type: 'text' as const, text: 'The project plan is ready for review.' }
+  }
+  private taskPlanning(options: GenerateOptions) {
+    const tool = 'canti_task_plan_draft'
+    check(options.tools?.length === 1 && options.tools[0]?.name === tool, 'the task planner exposed another capability')
+    const stage = this.parentPhase++
+    if (stage === 0) {
+      check(words(options).includes('Compare the three retained measurements.'), 'the authorized task agreement was omitted')
+      return this.call(tool, { expectedRevision: 0, plan: { goal: 'Verify measurements',
+        steps: [{ title: 'Extract reported values' }, { title: 'Re-run the measurements' }, { title: 'Compare the retained values' }] } })
+    }
+    check(reply(options)['draftVersion'] === 1, 'the task draft was not saved')
+    return { type: 'text' as const, text: 'The task draft is ready for review.' }
   }
   private call(name: string, args: object) {
     return { type: 'tool-call' as const, id: ToolCallId(`native-lifecycle-${++this.ordinal}`), name, arguments: JSON.stringify(args) }
@@ -480,6 +494,35 @@ export async function apply(ctx: Context): Promise<void> {
       description: 'Compute a unit-bearing result, independently review it, and deliver a checked synthesis.',
       agentBindings: members.map(member => ({ agentId: member.id, role: member.name })) }, requestId: 'fixture-project' })).project
     adapter.projectId = project.projectId
+    if (mode === 'task-planning') {
+      const member = members[0]!
+      const { page } = await api.createPage({ spaceId: space.id, actorId: 'owner', parentId: project.projectId,
+        title: 'Verify reported measurements', kind: 'task', bodyKind: 'prose', mediaType: 'text/plain',
+        assigneeAgentId: member.id, taskAgreement: { requestId: 'measured-task', objective: 'Compare the three retained measurements.',
+          acceptanceCriteria: 'Report a comparison of the retained values.' } })
+      const signal = new AbortController().signal
+      const kickoff = await api.startTaskPlanning({ taskId: page.id, plannerId: member.id, expectedRevision: 0, requestId: 'scoped-task-planning' }, signal)
+      const agent = ctx.agents.get(SessionId(kickoff.sessionId))
+      check(agent !== undefined, 'the task planner Session is missing')
+      await agent.whenIdle()
+      check(adapter.failure === null, adapter.failure ?? '')
+      const draft = registry.structuredPlan(page.id, 'owner')
+      const proposed = draft.versions.find(item => item.version === draft.draftVersion)
+      check(proposed?.source === 'task_agent' && draft.activeVersion === null, 'the Agent did not save an unadopted task draft')
+      const { plan } = await api.applyStructuredPlan({ ownerPageId: page.id, requestId: 'review-task-steps',
+        expectedRevision: draft.revision, action: 'adopt_task_draft',
+        taskSelection: { draftVersion: proposed.version, phaseIds: ['step-1', 'step-3'] } })
+      const adopted = plan.versions.find(item => item.version === plan.activeVersion)
+      check(adopted && plan.draftVersion === null, 'human adoption did not publish the selected steps')
+      check(registry.snapshot(space.id).runs.length === 0, 'drafting or adoption admitted a run')
+      await ctx.sessionPersistence.flush()
+      const events = await retainedEvents(ctx, agent.id)
+      const calls = events.filter(item => item.type === 'tool/call')
+      check(calls.length === 1 && calls[0]?.data.name === 'canti_task_plan_draft', 'the draft invocation was not recorded')
+      const summary = `Draft: ${proposed.plan.phases.map(item => item.title).join(' → ')}\nAdopted: ${adopted.plan.phases.map(item => item.title).join(' → ')}\n`
+      process.stdout.write('NATIVE_LIFECYCLE_RESULT ' + JSON.stringify(summary) + '\n')
+      return
+    }
     if (mode === 'scoped-planning') {
       const input = { projectId: project.projectId, agentId: members[0]!.id, requestId: 'scoped-planning' }
       const kickoff = await api.startProjectPlanning(input)

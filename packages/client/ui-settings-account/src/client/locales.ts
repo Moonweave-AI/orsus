@@ -1,4 +1,5 @@
 /** Account settings copy, owned by the account feature. */
+import { activityEn, activityZh } from './locales/activity.ts'
 import { onboardingCopy, onboardingEnglishCopy } from './locales/onboarding.ts'
 
 /** English account dictionary. */
@@ -26,6 +27,7 @@ export const en = {
   sessionExpired: 'Session expired',
   sessionExpiredDescription: 'Sign in again to continue. Your draft stays on this device.',
   ...onboardingEnglishCopy,
+  ...activityEn,
   close: 'Close', addApiKey: 'Add API Key', retry: 'Sign in again',
   loginTitle: 'Get started', loginDescription: 'Sign in to your Cantilune account or add an API Key to get started. Your projects and files are stored locally.',
   browserTitle: 'Waiting for sign in', browserPrompt: 'Page did not open automatically? ', copyLink: 'Copy sign-in link', copiedLink: 'Link copied', copyFailed: 'Copy failed',
@@ -59,6 +61,8 @@ export const en = {
   balanceNotProvided: 'No Platform wallet is connected to this sign-in.',
   walletTitle: 'Balance',
   walletDescription: 'Credit pays for agent usage.',
+  walletEmpty: 'Platform has not reported any wallets for this account.',
+  walletFailed: 'Balance could not be loaded.',
   accountInfo: 'More account information', more: 'More', usage: 'View usage', topUp: 'Top up',
   quotaTitle: 'No balance available',
   quotaDescription: 'Cantilune cannot start a new task with this account when no balance is available.',
@@ -83,6 +87,7 @@ export const en = {
   usageCropTitle: 'Crop picture', usageCropZoom: 'Zoom', usageCropConfirm: 'Use picture',
   quotaTopUp: 'Top up',
   bonusNoticeTitle: 'Bonus credited',
+  bonusNoticeDismiss: 'Got it',
 } as const
 /** Account locale keys. */
 export type AccountKey = keyof typeof en
@@ -111,6 +116,7 @@ export const zh: Record<AccountKey, string> = {
   sessionExpired: '登录已过期',
   sessionExpiredDescription: '重新登录后才能继续。你的草稿仍保存在这台设备上。',
   ...onboardingCopy,
+  ...activityZh,
   close: '关闭', addApiKey: '添加 API Key', retry: '重新登录',
   loginTitle: '开始使用', loginDescription: '登录 Cantilune 账号，或添加 API Key，即可开始使用。你的项目和文件保存在本地。',
   browserTitle: '等待登录', browserPrompt: '没有自动打开新页面？', copyLink: '复制登录链接', copiedLink: '链接已复制', copyFailed: '复制失败',
@@ -144,6 +150,8 @@ export const zh: Record<AccountKey, string> = {
   balanceNotProvided: '此登录未连接开放平台钱包。',
   walletTitle: '余额',
   walletDescription: '额度用于支付智能体用量。',
+  walletEmpty: '开放平台暂未返回此账号的钱包。',
+  walletFailed: '余额暂时无法读取',
   accountInfo: '更多账号信息', more: '更多', usage: '查询用量', topUp: '充值',
   quotaTitle: '当前无可用余额',
   quotaDescription: '没有可用额度时，Cantilune 无法开始新的任务',
@@ -168,4 +176,5 @@ export const zh: Record<AccountKey, string> = {
   usageCropTitle: '裁剪头像', usageCropZoom: '缩放', usageCropConfirm: '使用头像',
   quotaTopUp: '去充值',
   bonusNoticeTitle: '赠金已到账',
+  bonusNoticeDismiss: '知道了',
 }

@@ -1,6 +1,7 @@
 /** Strict per-session header/body content inserted into the resident conversation layout. */
 
 import clsx from 'clsx'
+import { useRef } from 'react'
 import { StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SessionListState, SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
@@ -65,6 +66,7 @@ export function ConversationSessionHeader({
   const active = resolveActiveView(tabs, selectedId)
   const ancestry = useSessions(s => deriveAncestry(s, sessionId), equalBreadcrumbs)
   const status = useSessionStatus(snapshot => snapshot.get(sessionId))
+  const chatTab = useRef<HTMLButtonElement>(null)
   const showTabs = !hideChrome && tabs.length > 1
   return (
     <>
@@ -128,13 +130,23 @@ export function ConversationSessionHeader({
                 })}
                 {ancestry.length === 0 && <span className={css.crumbCurrent}>{sessionId}</span>}
               </nav>
-              {status?.pendingInteraction !== undefined ? (
-                <span className={clsx(css.sessionState, css.needsAttention)}>
-                  <StateDot state="warning" size={6} />{t('session.needsYou')}
-                </span>
-              ) : status?.running === true ? (
-                <span className={css.sessionState}><StateDot state="ongoing" size={6} />{t('hero.running')}</span>
-              ) : null}
+              {active?.id === 'trajectory' && tabs.some(tab => tab.id === 'chat')
+                && status?.pendingInteraction !== undefined ? (
+                  <button type="button" className={clsx(css.sessionState, css.needsAttention)}
+                    aria-label={t('session.reviewPending')}
+                    onClick={() => {
+                      selectView('chat')
+                      chatTab.current?.focus()
+                    }}>
+                    <StateDot state="warning" size={6} />{t('session.needsYou')}
+                  </button>
+                ) : status?.pendingInteraction !== undefined ? (
+                  <span className={clsx(css.sessionState, css.needsAttention)}>
+                    <StateDot state="warning" size={6} />{t('session.needsYou')}
+                  </span>
+                ) : status?.running === true ? (
+                  <span className={css.sessionState}><StateDot state="ongoing" size={6} />{t('hero.running')}</span>
+                ) : null}
               <div className={css.headerActions}>
                 {renderSlot('conversation.session.header.actions', {})}
               </div>
@@ -143,6 +155,7 @@ export function ConversationSessionHeader({
               <div className={css.tabs} role="tablist" data-conversation-tabs="">
                 {tabs.map(viewTab => (
                   <button
+                    ref={viewTab.id === 'chat' ? chatTab : undefined}
                     key={viewTab.id}
                     type="button"
                     role="tab"

@@ -36,7 +36,7 @@ describe('trajectory virtual rows', () => {
         { logicalIndex: 1, record: second },
         { logicalIndex: 2, record: content },
       ],
-      height: 30,
+      height: 44,
       key: trajectoryVirtualRecordKey(content),
     }])
   })

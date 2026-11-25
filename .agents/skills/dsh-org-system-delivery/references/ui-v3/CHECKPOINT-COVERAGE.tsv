@@ -1,266 +1,455 @@
-类型	编号	设计路径	设计标题	产品截图状态
-页面	knowledge.ask	/ask	提问	对应
-页面	automation.list	/automations	自动化	对应
-页面	automation.new	/automations/new	新建	对应
-页面	automation.edit	/automations/au-3	设置	对应
-页面	goals.list	/goals	目标	对应
-页面	goals.new	/goals/new	新建目标	对应
-页面	goals.edit	/goals/o-1	编辑目标	对应
-页面	chat.channels	/chat	聊天	对应
-页面	chat.thread	/chat/ch-launch	频道	对应
-页面	chat.new	/chat/new	新建频道	对应
-页面	conv.new	/session/new	新建会话	对应
-页面	conv.session	/session/s-demo	Cantilune	对应
-页面	conv.trajectory	/session/s-demo/trajectory	轨迹	对应
-页面	conv.side	/session/s-demo/side/review	工作区面板	对应
-页面	conv.sessions	/sessions	会话	对应
-页面	entry.welcome	/entry/welcome	欢迎	对应
-页面	entry.key	/entry/key	使用自己的 API 密钥	对应
-页面	entry.sign-in	/entry/sign-in	登录	对应
-页面	entry.register	/entry/sign-in?mode=register	创建账号	对应
-页面	entry.handoff	/entry/handoff	前往浏览器继续	对应
-页面	entry.return	/entry/return?state=success	浏览器返回页	对应
-页面	entry.profile	/entry/profile	你的资料	对应
-页面	entry.forgot	/entry/forgot	忘记密码	对应
-页面	entry.reauth	/entry/reauth	登录已过期	对应
-页面	entry.space-login	/entry/space-login	Space 成员登录	对应
-页面	entry.onboarding	/entry/onboarding	桌面端引导	对应
-页面	entry.first-run	/entry/first-run	首页，首次使用	对应
-页面	signals.list	/signals	信号	对应
-页面	signals.story	/signals/story/sg-1	信号	对应
-页面	signals.sources	/signals/sources	来源	对应
-页面	dashboards.list	/dashboards	仪表盘	对应
-页面	dashboards.new	/dashboards/new	新建仪表盘	对应
-页面	dashboards.detail	/dashboards/db-1	仪表盘	对应
-页面	org.chart	/org	组织架构	对应
-页面	org.circle-new	/org/circle/new	新建圈子	对应
-页面	org.circle	/org/circle/c-eng	圈子	对应
-页面	org.role-new	/org/role/new	添加岗位	对应
-页面	org.role	/org/role/ro-qa	岗位	对应
-页面	org.members	/members	成员与智能体	对应
-页面	org.member	/members/person/m-priya	成员	对应
-页面	org.workforce	/workforce	编制	对应
-页面	org.hire	/workforce/hire	招聘智能体	对应
-页面	org.requisition	/workforce/requisition/rq-1	需求单	对应
-页面	org.probation-list	/workforce/probation	试用期	对应
-页面	org.probation	/workforce/probation/a-heddle	试用期评审	对应
-页面	org.offboarding-list	/workforce/offboarding	下线	近似
-页面	org.offboarding-new	/workforce/offboarding/new	下线智能体	对应
-页面	org.offboarding	/workforce/offboarding/ob-1	下线详情	对应
-页面	org.archived	/workforce/archived	已归档	对应
-页面	org.rehire	/workforce/rehire/a-selvage	提议重新聘用	对应
-页面	personal.home	/home	首页	对应
-页面	personal.inbox	/inbox	收件箱	对应
-页面	personal.inbox-item	/inbox/i-1	收件箱	对应
-页面	personal.planner	/planner	规划	对应
-页面	plugins.market	/plugins	插件	对应
-页面	plugins.detail	/plugins/pl-github	插件	对应
-页面	plugins.install	/plugins/install	安装插件	对应
-页面	resident.profile	/resident/a-weft	智能体档案	对应
-页面	space.new	/space/new	创建 Space	对应
-页面	space.home	/space	Space	对应
-页面	space.files	/space/files	文件	对应
-页面	space.all	/space/all	全部 Space	对应
-页面	space.settings	/space/settings	Space 设置	对应
-页面	space.settings-delete	/space/settings/delete	删除此 Space	对应
-页面	space.members	/space/members	成员	对应
-页面	space.join	/space/join	登录你的 Space	对应
-页面	space.pages	/space/pages	页面	对应
-页面	space.page	/space/page/pg-launch	页面	对应
-页面	space.trash	/space/trash	页面回收站	对应
-页面	space.databases	/space/databases	数据库	对应
-页面	space.db	/space/db/db-roadmap	数据库	对应
-页面	settings.general	/settings	设置：通用	近似
-页面	settings.general.section	/settings/general	设置：通用	对应
-页面	settings.appearance	/settings/appearance	设置：通用	对应
-页面	settings.autonomy	/settings/autonomy	设置：通用	对应
-页面	settings.privacy	/settings/privacy	设置：通用	对应
-页面	settings.account	/settings/account	设置：账号	对应
-页面	settings.models	/settings/models	设置：模型	对应
-页面	settings.plugins	/settings/plugins	设置：内置插件	对应
-页面	settings.presets	/settings/presets	设置：智能体预设	对应
-页面	settings.shortcuts	/settings/shortcuts	设置：快捷键	对应
-页面	chrome.update	/system/chrome/update	有可用更新	对应
-页面	chrome.mandatory	/system/chrome/mandatory	强制更新	对应
-页面	chrome.quit	/system/chrome/quit	退出确认	对应
-页面	chrome.offline	/system/chrome/offline	离线指示	对应
-页面	work.tasks	/work	项目与任务	对应
-页面	work.task-new	/work/new	新建任务	对应
-页面	work.task-peek	/work/task/t-2	任务	对应
-页面	work.trash	/work/trash	回收站	对应
-页面	work.projects	/work/projects	项目	对应
-页面	work.project-new	/work/project/new	新建项目	对应
-页面	work.project	/work/project/p-atlas	概览	对应
-步骤	A1-01	/entry/welcome	首次启动：欢迎窗口提供登录、创建账号或使用自己的 API 密钥。	对应
-步骤	A1-02	/entry/key	自有密钥路径：选择服务商，测试密钥，选择默认模型。	对应
-步骤	A1-03	/entry/onboarding?step=welcome	进入应用后开始引导：左侧是平静的品牌面板和步骤条，右侧是表单。	对应
-步骤	A1-04	/entry/onboarding?step=purpose	选择用途。选定之前“继续”保持不可用。	对应
-步骤	A1-05	/entry/onboarding?step=process	选择要显示多少智能体的过程。	对应
-步骤	A1-06	/entry/onboarding?step=done	完成：查看摘要，然后前往首页。	对应
-步骤	A1-07	/entry/first-run	首页带着首次使用清单打开，随真实操作逐项完成。	对应
-步骤	A2-01	/entry/sign-in?mode=register	创建账号：邮箱加密码（带强度提示），或使用 Google、GitHub、Apple。	对应
-步骤	A2-02	/entry/handoff?provider=google	跳转浏览器，并提供复制链接作为备选。取消即可返回。	近似
-步骤	A2-03	/entry/return?state=success	浏览器返回页：成功后自动关闭。	近似
-步骤	A2-04	/entry/return?state=expired	链接过期状态。	对应
-步骤	A2-05	/entry/return?state=denied	访问被拒绝状态。	近似
-步骤	A2-06	/entry/return?state=timeout	超时状态。	对应
-步骤	A2-07	/entry/profile	回到应用：设置名称和头像颜色。	对应
-步骤	A3-01	/entry/sign-in	登录。输入密码 “wrong” 可看到密码错误提示。	对应
-步骤	A3-02	/entry/sign-in?email=lin@moonloom.dev&pw=locked	密码 “locked”（或连续失败五次）会显示带倒计时的频率限制。	对应
-步骤	A3-03	/entry/handoff?provider=github	服务商登录会等待浏览器；取消不会产生任何改动。	近似
-步骤	A4-01	/entry/forgot	输入邮箱。需要后端：目前没有重置密码的 Remote。	对应
-步骤	A4-02	/entry/forgot?step=sent	请查收邮件，重发有冷却时间。	对应
-步骤	A4-03	/entry/forgot?step=reset	设置新密码，带强度提示。	对应
-步骤	A4-04	/entry/forgot?step=done	密码已更新，返回登录。	对应
-步骤	A5-01	/entry/reauth	登录已过期。出现提示条，草稿保持在屏幕上。	近似
-步骤	A5-02	/entry/reauth?sheet=1	在抽屉里重新登录，你正在做的事一件都不会丢。	对应
-步骤	A5-03	/settings/account	在“账号”里退出登录：确认框说明会保留什么，随后回到欢迎页。	对应
-步骤	A5-04	/entry/welcome?signedout=1	再次来到欢迎页，并显示已退出登录的提示。	对应
-步骤	A6-01	/settings/account	账号：资料、余额、赠送额度提示，以及 80% 与 100% 的额度提醒。	近似
-步骤	A6-02	/settings/account	用量面板：在 7 天与 30 天之间切换，图表重新加载；没有用量时显示空状态。	对应
-步骤	A7-01	/entry/space-login	远程 Host：使用管理员创建的成员名称和密码登录，或使用 SSO。	近似
-步骤	A7-02	/entry/space-login?host=local	这台电脑：自动绑定本地所有者，没有登录门槛。	对应
-步骤	B1-01	/space/new	在切换器中选择“创建 Space”。填写名称，选择图标和强调色。	对应
-步骤	B1-02	/space/new?first=1	首次使用：同一个向导，没有“取消”，文案更欢迎。	对应
-步骤	B1-03	/space/new?done=1	创建后出现下一步：邀请、关联文件夹、招聘智能体、设置。	对应
-步骤	B2-01	/space/all	全部 Space：切换、搜索、打开设置、恢复已归档的。	对应
-步骤	B2-02	/space	Space 首页：页面、数据库和最近动态。	对应
-步骤	B3-01	/space/settings	名称、图标、强调色和用途一起保存，归档在下方。	对应
-步骤	B3-02	/space/settings?tab=folders	已关联文件夹：关联、同步、取消关联。	对应
-步骤	B3-03	/space/settings/delete	删除需要输入 Space 名称；8 秒内可撤销。	对应
-步骤	B4-01	/space/members	成员：直接改角色；行菜单可重命名、重置密码或移除。	对应
-步骤	B4-02	/space/members?invite=1	邀请：姓名、邮箱、角色和临时密码。	对应
-步骤	B4-03	/space/join	受邀者用临时密码登录，再设置自己的密码。	对应
-步骤	B5-01	/space/pages	页面：“新建页面”提供模板。	对应
-步骤	B5-02	/space/page/pg-launch	编辑块：输入 / 打开块菜单，改动自动保存。	对应
-步骤	B5-03	/space/page/pg-launch?panel=comments	评论并标记为已解决。	对应
-步骤	B5-04	/space/page/pg-launch?panel=share	分享：仅自己、整个 Space 或链接。	对应
-步骤	B5-05	/space/page/pg-launch?panel=history	版本历史显示改了什么，可恢复到某次改动之前。	对应
-步骤	B5-06	/space/trash	回收站：恢复、长按永久删除单个页面，或清空。	对应
-步骤	B6-01	/space/databases	用带类型的属性定义数据库。	对应
-步骤	B6-02	/space/db/db-roadmap	表格视图：排序、筛选并保存视图；点击行进行编辑。	对应
-步骤	B6-03	/space/db/db-roadmap?view=v-board	按状态分组的看板：拖动卡片，或用 Alt+方向键。	对应
-步骤	B6-04	/space/db/db-roadmap?view=v-cal	按目标日期的日历。	对应
-步骤	B6-05	/space/db/db-roadmap?view=v-time	时间线。	对应
-步骤	B6-06	/space/db/db-roadmap?view=v-gal	图库。	对应
-步骤	B6-07	/space/db/db-roadmap?view=v-form	表单视图：提交会新增一行。	对应
-步骤	C1-01	/work/projects	“项目”页一眼看到健康度、进度和成员。点击“新建项目”。	对应
-步骤	C1-02	/work/project/new	填写名称与目标，选择负责人和成员，可选关联文件夹。	对应
-步骤	C1-03	/work/project/p-research	创建后进入项目概览，8 秒内可撤销。	对应
-步骤	C2-01	/work/project/p-atlas	编辑目标、勾选里程碑、调整角色，所有改动自动保存并检查修订。	对应
-步骤	C2-02	/work/project/p-atlas?tab=map	地图：以里程碑为泳道，列出各自的任务。	对应
-步骤	C2-03	/work/project/p-atlas?tab=timeline	时间线：从创建到截止的条形，顶部是里程碑。	对应
-步骤	C2-04	/work/project/p-atlas?tab=graph	关系图：选择节点查看关联；展开可包含全部任务。	对应
-步骤	C2-05	/work/project/p-atlas?tab=activity	动态记录了谁改了什么。	对应
-步骤	C3-01	/home	在记录框里输入并按 Enter，任务会进入“收集箱”项目。在任何页面按 ⌘K 输入一句话也一样。	对应
-步骤	C3-02	/work?project=p-inbox	记录的任务先放在“收集箱”项目里。打开后可以分配或移到别的项目。	对应
-步骤	C3-03	/planner	它们也会出现在规划的待安排托盘里，随时可以安排时间。	对应
-步骤	C4-01	/work	打开“项目与任务”。任务按需要谁行动来分组。	对应
-步骤	C4-02	/work/new	新建任务：输入标题，选择项目，并分配给成员或智能体。点击“创建任务”。	对应
-步骤	C4-03	/work/task/t-5	任务详情抽屉打开。可直接修改优先级、截止日期或负责人，改动会自动保存。	对应
-步骤	C5-01	/work/task/t-2	打开分配给智能体的任务，进入“计划与运行”。	对应
-步骤	C5-02	/work/task/t-28	智能体起草计划；逐项采纳或舍弃，然后开始运行。	近似
-步骤	C5-03	/work/task/t-21	实时进度条显示步骤、用时与花费；结束后出现产出。	近似
-步骤	C6-01	/work/task/t-2	打开分配给智能体的任务。发表评论，再在“历史”里查看早期版本。	近似
-步骤	C6-02	/work/task/t-17	计划与运行：这次运行已完成。检查证据后“采纳并完成”，或“要求修改”。	近似
-步骤	C6-03	/work/task/t-7	删除任务。提示条会提供 8 秒的撤销。	对应
-步骤	C6-04	/work/trash	删除的任务保留在回收站。可恢复，或长按确认永久删除。	对应
-步骤	C7-01	/work	分组列表，可在上方切换分组方式。	对应
-步骤	C7-02	/work?view=board	看板：在状态之间拖动卡片；为每列设置在制上限。	近似
-步骤	C7-03	/work?view=timeline	跨项目的时间线。	对应
-步骤	C7-04	/work?view=workload	工作量：每个人的未完成任务与容量对比。	对应
-步骤	C7-05	/work?view=calendar	日历：按天查看截止日期。	对应
-步骤	D1-01	/session/new	首页选择工作区和智能体；输入框支持附件、@引用、/指令、计划模式、权限与模型。选择“修复不稳定的导出测试”并发送。	对应
-步骤	D1-02	/session/s-demo	一轮已完成的对话：思考、折叠的工具调用、Markdown 回复、改动文件与用量。助手工作时输入会排队。	对应
-步骤	D2-01	/session/s-demo	展开工具组：读取、搜索、带终端输出的 shell、带 diff 的编辑，以及一次失败的网页获取。	对应
-步骤	D2-02	/session/s-2	审批会接管输入框：操作、对象、原因、影响、风险与范围。Enter 允许，Esc 拒绝。	近似
-步骤	D2-03	/session/s-3	智能体提出问题：选择选项或自己输入，然后继续。	近似
-步骤	D2-04	/session/s-plan	方案评审：批准后执行，或附上备注要求修改。	近似
-步骤	D2-05	/session/s-demo/trajectory	轨迹视图按步骤列出耗时和 tokens。	对应
-步骤	D3-01	/session/s-demo	一轮以改动文件卡片和展示文件结束。点击“评审改动”。	对应
-步骤	D3-02	/session/s-demo/side/review	评审标签页：逐文件查看 diff、标记已评审、全部接受。	对应
-步骤	D4-01	/sessions	搜索、置顶、重命名、分支、归档与恢复。删除需长按确认，并提供撤销。	对应
-步骤	D4-02	/session/s-1	同样的操作也在会话标题栏菜单里；点击标题可直接重命名。	对应
-步骤	D5-01	/chat/ch-launch	选择一个频道。成员的发言是用户消息；智能体以完整的助手回合回复。悬停消息点“转为任务”。	近似
-步骤	D5-02	/chat/ch-agents	在智能体回合上打开“智能体操作”，可重新分配、升级或冻结。结果以提示行显示。	缺图
-步骤	D5-03	/chat/ch-general	输入 @ 或用“发送给”菜单指定智能体。它会运行，必要时在输入框请求批准，然后回复；“打开运行”可查看其记录。	近似
-步骤	D5-04	/chat/new	新建频道：小写名称、主题和成员（需要后端）。	对应
-步骤	D6-01	/inbox	“待你处理”按类型列出等你的事项。用 J、K 上下移动。	对应
-步骤	D6-02	/inbox/i-1	打开审批可以看到依据。按 A 批准、按 R 拒绝，提示条提供撤销（Z）。	对应
-步骤	D6-03	/inbox/i-5	现在不方便？选择“稍后”和时间，到时事项会回来。	对应
-步骤	D6-04	/inbox/i-6	回复一条提及，然后标记完成（E）。	对应
-步骤	D6-05	/inbox?tab=done	处理过的事项留在“已处理”。改主意了可以重新打开。	对应
-步骤	D7-01	/ask	按 ⌘K，再按 Tab 切到“提问”。选一个示例，或输入问题后按 Enter。	对应
-步骤	D7-02	/ask	回答是一条助手回合，带“来源”行。可以把它保存为页面，或转为任务。	对应
-步骤	D7-03	/work?project=p-inbox	由回答创建的任务会进入“收集箱”项目。	对应
-步骤	E1-01	/org	组织架构按圈子、岗位和任职者展示。智能体是紫色方块并带心跳；空缺岗位是虚线框。拖动平移，⌘/Ctrl + 滚轮缩放。	对应
-步骤	E1-02	/org?view=list	列表视图展示同样的数据，可按空缺、智能体或成员筛选。	对应
-步骤	E1-03	/org/role/ro-qa	打开一个岗位。这个空缺岗位可以“招聘智能体”或“指派成员”。	近似
-步骤	E1-04	/members	成员与智能体：Space 里的所有人在一个列表中，可按类型、圈子和状态筛选。	对应
-步骤	E2-01	/org/circle/new	新建圈子：名称与宗旨必填，可选上级圈子。点击“创建圈子”。	对应
-步骤	E2-02	/org/circle/c-platform	圈子抽屉列出岗位、子圈子与历史。编辑时会检查修订版本。	对应
-步骤	E2-03	/org/circle/c-ops	岗位仍有任职者时无法归档，并说明原因。空圈子可归档，且可撤销。	对应
-步骤	E3-01	/org/role/new?circle=c-eng	给圈子添加岗位：名称、宗旨，长期或临时。	对应
-步骤	E3-02	/org/role/ro-release	已有任职者的岗位：调整智能体自主程度、交接给他人，或结束任职。	近似
-步骤	E3-03	/org/role/ro-oncall	结束任职后岗位变为空缺。可指派成员或智能体，或去招聘。	对应
-步骤	E4-01	/workforce	编制页展示待决事项。点击“招聘智能体”。	对应
-步骤	E4-02	/session/new?creator=hire&seed=On-call%20engineer	招聘是与组织组建者的一次对话：描述岗位，再回答它的澄清问题（圈子、自主程度、预算）。	近似
-步骤	E4-03	/session/new?creator=hire&requisition=rq-1	待审批的需求单会打开同一个会话（收件箱里也是）。审阅章程；“编辑详情”打开原表单。批准时确认范围与预算，提交需求单、创建常驻成员，并链接到试用期档案。	对应
-步骤	E4-04	/workforce/requisition/rq-1	所有者仍可在此决定。批准后开始组建；待审批的需求单仍可修订。	对应
-步骤	E4-05	/workforce/requisition/rq-4	组建进度。这一条因未配置组建而失败；点击重试会从失败的步骤继续。	近似
-步骤	E5-01	/workforce/probation	试用中的智能体：天数、测试结果与决定时间。	对应
-步骤	E5-02	/workforce/probation/a-heddle	第 30/30 天：该做决定了。通过、延期、改进计划，或终止（长按确认）。	近似
-步骤	E5-03	/workforce/probation/a-reed	改进计划有目标与截止日期；可标记达标或终止聘用。	对应
-步骤	E6-01	/resident/a-weft	章程页：有一份待批准的草稿，旁边是当前章程。“对话”打开该智能体自己的会话；“提议修改”打开章程对话。	对应
-步骤	E6-02	/session/new?creator=charter&resident=a-weft	以对话方式修改章程：先起草，用修改前后对比供审阅，批准后提交为新版本。	近似
-步骤	E6-03	/resident/a-weft?tab=duties	职责及其频率。	对应
-步骤	E6-04	/resident/a-weft?tab=autonomy	自主程度矩阵与预算。把某项能力提升为“自行执行”需要确认。	对应
-步骤	E6-05	/resident/a-weft?tab=memory	记忆事实：更正错误的一条，会标记为“已更正”。	对应
-步骤	E6-06	/resident/a-weft?tab=threads	近期会话及其状态与花费。暂停会停止全部职责。	对应
-步骤	E7-01	/session/new?creator=offboard&resident=a-bobbin	下线是一次对话：先预览影响（职责、未完成任务、自动化、岗位），询问原因与交接，批准后才归档。	对应
-步骤	E7-02	/workforce/offboarding/ob-1	这次下线停在了撤销权限一步。点击“继续”会从中断处接着执行。	近似
-步骤	E7-03	/workforce/offboarding	各下线流程的阶段与进度。	近似
-步骤	E8-01	/workforce/archived	已归档的智能体保留下线回执。点击“重新聘用”。	对应
-步骤	E8-02	/workforce/rehire/a-selvage	附上说明提出重新聘用，由所有者决定。	对应
-步骤	F1-01	/automations	定时任务和规则合并在一个列表。按类型筛选，关掉开关即可暂停。	对应
-步骤	F1-02	/session/new?creator=automation&kind=schedule	“新建自动化”会打开创建者对话：描述需求，审阅定时卡片，然后点“启用”。原构建器仍在 /automations/new。	近似
-步骤	F1-03	/automations/au-3	编辑时会检查修订。“运行记录”标签页显示历史，可立即运行。	对应
-步骤	F1-04	/automations/au-6	在编辑器中删除，8 秒内可撤销。	对应
-步骤	F2-01	/automations?type=rule	筛选到“规则”。	对应
-步骤	F2-02	/session/new?creator=automation&kind=rule	规则的创建方式相同：对话起草事件、条件与操作，再由规则卡片启用。	近似
-步骤	F2-03	/automations/au-7	已有规则及其历史与修订。	对应
-步骤	F3-01	/goals	顶部是北极星，下面是带关键结果的目标。可编辑北极星，并更新手动关键结果。	对应
-步骤	F3-02	/goals/new	创建目标。	对应
-步骤	F3-03	/goals/o-2	编辑目标，添加或移除关键结果，查看更新历史。删除可撤销。	对应
-步骤	F4-01	/session/s-demo	目标栏在输入框上方：暂停、继续、完成或清除。用 /goal 设置。	对应
-步骤	G1-01	/signals	雷达把最相关的动态放在靠近中心的位置。可按来源或相关度筛选。	对应
-步骤	G1-02	/signals/story/sg-1	打开动态后可收藏，或转为任务。	对应
-步骤	G1-03	/signals/sources	选择哪些来源进入雷达（Host 支持前仅保存在浏览器）。	对应
-步骤	G2-01	/dashboards	所有仪表盘及其摘要。	对应
-步骤	G2-02	/dashboards/new	输入名称即可创建。	对应
-步骤	G2-03	/dashboards/db-1	顶部是指标条，下面是图表。可排列、添加卡片、重写摘要或共享。	对应
-步骤	H1-01	/settings/general	通用：主题、强调色、密度、文字与语言即时生效，保存状态就地显示。	对应
-步骤	H1-02	/settings/account	账号：资料、余额、用量面板与退出登录。	对应
-步骤	H1-03	/settings/models	模型：服务商与默认模型。添加服务商、测试密钥、选择模型。	对应
-步骤	H1-04	/settings/plugins?tab=shell	内置插件：终端、Agent 循环、子智能体、网页搜索与工具。	对应
-步骤	H1-05	/settings/presets	智能体预设：内置预设只读，复制后再修改。	对应
-步骤	H1-06	/settings/shortcuts	快捷键：点击“录制”并按下组合键。冲突时会先询问再替换。	对应
-步骤	H2-01	/plugins	浏览并搜索市场。分类筛选，已安装的插件带有开关。	对应
-步骤	H2-02	/plugins/pl-figma	打开插件：它做什么、要哪些权限，然后安装。	近似
-步骤	H2-03	/plugins/install	从包、Git、压缩包或本地路径安装。输入来源并继续。	对应
-步骤	H2-04	/plugins/pl-github	已安装的插件：启用或停用、配置，或移除（可撤销）。	对应
-步骤	H2-05	/plugins?tab=installed	“已安装”标签列出你已有的插件。	对应
-步骤	H3-01	/home	按 ⌘K 或点击“搜索”行：跳转、新建、搜索或提问。方向键移动，回车打开，Esc 关闭。	对应
-步骤	H3-02	/home	“提问”标签：回答会引用 Space 页面，可保存为页面或任务。	对应
-步骤	H3-03	/work/new?into=p-inbox	从面板新建任务会打开新建窗口，并默认选中“收集箱”项目。	对应
-步骤	H4-01	/session/s-demo/side/files	文件：打开 Markdown 文件进行预览。	对应
-步骤	H4-02	/session/s-demo/side/terminal	终端：试试 ls 或 pnpm test。	对应
-步骤	H4-03	/session/s-demo/side/browser	浏览器：沙箱内，仅 http 和 https。	对应
-步骤	H4-04	/session/s-plan/side/plan	计划标签页显示待评审的方案。用全屏按钮可展开任一标签页。	近似
-步骤	H5-01	/system/chrome/update	有可用更新：更新内容、下载进度、重启。	对应
-步骤	H5-02	/system/chrome/mandatory	强制更新：无法关闭，只能更新或退出。	对应
-步骤	H5-03	/system/chrome/quit	退出确认：列出运行中的智能体和草稿。	对应
-步骤	H5-04	/system/chrome/offline	离线指示：切换离线再恢复。	对应
-步骤	PL-01	/planner	周视图显示你的时间块。周三有重叠，提示条可以一键处理。	对应
-步骤	PL-02	/planner	把托盘里的任务拖到日程上；拖动时间块可移动，拉它的下边缘可调整时长。	对应
-步骤	PL-03	/planner	智能体会在侧栏建议时间块。接受即加入你的计划，也可以忽略。	对应
+类型	编号	设计路径	设计标题	产品截图状态	画面比对	操作结果	取景环境	可见差异或说明
+页面	knowledge.ask	/ask	提问	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	提问标签、示例行及面板几何接近。产品已输入测试词且背景主页加载完成。
+页面	automation.list	/automations	自动化	近似状态	布局接近	部分步骤已验证	专项隔离构建	宽屏列表在类型后显示执行主体。定时任务显示真实绑定会话，规则显示规则引擎。
+页面	automation.new	/automations/new	新建	对应状态	布局接近	关键结果已验证	专项隔离构建	已实现独立定时表单，会话式创建入口仍单独提供。
+页面	automation.edit	/automations/au-3	设置	对应状态	布局接近	关键结果已验证	专项隔离构建	独立设置侧栏复用已保存的调度规则和运行记录，固定底栏承载保存与删除。
+页面	goals.list	/goals	目标	近似状态	可见差异	部分步骤已验证	专项隔离构建	目标以两列显示，进度环按目标信心着色。每条趋势来自隔离 Host 中持久化的关键成果记录。Lab 的目标间距及操作密度仍有差异。
+页面	goals.new	/goals/new	新建目标	近似状态	布局接近	关键结果已验证	专项隔离构建	侧栏包含标题、负责人、周期预设及固定操作栏。产品还可选择自定义日期。
+页面	goals.edit	/goals/o-1	编辑目标	近似状态	布局接近	关键结果已验证	专项隔离构建	右侧表单显示已存目标和独立的关键成果进度行，标明测量来源。编辑表单现在直接提供手动记录与自动测量。
+页面	chat.channels	/chat	聊天	近似状态	可见差异	部分步骤已验证	合并工作树 · 录制回放	频道列表、人员头像与成员和智能体发言均已实际出现。Lab 样本还包含嵌入频道的命令审批卡。
+页面	chat.thread	/chat/ch-launch	频道	近似状态	可见差异	部分步骤已验证	合并工作树 · 录制回放	频道列表、人员头像与成员和智能体发言均已实际出现。Lab 样本还包含嵌入频道的命令审批卡。
+页面	chat.new	/chat/new	新建频道	对应状态	布局接近	部分步骤已验证	专项隔离构建	480 像素宽抽屉与 Lab 一致，标题距抽屉顶缘 23 像素，首个输入框为 122 像素（Lab 为 124）。同一标题行保留返回按钮、聊天祖先和唯一标题。
+页面	conv.new	/session/new	新建会话	对应状态	布局接近	待验证	C8 实际应用	中心输入、建议及最近会话区布局接近；最近会话元数据内容不同。
+页面	conv.session	/session/s-demo	Cantilune	近似状态	可见差异	待验证	C8 实际应用	产品使用已成功计划会话；参考首屏包括代码片段、改动、交付和运行状态。
+页面	conv.trajectory	/session/s-demo/trajectory	轨迹	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前真实 Web 轨迹占满对话区域，逐行显示记录中的开始时间、耗时条和 Token。实际计划会话包含系统和上下文记录，Lab 样本包含失败工具和文件改动。
+页面	conv.side	/session/s-demo/side/review	工作区面板	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	产品实拍展示有四个真实变更的评审侧栏、文件列表和单项差异，Lab 的交付物样本与本录制会话不同。
+页面	conv.sessions	/sessions	会话	对应状态	布局接近	待验证	C8 实际应用	三项指标、状态标签和记录表格布局接近。
+页面	entry.welcome	/entry/welcome	欢迎	对应状态	可见差异	待验证	隔离桌面	双栏结构接近；左侧悬浮卡、圆形装饰、底部版本信息和右侧页脚不同。
+页面	entry.key	/entry/key	使用自己的 API 密钥	对应状态	可见差异	待验证	隔离桌面	双栏结构接近；产品提供可跳过按钮，Lab 只有测试连接和返回。
+页面	entry.sign-in	/entry/sign-in	登录	近似状态	布局接近	部分步骤已验证	合并工作树 · 桌面	真正的 Desktop 独立蓝色分栏登录页，含邮箱密码和三个提供方按钮。产品跟随启动语言，品牌插画使用产品自有内容。
+页面	entry.register	/entry/sign-in?mode=register	创建账号	近似状态	可见差异	部分步骤已验证	合并工作树 · 桌面	独立蓝色分栏注册页展示邮箱、密码、确认密码及实际受支持的 8–128 字符规则。三个提供方入口仍可见。
+页面	entry.handoff	/entry/handoff	前往浏览器继续	近似状态	可见差异	部分步骤已验证	合并工作树 · 桌面	真实的 Desktop 创建账号交接页，显示等待时间、重新打开、复制链接和取消。产品用本机浏览器回退的通用说明，Lab 标明第三方服务商并含模拟结果按钮。
+页面	entry.return	/entry/return?state=success	浏览器返回页	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	本机浏览器返回页显示成功和「回到 Cantilune」，脚本打开的 Chromium 标签页按应用逻辑自动关闭。
+页面	entry.profile	/entry/profile	你的资料	对应状态	布局接近	关键结果已验证	合并工作树 · 桌面	真实独立分栏。头像位于带标签输入框左侧，颜色和保存操作在下方。
+页面	entry.forgot	/entry/forgot	忘记密码	对应状态	布局接近	部分步骤已验证	合并工作树 · 桌面	从实际上线的 Desktop Welcome 独立入口打开邮件找回密码，左侧品牌面板保持可见，右侧是邮件地址和发送操作。
+页面	entry.reauth	/entry/reauth	登录已过期	近似状态	可见差异	关键结果已验证	专项隔离构建	Lab 主图为登录有效的笔记，抽屉已关。此图为同一阶段的真实产品会话编辑器，草稿已恢复编辑，过期警告消失。Lab 有绿色登录有效条，产品通过警告消失与编辑恢复表现登录状态。
+页面	entry.space-login	/entry/space-login	Space 成员登录	近似状态	可见差异	部分步骤已验证	专项隔离构建	当前 Web 构建使用原生入口的深蓝至紫色品牌区，含官方标志和两张真实产品插画。名称和密码与单点登录为互斥标签；已配置此 Space 的隔离身份提供方。
+页面	entry.onboarding	/entry/onboarding	桌面端引导	近似状态	布局接近	部分步骤已验证	合并工作树 · 桌面	五步左侧引导与紧凑的图标说明列表，主操作移到说明末端。产品要求显式开始，保持实际引导选项。
+页面	entry.first-run	/entry/first-run	首页，首次使用	对应状态	布局接近	部分步骤已验证	C13 实际应用	欢迎清单、进度和底端提示布局接近；测试 Space 的清单内容与达成数量不同。
+页面	signals.list	/signals	信号	近似状态	布局接近	部分步骤已验证	专项隔离构建	真实进入的信号形成雷达扇区、按强度变化的点和列表分数环。信号分布与 Lab 示例不同。
+页面	signals.story	/signals/story/sg-1	信号	近似状态	可见差异	关键结果已验证	专项隔离构建	抽屉有信号元信息、项目和负责人字段、固定底部操作。Lab 同屏显示目标与指派，产品选择分派类型后显示对应字段。
+页面	signals.sources	/signals/sources	来源	近似状态	布局接近	关键结果已验证	专项隔离构建	模态包括说明、信息提示、逐行开关和横向添加入口。来源数量与 Lab 示例不同。
+页面	dashboards.list	/dashboards	仪表盘	近似状态	布局接近	部分步骤已验证	专项隔离构建	四项 Space 指标来自真实服务，目录用可访问的图表数据生成缩略图。产品仍保留无可用图表时的默认图标。
+页面	dashboards.new	/dashboards/new	新建仪表盘	近似状态	布局接近	关键结果已验证	专项隔离构建	较窄的标题对话框及单字段与 Lab 接近。
+页面	dashboards.detail	/dashboards/db-1	仪表盘	近似状态	可见差异	关键结果已验证	专项隔离构建	详情包含四项任务统计、目标进度折线、状态环图、柱图和分工列表。历史折线使用近 7 天真实目标 check-in，并按当前目标换算。任务指标仍以当期总数呈现。
+页面	org.chart	/org	组织架构	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	正式组织图显示真实岗位填充环、状态图例、点阵和缩略图。圈子数量、组织结构和开销取当前数据。 当前 Lab 还增加治理和模板入口及画布下方操作。
+页面	org.circle-new	/org/circle/new	新建圈子	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	创建抽屉提供示例名称、上级圈子和职责范围。仍使用正式 Space 中的圈子选项。
+页面	org.circle	/org/circle/c-eng	圈子	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	圈子详情以实际圈子名称作为标题，并显示带头像的岗位行、职责和历史。
+页面	org.role-new	/org/role/new	添加岗位	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	岗位创建表单显示真实圈子、名称、使命和职责。长期与临时属于招聘需求，组织岗位记录当前没有此字段。
+页面	org.role	/org/role/ro-qa	岗位	对应状态	可见差异	部分步骤已验证	合并工作树 · Web	空缺岗位采用岗位名称作抽屉标题，包含圈子、岗位目的、空缺状态和招聘/指派。
+页面	org.members	/members	成员与智能体	对应状态	布局接近	部分步骤已验证	完整构建矩阵 · Web	成员目录已显示模板入口、统计和卡片筛选。两侧成员规模及卡片填写来自不同数据。
+页面	org.member	/members/person/m-priya	成员	对应状态	布局接近	关键结果已验证	专项隔离构建	头像、Space 角色、组织岗位及所属圈子都有各自清晰区块。样本使用 Host 实际所有者及可见分工。
+页面	org.workforce	/workforce	编制	对应状态	布局接近	部分步骤已验证	完整构建矩阵 · Web	当前完整构建有真实招聘漏斗和阶段连线，待处理列表使用测试 Space 的实际空态。
+页面	org.hire	/workforce/hire	招聘智能体	近似状态	可见差异	部分步骤已验证	专项隔离构建	拓宽招聘表单，同行设置岗位与圈子、聘用类型与试用天数，费用与 token 上限成对显示。模型和接入能力来自 Host，提交固定在底部。
+页面	org.requisition	/workforce/requisition/rq-1	需求单	近似状态	可见差异	部分步骤已验证	专项隔离构建	新提交的真实待审批需求单。竖向时间线区分已提交和等待审批，展示每日费用及 token 上限与能力标签，驳回和批准位于底部。
+页面	org.probation-list	/workforce/probation	试用期	近似状态	可见差异	部分步骤已验证	专项隔离构建	真实 Analyst 正在试用，尚无评估结果。这张卡显示任务尚未评估；有记录时可显示总体通过率、任务数和安全结果。该夹具尚未设置评审期限。
+页面	org.probation	/workforce/probation/a-heddle	试用期评审	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	展示实际试用记录与适用的结算、延期、改进和终止动作。真实记录的期限及评审数据与 Lab 的 30/30 和三维评分不同。
+页面	org.offboarding-list	/workforce/offboarding	下线	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	正式列表显示实际下线中断和已完成回执。六个阶段由 Host 下线记录提供。
+页面	org.offboarding-new	/workforce/offboarding/new	下线智能体	近似状态	可见差异	待验证	C8 实际应用	Lab 实际进入会话中的对象选择问题；产品实拍为带对象下拉的创建者输入。
+页面	org.offboarding	/workforce/offboarding/ob-1	下线详情	近似状态	布局接近	关键结果已验证	合并工作树 · Web	阶段以纵向状态、进度和错误块呈现。产品使用 440 px 侧栏和六个实际阶段，Lab 画面在另一个阶段失败。
+页面	org.archived	/workforce/archived	已归档	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	归档目录包含隔离验收实际完成下线的智能体，并可打开对应执行回执或提出复聘。
+页面	org.rehire	/workforce/rehire/a-selvage	提议重新聘用	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	真实复聘操作使用居中确认框、多行理由和固定操作按钮。
+页面	personal.home	/home	首页	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前全量 Web 构建，等待真实首页和快速记录输入框就绪。使用 QA Space 当前数据。
+页面	personal.inbox	/inbox	收件箱	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	待你处理已有审批、草稿、提案等实际分组，详情仍为空；Lab 的编制申请和头像组合不同。
+页面	personal.inbox-item	/inbox/i-1	收件箱	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	审批状态、依据、回复和固定底部决定栏已对齐；实拍还有真实时间线及审计备注。
+页面	personal.planner	/planner	规划	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	桌面周历同时出现重叠警告、两种时间块、真实 Agent 建议与待安排托盘；任务数量与内容和 Lab 不同。
+页面	plugins.market	/plugins	插件	对应状态	可见差异	待验证	候选实际应用	三列卡片和导语接近；当前目录没有参考的评分、用量等公开目录字段。
+页面	plugins.detail	/plugins/pl-github	插件	近似状态	可见差异	待验证	候选实际应用	产品截图为 DSH 目录包详情；Lab 是已安装 GitHub 插件的配置和启用开关。
+页面	plugins.install	/plugins/install	安装插件	对应状态	布局接近	部分步骤已验证	完整构建矩阵 · Web	完整 Web 构建显示同一安装器的四种来源、聚焦和提示。
+页面	resident.profile	/resident/a-weft	智能体档案	近似状态	可见差异	待验证	完整构建矩阵 · Web	完整构建显示真实档案、当前模型、预算、章程、责任和 bot.md 入口。测试智能体没有实际计费或 30 天运行曲线。需补有运行历史的同态取景。
+页面	space.new	/space/new	创建 Space	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	创建向导已显示圆形实色强调色，实际选择了月亮图标。
+页面	space.home	/space	Space	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	使用隔离测试 Space 展示首页、页面列表和活动。
+页面	space.files	/space/files	文件	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	真实 QA Space 文件树及同屏代码预览。Space 名称、路径、文件内容与同步标记和设计样本有差异。
+页面	space.all	/space/all	全部 Space	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	全部 Space 目录在主内容区居中，列表使用独立的状态标签与操作。
+页面	space.settings	/space/settings	Space 设置	近似状态	布局接近	关键结果已验证	合并工作树 · Web	Space 设置使用实色强调色选择器。
+页面	space.settings-delete	/space/settings/delete	删除此 Space	近似状态	可见差异	待验证	整合预览	产品图已进入删除确认框；Lab 原图停在危险操作标签与删除按钮。
+页面	space.members	/space/members	成员	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	成员页展示角色筛选与当前可操作的人类成员。
+页面	space.join	/space/join	登录你的 Space	对应状态	布局接近	关键结果已验证	专项隔离构建	同样的居中邀请验证表单和密码字段；申请人、语言和邀请选项为测试数据。
+页面	space.pages	/space/pages	页面	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	页面目录使用两列卡片展示真实测试文档。
+页面	space.page	/space/page/pg-launch	页面	对应状态	可见差异	待验证	C13 实际应用	产品文档只有标题与正文，参考有封面、复选块及块入口。
+页面	space.trash	/space/trash	页面回收站	近似状态	可见差异	部分步骤已验证	候选实际应用	产品是已填充回收站，Lab 页面为回收站空态。
+页面	space.databases	/space/databases	数据库	对应状态	可见差异	待验证	整合预览	数据库目录布局接近；主按钮颜色、首屏图标和卡片摘要密度不同。
+页面	space.db	/space/db/db-roadmap	数据库	对应状态	可见差异	待验证	C13 实际应用	参考首屏有多个视图标签与多类型列，产品旧截图只有单视图和少量列。
+页面	settings.general	/settings	设置：通用	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	Lab /settings 默认打开账号与用量，产品也进入该项。缺少完整组织导航和 Lab 周期额度，赠送提示位于侧栏。
+页面	settings.general.section	/settings/general	设置：通用	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前全量 Web 构建，从真实设置导航打开对应分区，截图保留实际配置。
+页面	settings.appearance	/settings/appearance	设置：通用	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前全量 Web 构建，从真实设置导航打开对应分区，截图保留实际配置。
+页面	settings.autonomy	/settings/autonomy	设置：通用	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前全量 Web 构建，从真实设置导航打开对应分区，截图保留实际配置。
+页面	settings.privacy	/settings/privacy	设置：通用	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前全量 Web 构建，从真实设置导航打开对应分区，截图保留实际配置。
+页面	settings.account	/settings/account	设置：账号	对应状态	可见差异	部分步骤已验证	合并工作树 · Web	个人资料、Token 活动与真实钱包区均已呈现。Lab 还在页内显示赠送提示及周期额度。
+页面	settings.models	/settings/models	设置：模型	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前全量 Web 构建，从真实设置导航打开对应分区，截图保留实际配置。
+页面	settings.plugins	/settings/plugins	设置：内置插件	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	终端页显示实际 Shell，标明沙箱与命令审批由会话权限决定。超时和输出使用毫秒及字节。Lab 的逐命令白名单没有产品对应项。
+页面	settings.presets	/settings/presets	设置：智能体预设	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前全量 Web 构建，从真实设置导航打开对应分区，截图保留实际配置。
+页面	settings.shortcuts	/settings/shortcuts	设置：快捷键	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前全量 Web 构建，从真实设置导航打开对应分区，截图保留实际配置。
+页面	chrome.update	/system/chrome/update	有可用更新	对应状态	布局接近	待验证	隔离桌面	更新弹窗几何及操作接近；遮罩后是不同的主页。
+页面	chrome.mandatory	/system/chrome/mandatory	强制更新	对应状态	布局接近	待验证	隔离桌面	强制更新卡片、横幅与按钮布局接近。
+页面	chrome.quit	/system/chrome/quit	退出确认	对应状态	布局接近	待验证	隔离桌面	退出确认卡片、后台运行和危险按钮结构接近；遮罩后页面不同。
+页面	chrome.offline	/system/chrome/offline	离线指示	近似状态	可见差异	关键结果已验证	合并工作树 · 桌面	隔离 macOS 窗口真实断开时显示连接丢失并保留会话。Lab 主图为在线演示及显式强制离线控件。
+页面	work.tasks	/work	项目与任务	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	当前 Work 项目任务列表按实际状态分组，显示实际任务标题和日期、优先级等字段；Lab 短编号没有对应产品数据。
+页面	work.task-new	/work/new	新建任务	对应状态	布局接近	部分步骤已验证	专项隔离构建	520 像素宽抽屉与 Lab 一致，标题距抽屉顶缘 23 像素，首个输入框为 126 像素（Lab 为 124）。任务表单保留区别于 Lab 的现有项目和成员控件。
+页面	work.task-peek	/work/task/t-2	任务	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实新任务的抽屉有详情、计划与运行、历史三栏，标题和两列属性已对齐设计。产品使用正式任务标题；没有 Lab 风格的短编号。
+页面	work.trash	/work/trash	回收站	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	Work 回收站显示正式空态。
+页面	work.projects	/work/projects	项目	对应状态	布局接近	部分步骤已验证	完整构建矩阵 · Web	本次完整构建使用实际 21 日项目和任务，四项趋势、燃尽、状态环和三列卡片均已加载。
+页面	work.project-new	/work/project/new	新建项目	对应状态	布局接近	部分步骤已验证	完整构建矩阵 · Web	当前完整构建使用更新的标题栏与实际有权限的项目、负责人和智能体选项。
+页面	work.project	/work/project/p-atlas	概览	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	真实项目概览同时出现燃尽、成员负载及已启用的里程碑；阶段位于同一首屏的下部，没有草拟提示盖过真实记录。
+流程步骤	A1-01	/entry/welcome	首次启动：欢迎窗口提供登录、创建账号或使用自己的 API 密钥。	对应状态	可见差异	待验证	隔离桌面	两侧都是欢迎分栏；左侧装饰、示例卡位置和底部信息不同。
+流程步骤	A1-02	/entry/key	自有密钥路径：选择服务商，测试密钥，选择默认模型。	对应状态	可见差异	待验证	隔离桌面	两侧都有服务商和密钥输入；产品有稍后配置及更宽表单。
+流程步骤	A1-03	/entry/onboarding?step=welcome	进入应用后开始引导：左侧是平静的品牌面板和步骤条，右侧是表单。	近似状态	布局接近	部分步骤已验证	合并工作树 · 桌面	五步左侧引导与紧凑的图标说明列表，主操作移到说明末端。产品要求显式开始，保持实际引导选项。
+流程步骤	A1-04	/entry/onboarding?step=purpose	选择用途。选定之前“继续”保持不可用。	近似状态	布局接近	部分步骤已验证	合并工作树 · 桌面	用途以白底边框卡片呈现，勾选位于右侧，继续按钮在未选用途时可见且禁用。产品同时选中两项即表示两种用途。
+流程步骤	A1-05	/entry/onboarding?step=process	选择要显示多少智能体的过程。	对应状态	可见差异	部分步骤已验证	隔离桌面	已选状态、说明行和下一步的摆放与 Lab 不同。
+流程步骤	A1-06	/entry/onboarding?step=done	完成：查看摘要，然后前往首页。	近似状态	布局接近	关键结果已验证	合并工作树 · 桌面	完成摘要和主操作同屏，显示实际选过的用途和过程详情，摘要采用有边框的卡片。没有编造额度。
+流程步骤	A1-07	/entry/first-run	首页带着首次使用清单打开，随真实操作逐项完成。	对应状态	布局接近	部分步骤已验证	C13 实际应用	首次任务清单的结构与底部提示接近，步骤进度来自不同数据。
+流程步骤	A2-01	/entry/sign-in?mode=register	创建账号：邮箱加密码（带强度提示），或使用 Google、GitHub、Apple。	近似状态	可见差异	部分步骤已验证	合并工作树 · 桌面	独立蓝色分栏注册页展示邮箱、密码、确认密码及实际受支持的 8–128 字符规则。三个提供方入口仍可见。
+流程步骤	A2-02	/entry/handoff?provider=google	跳转浏览器，并提供复制链接作为备选。取消即可返回。	近似状态	可见差异	部分步骤已验证	合并工作树 · 桌面	真实的 Desktop 创建账号交接页，显示等待时间、重新打开、复制链接和取消。产品用本机浏览器回退的通用说明，Lab 标明第三方服务商并含模拟结果按钮。
+流程步骤	A2-03	/entry/return?state=success	浏览器返回页：成功后自动关闭。	对应状态	布局接近	关键结果已验证	合并工作树 · Web	本机浏览器返回页显示成功和「回到 Cantilune」，脚本打开的 Chromium 标签页按应用逻辑自动关闭。
+流程步骤	A2-04	/entry/return?state=expired	链接过期状态。	对应状态	可见差异	待验证	专项隔离构建	过期提示使用不同状态图标、文案和辅助操作。
+流程步骤	A2-05	/entry/return?state=denied	访问被拒绝状态。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	本机回调显示拒绝状态及「回到 Cantilune」「关闭窗口」。Lab 次操作是「换一种方式」，产品关闭浏览器并由应用重新选择。
+流程步骤	A2-06	/entry/return?state=timeout	超时状态。	对应状态	可见差异	待验证	专项隔离构建	产品超时重试使用红色图标及并列关闭，Lab 使用黄色警告及另一方式。
+流程步骤	A2-07	/entry/profile	回到应用：设置名称和头像颜色。	对应状态	布局接近	关键结果已验证	合并工作树 · 桌面	真实独立分栏。头像位于带标签输入框左侧，颜色和保存操作在下方。
+流程步骤	A3-01	/entry/sign-in	登录。输入密码 “wrong” 可看到密码错误提示。	近似状态	可见差异	部分步骤已验证	合并工作树 · 桌面	真正的 Desktop 独立蓝色分栏登录页，含邮箱密码和三个提供方按钮。产品跟随启动语言，品牌插画使用产品自有内容。
+流程步骤	A3-02	/entry/sign-in?email=lin@moonloom.dev&pw=locked	密码 “locked”（或连续失败五次）会显示带倒计时的频率限制。	对应状态	可见差异	待验证	专项隔离构建	历史图为独立登录限流状态；凭据字段做了醒目的视觉遮盖。
+流程步骤	A3-03	/entry/handoff?provider=github	服务商登录会等待浏览器；取消不会产生任何改动。	近似状态	可见差异	部分步骤已验证	合并工作树 · 桌面	从 GitHub 登录按钮进入等待页，重新打开与复制链接并排，取消位于下方。本机证明回退使用普通等待提示。
+流程步骤	A4-01	/entry/forgot	输入邮箱。需要后端：目前没有重置密码的 Remote。	对应状态	布局接近	部分步骤已验证	合并工作树 · 桌面	从实际上线的 Desktop Welcome 独立入口打开邮件找回密码，左侧品牌面板保持可见，右侧是邮件地址和发送操作。
+流程步骤	A4-02	/entry/forgot?step=sent	请查收邮件，重发有冷却时间。	近似状态	可见差异	部分步骤已验证	专项隔离构建	产品要求输入邮箱验证码及新密码，Lab 第一步提供邮件中链接。
+流程步骤	A4-03	/entry/forgot?step=reset	设置新密码，带强度提示。	近似状态	可见差异	关键结果已验证	合并工作树 · Web	原生双栏显示设置新密码，真实强度提示和三项检查可见。同页保留验证码和确认输入。
+流程步骤	A4-04	/entry/forgot?step=done	密码已更新，返回登录。	对应状态	可见差异	部分步骤已验证	专项隔离构建	两侧都显示更新完成，产品使用应用内小弹窗。
+流程步骤	A5-01	/entry/reauth	登录已过期。出现提示条，草稿保持在屏幕上。	近似状态	可见差异	关键结果已验证	专项隔离构建	等待认证，过期警告条和原草稿同屏。Lab 的底层是笔记，产品取景为同一会话编辑器。
+流程步骤	A5-02	/entry/reauth?sheet=1	在抽屉里重新登录，你正在做的事一件都不会丢。	近似状态	可见差异	关键结果已验证	专项隔离构建	等待认证，右侧重新登录抽屉覆盖同一会话。Lab 显示既有账户摘要与密码，产品显示邮箱、密码与真实可用的账号入口。
+流程步骤	A5-03	/settings/account	在“账号”里退出登录：确认框说明会保留什么，随后回到欢迎页。	对应状态	可见差异	部分步骤已验证	隔离桌面	两侧均显示实际退出确认；产品是居中小弹窗，Lab 使用设置页底部的确认。
+流程步骤	A5-04	/entry/welcome?signedout=1	再次来到欢迎页，并显示已退出登录的提示。	对应状态	可见差异	部分步骤已验证	隔离桌面	产品有退出成功文案；Lab 使用浅蓝有图标的提示。
+流程步骤	A6-01	/settings/account	账号：资料、余额、赠送额度提示，以及 80% 与 100% 的额度提醒。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	账号页显示资料、实际钱包金额、Token 统计与侧栏赠送通知。账单 API 提供充值和赠送余额，产品没有 80%/100% 周期百分比。
+流程步骤	A6-02	/settings/account	用量面板：在 7 天与 30 天之间切换，图表重新加载；没有用量时显示空状态。	对应状态	可见差异	待验证	专项隔离构建	旧图有活跃度、工具统计和周期控件，Lab 首屏的账单与真实用量不可对比。
+流程步骤	A7-01	/entry/space-login	远程 Host：使用管理员创建的成员名称和密码登录，或使用 SSO。	近似状态	可见差异	关键结果已验证	专项隔离构建	远程 Host 密码入口显示深蓝至紫色品牌区、官方标志、任务与智能体插画。名称和密码为默认标签，单点登录独立显示当前 Space 的可用性。
+流程步骤	A7-02	/entry/space-login?host=local	这台电脑：自动绑定本地所有者，没有登录门槛。	对应状态	布局接近	关键结果已验证	专项隔离构建	本地所有者直接进入 Space 首页是桌面和回环授权策略；本步骤的跳过登录操作已实际观察。
+流程步骤	B1-01	/space/new	在切换器中选择“创建 Space”。填写名称，选择图标和强调色。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	创建向导已显示圆形实色强调色，实际选择了月亮图标。
+流程步骤	B1-02	/space/new?first=1	首次使用：同一个向导，没有“取消”，文案更欢迎。	近似状态	可见差异	待验证	整合预览	历史图停在第二步（用途）；参考为首次创建的第一步和命名。
+流程步骤	B1-03	/space/new?done=1	创建后出现下一步：邀请、关联文件夹、招聘智能体、设置。	对应状态	布局接近	待验证	C8 实际应用	创建完成状态的勾选、四条快捷操作及右侧主按钮接近。
+流程步骤	B2-01	/space/all	全部 Space：切换、搜索、打开设置、恢复已归档的。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	全部 Space 目录在主内容区居中，列表使用独立的状态标签与操作。
+流程步骤	B2-02	/space	Space 首页：页面、数据库和最近动态。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	使用隔离测试 Space 展示首页、页面列表和活动。
+流程步骤	B3-01	/space/settings	名称、图标、强调色和用途一起保存，归档在下方。	近似状态	布局接近	关键结果已验证	合并工作树 · Web	Space 设置使用实色强调色选择器。
+流程步骤	B3-02	/space/settings?tab=folders	已关联文件夹：关联、同步、取消关联。	对应状态	可见差异	待验证	整合预览	实拍显示不同的挂载文件夹及同步操作；参考路径和按钮几何较紧凑。
+流程步骤	B3-03	/space/settings/delete	删除需要输入 Space 名称；8 秒内可撤销。	对应状态	可见差异	待验证	整合预览	产品实拍已打开删除确认，Lab 原图为未点删除的危险操作标签。
+流程步骤	B4-01	/space/members	成员：直接改角色；行菜单可重命名、重置密码或移除。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	成员页展示角色筛选与当前可操作的人类成员。
+流程步骤	B4-02	/space/members?invite=1	邀请：姓名、邮箱、角色和临时密码。	对应状态	可见差异	部分步骤已验证	C8 实际应用	产品已完成邀请并显示临时凭据结果，Lab 原图是申请中的填写抽屉。
+流程步骤	B4-03	/space/join	受邀者用临时密码登录，再设置自己的密码。	对应状态	布局接近	关键结果已验证	专项隔离构建	对应邀请验证和更新临时密码流程；申请人、语言和邀请选项为测试数据。
+流程步骤	B5-01	/space/pages	页面：“新建页面”提供模板。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	页面目录使用两列卡片展示真实测试文档。
+流程步骤	B5-02	/space/page/pg-launch	编辑块：输入 / 打开块菜单，改动自动保存。	对应状态	可见差异	待验证	C13 实际应用	实拍打开添加块菜单；参考有封面和复选块，菜单未打开。
+流程步骤	B5-03	/space/page/pg-launch?panel=comments	评论并标记为已解决。	近似状态	可见差异	关键结果已验证	合并工作树 · Web	右侧修订锚定讨论与原文并排。评论输入区在列表上方。
+流程步骤	B5-04	/space/page/pg-launch?panel=share	分享：仅自己、整个 Space 或链接。	对应状态	可见差异	部分步骤已验证	C8 实际应用	两侧有共享范围选择；实拍包含实际链接和复制区，参考为三项范围的简版。
+流程步骤	B5-05	/space/page/pg-launch?panel=history	版本历史显示改了什么，可恢复到某次改动之前。	对应状态	可见差异	部分步骤已验证	C13 实际应用	实拍以历史条目直接展开摘要；Lab 显示列表、内容差异和固定恢复动作。
+流程步骤	B5-06	/space/trash	回收站：恢复、长按永久删除单个页面，或清空。	对应状态	可见差异	部分步骤已验证	候选实际应用	两侧有回收站记录，取景有主按钮色及删除、恢复动作位置差异。
+流程步骤	B6-01	/space/databases	用带类型的属性定义数据库。	对应状态	可见差异	待验证	整合预览	实拍目录卡结构接近；页头导航位置及主动作颜色不同。
+流程步骤	B6-02	/space/db/db-roadmap	表格视图：排序、筛选并保存视图；点击行进行编辑。	对应状态	可见差异	部分步骤已验证	C13 实际应用	实拍有真实列和数据行；Lab 有多个视图及更多属性列和记录。
+流程步骤	B6-03	/space/db/db-roadmap?view=v-board	按状态分组的看板：拖动卡片，或用 Alt+方向键。	对应状态	可见差异	部分步骤已验证	C8 实际应用	实拍只显示未配置完整分组的单列；Lab 四列含卡片日期。
+流程步骤	B6-04	/space/db/db-roadmap?view=v-cal	按目标日期的日历。	近似状态	可见差异	部分步骤已验证	C8 实际应用	只拍到日历标签，实拍未呈现参考的月份网格。
+流程步骤	B6-05	/space/db/db-roadmap?view=v-time	时间线。	近似状态	可见差异	部分步骤已验证	C8 实际应用	产品时间线无可用日期，未见参考的日期轴与范围条。
+流程步骤	B6-06	/space/db/db-roadmap?view=v-gal	图库。	对应状态	可见差异	部分步骤已验证	C8 实际应用	画廊视图存在；实拍卡片只有一张，Lab 两行多列及可见日期。
+流程步骤	B6-07	/space/db/db-roadmap?view=v-form	表单视图：提交会新增一行。	对应状态	可见差异	部分步骤已验证	C8 实际应用	实拍表单以单字段布局展示；Lab 有多字段及全宽紫色提交。
+流程步骤	C1-01	/work/projects	“项目”页一眼看到健康度、进度和成员。点击“新建项目”。	对应状态	布局接近	部分步骤已验证	完整构建矩阵 · Web	完整构建显示真实四项历史、燃尽曲线与任务环。真实项目数量与 Lab 样本不同。
+流程步骤	C1-02	/work/project/new	填写名称与目标，选择负责人和成员，可选关联文件夹。	对应状态	布局接近	部分步骤已验证	完整构建矩阵 · Web	完整构建真实新建项目表单有固定底栏与回退路径。
+流程步骤	C1-03	/work/project/p-research	创建后进入项目概览，8 秒内可撤销。	近似状态	布局接近	关键结果已验证	合并工作树 · Web	新项目创建后进入已保存的项目概览。新建项目的数据为空，Lab 的参考项目已有工作和里程碑。
+流程步骤	C2-01	/work/project/p-atlas	编辑目标、勾选里程碑、调整角色，所有改动自动保存并检查修订。	对应状态	布局接近	关键结果已验证	合并工作树 · Web	真实项目概览同时出现燃尽、成员负载及已启用的里程碑；阶段位于同一首屏的下部，没有草拟提示盖过真实记录。
+流程步骤	C2-02	/work/project/p-atlas?tab=map	地图：以里程碑为泳道，列出各自的任务。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	真实项目地图显示已激活的里程碑及关联任务，产品没有 Lab 风格任务短编号。
+流程步骤	C2-03	/work/project/p-atlas?tab=timeline	时间线：从创建到截止的条形，顶部是里程碑。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实项目时间轴显示正式计划和任务日期。与 Lab 的密度、范围和任务数据不同。
+流程步骤	C2-04	/work/project/p-atlas?tab=graph	关系图：选择节点查看关联；展开可包含全部任务。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	当前关系图加载实际项目和工作项，截图在原生 SVG 绘制完成后取得。Lab 另含更多节点类型和关系。
+流程步骤	C2-05	/work/project/p-atlas?tab=activity	动态记录了谁改了什么。	对应状态	可见差异	部分步骤已验证	合并工作树 · Web	Lab 直接显示一条完成记录；实际活动采用日期组、时间线、页面创建及关联对象。
+流程步骤	C3-01	/home	在记录框里输入并按 Enter，任务会进入“收集箱”项目。在任何页面按 ⌘K 输入一句话也一样。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	真实任务已保存，页面显示可打开任务的通知；Lab 为记录前的默认首页。
+流程步骤	C3-02	/work?project=p-inbox	记录的任务先放在“收集箱”项目里。打开后可以分配或移到别的项目。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	筛选收集箱后选择刚保存的任务。Lab 任务字段和显示密度稍有不同。
+流程步骤	C3-03	/planner	它们也会出现在规划的待安排托盘里，随时可以安排时间。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	桌面周历与右栏同时显示刚保存的待安排任务及真实 Agent 建议；种子标题与 Lab 不同。
+流程步骤	C4-01	/work	打开“项目与任务”。任务按需要谁行动来分组。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	当前 Work 项目任务列表按实际状态分组，显示实际任务标题和日期、优先级等字段；Lab 短编号没有对应产品数据。
+流程步骤	C4-02	/work/new	新建任务：输入标题，选择项目，并分配给成员或智能体。点击“创建任务”。	对应状态	布局接近	部分步骤已验证	专项隔离构建	520 像素宽抽屉与 Lab 一致，标题距抽屉顶缘 23 像素，首个输入框为 126 像素（Lab 为 124）。任务表单保留区别于 Lab 的现有项目和成员控件。
+流程步骤	C4-03	/work/task/t-5	任务详情抽屉打开。可直接修改优先级、截止日期或负责人，改动会自动保存。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实新任务的抽屉有详情、计划与运行、历史三栏，标题和两列属性已对齐设计。产品使用正式任务标题；没有 Lab 风格的短编号。
+流程步骤	C5-01	/work/task/t-2	打开分配给智能体的任务，进入“计划与运行”。	对应状态	可见差异	待验证	C10 实际应用	产品已打开计划与运行标签，参考画面从任务详情标签开始。
+流程步骤	C5-02	/work/task/t-28	智能体起草计划；逐项采纳或舍弃，然后开始运行。	近似状态	可见差异	关键结果已验证	专项隔离构建	真实模型生成正式三步草稿。Lab 用运行样式列表，产品区分草稿和已生效的计划版本。
+流程步骤	C5-03	/work/task/t-21	实时进度条显示步骤、用时与花费；结束后出现产出。	近似状态	可见差异	关键结果已验证	专项隔离构建	真实 Work 任务运行中显示用时，提交并接受后显示固定产物、已完成 0／已开始 1 步及实际 12,904 个 token。费用无已报告数据；历史范围截至提交且不含其后的模型步结束事件。该本地运行只保留原有授权 Space 工具的可见 schema。
+流程步骤	C6-01	/work/task/t-2	打开分配给智能体的任务。发表评论，再在“历史”里查看早期版本。	对应状态	可见差异	关键结果已验证	合并工作树 · Web	打开分配给 QA Native Planner 的真实任务，发布评论后在历史里展开早期版本并看到保存的旧正文。
+流程步骤	C6-02	/work/task/t-17	计划与运行：这次运行已完成。检查证据后“采纳并完成”，或“要求修改”。	对应状态	可见差异	关键结果已验证	合并工作树 · Web	在正式任务的“计划与运行”中查看真实智能体提交说明与固定产物，填写人工独立复算依据。采纳并完成后回读任务已完成；其他候选也显示要求修改入口。
+流程步骤	C6-03	/work/task/t-7	删除任务。提示条会提供 8 秒的撤销。	对应状态	布局接近	关键结果已验证	整合预览	两侧均完成删除并显示撤销提示；浮层位置和测试任务不同。
+流程步骤	C6-04	/work/trash	删除的任务保留在回收站。可恢复，或长按确认永久删除。	对应状态	布局接近	关键结果已验证	合并工作树 · Web	工作项已进入实际回收站，界面显示恢复与永久删除入口；Lab 流程初始取景为回收站空态。
+流程步骤	C7-01	/work	分组列表，可在上方切换分组方式。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	当前 Work 项目任务列表按实际状态分组，显示实际任务标题和日期、优先级等字段；Lab 短编号没有对应产品数据。
+流程步骤	C7-02	/work?view=board	看板：在状态之间拖动卡片；为每列设置在制上限。	对应状态	可见差异	关键结果已验证	合并工作树 · Web	真实看板第一个截图从列头开始，显示已保存的进行中限额 1/2。独立成员先拖卡片到进行中，再拖向待评审，打开证据表单并提交。
+流程步骤	C7-03	/work?view=timeline	跨项目的时间线。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	当前 Work 时间线有月份日期刻度和实际创建或开始到到期的任务段；本组任务日期范围较短。
+流程步骤	C7-04	/work?view=workload	工作量：每个人的未完成任务与容量对比。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前 Work 工作量按负责人展示真实未完成任务和状态分段。设备未配置 Lab 的每人负载阈值。
+流程步骤	C7-05	/work?view=calendar	日历：按天查看截止日期。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	当前 Work 月历显示真实到期任务及所选日期摘要。与 Lab 的任务密度不同。
+流程步骤	D1-01	/session/new	首页选择工作区和智能体；输入框支持附件、@引用、/指令、计划模式、权限与模型。选择“修复不稳定的导出测试”并发送。	对应状态	布局接近	待验证	C8 实际应用	新会话中心输入区、示例与最近会话布局接近；产品已点击示例。
+流程步骤	D1-02	/session/s-demo	一轮已完成的对话：思考、折叠的工具调用、Markdown 回复、改动文件与用量。助手工作时输入会排队。	近似状态	可见差异	部分步骤已验证	C8 实际应用	产品实拍为计划完成回复；Lab 展示改动、交付与运行摘要。
+流程步骤	D2-01	/session/s-demo	展开工具组：读取、搜索、带终端输出的 shell、带 diff 的编辑，以及一次失败的网页获取。	近似状态	可见差异	关键结果已验证	合并工作树 · 录制回放	原生 Web 展开了已完成轮次的工具区，显示 Bash 命令、终端输出与两条读文件记录。此英文回放样本包含两轮；Lab 样本还展示搜索、编辑和失败获取。
+流程步骤	D2-02	/session/s-2	审批会接管输入框：操作、对象、原因、影响、风险与范围。Enter 允许，Esc 拒绝。	近似状态	可见差异	部分步骤已验证	合并工作树 · 录制回放	使用真实 Bash 录制流。工具名称、原因、命令和单次授权范围来自实际请求；原型的风险、影响列表与持续授权没有对应 Host 数据。
+流程步骤	D2-03	/session/s-3	智能体提出问题：选择选项或自己输入，然后继续。	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	使用真实录制的英语多选题。卡片显示原始选项、文本输入及提交操作，数据与 Lab 的中文单选示例有差异。
+流程步骤	D2-04	/session/s-plan	方案评审：批准后执行，或附上备注要求修改。	近似状态	可见差异	关键结果已验证	合并工作树 · 录制回放	用实际记录的 CLI 计划对照 Lab 的计费迁移计划；保留原始 Markdown、批准和发回修改两个操作。
+流程步骤	D2-05	/session/s-demo/trajectory	轨迹视图按步骤列出耗时和 tokens。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	当前真实 Web 轨迹占满对话区域，逐行显示记录中的开始时间、耗时条和 Token。实际计划会话包含系统和上下文记录，Lab 样本包含失败工具和文件改动。
+流程步骤	D3-01	/session/s-demo	一轮以改动文件卡片和展示文件结束。点击“评审改动”。	对应状态	布局接近	关键结果已验证	合并工作树 · 录制回放	真实录制会话展示本轮四个改动文件及原生评审入口。
+流程步骤	D3-02	/session/s-demo/side/review	评审标签页：逐文件查看 diff、标记已评审、全部接受。	对应状态	布局接近	关键结果已验证	合并工作树 · 录制回放	原生侧栏打开 notes.txt 的变更，将其标记为已审查后再取景。
+流程步骤	D4-01	/sessions	搜索、置顶、重命名、分支、归档与恢复。删除需长按确认，并提供撤销。	近似状态	可见差异	待验证	C12 Host / C10 客户端	产品实拍为管理页上的删除确认；Lab 为会话筛选管理表格。
+流程步骤	D4-02	/session/s-1	同样的操作也在会话标题栏菜单里；点击标题可直接重命名。	近似状态	可见差异	关键结果已验证	合并工作树 · Web	两侧都已打开会话历史记录。产品是测试计划回复，布局和记录内容与 Lab 的修复案例不同。
+流程步骤	D5-01	/chat/ch-launch	选择一个频道。成员的发言是用户消息；智能体以完整的助手回合回复。悬停消息点“转为任务”。	近似状态	可见差异	关键结果已验证	合并工作树 · 录制回放	已打开真实频道，包含成员发言、工作职责回复及悬停后可见的转任务入口。当前画面使用隔离测试记录。
+流程步骤	D5-02	/chat/ch-agents	在智能体回合上打开“智能体操作”，可重新分配、升级或冻结。结果以提示行显示。	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	从智能体回合标题右侧打开操作菜单。重新分配、升级和冻结均通过共享居中框确认。
+流程步骤	D5-03	/chat/ch-general	输入 @ 或用“发送给”菜单指定智能体。它会运行，必要时在输入框请求批准，然后回复；“打开运行”可查看其记录。	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	主图取景为真实 @ 菜单，附加图显示经原生 Duty 会话保存的回复和授权运行抽屉。
+流程步骤	D5-04	/chat/new	新建频道：小写名称、主题和成员（需要后端）。	近似状态	可见差异	部分步骤已验证	专项隔离构建	共用标题区收紧后，实拍当前频道表单已填入小写名称、主题并展开真实 Space 成员列表，选中一位成员。
+流程步骤	D6-01	/inbox	“待你处理”按类型列出等你的事项。用 J、K 上下移动。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	审批、方案、草稿按类型排布，显示四个状态标签、搜索和多选；组数和标题取自隔离 Space。
+流程步骤	D6-02	/inbox/i-1	打开审批可以看到依据。按 A 批准、按 R 拒绝，提示条提供撤销（Z）。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实审批详情含事实依据、回复及批准拒绝；产品保留审计备注和时间线。
+流程步骤	D6-03	/inbox/i-5	现在不方便？选择“稍后”和时间，到时事项会回来。	近似状态	可见差异	关键结果已验证	合并工作树 · Web	真实草稿详情已打开键盘稍后菜单；Lab 初始帧在同一类型的详情，菜单状态为后续操作。
+流程步骤	D6-04	/inbox/i-6	回复一条提及，然后标记完成（E）。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实提及详情展示多行回复和完成按钮；发件者为隔离 Space 的有效人类成员。
+流程步骤	D6-05	/inbox?tab=done	处理过的事项留在“已处理”。改主意了可以重新打开。	近似状态	布局接近	关键结果已验证	合并工作树 · Web	已处理标签显示批准的审批和标记完成的提及。
+流程步骤	D7-01	/ask	按 ⌘K，再按 Tab 切到“提问”。选一个示例，或输入问题后按 Enter。	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	提问标签、示例行及面板几何接近。产品已输入测试词且背景主页加载完成。
+流程步骤	D7-02	/ask	回答是一条助手回合，带“来源”行。可以把它保存为页面，或转为任务。	对应状态	布局接近	部分步骤已验证	C13 实际应用	实拍与 Lab 实际取景均有答案、来源及后续动作。
+流程步骤	D7-03	/work?project=p-inbox	由回答创建的任务会进入“收集箱”项目。	对应状态	布局接近	待验证	C13 实际应用	两侧都定位在任务列表；真实数据仅显示创建的任务。
+流程步骤	E1-01	/org	组织架构按圈子、岗位和任职者展示。智能体是紫色方块并带心跳；空缺岗位是虚线框。拖动平移，⌘/Ctrl + 滚轮缩放。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	正式组织图显示岗位填充环、状态图例、点阵和缩略图。组织结构取 QA Space。 当前 Lab 还增加治理和模板入口及画布下方操作。
+流程步骤	E1-02	/org?view=list	列表视图展示同样的数据，可按空缺、智能体或成员筛选。	对应状态	可见差异	待验证	整合预览	两侧列表模式均有岗位环图和表格；实拍单组成本没有 Lab 的横条分组。
+流程步骤	E1-03	/org/role/ro-qa	打开一个岗位。这个空缺岗位可以“招聘智能体”或“指派成员”。	对应状态	可见差异	部分步骤已验证	合并工作树 · Web	已打开实际空缺岗位的详情抽屉，招聘与指派按钮同时出现。岗位名称来自隔离 QA 组织。
+流程步骤	E1-04	/members	成员与智能体：Space 里的所有人在一个列表中，可按类型、圈子和状态筛选。	对应状态	布局接近	部分步骤已验证	完整构建矩阵 · Web	完整构建显示实际目录入口、卡片/表格切换和地址空间成员；独立样本成员数不同。
+流程步骤	E2-01	/org/circle/new	新建圈子：名称与宗旨必填，可选上级圈子。点击“创建圈子”。	对应状态	可见差异	待验证	C9 实际应用	圈子名称、上级和职责表单可见，页头与字段间距不同。
+流程步骤	E2-02	/org/circle/c-platform	圈子抽屉列出岗位、子圈子与历史。编辑时会检查修订版本。	近似状态	可见差异	待验证	完整构建矩阵 · Web	完整构建打开包含多项实际职责和任职者的圈子详情。真实目录尚未取到含子圈子的同一条件。
+流程步骤	E2-03	/org/circle/c-ops	岗位仍有任职者时无法归档，并说明原因。空圈子可归档，且可撤销。	对应状态	可见差异	待验证	C9 实际应用	圈子及历史存在；Lab 以图标岗位行呈现，实拍文字平铺。
+流程步骤	E3-01	/org/role/new?circle=c-eng	给圈子添加岗位：名称、宗旨，长期或临时。	对应状态	可见差异	待验证	候选实际应用	参考显示岗位类型分段，产品用职责列表文本框。
+流程步骤	E3-02	/org/role/ro-release	已有任职者的岗位：调整智能体自主程度、交接给他人，或结束任职。	对应状态	可见差异	部分步骤已验证	合并工作树 · Web	已打开实际有任职者的岗位。可查看智能体自主程度、移交岗位和结束指派。
+流程步骤	E3-03	/org/role/ro-oncall	结束任职后岗位变为空缺。可指派成员或智能体，或去招聘。	对应状态	可见差异	待验证	C9 实际应用	两侧都显示空缺和创建需求入口；标题、动作配色及位置不同。
+流程步骤	E4-01	/workforce	编制页展示待决事项。点击“招聘智能体”。	对应状态	布局接近	待验证	完整构建矩阵 · Web	完整构建首屏呈现真实招聘数、阶段连线与当前待处理空态。
+流程步骤	E4-02	/session/new?creator=hire&seed=On-call%20engineer	招聘是与组织组建者的一次对话：描述岗位，再回答它的澄清问题（圈子、自主程度、预算）。	对应状态	可见差异	部分步骤已验证	合并工作树 · Web	从真实空缺岗位进入专用原生招聘会话，岗位资料预填在原生输入区及后续需求单。实际需求单仍由人确认提交。
+流程步骤	E4-03	/session/new?creator=hire&requisition=rq-1	待审批的需求单会打开同一个会话（收件箱里也是）。审阅章程；“编辑详情”打开原表单。批准时确认范围与预算，提交需求单、创建常驻成员，并链接到试用期档案。	对应状态	可见差异	待验证	C9 实际应用	两侧为招聘会话关联需求，Lab 展示编辑、修改和批准的章程卡，旧产品为已启动状态。
+流程步骤	E4-04	/workforce/requisition/rq-1	所有者仍可在此决定。批准后开始组建；待审批的需求单仍可修订。	近似状态	可见差异	待验证	C9 实际应用	产品旧图为会话内启动状态；参考为待批准需求的专用抽屉。
+流程步骤	E4-05	/workforce/requisition/rq-4	组建进度。这一条因未配置组建而失败；点击重试会从失败的步骤继续。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	在刻意未提供组建配置的独立 QA Host 上触发实际失败，并在需求详情的进度区显示失败原因及重试。
+流程步骤	E5-01	/workforce/probation	试用中的智能体：天数、测试结果与决定时间。	对应状态	可见差异	待验证	C9 实际应用	产品为试用详情抽屉，Lab 为含三张评分卡的试用目录。
+流程步骤	E5-02	/workforce/probation/a-heddle	第 30/30 天：该做决定了。通过、延期、改进计划，或终止（长按确认）。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	展示实际试用记录与适用的结算、延期、改进和终止动作。真实记录的期限及评审数据与 Lab 的 30/30 和三维评分不同。
+流程步骤	E5-03	/workforce/probation/a-reed	改进计划有目标与截止日期；可标记达标或终止聘用。	对应状态	可见差异	部分步骤已验证	C13 实际应用	产品显示已写入评估，Lab 有警示、决策单选和备注输入。
+流程步骤	E6-01	/resident/a-weft	章程页：有一份待批准的草稿，旁边是当前章程。“对话”打开该智能体自己的会话；“提议修改”打开章程对话。	近似状态	可见差异	待验证	完整构建矩阵 · Web	完整构建加载真实已启用 Resident 的资料和章程。计费及历史不同，不补虚构业务量。
+流程步骤	E6-02	/session/new?creator=charter&resident=a-weft	以对话方式修改章程：先起草，用修改前后对比供审阅，批准后提交为新版本。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	同一原生会话内提交正式提案、重新读取真实待审批章程并并排显示当前与拟议字段，再长按批准。Lab 的参考为聊天工具发起的澄清卡。
+流程步骤	E6-03	/resident/a-weft?tab=duties	职责及其频率。	对应状态	可见差异	待验证	候选实际应用	两边均有职责标签和记录。参考页另有可见的新增控件与活动图。
+流程步骤	E6-04	/resident/a-weft?tab=autonomy	自主程度矩阵与预算。把某项能力提升为“自行执行”需要确认。	对应状态	可见差异	待验证	候选实际应用	两侧均有自主权限矩阵；参考使用逐行下拉、月预算与进度，旧图是简化能力表。
+流程步骤	E6-05	/resident/a-weft?tab=memory	记忆事实：更正错误的一条，会标记为“已更正”。	对应状态	可见差异	待验证	候选实际应用	当前 Lab 已显示记忆分层及自动召回、整理开关；产品旧证据只有空记忆标签。
+流程步骤	E6-06	/resident/a-weft?tab=threads	近期会话及其状态与花费。暂停会停止全部职责。	对应状态	可见差异	待验证	候选实际应用	两边的历史会话可以比较；Lab 行含完成状态与费用，旧图只显示一条运行记录。
+流程步骤	E7-01	/session/new?creator=offboard&resident=a-bobbin	下线是一次对话：先预览影响（职责、未完成任务、自动化、岗位），询问原因与交接，批准后才归档。	对应状态	可见差异	待验证	C9 实际应用	实拍有五步下线清单向导；Lab 使用会话式选择与下线原因的提问卡。
+流程步骤	E7-02	/workforce/offboarding/ob-1	这次下线停在了撤销权限一步。点击“继续”会从中断处接着执行。	近似状态	布局接近	关键结果已验证	合并工作树 · Web	阶段以纵向状态、进度和错误块呈现。产品使用 440 px 侧栏和六个实际阶段，Lab 画面在另一个阶段失败。
+流程步骤	E7-03	/workforce/offboarding	各下线流程的阶段与进度。	近似状态	布局接近	关键结果已验证	合并工作树 · Web	实际列表同时包含中断状态、阶段进度与已完成回执。进度按照 Host 六阶段记录。
+流程步骤	E8-01	/workforce/archived	已归档的智能体保留下线回执。点击“重新聘用”。	对应状态	可见差异	待验证	C12 Host / C10 客户端	产品已经打开归档回执，Lab 原图只显示归档目录。
+流程步骤	E8-02	/workforce/rehire/a-selvage	附上说明提出重新聘用，由所有者决定。	对应状态	可见差异	部分步骤已验证	C12 Host / C10 客户端	产品显示已提交重新聘用和操作；Lab 原图是居中理由确认框。
+流程步骤	F1-01	/automations	定时任务和规则合并在一个列表。按类型筛选，关掉开关即可暂停。	近似状态	布局接近	部分步骤已验证	专项隔离构建	宽屏列表在类型后显示执行主体。定时任务显示真实绑定会话，规则显示规则引擎。
+流程步骤	F1-02	/session/new?creator=automation&kind=schedule	“新建自动化”会打开创建者对话：描述需求，审阅定时卡片，然后点“启用”。原构建器仍在 /automations/new。	近似状态	布局接近	关键结果已验证	专项隔离构建	已使用定时专用标题、说明和示例。使用产品会话外框和实际模型选择。
+流程步骤	F1-03	/automations/au-3	编辑时会检查修订。“运行记录”标签页显示历史，可立即运行。	对应状态	布局接近	关键结果已验证	专项隔离构建	目录中的定时任务设置。
+流程步骤	F1-04	/automations/au-6	在编辑器中删除，8 秒内可撤销。	近似状态	可见差异	部分步骤已验证	专项隔离构建	由实际定时任务的详情打开删除确认，可移到回收站后撤销。
+流程步骤	F2-01	/automations?type=rule	筛选到“规则”。	对应状态	可见差异	部分步骤已验证	完整构建矩阵 · Web	实际点击规则筛选并加载两条真实记录。
+流程步骤	F2-02	/session/new?creator=automation&kind=rule	规则的创建方式相同：对话起草事件、条件与操作，再由规则卡片启用。	近似状态	布局接近	关键结果已验证	专项隔离构建	已使用自动化创建标题和规则专用示例。使用产品会话外框和实际模型选择。
+流程步骤	F2-03	/automations/au-7	已有规则及其历史与修订。	近似状态	可见差异	部分步骤已验证	专项隔离构建	同一规则详情提供规则与运行记录、修订历史；产品保留授权范围和表单控件。
+流程步骤	F3-01	/goals	顶部是北极星，下面是带关键结果的目标。可编辑北极星，并更新手动关键结果。	近似状态	可见差异	部分步骤已验证	专项隔离构建	目标以两列显示，进度环按目标信心着色。每条趋势来自隔离 Host 中持久化的关键成果记录。Lab 的目标间距及操作密度仍有差异。
+流程步骤	F3-02	/goals/new	创建目标。	近似状态	布局接近	关键结果已验证	专项隔离构建	侧栏包含标题、负责人、周期预设及固定操作栏。产品还可选择自定义日期。
+流程步骤	F3-03	/goals/o-2	编辑目标，添加或移除关键结果，查看更新历史。删除可撤销。	近似状态	布局接近	关键结果已验证	专项隔离构建	右侧表单显示已存目标和独立的关键成果进度行，标明测量来源。编辑表单现在直接提供手动记录与自动测量。
+流程步骤	F4-01	/session/s-demo	目标栏在输入框上方：暂停、继续、完成或清除。用 /goal 设置。	近似状态	布局接近	关键结果已验证	专项隔离构建	产品截图包含真实 /goal 指令和目标条，Lab 此步骤显示含交付物的示例会话。
+流程步骤	G1-01	/signals	雷达把最相关的动态放在靠近中心的位置。可按来源或相关度筛选。	近似状态	布局接近	部分步骤已验证	专项隔离构建	真实进入的信号形成雷达扇区、按强度变化的点和列表分数环。信号分布与 Lab 示例不同。
+流程步骤	G1-02	/signals/story/sg-1	打开动态后可收藏，或转为任务。	近似状态	可见差异	关键结果已验证	专项隔离构建	抽屉有信号元信息、项目和负责人字段、固定底部操作。Lab 同屏显示目标与指派，产品选择分派类型后显示对应字段。
+流程步骤	G1-03	/signals/sources	选择哪些来源进入雷达（Host 支持前仅保存在浏览器）。	近似状态	布局接近	关键结果已验证	专项隔离构建	模态包括说明、信息提示、逐行开关和横向添加入口。来源数量与 Lab 示例不同。
+流程步骤	G2-01	/dashboards	所有仪表盘及其摘要。	近似状态	布局接近	部分步骤已验证	专项隔离构建	四项 Space 指标来自真实服务，目录用可访问的图表数据生成缩略图。产品仍保留无可用图表时的默认图标。
+流程步骤	G2-02	/dashboards/new	输入名称即可创建。	近似状态	布局接近	关键结果已验证	专项隔离构建	较窄的标题对话框及单字段与 Lab 接近。
+流程步骤	G2-03	/dashboards/db-1	顶部是指标条，下面是图表。可排列、添加卡片、重写摘要或共享。	近似状态	可见差异	关键结果已验证	专项隔离构建	详情包含四项任务统计、目标进度折线、状态环图、柱图和分工列表。历史折线使用近 7 天真实目标 check-in，并按当前目标换算。任务指标仍以当期总数呈现。
+流程步骤	H1-01	/settings/general	通用：主题、强调色、密度、文字与语言即时生效，保存状态就地显示。	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	通用设置的首日选项显示周日选中。
+流程步骤	H1-02	/settings/account	账号：资料、余额、用量面板与退出登录。	近似状态	可见差异	待验证	候选实际应用	旧实拍处于未登录，参考为已有账户数据的用量和账单。
+流程步骤	H1-03	/settings/models	模型：服务商与默认模型。添加服务商、测试密钥、选择模型。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	服务商标题右侧放主按钮，已配置行显示名称徽标。实拍使用本地 QA 服务商，Lab 使用 Cantilune 和 DeepSeek。
+流程步骤	H1-04	/settings/plugins?tab=shell	内置插件：终端、Agent 循环、子智能体、网页搜索与工具。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	终端页显示实际 Shell，标明沙箱与命令审批由会话权限决定。超时和输出使用毫秒及字节。Lab 的逐命令白名单没有产品对应项。
+流程步骤	H1-05	/settings/presets	智能体预设：内置预设只读，复制后再修改。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	内置和自定义预设分组显示，预设行增加名称徽标并保留默认标记与行尾操作。产品显示真实模式和 QA 预设。
+流程步骤	H1-06	/settings/shortcuts	快捷键：点击“录制”并按下组合键。冲突时会先询问再替换。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	按通用、导航、会话及消息输入等用途展示，设置页行距加宽。产品使用当前宿主注册的命令和当前设备键位。
+流程步骤	H2-01	/plugins	浏览并搜索市场。分类筛选，已安装的插件带有开关。	对应状态	可见差异	待验证	候选实际应用	插件分类画面接近，目录来源、评分及安装量字段不同。
+流程步骤	H2-02	/plugins/pl-figma	打开插件：它做什么、要哪些权限，然后安装。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	右侧详情宽度接近。已随宿主提供的包显示实际来源和版本；本轮取景尚缺 Lab 的安装主按钮及权限摘要。
+流程步骤	H2-03	/plugins/install	从包、Git、压缩包或本地路径安装。输入来源并继续。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	居中四标签、自动聚焦和各来源输入已实际加载。返回路径、注册表、帮助及信任提示使产品对话框更高。
+流程步骤	H2-04	/plugins/pl-github	已安装的插件：启用或停用、配置，或移除（可撤销）。	近似状态	可见差异	待验证	C9 实际应用	产品实拍是翻译插件配置；参考是 GitHub 插件配置。
+流程步骤	H2-05	/plugins?tab=installed	“已安装”标签列出你已有的插件。	对应状态	可见差异	待验证	候选实际应用	产品列出内置扩展；Lab 为已安装扩展卡片及开关。
+流程步骤	H3-01	/home	按 ⌘K 或点击“搜索”行：跳转、新建、搜索或提问。方向键移动，回车打开，Esc 关闭。	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	命令面板尺寸、分类和预览分栏接近；通过方向键已选中收件箱。
+流程步骤	H3-02	/home	“提问”标签：回答会引用 Space 页面，可保存为页面或任务。	对应状态	布局接近	待验证	C13 实际应用	实际打开的 Lab 参考与产品均显示答案、来源和后续操作。
+流程步骤	H3-03	/work/new?into=p-inbox	从面板新建任务会打开新建窗口，并默认选中“收集箱”项目。	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	新建任务窗默认选中实际「收集箱」项目。
+流程步骤	H4-01	/session/s-demo/side/files	文件：打开 Markdown 文件进行预览。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	文件树已完成加载，左侧为真实已完成的计划会话。参考图使用改动与交付会话，文件种类及目录展开状态不同。
+流程步骤	H4-02	/session/s-demo/side/terminal	终端：试试 ls 或 pnpm test。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	终端已经进入可交互的 zsh，显示执行结果和新提示符；参考使用不同命令及会话内容。
+流程步骤	H4-03	/session/s-demo/side/browser	浏览器：沙箱内，仅 http 和 https。	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	浏览器右栏显示地址及成功加载的本地预览。参考使用外部文档页和不同的会话背景。
+流程步骤	H4-04	/session/s-plan/side/plan	计划标签页显示待评审的方案。用全屏按钮可展开任一标签页。	近似状态	布局接近	部分步骤已验证	合并工作树 · 录制回放	右侧显示原始 Markdown 计划和当前待评审状态。标签栏使用本机可持久化的文档标签，标题与设计样本不同。
+流程步骤	H5-01	/system/chrome/update	有可用更新：更新内容、下载进度、重启。	对应状态	布局接近	待验证	隔离桌面	两个取景均显示更新下载进度；完成后的重启动作另见桌面实操记录。
+流程步骤	H5-02	/system/chrome/mandatory	强制更新：无法关闭，只能更新或退出。	对应状态	布局接近	待验证	隔离桌面	强更卡片位置、颜色和主要操作接近。
+流程步骤	H5-03	/system/chrome/quit	退出确认：列出运行中的智能体和草稿。	对应状态	布局接近	待验证	隔离桌面	原生退出确认的信息与行动结构接近，背后页面不同。
+流程步骤	H5-04	/system/chrome/offline	离线指示：切换离线再恢复。	近似状态	可见差异	关键结果已验证	合并工作树 · 桌面	隔离 macOS 窗口真实断开时显示连接丢失并保留会话。Lab 主图为在线演示及显式强制离线控件。
+流程步骤	PL-01	/planner	周视图显示你的时间块。周三有重叠，提示条可以一键处理。	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	周历显示重叠和解决动作，右栏同时显示可接受或忽略的建议。
+流程步骤	PL-02	/planner	把托盘里的任务拖到日程上；拖动时间块可移动，拉它的下边缘可调整时长。	近似状态	布局接近	关键结果已验证	合并工作树 · Web	保留桌面周视图；重叠已解决，另一个时间块通过键盘缩短了 15 分钟。
+流程步骤	PL-03	/planner	智能体会在侧栏建议时间块。接受即加入你的计划，也可以忽略。	近似状态	布局接近	关键结果已验证	合并工作树 · Web	周历右栏含两条 Agent 建议及各自关联任务，支持接受和忽略。Lab 样例多一段 Agent 原因。
+控件	ask-answer	/ask	提问回答与来源	对应状态	可见差异	待验证	C10 实际应用	同一居中问答外壳；产品来源在回复内展开，占满滚动区，Lab 的回复后动作栏在首屏直接可见。
+控件	ask-answer-task	/ask	由提问答案新建任务	对应状态	可见差异	待验证	C10 实际应用	Lab 在原问答弹窗显示转换完成提示，产品主图已进入转换后的任务详情。取景阶段不同。
+控件	ask-tab-01	/ask	切换标签 全部	对应状态	布局接近	待验证	C8 实际应用	居中面板、全部标签、左右目录与预览栏接近。
+控件	ask-tab-02	/ask	切换标签 跳转	对应状态	布局接近	待验证	C8 实际应用	导航标签保持左右目录和预览分栏，实际可见入口由空间决定。
+控件	ask-tab-03	/ask	切换标签 新建	对应状态	布局接近	待验证	C8 实际应用	创建标签、选中创建项和预览栏均在同一位置。产品实际注册的创建入口较少。
+控件	ask-tab-04	/ask	切换标签 搜索	对应状态	可见差异	待验证	C8 实际应用	历史列表和预览分栏相同；产品空态提示在左侧，Lab 居中提示在预览区域。
+控件	automation-editor-rule-revisions	/automations/au-7	规则修订历史	近似状态	布局接近	部分步骤已验证	专项隔离构建	已打开真实规则的修订历史。
+控件	automation-editor-rule-runs	/automations/au-7	规则运行记录	近似状态	可见差异	部分步骤已验证	专项隔离构建	已打开真实规则的运行记录。空历史或可见记录由 Host 返回。
+控件	automations-au-3-tab-01	/automations/au-3	切换标签 运行记录	对应状态	可见差异	部分步骤已验证	专项隔离构建	产品使用可并列阅读规则列表的停靠面板，Lab 用遮罩抽屉。双方均显示已加载的运行记录。
+控件	automations-au-3-tab-02	/automations/au-3	切换标签 修订历史	近似状态	可见差异	部分步骤已验证	C9 实际应用	实际定时详情有规则和运行记录；设计单独列出的定时修订页签在产品中没有对应页面。
+控件	channels-run-transcript	/chat/ch-agents	打开频道智能体运行	近似状态	可见差异	关键结果已验证	合并工作树 · 录制回放	打开侧边运行抽屉后显示当前消息的获授权回复。
+控件	chat-address-agent	/chat/ch-general	频道发送对象菜单	近似状态	布局接近	关键结果已验证	合并工作树 · Web	输入 @ 后在整个输入框上方显示频道常驻智能体选项。
+控件	chat-agent-actions	/chat/ch-agents	频道智能体操作菜单	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	从回合标题行打开三项智能体操作。
+控件	chat-agent-escalate	/chat/ch-agents	升级频道事项	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	居中确认框说明请求将发送给章程指定的主管。
+控件	chat-agent-freeze	/chat/ch-agents	冻结频道智能体确认	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	居中冻结确认要求填写原因，并用红色按钮确认冻结。
+控件	chat-agent-reassign	/chat/ch-agents	重新分配智能体	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	居中弹窗内已选择获准接手原请求的常驻智能体。
+控件	circle-edit	/org/circle/c-eng	编辑圈子	对应状态	可见差异	待验证	C8 实际应用	右栏表单接近；产品有独立面包屑及更深遮罩，Lab 显示嵌入式成员区和不同字段排列。
+控件	dashboard-add-card	/dashboards/db-1	添加仪表盘卡片	近似状态	可见差异	部分步骤已验证	专项隔离构建	实际新增卡片弹窗。Lab 是三列类型网格及按类型表单，产品使用较窄横排选项。
+控件	dashboard-arrange	/dashboards/db-1	排列仪表盘卡片	近似状态	可见差异	部分步骤已验证	专项隔离构建	已实际进入编排，产品按卡显示文字操作和长行布局，Lab 将图标归到卡片右上。
+控件	dashboard-more	/dashboards/db-1	仪表盘更多操作菜单	近似状态	可见差异	待验证	C8 实际应用	产品主图未打开菜单，Lab 显示重命名、复制和删除项。需使用实际菜单截图。
+控件	dashboard-share	/dashboards/db-1	共享仪表盘	对应状态	布局接近	部分步骤已验证	专项隔离构建	实际打开分享、生效和真实链接。更新后开关、链接与复制同行，居中大小接近。
+控件	desktop-offline-reconnecting	/system/chrome/offline	桌面重新连接	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	浏览器中的真实 Host 重连提示及保留的首页内容。
+控件	desktop-offline-toggle	/system/chrome/offline	桌面离线状态	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	浏览器与真实 Host 中断连接时保留已加载的首页，并停用写入。与 Lab 的离线切换演示场景不同。
+控件	desktop-quit-tray	/system/chrome/quit	桌面退出时保留托盘运行	近似状态	可见差异	关键结果已验证	合并工作树 · 桌面	Lab 点击后显示原型的绿色托盘留驻提示。macOS 产品实际隐藏窗口，再通过系统重新打开原生窗口。截图显示恢复后的同一会话和未发送草稿。
+控件	desktop-update-download	/system/chrome/update	桌面更新下载进度	对应状态	可见差异	待验证	隔离桌面	真实 Electron 下载进度在更新说明之后，并显示取消下载。Lab 进度在说明之前且主按钮展示进度。
+控件	desktop-update-restart	/system/chrome/update	桌面更新下载完成	对应状态	布局接近	待验证	隔离桌面	实际已下载提示、按钮左右顺序及居中布局接近。此图只验证就绪提示。
+控件	entry-onboarding-credit	/entry/onboarding?step=credit	引导赠送额度	对应状态	可见差异	待验证	专项隔离构建	Lab 是已获额度卡片及下一步，产品取景为准备额度，存在真实账户阶段与版式差异。
+控件	entry-reauth-dialog	/entry/reauth	过期后打开重新登录抽屉	近似状态	可见差异	关键结果已验证	专项隔离构建	原历史主图为居中浮层；更新证据需单独复核贴右重新登录和保留草稿。
+控件	entry-sign-in-locked	/entry/sign-in?email=lin@moonloom.dev&pw=locked	登录频率限制	对应状态	可见差异	待验证	专项隔离构建	左侧品牌布局接近。产品错误显示为单行红字，Lab 是带图标的粉色警示区；粉色输入覆盖来自凭据遮挡。
+控件	entry-sign-in-wrong-password	/entry/sign-in?email=lin@moonloom.dev&pw=wrong	登录密码不正确	对应状态	可见差异	待验证	专项隔离构建	产品单行红字与 Lab 的带图标警示容器不同，输入区已遮挡。
+控件	entry-space-sso	/entry/space-login	使用 SSO 登录 Space	近似状态	可见差异	关键结果已验证	专项隔离构建	当前 Web 构建使用原生入口的深蓝至紫色品牌区，含官方标志和两张真实产品插画。名称和密码与单点登录为互斥标签；已配置此 Space 的隔离身份提供方。
+控件	file-code	/space/files	文件预览 writer.ts	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	已授权源文件，显示行号与 TypeScript 高亮。
+控件	file-csv	/space/files	文件预览 agent-budget.csv	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实 CSV 显示网格、列号和底部标签。Lab 为静态表格。
+控件	file-excel	/space/files	文件预览 q4-metrics.xlsx	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实 XLSX 保留原样式、单元格和工作表工具栏。Lab 为静态表格。
+控件	file-html	/space/files	文件预览 landing-preview.html	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	用内嵌预览展示 QA HTML 文件自身的内容和样式。
+控件	file-image	/space/files	文件预览 architecture.png	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	显示挂载目录里的真实 PNG，工具栏含缩放及下载。
+控件	file-json	/space/files	文件预览 package.json	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	真实 JSON 文件以带行号的高亮源码呈现。
+控件	file-log	/space/files	文件预览 nightly-build.log	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	真实日志显示行号以及其中的警告和成功状态。
+控件	file-markdown	/space/files	文件预览 export-ordering.md	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	Markdown 按文档内容排版，保留源文件操作。
+控件	file-pdf	/space/files	文件预览 handbook.pdf	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	显示两页 QA 文档的第一页。页数和默认倍率与设计稿样例不同。
+控件	file-word	/space/files	文件预览 product-spec.docx	对应状态	布局接近	关键结果已验证	整合预览	真实 DOCX 已渲染成分页预览，目录、文件树和右侧阅读器接近，测试文档内容不同。
+控件	file-yaml	/space/files	文件预览 cordis.yml	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	真实 YAML 文件以带行号的高亮源码呈现。
+控件	goal-key-result-check-in	/goals	更新关键结果进度	对应状态	布局接近	部分步骤已验证	C8 实际应用	居中进度与备注表单、遮罩和操作位置接近，产品保留路径栏。
+控件	goal-north-star-edit	/goals	编辑北极星目标	对应状态	布局接近	待验证	C8 实际应用	居中目标编辑、浮层尺寸和操作位置接近，产品增加路径和一个空的扩展输入。
+控件	inbox-approve-undo	/inbox/i-1	批准审批与撤销提示	近似状态	可见差异	关键结果已验证	合并工作树 · Web	实际使用共享 Toast 提示撤销，位置在顶部。产品在 8 秒内标记待提交，Host 成功记录后才显示已批准。
+控件	inbox-multi	/inbox	收件箱多选	对应状态	布局接近	待验证	整合预览	左栏选择框、批量工具条和右侧空详情都出现；取景中产品勾选了一条。
+控件	inbox-snooze	/inbox/i-5	稍后处理时间菜单	对应状态	可见差异	待验证	C8 实际应用	双方都已打开实际稍后菜单，产品菜单紧靠详情底部的操作组，Lab 按照详情右缘展开。
+控件	inbox-tab-01	/inbox	切换标签 全部未处理	对应状态	布局接近	待验证	整合预览	选中全部未读标签、左侧分组与右侧空详情保持相同结构，行数随数据变化。
+控件	inbox-tab-02	/inbox	切换标签 稍后	对应状态	布局接近	待验证	整合预览	提醒标签、左列表和右侧空详情相同；产品增加状态介绍行。
+控件	inbox-tab-03	/inbox	切换标签 已处理	对应状态	布局接近	待验证	整合预览	已处理标签、日期分组及详情占位接近，产品实际历史行数更多。
+控件	org-autonomy-menu	/org/role/ro-release	岗位自主程度菜单	近似状态	布局接近	部分步骤已验证	专项隔离构建	岗位侧栏打开真实自主程度菜单。菜单可以打开该任职者的操作授权矩阵或成员档案。
+控件	org-tab-01	/org	切换标签 列表	对应状态	可见差异	待验证	整合预览	Lab 已切换到独立组织列表，显示岗位统计、环图、费用条及岗位表。实拍停在圈子树，右侧仍打开 QA Release Steward 岗位详情，列表标签的目标状态未证实。
+控件	palette-all	/home	命令面板全部	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	命令面板显示分类、已安装入口和选中预览。Lab 路由字段没有对应的产品路由。
+控件	palette-create	/home	命令面板新建	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	实际可创建会话和任务。参考里有更多创建入口。
+控件	planner-accept-proposal	/planner	接受智能体提议	对应状态	布局接近	部分步骤已验证	专项隔离构建	产品显示真实已放置时间块及仍待处理提议。截图在通知消失后，Lab 保留底部通知。
+控件	planner-new-block	/planner	新建时间块	对应状态	可见差异	待验证	整合预览	两侧均打开新建侧栏。Lab 自动聚焦必填标题，默认事件，有独立日期和双时间选择。实拍默认专注、标题未聚焦，日期并入两个原生日期时间框。
+控件	planner-resolve	/planner	处理日程重叠	对应状态	布局接近	部分步骤已验证	专项隔离构建	冲突计划已保存后回到周视图，主时间网格与右侧列接近，产品截图在通知消失后。
+控件	planner-tab-01	/planner	切换标签 日	对应状态	可见差异	待验证	整合预览	两侧都切到日期为 23 日的日视图。Lab 还有冲突横幅和智能体提议区，实拍右栏只显示待安排项目，无法核对设计中的冲突与提议状态。
+控件	plugin-remove	/plugins/pl-github	移除插件确认	对应状态	可见差异	关键结果已验证	C9 实际应用	Lab 打开 GitHub 移除确认，含取消与红色移除按钮。实拍是右侧插件设置和开关，未进入移除确认。
+控件	plugins-tab-01	/plugins	切换标签 已安装	对应状态	可见差异	待验证	C8 实际应用	两侧显示已安装标签。Lab 是已安装外部插件卡片，含搜索／分类、启用开关和详情入口。实拍首屏是内置组件纵向说明列表，没有对应已安装插件卡片。
+控件	probation-choice-end	/workforce/probation/a-heddle	试用期终止及长按确认选项	对应状态	可见差异	待验证	C13 实际应用	Lab 在统一试用评审侧栏选中终止，保留评估图、其他决策、备注和红色长按动作。实拍是另一个终止确认子侧栏，只看到确认说明，未看到完整选中态和长按操作区。
+控件	probation-choice-extend	/workforce/probation/a-heddle	试用期延期选项	近似状态	可见差异	待验证	C8 实际应用	Lab 已选延长并展示延期时长选项及提交区。实拍只打开 Knowledge Assistant 试用详情，尚未进入延期表单，时长选择与确认未出现。
+控件	probation-choice-improve	/workforce/probation/a-heddle	试用期改进计划选项	对应状态	可见差异	部分步骤已验证	C13 实际应用	实拍已打开改进计划的独立表单，含改进内容和截止日期。Lab 是在统一评审侧栏中选中改进计划，原有评估图、分数、其他选项及底部提交动作仍可见。
+控件	probation-decision	/workforce/probation/a-heddle	试用期决定	对应状态	可见差异	待验证	C8 实际应用	Lab 已退出侧栏并显示评审已提交提示。实拍仍在录入试用延期的侧栏中，延期天数和确认操作尚未完成。
+控件	resident-a-weft-tab-01	/resident/a-weft	切换标签 能力配置	对应状态	可见差异	待验证	C8 实际应用	能力配置标签已选中，实拍可见模型、系统提示词和技能。共有页头缺少 Lab 的预算弧、关键指标趋势、日活热图和最近运行色条，活跃度区为空。
+控件	resident-a-weft-tab-02	/resident/a-weft	切换标签 职责	对应状态	可见差异	待验证	C8 实际应用	职责标签已选中，实拍显示真实职责条目。共有页头没有 Lab 中的任务与费用趋势、日活热图和最近运行色条。
+控件	resident-a-weft-tab-03	/resident/a-weft	切换标签 自主程度	对应状态	可见差异	待验证	C8 实际应用	自主程度标签已选中，实拍显示自主权矩阵。共有页头的预算比率只剩数字，缺少 Lab 的预算弧、活跃度热图与最近运行色条。
+控件	resident-a-weft-tab-04	/resident/a-weft	切换标签 记忆	对应状态	可见差异	待验证	C8 实际应用	记忆标签已选中且实拍显示空态。Lab 标签标示有两项记忆，同时可见预算弧、日活热图和最近运行色条，当前证据没有覆盖有数据的记忆状态。
+控件	resident-a-weft-tab-05	/resident/a-weft	切换标签 会话	对应状态	可见差异	待验证	C8 实际应用	会话标签已选中且实拍见真实会话。共有页头的任务量与开销缺少 Lab 所示趋势，活跃度和最近运行色条也无法核对。
+控件	resident-actions	/resident/a-weft	常驻成员操作菜单	近似状态	布局接近	部分步骤已验证	专项隔离构建	成员操作菜单从已转正的 Analyst 档案进入。可打开可见岗位、能力配置、自主程度、记忆、职责暂停和下线。
+控件	resident-autonomy-confirmation	/resident/a-weft?tab=autonomy	提高自主程度确认	近似状态	可见差异	关键结果已验证	专项隔离构建	按操作调整「联系成员」后展示当前值、拟议值和长按批准。操作级别沿用 Host 的上限。
+控件	resident-charter-draft	/resident/a-weft	编辑章程草稿	近似状态	可见差异	待验证	C8 实际应用	Lab 在章程标签内联编辑草稿并显示底部操作及修订历史。实拍打开带权限下拉的独立章程侧栏，当前画面没有并列的草稿与历史。
+控件	resident-memory-edit	/resident/a-weft?tab=memory	更正常驻成员记忆	近似状态	可见差异	关键结果已验证	专项隔离构建	当前事实保留来源会话、事件号、生效时间和可信度。打开纠正表单后填写理由，确认时将该事实移出当前记忆。
+控件	role-assign	/org/role/ro-qa	指派空缺岗位	对应状态	可见差异	待验证	C13 实际应用	两侧均进入指派选择。Lab 保留岗位详情且在其上打开居中弹窗，显示目标岗位名、成员项与底部确认。实拍用另一层右侧表单，动作紧跟选择框，底层岗位详情不在右侧。
+控件	role-handoff	/org/role/ro-release	交接已有岗位	对应状态	可见差异	待验证	C13 实际应用	两侧均进入交接选择。Lab 在已有任职的岗位详情上打开居中交接弹窗并保留岗位名和底部操作。实拍是右侧独立交接表单，动作放在表单顶部区域。
+控件	session-background-activity	/session/s-demo	会话后台任务列表	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	会话头部的后台任务弹层显示仍在运行的任务、停止控件与实际输出。Lab 弹层更靠右，背景为完整编辑器交付回合。
+控件	session-child-activity	/session/s-demo	会话子智能体列表	近似状态	布局接近	关键结果已验证	合并工作树 · 录制回放	会话头部展开子智能体目录，显示正在运行的子会话、真实运行指示和进入按钮。Lab 的菜单靠右，使用不同会话背景。
+控件	session-file-preview	/session/s-demo/side/files	文件侧栏 Markdown 预览	对应状态	可见差异	待验证	C8 实际应用	Lab 的右侧文件预览已展示 Markdown 标题、列表和表格。实拍右栏仍在加载，且会话有上下文超限错误，没有已加载文件内容。
+控件	session-goal-actions	/session/s-demo	会话目标菜单	对应状态	布局接近	部分步骤已验证	专项隔离构建	确实打开目标更多菜单，展示真实可用操作，测试会话没有 Lab 的文件交付上下文。
+控件	session-goal-paused	/session/s-demo	会话目标已暂停	近似状态	可见差异	部分步骤已验证	专项隔离构建	实际已暂停，产品按钮仍使用紧凑图标，Lab 将继续文字与更多控制分开。
+控件	session-header-actions	/session/s-1	会话操作菜单	对应状态	可见差异	待验证	C8 实际应用	实拍已打开会话头部菜单且支持 Lab 的五个操作，增加复制 Session ID 和快捷键，并把取消置顶提到第一项。头部有两个更多入口，背景为上下文超限错误态，和 Lab 的空闲成功会话有差异。
+控件	session-list-actions	/sessions	会话列表行操作	对应状态	可见差异	待验证	C8 实际应用	实拍在置顶行打开操作菜单，保留 Lab 的核心操作。列表缺消息数列，菜单新增复制 Session ID 和快捷键，置顶和重命名顺序互换。
+控件	session-s-demo-tab-01	/session/s-demo	切换标签 轨迹	对应状态	布局接近	部分步骤已验证	合并工作树 · 录制回放	新版真实轨迹占满会话主区，显示询问、耗时、Tokens、失败四指标及工具轨迹。另一控件单独实拍真实错误。
+控件	session-title-rename	/session/s-1	会话标题就地改名	对应状态	布局接近	待验证	C8 实际应用	两侧均在会话头部原位显示可编辑标题。实拍输入框有紫色焦点边框，标题已经输入，正文仍显示载入历史。Lab 背景显示已经加载的消息。
+控件	session-tool-edit	/session/s-demo	查看文件编辑差异	对应状态	布局接近	部分步骤已验证	实际 Host 录制回放	两侧都在会话里展开文件编辑详情，显示文件路径和有红绿增删标记的差异。Lab 从带汇总的一组工具调用展开，实拍从单条编辑记录展开。
+控件	session-tool-error	/session/s-demo	查看失败的网页获取	近似状态	可见差异	关键结果已验证	合并工作树 · 录制回放	当前原生 Web 在工具行保留测试地址，展开后在淡红结果区显示记录的失败。Lab 使用请求超时示例；此样本为隔离 Host 拒绝非公网地址。
+控件	session-tool-group	/session/s-demo	展开工具调用组	对应状态	可见差异	部分步骤已验证	实际 Host 录制回放	Lab 展开一组工具调用，顶部汇总次数、失败、变更和用时。实拍把工具记录与思考逐行交错展示，底部另有已编辑文件汇总，未呈现对应的工具调用组合区。
+控件	session-tool-read	/session/s-demo	查看读取文件工具结果	对应状态	布局接近	部分步骤已验证	实际 Host 录制回放	两侧都从文件读取行原位展开实际内容。实拍用有行号的代码区域显示返回内容，Lab 把简短回读放在工具组内。
+控件	session-tool-shell	/session/s-demo	查看终端工具输出	对应状态	布局接近	部分步骤已验证	实际 Host 录制回放	两侧都展开 shell 工具行，并在会话内显示命令和输出。Lab 展示测试命令，实拍展示实际目录列举及输出文件名。
+控件	settings-account-signout	/settings/account	退出登录确认	对应状态	布局接近	部分步骤已验证	隔离桌面	两侧都在账号与用量页面叠加退出确认，包含说明、取消及确认。Lab 的危险按钮为红色，实拍为黑色，并在弹窗顶部显示返回路径。
+控件	settings-account-tab-01	/settings/account	切换标签 每周	近似状态	可见差异	关键结果已验证	专项隔离构建	Token 活动使用真实 Host 日期桶折线和面积，并保留下方余额及原有详细用量。隔离样本只有一个活跃周。
+控件	settings-account-tab-02	/settings/account	切换标签 累计总量	近似状态	可见差异	关键结果已验证	专项隔离构建	累计总量用横条显示报告中已归类的模型，用量没有模型归类时保留单独一行。隔离数据只有一个模型。
+控件	settings-account-topup	/settings/account	充值对话框	近似状态	布局接近	关键结果已验证	专项隔离构建	余额卡片打开充值确认，Web 按钮指向 Host 提供的隔离 Platform 地址。Cantilune 会将原生入口交给共享 Platform 浮层。
+控件	settings-edit-model	/settings/models	编辑模型服务商	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	通过服务商行上的编辑操作打开 Host 已保存的 API 配置。密钥在截图中遮盖。
+控件	settings-general-tab-01	/settings/general	切换标签 周日	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	通用设置的首日选项显示周日选中。
+控件	settings-model-add	/settings/models	添加模型服务商	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实提供商与自定义模型 API 标签已加载；参考的安全提示与固定底栏样式不同。密钥字段已遮盖。
+控件	settings-plugins-tab-01	/settings/plugins	切换标签 Agent 循环	对应状态	可见差异	待验证	C8 实际应用	两侧都选中 Agent 循环。Lab 有最大轮次、失败重试、循环保护、压缩阈值和推理强度。实拍仅显示并行工具调用数与保存操作。
+控件	settings-plugins-tab-02	/settings/plugins	切换标签 子智能体	对应状态	可见差异	待验证	C8 实际应用	两侧都选中子智能体并显示深度和并行限制。Lab 以纵向设置行提供继承权限和模型下拉框，实拍将两项限制并列，下方是代选模型开关和保存按钮。
+控件	settings-plugins-tab-03	/settings/plugins	切换标签 网页搜索	对应状态	可见差异	待验证	C8 实际应用	两侧都选中网页搜索。Lab 展示引擎、密钥、结果数量、抓取与域名设置，实拍仅展示 SearXNG 基础地址及保存。
+控件	settings-plugins-tab-04	/settings/plugins	切换标签 工具	对应状态	可见差异	待验证	C8 实际应用	Lab 将读文件、编辑、搜索、命令等工具列为逐项开关。实拍用两列可展开插件卡显示运行状态，画面没有对应的逐项工具开关。
+控件	settings-plugins-tab-05	/settings/plugins	切换标签 严格	近似状态	可见差异	部分步骤已验证	专项隔离构建	Lab 在终端页用分段控件显示「严格」。产品最接近的真实选择在「设置 → 自主程度 → 默认权限」，已选「仅可查看」；Host 将它映射为 read-only 沙箱和 ask 审批，用于之后创建的会话。
+控件	settings-plugins-tab-06	/settings/plugins	切换标签 关闭	近似状态	可见差异	部分步骤已验证	专项隔离构建	Lab 在终端页显示「关闭」已经选中。产品对应「完全权限」预设（danger-full-access 沙箱模式与 never 审批），此图实拍部署现有风险确认，完全权限尚未启用。
+控件	settings-preset-actions	/settings/presets	Agent 预设操作菜单	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	已保存的自定义预设显示行尾操作。
+控件	settings-preset-built-in	/settings/presets	查看内置 Agent 预设	对应状态	可见差异	待验证	C8 实际应用	Lab 从右侧打开内置预设的表单，以禁用字段展示名称、说明、模型和工具。实拍在中央弹窗中展示标准模式的配置源码。
+控件	settings-preset-new	/settings/presets	新建 Agent 预设	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	新建预设表单显示名称、描述、指令和可选文件工具。
+控件	settings-shortcut-record	/settings/shortcuts	录制快捷键	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	设置列表原位录制快捷键，命令按搜索结果定位。
+控件	sidebar-account	/home	侧栏账号菜单	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	显示实际本地账号菜单。此账号无云端配额。
+控件	sidebar-collapse	/home	收起侧边栏	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	Web 侧栏收起为 56 px 图标栏。
+控件	sidebar-search	/home	侧栏会话搜索	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	打开侧栏会话筛选且输入框获得焦点。
+控件	signals-severity	/signals	信号级别筛选菜单	近似状态	可见差异	部分步骤已验证	C10 实际应用	Lab 展开级别菜单并保留多级信号列表。实拍选中紧急级别，菜单已收起，结果区显示当前筛选无匹配。
+控件	signals-to-task	/signals/story/sg-1	信号转为任务	近似状态	可见差异	部分步骤已验证	专项隔离构建	实际转换后显示已创建的任务链接，Lab 同时保留状态通知和右下紫色任务入口。
+控件	space-database-new	/space/databases	定义数据库抽屉	对应状态	布局接近	待验证	C13 实际应用	两侧均打开右侧新建数据库抽屉，提供名称、属性类型、添加属性和底部创建操作。产品已填入名称并增加了一个日期属性，Lab 展示初始表单。
+控件	space-database-row	/space/db/db-roadmap	数据库行编辑抽屉	近似状态	可见差异	关键结果已验证	合并工作树 · Web	从数据库表格打开选中行的编辑侧栏，显示已保存的名称和自定义字段。
+控件	space-database-row-new	/space/db/db-roadmap	数据库新建行抽屉	近似状态	可见差异	关键结果已验证	合并工作树 · Web	在页面的新增行动作后，真实数据库增加一行并直接显示内联名称字段。
+控件	space-database-schema	/space/db/db-roadmap	数据库属性抽屉	对应状态	可见差异	待验证	C13 实际应用	Lab 在右侧抽屉内列出属性、类型和新增字段表单。实拍使用中央属性弹窗，现有字段及可选的属性类型以更紧凑的布局呈现。
+控件	space-database-view-add	/space/db/db-roadmap	数据库视图添加菜单	对应状态	可见差异	待验证	C13 实际应用	两侧都通过标签栏加号打开创建视图菜单。Lab 为单列文字选项，实拍为带图标的双列选择面板。
+控件	space-db-db-roadmap-tab-01	/space/db/db-roadmap	切换标签 按状态	对应状态	布局接近	待验证	C8 实际应用	两侧都选中看板视图并按字段分组显示卡片。Lab 同屏呈现多个状态列，实拍的测试记录只形成一个分组和一张卡片。
+控件	space-db-db-roadmap-tab-02	/space/db/db-roadmap	切换标签 日历	对应状态	可见差异	待验证	C8 实际应用	Lab 的日历标签显示月份导航、日期网格与已安排条目。实拍虽选中日历标签，内容区域没有显示月历网格或已排条目。
+控件	space-db-db-roadmap-tab-03	/space/db/db-roadmap	切换标签 时间线	对应状态	可见差异	待验证	C8 实际应用	Lab 的时间线显示日期轴、任务轨道和跨日条。实拍虽选中时间线标签，内容区域没有显示日期轴或时间条。
+控件	space-db-db-roadmap-tab-04	/space/db/db-roadmap	切换标签 图库	对应状态	布局接近	待验证	C8 实际应用	两侧均在画廊标签中用卡片展示记录标题和属性。Lab 以多列呈现多条记录，实拍的测试库只展示一张卡片。
+控件	space-db-db-roadmap-tab-05	/space/db/db-roadmap	切换标签 提交建议	对应状态	可见差异	待验证	C8 实际应用	Lab 的提交建议表单含必填名称、领域选项、工作量和整宽提交按钮。实拍只有标题输入与小型提交按钮，页面另显示表单设置入口。
+控件	space-delete-confirmation	/space/settings/delete	删除 Space 确认	对应状态	可见差异	待验证	整合预览	两侧均有居中确认框、Space 名称输入框及取消和删除动作。Lab 还在输入框上方用独立红色警示区说明影响，实拍只显示普通说明文字和顶部返回路径。
+控件	space-member-actions	/space/members	Space 成员操作菜单	近似状态	布局接近	部分步骤已验证	专项隔离构建	真实成员行打开独立操作菜单，含显示名称、角色描述、重置密码与移除。
+控件	space-member-password-reset	/space/members	重置 Space 成员密码	近似状态	布局接近	关键结果已验证	专项隔离构建	密码重置已改为居中确认框。拍照时字段为空。
+控件	space-member-remove	/space/members	移出 Space 成员确认	近似状态	布局接近	关键结果已验证	专项隔离构建	居中移除确认标出具体成员，说明撤销空间访问和现有登录，红色按钮执行移除。
+控件	space-member-rename	/space/members	重命名 Space 成员	近似状态	布局接近	关键结果已验证	专项隔离构建	真实成员的显示名称编辑已改为居中确认框，原名称保留在可编辑字段中。
+控件	space-page-add-block	/space/page/pg-launch	添加文档块菜单	对应状态	可见差异	待验证	C13 实际应用	Lab 页面正文停在带添加块入口的状态，没有展开选项。实拍在编辑器内展开含标题、列表和其他块类型的菜单。
+控件	space-page-more	/space/page/pg-launch	页面操作菜单	对应状态	布局接近	待验证	C13 实际应用	两侧均从文档右上角省略号展开菜单，并保留回收站动作。Lab 菜单只有少量操作，实拍列表还包含更多文档操作。
+控件	space-page-template	/space/pages	新建页面模板菜单	对应状态	布局接近	待验证	整合预览	两侧均从新建页面按钮展开同样的空白页面、会议纪要和计划选项。Lab 背景按双列卡片呈现页面，实拍背景为单列页面列表。
+控件	space-pages-tab-01	/space/pages	切换标签 列表	对应状态	可见差异	待验证	整合预览	两侧均选中页面列表并有搜索及新建入口。Lab 每条的摘要紧随标题并显示相对日期，实拍将摘要与日期拆到右列，行首统一为锁形图标。
+控件	space-settings-tab-01	/space/settings	切换标签 文件夹	对应状态	可见差异	待验证	整合预览	两侧都在文件夹设置页。Lab 原位列出路径和权限标记，实拍用文件夹名称与下一行绝对路径，并在绑定表单下多出可用目录区。
+控件	space-settings-tab-02	/space/settings	切换标签 危险操作	对应状态	可见差异	待验证	整合预览	两侧都显示删除 Space 区。Lab 使用实心红色垃圾桶按钮并紧跟说明，实拍将浅红删除操作放在更宽分隔行的最右侧。
+控件	space-switcher	/home	Space 切换菜单	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	菜单显示实际成员有权访问的 Space 与管理入口。
+控件	space-wizard-purpose	/space/new	创建 Space 第二步	对应状态	布局接近	待验证	C8 实际应用	两侧均在三步向导第二步，使用用途文本框、快捷建议和底部前后导航。实拍已输入用途，Lab 展示空白提示。
+控件	space-wizard-review	/space/new	创建 Space 确认	对应状态	可见差异	待验证	C8 实际应用	两侧均在第三步，列出名称、类型、用途和权限。Lab 有显眼的蓝色确认提示带，实拍用浅色提示行，并把创建按钮文案缩短为创建。
+控件	task-delete-undo	/work/task/t-7	删除任务与撤销	对应状态	可见差异	关键结果已验证	整合预览	两侧都保留项目与任务列表和含撤销入口的删除反馈。Lab 的反馈在窗口底部居中，实拍位于内容顶部，并使用行上省略号位置与列表密度不同的实拍状态。
+控件	task-plan-draft	/work/task/t-28	任务计划草稿	近似状态	可见差异	部分步骤已验证	专项隔离构建	实际模型生成的三步草稿，可逐项选取并采纳。产品使用版本和采纳操作，Lab 使用带状态点和紫色执行按钮的行。
+控件	task-plan-live	/work/task/t-21	任务运行进度	近似状态	可见差异	部分步骤已验证	专项隔离构建	真实任务在执行，已有真实进度条和任务阶段。Lab 同一运行卡列逐项事件及耗时，产品当前卡没有逐项事件列表。
+控件	task-review	/work/task/t-17	任务产物评审	近似状态	可见差异	部分步骤已验证	专项隔离构建	真实执行已提交并显示产物、运行结果及独立验收区。Lab 用紧凑图标表列逐项工具和两个文件，实际项目有一个 QA 产物。
+控件	work-project-p-atlas-tab-01	/work/project/p-atlas	切换标签 地图	近似状态	可见差异	部分步骤已验证	专项隔离构建	新版真实项目依赖组的任务名称与标签加载。Lab 按任务状态上色并右对齐排列每组统计，实拍偏紧凑。
+控件	work-project-p-atlas-tab-02	/work/project/p-atlas	切换标签 时间线	近似状态	可见差异	部分步骤已验证	专项隔离构建	新版真实任务时间线。产品月历式画布与层级连线不同于 Lab 以日期横轴和彩色并列甘特条展示项目。
+控件	work-project-p-atlas-tab-03	/work/project/p-atlas	切换标签 关系图	近似状态	可见差异	部分步骤已验证	专项隔离构建	新版实际关系网有节点及边。实际图例和筛选占画布上方，Lab 图从同一行顶部开始并居中放置节点。
+控件	work-project-p-atlas-tab-04	/work/project/p-atlas	切换标签 动态	近似状态	可见差异	部分步骤已验证	专项隔离构建	项目实际活动已加载。产品使用按日分组的纵向时间线，Lab 首屏以绿色状态行展示。
+控件	work-project-p-atlas-tab-05	/work/project/p-atlas	切换标签 正常推进	近似状态	可见差异	部分步骤已验证	专项隔离构建	实际工作负荷、趋势和已激活里程碑已载入。当前 3 个任务和 1 个真实负责人，无 Lab 数据中的多成员成本列。
+控件	work-project-p-atlas-tab-06	/work/project/p-atlas	切换标签 已偏离	近似状态	可见差异	部分步骤已验证	C13 实际应用	两侧概览骨架相近。Lab 展示红色风险标记和已填充的任务、趋势与成员数据，实拍的进度仍为灰色空环，风险提示及已填充列表均不可见。
+控件	work-task-t-2-tab-01	/work/task/t-2	关闭任务抽屉后切换项目标签	对应状态	布局接近	部分步骤已验证	专项隔离构建	正式项目目录已有四项近 21 天真实趋势及任务分布环，实际状态只覆盖 1 个颜色。
+控件	work-task-t-2-tab-02	/work/task/t-2	切换标签 计划与运行	近似状态	可见差异	部分步骤已验证	专项隔离构建	真实已采纳计划与运行和产物都在同一侧栏，产品按计划版本与交付语义排列，Lab 行内标记和醒目动作不同。
+控件	work-task-t-2-tab-03	/work/task/t-2	切换标签 历史	对应状态	布局接近	关键结果已验证	合并工作树 · Web	打开分配给 QA Native Planner 的真实任务，发布评论后在历史里展开早期版本并看到保存的旧正文。
+控件	work-task-t-2-tab-04	/work/task/t-2	切换标签 待办	近似状态	可见差异	关键结果已验证	合并工作树 · Web	同一真实任务进入「待办」。真实状态动作及权限有独立步骤，Lab 参考把状态列为可直接选项。
+控件	work-task-t-2-tab-05	/work/task/t-2	切换标签 待评审	近似状态	可见差异	关键结果已验证	合并工作树 · Web	同一真实任务进入「待评审」。真实状态动作及权限有独立步骤，Lab 参考把状态列为可直接选项。
+控件	work-task-t-2-tab-06	/work/task/t-2	切换标签 已完成	近似状态	可见差异	关键结果已验证	合并工作树 · Web	同一真实任务进入「已完成」。真实状态动作及权限有独立步骤，Lab 参考把状态列为可直接选项。
+控件	workforce-probation-pass	/workforce/probation/a-heddle	记录通过试用期决定	近似状态	可见差异	关键结果已验证	专项隔离构建	正式结算录入任务数、总体通过率和安全结果。自动试用可在结果备注中保存单任务打分明细。三项独立能力分数需要独立的持久化字段。
+控件	mobile-home	/home	移动端首页	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	390 px 视口的真实首页和底部导航。
+控件	mobile-drawer	/home	移动端导航抽屉	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	390 px 视口的抽屉覆盖原页，并遮住其他浮层入口。
+控件	palette-filter	/home	命令面板输入过滤	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	输入 Space 后显示匹配结果。
+控件	files-code	/space/files	打开源代码文件	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	已授权源文件，显示行号与 TypeScript 高亮。
+控件	files-csv	/space/files	打开 CSV	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实 CSV 显示网格、列号和底部标签。Lab 为静态表格。
+控件	files-directory-toggle	/space/files	折叠目录树	近似状态	布局接近	部分步骤已验证	合并工作树 · Web	在实盘挂载目录树中展开 nested 后出现下级文件。设计目标取景为目录折叠。
+控件	files-filter-empty	/space/files	目录筛选无结果	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	搜索不存在的文件路径后显示无匹配结果。
+控件	files-filter-matches	/space/files	目录筛选匹配	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	输入 readme 后显示已加载的根目录和子目录匹配项。
+控件	files-manage-mounts	/space/files	管理关联目录	对应状态	可见差异	部分步骤已验证	合并工作树 · Web	从文件页打开当前 Space 的挂载目录设置。
+控件	files-markdown	/space/files	预览 Markdown	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	Markdown 按文档内容排版，保留源文件操作。
+控件	files-markdown-source	/space/files	查看 Markdown 源码	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	切换成 Markdown 源码，保留行号。
+控件	files-markdown-zoom	/space/files	放大 Markdown 预览	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	Markdown 从 100% 放大到 120%。
+控件	files-sheet	/space/files	预览电子表格	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	真实 XLSX 保留原样式、单元格和工作表工具栏。Lab 为静态表格。
+控件	files-word	/space/files	预览 Word	对应状态	布局接近	关键结果已验证	整合预览	与 Word 主图相同，真实 DOCX 分页预览已加载；保留此次实际成功图。
+控件	files-html	/space/files	预览 HTML	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	用内嵌预览展示 QA HTML 文件自身的内容和样式。
+控件	files-html-source	/space/files	查看 HTML 源码	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	真实 HTML 从页面预览切换到带行号的源码。
+控件	files-image	/space/files	预览图片	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	显示挂载目录里的真实 PNG，工具栏含缩放及下载。
+控件	files-log	/space/files	预览日志	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	真实日志显示行号以及其中的警告和成功状态。
+控件	files-pdf	/space/files	预览 PDF	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	显示两页 QA 文档的第一页。页数和默认倍率与设计稿样例不同。
+控件	files-pdf-next	/space/files	PDF 翻页	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	从 PDF 第一页切换到第二页，底部计数更新。
+控件	files-discuss	/space/files	在会话中讨论选中文件	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	从真实 Markdown 文件开启会话，草稿包含该文件的相对路径。
+控件	files-small	/space/files	窄屏文件树与预览	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	文件树独立滚动，底部导航可见；产品图中的选中 PDF 仍在读取，参考选中代码文件。
+控件	native-recovered-home	/home	标准桌面恢复后打开首页	对应状态	可见差异	部分步骤已验证	原生桌面	实拍是暗色恢复后可以交互的首页，但仍为开始使用清单。Lab 为已填充的问候首页，具备四项统计与迷你趋势、持续任务和今日规划。
+控件	reauth-draft-preserved	/entry/reauth	重登后保留的会话草稿	近似状态	可见差异	关键结果已验证	专项隔离构建	已打开贴右真实重登录抽屉，后方保留原草稿及过期提醒。Lab 显示既有账号摘要和单密码字段。
+控件	org-chart-minimap	/org	组织架构缩略图定位	对应状态	可见差异	部分步骤已验证	C8 实际应用	两侧都显示右下角小地图及底部缩放控件。Lab 多列圈子在画布居中，实拍圈子较少且挤在右下区域，上方多出搜索框。
+控件	tablet-home	/home	平板尺寸首页	对应状态	可见差异	部分步骤已验证	合并工作树 · Web	真实平板视口显示四项指标同一行；Lab 参考为两列指标。抽屉状态与顶部导航入口已核验。
+控件	tablet-drawer	/home	平板尺寸导航抽屉	对应状态	布局接近	部分步骤已验证	合并工作树 · Web	960 px 视口显示顶部入口打开的抽屉和遮罩。
+控件	tablet-drawer-dismissed	/home	平板尺寸抽屉关闭后的页面	对应状态	可见差异	部分步骤已验证	合并工作树 · Web	真实平板视口显示四项指标同一行；Lab 参考为两列指标。抽屉状态与顶部导航入口已核验。
+控件	files-mobile-c8-entry	/space/files	移动尺寸冷进入文件	近似状态	可见差异	部分步骤已验证	合并工作树 · Web	文件树独立滚动，底部导航可见；产品图中的选中 PDF 仍在读取，参考选中代码文件。
+控件	dashboard-share-private	/dashboards/db-1	仪表盘共享关闭	对应状态	布局接近	部分步骤已验证	C13 实际应用	两侧均有遮罩和居中的私有分享对话框，可见关闭及默认关闭的开关。实拍额外显示顶部路径且卡片更高，背景为少量真实卡片。
+控件	org-live-governance	/org	看门狗与治理	近似状态	可见差异	关键结果已验证	专项隔离构建	产品右侧栏读取实际治理告警；Lab 的治理摘要、告警列表和政策信息更密集。
+控件	org-live-templates	/org	团队模板导入与导出	近似状态	可见差异	关键结果已验证	专项隔离构建	两侧都用 560 像素抽屉展示模板入口和导出。产品显示 Markdown 输入和文件上传，并在创建待审批需求前提供预览、目的地及确认。
+控件	org-live-bus	/org	实时协作总线与任务交接	近似状态	可见差异	关键结果已验证	专项隔离构建	实际任务交接显示发送者、受派成员、有限跳数、送达和冻结状态。Lab 按动作类型展示更多颜色与列。
+控件	org-live-dispatch	/org	从组织图直接派发任务	近似状态	可见差异	关键结果已验证	专项隔离构建	实际派发支持选择授权圈子、选定常驻智能体、填写目标并打开原生对话。自动路由选择器和 Lab 示意的状态标签有区别。
+控件	resident-live-config-model	/resident/a-weft?tab=config	主模型、备用链与系统提示词	近似状态	可见差异	部分步骤已验证	专项隔离构建	模型卡显示实际章程模型、模型来源与系统提示词。未配置模型时，经现有 modelCatalog 显示当前 Host 默认模型。
+控件	resident-live-config-runtime	/resident/a-weft?tab=config	运行环境与工具审批策略	近似状态	可见差异	部分步骤已验证	专项隔离构建	运行卡显示实际预设、Duty 接纳状态、安静时段、工具能力和对外发送授权。可暂停职责、调整操作授权或提案变更兼容的运行预设。
+控件	resident-live-memory	/resident/a-weft?tab=memory	常驻记忆分层、召回与整理	近似状态	可见差异	关键结果已验证	专项隔离构建	记忆治理显示当前持久化事实及其来源、有效期和可信度，成员可标记错误并记录理由。

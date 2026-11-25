@@ -1,14 +1,11 @@
 /**
- * Sidebar bonus notice. The card reports a display once it has a position, the
- * document is visible, and it has painted one frame: that is the whole signal,
- * and the card measures no cover, so a painted card behind the open Settings
- * overlay reports the same way as any other. Closing counts as a display too,
- * because the user acted on it. An award that expired before a render is not
- * drawn at all.
+ * The sidebar and Account Settings present the same server notice. A foreground
+ * card reports display after a frame in a visible document. Closing also counts
+ * as display. Expired awards do not render.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCloseOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconCloseOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { BonusNotice } from './bonus-notices.ts'
 import css from './AccountNotice.module.css'
 import { dismissNotice } from './notice-transition.ts'
@@ -98,9 +95,26 @@ function NoticeCard({ notice, depth, ready, title, closeLabel, onShown, onDismis
   onDismiss: (orderId: BonusNotice['orderId']) => void
 }) {
   const foreground = depth === 0
+  usePresentedNotice(notice, ready && foreground, onShown)
+  return <aside className={css.card} data-front={foreground} aria-hidden={!foreground}
+    style={{ '--notice-depth': depth, '--notice-scale': Math.pow(272 / 280, depth) } as CSSProperties}>
+    <div role="status" className={css.copy}>
+      <div className={css.title}><span className={css.icon} aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M3.6355 6.93969C3.6355 4.8398 5.33779 3.1375 7.43768 3.1375C9.53757 3.1375 11.23987 4.8398 11.23987 6.93968V11.363H3.6355V6.93969Z" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="0.875" />
+          <path d="M1.641 11.3645H12.36M5.053 13.3095H8.9479M7.4375 4.27422V2.70137912" stroke="currentColor" strokeWidth="0.875" />
+        </svg>
+      </span><span>{title}</span></div>
+      <p>{notice.message}</p>
+    </div>
+    <button type="button" tabIndex={foreground ? undefined : -1} className={css.close} aria-label={closeLabel} onClick={(event) => { dismissNotice(event.currentTarget.parentElement as HTMLElement, () => { onDismiss(notice.orderId) }) }}><IconCloseOutlineRegular size={10} /></button>
+  </aside>
+}
+
+function usePresentedNotice(notice: BonusNotice, ready: boolean, onShown: (orderId: BonusNotice['orderId']) => void) {
   const reported = useRef(false)
   useEffect(() => {
-    if (!ready || !foreground || reported.current || !live(notice.expiresAt)) return
+    if (!ready || reported.current || !live(notice.expiresAt)) return
     let cancel: (() => void) | undefined
     const attempt = () => {
       if (reported.current || cancel !== undefined || !live(notice.expiresAt)) return
@@ -118,18 +132,25 @@ function NoticeCard({ notice, depth, ready, title, closeLabel, onShown, onDismis
       document.removeEventListener('visibilitychange', attempt)
       cancel?.()
     }
-  }, [ready, foreground, notice.orderId, notice.expiresAt, onShown])
-  return <aside className={css.card} data-front={foreground} aria-hidden={!foreground}
-    style={{ '--notice-depth': depth, '--notice-scale': Math.pow(272 / 280, depth) } as CSSProperties}>
-    <div role="status" className={css.copy}>
-      <div className={css.title}><span className={css.icon} aria-hidden="true">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-          <path d="M3.6355 6.93969C3.6355 4.8398 5.33779 3.1375 7.43768 3.1375C9.53757 3.1375 11.23987 4.8398 11.23987 6.93968V11.363H3.6355V6.93969Z" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="0.875" />
-          <path d="M1.641 11.3645H12.36M5.053 13.3095H8.9479M7.4375 4.27422V2.70137912" stroke="currentColor" strokeWidth="0.875" />
-        </svg>
-      </span><span>{title}</span></div>
-      <p>{notice.message}</p>
-    </div>
-    <button type="button" tabIndex={foreground ? undefined : -1} className={css.close} aria-label={closeLabel} onClick={(event) => { dismissNotice(event.currentTarget.parentElement as HTMLElement, () => { onDismiss(notice.orderId) }) }}><IconCloseOutlineRegular size={10} /></button>
+  }, [ready, notice.orderId, notice.expiresAt, onShown])
+}
+
+/** Present a Platform bonus in Account Settings with the sidebar’s acknowledgement lifecycle.
+ * @param props - server notice, fallback title, dismissal label and lifecycle callbacks.
+ * @returns The inline notice while the award is live.
+ */
+export function InlineAccountNotice({ notice, title, dismissLabel, onShown, onDismiss }: {
+  notice: BonusNotice
+  title: string
+  dismissLabel: string
+  onShown: (orderId: BonusNotice['orderId']) => void
+  onDismiss: (orderId: BonusNotice['orderId']) => void
+}) {
+  const visible = live(notice.expiresAt)
+  usePresentedNotice(notice, visible, onShown)
+  if (!visible) return null
+  return <aside className={css.inline}>
+    <div role="status"><strong>{notice.title ?? title}</strong><p>{notice.message}</p></div>
+    <Button variant="outline" size="sm" onClick={() => { onDismiss(notice.orderId) }}>{dismissLabel}</Button>
   </aside>
 }

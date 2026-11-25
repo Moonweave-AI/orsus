@@ -14,7 +14,7 @@ import type { SessionEvent } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-user-approval'
 import {
   assertFinalWorkspaceSnapshot, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
-  launchWebScaffold, recordFixture, watchConsole, webSnapshotMode, type WebScaffold,
+  launchFilesystemReplay, recordFixture, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
@@ -40,7 +40,7 @@ describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] a
   const sessionEvents: SessionEvent[] = []
 
   beforeAll(async () => {
-    scaffold = await launchWebScaffold(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 15, compareReplaySession: true })
+    scaffold = await launchFilesystemReplay(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 15, compareReplaySession: true })
     scaffold.ctx.on('session/event', (_session, event: SessionEvent) => { sessionEvents.push(event) })
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
@@ -114,6 +114,12 @@ describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] a
     await expect.poll(() => scroll.getByText(/tok/).count(), { timeout: 15_000 }).toBeGreaterThan(0)
 
     if (MODE !== 'record') {
+      const chat = page.getByRole('tab', { name: 'Chat', exact: true })
+      await page.getByRole('tab', { name: 'Trajectory', exact: true }).click()
+      await panel.waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: 'Review the pending request in Chat' }).click()
+      await panel.waitFor()
+      expect(await chat.evaluate(tab => document.activeElement === tab)).toBe(true)
       const snapshot = await captureStableAria(page, '[data-approval-key]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(UI_EXPECTED, snapshot, MODE)
 

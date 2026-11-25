@@ -101,7 +101,10 @@ export function apply(ctx: ClientContext): void {
       openReview: (review, requestKey) => {
         if (review.callId !== undefined) { open(sessionId).openPlan(review.callId); return }
         ctx.sidebarRight.openResource(reviewPreviewAddress(sessionId, `${reviewWindow}:${requestKey}`), {
-          params: { planReview: { markdown: review.plan, title: extractMarkdownPlainText(review.plan, { mode: 'first-line' }) } },
+          params: {
+            planReview: { markdown: review.plan, title: extractMarkdownPlainText(review.plan, { mode: 'first-line' }) },
+            planReviewKey: requestKey,
+          },
         })
       },
       hooks: { sidebarMounted: ctx.sidebarRight.mounted },

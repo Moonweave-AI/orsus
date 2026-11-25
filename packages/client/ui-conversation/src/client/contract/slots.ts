@@ -404,14 +404,19 @@ export interface ConvViewOwnerProps {
 /** Base props of one target-owned Conversation View entry. */
 export type ConvViewProps = PropsRuntime<'conversation.view'>
 
-/** Business callbacks injected into the resident Conversation shell. */
+/** Business callbacks and task presentation injected into the resident Conversation shell. */
 export interface ConversationInjected {
   /** Open a recent Session through the Workspace navigation owner. */
   openRecent: (id: SessionId) => void
   /** Connect and open a blank Session in the selected Workspace. */
   selectWorkspace: (workspaceId: WorkspaceId, openWorkspace?: ConversationContentInputProps['openWorkspace']) => Promise<void>
-  /** Session-addressed composer block source, or the stable absent source. */
-  hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
+  /** Task-specific copy prepared before opening this Session. */
+  emptyHero?: import('./empty-hero.ts').EmptyHeroPresentation
+  /** Session-addressed state and locale selection. */
+  hooks: {
+    composerBlock: ObservableSnapshot<ComposerBlock | undefined>
+    heroLocale: ObservableSnapshot<{ readonly active: string }>
+  }
 }
 
 /** Business callbacks injected into the strict Session body. */

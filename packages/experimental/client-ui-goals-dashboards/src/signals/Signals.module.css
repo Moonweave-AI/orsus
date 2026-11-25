@@ -376,7 +376,6 @@
 
 .storyDescription { margin: 0; color: var(--dsx-text-2); font: var(--dsx-type-ui-regular); }
 
-.sourceDialog { max-width: 404px; }
 .storySheet { --ds-sheet-w: 520px; }
 
 .trend {
@@ -387,3 +386,106 @@
 .trend[data-tone='danger'] { color: var(--dsx-danger-dot); }
 .trend[data-tone='warning'] { color: var(--dsx-warn-dot); }
 .trend[data-tone='success'] { color: var(--dsx-success-dot); }
+
+.radarPlot::before {
+  --radar-danger: var(--dsx-danger-soft);
+  --radar-warning: var(--dsx-warn-soft);
+  --radar-info: var(--dsx-info-soft);
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--radar-sectors, transparent);
+  mask-image: radial-gradient(circle, transparent 0%, black 76%);
+  content: '';
+}
+
+.radarPoint::after {
+  width: var(--radar-point-size, 7px);
+  height: var(--radar-point-size, 7px);
+}
+
+.sourceDialog[role='dialog'] { max-width: 480px; }
+.sourceDialog > [data-dialog-trail],
+.storySheet > [data-dialog-trail] { display: none; }
+
+.sourceHint {
+  padding: 8px 12px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsx-info-soft);
+  color: var(--dsx-text-1);
+  font: var(--dsx-type-meta);
+}
+
+.addSource {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.addSource label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+@media (max-width: 410px) {
+  .addSource { grid-template-columns: minmax(0, 1fr); }
+}
+
+.storyActions {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.storyActions h2 {
+  margin: 0;
+  font: var(--dsx-type-ui);
+  font-weight: 500;
+}
+
+.taskFields,
+.storyRoutes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.storyActions label {
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta);
+}
+
+.storyActions select {
+  width: 100%;
+  min-width: 0;
+}
+
+.storyRoutes form {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.storyRoutes button { justify-self: start; }
+
+.storyFooter {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 4px;
+}
+
+.ignoreHint {
+  background: var(--dsx-warn-soft);
+  border-radius: var(--dsw-radius-sm);
+  padding: 6px 10px;
+}
+
+@media (max-width: 420px) {
+  .taskFields,
+  .storyRoutes { grid-template-columns: minmax(0, 1fr); }
+}

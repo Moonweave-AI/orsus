@@ -69,6 +69,7 @@ function Workbench(props: WorkbenchProps) {
   const [taskLaunch, setTaskLaunch] = useState<TeamWorkbenchSelection['taskCreationRequest']>(null)
   const [trashOpen, setTrashOpen] = useState(false)
   const [projectTaskId, setProjectTaskId] = useState<string | null>(null)
+  const [executionTaskId, setExecutionTaskId] = useState<string | null>(null)
   const [kickoffs, setKickoffs] = useState<Readonly<Record<string, ProjectKickoffState>>>({})
   const [dismissedPlans, setDismissedPlans] = useState<readonly string[]>([])
   const [feedback, setFeedback] = useState<{ text: string; undo?: () => Promise<void> } | null>(null)
@@ -147,13 +148,15 @@ function Workbench(props: WorkbenchProps) {
     actions.setTeamSelection({ mode: 'projects', projectId: item.projectId, taskId: null })
     props.navigationTrail?.visit(projectDestination(item))
   }
-  const selectTask = (id: string): void => {
+  const selectTask = (id: string, initialTab?: 'execution'): void => {
+    setExecutionTaskId(initialTab === 'execution' ? id : null)
     if (project !== undefined) setProjectTaskId(id)
     else actions.setTeamSelection({ taskId: id })
   }
   const closeTask = (): void => {
     if (screen.revisionHistory?.pageId === drawerTaskId) actions.closeRevisionHistory()
     setProjectTaskId(null)
+    setExecutionTaskId(null)
     actions.setTeamSelection({ taskId: null })
   }
   const startPlan = (projectId: string, agentId: string, requestId: string = randomUUID()): void => {
@@ -331,15 +334,18 @@ function Workbench(props: WorkbenchProps) {
               </select>}
             </div>
             <section role="tabpanel" id={`${tabsId}-task-view-panel`} aria-labelledby={`${tabsId}-task-view-${taskView}`} aria-label={t(taskView === 'board' ? 'view.board' : `work.page.${taskView}`)}>
-              {matchingTasks.length === 0 ? <EmptyState className={pageCss.nothing ?? ''} icon={<IconChecklistOutlineRegular size={24} />}
-                title={t(tasks.length === 0 ? 'workbench.noTasksYet' : 'workbench.emptyView')}
-                body={t(tasks.length === 0 ? 'workbench.noTasksHint' : 'work.page.clearHint')}
-                primary={tasks.length === 0 ? newTask : <Button onClick={() => {
-                  setAssignee(''); setTaskFilter('all'); actions.setTeamSelection({ taskProjectFilterId: null, taskQuery: '' })
-                }}>{t('workbench.clearFilter')}</Button>} />
-                : taskView === 'board' ? <WorkBoard tasks={matchingTasks} snapshot={snapshot} avatars={screen.avatars} t={t} onSelect={selectTask}
-                  onAdd={() => { startCreation('task') }} canCreate={canCreate} canManage={canManage} error={screen.error}
-                  onSaveLimits={(boardWipLimits, revision) => actions.saveSettings({ boardWipLimits }, revision)} onStart={id => props.humanTask(id, 'start')} />
+              {taskView === 'board' ? <WorkBoard tasks={matchingTasks} allTasks={tasks} snapshot={snapshot} avatars={screen.avatars} t={t} onSelect={selectTask}
+                onAdd={() => { startCreation('task') }} canCreate={canCreate} canManage={canManage} error={screen.error}
+                onSaveLimits={(boardWipLimits, revision) => actions.saveSettings({ boardWipLimits }, revision)}
+                onStart={id => props.humanTask(id, 'start')} />
+                : matchingTasks.length === 0 ? <EmptyState className={pageCss.nothing ?? ''} icon={<IconChecklistOutlineRegular size={24} />}
+                  title={t(tasks.length === 0 ? 'workbench.noTasksYet' : 'workbench.emptyView')}
+                  body={t(tasks.length === 0 ? 'workbench.noTasksHint' : 'work.page.clearHint')}
+                  primary={tasks.length === 0 ? newTask : <Button onClick={() => {
+                    setAssignee('')
+                    setTaskFilter('all')
+                    actions.setTeamSelection({ taskProjectFilterId: null, taskQuery: '' })
+                  }}>{t('workbench.clearFilter')}</Button>} />
                   : taskView === 'workload' ? <WorkTaskLoad tasks={matchingTasks} snapshot={snapshot} avatars={screen.avatars} t={t}
                     onPerson={(id) => { setAssignee(id); setTaskView('list') }} />
                     : taskView === 'timeline' || taskView === 'calendar' ? <WorkTaskDates tasks={matchingTasks} snapshot={snapshot} t={t} onSelect={selectTask}
@@ -392,13 +398,16 @@ function Workbench(props: WorkbenchProps) {
       description={projects.filter(item => item.taskIds.includes(drawerTaskId)).map(item => item.title).join(' / ') || t('work.page.noProject')}
       className={pageCss.peekSheet ?? ''} contentClassName={pageCss.sheetBody ?? ''} closeLabel={t('reference.close')} onClose={closeTask}>
       <SpaceTaskPeek key={drawerTaskId} {...props} taskId={drawerTaskId} screen={screen}
-        embedded managedEscape workLayout onClose={closeTask}
+        embedded managedEscape workLayout initialTab={executionTaskId === drawerTaskId ? 'execution' : 'overview'} onClose={closeTask}
         detailsExtra={tasks.filter(task => task.id === drawerTaskId).map(task =>
           <TaskAssociations key={task.id} {...props} screen={{ ...screen, snapshot }} task={task} />)}
         planExtra={tasks.filter(task => task.id === drawerTaskId).map(task => <Fragment key={task.id}>
           <SpaceStructuredPlan taskPlan ownerPageId={task.id}
             defaultGoal={snapshot.taskMeta.find(meta => meta.pageId === task.id)?.objective ?? task.title}
             state={snapshot.structuredPlans.find(plan => plan.ownerPageId === task.id)} tasks={[task]}
+            {...(task.assigneeId === null || props.startTaskPlanning === undefined
+              || !snapshot.agents.some(agent => agent.id === task.assigneeId && agent.status === 'active') ? {}
+              : { taskPlanner: { plannerId: task.assigneeId, start: props.startTaskPlanning, openSession: props.openSession } })}
             editable={snapshot.creatableParentPageIds.includes(task.id)} t={t} actions={actions} />
           {!snapshot.creatableParentPageIds.includes(task.id) ? null
             : <SpaceTaskAdvanced taskId={task.id} screen={screen} t={t} actions={actions} showBrief />}
@@ -868,7 +877,7 @@ function TaskAssociations({ task, screen, actions, t }: Pick<WorkbenchProps, 't'
     void actions.relateTeamTask({ taskPageId: task.id, requestId: randomUUID(), expectedRevision: relations?.revision ?? 0, ...patch })
       .then((success) => { if (!success) setError(t('teams.saveFailed')) }).finally(() => { setPending(false) })
   }
-  return <section className={css.section} aria-label={t('workbench.relatedTasks')}>
+  return <section className={pageCss.peekAssociations} aria-label={t('workbench.relatedTasks')}>
     <div className={css.sectionHeading}>
       <h2>{t('workbench.relatedTasks')}</h2>
       <Button size="sm" variant="ghost" onClick={() => { setEditing(value => !value) }}>{t('workbench.projectSettings')}</Button></div>

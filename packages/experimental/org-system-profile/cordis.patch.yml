@@ -124,6 +124,29 @@
         ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : '$local')"
         defaultTimeZone: UTC
 
+    - id: preset-automation-rule
+      name: '@moonweaveai/dsh-agent-preset'
+      config:
+        id: automation-rule
+        listed: false
+        lockSelection: true
+        plugins:
+          - id: persona
+            name: '@moonweaveai/dsh-persona'
+            config:
+              complete: true
+              includeRuntimeContext: false
+              prefix: |-
+                Draft a Space automation for human review in the user's language. Clarify ambiguous
+                events, conditions, recipients, or actions before proposing a rule. The user selects
+                its Space scope and enables it from the review card. Do not execute it.
+                End your proposal with one JSON code block labeled automation-rule. Its fields are
+                name, triggerKind, triggerFields (string-to-string map), combiner (all or any),
+                conditions and actions (arrays of objects with kind and string-to-string fields).
+                For a notification when a task enters review, use record.status.changed with
+                triggerFields.to set to review and a notify action with the requested to and text.
+                Use names and targets supplied by the user.
+
     - id: automations
       name: '@moonweaveai/dsh-experimental-automations'
       config:

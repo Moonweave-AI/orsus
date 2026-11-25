@@ -1,35 +1,44 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import {
+  useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
+  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject,
+} from 'react'
 import {
   Avatar, Button, EmptyState, Input, PageFrame, SegmentedControl, IconChevronDownOutlineRegular,
   IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
-  Sheet, StateDot, Tag, Toast, Tooltip, type StateDotState,
+  Menu, MenuItemButton, Sheet, StateDot, Tag, Toast, Tooltip, type StateDotState,
+  focusWithoutRing,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-resident/client'
 import { failureMessage, formatTime, transportFailureMessage, type FailureMessage, type OrgChartTranslate } from './model.ts'
 import { CircleLifecycle } from './CircleLifecycle.tsx'
 import { RoleSheet } from './RoleSheet.tsx'
-import { pickerTarget } from './navigation.ts'
+import { pickerTarget, type OrgRoleReveal } from './navigation.ts'
 import type { OrgChartPort } from './port.ts'
 import type { OrgChartView, OrgCircleView, OrgHeartbeat, OrgMemberView, OrgRoleView } from './types.ts'
 import css from './OrgChart.module.css'
+import type { WorkforceHiringRole } from '../workforce/types.ts'
 
 /** Port supplied by the registration owner. */
 export interface OrgChartInjected {
   /** The `orgChart` Remote namespace. */
   readonly port: OrgChartPort
   /** Open the registered recruitment panel from a vacant role. */
-  readonly openRequisitions?: (() => void) | undefined
+  readonly openRequisitions?: ((role: WorkforceHiringRole) => void) | undefined
+  /** Open the authenticated structured hiring form over the chart. */
+  readonly renderQuickSetup?: ((circles: readonly OrgCircleView[], close: () => void) => ReactNode) | undefined
   /** Open an existing session from the resident profile. */
   readonly openSession?: ((id: string, residentId: string) => void) | undefined
   /** Open a native Draft conversation from the selected Resident. */
   readonly openDraft?: ((prompt: string, presetId: string, residentId: string) => void) | undefined
   /** Restore a detail when returning from a native conversation. */
   readonly restoreProfile?: (() => string | undefined) | undefined
+  /** Read a pending request to reveal a resident's assignment. */
+  readonly restoreRole?: (() => OrgRoleReveal | undefined) | undefined
 }
 
 /** Props of the organization chart: the injected port, translator, and resident profile slot. */
-export interface OrgChartProps extends OrgChartInjected, PropsRenderSlots<'resident.profile'> {
+export interface OrgChartProps extends OrgChartInjected, PropsRenderSlots<'resident.profile' | 'org.governance' | 'org.templates'> {
   /** Current verified Space access when mounted by the Web profile. */
   readonly accessSignal?: AbortSignal
   /** Translate in the organization-chart namespace. */
@@ -62,11 +71,13 @@ const DOT: Readonly<Record<OrgHeartbeat, StateDotState>> = { running: 'done', id
  * @returns the column, a centered spinner, or the same column with a retry.
  */
 export function OrgChart({
-  port, t, renderSlot, accessSignal, openRequisitions, openSession, openDraft, restoreProfile,
+  port, t, renderSlot, accessSignal, openRequisitions, renderQuickSetup, openSession, openDraft, restoreProfile, restoreRole,
 }: OrgChartProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [profileId, setProfileId] = useState(restoreProfile ?? (() => undefined))
+  const [reveal, setReveal] = useState(restoreRole ?? (() => undefined))
+  const [profileTab, setProfileTab] = useState<'autonomy'>()
   const [createdId, setCreatedId] = useState<string>()
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
   useEffect(() => {
@@ -118,8 +129,12 @@ export function OrgChart({
   const createCircle = port.createCircle?.bind(port)
   return <>
     <div hidden={profileId !== undefined}>
-      <Loaded load={load} t={t} reload={reload} onOpen={setProfileId} createCircle={createCircle}
-        port={port} accessSignal={accessSignal} createdId={createdId} openRequisitions={openRequisitions}
+      <Loaded load={load} t={t} reload={reload} createCircle={createCircle}
+        onOpen={(residentId, tab) => { setProfileId(residentId); setProfileTab(tab) }}
+        port={port} accessSignal={accessSignal} createdId={createdId} openRequisitions={openRequisitions} reveal={reveal}
+        renderQuickSetup={renderQuickSetup}
+        governance={profileId === undefined ? renderSlot('org.governance', {}) : null}
+        templates={profileId === undefined ? renderSlot('org.templates', {}) : null}
         onCreated={(id) => { setCreatedId(id); reload() }} />
     </div>
     {profileId === undefined ? null : (
@@ -133,10 +148,13 @@ export function OrgChart({
       >
         {renderSlot('resident.profile', {
           residentId: profileId,
+          initialTab: profileTab,
+          extraActions: renderSlot('org.templates', { initialResidentId: profileId }),
           goBack: () => { setProfileId(undefined) },
           circleName: load.view.circles.find(circle => circle.members.some(member => member.id === profileId))?.name,
           openSession: openSession === undefined ? undefined : (sessionId: string) => { openSession(sessionId, profileId) },
           openDraft: openDraft === undefined ? undefined : (prompt: string, presetId: string) => { openDraft(prompt, presetId, profileId) },
+          showInOrganization: () => { setReveal({ residentId: profileId }); setProfileId(undefined) },
         }, { fallback: <div className={css.column}>
           <p className={css.empty}>{t('profile.unavailable')}</p>
           <Button variant="outline" onClick={() => { setProfileId(undefined) }}>{t('page.back')}</Button>
@@ -151,7 +169,8 @@ function ChartSkeleton(): ReactNode {
 }
 
 function Loaded({
-  load, t, reload, onOpen, createCircle, accessSignal, createdId, onCreated, openRequisitions, port,
+  load, t, reload, onOpen, createCircle, accessSignal, createdId, onCreated, openRequisitions, renderQuickSetup,
+  port, governance, templates, reveal,
 }: {
   readonly load: Ready
   readonly port: OrgChartPort
@@ -162,16 +181,22 @@ function Loaded({
   readonly createdId: string | undefined
   readonly onCreated: (id: string) => void
   readonly openRequisitions: OrgChartInjected['openRequisitions']
-  readonly onOpen: (residentId: string) => void
+  readonly renderQuickSetup: OrgChartInjected['renderQuickSetup']
+  readonly onOpen: (residentId: string, tab?: 'autonomy') => void
+  readonly governance: ReactNode
+  readonly templates: ReactNode
+  readonly reveal: OrgRoleReveal | undefined
 }): ReactNode {
   const [creating, setCreating] = useState(false)
   const [creatingRole, setCreatingRole] = useState(false)
+  const [quickSetup, setQuickSetup] = useState(false)
   const [display, setDisplay] = useState<'list' | 'circles'>('circles')
   const { view } = load
   const activeCircles = view.circles.filter(circle => circle.archivedAt === undefined)
   const firstCircle = activeCircles[0]
   const roles = activeCircles.flatMap(circle => circle.roles)
   const filled = roles.filter(role => role.filled).length
+  const occupancy = roles.length === 0 ? undefined : Math.round(100 * filled / roles.length)
   const members = [...new Map(activeCircles.flatMap(circle => circle.members).map(member => [`${member.kind}:${member.id}`, member])).values()]
   const humans = members.filter(member => member.kind === 'human').length
   const agents = members.length - humans
@@ -189,6 +214,9 @@ function Loaded({
             options={[{ value: 'circles', label: t('chart.circles') }, { value: 'list', label: t('chart.list') }]} />}
           {firstCircle !== undefined && port.createRole !== undefined && <Button variant="ghost"
             icon={<IconPlusOutlineRegular size={14} />} onClick={() => { setCreatingRole(true) }}>{t('role.action.create')}</Button>}
+          {templates}
+          {firstCircle !== undefined && renderQuickSetup !== undefined && <Button variant="outline"
+            icon={<IconPlusOutlineRegular size={14} />} onClick={() => { setQuickSetup(true) }}>{t('chart.newAgent')}</Button>}
           {createCircle !== undefined && <Button variant="accent" icon={<IconPlusOutlineRegular size={14} />}
             onClick={() => { setCreating(true) }}>{t('circle.create')}</Button>}
         </>}
@@ -206,7 +234,13 @@ function Loaded({
           : <>
             <dl className={css.kpis}>
               <div><dt>{t('chart.circlesCount')}</dt><dd>{activeCircles.length}</dd><small>{t('chart.memberCounts', { humans, agents })}</small></div>
-              <div><dt>{t('chart.filledCount')}</dt><dd>{filled} <small>{t('chart.totalCount', { roles: roles.length })}</small></dd></div>
+              <div><dt>{t('chart.filledCount')}</dt><dd className={css.occupancy}>
+                {occupancy !== undefined && <span aria-hidden="true" className={css.occupancyRing}
+                  style={{ background: `conic-gradient(var(--dsw-alias-brand-accent) ${occupancy}%, var(--dsw-alias-bg-layer-3) 0)` }}>
+                  <span>{occupancy}%</span>
+                </span>}
+                <span>{filled} <small>{t('chart.totalCount', { roles: roles.length })}</small></span>
+              </dd></div>
               <div><dt>{t('role.vacant')}</dt><dd>{roles.length - filled}</dd></div>
               <div><dt>{t('chart.spend')}</dt><dd>{withSpend.length === 0 ? '—' : currency.format(spend)}</dd>
                 {budget > 0 && <>
@@ -215,9 +249,10 @@ function Loaded({
                 </>}
               </div>
             </dl>
-            <ChartBody circles={view.circles} generatedAt={view.generatedAt} t={t} onOpen={onOpen} display={display}
+            <ChartBody circles={view.circles} generatedAt={view.generatedAt} t={t} onOpen={onOpen} display={display} reveal={reveal}
               createdId={createdId} openRequisitions={openRequisitions} port={port} reload={reload} accessSignal={accessSignal} />
           </>}
+        {display === 'circles' && governance}
         {creatingRole && firstCircle !== undefined && <RoleSheet operation="create" circle={firstCircle} circles={activeCircles}
           port={port} t={t} accessSignal={accessSignal} onClose={() => { setCreatingRole(false) }}
           onSaved={() => { setCreatingRole(false); reload() }} />}
@@ -225,6 +260,7 @@ function Loaded({
           circles={activeCircles} onClose={() => { setCreating(false) }}
           onCreated={(id) => { setCreating(false); onCreated(id) }} />}
       </PageFrame>
+      {quickSetup && renderQuickSetup?.(activeCircles, () => { setQuickSetup(false) })}
     </article>
   )
 }
@@ -242,7 +278,10 @@ function CircleForm({ t, circles, createCircle, existing, accessSignal, onClose,
   const [purpose, setPurpose] = useState(existing?.purpose ?? '')
   const [domains, setDomains] = useState(existing?.domains.join('\n') ?? '')
   const [parentId, setParentId] = useState(existing?.parentId ?? '')
-  const title = t(existing === undefined ? 'circle.create' : 'circle.edit')
+  const creating = existing === undefined
+  const purposeHintId = useId()
+  const domainsHintId = useId()
+  const title = t(creating ? 'circle.create' : 'circle.edit')
   const parentCandidates = circles.filter((candidate) => {
     const seen = new Set<string>()
     let current: OrgCircleView | undefined = candidate
@@ -283,15 +322,26 @@ function CircleForm({ t, circles, createCircle, existing, accessSignal, onClose,
       if (!signal.aborted) setBusy(false)
     }
   }
-  return <Sheet open title={title} closeLabel={t('circle.cancel')} onClose={() => { if (!busy) onClose() }}>
-    <form className={css.form} onSubmit={(event) => { event.preventDefault(); void submit() }}>
-      <label>{t('circle.name')}<Input data-modal-autofocus value={name} required disabled={busy} onChange={(event) => { setName(event.target.value) }} /></label>
-      <label>{t('circle.purpose')}<textarea required rows={3} value={purpose} disabled={busy} onChange={(event) => { setPurpose(event.target.value) }} /></label>
+  return <Sheet open title={title} closeLabel={t('circle.cancel')}
+    {...creating && css.circleFormContent !== undefined ? { contentClassName: css.circleFormContent } : {}}
+    onClose={() => { if (!busy) onClose() }}>
+    <form className={creating ? `${css.form} ${css.circleForm}` : css.form} onSubmit={(event) => { event.preventDefault(); void submit() }}>
+      <label>{t('circle.name')}<Input data-modal-autofocus value={name} required disabled={busy}
+        placeholder={t('circle.nameExample')} onChange={(event) => { setName(event.target.value) }} /></label>
+      <div className={css.circleField}>
+        <label>{t('circle.purpose')}<textarea required rows={creating ? 2 : 3} value={purpose} disabled={busy}
+          aria-describedby={creating ? purposeHintId : undefined} onChange={(event) => { setPurpose(event.target.value) }} /></label>
+        {creating && <p id={purposeHintId}>{t('circle.purposeHint')}</p>}
+      </div>
       <label>{t('circle.parentField')}<select value={parentId} disabled={busy} onChange={(event) => { setParentId(event.target.value) }}>
         <option value="">{t('circle.root')}</option>
         {parentCandidates.map(circle => <option key={circle.id} value={circle.id}>{circle.name}</option>)}
       </select></label>
-      <label>{t('circle.domains')}<textarea rows={3} value={domains} disabled={busy} onChange={(event) => { setDomains(event.target.value) }} /></label>
+      <div className={css.circleField}>
+        <label>{t('circle.domains')}<textarea rows={creating ? 2 : 3} value={domains} disabled={busy}
+          aria-describedby={creating ? domainsHintId : undefined} onChange={(event) => { setDomains(event.target.value) }} /></label>
+        {creating && <p id={domainsHintId}>{t('circle.domainsHint')}</p>}
+      </div>
       {failure === undefined ? null : <p className={css.failure} role="alert">{failure}</p>}
       <div className={css.actions}>
         <Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>{t('circle.cancel')}</Button>
@@ -334,7 +384,7 @@ function circleForest(circles: readonly OrgCircleView[]) {
 }
 
 function ChartBody({
-  circles, generatedAt, t, onOpen, createdId, openRequisitions, port, reload, accessSignal, display,
+  circles, generatedAt, t, onOpen, createdId, openRequisitions, port, reload, accessSignal, display, reveal,
 }: {
   readonly port: OrgChartPort
   readonly reload: () => void
@@ -342,12 +392,20 @@ function ChartBody({
   readonly createdId: string | undefined
   readonly openRequisitions: OrgChartInjected['openRequisitions']
   readonly display: 'list' | 'circles'
+  readonly reveal: OrgRoleReveal | undefined
   readonly circles: readonly OrgCircleView[]
   readonly generatedAt: number
   readonly t: OrgChartTranslate
-  readonly onOpen: (residentId: string) => void
+  readonly onOpen: (residentId: string, tab?: 'autonomy') => void
 }): ReactNode {
   const [sheet, setSheet] = useState<'circle' | 'create' | 'edit' | 'assign' | 'handoff' | 'end'>()
+  const roleDetails = useRef<HTMLElement>(null)
+  const restoreRoleFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (sheet !== undefined || !restoreRoleFocus.current) return
+    restoreRoleFocus.current = false
+    if (roleDetails.current !== null) focusWithoutRing(roleDetails.current, { preventScroll: true })
+  }, [sheet])
   const updateCircle = port.updateCircle?.bind(port)
   const [filter, setFilter] = useState<'all' | 'vacant' | 'agent' | 'human'>('all')
   const [zoom, setZoom] = useState(75)
@@ -368,9 +426,28 @@ function ChartBody({
   const archivedCircles = circles.filter(circle => circle.archivedAt !== undefined)
   const { roots, order } = circleForest(activeCircles)
   const [selectedId, setSelectedId] = useState(createdId ?? order[0]?.id)
+  const displayedReveal = useRef<typeof reveal>()
   useEffect(() => {
     if (createdId !== undefined) { setSelectedId(createdId); setSelectedRole(undefined); setQuery(''); setCollapsed(new Set()); setDetailOpen(true) }
   }, [createdId])
+  useEffect(() => {
+    if (reveal === undefined || displayedReveal.current === reveal) return
+    displayedReveal.current = reveal
+    for (const circle of circles) {
+      if (circle.archivedAt !== undefined) continue
+      const roleId = 'roleId' in reveal
+        ? circle.roles.find(item => item.id === reveal.roleId)?.id
+        : circle.members.find(member => member.kind === 'agent' && member.id === reveal.residentId)?.roleId
+      if (roleId === undefined) continue
+      setSelectedId(circle.id)
+      setSelectedRole(roleId)
+      setQuery('')
+      setFilter('all')
+      setCollapsed(new Set())
+      setDetailOpen(true)
+      break
+    }
+  }, [reveal, circles])
   const buttons = useRef(new Map<string, HTMLButtonElement>())
   const search = useRef<HTMLInputElement>(null)
   const restoreArchive = async (): Promise<void> => {
@@ -510,9 +587,9 @@ function ChartBody({
     setDetailOpen(false)
     if (selected) buttons.current.get(selected.id)?.focus()
   }
-  const showProfile = (residentId: string): void => {
+  const showProfile = (residentId: string, tab?: 'autonomy'): void => {
     setDetailOpen(false)
-    onOpen(residentId)
+    onOpen(residentId, tab)
   }
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
@@ -642,7 +719,12 @@ function ChartBody({
             <Input icon={<IconSearchOutlineRegular size={16} />} ref={search} type="search" value={query} aria-label={t('chart.search')} placeholder={t('chart.searchPlaceholder')} onChange={(event) => { setQuery(event.target.value) }} />
             {query === '' ? <kbd aria-hidden="true">/</kbd> : null}
           </div>
-          {display === 'list' && <div className={css.actions}>
+          {display === 'circles' ? <div className={css.legend}>
+            <Heartbeat state="running" warning={undefined} t={t} />
+            <Heartbeat state="idle" warning={undefined} t={t} />
+            <Heartbeat state="warning" warning={undefined} t={t} />
+            <span className={css.status}><IconPlusOutlineRegular size={14} />{t('role.vacant')}</span>
+          </div> : <div className={css.actions}>
             {(['all', 'vacant', 'agent', 'human'] as const).map(value => <Button key={value} size="sm"
               variant={filter === value ? 'outline' : 'ghost'} aria-pressed={filter === value} onClick={() => { setFilter(value) }}>
               {t(`chart.filter.${value}`)} <span className={css.filterCount}>{value === 'all' ? listRoles.length : holderCounts[value]}</span></Button>)}
@@ -729,7 +811,7 @@ function ChartBody({
           onClick={() => { select(circle.id) }}>{circle.name}</Button>)}
       </section>}
       {!detailOpen || selected === undefined ? null
-        : <Sheet open title={t(role === undefined ? 'circle.details' : 'role.details')} closeLabel={t('chart.closeDetail')} onClose={close}>
+        : <Sheet open title={role?.name ?? selected.name} closeLabel={t('chart.closeDetail')} onClose={close}>
           {role === undefined
             ? <><CircleFocus circle={selected} generatedAt={generatedAt} t={t} onOpen={showProfile}
               children={activeCircles.filter(circle => circle.parentId === selected.id)}
@@ -746,11 +828,10 @@ function ChartBody({
               {port.createRole !== undefined && <Button size="sm" variant="outline" onClick={() => { setSheet('create') }}>{t('role.action.create')}</Button>}
             </div>}</>
             : <><RoleFocus role={role} circle={selected} generatedAt={generatedAt} t={t} onOpen={showProfile}
-              openRequisitions={openRequisitions} />
+              openRequisitions={openRequisitions} detailsRef={roleDetails}
+              onAssign={port.assign === undefined || port.listAssignmentCandidates === undefined ? undefined : () => { setSheet('assign') }} />
             <div className={css.actions}>
               {port.updateRole !== undefined && <Button size="sm" variant="outline" onClick={() => { setSheet('edit') }}>{t('role.action.edit')}</Button>}
-              {!role.filled && port.assign !== undefined && port.listAssignmentCandidates !== undefined
-                  && <Button size="sm" variant="outline" onClick={() => { setSheet('assign') }}>{t('role.action.assign')}</Button>}
               {role.filled && port.handoffAssignment !== undefined && port.listAssignmentCandidates !== undefined
                   && <Button size="sm" variant="outline" onClick={() => { setSheet('handoff') }}>{t('role.action.handoff')}</Button>}
               {role.filled && port.endAssignment !== undefined
@@ -765,37 +846,53 @@ function ChartBody({
             onClose={() => { setSheet(undefined) }} onCreated={() => { setSheet(undefined); reload() }} />}
           {sheet !== undefined && sheet !== 'circle' && <RoleSheet
             operation={sheet} circle={selected} role={role} port={port} t={t} accessSignal={accessSignal}
-            onClose={() => { setSheet(undefined) }} onSaved={() => { setSheet(undefined); reload() }} />}
+            onClose={() => { setSheet(undefined) }} onSaved={() => {
+              restoreRoleFocus.current = sheet === 'assign' || sheet === 'handoff'
+              setSheet(undefined)
+              reload()
+            }} />}
         </Sheet>}
     </div>
   )
 }
 
-function RoleFocus({ role, circle, generatedAt, t, onOpen, openRequisitions }: {
+function RoleFocus({ role, circle, generatedAt, t, onOpen, openRequisitions, onAssign, detailsRef }: {
   readonly openRequisitions: OrgChartInjected['openRequisitions']
+  readonly onAssign: (() => void) | undefined
+  readonly detailsRef: RefObject<HTMLElement>
   readonly role: OrgRoleView
   readonly circle: OrgCircleView
   readonly generatedAt: number
   readonly t: OrgChartTranslate
-  readonly onOpen: (residentId: string) => void
+  readonly onOpen: (residentId: string, tab?: 'autonomy') => void
 }): ReactNode {
   const members = circle.members.filter(member => member.roleId === role.id)
-  return <section className={css.focus} aria-labelledby={`org-role-${role.id}`}>
-    <h2 id={`org-role-${role.id}`} className={css.circleName}>{role.name}</h2>
-    <p className={css.rowSub}>{circle.name}</p>
+  return <section ref={detailsRef} tabIndex={-1} className={css.focus} aria-labelledby={`org-role-${role.id}`}>
+    <p id={`org-role-${role.id}`} className={css.rowSub}>{t('role.details')} · {circle.name}</p>
     <h3 className={css.detailHeading}>{t('role.purpose')}</h3>
     <p className={css.rolePurpose}>{role.purpose}</p>
     {role.accountabilities !== undefined && role.accountabilities.length > 0 && <ul>
       {role.accountabilities.map(item => <li key={item}>{item}</li>)}
     </ul>}
     <h3 className={css.detailHeading}>{t('role.holders')}</h3>
-    {members.length === 0
-      ? <p><Tag tone={role.filled ? 'neutral' : 'warning'}>{t(role.filled ? 'role.unlisted' : 'role.vacant')}</Tag></p>
-      : <ul className={css.members} aria-label={t('circle.members', { name: role.name })}>
-        {members.map(member => <MemberRow key={member.id} member={member} generatedAt={generatedAt} t={t} onOpen={onOpen} />)}
-      </ul>}
-    {!role.filled && openRequisitions !== undefined && <div>
-      <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={14} />} onClick={openRequisitions}>{t('role.requisitions')}</Button>
+    {members.length > 0
+      ? <ul className={css.members} aria-label={t('circle.members', { name: role.name })}>
+        {members.map(member => <MemberRow key={member.id} member={member} generatedAt={generatedAt} t={t} onOpen={onOpen}
+          onAutonomy={member.kind === 'agent' ? () => { onOpen(member.id, 'autonomy') } : undefined} />)}
+      </ul>
+      : role.filled ? <p><Tag tone="neutral">{t('role.unlisted')}</Tag></p> : null}
+    {!role.filled && <div className={css.vacancyDecision} role="group" aria-label={t('role.vacant')}>
+      <Tag tone="warning">{t('role.vacant')}</Tag>
+      <p>{t('role.vacancyHint')}</p>
+      {(openRequisitions !== undefined || onAssign !== undefined) && <div className={css.vacancyActions}>
+        {openRequisitions !== undefined && <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={14} />} onClick={() => {
+          openRequisitions({
+            name: role.name, purpose: role.purpose, accountabilities: role.accountabilities ?? [],
+            circleId: circle.id, circleName: circle.name,
+          })
+        }}>{t('role.requisitions')}</Button>}
+        {onAssign !== undefined && <Button size="sm" variant="outline" onClick={onAssign}>{t('role.action.assign')}</Button>}
+      </div>}
     </div>}
   </section>
 }
@@ -815,7 +912,7 @@ function CircleFocus({
   return (
     <section className={css.focus} aria-labelledby={`org-circle-${circle.id}`}>
       <div className={css.circleHead}>
-        <h2 id={`org-circle-${circle.id}`} className={css.circleName}>{circle.name}</h2>
+        <p id={`org-circle-${circle.id}`} className={css.rowSub}>{t('circle.details')}</p>
         <p className={css.circleMeta}>
           <Heartbeat state={circle.heartbeat} warning={undefined} t={t} />
           {circle.autonomyLevel === undefined ? null : <span>{t('autonomy.level', { level: circle.autonomyLevel })}</span>}
@@ -827,19 +924,25 @@ function CircleFocus({
       <p className={css.rolePurpose}>{circle.purpose}</p>
       {circle.domains.length > 0 && <>
         <h3 className={css.detailHeading}>{t('circle.domains')}</h3>
-        <span className={css.rowSub}>{circle.domains.join(' · ')}</span>
+        <div className={css.legend}>{circle.domains.map(domain => <Tag key={domain}>{domain}</Tag>)}</div>
       </>}
       {roleNames !== '' && <>
         <h3 className={css.detailHeading}>{t('circle.rolesCount', { count: circle.roles.length })}</h3>
         <span className={css.srOnly}>{t('circle.roles', { names: roleNames })}</span>
         <ul className={css.members}>
-          {circle.roles.map(role => <li key={role.id}>
-            <button type="button" className={css.row} onClick={() => { onSelectRole(role.id) }}>
-              <span className={css.rowTitle}>{role.name}</span>
-              <span className={css.rowSub}>{circle.members.find(member => member.roleId === role.id)?.name
-                ?? t(role.filled ? 'role.unlisted' : 'role.vacant')}</span>
-            </button>
-          </li>)}
+          {circle.roles.map((role) => {
+            const member = circle.members.find(item => item.roleId === role.id)
+            return <li key={role.id}>
+              <button type="button" className={css.roleNode} onClick={() => { onSelectRole(role.id) }}>
+                {member === undefined
+                  ? <span className={css.avatar} aria-hidden="true">{role.filled ? '—' : <IconPlusOutlineRegular size={14} />}</span>
+                  : <Avatar kind={member.kind} size={28} name={member.name} />}
+                <span className={css.nodeLabels}><span>{role.name}</span>
+                  <small>{member?.name ?? t(role.filled ? 'role.unlisted' : 'role.vacant')}</small>
+                </span>
+              </button>
+            </li>
+          })}
         </ul>
       </>}
       {children.length > 0 && <>
@@ -862,13 +965,15 @@ function CircleFocus({
 }
 
 function MemberRow({
-  member, generatedAt, t, onOpen,
+  member, generatedAt, t, onOpen, onAutonomy,
 }: {
   readonly member: OrgMemberView
   readonly generatedAt: number
   readonly t: OrgChartTranslate
   readonly onOpen: (residentId: string) => void
+  readonly onAutonomy?: (() => void) | undefined
 }): ReactNode {
+  const [showAutonomy, setShowAutonomy] = useState(false)
   const label = member.name.length === 0 ? member.role : member.name
   const body = (
     <>
@@ -877,7 +982,7 @@ function MemberRow({
         <span className={css.role}>{member.role}</span>
       </p>
       <p className={css.rowSub}>
-        {member.coordinator ? <span>{t('member.coordinator')}</span> : member.kind === 'human' ? <span>{t('member.human')}</span> : null}
+        {member.coordinator ? <Tag tone="info">{t('member.coordinator')}</Tag> : member.kind === 'human' ? <span>{t('member.human')}</span> : null}
         {member.heartbeat === undefined ? null : <Heartbeat state={member.heartbeat} warning={member.warning} t={t} />}
         {member.autonomyLevel === undefined ? null : <span>{t('autonomy.level', { level: member.autonomyLevel })}</span>}
         {member.lastActivityAt === undefined ? null : <span>{formatTime(member.lastActivityAt, generatedAt)}</span>}
@@ -895,6 +1000,16 @@ function MemberRow({
       >
         {body}
       </button>
+      {onAutonomy !== undefined && <Menu open={showAutonomy} portal autoFocus onClose={() => { setShowAutonomy(false) }}
+        anchor={<Button variant="outline" size="sm" aria-haspopup="menu" aria-expanded={showAutonomy}
+          icon={<IconChevronDownOutlineRegular size={14} />} onClick={() => { setShowAutonomy(open => !open) }}>
+          {t('member.openAutonomy')}
+        </Button>}>
+        <MenuItemButton onSelect={() => { setShowAutonomy(false); onAutonomy() }}>{t('member.viewAutonomy')}</MenuItemButton>
+        <MenuItemButton onSelect={() => { setShowAutonomy(false); onOpen(member.id) }}>
+          {t('member.openProfile', { name: label })}
+        </MenuItemButton>
+      </Menu>}
     </li>
   )
 }

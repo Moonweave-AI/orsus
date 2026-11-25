@@ -39,6 +39,7 @@ export const scheduleTaskSchema = z.object({
   record: recordSchema,
   status: z.enum(['active', 'inactive']).default('active'),
   paused: z.literal(true).optional(),
+  reviewRequired: z.literal(true).optional(),
   trashed: z.literal(true).optional(),
   manualRun: z.object({
     requestId: z.string().min(1).max(80),
@@ -48,6 +49,8 @@ export const scheduleTaskSchema = z.object({
   deliveryHistory: deliveryHistorySchema.optional(),
 }).strict().refine(task => task.status === 'active' || task.paused === undefined, {
   message: 'An inactive task cannot be paused',
+}).refine(task => task.reviewRequired !== true || task.paused === true, {
+  message: 'A schedule proposal awaiting approval must be paused',
 }).refine((task) => {
   if (task.deliveryHistory === undefined) return true
   const latest = task.deliveryHistory.records.at(-1)

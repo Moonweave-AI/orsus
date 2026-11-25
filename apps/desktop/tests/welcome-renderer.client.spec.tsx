@@ -15,6 +15,7 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
   cleanup()
   const stopAccount = vi.fn()
   const api = {
+    buildVersion: '0.2.1-qa.1',
     takeNotice,
     analytics: vi.fn(async (_event: string, _attributes: object) => {}),
     analyticsEnabled: async () => true,
@@ -61,6 +62,7 @@ describe('desktop welcome presentation', () => {
     const view = mount(language)
     expect(view.document.documentElement.lang).toBe(language)
     expect(view.document.querySelector('img')!.getAttribute('src')).toBe('assets/welcome-brand.svg')
+    expect(screen.getByText(view.api.messages.welcomeBuildVersion.replace('{version}', view.api.buildVersion))).toBeTruthy()
     await expect(view.copy()).toMatchFileSnapshot(`./expected/welcome/${language}.expected.txt`)
     fireEvent.click(view.button('#api-key'))
     expect(view.document.activeElement).toBe(view.input)
@@ -88,6 +90,19 @@ describe('desktop welcome presentation', () => {
     saved.resolve({ ok: true })
     await vi.waitFor(() => { expect(view.input.value).toBe('') })
     expect(view.document.body.textContent).not.toContain('sk-desktop-example')
+  })
+
+  it('shows the enforced password length on the registration form', () => {
+    const view = mount()
+    fireEvent.click(view.button('#register'))
+    const password = screen.getByLabelText(view.api.messages.welcomePassword, { exact: true })
+    const guidance = screen.getByText(view.api.messages.welcomePasswordLength)
+    expect(password.getAttribute('aria-describedby')).toBe(guidance.id)
+    expect(guidance.getAttribute('data-valid')).toBe('false')
+    fireEvent.change(password, { target: { value: 'valid-length' } })
+    expect(guidance.getAttribute('data-valid')).toBe('true')
+    fireEvent.change(password, { target: { value: 'x'.repeat(129) } })
+    expect(guidance.getAttribute('data-valid')).toBe('false')
   })
 
   it.each(['', 'bad key', '密钥', 'CANTILUNE_API_KEY=sk-example', '"sk-example"', '`sk-example`'])(

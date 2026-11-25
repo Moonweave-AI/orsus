@@ -18,7 +18,8 @@ import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { TIMED_WAIT_PARAMETER } from '@moonweaveai/dsh-user-questions'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
-  launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
+  launchFilesystemReplay, launchWebScaffold, recordedReplayInitialModel, recordFixture, seedSession, watchConsole,
+  webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import {
   connectFreshWorkspace, expandTurnProcesses, newEnglishPage, saveFailureShot,
@@ -262,7 +263,13 @@ interface SeededTranscript {
  * @returns the scaffold, browser, page, and console tripwire teardown closes.
  */
 async function openSeededTranscript(fixtureText: string, seedId: string): Promise<SeededTranscript> {
-  const scaffold = await launchWebScaffold({})
+  const { selection, contextWindow } = recordedReplayInitialModel(fixtureText)
+  const scaffold = await launchWebScaffold({
+    replayProviders: [{
+      id: selection.provider,
+      models: [{ id: selection.model, ...(contextWindow === undefined ? {} : { contextWindow }) }],
+    }],
+  })
   let browser: Browser | undefined
   try {
     await seedSession(scaffold, fixtureText, seedId)
@@ -294,7 +301,7 @@ describe('web e2e: resident question composer round trip', () => {
   let answeredSession: SessionId | undefined
 
   beforeAll(async () => {
-    scaffold = await launchWebScaffold(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 15, compareReplaySession: true })
+    scaffold = await launchFilesystemReplay(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 15, compareReplaySession: true })
     scaffold.ctx.on('session/event', (_session, event: SessionEvent) => { sessionEvents.push(event) })
     browser = await chromium.launch()
     page = await newEnglishPage(browser)
@@ -673,6 +680,7 @@ describe.skipIf(MODE === 'record')('web e2e: late-answered question transcript',
     const recordedCustom = review.getByRole('textbox')
     expect(await recordedCustom.inputValue()).toBe('Answered after the timeout')
     expect(await recordedCustom.isDisabled()).toBe(true)
+    expect(await latePage.getByRole('banner').getByText('Needs you', { exact: true }).count()).toBe(0)
     expect(await review.getByRole('button', { name: 'Submit' }).count()).toBe(0)
     expect(await review.getByRole('button', { name: 'Skip' }).count()).toBe(0)
 

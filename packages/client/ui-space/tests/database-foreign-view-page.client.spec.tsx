@@ -114,7 +114,7 @@ it('shows the slot fallback notice for a saved view of a kind no plugin draws', 
   }
 })
 
-it('passes the selected view with the database rows to the slot occupant and opens a row from it', async () => {
+it('passes database rows to the slot occupant and inspects a row before opening its page', async () => {
   const { host, store } = await mounted(owner => (
     <button type="button" onClick={() => { owner.onOpen(owner.rows[0]!.id) }}>
       {`${owner.view.kind}:${owner.rows.length}:${owner.properties.length}`}
@@ -122,7 +122,11 @@ it('passes the selected view with the database rows to the slot occupant and ope
   ))
   try {
     const button = await screen.findByRole('button', { name: 'mind-map:1:2' })
+    const databaseId = store.getSnapshot().pageId
     fireEvent.click(button)
+    const inspector = await screen.findByRole('dialog', { name: 'First row' })
+    expect(store.getSnapshot().pageId).toBe(databaseId)
+    fireEvent.click(within(inspector).getByRole('button', { name: zh['nav.open'] }))
     await waitFor(() => { expect(store.getSnapshot().pageId).toBe(store.getSnapshot().snapshot!.pages.find(page => page.title === 'First row')!.id) })
   } finally {
     await host.dispose()
@@ -201,10 +205,12 @@ it('creates an Activity view and opens an authorized page from its timeline', as
     await expect(JSON.stringify({ view: tab.textContent, config: config(),
       action: within(article).getByText(zh['teams.action.createPage']).textContent, target: target.textContent }, null, 2) + '\n')
       .toMatchFileSnapshot('./expected/saved-activity-view.txt')
+    const databaseId = store.getSnapshot().pageId
     fireEvent.click(target)
-    await waitFor(() => {
-      expect(store.getSnapshot().pageId).toBe(row.id)
-    })
+    const inspector = await screen.findByRole('dialog', { name: row.title })
+    expect(store.getSnapshot().pageId).toBe(databaseId)
+    fireEvent.click(within(inspector).getByRole('button', { name: zh['nav.open'] }))
+    await waitFor(() => { expect(store.getSnapshot().pageId).toBe(row.id) })
   } finally {
     await host.dispose()
   }

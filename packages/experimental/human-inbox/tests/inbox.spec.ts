@@ -78,6 +78,7 @@ async function boot(
     threads: vi.fn<ResidentService['threads']>(),
     archive: vi.fn<ResidentService['archive']>(),
     reactivate: vi.fn<ResidentService['reactivate']>(),
+    activateProbation: vi.fn<ResidentService['activateProbation']>(() => Promise.reject(new Error('Unexpected probation activation'))),
     registerCharterResolver: vi.fn<ResidentService['registerCharterResolver']>(),
     registerIdentityMessage: vi.fn<ResidentService['registerIdentityMessage']>(),
     onChange: vi.fn<ResidentService['onChange']>(),

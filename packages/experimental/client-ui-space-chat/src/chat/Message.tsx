@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, Input, Tag, type TagTone } from '@moonweaveai/dsh-client-ui-primitives'
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Button, IconCheckCircleOutlineRegular, IconEllipsisOutlineRegular, Input, Menu, MenuItemButton, Modal, Tag, Tooltip, type TagTone } from '@moonweaveai/dsh-client-ui-primitives'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { MessageAttachments } from './MessageAttachments.tsx'
 import { DeliveryResults } from './DeliveryResults.tsx'
@@ -139,12 +139,18 @@ export function Message({
   return (
     <li className={css.message} data-mine={mine ? 'true' : undefined} data-card={card === undefined ? undefined : card.act}>
       <ChatAvatar member={message.author} />
-      <p className={css.byline}>
+      <div className={css.byline}>
         <span className={css.author}>{mine ? t('message.you') : message.author.name}</span>
         <time dateTime={new Date(message.createdAt).toISOString()}>{formatTime(message.createdAt, generatedAt)}</time>
         {message.editedAt === undefined ? null : <span>{t('message.edited')}</span>}
-        {onReply && <Button className={css.replyButton} variant="ghost" size="sm" onClick={onReply}>{t('message.reply')}</Button>}
-      </p>
+        {(onReply !== undefined || canConvert) && <div className={css.messageActions}>
+          {onReply && <Button variant="ghost" size="sm" onClick={onReply}>{t('message.reply')}</Button>}
+          {canConvert && <Tooltip label={t('action.convert')}>
+            <Button className={css.iconButton} variant="ghost" size="sm" disabled={busy} onClick={convert}
+              aria-label={t('action.convert')} icon={<IconCheckCircleOutlineRegular size={16} />} />
+          </Tooltip>}
+        </div>}
+      </div>
       {card === undefined ? null : <CardHeader card={card} t={t} />}
       {quoted && <blockquote className={css.quote}>
         <strong>{quoted.author.name}</strong>
@@ -172,22 +178,17 @@ export function Message({
         </ul>
       )}
       {referenceProblem && <p className={css.problem} role="alert">{t('composer.openReferenceFailed')}</p>}
-      {card === undefined && !canConvert ? null : (
-        <div className={css.actions} role="group" aria-label={t('action.group', { act: card === undefined ? message.author.name : t(`card.act.${card.act}`) })}>
-          {card === undefined ? null : (
-            <>
-              <Button variant="outline" size="sm" disabled={busy || !open} aria-expanded={panel === 'reassign'} onClick={(event) => { show('reassign', event.currentTarget) }}>
-                {t('action.reassign')}
-              </Button>
-              <Button variant="outline" size="sm" disabled={busy || !open} aria-expanded={panel === 'freeze'} onClick={(event) => { show('freeze', event.currentTarget) }}>
-                {t('action.freeze')}
-              </Button>
-              <Button variant="outline" size="sm" disabled={busy || !open} aria-expanded={panel === 'escalate'} onClick={(event) => { show('escalate', event.currentTarget) }}>
-                {t('action.escalate')}
-              </Button>
-            </>
-          )}
-          {canConvert ? <Button variant="outline" size="sm" disabled={busy} onClick={convert}>{t('action.convert')}</Button> : null}
+      {card === undefined ? null : (
+        <div className={css.actions} role="group" aria-label={t('action.group', { act: t(`card.act.${card.act}`) })}>
+          <Button variant="outline" size="sm" disabled={busy || !open} aria-expanded={panel === 'reassign'} onClick={(event) => { show('reassign', event.currentTarget) }}>
+            {t('action.reassign')}
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy || !open} aria-expanded={panel === 'freeze'} onClick={(event) => { show('freeze', event.currentTarget) }}>
+            {t('action.freeze')}
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy || !open} aria-expanded={panel === 'escalate'} onClick={(event) => { show('escalate', event.currentTarget) }}>
+            {t('action.escalate')}
+          </Button>
         </div>
       )}
       {card === undefined || open ? null : (
@@ -233,17 +234,19 @@ function reassignOutcome(value: ChatReassignResult, name: string, t: SpaceChatTr
 }
 
 /**
- * Show operations available on a channel Session and its persistent freeze.
- * @param props - the bound Session, channel, port and refresh.
- * @returns the disclosure and action results.
+ * Present the authorized reply, Session actions, and persistent freeze state for one channel delivery.
+ * @param props - the delivery, reply, action port, and timeline callbacks.
+ * @returns the run region with its header controls and action feedback.
  */
-export function RunActions({ run, message, channel, port, t, onChanged, accessSignal }: {
+export function ChannelRun({ run, message, channel, port, t, onChanged, onOpen, children, accessSignal }: {
   readonly run: ChatRunView
   readonly message: ChatMessageView
   readonly channel: ChatChannelView
   readonly port: SpaceChatPort
   readonly t: SpaceChatTranslate
   readonly onChanged: () => void
+  readonly onOpen: () => void
+  readonly children: ReactNode
   readonly accessSignal?: AbortSignal | undefined
 }): ReactNode {
   const [expanded, setExpanded] = useState(false)
@@ -252,9 +255,20 @@ export function RunActions({ run, message, channel, port, t, onChanged, accessSi
   const [outcome, setOutcome] = useState<Outcome>()
   const inflight = useRef(false)
   const toggle = useRef<HTMLButtonElement>(null)
+  const status = useRef<HTMLParagraphElement>(null)
+  const manageable = run.canManage === true && run.frozenReason === undefined
   const owners = channel.members.filter(member => member.kind === 'agent'
     && member.id !== run.resident.id && !message.runs?.some(delivery => delivery.resident.id === member.id))
   const target = { messageId: message.id, run: { channelId: channel.id, sessionId: run.sessionId } }
+  useEffect(() => {
+    if (outcome !== undefined && panel === undefined) status.current?.focus()
+  }, [outcome, panel])
+  function begin(next: Panel): void {
+    toggle.current?.focus()
+    setExpanded(false)
+    setOutcome(undefined)
+    setPanel(next)
+  }
   function execute<T>(call: () => Promise<RemoteResult<T>>, success: (value: T) => Outcome): void {
     if (inflight.current || accessSignal?.aborted === true) return
     inflight.current = true
@@ -269,7 +283,6 @@ export function RunActions({ run, message, channel, port, t, onChanged, accessSi
       setOutcome(success(response.value))
       setPanel(undefined)
       setExpanded(false)
-      toggle.current?.focus()
       onChanged()
     }, () => {
       if (accessSignal?.aborted !== true) setOutcome({ tone: 'error', notice: { key: 'error.generic' } })
@@ -279,33 +292,45 @@ export function RunActions({ run, message, channel, port, t, onChanged, accessSi
     })
   }
   return (
-    <div className={css.runActions}>
+    <section className={css.channelRun} aria-label={t('run.title', { name: run.resident.name })}>
+      <div className={css.runHeader}>
+        <ChatAvatar member={run.resident} />
+        <span className={css.author}>{run.resident.name}</span>
+        <div className={css.runControls}>
+          <Button variant="ghost" size="sm" onClick={onOpen}>{t('run.open')}</Button>
+          {manageable && <Menu open={expanded} onClose={() => { setExpanded(false) }} align="end" portal autoFocus dense
+            anchor={<Tooltip label={t('run.actions')} disabled={expanded}>
+              <Button ref={toggle} variant="ghost" size="sm" className={css.iconButton} aria-label={t('run.actions')}
+                aria-haspopup="menu" aria-expanded={expanded} disabled={busy}
+                icon={<IconEllipsisOutlineRegular size={16} />} onClick={() => { setExpanded(!expanded); setPanel(undefined) }} />
+            </Tooltip>}>
+            <MenuItemButton onSelect={() => { begin('reassign') }}>{t('run.reassign')}</MenuItemButton>
+            <MenuItemButton onSelect={() => { begin('escalate') }}>{t('action.escalate')}</MenuItemButton>
+            <MenuItemButton separatorBefore danger onSelect={() => { begin('freeze') }}>{t('action.freeze')}</MenuItemButton>
+          </Menu>}
+        </div>
+      </div>
+      {children}
       {run.frozenReason === undefined ? null : <p className={css.hint}>{t('card.frozen', { reason: run.frozenReason })}</p>}
-      {run.canManage !== true || run.frozenReason !== undefined ? null : (
-        <>
-          <Button ref={toggle} variant="ghost" size="sm" aria-expanded={expanded} disabled={busy}
-            onClick={() => { setExpanded(!expanded); setPanel(undefined) }}>{t('run.actions')}</Button>
-          {expanded && <div className={css.actions} role="group" aria-label={t('run.actions')}>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => { setPanel('reassign') }}>{t('run.reassign')}</Button>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => { setPanel('escalate') }}>{t('action.escalate')}</Button>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => { setPanel('freeze') }}>{t('action.freeze')}</Button>
-          </div>}
-          {panel === undefined ? null : <ActionPanel key={panel} panel={panel} owners={owners} busy={busy} t={t} nativeRun
-            onCancel={() => { setPanel(undefined); toggle.current?.focus() }}
-            onReassign={owner => execute(() => port.reassign({ ...target, residentId: owner.id }, accessSignal),
-              value => reassignOutcome(value, owner.name, t))}
-            onFreeze={reason => execute(() => port.freeze({ ...target, reason }, accessSignal),
-              () => ({ tone: 'info', notice: { key: 'result.freeze' } }))}
-            onEscalate={() => execute(() => port.escalate(target, accessSignal), value => ({
-              tone: 'info', notice: { key: 'run.escalated', params: { name: value.target } },
-            }))} />}
-        </>
-      )}
-      {outcome !== undefined && <p className={outcome.tone === 'info' ? css.result : css.problem}
+      {manageable && panel !== undefined && <ActionPanel key={panel} panel={panel} owners={owners} busy={busy} t={t}
+        residentName={run.resident.name} problem={outcome?.tone === 'error' ? outcome.notice : undefined}
+        onCancel={() => {
+          if (inflight.current) return
+          setPanel(undefined)
+          setOutcome(undefined)
+        }}
+        onReassign={owner => execute(() => port.reassign({ ...target, residentId: owner.id }, accessSignal),
+          value => reassignOutcome(value, owner.name, t))}
+        onFreeze={reason => execute(() => port.freeze({ ...target, reason }, accessSignal),
+          () => ({ tone: 'info', notice: { key: 'result.freeze' } }))}
+        onEscalate={() => execute(() => port.escalate(target, accessSignal), value => ({
+          tone: 'info', notice: { key: 'run.escalated', params: { name: value.target } },
+        }))} />}
+      {panel === undefined && outcome !== undefined && <p ref={status} tabIndex={-1} className={outcome.tone === 'info' ? css.result : css.problem}
         role={outcome.tone === 'info' ? 'status' : 'alert'}>
         {t(outcome.notice.key, outcome.notice.params)}
       </p>}
-    </div>
+    </section>
   )
 }
 
@@ -323,7 +348,7 @@ function CardHeader({ card, t }: { readonly card: ChatCardView; readonly t: Spac
 }
 
 function ActionPanel({
-  panel, owners, busy, t, onCancel, onReassign, onFreeze, onEscalate, nativeRun,
+  panel, owners, busy, t, onCancel, onReassign, onFreeze, onEscalate, residentName, problem,
 }: {
   readonly panel: Panel
   readonly owners: readonly { readonly id: string; readonly name: string }[]
@@ -333,19 +358,26 @@ function ActionPanel({
   readonly onReassign: (owner: { readonly id: string; readonly name: string }) => void
   readonly onFreeze: (reason: string) => void
   readonly onEscalate: () => void
-  readonly nativeRun?: boolean
+  readonly residentName?: string
+  readonly problem?: Notice | undefined
 }): ReactNode {
   const [ownerId, setOwnerId] = useState('')
   const [reason, setReason] = useState('')
   const form = useRef<HTMLFormElement>(null)
-  useEffect(() => { form.current?.querySelector<HTMLElement>('select, input, button')?.focus() }, [])
+  const formId = useId()
+  const nativeRun = residentName !== undefined
+  useEffect(() => {
+    if (!nativeRun) form.current?.querySelector<HTMLElement>('select, input, button')?.focus()
+  }, [nativeRun])
   const chosen = owners.find(member => member.id === ownerId)
   const submit = (event: FormEvent): void => {
     event.preventDefault()
+    if (busy) return
     if (panel === 'reassign') {
       if (chosen !== undefined) onReassign(chosen)
-    } else if (panel === 'freeze') onFreeze(reason.trim())
-    else onEscalate()
+    } else if (panel === 'freeze') {
+      if (reason.trim() !== '') onFreeze(reason.trim())
+    } else onEscalate()
   }
   const key = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
@@ -354,26 +386,50 @@ function ActionPanel({
     }
   }
   const ready = panel === 'reassign' ? chosen !== undefined : panel === 'freeze' ? reason.trim() !== '' : true
+  const fields = <>
+    {panel === 'reassign' ? (
+      owners.length === 0 ? <p className={css.hint}>{t('action.reassign.none')}</p> : (
+        <label className={css.field}>
+          <span>{t('action.reassign.owner')}</span>
+          <select data-modal-autofocus={nativeRun || undefined} value={ownerId}
+            onChange={(event) => { setOwnerId(event.target.value) }} disabled={busy}>
+            <option value="">{t('action.reassign.pick')}</option>
+            {owners.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+          </select>
+        </label>
+      )
+    ) : null}
+    {panel === 'freeze' ? (
+      <label className={css.field}>
+        <span>{t('action.freeze.reason')}</span>
+        <Input data-modal-autofocus={nativeRun || undefined} value={reason} onChange={(event) => { setReason(event.target.value) }}
+          disabled={busy} required />
+      </label>
+    ) : null}
+    {problem !== undefined && <p className={css.problem} role="alert">{t(problem.key, problem.params)}</p>}
+  </>
+  if (nativeRun) {
+    const title = panel === 'freeze' ? t('run.freezeTitle', { name: residentName }) : t(`run.${panel}Title`)
+    const description = t(`run.${panel}Help`)
+    const confirm = t(panel === 'reassign' ? 'run.reassign' : `action.${panel}`)
+    return <Modal open title={title} description={description} closeLabel={t('run.closeConfirmation')} onClose={onCancel}
+      footer={<>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}
+          data-modal-autofocus={panel === 'escalate' || panel === 'reassign' && owners.length === 0 || undefined}>
+          {t('action.cancel')}
+        </Button>
+        <Button form={formId} variant={panel === 'freeze' ? 'primary' : 'accent'} size="sm" type="submit"
+          className={panel === 'freeze' ? css.freezeConfirm : undefined} disabled={busy || !ready}>
+          {busy ? t('action.busy') : confirm}
+        </Button>
+      </>}>
+      <form id={formId} className={css.confirmForm} onSubmit={submit} aria-busy={busy}>{fields}</form>
+    </Modal>
+  }
   return (
     <form ref={form} className={css.panel} onSubmit={submit} onKeyDown={key} aria-busy={busy}>
-      {panel === 'reassign' ? (
-        owners.length === 0 ? <p className={css.hint}>{t('action.reassign.none')}</p> : (
-          <label className={css.field}>
-            <span>{t('action.reassign.owner')}</span>
-            <select value={ownerId} onChange={(event) => { setOwnerId(event.target.value) }} disabled={busy}>
-              <option value="">{t('action.reassign.pick')}</option>
-              {owners.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
-            </select>
-          </label>
-        )
-      ) : null}
-      {panel === 'freeze' ? (
-        <label className={css.field}>
-          <span>{t('action.freeze.reason')}</span>
-          <Input value={reason} onChange={(event) => { setReason(event.target.value) }} disabled={busy} required />
-        </label>
-      ) : null}
-      {panel === 'escalate' ? <p className={css.hint}>{t(nativeRun ? 'run.escalateHelp' : 'action.escalate.help')}</p> : null}
+      {fields}
+      {panel === 'escalate' ? <p className={css.hint}>{t('action.escalate.help')}</p> : null}
       <div className={css.panelButtons}>
         <Button variant="primary" size="sm" type="submit" disabled={busy || !ready}>
           {busy ? t('action.busy') : t('action.confirm')}

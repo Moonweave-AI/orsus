@@ -348,6 +348,9 @@ flowchart LR
   svc_humanInbox["ctx.humanInbox<br/>Human inbox service"]
   pkg_experimental_org["experimental-org"]
   svc_org["ctx.org<br/>Organization registry"]
+  pkg_experimental_client_ui_org["experimental-client-ui-org"]
+  svc_orgGovernance["ctx.orgGovernance<br/>Organization governance Remote controller"]
+  svc_orgTeamTemplates["ctx.orgTeamTemplates<br/>Portable team template Remote controller"]
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   pkg_experimental_tool_workforce["experimental-tool-workforce"]
@@ -451,6 +454,8 @@ flowchart LR
   pkg_experimental_claude_code_mods --> svc_claudeCodeMods
   pkg_experimental_client_ui_cot_translation --> svc_cotTranslation
   pkg_experimental_client_ui_knowledge --> svc_knowledgePage
+  pkg_experimental_client_ui_org --> svc_orgGovernance
+  pkg_experimental_client_ui_org --> svc_orgTeamTemplates
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
   pkg_experimental_duty --> svc_duties
@@ -666,6 +671,8 @@ flowchart LR
   svc_nativeReviews --> pkg_api_space_controller
   svc_officeToPdf --> pkg_client_ui_sidebar_documentpreview
   svc_org --> pkg_experimental_task_market
+  svc_orgGovernance --> pkg_experimental_client_ui_org
+  svc_orgTeamTemplates --> pkg_experimental_client_ui_org
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
   svc_pluginManager --> pkg_plugin_manager
@@ -919,6 +926,8 @@ flowchart LR
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | Serves the restricted watchdog.* Remote methods to one private Peer, tracks live turns by exact event cursor, and stores incidents, thread freezes, and autonomy clamps. |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | Queues items for human recipients and commits each item change with its audit row. Its resident approval answerer checks the exact Session binding before granting approval. |
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-task-market`](../packages/experimental/task-market) | - | Stores circles, roles, assignments, and integrative decisions in separate domains, and posts the second unresolved objection round to the human inbox. |
+| `ctx.orgGovernance` | `service` | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | Checks organization ownership and resource access for Bus activity, Watchdog alerts, resident handoffs, and freezing or resuming threads. |
+| `ctx.orgTeamTemplates` | `service` | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | Checks organization ownership before exporting names and role titles, previewing portable Markdown, and drafting Workforce requisitions from a confirmed import. |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | - | Stores requisitions and resident lifecycle records, enforces one transition table and the approval guards, and posts approval items to the human inbox. |
 | `ctx.scorecards` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Scores active residents every review period from registered metric sources, records the result as a review, and starts improvement after two consecutive below-target cards. |
 | `ctx.workforceOffboarding` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Runs offboarding as ordered handoff, draft-export, revocation, budget-close, and archive steps, and reactivates a rehired resident only for explicitly approved memberships. |

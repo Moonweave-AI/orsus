@@ -1,37 +1,13 @@
-# Input card position across the Chat and Trajectory tabs
+# Composer visibility across view tabs
 
-## Wide viewport (1680px, card at its cap)
+## 1680px
 
-- Chat: scrollbar-gutter stable, overflow auto/auto
-- Chat scroller scrolls: true
-- Chat reserved band: 5px
-- Trajectory: scrollbar-gutter auto, overflow hidden/auto
-- Trajectory scroller scrolls: false
-- Trajectory reserved band: 0px
-- input card left edge moves between tabs: 0px
-- input card right edge moves between tabs: 0px
-- input card width changes between tabs: 0px
+- Full-height ledger with hidden editor
+- Same editor, draft, and Session on return to Chat
+- Focus stays on the selected tab
 
-## Narrow viewport (800px, card shrinking with the column)
+## 800px
 
-- Chat: scrollbar-gutter stable, overflow auto/auto
-- Chat scroller scrolls: true
-- Chat reserved band: 5px
-- Trajectory: scrollbar-gutter auto, overflow hidden/auto
-- Trajectory scroller scrolls: false
-- Trajectory reserved band: 0px
-- input card left edge moves between tabs: 0px
-- input card right edge moves between tabs: 0px
-- input card width changes between tabs: 0px
-
-## Wide viewport, seat compensation removed in the page (control)
-
-- Chat: scrollbar-gutter stable, overflow auto/auto
-- Chat scroller scrolls: true
-- Chat reserved band: 5px
-- Trajectory: scrollbar-gutter auto, overflow hidden/auto
-- Trajectory scroller scrolls: false
-- Trajectory reserved band: 0px
-- input card left edge moves between tabs: 2.5px
-- input card right edge moves between tabs: 2.5px
-- input card width changes between tabs: 0px
+- Full-height ledger with hidden editor
+- Same editor, draft, and Session on return to Chat
+- Focus stays on the selected tab

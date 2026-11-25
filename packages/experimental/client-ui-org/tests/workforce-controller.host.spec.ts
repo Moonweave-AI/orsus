@@ -154,7 +154,7 @@ function fixture(options: Options = {}) {
   ctx.provide('org', {
     circles: () => [{ id: 'c1', name: 'Circle One' }, { id: 'c2', name: 'Circle Two' }],
     isOwner: (principal: string) => options.nonOwner !== true && principal === ME,
-    roles: (circleId: string) => (options.roles?.[circleId] ?? []).map(id => ({ id })),
+    roles: (circleId: string) => (options.roles?.[circleId] ?? []).map(id => ({ id, name: id })),
     assignments: (roleId: string) => options.assignments?.[roleId] ?? [],
     circle: (id: string) => id === 'c1' ? { id, name: 'Circle One' } : undefined,
     coordinatorOf: () => {
@@ -347,12 +347,17 @@ describe('circles and requisition list', () => {
         requisition('third'),
       ],
       items: [item('inbox-done'), item('inbox-cancelled'), item('inbox-third')],
+      records: [record('former', { state: 'archived', requisitionId: RequisitionId('done'), history: [
+        { kind: 'transition', seq: 1, from: 'probation', to: 'active', at: 31, by: { kind: 'system' } },
+        { kind: 'transition', seq: 2, from: 'offboarding', to: 'archived', at: 50, by: { kind: 'system' } },
+      ] })],
       config: { workforce: { requisitionLimit: 2 } },
     })
     const rows = await controller.listRequisitions({}, signal())
     expect(rows).toHaveLength(2)
     expect(rows[0]).toMatchObject({
       expiresAt: 99, decision: { decision: 'approved', by: 'Owner', note: 'ok', at: 30 }, canDecide: false,
+      assembled: true, reachedActive: true,
     })
     expect(rows[1]).toMatchObject({ cancellation: { at: 40, reason: 'expired' } })
     expect(rows[1]?.decision).not.toHaveProperty('note')
@@ -978,7 +983,10 @@ describe('Members & Agents directory', () => {
       assignments: { operator: [{ member: { kind: 'human', principal: ME } }] },
     })
     expect(await controller.listMembers(signal())).toEqual([
-      expect.objectContaining({ id: ME, kind: 'human', circles: [{ id: 'c1', name: 'Circle One' }] }),
+      expect.objectContaining({
+        id: ME, kind: 'human', circles: [{ id: 'c1', name: 'Circle One' }],
+        assignments: [{ roleId: 'operator', role: 'operator', circle: 'Circle One' }],
+      }),
       expect.objectContaining({
         id: 'r1', kind: 'resident', circles: [{ id: 'c1', name: 'Circle One' }],
         capabilities: { model: 'provider/model', skills: 1, mcpServers: 0, plugins: 1 },
@@ -1024,5 +1032,23 @@ describe('reviseRequisition, completeProbation, and startImprovement', () => {
       .rejects.toMatchObject({ code: 'gateway/bad-request' })
     await expect(controller.startImprovement({ residentId: 'missing', targets: ['Raise accuracy'] }, signal()))
       .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'record-not-found' } })
+  })
+
+  it('keeps a saved pass in probation while its runtime is pending and retries the recorded evaluation', async () => {
+    const result = { evaluated: 10, passRate: 0.9, safetyPassed: true }
+    const probation = { ...result, passed: true, threshold: 0.8, note: 'Recorded suite evidence' }
+    const runtime = { ...resident('r1'), state: 'probation' as const }
+    const { controller, workforce } = fixture({
+      records: [record('r1', { state: 'active', probation })],
+      residents: [runtime],
+    })
+    expect(await controller.listResidents(signal())).toEqual([
+      expect.objectContaining({ residentId: 'r1', state: 'probation', probation }),
+    ])
+    expect(await controller.listMembers(signal())).toContainEqual(
+      expect.objectContaining({ residentId: 'r1', state: 'probation' }),
+    )
+    await controller.completeProbation({ residentId: 'r1', result }, signal())
+    expect(workforce.completeProbation).toHaveBeenCalledWith('r1', { ...result, note: probation.note })
   })
 })

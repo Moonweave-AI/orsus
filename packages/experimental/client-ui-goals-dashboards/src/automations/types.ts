@@ -3,6 +3,26 @@
  * without sending a nested condition tree. The Host compiles a draft before it calls the engine.
  */
 
+import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
+
+/** A settled assistant reply from the rule creator's original Session, using its own sequence. */
+export interface RuleProposalRequest {
+  readonly sessionId: SessionId
+  readonly seq: SessionSeq
+}
+
+/** The reviewer chooses a writable scope before enabling the exact proposal recorded in the Session. */
+export type RuleProposalDecisionRequest = RuleProposalRequest & (
+  | { readonly kind: 'enable'; readonly scopePage: string }
+  | { readonly kind: 'discard' }
+)
+
+/** State of a proposal and the scopes the current member may choose. */
+export type RuleProposalView =
+  | { readonly kind: 'pending'; readonly draft: EditorDraft; readonly pages: readonly PageOption[]; readonly limits: EditorLimits }
+  | { readonly kind: 'enabled'; readonly name: string; readonly ruleId?: string }
+  | { readonly kind: 'discarded'; readonly name: string }
+
 /** One editable row of a condition or an action. */
 export interface RowDraft {
   /** Condition or action kind. */
@@ -78,6 +98,8 @@ export interface AutomationCard {
   readonly editable?: boolean
   /** Last recorded run that the viewer may read. */
   readonly latest?: Pick<RunCard, 'startedAt' | 'outcome'>
+  /** Up to fourteen recent run outcomes whose records the viewer may read, newest first. */
+  readonly recentRuns?: readonly Pick<RunCard, 'id' | 'startedAt' | 'outcome'>[]
   /** Stored revision. */
   readonly revision: number
   /** Rule source. */
@@ -100,6 +122,8 @@ export interface AutomationList {
   readonly truncated: boolean
   /** Limits the page uses while editing. */
   readonly limits: EditorLimits
+  /** A local product Session can supply logged rule proposals to this member. */
+  readonly canReviewProposals?: true
 }
 
 /** Save a new rule, or replace a stored native rule. */

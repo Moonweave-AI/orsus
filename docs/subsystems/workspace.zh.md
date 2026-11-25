@@ -44,11 +44,13 @@ Host 提供最新的 `DataAccess` 范围及授权回调。读取、历史查询�
 |---|---|
 | `ProjectApplyRequest` | `spaceId`、可信 `actorId`、`requestId` 和 `action` 标识一次创建、更新、资源绑定修改、归档或恢复。已有项目提供 `projectId` 和 `expectedRevision`；`project`、`resource` 与 `resourceId` 携带相应操作的字段。 |
 | `ProjectOverview` | 项目元数据、`projectId`、标题、获授权的 `taskIds` 与 `attentionTaskIds`、完整 `taskCounts`、带有显式角色或实际任务角色的当前 `participants`，以及分别统计人类/AI 的 `participantCounts`。`phases` 与 `milestones` 返回映射任务 ID、数量及当前状态；里程碑保留历史验收时间。`progress` 统计当前仍有效的里程碑验收，比例可为空。不包含内部重试回执。 |
-| `PlanApplyRequest` | `ownerPageId`、`actorId`、`requestId` 和 `expectedRevision` 标识项目或任务聚合。`action` 创建或修改草稿、激活草稿或验收里程碑；`plan`、`milestoneId` 与 `basis` 提供所选操作的数据。 |
+| `PlanApplyRequest` | `ownerPageId`、`actorId`、`requestId` 和 `expectedRevision` 标识项目或任务聚合。`action` 创建、修改、采纳或激活草稿，也可验收里程碑。`plan`、`milestoneId` 与 `basis` 提供这些操作的数据。`adopt_task_draft` 通过 `taskSelection` 提供已审阅的草稿版本和选中的阶段 ID。 |
 | `StructuredPlanState` | 所属对象、层级、聚合修订、具有明确草稿/生效/已取代状态的不可变版本、选中的草稿及生效版本、激活历史和里程碑验收依据。不包含内部重试回执。 |
 | `StructuredPlanRequestReceipt` | 精确请求身份、登记的操作人、参数摘要及已提交的聚合修订。显式恢复读取会检查当前页面读取权限，并且只返回调用者自身的回执。 |
 | `TaskRelationsRequest` | `taskPageId`、`actorId`、`requestId` 和 `expectedRevision`，以及可选的 `projectIds`、`primaryProjectId` 与 `dependencyTaskIds`。省略的集合保留原值；空集合移除关联，null 主要项目清除该选择。 |
 | `TaskRelations` | 空间与任务标识、关联修订、关联项目 ID、可空的主要项目，以及依赖任务 ID。不包含内部重试回执。 |
+
+Agent 起草的任务计划需要明确选择阶段。`adopt_task_draft` 校验当前草稿版本，然后按原有顺序将选中阶段写入新的生效版本。移除阶段关联的依赖和计划项随之移除。选择为空时会丢弃当前草稿，并保留此前生效的版本。
 
 ### 排队写入与命令请求
 
@@ -1599,6 +1601,14 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  */
 @Remote('getProjectPlanningSession') async getProjectPlanningSession(request: { projectId: string }): Promise<{ sessionId: string | null }>
 
+/**
+ * Ask the assigned Agent to save a task draft for the local owner to review.
+ * @param request - exact task, current assignee, displayed plan revision, and retry identity.
+ * @param signal - cancellation before prompt admission.
+ * @returns the native task planning Session, without starting a task run.
+ */
+@Remote('startTaskPlanning') async startTaskPlanning(request: { taskId: string; plannerId: string; expectedRevision: number; requestId: string }, signal: AbortSignal): Promise<{ sessionId: string }>
+
 /** Publish the selected draft milestones and create their approved task pages.
  * @param request - Immutable draft, selection, displayed revision and retry identity.
  * @returns Current plan after adoption.
@@ -1718,6 +1728,15 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @returns authorized historical cases without changing their acceptance.
  */
 @Remote('verificationHistory') verificationHistory(request: { readonly targetId: string; readonly actorId: string; readonly cursor?: string; readonly limit?: number }): VerificationHistory
+
+/**
+ * Read recorded step progress and provider-reported usage for the current Work viewer's attempt.
+ * @param request - task, attempt, and the viewer selected on the trusted local product session.
+ * @param signal - cancellation of this observation.
+ * @returns attempt metrics, or null when the viewer or recorded Session range cannot supply them.
+ * @throws {RemoteError} if the caller is external, the read fails, or it is cancelled.
+ */
+@Remote('taskRunMetrics') async taskRunMetrics(request: { readonly taskId: string; readonly runId: string; readonly actorId: string }, signal: AbortSignal): Promise<SpaceTaskRunMetrics | null>
 
 /**
  * Load one historical body only after the reader requests its details.
@@ -2348,13 +2367,6 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
 @Remote('sendAgentMessage') async sendAgentMessage(request: { readonly fromAgentId: string readonly toAgentId: string readonly text: string }): Promise<{ delivered: boolean }>
 
 /**
- * Authenticate a signed assertion against the configured SAML trust.
- * @param request - signed SAML response.
- * @returns a space login.
- */
-@Remote('loginSaml') async loginSaml(request: { readonly spaceId: string; readonly samlResponse: string }): Promise<{ token: string; principalId: string }>
-
-/**
  * Fetch and apply the configured directory membership.
  * @param request - space whose directory URL is pulled.
  * @returns how many rows were applied.
@@ -2742,12 +2754,12 @@ async upsertAgent(input: UpsertAgentInput, authorize?: () => void): Promise<Stor
  * Save an existing human member's responsibility without creating another identity.
  * @param spaceId - space containing the member.
  * @param principalId - existing active human.
- * @param responsibility - member's role description.
+ * @param responsibility - short responsibility, or undefined to retain it.
  * @param actorId - member editing themselves, or a space administrator.
- * @param settings - optional description and selected collaborators; omitted fields retain their current values.
+ * @param settings - optional description and other profile fields; a supplied baseline guards changes to the description.
  * @returns the saved membership.
  */
-async setMemberResponsibility(spaceId: string, principalId: string, responsibility: string, actorId: string, settings: { roleDescription?: string; collaboratorIds?: readonly string[]; displayName?: string; avatar?: AgentRecord['avatar'] } = {}): Promise<MemberRecord>
+async setMemberResponsibility(spaceId: string, principalId: string, responsibility: string | undefined, actorId: string, settings: { roleDescription?: string expectedRoleDescription?: string collaboratorIds?: readonly string[] displayName?: string avatar?: AgentRecord['avatar'] } = {}): Promise<MemberRecord>
 
 /**
  * Read durable operations with current page permissions applied before pagination.
@@ -3656,9 +3668,10 @@ listProjects(spaceId: string, actorId: string, scope?: (pageId: string) => boole
  * Mutate a formal plan without creating tasks or starting execution.
  * @param input - formal plan action and expected revision.
  * @param authorize - optional live delegation check; omitted for trusted host calls.
+ * @param source - trusted Host marker for an Agent-authored task draft.
  * @returns current authorized plan history; unchanged content and repeated activation retain its revision.
  */
-applyPlan(input: PlanApplyRequest, authorize?: () => void): Promise<StructuredPlanState>
+applyPlan(input: PlanApplyRequest, authorize?: () => void, source?: 'task_agent'): Promise<StructuredPlanState>
 
 /**
  * Read a formal plan with its immutable content and activation history.
@@ -4149,6 +4162,14 @@ async resetPassword(spaceId: string, actorId: string, principalId: string, passw
  * @returns the stored run.
  */
 getRun(runId: string): RunRecord & { id: string }
+
+/**
+ * Look up a retained attempt without treating an unknown ID as a ledger error.
+ * Callers must separately authorize readers.
+ * @param runId - exact attempt identity.
+ * @returns a detached run, or undefined when the ID is unknown.
+ */
+findRun(runId: string): Stored<RunRecord> | undefined
 
 /**
  * Spaces the actor may list. A null actor is the host and sees every space that is not archived.
@@ -4731,11 +4752,11 @@ Owns member projections and committed message dispatch; reads never start execut
 @Remote('activity') activity(request: { readonly spaceId: string readonly actorId: string readonly memberId?: string readonly cursor?: string | null }): TeamActivityPage
 
 /**
- * Save responsibility on an existing person, retaining their people-directory identity.
- * @param request - existing member and their responsibility.
+ * Save fields on an existing person, retaining their people-directory identity.
+ * @param request - existing member, fields to update, and the optional loaded role description.
  * @returns the member id after a durable save.
  */
-@Remote('saveHuman') async saveHuman(request: { readonly spaceId: string; readonly actorId: string; readonly principalId: string; readonly responsibility: string; readonly roleDescription?: string; readonly collaboratorIds?: readonly string[]; readonly displayName?: string; readonly avatar?: AgentRecord['avatar'] }): Promise<{ principalId: string }>
+@Remote('saveHuman') async saveHuman(request: { readonly spaceId: string readonly actorId: string readonly principalId: string readonly responsibility?: string readonly roleDescription?: string readonly expectedRoleDescription?: string readonly collaboratorIds?: readonly string[] readonly displayName?: string readonly avatar?: AgentRecord['avatar'] }): Promise<{ principalId: string }>
 
 /**
  * Commit Send exactly once: humans receive a queued task, AI members receive a native run.

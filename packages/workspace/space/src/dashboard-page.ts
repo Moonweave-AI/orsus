@@ -49,7 +49,8 @@ export type DashboardMetricSource =
 /** One stored card. The `kind` tag selects the remaining fields. */
 export type DashboardCard =
   | { readonly kind: 'metric'; readonly id: string; readonly title: string; readonly source: DashboardMetricSource }
-  | { readonly kind: 'line' | 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
+  | { readonly kind: 'line'; readonly id: string; readonly title: string; readonly source: DashboardChartSource | 'goal-history' }
+  | { readonly kind: 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
   | { readonly kind: 'task-list' | 'burndown' | 'workload' | 'workforce' | 'signal-radar'; readonly id: string; readonly title: string }
   | {
     readonly kind: 'agent-summary'
@@ -94,7 +95,7 @@ function cardSchema(limits: DashboardLimits): z.ZodType<DashboardCard> {
         z.strictObject({ kind: z.literal('objective'), objectiveId: name }),
       ]),
     }),
-    z.strictObject({ id: name, title: name, kind: z.literal('line'), source: z.enum(['task-status', 'objectives']) }),
+    z.strictObject({ id: name, title: name, kind: z.literal('line'), source: z.enum(['task-status', 'objectives', 'goal-history']) }),
     z.strictObject({ id: name, title: name, kind: z.literal('bar'), source: z.enum(['task-status', 'objectives']) }),
     z.strictObject({ id: name, title: name, kind: z.literal('pie'), source: z.enum(['task-status', 'objectives']) }),
     ...plain,

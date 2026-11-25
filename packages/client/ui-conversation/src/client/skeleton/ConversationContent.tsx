@@ -3,7 +3,9 @@ import clsx from 'clsx'
 import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
 import { workspaceDisplayTitle } from '@moonweaveai/dsh-api-workspace-controller/default-workspace'
 import type { ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
-import { HeroActions, HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
+import type { SessionStatusSnapshot } from '@moonweaveai/dsh-client-ui-session/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
+import { HeroActions, HeroShell, TaskSuggestions, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
 import css from './ConversationRoot.module.css'
 
 function ConversationSessionView({ renderSlot }: ConversationViewsProps) {
@@ -12,6 +14,12 @@ function ConversationSessionView({ renderSlot }: ConversationViewsProps) {
 
 function NoConversationWidthControls() {
   return null
+}
+
+function composerInteraction(snapshot: SessionStatusSnapshot, sessionId: SessionId | undefined) {
+  if (sessionId === undefined) return undefined
+  const status = snapshot.get(sessionId)
+  return status?.pendingInteraction ?? status?.passiveInteraction
 }
 
 /**
@@ -29,8 +37,7 @@ function EmbeddedComposer({
   sessionId, useSession, useSessionStatus, renderSlotChain, composerFallback, allowPendingInteraction,
 }: ConversationContentProps) {
   const session = useSession(snapshot => snapshot)
-  const pendingInteraction = useSessionStatus(snapshot =>
-    sessionId === undefined ? undefined : snapshot.get(sessionId)?.pendingInteraction)
+  const pendingInteraction = useSessionStatus(snapshot => composerInteraction(snapshot, sessionId))
   return <div data-conversation-region="composer">
     {renderSlotChain('conversation.composer', {
       sessionId, session, pendingInteraction,
@@ -59,14 +66,15 @@ function FullConversationContent(props: ConversationContentProps) {
   const Views = useFactorySlot('views', ConversationSessionView)
   const WidthControls = useFactorySlot('widthControls', NoConversationWidthControls)
   const [body, setBody] = useState<HTMLDivElement | null>(null)
-  const pendingInteraction = useSessionStatus(snapshot =>
-    sessionId === undefined ? undefined : snapshot.get(sessionId)?.pendingInteraction)
+  const pendingInteraction = useSessionStatus(snapshot => composerInteraction(snapshot, sessionId))
   const inputState = useInput(s => s)
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
   const workspaces = useWorkspaces(s => s)
   // A plugin this package cannot import (ui-model-selection) says this session cannot
   // send; its reason is already localized by whoever raised it.
   const composerBlock = useComposerBlock(block => block)
+  const heroLanguage = props.useHeroLocale(locale => locale.active === 'zh' ? 'zh' : 'en')
+  const task = props.emptyHero?.[heroLanguage]
 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pendingWorkspaceId, setPendingWorkspaceId] = useState<WorkspaceId | undefined>()
@@ -193,13 +201,16 @@ function FullConversationContent(props: ConversationContentProps) {
 
   const composerBar = (
     <div className={clsx(css.composerStack, hero && css.composerHero)}>
-      {hero && <HeroShell t={t} renderSlot={renderSlot} />}
-      {hero && heroWorkspaceRow}
+      {hero && <HeroShell t={t} renderSlot={renderSlot} {...(task === undefined ? {} : { task })} />}
+      {hero && (task === undefined || chipTitle === undefined) && heroWorkspaceRow}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}
-      {hero && <HeroActions t={t} useSessions={useSessions} useSessionStatus={useSessionStatus}
-        useWorkspaces={useWorkspaces} openRecent={openRecent}
-        {...(!inert && inputActions !== undefined ? { setDraft: inputActions.setDraft } : {})} />}
+      {hero && (task === undefined
+        ? <HeroActions t={t} useSessions={useSessions} useSessionStatus={useSessionStatus}
+          useWorkspaces={useWorkspaces} openRecent={openRecent}
+          {...(!inert && inputActions !== undefined ? { setDraft: inputActions.setDraft } : {})} />
+        : <TaskSuggestions task={task} t={t}
+          {...(!inert && !blocked && inputActions !== undefined ? { setDraft: inputActions.setDraft } : {})} />)}
     </div>
   )
 

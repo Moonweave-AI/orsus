@@ -276,7 +276,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/dsh-api-space-controller`
 
 - `inject`: `spaceRegistry` · `cantiluneTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:148`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:150`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -1628,7 +1628,7 @@ export interface KnowledgeConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-org`
 
-- `source`: [`packages/experimental/client-ui-org/src/index.ts:28`](../packages/experimental/client-ui-org/src/index.ts)
+- `source`: [`packages/experimental/client-ui-org/src/index.ts:42`](../packages/experimental/client-ui-org/src/index.ts)
 
 ```ts config-catalog
 /** Organization-chart and Workforce tunables. */
@@ -2433,13 +2433,15 @@ export interface Config {}
 ## `@moonweaveai/dsh-experimental-space-peer-auth`
 
 - `inject`: `connection` · `spaceRegistry`
-- `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:39`](../packages/experimental/space-peer-auth/src/local-owner.ts)
+- `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:42`](../packages/experimental/space-peer-auth/src/local-owner.ts)
 
 ```ts config-catalog
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
 export interface ConfigInput {
   /** Automatic local-owner binding; absent fields take the defaults of {@link LocalOwnerConfig}. */
   readonly localOwner?: Partial<LocalOwnerConfig>
+  /** Browser SAML settings. The public base URL is required to enable the routes. */
+  readonly saml?: Pick<SpaceSamlConfig, 'publicBaseUrl'> & Partial<SpaceSamlConfig>
 }
 
 /** Deployment settings of the automatic local-owner binding. */
@@ -2459,6 +2461,18 @@ export interface LocalOwnerConfig {
   bindOrganization?: boolean
   /** Delay the local browser lease until the profile's organization pages are ready. */
   waitForOrganizationPages?: boolean
+}
+
+/** Public location and operational limits for the opt-in browser service provider. */
+export interface SpaceSamlConfig {
+  /** The exact deployed Web application base URL, with HTTPS in network deployments. */
+  publicBaseUrl: string
+  /** Maximum lifetime of a sign-in from browser start through redemption, in milliseconds. */
+  attemptLifetimeMs: number
+  /** Maximum simultaneous browser sign-ins held by one Host. */
+  maxPendingAttempts: number
+  /** Deadline for retrieving the configured IdP metadata, in milliseconds. */
+  metadataTimeoutMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-space-peer-auth -->
@@ -5504,6 +5518,23 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-tool-ralph -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-tool-schedule -->
+<a id="moonweaveaidsh-tool-schedule"></a>
+
+## `@moonweaveai/dsh-tool-schedule`
+
+- `inject`: `tools`
+- `source`: [`packages/schedule/tool-schedule/src/index.ts:33`](../packages/schedule/tool-schedule/src/index.ts)
+
+```ts config-catalog
+/** Model-facing reminder permissions configured by the mount's preset. */
+export interface Config {
+  /** Expose only proposal creation and require approval for every reminder. Defaults to false. */
+  reviewOnly?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-tool-schedule -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-tool-session-query -->
 <a id="moonweaveaidsh-tool-session-query"></a>
 
@@ -6238,7 +6269,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@moonweaveai/dsh-terminal` | — | [`packages/terminal/terminal/src/index.ts`](../packages/terminal/terminal/src/index.ts) |
 | `@moonweaveai/dsh-tool-call-timeout-policy` | `tools` | [`packages/guard/timeout-policy/src/index.ts`](../packages/guard/timeout-policy/src/index.ts) |
 | `@moonweaveai/dsh-tool-cordis` | `tools` · `cordisInspect` | [`packages/extensions/tool-cordis/src/index.ts`](../packages/extensions/tool-cordis/src/index.ts) |
-| `@moonweaveai/dsh-tool-schedule` | `tools` | [`packages/schedule/tool-schedule/src/index.ts`](../packages/schedule/tool-schedule/src/index.ts) |
 | `@moonweaveai/dsh-tool-subagent-control` | `tools` · `subagents` | [`packages/subagent/tool-subagent-control/src/index.ts`](../packages/subagent/tool-subagent-control/src/index.ts) |
 | `@moonweaveai/dsh-tool-working-directory` | `tools` · `workingDirectory` | [`packages/session/tool-working-directory/src/index.ts`](../packages/session/tool-working-directory/src/index.ts) |
 | `@moonweaveai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |

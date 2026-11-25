@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -183,6 +183,21 @@ describe('scheduleCreateCardModel', () => {
 })
 
 describe('ScheduleCreateCard', () => {
+  it('offers approval only after the Host catalog confirms a pending proposal', async () => {
+    const block = settled({ ...dailyTask, reviewRequired: true })
+    const decideProposal = vi.fn(async () => true)
+    const view = render(<ScheduleCreateCard {...props(block)} decideProposal={decideProposal} />)
+    const enable = screen.getByRole<HTMLButtonElement>('button', { name: en['proposal.enable'] })
+    expect(enable.disabled).toBe(true)
+    view.rerender(<ScheduleCreateCard {...props(block)} decideProposal={decideProposal}
+      currentTask={{ ...catalogEntry(dailyTask), reviewRequired: true }} />)
+    fireEvent.click(enable)
+    await waitFor(() => { expect(screen.getByText(en['proposal.reviewed'])).toBeTruthy() })
+    expect(decideProposal).toHaveBeenCalledExactlyOnceWith(dailyTask.id, 'enable')
+    expect(screen.queryByRole('button', { name: en['proposal.discard'] })).toBeNull()
+    expect(screen.getByRole('button', { name: en['card.open'] })).toBeTruthy()
+  })
+
   it('shows the task title, its frequency, and an open action carrying the exact task id', () => {
     const openTaskDetail = vi.fn()
     render(<ScheduleCreateCard {...props(settled(dailyTask), openTaskDetail)} />)

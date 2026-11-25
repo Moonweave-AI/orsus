@@ -25,7 +25,7 @@ The Web GUI goal surface shows both the durable goal state and its current proce
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount this plugin alongside `ui-conversation` and the goal domain package; the strip then appears as the second card in the composer-context stack (after Todo, before Queue) whenever the session has a goal. Todo and Goal use the same panel elevation above the composer. An armed active goal offers pause; an active-but-disarmed or paused goal offers resume; edit rewrites the objective in the ui-primitives `InlineEditor`, so multi-line objectives survive editing; clear removes the goal and suppresses the strip until the projection catches up. The goal dock shows the admitted rounds and their cap from the Session projection. Mark goal complete stops continuation and keeps the completed objective, round budget, and Clear action visible.
+Mount this plugin alongside `ui-conversation` and the goal domain package. The goal card appears between Todo and Queue above the composer and shares their panel elevation. An armed goal can be paused. A paused or disarmed goal offers a labeled Resume button. The action menu offers Edit, Mark goal complete, and Remove goal. Editing uses `InlineEditor` and preserves line breaks. Removal asks for confirmation against the displayed goal revision. The card disappears after the Host acknowledges removal. Marking a goal complete stops continuation and keeps its objective, admitted round count, and round limit visible.
 
 ### The command-input bubble
 

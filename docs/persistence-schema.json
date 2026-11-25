@@ -25383,7 +25383,7 @@
         "packages/schedule/schedule/src/types.ts#ScheduleDeleteChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:273"
+        "packages/schedule/schedule/src/types.ts:281"
       ]
     },
     {
@@ -25778,7 +25778,7 @@
         "packages/schedule/schedule/src/types.ts#ScheduleChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:299"
+        "packages/schedule/schedule/src/types.ts:307"
       ]
     },
     {
@@ -27369,7 +27369,7 @@
         "packages/schedule/schedule/src/types.ts#OneShotScheduleDispatchChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:280"
+        "packages/schedule/schedule/src/types.ts:288"
       ]
     },
     {
@@ -28687,7 +28687,7 @@
         "packages/schedule/schedule/src/types.ts#EveryScheduleDispatchChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:287"
+        "packages/schedule/schedule/src/types.ts:295"
       ]
     },
     {
@@ -28798,7 +28798,7 @@
         "packages/schedule/schedule/src/types.ts#ScheduleCreateChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:266"
+        "packages/schedule/schedule/src/types.ts:274"
       ]
     },
     {

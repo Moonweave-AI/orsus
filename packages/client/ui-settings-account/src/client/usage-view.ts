@@ -251,6 +251,37 @@ export function rankedChats(report: UsageReport): UsageChat[] {
   return order(roots)
 }
 
+/** Group recorded daily totals into the five calendar weeks ending this week.
+ * @param days - served daily totals.
+ * @param now - end of the chart.
+ * @returns weekly starts and their token totals.
+ */
+export function activityWeeks(days: readonly UsageDay[], now: number): UsageDay[] {
+  const current = new Date(now)
+  current.setHours(0, 0, 0, 0)
+  current.setDate(current.getDate() - (current.getDay() + 6) % 7)
+  const weeks = Array.from({ length: 6 }, (_, index) => {
+    const start = new Date(current)
+    start.setDate(start.getDate() + (index - 4) * 7)
+    return start.getTime()
+  })
+  return weeks.slice(0, -1).map((time, index) => ({
+    time,
+    tokens: days.reduce((sum, day) => day.time >= time && day.time < (weeks[index + 1] as number) ? sum + day.tokens : sum, 0),
+  }))
+}
+
+/** Aggregate model-attributed calls and preserve tokens that the report has only as daily totals.
+ * @param report - Host usage report.
+ * @returns model totals and the unattributed remainder among recorded sessions.
+ */
+export function activityTotals(report: UsageReport): { models: UsagePart[]; unattributed: number } {
+  const models = combined(report.points.map(point => pointParts(point, 'model'))).filter(row => row.value > 0)
+  const recorded = (report.days ?? []).reduce((sum, day) => sum + day.tokens, 0)
+  const attributed = models.reduce((sum, row) => sum + row.value, 0)
+  return { models, unattributed: Math.max(0, recorded - attributed) }
+}
+
 /** Fixed drawing box. The side insets keep a centered date inside the box, so every date can share one anchor and one spacing. */
 export const PLOT = { width: 640, height: 168, left: 44, right: 64, top: 10, bottom: 28 } as const
 

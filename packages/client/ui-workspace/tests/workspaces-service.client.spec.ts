@@ -293,7 +293,8 @@ function bench(options: BenchOptions = {}) {
   ctx.effect(() => locale.register('workspace', { en, zh }))
   ctx.provide('locale', locale)
   const requestDraftInitialization = vi.fn<SessionInputResolver['requestDraftInitialization']>(() => 'applied')
-  if (options.conversation !== false) ctx.provide('conversation', { input: { requestDraftInitialization } })
+  const setEmptyHero = vi.fn()
+  if (options.conversation !== false) ctx.provide('conversation', { input: { requestDraftInitialization }, setEmptyHero })
   const layout = new LayoutController({
     selectPanel: vi.fn(), retainMainPanels: vi.fn(),
     setSidebar: vi.fn(), setNarrowExpanded: vi.fn(), toggleSidebar: vi.fn(), setViewportWidth: vi.fn(),
@@ -317,7 +318,9 @@ function bench(options: BenchOptions = {}) {
     view.actions,
     notify,
   )
-  return { ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization }
+  return {
+    ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, setEmptyHero,
+  }
 }
 
 function lastOpening(open: MockInstance<UiWorkspaceService['openWorkspace']>): Promise<void> {
@@ -546,6 +549,24 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.create).not.toHaveBeenCalled()
   })
 
+  it('keeps an explicit creator opening when the startup Session catalog arrives', async () => {
+    const created = Promise.withResolvers<SessionId>()
+    const b = bench({
+      workspaces: workspaceState([workspace('a')]),
+      sessions: sessionState([], 'pending'),
+      configureSessions: (sessions) => { sessions.create.mockReturnValue(created.promise) },
+    })
+    const onPrepared = vi.fn<(id: SessionId) => void>()
+    b.uiWorkspace.startSession(wid('a'), { fresh: true, agentPreset: 'automation-schedule', onPrepared })
+
+    b.sessions.list.set(sessionState())
+    created.resolve(sid('creator'))
+
+    await vi.waitFor(() => { expect(onPrepared).toHaveBeenCalledExactlyOnceWith(sid('creator')) })
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset: 'automation-schedule' })
+    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('creator'), { source: 'mainView' })
+  })
+
   it('forks with title increment without selecting or retaining the child, and rejects failure', async () => {
     const b = bench()
     b.uiWorkspace.openSession(sid('source'))
@@ -701,6 +722,20 @@ describe('UiWorkspaceService', () => {
     await vi.waitFor(() => { expect(b.sessions.retain).toHaveBeenCalledWith(sid('created-a'), expect.anything()) })
   })
 
+  it('skips blank dedicated Sessions when connecting to a Workspace', async () => {
+    const b = bench({
+      sessions: sessionState([
+        summary('creator', { blank: true, cwd: '/w/a', projectionValues: { agentPreset: 'automation-rule' } }),
+        summary('ordinary', { blank: true, cwd: '/w/a', projectionValues: { agentPreset: 'standard' } }),
+      ], 'pending'),
+      workspaces: workspaceState([workspace('a', [sid('creator'), sid('ordinary')])]),
+    })
+    b.uiWorkspace.registerBlankReuseGuard(session => session.projectionValues?.agentPreset === 'automation-rule')
+
+    await expect(b.uiWorkspace.connectWorkspace(wid('a'))).resolves.toBe(sid('ordinary'))
+    expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), sessionId: sid('ordinary') })
+  })
+
   it('reports a refused explicit Session creation through the Workspace notice', async () => {
     const b = bench({ workspaces: workspaceState([workspace('a')]), sessions: sessionState() })
     // Startup restoration creates its own Session first and stays quiet on failure (pinned above).
@@ -824,6 +859,19 @@ describe('UiWorkspaceService', () => {
   })
 
   describe('startSession draft initialization', () => {
+    it('prepares the creator hero on a fresh retained Session before navigation', async () => {
+      const blank = summary('blank', { blank: true, cwd: '/w/a' })
+      const b = bench({ workspaces: workspaceState([workspace('a', [blank.id])]), sessions: sessionState([blank], 'pending') })
+      const copy = { title: 'Creator', description: 'Create a task', suggestions: [] }
+      const emptyHero = { en: copy, zh: copy }
+      const onPrepared = vi.fn(() => { expect(b.setEmptyHero).toHaveBeenCalledOnce() })
+      b.uiWorkspace.startSession(wid('a'), { emptyHero, onPrepared })
+      await vi.waitFor(() => { expect(onPrepared).toHaveBeenCalledOnce() })
+      expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a') })
+      expect(b.setEmptyHero).toHaveBeenCalledExactlyOnceWith(b.sessions.retained[0]?.reference.binding, emptyHero)
+      expect(b.requestDraftInitialization).not.toHaveBeenCalled()
+    })
+
     it.each<{ name: string; options: DraftInitializationOptions }>([
       { name: 'plain text', options: { prompt: '草稿 🧭\nsecond line', clearPreviousDraft: true } },
       { name: 'empty text', options: { prompt: '' } },

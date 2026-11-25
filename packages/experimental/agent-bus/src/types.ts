@@ -207,6 +207,18 @@ export interface BusThreadTranscript {
   readonly envelopes: readonly BusEnvelope[]
 }
 
+/** The latest envelope metadata used for a Host operator's handoff topology. */
+export interface BusThreadActivity {
+  readonly from: MemberRef
+  readonly to: BusTarget
+  readonly recipients: readonly MemberRef[]
+  readonly act: BusAct
+  readonly hop: number
+  readonly maxHop: number
+  readonly createdAt: number
+  readonly delivery: DeliveryState
+}
+
 /** The envelope that caused the current session turn, when the sender may reply to it. */
 export interface BusTrigger {
   readonly envelopeId: EnvelopeId
@@ -263,6 +275,13 @@ export interface BusLimits {
  * delivers them; tools and hosts call it on behalf of a member.
  */
 export interface AgentBusService {
+  /**
+   * Read whether a resident is barred from new Bus work.
+   * @param resident - resident whose current Bus authorization is checked.
+   * @returns true when offboarding revoked the resident's access and fresh approval has not restored it.
+   */
+  isResidentRevoked(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): boolean
+
   /**
    * Durably deny sends and delivery for a departing resident and remove thread subscriptions.
    * @param resident - identity whose access to revoke; repeating the call is harmless.
@@ -352,6 +371,14 @@ export interface AgentBusService {
    * @throws BusError `thread-not-found` when the id is unknown.
    */
   read(threadId: ThreadId, reader: MemberRef): BusThreadTranscript
+
+  /**
+   * Read the most recent envelope metadata on each requested thread. A Host caller serving a user must
+   * authorize the thread and every endpoint before disclosure. Results omit message text and delivery errors.
+   * @param threadIds - authorized candidate thread ids.
+   * @returns the latest recorded activity for threads with envelopes.
+   */
+  activity(threadIds: ReadonlySet<ThreadId>): ReadonlyMap<ThreadId, BusThreadActivity>
 
   /**
    * The envelope a session may reply to.

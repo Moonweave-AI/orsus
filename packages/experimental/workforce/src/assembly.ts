@@ -215,7 +215,7 @@ export class RoleAssembler implements WorkforceAssembler {
     personaPage: PageRef,
   ): ProvisionRequest {
     return {
-      name: requisition.role, state: 'probation',
+      name: requisition.portableImport?.residentName ?? requisition.role, state: 'probation',
       charter: { ...this.charterContent(requisition, template), role: { title: requisition.role, roleId }, personaPage },
     }
   }
@@ -229,7 +229,7 @@ export class RoleAssembler implements WorkforceAssembler {
       purpose: requisition.purpose,
       domains,
       accountabilities: requisition.accountabilities,
-      duties: template.defaultDuties,
+      duties: requisition.portableImport === undefined ? template.defaultDuties : [],
       autonomy: template.defaultAutonomy,
       budget: mergedBudget(template, requisition),
       scopes: requisition.scopes,

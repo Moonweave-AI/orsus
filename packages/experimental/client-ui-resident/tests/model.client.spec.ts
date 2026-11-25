@@ -43,6 +43,7 @@ describe('charter draft patch', () => {
     const form = initialDraft(base)
     expect(draftPatch(base, { ...form, purpose: 'New purpose' })).toEqual({ purpose: 'New purpose' })
     expect(draftPatch(base, { ...form, accountabilities: 'One' })).toEqual({ accountabilities: ['One'] })
+    expect(draftPatch(base, { ...form, presetId: 'alternate' })).toEqual({ presetId: 'alternate' })
     const lowered = { ...autonomy(), read: 1 as const }
     expect(draftPatch(base, { ...form, autonomy: lowered })).toEqual({ autonomy: lowered })
   })

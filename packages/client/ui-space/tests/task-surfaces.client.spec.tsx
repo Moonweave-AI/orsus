@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Task detail and prepared review retain their actions across structured presentations. */
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { teamTasks } from '@moonweaveai/dsh-space/types'
 import { taskComposerFixture } from './space-api.ts'
 import { SpaceTaskExecution } from '../src/client/SpaceTaskExecution.tsx'
@@ -120,5 +120,53 @@ it('offers independent AI review first and keeps manual task acceptance collapse
   fireEvent.click(screen.getByText(en['native.manualAcceptance']))
   fireEvent.change(screen.getByRole('textbox', { name: en['run.basis'] }), { target: { value: 'Manually checked the retained measurements.' } })
   fireEvent.click(screen.getByRole('button', { name: en['run.accept'] }))
-  expect(accept).toHaveBeenCalledWith('Manually checked the retained measurements.', task.id)
+  expect(accept).toHaveBeenCalledWith('Manually checked the retained measurements.', task.id, started.run.id)
+})
+
+it('keeps real run progress and submission next to the Work review actions', async () => {
+  const { host, store, spaceId, agent } = await fixture()
+  const created = await host.space.createPage({ spaceId, title: 'Work submission', kind: 'task', bodyKind: 'prose',
+    mediaType: 'text/plain', text: 'Recalculate the result', assigneeAgentId: agent.id, actorId: 'owner' })
+  await host.space.transitionTask(created.page.id, 'queued', 'owner')
+  const { run } = await host.space.startRun({ taskPageId: created.page.id, ownerPrincipalId: agent.id,
+    actorId: 'owner', readablePageIds: [], toolPreset: 'workspace-write', hold: true })
+  await host.space.attachRunSession(run.id, 'work-run-metrics-fixture')
+  await host.space.activateRun(run.id)
+  await store.refresh()
+
+  const accept = vi.fn(async () => true)
+  const transition = vi.fn(async () => {})
+  const renderPeek = (denyMetrics = false) => {
+    const state = store.getSnapshot()
+    const task = teamTasks(state.snapshot!, new Date().toISOString(), true).find(item => item.id === created.page.id)!
+    const useResource = ((address: string) => ({ status: 'live', value: address.includes('/task-run-metrics?')
+      ? { kind: 'task-run-metrics', value: denyMetrics ? null : { startedSteps: 1, completedSteps: 0, tokens: null, costUsd: null,
+        latestStep: { turn: 1, step: 1, startedAt: Date.now(), elapsedMs: null } } }
+      : { kind: 'task', value: task } })) as Parameters<typeof SpaceTaskPeek>[0]['useResource']
+    return <SpaceTaskPeek taskId={task.id} screen={state} workLayout initialTab="execution"
+      actions={{ ...createSpaceActions(store), accept, transition }} t={t}
+      useResource={useResource} openPage={vi.fn()} openSession={vi.fn()} openContentReference={vi.fn()}
+      onClose={vi.fn()} requestNativeReview={vi.fn()} humanTask={vi.fn()} />
+  }
+  const { rerender } = render(renderPeek())
+  expect(screen.getByRole('progressbar').hasAttribute('value')).toBe(false)
+  expect(screen.getByText(en['work.task.runSteps'])).toBeTruthy()
+  const activity = screen.getByRole('list', { name: en['work.task.runActivity'] })
+  expect(within(activity).getByText(en['teams.timeline.started'])).toBeTruthy()
+  expect(within(activity).getByText(en['work.task.runStepStarted'])).toBeTruthy()
+  expect(within(activity).queryByText(en['work.task.runStepFinished'])).toBeNull()
+  rerender(renderPeek(true))
+  expect(screen.queryByRole('list', { name: en['work.task.runActivity'] })).toBeNull()
+  expect(screen.queryByText(en['work.task.runCost'])).toBeNull()
+  expect(screen.queryByRole('button', { name: en['work.task.acceptAndComplete'] })).toBeNull()
+
+  await host.space.submitRun(run.id, null)
+  await store.refresh()
+  rerender(renderPeek())
+  expect(screen.getByRole('progressbar').getAttribute('value')).toBe('1')
+  const panel = screen.getByRole('tabpanel', { name: en['work.page.taskPlanRun'] })
+  const approve = within(panel).getByRole('button', { name: en['work.task.acceptAndComplete'] })
+  expect((approve as HTMLButtonElement).disabled).toBe(true)
+  await act(async () => { fireEvent.click(within(panel).getByRole('button', { name: en['work.task.requestChanges'] })) })
+  expect(transition).toHaveBeenCalledWith(created.page.id, 'rework')
 })

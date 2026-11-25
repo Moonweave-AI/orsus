@@ -33,7 +33,9 @@ A dashboard with measurable cards can save its first summary. **Draft with an ag
 
 Dashboard pages need no Space id: every page belongs to the caller's Space. `maxCards` defaults to 24, `maxTitleLength` to 80, `maxSummaryLength` to 4000, `maxSources` to 16, `taskSampleLimit` to 200, and `storySampleLimit` to 20. Raise a limit in cordis.yml when a deployment needs a larger document or sample.
 
-The list shows readable dashboard titles, summaries, and card types. Open a dashboard to see its current cards, or use New dashboard to create an empty one. A failed reload keeps the previous page. Authentication or authorization failure withdraws it. Unmounting or replacing the port aborts the previous request.
+The list shows readable dashboard titles, summaries, and card types. Each tile previews the first chart with its current values available to the caller. Open a dashboard to see its current cards, or use New dashboard to create an empty one. A failed reload keeps the previous page. Authentication or authorization failure withdraws it. Unmounting or replacing the port aborts the previous request.
+
+A line card can show up to 64 manual check-ins from the last seven days. Each point uses the recorded timestamp and the current target. A card with no measurements shows an empty-state message.
 
 Summary cards show the author's current Space display name when available and the generation time in UTC, formatted in the active language.
 
@@ -45,7 +47,7 @@ A loopback-only local profile can set both `spaceId` and `signals.spaceId` to `$
 
 ### Signal radar
 
-The radar needs [`signals`](../signals/README.md), [`human-inbox`](../human-inbox/README.md), [`resident`](../resident/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md) on the Host.
+The radar draws its sectors from the scores of visible signals. It needs [`signals`](../signals/README.md), [`human-inbox`](../human-inbox/README.md), [`resident`](../resident/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md) on the Host.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
@@ -110,6 +112,8 @@ Every call needs an active human member of that Space, kind `local-user` or `acc
 
 The page edits a flat draft. A nested condition tree stays locked and is stored unchanged until the authorizer unlocks it, which clears the rows. An update ignores a submitted scope page. `test` calls `ctx.automations.test` with one sample record and never calls `ingest`. A sample outside the rule's scope is an unmatched dry run. A rule that has not been saved cannot be tested. A legacy Space trigger is read-only. Refresh keeps an edited draft and the revision it started from, so Save reports a conflict instead of overwriting a newer revision. Discard changes and reload drops the draft and that revision. A stored numeric `eq` or `neq` value, including exponent form, stays a number when saved unless the value is retyped as non-numeric text. After a new rule fails without a verdict, the page asks the user to refresh before retrying.
 
+The Rule creator uses a native `automation-rule` Session. A verified local member reviews the recorded proposal, selects a writable page, and enables or discards the rule from the transcript. The Host reads the exact completed reply through Session Query. Approval creates an enabled rule without granting standing approval for external actions. The first decision persists and survives reloads. Space accounts outside the local product session can use the manual rule builder when they have write access.
+
 This plugin registers no sidebar entry or main panel for the editor. It registers its rules with the `scheduleAutomationRules` registry of [`client-ui-schedule`](../../client/ui-schedule/README.md), whose Automations page lists them beside scheduled tasks under the Rules type and opens the editor in a side sheet. The sheet shows the rule name, a live trigger, condition, and action summary, and the editor fields; permission checks, read-only rules, the authorizer notice, and the dry run are unchanged. Each rule row reads Inactive when it is disabled, comes from a legacy trigger, or has a lapsed authorizer. Without `client-ui-schedule` the rule provider does not mount and the other pages still do.
 
 The Runs tab shows execution history. Revision history reads the engine’s durable snapshots and can restore an earlier version as a new revision when the current revision still matches. Hold to confirm deletion.
@@ -120,7 +124,9 @@ Mount the Host plugin beside `objectives` and `space-peer-auth`, and mount its `
 
 The page reads on opening and on Refresh. Numeric and currency targets show current and goal values, boolean targets show completion, and task rates show percentages. Objective progress is the Host's weighted mean of its own key results; child objectives do not contribute to their parent's progress. Missing sources retain the last value with a visible warning; no-data results display an explicit notice. Open a history disclosure to read every retained sample, including its local date, value, and measurement state.
 
-Active editors can set the North Star and create objectives. Owners can change the title, status, and reporting period of their draft and active objectives. They can add manual key results with an optional unit, record check-ins, remove results they set, or delete an objective.
+Active editors can set the North Star and create objectives with a preset duration or custom dates. Owners can change the title, status, and reporting period of their draft and active objectives. They can add key results in the objective editor, record check-ins, remove results they set, or delete an objective. Source tags identify manual measurements and results bound to a resolver.
+
+An automatic key result measures the completion rate of active, non-cancelled tasks that inherit Space readership and whose current revision is readable by every active human member. The first measurement runs on creation. Later measurements follow the objective service's refresh schedule.
 
 Active editors can record the North Star's metric, owners can set confidence and add check-in notes, and Space owners or admins can assign their own goals to another active human member. Deleting a leaf moves it out of the visible tree. Undo restores its status and measurements.
 

@@ -8,6 +8,7 @@ import type {} from '@moonweaveai/dsh-experimental-space-chat'
 import type {} from '../../../packages/experimental/signals/src/index.ts'
 import { spacePeerProofHeader } from '../../../packages/experimental/space-peer-auth/src/protocol.ts'
 import { launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
+import { signInSpaceMember } from './space-sign-in.ts'
 import { newEnglishPage } from './support.ts'
 
 const packages = [
@@ -80,30 +81,23 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       if (shotFolder !== undefined) await page.setViewportSize({ width: 1440, height: 900 })
       page.setDefaultTimeout(8_000)
       const tripwire = watchConsole(page)
-      await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+      await page.goto(scaffold.authenticatedUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 })
+      const panels = page.getByRole('navigation', { name: 'Global panels', exact: true })
+      const inbox = panels.getByRole('button', { name: 'Inbox', exact: true })
+      await inbox.waitFor({ state: 'visible', timeout: 30_000 })
       const denied = await scaffold.hostFetch('/api/inbox/list', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ type: 'client-request', rpcId: 'unbound-list', method: 'inbox/list', payload: { args: {} } }),
       })
       expect(denied.status).toBe(401)
-      await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+      await inbox.click()
       await page.getByText('Sign in as a Space member first.', { exact: true }).waitFor()
       expect(humanInbox.get(draft.id)?.state).toBe('open')
-      await page.getByRole('navigation', { name: 'Workspace navigation' })
-        .getByRole('button', { name: title, exact: true }).click()
-      await page.getByRole('navigation', { name: 'Workspace navigation' })
-        .getByRole('button', { name: 'Page menu', exact: true }).first().click()
-      await page.getByRole('menuitem', { name: 'Members', exact: true }).click()
-      await page.getByLabel('Member name', { exact: true }).fill(name)
-      await page.getByLabel('Password', { exact: true }).fill(password)
-      await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-      await page.getByText(`Signed in as ${name}`, { exact: true }).waitFor()
-      await page.keyboard.press('Escape')
-      await page.getByRole('dialog', { name: 'Members', exact: true }).waitFor({ state: 'detached' })
+      await signInSpaceMember(page, { space: space.title, name, password, bindPeer: true })
 
       const [memberList] = await Promise.all([
         page.waitForResponse(response => new URL(response.url()).pathname === '/api/inbox/list'),
-        page.getByRole('button', { name: 'Inbox', exact: true }).click(),
+        inbox.click(),
       ])
       expect(memberList.status()).toBe(200)
       const proof = await memberList.request().headerValue(spacePeerProofHeader)
@@ -136,12 +130,20 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       }
       expect(humanInbox.get(hiddenDraft.id)?.state).toBe('open')
       expect(await page.getByText(hiddenDraft.title, { exact: true }).count()).toBe(0)
+      const draftRow = page.getByRole('button', { name: /^Approve review, from /u })
+      await draftRow.click()
       await page.getByRole('heading', { name: draft.title }).waitFor()
       await screenshot(page, 'inbox')
       await page.getByRole('button', { name: 'Later', exact: true }).click()
-      await page.getByText('Moved to Later.', { exact: true }).waitFor()
-      expect(humanInbox.get(draft.id)).toMatchObject({ state: 'open', deferredFor: [principalId] })
-      await page.getByRole('button', { name: 'Undo', exact: true }).click()
+      await page.getByRole('menuitem', { name: 'In an hour', exact: true }).click()
+      const moved = page.getByRole('alert').filter({ hasText: /^Moved to Later\./u })
+      await moved.waitFor()
+      const snoozed = humanInbox.get(draft.id)
+      expect(snoozed).toMatchObject({ state: 'open', snoozedFor: [{ principal: principalId }] })
+      expect(snoozed?.snoozedFor?.[0]?.until).toBeGreaterThan(Date.now())
+      await moved.getByRole('button', { name: 'Undo', exact: true }).click()
+      await expect.poll(() => humanInbox.get(draft.id)?.snoozedFor).toEqual([])
+      await draftRow.click()
       await page.getByRole('heading', { name: draft.title }).waitFor()
       await page.getByRole('textbox', { name: 'Reply to sender' }).fill('The milestones are ready for review.')
       await page.getByRole('button', { name: 'Send reply', exact: true }).click()
@@ -149,36 +151,38 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       expect(humanInbox.list(collaborator.principalId, undefined, { limit: 10 }).items).toEqual([
         expect.objectContaining({ body: 'The milestones are ready for review.', from: viewer }),
       ])
-      await page.getByRole('button', { name: 'Home', exact: true }).click()
-      await page.getByRole('heading', { name: 'Today', exact: true }).waitFor()
+      const home = panels.getByRole('button', { name: 'Home', exact: true })
+      await home.click()
+      await page.getByRole('button', { name: 'Hide checklist', exact: true }).click()
       const capture = page.getByRole('textbox', { name: 'Quick capture' })
       await capture.waitFor()
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+j' : 'Control+j')
       await expect.poll(() => capture.evaluate(node => document.activeElement === node)).toBe(true)
-      await page.getByRole('heading', { name: 'Today', exact: true }).click()
+      const needsYou = page.getByRole('region', { name: 'Needs you', exact: true })
+      await needsYou.getByRole('heading', { name: 'Needs you', exact: true }).click()
       const newSignals = page.getByRole('button', { name: 'New signals', exact: true })
       await newSignals.locator('xpath=../following-sibling::dd').getByText('1', { exact: true }).waitFor()
       await screenshot(page, 'home')
       await newSignals.click()
       await page.getByText('Release validation complete', { exact: true }).waitFor()
-      await page.getByRole('button', { name: 'Home', exact: true }).click()
+      await home.click()
       await page.getByRole('button', { name: 'View details for Approve review', exact: true }).click()
       await page.getByRole('heading', { name: draft.title, exact: true }).waitFor()
-      await page.getByRole('button', { name: 'Home', exact: true }).click()
-      await page.getByRole('region', { name: 'Awaiting decision' }).getByRole('button', { name: 'Approve', exact: true }).click()
+      await home.click()
+      await needsYou.getByRole('button', { name: 'Approve', exact: true }).click()
       await expect.poll(() => humanInbox.get(draft.id)?.state).toBe('approved')
-      await page.getByRole('button', { name: 'Inbox', exact: true }).click()
-      await page.getByRole('tab', { name: /^Cleared\s*1$/ }).waitFor()
+      await inbox.click()
+      await page.getByRole('tab', { name: /^Done\s*1$/ }).waitFor()
       for (const [panel, body] of [
-        ['Home', 'Nothing is due, and nothing is waiting for your decision.'],
+        ['Home', 'Nothing needs you right now'],
         ['Planner', 'No unscheduled tasks.'],
       ] as const) {
-        await page.getByRole('button', { name: panel, exact: true }).click()
+        await panels.getByRole('button', { name: panel, exact: true }).click()
         await page.getByText(body, { exact: true }).waitFor()
       }
-      await expect.poll(() => page.locator('[data-mode="week"] [data-hour="8"]').count()).toBe(5)
+      await expect.poll(() => page.locator('[data-mode="week"] [data-hour="8"]').count()).toBe(7)
       await screenshot(page, 'planner')
-      await page.getByRole('button', { name: 'Chat', exact: true }).click()
+      await panels.getByRole('button', { name: 'Chat', exact: true }).click()
       await page.getByText('The rollout checklist is ready for review.', { exact: false }).waitFor()
       await screenshot(page, 'chat')
       await page.getByRole('listitem').filter({ hasText: 'The rollout checklist is ready for review.' })
@@ -190,7 +194,7 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       await expect.poll(() => spaceChat.messages(channel.id, viewer)
         .find(message => message.content === 'The schedule is confirmed.')?.refs)
         .toEqual([{ kind: 'message', id: firstMessage.message.id }])
-      await page.getByRole('button', { name: 'Inbox', exact: true }).click()
+      await inbox.click()
       await page.getByRole('tab', { name: /^All/ }).click()
       const privateNote = page.getByRole('button', { name: /^Private member note, from/ })
       await privateNote.waitFor()

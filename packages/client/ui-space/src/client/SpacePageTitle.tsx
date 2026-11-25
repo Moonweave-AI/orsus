@@ -1,6 +1,6 @@
 /** Page titles retain their loaded value and unsaved input through remote refresh and navigation. */
 import { useState } from 'react'
-import { Button, MarkdownText } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Input, MarkdownText } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceTitleDraft } from './store.ts'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import css from './SpacePageTitle.module.css'
@@ -30,7 +30,7 @@ export function SpacePageTitle({ title, draft, label, className, row = false, t,
     })
   }
   const inputProps = {
-    className,
+    ...(className === undefined ? {} : { className }),
     'aria-label': label,
     'aria-invalid': draft?.status === 'error',
     value: draft?.title ?? title,
@@ -48,7 +48,7 @@ export function SpacePageTitle({ title, draft, label, className, row = false, t,
     },
   }
   return <div className={row ? css.row : css.heading}>
-    {row ? <input {...inputProps} /> : editing || draft !== undefined ? <textarea {...inputProps} autoFocus rows={1} /> : (
+    {row ? <Input {...inputProps} required /> : editing || draft !== undefined ? <textarea {...inputProps} autoFocus rows={1} /> : (
       <div className={className} role="textbox" tabIndex={0} aria-label={label}
         onFocus={() => { onDraft(title, title); setEditing(true) }}
         onClick={(event) => { event.preventDefault(); onDraft(title, title); setEditing(true) }}>

@@ -27,6 +27,8 @@ English | [中文](README.zh.md)
 
 The role templates use the `resident` Agent preset. It offers the bundled skills, the skill reader, and Session task tracking. Each approved charter selects its plugins, skills and configured MCP servers.
 
+The automation rule creator uses a dedicated persona to draft the event, conditions and actions. The user reviews the proposal and selects its Space before enabling it.
+
 ### Install into a profile
 
 Remove `@moonweaveai/dsh-experimental-org-profile` first when the profile has it: this bundle repeats its rows, so the row ids collide. Then add the bundle to an initialized Web or Desktop profile and start it:
@@ -107,7 +109,7 @@ The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Rows ar
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as the bundle composes plugins and contributes no model context of its own. Each mounted package describes its own prompt and tool text.
+None, as the bundle delegates model prompts and tools to the configured plugins.
 
 #### KV Cache effect
 

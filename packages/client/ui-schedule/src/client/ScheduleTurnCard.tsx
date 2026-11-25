@@ -15,6 +15,8 @@ export interface ScheduleTurnCardInjected extends Pick<CatalogInjected<ScheduleC
    * @param id - Task created by this Turn.
    */
   readonly openTaskDetail: (id: ScheduleId) => void
+  /** Resolve one proposal created in this turn. */
+  readonly decideProposal?: NonNullable<ScheduleCreateCardInput['decideProposal']>
 }
 
 /** Props of the created-task row of one Turn tail. */
@@ -38,6 +40,7 @@ function cardProps(
   openTaskDetail: ScheduleTurnCardInjected['openTaskDetail'],
   t: ScheduleCreateCardProps['t'],
   currentTask: ScheduleCatalogEntry | null | undefined,
+  decideProposal: ScheduleTurnCardInjected['decideProposal'],
 ): ScheduleCreateCardInput {
   const supplied: ScheduleCreateCardInput = {
     callId: block.callId,
@@ -46,6 +49,7 @@ function cardProps(
     openTaskDetail,
     t,
     ...(currentTask === undefined ? {} : { currentTask }),
+    ...(decideProposal === undefined ? {} : { decideProposal }),
   }
   return supplied
 }
@@ -53,13 +57,14 @@ function cardProps(
 interface CurrentScheduleCardsProps {
   readonly created: readonly ToolResultNode[]
   readonly openTaskDetail: ScheduleTurnCardInjected['openTaskDetail']
+  readonly decideProposal: ScheduleTurnCardInjected['decideProposal']
   readonly t: ScheduleCreateCardProps['t']
   readonly useCatalog: ScheduleTurnCardProps['useCatalog']
   readonly onRetry: ScheduleTurnCardInjected['onRetry']
 }
 
 /** Created-task cards reconciled against the authoritative Host catalog. */
-function CurrentScheduleCards({ created, openTaskDetail, t, useCatalog, onRetry }: CurrentScheduleCardsProps) {
+function CurrentScheduleCards({ created, openTaskDetail, decideProposal, t, useCatalog, onRetry }: CurrentScheduleCardsProps) {
   const catalog = useCatalog(snapshot => snapshot)
   // The cards carry the records their creation calls wrote, so only a read issued
   // after they appeared can state that one is gone: the retained records of an
@@ -84,7 +89,7 @@ function CurrentScheduleCards({ created, openTaskDetail, t, useCatalog, onRetry 
     return (
       <ScheduleCreateCard
         key={block.callId}
-        {...cardProps(block, openTaskDetail, t, current)}
+        {...cardProps(block, openTaskDetail, t, current, decideProposal)}
       />
     )
   })
@@ -108,6 +113,7 @@ export function ScheduleTurnCard(props: ScheduleTurnCardProps) {
       <CurrentScheduleCards
         created={matched.created}
         openTaskDetail={props.openTaskDetail}
+        decideProposal={props.decideProposal}
         t={props.t}
         useCatalog={props.useCatalog}
         onRetry={props.onRetry}

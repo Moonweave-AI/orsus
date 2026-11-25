@@ -15,10 +15,12 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  padding: 6px 0;
+  min-height: 44px;
 }
 
 .definition > span:nth-child(2) {
+  justify-content: flex-end;
+  text-align: end;
   color: var(--dsw-alias-label-secondary);
 }
 
@@ -36,6 +38,32 @@
   gap: 4px;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
+}
+
+.schemaForm {
+  margin-block-start: 22px;
+}
+
+.schemaForm > h3 {
+  margin: 0 0 12px;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsx-type-section);
+}
+
+.form[data-inline] {
+  width: 100%;
+  padding: 0;
+  gap: 12px;
+}
+
+.form[data-inline] .typeRow {
+  display: grid;
+  justify-content: start;
+  gap: 4px;
+}
+
+.form[data-inline] .typeRow > button {
+  background: var(--dsw-alias-bg-layer-2);
 }
 
 .typeRow {

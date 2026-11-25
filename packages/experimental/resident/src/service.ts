@@ -34,6 +34,10 @@ export type ResidentChange =
   | { readonly kind: 'charter-amended'; readonly resident: ResidentView }
   | { readonly kind: 'archived'; readonly resident: ResidentView }
   | { readonly kind: 'reactivated'; readonly resident: ResidentView }
+  | { readonly kind: 'activated'; readonly resident: ResidentView }
+
+/** Runtime outcome of applying a settled Workforce probation. */
+export type ResidentProbationActivation = 'activated' | 'already-active' | 'ineligible'
 
 /**
  * Called after a change is durable. A listener that throws or returns a
@@ -188,6 +192,14 @@ export interface ResidentService {
    * @throws CharterVerificationFailed when the approval cannot be checked.
    */
   archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView>
+
+  /**
+   * Apply a durable passing probation for a current resident enrollment.
+   * @param id - resident whose Workforce probation passed.
+   * @param settledAt - epoch milliseconds of the persisted passing transition.
+   * @returns whether the change was applied, already effective, or no longer eligible.
+   */
+  activateProbation(id: ResidentId, settledAt: number): Promise<ResidentProbationActivation>
 
   /**
    * Restore an archived identity in probation using its latest applied charter. Memory and Session associations stay intact.

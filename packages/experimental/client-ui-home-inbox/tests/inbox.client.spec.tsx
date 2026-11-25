@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { Inbox } from '../src/inbox/Inbox.tsx'
@@ -13,7 +13,15 @@ import type { InboxRow, InboxView } from '../src/inbox/types.ts'
 import { GENERATED_AT, fail, ok } from './support.client.ts'
 import { formatTime } from '../src/home/model.ts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+async function advanceApproval(): Promise<void> {
+  await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
+  vi.useRealTimers()
+}
 
 function row(patch: Omit<Partial<InboxRow>, 'expiresAt'> & { readonly expiresAt?: number | undefined } = {}): InboxRow {
   const { expiresAt: given, ...rest } = patch
@@ -254,14 +262,19 @@ describe('Later and replies', () => {
     render(<Inbox t={makeTranslate(en)} port={{ ...scripted, reply }} />)
     await screen.findByRole('tab', { name: /Needs you/ })
     selectFirst()
-    const area = await screen.findByLabelText(en['reply.label']) as HTMLInputElement
+    const area = await screen.findByLabelText<HTMLTextAreaElement>(en['reply.label'])
     fireEvent.change(area, { target: { value: ' Details ' } })
+    fireEvent.keyDown(area, { key: 'Enter' })
+    expect(reply).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: en['reply.send'] }))
     await screen.findByRole('alert')
     expect(area.value).toBe(' Details ')
     await waitFor(() => expect((screen.getByRole('button', { name: en['reply.send'] }) as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(screen.getByRole('button', { name: en['reply.send'] }))
-    expect(reply).toHaveBeenLastCalledWith({ id: 'a1', body: 'Details' }, expect.any(AbortSignal))
+    fireEvent.change(area, { target: { value: ' Details\nSecond line ' } })
+    fireEvent.keyDown(area, { key: 'Enter', ctrlKey: true, isComposing: true })
+    expect(reply).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(area, { key: 'Enter', ctrlKey: true })
+    expect(reply).toHaveBeenLastCalledWith({ id: 'a1', body: 'Details\nSecond line' }, expect.any(AbortSignal))
     await screen.findByText(en['reply.sent'])
     expect(area.value).toBe('')
   })
@@ -292,11 +305,39 @@ describe('decisions', () => {
     })
     await open(scripted)
     fireEvent.change(screen.getByLabelText(en['note.label']), { target: { value: '  ship it  ' } })
+    vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    await advanceApproval()
     await waitFor(() => { expect(scripted.list).toHaveBeenCalledTimes(2) })
     expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved', note: 'ship it' }, expect.any(AbortSignal))
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText(en['decision.approved'])).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toBe(en['decision.approved'])
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Second')
+  })
+
+  it.each(['button', 'keyboard'] as const)('cancels a pending approval with the undo %s', async (method) => {
+    const scripted = port()
+    await open(scripted)
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(7999) })
+    expect(scripted.decide).not.toHaveBeenCalled()
+    if (method === 'button') fireEvent.click(screen.getByRole('button', { name: en['later.undo'] }))
+    else fireEvent.keyDown(screen.getByRole('article'), { key: 'z' })
+    await advanceApproval()
+    expect(scripted.decide).not.toHaveBeenCalled()
+    expect(screen.getByText(en['decision.approvalCancelled'])).toBeTruthy()
+    expect(screen.getByRole('button', { name: en['action.approve'] })).toBeTruthy()
+  })
+
+  it('discards an approval queued before the page unmounts', async () => {
+    const scripted = port()
+    const { unmount } = await open(scripted)
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    unmount()
+    await advanceApproval()
+    expect(scripted.decide).not.toHaveBeenCalled()
   })
 
   it('sends no note when the field is blank', async () => {
@@ -319,7 +360,9 @@ describe('decisions', () => {
     await waitFor(() => { expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'rejected' }, expect.any(AbortSignal)) })
     enableMultiSelect()
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
+    vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: en['batch.approve'] }))
+    await advanceApproval()
     expect((await screen.findByRole('alert')).textContent).toBe('Could not decide 1 items')
     expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved' }, expect.any(AbortSignal))
   })
@@ -339,12 +382,16 @@ describe('decisions', () => {
   it('shows a refused decision and a rejected call, and retries', async () => {
     const refused = port({ decide: () => Promise.resolve(invalid()) })
     await open(refused)
+    vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    await advanceApproval()
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.invalid'])
     const rejected = port({ decide: () => Promise.reject(new Error('down')) })
     cleanup()
     await open(rejected)
+    vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    await advanceApproval()
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
   })
 
@@ -391,7 +438,9 @@ describe('decisions', () => {
     fireEvent.keyDown(article, { key: 'k' })
     fireEvent.keyDown(article, { key: 'e' })
     expect(scripted.decide).not.toHaveBeenCalled()
+    vi.useFakeTimers()
     fireEvent.keyDown(article, { key: 'a' })
+    await advanceApproval()
     await waitFor(() => { expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'approved' }, expect.any(AbortSignal)) })
   })
 
@@ -407,7 +456,7 @@ describe('decisions', () => {
     const pending = Promise.withResolvers<ReturnType<typeof ok<{ settled: string[]; failed: [] }>>>()
     const scripted = port({ decide: () => pending.promise })
     await open(scripted)
-    fireEvent.keyDown(screen.getByRole('article'), { key: 'a' })
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'r' })
     fireEvent.keyDown(screen.getByRole('article'), { key: 'j' })
     expect(scripted.decide).toHaveBeenCalledTimes(1)
     pending.resolve(ok({ settled: ['a1'], failed: [] }))
@@ -417,6 +466,16 @@ describe('decisions', () => {
 
 describe('keyboard and accessibility', () => {
   const many = () => [row(), row({ id: 'a2', title: 'Second' }), row({ id: 'a3', title: 'Third' })]
+
+  it('keeps approval groups ahead of drafts and traverses them in that order', async () => {
+    render(<Inbox port={port({}, [row({ id: 'draft', kind: 'draft', title: 'New draft' }), row()])} t={makeTranslate(en)} />)
+    await screen.findByRole('tab', { name: /Needs you/ })
+    const list = screen.getByRole('group', { name: en['list.label'] })
+    fireEvent.keyDown(list, { key: 'j' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Approve the purchase')
+    fireEvent.keyDown(list, { key: 'j' })
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('New draft')
+  })
 
   it('keeps one tab stop in the list and labels it', async () => {
     await open(port({}, many()))
@@ -502,7 +561,7 @@ describe('keyboard and accessibility', () => {
   it('ignores tab arrows while a decision is in flight', async () => {
     const pending = Promise.withResolvers<ReturnType<typeof ok<{ settled: string[]; failed: [] }>>>()
     await open(port({ decide: () => pending.promise }, many()))
-    fireEvent.keyDown(screen.getByRole('article'), { key: 'a' })
+    fireEvent.keyDown(screen.getByRole('article'), { key: 'r' })
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' })
     expect(screen.getAllByRole('tab')[0]?.getAttribute('aria-selected')).toBe('true')
     pending.resolve(ok({ settled: ['a1'], failed: [] }))
@@ -648,7 +707,7 @@ describe('loading and failure', () => {
     const pending = Promise.withResolvers<ReturnType<typeof ok<{ settled: string[]; failed: [] }>>>()
     const scripted = port({ decide: () => pending.promise })
     const { unmount } = await open(scripted)
-    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['action.reject'] }))
     unmount()
     pending.resolve(ok({ settled: ['a1'], failed: [] }))
     await pending.promise
@@ -659,7 +718,7 @@ describe('loading and failure', () => {
     const pending = Promise.withResolvers<never>()
     const scripted = port({ decide: () => pending.promise })
     const { unmount } = await open(scripted)
-    fireEvent.click(screen.getByRole('button', { name: en['action.approve'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['action.reject'] }))
     unmount()
     pending.reject(new Error('aborted'))
     await expect(pending.promise).rejects.toThrow('aborted')

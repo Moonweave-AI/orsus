@@ -1,16 +1,17 @@
-/** The shell executor's settings page: the limits every command the agent runs is bound by. */
+/** The composed shell and editable command limits. */
 
 import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
-import { SettingsForm, SettingsValueField } from '@moonweaveai/dsh-client-ui-primitives'
+import { SettingsForm, SettingsValueField, Tag } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { formLabels } from './locales.ts'
 import type { ShellCardFace } from './shell-card-controller.ts'
+import css from './ShellCard.module.css'
 
 /** Props the renderer binds for the shell page. */
 export type ShellCardProps =
   PropsRuntime<'plugins.item'>
   & PropsLocale<'settings.shell'>
-  & InjectFace<ShellCardFace>
+  & InjectFace<ShellCardFace & { executor: 'bash' | 'pwsh' }>
 
 /**
  * Render the shell executor's one-liner or its settings form, as the Plugins page asks.
@@ -24,6 +25,10 @@ export function ShellCard(props: ShellCardProps) {
   const disabled = !state.writable
   return (
     <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
+      <dl className={css.runtime}>
+        <div><dt>{t('executor')}</dt><dd><Tag tone="outline">{t(props.executor)}</Tag></dd></div>
+        <div><dt>{t('sandboxAndApproval')}</dt><dd>{t('sessionPermissions')}</dd></div>
+      </dl>
       <SettingsValueField
         id="plugin-config-shell-timeout"
         label={t('timeoutMs')}

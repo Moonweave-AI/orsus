@@ -112,6 +112,8 @@ export interface DraftForm {
   readonly tokenLimit: string
   /** Configuration for the resident’s Agent. */
   readonly capabilities: AgentCapabilityConfig
+  /** Registered Agent runtime preset applied by the charter. */
+  readonly presetId: string
   /** Reason for the change. */
   readonly reason: string
 }
@@ -129,6 +131,7 @@ export function initialDraft(profile: ResidentProfileView): DraftForm {
     costLimit: profile.charter.budget.dailyCostLimitUsd?.toString() ?? '',
     tokenLimit: profile.charter.budget.dailyTokenLimit?.toString() ?? '',
     capabilities: profile.charter.capabilities ?? { model: '', systemPrompt: '', skills: [], mcpServers: [], plugins: [] },
+    presetId: profile.charter.presetId,
     reason: '',
   }
 }
@@ -151,6 +154,7 @@ export function draftPatch(profile: ResidentProfileView, form: DraftForm): Draft
   const capabilitiesChanged = JSON.stringify(form.capabilities) !== JSON.stringify(initialDraft(profile).capabilities)
   if (capabilitiesChanged && form.capabilities.model === '') return null
   const patch = {
+    ...(form.presetId === profile.charter.presetId ? {} : { presetId: form.presetId }),
     ...(capabilitiesChanged ? { capabilities: form.capabilities } : {}),
     ...(budgetChanged ? { budget: {
       ...(cost === undefined ? {} : { dailyCostLimitUsd: cost }),

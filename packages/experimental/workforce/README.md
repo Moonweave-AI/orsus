@@ -27,6 +27,8 @@ English | [中文](README.zh.md)
 
 Requisition revisions carry the proposed agent capabilities through assembly. A proposal’s approval Session has a separate durable identity for each addressed recipient.
 
+When the organization owner imports a portable roster, Workforce drafts each entry as a standing requisition. Repeating the same entry in the same circle returns the existing requisition. Revisions preserve the imported display name, and assembly starts the resident in probation with the selected local role’s default duties inactive.
+
 ### When to choose it
 
 Choose it when residents must enter and leave the organization through approved, auditable steps. Role templates and assembly come with this package; probation, scorecards, and offboarding steps register on this service. Skill promotion is a separate plugin: a candidate stays withheld until a live evaluation is at least as high as the current version and the owner approves. The [tool-workforce](../tool-workforce/README.md) package lets a workforce resident draft requisitions and propose offboarding.
@@ -73,7 +75,7 @@ The plugin needs `storageDomain`, `humanInbox`, `org`, and `residents`. It reads
 
 ### States
 
-A requisition moves `requisition` to `rejected` or `assembly`. A resident's record starts at `assembly` and moves `probation`, `active`, and then `improvement`, `dormant`, or `offboarding`; `improvement` and `dormant` return to `active`; `offboarding` ends at `archived`; `archived` returns to `assembly` on rehire. A failed probation or an owner decision to end it moves `probation` to `archived`. Any other move throws `IllegalWorkforceTransition`.
+A requisition moves `requisition` to `rejected` or `assembly`. A resident's record starts at `assembly` and moves `probation`, `active`, and then `improvement`, `dormant`, or `offboarding`; `improvement` and `dormant` return to `active`; `offboarding` ends at `archived`; `archived` returns to `assembly` on rehire. A failed probation or an owner decision to end it moves `probation` to `archived`. Any other move throws `IllegalWorkforceTransition`. A passing settlement saves the evaluation before setting the current resident runtime to `active`. On activation failure, retry the same evaluation. Startup also resumes eligible activations backed by a persisted passing transition. Both paths preserve archived, frozen, or later rehired enrollments.
 
 ### Role templates and assembly
 

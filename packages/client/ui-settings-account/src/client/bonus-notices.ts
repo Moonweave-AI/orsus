@@ -4,10 +4,8 @@
  * the account becomes active and when the user asks for a refresh, never on a
  * timer; the server owns which bonus is unnotified and what its copy says.
  *
- * An order is acknowledged once its foreground card reports a presented frame: the card has
- * a position, the document is visible, and it painted one frame. The card measures
- * no cover, so a card painted under the open Settings overlay reports like any
- * other, and closing the card counts as a display too.
+ * An order is acknowledged once its foreground card reports a presented frame in a
+ * visible document. Closing the card also counts as a display.
  *
  * One lifecycle covers one signed-in session. A repeated signed-in frame — the
  * second commit update of one sign-in, or a reconnected stream's replay — keeps

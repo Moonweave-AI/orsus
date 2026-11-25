@@ -40,6 +40,10 @@
   padding: 20px 14px 16px 24px;
 }
 
+.root[data-placement='end'] .header:has(+ .description) {
+  padding-block-end: 4px;
+}
+
 .root[data-placement='end'] .description {
   margin: 0;
   padding: 0 24px 12px;
@@ -152,7 +156,9 @@
 }
 
 .title {
+  min-inline-size: 0;
   margin: 2px 0 0;
+  overflow-wrap: anywhere;
   font: var(--dsx-type-section);
   letter-spacing: var(--dsx-track-section);
   color: var(--dsw-alias-label-primary);

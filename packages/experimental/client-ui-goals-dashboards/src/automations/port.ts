@@ -2,11 +2,26 @@
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type {
   AutomationCard, AutomationList, AutomationRevisionView, HistoryRequest, HistoryView, RemoveRequest,
-  RestoreRevisionRequest, RevisionsRequest, SaveRequest, TestRequest, TestView,
+  RestoreRevisionRequest, RevisionsRequest, RuleProposalDecisionRequest, RuleProposalRequest, RuleProposalView,
+  SaveRequest, TestRequest, TestView,
 } from './types.ts'
 
 /** Browser port for `automationsPage`. */
 export interface AutomationsPort {
+  /**
+   * Read the logged proposal and the reviewer's current decision.
+   * @param request - exact assistant reply in the original Session.
+   * @param signal - cancellation for obsolete reads.
+   * @returns the proposal view or a lookup failure.
+   */
+  readProposal?: (request: RuleProposalRequest, signal?: AbortSignal) => Promise<RemoteResult<RuleProposalView>>
+  /**
+   * Confirm the recorded proposal. The first decision wins.
+   * @param request - proposal identity, decision, and a writable scope when enabling.
+   * @param signal - cancellation before the decision begins.
+   * @returns the current decision or a failure.
+   */
+  decideProposal?: (request: RuleProposalDecisionRequest, signal?: AbortSignal) => Promise<RemoteResult<RuleProposalView>>
   /**
    * List readable rules and pages.
    * @param signal - cancels an obsolete request.

@@ -68,7 +68,7 @@
   - code:
     - button "在侧边栏打开 {{cwd}}/workspace/notes.txt": notes.txt
   - text: 的追加则完全走 bash。
-- button "在侧边栏查看本轮改动": 已编辑 4 个文件 +6 -1
+- button "在侧边栏查看本轮改动": 已编辑 4 个文件 +6 -1 评审改动
 - list:
   - listitem:
     - button "查看 app.local 的改动": app.local +1 -0

@@ -83,12 +83,14 @@ exports[`dashboard reading > records the card layout 1`] = `
             Open tasks
           </h2>
           <p
-            class="cardKind"
+            class="metricValue"
           >
-            Metric
-          </p>
-          <p>
             3
+          </p>
+          <p
+            class="metricCaption"
+          >
+            No trend history.
           </p>
         </section>
         <section
@@ -102,12 +104,14 @@ exports[`dashboard reading > records the card layout 1`] = `
             Zero
           </h2>
           <p
-            class="cardKind"
+            class="metricValue"
           >
-            Metric
-          </p>
-          <p>
             0
+          </p>
+          <p
+            class="metricCaption"
+          >
+            No trend history.
           </p>
         </section>
         <section
@@ -120,11 +124,6 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Blank metric
           </h2>
-          <p
-            class="cardKind"
-          >
-            Metric
-          </p>
           <p>
             No matching measurement
           </p>
@@ -139,11 +138,6 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Missing metric
           </h2>
-          <p
-            class="cardKind"
-          >
-            Metric
-          </p>
           <p>
             No matching measurement
           </p>
@@ -158,11 +152,6 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Down metric
           </h2>
-          <p
-            class="cardKind"
-          >
-            Metric
-          </p>
           <p>
             Unavailable
           </p>
@@ -303,42 +292,42 @@ exports[`dashboard reading > records the card layout 1`] = `
             Bar
           </p>
           <ul
-            class="series"
+            class="columns"
           >
             <li
               class="barRow"
             >
+              <span>
+                2
+              </span>
               <span
                 class="track"
               >
                 <span
                   class="bar"
-                  style="width: 100%;"
+                  style="height: 100%;"
                 />
               </span>
               <span>
                 Run
               </span>
-              <span>
-                2
-              </span>
             </li>
             <li
               class="barRow"
             >
+              <span>
+                0
+              </span>
               <span
                 class="track"
               >
                 <span
                   class="bar"
-                  style="width: 0%;"
+                  style="height: 0%;"
                 />
               </span>
               <span>
                 Wait
-              </span>
-              <span>
-                0
               </span>
             </li>
             <li>
@@ -362,24 +351,24 @@ exports[`dashboard reading > records the card layout 1`] = `
             Bar
           </p>
           <ul
-            class="series"
+            class="columns"
           >
             <li
               class="barRow"
             >
+              <span>
+                1
+              </span>
               <span
                 class="track"
               >
                 <span
                   class="bar"
-                  style="width: 100%;"
+                  style="height: 100%;"
                 />
               </span>
               <span>
                 Run
-              </span>
-              <span>
-                1
               </span>
             </li>
           </ul>

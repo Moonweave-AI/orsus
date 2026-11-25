@@ -1,7 +1,32 @@
-/** Pure card projection from already access-filtered rows. */
+/** Card projection from access-filtered rows and validation of inherited Space access. */
+import type { Context } from '@moonweaveai/cordis'
+import { keyResultProgress, type KeyResultView } from '@moonweaveai/dsh-experimental-objectives'
 import { assertNever } from '@moonweaveai/dsh-util-values'
-import { DASHBOARD_TASK_STATUSES, type DashboardCard, type DashboardDocument } from './document.ts'
-import type { DashboardCardView, DashboardPageAccess, DashboardPoint, DashboardSourceView } from './types.ts'
+import { DASHBOARD_TASK_STATUSES, type DashboardCard, type DashboardCardView, type DashboardDocument, type DashboardPageAccess, type DashboardPoint, type DashboardSourceView } from './types.ts'
+
+/**
+ * Check that a page and all its active ancestors inherit Space-wide read access.
+ * @param registry - ledger containing the page and its ancestors.
+ * @param page - page whose inherited grants are inspected.
+ * @returns whether ordinary Space members can inherit access without a role-specific grant.
+ */
+export function canInheritSpaceAccess(registry: Context['spaceRegistry'], page: {
+  readonly parentId: string | null
+  readonly spaceId: string
+  readonly aclMode: string
+}): boolean {
+  if (page.aclMode !== 'inherit' || registry.getSpace(page.spaceId)?.settings.memberCanReadInherited !== true) return false
+  const seen = new Set<string>()
+  let parentId = page.parentId
+  while (parentId !== null) {
+    const parent = registry.getPage(parentId)
+    if (parent === undefined || parent.spaceId !== page.spaceId || parent.lifecycle !== 'active' || parent.aclMode !== 'inherit'
+      || registry.pageAudience(parentId) !== 'space' || seen.has(parentId)) return false
+    seen.add(parentId)
+    parentId = parent.parentId
+  }
+  return true
+}
 
 /** One task the caller can read. */
 export interface ProjectTask {
@@ -9,6 +34,7 @@ export interface ProjectTask {
   readonly title: string
   readonly status: string
   readonly assigneeId: string | null
+  readonly createdAt?: string
 }
 
 /** One objective measurement. `root` marks a top-level objective. */
@@ -40,8 +66,11 @@ export interface ProjectLane {
 export interface ProjectInput {
   readonly tasks: readonly ProjectTask[]
   readonly tasksTruncated: boolean
+  /** Time when the visible task sample was read. */
+  readonly sampledAt?: number
   readonly objectives: readonly ProjectObjective[]
   readonly objectivesStatus: 'ok' | 'unavailable'
+  readonly goalHistory?: GoalHistory
   readonly workforce: readonly { readonly state: string; readonly count: number }[]
   readonly workforceStatus: 'ok' | 'unavailable'
   readonly stories: readonly ProjectStory[]
@@ -126,7 +155,12 @@ function metric(card: Extract<DashboardCard, { kind: 'metric' }>, input: Project
   if (source.kind === 'tasks') {
     const status = source.status
     const tasks = status === undefined ? input.tasks : input.tasks.filter(task => task.status === status)
-    return { id: card.id, title: card.title, kind: 'metric', value: tasks.length, status: 'ok' }
+    const recentCreations = status === undefined && !input.tasksTruncated && input.sampledAt !== undefined
+      ? dailyCreations(tasks, input.sampledAt) : []
+    return {
+      id: card.id, title: card.title, kind: 'metric', value: tasks.length, status: 'ok',
+      ...(recentCreations.length === 0 ? {} : { recentCreations }),
+    }
   }
   if (input.objectivesStatus === 'unavailable') {
     return { id: card.id, title: card.title, kind: 'metric', value: null, status: 'unavailable' }
@@ -139,21 +173,107 @@ function metric(card: Extract<DashboardCard, { kind: 'metric' }>, input: Project
   }
 }
 
+const DAY_MS = 86_400_000
+const WEEK_DAYS = 7
+
+function dailyCreations(tasks: readonly ProjectTask[], sampledAt: number): DashboardPoint[] {
+  const today = Math.floor(sampledAt / DAY_MS) * DAY_MS
+  const start = today - WEEK_DAYS * DAY_MS
+  const counts = Array.from({ length: WEEK_DAYS }, () => 0)
+  for (const task of tasks) {
+    if (task.createdAt === undefined) continue
+    const at = Date.parse(task.createdAt)
+    if (at >= start && at < today) {
+      const index = Math.floor((at - start) / DAY_MS)
+      counts[index] = (counts[index] ?? 0) + 1
+    }
+  }
+  return counts.some(Boolean) ? counts.map((value, index) => ({
+    label: new Date(start + index * DAY_MS).toISOString().slice(0, 10), value,
+  })) : []
+}
+
 function chart(card: Extract<DashboardCard, { kind: 'line' | 'bar' | 'pie' }>, input: ProjectInput): DashboardCardView {
+  if (card.source === 'goal-history') return {
+    id: card.id, title: card.title, kind: card.kind, source: card.source,
+    points: input.goalHistory?.points ?? [], status: input.objectivesStatus, truncated: input.goalHistory?.truncated ?? false,
+  }
   if (card.source === 'objectives') {
     return {
       id: card.id, title: card.title, kind: card.kind, source: card.source, truncated: false, status: input.objectivesStatus,
-      points: input.objectivesStatus === 'ok'
-        ? input.objectives.filter(row => row.root).map(row => ({ label: row.title, value: row.progress }))
-        : [],
+      points: input.objectivesStatus === 'ok' ? objectivePoints(input.objectives) : [],
     }
   }
+  return { id: card.id, title: card.title, kind: card.kind, source: card.source, points: taskStatusPoints(input.tasks), status: 'ok', truncated: input.tasksTruncated }
+}
+
+/**
+ * Count task statuses represented by the caller's visible tasks.
+ * @param tasks - visible task sample.
+ * @returns task counts in the product's status order.
+ */
+export function taskStatusPoints(tasks: readonly ProjectTask[]): DashboardPoint[] {
   const points: DashboardPoint[] = []
   for (const status of DASHBOARD_TASK_STATUSES) {
-    const value = input.tasks.filter(task => task.status === status).length
+    const value = tasks.filter(task => task.status === status).length
     if (value > 0) points.push({ label: status, value })
   }
-  return { id: card.id, title: card.title, kind: card.kind, source: card.source, points, status: 'ok', truncated: input.tasksTruncated }
+  return points
+}
+
+/**
+ * Read measured progress for the caller's visible root objectives.
+ * @param objectives - visible measurements.
+ * @returns progress in the order supplied by the objective service.
+ */
+export function objectivePoints(objectives: readonly ProjectObjective[]): DashboardPoint[] {
+  return objectives.filter(row => row.root).map(row => ({ label: row.title, value: row.progress }))
+}
+
+/** Recent objective readings and whether earlier observations fall outside the rendering limit. */
+export interface GoalHistory {
+  readonly points: readonly DashboardPoint[]
+  readonly truncated: boolean
+}
+
+const WEEK_MS = WEEK_DAYS * DAY_MS
+const LINE_POINT_LIMIT = 64
+
+/**
+ * Fold visible manual check-ins into weighted progress over the latest seven days.
+ * A result contributes from its first observation in the window. Samples at the same timestamp are applied together.
+ * @param results - key results from the configured Space's shared objective tree.
+ * @param now - the current time in epoch milliseconds.
+ * @param signal - cancels scans of retained records.
+ * @returns actual sample timestamps and their aggregate progress percentages.
+ */
+export function goalHistoryPoints(results: readonly KeyResultView[], now: number, signal: AbortSignal): GoalHistory {
+  const events: { readonly at: number; readonly id: string; readonly percent: number; readonly weight: number }[] = []
+  for (const result of results) {
+    signal.throwIfAborted()
+    if (result.binding.kind !== 'manual') continue
+    for (const point of result.history) {
+      if (point.by === 'binding' || point.state !== 'ok' || point.at < now - WEEK_MS || point.at > now) continue
+      events.push({ at: point.at, id: result.id, weight: result.weight,
+        percent: keyResultProgress({ ...result, current: point.value, state: point.state }) * 100 })
+    }
+  }
+  events.sort((left, right) => left.at - right.at)
+  const lastValues = new Map<string, number>()
+  const points: DashboardPoint[] = []
+  let weighted = 0
+  let weights = 0
+  for (const [index, sample] of events.entries()) {
+    signal.throwIfAborted()
+    const previous = lastValues.get(sample.id)
+    if (previous === undefined) weights += sample.weight
+    weighted += (sample.percent - (previous ?? 0)) * sample.weight
+    lastValues.set(sample.id, sample.percent)
+    if (events[index + 1]?.at !== sample.at) {
+      points.push({ at: sample.at, label: new Date(sample.at).toISOString(), value: Math.max(0, Math.min(100, weighted / weights)) })
+    }
+  }
+  return { points: points.slice(-LINE_POINT_LIMIT), truncated: points.length > LINE_POINT_LIMIT }
 }
 
 type Lane = { id: string; name: string; open: number; unassigned?: boolean }

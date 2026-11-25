@@ -907,6 +907,10 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
         .toHaveLength(1)
     }
     expect(shipped.some(entry => entry.id === 'time-context')).toBe(false)
+    expect(shipped.find(entry => entry.id === 'preset-automation-schedule')?.config).toMatchObject({
+      id: 'automation-schedule', listed: false, lockSelection: true,
+      plugins: [{ id: 'persona' }, { id: 'tool-schedule', config: { reviewOnly: true } }],
+    })
     // Each preset that offers reminders declares the clock and the tool package
     // in its own scope and ships them enabled; `minimal` declares neither.
     const presetPlugins = (id: string): Array<{ id?: string; name?: string; disabled?: boolean }> => {

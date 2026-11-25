@@ -600,6 +600,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DraftInitializationOptions {\n    readonly prompt?: string;\n    readonly clearPreviousDraft?: boolean;\n}',
   },
   {
+    name: 'EmptyHeroCopy',
+    declaration: 'export interface EmptyHeroCopy {\n    readonly title: string;\n    readonly description: string;\n    readonly suggestions: readonly EmptyHeroSuggestion[];\n}',
+  },
+  {
+    name: 'EmptyHeroPresentation',
+    declaration: 'export interface EmptyHeroPresentation {\n    readonly en: EmptyHeroCopy;\n    readonly zh: EmptyHeroCopy;\n}',
+  },
+  {
+    name: 'EmptyHeroSuggestion',
+    declaration: 'export interface EmptyHeroSuggestion {\n    readonly id: string;\n    readonly label: string;\n    readonly description: string;\n    readonly prompt: string;\n}',
+  },
+  {
     name: 'EntryKeyOf',
     declaration: 'export type EntryKeyOf<K extends keyof SlotMap & string> = SlotMap[K] extends {\n    kind: \'keyed\';\n    keyProps: infer P extends object;\n} ? keyof P & string : string;',
   },
@@ -1033,7 +1045,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'StartSessionOptions',
-    declaration: 'export interface StartSessionOptions extends DraftInitializationOptions, SessionNavigationOptions {\n    readonly agentPreset?: string;\n    readonly fresh?: boolean;\n    readonly onPrepared?: (sessionId: SessionId) => void;\n}',
+    declaration: 'export interface StartSessionOptions extends DraftInitializationOptions, SessionNavigationOptions {\n    readonly agentPreset?: string;\n    readonly fresh?: boolean;\n    readonly onPrepared?: (sessionId: SessionId) => void;\n    readonly emptyHero?: EmptyHeroPresentation;\n}',
   },
   {
     name: 'StoreDecl',

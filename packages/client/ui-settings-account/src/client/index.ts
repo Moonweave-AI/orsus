@@ -203,7 +203,7 @@ export function apply(ctx: Context): void {
    */
   const platformPageOpener = (reRead: () => Promise<void>): PlatformPages['open'] =>
     (page, onClose) => platformPages.open(page, (reason) => {
-      onClose(reason)
+      onClose?.(reason)
       if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
     })
   const callbackOrigin = (): { origin: string; source: 'web' | 'desktop' } => {

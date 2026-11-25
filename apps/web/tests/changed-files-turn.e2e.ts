@@ -12,7 +12,7 @@ import { deriveReplayScript, parseSessionLog } from '@moonweaveai/dsh-llm-replay
 import { PartialArguments } from '@moonweaveai/dsh-util-values'
 import {
   assertFinalWorkspaceSnapshot, captureExpandedTurnProcessAria, compareOrRefreshGolden,
-  fixtureUserPrompts, launchWebScaffold, recordFixture, selectedSessionFixture, watchConsole,
+  fixtureUserPrompts, launchFilesystemReplay, recordFixture, selectedSessionFixture, watchConsole,
   webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { openSettings, connectFreshWorkspaceZh, expandOwningTurnProcess, ZH_BROWSER_LOCALE } from './support.ts'
@@ -77,11 +77,11 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
       const cwdToken = '{{fromRequest:Current working directory: "([^"]+)"}}'
       await writeFile(replayOverride, JSON.stringify(script).replaceAll('{{cwd}}', JSON.stringify(cwdToken).slice(1, -1)))
     }
-    scaffold = await launchWebScaffold({
+    scaffold = await launchFilesystemReplay({
       developerTools: false,
       compareReplaySession: MODE === 'refresh' ? true : 'read-only',
       extraOverlayPath: fileURLToPath(new URL('./changed-files-turn.overlay.yml', import.meta.url)),
-      ...(replayOverride === undefined ? {} : { replayFixture: FIXTURE, replayOverride, replayUseRecordedInitialModel: true }),
+      ...(replayOverride === undefined ? {} : { replayFixture: FIXTURE, replayOverride }),
     })
     await seedRepository(join(scaffold.workspaceCwd, 'workspace'))
     browser = await chromium.launch()
@@ -820,14 +820,21 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     await reviewPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     const card = reviewPage.locator('[data-changed-files]')
     const review = reviewPage.locator('[data-changes-review]')
+    const reviewCrumb = reviewPage.getByRole('navigation', { name: '导航路径' }).getByText('第 1 轮改动', { exact: true })
     const openReview = () => card.getByRole('button', { name: '在侧边栏查看本轮改动' }).click()
     const marks = review.getByRole('checkbox')
     const note = review.getByRole('checkbox', { name: '将 notes.txt 标为已审查' })
     const bulk = review.getByRole('button', { name: '全部接受', exact: true })
     const expectProgress = (reviewed: number) => review.getByRole('status').getByText(`已审查 ${reviewed}/4`, { exact: true }).waitFor()
+    const screenshots = process.env['DSH_ALIGNMENT_SCREENSHOTS']
+    if (screenshots) {
+      await card.scrollIntoViewIfNeeded()
+      await reviewPage.screenshot({ path: join(screenshots, 'D3-01-changed-files.png'), animations: 'disabled' })
+    }
 
     await openReview()
     await expectProgress(0)
+    await reviewCrumb.waitFor()
     expect(await marks.evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))).toEqual([
       '将 app.local 标为已审查', '将 intro.md 标为已审查', '将 notes.txt 标为已审查', '将 src/util.ts 标为已审查',
     ])
@@ -836,8 +843,10 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     await note.click()
     await expectProgress(1)
     expect(await note.isChecked()).toBe(true)
+    if (screenshots) await reviewPage.screenshot({ path: join(screenshots, 'D3-02-review.png'), animations: 'disabled' })
     await reviewPage.locator('[data-dockkit-tab]').filter({ hasText: '第 1 轮改动' }).locator('[data-dockkit-tab-close]').click()
     await review.waitFor({ state: 'detached' })
+    await reviewCrumb.waitFor({ state: 'detached' })
     await card.waitFor({ state: 'visible' })
 
     await openReview()

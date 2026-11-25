@@ -518,14 +518,16 @@ export class SpaceChatController extends TypertRemoteService {
 
   private channelView(channel: ChatChannel, viewer: VerifiedSpaceMember, unreadCount: number): ChatChannelView {
     const circle = channel.projectionOf === undefined ? undefined : this.ctx.org.circle(channel.projectionOf)
+    const ownSpace = channel.scope.kind === 'space' && channel.scope.ref === viewer.spaceId
+    const spaceTitle = ownSpace ? this.ctx.spaceRegistry.getSpace(viewer.spaceId)?.title : undefined
     return {
       id: channel.id,
-      name: circle?.name ?? channel.scope.ref,
+      name: circle?.name ?? spaceTitle ?? channel.scope.ref,
       ...(channel.topic === undefined ? {} : { topic: channel.topic }),
       scopeKind: channel.scope.kind,
       members: channel.members.map(member => this.memberView(member)),
       projection: channel.projectionOf !== undefined,
-      canConvert: channel.scope.kind === 'space' && channel.scope.ref === viewer.spaceId,
+      canConvert: ownSpace,
       unreadCount,
     }
   }

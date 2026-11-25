@@ -628,6 +628,32 @@ describe('UiSession status', () => {
 })
 
 describe('UiSession pending interactions', () => {
+  it('keeps a read-only composer panel out of the attention status and yields to a live request', async () => {
+    const ctx = new Context()
+    const bench = createSessionsBench(ctx)
+    const service = createUiSession(ctx, bench)
+    const id = sessionId('s1')
+    const publish = service.registerPendingInteraction<SessionPendingInteractionBase>(
+      interaction => interaction.kind === 'question' ? 1 : 0,
+    )
+    const passive = { key: 'question:recorded', kind: 'question', sessionId: id, passive: true } as const
+    const request = { key: 'approval:live', kind: 'approval', sessionId: id }
+    const delegate = (): Promise<void> => Promise.resolve()
+    const current = () => service.sessionStatus.getSnapshot().get(id)
+    const removePassive = publish(passive, delegate)
+    expect(current()?.passiveInteraction).toBe(passive)
+    expect(current()?.pendingInteraction).toBeUndefined()
+    const removeRequest = publish(request, delegate)
+    expect(current()?.pendingInteraction).toBe(request)
+    expect(current()?.passiveInteraction).toBeUndefined()
+    removeRequest()
+    expect(current()?.passiveInteraction).toBe(passive)
+    expect(current()?.pendingInteraction).toBeUndefined()
+    removePassive()
+    expect(current()).toBeUndefined()
+    await ctx.fiber.dispose()
+  })
+
   it('publishes the highest-precedence exact object and removes each source independently', async () => {
     const ctx = new Context()
     const bench = createSessionsBench(ctx)

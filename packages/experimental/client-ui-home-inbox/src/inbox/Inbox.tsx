@@ -4,7 +4,7 @@ import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import { formatTime } from '../home/model.ts'
 import css from './Inbox.module.css'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
-import { avatarLetter, failureMessage, kindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
+import { avatarLetter, failureMessage, INBOX_KIND_KEYS, kindKey, settledLabel, type FailureMessage, type InboxTranslate } from './model.ts'
 import { resolveLongListThreshold, rovingTarget } from './navigation.ts'
 import type { InboxPort } from './port.ts'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
@@ -49,6 +49,31 @@ type Load =
   | { readonly status: 'failed'; readonly message: FailureMessage; readonly refreshing: boolean }
   | Ready
 
+const APPROVAL_UNDO_MS = 8000
+
+interface PendingApproval {
+  readonly count: number
+  readonly title: string | undefined
+}
+
+type Feedback = 'later.moved' | 'later.restored' | 'reply.sent' | 'decision.done' | 'decision.reopened'
+  | 'decision.approved' | 'decision.approvalCancelled'
+
+function waitForApproval(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    const cancel = (): void => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', cancel)
+      resolve()
+    }, APPROVAL_UNDO_MS)
+    signal.addEventListener('abort', cancel, { once: true })
+  })
+}
+
 /**
  * Show the member’s queue and selected item, including its body, evidence, and decisions.
  * The list and detail share a wide layout and use separate views on narrow panels.
@@ -71,12 +96,14 @@ export function Inbox({
   const [reply, setReply] = useState('')
   const [completionUndo, setCompletionUndo] = useState<string>()
   const [laterUndo, setLaterUndo] = useState<readonly string[]>([])
-  const [feedback, setFeedback] = useState<'later.moved' | 'later.restored' | 'reply.sent' | 'decision.done' | 'decision.reopened'>()
+  const [feedback, setFeedback] = useState<Feedback>()
+  const [pendingApproval, setPendingApproval] = useState<PendingApproval>()
   const [deciding, setDeciding] = useState(false)
   const noticeRef = useRef<FailureMessage | undefined>(undefined)
   const sectionRef = useRef(section)
   const focusRef = useRef(focusId)
   const decideAbort = useRef<AbortController | undefined>(undefined)
+  const approvalPending = useRef(false)
   sectionRef.current = section
   focusRef.current = focusId
 
@@ -147,7 +174,7 @@ export function Inbox({
 
   function mutate(
     call: (signal: AbortSignal) => Promise<RemoteResult<InboxDecisionReport>>,
-    complete?: (ids: readonly string[]) => void,
+    complete?: (ids: readonly string[], hasFailures: boolean) => void,
   ): void {
     if (decideAbort.current !== undefined || load.status !== 'ready' || load.refreshing) return
     const controller = new AbortController()
@@ -165,7 +192,7 @@ export function Inbox({
           ? undefined
           : { key: 'error.decide', count: result.value.failed.length }
         setSelected(current => current.filter(id => !result.value.settled.includes(id)))
-        complete?.(result.value.settled)
+        complete?.(result.value.settled, result.value.failed.length !== 0)
         if (result.value.settled.length > 0) onInboxChanged?.()
       } else {
         noticeRef.current = failureMessage(result.error)
@@ -182,17 +209,43 @@ export function Inbox({
   }
 
   function submit(ids: readonly string[], decision: InboxDecisionName, withNote: boolean): void {
+    if (ids.length === 0) return
     const trimmed = note.trim()
     const request: InboxDecisionRequest = {
       ids, decision, ...(withNote && trimmed !== '' ? { note: trimmed } : {}),
     }
-    mutate(signal => port.decide(request, signal), (settled) => {
-      if (settled.length === ids.length) setNote('')
+    const title = load.status === 'ready' && ids.length === 1 ? load.view.items.find(item => item.id === ids[0])?.title : undefined
+    mutate(async (signal) => {
+      if (decision === 'approved') {
+        approvalPending.current = true
+        setPendingApproval({ count: ids.length, title })
+        try { await waitForApproval(signal) }
+        finally {
+          approvalPending.current = false
+          if (!signal.aborted || decideAbort.current?.signal.aborted === false) setPendingApproval(undefined)
+        }
+        signal.throwIfAborted()
+      }
+      return await port.decide(request, signal)
+    }, (settled, hasFailures) => {
+      if (settled.length === ids.length) {
+        setNote('')
+        if (decision === 'approved' && !hasFailures) setFeedback('decision.approved')
+      }
       if (decision === 'done' && ids.length === 1 && settled[0] !== undefined && port.reopen !== undefined) {
         setCompletionUndo(settled[0])
         setFeedback('decision.done')
       }
     })
+  }
+
+  function undoApproval(): void {
+    if (!approvalPending.current) return
+    approvalPending.current = false
+    decideAbort.current?.abort()
+    setPendingApproval(undefined)
+    setDeciding(false)
+    setFeedback('decision.approvalCancelled')
   }
 
   function moveLater(ids: readonly string[], later: boolean): void {
@@ -271,6 +324,8 @@ export function Inbox({
       note={note}
       reply={reply}
       feedback={feedback}
+      pendingApproval={pendingApproval}
+      onUndoApproval={undoApproval}
       laterUndo={laterUndo}
       onFeedbackDone={() => { setFeedback(undefined); setLaterUndo([]); setCompletionUndo(undefined) }}
       completionUndo={load.view.items.find(item => item.id === completionUndo && item.completion !== undefined)}
@@ -306,7 +361,7 @@ function belongsToSection(item: InboxRow, section: InboxSection): boolean {
 
 function Loaded({
   load, t, locale, section, openedFromElsewhere, focusId, selected, note, reply, feedback,
-  laterUndo, completionUndo, onReopen, onSnooze, onFeedbackDone, openRequisitionReview,
+  laterUndo, completionUndo, onReopen, onSnooze, onFeedbackDone, openRequisitionReview, pendingApproval, onUndoApproval,
   deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
 }: {
   readonly load: Ready
@@ -318,7 +373,9 @@ function Loaded({
   readonly selected: readonly string[]
   readonly note: string
   readonly reply: string
-  readonly feedback: 'later.moved' | 'later.restored' | 'reply.sent' | 'decision.done' | 'decision.reopened' | undefined
+  readonly feedback: Feedback | undefined
+  readonly pendingApproval: PendingApproval | undefined
+  readonly onUndoApproval: () => void
   readonly onFeedbackDone: () => void
   readonly openRequisitionReview: ((id: string) => Promise<boolean>) | undefined
   readonly laterUndo: readonly string[]
@@ -343,6 +400,12 @@ function Loaded({
   const [search, setSearch] = useState('')
   const [selectMode, setSelectMode] = useState(false)
   const [laterMenuOpen, setLaterMenuOpen] = useState(false)
+  const columnRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (pendingApproval === undefined) return
+    const focused = document.activeElement
+    if (!columnRef.current?.contains(focused) || (focused instanceof HTMLButtonElement && focused.disabled)) columnRef.current?.focus()
+  }, [pendingApproval])
   const query = search.trim().toLocaleLowerCase(locale)
   const grouped = new Map<ReturnType<typeof kindKey>, InboxRow[]>()
   for (const item of view.items) {
@@ -353,7 +416,10 @@ function Loaded({
     if (group) group.push(item)
     else grouped.set(kind, [item])
   }
-  const groups = [...grouped.entries()]
+  const groups = INBOX_KIND_KEYS.flatMap((kind) => {
+    const rows = grouped.get(kind)
+    return rows === undefined ? [] : [[kind, rows] as const]
+  })
   const visible = groups.flatMap(([, items]) => items)
   const visibleIds = visible.map(item => item.id)
   const selectedVisible = selected.filter(id => visibleIds.includes(id))
@@ -379,7 +445,8 @@ function Loaded({
     { keys: ['R'], label: t('action.reject') },
     { keys: ['E'], label: t('action.done') },
     { keys: ['X'], label: t('list.selectMode') },
-    ...(onLater === undefined ? [] : [{ keys: ['H'], label: t('later.save') }, { keys: ['Z'], label: t('later.undo') }]),
+    ...(onLater === undefined ? [] : [{ keys: ['H'], label: t('later.save') }]),
+    { keys: ['Z'], label: t('later.undo') },
   ]
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
     if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a'
@@ -402,6 +469,11 @@ function Loaded({
     }
     if (event.repeat) return
     if (event.target instanceof HTMLTextAreaElement || ownsEscape(event.target)) return
+    if (event.key.toLowerCase() === 'z' && pendingApproval !== undefined) {
+      event.preventDefault()
+      onUndoApproval()
+      return
+    }
     if (event.key === '?' && !ownsEscape(event.target)) { event.preventDefault(); setShowHelp(open => !open); return }
     if (!busy && event.key.toLowerCase() === 'h' && focused?.state === 'open') {
       if (section !== 'later' && onSnooze !== undefined) {
@@ -473,7 +545,7 @@ function Loaded({
   }
 
   return (
-    <article className={css.column} aria-labelledby={`inbox-tab-${section}`} tabIndex={0} onKeyDown={onKeyDown}>
+    <article ref={columnRef} className={css.column} aria-labelledby={`inbox-tab-${section}`} tabIndex={0} onKeyDown={onKeyDown}>
       <header className={css.appBar}>
         <div>
           <h1 className={css.pageTitle}>{t('page.title')}</h1>
@@ -489,7 +561,16 @@ function Loaded({
           <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('page.retry')}</Button>
         </div>
       )}
-      {feedback && <Toast key={feedback} text={t(feedback)} tone="success" holdMs={8000} onDone={onFeedbackDone}
+      {pendingApproval && <Toast
+        text={pendingApproval.title === undefined
+          ? t('decision.approvalPending', { count: pendingApproval.count })
+          : t('decision.approvalPendingNamed', { title: pendingApproval.title })}
+        holdMs={APPROVAL_UNDO_MS} onDone={onUndoApproval}
+        actions={[{ label: t('later.undo'), prefix: ' ', onClick: onUndoApproval }]}
+      />}
+      {feedback && <Toast
+        key={feedback} text={t(feedback)} {...feedback === 'decision.approvalCancelled' ? {} : { tone: 'success' as const }}
+        holdMs={8000} onDone={onFeedbackDone}
         {...(!busy && laterUndo.length > 0 && onLater ? {
           actions: [{ label: t('later.undo'), prefix: ' ', onClick: () => onLater(laterUndo, false) }],
         } : !busy && completionUndo && onReopen ? {
@@ -792,26 +873,32 @@ function Detail({
           <IconChevronLeftOutlineRegular size={16} />
         </Button>
         <span className={css.detailKind}>{t(kindKey(item.kind))}</span>
-        <Button variant="ghost" size="sm" className={css.iconButton} title={t('detail.previous')} aria-label={t('detail.previous')} disabled={!hasPrevious} onClick={onPrevious}>
-          <IconChevronUpOutlineRegular size={16} />
-        </Button>
-        <Button variant="ghost" size="sm" className={css.iconButton} title={t('detail.next')} aria-label={t('detail.next')} disabled={!hasNext} onClick={onNext}>
-          <IconChevronDownOutlineRegular size={16} />
-        </Button>
+        <div className={css.sender}>
+          <span className={css.avatar} data-from={item.fromAgent ? 'agent' : 'human'} aria-hidden="true">{avatarLetter(item.from)}</span>
+          <p className={css.metaLine}>
+            <span>{t('detail.from', { from: item.from })}</span>
+            <span>{formatTime(item.createdAt, day, locale)}</span>
+          </p>
+        </div>
+        <div className={css.detailNavigation}>
+          <Button variant="ghost" size="sm" className={css.iconButton} title={t('detail.previous')}
+            aria-label={t('detail.previous')} disabled={!hasPrevious} onClick={onPrevious}>
+            <IconChevronUpOutlineRegular size={16} />
+          </Button>
+          <Button variant="ghost" size="sm" className={css.iconButton} title={t('detail.next')}
+            aria-label={t('detail.next')} disabled={!hasNext} onClick={onNext}>
+            <IconChevronDownOutlineRegular size={16} />
+          </Button>
+        </div>
       </div>
       <div className={css.detailScroll}>
         <div className={css.detailContent}>
-          <div className={css.sender}>
-            <span className={css.avatar} data-from={item.fromAgent ? 'agent' : 'human'} aria-hidden="true">{avatarLetter(item.from)}</span>
-            <p className={css.metaLine}>
-              <span>{t('detail.from', { from: item.from })}</span>
-              <span>{formatTime(item.createdAt, day, locale)}</span>
-              {item.snoozedUntil !== undefined && <span>{t('later.until', { time: formatTime(item.snoozedUntil, day, locale) })}</span>}
-              {state === undefined ? null : <span>{t(state)}</span>}
-              {item.expiresAt === undefined ? null : <span>{t('detail.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
-            </p>
-          </div>
           <h2 id="inbox-detail-title" className={css.detailTitle}>{item.title}</h2>
+          <div className={css.statusLine}>
+            <span className={css.detailStatus} data-state={item.state}>{t(state ?? 'state.open')}</span>
+            {item.snoozedUntil !== undefined && <span>{t('later.until', { time: formatTime(item.snoozedUntil, day, locale) })}</span>}
+            {item.expiresAt !== undefined && <span>{t('detail.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
+          </div>
           {item.body.trim() === '' ? <p className={css.body}>{t('detail.bodyEmpty')}</p> : <p className={css.body}>{item.body}</p>}
           <div className={css.basis}>
             <h3 className={css.basisTitle}>{t('basis.title')}</h3>
@@ -856,9 +943,20 @@ function Detail({
           </section>
           {onReply && <form className={css.reply} onSubmit={(event) => { event.preventDefault(); onReply() }}>
             <label htmlFor="inbox-reply-text">{t('reply.label')}</label>
-            <input id="inbox-reply-text" className={css.replyInput} maxLength={4000} value={reply} placeholder={t('reply.placeholder')}
-              onChange={event => onReplyChange(event.target.value)} disabled={disabled} />
-            <Button type="submit" variant="outline" size="sm" disabled={disabled || reply.trim() === ''}>{t('reply.send')}</Button>
+            <textarea id="inbox-reply-text" className={css.replyInput} rows={3} maxLength={4000}
+              value={reply} placeholder={t('reply.placeholder')}
+              onChange={event => onReplyChange(event.target.value)} disabled={disabled}
+              onKeyDown={(event) => {
+                const shortcut = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
+                if (event.key !== 'Enter' || !shortcut || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                if (!disabled && reply.trim() !== '' && !event.repeat) event.currentTarget.form?.requestSubmit()
+              }} />
+            <div className={css.replyActions}>
+              <span aria-hidden="true">{t('reply.shortcut')}</span>
+              <Button type="submit" variant="outline" size="sm" aria-keyshortcuts="Control+Enter Meta+Enter"
+                disabled={disabled || reply.trim() === ''}>{t('reply.send')}</Button>
+            </div>
           </form>}
           {actions.length > 0 && <label className={css.noteLabel}>
             {t('note.label')}

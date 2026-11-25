@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import { Message } from '../src/chat/Message.tsx'
+import { ChannelRun, Message } from '../src/chat/Message.tsx'
 import { en } from '../src/chat/locales.ts'
 import {
   ANALYST, BUILDER, GENERATED_AT, ME, VIEWER, card, channel, internal, message, ok, port, rejected,
@@ -36,6 +36,50 @@ function setup(patch: { port?: Port; message?: ReturnType<typeof message>; chann
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
+
+function openRunAction(action: string, scripted = port()) {
+  const run = { sessionId: 'session-1', resident: ANALYST, canApprove: false, canManage: true }
+  render(<ChannelRun run={run} message={message()} channel={channel()} port={scripted} t={makeTranslate(en)}
+    onChanged={vi.fn()} onOpen={vi.fn()}>Reply</ChannelRun>)
+  const trigger = button(en['run.actions'])
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('menuitem', { name: action, exact: true }))
+  return { trigger, scripted }
+}
+
+describe('native run confirmations', () => {
+  it('returns focus to Agent actions on Escape and submits no reassignment', () => {
+    const { trigger, scripted } = openRunAction(en['run.reassign'])
+    const dialog = screen.getByRole('dialog', { name: en['run.reassignTitle'] })
+    expect(document.activeElement).toBe(within(dialog).getByRole('combobox', { name: en['action.reassign.owner'] }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(scripted.reassign).not.toHaveBeenCalled()
+  })
+
+  it('requires a freeze reason and submits it for the selected run', async () => {
+    const { scripted } = openRunAction(en['action.freeze'])
+    const dialog = screen.getByRole('dialog', { name: en['run.freezeTitle'].replace('{name}', ANALYST.name) })
+    const confirm = within(dialog).getByRole('button', { name: en['action.freeze'] })
+    const reason = within(dialog).getByRole('textbox', { name: en['action.freeze.reason'] })
+    fireEvent.change(reason, { target: { value: '  ' } })
+    expect(confirm).toHaveProperty('disabled', true)
+    fireEvent.change(reason, { target: { value: ' Ready for release ' } })
+    fireEvent.click(confirm)
+    expect(await screen.findByText(en['result.freeze'])).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(scripted.freeze).toHaveBeenCalledExactlyOnceWith({ messageId: 'msg-1',
+      run: { channelId: 'chan-1', sessionId: 'session-1' }, reason: 'Ready for release' }, undefined)
+  })
+
+  it('shows a refused escalation inside its open confirmation', async () => {
+    openRunAction(en['action.escalate'], port({ escalate: async () => rejected('no-channel-supervisor') }))
+    const dialog = screen.getByRole('dialog', { name: en['run.escalateTitle'] })
+    fireEvent.click(within(dialog).getByRole('button', { name: en['action.escalate'] }))
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(en['reject.no-channel-supervisor'])
+  })
+})
 
 function deferred<T>() {
   let resolve: (value: T) => void = () => undefined
@@ -217,7 +261,6 @@ describe('convert to task', () => {
   it('offers conversion on a message of a convertible channel and reports the created task', async () => {
     const { scripted, onChanged } = setup({ message: plain() })
     expect(screen.queryByRole('button', { name: en['action.reassign'] })).toBeNull()
-    expect(screen.getByRole('group', { name: en['action.group'].replace('{act}', 'Analyst') })).toBeTruthy()
     fireEvent.click(button(en['action.convert']))
     expect((await screen.findByRole('status')).textContent).toBe(en['result.convert.written'].replace('{id}', 'task-1'))
     expect(scripted.convertToTask).toHaveBeenCalledWith({ messageId: 'msg-1' })
@@ -249,7 +292,7 @@ describe('convert to task', () => {
 
   it('hides conversion when the channel cannot convert or the message already has a task, and then has no actions at all', () => {
     setup({ message: plain(), channel: channel({ canConvert: false }) })
-    expect(screen.queryByRole('group')).toBeNull()
+    expect(screen.queryByRole('button', { name: en['action.convert'] })).toBeNull()
     cleanup()
     setup({ message: message({ taskId: 'task-1', refs: [{ kind: 'task', id: 'task-1' }] }) })
     expect(screen.queryByRole('button', { name: en['action.convert'] })).toBeNull()
@@ -260,8 +303,9 @@ describe('convert to task', () => {
     setup()
     const group = screen.getByRole('group', { name: en['action.group'].replace('{act}', en['card.act.cfp']) })
     expect(within(group).getAllByRole('button').map(node => node.textContent)).toEqual([
-      en['action.reassign'], en['action.freeze'], en['action.escalate'], en['action.convert'],
+      en['action.reassign'], en['action.freeze'], en['action.escalate'],
     ])
+    expect(button(en['action.convert'])).toBeTruthy()
   })
 })
 

@@ -320,6 +320,10 @@ function panelProps(
     waiting: 'Waiting',
     'detail.aria': 'Approval details',
     escalation: `Tool ${pending.toolName} asks`,
+    scope: 'Approval scope',
+    'scope.once': 'This request only',
+    'key.escape': 'Esc',
+    'key.enter': '↵',
     reject: 'Reject',
     allowOnce: 'Allow once',
   }
@@ -337,7 +341,8 @@ describe('ApprovalPanel', () => {
     const props = panelProps(pending)
     render(<ApprovalPanel {...props} />)
 
-    expect(screen.getByText('Tool bash asks')).toBeTruthy()
+    expect(screen.getByRole('alertdialog', { name: 'Tool bash asks' })).toBeTruthy()
+    expect(screen.getByText('This request only')).toBeTruthy()
     expect(document.querySelector('[data-approval-key] [data-state="warning"]')).not.toBeNull()
     expect(screen.getByRole('group', { name: 'Approval details' })).toBeTruthy()
     expect(props.renderSlot).not.toHaveBeenCalled()
@@ -417,8 +422,10 @@ describe('ApprovalPanel', () => {
   it('ignores unowned input, modified keys, repeats and IME candidate keys', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'bash', callId: 'call-1' as ToolCallId })
     const renderSlot = () => <input aria-label="Approval input" />
-    render(<ApprovalPanel {...panelProps(pending, renderSlot)} />)
+    render(<><button type="button">Another action</button><ApprovalPanel {...panelProps(pending, renderSlot)} /></>)
     const group = screen.getByRole('group', { name: 'Approval details' })
+    expect(document.activeElement).toBe(group)
+    screen.getByRole('button', { name: 'Another action' }).focus()
     fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
     expect(pending.answerable).toBe(true)
     const input = screen.getByRole('textbox', { name: 'Approval input' })

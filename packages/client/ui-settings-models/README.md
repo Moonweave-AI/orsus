@@ -27,7 +27,7 @@ Desktop product events use the optional [product analytics service](../product-a
 <a id="use-this-package"></a>
 ## Use this package
 
-In the main Settings pane, opening a configured provider or choosing to add one shows a side sheet with its provider form.
+In the main Settings pane, the provider heading has an **Add model provider** action. Configured provider rows use a name badge, and both adding and editing open a side sheet.
 
 Saving credentials or a custom provider preserves the selected model. The user can select an available model from the composer.
 

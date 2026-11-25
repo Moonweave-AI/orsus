@@ -1,10 +1,12 @@
 - banner:
-  - navigation "Session hierarchy": Use the ask_user_question tool to
-  - button "More actions"
-  - button "Open right sidebar"
+  - navigation "Session hierarchy":
+    - button "Use the ask_user_question tool to"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+  - button "More actions"
+  - button "Session actions for Use the ask_user_question tool to"
+  - button "Open right sidebar"
 - navigation "Turn navigation":
   - button "Jump to turn 1"
   - button "Jump to turn 2"

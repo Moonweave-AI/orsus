@@ -9,6 +9,7 @@ import type SpaceRegistry from '@moonweaveai/dsh-space'
 import { peerUnaryRestriction } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import type { VerifiedSpaceMember } from './index.ts'
+import { resolveSamlBase, type SpaceSamlConfig } from './saml-browser.ts'
 
 /** Deployment settings of the automatic local-owner binding. */
 export interface LocalOwnerConfig {
@@ -33,12 +34,16 @@ export interface LocalOwnerConfig {
 export interface Config {
   /** Automatic local-owner binding. */
   localOwner: LocalOwnerConfig
+  /** Browser SAML service provider. Omit to disable enterprise sign-in. */
+  saml?: SpaceSamlConfig
 }
 
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
 export interface ConfigInput {
   /** Automatic local-owner binding; absent fields take the defaults of {@link LocalOwnerConfig}. */
   readonly localOwner?: Partial<LocalOwnerConfig>
+  /** Browser SAML settings. The public base URL is required to enable the routes. */
+  readonly saml?: Pick<SpaceSamlConfig, 'publicBaseUrl'> & Partial<SpaceSamlConfig>
 }
 
 /** Loader config. Cross-field rules run in {@link resolveConfig}. */
@@ -51,6 +56,12 @@ export const Config: z<ConfigInput, Config> = z.object({
     bindOrganization: z.boolean(),
     waitForOrganizationPages: z.boolean(),
   }).default({}),
+  saml: z.object({
+    publicBaseUrl: z.string().required(),
+    attemptLifetimeMs: z.natural().min(1_000).max(900_000).default(300_000),
+    maxPendingAttempts: z.natural().min(1).max(1_024).default(128),
+    metadataTimeoutMs: z.natural().min(1).max(60_000).default(5_000),
+  }).default(undefined as never),
 })
 
 /**
@@ -64,6 +75,7 @@ export function resolveConfig(input?: ConfigInput): Config {
   if (config.localOwner.principalId !== undefined && config.localOwner.spaceId === undefined) {
     throw new TypeError('localOwner.principalId requires localOwner.spaceId')
   }
+  if (config.saml !== undefined) resolveSamlBase(config.saml.publicBaseUrl)
   return config
 }
 

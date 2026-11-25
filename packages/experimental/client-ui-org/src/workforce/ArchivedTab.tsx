@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { Avatar, Button, EmptyState, Input, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
+import { useId, useState, type ReactNode } from 'react'
+import { Avatar, Button, EmptyState, Modal, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
 import { OffboardingProgress } from './OffboardingProgress.tsx'
 import { useAction } from './actions.ts'
 import { formatDate, type WorkforceTranslate } from './model.ts'
@@ -71,6 +71,7 @@ function RehireSheet({ port, t, row, onChanged, onClose }: TabProps & {
 }): ReactNode {
   const [detail, setDetail] = useState('')
   const action = useAction()
+  const formId = useId()
   const submit = (): void => {
     if (detail.trim() === '') return
     action.run(() => port.proposeRehire({ residentId: row.residentId, detail: detail.trim() }), () => {
@@ -78,19 +79,20 @@ function RehireSheet({ port, t, row, onChanged, onClose }: TabProps & {
       onChanged()
     })
   }
-  return <Sheet open title={t('rehire.open')} closeLabel={t('page.close')} onClose={() => { if (!action.busy) onClose() }}>
-    <form className={css.detailSection} onSubmit={(event) => { event.preventDefault(); submit() }}>
+  return <Modal open title={t('rehire.open')} closeLabel={t('page.close')} onClose={() => { if (!action.busy) onClose() }}
+    description={t('rehire.hint')} footer={<>
+      <Button variant="ghost" disabled={action.busy} onClick={onClose}>{t('page.cancel')}</Button>
+      <Button type="submit" form={formId} variant="accent" disabled={action.busy || detail.trim() === ''}>{t('rehire.propose')}</Button>
+    </>}>
+    <form id={formId} className={css.detailSection} onSubmit={(event) => { event.preventDefault(); submit() }}>
       <label className={css.field}>
         {t('rehire.detail', { name: row.name })}
-        <Input data-modal-autofocus placeholder={t('rehire.placeholder')} value={detail}
+        <textarea className={css.textarea} rows={3} data-modal-autofocus placeholder={t('rehire.placeholder')} value={detail}
           disabled={action.busy} onChange={(event) => { setDetail(event.target.value) }} />
       </label>
       {action.failure !== undefined && <p className={css.failure} role="alert">{t(action.failure)}</p>}
-      <div className={css.inline}>
-        <Button type="submit" variant="accent" disabled={action.busy || detail.trim() === ''}>{t('rehire.propose')}</Button>
-      </div>
     </form>
-  </Sheet>
+  </Modal>
 }
 
 /**

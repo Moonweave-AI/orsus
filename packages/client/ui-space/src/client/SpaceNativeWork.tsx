@@ -19,7 +19,8 @@ Shared & Pick<SpaceInjected, 'requestNativeReview'> & { taskId: string }) {
   const [reviewer, setReviewer] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   const identity = useRef({ key: '', id: '' })
   const choices = screen.snapshot?.agents.filter(agent => data?.reviewerIds.includes(agent.id)) ?? []
-  const workingCopy = data === undefined ? undefined : screen.snapshot?.taskMeta.find(item => item.pageId === taskId)?.workingCopy
+  const agreement = screen.snapshot?.taskMeta.find(item => item.pageId === taskId)
+  const workingCopy = data === undefined ? undefined : agreement?.workingCopy
   const reviewWorking = workingCopy != null && workingCopy.outputPageIds.length > 0
   const latest = data?.items[0]
   const automatic = data?.submitted === true ? data.automatic : null
@@ -33,6 +34,8 @@ Shared & Pick<SpaceInjected, 'requestNativeReview'> & { taskId: string }) {
   const reviewerName = screen.snapshot?.agents.find(agent => agent.id === reviewerId)?.name
   const selected = choices.some(agent => agent.id === reviewer) ? reviewer
     : choices.find(agent => agent.id === automatic?.reviewerAgentId)?.id ?? choices[0]?.id ?? ''
+  if (resource.status === 'live' && agreement?.currentAcceptance?.current === true
+    && data?.submitted === false && latest === undefined && !reviewWorking) return null
   const status = recovering ? t('native.review.recovering') : automaticPending ? t(`native.autoReview.${automatic.phase}`)
     : latest !== undefined ? t(`native.review.${latest.phase}`)
       : automatic != null ? t(`native.autoReview.${automatic.phase}`)

@@ -15,7 +15,7 @@ import { Config as residentConfig } from '@moonweaveai/dsh-experimental-resident
 import { Config as ritualsConfig } from '@moonweaveai/dsh-experimental-rituals'
 import { Config as workforceConfig } from '@moonweaveai/dsh-experimental-workforce'
 
-interface Row { id: string; name: string; disabled?: unknown; config?: Record<string, unknown> }
+interface Row { id: string; name: string; disabled?: unknown; config?: Record<string, unknown> & { plugins?: readonly Row[] } }
 interface Expression { __jsExpr: string }
 type Env = Record<string, string | undefined>
 
@@ -56,9 +56,12 @@ describe('organization system profile bundle', () => {
       { name: '@moonweaveai/dsh-skill-filesystem', config: { includeDefaultRoots: false } },
       { name: '@moonweaveai/dsh-tool-skill' }, { name: '@moonweaveai/dsh-tool-todo' },
     ] })
-    const presetRows = preset.config?.plugins as readonly Row[]
+    const presetRows = preset.config?.plugins ?? []
     expect(todoConfig(presetRows.find(entry => entry.id === 'tool-todo')?.config as Parameters<typeof todoConfig>[0])).toEqual({ allowParallelInProgress: false })
-    const packages = new Set([...rows, ...presetRows].map(entry => entry.name))
+    const creator = row('preset-automation-rule')
+    expect(creator.config).toMatchObject({ id: 'automation-rule', listed: false, lockSelection: true, plugins: [{ name: '@moonweaveai/dsh-persona' }] })
+    const pluginRows = rows.flatMap(entry => [entry, ...entry.config?.plugins ?? []])
+    const packages = new Set(pluginRows.map(entry => entry.name))
     expect(Object.keys(manifest.dependencies!).sort()).toEqual([...packages].sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
   })

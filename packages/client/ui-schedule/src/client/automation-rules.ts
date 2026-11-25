@@ -9,6 +9,7 @@
  * the page observe it.
  */
 import type { ComponentType } from 'react'
+import type { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
 
 /** One rule as the shared list renders it. */
 export interface AutomationRuleRow {
@@ -21,6 +22,11 @@ export interface AutomationRuleRow {
    * @returns the description in the current language.
    */
   readonly summary: () => string
+  /**
+   * Name the subject handling the rule, when the provider identifies one.
+   * @returns the name in the current language.
+   */
+  readonly executionSubject?: () => string
   /** Whether the rule is switched off or read-only for the viewer; the page dims it and counts it as Inactive. */
   readonly inactive: boolean
   /** Revision-checked toggle for an editable native rule. */
@@ -29,6 +35,15 @@ export interface AutomationRuleRow {
   readonly latest?: () => string
   /** Time and outcome of the last visible execution, for catalog metrics. */
   readonly latestRun?: { readonly at: number; readonly outcome: string }
+  /** Bounded recent visible executions, most recent first. */
+  readonly recentRuns?: readonly AutomationCatalogRun[]
+}
+
+/** One authoritative run outcome as displayed in a catalog row. */
+export interface AutomationCatalogRun {
+  readonly id: string
+  readonly at: number
+  readonly outcome: string
 }
 
 /** Provider state the shared list renders. */
@@ -37,6 +52,8 @@ export type AutomationRuleFeed =
   | {
     readonly status: 'ready'
     readonly rows: readonly AutomationRuleRow[]
+    /** The current member can review rule proposals from native conversations. */
+    readonly canReviewProposals?: true
     /** Localized notice shown after the rows, for example that the provider listed only part of its rules. */
     readonly notice?: () => string
   }
@@ -53,6 +70,12 @@ export interface AutomationRuleDetailProps {
   readonly onChanged: () => void
 }
 
+/** Exact assistant reply the rule provider's review card reads. */
+export interface AutomationRuleProposalProps {
+  readonly sessionId: SessionId
+  readonly seq: SessionSeq
+}
+
 /** The rule provider contributed to the Automations page. */
 export interface AutomationRuleSource {
   /**
@@ -65,6 +88,8 @@ export interface AutomationRuleSource {
    * @returns the label in the current language.
    */
   readonly newLabel: () => string
+  /** Review card for a logged rule proposal. Providers without a review card use the editor to create rules. */
+  readonly Proposal?: ComponentType<AutomationRuleProposalProps>
   /**
    * Observe the feed. The provider starts reading with the first listener and stops with the last.
    * @param listener - called after each feed change.

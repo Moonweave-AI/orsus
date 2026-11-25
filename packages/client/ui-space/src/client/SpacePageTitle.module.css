@@ -32,9 +32,8 @@
 .row {
   flex: 1;
 }
-.row > input {
+.row > span {
   width: 100%;
-  min-width: 0;
 }
 .error {
   display: flex;

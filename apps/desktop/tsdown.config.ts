@@ -105,6 +105,7 @@ export default defineConfig([
     // Sandboxed Electron preloads run as CommonJS even though the application package is ESM.
     entry: { [name]: `lib/types/${name}.js` },
     plugins: [packagedImportsPlugin(preloadImports)],
+    ...(name === 'preload-welcome' ? { define: clientVersionDefine } : {}),
     outDir: 'lib',
     format: 'cjs' as const,
     codeSplitting: false,

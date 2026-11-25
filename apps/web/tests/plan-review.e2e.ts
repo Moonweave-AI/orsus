@@ -20,7 +20,7 @@ import type { SessionId } from '@moonweaveai/dsh-session/types'
 import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria,
   compareOrRefreshGolden, fixtureUserPrompts,
-  launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
+  launchFilesystemReplay, launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
@@ -54,7 +54,7 @@ describe('web e2e: plan review takeover round trip', () => {
   let reviewedSession: SessionId
 
   beforeAll(async () => {
-    scaffold = await launchWebScaffold(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 15, compareReplaySession: true })
+    scaffold = await launchFilesystemReplay(MODE === 'record' ? {} : { replayFixture: FIXTURE, paceMs: 15, compareReplaySession: true })
     scaffold.ctx.on('session/event', (_session, event: SessionEvent) => { sessionEvents.push(event) })
     browser = await chromium.launch()
     // English page: the decision copy is the surface under test, and the
@@ -93,7 +93,7 @@ describe('web e2e: plan review takeover round trip', () => {
     expect(await card.getByRole('heading').count()).toBe(1)
     expect(await card.getByRole('heading').textContent()).toContain('--greeting')
     expect(await card.getByText('View full plan', { exact: true }).isVisible()).toBe(true)
-    expect(await card.getByRole('list').count()).toBe(0)
+    expect(await card.getByRole('listitem').count()).toBeGreaterThan(0)
 
     const selectedRow = page.locator('[role="treeitem"][aria-selected="true"]')
     await expect.poll(() => selectedRow.locator('[data-state="warning"]').count(), { timeout: 10_000 }).toBe(1)
@@ -112,6 +112,7 @@ describe('web e2e: plan review takeover round trip', () => {
     expect(await planCard.count()).toBe(0)
     const preview = page.locator('[data-plan-preview]')
     await preview.waitFor({ state: 'visible' })
+    await preview.getByText('Pending review', { exact: true }).waitFor()
     expect(await card.getByRole('button', { name: 'Approve' }).isVisible()).toBe(true)
     expect(await preview.getByRole('heading', { level: 1 }).textContent()).toContain('--greeting')
     await card.getByRole('button', { name: 'Open plan in sidebar' }).click()
@@ -123,6 +124,10 @@ describe('web e2e: plan review takeover round trip', () => {
     await preview.waitFor({ state: 'hidden' })
     await card.getByRole('button', { name: 'Open plan in sidebar' }).click()
     await preview.waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: 'Fullscreen', exact: true }).click()
+    await page.locator('[data-sidebar-right-panel="fullscreen"] [data-plan-preview]').waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click()
+    await page.locator('[data-sidebar-right-panel="push"] [data-plan-preview]').waitFor({ state: 'visible' })
 
     await card.getByRole('button', { name: 'Approve' }).click()
     // Park the pointer: the card unmounts and the ContextMeter ring lands
@@ -142,6 +147,7 @@ describe('web e2e: plan review takeover round trip', () => {
     await expect.poll(() => page.getByText('DONE', { exact: true }).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
     // Card gone; regular input restored.
     expect(await page.locator('[data-plan-review-key]').count()).toBe(0)
+    expect(await preview.getByText('Pending review', { exact: true }).count()).toBe(0)
     expect(await selectedRow.locator('[data-state="warning"]').count()).toBe(0)
     await expect.poll(() => page.locator('[data-composer-input]').first().isEnabled(), { timeout: 10_000 }).toBe(true)
     // Completed plans join the final artifacts after the Turn's closing reply.
@@ -417,6 +423,7 @@ describe('web e2e: dismissed plan history', () => {
       await page.locator('[data-plan-preview]').waitFor({ state: 'visible' })
       await page.locator('[data-sidebar-right-toggle]').click()
       await review.getByRole('button', { name: 'Request changes', exact: true }).click()
+      await review.getByRole('button', { name: 'Send back', exact: true }).click()
       await settled
       const call = events.find((event): event is SessionEvent<'tool/call'> =>
         event.type === 'tool/call' && event.data.name === 'exit_plan_mode')
@@ -453,4 +460,46 @@ describe('web e2e: dismissed plan history', () => {
       await rm(replayRoot, { recursive: true, force: true })
     }
   })
+
+  it.skipIf(MODE === 'record')('sends revision feedback to the native plan tool and stays in plan mode', async () => {
+    const scaffold = await launchWebScaffold({ replayFixture: FIXTURE, compareReplaySession: false, paceMs: 15 })
+    let browser: Browser | undefined
+    const events: SessionEvent[] = []
+    scaffold.ctx.on('session/event', (_session, event: SessionEvent) => { events.push(event) })
+    try {
+      browser = await chromium.launch()
+      const page = await newEnglishPage(browser)
+      const tripwire = watchConsole(page)
+      await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+      await connectFreshWorkspace(page, scaffold.workspaceCwd)
+      const input = page.locator('[data-composer-input]').first()
+      const settled = scaffold.whenTurnSettled(30_000)
+      await input.fill(LINE)
+      await input.press('Enter')
+      const review = page.locator('[data-plan-review-key]')
+      const requestChanges = review.getByRole('button', { name: 'Request changes', exact: true })
+      await requestChanges.click()
+      const feedback = review.getByRole('textbox', { name: 'Revision feedback', exact: true })
+      await feedback.fill('Cover the default greeting with a test.')
+      await feedback.press('Escape')
+      expect(await requestChanges.evaluate(button => button === document.activeElement)).toBe(true)
+      await requestChanges.click()
+      expect(await feedback.inputValue()).toBe('Cover the default greeting with a test.')
+      await review.getByRole('button', { name: 'Send back', exact: true }).click()
+      await settled
+      expect(await review.count()).toBe(0)
+      const call = events.find((event): event is SessionEvent<'tool/call'> =>
+        event.type === 'tool/call' && event.data.name === 'exit_plan_mode')
+      expect(call).toBeDefined()
+      const result = events.find(event => event.type === 'tool/result' && event.data.message.source.callId === call?.data.callId)
+      expect(JSON.stringify(result)).toContain('Cover the default greeting with a test.')
+      expect(events.filter(event => event.type === 'plan/mode').map(event => event.data.active)).toEqual([true])
+      await page.locator('[data-plan-card]').waitFor({ state: 'visible' })
+      expect(tripwire.pageErrors).toEqual([])
+      expect(tripwire.warnings).toEqual([])
+    } finally {
+      await browser?.close()
+      await scaffold.close()
+    }
+  }, 120_000)
 })

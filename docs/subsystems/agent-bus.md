@@ -86,6 +86,13 @@ Agent bus Service Definition. The provider stores threads and envelopes and deli
 
 ```ts cordis-catalog
 /**
+ * Read whether a resident is barred from new Bus work.
+ * @param resident - resident whose current Bus authorization is checked.
+ * @returns true when offboarding revoked the resident's access and fresh approval has not restored it.
+ */
+isResidentRevoked(resident: import('@moonweaveai/dsh-experimental-resident/types').ResidentId): boolean
+
+/**
  * Durably deny sends and delivery for a departing resident and remove thread subscriptions.
  * @param resident - identity whose access to revoke; repeating the call is harmless.
  */
@@ -176,6 +183,14 @@ threads(participant: MemberRef): readonly BusThread[]
  * @throws BusError `thread-not-found` when the id is unknown.
  */
 read(threadId: ThreadId, reader: MemberRef): BusThreadTranscript
+
+/**
+ * Read the most recent envelope metadata on each requested thread. A Host caller serving a user must
+ * authorize the thread and every endpoint before disclosure. Results omit message text and delivery errors.
+ * @param threadIds - authorized candidate thread ids.
+ * @returns the latest recorded activity for threads with envelopes.
+ */
+activity(threadIds: ReadonlySet<ThreadId>): ReadonlyMap<ThreadId, BusThreadActivity>
 
 /**
  * The envelope a session may reply to.

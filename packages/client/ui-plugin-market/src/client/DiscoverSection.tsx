@@ -79,12 +79,13 @@ function formatDate(timestamp: number, language: string, style: 'medium' | 'long
 }
 
 /** The one action an entry offers in its current state; Install chooses its default version. */
-function EntryAction({ entry, title, t, onInstall, onOpenInstalled }: {
+function EntryAction({ entry, title, t, onInstall, onOpenInstalled, prominent = false }: {
   readonly entry: MarketListingEntry
   readonly title: string
   readonly t: Translate
   readonly onInstall: (version: MarketListingVersion) => void
   readonly onOpenInstalled: () => void
+  readonly prominent?: boolean
 }): ReactNode {
   const { status } = entry.installation
   if (status !== 'not-installed') {
@@ -104,7 +105,7 @@ function EntryAction({ entry, title, t, onInstall, onOpenInstalled }: {
       </Tooltip>
     )
   }
-  return <Button variant="outline" size="sm" aria-label={t('installTitle', { name: title })} onClick={() => { onInstall(version) }}>{t('install')}</Button>
+  return <Button variant={prominent ? 'primary' : 'outline'} size={prominent ? 'md' : 'sm'} aria-label={t('installTitle', { name: title })} onClick={() => { onInstall(version) }}>{t('install')}</Button>
 }
 
 function EntryCard({ entry, t, face, language, labels, onOpen, onInstall, onOpenInstalled, control }: {
@@ -225,9 +226,14 @@ function EntryDetail({ entry, listing, t, face, language, onBack, onInstall, onO
             </div>
             {title === entry.name ? null : <span className={css.meta}>{entry.name}</span>}
           </div>
-          <EntryAction entry={entry} title={title} t={t} onInstall={onInstall} onOpenInstalled={onOpenInstalled} />
         </div>
-        {entry.description === undefined ? null : <p className={css.detailDescription}>{face.resolveText(entry.description)}</p>}
+        <div className={css.detailAction}>
+          <EntryAction entry={entry} title={title} t={t} prominent onInstall={onInstall} onOpenInstalled={onOpenInstalled} />
+        </div>
+        {entry.description === undefined ? null : <section className={css.detailSection}>
+          <h4 className={css.sectionTitle}>{t('detailAbout')}</h4>
+          <p className={css.detailDescription}>{face.resolveText(entry.description)}</p>
+        </section>}
         {compatibility.compatible ? null : (
           <p className={css.notice} role="note">
             <IconWarningOutlineRegular size={14} aria-hidden="true" />
@@ -238,6 +244,10 @@ function EntryDetail({ entry, listing, t, face, language, onBack, onInstall, onO
             </span>
           </p>
         )}
+        <section className={css.detailSection}>
+          <h4 className={css.sectionTitle}>{t('detailPermissions')}</h4>
+          <p className={css.detailDescription}>{t('detailPermissionScope')}</p>
+        </section>
         <section className={css.detailSection}>
           <h4 className={css.sectionTitle}>{t('factSource')}</h4>
           <dl className={css.facts}>

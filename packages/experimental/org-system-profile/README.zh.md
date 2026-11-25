@@ -27,6 +27,8 @@ kind: "package-bundle"
 
 岗位模板采用 `resident` 智能体预设，提供内置技能、技能读取工具与会话待办工具。获准的章程选择启用的插件、技能和已配置的 MCP 服务。
 
+自动化规则创建会话使用专用提示词起草事件、条件和动作。用户审核提案并选择适用的 Space 后即可启用规则。
+
 ### 安装到 profile
 
 若 profile 已含 `@moonweaveai/dsh-experimental-org-profile`，请先移除：本组合包重复其各行，行 id 会冲突。然后把本组合包加入已初始化的 Web 或 Desktop profile 并启动：
@@ -107,7 +109,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 <a id="model-experience"></a>
 ## 模型体验
 
-无，因为本组合包只组合插件，自身不提供模型上下文。每个被挂载的包各自描述其提示词和工具文本。
+无，模型提示词和工具均由组合包配置的插件提供。
 
 #### KV 缓存影响
 

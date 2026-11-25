@@ -48,7 +48,12 @@ export function apply(ctx: ClientContext): void {
   const pwsh = new ShellCardController(ctx.configForms.get(PWSH_NS))
   ctx.effect(() => () => { bash.dispose(); pwsh.dispose() }, 'ui-settings-shell: form subscriptions')
   ctx.effect(() => ctx.configForms.whileServed([BASH_NS, PWSH_NS], (served) => {
-    const options = { id: 'shell', label: () => t('title'), locale: NS, inject: () => (served.has(PWSH_NS) ? pwsh : bash).inject() } as const
+    const executor = served.has(PWSH_NS) ? 'pwsh' : 'bash'
+    const controller = executor === 'pwsh' ? pwsh : bash
+    const options = {
+      id: 'shell', label: () => t('title'), locale: NS,
+      inject: () => ({ ...controller.inject(), executor } as const),
+    } as const
     const removePage = ctx.slots.inject('plugins.item', () => ctx.slots.register({
       name: 'plugins.item', ...options, order: 40,
     }, ShellCard))

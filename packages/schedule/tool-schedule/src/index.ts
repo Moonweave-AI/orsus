@@ -7,6 +7,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
+import z from '@moonweaveai/schemastery'
 import type { Agent } from '@moonweaveai/dsh-agent'
 import type { ContentBlock } from '@moonweaveai/dsh-llm'
 import { delegationDepthOf } from '@moonweaveai/dsh-subagent'
@@ -27,6 +28,15 @@ export const name = 'tool-schedule'
  * scope, so a preset that declares this plugin stays inert while the shipped
  * composition keeps that service off. */
 export const inject = ['tools']
+
+/** Model-facing reminder permissions configured by the mount's preset. */
+export interface Config {
+  /** Expose only proposal creation and require approval for every reminder. Defaults to false. */
+  reviewOnly?: boolean
+}
+
+/** Plugin configuration for ordinary reminder management or proposal-only creation. */
+export const Config: z<Config> = z.object({ reviewOnly: z.boolean().default(false) })
 
 const SHARED_VIEW_PROPERTIES = {
   id: { type: 'string', required: true },
@@ -106,6 +116,21 @@ const VIEW_SCHEMA = {
   ],
 } as const
 
+/** Add the proposal marker only to reminder views returned by creation. */
+function createView<const Schema extends (typeof VIEW_SCHEMA.oneOf)[number]>(schema: Schema) {
+  return {
+    ...schema,
+    properties: { ...schema.properties, reviewRequired: { type: 'boolean', const: true } },
+  } as const
+}
+
+const CREATE_VIEW_SCHEMA = {
+  oneOf: [
+    createView(AFTER_VIEW_SCHEMA), createView(AT_VIEW_SCHEMA), createView(EVERY_VIEW_SCHEMA),
+    createView(DAILY_VIEW_SCHEMA), createView(WEEKLY_VIEW_SCHEMA), createView(CRON_VIEW_SCHEMA),
+  ],
+} as const
+
 /** Build one exact two-field error schema while preserving its literal code. */
 function basicErrorSchema<const C extends string>(code: C) {
   return {
@@ -130,7 +155,7 @@ const ERROR_SCHEMAS = [
   basicErrorSchema('internal_error'),
 ] as const
 
-const CREATE_OUTPUT_SCHEMA = { oneOf: [VIEW_SCHEMA, ...ERROR_SCHEMAS] } as const
+const CREATE_OUTPUT_SCHEMA = { oneOf: [CREATE_VIEW_SCHEMA, ...ERROR_SCHEMAS] } as const
 const LIST_OUTPUT_SCHEMA = {
   oneOf: [
     { type: 'array', items: VIEW_SCHEMA },
@@ -185,6 +210,12 @@ const CREATE_DESCRIPTION =
   + 'Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron. '
   + 'Local times that do not exist in the zone are skipped; repeated local times fire once, at the earlier instant. '
   + 'After downtime, a recurring reminder delivers only its latest missed occurrence. Delivery can repeat after a crash.'
+
+const PROPOSE_DESCRIPTION =
+  'Propose a reminder for the user to review in the current session. This tool saves a paused draft. '
+  + 'Create a draft for the requested future task and timing, without performing the task now. '
+  + 'Ask the user for any missing timing or task details before proposing. '
+  + 'Supply exactly one timing parameter: after_seconds, at, every_seconds, daily, weekly, or cron.'
 
 const LIST_DESCRIPTION = 'List the active reminders in the current session.'
 
@@ -256,6 +287,7 @@ function invalidInterval(everySeconds: number | undefined): ScheduleToolError | 
 function validateCreateArgs(args: {
   prompt: string
   title: string
+  review_required?: boolean
   after_seconds?: number
   at?: AtInput
   every_seconds?: number
@@ -266,6 +298,7 @@ function validateCreateArgs(args: {
   const keys = Object.keys(args)
   if (keys.some(key => key !== 'prompt'
     && key !== 'title'
+    && key !== 'review_required'
     && key !== 'after_seconds'
     && key !== 'at'
     && key !== 'every_seconds'
@@ -433,26 +466,29 @@ const SELECTOR_PARAMETERS = {
 } as const
 
 /**
- * Register the four Schedule tools in the mounting scope.
+ * Register Schedule tools in the mounting scope.
  *
  * Each call mutates the Session of the Agent that dispatched it, so a mount
  * outside an agent scope still registers the tools but every call without a
  * caller Agent is refused as an internal failure.
  * @param ctx - Context owning the `tools` registry and the Host `schedule` service.
+ * @param config - Preset permissions for creating and managing reminders.
  */
-export function apply(ctx: Context): void {
-  ctx.inject(['schedule'], (scheduleCtx) => { registerScheduleTools(scheduleCtx) })
+export function apply(ctx: Context, config: Config = {}): void {
+  const reviewOnly = config.reviewOnly === true
+  ctx.inject(['schedule'], (scheduleCtx) => { registerScheduleTools(scheduleCtx, reviewOnly) })
 }
 
 /**
- * Register the four reminder tools in the scope that resolved the Schedule
+ * Register reminder tools in the scope that resolved the Schedule
  * service.
  * @param ctx - Scope whose `schedule` service the tools act through.
+ * @param reviewOnly - Require user approval and expose only creation.
  */
-function registerScheduleTools(ctx: Context): void {
+function registerScheduleTools(ctx: Context, reviewOnly: boolean): void {
   ctx.tools.register(defineTool({
     name: 'schedule_create',
-    description: CREATE_DESCRIPTION,
+    description: reviewOnly ? PROPOSE_DESCRIPTION : CREATE_DESCRIPTION,
     parameters: {
       prompt: {
         type: 'string',
@@ -468,6 +504,12 @@ function registerScheduleTools(ctx: Context): void {
         type: 'number',
         description: 'Delay in whole seconds.',
       },
+      review_required: {
+        type: 'boolean',
+        description: reviewOnly
+          ? 'This creator always saves a paused draft for review, regardless of this value.'
+          : 'Set true when proposing a reminder for user review. It stays paused until the user enables it. Omit for an immediately active reminder.',
+      },
       ...SELECTOR_PARAMETERS,
     },
     output: { schema: CREATE_OUTPUT_SCHEMA, render: renderValue },
@@ -480,13 +522,18 @@ function registerScheduleTools(ctx: Context): void {
       if (invalid !== undefined) return invalid
       if (exec.signal.aborted) return internalError()
       try {
-        return scheduleView(await ctx.schedule.create(agent.session.id, args, exec.signal), Date.now())
+        const reviewRequired = reviewOnly || args.review_required === true
+        const record = await ctx.schedule.create(agent.session.id, { ...args, review_required: reviewRequired }, exec.signal)
+        const view = scheduleView(record, Date.now())
+        return reviewRequired ? { ...view, reviewRequired: true } : view
       } catch (error: unknown) {
         return operationError(error)
       }
     },
     presentCall: args => present('Create reminder', 'other', args.prompt),
   }))
+
+  if (reviewOnly) return
 
   ctx.tools.register(defineTool({
     name: 'schedule_list',
@@ -565,10 +612,8 @@ function registerScheduleTools(ctx: Context): void {
         const expected = (await ctx.schedule.list({ sessionId }))
           .find(record => record.id === id)
         if (expected === undefined) {
-          // The catalog also holds inactive reminders, which is the one not-found
-          // case the model can act on: it has to create a new reminder instead.
           const ended = (await ctx.schedule.catalog())
-            .some(entry => entry.sessionId === sessionId && entry.id === id)
+            .some(entry => entry.sessionId === sessionId && entry.id === id && entry.reviewRequired !== true)
           return { id, updated: false, code: ended ? 'schedule_ended' : 'schedule_not_found' }
         }
         const change = timingChangeFrom(args)

@@ -4,6 +4,11 @@
 export type DashboardTaskStatus =
   | 'draft' | 'queued' | 'running' | 'waiting' | 'paused' | 'failed' | 'rework' | 'review' | 'done' | 'cancelled'
 
+/** Task statuses a metric card may count. Mirrors the ledger task statuses without importing that module. */
+export const DASHBOARD_TASK_STATUSES = [
+  'draft', 'queued', 'running', 'waiting', 'paused', 'failed', 'rework', 'review', 'done', 'cancelled',
+] as const satisfies readonly DashboardTaskStatus[]
+
 /** Chart series a line, bar, or pie card reads. */
 export type DashboardChartSource = 'task-status' | 'objectives'
 
@@ -15,7 +20,8 @@ export type DashboardMetricSource =
 /** One stored card. The `kind` tag selects the remaining fields. */
 export type DashboardCard =
   | { readonly kind: 'metric'; readonly id: string; readonly title: string; readonly source: DashboardMetricSource }
-  | { readonly kind: 'line' | 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
+  | { readonly kind: 'line'; readonly id: string; readonly title: string; readonly source: DashboardChartSource | 'goal-history' }
+  | { readonly kind: 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
   | { readonly kind: 'task-list' | 'burndown' | 'workload' | 'workforce' | 'signal-radar'; readonly id: string; readonly title: string }
   | {
     readonly kind: 'agent-summary'
@@ -51,6 +57,8 @@ export interface DashboardPageSummary {
   readonly shared?: boolean
   /** Visible metadata for the list card. */
   readonly cardKinds?: readonly DashboardCard['kind'][]
+  /** Authorized values of the first populated chart at this head. */
+  readonly preview?: { readonly kind: 'line' | 'bar' | 'pie'; readonly values: readonly number[] }
   /** Existing summary text, if the dashboard has a summary card. */
   readonly summary?: string
 }
@@ -80,6 +88,8 @@ export interface DashboardTrashRequest {
 
 /** Labeled number used by line, bar, and pie cards. */
 export interface DashboardPoint {
+  /** Sample timestamp for a historical series. */
+  readonly at?: number
   readonly label: string
   readonly value: number
 }
@@ -101,6 +111,8 @@ export type DashboardCardView =
     readonly title: string
     readonly kind: 'metric'
     readonly value: number | null
+    /** Daily creation counts for the readable task sample over the most recent completed UTC days. */
+    readonly recentCreations?: readonly DashboardPoint[]
     readonly status: 'ok' | 'missing' | 'unavailable'
   }
   | {
@@ -108,7 +120,7 @@ export type DashboardCardView =
     readonly title: string
     readonly kind: 'line' | 'bar' | 'pie'
     /** Declared source distinguishes built-in status tokens from user-authored labels. */
-    readonly source?: DashboardChartSource
+    readonly source?: DashboardChartSource | 'goal-history'
     readonly points: readonly DashboardPoint[]
     readonly status: 'ok' | 'unavailable'
     readonly truncated: boolean

@@ -58,6 +58,7 @@ export interface Harness {
 export interface SetupOptions {
   readonly media?: MemoryStorageMedia
   readonly residentViews?: Map<string, ResidentView>
+  readonly activateProbation?: ResidentService['activateProbation']
   readonly urgencyPhrases?: readonly string[]
   readonly limits?: Partial<WorkforceLimits>
   readonly withGapSource?: boolean
@@ -98,7 +99,8 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
     roles: id => [...roles.values()].filter(role => role.circleId === id),
     role: id => roles.get(id),
   }
-  const residents: Pick<ResidentService, 'get'> = {
+  const residents: Pick<ResidentService, 'get' | 'activateProbation'> = {
+    activateProbation: options.activateProbation ?? (async () => 'already-active'),
     get: (id: ResidentId) => {
       const view = options.residentViews?.get(id)
       if (view !== undefined) return view

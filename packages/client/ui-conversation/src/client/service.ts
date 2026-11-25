@@ -14,7 +14,7 @@ import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 // error, so scope resolution goes through the sessions service (scopeOf
 // method) instead of the standalone helper.
 import type {
-  ISessions, PendingSubmissionRetirement, SessionFace,
+  ISessions, PendingSubmissionRetirement, SessionBinding, SessionFace,
 } from '@moonweaveai/dsh-api-session-controller/client'
 import type {} from '@moonweaveai/dsh-client-file-upload/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
@@ -31,6 +31,7 @@ import type {
   DraftAttachmentId, DraftAttachmentSerializationResult, SessionInputResolver, SubmitAttachment, SubmitOutcome,
 } from './contract/input.ts'
 import type { InputSubmitMode } from './contract/composer-submission.ts'
+import type { EmptyHeroPresentation } from './contract/empty-hero.ts'
 
 /** A committed composer Send offered to a registered domain before ordinary Session admission. */
 export interface ConversationSendRequest {
@@ -75,6 +76,12 @@ export interface IConversation {
    * cannot import makes a session's input inert with its own reason.
    */
   readonly blocks: ComposerBlocks
+  /**
+   * Attach task-specific copy to a newly prepared blank Session.
+   * @param binding - Retained binding for the destination Session.
+   * @param presentation - Localized copy owned by the launching domain.
+   */
+  setEmptyHero(binding: SessionBinding, presentation: EmptyHeroPresentation): void
   /**
    * Send a prompt into the caller scope's session (queued turn).
    * @param text - prompt text, sent verbatim as one text block.
@@ -185,6 +192,7 @@ export class ConversationController extends Service implements IConversation {
   readonly input: SessionInputResolver
   /** The per-session composer-block registry. */
   readonly blocks: ComposerBlocks
+  private readonly emptyHeroes = new WeakMap<SessionBinding, EmptyHeroPresentation>()
   /** Live upload state per file-kind draft; images never appear here. */
   readonly fileUploads: SnapshotStore<Record<string, DraftFileUpload>> = createSnapshotStore<Record<string, DraftFileUpload>>({})
   private readonly draftAttachments = new Map<DraftAttachmentId, ComposerAttachment>()
@@ -228,6 +236,20 @@ export class ConversationController extends Service implements IConversation {
       this.draftAttachments.clear()
       this.fileUploads.set({})
     }, 'conversation draft attachments')
+  }
+
+  /** @inheritdoc */
+  setEmptyHero(binding: SessionBinding, presentation: EmptyHeroPresentation): void {
+    this.emptyHeroes.set(binding, presentation)
+  }
+
+  /**
+   * Read the task-specific copy for this retained blank Session.
+   * @param binding - Identity of the Session targeted by the slot.
+   * @returns The prepared copy or undefined for an ordinary Session.
+   */
+  emptyHeroOf(binding: SessionBinding | undefined): EmptyHeroPresentation | undefined {
+    return binding === undefined ? undefined : this.emptyHeroes.get(binding)
   }
 
   /**

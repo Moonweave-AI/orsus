@@ -232,22 +232,21 @@ const REPLAY_PROVIDERS = [{
  * not a product state.
  */
 class RouteOnlyAdapter extends LlmAdapter {
-  constructor(private readonly providers: typeof REPLAY_PROVIDERS) {
+  constructor(private readonly providers: ReadonlyMap<string, ReplayProviderConfig>) {
     super()
   }
 
   override providerInfo(provider: string): LlmProviderInfo {
-    return { id: provider, name: this.providers.find(entry => entry.id === provider)?.name ?? provider }
+    return { id: provider, name: this.providers.get(provider)?.name ?? provider }
   }
 
   override listModels(provider: string): Promise<readonly LlmModelInfo[]> {
-    return Promise.resolve((this.providers.find(entry => entry.id === provider)?.models ?? [])
-      .map(model => ({ provider, id: model.id, name: model.name })))
+    return Promise.resolve((this.providers.get(provider)?.models ?? [])
+      .map(model => ({ provider, id: model.id, name: model.name ?? model.id })))
   }
 
   override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-    const listed = this.providers.find(entry => entry.id === provider)?.models
-      .find(entry => entry.id === model)
+    const listed = this.providers.get(provider)?.models?.find(entry => entry.id === model)
     return Promise.resolve({
       provider,
       id: model,
@@ -366,7 +365,7 @@ export interface LaunchOptions {
    * model calls (its header alone mounts the catalog).
    */
   replayFixture?: string
-  /** Explicit replay routes for scenarios exercising provider-dependent behavior; replay/refresh only. */
+  /** Explicit routes in replay/refresh. With no model fixture, these extend or replace entries in the route-only catalog by provider id. */
   replayProviders?: ReplayProviderConfig[]
   /** Start keyless replay on the selected fixture's recorded initial model and context window. */
   replayUseRecordedInitialModel?: boolean
@@ -471,6 +470,8 @@ export interface LaunchOptions {
   publicMount?: {
     /** Canonical mount prefix (default `tools/dsh/`, normalized to lead and end in `/`). */
     prefix?: string
+    /** Test-only startup patches that need the trusted proxy's OS-assigned public URL. */
+    startupOverlays?: (baseUrl: string) => readonly PatchOptions[]
   }
   /** Reuse an existing harness home so a second Host can verify user settings across origins. */
   harnessHome?: string
@@ -483,6 +484,24 @@ async function cleanupScaffoldWorld(ctx: Context, workspaceCwd: string, persiste
   await rm(workspaceCwd, { recursive: true, force: true }).catch((error: unknown) => failures.push(error))
   await rm(persistenceRoot, { recursive: true, force: true }).catch((error: unknown) => failures.push(error))
   return failures
+}
+
+/**
+ * Open a Web scaffold for a filesystem scenario that records no Space context.
+ * @param options - Scenario runtime and replay inputs.
+ * @returns The running scaffold with the Space UI mounted.
+ */
+export async function launchFilesystemReplay(options: LaunchOptions): Promise<WebScaffold> {
+  const replay = webSnapshotMode() !== 'record' && options.replayFixture !== undefined
+  const scaffold = await launchWebScaffold(replay ? { ...options, replayUseRecordedInitialModel: true } : options)
+  scaffold.ctx.on('system-prompt/assemble', async (_assembly, _context, next) => {
+    const assembly = await next()
+    return {
+      ...assembly,
+      contexts: assembly.contexts.filter(section => section.name !== 'cantilune:product-context'),
+    }
+  })
+  return scaffold
 }
 
 /**
@@ -513,9 +532,8 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
   const publicMount = options.publicMount
   // Chromium maps *.localhost to loopback without a resolver.
   const publicHost = publicMount === undefined ? undefined : 'public.localhost'
-  const publicPrefix = publicMount === undefined
-    ? undefined
-    : `/${(publicMount.prefix ?? 'tools/dsh/').replace(/^\/+|\/+$/gu, '')}/`
+  const mountDirectory = (publicMount?.prefix ?? 'tools/dsh/').replace(/^\/+|\/+$/gu, '')
+  const publicPrefix = publicMount === undefined ? undefined : mountDirectory === '' ? '/' : `/${mountDirectory}/`
   const browserHost = options.remoteAuthority ?? '127.0.0.1'
   if (mode === 'record') {
     // Both owning vitest configs (web unconditionally, snapshot in record
@@ -762,8 +780,13 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
   try {
     // The proxy takes its browser-facing port before the boot so the mount URL
     // is final by the time any row reads it; its target follows the listener.
+    let startupOverlays = processOverlays
     if (publicHost !== undefined && publicPrefix !== undefined) {
       publicProxy = await startPrefixProxy({ prefix: publicPrefix })
+      baseUrl = `http://${publicHost}:${String(publicProxy.port)}${publicPrefix}`
+      if (publicMount?.startupOverlays !== undefined) {
+        startupOverlays = [...processOverlays, ...publicMount.startupOverlays(baseUrl)]
+      }
     }
     process.chdir(workspaceCwd)
     const profileDir = join(harnessHome, 'profiles', 'scaffold')
@@ -827,7 +850,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
         ...options.profile?.packageManager === undefined ? {} : { packageManager: options.profile.packageManager },
         cwd: workspaceCwd, home: harnessHome,
         startedBundles: loadProfileDirectory('dsh', profileDir, INSTALL_ANCHOR).layers.map(layer => layer.packageName),
-        overlays: processOverlays, telemetryDisabledEnv: undefined,
+        overlays: startupOverlays, telemetryDisabledEnv: undefined,
       }
       // HMR gates file-driven reloads on application readiness, which the
       // launcher commits after boot; this direct harness is ready at once.
@@ -930,9 +953,12 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       // composer refuses to type into. Register the same routes
       // a fixture would, with streaming that still fails loud: the scenario
       // issues no model calls, and one that slipped in must not pass quietly.
+      const providers = new Map([
+        ...replayProviders(options.replayContextWindow),
+        ...(options.replayProviders ?? []),
+      ].map(provider => [provider.id, provider]))
       ctx.effect(() => ctx.llm.registerAdapter(
-        replayProviders(options.replayContextWindow).map(provider => provider.id),
-        new RouteOnlyAdapter(replayProviders(options.replayContextWindow)),
+        [...providers.keys()], new RouteOnlyAdapter(providers),
       ), 'web e2e scaffold: route-only adapter')
     }
     if (publicProxy === undefined || publicHost === undefined || publicPrefix === undefined) {
@@ -941,7 +967,6 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       // The browser talks to the proxy's mount; Node-side requests emulate the
       // browser by keeping the proxy's port while connecting to loopback.
       publicProxy.setTarget(port)
-      baseUrl = `http://${publicHost}:${String(publicProxy.port)}${publicPrefix}`
     }
     authenticatedUrl = ctx.connection.authenticatedUrl(baseUrl)
     // Chromium resolves *.localhost itself; Node may not. Both scaffold

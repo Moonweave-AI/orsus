@@ -245,6 +245,10 @@
   gap: 14px;
 }
 
+.detailAction > button {
+  width: 100%;
+}
+
 .detailTitle {
   margin: 0;
   font-size: 20px;

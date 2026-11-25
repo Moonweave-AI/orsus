@@ -74,6 +74,9 @@ it('paginates more than one full page by identity across appended arrivals and c
     ...stored(records).record, sessionId, status: 'inactive', lastDelivery: {
       scheduledAt: arrival.scheduledAt, deliveredAt: arrival.deliveredAt, messageId: arrival.messageId,
     },
+    recentDeliveries: [...records, arrival].slice(-14).reverse().map(({ scheduledAt, deliveredAt, messageId }) => ({
+      scheduledAt, deliveredAt, messageId,
+    })),
   }])
   expect(await test.service.list({ sessionId })).toEqual([])
   expect(read).not.toHaveBeenCalled()

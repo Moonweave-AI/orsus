@@ -27,12 +27,14 @@ it('opens the hiring Creator without submitting until the member completes the r
   const access = { getSnapshot: () => member, subscribe: () => () => {} }
   const scripted = port()
   render(<WorkforceCreator port={scripted} memberAccess={access} membershipRevision={1} sessionId="hiring-session"
-    knownReview={false} request={{ kind: 'hire' }} t={t} loadCapabilities={() => Promise.resolve(emptyCapabilityOptions)} />)
+    knownReview={false} request={{ kind: 'hire', role: {
+      name: 'Analyst', circleId: 'circle-1', circleName: 'Product', purpose: 'Review evidence', accountabilities: ['Analyze reports'],
+    } }} t={t} loadCapabilities={() => Promise.resolve(emptyCapabilityOptions)} />)
   fireEvent.click(await screen.findByRole('button', { name: en['form.title'] }))
   expect(scripted.createRequisition).not.toHaveBeenCalled()
   const editor = within(screen.getByRole('dialog', { name: en['form.title'] }))
-  fireEvent.change(editor.getByRole('textbox', { name: en['field.role'] }), { target: { value: 'Analyst' } })
-  fireEvent.change(editor.getByRole('textbox', { name: en['field.purpose'] }), { target: { value: 'Review evidence' } })
+  expect(editor.getByRole('textbox', { name: en['field.role'] })).toHaveProperty('value', 'Analyst')
+  expect(editor.getByRole('textbox', { name: en['field.purpose'] })).toHaveProperty('value', 'Review evidence')
   fireEvent.change(editor.getByRole('textbox', { name: en['field.justification'] }), { target: { value: 'Expand QA coverage' } })
   fireEvent.click(editor.getByRole('button', { name: en['form.submit'] }))
   await screen.findByText(en['creator.hireSubmitted'])
@@ -169,6 +171,23 @@ describe('page', () => {
 })
 
 describe('requisitions', () => {
+  it('compares recruitment stages within the displayed requisitions', async () => {
+    const approved = requisition({ state: 'assembly', assembled: true, reachedActive: false,
+      decision: { decision: 'approved', by: 'Owner', at: 1 } })
+    const pending = requisition({ id: 'rq-2', reachedActive: false })
+    await open(port({
+      requisitions: () => Promise.resolve(ok([approved, pending])),
+      residents: () => Promise.resolve(ok([resident({ state: 'active' })])),
+    }))
+    const stage = within(screen.getByRole('region', { name: en['workforce.pipeline'] })).getAllByRole('listitem')
+    expect(stage.map(entry => entry.textContent)).toEqual([
+      `2${en['workforce.requested']}`,
+      `1${en['workforce.approved']}50%`,
+      `1${en['workforce.enteredProbation']}100%`,
+      `0${en['workforce.active']}0%`,
+    ])
+  })
+
   it('retries an approved requisition using its approved revision and reloads the residents after assembly', async () => {
     const approved = requisition({ state: 'assembly', canDecide: false, canAssemble: true })
     const scripted = port({ requisitions: () => Promise.resolve(ok([approved])), residents: () => Promise.resolve(ok([])) })
@@ -350,6 +369,30 @@ describe('requisitions', () => {
 })
 
 describe('residents', () => {
+  it('keeps the review and choices in one sheet until an extension is submitted', async () => {
+    const deadline = Date.now() + 86_400_000
+    const row = resident({ state: 'probation', canManageLifecycle: true, probationDueAt: deadline })
+    const scripted = port({ residents: () => Promise.resolve(ok([row])) })
+    const extendProbation = vi.fn(async () => ok(row))
+    const startImprovement = vi.fn(async () => ok(row))
+    render(<Workforce port={{ ...scripted, extendProbation, startImprovement }} t={t} initialTab="probation" />)
+    fireEvent.click(await screen.findByRole('button', { name: en['resident.open'].replace('{name}', row.name) }))
+    const review = screen.getByRole('dialog', { name: row.name })
+    const options = within(review)
+    fireEvent.click(options.getByRole('button', { name: en['improvement.start'] }))
+    expect(options.getByRole('textbox', { name: en['improvement.targetsLabel'] })).toBeTruthy()
+    expect(options.getByRole('button', { name: en['probation.extend'] })).toBeTruthy()
+    fireEvent.click(options.getByRole('button', { name: en['probation.extend'] }))
+    expect(options.getByRole('heading', { name: en['probation.title'] })).toBeTruthy()
+    expect(screen.getAllByRole('dialog')).toEqual([review])
+    fireEvent.click(options.getByRole('button', { name: en['probation.addDays'].replace('{days}', '7') }))
+    fireEvent.click(options.getByRole('button', { name: en['probation.extendSubmit'] }))
+    await screen.findByText(en['probation.reviewSaved'])
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(startImprovement).not.toHaveBeenCalled()
+    expect(extendProbation).toHaveBeenCalledWith({ residentId: row.residentId, expectedAt: deadline, until: expect.any(Number) })
+  })
+
   it('lists residents and shows probation, scorecard, and improvement targets', async () => {
     const row = resident({
       state: 'improvement', kind: 'temporary', expiresAt: 1_700_000_000_000,
@@ -445,6 +488,36 @@ describe('residents', () => {
     await waitFor(() => { expect(scripted.listResidents).toHaveBeenCalledTimes(2) })
     click(en['offboarding.resume'])
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.offboardingIncomplete'])
+  })
+
+  it('lists an interrupted offboarding and a completed receipt and explains where execution stopped', async () => {
+    const active = resident({ state: 'offboarding', offboarding: proposal({
+      state: 'approved', canDecide: false, offboardingProgress: {
+        startedAt: 1, updatedAt: 2, completed: ['freeze', 'handoff', 'knowledge-draft'], failedAt: 'revocation',
+      },
+    }) })
+    const receipt = archived({ residentId: 'earlier', name: 'Previous analyst', offboardingProgress: {
+      startedAt: 1, updatedAt: 2, completed: ['freeze', 'handoff', 'knowledge-draft', 'revocation', 'budget-close', 'archive'],
+    } })
+    await open(port({ residents: () => Promise.resolve(ok([active])), archived: () => Promise.resolve(ok([receipt])) }), en['tab.offboarding'])
+    expect(screen.getByText(en['offboarding.interrupted'])).toBeTruthy()
+    expect(screen.getAllByRole('progressbar')).toHaveLength(2)
+    click(en['resident.open'].replace('{name}', 'Analyst'))
+    const detail = within(screen.getByRole('dialog'))
+    const progress = detail.getByRole('region', { name: en['offboarding.progress'] })
+    const timeline = within(progress).getByRole('list', { name: en['offboarding.steps'] })
+    const [freeze, handoff, knowledge, revocation, budget, archive] = within(timeline).getAllByRole('listitem')
+    for (const stage of [freeze, handoff, knowledge]) expect(stage?.textContent).toContain(en['offboarding.stepDone'])
+    expect(revocation?.getAttribute('aria-current')).toBe('step')
+    expect(revocation?.textContent).toContain(en['offboarding.stepFailed'])
+    for (const stage of [budget, archive]) expect(stage?.textContent).toContain(en['offboarding.stepPending'])
+    expect(within(progress).getByRole('status').textContent)
+      .toContain(en['offboarding.stepStoppedAt'].replace('{stage}', en['offboarding.phase.revocation']))
+    expect(detail.getByRole('button', { name: en['offboarding.resume'] })).toBeTruthy()
+    click(en['page.close'])
+    const completed = en['offboarding.receiptFor'].replace('{name}', receipt.name)
+    click(completed)
+    expect(within(screen.getByRole('dialog', { name: completed })).getByRole('progressbar')).toHaveProperty('value', 6)
   })
 })
 

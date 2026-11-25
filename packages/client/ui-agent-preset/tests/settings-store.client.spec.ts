@@ -206,6 +206,8 @@ describe('the new-session chip controller', () => {
       failList?: string
       failListCode?: RemoteErrorCode
       list?: () => Promise<ReturnType<typeof remoteRoster>>
+      locks?: readonly string[]
+      stage?: ConstructorParameters<typeof AgentPresetSeatController>[2]
     } = {},
   ): AgentPresetSeatController {
     const partial = {
@@ -215,7 +217,7 @@ describe('the new-session chip controller', () => {
             return Promise.resolve(options.failList === undefined
               ? {
                 ok: true as const,
-                value: { presets },
+                value: { presets, selectionLockedIds: options.locks },
               }
               : {
                 ok: false as const,
@@ -240,6 +242,7 @@ describe('the new-session chip controller', () => {
     return new AgentPresetSeatController(
       ctx,
       typeof current === 'function' ? current : () => current,
+      options.stage,
     )
   }
 
@@ -247,6 +250,43 @@ describe('the new-session chip controller', () => {
     { id: 'standard', isDefault: true },
     { id: 'minimal', isDefault: false },
   ]
+
+  it('does not apply a bound draft selection to another Session', async () => {
+    const stage = { id: undefined, introduce: false }
+    const original = { id: 'original' as SessionId, blank: true, projectionValues: { agentPreset: 'standard' } }
+    const next = { id: 'another' as SessionId, blank: true, projectionValues: { agentPreset: 'standard' } }
+    const writes: Recorded[] = []
+    const oldSeat = chip(ROSTER, original, { stage, writes })
+    oldSeat.stage('minimal')
+    const newSeat = chip(ROSTER, next, { stage, writes })
+
+    await newSeat.load()
+
+    expect(writes).toEqual([])
+    expect(newSeat.store.getSnapshot().current).toBe('standard')
+    await oldSeat.apply()
+    expect(writes).toEqual([{ ns: 'select', ops: 'minimal' }])
+  })
+
+  it('keeps an unbound choice available for an ordinary Session when a creator opens first', async () => {
+    const stage = { id: undefined, introduce: false }
+    const writes: Recorded[] = []
+    const locks = ['automation-schedule']
+    const unbound = chip(ROSTER, undefined, { stage, writes, locks })
+    await unbound.select('minimal')
+    const creator = { id: 'creator' as SessionId, blank: true, projectionValues: { agentPreset: 'automation-schedule' } }
+    const creatorSeat = chip(ROSTER, creator, { stage, writes, locks })
+    await creatorSeat.apply()
+    await creatorSeat.load()
+    await creatorSeat.select('standard')
+    await creatorSeat.syncBlankSession(creator.id, 'standard')
+    expect(writes).toEqual([])
+    expect(creatorSeat.store.getSnapshot()).toMatchObject({ current: 'automation-schedule', locked: true })
+
+    const ordinary = { id: 'ordinary' as SessionId, blank: true, projectionValues: { agentPreset: 'standard' } }
+    await chip(ROSTER, ordinary, { stage, writes, locks }).load()
+    expect(writes).toEqual([{ ns: 'select', ops: 'minimal' }])
+  })
 
   it('opens on the deployment default', async () => {
     const controller = chip(ROSTER, undefined)

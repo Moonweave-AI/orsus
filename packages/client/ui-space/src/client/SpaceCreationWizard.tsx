@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   Button, Input, Modal, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
-  IconFolderOpenOutlineRegular, IconAgentPresetOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular,
+  IconFolderOpenOutlineRegular, IconAgentPresetOutlineRegular, IconInfoOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
 import type { SpaceActions } from './store.ts'
@@ -124,7 +124,7 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
           <div><dt>{t('space.purpose')}</dt><dd>{purpose.trim() || t('space.noPurpose')}</dd></div>
           <div><dt>{t('space.wizardYou')}</dt><dd><IconUsersOutlineRegular size={15} />{t('role.owner')}</dd></div>
         </dl>
-        <p className={css.notice}>{t('space.wizardConfirmNote')}</p>
+        <p className={css.notice}><IconInfoOutlineRegular aria-hidden="true" size={16} /><span>{t('space.wizardConfirmNote')}</span></p>
       </>}
       {step === 3 && <div className={css.setup}>
         {setup.map(item => <button type="button" className={css.setupRow} key={item.destination} aria-label={t(item.title)}
@@ -142,7 +142,7 @@ export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, on
         {step === 0 && onCancel !== undefined && <Button variant="ghost" onClick={onCancel}>{t('confirm.cancel')}</Button>}
       </div>
       <Button type="submit" variant={step < 2 ? 'primary' : 'accent'} disabled={busy}>
-        {t(step < 2 ? 'create.wizard.next' : step === 2 ? 'create.action' : 'create.wizard.finish')}
+        {t(step < 2 ? 'create.wizard.next' : step === 2 ? 'create.title' : 'create.wizard.finish')}
       </Button>
     </footer>
   </form>

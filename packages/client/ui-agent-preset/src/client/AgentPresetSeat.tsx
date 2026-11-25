@@ -109,7 +109,7 @@ export function AgentPresetSeat({
 
   useEffect(() => {
     setOpen(false)
-  }, [developerTools, options.length])
+  }, [developerTools, options.length, state.locked])
 
   const chosen = state.options.find(option => option.id === state.current)
   const chosenText = chosen === undefined ? undefined : presetDisplayText(chosen, t)
@@ -162,7 +162,7 @@ export function AgentPresetSeat({
   return (
     <>
       {ready && <Menu
-        open={open && options.length > 0}
+        open={open && options.length > 0 && !state.locked}
         onClose={() => { setOpen(false) }}
         items={options.map((option) => {
           const text = presetDisplayText(option, t)
@@ -191,9 +191,9 @@ export function AgentPresetSeat({
             type="button"
             className={css.seat}
             aria-haspopup="menu"
-            aria-expanded={open && options.length > 0}
-            title={(typeof state.error === 'object' ? state.error?.reason : state.error) ?? t('seatHint')}
-            disabled={state.busy || options.length === 0}
+            aria-expanded={open && options.length > 0 && !state.locked}
+            title={(typeof state.error === 'object' ? state.error?.reason : state.error) ?? t(state.locked ? 'seatLocked' : 'seatHint')}
+            disabled={state.busy || state.locked || options.length === 0}
             onClick={() => { setOpen(value => !value) }}
           >
             <IconAgentPresetOutlineRegular className={introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon} />

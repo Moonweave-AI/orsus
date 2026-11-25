@@ -14,7 +14,7 @@ import {
   type ConversationViewDefinition, type ConversationViewNode, type ToolResultNode, type TurnLocation,
 } from '@moonweaveai/dsh-client-ui-conversation/client'
 import type { SessionLiveEventEntry } from '@moonweaveai/dsh-api-session-controller/client'
-import { createToolResultMessage, ToolCallId } from '@moonweaveai/dsh-llm'
+import { createAssistantMessage, createToolResultMessage, ToolCallId } from '@moonweaveai/dsh-llm'
 import type { SessionEvent } from '@moonweaveai/dsh-session/types'
 import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/dsh-schedule/client'
 import { PartialArguments } from '@moonweaveai/dsh-util-values'
@@ -140,6 +140,16 @@ function result(seq: number, callId: string, text: string, isError = false, turn
   })
 }
 
+function reply(seq: number, text: string, interrupted = false): SessionLiveEventEntry {
+  const entry = at(seq, 'assistant/message', {
+    turn: 1, step: 1, interrupted, stream: [],
+    message: createAssistantMessage({
+      content: [{ type: 'text', text }], source: { provider: 'mock', model: 'mock' },
+    }),
+  })
+  return { ...entry, event: surfaceEvent(entry, 'append') }
+}
+
 function assembler(entries: readonly SessionLiveEventEntry[]): ConversationNodeAssembler {
   const value = new ConversationNodeAssembler(new TestEventDefinitions(), new TestViewDefinitions())
   value.replaceWindow(entries, false)
@@ -217,6 +227,14 @@ function cardProps(
 }
 
 describe('schedule-created Turn data', () => {
+  it('replays only the final uninterrupted reply with a rule proposal', () => {
+    const start = at(1, 'turn/start', { turn: 1 })
+    const proposal = '```automation-rule\n{}\n```'
+    expect(scheduleOf(assembler([start, reply(2, proposal)]))?.proposalSeq).toBe(2)
+    expect(scheduleOf(assembler([start, reply(2, proposal, true)]))?.proposalSeq).toBeUndefined()
+    expect(scheduleOf(assembler([start, reply(2, proposal), reply(3, 'Please clarify.')]))?.proposalSeq).toBeUndefined()
+  })
+
   it('folds the created task of one settled schedule_create call into its Turn', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),
@@ -609,7 +627,7 @@ describe('schedule-created Definition lifecycle', () => {
     // An update that is neither a call nor a result keeps the accumulated state.
     expect(scheduleTurnDefinition.update(
       { state: afterCall } as never,
-      updateMatch(at(3, 'assistant/message', { turn: 1 }).event),
+      updateMatch(at(3, 'step/start', { turn: 1, step: 1 }).event),
     )).toBe(afterCall)
     const settled = scheduleTurnDefinition.update(
       { state: afterCall } as never,

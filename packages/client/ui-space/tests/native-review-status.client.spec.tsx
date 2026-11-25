@@ -57,6 +57,40 @@ it('shows automatic admission, reviewer identity, decisions, and the real review
   expect(screen.getByText('Measurements need correction.')).toBeTruthy()
 })
 
+it('keeps retained AI reviews for accepted work and hides an empty submission prompt', async () => {
+  const fixture = await taskComposerFixture()
+  resources.push(fixture)
+  const created = await fixture.host.space.createPage({ spaceId: fixture.spaceId, title: 'Manually accepted work', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', text: '', assigneeAgentId: fixture.agent.id, actorId: 'owner' })
+  const taskId = created.page.id
+  await fixture.host.space.transitionTask(taskId, 'queued', 'owner')
+  const { run } = await fixture.host.space.startRun({ taskPageId: taskId, ownerPrincipalId: fixture.agent.id,
+    actorId: 'owner', readablePageIds: [], toolPreset: 'workspace-write' })
+  await fixture.host.space.registerRunArtifacts(run.id, 'owner', [{ kind: 'page', pageId: taskId,
+    revisionId: created.revision.id, version: '1', evidence: 'Retained submitted result' }])
+  await fixture.host.space.submitRun(run.id, null)
+  await fixture.host.space.acceptRun(run.id, 'owner', 'Checked the submitted result')
+  await fixture.store.refresh()
+  const state = fixture.store.getSnapshot()
+  expect(state.snapshot?.taskMeta.find(meta => meta.pageId === taskId)?.currentAcceptance?.current).toBe(true)
+
+  const view = (items: SpaceReviewState['items']) => {
+    const value: SpaceReviewState = { submitted: false, reviewerIds: [], automatic: null, items }
+    const useResource = (() => ({
+      status: 'live', value: { kind: 'review', value }, failure: undefined,
+    })) as Parameters<typeof SpaceAiReview>[0]['useResource']
+    return <SpaceAiReview taskId={taskId} screen={state} actions={createSpaceActions(fixture.store)} t={t}
+      useResource={useResource} requestNativeReview={vi.fn()} openSession={vi.fn()} />
+  }
+  const rendered = render(view([]))
+  expect(screen.queryByRole('region', { name: en['native.review'] })).toBeNull()
+  rendered.rerender(view([{ id: 'retained-review', reviewerAgentId: fixture.agent.id, reviewerSessionId: 'prior-review-session',
+    phase: 'approved', basis: 'The independent review was retained.', findings: [], failureCode: null,
+    continuationCount: 0, recoveryPending: false, error: null }]))
+  expect(screen.getByText('The independent review was retained.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: en['native.openReview'] })).toBeTruthy()
+})
+
 it('keeps an automatic terminal receipt distinct from approval and exposes retained admission errors', async () => {
   const fixture = await taskComposerFixture(); resources.push(fixture)
   await fixture.store.refresh()

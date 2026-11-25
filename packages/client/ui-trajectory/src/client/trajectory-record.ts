@@ -145,3 +145,15 @@ export function formatElapsedSeconds(
 ): string {
   return formatDurationMillis(seconds === null ? null : seconds * 1000, t)
 }
+
+/**
+ * Show short recorded durations in milliseconds and longer durations in seconds.
+ * @param seconds - Non-negative duration in seconds.
+ * @param t - Trajectory locale translator.
+ * @returns A compact duration label.
+ */
+export function formatActionDuration(seconds: number, t: TrajectoryTranslate): string {
+  return seconds < 1
+    ? formatElapsedSeconds(seconds, t)
+    : t('unit.seconds', { value: Number(seconds.toFixed(1)) })
+}

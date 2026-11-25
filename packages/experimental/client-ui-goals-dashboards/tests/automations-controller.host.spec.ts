@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
 import type { AutomationRun, AutomationRuleView } from '@moonweaveai/dsh-experimental-automations/types'
+import { SessionId, SessionSeq } from '@moonweaveai/dsh-session/types'
 import { Config, editorSpaceId } from '../src/automations/config.ts'
 import AutomationsController from '../src/automations/controller.ts'
 import type { EditorDraft } from '../src/automations/types.ts'
@@ -41,6 +42,11 @@ function fixture(options: {
   denies?: readonly Deny[]
   automations?: Record<string, unknown>
   vanishAfter?: number
+  proposalLog?: {
+    readonly agentPreset: string
+    readonly events: readonly unknown[]
+    readonly inheritedEventCount?: number
+  }
 } = {}) {
   const ctx = new Context()
   roots.push(ctx)
@@ -83,9 +89,72 @@ function fixture(options: {
     ingest: vi.fn(),
   }
   ctx.provide('automations', service as never)
+  if (options.proposalLog !== undefined) {
+    const log = options.proposalLog
+    ctx.provide('sessionQuery', { observeSession: async () => ({
+      events: log.events, inheritedEventCount: log.inheritedEventCount ?? 0,
+      projections: { values: { agentPreset: log.agentPreset } }, [Symbol.dispose]: () => {},
+    }) } as never)
+  }
   const config = { spaceId: SPACE, ...Config(options.automations === undefined ? {} : { automations: options.automations }) }
   return { controller: new AutomationsController(ctx, config), service }
 }
+
+describe('rule creator transcript', () => {
+  const proposal = {
+    name: 'Review notice', triggerKind: 'record.status.changed', triggerFields: { to: 'review' },
+    combiner: 'all', conditions: [], actions: [{ kind: 'notify', fields: { to: '#launch', text: 'Ready' } }],
+    scopePage: 'untrusted', enabled: true, approveExternal: true, conditionsLocked: true,
+  }
+  const request = { sessionId: SessionId('creator'), seq: SessionSeq(0) }
+  function log(agentPreset: string, text = ['```automation-rule', JSON.stringify(proposal), '```'].join('\n')) {
+    return {
+      agentPreset,
+      events: [
+        { type: 'assistant/message', surfaceOp: 'append', data: { turn: 1, message: { content: [{ type: 'text', text }] } } },
+        { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } },
+      ],
+    }
+  }
+
+  it('checks the original preset and dismisses proposal-supplied authority and scope', async () => {
+    const original = fixture({ proposalLog: log('automation-rule') })
+    Object.assign(original.service, { proposalDecision: () => undefined })
+    await expect(original.controller.readProposal(request, signal())).resolves.toMatchObject({
+      kind: 'pending', draft: { name: proposal.name, scopePage: '', enabled: false, approveExternal: false, conditionsLocked: false },
+      pages: [{ id: 'page-1', canWrite: true }],
+    })
+    expect(original.service.create).not.toHaveBeenCalled()
+    await expect(fixture({ proposalLog: log('standard') }).controller.readProposal(request, signal()))
+      .rejects.toMatchObject({ code: 'automationsPage/not-found' })
+    await expect(fixture({ proposalLog: { ...log('automation-rule'), inheritedEventCount: 1 } }).controller.readProposal(request, signal()))
+      .rejects.toMatchObject({ code: 'automationsPage/not-found' })
+  })
+
+  it('enables only the recorded rule at a current writable scope, with no standing approval', async () => {
+    const opened = fixture({ proposalLog: log('automation-rule') })
+    const decision = vi.fn()
+      .mockReturnValueOnce(undefined)
+      .mockReturnValue({ kind: 'enabled', ruleId: 'rule-new' })
+    Object.assign(opened.service, { proposalDecision: decision })
+    await expect(opened.controller.decideProposal({ ...request, kind: 'enable', scopePage: 'page-1' }, signal()))
+      .resolves.toMatchObject({ kind: 'enabled', name: proposal.name })
+    expect(opened.service.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      authorizer: ME, scopePage: 'page-1', enabled: true, name: proposal.name,
+      trigger: { kind: 'record.status.changed', to: 'review' },
+      actions: [{ kind: 'notify', to: ['#launch'], text: 'Ready' }],
+    }), { principal: ME }, expect.any(String))
+    await opened.controller.decideProposal({ ...request, kind: 'enable', scopePage: 'page-1' }, signal())
+    expect(opened.service.create).toHaveBeenCalledTimes(1)
+    const blocked = fixture({
+      proposalLog: log('automation-rule'), denies: [{ pageId: 'page-1', action: 'write', code: 'page/forbidden' }],
+    })
+    Object.assign(blocked.service, { proposalDecision: () => undefined })
+    await expect(blocked.controller.decideProposal({ ...request, kind: 'enable', scopePage: 'page-1' }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'scope-write' } })
+    expect(blocked.service.create).not.toHaveBeenCalled()
+  })
+})
 
 const signal = () => new AbortController().signal
 const named = (name: string, errorCode: string) => Object.assign(new Error(name), { name, code: errorCode })

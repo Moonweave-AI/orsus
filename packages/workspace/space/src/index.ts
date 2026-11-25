@@ -2076,14 +2076,20 @@ export default class SpaceRegistry extends Service {
    * Save an existing human member's responsibility without creating another identity.
    * @param spaceId - space containing the member.
    * @param principalId - existing active human.
-   * @param responsibility - member's role description.
+   * @param responsibility - short responsibility, or undefined to retain it.
    * @param actorId - member editing themselves, or a space administrator.
-   * @param settings - optional description and selected collaborators; omitted fields retain their current values.
+   * @param settings - optional description and other profile fields; a supplied baseline guards changes to the description.
    * @returns the saved membership.
    */
-  async setMemberResponsibility(spaceId: string, principalId: string, responsibility: string, actorId: string,
-    settings: { roleDescription?: string; collaboratorIds?: readonly string[]; displayName?: string; avatar?: AgentRecord['avatar'] } = {}): Promise<MemberRecord> {
-    return this.exclusive('agent-settings', async () => {
+  async setMemberResponsibility(spaceId: string, principalId: string, responsibility: string | undefined, actorId: string,
+    settings: {
+      roleDescription?: string
+      expectedRoleDescription?: string
+      collaboratorIds?: readonly string[]
+      displayName?: string
+      avatar?: AgentRecord['avatar']
+    } = {}): Promise<MemberRecord> {
+    return this.exclusive('agent-settings', () => this.exclusive(`membership:${spaceId}`, async () => {
       this.requireEditor(spaceId, actorId)
       if (actorId !== principalId) this.assertRole(spaceId, actorId, 'admin')
       const key = `${spaceId}\0${principalId}`
@@ -2092,9 +2098,20 @@ export default class SpaceRegistry extends Service {
       if (member?.status !== 'active' || principal === undefined || principal.kind === 'agent' || principal.kind === 'automation') {
         throw new SpaceStateError('page/forbidden', 'select an existing human member in this space')
       }
-      if (responsibility.length > 80 || (settings.roleDescription?.length ?? 0) > 4000) throw new SpaceStateError('page/forbidden', 'member responsibility or description is too long')
-      const collaboratorIds = [...new Set(settings.collaboratorIds ?? member.collaboratorIds)]
-      for (const id of collaboratorIds) {
+      const nextResponsibility = responsibility ?? member.responsibility
+      if (nextResponsibility.length > 80 || (settings.roleDescription?.length ?? 0) > 4000) {
+        throw new SpaceStateError('page/forbidden', 'member responsibility or description is too long')
+      }
+      const roleOnly = responsibility === undefined && settings.displayName === undefined && settings.avatar === undefined
+        && settings.collaboratorIds === undefined
+      const description = settings.roleDescription ?? member.roleDescription
+      if (roleOnly && description === member.roleDescription) return member
+      if (settings.roleDescription !== undefined && settings.expectedRoleDescription !== undefined
+        && settings.expectedRoleDescription !== member.roleDescription) {
+        throw new SpaceStateError('page/revision-conflict', 'member role description changed; refresh before saving')
+      }
+      const collaboratorIds = roleOnly ? member.collaboratorIds : [...new Set(settings.collaboratorIds ?? member.collaboratorIds)]
+      for (const id of roleOnly ? [] : collaboratorIds) {
         if (id === principalId || !this.listMembers(spaceId).some(peer => peer.principalId === id)) throw new SpaceStateError('page/forbidden', 'select another active space collaborator')
       }
       if (settings.displayName !== undefined) await this.setDisplayName(spaceId, principalId, settings.displayName)
@@ -2104,13 +2121,13 @@ export default class SpaceRegistry extends Service {
         const { id: _, ...identity } = updatedPrincipal
         await this.requirePrincipals().put(principalId, { ...identity, avatar: settings.avatar })
       }
-      const next = { ...member, responsibility, roleDescription: settings.roleDescription ?? member.roleDescription, collaboratorIds }
+      const next = { ...member, responsibility: nextResponsibility, roleDescription: description, collaboratorIds }
       await this.requireMembers().put(key, next)
-      await this.syncCollaborators(spaceId, principalId, member.collaboratorIds, collaboratorIds)
-      await this.recordTeamActivity(spaceId, actorId, 'member-responsibility', null, responsibility)
+      if (!roleOnly) await this.syncCollaborators(spaceId, principalId, member.collaboratorIds, collaboratorIds)
+      await this.recordTeamActivity(spaceId, actorId, 'member-responsibility', null, nextResponsibility)
       this.changed(spaceId, 'member-responsibility')
       return next
-    })
+    }))
   }
 
   /**
@@ -5530,10 +5547,11 @@ export default class SpaceRegistry extends Service {
    * Mutate a formal plan without creating tasks or starting execution.
    * @param input - formal plan action and expected revision.
    * @param authorize - optional live delegation check; omitted for trusted host calls.
+   * @param source - trusted Host marker for an Agent-authored task draft.
    * @returns current authorized plan history; unchanged content and repeated activation retain its revision.
    */
-  applyPlan(input: PlanApplyRequest, authorize?: () => void): Promise<StructuredPlanState> {
-    return this.requireWorkstreams().applyPlan(input, authorize)
+  applyPlan(input: PlanApplyRequest, authorize?: () => void, source?: 'task_agent'): Promise<StructuredPlanState> {
+    return this.requireWorkstreams().applyPlan(input, authorize, source)
   }
 
   /**
@@ -6841,6 +6859,17 @@ export default class SpaceRegistry extends Service {
    */
   getRun(runId: string): RunRecord & { id: string } {
     return structuredClone(this.requireRun(runId))
+  }
+
+  /**
+   * Look up a retained attempt without treating an unknown ID as a ledger error.
+   * Callers must separately authorize readers.
+   * @param runId - exact attempt identity.
+   * @returns a detached run, or undefined when the ID is unknown.
+   */
+  findRun(runId: string): Stored<RunRecord> | undefined {
+    const run = this.requireRuns().get(runId)
+    return run === undefined ? undefined : structuredClone({ id: runId, ...run })
   }
 
   private requireRun(runId: string): RunRecord & { id: string } {

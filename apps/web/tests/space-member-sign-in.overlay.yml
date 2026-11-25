@@ -1,0 +1,3 @@
+- insert:
+    - id: sign-in-space-peer
+      name: '@moonweaveai/dsh-experimental-space-peer-auth'

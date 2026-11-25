@@ -275,6 +275,46 @@
   background: transparent;
 }
 
+.trailBar[data-dialog-trail='heading'] {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(28px, max-content) minmax(0, max-content);
+  justify-content: start;
+  gap: 4px 6px;
+  min-block-size: 28px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+
+.trailBar[data-dialog-trail='heading'] .trailBack {
+  justify-content: center;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+}
+
+.trailBar[data-dialog-trail='heading'] .trailSegment {
+  flex: none;
+  min-inline-size: 0;
+}
+
+.dialogTrailHeading {
+  min-inline-size: 0;
+}
+
+.trailBar[data-dialog-trail='heading'] .trailFailure {
+  grid-column: 1 / -1;
+}
+
+@media (pointer: coarse) {
+  .trailBar[data-dialog-trail='heading'] .trailBack,
+  .trailBar[data-dialog-trail='heading'] .trailLink {
+    min-block-size: 40px;
+  }
+
+  .trailBar[data-dialog-trail='heading'] .trailBack { min-inline-size: 40px; }
+}
+
 :global([data-platform='darwin']) .trailBar:not([data-dialog-trail]) {
   margin-block-start: var(--dsh-frame-top-clearance);
 }

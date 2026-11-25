@@ -70,7 +70,7 @@ export interface PlanReview {
  * Narrow a request to a renderable plan review, or return undefined to leave it
  * to the generic question flow.
  *
- * The card offers approval and a return to the composer for change requests.
+ * The card offers approval and optional free-text revision feedback.
  * It accepts one question carrying the plan as detail and the named approve
  * option, with at most one alternative and no multi-select. Larger choices
  * remain in the generic question flow.
@@ -226,6 +226,8 @@ export interface QuestionCardSnapshot {
 export class PendingQuestion {
   /** Presentation discriminator used by Session pending-interaction consumers. */
   readonly kind: 'question' | 'plan-review'
+  /** A recorded answer panel never asks for attention. */
+  readonly passive?: true
   /** Render identity and request key for the Session-scoped draft store. */
   readonly key: string
   /** Agent/Session identity owning the request. */
@@ -284,6 +286,7 @@ export class PendingQuestion {
     this.kind = planReviewOf(questions) === undefined ? 'question' : 'plan-review'
     this.callId = callId
     this.review = review
+    if (review !== undefined) this.passive = true
     this.dismissal = callId === undefined ? 'cancel' : 'hide'
     this.#siblings = siblings
     if (callId === undefined) nextQuestionKey += 1

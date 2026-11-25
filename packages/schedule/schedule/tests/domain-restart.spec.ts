@@ -260,6 +260,12 @@ it('rejects malformed persisted schedule values rather than opening a partial ta
   expect(scheduleTaskSchema.safeParse({ sessionId: 'cold', record, status: null }).success).toBe(false)
 })
 
+it('requires every stored proposal to be paused', () => {
+  const proposal = { sessionId: 'cold', record, status: 'active', reviewRequired: true }
+  expect(scheduleTaskSchema.safeParse(proposal).success).toBe(false)
+  expect(scheduleTaskSchema.parse({ ...proposal, paused: true })).toEqual({ ...proposal, paused: true })
+})
+
 const dailyRecord = {
   id: 'daily-validation', kind: 'daily', title: 'Validate daily', prompt: 'Validate daily',
   time: '08:30:00.125', timeZone: 'Asia/Shanghai', scheduledAt: '2026-09-16T00:30:00.125Z',

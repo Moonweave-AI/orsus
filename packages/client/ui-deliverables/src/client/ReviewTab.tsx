@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
+  Button, FileTypeIcon, IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
   IconNowrapFillRegular, IconWrapFillRegular, Menu, PathLabel, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
@@ -117,15 +117,18 @@ function ReviewChecklist({ url, files, index, select, t }: {
       {marks !== undefined && <div className={css.reviewActions}>
         {marks.size > 0 && <button type="button" className={css.reviewAction} disabled={pending}
           onClick={() => { update({ action: 'clear' }) }}>{t('review.clear')}</button>}
-        <button type="button" className={css.acceptAll} disabled={pending || marks.size === files.length}
-          title={t('review.acceptHelp')} onClick={() => { update({ action: 'all' }) }}>{t('review.acceptAll')}</button>
+        <Button size="sm" variant="primary" disabled={pending || marks.size === files.length}
+          title={t('review.acceptHelp')} onClick={() => { update({ action: 'all' }) }}>{t('review.acceptAll')}</Button>
       </div>}
     </div>
     <ul className={css.checklistFiles}>
       {files.map((entry, at) => <li key={entry.path} className={css.checklistFile} data-selected={at === index || undefined}>
         <button type="button" className={css.chooseFile} title={entry.display} aria-current={at === index ? 'true' : undefined}
           onClick={() => { select(at) }}>
-          <PathLabel path={entry.display} />
+          <span className={css.checklistPath}>
+            <FileTypeIcon path={entry.path} size={14} />
+            <PathLabel path={entry.display} />
+          </span>
           <span className={css.itemCounts}><Counts file={entry} t={t} /></span>
         </button>
         <input className={css.mark} type="checkbox" disabled={pending || marks === undefined} checked={marks?.has(at) === true}

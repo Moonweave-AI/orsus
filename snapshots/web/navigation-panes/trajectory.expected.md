@@ -1,44 +1,73 @@
+- term: Steps
+- definition: "9"
+- term: Tool time
+- definition: {{duration}}
+- term: Tokens
+- definition: 24.5K
+- term: Errors
+- definition: "0"
 - toolbar "Trajectory toolbar":
   - button "Use actual duration": Duration
   - button "Collapse turns": Turns
   - button "Collapse calls": Calls
   - searchbox "Search trajectory"
-- region "Trajectory timeline"
+- group "Filter steps":
+  - button "All 9" [pressed]
+  - button "Tools 3"
+  - button "Messages 5"
+  - button "Errors 0"
+- region "Trajectory timeline":
+  - group: Timing overview
 - table:
   - rowgroup:
     - row "SYSTEM, Initial System Prompt":
-      - cell "SYSTEM"
+      - cell "{{clock}} SYSTEM":
+        - time: {{clock}}
+        - text: SYSTEM
       - cell "Initial System Prompt"
     - 'row "USER, NavScenario: first run bash to print exactly NAVIGATION_OK, then read nav-a.md and nav-b.md using two read calls in ONE assistant message, then reply with the single word FIRST_DONE and stop."':
-      - cell "Turn 1 USER": USER
+      - cell "Turn 1 {{clock}} USER":
+        - time: {{clock}}
+        - text: USER
       - 'cell "NavScenario: first run bash to print exactly NAVIGATION_OK, then read nav-a.md and nav-b.md using two read calls in ONE assistant message, then reply with the single word FIRST_DONE and stop."'
     - 'row "Request 1, ASSISTANT, The user wants me to follow a specific navigation scenario. Let me: Run bash to print \"NAVIGATION_OK\" Read nav-a.md and nav-b.md in two read calls in ONE message Reply with \"FIRST_DONE\" Let me start with the bash command and the reads."':
-      - 'cell "Request #1 ASSISTANT"':
+      - 'cell "Request #1 {{clock}} ASSISTANT"':
         - 'button "Request #1"'
+        - time: {{clock}}
         - text: ASSISTANT
-      - 'cell "The user wants me to follow a specific navigation scenario. Let me: Run bash to print \"NAVIGATION_OK\" Read nav-a.md and nav-b.md in two read calls in ONE message Reply with \"FIRST_DONE\" Let me start with the bash command and the reads."'
+      - 'cell "The user wants me to follow a specific navigation scenario. Let me: Run bash to print \"NAVIGATION_OK\" Read nav-a.md and nav-b.md in two read calls in ONE message Reply with \"FIRST_DONE\" Let me start with the bash command and the reads. {{duration}} 8K tok"'
     - 'row "TOOL, bash {\"command\": \"echo NAVIGATION_OK\", \"description\": \"Print NAVIGATION_OK\"}" [selected]':
-      - cell "TOOL"
-      - 'cell "bash{\"command\": \"echo NAVIGATION_OK\", \"description\": \"Print NAVIGATION_OK\"} → NAVIGATION_OK"'
+      - cell "{{clock}} TOOL":
+        - time: {{clock}}
+        - text: TOOL
+      - 'cell "bash{\"command\": \"echo NAVIGATION_OK\", \"description\": \"Print NAVIGATION_OK\"} → NAVIGATION_OK {{duration}}"'
     - 'row "TOOL, read {\"file_path\": \"nav-a.md\"}"':
-      - cell "TOOL"
-      - 'cell "read{\"file_path\": \"nav-a.md\"} → <path>{{cwd}}/workspace/nav-a.md</path> <type>file</type> <content> 1: # alpha nav (End of file - total 1 lines) </content>"'
+      - cell "{{clock}} TOOL":
+        - time: {{clock}}
+        - text: TOOL
+      - 'cell "read{\"file_path\": \"nav-a.md\"} → <path>{{cwd}}/workspace/nav-a.md</path> <type>file</type> <content> 1: # alpha nav (End of file - total 1 lines) </content> {{duration}}"'
     - 'row "TOOL, read {\"file_path\": \"nav-b.md\"}"':
-      - cell "TOOL"
-      - 'cell "read{\"file_path\": \"nav-b.md\"} → <path>{{cwd}}/workspace/nav-b.md</path> <type>file</type> <content> 1: # beta nav (End of file - total 1 lines) </content>"'
+      - cell "{{clock}} TOOL":
+        - time: {{clock}}
+        - text: TOOL
+      - 'cell "read{\"file_path\": \"nav-b.md\"} → <path>{{cwd}}/workspace/nav-b.md</path> <type>file</type> <content> 1: # beta nav (End of file - total 1 lines) </content> {{duration}}"'
     - row "Request 2, ASSISTANT, FIRST_DONE":
-      - 'cell "Request #2 ASSISTANT"':
+      - 'cell "Request #2 {{clock}} ASSISTANT"':
         - 'button "Request #2"'
+        - time: {{clock}}
         - text: ASSISTANT
-      - cell "FIRST_DONE"
+      - cell "FIRST_DONE {{duration}} 8.2K tok"
     - 'row "USER, Reply in markdown with: a level-2 heading \"Navigation Summary\", a bulleted list of exactly two items, and a fenced code block containing echo WATERFALL. Then stop."':
-      - cell "Turn 2 USER": USER
+      - cell "Turn 2 {{clock}} USER":
+        - time: {{clock}}
+        - text: USER
       - 'cell "Reply in markdown with: a level-2 heading \"Navigation Summary\", a bulleted list of exactly two items, and a fenced code block containing echo WATERFALL. Then stop."'
     - row "Request 3, ASSISTANT, Navigation Summary alpha nav beta nav echo WATERFALL":
-      - 'cell "Request #3 ASSISTANT"':
+      - 'cell "Request #3 {{clock}} ASSISTANT"':
         - 'button "Request #3"'
+        - time: {{clock}}
         - text: ASSISTANT
-      - cell "Navigation Summary alpha nav beta nav echo WATERFALL"
+      - cell "Navigation Summary alpha nav beta nav echo WATERFALL {{duration}} 8.2K tok"
 - complementary "Event details":
   - separator "Resize event details"
   - text: TOOL Turn 1 · Step 1

@@ -1,12 +1,13 @@
 /** Account settings renders safe Host state and explicit login actions. */
 import { useState } from 'react'
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Modal } from '@moonweaveai/dsh-client-ui-primitives'
 import type { AccountDetails, AccountOAuthProvider, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { ThemeSnapshot } from '@moonweaveai/dsh-client-ui-theme/client'
 import type { PlatformPages } from './platform-pages.ts'
 import type { PasswordRecoveryActions } from './PasswordRecovery.tsx'
 import { AccountAvatar } from './AccountAvatar.tsx'
+import { InlineAccountNotice } from './AccountNotice.tsx'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
 import { formatBalance } from './formatBalance.ts'
@@ -108,13 +109,14 @@ export type AccountSectionProps =
 /** @param props - localized actions, account subscription, and the shared Platform page channel. @returns account settings UI. */
 export function AccountSection({
   t, useAccount, useTheme, showLogin, cancel, avatarFailed, loadUsage, updateProfile,
-  fullPage, signOut, hasRunningAccountTasks, openPlatformPage,
+  fullPage, signOut, hasRunningAccountTasks, openPlatformPage, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
 }: AccountSectionProps) {
-  const { view: state, details, avatar, failed: streamFailed } = useAccount(value => value)
+  const { view: state, details, avatar, failed: streamFailed, notices, onboarding, desktopOnboardingVisible } = useAccount(value => value)
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
   const [failed, setFailed] = useState(false)
   const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
   const [busy, setBusy] = useState(false)
+  const [topUpOpen, setTopUpOpen] = useState(false)
   const profile = details?.profile?.status === 'ready' ? details.profile.value : undefined
   const attempt = state?.attempt
   const active = attempt !== null && attempt !== undefined
@@ -144,6 +146,7 @@ export function AccountSection({
     </section>
   )
   const showProfile = signedIn && !active
+  const bonus = !onboarding && !desktopOnboardingVisible ? notices?.[0] : undefined
   const balance = details?.balance
   const walletRows = balance?.status === 'ready' ? [
     { id: 'recharge', label: t('balance'), wallets: balance.value },
@@ -173,21 +176,38 @@ export function AccountSection({
       {signedIn && <>
         <ProfileHome loadUsage={loadUsage} name={profile?.name ?? null} contact={profile?.contact ?? null}
           avatar={avatar} avatarFailed={avatarFailed} {...(updateProfile === undefined ? {} : { updateProfile })} t={t} />
+        {bonus !== undefined && <InlineAccountNotice key={bonus.orderId} notice={bonus} title={t('bonusNoticeTitle')}
+          dismissLabel={t('bonusNoticeDismiss')} onShown={bonusNoticeShown} onDismiss={bonusNoticeDismissed} />}
         {balance?.status === 'not-provided' && <div className={css.status} role="status">{t('balanceNotProvided')}</div>}
-        <UsageBoard loadUsage={loadUsage} t={t} />
+        {balance?.status === 'failed' && <div className={css.walletHead}>
+          <span className={css.status} role="status">{t('walletFailed')}</span>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => { void run(refreshAccount) }}>{t('usageRetry')}</Button>
+        </div>}
         {balance?.status === 'ready' && <section className={css.balance} aria-label={t('walletTitle')}>
           <header className={css.walletHead}>
             <div><h3>{t('walletTitle')}</h3><p>{t('walletDescription')}</p></div>
-            {openPlatformPage !== undefined
-              ? <Button variant="ghost" size="sm" onClick={() => { openPlatformPage('top-up', () => {}) }}>{t('topUp')}</Button>
-              : state.links.topUpUrl !== '' && <a className={css.linkButton} href={state.links.topUpUrl} target="_blank" rel="noreferrer">{t('topUp')}</a>}
+            {(openPlatformPage !== undefined || state.links.topUpUrl !== '') &&
+              <Button variant="ghost" size="sm" onClick={() => { setTopUpOpen(true) }}>{t('topUp')}</Button>}
           </header>
-          {walletRows.length > 0 && <dl className={css.walletKpis}>
+          {walletRows.length === 0 ? <p className={css.status}>{t('walletEmpty')}</p> : <dl className={css.walletKpis}>
             {walletRows.map(row => <div key={row.id}><dt>{row.label}</dt>
               <dd>{row.wallets.map(wallet => formatBalance(wallet.balance, wallet.currency === 'CNY' ? '¥' : '$')).join(' · ')}</dd>
             </div>)}
           </dl>}
         </section>}
+        <UsageBoard loadUsage={loadUsage} t={t} />
+        <Modal open={topUpOpen && (openPlatformPage !== undefined || state.links.topUpUrl !== '')}
+          title={t('topUpDialogTitle')} description={t('topUpDialogDescription')} closeLabel={t('close')}
+          onClose={() => { setTopUpOpen(false) }}
+          footer={<>
+            <Button variant="ghost" onClick={() => { setTopUpOpen(false) }}>{t('cancel')}</Button>
+            {openPlatformPage !== undefined ? <Button variant="primary" onClick={() => {
+              setTopUpOpen(false)
+              openPlatformPage('top-up')
+            }}>{t('topUpOpenPlatform')}</Button> :
+              <a className={`${css.linkButton} ${css.topUpConfirm}`} href={state.links.topUpUrl} target="_blank" rel="noreferrer"
+                onClick={() => { setTopUpOpen(false) }}>{t('topUpOpenBrowser')}</a>}
+          </>} />
         {fullPage && <div className={css.actions}><Button variant="outline" disabled={busy} onClick={() => {
           void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
         }}>{t('signOut')}</Button></div>}

@@ -350,6 +350,9 @@ flowchart LR
   svc_humanInbox["ctx.humanInbox<br/>Human inbox service"]
   pkg_experimental_org["experimental-org"]
   svc_org["ctx.org<br/>Organization registry"]
+  pkg_experimental_client_ui_org["experimental-client-ui-org"]
+  svc_orgGovernance["ctx.orgGovernance<br/>Organization governance Remote controller"]
+  svc_orgTeamTemplates["ctx.orgTeamTemplates<br/>Portable team template Remote controller"]
   pkg_experimental_workforce["experimental-workforce"]
   svc_workforce["ctx.workforce<br/>Resident lifecycle"]
   pkg_experimental_tool_workforce["experimental-tool-workforce"]
@@ -453,6 +456,8 @@ flowchart LR
   pkg_experimental_claude_code_mods --> svc_claudeCodeMods
   pkg_experimental_client_ui_cot_translation --> svc_cotTranslation
   pkg_experimental_client_ui_knowledge --> svc_knowledgePage
+  pkg_experimental_client_ui_org --> svc_orgGovernance
+  pkg_experimental_client_ui_org --> svc_orgTeamTemplates
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
   pkg_experimental_duty --> svc_duties
@@ -668,6 +673,8 @@ flowchart LR
   svc_nativeReviews --> pkg_api_space_controller
   svc_officeToPdf --> pkg_client_ui_sidebar_documentpreview
   svc_org --> pkg_experimental_task_market
+  svc_orgGovernance --> pkg_experimental_client_ui_org
+  svc_orgTeamTemplates --> pkg_experimental_client_ui_org
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
   svc_pluginManager --> pkg_plugin_manager
@@ -921,6 +928,8 @@ flowchart LR
 | `ctx.watchdog` | `core` | [`experimental-watchdog`](../packages/experimental/watchdog) | - | - | - | 向一个私有 Peer 提供受限的 watchdog.* Remote 方法，按精确事件游标跟踪运行中的轮次，并保存事件记录、线程冻结与自主性下调。 |
 | `ctx.humanInbox` | `core` | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | - | - | 为人类收件人排队，并在同一事务提交条目变更与审计记录。常驻审批应答器在批准前检查确切的 Session 绑定。 |
 | `ctx.org` | `core` | [`experimental-org`](../packages/experimental/org) | - | [`experimental-task-market`](../packages/experimental/task-market) | - | 把圈子、角色、任命和整合决策分别存在各自的领域中，并把第二轮仍未解决的异议投递到人类收件箱。 |
+| `ctx.orgGovernance` | `service` | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | 读取 Bus 活动和 Watchdog 告警、派发给常驻代理以及冻结或恢复线程时，检查组织所有者身份和资源访问权限。 |
+| `ctx.orgTeamTemplates` | `service` | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | [`experimental-client-ui-org`](../packages/experimental/client-ui-org) | - | 检查组织所有者身份后，导出名称与岗位标题，预览便携 Markdown，并在确认导入时起草招聘申请。 |
 | `ctx.workforce` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | [`experimental-tool-workforce`](../packages/experimental/tool-workforce) | - | 保存需求单和常驻成员生命周期记录，执行同一张转换表和审批守卫，并向人工收件箱投递审批条目。 |
 | `ctx.scorecards` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 每个评审周期根据已注册的指标来源给在岗常驻成员评分，将结果记为评审，并在连续两张评分卡低于目标后启动改进。 |
 | `ctx.workforceOffboarding` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按顺序执行交接、草稿导出、权限撤销、预算关闭和归档步骤，并只为明确获批的成员资格恢复复聘成员。 |

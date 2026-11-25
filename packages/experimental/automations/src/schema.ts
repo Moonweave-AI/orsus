@@ -11,7 +11,8 @@ import {
   ACTION_KINDS, AutomationId, AutomationRunId, HTTP_METHODS, MAX_NAME_CHARS, MEMBER_FIELDS, PROPERTY_OPS, TRIGGER_KINDS,
 } from './types.ts'
 import type {
-  AutomationAction, AutomationCondition, AutomationRule, AutomationRun, AutomationTrigger, ExternalAction, JsonValue,
+  AutomationAction, AutomationCondition, AutomationProposalDecision, AutomationRule, AutomationRun, AutomationTrigger,
+  ExternalAction, JsonValue,
 } from './types.ts'
 
 /** Hard upper bound on any free text in a stored rule. Configured limits are lower or equal. */
@@ -177,15 +178,25 @@ export const pendingSchema: z.ZodType<PendingExternal> = z.object({
   claim: z.object({ id: z.string().min(1), at: epochMs }).optional(),
 }).strict()
 
-/** Rules and their editor-attributed revision history commit together. */
+/** Rules, their editor-attributed revisions, and proposal decisions share one transaction. */
 export const ruleDomainSpec = defineDomain({
   name: 'automation_rule',
-  version: 1,
+  version: 2,
   tables: {
     rules: domainTable<AutomationId, AutomationRule>(ruleSchema),
     revisions: domainTable<string, { rule: AutomationRule; savedBy: string }>(z.object({ rule: ruleSchema, savedBy: principal })),
+    proposal_decisions: domainTable<string, AutomationProposalDecision>(z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('enabled'), ruleId: z.string().min(1).transform(AutomationId) }).strict(),
+      z.object({ kind: z.literal('discarded') }).strict(),
+    ])),
   },
 })
+
+/** Version 2 adds an empty proposal decision table and keeps every original rule and revision. */
+export const ruleDomainMigration = {
+  fromVersion: 1,
+  prepare: () => [],
+} satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
 
 /** Run domain. Tables: `runs` keyed by run id and `pending_external` keyed by inbox item id. */
 export const runDomainSpec = defineDomain({

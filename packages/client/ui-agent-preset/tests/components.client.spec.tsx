@@ -35,6 +35,7 @@ const SEAT_READY: AgentPresetSeatState = {
     { id: 'mine' },
   ],
   busy: false,
+  locked: false,
   error: null,
   introduce: false,
 }

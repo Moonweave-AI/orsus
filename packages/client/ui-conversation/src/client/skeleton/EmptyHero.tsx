@@ -7,6 +7,7 @@ import {
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { workspaceTitleOf } from '@moonweaveai/dsh-util-workspace-path'
 import type { ConversationContentProps } from '../contract/slots.ts'
+import type { EmptyHeroCopy } from '../contract/empty-hero.ts'
 import css from './HeroShell.module.css'
 
 /** The owner's locale seat type, passed to hero chrome as a plain prop. */
@@ -61,14 +62,16 @@ export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }
 }
 
 /** Blank Conversation heading and its brand-mark seat. */
-export type HeroShellProps = Pick<ConversationContentProps, 't' | 'renderSlot'>
+export type HeroShellProps = Pick<ConversationContentProps, 't' | 'renderSlot'> & {
+  task?: EmptyHeroCopy
+}
 
 /**
  * Render the new Session heading above setup controls and composer.
  * @param props - Locale and brand-mark renderer.
  * @returns The centered hero heading.
  */
-export function HeroShell({ t, renderSlot }: HeroShellProps) {
+export function HeroShell({ t, renderSlot, task }: HeroShellProps) {
   return (
     <div className={css.brand}>
       <span className={css.markHitbox}>
@@ -76,8 +79,8 @@ export function HeroShell({ t, renderSlot }: HeroShellProps) {
           fallback: <CantiluneMark size={36} className={css.mark} />,
         })}
       </span>
-      <h1>{t('hero.headline')}</h1>
-      <p>{t('hero.description')}</p>
+      <h1>{task?.title ?? t('hero.headline')}</h1>
+      <p>{task?.description ?? t('hero.description')}</p>
     </div>
   )
 }
@@ -88,6 +91,32 @@ const IDEAS = [
   ['hero.idea3', 'hero.idea3Detail'],
   ['hero.idea4', 'hero.idea4Detail'],
 ] as const
+
+/**
+ * Show only the draft suggestions supplied by the task that opened the Session.
+ * @param props - task copy and native draft setter.
+ * @returns keyboard-accessible draft starters when the task has them.
+ */
+export function TaskSuggestions({ task, t, setDraft }: {
+  task: EmptyHeroCopy
+  t: HeroTranslate
+  setDraft?: (text: string) => void
+}) {
+  if (task.suggestions.length === 0) return null
+  return <div className={css.taskActions}>
+    <ul className={css.ideas} aria-label={t('hero.suggestions')}>
+      {task.suggestions.map(suggestion => (
+        <li key={suggestion.id}>
+          <button type="button" className={css.idea} disabled={setDraft === undefined}
+            onClick={() => { setDraft?.(suggestion.prompt) }}>
+            <strong>{suggestion.label}</strong>
+            <span>{suggestion.description}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  </div>
+}
 
 type HeroActionsProps = Pick<ConversationContentProps, 't' | 'useSessions' | 'useSessionStatus' | 'useWorkspaces' | 'openRecent'> & {
   setDraft?: (text: string) => void

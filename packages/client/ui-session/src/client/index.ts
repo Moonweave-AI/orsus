@@ -45,6 +45,8 @@ export interface SessionPendingInteractionBase {
   readonly kind: string
   /** Session whose UI can answer this interaction. */
   readonly sessionId: SessionId
+  /** A read-only panel that yields to requests awaiting a user response. */
+  readonly passive?: true
 }
 
 /** Declaration-merged map of domain keys to their pending-interaction values. */
@@ -62,6 +64,8 @@ export interface SessionStatus {
   readonly running: boolean | undefined
   /** Highest-precedence domain request currently awaiting user interaction. */
   readonly pendingInteraction: SessionPendingInteraction | undefined
+  /** Optional read-only panel, published while no request needs a response. */
+  readonly passiveInteraction?: SessionPendingInteraction
   /** Whether an observed stop outside the main view still needs acknowledgement. */
   readonly completionUnread: boolean
 }
@@ -392,7 +396,7 @@ export class UiSession extends Service {
    * Register one pending-interaction domain and return its publication function.
    * Domain teardown first removes its visible values, then delegates and awaits
    * every still-active owner request.
-   * @param precedence - deterministic cross-domain precedence; larger values win.
+   * @param precedence - deterministic precedence between requests or between read-only panels; larger values win.
    * @returns a function that publishes one interaction and its teardown delegation.
    */
   registerPendingInteraction<T extends SessionPendingInteractionBase>(
@@ -479,7 +483,8 @@ export class UiSession extends Service {
       for (const interaction of domain.valuesSnapshot()) {
         const precedence = domain.precedence(interaction)
         const previous = next.get(interaction.sessionId)
-        if (previous === undefined || precedence >= previous.precedence) {
+        if (previous === undefined || (interaction.passive === previous.interaction.passive
+          ? precedence >= previous.precedence : previous.interaction.passive === true)) {
           next.set(interaction.sessionId, { interaction, precedence })
         }
       }
@@ -538,9 +543,11 @@ export class UiSession extends Service {
     ])
     const next = new Map<SessionId, SessionStatus>()
     for (const id of ids) {
+      const interaction = this.pendingSnapshot.get(id)
       next.set(id, {
         running: this.running.get(id),
-        pendingInteraction: this.pendingSnapshot.get(id),
+        pendingInteraction: interaction?.passive === true ? undefined : interaction,
+        ...(interaction?.passive === true ? { passiveInteraction: interaction } : {}),
         completionUnread: this.completionUnread.has(id),
       })
     }
@@ -709,6 +716,7 @@ function sameSessionStatus(left: SessionStatusSnapshot, right: SessionStatusSnap
     if (candidate === undefined
       || candidate.running !== status.running
       || candidate.pendingInteraction !== status.pendingInteraction
+      || candidate.passiveInteraction !== status.passiveInteraction
       || candidate.completionUnread !== status.completionUnread) return false
   }
   return true

@@ -24,7 +24,7 @@ import {
   type TrajectoryTimelineMode,
   type TrajectoryTimeRange,
 } from './timeline.ts'
-import { trajectoryRecordId, type TrajectoryCellProps } from './trajectory-record.ts'
+import { formatActionDuration, trajectoryRecordId, type TrajectoryCellProps } from './trajectory-record.ts'
 import { TrajectorySearchIndex } from './trajectory-search-index.ts'
 import type { TrajectorySnapshot } from './trajectory-contract.ts'
 import css from './views.module.css'
@@ -152,6 +152,7 @@ export function TrajectoryView({
   const [collapsedTurns, setCollapsedTurns] = useState<ReadonlySet<number>>(EMPTY_TURN_IDS)
   const [collapsedAssistants, setCollapsedAssistants] =
     useState<ReadonlySet<string>>(EMPTY_RECORD_IDS)
+  const timingOverview = useRef<HTMLDetailsElement>(null)
   const [timelineSelection, setTimelineSelection] = useState<TrajectoryTimeRange | null>(null)
   const actualDuration = useDuration(value => value)
   const [actualTime, setActualTime] = useState(false)
@@ -546,16 +547,17 @@ export function TrajectoryView({
     notation: 'compact', maximumFractionDigits: 1,
   }).format((usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0) + (usage.output ?? 0))
   return (
-    <div className={css.root} data-conversation-composer-overlay="">
+    <div className={css.root} data-conversation-full-height-view="">
       <dl className={css.summary}>
         <div><dt>{t('summary.records')}</dt><dd>{counts.counts.all}</dd></div>
-        <div><dt>{t('summary.toolTime')}</dt><dd>{t('unit.seconds', { value: Number(counts.seconds.toFixed(1)) })}</dd></div>
+        <div><dt>{t('summary.toolTime')}</dt><dd>{formatActionDuration(counts.seconds, t)}</dd></div>
         <div><dt>{t('summary.tokens')}</dt><dd>{tokens}</dd></div>
         <div><dt>{t('summary.errors')}</dt><dd>{counts.counts.errors}</dd></div>
       </dl>
       <TrajectoryToolbar
         actualDuration={actualDuration}
         onActualDurationChange={(nextActualDuration) => {
+          if (timingOverview.current !== null) timingOverview.current.open = true
           setActualDuration(nextActualDuration)
           setTimelineSelection(null)
         }}
@@ -579,19 +581,26 @@ export function TrajectoryView({
           </button>
         ))}
       </div>
-      <TrajectoryTimeline
-        t={t}
-        turns={timelineTurns}
-        mode={timelineMode}
-        range={timelineRange}
-        hasEarlierRecords={hasOlderHistory}
-        onLoadEarlier={loadEarlierHistory}
-        selectedIndex={selectedTimelineIndex}
-        searchMatchIndexes={searchMatchIndexes}
-        onRangeChange={handleTimelineRangeChange}
-        onRecordSelect={handleTimelineRecordSelect}
-        onRecordFocus={handleTimelineRecordFocus}
-      />
+      <section className={css.timingOverview} aria-label={t('timeline.aria')}>
+        <details ref={timingOverview} onToggle={(event) => {
+          if (!event.currentTarget.open) setTimelineSelection(null)
+        }}>
+          <summary>{t('timeline.disclosure')}</summary>
+          <TrajectoryTimeline
+            t={t}
+            turns={timelineTurns}
+            mode={timelineMode}
+            range={timelineRange}
+            hasEarlierRecords={hasOlderHistory}
+            onLoadEarlier={loadEarlierHistory}
+            selectedIndex={selectedTimelineIndex}
+            searchMatchIndexes={searchMatchIndexes}
+            onRangeChange={handleTimelineRangeChange}
+            onRecordSelect={handleTimelineRecordSelect}
+            onRecordFocus={handleTimelineRecordFocus}
+          />
+        </details>
+      </section>
       <div className={css.ledger}>
         <TrajectoryTable
           t={t}

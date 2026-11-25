@@ -23,7 +23,7 @@ import { CharterValidator } from './charter-validation.ts'
 import { appliedCharterRevisionSchema, charterProposalRequestSchema, charterRevisionKey, charterSchema, draftCharterRevisionSchema, residentRecordSchema } from './schema.ts'
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
 import { ResidentAdmissionChecks } from './admission.ts'
-import type { CharterProposalRequest, ProvisionRequest, ResidentAdmissionPrecondition, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentService } from './service.ts'
+import type { CharterProposalRequest, ProvisionRequest, ResidentAdmissionPrecondition, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentProbationActivation, ResidentService } from './service.ts'
 import { ResidentId } from './types.ts'
 import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, PrincipalId, ResidentState, ResidentView, TopicKey } from './types.ts'
 
@@ -341,6 +341,31 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
 
   archive(id: ResidentId, approval: ApprovalRef): Promise<ResidentView> {
     return this.serialized(id, () => this.retire(id, approval))
+  }
+
+  /** @inheritdoc */
+  activateProbation(id: ResidentId, settledAt: number): Promise<ResidentProbationActivation> {
+    return this.serialized(id, async () => {
+      const result = await this.domain.transaction((tx) => {
+        const residents = tx.table('residents')
+        const record = residents.get(id)
+        if (record === undefined || (record.reactivation !== undefined && record.reactivation.approvedBy.at >= settledAt)) {
+          return 'ineligible'
+        }
+        if (record.state === 'active') return 'already-active'
+        if (record.state !== 'probation' || tx.table('admission_freezes').get(id) !== undefined
+          || tx.table('offboarding_admission_fences').get(id) !== undefined) return 'ineligible'
+        const activated = { ...record, state: 'active' as const }
+        const charter = requireRevision(
+          tx.table('charter_revisions').get(charterRevisionKey(id, record.charterRevision)), id, record.charterRevision,
+        ).charter
+        residents.put(id, activated)
+        return toView(activated, charter)
+      })
+      if (typeof result === 'string') return result
+      this.notify({ kind: 'activated', resident: result })
+      return 'activated'
+    })
   }
 
   /** @inheritdoc */

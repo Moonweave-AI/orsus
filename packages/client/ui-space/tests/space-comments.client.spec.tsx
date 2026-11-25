@@ -25,11 +25,11 @@ async function fixture() {
   const revisionId = store.getSnapshot().snapshot!.pages.find(page => page.id === pageId)!.headRevisionId
   const context: SpaceCommentContext = { pageId, revisionId, anchor: 'source', unit: 'block',
     selection: { quote: 'Alpha', ranges: [{ blockId: 'source', start: 0, end: 5 }] } }
-  function Harness() {
+  function Harness({ focusComposerOnOpen = true }: { focusComposerOnOpen?: boolean }) {
     const current = useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())
     const [activeId, setActiveId] = useState<string | null>(null)
     const [open, setOpen] = useState(true)
-    return <SpaceComments open={open} context={context} comments={current.snapshot!.comments}
+    return <SpaceComments open={open} focusComposerOnOpen={focusComposerOnOpen} context={context} comments={current.snapshot!.comments}
       authors={current.snapshot!.principals.map(person => ({ id: person.id, name: person.displayName }))}
       actorId={current.actorId ?? 'owner'} canModerate canComment={current.snapshot!.commentablePageIds.includes(context.pageId)} activeId={activeId} actions={createSpaceActions(store)}
       pages={current.snapshot!.pages} t={t} onSelect={setActiveId} onClose={() => { setOpen(false) }}
@@ -37,6 +37,24 @@ async function fixture() {
   }
   return { host, store, context, Harness }
 }
+
+it('preserves initial focus in an embedded task discussion and focuses explicit comments and replies', async () => {
+  const { host, store, context, Harness } = await fixture()
+  try {
+    await store.comment('Retained discussion', context.anchor, context.unit, context)
+    render(<Harness focusComposerOnOpen={false} />)
+    const composer = () => screen.getByRole('textbox', { name: t('comment.placeholder') })
+    expect(document.activeElement).not.toBe(composer())
+    fireEvent.click(screen.getByRole('button', { name: t('comment.reply') }))
+    expect(document.activeElement).toBe(composer())
+    const newComment = screen.getByRole('button', { name: t('comment.new') })
+    fireEvent.click(newComment)
+    expect(document.activeElement).toBe(composer())
+    newComment.focus()
+    fireEvent.click(newComment)
+    expect(document.activeElement).toBe(composer())
+  } finally { await host.dispose() }
+})
 
 it('persists a selected quotation, accepts Chinese composition, replies in the same thread and resolves or reopens it', async () => {
   const { host, store, context, Harness } = await fixture()

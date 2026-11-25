@@ -38,17 +38,18 @@ function rootSelection(scope: Scope, mount: Scope['mounts'][number]): SpaceFiles
  * @param props - Visible mounts and selection actions for the active Space.
  * @returns The sidebar Files section while Space access is available.
  */
-export function SpaceFilesSidebar({ wide, useScope, useSelection, usePanelInfo, openFiles, openSelection, t }:
+export function SpaceFilesSidebar({ wide, dismissDrawer, useScope, useSelection, usePanelInfo, openFiles, openSelection, t }:
   PropsRuntime<'sidebar.navigation'> & PropsLocale<'sidebarFiles'> & BrowserCommands & SelectionHook & { readonly openFiles: () => void }) {
   const scope = useScope(value => value)
   const shown = usePanelInfo(value => value.activePanelId === 'space-files')
-  const selectedMount = useSelection(value => value?.mountId)
+  const selectedMount = useSelection(value => scope.kind === 'ready' && value?.spaceId === scope.spaceId && value.actorId === scope.actorId
+    ? value.mountId : undefined)
   if (scope.kind === 'unavailable') return null
-  const current = selectedMount ?? (scope.kind === 'ready' ? scope.mounts.at(0)?.id : undefined)
+  const current = scope.kind === 'ready' ? (scope.mounts.find(mount => mount.id === selectedMount) ?? scope.mounts.at(0))?.id : undefined
   return <section className={css.sidebar} aria-label={t('type.label')}>
     <Tooltip label={t('type.label')} disabled={wide}>
       <button type="button" className={css.sidebarLink} aria-label={t('type.label')}
-        aria-current={shown && current === undefined ? 'page' : undefined} onClick={openFiles}>
+        aria-current={shown && current === undefined ? 'page' : undefined} onClick={() => { openFiles(); dismissDrawer?.() }}>
         {wide ? t('type.label') : <IconFolderCloseRegular size={16} />}
       </button>
     </Tooltip>
@@ -56,7 +57,10 @@ export function SpaceFilesSidebar({ wide, useScope, useSelection, usePanelInfo, 
       {scope.mounts.map((mount) => {
         const active = shown && current === mount.id
         return <li key={mount.id}><button type="button" className={css.sidebarMount} title={mount.label}
-          aria-current={active ? 'page' : undefined} onClick={() => { openSelection(rootSelection(scope, mount)) }}>
+          aria-current={active ? 'page' : undefined} onClick={() => {
+            openSelection(rootSelection(scope, mount))
+            dismissDrawer?.()
+          }}>
           <IconFolderCloseRegular size={15} /><span>{mount.label}</span>
           {active && <IconCheckOutlineRegular size={12} />}
         </button></li>

@@ -3,7 +3,8 @@
 import type { TrajectoryCellProps } from './trajectory-record.ts'
 import { trajectoryRecordId } from './trajectory-record.ts'
 
-const CONTENT_ROW_HEIGHT = 30
+/** Content row height in CSS pixels, shared by the ledger and virtualizer. */
+export const TRAJECTORY_CONTENT_ROW_HEIGHT = 44
 const COLLAPSED_SUMMARY_HEIGHT = 20
 const TERMINAL_BOUNDARY_HEIGHT = 9
 
@@ -65,7 +66,7 @@ export function groupTrajectoryVirtualRows<T extends VirtualizableTrajectoryReco
     rows.push({
       entries,
       height: record.collapsedSummaryKind === undefined
-        ? CONTENT_ROW_HEIGHT
+        ? TRAJECTORY_CONTENT_ROW_HEIGHT
         : COLLAPSED_SUMMARY_HEIGHT,
       key: trajectoryVirtualRecordKey(record),
     })

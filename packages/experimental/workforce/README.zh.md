@@ -27,6 +27,8 @@ kind: "package-reference"
 
 招聘申请的各个版本均保留拟授予智能体的能力，组装时沿用这些配置。每位指定收件人都有单独保存的提案审批会话标识。
 
+组织所有者导入便携名册时，劳动力服务为每位成员起草长期招聘申请。在同一圈子重复导入同一成员条目时，服务返回已有申请。修改招聘申请会保留导入的成员名称，组建时常驻成员进入试用期，所选本地岗位的默认职责保持停用。
+
 ### 何时使用
 
 当常驻成员必须经过获批且可审计的步骤进入和离开组织时，选用本包。角色模板和组装随本包提供；试用期、评分卡和离职步骤注册到本服务。技能晋升是单独的插件：候选技能在实时评测不低于当前版本且所有者批准之前，不会进入共享名单。[tool-workforce](../tool-workforce/README.zh.md) 包让劳动力常驻成员起草需求单并提议离职。
@@ -73,7 +75,7 @@ kind: "package-reference"
 
 ### 状态
 
-需求单从 `requisition` 转为 `rejected` 或 `assembly`。常驻成员的记录从 `assembly` 开始，依次进入 `probation`、`active`，之后可进入 `improvement`、`dormant` 或 `offboarding`；`improvement` 和 `dormant` 可回到 `active`；`offboarding` 以 `archived` 结束；重新招募时 `archived` 回到 `assembly`。试用失败或所有者决定终止试用时， `probation` 直接转为 `archived`。其他转换都会抛出 `IllegalWorkforceTransition`。
+需求单从 `requisition` 转为 `rejected` 或 `assembly`。常驻成员的记录从 `assembly` 开始，依次进入 `probation`、`active`，之后可进入 `improvement`、`dormant` 或 `offboarding`；`improvement` 和 `dormant` 可回到 `active`；`offboarding` 以 `archived` 结束；重新招募时 `archived` 回到 `assembly`。试用失败或所有者决定终止试用时， `probation` 直接转为 `archived`。其他转换都会抛出 `IllegalWorkforceTransition`。 通过试用先保存评估结果，再把当前聘用周期的运行状态设为 `active`。运行状态更新失败后，使用相同评估重试。启动时也会恢复已有通过记录且仍符合条件的转正。两个路径均保留归档、冻结或之后复聘的聘用状态。
 
 ### 角色模板与组装
 

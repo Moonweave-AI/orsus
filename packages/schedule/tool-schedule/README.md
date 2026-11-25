@@ -33,7 +33,7 @@ Choose it for any preset whose agents need to schedule future work in their own 
 
 ### The four tools
 
-- `schedule_create(prompt, title, <one selector>)` — Create one reminder. Supply a non-empty prompt, a title of at most 120 characters, and exactly one of `after_seconds`, `at`, `every_seconds`, `daily`, `weekly`, or `cron`. Returns the canonical reminder view.
+- `schedule_create(prompt, title, <one selector>, review_required?)` — Create one reminder. Supply a non-empty prompt, a title of at most 120 characters, and exactly one of `after_seconds`, `at`, `every_seconds`, `daily`, `weekly`, or `cron`. Set `review_required: true` to save a paused proposal for the user to review.
 - `schedule_list()` — List every active reminder of the calling Session with its id, title, UTC target, state, and delivery mode.
 - `schedule_update(id, <title|prompt|one selector>)` — Replace the name, instruction, or timing in place, or a combination of them. An unknown or ended reminder returns `updated: false` with the reason code; `after_seconds` is create-only.
 - `schedule_delete(id)` — Remove one retained reminder, active or ended. Unknown or already-deleted ids return `deleted: false`.
@@ -44,7 +44,11 @@ Choose it for any preset whose agents need to schedule future work in their own 
 - name: '@moonweaveai/dsh-tool-schedule'
 ```
 
-The package declares no `Config` fields. It injects `ctx.tools` and registers the four tools once the scope resolves the Host `ctx.schedule` service, so a composition that keeps that service off mounts no reminder tool. Each call acts on the Session of the Agent that dispatched it.
+The package injects `ctx.tools` and registers its tools once the scope resolves the Host `ctx.schedule` service. Each call acts on the Session of the Agent that dispatched it.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `reviewOnly` | `false` | Expose only `schedule_create` and require user approval for every reminder created through that tool. |
 
 -----
 
@@ -98,7 +102,7 @@ Prefix-stable while tool definitions and visibility are unchanged. Mounting, dis
 
 #### What the model sees
 
-One lossless JSON text block per call: a reminder view for `schedule_create`, an array of views for `schedule_list`, `{ id, deleted }` for `schedule_delete`, and a reminder view or `{ id, updated: false, code }` for `schedule_update`. A rejected call returns `{ code, message }` carrying one published error code.
+One lossless JSON text block per call: a reminder view for `schedule_create`, an array of views for `schedule_list`, `{ id, deleted }` for `schedule_delete`, and a reminder view or `{ id, updated: false, code }` for `schedule_update`. A successful proposal result includes `reviewRequired: true`. A rejected call returns `{ code, message }` carrying one published error code.
 
 #### Token effect
 

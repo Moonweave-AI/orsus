@@ -2,14 +2,10 @@
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { DashboardKey, NS } from './locales.ts'
-import type { DashboardPoint } from './types.ts'
+import { DASHBOARD_TASK_STATUSES, type DashboardPoint } from './types.ts'
 
 /** Translator supplied by the dashboard registration. */
 export type DashboardTranslate = TranslateNS<typeof NS>
-
-const TASK_STATUSES = [
-  'draft', 'queued', 'running', 'waiting', 'paused', 'failed', 'rework', 'review', 'done', 'cancelled',
-] as const
 
 const WORKFORCE_STATES = [
   'assembly', 'probation', 'active', 'improvement', 'dormant', 'offboarding', 'archived',
@@ -51,7 +47,7 @@ export function withdrawsPage(failure: DashboardKey): boolean {
  * @returns the label to show.
  */
 export function taskStatusLabel(status: string, t: DashboardTranslate): string {
-  for (const known of TASK_STATUSES) if (known === status) return t(`status.${known}`)
+  for (const known of DASHBOARD_TASK_STATUSES) if (known === status) return t(`status.${known}`)
   return status
 }
 
@@ -67,9 +63,9 @@ export function workforceStateLabel(state: string, t: DashboardTranslate): strin
 }
 
 /**
- * Width of one bar relative to the largest value in its card; non-finite inputs yield zero.
+ * Percentage of the largest value represented by one bar. Non-finite inputs yield zero.
  * @param value - bar value.
- * @param max - largest value in the card. Zero yields a zero width.
+ * @param max - largest value in the card. Zero yields a zero-length bar.
  * @returns a CSS percentage.
  */
 export function barWidth(value: number, max: number): string {

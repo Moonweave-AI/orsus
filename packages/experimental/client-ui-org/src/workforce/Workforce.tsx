@@ -26,6 +26,8 @@ export interface WorkforceInjected {
   readonly loadCapabilities?: LoadCapabilityOptions | undefined
   /** Open a native Workspace Session with a hiring draft prompt. */
   readonly openDraft?: ((prompt: string, presetId: string) => void) | undefined
+  /** Open a native hiring draft when Workspace navigation is available. */
+  readonly openHiringCreator?: (() => boolean) | undefined
   /** Begin an offboarding draft in a native Creator conversation. */
   readonly openOffboardingCreator?: ((resident?: WorkforceResidentView) => void) | undefined
   /** Open a native conversation for one requisition's authorized review. */
@@ -90,7 +92,7 @@ async function fetchAll(port: WorkforcePort, signal: AbortSignal): Promise<Data 
  * @param props - the Remote port, translator, optional long-list threshold, and first tab.
  * @returns the page, a centered spinner, or a failure with a retry.
  */
-export function Workforce({ port, t, longListThreshold, initialTab = 'requisitions', loadCapabilities, openDraft, initialResidentId, initialRequisitionId, openApprovalSession, openOffboardingCreator, openRequisitionCreator, onRestore, refreshAttention }: WorkforceProps): ReactNode {
+export function Workforce({ port, t, longListThreshold, initialTab = 'requisitions', loadCapabilities, openDraft, initialResidentId, initialRequisitionId, openApprovalSession, openOffboardingCreator, openRequisitionCreator, openHiringCreator, onRestore, refreshAttention }: WorkforceProps): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -99,6 +101,7 @@ export function Workforce({ port, t, longListThreshold, initialTab = 'requisitio
   const [offboardingPicker, setOffboardingPicker] = useState(false)
   const [openRequisition, setOpenRequisition] = useState(initialRequisitionId)
   const [openResident, setOpenResident] = useState(initialResidentId)
+  const [savedReviews, setSavedReviews] = useState(0)
   useEffect(() => { onRestore?.() }, [onRestore])
   const reload = useCallback(() => { setAttempt(value => value + 1); refreshAttention?.() }, [refreshAttention])
   useEffect(() => {
@@ -146,7 +149,7 @@ export function Workforce({ port, t, longListThreshold, initialTab = 'requisitio
   const assembling = data.requisitions.filter(row => row.state === 'assembly' && !row.assembled && row.cancellation === undefined)
   const probation = data.residents.filter(row => row.state === 'probation' || row.state === 'improvement')
   const offboarding = data.residents.filter(row => row.state === 'offboarding' || row.offboarding !== undefined)
-  const active = data.residents.filter(row => row.state === 'active')
+  const receipts = data.archived.filter(row => row.offboardingProgress !== undefined)
   const eligibleOffboarding = data.residents.filter(row => OFFBOARDABLE.includes(row.state) && row.offboarding === undefined)
   const count = (label: string, value: number) => <>{label} {value > 0 && <span className={css.tabCount}>{value}</span>}</>
   const items = [
@@ -156,7 +159,7 @@ export function Workforce({ port, t, longListThreshold, initialTab = 'requisitio
     { value: 'archived', label: count(t('tab.archived'), data.archived.length), id: 'wf-tab-archived', panelId: 'wf-panel-archived' },
   ] as const
   const hire = (): void => {
-    if (creating) return
+    if (creating || openHiringCreator?.() === true) return
     setOpenRequisition(undefined); setCreating(true); setTab('requisitions')
   }
   const review = (id: string): void => { setOpenRequisition(id); setTab('requisitions') }
@@ -168,13 +171,18 @@ export function Workforce({ port, t, longListThreshold, initialTab = 'requisitio
   const visible = tab === 'requisitions' ? data.requisitions : tab === 'probation' ? probation : tab === 'offboarding' ? offboardingRows : data.archived
   const needsDecisions = pending.filter(row => row.canDecide)
   const needsOffboardingDecision = offboarding.filter(row => row.offboarding?.canDecide === true)
+  const approved = data.requisitions.filter(row => row.decision?.decision === 'approved')
+  const assembled = approved.filter(row => row.assembled === true)
   const pipeline = [
     { label: t('workforce.requested'), value: data.requisitions.length },
-    { label: t('workforce.approved'), value: data.requisitions.filter(row => row.decision?.decision === 'approved').length },
-    { label: t('tab.probation'), value: probation.length },
-    { label: t('workforce.active'), value: active.length },
+    { label: t('workforce.approved'), value: approved.length },
+    { label: t('workforce.enteredProbation'), value: assembled.length },
+    ...(data.requisitions.every(row => row.reachedActive !== undefined)
+      ? [{ label: t('workforce.active'), value: assembled.filter(row => row.reachedActive === true).length }]
+      : []),
   ]
-  const pipelineMax = Math.max(...pipeline.map(stage => stage.value), 1)
+  const pipelineTotal = data.requisitions.length
+  const percent = new Intl.NumberFormat(undefined, { style: 'percent' })
   return (
     <article className={css.pageContainer} aria-label={t('panel')}>
       <PageFrame title={t('panel')} subtitle={t('workforce.subtitle')} width="full"
@@ -206,16 +214,28 @@ export function Workforce({ port, t, longListThreshold, initialTab = 'requisitio
                 <div><dt>{t('tab.offboarding')}</dt><dd>{offboarding.length}</dd></div>
               </dl>
               <div className={css.workforceOverview}>
-                <section>
+                <section aria-label={t('workforce.pipeline')}>
                   <h2 className={css.subTitle}>{t('workforce.pipeline')}</h2>
-                  <ol className={css.funnel}>
-                    {pipeline.map(stage => <li key={stage.label}>
-                      <div className={css.funnelBar}><span style={{ height: `${100 * stage.value / pipelineMax}%` }} />
-                        <strong>{stage.value}</strong>
-                      </div>
-                      <span>{stage.label}</span>
-                    </li>)}
-                  </ol>
+                  {pipelineTotal === 0 ? <p className={css.rowSub}>{t('requisition.empty')}</p> : <ol className={css.funnel}
+                    style={{ gridTemplateColumns: `repeat(${pipeline.length}, minmax(0, 1fr))` }}>
+                    {pipeline.map((stage, index) => {
+                      const previous = pipeline[index - 1]?.value
+                      const value = 100 * stage.value / pipelineTotal
+                      const next = pipeline[index + 1]?.value
+                      const connector = next === undefined ? undefined
+                        : `polygon(0 ${100 - value}%, 100% ${100 - 100 * next / pipelineTotal}%, 100% 100%, 0 100%)`
+                      const conversion = previous === undefined || previous === 0 ? undefined : percent.format(stage.value / previous)
+                      return <li key={stage.label}>
+                        <div className={css.funnelBar}>
+                          <span style={{ height: `${value}%` }} />
+                          {connector !== undefined && <span className={css.funnelLink} aria-hidden="true" style={{ clipPath: connector }} />}
+                          <strong>{stage.value}</strong>
+                        </div>
+                        <span>{stage.label}</span>
+                        {conversion !== undefined && <small title={t('workforce.conversion', { ratio: conversion })}>{conversion}</small>}
+                      </li>
+                    })}
+                  </ol>}
                 </section>
                 <section>
                   <h2 className={css.subTitle}>{t('workforce.needs')}</h2>
@@ -233,15 +253,22 @@ export function Workforce({ port, t, longListThreshold, initialTab = 'requisitio
             </>}
             <RequisitionsTab port={port} t={t} rows={data.requisitions} circles={data.circles} loadCapabilities={loadCapabilities}
               openDraft={openDraft} openReview={openRequisitionCreator} onChanged={reload} creating={creating}
-              onCreate={setCreating} openId={openRequisition} onOpen={setOpenRequisition} />
+              onCreate={(open) => { if (open) hire(); else setCreating(false) }} openId={openRequisition} onOpen={setOpenRequisition} />
           </>}
-          {tab === 'probation' && (probation.length === 0
-            ? <EmptyState illustration="agents" title={t('probation.empty')} primary={<Button variant="primary" onClick={hire}>{t('requisition.new')}</Button>} />
-            : <ResidentsTab key="probation" port={port} t={t} rows={probation} openApprovalSession={openApprovalSession} openOffboardingCreator={openOffboardingCreator} onChanged={reload} />)}
-          {tab === 'offboarding' && (offboardingRows.length === 0
+          {tab === 'probation' && <>
+            {savedReviews > 0 && <p key={savedReviews} className={css.notice} role="status">{t('probation.reviewSaved')}</p>}
+            {probation.length === 0
+              ? <EmptyState illustration="agents" title={t('probation.empty')}
+                primary={<Button variant="primary" onClick={hire}>{t('requisition.new')}</Button>} />
+              : <ResidentsTab key="probation" port={port} t={t} rows={probation} openApprovalSession={openApprovalSession}
+                openOffboardingCreator={openOffboardingCreator} onChanged={reload}
+                onDecision={() => { setSavedReviews(count => count + 1) }} />}
+          </>}
+          {tab === 'offboarding' && (offboardingRows.length === 0 && (offboardingPicker || receipts.length === 0)
             ? <EmptyState illustration="agents" title={t('workforce.noOffboarding')}
               primary={eligibleOffboarding.length === 0 ? undefined : <Button variant="outline" onClick={showOffboarding}>{t('workforce.startOffboarding')}</Button>} />
             : <ResidentsTab key={openResident ?? 'offboarding'} port={port} t={t} rows={offboardingRows}
+              receipts={offboardingPicker ? undefined : receipts}
               initialResidentId={openResident} openApprovalSession={openApprovalSession}
               openOffboardingCreator={openOffboardingCreator} onChanged={reload} />)}
           {tab === 'archived' && <ArchivedTab port={port} t={t} rows={data.archived} onChanged={reload} />}

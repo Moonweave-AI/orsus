@@ -71,6 +71,15 @@ export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, on
       void actions.removePageProperty({ pageId: ownerId, scope, propertyId, expectedRevision })
     }}
   />
+  const definitionForm = (definition: Edit) => <DefinitionForm key={`${definition.pageId}:${definition.property?.id ?? ''}`}
+    editing={definition} inline={schemaOnly} t={t} onSubmit={async (name, type, expectedRevision) => {
+      const accepted = await actions.savePageProperty({
+        pageId: definition.pageId, scope: definition.scope, name, type, expectedRevision,
+        ...(definition.property === null ? {} : { propertyId: definition.property.id }),
+      })
+      if (accepted) setEditing(active => active === definition ? null : active)
+      return accepted
+    }} />
   return <section className={css.attributes} aria-label={t('page.properties')}>
     {inherited === undefined ? null : <>
       {!rowEditor && <p className={css.origin}>{t('property.inherited', {
@@ -92,47 +101,58 @@ export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, on
         }}
       />
     </div>) : rowEditor ? null : fields(page.id, 'page', own, ownRevision)}
-    {!rowEditor && <Menu portal compact dense listClassName={css.popover} open={editing !== null} onClose={() => { setEditing(null) }}
+    {schemaOnly ? <div className={css.schemaForm}>
+      <h3>{t(editing === null ? 'property.add' : 'property.edit')}</h3>
+      {definitionForm(editing ?? { pageId: page.id, scope: 'database', property: null, expectedRevision: ownRevision })}
+      {editing !== null && <Button size="sm" onClick={() => { setEditing(null) }}>{t('confirm.cancel')}</Button>}
+    </div> : !rowEditor && <Menu portal compact dense listClassName={css.popover}
+      open={editing !== null} onClose={() => { setEditing(null) }}
       anchor={<Button size="sm" variant="ghost" onClick={() => {
         setEditing({ pageId: page.id, scope: ownScope, property: null, expectedRevision: ownRevision })
       }}><IconPlusOutlineRegular size={15} />{t('property.add')}</Button>}
     >
-      {editing === null ? null : <DefinitionForm key={`${editing.pageId}:${editing.property?.id ?? ''}`}
-        editing={editing} t={t} onSubmit={async (name, type) => {
-          const accepted = await actions.savePageProperty({
-            pageId: editing.pageId, scope: editing.scope, name, type, expectedRevision: editing.expectedRevision,
-            ...(editing.property === null ? {} : { propertyId: editing.property.id }),
-          })
-          if (accepted) setEditing(null)
-        }} />}
+      {editing === null ? null : definitionForm(editing)}
     </Menu>}
   </section>
 }
 
-function DefinitionForm({ editing, t, onSubmit }: {
+function DefinitionForm({ editing, inline, t, onSubmit }: {
   readonly editing: Edit
+  readonly inline: boolean
   readonly t: SpaceTranslate
-  readonly onSubmit: (name: string, type: Definition['type']) => Promise<void>
+  readonly onSubmit: (name: string, type: Definition['type'], expectedRevision: number) => Promise<boolean>
 }) {
   const [name, setName] = useState(editing.property?.name ?? '')
   const [type, setType] = useState<Definition['type']>(editing.property?.type ?? 'text')
   const [pending, setPending] = useState(false)
   const [choosingType, setChoosingType] = useState(false)
   const [query, setQuery] = useState('')
+  const [baseRevision, setBaseRevision] = useState<number | null>(null)
+  const selectType = (next: Definition['type']): void => {
+    setBaseRevision(baseRevision ?? editing.expectedRevision)
+    setType(next)
+    setChoosingType(false)
+  }
   const matchingTypes = TYPES.filter(value => `${value} ${t(`property.type.${value}`)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
-  return <form className={css.form} onSubmit={(event) => {
+  return <form className={css.form} data-inline={inline || undefined} onSubmit={(event) => {
     event.preventDefault()
     if (name.trim() === '' || pending) return
     setPending(true)
-    void onSubmit(name.trim(), type).finally(() => { setPending(false) })
+    void onSubmit(name.trim(), type, baseRevision ?? editing.expectedRevision).then((accepted) => {
+      if (!accepted || !inline || editing.property !== null) return
+      setName('')
+      setType('text')
+      setChoosingType(false)
+      setBaseRevision(null)
+    }).finally(() => { setPending(false) })
   }}>
     <label><span>{t('property.name')}</span>
-      <Input autoFocus required value={name} aria-label={t('property.name')}
-        onChange={(event) => { setName(event.target.value) }} />
+      <Input autoFocus={!inline || editing.property !== null} required disabled={pending} value={name} aria-label={t('property.name')}
+        onChange={(event) => { setBaseRevision(baseRevision ?? editing.expectedRevision); setName(event.target.value) }} />
     </label>
     <div className={css.typeRow}>
       <span>{t('property.type')}</span>
-      <Button size="sm" variant="ghost" aria-label={t('property.type')} aria-expanded={choosingType}
+      <Button size="sm" variant="ghost" aria-label={t('property.type')} aria-expanded={choosingType} disabled={pending}
         onClick={() => { setChoosingType(!choosingType); setQuery('') }}>
         <PropertyIcon type={type} />{t(`property.type.${type}`)}<IconChevronDownOutlineRegular size={14} />
       </Button>
@@ -144,19 +164,19 @@ function DefinitionForm({ editing, t, onSubmit }: {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault()
             const first = matchingTypes[0]
-            if (first !== undefined) { setType(first); setChoosingType(false) }
+            if (first !== undefined) selectType(first)
           }
         }} />
-      <div className={css.typeList}>
+      <div className={css.typeList} role={inline ? 'menu' : undefined} aria-label={inline ? t('property.type') : undefined}>
         {matchingTypes.map(value => <MenuItemButton key={value} icon={<PropertyIcon type={value} />}
-          onSelect={() => { setType(value); setChoosingType(false) }}>
+          onSelect={() => { selectType(value) }}>
           <span className={css.typeLabel}>{t(`property.type.${value}`)}{type === value ? <IconCheckOutlineRegular size={14} /> : null}</span>
         </MenuItemButton>)}
         {matchingTypes.length === 0 ? <p className={css.empty}>{t('property.noTypes')}</p> : null}
       </div>
     </div> : null}
-    <Button type="submit" size="sm" disabled={pending || name.trim() === ''}>
-      <IconPlusOutlineRegular size={15} />{t(editing.property === null ? 'property.add' : 'property.apply')}
+    <Button type="submit" size="sm" variant={inline ? 'primary' : 'ghost'} disabled={pending || name.trim() === ''}>
+      {!inline && <IconPlusOutlineRegular size={15} />}{t(editing.property === null ? 'property.add' : 'property.apply')}
     </Button>
   </form>
 }

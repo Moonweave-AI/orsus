@@ -10,6 +10,7 @@
  * only the Turn-level card.
  */
 import { isAppendSurfaceEvent } from '@moonweaveai/dsh-session/surface'
+import type { SessionSeq } from '@moonweaveai/dsh-session/types'
 import { PartialArguments } from '@moonweaveai/dsh-util-values'
 import type {
   ConversationMatch, ConversationNodeDefinition, ToolResultNode, TurnLocation,
@@ -25,6 +26,8 @@ export type ScheduleCreatedTask = ToolResultNode
 /** Immutable created-task facts published against one Turn. */
 export interface ScheduleTurnData {
   readonly created: readonly ScheduleCreatedTask[]
+  /** Last full assistant reply, only when it contains the rule-creator review marker. */
+  readonly proposalSeq?: SessionSeq
 }
 
 declare module '@moonweaveai/dsh-client-ui-conversation/client' {
@@ -57,6 +60,7 @@ interface ScheduleTurnState {
   readonly turn: number
   readonly calls: ReadonlyMap<string, ScheduleCall>
   readonly created: readonly ScheduleCreatedTask[]
+  readonly proposalSeq?: SessionSeq
 }
 
 /**
@@ -133,6 +137,9 @@ export const scheduleTurnDefinition: ConversationNodeDefinition<ScheduleTurnStat
     if (event.type === 'tool/result' && isAppendSurfaceEvent(event)) {
       return { id: String(event.data.turn), role: 'update' }
     }
+    if (event.type === 'assistant/message' && isAppendSurfaceEvent(event)) {
+      return { id: String(event.data.turn), role: 'update' }
+    }
     return null
   },
   start: (_context, match) => {
@@ -140,6 +147,13 @@ export const scheduleTurnDefinition: ConversationNodeDefinition<ScheduleTurnStat
     return { turn: match.event.data.turn, calls: new Map(), created: [] }
   },
   update: (context, match) => {
+    if (match.event.type === 'assistant/message') {
+      const { proposalSeq: previous, ...state } = context.state
+      const text = match.event.data.message.content.map(block => block.type === 'text' ? block.text : '').join('')
+      const proposed = match.event.data.interrupted !== true && /^```automation-rule[\t ]*\r?$/m.test(text)
+      if (!proposed && previous === undefined) return context.state
+      return proposed ? { ...state, proposalSeq: match.event.seq } : state
+    }
     if (match.event.type === 'tool/call') {
       const calls = new Map(context.state.calls)
       calls.set(String(match.event.data.callId), {
@@ -162,12 +176,16 @@ export const scheduleTurnDefinition: ConversationNodeDefinition<ScheduleTurnStat
     if (previous?.kind === 'turn'
       && previous.turn === context.state.turn
       && previous.key === 'schedule-created'
-      && previous.value.created === context.state.created) return previous
+      && previous.value.created === context.state.created
+      && previous.value.proposalSeq === context.state.proposalSeq) return previous
     return {
       kind: 'turn',
       turn: context.state.turn,
       key: 'schedule-created',
-      value: { created: context.state.created },
+      value: {
+        created: context.state.created,
+        ...(context.state.proposalSeq === undefined ? {} : { proposalSeq: context.state.proposalSeq }),
+      },
     }
   },
 }

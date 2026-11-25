@@ -35,11 +35,12 @@ type AttentionSnapshot = Parameters<Parameters<SidebarRootComponentProps['useSes
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: SidebarRootComponentProps['useSessionStatus'] = selector => selector(noAttention)
 
-function mountShell({ collapsed = false, width = 300, shortcuts = [], responsiveNavigation }: {
+function mountShell({ collapsed = false, width = 300, shortcuts = [], responsiveNavigation, onNavigate }: {
   collapsed?: boolean
   width?: number
   shortcuts?: readonly ShortcutCatalogEntry[]
   responsiveNavigation?: SidebarRootComponentProps['responsiveNavigation']
+  onNavigate?: () => void
 } = {}) {
   const startSession = vi.fn()
   const toggleSidebar = vi.fn()
@@ -49,11 +50,12 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], responsive
   let footerActionOwner: SidebarFooterActionOwnerProps | undefined
   const brandMark = <span data-testid="custom-brand-mark">M</span>
   const brandName = <span data-testid="custom-brand-name">Custom Brand</span>
-  let current = { collapsed, width }
+  let current = { collapsed, width, responsiveNavigation }
   const root = () => (
     <SidebarRoot
       collapsed={current.collapsed} width={current.width}
-      {...(responsiveNavigation === undefined ? {} : { responsiveNavigation })}
+      {...(current.responsiveNavigation === undefined ? {} : { responsiveNavigation: current.responsiveNavigation })}
+      {...(onNavigate === undefined ? {} : { onNavigate })}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useShortcuts={selector => selector(shortcuts)}
       useResource={useResource} useWorkspaces={neverHook}
@@ -128,6 +130,28 @@ describe('SidebarRoot shell', () => {
     } finally {
       element.remove()
     }
+  })
+
+  it('keeps the drawer opener focused when the phone tabs move to the tablet header', () => {
+    const element = document.createElement('div')
+    document.body.append(element)
+    const navigation = { element, mobile: true, open: false, openDrawer: vi.fn() }
+    try {
+      const shell = mountShell({ responsiveNavigation: navigation })
+      const menu = within(element).getByRole('button', { name: 'Open navigation' })
+      menu.focus()
+      shell.rerender({ responsiveNavigation: { ...navigation, mobile: false } })
+      expect(document.activeElement).toBe(within(element).getByRole('button', { name: 'Open navigation' }))
+    } finally {
+      element.remove()
+    }
+  })
+
+  it('lets a navigation section dismiss the drawer without changing panels', () => {
+    const dismiss = vi.fn()
+    const shell = mountShell({ onNavigate: dismiss })
+    shell.navigationOwner().dismissDrawer?.()
+    expect(dismiss).toHaveBeenCalledOnce()
   })
 
   it('advertises the effective new-session binding', () => {

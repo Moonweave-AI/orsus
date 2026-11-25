@@ -1710,6 +1710,35 @@ it('commits human mentions as idempotent tasks and retains a visible AI dispatch
   expect(space.snapshot(workspace.id).pages.filter(page => page.kind === 'task')).toHaveLength(2)
 })
 
+it('guards a human role description against concurrent saves without changing the existing responsibility', async () => {
+  const { ctx, space } = await boot()
+  const workspace = await space.createSpace('Member descriptions')
+  const human = await space.inviteMember(workspace.id, null, 'Reviewer', 'member', 'fixture-password')
+  const peer = await space.inviteMember(workspace.id, null, 'Contributor', 'member', 'fixture-password')
+  const team = ctx.teamController
+  const request = { spaceId: workspace.id, principalId: human.principalId }
+  await team.saveHuman({ ...request, actorId: 'owner', responsibility: 'Check results', collaboratorIds: [peer.principalId] })
+  await team.saveHuman({ ...request, actorId: human.principalId, roleDescription: 'Independent review', expectedRoleDescription: '' })
+  await expect(team.saveHuman({ ...request, actorId: peer.principalId, roleDescription: 'Another person’s draft',
+    expectedRoleDescription: 'Independent review' })).rejects.toMatchObject({ code: 'page/forbidden' })
+  const guard = { ...request, actorId: 'owner', expectedRoleDescription: 'Independent review' }
+  const first = { ...guard, roleDescription: 'Review published results' }
+  const [saved, stale] = await Promise.allSettled([team.saveHuman(first), team.saveHuman({ ...guard, roleDescription: 'Stale draft' })])
+  expect(saved).toMatchObject({ status: 'fulfilled', value: { principalId: human.principalId } })
+  expect(stale).toMatchObject({ status: 'rejected', reason: { code: 'teams/member-description-conflict' } })
+  await expect(team.saveHuman(first)).resolves.toEqual({ principalId: human.principalId })
+  expect(space.snapshot(workspace.id).members.find(member => member.principalId === human.principalId)).toMatchObject({
+    responsibility: 'Check results', roleDescription: 'Review published results', collaboratorIds: [peer.principalId],
+  })
+  await team.saveHuman({ ...guard, roleDescription: '', expectedRoleDescription: 'Review published results' })
+  expect(space.snapshot(workspace.id).members.find(member => member.principalId === human.principalId)?.roleDescription).toBe('')
+  await Promise.allSettled([
+    space.removeMember(workspace.id, 'owner', human.principalId),
+    team.saveHuman({ ...guard, roleDescription: 'Concurrent removal', expectedRoleDescription: '' }),
+  ])
+  expect(space.listMembers(workspace.id).some(member => member.principalId === human.principalId)).toBe(false)
+})
+
 it('projects exact human task actions beyond initial pages and completes manual work without a Session', async () => {
   const { ctx, space } = await boot({ teamPageLimit: 1 })
   const workspace = await space.createSpace('Manual work')

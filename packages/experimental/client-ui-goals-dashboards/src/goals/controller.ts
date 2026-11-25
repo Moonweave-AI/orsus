@@ -3,7 +3,7 @@ import { Context } from '@moonweaveai/cordis'
 import {
   KeyResultBound, KeyResultNotFound, KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE, MAX_STATEMENT_CHARS,
   MAX_TITLE_CHARS, MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId, ObjectiveNotFound, ObjectivesInvalid,
-  ObjectivesLimitExceeded, type Objective, type ObjectiveNode, type ObjectiveWriteCheck } from '@moonweaveai/dsh-experimental-objectives'
+  ObjectivesLimitExceeded, type BindingReading, type Objective, type ObjectiveNode, type ObjectiveWriteCheck } from '@moonweaveai/dsh-experimental-objectives'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
@@ -13,6 +13,7 @@ import type {
   GoalsNorthStarRequest, GoalsNorthStarView, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
 } from './types.ts'
 
+import { canInheritSpaceAccess } from '../dashboards/project.ts'
 import { canServeLocalSpace, type LocalPageScope } from '../local-space.ts'
 
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
@@ -37,6 +38,14 @@ export class GoalsController extends TypertRemoteService {
    */
   constructor(ctx: Context, private readonly config: GoalsConfig & LocalPageScope) {
     super(ctx, 'goalsPage')
+    ctx.effect(() => ctx.objectives.registerResolver('task-rate', {
+      resolve: async (binding, { signal }) => {
+        if (binding.kind !== 'task-rate' || binding.scope.kind !== 'space-shared-tasks' || binding.scope.id !== config.spaceId) {
+          return { missing: true }
+        }
+        return this.sharedTaskRate(signal)
+      },
+    }), 'Goals shared task completion rate')
   }
 
   /**
@@ -196,8 +205,8 @@ export class GoalsController extends TypertRemoteService {
   }
 
   /**
-   * Add a manual numerical key result to the caller's own objective.
-   * @param request - objective identifier, result title, baseline, and target.
+   * Add a key result to the caller's own objective.
+   * @param request - objective identifier, result title, and measurement source.
    * @param signal - stops the operation before the write begins when the request is canceled.
    * @returns the identifier of the new key result.
    */
@@ -205,14 +214,29 @@ export class GoalsController extends TypertRemoteService {
   async addKeyResult(request: GoalsAddResultRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
-    const { objectiveId, title, start, goal, unit } = request ?? {}
-    if (!validId(objectiveId) || !validTitle(title) || !validValue(start) || !validValue(goal) || start === goal
-      || (unit !== undefined && (typeof unit !== 'string' || unit.trim().length > MAX_UNIT_CHARS))) throw invalid()
+    const { objectiveId, title } = request ?? {}
+    if (!validId(objectiveId) || !validTitle(title)) throw invalid()
     const id = ObjectiveId(objectiveId)
     this.requireOwned(id, member)
+    const actor = this.actor(member)
+    const authorize = this.ownedWrite(member, signal)
+    if (request.source === 'shared-task-rate') {
+      return this.mutate(async () => {
+        const created = await this.ctx.objectives.createKeyResult({
+          objectiveId: id, title: title.trim(), target: { kind: 'task-rate' },
+          binding: { kind: 'task-rate', scope: { kind: 'space-shared-tasks', id: member.spaceId } },
+        }, actor, authorize)
+        await this.ctx.objectives.refresh(created.id)
+        return created
+      })
+    }
+    if (request.source !== undefined && request.source !== 'manual') throw invalid()
+    const { start, goal, unit } = request
+    if (!validValue(start) || !validValue(goal) || start === goal
+      || (unit !== undefined && (typeof unit !== 'string' || unit.trim().length > MAX_UNIT_CHARS))) throw invalid()
     return this.mutate(() => this.ctx.objectives.createKeyResult({
       objectiveId: id, title: title.trim(), target: { kind: 'number', start, goal, ...(unit === undefined || unit.trim() === '' ? {} : { unit: unit.trim() }) },
-    }, this.actor(member), this.ownedWrite(member, signal)))
+    }, actor, authorize))
   }
 
   /**
@@ -312,6 +336,29 @@ export class GoalsController extends TypertRemoteService {
     return { kind: 'human' as const, principal: member.principalId }
   }
 
+  private sharedTaskRate(signal: AbortSignal): BindingReading {
+    const registry = this.ctx.spaceRegistry
+    const { spaceId } = this.config
+    const members = registry.listMembers(spaceId).filter((member) => {
+      const principal = registry.getPrincipal(member.principalId)
+      return member.status === 'active' && (principal?.kind === 'account' || principal?.kind === 'local-user')
+    })
+    if (members.length === 0) return { denominator: 0 }
+    let total = 0
+    let completed = 0
+    for (const task of registry.listPages(spaceId)) {
+      signal.throwIfAborted()
+      if (task.kind !== 'task' || task.lifecycle !== 'active' || task.status === null || task.status === 'cancelled'
+        || registry.pageAudience(task.id) !== 'space' || !canInheritSpaceAccess(registry, task)) continue
+      if (!members.every(member => registry.resolveReadableRevision(task.id, member.principalId, task.headRevisionId) !== undefined)) {
+        continue
+      }
+      total++
+      if (task.status === 'done') completed++
+    }
+    return total === 0 ? { denominator: 0 } : { value: completed / total, sampledAt: Date.now() }
+  }
+
   private requireOwned(id: ObjectiveId, member: VerifiedSpaceMember): void {
     const objective = this.ctx.objectives.objective(id)
     if (objective === undefined) throw forbidden()
@@ -387,6 +434,7 @@ function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | unde
     ...(objective.confidence === undefined ? {} : { confidence: objective.confidence }),
     keyResults: keyResults.map(row => ({
       id: row.id, title: row.title, target: row.target, current: row.current, state: row.state, progress: row.progress,
+      measurementSource: row.binding.kind === 'manual' ? 'manual' : 'resolver',
       ...(owned && row.binding.kind === 'manual' ? { checkIn: true } : {}),
       ...(owned && row.setBy.kind === 'human' && row.setBy.principal === viewer ? { removable: true } : {}),
       history: row.history.map(({ at, value, state, note }) => ({ at, value, state, ...(note === undefined ? {} : { note }) })),

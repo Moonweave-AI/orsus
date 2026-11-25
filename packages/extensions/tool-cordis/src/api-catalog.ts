@@ -115,6 +115,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Agent bus Service Definition. The provider stores threads and envelopes and delivers them; tools and hosts call it on behalf of a member.',
     methods: [
       {
+        signature: 'isResidentRevoked(resident: import(\'@moonweaveai/dsh-experimental-resident/types\').ResidentId): boolean',
+        description: 'Read whether a resident is barred from new Bus work.',
+        parameters: [{ name: 'resident', description: 'resident whose current Bus authorization is checked.' }],
+        returns: 'true when offboarding revoked the resident\'s access and fresh approval has not restored it.',
+      },
+      {
         signature: 'revokeResident(resident: import(\'@moonweaveai/dsh-experimental-resident/types\').ResidentId): Promise<void>',
         description: 'Durably deny sends and delivery for a departing resident and remove thread subscriptions.',
         parameters: [{ name: 'resident', description: 'identity whose access to revoke; repeating the call is harmless.' }],
@@ -176,6 +182,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'threadId', description: 'thread to read.' }, { name: 'reader', description: 'member who must be a participant.' }],
         returns: 'the thread and its envelopes, oldest first.',
         throws: ['BusError `not-participant` when `reader` is not on the thread.', 'BusError `thread-not-found` when the id is unknown.'],
+      },
+      {
+        signature: 'activity(threadIds: ReadonlySet<ThreadId>): ReadonlyMap<ThreadId, BusThreadActivity>',
+        description: 'Read the most recent envelope metadata on each requested thread. A Host caller serving a user must authorize the thread and every endpoint before disclosure. Results omit message text and delivery errors.',
+        parameters: [{ name: 'threadIds', description: 'authorized candidate thread ids.' }],
+        returns: 'the latest recorded activity for threads with envelopes.',
       },
       {
         signature: 'triggering(sessionId: SessionId, sender: MemberRef): BusTrigger | undefined',
@@ -279,6 +291,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the selection roster.',
         parameters: [],
         returns: 'Current presets, each marked when it is the default.',
+      },
+      {
+        signature: 'isSelectionLocked(id: string): boolean',
+        description: 'Check whether blank Sessions using a declared preset must retain it.',
+        parameters: [{ name: 'id', description: 'The current Session preset identity.' }],
+        returns: 'Whether this declaration fixes the selection before the first turn.',
       },
       {
         signature: 'async resolve(id?: string): Promise<AgentPreset>',
@@ -683,11 +701,23 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Space automation engine Service Definition. Providers store rules and runs and dispatch actions; consumers edit rules, feed events, and read run history.',
     methods: [
       {
-        signature: 'create(input: NewAutomationRule, editor: AutomationEditor): Promise<AutomationRule>',
+        signature: 'create(input: NewAutomationRule, editor: AutomationEditor, proposalId?: AutomationProposalId): Promise<AutomationRule>',
         description: 'Create a rule. A new rule is disabled unless `enabled` is true.',
-        parameters: [{ name: 'input', description: 'rule fields.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }],
-        returns: 'the stored rule at revision 1.',
+        parameters: [{ name: 'input', description: 'rule fields.' }, { name: 'editor', description: 'the editing principal; it must be the authorizer.' }, { name: 'proposalId', description: 'optional logged proposal to resolve atomically with the creation.' }],
+        returns: 'the new rule, or the current rule previously created for the same proposal and reviewer.',
         throws: ['AutomationInvalid when a field violates the rule limits.', 'AutomationForbidden when the editor is not the authorizer or lacks write access to the scope page.', 'AutomationLimitExceeded when a configured count is reached.'],
+      },
+      {
+        signature: 'proposalDecision(proposalId: AutomationProposalId, principal: PrincipalId): AutomationProposalDecision | undefined',
+        description: 'Read a proposal decision for one reviewer.',
+        parameters: [{ name: 'proposalId', description: 'identity of the logged proposal.' }, { name: 'principal', description: 'authenticated reviewer.' }],
+        returns: 'the committed decision, or undefined while undecided.',
+      },
+      {
+        signature: 'discardProposal(proposalId: AutomationProposalId, principal: PrincipalId): Promise<AutomationProposalDecision>',
+        description: 'Discard an undecided proposal for one reviewer.',
+        parameters: [{ name: 'proposalId', description: 'identity of the logged proposal.' }, { name: 'principal', description: 'authenticated reviewer.' }],
+        returns: 'the first committed decision, including one made by a concurrent request.',
       },
       {
         signature: 'update(id: AutomationId, patch: AutomationRulePatch, editor: AutomationEditor, expectedRevision?: number): Promise<AutomationRule>',
@@ -3514,6 +3544,62 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'orgGovernance',
+    summary: 'Organization owner operations over the Bus and recipient-scoped watchdog alerts.',
+    description: 'Organization owner operations over the Bus and recipient-scoped watchdog alerts.',
+    methods: [
+      {
+        signature: '@Remote getBoard(signal: AbortSignal): GovernanceBoard',
+        description: 'Read current authorized circles, residents, recent threads, and delivered alerts.',
+        parameters: [{ name: 'signal', description: 'cancels the read.' }],
+        returns: 'the current operator\'s board.',
+      },
+      {
+        signature: '@Remote({ resources: { \'org-bus-resident\': (request: DispatchGovernanceRequest) => request.residentId } }) async dispatch(request: DispatchGovernanceRequest, signal: AbortSignal): Promise<GovernanceThreadResult>',
+        description: 'Deliver a bounded Bus handoff using the current owner as the actual sender.',
+        parameters: [{ name: 'request', description: 'authorized recipient, objective and retry identity.' }, { name: 'signal', description: 'cancels admission before the current write.' }],
+        returns: 'the thread whose envelope the resident accepted.',
+      },
+      {
+        signature: '@Remote({ resources: { \'org-bus-thread\': (request: ChangeGovernanceThreadRequest) => request.threadId } }) async setFrozen(request: ChangeGovernanceThreadRequest, signal: AbortSignal): Promise<GovernanceThreadResult>',
+        description: 'Pause or resume future sends on a visible Bus thread.',
+        parameters: [{ name: 'request', description: 'thread and requested freeze state.' }, { name: 'signal', description: 'cancels admission before changing the thread.' }],
+        returns: 'the updated thread identity.',
+      },
+    ],
+  },
+  {
+    key: 'orgTeamTemplates',
+    summary: 'Host controller for owner-only metadata exports and explicit, repeatable Workforce drafts.',
+    description: 'Host controller for owner-only metadata exports and explicit, repeatable Workforce drafts.',
+    methods: [
+      {
+        signature: '@Remote directory(signal: AbortSignal): TemplateDirectory | null',
+        description: 'List templates\' selectable circles, residents, and local role names.',
+        parameters: [{ name: 'signal', description: 'cancels the read.' }],
+        returns: 'directory entries in the bound organization.',
+      },
+      {
+        signature: '@Remote exportTemplate(request: TemplateExportRequest, signal: AbortSignal): TemplateExport',
+        description: 'Export a circle\'s current resident roster or one resident\'s identity and role.',
+        parameters: [{ name: 'request', description: 'exact source entry selected by the owner.' }, { name: 'signal', description: 'cancels the read.' }],
+        returns: 'portable Markdown containing only names and role titles.',
+      },
+      {
+        signature: '@Remote previewTemplate(request: TemplatePreviewRequest, signal: AbortSignal): TemplatePreview',
+        description: 'Parse and normalize Markdown for review without drafting a requisition.',
+        parameters: [{ name: 'request', description: 'the source Markdown or catalog entry.' }, { name: 'signal', description: 'cancels the read.' }],
+        returns: 'fields the owner will review and the corresponding fingerprint.',
+      },
+      {
+        signature: '@Remote async importTemplate(request: TemplateImportRequest, signal: AbortSignal): Promise<TemplateImportReceipt>',
+        description: 'Confirm the reviewed roster as ordinary Workforce requisitions. Repeated requests return the same rows.',
+        parameters: [{ name: 'request', description: 'reviewed file, target circle, and selected local roles.' }, { name: 'signal', description: 'prevents drafting another row after cancellation.' }],
+        returns: 'committed entries and whether any row still needs to be retried.',
+      },
+    ],
+  },
+  {
     key: 'otel',
     summary: 'Shared transport provider.',
     description: 'Shared transport provider. Mounting creates no queue, identity, or network connection.',
@@ -4300,6 +4386,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is already archived.', 'CharterApprovalRejected when the approval\'s principal is not a human editor of the persona page.', 'CharterVerificationFailed when the approval cannot be checked.'],
       },
       {
+        signature: 'activateProbation(id: ResidentId, settledAt: number): Promise<ResidentProbationActivation>',
+        description: 'Apply a durable passing probation for a current resident enrollment.',
+        parameters: [{ name: 'id', description: 'resident whose Workforce probation passed.' }, { name: 'settledAt', description: 'epoch milliseconds of the persisted passing transition.' }],
+        returns: 'whether the change was applied, already effective, or no longer eligible.',
+      },
+      {
         signature: 'reactivate(id: ResidentId, request: { readonly approvedBy: ApprovalRef; readonly reason: string }): Promise<ResidentView>',
         description: 'Restore an archived identity in probation using its latest applied charter. Memory and Session associations stay intact. No grants are restored; the caller must obtain fresh approvals before granting access. Repeating the same approval and reason returns the restored identity without another change. A later archive requires a new approval; its archive approval and previous reactivation approval cannot be reused.',
         parameters: [{ name: 'id', description: 'archived resident to restore.' }, { name: 'request', description: 'qualified human approval and nonblank reason.' }],
@@ -4575,9 +4667,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     methods: [
       {
         signature: 'async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord>',
-        description: 'Create a reminder bound to the caller-selected Session without activating it.\n\nThe request must supply a title; a missing, blank-after-trim, or over-long title rejects with `invalid_prompt` instead of deriving one from the prompt. A Session a delegated child owns rejects with `subagent_session`, because delivery can never reach it: the child is one whose delegation depth is above zero. The record is built from the clock reading taken before the request joins the serialized queue, so a create that waits behind a longer operation keeps its request-time anchor and may already be due when the queue reaches it.',
+        description: 'Create a reminder bound to the caller-selected Session without activating it.\n\nThe request must supply a title; a missing, blank-after-trim, or over-long title rejects with `invalid_prompt` instead of deriving one from the prompt. A Session a delegated child owns rejects with `subagent_session`, because delivery can never reach it: the child is one whose delegation depth is above zero. The record is built from the clock reading taken before the request joins the serialized queue, so a create that waits behind a longer operation keeps its request-time anchor and may already be due when the queue reaches it. With `review_required`, the same write stores the reminder and pauses it until approval.',
         parameters: [{ name: 'sessionId', description: 'Original Session receiving the reminder.' }, { name: 'request', description: 'Validated tool selector, required title, and reminder content.' }, { name: 'signal', description: 'Optional cancellation checked before persistence begins, including after FIFO waits.' }],
         returns: 'The durably stored schedule. Cancellation does not roll back an in-flight write.',
+      },
+      {
+        signature: '@Remote({ resources: { session: request => request.sessionId } }) async createFromForm(request: ScheduleFormCreateRequest, signal?: AbortSignal): Promise<ScheduleRecord>',
+        description: 'Save an owner-submitted reminder form for an existing, accessible Session.',
+        parameters: [{ name: 'request', description: 'existing Session binding, instruction, title and one timing selector.' }, { name: 'signal', description: 'optional cancellation before persistence starts.' }],
+        returns: 'the durably stored schedule.',
       },
       {
         signature: '@Remote(\'list\') async list(request: ScheduleListRequest): Promise<ScheduleRecord[]>',
@@ -4587,7 +4685,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'catalog\') async catalog(): Promise<ScheduleCatalogEntry[]>',
-        description: 'Read all active and inactive Host reminders with their original Session bindings. A deleted reminder has no row, so it is absent here. Does not activate Sessions or read Session history.',
+        description: 'Read all active and inactive Host reminders with their original Session bindings. A deleted reminder has no row, so it is absent here. Includes the newest fourteen saved delivery receipts without their prompts. Does not activate Sessions or read Session history.',
         parameters: [],
         returns: 'Reminders ordered by scheduledAt ascending, then lexicographically by id.',
       },
@@ -4600,31 +4698,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'delete\') async delete(request: ScheduleDeleteRequest, signal?: AbortSignal): Promise<ScheduleDeleteResult>',
-        description: 'Delete one task belonging to the selected Session, leaving queued messages intact.\n\nThe row is removed: the task no longer schedules, leaves `list` and `catalog`, and its saved delivery records go with it. A task bound to a Session a delegated child owns stays deletable even though creation and timing edits refuse that binding, so a task stored before that rule existed remains removable.',
+        description: 'Delete one task belonging to the selected Session, leaving queued messages intact.\n\nThe row is removed: the task no longer schedules, leaves `list` and `catalog`, and its saved delivery records go with it. A task bound to a Session a delegated child owns stays deletable even though creation and timing edits refuse that binding, so a task stored before that rule existed remains removable. Discard a proposal awaiting approval through `setTrashed`.',
         parameters: [{ name: 'request', description: 'Session and exact task identity.' }, { name: 'signal', description: 'Optional cancellation checked before persistence begins, including after FIFO waits.' }],
         returns: 'Whether that Session owned a deleted task. Cancellation does not roll back an in-flight write.',
       },
       {
         signature: '@Remote({ resources: { session: request => request.sessionId } }) async setPaused(request: SchedulePauseRequest, signal?: AbortSignal): Promise<SchedulePauseResult>',
-        description: 'Pause a retained active task, or resume it at its next future recurrence. A past-due one-shot reminder becomes ready immediately after a resume.',
+        description: 'Pause a retained active task, or resume it at its next future recurrence. A past-due one-shot reminder becomes ready immediately after a resume. Resuming a pending proposal approves it. A review-bound request can only act while approval is pending.',
         parameters: [{ name: 'request', description: 'original Session, task id, and desired pause state.' }, { name: 'signal', description: 'cancels before the serialized write begins.' }],
         returns: 'the stored pause state, or a refusal that did not change the task.',
       },
       {
         signature: '@Remote({ resources: { session: request => request.sessionId } }) async setTrashed(request: ScheduleTrashRequest, signal?: AbortSignal): Promise<{ readonly stored: boolean }>',
-        description: 'Trash or restore a task and its retained records. A restored overdue one-shot becomes due immediately.',
+        description: 'Trash or restore a task and its retained records. A restored overdue one-shot becomes due immediately. Discarding or restoring a proposal preserves its approval requirement.',
         parameters: [{ name: 'request', description: 'original Session, task id, and desired trash state.' }, { name: 'signal', description: 'cancels before the serialized write.' }],
         returns: 'whether the requested state is stored.',
       },
       {
         signature: '@Remote({ resources: { session: request => request.sessionId } }) async runNow(request: ScheduleRunNowRequest, signal?: AbortSignal): Promise<ScheduleRunNowResult>',
-        description: 'Deliver one reminder immediately. A recorder crash or failed inbox flush leaves an unconfirmed admission so another request cannot send it again by accident.',
+        description: 'Deliver one reminder immediately. A recorder crash or failed inbox flush leaves an unconfirmed admission so another request cannot send it again by accident. A proposal must be approved before any delivery.',
         parameters: [{ name: 'request', description: 'original Session, task, new request id, and last observed request id.' }, { name: 'signal', description: 'cancels before admission. An accepted delivery settles independently of the caller.' }],
         returns: 'a persisted receipt outcome, an unconfirmed admission, or a refusal before admission.',
       },
       {
         signature: '@Remote(\'update\') async update(request: ScheduleUpdateRequest, signal?: AbortSignal): Promise<ScheduleUpdateResult>',
-        description: 'Update the name, instruction, and timing of an active task within the original Session binding without activating the Session or changing saved deliveries.\n\nEach supplied field replaces its stored value; an omitted field keeps it. A name or instruction change alone does not reset the committed target. A Session a delegated child owns returns the non-mutating `subagent_session` result, so an edit cannot re-arm a task bound to a Session delivery can never reach, and the Web editor can explain the refusal through the ordinary result it already renders.',
+        description: 'Update the name, instruction, and timing of an active task within the original Session binding without activating the Session or changing saved deliveries.\n\nEach supplied field replaces its stored value; an omitted field keeps it. A name or instruction change alone does not reset the committed target. A Session a delegated child owns returns the non-mutating `subagent_session` result, so an edit cannot re-arm a task bound to a Session delivery can never reach, and the Web editor can explain the refusal through the ordinary result it already renders. A proposal awaiting approval cannot be edited in place.',
         parameters: [{ name: 'request', description: 'Task binding, complete observed record, and any combination of timing, name, and instruction.' }, { name: 'signal', description: 'Cancellation checked after domain readiness and FIFO waits, before persistence begins.' }],
         returns: 'The committed record, unchanged record for a no-op, or a non-mutating input/lookup/conflict/refusal result. Storage and lifecycle failures reject; cancellation after a write starts does not roll it back.',
       },
@@ -5951,6 +6049,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Authorized planning Session identity if one exists.',
       },
       {
+        signature: '@Remote(\'startTaskPlanning\') async startTaskPlanning(request: { taskId: string; plannerId: string; expectedRevision: number; requestId: string }, signal: AbortSignal): Promise<{ sessionId: string }>',
+        description: 'Ask the assigned Agent to save a task draft for the local owner to review.',
+        parameters: [{ name: 'request', description: 'exact task, current assignee, displayed plan revision, and retry identity.' }, { name: 'signal', description: 'cancellation before prompt admission.' }],
+        returns: 'the native task planning Session, without starting a task run.',
+      },
+      {
         signature: '@Remote(\'adoptProjectPlan\') async adoptProjectPlan(request: { projectId: string expectedRevision: number draftVersion: number milestoneIds: readonly string[] taskBlueprintIds: readonly string[] requestId: string }): Promise<{ plan: StructuredPlanState }>',
         description: 'Publish the selected draft milestones and create their approved task pages.',
         parameters: [{ name: 'request', description: 'Immutable draft, selection, displayed revision and retry identity.' }],
@@ -6051,6 +6155,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read a bounded page of retained verification cases and exact report references.',
         parameters: [{ name: 'request', description: 'target identity and optional continuation cursor.' }],
         returns: 'authorized historical cases without changing their acceptance.',
+      },
+      {
+        signature: '@Remote(\'taskRunMetrics\') async taskRunMetrics(request: { readonly taskId: string; readonly runId: string; readonly actorId: string }, signal: AbortSignal): Promise<SpaceTaskRunMetrics | null>',
+        description: 'Read recorded step progress and provider-reported usage for the current Work viewer\'s attempt.',
+        parameters: [{ name: 'request', description: 'task, attempt, and the viewer selected on the trusted local product session.' }, { name: 'signal', description: 'cancellation of this observation.' }],
+        returns: 'attempt metrics, or null when the viewer or recorded Session range cannot supply them.',
+        throws: ['{RemoteError} if the caller is external, the read fails, or it is cancelled.'],
       },
       {
         signature: '@Remote(\'pageRevision\') pageRevision(request: { readonly pageId: string; readonly revisionId: string; readonly actorId: string }): { revision: RevisionRecord & { id: string } }',
@@ -6585,12 +6696,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether the session message was delivered.',
       },
       {
-        signature: '@Remote(\'loginSaml\') async loginSaml(request: { readonly spaceId: string; readonly samlResponse: string }): Promise<{ token: string; principalId: string }>',
-        description: 'Authenticate a signed assertion against the configured SAML trust.',
-        parameters: [{ name: 'request', description: 'signed SAML response.' }],
-        returns: 'a space login.',
-      },
-      {
         signature: '@Remote(\'syncDirectory\') async syncDirectory(request: { readonly spaceId: string }): Promise<{ count: number }>',
         description: 'Fetch and apply the configured directory membership.',
         parameters: [{ name: 'request', description: 'space whose directory URL is pulled.' }],
@@ -6869,9 +6974,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored agent.',
       },
       {
-        signature: 'async setMemberResponsibility(spaceId: string, principalId: string, responsibility: string, actorId: string, settings: { roleDescription?: string; collaboratorIds?: readonly string[]; displayName?: string; avatar?: AgentRecord[\'avatar\'] } = {}): Promise<MemberRecord>',
+        signature: 'async setMemberResponsibility(spaceId: string, principalId: string, responsibility: string | undefined, actorId: string, settings: { roleDescription?: string expectedRoleDescription?: string collaboratorIds?: readonly string[] displayName?: string avatar?: AgentRecord[\'avatar\'] } = {}): Promise<MemberRecord>',
         description: 'Save an existing human member\'s responsibility without creating another identity.',
-        parameters: [{ name: 'spaceId', description: 'space containing the member.' }, { name: 'principalId', description: 'existing active human.' }, { name: 'responsibility', description: 'member\'s role description.' }, { name: 'actorId', description: 'member editing themselves, or a space administrator.' }, { name: 'settings', description: 'optional description and selected collaborators; omitted fields retain their current values.' }],
+        parameters: [{ name: 'spaceId', description: 'space containing the member.' }, { name: 'principalId', description: 'existing active human.' }, { name: 'responsibility', description: 'short responsibility, or undefined to retain it.' }, { name: 'actorId', description: 'member editing themselves, or a space administrator.' }, { name: 'settings', description: 'optional description and other profile fields; a supplied baseline guards changes to the description.' }],
         returns: 'the saved membership.',
       },
       {
@@ -7501,9 +7606,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'currently readable logical projects.',
       },
       {
-        signature: 'applyPlan(input: PlanApplyRequest, authorize?: () => void): Promise<StructuredPlanState>',
+        signature: 'applyPlan(input: PlanApplyRequest, authorize?: () => void, source?: \'task_agent\'): Promise<StructuredPlanState>',
         description: 'Mutate a formal plan without creating tasks or starting execution.',
-        parameters: [{ name: 'input', description: 'formal plan action and expected revision.' }, { name: 'authorize', description: 'optional live delegation check; omitted for trusted host calls.' }],
+        parameters: [{ name: 'input', description: 'formal plan action and expected revision.' }, { name: 'authorize', description: 'optional live delegation check; omitted for trusted host calls.' }, { name: 'source', description: 'trusted Host marker for an Agent-authored task draft.' }],
         returns: 'current authorized plan history; unchanged content and repeated activation retain its revision.',
       },
       {
@@ -7786,6 +7891,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read one task execution.',
         parameters: [{ name: 'runId', description: 'run identity.' }],
         returns: 'the stored run.',
+      },
+      {
+        signature: 'findRun(runId: string): Stored<RunRecord> | undefined',
+        description: 'Look up a retained attempt without treating an unknown ID as a ledger error. Callers must separately authorize readers.',
+        parameters: [{ name: 'runId', description: 'exact attempt identity.' }],
+        returns: 'a detached run, or undefined when the ID is unknown.',
       },
       {
         signature: 'visibleSpaces(actorId: string | null, includeArchived: boolean = false): Stored<SpaceRecord>[]',
@@ -8585,9 +8696,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'bounded durable activity page.',
       },
       {
-        signature: '@Remote(\'saveHuman\') async saveHuman(request: { readonly spaceId: string; readonly actorId: string; readonly principalId: string; readonly responsibility: string; readonly roleDescription?: string; readonly collaboratorIds?: readonly string[]; readonly displayName?: string; readonly avatar?: AgentRecord[\'avatar\'] }): Promise<{ principalId: string }>',
-        description: 'Save responsibility on an existing person, retaining their people-directory identity.',
-        parameters: [{ name: 'request', description: 'existing member and their responsibility.' }],
+        signature: '@Remote(\'saveHuman\') async saveHuman(request: { readonly spaceId: string readonly actorId: string readonly principalId: string readonly responsibility?: string readonly roleDescription?: string readonly expectedRoleDescription?: string readonly collaboratorIds?: readonly string[] readonly displayName?: string readonly avatar?: AgentRecord[\'avatar\'] }): Promise<{ principalId: string }>',
+        description: 'Save fields on an existing person, retaining their people-directory identity.',
+        parameters: [{ name: 'request', description: 'existing member, fields to update, and the optional loaded role description.' }],
         returns: 'the member id after a durable save.',
       },
       {
@@ -9316,10 +9427,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>',
-        description: 'Settle probation. Activation requires the configured pass rate and passing every safety task.',
-        parameters: [{ name: 'residentId', description: 'resident in `probation`.' }, { name: 'result', description: 'evaluated count, pass rate, and safety task verdict.' }],
+        description: 'Settle probation. Activation requires the configured pass rate and passing every safety task. A passing settlement records the evaluation before updating runtime admission. Retry with the same evaluation to resume an interrupted activation without recording another transition.',
+        parameters: [{ name: 'residentId', description: 'resident whose current enrollment is in probation or has this passing settlement.' }, { name: 'result', description: 'evaluated count, pass rate, and safety task verdict.' }],
         returns: 'the updated record.',
-        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `probation`.', 'WorkforceInvalid when the pass rate is outside 0 to 1, the count is invalid, or `safetyPassed` is not a boolean.'],
+        throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the latest settlement is for a different evaluation.', 'WorkforceInvalid when evaluation fields are invalid or the runtime enrollment is not eligible to activate.'],
       },
       {
         signature: 'review(residentId: ResidentId, period: ReviewPeriod): Promise<WorkforceRecord>',
@@ -10841,7 +10952,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AgentPresetRoster',
-    declaration: 'export interface AgentPresetRoster {\n    readonly presets: readonly AgentPresetRow[];\n}',
+    declaration: 'export interface AgentPresetRoster {\n    readonly presets: readonly AgentPresetRow[];\n    readonly selectionLockedIds?: readonly string[];\n}',
   },
   {
     name: 'AgentPresetRow',
@@ -11100,6 +11211,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AutomationOrigin = {\n    readonly kind: \'native\';\n} | {\n    readonly kind: \'space-property-automation\' | \'space-button\';\n    readonly triggerId: string;\n    readonly agentId: string;\n};',
   },
   {
+    name: 'AutomationProposalDecision',
+    declaration: 'export type AutomationProposalDecision = {\n    readonly kind: \'enabled\';\n    readonly ruleId: AutomationId;\n} | {\n    readonly kind: \'discarded\';\n};',
+  },
+  {
+    name: 'AutomationProposalId',
+    declaration: 'export type AutomationProposalId = Branded<\'AutomationProposalId\'>;',
+  },
+  {
     name: 'AutomationRule',
     declaration: 'export interface AutomationRule {\n    readonly id: AutomationId;\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions: AutomationCondition;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled: boolean;\n    readonly revision: number;\n    readonly externalApproval?: ExternalApproval | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
   },
@@ -11332,6 +11451,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BusThread {\n    readonly id: ThreadId;\n    readonly topic: string;\n    readonly participants: readonly MemberRef[];\n    readonly starter: MemberRef;\n    readonly budgetRef: string;\n    readonly state: BusThreadState;\n    readonly tokensUsed: number;\n    readonly createdAt: number;\n    readonly frozenReason?: string | undefined;\n    readonly frozenBy?: MemberRef | undefined;\n}',
   },
   {
+    name: 'BusThreadActivity',
+    declaration: 'export interface BusThreadActivity {\n    readonly from: MemberRef;\n    readonly to: BusTarget;\n    readonly recipients: readonly MemberRef[];\n    readonly act: BusAct;\n    readonly hop: number;\n    readonly maxHop: number;\n    readonly createdAt: number;\n    readonly delivery: DeliveryState;\n}',
+  },
+  {
     name: 'BusThreadState',
     declaration: 'export type BusThreadState = (typeof BUS_THREAD_STATES)[number];',
   },
@@ -11394,6 +11517,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CaptureState',
     declaration: 'export type CaptureState = \'starting\' | \'scanning\' | \'waiting\' | \'paused\' | \'error\' | \'blocked\';',
+  },
+  {
+    name: 'ChangeGovernanceThreadRequest',
+    declaration: 'export interface ChangeGovernanceThreadRequest {\n    readonly threadId: ThreadId;\n    readonly frozen: boolean;\n}',
   },
   {
     name: 'ChangeResult',
@@ -12184,6 +12311,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export class DispatchDecisions {\n    constructor(private readonly ctx: Context, private readonly sessions: ExecutionSessions, private readonly timeoutMs: number);\n    dispose(): Promise<void>;\n    decide(request: DispatchDecisionRequest): Promise<DispatchChoice>;\n}',
   },
   {
+    name: 'DispatchGovernanceRequest',
+    declaration: 'export interface DispatchGovernanceRequest {\n    readonly residentId: ResidentId;\n    readonly objective: string;\n    readonly requestKey: string;\n}',
+  },
+  {
     name: 'Domain',
     declaration: 'export interface Domain<S extends DomainSpec> {\n    readonly name: string;\n    readonly global: DomainGlobalHandleOf<S>;\n    table<N extends keyof S[\'tables\'] & string>(name: N): KvTable<TableKeyOf<S, N>, TableValueOf<S, N>>;\n    transaction<T>(fn: (transaction: DomainTransaction<S>) => T & (T extends PromiseLike<unknown> ? never : unknown)): Promise<T>;\n    close(): Promise<void>;\n}',
   },
@@ -12734,6 +12865,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GoalView',
     declaration: 'export interface GoalView extends GoalSnapshot {\n    readonly roundsStarted: number;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly activation: GoalActivation;\n}',
+  },
+  {
+    name: 'GovernanceAlert',
+    declaration: 'export interface GovernanceAlert {\n    readonly id: InboxItemId;\n    readonly residentId: ResidentId;\n    readonly title: string;\n    readonly body: string;\n}',
+  },
+  {
+    name: 'GovernanceBoard',
+    declaration: 'export interface GovernanceBoard {\n    readonly circles: readonly GovernanceCircle[];\n    readonly targets: readonly GovernanceTarget[];\n    readonly threads: readonly GovernanceThread[];\n    readonly alerts: readonly GovernanceAlert[];\n    readonly watchdogAvailable: boolean;\n}',
+  },
+  {
+    name: 'GovernanceCircle',
+    declaration: 'export interface GovernanceCircle {\n    readonly id: CircleId;\n    readonly name: string;\n    readonly coordinatorId?: ResidentId;\n}',
+  },
+  {
+    name: 'GovernanceTarget',
+    declaration: 'export interface GovernanceTarget {\n    readonly id: ResidentId;\n    readonly name: string;\n    readonly circleIds: readonly CircleId[];\n    readonly canDispatch: boolean;\n}',
+  },
+  {
+    name: 'GovernanceThread',
+    declaration: 'export interface GovernanceThread {\n    readonly id: ThreadId;\n    readonly state: BusThreadState;\n    readonly circleIds: readonly CircleId[];\n    readonly route: readonly string[];\n    readonly topic?: string;\n    readonly activity?: {\n        readonly from: string;\n        readonly to: string;\n        readonly act: BusAct;\n        readonly hop: number;\n        readonly maxHop: number;\n        readonly delivery: DeliveryState;\n    };\n    readonly tokens: number;\n    readonly canResume: boolean;\n}',
+  },
+  {
+    name: 'GovernanceThreadResult',
+    declaration: 'export interface GovernanceThreadResult {\n    readonly threadId: ThreadId;\n}',
   },
   {
     name: 'GrantAction',
@@ -14081,7 +14236,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PlanApplyRequest',
-    declaration: 'export interface PlanApplyRequest {\n    readonly ownerPageId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly expectedRevision: number;\n    readonly action: \'create_draft\' | \'revise_draft\' | \'activate\' | \'accept_milestone\' | \'adopt_draft\';\n    readonly selection?: {\n        readonly draftVersion: number;\n        readonly milestoneIds: readonly string[];\n        readonly taskBlueprintIds: readonly string[];\n    };\n    readonly plan?: StructuredPlan;\n    readonly milestoneId?: string;\n    readonly basis?: string;\n}',
+    declaration: 'export interface PlanApplyRequest {\n    readonly ownerPageId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly expectedRevision: number;\n    readonly action: \'create_draft\' | \'revise_draft\' | \'activate\' | \'accept_milestone\' | \'adopt_draft\' | \'adopt_task_draft\';\n    readonly selection?: {\n        readonly draftVersion: number;\n        readonly milestoneIds: readonly string[];\n        readonly taskBlueprintIds: readonly string[];\n    };\n    readonly taskSelection?: {\n        readonly draftVersion: number;\n        readonly phaseIds: readonly string[];\n    };\n    readonly plan?: StructuredPlan;\n    readonly milestoneId?: string;\n    readonly basis?: string;\n}',
   },
   {
     name: 'PlanItemRecord',
@@ -14160,6 +14315,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PluginSpecInspection = {\n    readonly status: \'accepted\';\n    readonly kind: InstallSpecKind;\n    readonly name?: string;\n    readonly version?: string;\n    readonly description?: string;\n    readonly bundle: boolean | null;\n    readonly registry: Registry;\n    readonly host?: string;\n} | {\n    readonly status: \'refused\';\n    readonly problem: PluginInspectProblem;\n    readonly reason: string;\n    readonly registries?: Registry[];\n};',
   },
   {
+    name: 'PortableRequisitionImport',
+    declaration: 'export interface PortableRequisitionImport {\n    readonly entryKey: string;\n    readonly residentName: string;\n}',
+  },
+  {
+    name: 'PortableTemplate',
+    declaration: 'export interface PortableTemplate {\n    readonly kind: \'team\' | \'bot\';\n    readonly name: string;\n    readonly members: readonly PortableTemplateMember[];\n    readonly pausedRoutines?: readonly string[];\n}',
+  },
+  {
+    name: 'PortableTemplateMember',
+    declaration: 'export interface PortableTemplateMember {\n    readonly name: string;\n    readonly role: string;\n    readonly purpose?: string;\n}',
+  },
+  {
     name: 'PostedChat',
     declaration: 'export interface PostedChat {\n    readonly message: ChatMessage;\n    readonly trigger: TriggerEvent;\n    readonly deliveries: readonly ChatDelivery[];\n}',
   },
@@ -14205,7 +14372,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PresetDefinition',
-    declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
+    declaration: 'export interface PresetDefinition {\n    readonly id: string;\n    readonly name?: string;\n    readonly description?: string;\n    readonly order?: number;\n    readonly listed?: boolean;\n    readonly lockSelection?: boolean;\n    readonly plugins: readonly (Omit<EntryOptions, \'id\' | \'disabled\'> & {\n        id?: string;\n        disabled?: EntryOptions[\'disabled\'] | JsExpr;\n    })[];\n}',
   },
   {
     name: 'PresetId',
@@ -14925,7 +15092,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RequisitionDraft',
-    declaration: 'export interface RequisitionDraft {\n    readonly capabilities?: import(\'@moonweaveai/dsh-experimental-resident/types\').AgentCapabilityConfig | undefined;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly tools: readonly string[];\n    readonly credentials?: readonly string[] | undefined;\n    readonly scopes: readonly ScopeGrant[];\n    readonly kpis: readonly KpiBinding[];\n    readonly budget: BudgetPolicy;\n    readonly justification: string;\n    readonly kind: RequisitionKind;\n    readonly probationDays?: number | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly reviewer?: ResidentId | undefined;\n    readonly signalId?: string | undefined;\n}',
+    declaration: 'export interface RequisitionDraft {\n    readonly portableImport?: PortableRequisitionImport | undefined;\n    readonly capabilities?: import(\'@moonweaveai/dsh-experimental-resident/types\').AgentCapabilityConfig | undefined;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly tools: readonly string[];\n    readonly credentials?: readonly string[] | undefined;\n    readonly scopes: readonly ScopeGrant[];\n    readonly kpis: readonly KpiBinding[];\n    readonly budget: BudgetPolicy;\n    readonly justification: string;\n    readonly kind: RequisitionKind;\n    readonly probationDays?: number | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly reviewer?: ResidentId | undefined;\n    readonly signalId?: string | undefined;\n}',
   },
   {
     name: 'RequisitionFields',
@@ -14949,7 +15116,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ResidentChange',
-    declaration: 'export type ResidentChange = {\n    readonly kind: \'provisioned\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'charter-amended\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'archived\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'reactivated\';\n    readonly resident: ResidentView;\n};',
+    declaration: 'export type ResidentChange = {\n    readonly kind: \'provisioned\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'charter-amended\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'archived\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'reactivated\';\n    readonly resident: ResidentView;\n} | {\n    readonly kind: \'activated\';\n    readonly resident: ResidentView;\n};',
   },
   {
     name: 'ResidentChangeListener',
@@ -14962,6 +15129,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResidentIdentityMessageReader',
     declaration: 'export type ResidentIdentityMessageReader = (message: UserMessage) => ResidentIdentityFields | undefined;',
+  },
+  {
+    name: 'ResidentProbationActivation',
+    declaration: 'export type ResidentProbationActivation = \'activated\' | \'already-active\' | \'ineligible\';',
   },
   {
     name: 'ResidentState',
@@ -15205,11 +15376,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleCatalogEntry',
-    declaration: 'export type ScheduleCatalogEntry = ScheduleRecord & {\n    readonly sessionId: SessionId;\n    readonly status: \'active\' | \'inactive\';\n    readonly paused?: true;\n    readonly manualRun?: ScheduleManualRun;\n    readonly lastDelivery?: ScheduleDeliveryReceipt;\n};',
+    declaration: 'export type ScheduleCatalogEntry = ScheduleRecord & {\n    readonly sessionId: SessionId;\n    readonly status: \'active\' | \'inactive\';\n    readonly paused?: true;\n    readonly reviewRequired?: true;\n    readonly manualRun?: ScheduleManualRun;\n    readonly lastDelivery?: ScheduleDeliveryReceipt;\n    readonly recentDeliveries?: readonly ScheduleDeliveryReceipt[];\n};',
   },
   {
     name: 'ScheduleCreateRequest',
-    declaration: 'export interface ScheduleCreateRequest {\n    prompt: string;\n    title: string;\n    after_seconds?: number;\n    at?: AtInput;\n    every_seconds?: number;\n    daily?: DailyInput;\n    weekly?: WeeklyInput;\n    cron?: CronInput;\n}',
+    declaration: 'export interface ScheduleCreateRequest {\n    prompt: string;\n    title: string;\n    after_seconds?: number;\n    at?: AtInput;\n    every_seconds?: number;\n    daily?: DailyInput;\n    weekly?: WeeklyInput;\n    cron?: CronInput;\n    review_required?: boolean;\n}',
   },
   {
     name: 'ScheduleDeleteRequest',
@@ -15252,6 +15423,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScheduledToolPreparation = {\n    kind: \'dispatch\';\n    exec: ToolRunContext;\n} | {\n    kind: \'post-result\';\n    exec: ToolRunContext;\n    result: ToolExecutionResult;\n} | {\n    kind: \'final-result\';\n    exec: ToolRunContext;\n    result: ToolExecutionResult;\n};',
   },
   {
+    name: 'ScheduleFormCreateRequest',
+    declaration: 'export interface ScheduleFormCreateRequest {\n    readonly sessionId: SessionId;\n    readonly schedule: Omit<ScheduleCreateRequest, \'review_required\'>;\n}',
+  },
+  {
     name: 'ScheduleId',
     declaration: 'export type ScheduleId = Branded<\'ScheduleId\'>;',
   },
@@ -15265,7 +15440,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SchedulePauseRequest',
-    declaration: 'export interface SchedulePauseRequest {\n    readonly id: ScheduleId;\n    readonly sessionId: SessionId;\n    readonly paused: boolean;\n}',
+    declaration: 'export interface SchedulePauseRequest {\n    readonly id: ScheduleId;\n    readonly sessionId: SessionId;\n    readonly paused: boolean;\n    readonly reviewRequired?: true;\n}',
   },
   {
     name: 'SchedulePauseResult',
@@ -15281,7 +15456,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleRunNowResult',
-    declaration: 'export type ScheduleRunNowResult = {\n    readonly state: \'delivered\' | \'unconfirmed\';\n} | {\n    readonly state: \'refused\';\n    readonly code: \'schedule_not_found\' | \'schedule_ended\' | \'stale_run\' | \'subagent_session\' | \'session_archived\';\n};',
+    declaration: 'export type ScheduleRunNowResult = {\n    readonly state: \'delivered\' | \'unconfirmed\';\n} | {\n    readonly state: \'refused\';\n    readonly code: \'schedule_not_found\' | \'schedule_ended\' | \'schedule_review_required\' | \'stale_run\' | \'subagent_session\' | \'session_archived\';\n};',
   },
   {
     name: 'ScheduleTimingChange',
@@ -15293,7 +15468,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleTrashRequest',
-    declaration: 'export interface ScheduleTrashRequest {\n    readonly id: ScheduleId;\n    readonly sessionId: SessionId;\n    readonly trashed: boolean;\n}',
+    declaration: 'export interface ScheduleTrashRequest {\n    readonly id: ScheduleId;\n    readonly sessionId: SessionId;\n    readonly trashed: boolean;\n    readonly reviewRequired?: true;\n}',
   },
   {
     name: 'ScheduleUpdateContent',
@@ -16540,6 +16715,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceStats {\n    readonly buckets: DetailedBuckets;\n    readonly progress: TaskProgress | null;\n    readonly overdue: number;\n    readonly recheck: number;\n    readonly durationMs: number;\n    readonly usageCalls: number | null;\n    readonly usageTokens: number | null;\n    readonly usageCost: number | null;\n}',
   },
   {
+    name: 'SpaceTaskRunMetrics',
+    declaration: 'export interface SpaceTaskRunMetrics {\n    readonly startedSteps: number;\n    readonly completedSteps: number;\n    readonly tokens: number | null;\n    readonly costUsd: number | null;\n    readonly latestStep: {\n        readonly turn: number;\n        readonly step: number;\n        readonly startedAt: number;\n        readonly elapsedMs: number | null;\n    } | null;\n}',
+  },
+  {
     name: 'SpaceTaskSessionsValue',
     declaration: 'export interface SpaceTaskSessionsValue {\n    readonly sessions: readonly {\n        readonly sessionId: string;\n        readonly title: string;\n        readonly updatedAt: number;\n        readonly activeRunId: string | null;\n        readonly running: boolean;\n        readonly directoryMismatch?: true;\n    }[];\n}',
   },
@@ -17116,8 +17295,40 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TemplateBudget extends BudgetPolicy {\n    readonly dailyCostLimitUsd: number;\n}',
   },
   {
+    name: 'TemplateDirectory',
+    declaration: 'export interface TemplateDirectory {\n    readonly circles: readonly {\n        readonly id: CircleId;\n        readonly name: string;\n    }[];\n    readonly residents: readonly {\n        readonly id: ResidentId;\n        readonly name: string;\n    }[];\n    readonly roles: readonly string[];\n}',
+  },
+  {
+    name: 'TemplateExport',
+    declaration: 'export interface TemplateExport {\n    readonly markdown: string;\n    readonly filename: \'team.md\' | \'bot.md\';\n}',
+  },
+  {
+    name: 'TemplateExportRequest',
+    declaration: 'export type TemplateExportRequest = {\n    readonly kind: \'team\';\n    readonly circleId: CircleId;\n} | {\n    readonly kind: \'bot\';\n    readonly residentId: ResidentId;\n};',
+  },
+  {
+    name: 'TemplateImportEntry',
+    declaration: 'export interface TemplateImportEntry {\n    readonly id: RequisitionId;\n    readonly name: string;\n    readonly status: \'created\' | \'existing\';\n}',
+  },
+  {
+    name: 'TemplateImportReceipt',
+    declaration: 'export interface TemplateImportReceipt {\n    readonly entries: readonly TemplateImportEntry[];\n    readonly status: \'complete\' | \'partial\';\n}',
+  },
+  {
+    name: 'TemplateImportRequest',
+    declaration: 'export interface TemplateImportRequest extends TemplatePreviewRequest {\n    readonly fingerprint: string;\n    readonly circleId: CircleId;\n    readonly roles: readonly string[];\n}',
+  },
+  {
     name: 'TemplateOptions',
     declaration: 'export interface TemplateOptions {\n    readonly circleId?: CircleId | undefined;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly facilitator?: MemberRef | undefined;\n    readonly schedule?: RitualSchedule | undefined;\n    readonly pageTemplate?: string | undefined;\n    readonly facilitatorDelayMinutes?: number | undefined;\n}',
+  },
+  {
+    name: 'TemplatePreview',
+    declaration: 'export interface TemplatePreview {\n    readonly template: PortableTemplate;\n    readonly fingerprint: string;\n}',
+  },
+  {
+    name: 'TemplatePreviewRequest',
+    declaration: 'export interface TemplatePreviewRequest {\n    readonly markdown: string;\n}',
   },
   {
     name: 'TerminalBackend',

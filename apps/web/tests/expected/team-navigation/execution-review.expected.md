@@ -1,5 +1,12 @@
 - dialog "Confirm execution":
-  - heading "Confirm execution" [level=2]
+  - navigation "Navigation path":
+    - button "Back"
+    - list:
+      - listitem:
+        - button "Projects & tasks"
+      - listitem:
+        - button "Review the research evidence"
+    - heading "Confirm execution" [level=2]
   - button "Cancel"
   - paragraph: Run this record?
   - heading "Review the research evidence" [level=3]

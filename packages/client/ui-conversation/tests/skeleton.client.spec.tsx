@@ -138,6 +138,9 @@ function mount(
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */
     composerBlock?: { reason: string }
+    /** Task-specific blank Session copy and live locale. */
+    emptyHero?: ConversationContentProps['emptyHero']
+    heroLocale?: ReturnType<typeof createSnapshotStore<{ active: string }>>
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
   } = {},
@@ -349,6 +352,8 @@ function mount(
       ...allowAllAccess,
       useProjection: (() => undefined),
       useComposerBlock: select => select(options.composerBlock),
+      useHeroLocale: bindSnapshotSelector(options.heroLocale ?? createSnapshotStore({ active: 'zh' })),
+      ...(options.emptyHero === undefined ? {} : { emptyHero: options.emptyHero }),
       useInput,
       inputActions,
       renderSlot,
@@ -393,6 +398,28 @@ function mount(
 }
 
 describe('Hero chrome', () => {
+  it('shows the current creator task and places a starter in the native draft', () => {
+    const heroLocale = createSnapshotStore({ active: 'zh' })
+    const emptyHero = {
+      zh: { title: '创建例行任务', description: '描述任务目标', suggestions: [
+        { id: 'daily', label: '每天汇总', description: '工作日更新', prompt: '每个工作日汇总更新' },
+      ] },
+      en: { title: 'Create a recurring task', description: 'Describe the desired outcome', suggestions: [
+        { id: 'daily', label: 'Daily digest', description: 'Weekday updates', prompt: 'Summarize updates every weekday' },
+      ] },
+    }
+    const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { summaryBlank: true, emptyHero, heroLocale })
+    expect(b.view.getByRole('heading', { name: emptyHero.zh.title })).toBeTruthy()
+    expect(b.view.queryByText(zh['hero.idea1'])).toBeNull()
+    act(() => { heroLocale.set({ active: 'en' }) })
+    expect(b.view.getByRole('heading', { name: emptyHero.en.title })).toBeTruthy()
+    const suggestion = emptyHero.en.suggestions[0]!
+    fireEvent.click(b.view.getByRole('button', { name: new RegExp(suggestion.label) }))
+    expect(b.store.getSnapshot().draft).toMatchObject({ text: suggestion.prompt })
+    expect(b.sink).not.toHaveBeenCalled()
+    expect(b.view.queryByRole('button', { name: zh['hero.chooseWorkspace'] })).toBeNull()
+  })
+
   it('renders the English title and task description through the hero locale seat', () => {
     const renderSlot = vi.fn<HeroShellProps['renderSlot']>(() => null)
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot} />)

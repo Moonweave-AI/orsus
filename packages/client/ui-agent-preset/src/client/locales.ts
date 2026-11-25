@@ -8,6 +8,7 @@ export type AgentPresetSettingsKey =
   | 'builtInGroup'
   | 'customGroup'
   | 'seatHint'
+  | 'seatLocked'
   | 'headerHint'
   | 'nav'
   | 'sectionIntro'
@@ -70,6 +71,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to DSH.',
 
   seatHint: 'Choose the agent preset for your new task',
+  seatLocked: 'This Session uses a dedicated agent preset',
   headerHint: 'The agent preset chosen when this task started',
   nav: 'Agent presets',
 
@@ -144,6 +146,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   sectionIntro: '选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 DSH 的能力用「创造模式」。',
 
   seatHint: '选择新任务使用的 Agent 预设',
+  seatLocked: '此会话使用专用 Agent 预设',
   headerHint: '本任务的 Agent 预设，在任务开始时确定',
   nav: 'Agent 预设',
 

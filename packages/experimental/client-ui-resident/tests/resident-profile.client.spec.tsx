@@ -9,6 +9,7 @@ import type { ResidentFactView } from '@moonweaveai/dsh-experimental-resident-pr
 import { en, zh } from '../src/client/locales.ts'
 import type { ResidentProfilePort } from '../src/client/port.ts'
 import { ResidentProfile } from '../src/profile/ResidentProfile.tsx'
+import { CharterCreator } from '../src/profile/CharterCreator.tsx'
 import { FACT_PAGE_SIZE } from '../src/profile/Facts.tsx'
 import { formatTime } from '../src/profile/model.ts'
 import {
@@ -88,12 +89,31 @@ describe('profile reading', () => {
       ...port({ getProfile: () => Promise.resolve(ok(profile({ paused: false, canSetPaused: true }))) }),
       setPaused,
     })
-    fireEvent.click(screen.getByRole('button', { name: en['profile.pause'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['profile.actions'] }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: en['profile.pause'] }))
+    fireEvent.click(screen.getByRole('tab', { name: en['tab.config'] }))
     fireEvent.click(await screen.findByRole('button', { name: en['profile.resume'] }))
     await screen.findByRole('button', { name: en['profile.pause'] })
     expect(setPaused.mock.calls.map(([request]) => request)).toEqual([
       { residentId: RESIDENT, paused: true }, { residentId: RESIDENT, paused: false },
     ])
+  })
+
+  it('shows the saved probation pass as pending until runtime activation succeeds', async () => {
+    let state: 'probation' | 'active' = 'probation'
+    const retry = vi.fn(async () => {
+      state = 'active'
+      return true
+    })
+    const scripted = port({ getProfile: () => Promise.resolve(ok(profile({ state }))) })
+    render(<ResidentProfile residentId={RESIDENT} lifecycle="active" port={scripted} t={makeTranslate(en)}
+      loadActivation={async () => ({ retry })} />)
+    await screen.findByText(en['profile.activationPending'])
+    expect(screen.queryByText(en['profile.state.active'])).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: en['profile.activationRetry'] }))
+    await screen.findByText(en['profile.state.active'])
+    expect(screen.queryByText(en['profile.activationPending'])).toBeNull()
+    expect(retry).toHaveBeenCalledOnce()
   })
 
   it('draws the agent avatar as a rounded square with the name monogram and tolerates an empty name', async () => {
@@ -110,7 +130,7 @@ describe('profile reading', () => {
         charter: { ...base.charter, purpose: '', accountabilities: [] }, duties: [], threads: [],
       }))),
     }))
-    expect(screen.getAllByText(en['charter.none'])).toHaveLength(4)
+    expect(within(screen.getByRole('tabpanel', { name: en['tab.charter'] })).getAllByText(en['charter.none'])).toHaveLength(4)
     showTab('duties')
     expect(screen.getByText(en['duties.empty'])).toBeTruthy()
     showTab('threads')
@@ -484,6 +504,45 @@ describe('charter draft', () => {
   const submit = () => screen.getByRole('button', { name: en['draft.submit'] })
   const reason = () => screen.getByRole('textbox', { name: en['draft.reason'] })
 
+  it('stages and approves the same Host proposal from the native Conversation', async () => {
+    const access = new AbortController()
+    const current = profile()
+    const title = en['draft.creatorTitle'].replace('{name}', current.name)
+    const proposed = { ...current.charter, purpose: 'Review release evidence' }
+    const result = { proposalId: 'proposal-1', approvalId: 'approval-1', state: 'draft' as const }
+    const pendingCharter = { ...result, charter: proposed, reason: 'Audit the release' }
+    const base = port()
+    base.getProfile.mockResolvedValueOnce(ok(current)).mockResolvedValueOnce(ok({ ...current, pendingCharter }))
+    base.draftCharter.mockResolvedValue(ok(result))
+    base.getProfile.mockResolvedValue(ok({ ...current, revision: 4, charter: { ...proposed, revision: 4 } }))
+    const applyCharterProposal = vi.fn(() => Promise.resolve(ok({ residentId: RESIDENT, revision: 4 })))
+    render(<CharterCreator residentId={RESIDENT} accessSignal={access.signal}
+      port={{ ...base, applyCharterProposal }} t={makeTranslate(en)} />)
+    fireEvent.click(await within(await screen.findByRole('region', { name: title })).findByRole('button', { name: en['charter.edit'] }))
+    fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: proposed.purpose } })
+    fireEvent.change(reason(), { target: { value: pendingCharter.reason } })
+    fireEvent.click(submit())
+    expect(base.draftCharter).toHaveBeenCalledWith({
+      residentId: RESIDENT, baseRevision: 3, patch: { purpose: proposed.purpose }, reason: pendingCharter.reason,
+    }, access.signal)
+    const review = within(await screen.findByRole('region', { name: en['draft.review'] }))
+    const inline = within(screen.getByRole('region', { name: title }))
+    expect(review.getByText(current.charter.purpose)).toBeTruthy()
+    expect(review.getByText(proposed.purpose)).toBeTruthy()
+    const approve = inline.getByRole('button', { name: en['draft.apply'] })
+    vi.useFakeTimers()
+    try {
+      fireEvent.keyDown(approve, { key: 'Enter' })
+      act(() => { vi.advanceTimersByTime(1000) })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(applyCharterProposal).toHaveBeenCalledWith({
+      residentId: RESIDENT, proposalId: result.proposalId, approvalId: result.approvalId,
+    }, access.signal)
+    expect(await screen.findByText('Charter revision 4')).toBeTruthy()
+  })
+
   it('starts unchanged with submission disabled and says nothing changed', async () => {
     await edit(port())
     expect(submit()).toHaveProperty('disabled', true)
@@ -504,6 +563,9 @@ describe('charter draft', () => {
     fireEvent.click(submit())
     const saved = await screen.findByText('Draft saved (prop-1), awaiting approval. Charter revision 3 stays in effect.')
     expect(saved.getAttribute('role')).toBe('status')
+    const review = within(screen.getByRole('region', { name: en['draft.review'] }))
+    expect(review.getByText(profile().charter.purpose)).toBeTruthy()
+    expect(review.getByText('Summarize daily metrics')).toBeTruthy()
     expect(scripted.draftCharter).toHaveBeenCalledWith({
       residentId: RESIDENT,
       baseRevision: 3,

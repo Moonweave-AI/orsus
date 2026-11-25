@@ -6,11 +6,16 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
-import type { AutomationAction, AutomationEditor, AutomationId, AutomationRule, AutomationTrigger } from '@moonweaveai/dsh-experimental-automations/types'
+import type {} from '@moonweaveai/dsh-agent-preset-registry/types'
+import { AutomationNotFound, AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
+import type {
+  AutomationAction, AutomationEditor, AutomationId, AutomationProposalDecision, AutomationProposalId, AutomationRule,
+  AutomationTrigger, NewAutomationRule,
+} from '@moonweaveai/dsh-experimental-automations/types'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import type {} from '@moonweaveai/dsh-session-query'
 import type {} from '@moonweaveai/dsh-space'
-import { Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { principalOf, Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import { canWrite, pageAccess, requireMember, samplePages } from './access.ts'
 import { compileDraft, parseDraft } from './compile.ts'
@@ -19,15 +24,19 @@ import type { AutomationsConfig, AutomationsControllerConfig } from './config.ts
 import { engineAction, engineCondition, engineTrigger } from './engine.ts'
 import { conflict, forbidden, invalid, mapEngine, notFound } from './failures.ts'
 import { asNative, toCard, toRun } from './project.ts'
+import { readRuleProposal } from './proposal.ts'
 import { sampleEvent } from './sample-event.ts'
 import { canServeLocalSpace, type LocalPageScope } from '../local-space.ts'
 import type {
-  AutomationCard, AutomationList, AutomationRevisionView, CompiledDraft, EditorLimits, HistoryRequest, HistoryView,
-  RemoveRequest, RestoreRevisionRequest, RevisionsRequest, SaveRequest, TestRequest, TestView,
+  AutomationCard, AutomationList, AutomationRevisionView, CompiledDraft, EditorDraft, EditorLimits, HistoryRequest, HistoryView,
+  RemoveRequest, RestoreRevisionRequest, RevisionsRequest, RuleProposalDecisionRequest, RuleProposalRequest, RuleProposalView,
+  SaveRequest, TestRequest, TestView,
 } from './types.ts'
 
 /** Required Host services. */
 export const inject = ['automations', 'verifiedSpaceMember', 'spaceRegistry']
+
+const CATALOG_RUN_COUNT = 14
 
 export { Config } from './config.ts'
 export type { AutomationsConfig, AutomationsControllerConfig } from './config.ts'
@@ -71,11 +80,14 @@ export class AutomationsController extends TypertRemoteService {
         const access = pageAccess(this.ctx, this.spaceId, member.principalId, rule.scopePage)
         if (access.access !== 'visible') continue
         const authorizerActive = canWrite(this.ctx, rule.scopePage, rule.authorizer)
-        const latest = this.ctx.automations.runs({ ruleId: rule.id, limit: 1 })
-          .find(run => run.pageId === undefined || pageAccess(this.ctx, this.spaceId, member.principalId, run.pageId).access === 'visible')
+        const recentRuns = this.ctx.automations.runs({ ruleId: rule.id, limit: CATALOG_RUN_COUNT })
+          .filter(run => run.pageId === undefined || pageAccess(this.ctx, this.spaceId, member.principalId, run.pageId).access === 'visible')
+          .map(run => ({ id: run.id, startedAt: run.startedAt, outcome: run.outcome }))
+        const latest = recentRuns[0]
         cards.push({ ...toCard(rule, access.title, authorizerActive),
           editable: rule.origin.kind === 'native' && rule.authorizer === member.principalId && authorizerActive,
           ...(latest === undefined ? {} : { latest: { startedAt: latest.startedAt, outcome: latest.outcome } }),
+          ...(recentRuns.length === 0 ? {} : { recentRuns }),
         })
       }
       cards.sort((left, right) => right.updatedAt - left.updatedAt || left.id.localeCompare(right.id))
@@ -83,7 +95,57 @@ export class AutomationsController extends TypertRemoteService {
       return {
         rules, truncated: cards.length > rules.length, limits: this.limits(),
         pages: samplePages(this.ctx, member, this.settings.samplePageLimit, new Set(rules.map(rule => rule.scopePage))),
+        ...(principalOf(this.ctx.invocation) === undefined && this.ctx.get('sessionQuery') !== undefined
+          ? { canReviewProposals: true as const } : {}),
       }
+    })
+  }
+
+  /**
+   * Read a completed creator proposal and its current review state as a verified local reviewer.
+   * @param request - original Session and assistant reply sequence.
+   * @param signal - cancels a stale read.
+   * @returns the logged proposal and writable scope choices, or the committed review decision.
+   */
+  @Remote
+  async readProposal(request: RuleProposalRequest, signal: AbortSignal): Promise<RuleProposalView> {
+    return this.guard(signal, async () => {
+      const { id, draft, member } = await this.loggedProposal(request, signal)
+      const decision = this.ctx.automations.proposalDecision(id, member.principalId)
+      if (decision !== undefined) return this.proposalDecisionView(decision, member, draft.name)
+      const pages = samplePages(this.ctx, member, this.settings.samplePageLimit, new Set()).filter(page => page.canWrite)
+      return { kind: 'pending', draft, pages, limits: this.limits() }
+    })
+  }
+
+  /**
+   * Enable the exact logged rule with the reviewer's writable scope, or discard it without creating a rule.
+   * The persisted decision prevents replay of an Enable after a reload, a retry, or rule deletion.
+   * @param request - original assistant reply and the reviewer's decision.
+   * @param signal - cancels the read before deciding. Cancellation cannot roll back a committed decision.
+   * @returns the committed decision.
+   */
+  @Remote
+  async decideProposal(request: RuleProposalDecisionRequest, signal: AbortSignal): Promise<RuleProposalView> {
+    return this.guard(signal, async () => {
+      if (request?.kind !== 'enable' && request?.kind !== 'discard') throw invalid('proposal-decision')
+      const { id, draft, member } = await this.loggedProposal(request, signal)
+      const prior = this.ctx.automations.proposalDecision(id, member.principalId)
+      if (prior !== undefined) return this.proposalDecisionView(prior, member, draft.name)
+      if (request.kind === 'discard') {
+        return this.proposalDecisionView(await this.ctx.automations.discardProposal(id, member.principalId), member, draft.name)
+      }
+      const compiled = this.compiled({ draft: { ...draft, scopePage: request.scopePage, enabled: true } })
+      const editor = { principal: member.principalId }
+      try {
+        await this.created(member, compiled, editor, engineTrigger(compiled.trigger), compiled.actions.map(engineAction), id)
+      } catch (error: unknown) {
+        // A competing decision may have committed before Enable acquired the rule transaction.
+        if (!(error instanceof AutomationRevisionConflict || error instanceof AutomationNotFound)) throw error
+      }
+      const decision = this.ctx.automations.proposalDecision(id, member.principalId)
+      if (decision === undefined) throw conflict('proposal-decision')
+      return this.proposalDecisionView(decision, member, draft.name)
     })
   }
 
@@ -241,17 +303,57 @@ export class AutomationsController extends TypertRemoteService {
 
   private async created(
     member: VerifiedSpaceMember, compiled: CompiledDraft, editor: AutomationEditor, trigger: AutomationTrigger,
-    actions: AutomationAction[],
+    actions: AutomationAction[], proposalId?: AutomationProposalId,
   ): Promise<AutomationCard> {
     const scope = pageAccess(this.ctx, this.spaceId, member.principalId, compiled.scopePage)
     if (scope.access !== 'visible') throw notFound('scope')
     if (!canWrite(this.ctx, compiled.scopePage, member.principalId)) throw forbidden('scope-write')
-    const rule = await this.ctx.automations.create({
+    const input: NewAutomationRule = {
       scopePage: compiled.scopePage, authorizer: member.principalId, name: compiled.name, trigger,
       conditions: engineCondition(compiled.conditions), actions, enabled: compiled.enabled,
-    }, editor)
+    }
+    const rule = proposalId === undefined ? await this.ctx.automations.create(input, editor)
+      : await this.ctx.automations.create(input, editor, proposalId)
     const native = asNative(rule)
-    return toCard(native, scope.title, canWrite(this.ctx, compiled.scopePage, member.principalId))
+    const savedScope = native.scopePage === compiled.scopePage
+      ? scope : pageAccess(this.ctx, this.spaceId, member.principalId, native.scopePage)
+    if (savedScope.access !== 'visible') throw notFound('scope')
+    return toCard(native, savedScope.title, canWrite(this.ctx, native.scopePage, member.principalId))
+  }
+
+  private async loggedProposal(request: RuleProposalRequest, signal: AbortSignal): Promise<{
+    readonly id: AutomationProposalId
+    readonly draft: EditorDraft
+    readonly member: VerifiedSpaceMember
+  }> {
+    if (principalOf(this.ctx.invocation) !== undefined) throw forbidden('local-session')
+    requireMember(this.ctx, this.spaceId)
+    const query = this.ctx.get('sessionQuery')
+    if (query === undefined || readId(request?.sessionId) === undefined || !Number.isSafeInteger(request.seq) || request.seq < 0) {
+      throw invalid('proposal-reference')
+    }
+    using observation = await query.observeSession(request.sessionId, { signal })
+    signal.throwIfAborted()
+    if (observation.projections?.values.agentPreset !== 'automation-rule') throw notFound('proposal')
+    if (Number(request.seq) < Number(observation.inheritedEventCount)) throw notFound('proposal')
+    const event = observation.events[request.seq]
+    if (event?.type !== 'assistant/message' || event.surfaceOp !== 'append' || event.data.interrupted === true) throw notFound('proposal')
+    const settled = observation.events.slice(request.seq + 1).some(next => next.type === 'turn/end'
+      && next.data.turn === event.data.turn && next.data.reason.kind === 'completed')
+    if (!settled) throw notFound('proposal')
+    const draft = readRuleProposal(event.data.message.content.map(block => block.type === 'text' ? block.text : '').join(''))
+    if (draft === undefined) throw invalid('proposal-payload')
+    return {
+      id: JSON.stringify([this.spaceId, request.sessionId, request.seq]) as AutomationProposalId,
+      draft, member: requireMember(this.ctx, this.spaceId),
+    }
+  }
+
+  private proposalDecisionView(decision: AutomationProposalDecision, member: VerifiedSpaceMember, name: string): RuleProposalView {
+    if (decision.kind === 'discarded') return { ...decision, name }
+    const rule = this.ctx.automations.get(decision.ruleId)
+    const visible = rule !== undefined && pageAccess(this.ctx, this.spaceId, member.principalId, rule.scopePage).access === 'visible'
+    return { kind: 'enabled', name, ...(visible ? { ruleId: decision.ruleId } : {}) }
   }
 
   private async updated(

@@ -104,6 +104,51 @@ describe('Schedule model tools', () => {
     expect(test.resolve).not.toHaveBeenCalled()
   })
 
+  it('publishes a successful proposal for review without allowing model mutation', async () => {
+    const test = await setup()
+    const sessionId = test.agent.session.id
+    const args = { prompt: 'Check the queue', title: 'Queue check', after_seconds: 1 }
+    const created = await execute(test, 'schedule_create', { ...args, review_required: true })
+    const [proposal] = await test.service.catalog()
+    if (proposal === undefined) throw new Error('Expected a stored proposal')
+    expect(created.isError).toBe(false)
+    expect(created.value).toMatchObject({ id: proposal.id, reviewRequired: true })
+    expect(created.content).toEqual([{ type: 'text', text: JSON.stringify(created.value) }])
+    expect(proposal).toMatchObject({ sessionId, paused: true, reviewRequired: true })
+    expect((await execute(test, 'schedule_list', {})).value).toEqual([])
+    expect((await execute(test, 'schedule_update', { id: proposal.id, prompt: 'Replace' })).value)
+      .toEqual({ id: proposal.id, updated: false, code: 'schedule_not_found' })
+    expect((await execute(test, 'schedule_delete', { id: proposal.id })).value)
+      .toEqual({ id: proposal.id, deleted: false, code: 'schedule_not_found' })
+    expect(await test.service.catalog()).toEqual([proposal])
+    const malformed = await execute(test, 'schedule_create', { ...args, review_required: 'true' })
+    expect(malformed.isError).toBe(true)
+    const active = await execute(test, 'schedule_create', { ...args, review_required: false })
+    expect(active.isError).toBe(false)
+    expect(active.value).not.toHaveProperty('reviewRequired')
+    expect(await test.service.list({ sessionId })).toEqual([expect.objectContaining({ title: args.title })])
+  })
+
+  it('forces approval in the creator preset without changing the reminder tools of another Agent', async () => {
+    const test = await setup()
+    const creator = agentFor(test.ctx, 'automation-creator')
+    await mountToolSchedule(test.ctx, creator, { reviewOnly: true })
+    expect(test.ctx.tools.schemas(creator)).toMatchObject([{ name: 'schedule_create', description: expect.stringContaining('review') }])
+    const args = { prompt: 'Check the queue', title: 'Queue check', after_seconds: 1 }
+    for (const input of [args, { ...args, review_required: false }]) {
+      const result = await execute(test, 'schedule_create', input, creator)
+      expect(result.isError).toBe(false)
+      expect(result.value).toMatchObject({ reviewRequired: true })
+    }
+    expect(await test.service.catalog()).toEqual(Array.from({ length: 2 }, () => expect.objectContaining({
+      sessionId: creator.session.id, paused: true, reviewRequired: true,
+    })))
+    const result = await execute(test, 'schedule_create', args)
+    expect(result.isError).toBe(false)
+    expect(result.value).not.toHaveProperty('reviewRequired')
+    expect(await test.service.list({ sessionId: test.agent.session.id })).toHaveLength(1)
+  })
+
   it('creates a weekly JSON rule with normalized weekdays and a distinct next target', async () => {
     const test = await setup()
     const created = await execute(test, 'schedule_create', {

@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  Button, extractMarkdownPlainText, IconEditOutlineRegular, StateDot,
+  Button, extractMarkdownPlainText, IconCheckOutlineRegular, IconChecklistOutlineRegular,
+  IconCloseOutlineRegular, MarkdownText,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PendingQuestion, PlanReview, QuestionComposerProps } from './contract/slots.ts'
 import css from './PlanReviewPanel.module.css'
@@ -21,16 +22,23 @@ function tooltip(description: string | undefined): { title?: string } {
 }
 
 /**
- * Render plan review controls; the submitted document opens in the sidebar.
+ * Review the submitted Markdown and send approval or revision feedback.
  *
  * @param props - the question domain face, the narrowed plan review, and `t`.
  * @returns The plan-review takeover for this request.
  */
 export function PlanReviewPanel({ pending, review, t, renderSlot }: PlanReviewPanelProps) {
-  // Foreground decisions wait for the resolved frame; accepted Remote decisions
-  // hide the panel. A failed send re-enables the buttons and shows the error.
+  const titleId = useId()
+  const restoreFocus = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [note, setNote] = useState('')
+  const requestChanges = useCallback((button: HTMLButtonElement | null): void => {
+    if (button === null || !restoreFocus.current) return
+    restoreFocus.current = false
+    button.focus()
+  }, [])
   const settle = (send: () => Promise<void>, remote = false): void => {
     setBusy(true)
     setError(null)
@@ -45,44 +53,75 @@ export function PlanReviewPanel({ pending, review, t, renderSlot }: PlanReviewPa
         setError(cause instanceof Error ? cause.message : String(cause))
       })
   }
-  const decide = (label: string): void => {
-    settle(() => pending.answer({ answers: [{ id: review.id, selected: [label] }] }), pending.snapshot().channel === 'rpc')
+  const approve = (): void => {
+    settle(() => pending.answer({ answers: [{ id: review.id, selected: [review.approve.label] }] }),
+      pending.snapshot().channel === 'rpc')
   }
-  const summary = useMemo(() => {
-    const title = extractMarkdownPlainText(review.plan, { mode: 'first-line' })
-    const description = extractMarkdownPlainText(review.plan, { mode: 'first-paragraph' })
-    return { title, description: description === title ? '' : description }
+  const revise = (): void => {
+    const custom = note.trim()
+    if (custom === '') {
+      settle(() => pending.dismiss())
+      return
+    }
+    settle(() => pending.answer({ answers: [{ id: review.id, selected: [], custom }] }),
+      pending.snapshot().channel === 'rpc')
+  }
+  const cancelFeedback = (): void => {
+    restoreFocus.current = true
+    setEditing(false)
+  }
+  const noteKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || busy) return
+    if (event.key === 'Escape') {
+      event.stopPropagation()
+      cancelFeedback()
+    }
+  }
+  const { title, markdown } = useMemo(() => {
+    const document = review.plan.trim()
+    const title = extractMarkdownPlainText(document, { mode: 'first-line' })
+    const body = document.replace(/^#{1,6}[\t ]+[^\r\n]*(?:\r?\n|$)/, '').trim()
+    const singleParagraph = !body.includes('\n') && body === document
+      && extractMarkdownPlainText(body, { mode: 'first-paragraph' }) === title
+    return { title, markdown: singleParagraph ? '' : body }
   }, [review.plan])
+  const labels = useMemo(() => ({
+    code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') } },
+    footnotes: t('markdown.footnotes'),
+  }), [t])
 
   return (
     <div className={css.frame} data-plan-review-key={pending.key}>
       <section className={css.card} aria-label={review.question} aria-busy={busy}>
-        <div className={css.strip}>
-          <StateDot state={busy ? 'ongoing' : 'warning'} />
-          {t('plan.header')}
+        <header className={css.header}>
+          <span className={css.tile} aria-hidden="true"><IconChecklistOutlineRegular size={20} /></span>
+          <div className={css.heading}>
+            <p className={css.eyebrow}>{t('plan.header')}</p>
+            <h3 className={css.title} id={titleId}>{title}</h3>
+          </div>
           <div className={css.previewActions}>
             {renderSlot('conversation.plan-review.actions', { review, requestKey: pending.key })}
           </div>
-        </div>
-        <div className={css.summary}>
-          <h3 className={css.title}>{summary.title}</h3>
-          {summary.description !== '' && <p className={css.description}>{summary.description}</p>}
-        </div>
+        </header>
+        {markdown !== '' && <div className={css.document} data-plan-review-scroll="" role="group"
+          aria-labelledby={titleId} tabIndex={0}><MarkdownText text={markdown} labels={labels} /></div>}
+        {editing && <textarea autoFocus rows={2} className={css.note} value={note} disabled={busy}
+          aria-label={t('plan.note')} placeholder={t('plan.notePlaceholder')}
+          onChange={(event) => { setNote(event.target.value) }} onKeyDown={noteKeyDown} />}
         <div className={css.footer}>
           <div className={css.feedback} role="status">{error}</div>
           <div className={css.actions}>
-            <Button
-              variant="outline" className={css.discuss} icon={<IconEditOutlineRegular size={14} />}
-              disabled={busy} onClick={() => { settle(() => pending.dismiss()) }}
-            >
-              {t('plan.discuss')}
-            </Button>
-            <Button
-              variant="primary" {...tooltip(review.approve.description)}
-              disabled={busy} onClick={() => { decide(review.approve.label) }}
-            >
-              {t('plan.approve')}
-            </Button>
+            {editing
+              ? <>
+                <Button variant="ghost" disabled={busy} onClick={cancelFeedback}>{t('plan.cancelFeedback')}</Button>
+                <Button variant="accent" disabled={busy} onClick={revise}>{t('plan.sendFeedback')}</Button>
+              </>
+              : <>
+                <Button ref={requestChanges} variant="outline" icon={<IconCloseOutlineRegular size={14} />}
+                  disabled={busy} onClick={() => { setEditing(true) }}>{t('plan.discuss')}</Button>
+                <Button variant="accent" icon={<IconCheckOutlineRegular size={14} />} {...tooltip(review.approve.description)}
+                  disabled={busy} onClick={approve}>{t('plan.approve')}</Button>
+              </>}
           </div>
         </div>
       </section>

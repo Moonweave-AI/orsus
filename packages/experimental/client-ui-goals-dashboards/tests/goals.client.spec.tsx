@@ -2,12 +2,13 @@
 /** Goals reading, truthful history, reload failures, and obsolete request cancellation. */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate, registerDomSnapshotSerializer } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { Goals } from '../src/goals/Goals.tsx'
 import { en, zh } from '../src/goals/locales.ts'
+import type { GoalsPort } from '../src/goals/port.ts'
 import type { GoalsView } from '../src/goals/types.ts'
 import { node, port, result, view } from './goals.support.client.ts'
 
@@ -39,6 +40,32 @@ describe('Goals reading', () => {
     const root = screen.getByText('Grow adoption').closest('details')!
     fireEvent.click(root.querySelector('summary')!)
     expect(scripted.getTree).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds a bound result inside the editor and keeps the unsaved objective title', async () => {
+    const scripted = port()
+    const owned = view({ canCreate: true, viewer: 'owner' })
+    scripted.getTree.mockResolvedValue({ ok: true, value: owned })
+    const updateObjective = vi.fn<NonNullable<GoalsPort['updateObjective']>>()
+    const addKeyResult = vi.fn<NonNullable<GoalsPort['addKeyResult']>>(async () => {
+      scripted.getTree.mockResolvedValue({ ok: true, value: view({ ...owned, roots: [node({ keyResults: [
+        result({ title: 'Shared tasks', target: { kind: 'task-rate' }, measurementSource: 'resolver' }),
+      ] })] }) })
+      return { ok: true, value: { id: 'new-result' } }
+    })
+    render(<Goals port={{ ...scripted, updateObjective, addKeyResult }} t={makeTranslate(en)} />)
+    fireEvent.click(await screen.findByRole('button', { name: en.editObjective }))
+    const editor = within(screen.getByRole('dialog', { name: en.editObjective }))
+    const objective = editor.getByRole('textbox', { name: en.titleField })
+    fireEvent.change(objective, { target: { value: 'Unsaved wording' } })
+    fireEvent.change(editor.getByRole('textbox', { name: en.resultTitle }), { target: { value: 'Shared tasks' } })
+    fireEvent.click(editor.getByRole('radio', { name: en['source.resolver'] }))
+    expect(editor.queryByRole('spinbutton')).toBeNull()
+    fireEvent.click(editor.getByRole('button', { name: en.newResult }))
+    await editor.findByRole('heading', { name: 'Shared tasks' })
+    expect(addKeyResult).toHaveBeenCalledWith({ objectiveId: 'objective', title: 'Shared tasks', source: 'shared-task-rate' }, expect.any(AbortSignal))
+    expect(objective).toHaveProperty('value', 'Unsaved wording')
+    expect(updateObjective).not.toHaveBeenCalled()
   })
 
   it('shows an empty tree without inventing a north star', async () => {

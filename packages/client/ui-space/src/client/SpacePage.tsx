@@ -11,7 +11,7 @@ import { projectLink, projectScope } from './project.ts'
 import { SpaceAiReview } from './SpaceNativeWork.tsx'
 /** The workspace page: a page tree and the open page, board, or table. */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CompositionEvent, type FocusEvent, type ReactNode } from 'react'
 import {
   Button,
   FileTypeIcon,
@@ -121,6 +121,8 @@ export function SpacePage({
   resolveContentReference,
   openContentReference,
   requestNativeReview,
+  startSso,
+  saveMemberDescription,
   useResource,
 }: SpacePageProps) {
   const screen = useSpace(value => value)
@@ -550,11 +552,15 @@ export function SpacePage({
           </section>}
           {(destination === 'members' || destination === 'members-invite') && <SpaceMembers key={`${screen.spaceId}:${destination}`}
             onBack={() => { navigate('home') }} initialInvite={destination === 'members-invite'} store={store} t={t} name={screen.memberName} error={screen.error}
+            spaceId={screen.spaceId} startSso={startSso} useResource={useResource} saveDescription={saveMemberDescription}
+            spaceTitle={screen.spaces.find(space => space.id === screen.spaceId)?.title ?? t('space.label')}
             viewerRole={viewerRole} viewerId={screen.actorId} credentialIds={(snapshot?.credentials ?? []).map(item => item.principalId)}
             members={(snapshot?.members ?? []).map((member) => {
               const credential = snapshot?.credentials.find(item => item.principalId === member.principalId)
+              const principal = snapshot?.principals.find(person => person.id === member.principalId)
               return { ...member,
-                name: snapshot?.principals.find(person => person.id === member.principalId)?.displayName ?? member.principalId,
+                name: principal?.displayName ?? member.principalId,
+                human: principal?.kind === 'account' || principal?.kind === 'local-user',
                 ...(credential?.email === undefined ? {} : { email: credential.email }),
                 ...(credential?.pendingInvitation === undefined ? {} : { pendingInvitation: credential.pendingInvitation }),
               }
@@ -612,10 +618,12 @@ export function SpacePage({
                           src={agent.avatar.kind === 'image' ? screen.avatars[agent.avatar.blobId] : undefined} />
                       </button>
                     )}
-                    {agent === undefined && !standardRecord ? <Button size="sm" variant="ghost" onClick={() => {
-                      setAppearancePart('cover')
-                      setPanel('appearance')
-                    }}><IconBrowseOutlineRegular size={15} />{t('page.cover')}</Button> : null}
+                    {agent === undefined && (!standardRecord || (!isDatabase && page.kind === 'content'
+                      && page.cover === null && !page.locked
+                      && snapshot?.creatableParentPageIds.includes(page.id) === true)) ? <Button size="sm" variant="ghost" onClick={() => {
+                        setAppearancePart('cover')
+                        setPanel('appearance')
+                      }}><IconBrowseOutlineRegular size={15} />{t('page.cover')}</Button> : null}
                   </div>}
                 >
                   {agent === undefined ? <PageAppearance
@@ -683,6 +691,10 @@ export function SpacePage({
                         }
                         agent={agent}
                         t={t}
+                        nameField={<AgentNameField agent={agent} actorId={screen.actorId ?? 'owner'} drafts={screen.memberDrafts}
+                          editable={viewerRole !== undefined && viewerRole !== 'guest'
+                            && snapshot?.creatableParentPageIds.includes(agent.pageId) === true}
+                          actions={store} t={t} />}
                         onSave={input => store.saveAgent({ agentId: agent.id, ...input })}
 
                         onWork={(patch) => {
@@ -1029,9 +1041,9 @@ export function SpacePage({
             size="sm" variant="outline" className={css.databaseRowTrash} onClick={() => { void store.trash(selectedDatabaseRow.id) }}>{t('trash')}</Button>}
           <Button size="sm" variant="accent" onClick={() => { setDatabaseRow(undefined) }}>{t('space.shareDone')}</Button>
         </>}>
-        <label className={css.databaseRowTitle}><span>{t('property.name')}</span>
+        <label className={css.databaseRowTitle}><span>{t('database.rowName')}<span className={css.databaseRowRequired} aria-hidden="true">*</span></span>
           <SpacePageTitle key={selectedDatabaseRow.id} row title={selectedDatabaseRow.title} t={t}
-            label={t('property.name')} draft={screen.titleDrafts[selectedDatabaseRow.id]}
+            label={t('database.rowName')} draft={screen.titleDrafts[selectedDatabaseRow.id]}
             onDraft={(title, expected) => { store.updateTitleDraft(selectedDatabaseRow.id, title, expected) }}
             onSave={(title, expected) => store.renamePage(selectedDatabaseRow.id, title, expected)}
             onDiscard={() => { store.discardTitleDraft(selectedDatabaseRow.id) }} />
@@ -1106,9 +1118,51 @@ export function SpacePage({
         ) : null}
         {destination === 'help' ? <p>{t('help')}</p> : null}
       </Modal>
+      {page !== undefined && snapshot !== null && panel === 'database' && <Sheet open title={t('page.properties')}
+        description={t('database.schemaDescription')} closeLabel={t('confirm.cancel')} onClose={() => { setPanel(null) }}>
+        <SpacePageAttributes key={`properties:${page.id}`} page={page} snapshot={snapshot}
+          actions={store} cellDrafts={screen.cellDrafts} avatars={screen.avatars} t={t} onOpen={openPage} schemaOnly />
+        <details className={css.schemaAdvanced}>
+          <summary>{t('database.schemaAdvanced')}</summary>
+          <div className={css.settingsFields}>
+            <TriggerForm
+              agents={snapshot.agents}
+              properties={databaseProperties}
+              t={t}
+              onAdd={(propertyId, agentId) => {
+                void store.addAutomation(propertyId, agentId)
+              }}
+            />
+            <Input
+              aria-label={t('database.viewName')}
+              value={viewName}
+              onChange={(event) => {
+                setViewName(event.target.value)
+              }}
+            />
+            <Button
+              disabled={viewName.trim() === ''}
+              onClick={() => {
+                store.selectDatabaseView(null)
+                void store.saveDatabaseView({
+                  name: viewName,
+                  kind: selectedView?.kind ?? 'table',
+                  filterPropertyId: null,
+                  filterEquals: null,
+                  sortPropertyId: null,
+                  groupPropertyId: null,
+                })
+                setViewName('')
+              }}
+            >
+              {t('database.saveView')}
+            </Button>
+          </div>
+        </details>
+      </Sheet>}
       {page === undefined ? null : (
         <Modal
-          open={panel !== null && panel !== 'appearance' && panel !== 'comments'}
+          open={panel !== null && panel !== 'appearance' && panel !== 'comments' && panel !== 'database'}
           onClose={() => {
             store.closeRevisionHistory()
             setPanel(null)
@@ -1338,46 +1392,6 @@ export function SpacePage({
                   <p key={item.id}>{item.includedInPrompt ? t('citations') : item.purpose}</p>
                 ))}
 
-            </div>
-          ) : null}
-          {panel === 'database' ? (
-            <div className={css.settingsFields}>
-              {' '}
-              <p>{t('db.columns')}</p>
-              {snapshot === null ? null : <SpacePageAttributes key={`properties:${page.id}`} page={page} snapshot={snapshot}
-                actions={store} cellDrafts={screen.cellDrafts} avatars={screen.avatars} t={t} onOpen={openPage} schemaOnly />}
-              <TriggerForm
-                agents={snapshot?.agents ?? []}
-                properties={(snapshot?.databases ?? []).find(item => item.pageId === page.id)?.properties ?? []}
-                t={t}
-                onAdd={(propertyId, agentId) => {
-                  void store.addAutomation(propertyId, agentId)
-                }}
-              />
-              <Input
-                aria-label={t('database.viewName')}
-                value={viewName}
-                onChange={(event) => {
-                  setViewName(event.target.value)
-                }}
-              />
-              <Button
-                disabled={viewName.trim() === ''}
-                onClick={() => {
-                  store.selectDatabaseView(null)
-                  void store.saveDatabaseView({
-                    name: viewName,
-                    kind: selectedView?.kind ?? 'table',
-                    filterPropertyId: null,
-                    filterEquals: null,
-                    sortPropertyId: null,
-                    groupPropertyId: null,
-                  })
-                  setViewName('')
-                }}
-              >
-                {t('database.saveView')}
-              </Button>
             </div>
           ) : null}
         </Modal>
@@ -2297,6 +2311,74 @@ function agentTabLabel(tab: 'chat' | 'activity' | 'settings', t: SpaceTranslate)
   return t('agent.settings')
 }
 
+function useAgentTextCommit(commit: (value: string) => void) {
+  const composition = useRef<'active' | 'blurred' | null>(null)
+  return {
+    onCompositionStart: () => { composition.current = 'active' },
+    onCompositionEnd: ({ currentTarget }: CompositionEvent<HTMLInputElement>) => {
+      const deferred = composition.current === 'blurred'
+      composition.current = null
+      if (deferred) commit(currentTarget.value)
+    },
+    onBlur: ({ currentTarget }: FocusEvent<HTMLInputElement>) => {
+      if (composition.current === null) commit(currentTarget.value)
+      else composition.current = 'blurred'
+    },
+  }
+}
+
+function AgentNameField({ agent, actorId, drafts, editable, actions, t }: {
+  readonly agent: AgentRecord & { id: string }
+  readonly actorId: string
+  readonly drafts: SpaceScreen['memberDrafts']
+  readonly editable: boolean
+  readonly actions: Pick<SpaceActions, 'saveAgent' | 'editMemberDraft' | 'beginMemberDraft' | 'finishMemberDraft'>
+  readonly t: SpaceTranslate
+}) {
+  const { id: agentId, spaceId } = agent
+  const key = JSON.stringify([spaceId, actorId, agentId])
+  const draft = drafts[key]
+  const value = draft?.changes.name ?? agent.name
+  const failed = draft?.error != null
+  const pending = (draft?.pending ?? 0) > 0
+  const submitted = useRef(false)
+  const baseline = { name: agent.name, duty: agent.duty }
+  function save(raw: string): void {
+    const name = raw.trim()
+    if (!editable || pending || submitted.current || name === '' || draft === undefined) return
+    if (name === agent.name) {
+      actions.finishMemberDraft(key, { name: raw }, null)
+      return
+    }
+    submitted.current = true
+    const changes = { name }
+    actions.editMemberDraft(key, changes, baseline)
+    actions.beginMemberDraft(key)
+    function settle(saved: boolean): void {
+      submitted.current = false
+      actions.finishMemberDraft(key, changes, saved ? null : t('editor.saveFailed'))
+    }
+    void actions.saveAgent({ agentId, ...changes, expectedName: draft.expectedName }, { actorId, spaceId })
+      .then(settle, () => { settle(false) })
+  }
+  const commit = useAgentTextCommit((raw) => { if (!failed) save(raw) })
+  return <>
+    <ManagementField label={t('agent.createName')} icon={<IconAgentPresetOutlineRegular size={15} />}>
+      <input className={css.agentInlineInput} aria-label={t('agent.createName')} aria-invalid={failed} value={value}
+        readOnly={!editable || pending} {...commit}
+        onChange={(event) => { actions.editMemberDraft(key, { name: event.target.value }, baseline) }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur()
+        }} />
+    </ManagementField>
+    {failed && <div className={css.managementActions} role="alert">
+      <span>{draft.error}</span>
+      <Button size="sm" variant="ghost" disabled={!editable || pending || value.trim() === ''}
+        onClick={() => { save(value) }}>{t('editor.retry')}</Button>
+    </div>}
+  </>
+}
+
 function AgentFields({
   loadPermissionPresets,
   models,
@@ -2309,6 +2391,7 @@ function AgentFields({
   agent,
   agents,
   t,
+  nameField,
   onSave,
   onWork,
   onSpawn,
@@ -2324,6 +2407,7 @@ function AgentFields({
   readonly onReloadModels: () => Promise<void>
   readonly agent: AgentRecord & { id: string }
   readonly t: SpaceTranslate
+  readonly nameField: ReactNode
   readonly onSave: (input: Partial<{
     name: string
     duty: string
@@ -2371,11 +2455,13 @@ function AgentFields({
       if (patch.shareLevel !== undefined) setShareLevel(value => value === patch.shareLevel ? current.shareLevel : value)
     })
   }
+  const dutyCommit = useAgentTextCommit((value) => { if (value !== agent.duty) save({ duty: value }) })
   return <div className={css.agentSettings}>
     <div className={css.managementFields}>
+      {nameField}
       <ManagementField label={t('agent.duty')} icon={<IconDeliverDocRegular size={15} />}>
         <input className={css.agentInlineInput} aria-label={t('agent.duty')} value={duty}
-          onChange={(event) => { setDuty(event.target.value) }} onBlur={() => { save({ duty }) }} />
+          onChange={(event) => { setDuty(event.target.value) }} {...dutyCommit} />
       </ManagementField>
       <ManagementField label={t('agent.model')} icon={<IconAgentPresetOutlineRegular size={15} />}>
         <AgentModelPicker models={models} error={modelError} loading={modelLoading} value={modelId} t={t}

@@ -21,6 +21,8 @@ type SettledToolBlock = Extract<ToolBlock, { kind: 'tool-result' }>
 export interface ScheduleCreateCardModel {
   /** Created task narrowed from the settled result, or undefined when the result carries none. */
   readonly task: ScheduleRecord | undefined
+  /** Whether the successful tool result recorded a proposal requiring human enablement. */
+  readonly reviewRequired?: true
   /** Single-line task title from the result, the call arguments, or the wire tool name. */
   readonly title: string
   /** Raw model-facing result text of a settled call, when it is one text block. */
@@ -144,9 +146,11 @@ export function scheduleCreateCardModel(block: ToolBlock, toolName: string): Sch
     ? block.call?.argsRaw ?? ''
     : block.phase === 'start' ? block.argsRaw : ''
   const output = settled ? resultText(block) : null
-  const task = settled ? narrowScheduleRecord(parseJson(output ?? '')) : undefined
+  const value = output === null ? undefined : parseJson(output)
+  const task = narrowScheduleRecord(value)
   return {
     task,
+    ...(task !== undefined && isRecord(value) && value.reviewRequired === true ? { reviewRequired: true } : {}),
     title: task === undefined ? pendingTitle(argsRaw) ?? toolName : taskName(task),
     output,
   }

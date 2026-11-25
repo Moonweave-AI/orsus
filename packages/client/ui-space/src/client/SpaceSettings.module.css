@@ -1,0 +1,26 @@
+.dangerZone { display: grid; gap: 12px; width: min(100%, 560px); padding-block: 14px; }
+.dangerZone h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.dangerRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.dangerRow p { flex: 1 1 300px; min-width: 0; margin: 0; color: var(--dsw-alias-label-secondary); }
+button.dangerAction, button.dangerAction:hover:not(:disabled), button.dangerAction:active:not(:disabled) {
+  background: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+button.dangerAction:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 85%, var(--dsw-alias-label-primary)); }
+.dangerNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-block-end: 6px;
+  padding: 10px 12px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-state-error-tertiary);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.dangerNotice > svg { flex: none; margin-block-start: 2px; color: var(--dsw-alias-state-error-primary); }
+.dangerNotice strong { font-weight: 500; }
+.dangerNotice p { margin: 2px 0 0; color: var(--dsw-alias-label-secondary); }
+.error { margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 13px; }

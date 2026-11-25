@@ -36,6 +36,7 @@ function ports(ctx: Context): void {
     threads: () => [],
     archive: () => Promise.reject(new Error('unused')),
     reactivate: () => Promise.reject(new Error('unused')),
+    activateProbation: () => Promise.reject(new Error('unused')),
     validateCharter: () => Promise.resolve(),
     registerCharterResolver: () => () => undefined,
     registerIdentityMessage: () => () => undefined,

@@ -67,6 +67,8 @@ The plugin needs `storageDomain`, `duties`, `humanInbox`, and `spaceRegistry`. E
 
 The service is an in-process capability for trusted Host plugins. Operations that change a rule take an `AutomationEditor` with the editing principal; the package trusts the caller to pass the real principal.
 
+Pass the logged `AutomationProposalId` to `create` to record approval in the same transaction as the rule and revision. `discardProposal` records an outcome without creating a rule. Each reviewer's first `AutomationProposalDecision` persists even after the rule is deleted.
+
 | Member | Purpose |
 |---|---|
 | `create` / `update` / `remove` | Manage a stored rule. Only the rule's authorizer may edit it, and that principal must have write access to the scope page. A new rule is disabled unless `enabled` is true. Pass the revision the user read to `update` or `remove` when editing or deleting a displayed rule. The service checks the current authorizer, scope access, and expected revision at the transaction before writing. |

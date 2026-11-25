@@ -24,6 +24,11 @@ const call = { type: 'tool/call', seq: 12, data: { turn: 1, name: 'exit_plan_mod
 const plan = submittedPlan(call)!
 const target = { session: { kind: 'session' as const, sessionId: 'session / 中文' as SessionId }, callId: plan.callId }
 const t = makeTranslate(en, commonEn)
+const noPendingReview = {
+  sessionId: target.session.sessionId,
+  useSessionStatus: (select => select(new Map())) satisfies Parameters<typeof PlanPreview>[0]['useSessionStatus'],
+}
+
 
 function planHook(plans: readonly typeof plan[]): Parameters<typeof PlanCards>[0]['usePlans'] {
   const source = createSnapshotStore(plans)
@@ -285,7 +290,7 @@ describe('plan entry points and document', () => {
     const address = reviewPreviewAddress(target.session.sessionId, 'window:question:1')
     expect(isReviewPreviewAddress(address)).toBe(true)
     expect(isReviewPreviewAddress(planAddress(target))).toBe(false)
-    const props = { t, useResource: () => ({ status: 'none' }),
+    const props = { ...noPendingReview, t, useResource: () => ({ status: 'none' }),
       useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address, params: { planReview: { title: plan.title, markdown } } } } }),
     }
     const view = render(<PlanPreview {...props as unknown as Parameters<typeof PlanPreview>[0]} />)
@@ -308,7 +313,7 @@ describe('plan entry points and document', () => {
   })
   it('shows restored Markdown and its heading as the tab title', () => {
     const props = {
-      t, useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address: planAddress(target) } } }),
+      ...noPendingReview, t, useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address: planAddress(target) } } }),
       useResource: () => ({ status: 'live', value: plan }),
     }
     render(<PlanPreview {...props as unknown as Parameters<typeof PlanPreview>[0]} />)
@@ -324,7 +329,7 @@ describe('plan entry points and document', () => {
     expect(screen.getByText('Plan')).toBeTruthy()
   })
   it.each([en, zh])('localizes plan failures and unavailable providers', (dictionary) => {
-    const props = { t: makeTranslate(dictionary, commonEn),
+    const props = { ...noPendingReview, t: makeTranslate(dictionary, commonEn),
       useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address: planAddress(target) } } }),
     }
     const view = render(<PlanPreview {...{ ...props, useResource: () => ({ status: 'loading' }) } as unknown as Parameters<typeof PlanPreview>[0]} />)

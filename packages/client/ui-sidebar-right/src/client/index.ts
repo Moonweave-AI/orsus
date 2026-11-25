@@ -158,6 +158,7 @@ export function apply(ctx: ClientContext): void {
       autoFullscreen: () => autoFullscreen,
       openWithFocus: (sessionId, open) => { openWithPaneFocus(document, sessionId, open) },
       closeWithFocus: (sessionId, paneId, close) => { closeWithPaneFocus(document, sessionId, paneId, close) },
+      closedTab: (sessionId, tabId) => { ctx.get('navigationTrail')?.closeCurrent(`sidebar-right:${sessionId}:${tabId}`) },
       visitTab: (sessionId, tab, restore) => {
         ctx.get('navigationTrail')?.visit({
           id: `sidebar-right:${sessionId}:${tab.id}`,

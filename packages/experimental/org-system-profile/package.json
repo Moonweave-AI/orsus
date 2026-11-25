@@ -68,6 +68,7 @@
     "@moonweaveai/dsh-experimental-tool-workforce": "workspace:*",
     "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
     "@moonweaveai/dsh-experimental-workforce": "workspace:*",
+    "@moonweaveai/dsh-persona": "workspace:*",
     "@moonweaveai/dsh-skill-filesystem": "workspace:*",
     "@moonweaveai/dsh-tool-skill": "workspace:*",
     "@moonweaveai/dsh-tool-todo": "workspace:*"

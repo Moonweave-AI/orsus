@@ -414,14 +414,39 @@
   flex-direction: row;
   align-items: center;
   border: 0;
-  border-bottom: 1px solid var(--dsx-hairline);
   border-radius: 0;
   background: transparent;
 }
-.section[data-full-page] .card:last-child { border-bottom: 0; }
-.section[data-full-page] .cardMain { min-width: 0; padding: 10px 0; }
+.section[data-full-page] .cardMain {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.presetMark {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsx-cat-sky-tint);
+  color: var(--dsx-cat-sky-text);
+  font: var(--dsx-type-card);
+}
+
+.cardActive .presetMark {
+  background: var(--dsx-cat-amber-tint);
+  color: var(--dsx-cat-amber-text);
+}
+
+.section[data-full-page] .cardDesc { grid-column: 2; -webkit-line-clamp: 2; }
+
 .section[data-full-page] .cardName { font: var(--dsx-type-ui); }
-.section[data-full-page] .cardFoot { padding: 4px 0 4px 12px; }
+.section[data-full-page] .cardFoot { border: 0; padding: 4px 0 4px 12px; }
 @media (max-width: 560px) {
   .section[data-full-page] .card { flex-direction: column; align-items: stretch; }
   .section[data-full-page] .cardFoot { padding-inline-start: 0; }

@@ -127,6 +127,10 @@ export function Facts({ residentId, port, t }: FactsProps): ReactNode {
     || [fact.statement, ...fact.entities].some(text => text.toLocaleLowerCase().includes(needle)))
   return (
     <section className={css.section} aria-labelledby="resident-facts">
+      <div className={css.memoryPolicy}>
+        <h3 className={css.heading}>{t('facts.governance')}</h3>
+        <p className={css.secondary}>{t('facts.governanceDescription')}</p>
+      </div>
       <div className={css.sectionHead}>
         <h3 id="resident-facts" className={css.heading}>{t('facts.title')}</h3>
         {list.items.length === 0 ? null : <input type="search" className={css.search}

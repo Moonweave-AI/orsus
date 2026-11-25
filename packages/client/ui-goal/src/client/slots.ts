@@ -9,7 +9,7 @@
 
 import type { RemoteResult } from '@moonweaveai/dsh-api-remotes/client'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
-import type { GoalActivation, GoalId } from '@moonweaveai/dsh-goal/client'
+import type { GoalActivation, GoalId, GoalRef } from '@moonweaveai/dsh-goal/client'
 
 /**
  * The one failure the strip reports without a wire call: the session projects
@@ -59,8 +59,12 @@ export interface GoalBarActions {
    * @returns the acknowledged mutation or its failure.
    */
   onComplete?: () => Promise<GoalActionResult>
-  /** Clear the current goal (tombstone). */
-  onClear: () => Promise<GoalActionResult>
+  /**
+   * Clear the goal revision the user reviewed.
+   * @param expected - id and revision shown when confirmation opened.
+   * @returns the acknowledged mutation or its failure.
+   */
+  onClear: (expected: GoalRef) => Promise<GoalActionResult>
 }
 
 /** Injected business face of the GoalBar dock entry. */

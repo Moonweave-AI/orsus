@@ -32,7 +32,7 @@ const SESSION = 's-test' as SessionId
 const t = ((key: string) => key) as Parameters<typeof guideDefinition>[0]
 
 /** A controller over a real registry and a real store, adopted as the runtime mints it. */
-function harness(visitTab?: NonNullable<SidebarRightHost['visitTab']>) {
+function harness(host: Pick<SidebarRightHost, 'visitTab' | 'closedTab'> = {}) {
   const ctx = new Context()
   const tabs = new SidebarRightTabRegistry(ctx)
   tabs.register(guideDefinition(t))
@@ -51,7 +51,7 @@ function harness(visitTab?: NonNullable<SidebarRightHost['visitTab']>) {
     autoFullscreen: () => false,
     openWithFocus: (_sessionId, open) => { open() },
     closeWithFocus: (_sessionId, _paneId, close) => { close() },
-    ...(visitTab === undefined ? {} : { visitTab }),
+    ...host,
   })
   const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed' })).create()
   // The runtime mints the Session's store before any seat renders, and the plugin adopts it.
@@ -85,9 +85,25 @@ function harness(visitTab?: NonNullable<SidebarRightHost['visitTab']>) {
 }
 
 describe('SidebarRightController — opening', () => {
+  it('reports explicit close after removal and preserves focus-independent folding', () => {
+    const closedTab = vi.fn<NonNullable<SidebarRightHost['closedTab']>>()
+    const h = harness({ closedTab })
+    h.publish()
+    h.controller.openResource('dsh-resource://file/review')
+    const tabId = h.tabOf('review')
+    closedTab.mockImplementation(() => { expect(h.titles()).not.toContain('review') })
+
+    h.controller.toggleExpanded()
+    expect(closedTab).not.toHaveBeenCalled()
+    h.controller.close(tabId)
+    h.controller.close(tabId)
+
+    expect(closedTab).toHaveBeenCalledExactlyOnceWith(SESSION, tabId)
+  })
+
   it('restores a closed drawer resource from its recorded address and navigation parameters', () => {
     const visit = vi.fn<NonNullable<SidebarRightHost['visitTab']>>()
-    const h = harness(visit)
+    const h = harness({ visitTab: visit })
     h.publish()
     const address = 'dsh-resource://file/first'
     const params = { line: 11 }
@@ -739,7 +755,8 @@ describe('explicit tab resource cleanup', () => {
   })
 
   it.each(['close', 'replace'] as const)('preserves a tab when its synchronous %s handler throws', (operation) => {
-    const h = harness()
+    const closedTab = vi.fn<NonNullable<SidebarRightHost['closedTab']>>()
+    const h = harness({ closedTab })
     h.adopt(SESSION, h.instance)
     h.publish()
     h.controller.openResource('dsh-resource://file/session/s-test/terminal')
@@ -750,6 +767,7 @@ describe('explicit tab resource cleanup', () => {
       else h.controller.openTab('guide', { replaceTab: tabId, revealIfOpened: false })
     }
     expect(perform).toThrow('cannot retain cleanup')
+    expect(closedTab).not.toHaveBeenCalled()
     expect(h.layout().tabs[tabId]).toBeDefined()
     release()
     perform()

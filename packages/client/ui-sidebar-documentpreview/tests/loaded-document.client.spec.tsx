@@ -54,3 +54,19 @@ it('shows authorized HTML in a sandbox and switches to its literal source', () =
   expect(container.querySelector('iframe')).toBeNull()
   expect(screen.getByText(source)).toBeDefined()
 })
+
+it('settles a failed Office conversion with one message and keeps the original download', () => {
+  const data = 'd29yZA=='
+  mount('docs/notes.docx', {
+    kind: 'bytes',
+    mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    data,
+    previewError: 'Engine diagnostic',
+  })
+  expect(screen.getByRole('alert').textContent).toBe(en.previewConversionFailed)
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText('Engine diagnostic')).toBeNull()
+  const download = screen.getByRole('link', { name: en.downloadOriginal })
+  expect(download.getAttribute('download')).toBe('notes.docx')
+  expect(download.getAttribute('href')).toBe(`data:application/octet-stream;base64,${data}`)
+})

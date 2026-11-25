@@ -6,7 +6,7 @@ import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular,
-  IconEditOutlineRegular, MarkdownText,
+  IconEditOutlineRegular, IconNewChatOutlineRegular, MarkdownText,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { planReviewOf, type QuestionAnswer, type QuestionCardSnapshot, type QuestionComposerProps } from './contract/slots.ts'
 import type { PendingQuestion } from './contract/slots.ts'
@@ -429,15 +429,28 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
     submitDrafts(nextDrafts)
   }
 
+  const chooseByNumber = (event: KeyboardEvent<HTMLElement>): void => {
+    if (minimized || locked || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
+      || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+      || !(event.target instanceof HTMLElement) || event.target.closest('input, textarea, select, [contenteditable]') !== null
+      || !/^[1-9]$/.test(event.key)) return
+    const option = question.options?.[Number(event.key) - 1]
+    if (option === undefined) return
+    event.preventDefault()
+    choose(option.label)
+  }
+
   return (
     <div className={css.frame} data-question-key={pending.key}>
       <section
         className={clsx(css.card, minimized && css.cardMinimized)}
         aria-labelledby={`question-${pending.key}-${String(index)}`}
+        onKeyDown={chooseByNumber}
       >
         <header className={css.header}>
+          <span className={css.tile} aria-hidden="true"><IconNewChatOutlineRegular size={20} /></span>
           <div className={css.headingBlock}>
-            {question.header !== undefined && <div className={css.eyebrow}>{question.header}</div>}
+            <div className={css.eyebrow}>{question.header ?? t('question.eyebrow')}</div>
             <h2 className={css.title} id={`question-${pending.key}-${String(index)}`}>
               {question.question}
             </h2>
@@ -506,6 +519,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
                       role={question.multiSelect === true ? 'checkbox' : 'radio'}
                       aria-checked={selected}
                       aria-label={display.label}
+                      aria-keyshortcuts={optionIndex < 9 && !locked ? String(optionIndex + 1) : undefined}
                       disabled={locked}
                       onClick={() => { choose(option.label) }}
                       onKeyDown={(event) => {
@@ -617,11 +631,11 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions }: Questi
               {/* A review card has nothing to send: the pager alone walks the record. */}
               {review === undefined && (
                 <div className={css.footerActions}>
-                  <Button variant="outline" disabled={busy !== null} onClick={skipQuestion}>
+                  <Button variant="ghost" disabled={busy !== null} onClick={skipQuestion}>
                     {t('action.skip')}
                   </Button>
                   <Button
-                    variant="primary"
+                    variant="accent"
                     disabled={busy !== null || !answered(draft) || (index === questions.length - 1 && !canSubmit)}
                     onClick={continueFlow}
                   >

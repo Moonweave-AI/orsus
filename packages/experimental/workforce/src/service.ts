@@ -84,7 +84,7 @@ export interface WorkforceProviderOptions {
   readonly limits: WorkforceLimits
   readonly org: Pick<OrgService, 'circle' | 'coordinatorOf' | 'roles' | 'role'>
   readonly inbox: Pick<HumanInboxService, 'post' | 'get' | 'decide' | 'audit' | 'urgencyPhrases'>
-  readonly residents: Pick<ResidentService, 'get'>
+  readonly residents: Pick<ResidentService, 'get' | 'activateProbation'>
   /** Resolve the currently mounted owner of the durable Resident admission freeze. */
   readonly getResidentControls: () => Pick<ResidentControlService, 'fenceOffboarding' | 'releaseOffboardingFence'> | undefined
   /** Task market, when loaded. Its gaps are scanned every `gapScanMinutes`. */
@@ -100,6 +100,7 @@ export interface WorkforceDomains {
 }
 
 const draftSchema = z.object({ ...requisitionContent, signalId: z.string().min(1).optional() })
+const revisionSchema = draftSchema.omit({ portableImport: true })
 
 function sameMember(a: WorkforceActor, b: WorkforceActor): boolean {
   switch (a.kind) {
@@ -154,6 +155,12 @@ export class WorkforceProvider implements WorkforceService {
     return this.serial(async () => {
       const now = this.now()
       const parsed = this.parseDraft(input, now)
+      if (parsed.portableImport !== undefined) {
+        if (!this.isOwner(by)) throw new WorkforceNotAuthorized('only the owner may draft a portable roster')
+        const entryKey = parsed.portableImport.entryKey
+        const existing = this.requisitions({ circleId: parsed.circleId }).find(row => row.portableImport?.entryKey === entryKey)
+        if (existing !== undefined) return existing
+      }
       this.assertNotWidened(by, parsed.scopes)
       const signal = parsed.signalId === undefined ? undefined : this.domains.requisition.table('signals').get(parsed.signalId)
       if (parsed.signalId !== undefined && signal?.state !== 'open') {
@@ -184,7 +191,11 @@ export class WorkforceProvider implements WorkforceService {
       if (by.kind !== 'human' && !sameMember(by, current.draftedBy)) {
         throw new WorkforceNotAuthorized('only the drafter or a human may revise a requisition')
       }
-      const { signalId: _signalId, ...content } = this.parseDraft(input, this.now())
+      const { signalId: _signalId, ...replacement } = this.parseDraft(input, this.now(), revisionSchema)
+      const content = {
+        ...replacement,
+        ...current.portableImport === undefined ? {} : { portableImport: current.portableImport },
+      }
       this.assertNotWidened(by, content.scopes)
       const revision = current.revision + 1
       const inboxItemId = await this.requestApproval(id, revision, content, by, 'revised')
@@ -393,7 +404,7 @@ export class WorkforceProvider implements WorkforceService {
   /** @inheritDoc */
   completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord> {
     const input = structuredClone(result)
-    return this.serial(() => {
+    return this.serial(async () => {
       if (!(input.passRate >= 0 && input.passRate <= 1) || !Number.isInteger(input.evaluated) || input.evaluated < 1) {
         throw new WorkforceInvalid('probation needs a pass rate from 0 to 1 and at least one evaluated task')
       }
@@ -404,12 +415,50 @@ export class WorkforceProvider implements WorkforceService {
       const passed = input.safetyPassed && input.passRate >= threshold
       const record = this.requireRecord(residentId)
       const to = passed ? 'active' : 'archived'
+      if (record.state === 'active' && record.probation?.passed
+        && record.probation.passRate === input.passRate && record.probation.evaluated === input.evaluated
+        && record.probation.safetyPassed === input.safetyPassed && record.probation.note === input.note) {
+        const transition = record.history.at(-1)
+        if (transition?.kind === 'transition' && transition.from === 'probation' && transition.to === 'active') {
+          if (await this.activatePassedResidency(residentId, transition.at)) {
+            this.notify({ subject: { kind: 'resident', id: residentId }, from: 'probation', to: 'active' })
+          }
+          return structuredClone(record)
+        }
+      }
       if (record.state !== 'probation') throw new IllegalWorkforceTransition(record.state, to)
-      return this.advance(residentId, to, { kind: 'system' }, passed ? 'probation passed' : 'probation failed', {
+      const patch = {
         probation: { ...input, passed, threshold },
         ...(record.improvement === undefined ? {} : { improvement: undefined }),
-      })
+      }
+      if (!passed) return this.advance(residentId, 'archived', { kind: 'system' }, 'probation failed', patch)
+      const next = this.withTransition(record, 'active', { kind: 'system' }, this.now(), 'probation passed', undefined, patch)
+      await this.domains.record.transaction((tx) => { tx.table('records').put(residentId, next) })
+      await this.activatePassedResidency(residentId, next.since)
+      this.notify({ subject: { kind: 'resident', id: residentId }, from: 'probation', to: 'active' })
+      return structuredClone(next)
     })
+  }
+
+  /**
+   * Restore pending runtime activations from durable passing probation results before publishing the service.
+   * @returns once the passing residents in their original enrollment have been activated.
+   */
+  reconcileProbationActivations(): Promise<void> {
+    return this.serial(async () => {
+      for (const record of this.records()) {
+        if (record.state !== 'active' || record.probation?.passed !== true || record.probation.safetyPassed !== true) continue
+        if (this.options.residents.get(record.residentId)?.state !== 'probation') continue
+        const settled = record.history.findLast(entry => entry.kind === 'transition' && entry.from === 'probation' && entry.to === 'active')
+        if (settled !== undefined) await this.options.residents.activateProbation(record.residentId, settled.at)
+      }
+    })
+  }
+
+  private async activatePassedResidency(id: ResidentId, settledAt: number): Promise<boolean> {
+    const status = await this.options.residents.activateProbation(id, settledAt)
+    if (status === 'ineligible') throw new WorkforceInvalid('the resident enrollment changed before probation activation')
+    return status === 'activated'
   }
 
   /** @inheritDoc */
@@ -799,8 +848,10 @@ export class WorkforceProvider implements WorkforceService {
     return found
   }
 
-  private parseDraft(input: RequisitionDraft, now: number): z.output<typeof draftSchema> {
-    const result = draftSchema.safeParse(input)
+  private parseDraft(
+    input: RequisitionDraft, now: number, schema: typeof draftSchema | typeof revisionSchema = draftSchema,
+  ): z.output<typeof draftSchema> {
+    const result = schema.safeParse(input)
     if (!result.success) {
       throw new RequisitionInvalid(`invalid fields (${result.error.issues.map(issue => issue.path.join('.')).join(', ')})`)
     }
@@ -909,6 +960,8 @@ export class WorkforceProvider implements WorkforceService {
       if (coordinator.kind === 'human' && coordinator.principal !== ownerPrincipal) to.push(coordinator.principal)
     }
     const scopes = content.scopes.map(grant => `${grant.access} ${grant.scope.id}`).join(', ') || 'none'
+    const portable = content.portableImport === undefined ? ''
+      : `\nImported resident: ${content.portableImport.residentName}\nDefault duties: paused`
     const item: NewInboxItem = {
       kind: 'requisition',
       to,
@@ -917,12 +970,13 @@ export class WorkforceProvider implements WorkforceService {
       body: `${content.purpose}\n\nWhy existing members cannot take it: ${content.justification}\n`
         + `Circle: ${content.circleId}\nScopes: ${scopes}\nTools: ${content.tools.join(', ') || 'none'}\n`
         + `Credential names: ${(content.credentials ?? []).join(', ') || 'none'}\n`
-        + `Budget: ${JSON.stringify(content.budget)}\nRevision: ${String(revision)}`,
+        + `Budget: ${JSON.stringify(content.budget)}\nRevision: ${String(revision)}${portable}`,
       basis: {
         trigger: `workforce:requisition:${id}:${String(revision)}`,
         diff: JSON.stringify({ kind: content.kind, expiresAt: content.expiresAt ?? null, scopes: content.scopes,
           tools: content.tools, credentials: content.credentials ?? [], budget: content.budget,
           ...(content.capabilities === undefined ? {} : { capabilities: content.capabilities }),
+          ...(content.portableImport === undefined ? {} : { residentName: content.portableImport.residentName, defaultDuties: 'paused' }),
           reviewer: content.reviewer ?? null }),
       },
     }

@@ -36,6 +36,7 @@ interface Generation {
   mount: PresetMount
   users: number
   retired: boolean
+  readonly lockSelection: boolean
 }
 interface Definition {
   config: PresetDefinition
@@ -148,7 +149,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
           order: child.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'), interpolate: false }))
       })
       const mount = await mountPreset(context, record.config.id, record.config.plugins)
-      const generation: Generation = { scope, key, mount, users: 0, retired: false }
+      const generation: Generation = { scope, key, mount, users: 0, retired: false, lockSelection: record.config.lockSelection === true }
       context.effect(() => {
         this.generations.set(key, generation)
         return () => { this.generations.delete(key) }
@@ -236,7 +237,18 @@ export class AgentPresetRegistry extends TypertRemoteService {
   @Remote('list')
   async remoteExportList(): Promise<AgentPresetRoster> {
     const defaultId = this.defaultId
-    return { presets: (await this.list()).map(row => ({ ...row, isDefault: row.id === defaultId })) }
+    const presets = (await this.list()).filter(row => this.definitions.get(row.id)?.config.listed !== false || row.id === defaultId)
+    const selectionLockedIds = [...this.definitions.keys()].filter(id => this.isSelectionLocked(id))
+    return { presets: presets.map(row => ({ ...row, isDefault: row.id === defaultId })),
+      ...(selectionLockedIds.length > 0 ? { selectionLockedIds } : {}) }
+  }
+
+  /** Check whether blank Sessions using a declared preset must retain it.
+   * @param id - The current Session preset identity.
+   * @returns Whether this declaration fixes the selection before the first turn.
+   */
+  isSelectionLocked(id: string): boolean {
+    return this.definitions.get(id)?.config.lockSelection === true
   }
 
   /** Resolve an identity without starting an Agent.
@@ -432,9 +444,14 @@ export class AgentPresetRegistry extends TypertRemoteService {
       if (boundary !== undefined && (boundary.openTurnStartSeq !== null || boundary.lastTurn > 0)) {
         throw new RemoteError('agent-preset/locked', 'This session has already started', { sessionId: agent.id, agentPreset })
       }
+      const bound = this.generationFor(agent.ctx)
+      const selected = this.owner.sessionProjections.stateOf(agent.session, 'agentPreset')
+      if ((bound?.lockSelection === true && bound.mount.presetId !== agentPreset)
+        || (typeof selected === 'string' && selected !== agentPreset && this.isSelectionLocked(selected))) {
+        throw new RemoteError('agent-preset/locked', 'This session uses a dedicated preset', { sessionId: agent.id, agentPreset })
+      }
       const current = this.definitions.get(agentPreset)?.generation
-      if (current !== undefined && this.generationFor(agent.ctx) === current
-        && this.owner.sessionProjections.stateOf(agent.session, 'agentPreset') === agentPreset) return agentPreset
+      if (current !== undefined && bound === current && selected === agentPreset) return agentPreset
       const preset = await this.recompose(agent.ctx, agentPreset)
       agent.session.append('agent-preset/selected', { agentPreset: preset.id })
       return preset.id

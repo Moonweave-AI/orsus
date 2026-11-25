@@ -30,6 +30,8 @@ Project planning opens the assigned agent’s native Session. Its draft tool can
 
 `inviteMember` accepts an email address for an invitation. `verifyInvitation` checks the temporary password without issuing a token. Call `login` with the temporary password and its replacement to accept the invitation. `saveView` stores the sort direction and `deleteView` checks membership and database write permission before removing a view.
 
+Save the Space's trusted SAML metadata URL through `updateSettings`. Enterprise browser sign-in and assertion verification run through the [Space peer authorization adapter](../../experimental/space-peer-auth/README.md#enterprise-browser-sign-in).
+
 The shipped Web and desktop compositions mount this controller through `cordis.yml`. Consumers call the `space` Remote; server consumers use `ctx.spaceController`. See the [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-api-space-controller) for accepted fields and defaults.
 
 Logical project mutations, formal plan operations, and task associations use `applyProject`, `applyStructuredPlan`, and `relateTask`. These operations reject non-owner Remote callers and derive the actor from the space's active local owner, or the registry's reserved Host principal when the space has no account owner; their requests do not accept an actor identity. They retain the workspace domain's request identities and revision checks, and do not create mounts or execution runs.
@@ -139,6 +141,10 @@ AI configuration uses `space.upsertAgent` with an explicit current `actorId`; th
 ### Task execution
 
 `saveTask` compares the displayed agreement revision and returns the stored objective and revision. A successful durable save broadcasts `space/changed` with reason `task-agreement`; a stale revision fails without changing the agreement or broadcasting success.
+
+`taskRunMetrics` serves the local Work view for the authorizer of an attempt who can still read the task's current revision. It returns counts of recorded step starts and ends, the latest step's timing, and settled model usage from that attempt's Session range. The result contains numeric metrics only. Missing usage, provider prices, or reliable step ends remain unknown. A provider-reported zero remains zero. Attempts without a readable Session range return null.
+
+`startTaskPlanning` reserves a native Session for the exact task, local owner, and assigned active Agent. The assigned model is scoped to that Session. It admits the task agreement at the displayed formal plan revision and exposes only `canti_task_plan_draft`. The tool saves a versioned draft and rechecks the current task and assignee at commit. The Session can reopen with the same planning scope after restart. Only the local Work review publishes selected steps from that draft. Discarding clears the draft and preserves any active plan. A separate execution confirmation starts a run and includes the adopted task plan in its logged context.
 
 `prepareRecordRun({ pageId, actorId, expectedHeadId, previewId, instruction, inputPageIds, sessionId, pinRanges?, command? })` executes an assigned record using independently authored instructions and explicitly selected page, image, file, or webpage inputs. Blank instructions fail; neither title nor page prose substitutes for them. `sessionId: null` creates a session. Preparation returns the exact instructions, input revision identities, selected conversation, and optional mounted-project command for mandatory confirmation. Changes invalidate the preview. A confirmed run retains the record identity and properties, so every database view reads the same execution state. Character, line, and block selections use half-open offsets; block ranges additionally identify their `blockId`. Each captured selection supplies `expectedRevisionId`; a changed source is rejected before previewing or starting the run. Pinned inputs remain fixed until this run produces its own revision.
 

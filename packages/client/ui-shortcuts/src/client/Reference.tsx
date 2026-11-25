@@ -46,6 +46,17 @@ const coreActionOrder = new Map<string, number>([
   'page.close',
 ].map((id, index) => [id, index]))
 
+const editableNavigation = new Set([
+  'sidebar.left.toggle', 'sidebar.right.toggle', 'session.search', 'workspace.files',
+])
+const windowActions = new Set([
+  'workspace.add', 'workspace.openLocal', 'browser.new', 'terminal.new',
+  'pane.split', 'pane.fullscreen.toggle', 'page.refresh', 'page.close',
+])
+
+const embeddedGroups = ['general', 'navigation', 'session', 'window', 'input', 'menus', 'approval'] as const
+const dialogGroups = ['application', 'input', 'menus', 'approval'] as const
+
 /**
  * Render the General Settings action that opens the shortcut reference.
  * @param props - shared dialog action and localized labels.
@@ -139,7 +150,11 @@ export function ShortcutReference({
     ...catalog.map(row => ({
       ...row,
       names: [...row.aliases, row.keys.filter(key => key !== '+').join('+'), row.keys.filter(key => key !== '+').join(''), row.aria ?? '', row.aria?.replace('Meta', 'Cmd') ?? ''],
-      group: 'application' as const,
+      group: !embedded ? 'application' as const
+        : editableNavigation.has(row.id) ? 'navigation' as const
+          : row.id.startsWith('session.') ? 'session' as const
+            : windowActions.has(row.id) ? 'window' as const
+              : 'general' as const,
     })),
     ...fixedCatalog.map(row => ({ ...row, names: [row.id, row.keys.join(' ')] })),
   ].sort((left, right) => Number(left.id === 'response.stop') - Number(right.id === 'response.stop')
@@ -184,7 +199,7 @@ export function ShortcutReference({
       {embedded && resetButton}
     </div>
     <div className={css.list} aria-busy={config.status === 'loading'}>
-      {(['application', 'input', 'menus', 'approval'] as const).map((group) => {
+      {(embedded ? embeddedGroups : dialogGroups).map((group) => {
         const rows = matches.filter(row => row.group === group)
         if (rows.length === 0) return null
         return <section key={group} aria-label={t(group)}>

@@ -387,7 +387,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | Package | Config | Description |
 |---|---|---|
 | `@moonweaveai/dsh-schedule` | yes | Host-wide durable reminders with shared management and original-Session delivery |
-| `@moonweaveai/dsh-tool-schedule` | no | Model-facing reminder management tools (schedule_create, schedule_list, schedule_update, schedule_delete) over the Host ctx.schedule service |
+| `@moonweaveai/dsh-tool-schedule` | yes | Model-facing reminder management tools (schedule_create, schedule_list, schedule_update, schedule_delete) over the Host ctx.schedule service |
 
 ## sdk
 

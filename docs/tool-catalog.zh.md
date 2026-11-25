@@ -5977,6 +5977,10 @@ create、edit、pause 和 resume 要求直接来自人类的根权限；complete
       "type": "number",
       "description": "Delay in whole seconds."
     },
+    "review_required": {
+      "type": "boolean",
+      "description": "Set true when proposing a reminder for user review. It stays paused until the user enables it. Omit for an immediately active reminder."
+    },
     "every_seconds": {
       "type": "number",
       "description": "Fixed-rate interval in whole seconds, at least 60, aligned to the creation time; changing it with schedule_update re-aligns it to the save time."
