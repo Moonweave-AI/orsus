@@ -1156,6 +1156,14 @@ create(id?: SessionId, options?: CreateSessionOptions): Session
 prepare(id?: SessionId, options?: PrepareSessionOptions): Session
 
 /**
+ * Await Host access preparation for the exact Agent Session before publishing it.
+ * @param session - detached, immutable Session header and its prepared log.
+ * @param signal - Agent initialization cancellation.
+ * @returns once every preparation listener has finished.
+ */
+async prepareAgentUse(session: Session, signal: AbortSignal): Promise<void>
+
+/**
  * Enter a {@link prepare}d session into the store: install the module-private
  * append publication hooks and add it to the store. Returns the DETACH
  * disposer (hooks + store removal). Does NOT emit `session/created` —
@@ -1430,6 +1438,27 @@ Awaited parallel durability checkpoint: every listener runs and the caller await
  * @mode parallel
  */
 'session/flush'(this: Scoped<Session>, session: Session): Promise<void> | void
+```
+
+Types: [Scoped](scope.md)
+
+Source: [`packages/core/session/src/index.ts`](../../packages/core/session/src/index.ts)
+
+<a id="sessionprepare-agent-use--serial"></a>
+
+#### `session/prepare-agent-use` — serial
+
+Prepare Host authorization for an unpublished Agent Session before its durable suffix. Listeners may read access evidence and veto publication. The Session remains detached.
+
+```ts cordis-catalog
+/**
+ * Prepare Host authorization for an unpublished Agent Session before its durable suffix.
+ * Listeners may read access evidence and veto publication. The Session remains detached.
+ * @param session - exact unpublished Session object.
+ * @param signal - Agent initialization cancellation.
+ * @mode serial
+ */
+'session/prepare-agent-use'(this: Scoped<Session>, session: Session, signal: AbortSignal): void | Promise<void>
 ```
 
 Types: [Scoped](scope.md)

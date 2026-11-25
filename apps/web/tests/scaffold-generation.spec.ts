@@ -6,6 +6,7 @@ import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@mo
 import {
   assertFixtureInventory,
   parseSeedFixture,
+  recordedReplayInitialModel,
   recordedSessionFixturePath,
   selectedSessionFixture,
 } from './scaffold.ts'
@@ -44,6 +45,14 @@ describe('Web seed stream timing', () => {
 })
 
 describe('Web snapshot generation filenames', () => {
+  it('uses the retained request route for replay of an older provider identity', async () => {
+    const fixture = await readFile(new URL('../../../snapshots/web/changed-files-turn/session.v4.jsonl', import.meta.url), 'utf8')
+    expect(recordedReplayInitialModel(fixture)).toEqual({
+      selection: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+      contextWindow: 128_000,
+    })
+  })
+
   it('selects the highest parent and child generations without counting retained inputs twice', async () => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-web-fixture-generations-'))
     roots.push(root)

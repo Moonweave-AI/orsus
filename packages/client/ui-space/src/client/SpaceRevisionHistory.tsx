@@ -48,7 +48,7 @@ function RevisionRow({ item, detail, actions, t }: {
         : <MarkdownText text={detail.revision.text} labels={{
           code: { copyLabel: t('markdown.copy'), copiedLabel: t('markdown.copied') }, footnotes: t('markdown.footnotes'),
         }} /> : <div className={css.loading} role="status" aria-label={t('history.loading')}><StateDot state="ongoing" /></div>}
-      <Button onClick={() => { void actions.restore(item.id) }}>{t('restore.revision', { sequence: item.sequence })}</Button>
+      <Button onClick={() => { void actions.restore(item.id, item.pageId) }}>{t('restore.revision', { sequence: item.sequence })}</Button>
     </div>}
   </details>
 }

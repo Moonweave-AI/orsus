@@ -3,7 +3,7 @@
 import { renderFileActions } from './file-actions.tsx'
 import { useSyncExternalStore } from 'react'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionListState } from '@moonweaveai/dsh-api-session-controller/client'
 import type { TabId } from '@moonweaveai/dsh-client-ui-dockkit'
 import type { SidebarRightTabActions } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
@@ -12,7 +12,8 @@ import { SessionId } from '@moonweaveai/dsh-session/types'
 import { fileAddressFor } from '@moonweaveai/dsh-util-workspace-path'
 import type { WorkspaceDiffHunk } from '@moonweaveai/dsh-workspace-changes/types'
 import {
-  changesDiffUrl, changesReviewAddress, changesSummaryUrl, parseChangesReviewAddress, type ChangesDiff, type ChangesSummary,
+  changesDiffUrl, changesReviewAddress, changesReviewUrl, changesSummaryUrl, parseChangesReviewAddress,
+  type ChangesDiff, type ChangesSummary,
 } from '../src/changes.ts'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
@@ -24,6 +25,10 @@ import { hunkRows, MAX_RENDERED_LINES, renderedHunks, splitRows } from '../src/c
 import { changesReviewDefinition } from '../src/client/review-definition.ts'
 import { createReviewStore } from '../src/client/review-store.ts'
 import { en, zh } from '../src/client/locales.ts'
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn<() => Promise<Response>>(() => new Promise(() => {})))
+})
 
 afterEach(() => {
   cleanup()
@@ -206,7 +211,7 @@ describe('ReviewTab', () => {
     const selector = view.getByRole('button', { name: en['review.selectFile'] })
     expect(selector.getAttribute('data-review-file')).toBe('notes.txt')
     expect(injected.loadChangesDiff).toHaveBeenLastCalledWith('viewed', 5, 2)
-    expect(view.getAllByText('+1')).toHaveLength(1)
+    expect(view.getAllByText('+1')).toHaveLength(2)
     fireEvent.click(selector)
     expect(selector.getAttribute('aria-expanded')).toBe('true')
     // Escape closes the selector without changing the file.
@@ -229,6 +234,28 @@ describe('ReviewTab', () => {
     expect(lines[1]?.textContent).toBe('2-b')
     expect(lines[4]?.textContent).toBe('34 d')
     expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('unified')
+  })
+
+  it('saves review decisions under the same announcement route and follows the returned progress', async () => {
+    const summaries = new ChangesSummaryStore()
+    summaries.state.set({ [SUMMARY_URL]: summary })
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json({ reviewed: [0] }))
+      .mockResolvedValueOnce(Response.json({ reviewed: [0, 1, 2, 3] }))
+      .mockResolvedValueOnce(Response.json({ reviewed: [] }))
+    vi.stubGlobal('fetch', fetcher)
+    const { view } = mount({ summaries })
+    expect(await view.findByText('1 of 4 reviewed')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: en['review.acceptAll'] }))
+    expect(await view.findByText('4 of 4 reviewed')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: en['review.clear'] }))
+    expect(await view.findByText('0 of 4 reviewed')).toBeTruthy()
+    expect(fetcher).toHaveBeenNthCalledWith(2, changesReviewUrl(SESSION, 5), expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ action: 'all' }),
+    }))
+    expect(fetcher).toHaveBeenNthCalledWith(3, changesReviewUrl(SESSION, 5), expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ action: 'clear' }),
+    }))
   })
 
   it('draws the split view by default and wraps lines on request, and keeps both choices in the tab store', () => {
@@ -352,7 +379,7 @@ describe('ReviewTab', () => {
       controller.host.set({ name: 'server', available: false, fileManager: null })
     })
     expect(view.queryByRole('button', { name: 'Native file action' })).toBeNull()
-    expect(view.getByText(en['changes.oversized'])).toBeTruthy()
+    expect(view.getAllByText(en['changes.oversized'])).toHaveLength(2)
   })
 
   it('states the summary and comparison that stand in for hunks, and retries a failed read', () => {
@@ -366,7 +393,7 @@ describe('ReviewTab', () => {
     const diffs = new ChangesDiffStore()
     const { view, injected } = mount({ summaries, diffs, locale: zh })
     const url = changesDiffUrl(SESSION, 5, 0)
-    expect(view.getByRole('status').textContent).toBe(zh['diff.loading'])
+    expect(view.getByText(zh['diff.loading']).getAttribute('role')).toBe('status')
     act(() => { diffs.state.set({ [url]: 'error' }) })
     fireEvent.click(view.getByRole('button', { name: zh['presented.retry'] }))
     expect(injected.loadChangesDiff).toHaveBeenCalledTimes(2)

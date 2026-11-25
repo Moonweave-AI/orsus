@@ -47,7 +47,7 @@ A non-integer or non-positive value fails when the loader validates the config. 
 
 | Method | Purpose |
 |---|---|
-| `openThread(sender, { topic, participants, budgetRef })` | Stores an open thread. Circles expand to current members. The sender is included. |
+| `openThread(sender, { topic, participants, budgetRef, requestKey? })` | Stores an open thread. Circles expand to current members. The sender is included. Trusted Host callers can retry a keyed request without creating another thread. |
 | `send(sender, draft, origin?)` | Delivers one envelope. `from`, `hop`, and `causedBy` on the draft are rejected. |
 | `freeze(threadId, reason, actor)` | Freezes an open thread. A human, the starter, or the starter's coordinator may call it. |
 | `unfreeze(threadId, actor)` | Opens a frozen thread. The same actors may call it. |

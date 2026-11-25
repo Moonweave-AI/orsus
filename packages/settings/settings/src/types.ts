@@ -1,7 +1,15 @@
 /** Client-safe configuration form views and change notifications. */
 
+import type {} from '@moonweaveai/cordis'
 import type { Branded } from '@moonweaveai/dsh-brand'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Effective privacy controls for this Host, provided by general settings. */
+    privacyPreferences: { diagnosticsEnabled(): boolean; localIndexingEnabled(): boolean; subscribe?(listener: () => void): () => void }
+  }
+}
 
 /** Nominal id of one profile plugin entry. */
 export type SettingsNamespace = Branded<'SettingsNamespace'>

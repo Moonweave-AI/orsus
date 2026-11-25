@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-workforce
  */
 
+import { organizationOwner } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
@@ -21,8 +22,9 @@ import { dutyActivationReader } from './experiments-ledger.ts'
 import { ExperimentProvider } from './experiments.ts'
 import type { ExperimentService } from './experiments-types.ts'
 import { experimentDomainSpec } from './experiments-schema.ts'
-import { requisitionDomainSpec, workforceRecordDomainSpec } from './schema.ts'
+import { requisitionDomainSpec, workforceProbationMigration, workforceRecordDomainSpec, workforceReviewSessionDomainSpec } from './schema.ts'
 import { registerOffboarding } from './offboarding.ts'
+import { mountOffboardingProfile, OffboardingProfileConfig } from './offboarding-profile.ts'
 import { ScorecardProvider } from './scorecard.ts'
 import { scorecardDomainSpec } from './scorecard-schema.ts'
 import type { ScorecardService } from './scorecard-types.ts'
@@ -167,6 +169,8 @@ export interface Config {
   experimentMinSample: number
   /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
   assembly?: AssemblyConfig | undefined
+  /** Execute approved offboarding through the live organization, Space and Session providers. */
+  offboarding?: OffboardingProfileConfig | undefined
 }
 
 /** Config input as written in cordis.yml. `ownerPrincipal` is required; `assembly` needs `spaceId`. */
@@ -204,6 +208,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   experimentMaxAssignments: z.number().step(1).min(2).max(100_000).default(4096),
   experimentMinSample: z.number().step(1).min(1).max(1_000_000).default(2),
   assembly: z.union([AssemblyConfig, z.const(undefined)]),
+  offboarding: z.union([OffboardingProfileConfig, z.const(undefined)]),
 })
 
 /** Same-process dependencies for creating a workforce plugin with a custom clock or id source. */
@@ -248,9 +253,15 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 }
 
 async function openDomains(ctx: Context): Promise<WorkforceDomains> {
-  const requisition = await openChecked(ctx, requisitionDomainSpec)
+  const requisition = await openChecked(ctx, requisitionDomainSpec, workforceProbationMigration)
   try {
-    return { requisition, record: await openChecked(ctx, workforceRecordDomainSpec) }
+    const record = await openChecked(ctx, workforceRecordDomainSpec, workforceProbationMigration)
+    try {
+      return { requisition, record, reviewSessions: await openChecked(ctx, workforceReviewSessionDomainSpec) }
+    } catch (error) {
+      await record.close()
+      throw error
+    }
   } catch (error) {
     await requisition.close()
     throw error
@@ -263,7 +274,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
   const workforce = new WorkforceProvider(domains, {
     clock: options.clock,
     ids: options.ids ?? randomUUID,
-    limits: config,
+    limits: { ...config, get ownerPrincipal() { return organizationOwner(ctx, config.ownerPrincipal) } },
     org: ctx.org,
     inbox: ctx.humanInbox,
     residents: ctx.residents,
@@ -276,6 +287,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     scorecardDomain = await openChecked(ctx, scorecardDomainSpec)
   } catch (error) {
     await workforce.close()
+    await domains.reviewSessions.close()
     await domains.record.close()
     await domains.requisition.close()
     throw error
@@ -310,6 +322,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     await scorecards.close()
     await workforce.close()
     await scorecardDomain.close()
+    await domains.reviewSessions.close()
     await domains.record.close()
     await domains.requisition.close()
     throw error
@@ -334,6 +347,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
       } finally {
         await experimentDomain.close()
         await scorecardDomain.close()
+        await domains.reviewSessions.close()
         await domains.record.close()
         await domains.requisition.close()
       }
@@ -351,11 +365,14 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
       budget: scope.budget, duties: scope.duties, residents: scope.residents,
     })
   })
+  if (config.offboarding !== undefined) await mountOffboardingProfile(ctx, config.offboarding, config.ownerPrincipal)
   await ctx.inject(['experiments', 'duties'], (scope) => {
     return scope.duties.beforeDelivery(experimentAdmissionHook(scope.experiments))
   })
   if (config.assembly !== undefined) {
-    const assembly = ctx.plugin(createAssemblyPlugin({ ownerPrincipal: config.ownerPrincipal }), config.assembly)
+    const assembly = ctx.plugin(createAssemblyPlugin({
+      get ownerPrincipal() { return organizationOwner(ctx, config.ownerPrincipal) },
+    }), config.assembly)
     ctx.effect(() => assembly.dispose, 'workforce.assembly-owner')
   }
 }

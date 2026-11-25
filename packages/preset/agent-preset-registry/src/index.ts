@@ -1,6 +1,7 @@
 /** Declarative Agent capability sets, activation and session binding. */
 import { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
+import { isDeepStrictEqual } from 'node:util'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { bindScopeParent, createScope, scopeOf, scopeParentOf, type Scope, type ScopeKey, type ScopeParentBinding } from '@moonweaveai/dsh-scope'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
@@ -9,8 +10,9 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 // Type-only: the optional `settings` service this registry keeps off the generated pages.
 import type {} from '@moonweaveai/dsh-settings'
 import type {} from '@moonweaveai/dsh-tools'
-import type { AgentPresetDocument, AgentPresetRoster } from './types.ts'
+import type { AgentPresetDocument, AgentPresetRoster, ManagedAgentPreset } from './types.ts'
 import { entryListProblem, type PresetDefinition } from './definition.ts'
+import { managedDefinition, managedPresetSchema } from './managed.ts'
 import type { AgentPreset, Config } from './preset.ts'
 import { agentPresetProjectionDefinition } from './session.ts'
 import { auditRows, leakedServices, mountPreset, serviceForMount, type PresetMount } from './mount.ts'
@@ -38,6 +40,7 @@ interface Generation {
 interface Definition {
   config: PresetDefinition
   context: Context
+  instructions?: string
   ready: Promise<void>
   generation?: Generation
   /** Mount failure; unset while a tree is mounted, whose rows {@link AgentPresetRegistry.diagnostic} re-audits on read. */
@@ -54,12 +57,16 @@ export class AgentPresetRegistry extends TypertRemoteService {
   static Config = z.object({
     default: z.string().required(),
     selectedDefault: z.string().volatile(),
+    managedPresets: managedPresetSchema,
   })
   private readonly owner: Context
   private readonly definitions = new Map<string, Definition>()
   private readonly generations = new Map<ScopeKey, Generation>()
   private readonly bindings = new WeakMap<ScopeKey, Binding>()
   private readonly switches = new Map<string, Promise<unknown>>()
+  private readonly managed = new Map<string, { preset: ManagedAgentPreset; dispose: () => Promise<void> }>()
+  private managedSnapshot: readonly ManagedAgentPreset[] | undefined
+  private refreshingManaged: Promise<void> | undefined
 
   constructor(ctx: Context, public config: Config) {
     super(ctx, 'agentPresets')
@@ -79,10 +86,16 @@ export class AgentPresetRegistry extends TypertRemoteService {
    * @returns Definition disposer after activation or its diagnostic settles; the declaring plugin owns it.
    */
   async register(definition: PresetDefinition): Promise<() => Promise<void>> {
-    const context = this.ctx
+    return this.registerDefinition(definition, this.ctx)
+  }
+
+  private async registerDefinition(definition: PresetDefinition, context: Context, instructions?: string): Promise<() => Promise<void>> {
     if (!definition.id.trim()) throw new Error('Preset id must not be empty')
     if (this.definitions.has(definition.id)) throw new Error(`Duplicate agent preset: ${definition.id}`)
-    const record: Definition = { config: definition, context, ready: Promise.resolve() }
+    const record: Definition = {
+      config: definition, context, ready: Promise.resolve(),
+      ...(instructions === undefined ? {} : { instructions }),
+    }
     this.definitions.set(definition.id, record)
     let disposed = false
     const unregister = async (): Promise<void> => {
@@ -100,6 +113,28 @@ export class AgentPresetRegistry extends TypertRemoteService {
     return unregister
   }
 
+  private async refreshManaged(): Promise<void> {
+    while (this.managedSnapshot !== this.config.managedPresets.get()) {
+      await (this.refreshingManaged ??= this.applyManaged(this.config.managedPresets.get())
+        .finally(() => { this.refreshingManaged = undefined }))
+    }
+  }
+
+  private async applyManaged(snapshot: readonly ManagedAgentPreset[]): Promise<void> {
+    const next = new Map(snapshot.map(preset => [preset.id, preset]))
+    for (const [id, current] of this.managed) {
+      if (isDeepStrictEqual(current.preset, next.get(id))) continue
+      await current.dispose()
+      this.managed.delete(id)
+    }
+    for (const [id, preset] of next) {
+      if (this.definitions.has(id)) continue
+      const dispose = await this.registerDefinition(managedDefinition(preset), this.owner, preset.instructions)
+      this.managed.set(id, { preset, dispose })
+    }
+    this.managedSnapshot = snapshot
+  }
+
   private async activate(record: Definition): Promise<void> {
     const key = {}
     const scope = createScope(this.owner, key)
@@ -107,6 +142,11 @@ export class AgentPresetRegistry extends TypertRemoteService {
       const problem = entryListProblem(record.config.plugins)
       if (problem !== undefined) throw new Error(problem)
       const context = scope.ctx.extend({ baseUrl: record.context.baseUrl })
+      const instructions = record.instructions
+      if (instructions) context.inject(['systemPrompt'], (child) => {
+        child.effect(() => child.systemPrompt.section({ name: 'managed-agent-preset:instructions', text: instructions,
+          order: child.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'), interpolate: false }))
+      })
       const mount = await mountPreset(context, record.config.id, record.config.plugins)
       const generation: Generation = { scope, key, mount, users: 0, retired: false }
       context.effect(() => {
@@ -175,16 +215,18 @@ export class AgentPresetRegistry extends TypertRemoteService {
    * @returns Display metadata and loading diagnostics.
    */
   async list(): Promise<AgentPreset[]> {
-    const rows = await Promise.all([...this.definitions.values()].map(async (record) => {
-      const broken = await this.diagnostic(record)
-      return {
-        id: record.config.id,
-        ...(record.config.name === undefined ? {} : { name: record.config.name }),
-        ...(record.config.description === undefined ? {} : { description: record.config.description }),
-        ...(record.config.order === undefined ? {} : { order: record.config.order }),
-        ...(broken === undefined ? {} : { broken }),
-      }
-    }))
+    await this.refreshManaged()
+    const rows = await Promise.all([...this.definitions.values()]
+      .filter(record => this.managed.get(record.config.id)?.preset.archived !== true).map(async (record) => {
+        const broken = await this.diagnostic(record)
+        return {
+          id: record.config.id,
+          ...(record.config.name === undefined ? {} : { name: record.config.name }),
+          ...(record.config.description === undefined ? {} : { description: record.config.description }),
+          ...(record.config.order === undefined ? {} : { order: record.config.order }),
+          ...(broken === undefined ? {} : { broken }),
+        }
+      }))
     return rows.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id))
   }
 
@@ -202,6 +244,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
    * @returns Current metadata, including failure when activation failed.
    */
   async resolve(id?: string): Promise<AgentPreset> {
+    await this.refreshManaged()
     const wanted = id ?? this.defaultId
     const record = this.definitions.get(wanted)
     if (record === undefined) throw new RemoteError('agent-preset/not-found', `Unknown agent preset: ${wanted}`,
@@ -215,7 +258,8 @@ export class AgentPresetRegistry extends TypertRemoteService {
    * @returns The declared composition beside its published metadata.
    */
   @Remote('read')
-  readDocument(agentPreset: string): Promise<AgentPresetDocument> {
+  async readDocument(agentPreset: string): Promise<AgentPresetDocument> {
+    await this.refreshManaged()
     const record = this.definitions.get(agentPreset)
     if (record === undefined) {
       return Promise.reject(new RemoteError('agent-preset/not-found', `Unknown agent preset: ${agentPreset}`,
@@ -230,6 +274,7 @@ export class AgentPresetRegistry extends TypertRemoteService {
   }
 
   private async retain(id?: string): Promise<Generation> {
+    await this.refreshManaged()
     const wanted = id ?? this.defaultId
     while (true) {
       const record = this.definitions.get(wanted)
@@ -287,6 +332,41 @@ export class AgentPresetRegistry extends TypertRemoteService {
       generation.users--
       await this.collect(generation)
     }
+  }
+
+  /** Bind an Agent to an isolated selection from a declared preset's plugin rows.
+   * @param ctx - Agent context that owns the selection.
+   * @param id - Preset supplying vetted module names and configuration.
+   * @param allowed - Enabled modules within the declared composition.
+   * @returns Bound preset identity.
+   */
+  async mountSelection(ctx: Context, id: string, allowed: readonly string[]): Promise<AgentPreset> {
+    await this.refreshManaged()
+    const source = this.definitions.get(id)
+    if (!source) throw new RemoteError('agent-preset/not-found', `Unknown agent preset: ${id}`, { agentPreset: id, available: [...this.definitions.keys()] })
+    const modules = new Set(allowed)
+    const select = (rows: PresetDefinition['plugins']): PresetDefinition['plugins'] => rows.flatMap((row) => {
+      if (row.group === true && Array.isArray(row.config)) {
+        const children = select(row.config)
+        return children.length ? [{ ...row, config: children }] : []
+      }
+      return modules.has(row.name) ? [row] : []
+    })
+    const record: Definition = { config: { ...source.config, plugins: select(source.config.plugins) }, context: source.context,
+      ready: Promise.resolve(), ...source.instructions === undefined ? {} : { instructions: source.instructions } }
+    record.ready = this.activate(record)
+    const problem = await this.diagnostic(record)
+    const generation = record.generation
+    if (!generation) {
+      const reason = problem ?? 'Cannot compose the selected plugins.'
+      throw new RemoteError('agent-preset/invalid', reason, { agentPreset: id, reason })
+    }
+    generation.retired = true
+    try {
+      if (problem !== undefined) throw new RemoteError('agent-preset/invalid', problem, { agentPreset: id, reason: problem })
+      await this.bind(ctx, generation)
+      return { id }
+    } finally { await this.collect(generation) }
   }
 
   /** Join a child to the exact revision retained by its parent.
@@ -384,7 +464,8 @@ export class AgentPresetRegistry extends TypertRemoteService {
   /** Read plugin rows without creating an Agent.
    * @returns Current declaration metadata and activation states.
    */
-  compositionInventory(): Promise<AgentPresetComposition[]> {
+  async compositionInventory(): Promise<AgentPresetComposition[]> {
+    await this.refreshManaged()
     return Promise.all([...this.definitions.values()].map(async (record) => {
       const { id, name, description } = record.config
       const broken = await this.diagnostic(record)

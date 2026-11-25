@@ -261,6 +261,9 @@ it('keeps successful account refreshes silent and reports only failed reads', as
   c.mock.streams.push('account/watch', stored)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   await actions.refreshAccount()
+  c.mock.remote.account.getBalance.mockResolvedValueOnce(ok({ status: 'not-provided' }))
+  await actions.refreshAccount()
+  expect(actions.hooks.account.getSnapshot().details?.balance).toEqual({ status: 'not-provided' })
   for (const spy of [output, info, log]) {
     expect(spy.mock.calls.filter(call => String(call[0]).startsWith('[cantilune-account]'))).toEqual([])
   }
@@ -274,12 +277,17 @@ it('keeps successful account refreshes silent and reports only failed reads', as
     field: 'balance',
   }))
   expect(JSON.stringify(output.mock.calls)).not.toContain('private-transport-detail')
+  output.mockClear()
   c.mock.remote.account.getBalance.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'private-rpc-detail', {}) })
   await actions.refreshAccount()
   expect(output).toHaveBeenCalledWith('[cantilune-account] account read failed', expect.objectContaining({
     field: 'balance',
   }))
   expect(JSON.stringify(output.mock.calls)).not.toContain('private-rpc-detail')
+  output.mockClear()
+  c.mock.remote.account.getBalance.mockResolvedValueOnce(ok({ status: 'failed' }))
+  await actions.refreshAccount()
+  expect(output).toHaveBeenCalledWith('[cantilune-account] account read failed', { field: 'balance' })
 }, 60_000)
 
 it('coalesces refreshes, publishes independent failures, and rejects stale responses after sign-out or unload', async ({ start }) => {

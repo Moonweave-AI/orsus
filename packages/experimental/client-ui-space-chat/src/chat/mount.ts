@@ -1,9 +1,13 @@
 /** Source-safe chat page browser registration. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
+import type { ISessions } from '@moonweaveai/dsh-api-session-controller/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
+import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+import { ChatBadge } from './ChatBadge.tsx'
+import { NativeApprovalSeat, NativeRun, NativeRunSession } from './NativeRun.tsx'
 import { SpaceChat, type SpaceChatInjected } from './SpaceChat.tsx'
 import { SpaceChatIcon } from './SpaceChatIcon.tsx'
 import { en, NS, zh, type SpaceChatKey } from './locales.ts'
@@ -29,13 +33,42 @@ export const inject = ['slots', 'locale', 'remote.chatPage']
 export function registerSpaceChat(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-space-chat: dictionaries')
   const t = ctx.locale.bind(NS)
-  const injected = (): SpaceChatInjected => ({ port: ctx.remote.chatPage })
+  const changes = new EventTarget()
+  const injected = (): SpaceChatInjected => ({
+    port: ctx.remote.chatPage,
+    memberAccess: ctx.get('uiSpaceMemberAccess'),
+    openReference: ctx.get('uiSpaceOpenReference'),
+    onRead: () => { changes.dispatchEvent(new Event('change')) },
+  })
+  const retainRun = (id: string, signal: AbortSignal) => {
+    const sessions = ctx.get('sessions') as ISessions | undefined
+    if (sessions === undefined) throw new Error(t('run.unavailable'))
+    return sessions.retain(id as SessionId, { source: 'spaceChatRun', signal })
+  }
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
     locale: NS,
+    children: {
+      'spaceChat.run': { kind: 'single', scope: 'root' },
+      'spaceChat.approval': { kind: 'single', scope: 'root' },
+    },
     inject: injected,
   }, SpaceChat))
+  ctx.slots.inject('spaceChat.run', () => ctx.slots.register({
+    name: 'spaceChat.run',
+    locale: NS,
+    children: { 'spaceChat.run.session': { kind: 'single', scope: 'session' } },
+    inject: () => ({ ...injected(), t, retainRun }),
+  }, NativeRun))
+  ctx.slots.inject('spaceChat.run.session', () => ctx.slots.register({ name: 'spaceChat.run.session' }, NativeRunSession))
+  ctx.slots.inject('spaceChat.approval', () => ctx.slots.register({ name: 'spaceChat.approval' }, NativeApprovalSeat))
+  ctx.inject(['uiSpaceMemberAccess'], (scope) => {
+    scope.slots.inject('sidebar.panel.badge', () => scope.slots.register({
+      name: 'sidebar.panel.badge', id: PANEL_ID, locale: NS,
+      inject: () => ({ port: scope.remote.chatPage, memberAccess: scope.uiSpaceMemberAccess, changes }),
+    }, ChatBadge))
+  })
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 9, locale: NS, label: () => t('panel'),
   }, SpaceChatIcon))

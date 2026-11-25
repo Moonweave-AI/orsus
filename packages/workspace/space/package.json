@@ -43,7 +43,8 @@
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-storage-sqlite": "workspace:*",
-    "@moonweaveai/dsh-storage-json": "workspace:*"
+    "@moonweaveai/dsh-storage-json": "workspace:*",
+    "@moonweaveai/dsh-settings": "workspace:*"
   },
   "publishConfig": {
     "access": "public"

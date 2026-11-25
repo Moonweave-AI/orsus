@@ -4,20 +4,19 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 32px;
+  gap: 16px;
   box-sizing: border-box;
   height: 100%;
   overflow: auto;
   /* Inline and bottom insets only: the 28px top inset belongs to the head row
      (`.pageHead`, `.detailTop`). macOS window dragging is owned by a row's own box,
      so an inset above that box leaves a top strip no drag region covers. */
-  padding: 0 clamp(24px, 4vw, 48px) 48px;
+  padding: 0 clamp(16px, 2vw, 28px) 48px;
   color: var(--dsw-alias-label-primary);
 }
 
 .page > * {
   width: 100%;
-  max-width: 960px;
 }
 
 .pageHead {
@@ -29,7 +28,7 @@
   box-sizing: border-box;
   /* The page's former top inset: the row starts at the window's top edge, so the whole
      strip above the page content drags the window. */
-  padding-top: 28px;
+  padding-top: 40px;
 }
 
 /* macOS hiddenInset titlebar: the frame's top clearance keeps the head below
@@ -37,7 +36,7 @@
    owns the window drag over its own box — clearance included — so this page's
    top strip drags without a frame band. */
 :global([data-platform='darwin']) .pageHead {
-  padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px));
+  padding-top: max(40px, var(--dsh-frame-top-clearance, 0px));
 }
 
 .pageHeading {
@@ -47,9 +46,8 @@
 
 .pageTitle {
   margin: 0;
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 28px;
+  font: var(--dsx-type-title);
+  letter-spacing: var(--dsx-track-title);
 }
 
 .pageIntro {
@@ -1192,11 +1190,6 @@ label.registryOption {
   color: var(--dsw-alias-label-secondary);
 }
 
-.dangerButton {
-  --dsw-alias-button-primary-fill: var(--dsw-alias-state-error-primary);
-  --dsw-alias-button-primary-hover: var(--dsw-alias-state-error-primary);
-}
-
 .detail {
   display: flex;
   flex-direction: column;
@@ -1260,6 +1253,18 @@ label.registryOption {
   gap: 12px;
   margin: 32px 0 0;
 }
+
+.detailSheet { --ds-sheet-w: 480px; overflow-wrap: anywhere; }
+.detailSheet > [data-dialog-trail] { display: none; }
+.sheetPermissions { margin-block-start: 20px; }
+.sheetPermissions h4 { margin: 0; font: inherit; font-weight: 500; }
+.sheetPermissions p { margin-block: 4px 0; color: var(--dsw-alias-label-secondary); }
+.sheetPermissions dl { display: grid; gap: 8px; margin-block: 12px 0; }
+.sheetPermissions dd { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); }
+.sheetPermissions ul { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; margin: 0; list-style: none; }
+.detail[data-plugin-detail] .detailTop { padding-top: 0; }
+.detail[data-plugin-detail] .detailHead { margin-top: 12px; }
+.detail[data-plugin-detail] .detailActions { flex-wrap: wrap; }
 
 .detailMain {
   display: flex;
@@ -1522,12 +1527,10 @@ label.registryOption {
    the page's 32px row gap, so the tabs read as part of the header. */
 .pageTabs {
   display: flex;
-  margin-top: -16px;
 }
 
 .pageTabList {
   width: fit-content;
-  min-width: 240px;
 }
 
 /* The Installed groups keep the page's row gap inside their tab panel. */
@@ -1541,4 +1544,17 @@ label.registryOption {
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+
+.tabCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  min-height: 18px;
+  margin-inline-start: 4px;
+  padding-inline: 4px;
+  border-radius: calc(var(--dsw-radius-sm) + 1px);
+  background: var(--dsx-sunken);
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-micro);
 }

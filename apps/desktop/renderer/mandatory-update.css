@@ -1,16 +1,20 @@
-#status, #version { margin-top: 12px; color: #555962; }
+body.mandatory-update::before { background: var(--chrome-canvas); }
+.mandatory-update main { width: min(504px, calc(100vw - 32px)); padding: 32px; max-height: calc(100dvh - 32px); box-shadow: 0 0 0 1px var(--chrome-border), 0 8px 16px rgb(0 0 0 / 8%); }
+.mandatory-update header { margin-top: 16px; padding: 0; }
+.mandatory-update p { margin-top: 16px; font-size: 14px; }
+.mandatory-update ul { margin-top: 16px; }
+#badge { display: flex; align-items: center; gap: 6px; width: 100%; padding: 0 6px; min-height: 22px; border: 1px solid var(--chrome-warn-border); border-radius: 5px; background: var(--chrome-warn-soft); color: var(--chrome-warn); font-size: 12px; font-weight: 600; }
+#badge [aria-hidden] { font-size: 8px; }
 #status:empty, #version:empty { display: none; }
-#error { margin-top: 12px; color: #d93025; }
-#address { display: block; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid #e6e7eb; border-radius: 8px; background: #f5f5f5; font: 12px/20px monospace; color: #555962; overflow-wrap: anywhere; resize: vertical; }
-#actions button:not(.primary) { min-height: 32px; padding: 5px 8px; color: #555962; background: transparent; }
-#update, #refresh { border-radius: 100px; }
-#fallback { border-top: 1px solid #e6e7eb; margin-top: 12px; padding-top: 12px; }
-#fallback p, #manual-copy { font-size: 12px; line-height: 20px; color: #555962; }
-#copy { min-height: 32px; padding: 3px 0; background: transparent; color: #4d6bfe; font-size: 12px; }
-#copy-message { color: #d93025 !important; }
+#error { color: var(--chrome-danger); }
+#address { display: block; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid var(--chrome-border); border-radius: 8px; background: var(--chrome-canvas); font: 12px/20px monospace; color: var(--chrome-secondary); resize: vertical; }
+.mandatory-update #actions { margin-top: 32px; margin-bottom: 18px; }
+#quit { margin-inline-end: auto; }
+#fallback { border-top: 1px solid var(--chrome-border); margin-top: 12px; padding-top: 12px; }
+#fallback p, #manual-copy { font-size: 12px; line-height: 20px; color: var(--chrome-secondary); }
+#copy { padding: 3px 4px; color: var(--chrome-accent); font-size: 12px; }
+#copy-message { color: var(--chrome-danger); }
 #manual-copy { display: block; margin-top: 8px; }
-#progress { display: block; width: 100%; height: 4px; margin-top: 12px; border: 0; appearance: none; -webkit-appearance: none; background: #e6e7eb; accent-color: #0f1115; }
-
-#progress::-webkit-progress-bar { background: #e6e7eb; }
-#progress::-webkit-progress-value { background: #0f1115; }
-#progress::-moz-progress-bar { background: #0f1115; }
+@media (min-height: 480px) {
+  .mandatory-update main { margin-top: 48px; }
+}

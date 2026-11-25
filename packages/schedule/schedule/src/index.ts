@@ -8,17 +8,18 @@ import { delegationDepthOf } from '@moonweaveai/dsh-subagent'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { SessionActivity } from '@moonweaveai/dsh-workspace'
 import { ScheduleRuntime } from './runtime.ts'
-import { scheduleDomain } from './storage.ts'
+import { scheduleDomain, type ScheduleTask } from './storage.ts'
 import { deliveryHistoryPage } from './delivery-history.ts'
 import { resolveScheduleUpdate } from './update.ts'
 import {
   foldScheduleEvents, ScheduleInputError, ScheduleLogError, ScheduleId, createAfterScheduleRecord, createAtScheduleRecord,
   createEveryScheduleRecord, createDailyScheduleRecord, createWeeklyScheduleRecord, createCronScheduleRecord,
-  scheduleTitle,
+  isRecurringScheduleRecord, resolveRecurringOccurrence, scheduleTitle,
 } from './domain.ts'
 import type {
   DeliveryRetentionBounds, ScheduleCatalogEntry, ScheduleCreateRequest, ScheduleDeleteRequest, ScheduleDeleteResult,
-  ScheduleDeliveryHistoryRequest, ScheduleDeliveryHistoryResult, ScheduleListRequest, ScheduleRecord,
+  ScheduleDeliveryHistoryRequest, ScheduleDeliveryHistoryResult, ScheduleListRequest, SchedulePauseRequest,
+  SchedulePauseResult, ScheduleRecord, ScheduleRunNowRequest, ScheduleRunNowResult, ScheduleTrashRequest,
   ScheduleUpdateRequest, ScheduleUpdateResult, SubagentSessionError,
 } from './types.ts'
 
@@ -174,7 +175,6 @@ export class ScheduleService extends TypertRemoteService {
       // legacy stream must warn here instead of blocking Session creation.
       let activeLegacy = 0
       try {
-        // oxlint-disable-next-line typescript/no-deprecated -- Explicit warning for legacy Schedule history.
         activeLegacy = foldScheduleEvents(session.ownEvents()).active.length
       } catch (error: unknown) {
         /* v8 ignore next -- foldScheduleEvents normalizes every rejected stream to ScheduleLogError. */
@@ -276,7 +276,7 @@ export class ScheduleService extends TypertRemoteService {
   async list(request: ScheduleListRequest): Promise<ScheduleRecord[]> {
     const domain = await this.getDomain()
     return [...domain.table('tasks').entries()]
-      .filter(([, task]) => task.sessionId === request.sessionId && task.status === 'active')
+      .filter(([, task]) => task.sessionId === request.sessionId && task.status === 'active' && task.paused !== true && task.trashed !== true)
       .map(([, task]) => task.record)
   }
 
@@ -290,8 +290,11 @@ export class ScheduleService extends TypertRemoteService {
   async catalog(): Promise<ScheduleCatalogEntry[]> {
     const domain = await this.getDomain()
     return [...domain.table('tasks').entries()]
+      .filter(([, task]) => task.trashed !== true)
       .map(([, task]) => ({
         ...task.record, sessionId: task.sessionId, status: task.status,
+        ...(task.manualRun === undefined ? {} : { manualRun: task.manualRun }),
+        ...(task.paused === undefined ? {} : { paused: task.paused }),
         ...(task.lastDelivery === undefined ? {} : { lastDelivery: task.lastDelivery }),
       }))
       .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id))
@@ -310,7 +313,7 @@ export class ScheduleService extends TypertRemoteService {
       throw new ScheduleInputError('invalid_rule', 'Delivery history limit must be a safe integer from 1 through 100.')
     }
     const task = (await this.getDomain()).table('tasks').get(request.id)
-    if (task === undefined || task.sessionId !== request.sessionId) {
+    if (task === undefined || task.sessionId !== request.sessionId || task.trashed === true) {
       return { id: request.id, code: 'schedule_not_found' }
     }
     return deliveryHistoryPage(task, request, this.retention)
@@ -344,6 +347,112 @@ export class ScheduleService extends TypertRemoteService {
   }
 
   /**
+   * Pause a retained active task, or resume it at its next future recurrence.
+   * A past-due one-shot reminder becomes ready immediately after a resume.
+   * @param request - original Session, task id, and desired pause state.
+   * @param signal - cancels before the serialized write begins.
+   * @returns the stored pause state, or a refusal that did not change the task.
+   */
+  @Remote({ resources: { session: request => request.sessionId } })
+  async setPaused(request: SchedulePauseRequest, signal?: AbortSignal): Promise<SchedulePauseResult> {
+    if (typeof request?.paused !== 'boolean') throw new ScheduleInputError('invalid_rule', 'Pause state must be boolean.')
+    return this.serialize<SchedulePauseResult>(async () => {
+      const tasks = (await this.getDomain()).table('tasks')
+      signal?.throwIfAborted()
+      const current = tasks.get(request.id)
+      if (current === undefined || current.sessionId !== request.sessionId || current.trashed === true) return { changed: false, code: 'schedule_not_found' }
+      if (current.status === 'inactive') return { changed: false, code: 'schedule_ended' }
+      if (request.paused === (current.paused === true)) return { changed: true, paused: request.paused }
+      if (request.paused) {
+        await tasks.put(request.id, { ...current, paused: true })
+      } else {
+        const unavailable = this.manualTargetRefusal(request.sessionId)
+        if (unavailable !== undefined) return { changed: false, code: unavailable }
+        const { paused: _paused, ...rest } = current
+        const record = nextRestoredTarget(current.record, Date.now())
+        if (record === undefined) return { changed: false, code: 'no_next_occurrence' }
+        await tasks.put(request.id, { ...rest, record })
+      }
+      this.emitChanged()
+      this.runtime?.requestDrive()
+      return { changed: true, paused: request.paused }
+    })
+  }
+
+  /**
+   * Trash or restore a task and its retained records. A restored overdue one-shot becomes due immediately.
+   * @param request - original Session, task id, and desired trash state.
+   * @param signal - cancels before the serialized write.
+   * @returns whether the requested state is stored.
+   */
+  @Remote({ resources: { session: request => request.sessionId } })
+  async setTrashed(request: ScheduleTrashRequest, signal?: AbortSignal): Promise<{ readonly stored: boolean }> {
+    if (typeof request?.trashed !== 'boolean') throw new ScheduleInputError('invalid_rule', 'Trash state must be boolean.')
+    return this.serialize(async () => {
+      const tasks = (await this.getDomain()).table('tasks')
+      signal?.throwIfAborted()
+      const current = tasks.get(request.id)
+      if (current === undefined || current.sessionId !== request.sessionId) return { stored: false }
+      if ((current.trashed === true) === request.trashed) return { stored: true }
+      if (request.trashed) await tasks.put(request.id, { ...current, trashed: true })
+      else {
+        const { trashed: _trashed, ...rest } = current
+        const record = current.status === 'active' && current.paused !== true
+          ? nextRestoredTarget(current.record, Date.now()) : current.record
+        if (record === undefined || (current.status === 'active' && current.paused !== true
+          && this.manualTargetRefusal(request.sessionId) !== undefined)) return { stored: false }
+        await tasks.put(request.id, { ...rest, record })
+      }
+      this.emitChanged()
+      this.runtime?.requestDrive()
+      return { stored: true }
+    })
+  }
+
+  /**
+   * Deliver one reminder immediately. A recorder crash or failed inbox flush leaves an unconfirmed admission
+   * so another request cannot send it again by accident.
+   * @param request - original Session, task, new request id, and last observed request id.
+   * @param signal - cancels before admission. An accepted delivery settles independently of the caller.
+   * @returns a persisted receipt outcome, an unconfirmed admission, or a refusal before admission.
+   */
+  @Remote({ resources: { session: request => request.sessionId } })
+  async runNow(request: ScheduleRunNowRequest, signal?: AbortSignal): Promise<ScheduleRunNowResult> {
+    if (typeof request?.requestId !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/u.test(request.requestId)) {
+      throw new ScheduleInputError('invalid_rule', 'Run request id is invalid.')
+    }
+    return this.serialize<ScheduleRunNowResult>(async () => {
+      const tasks = (await this.getDomain()).table('tasks')
+      signal?.throwIfAborted()
+      const current = tasks.get(request.id)
+      if (current === undefined || current.sessionId !== request.sessionId || current.trashed === true) {
+        return { state: 'refused', code: 'schedule_not_found' }
+      }
+      if (current.manualRun?.requestId === request.requestId) return { state: current.manualRun.state }
+      if (current.manualRun?.state === 'unconfirmed') return { state: 'unconfirmed' }
+      if (current.manualRun?.requestId !== request.expectedRunId) return { state: 'refused', code: 'stale_run' }
+      if (current.status === 'inactive') return { state: 'refused', code: 'schedule_ended' }
+      const unavailable = this.manualTargetRefusal(request.sessionId)
+      if (unavailable !== undefined) return { state: 'refused', code: unavailable }
+      if (this.runtime === undefined) throw new Error('Schedule runtime is unavailable')
+      const admitted: ScheduleTask = { ...current, manualRun: { requestId: request.requestId, state: 'unconfirmed' } }
+      await tasks.put(request.id, admitted)
+      this.emitChanged()
+      try {
+        const delivered = await this.runtime.deliverNow(admitted)
+        await tasks.put(request.id, { ...delivered, manualRun: { requestId: request.requestId, state: 'delivered' } })
+        this.emitChanged()
+        return { state: 'delivered' }
+      } catch (error) {
+        this.ctx.logger.warn(`schedule: manual delivery could not be confirmed: ${String(error)}`)
+        return { state: 'unconfirmed' }
+      } finally {
+        this.runtime.requestDrive()
+      }
+    })
+  }
+
+  /**
    * Update the name, instruction, and timing of an active task within the original Session
    * binding without activating the Session or changing saved deliveries.
    *
@@ -365,7 +474,7 @@ export class ScheduleService extends TypertRemoteService {
       const tasks = (await this.getDomain()).table('tasks')
       signal?.throwIfAborted()
       const current = tasks.get(request.id)
-      if (current === undefined || current.sessionId !== request.sessionId) {
+      if (current === undefined || current.sessionId !== request.sessionId || current.trashed === true) {
         return { id: request.id, updated: false, code: 'schedule_not_found' }
       }
       if (current.status === 'inactive') return { id: request.id, updated: false, code: 'schedule_ended' }
@@ -421,6 +530,11 @@ export class ScheduleService extends TypertRemoteService {
     }
   }
 
+  private manualTargetRefusal(sessionId: SessionId): 'subagent_session' | 'session_archived' | undefined {
+    if (this.ctx.get('workspaceRegistry')?.archivedSessionIds.includes(sessionId) === true) return 'session_archived'
+    return this.reminderTargetRefusal(sessionId)?.code
+  }
+
   /**
    * Remove every active task stored for one Session, inside the queue the tools
    * use.
@@ -474,3 +588,10 @@ export class ScheduleService extends TypertRemoteService {
 }
 
 export default ScheduleService
+
+
+function nextRestoredTarget(record: ScheduleRecord, now: number): ScheduleRecord | undefined {
+  if (!isRecurringScheduleRecord(record) || Date.parse(record.scheduledAt) > now) return record
+  const { nextScheduledAt } = resolveRecurringOccurrence(record, now)
+  return nextScheduledAt === undefined ? undefined : { ...record, scheduledAt: nextScheduledAt }
+}

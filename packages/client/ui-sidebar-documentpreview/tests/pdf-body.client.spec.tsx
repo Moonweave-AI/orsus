@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** PDF controls and stale-completion guards with real tab view state and controlled document loads. */
-import { useMemo, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
@@ -15,7 +15,7 @@ const overlay = vi.hoisted(() => ({ create: vi.fn(), render: vi.fn(), cancel: vi
 vi.mock('../src/client/pdf/text.ts', () => ({ pdfTextRenderer: (host: HTMLDivElement) => { overlay.create(host); return overlay.render } }))
 vi.mock('../src/client/pdf/runtime.ts', () => ({ openPdf: engine.open }))
 vi.mock('../src/client/pdf/document.ts', () => ({ renderPdfPage: engine.render }))
-import { PdfBody, type PdfBodyProps } from '../src/client/pdf/pdf.tsx'
+import { PdfBody, PdfContent, type PdfBodyProps } from '../src/client/pdf/pdf.tsx'
 import { createPdfStore, type PdfState } from '../src/client/pdf/store.ts'
 import { en } from '../src/client/pdf/locales.ts'
 import { LoadingIndicator } from '../src/client/LoadingIndicator.tsx'
@@ -116,6 +116,31 @@ describe('PDF body', () => {
     h.controller.abort()
     render(<h.View />)
     expect(engine.open).not.toHaveBeenCalled()
+  })
+
+  it('keeps mounted file pagination reachable and starts the next PDF page at its top', async () => {
+    const data = new Uint8Array([1])
+    const signal = new AbortController().signal
+    const scrollportRef = vi.fn()
+    function View() {
+      const [page, setPage] = useState(1)
+      return <PdfContent paginated data={data} signal={signal} view={{ page }} pageVisible={setPage}
+        setPreference={vi.fn()} loading={null} scrollportRef={scrollportRef} t={makeTranslate(en)}
+        ZoomViewport={ZoomViewport} zoomSurfaceClass={zoomSurfaceClass} />
+    }
+    const view = render(<View />)
+    await act(async () => { loads[0]!.deferred.resolve(documentOf(2)) })
+    const first = view.container.querySelector<HTMLElement>('[data-document-zoom-scrollport]')
+    expect(first).not.toBeNull()
+    const next = screen.getByRole('button', { name: 'Next page' })
+    expect(first?.contains(next)).toBe(false)
+    if (first !== null) first.scrollTop = 120
+    await act(async () => { fireEvent.click(next) })
+    expect(screen.getByRole('img', { name: 'PDF page 2' })).toBeTruthy()
+    const second = view.container.querySelector<HTMLElement>('[data-document-zoom-scrollport]')
+    expect(second).not.toBe(first)
+    expect(second?.scrollTop).toBe(0)
+    expect(screen.getByText('2 / 2')).toBeTruthy()
   })
 
   it('shows loading, adds zoom controls, and renders a continuous page sequence', async () => {

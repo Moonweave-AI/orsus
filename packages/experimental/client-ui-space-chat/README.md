@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds the Chat page. It is a Web main panel with a sidebar entry and a Host controller under `chatPage`, backed by [`space-chat`](../space-chat/README.md). The page lists the signed-in member's channels, shows each channel's messages with structured cards for projected bus envelopes, takes a composer with resident mentions, and turns a message into a Space task. Every failed or partial result is shown to the member in place.
+This package adds the Chat page. It is a Web main panel with a sidebar entry and a Host controller under `chatPage`, backed by [`space-chat`](../space-chat/README.md). The page lists the signed-in member's channels, creates group channels with active members of the same Space, shows each channel's messages with structured cards for projected bus envelopes, takes a composer with resident mentions, and turns a message into a Space task. Every failed or partial result is shown to the member in place.
 
 ## Table of Contents
 
@@ -39,9 +39,9 @@ Mount the Host half on a Host that loads [`space-chat`](../space-chat/README.md)
 
 | Supplier | What it provides |
 |---|---|
-| Host | The seven Remote routes below, served by `SpaceChatController` under `chatPage`, each acting only for a verified Space member Peer. |
-| `space-peer-auth` | The member's proof. It lists exactly `chatPage/listChannels`, `chatPage/getTimeline`, `chatPage/post`, `chatPage/convertToTask`, `chatPage/reassign`, `chatPage/freeze`, and `chatPage/escalate` on its unary allowlist. A call to any other route does not carry the proof. |
-| `space-chat` | Channels, membership checks, delivery results, card actions, and idempotent conversion. The page adds no authorization of its own. |
+| Host | The Remote routes below, served by `SpaceChatController` under `chatPage`, each acting only for a verified Space member Peer. |
+| `space-peer-auth` | The member's proof. It lists exactly `chatPage/listChannels`, `chatPage/createChannel`, `chatPage/getTimeline`, `chatPage/post`, `chatPage/convertToTask`, `chatPage/reassign`, `chatPage/freeze`, and `chatPage/escalate` on its unary allowlist. A call to any other route does not carry the proof. |
+| `space-chat` | Channels, membership checks, delivery results, card actions, and idempotent conversion. The Host controller verifies the requested creation scope and resolves invitees within the caller’s Space. |
 | `agent-bus` and `org` | Envelopes and threads behind cards, and circle names for channel and card target names. |
 | `resident` and the Space registry | Resident and principal display names. |
 | Browser | `remote.chatPage`, `slots`, and `locale`. The page needs no profile, route, or Space id from its host panel: the Space is the verified member's own. |
@@ -61,8 +61,14 @@ All fields are optional and live under `spaceChat`.
 
 | Route | Effect |
 |---|---|
+| `chatPage/createChannel` | Store a channel scoped to the verified member’s Space, with the caller, any selected active Space members, and an optional topic. |
 | `chatPage/listChannels` | Channels where the member is a listed member, with member names. |
 | `chatPage/getTimeline` | One channel with its latest messages. A projected message carries its card. |
+| `chatPage/listReferences` | Search sources the verified channel member can open in the current Space. |
+| `chatPage/getAttachment` | Fetch a file stored with one message after verifying current channel access. |
+| `chatPage/markRead` | Acknowledges the timeline through a message in that channel and returns the verified member’s remaining unread count. |
+| `chatPage/listReferences` | Finds currently readable pages and bound Sessions for the channel composer. |
+| `chatPage/getAttachment` | Reads a selected file stored with the referenced channel message. |
 | `chatPage/post` | Stores a message and returns one delivery result per target resident. |
 | `chatPage/convertToTask` | Calls `convertToTask` with the member's own Space. A message that already has a task returns it. |
 | `chatPage/reassign` | Sends `handoff` to a resident and changes the linked task owner. |
@@ -73,16 +79,18 @@ A refusal from `space-chat` or the bus becomes `space-chat/rejected` with the so
 
 ### What the page shows
 
-Chat groups the channel rail into channels, agent direct messages, and people direct messages. The selected thread has its own header, independently scrolling timeline, and composer. The member roster stays to the right on wide panels and opens from the thread header at smaller widths.
+A local product session shows native Conversation turns for delivered messages in channel-scoped resident Sessions. Open Run displays the same conversation output in a sheet. A pending approval from a linked channel Session takes the composer seat. Answering it rechecks current channel access and the message’s recorded delivery.
+
+The channel rail contains the creation and refresh actions. Create channel opens a side sheet with a channel name, topic, and a picker for active Space members. The selected thread groups messages by local date and has an independently scrolling timeline and a fixed composer below it. Select the avatars in the header to open the channel roster.
 
 | Part | Behavior |
 |---|---|
-| Channels | One button per channel with scope, member count, and a circle bus label for projecting channels. The first channel opens by default. |
+| Channels | One button per channel with scope, member count, and a circle bus label for projecting channels. Counts reflect other members’ messages after your previous read position. The Chat sidebar badge adds the counts across your channels. A visible timeline acknowledges through its latest retained message when you reach it. The first channel opens by default. |
 | Messages | Oldest first. A resident mention `@agent:<residentId>` of a channel member shows as `@Name`. Task and page references show as tags. A task reference marks a converted message. Reply quotes a message in the same channel and stores the reference on the new post. |
 | Cards | A projected bus envelope shows its act (call for proposals, bid, award, handoff, escalation, meeting, and the other acts), thread state, priority, deadline, target, and freeze reason. |
 | Card actions | Reassign needs a resident of the channel. Freeze needs a reason. Escalate asks for confirmation. All three are disabled, with an explanation, once the thread is frozen or closed. |
 | Convert to task | Offered on a message without a task when the channel is scoped to the member's Space. |
-| Composer | Enter sends, Shift+Enter adds a line, and typing @ opens the resident picker. Arrow keys move the selection and Enter inserts the mention token. The Mention button also opens the picker at the caret. A failed post keeps the draft. Each channel keeps its own draft across channel switches. While a post is pending the text field is read-only, so focus stays in it. |
+| Composer | Enter sends, Shift+Enter adds a line, and typing @ opens the resident picker. Arrow keys move the selection and Enter inserts the mention token. The Mention button also opens the picker at the caret. The plus menu attaches selected files or images and inserts authorized page or Session references. A failed post keeps the draft. Each channel keeps its own draft across channel switches. While a post is pending the text field is read-only, so focus stays in it. Add opens native file and image selection or searches for a readable Space page, file-backed page, or bound Session. The draft retains selected items until sent or removed. Posted files are available to the channel’s current members. Opening a source link checks the viewer’s current access. |
 | Delivery results | After a post, each target resident shows delivered, skipped with the reason, or failed with the step and whether the message may already have arrived. The page keeps results per channel until dismissed, so a result that arrives after the member switched channel is still shown on return. A channel with a failed delivery gets a Delivery failed marker in the list, and a page-level alert with a View button appears while another channel is open. Any failure is announced as an alert. |
 | Partial results | A reassignment whose handoff was sent but whose task owner write failed is shown as an alert that names the task and says the owner may or may not have changed. A conversion whose task was created without its message link is shown as an alert that says not to convert again. |
 
@@ -91,7 +99,7 @@ Keyboard use: the message list is a focusable scroll area with an accessible nam
 
 ### Accessibility and responsive behavior
 
-The channel list has one tab stop. Up, Down, Home, and End move the keyboard cursor, and Enter or click opens the channel. The timeline is a labelled log and the mention menu closes with Escape. Focus rings use `:focus-visible`, and below a 900px panel width only the list or the thread shows. `Chat` accepts a positive-integer `longListThreshold` prop (default 100; invalid values throw `SpaceChatConfigError`); above it, messages use `content-visibility: auto`, so off-screen layout is skipped while messages stay in the accessibility tree. Real-browser verification is not recorded; jsdom tests cover roles, labels, and keys.
+The channel list has one tab stop. Up, Down, Home, and End move the keyboard cursor, and Enter or click opens the channel. The timeline is a labelled log and the mention menu closes with Escape. Focus rings use `:focus-visible`, and below a 900px panel width only the list or the thread shows. `Chat` accepts a positive-integer `longListThreshold` prop (default 100; invalid values throw `SpaceChatConfigError`); above it, messages use `content-visibility: auto`, so off-screen layout is skipped while messages stay in the accessibility tree. Client tests cover the timeline, read receipts, and keyboard interaction.
 
 -----
 

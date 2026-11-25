@@ -6,6 +6,15 @@ export const NS = 'trajectory'
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'view.trajectory': '轨迹',
+  'summary.records': '步骤',
+  'summary.toolTime': '工具耗时',
+  'summary.tokens': 'Tokens',
+  'summary.errors': '错误',
+  'summary.filter': '筛选步骤',
+  'summary.filter.all': '全部',
+  'summary.filter.tools': '工具',
+  'summary.filter.messages': '消息',
+  'summary.filter.errors': '错误',
   'toolbar.aria': '轨迹工具栏',
   'toolbar.duration': '时长',
   'toolbar.useActualDuration': '使用实际时长',
@@ -216,6 +225,15 @@ export type TrajectoryTranslate =
 /** English dictionary, checked complete against the Chinese source of truth. */
 export const en: Record<TrajectoryKey, string> = {
   'view.trajectory': 'Trajectory',
+  'summary.records': 'Steps',
+  'summary.toolTime': 'Tool time',
+  'summary.tokens': 'Tokens',
+  'summary.errors': 'Errors',
+  'summary.filter': 'Filter steps',
+  'summary.filter.all': 'All',
+  'summary.filter.tools': 'Tools',
+  'summary.filter.messages': 'Messages',
+  'summary.filter.errors': 'Errors',
   'toolbar.aria': 'Trajectory toolbar',
   'toolbar.duration': 'Duration',
   'toolbar.useActualDuration': 'Use actual duration',

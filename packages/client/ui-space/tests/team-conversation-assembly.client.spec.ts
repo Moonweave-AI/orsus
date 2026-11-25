@@ -215,7 +215,7 @@ test('preserves native command identities and navigates to the selected Space pa
 
   client.ctx.layout.selectPanel('teams' as MainPanelId)
   navigate('tasks')
-  expect(snapshot()).toMatchObject({ contentNavigation: { destination: 'home' } })
+  expect(snapshot()).toMatchObject({ contentNavigation: { destination: 'tasks' } })
   expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('spaces')
   navigate('mounts')
   expect(snapshot()).toMatchObject({ contentNavigation: { destination: 'mounts' } })

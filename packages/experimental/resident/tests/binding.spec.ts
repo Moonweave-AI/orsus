@@ -1,8 +1,8 @@
 /** Parent-chain resolution keeps cap writes exact and refuses incomplete authority. */
 
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { Session, SessionId } from '@moonweaveai/dsh-session'
-import { residentBindingForSession } from '../src/binding.ts'
+import { residentBindingForSession, ResidentSessionAncestry } from '../src/binding.ts'
 import { ResidentId } from '../src/types.ts'
 import { ResidentToolPolicySeat } from '../src/tool-policy.ts'
 import { agentOf } from '../../autonomy/tests/harness.ts'
@@ -35,6 +35,17 @@ it('refuses cyclic parent chains', () => {
   const a = linked('a', SessionId('b'))
   const b = linked('b', a.id)
   expect(() => residentBindingForSession({ boundResidentId: () => undefined }, a, () => b)).toThrow('cyclic')
+})
+
+it('limits cold header reads and retains no evidence from a rejected chain', async () => {
+  const chain = Array.from({ length: 131 }, (_, at) => linked(`chain-${at}`, SessionId(`chain-${at + 1}`)))
+  const headers = new Map(chain.map(session => [session.id, session.header]))
+  const read = vi.fn(async (id: SessionId) => headers.get(id))
+  const authority = new ResidentSessionAncestry(() => undefined, read)
+  const child = chain[0]!
+  await expect(authority.prepare(child, new AbortController().signal)).rejects.toThrow('traversal limit')
+  expect(read).toHaveBeenCalledTimes(128)
+  expect(authority.preparedParent(child, chain[1]!.id)).toBeUndefined()
 })
 
 it('refuses a descendant body when the policy seat has no parent reader', () => {

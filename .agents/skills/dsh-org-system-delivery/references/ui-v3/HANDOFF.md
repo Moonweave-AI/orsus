@@ -1,5 +1,7 @@
 # Handoff: Cantilune UI redesign (design lab v5)
 
+For the implemented product, screenshot coverage and open acceptance work, see the [UI v5 product handoff](PRODUCT-HANDOFF.zh.md).
+
 ## State
 - Repository worktree `<repo>` = `cantilune-org-worktrees/integration`, branch `org/integration` (pushed). Never touch the owner checkout or `main`.
 - Design lab (working React + Vite prototype of the whole product): `.agents/skills/dsh-org-system-delivery/references/ui-v3/lab`. Run and type-check instructions are in `README.md` next to this file. Published preview (private): https://claude.ai/artifact/PHtgbYAHbsdMk8ukYnrYfu

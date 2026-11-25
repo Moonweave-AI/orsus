@@ -14,6 +14,8 @@
     "src/inbox/sections.ts",
     "src/inbox/types.ts",
     "src/planner/controller.ts",
+    "src/planner/block-storage.ts",
+    "src/planner/proposal-tool.ts",
     "src/planner/schedule.ts",
     "src/planner/types.ts"
   ],
@@ -25,9 +27,12 @@
     { "path": "../../util/brand" },
     { "path": "../../util/time" },
     { "path": "../../workspace/space" },
+    { "path": "../budget" },
     { "path": "../duty" },
     { "path": "../human-inbox" },
     { "path": "../resident" },
-    { "path": "../space-peer-auth/tsconfig.host.json" }
+    { "path": "../space-peer-auth/tsconfig.host.json" },
+    { "path": "../../storage/storage-domain" },
+    { "path": "../../core/tools" }
   ]
 }

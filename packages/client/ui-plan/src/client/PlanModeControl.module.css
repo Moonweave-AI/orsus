@@ -15,15 +15,24 @@
   padding: 0 8px;
   border: none;
   border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-state-business-tertiary);
-  color: var(--dsw-alias-state-business-primary);
+  background: transparent;
+  color: var(--dsx-text-2);
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
   cursor: pointer;
 }
 
+.chip[aria-pressed='true'] {
+  background: var(--dsx-agent-soft);
+  color: var(--dsx-agent);
+}
+
 .chip:hover:not(:disabled) {
+  background: var(--dsx-hover);
+}
+
+.chip[aria-pressed='true']:hover:not(:disabled) {
   background: color-mix(
     in srgb,
     var(--dsw-alias-state-business-tertiary),
@@ -53,8 +62,8 @@
 }
 
 .hoverGlyph,
-.chip:hover:not(:disabled) .restGlyph,
-.chip:focus-visible .restGlyph {
+.chip[aria-pressed='true']:hover:not(:disabled) .restGlyph,
+.chip[aria-pressed='true']:focus-visible .restGlyph {
   display: none;
 }
 

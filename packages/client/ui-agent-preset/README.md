@@ -1,5 +1,5 @@
 ---
-description: "Choose Agent presets and the new-task default in Web, read what each mode does and what it declares. Authoring is guided to Creator mode."
+description: "Choose Agent presets and the new-task default in Web, read what each mode does and what it declares. Settings saves profile-owned presets; Creator mode handles bundle compositions."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Choose Agent presets and the new-task default in Web, read what each mode does and what it declares. Authoring is guided to Creator mode.
+Choose Agent presets and the new-task default in Web, read what each mode does and what it declares. Settings saves profile-owned presets; Creator mode handles bundle compositions.
 
 ## Table of Contents
 
@@ -25,7 +25,11 @@ Choose Agent presets and the new-task default in Web, read what each mode does a
 <a id="use-this-package"></a>
 ## Use this package
 
-Settings shows the built-in and custom card groups with default highlighting and card-body selection; a group without presets is omitted, except the custom group, which keeps its Creator entry on screen. Every card offers “View configuration”, which opens the preset's declared plugin list as read-only YAML in the Loader's own dialect (`!!js` conditions included); a failed preset stays readable because its diagnostic points into that YAML. Escape closes only the viewer and returns focus to its card; leaving Settings clears the viewer, and a late read does not reopen it. The page edits nothing: the Creator entry starts a Creator-mode task that authors or overrides a preset as a bundle, offered while the `cordis` preset is on the roster and a conversation flow exists.
+The main Settings pane shows the preset roster in rows with the active default and available view or help actions.
+
+Settings groups built-in and custom presets and highlights the default. **New preset** saves its name, description, literal system instructions, and selected file read, edit, and search tools in the current writable profile. Sessions use their normal model and permission settings. Form-owned presets can be edited, duplicated or removed from the picker. Removal requires confirmation, excludes the current default, and retains the saved definition for Sessions that already use it.
+
+**View configuration** opens the declared plugin list as read-only Loader YAML, including `!!js` conditions. Escape closes the viewer and restores focus. If the deployment provides the `cordis` preset and a conversation flow, Creator prepares an unsent draft to author a bundle or edit a preset supplied by a bundle. The draft opens in a fresh Session.
 
 With Coding Tools off in General Settings, the new-session picker and Settings roster offer Standard, Creator, and custom presets; turning them on also offers PTC and Minimal. Default selection and the Creator entry remain available in both states. Choosing a healthy default also synchronizes the blank session on the current new-task surface. Creator starts a new task using the `cordis` preset.
 
@@ -43,7 +47,7 @@ Entering Creator selects `cordis` for the receiving blank Session without changi
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`agentPresets/list` supplies the roster and marks the current default, and `agentPresets/read` one declaration's YAML for the viewer; default changes write the `agent-preset-registry` settings namespace. The picker, blank-session synchronization and read-only session label use recorded preset identities. Connection resets and settings updates refresh the roster.
+`agentPresets/list` supplies the roster and marks the current default, and `agentPresets/read` one declaration's YAML for the viewer; default and form-owned preset changes write the `agent-preset-registry` settings namespace. Form writes use the settings revision shown at editor open and reject a concurrent edit. The picker, blank-session synchronization and read-only session label use recorded preset identities. Connection resets and settings updates refresh the roster.
 
 `CreatePluginMenuItem` contributes to `plugins.add.actions` using the shared roster store. Its selection calls the owner's `onDismiss()` before the same `startCreatorDraft` callback exposed to Settings as `creatorDraft`. That callback stages `cordis` through `AgentPresetSeatController` and opens the task through `uiWorkspace.startSession` with explicit draft preservation and `agentPreset: 'cordis'`, so the Host composes the reused blank or new Session under Creator; without a target Workspace, the staged choice applies when a Session binding becomes available. The choice is consumed once applied. Both Coding Tools states use the same picker and selection store, and `AgentPresetSeat` renders refusals through the shared `Toast` component.
 
@@ -69,7 +73,7 @@ Selection changes affect only later tasks; existing plugins and prompts remain u
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Web creates and edits no preset: the configuration viewer is read-only, and a bundle installed through Creator mode declares a new preset or overrides a shipped one by row id, replacing its complete child list.
+- Creator handles third-party tools and bundle-defined compositions. The direct form uses the profile’s installed file tools and inherits session-level model and permission policy.
 
 <a id="dev-note"></a>
 ### Dev Note

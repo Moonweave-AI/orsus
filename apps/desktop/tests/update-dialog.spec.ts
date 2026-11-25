@@ -103,6 +103,8 @@ it('follows the parent geometry and removes listeners when closed or replaced', 
   const window = fixture.windows.at(-1)!
   expect(window.options).toMatchObject({ frame: false, transparent: true, modal: process.platform !== 'darwin', width: 900, height: 650 })
   window.emit('ready-to-show')
+  await Promise.resolve()
+  await Promise.resolve()
   expect(window.show).toHaveBeenCalledOnce()
   f.parent.emit('resize')
   expect(window.setBounds).toHaveBeenCalledWith(f.parent.getContentBounds())
@@ -113,8 +115,8 @@ it('follows the parent geometry and removes listeners when closed or replaced', 
   expect((await next).response).toBe(1)
   expect(f.parent.listenerCount('resize')).toBe(0)
   expect(f.parent.listenerCount('move')).toBe(0)
-  expect(f.parent.webContents.insertCSS).not.toHaveBeenCalled()
-  expect(f.parent.webContents.removeInsertedCSS).not.toHaveBeenCalled()
+  expect(f.parent.webContents.insertCSS).toHaveBeenCalledOnce()
+  expect(f.parent.webContents.removeInsertedCSS).toHaveBeenCalledExactlyOnceWith('blur')
 })
 
 it('cancels on abort, renderer failure, disposal, or an already-closed parent', async () => {

@@ -37,7 +37,7 @@ kind: "package-reference"
 
 端点和凭据引用来自同一次配置解析；进行中的请求保留该快照，后续配置更新仅影响后续请求。账号登录态不影响该路由使用的凭据。
 
-`models` 是该 provider 独立的可配置目录；默认值和协议能力来自共享传输包。目录判断不探测推理端点。设置命名空间采用 Cordis entry id，没有 entry 时采用插件名。产品保留 official 的 `llm-cantilune` entry id，账号使用 `llm-cantilune-account`。
+`models` 是该 provider 独立的可配置目录；默认值和协议能力来自共享传输包。显式测试连接时，会向 Messages 接口同一来源的 [DeepSeek 模型列表](https://api-docs.deepseek.com/api/list-models/) 发送请求，使用草稿中的 API 密钥，或使用已配置来源的已保存密钥。响应决定已配置模型中哪些模型可用。`modelsTimeoutMs` 可修改默认五秒的时限。设置命名空间采用 Cordis entry id，没有 entry 时采用插件名。产品保留 official 的 `llm-cantilune` entry id，账号使用 `llm-cantilune-account`。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

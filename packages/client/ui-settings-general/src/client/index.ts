@@ -31,12 +31,14 @@ import type {
 } from './shell-contract.ts'
 import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import { createSettingsShellStore } from './shell-store.ts'
-import { SettingsNavigation } from './SettingsNavigation.tsx'
 import { SettingsPageOutlet, SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
 import type { DesktopUpdateBridge } from '../types.ts'
 import { DesktopUpdateSource } from './desktop-update-source.ts'
 import { CloseLabel, HeaderContent, TriggerContent } from './chrome.tsx'
+import { PRIVACY_NAMESPACE, PrivacySection, type PrivacySectionInjected } from './PrivacySection.tsx'
+import { WeekStartRow, type WeekStartRowFace } from './WeekStartRow.tsx'
+import { InboxNotificationsRow } from './InboxNotificationsRow.tsx'
 import { GeneralSection } from './GeneralSection.tsx'
 import { CurrentVersionRow } from './CurrentVersionRow.tsx'
 import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
@@ -66,6 +68,18 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 
 /** Dictionary namespace owned by this plugin (shell chrome + General copy). */
 const NS = 'settings'
+const settingsJump = 'settings.jump' as ShortcutCommandId
+
+type SettingsPalette = {
+  registerProvider(provider: () => readonly {
+    id: string
+    title: string
+    section: 'navigate'
+    keywords: readonly string[]
+    shortcutId: ShortcutCommandId
+    onSelect(): void
+  }[]): () => void
+}
 
 /**
  * Required services (cordis fiber inject). The target slots are declared by
@@ -87,15 +101,15 @@ export function apply(ctx: ClientContext): void {
       setEnabled: enabled => ctx.configForms.developerTools.setEnabled(enabled),
     }),
   }, DeveloperToolsRow))
-  // Version information follows the core preferences.
-  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item', id: 'current-version', order: 100, locale: NS,
-  }, CurrentVersionRow))
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-settings-general: dictionaries')
   const connection = ctx.get('connection') as ConnectionHandle
   const carrier = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }).dshDesktop
   const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
   ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item', id: 'current-version', order: 100, locale: NS,
+    inject: () => ({ hooks: { currentUpdate: desktopUpdate.store }, openUpdate: () => { desktopUpdate.open() } }),
+  }, CurrentVersionRow))
   ctx.slots.inject('sidebar.toggle.badge', () => ctx.slots.register({
     name: 'sidebar.toggle.badge', locale: NS,
     inject: () => ({ hooks: { desktopUpdate: desktopUpdate.store, connectionState: connection.state } }),
@@ -129,6 +143,11 @@ export function apply(ctx: ClientContext): void {
   const settingsPanel = 'settings' as MainPanelId
   const pageHost = createSnapshotStore<HTMLDivElement | null>(null)
   let returnPanel: MainPanelId | null = null
+  const closePage = (): void => {
+    if (ctx.layout.panelInfo.getSnapshot().activePanelId !== settingsPanel) return
+    const exists = ctx.slots.entries('main').some(entry => entry.options.key === returnPanel)
+    ctx.layout.selectPanel(exists ? returnPanel : null)
+  }
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main', key: settingsPanel, inject: () => ({ attach: pageHost.set }),
   }, SettingsPageOutlet))
@@ -141,10 +160,7 @@ export function apply(ctx: ClientContext): void {
   })
   const shellInjected = (): SettingsRootInjected => ({
     pageHost, generalItems,
-    closePage: () => {
-      const exists = ctx.slots.entries('main').some(entry => entry.options.key === returnPanel)
-      ctx.layout.selectPanel(exists ? returnPanel : null)
-    },
+    closePage,
     openDesktopUpdate: () => { desktopUpdate.open() },
     reconnect: () => { connection.reconnect() },
     hooks: {
@@ -197,10 +213,32 @@ export function apply(ctx: ClientContext): void {
       },
     },
   })
+  let openFromPalette: (() => void) | undefined
+  ctx.inject(['commandPalette'], (scope) => {
+    const palette = scope.get('commandPalette') as SettingsPalette
+    scope.effect(() => palette.registerProvider(() => openFromPalette === undefined ? [] : [{
+      id: 'navigate:settings', title: t('title'), section: 'navigate',
+      keywords: ['settings', 'preferences'], shortcutId: settingsJump, onSelect: openFromPalette,
+    }]), 'ui-settings-general: settings palette entry')
+  })
   ctx.slots.inject('sidebar.settings', () => {
     const shellHandle = createSettingsShellStore()
     const shellInstance = shellHandle.create()
     const shellStore: typeof shellHandle = { ...shellHandle, create: () => shellInstance }
+    const openPage = (id?: string): void => {
+      if (!ctx.slots.entries('main').some(entry => entry.options.key === settingsPanel)) {
+        if (id === undefined) shellInstance.actions.open()
+        else shellInstance.actions.openSection(id)
+        return
+      }
+      const current = ctx.layout.panelInfo.getSnapshot().activePanelId
+      if (current !== settingsPanel) returnPanel = current
+      if (id !== undefined || current !== settingsPanel) {
+        shellInstance.actions.select(id ?? 'account')
+      }
+      ctx.layout.selectPanel(settingsPanel)
+    }
+    openFromPalette = openPage
     const disposeCommand = ctx.shortcuts.register({
       id: 'settings.open' as ShortcutCommandId, label: () => t('shortcut.open'), aliases: ['settings', 'preferences'],
       defaults: {
@@ -215,9 +253,32 @@ export function apply(ctx: ClientContext): void {
         if (modal !== null && modal !== 'settings') return { status: 'blocked', reason: 'modal' }
         return { status: 'handled', run: () => {
           if (modal === 'settings') closeTopModal(document)
-          else shellInstance.actions.open()
+          else if (ctx.layout.panelInfo.getSnapshot().activePanelId === settingsPanel) closePage()
+          else openPage()
         } }
       },
+    })
+    const disposeJumpHelp = ctx.shortcuts.registerFixed({
+      id: settingsJump,
+      label: () => t('shortcut.open'),
+      keys: ['g', ','],
+      bindings: [{ code: 'KeyG', modifiers: [] }, { code: 'Comma', modifiers: [] }],
+      group: 'application',
+    })
+    const jumpWindowMs = 1200
+    let prefixAt: number | undefined
+    const disposeJump = ctx.shortcuts.observeFixedInput((input) => {
+      if (input.type === 'reset') { prefixAt = undefined; return }
+      const { gesture, context } = input
+      if (gesture.repeat) return
+      if (gesture.composing || gesture.defaultPrevented || gesture.alt || gesture.shift || gesture.meta || gesture.control
+        || context.region !== 'page' || context.modal !== null) { prefixAt = undefined; return }
+      const now = performance.now()
+      if (gesture.code === 'Comma' && prefixAt !== undefined && now - prefixAt < jumpWindowMs) {
+        prefixAt = undefined
+        input.consume()
+        openPage()
+      } else prefixAt = gesture.code === 'KeyG' ? now : undefined
     })
 
     const disposeSlot = ctx.slots.register({
@@ -233,21 +294,12 @@ export function apply(ctx: ClientContext): void {
         'settings.section': { kind: 'list', scope: 'root' },
         'settings.onboarding': { kind: 'list', scope: 'root' },
       },
-      inject: shellInjected,
+      inject: () => ({ ...shellInjected(), openPage }),
     }, SettingsRoot)
-    const disposeNavigation = ctx.slots.register({
-      name: 'sidebar.actions', id: 'settings', order: 100, locale: NS,
-      inject: () => ({ open: () => {
-        if (!ctx.slots.entries('main').some(entry => entry.options.key === settingsPanel)) {
-          shellInstance.actions.open()
-          return
-        }
-        const current = ctx.layout.panelInfo.getSnapshot().activePanelId
-        if (current !== settingsPanel) returnPanel = current
-        ctx.layout.selectPanel(settingsPanel)
-      } }),
-    }, SettingsNavigation)
-    return () => { disposeNavigation(); disposeCommand(); disposeSlot() }
+    return () => {
+      if (openFromPalette === openPage) openFromPalette = undefined
+      disposeJump(); disposeJumpHelp(); disposeCommand(); disposeSlot()
+    }
   })
 
   ctx.slots.inject('settings.trigger', () =>
@@ -262,6 +314,10 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       inject: documentInjected,
     }, SettingsDocumentAction))
+    ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+      name: 'settings.general.item', id: 'settings-file', order: 110, locale: NS,
+      inject: () => ({ ...documentInjected(), about: true }),
+    }, SettingsDocumentAction))
   }
   ctx.slots.inject('settings.close', () =>
     ctx.slots.register({ name: 'settings.close', locale: NS }, CloseLabel))
@@ -273,6 +329,39 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     children: { 'settings.general.item': { kind: 'list', scope: 'root' } },
   }, GeneralSection))
+  const settings = ctx.configForms.describe()
+  const savePreference = async (key: string, value: string | boolean, revision: number): Promise<void> => {
+    const result = await ctx.remote.settings.update(PRIVACY_NAMESPACE, { [key]: value }, revision)
+    if (!result.ok) throw new Error('profile preference update failed')
+    settings.acceptView(result.value)
+  }
+  const weekStart: WeekStartRowFace = {
+    hooks: { weekStartSettings: settings },
+    ensureSettings: () => settings.ensure(),
+    saveWeekStart: (day, revision) => savePreference('weekStartsOn', day, revision),
+  }
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item', id: 'week-start', order: -25, locale: NS, inject: () => weekStart,
+  }, WeekStartRow))
+  ctx.inject(['remote.inbox'], (scope) => {
+    const form = scope.configForms.get<{ inboxNotificationsEnabled?: boolean }>(PRIVACY_NAMESPACE)
+    scope.slots.inject('settings.general.item', () => scope.slots.register({
+      name: 'settings.general.item', id: 'inbox-notifications', order: 30, locale: NS,
+      inject: () => ({
+        hooks: { inboxNotifications: form },
+        saveInboxNotifications: (enabled: boolean) => form.set('inboxNotificationsEnabled', enabled),
+      }),
+    }, InboxNotificationsRow))
+  })
+  const privacy: PrivacySectionInjected = {
+    hooks: { privacySettings: settings },
+    ensureSettings: () => settings.ensure(),
+    save: savePreference,
+  }
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: 'privacy', order: -1, label: () => t('privacy.nav'), locale: NS,
+    inject: () => privacy,
+  }, PrivacySection))
   // The page's module system applies no plugin update from another Host release; this dialog offers the reload.
   const releasePromptInjected = (): HostReleasePromptInjected => ({
     dismissRelease: () => { ctx.modules.entries.dismissRelease() },

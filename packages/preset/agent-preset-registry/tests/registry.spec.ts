@@ -7,6 +7,7 @@ import { omitsGeneratedPage } from '../../../settings/settings/tests/live-config
 import Loader from '@moonweaveai/cordis-plugin-loader'
 import SessionProjectionRegistry from '@moonweaveai/dsh-session-projection'
 import AgentPresets from '../src/index.ts'
+import { managedDefinition, managedPresetSchema } from '../src/managed.ts'
 import type { Context } from '@moonweaveai/cordis'
 
 const contexts: Context[] = []
@@ -227,6 +228,43 @@ it('resolves the saved default over the deployment default, and drops a removed 
   expect(ctx.agentPresets.defaultId).toBe('minimal')
   await live.replace({ default: 'standard' })
   expect(ctx.agentPresets.defaultId).toBe('standard')
+})
+
+it('adds literal managed instructions to new scopes and keeps the former revision for existing agents', async () => {
+  const ctx = await harness({ live: true })
+  contexts.push(ctx)
+  const live = liveRegistries.get(ctx)!
+  const id = 'personal-00112233445566778899aabbccddeeff'
+  const preset = { id, name: 'Research', instructions: 'Retain {{literal}} text', tools: [] }
+  await live.update({ managedPresets: [preset] })
+  expect(await ctx.agentPresets.list()).toMatchObject([{ id, name: 'Research' }])
+  const original = await agentOn(ctx, 'original', id)
+  const instruction = async (agent: typeof original) => (await ctx.systemPrompt.assemble(assembleContextFor(agent)))
+    .sections.find(section => section.name === 'managed-agent-preset:instructions')
+  expect(await instruction(original)).toMatchObject({ text: preset.instructions, interpolate: false })
+  await live.update({ managedPresets: [{ ...preset, name: 'Edited', instructions: 'Updated instructions' }] })
+  const updated = await agentOn(ctx, 'updated', id)
+  expect(await instruction(updated)).toMatchObject({ text: 'Updated instructions' })
+  expect(await instruction(original)).toMatchObject({ text: preset.instructions })
+  await live.update({ managedPresets: [{ ...preset, name: 'Edited', instructions: 'Updated instructions', archived: true }] })
+  expect(await ctx.agentPresets.list()).toEqual([])
+  expect(await ctx.agentPresets.resolve(id)).toEqual({ id })
+  expect(ctx.agentPresets.composedPreset(original.ctx)).toBe(id)
+})
+
+it('uses the shipped file search configuration and preserves separate file capabilities', () => {
+  const definition = managedDefinition({ id: 'personal-00112233445566778899aabbccddeeff', name: 'Research',
+    description: '', instructions: '', tools: ['read', 'search'] })
+  expect(definition.plugins).toEqual([
+    { id: 'tool-fs', name: '@moonweaveai/dsh-tool-fs', config: { read: true, readImage: true, write: false, edit: false } },
+    { id: 'tool-fs-search', name: '@moonweaveai/dsh-tool-fs-search', config: { sampleOverCapGlobResults: false } },
+  ])
+})
+
+it('refuses a module name supplied as a preset tool', () => {
+  const input = [{ id: 'personal-00112233445566778899aabbccddeeff', name: 'Research', tools: ['@local/custom-plugin'] }]
+  const result = managedPresetSchema['~standard'].validate(input)
+  expect(result).toHaveProperty('issues')
 })
 
 it('ignores a retired modeSelectionEnabled field in the user patch', async () => {

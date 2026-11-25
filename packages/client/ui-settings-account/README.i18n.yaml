@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-settings-account/README.md
 /:
-  en: 2825f3a38be27a8b
+  en: 91668fcd69968f11
   zh: e5c14a2d9c5ec398
 /moonweaveai-dsh-client-ui-settings-account:
-  en: 952d5792c28cce9e
-  zh: 3e14f6355e0339d1
+  en: d0b706193b796d76
+  zh: af2c74c48f453fad
 /moonweaveai-dsh-client-ui-settings-account/summary:
-  en: b7f807d682e235cc
-  zh: 4b9e107a748c10e0
+  en: 6984c4cb6efde462
+  zh: b5daf98ada23812f
 /moonweaveai-dsh-client-ui-settings-account/table-of-contents:
   en: c26f81e8adf0128b
   zh: e11ab371f51f66bc
 /moonweaveai-dsh-client-ui-settings-account/use-this-package:
-  en: 788d472c057eabe9
-  zh: 3c56e548defbc234
+  en: 8e1d15ed0238f356
+  zh: 48130d1722602d79
 /moonweaveai-dsh-client-ui-settings-account/use-this-package/desktop-onboarding:
   en: c1c4db71fd09ca13
   zh: a40c0a01e9951945
 /moonweaveai-dsh-client-ui-settings-account/understand-the-implementation:
-  en: f35732b7bfcbc6e1
-  zh: 94abe33595ee0b43
+  en: 63444d527878711f
+  zh: 394c985ce6cb8325
 /moonweaveai-dsh-client-ui-settings-account/further-exploration:
   en: 9ea371b85a65750d
   zh: 5501296849ea50eb
@@ -33,8 +33,8 @@
   en: ca3015e252db0114
   zh: ebca9253cf15e8e9
 /moonweaveai-dsh-client-ui-settings-account/known-limitations-and-deferred-work:
-  en: 472c4b9837932dec
-  zh: 180d5bb1ba7d4811
+  en: 358701d1987460f8
+  zh: ce53a23dfe39103a
 /moonweaveai-dsh-client-ui-settings-account/known-limitations-and-deferred-work/dev-note:
-  en: e2cf0a547832871f
-  zh: 0f5e80339028cc8e
+  en: 4720f936e8b417c1
+  zh: 53b4737f1974256e

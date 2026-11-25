@@ -13,8 +13,15 @@
     { "path": "../../typert/protocol" },
     { "path": "../../util/brand" },
     { "path": "../../workspace/space" },
+    { "path": "../../preset/agent-preset-registry" },
     { "path": "../memory" },
+    { "path": "../budget" },
+    { "path": "../duty" },
     { "path": "../resident" },
-    { "path": "../space-peer-auth/tsconfig.host.json" }
+    { "path": "../space-peer-auth/tsconfig.host.json" },
+    { "path": "../human-inbox" },
+    { "path": "../workforce" },
+    { "path": "../../skill/skill" },
+    { "path": "../../../vendor/loader" }
   ]
 }

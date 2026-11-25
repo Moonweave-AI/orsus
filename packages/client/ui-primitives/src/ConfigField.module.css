@@ -1,12 +1,19 @@
 .field { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; }
 .field + .field { border-top: 0.5px solid var(--dsw-alias-border-l2); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.head label { color: var(--dsw-alias-label-primary); font-size: 13px; font-weight: 500; }
-.head button { border: none; background: none; color: var(--dsw-alias-label-secondary); font: inherit; cursor: pointer; }
+.head label { color: var(--dsw-alias-label-primary); font: var(--dsx-type-ui); }
+.head button { padding: 0 4px; border: none; border-radius: var(--dsw-radius-xs); background: none; color: var(--dsw-alias-accent-text); font: var(--dsx-type-meta-strong); cursor: pointer; }
+.head button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.head button:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
 .field input, .field select, .field textarea {
-  padding: 6px 12px; border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-3); color: var(--dsw-alias-label-primary); font: inherit;
+  box-sizing: border-box; min-height: var(--dsx-h-lg); padding: 5px 10px; border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: var(--dsx-type-ui-regular);
+  transition: border-color var(--dsx-dur-instant) var(--dsx-ease-standard);
 }
+.field input:hover, .field select:hover, .field textarea:hover { border-color: color-mix(in srgb, var(--dsx-ink) 28%, transparent); }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--dsw-alias-state-business-primary); box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary); }
+.field input:disabled, .field select:disabled, .field textarea:disabled { opacity: 0.55; background: var(--dsw-alias-bg-sunken); cursor: not-allowed; }
 .field textarea { resize: vertical; }
 .field [aria-invalid='true'] { border-color: var(--dsw-alias-state-error-primary); }
-.field p { margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 12px; }
+.field p { margin: 0; color: var(--dsw-alias-state-error-primary); font: var(--dsx-type-meta); }
+@media (pointer: coarse) { .field input, .field select, .field textarea { font-size: 16px; } }

@@ -133,11 +133,15 @@ it('reports clipboard failure and ignores completion after the policy destinatio
   expect(native.open).toHaveBeenCalledTimes(1)
 })
 
-it('rejects same-URL child frames and removes quit from renderer privileges', () => {
+it('accepts Quit only from the owning mandatory-update document', () => {
   const f = setup()
   const event = { sender: window.webContents, senderFrame: { ...window.webContents.mainFrame } }
   expect(() => native.handlers.get(MANDATORY_IPC.status)!(event)).toThrow(/unowned/)
-  expect(() => f.action('quit')).toThrow(/invalid action/)
+  expect(() => native.handlers.get(MANDATORY_IPC.action)!(event, 'quit')).toThrow(/unowned/)
+  expect(native.quit).not.toHaveBeenCalled()
+  f.action('quit')
+  expect(native.quit).toHaveBeenCalledOnce()
+  expect(f.view().policy.blocking).toBe(true)
 })
 
 it('exits the application when the mandatory window is closed without clearing the policy', () => {

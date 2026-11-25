@@ -61,12 +61,15 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
     setSessionChoice(null)
     setSessionError(null)
     setSessionLoading(Boolean(agentId))
-    if (agentId) void currentActions.current.taskSessions(agentId).then((value) => { if (active) setSessions(value) }, (error: unknown) => {
-      if (active) setSessionError(error instanceof Error ? error.message : String(error))
-    }).finally(() => { if (active) setSessionLoading(false) })
+    if (agentId) void currentActions.current.taskSessions(agentId, true).then(
+      (value) => { if (active) setSessions(value) },
+      (error: unknown) => { if (active) setSessionError(error instanceof Error ? error.message : String(error)) },
+    ).finally(() => { if (active) setSessionLoading(false) })
     return () => { active = false }
   }, [agentId, screen.actorId, screen.spaceId, reload, activeRun?.id, activeRun?.phase])
   if (page === undefined) return null
+  const idleSessions = sessions.filter(item => item.activeRunId === null && !item.running)
+  const matchingSessions = idleSessions.filter(item => item.directoryMismatch !== true)
   const createdTask = screen.snapshot?.pages.find(item => item.id === screen.executionCreatedPageId)
   const selectedParent = createdTask === undefined ? parentId : createdTask.parentId
   const authorizedLocation = selectedParent === null ? screen.snapshot?.canCreateRoot === true
@@ -132,19 +135,20 @@ export function SpaceTaskComposer({ screen, actions, t, management }: {
         <SpaceValuePicker t={t} label={t('execution.session')} value={sessionChoice === null ? '' : sessionChoice.kind === 'new' ? 'new' : `session:${sessionChoice.id}`} locked={busy}
           options={[{ id: '', label: t('execution.chooseSession'), icon: <IconNewChatOutlineRegular /> },
             { id: 'new', label: t('execution.newSession'), icon: <IconPlusOutlineRegular /> },
-            ...sessions.filter(item => item.activeRunId === null && !item.running).map(item => ({
+            ...matchingSessions.map(item => ({
               id: `session:${item.sessionId}`, label: item.title || t('execution.untitledSession', { id: item.sessionId.slice(0, 8) }), icon: <IconNewChatOutlineRegular />,
             }))]}
           onSelect={(id) => {
             if (id === '') setSessionChoice(null)
             else if (id === 'new') setSessionChoice({ kind: 'new' })
-            else { const session = sessions.find(item => `session:${item.sessionId}` === id)
+            else { const session = matchingSessions.find(item => `session:${item.sessionId}` === id)
               if (session !== undefined) setSessionChoice({ kind: 'existing', id: session.sessionId }) }
           }} />
       </div>
       {sessionLoading ? <p className={css.sessionHint} role="status">{t('execution.loadingSessions')}</p>
-        : sessionError === null && sessions.every(item => item.activeRunId !== null || item.running)
+        : sessionError === null && idleSessions.length === 0
           ? <p className={css.sessionHint}>{t('execution.noSessions')}</p> : null}
+      {idleSessions.length === matchingSessions.length ? null : <p className={css.sessionHint}>{t('execution.sessionDirectoryMismatch')}</p>}
       {sessionError === null ? null : <p className={css.error} role="alert">{sessionError}
         <Button size="sm" variant="ghost" onClick={() => { setReload(value => value + 1) }}>{t('editor.retry')}</Button>
       </p>}

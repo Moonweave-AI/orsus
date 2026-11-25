@@ -1127,7 +1127,7 @@ it('refuses form rule bindings on generic saveView while preserving ordinary vie
     spaceId: created.id, databasePageId: page.id, kind: 'form', name: 'Response',
     filterPropertyId: null, filterEquals: null, sortPropertyId: null, groupPropertyId: null,
   }
-  const config = { fields: [], submitter: 'members', onSubmit: ['other'], automationAuthorizer: 'owner' }
+  const config = { fields: [], submitter: 'members', onSubmit: ['other'] }
   const stored = await space.saveView({ ...base, config }, undefined, 'owner')
   const edit = { ...base, viewId: stored.id, name: 'Renamed', actorId: 'owner' }
   await expect(controller.saveView({ ...edit, config })).rejects.toMatchObject({ code: 'space/forbidden' })
@@ -1346,6 +1346,51 @@ it('creates an assigned task and its initial agreement through one repeatable pa
   const { taskAgreement: _, ...incomplete } = request
   await expect(controller.createPage(incomplete)).rejects.toThrow('requires an initial agreement')
   expect(space.snapshot(created.space.id).pages.filter(page => page.kind === 'task')).toHaveLength(1)
+})
+
+it('publishes a task with its human assignee, due time, and priority and preserves its retry identity', async () => {
+  const { controller, space } = await boot()
+  const { space: created } = await controller.createSpace({ title: 'Human task agreements' })
+  const human = await space.inviteMember(created.id, null, 'Reviewer', 'member', 'secret')
+  const guest = await space.inviteMember(created.id, null, 'Guest', 'guest', 'secret')
+  const request = { spaceId: created.id, actorId: 'owner', kind: 'task' as const, bodyKind: 'prose' as const,
+    title: 'Compare results', mediaType: 'text/plain', text: 'Cite both measurements',
+    taskAgreement: { requestId: 'human-task', ownerPersonId: human.principalId, objective: 'Cite both measurements',
+      acceptanceCriteria: '', dueAt: '2026-11-25T00:00:00.000Z', priority: 3 } }
+  const { page } = await controller.createPage(request)
+  expect(page.dueAt).toBe(request.taskAgreement.dueAt)
+  expect(page.status).toBe('queued')
+  const snapshot = space.snapshot(created.id, human.principalId)
+  expect(snapshot.pages.find(item => item.id === page.id)?.title).toBe('Compare results')
+  expect(snapshot.taskMeta.find(item => item.pageId === page.id)).toMatchObject({
+    objective: 'Cite both measurements', ownerPrincipalId: human.principalId, priority: 3, revision: 1,
+  })
+  await expect(controller.createPage(request)).resolves.toMatchObject({ page: { id: page.id } })
+  await expect(controller.createPage({ ...request, taskAgreement: { ...request.taskAgreement, priority: 4 } }))
+    .rejects.toMatchObject({ code: 'page/revision-conflict' })
+  await expect(controller.createPage({ ...request, taskAgreement: { ...request.taskAgreement,
+    requestId: 'guest-task', ownerPersonId: guest.principalId } })).rejects.toMatchObject({ code: 'page/forbidden' })
+  await expect(controller.createPage({ ...request, taskAgreement: { ...request.taskAgreement,
+    requestId: 'unparseable-due', dueAt: 'next Wednesday' } })).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(space.snapshot(created.id, 'owner').pages.filter(item => item.kind === 'task')).toHaveLength(1)
+})
+
+it('retains work-in-progress limits in Space settings and rejects stale changes', async () => {
+  const { controller } = await boot()
+  const { space } = await controller.createSpace({ title: 'Work board limits' })
+  const original = space.settings.revision
+  const boardWipLimits = { todo: null, active: 2, review: 1, done: null }
+  const result = await controller.updateSettings({ spaceId: space.id, expectedRevision: original, boardWipLimits })
+  await expect(controller.snapshot({ spaceId: space.id })).resolves.toMatchObject({
+    space: { settings: { revision: result.revision, boardWipLimits } },
+  })
+  await expect(controller.updateSettings({
+    spaceId: space.id, expectedRevision: original, boardWipLimits: { ...boardWipLimits, active: 3 },
+  })).rejects.toMatchObject({ code: 'page/revision-conflict' })
+  await expect(controller.updateSettings({
+    spaceId: space.id, expectedRevision: result.revision, boardWipLimits: { ...boardWipLimits, review: 0 },
+  })).rejects.toMatchObject({ code: 'page/forbidden' })
+  await expect(controller.snapshot({ spaceId: space.id })).resolves.toMatchObject({ space: { settings: { boardWipLimits } } })
 })
 
 it('creates database columns and the first view in the same visible page request', async () => {
@@ -1669,14 +1714,25 @@ it('projects exact human task actions beyond initial pages and completes manual 
   const { ctx, space } = await boot({ teamPageLimit: 1 })
   const workspace = await space.createSpace('Manual work')
   const human = await space.inviteMember(workspace.id, null, 'Reviewer', 'member', 'secret')
-  const send = await ctx.teamController.sendMessage({ spaceId: workspace.id, actorId: 'owner', requestId: 'manual-api', targetPrincipalId: human.principalId,
-    text: 'Verify the measurement.' })
-  const pageId = send.taskPageId!
+  const sends = await Promise.all(['Verify the measurement.', 'Check the source.'].map((text, index) =>
+    ctx.teamController.sendMessage({ spaceId: workspace.id, actorId: 'owner', requestId: `manual-api-${index}`,
+      targetPrincipalId: human.principalId, text })))
+  const queue = ctx.teamController.overview({ spaceId: workspace.id, actorId: human.principalId })
+    .groups.find(group => group.group === 'notStarted')
+  expect(queue).toMatchObject({ total: 2, items: [expect.objectContaining({ humanActions: ['start'] })] })
+  const pageId = sends.find(send => send.taskPageId !== queue?.items[0]?.id)!.taskPageId!
   const request = { spaceId: workspace.id, actorId: human.principalId, pageId }
+  const projectedActions = async (actorId: string) =>
+    (await ctx.spaceController.snapshot({ spaceId: workspace.id, actorId })).taskMeta.find(meta => meta.pageId === pageId)?.humanActions
+  await expect(projectedActions(human.principalId)).resolves.toEqual(['start'])
+  await expect(projectedActions('owner')).resolves.toEqual([])
   expect(ctx.teamController.task(request).task).toMatchObject({ human: true, humanActions: ['start'], activeRunCount: 0 })
   await ctx.teamController.humanTask({ pageId, actorId: human.principalId, action: 'start' })
+  await expect(projectedActions(human.principalId)).resolves.toEqual(['submit'])
   expect(ctx.teamController.task(request).task).toMatchObject({ group: 'inProgress', humanActions: ['submit'], runIds: [] })
   await ctx.teamController.humanTask({ pageId, actorId: human.principalId, action: 'submit', note: 'Checked the source measurements.' })
+  await expect(projectedActions('owner')).resolves.toEqual(['accept'])
+  await expect(projectedActions(human.principalId)).resolves.toEqual([])
   expect(ctx.teamController.task({ ...request, actorId: 'owner' }).task).toMatchObject({ group: 'needsAttention', humanActions: ['accept'],
     humanSubmission: { submittedBy: human.principalId, note: 'Checked the source measurements.' } })
   await expect(ctx.teamController.humanTask({ pageId, actorId: human.principalId, action: 'accept', note: 'Accept my own task' })).rejects.toMatchObject({ code: 'page/forbidden' })

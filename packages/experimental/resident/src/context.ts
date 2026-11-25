@@ -89,6 +89,12 @@ export function registerResidentIdentity(
     claimed = false
     claimedFields = undefined
   })
+  const removeInstructions = systemPrompt.section({
+    name: 'resident:instructions',
+    order: systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'),
+    interpolate: false,
+    text: ({ agent: subject }) => subject === agent ? current()?.charter.capabilities?.systemPrompt ?? '' : '',
+  })
   const removeContext = systemPrompt.context({
     name: 'resident:identity',
     order: systemPrompt.getContextOrder('RESIDENT_IDENTITY'),
@@ -109,6 +115,7 @@ export function registerResidentIdentity(
     },
   })
   return () => {
+    removeInstructions()
     removeContext()
     removeClaimed()
     removeEnded()

@@ -1,39 +1,103 @@
-/* Button sizes share the global control-radius scale. */
+/* v4 Button: heights sm 28 / md 32 / lg 40 follow density (--dsx-h-*). Primary = ink with an inner top highlight,
+ * secondary = raised white + ring + sh-xs, ghost = overlay. Press dips 0.5px; focus = 1px accent ring + 3px halo.
+ * Each variant sets --ds-sh (its resting shadow) so the focus ring can stack on top without losing it. */
 .button {
+  --ds-sh: 0 0 0 0 transparent; /* a list-valid no-op: `none` would invalidate the focus box-shadow list */
   box-sizing: border-box;
+  position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  border: none;
+  gap: 6px;
+  border: 0;
   border-radius: var(--dsw-radius-md);
   cursor: pointer;
-  font-size: 14px;
-  line-height: 22px;
+  font: var(--dsx-type-ui);
+  letter-spacing: 0;
+  white-space: nowrap;
   color: var(--dsw-alias-label-primary);
   background: transparent;
-  padding: 0 14px;
+  box-shadow: var(--ds-sh);
+  padding: 0 12px;
+  text-decoration: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dsx-dur-instant) var(--dsx-ease-standard),
+    color var(--dsx-dur-instant) var(--dsx-ease-standard),
+    box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard),
+    transform var(--dsx-dur-instant) var(--dsx-ease-standard);
+}
+
+.button:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
 }
 
 .button:disabled {
   cursor: not-allowed;
-  opacity: 0.4;
+  opacity: 0.45;
 }
 
 .md {
-  height: 36px;
+  height: var(--dsx-h-md);
 }
 
-/* Compact controls retain their dimensions across filled and outlined variants. */
+.lg {
+  height: var(--dsx-h-lg);
+  padding-inline: 16px;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.accent {
+  --ds-sh: var(--dsx-hl), 0 0 0 1px color-mix(in srgb, var(--dsx-accent-fill) 80%, black), var(--dsx-sh-xs);
+  color: var(--dsx-on-accent);
+  background: var(--dsx-accent-grad);
+}
+
+.accent:hover:not(:disabled) {
+  background: var(--dsx-accent-grad-hover);
+}
+
+.accent:active:not(:disabled) {
+  background: var(--dsx-accent-fill-hover);
+  transform: translateY(0.5px);
+}
+
+.hold {
+  overflow: hidden;
+  touch-action: none;
+}
+
+.hold[data-holding='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: currentColor;
+  transform-origin: left;
+  animation: hold-progress 1s linear;
+}
+
+@keyframes hold-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
 .sm {
-  height: 28px;
-  font-size: 12px;
-  line-height: 18px;
+  height: var(--dsx-h-sm);
   padding: 0 10px;
+  gap: 4px;
+  font: var(--dsx-type-meta-strong);
+  font-weight: 500;
   border-radius: var(--dsw-radius-sm);
 }
 
+/* Primary (ink). */
 .primary {
+  --ds-sh: var(--dsx-hl), var(--dsx-sh-xs);
   background: var(--dsw-alias-button-primary-fill);
   color: var(--dsw-alias-label-primary-foreground);
 }
@@ -42,26 +106,46 @@
   background: var(--dsw-alias-button-primary-hover);
 }
 
+.primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-alias-button-primary-hover) 88%, black);
+  transform: translateY(0.5px);
+}
+
+body[data-ds-dark-theme] .primary {
+  --ds-sh: inset 0 -1px 0 rgb(0 0 0 / 10%), var(--dsx-sh-xs);
+}
+
+body[data-ds-dark-theme] .primary:active:not(:disabled) {
+  background: #d4d4d8;
+}
+
+/* Secondary (v5): ghost with a subtle fill; no ring, no shadow. */
+.outline {
+  --ds-sh: 0 0 0 0 transparent; /* a list-valid no-op: `none` would invalidate the focus box-shadow list */
+  background: color-mix(in srgb, var(--dsx-ink) 5%, transparent);
+}
+
+.outline:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsx-ink) 9%, transparent);
+}
+
+.outline:active:not(:disabled) {
+  background: color-mix(in srgb, var(--dsx-ink) 13%, transparent);
+  transform: translateY(0.5px);
+}
+
 .ghost:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .ghost:active:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-active);
-}
-
-/* Outlined actions use the same neutral stroke as settings links. */
-.outline {
-  border: 0.5px solid var(--dsw-alias-border-l3);
-  background: transparent;
-}
-
-.outline:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
+  transform: translateY(0.5px);
 }
 
 .toolbar {
   background: var(--dsw-alias-button-tool-bar-fill);
+  color: #ffffff;
 }
 
 .toolbar:hover:not(:disabled) {
@@ -70,8 +154,31 @@
 
 .icon {
   display: inline-flex;
+  flex: none;
   width: 16px;
   height: 16px;
   align-items: center;
   justify-content: center;
+}
+
+.icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (pointer: coarse) {
+  .button {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: background-color 80ms linear, color 80ms linear;
+  }
+  .primary:active:not(:disabled),
+  .outline:active:not(:disabled),
+  .ghost:active:not(:disabled) {
+    transform: none;
+  }
 }

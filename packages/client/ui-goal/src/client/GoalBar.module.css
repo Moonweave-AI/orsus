@@ -128,3 +128,75 @@
   opacity: 0.4;
   cursor: default;
 }
+
+.rounds { display: flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-secondary); font-size: 11px; white-space: nowrap; }
+.rounds progress { width: clamp(24px, 4vw, 64px); height: 4px; accent-color: var(--dsw-alias-brand-accent); }
+@media (max-width: 560px) {
+  .rounds progress { width: 20px; }
+  .rounds span { display: none; }
+}
+
+.bar:not(.editBar) {
+  gap: 12px;
+  min-height: 44px;
+  height: auto;
+  padding-block: 6px;
+}
+
+.bar .goalGlyph {
+  color: var(--dsx-agent);
+}
+
+.bar:is([data-state='paused'], [data-activation='disarmed']) .goalGlyph {
+  color: var(--dsx-text-3);
+}
+
+.bar[data-state='complete'] .goalGlyph {
+  color: var(--dsx-success);
+}
+
+.main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.main .objective {
+  font: var(--dsx-type-ui);
+  color: var(--dsx-text-1);
+}
+
+.bar[data-state='complete'] .objective {
+  text-decoration: line-through;
+  color: var(--dsx-text-2);
+}
+
+.main .rounds {
+  gap: 8px;
+  font: var(--dsx-type-meta);
+  flex-wrap: wrap;
+}
+
+.main .rounds .label {
+  color: var(--dsx-agent);
+  font: var(--dsx-type-meta);
+}
+
+.bar:is([data-state='paused'], [data-activation='disarmed'], [data-state='blocked']) .rounds .label {
+  color: var(--dsx-text-2);
+}
+
+.bar[data-state='complete'] .rounds .label {
+  color: var(--dsx-success);
+}
+
+.main progress {
+  width: clamp(24px, 8vw, 120px);
+}
+
+@media (max-width: 560px) {
+  .main .rounds span { display: inline; }
+  .main progress { width: 32px; }
+  .actions { gap: 2px; }
+}

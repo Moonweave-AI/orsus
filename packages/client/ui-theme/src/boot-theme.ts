@@ -9,12 +9,12 @@
 import type { IndexInjection } from '@moonweaveai/dsh-host-webserver'
 import { appearanceTokens } from './appearance-tokens.ts'
 import {
-  DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_ROLES, FONT_SIZE_SPECS, fontFamilyVariable, normalizeFontFamily,
+  DEFAULT_ACCENT, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_ROLES, FONT_SIZE_SPECS, fontFamilyVariable, normalizeFontFamily,
   type FontFamilies, type FontSizes, type ThemeAccent, type ThemeDensity, type ThemePreference,
 } from './theme-settings.ts'
 
-const LIGHT_BACKGROUND = '#fff'
-const DARK_BACKGROUND = '#151517'
+const LIGHT_BACKGROUND = '#f7f7f5'
+const DARK_BACKGROUND = '#09090b'
 
 /** CSS that colors the document canvas before any script executes. */
 function bootThemeStyle(preference: ThemePreference): string {
@@ -36,10 +36,12 @@ function bootThemeBodyScript(
     const list = normalizeFontFamily(fontFamilies[kind])
     return list === '' ? [] : [`\n  document.body.style.setProperty(${JSON.stringify(fontFamilyVariable(kind))}, ${JSON.stringify(list)})`]
   }).join('')
-  const appearance = density === 'default' && accent === 'violet' ? '' : `
+  const appearance = density === 'default' && accent === DEFAULT_ACCENT ? '' : `
+  document.documentElement.dataset.density = ${JSON.stringify(density)}
+  document.body.dataset.accent = ${JSON.stringify(accent)}
   document.body.dataset.dsBootDensity = ${JSON.stringify(density)}
   document.body.dataset.dsBootAccent = ${JSON.stringify(accent)}
-  const tokens = dark ? ${JSON.stringify(appearanceTokens(density, accent, true))} : ${JSON.stringify(appearanceTokens(density, accent, false))}
+  const tokens = ${JSON.stringify(appearanceTokens(density))}
   for (const [name, value] of Object.entries(tokens)) document.body.style.setProperty(name, value)`
   return `(() => {
   const preference = ${JSON.stringify(preference)}
@@ -68,7 +70,7 @@ export function bootThemeInjections(
   fontSizes: FontSizes = DEFAULT_FONT_SIZES,
   fontFamilies: FontFamilies = { text: '', code: '', terminal: '' },
   density: ThemeDensity = 'default',
-  accent: ThemeAccent = 'violet',
+  accent: ThemeAccent = DEFAULT_ACCENT,
 ): IndexInjection[] {
   return [
     { kind: 'style', text: bootThemeStyle(preference) },

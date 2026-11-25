@@ -4,20 +4,26 @@ import type { FormEvent } from 'react'
 import { Toast } from '@moonweaveai/dsh-client-ui-primitives/src/Toast.tsx'
 import { StateDot } from '@moonweaveai/dsh-client-ui-primitives/src/StateDot.tsx'
 import { ProviderMark } from '@moonweaveai/dsh-client-ui-primitives/src/ProviderMark.tsx'
+import { IconChevronRightOutlineRegular, IconPlusOutlineRegular, IconShieldOutlineRegular, IconSparkleRegular, IconUserOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives/src/icons/index.tsx'
+import { PasswordRecovery } from '@moonweaveai/dsh-client-ui-settings-account/src/client/PasswordRecovery.tsx'
+import { en, zh } from '@moonweaveai/dsh-client-ui-settings-account/src/client/locales.ts'
 import type { AccountView } from '@moonweaveai/dsh-cantilune-account/types'
 import type { WelcomeApi, WelcomeModel, WelcomeProvider } from '../welcome-api.ts'
 
-type Page = 'entry' | 'key' | 'account' | 'credentials'
+import { WelcomeProfile } from './WelcomeProfile.tsx'
+
+type Page = 'entry' | 'key' | 'account' | 'credentials' | 'recovery' | 'profile'
 type Intent = 'login' | 'register'
 
 /**
  * Render the standalone welcome flow using shell-owned operations and localized copy.
  * Clearing the account attempt returns the sign-in status page to the initial choices.
  * @param props.api - isolated preload API; no account credentials reach the renderer.
- * @returns welcome pages with fixed bottom actions.
+ * @returns the welcome window and its credential or account screens.
  */
 export function Welcome({ api }: { api: WelcomeApi }) {
   const { messages: m } = api
+  const recoveryCopy = api.id === 'zh-CN' ? zh : en
   const [offline, setOffline] = useState(() => navigator.onLine === false)
   useEffect(() => {
     const sync = () => setOffline(navigator.onLine === false)
@@ -29,9 +35,13 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     }
   }, [])
   const [expiryNotice, setExpiryNotice] = useState(false)
+  const [signedOutNotice, setSignedOutNotice] = useState(false)
   const [page, setPage] = useState<Page>('entry')
   const pageRef = useRef<Page>('entry')
   const visiblePage = useRef<Page>('entry')
+  const registration = useRef(false)
+  const [waitSeconds, setWaitSeconds] = useState(0)
+  const [reopenFailed, setReopenFailed] = useState(false)
   const [attempt, setAttempt] = useState<AccountView['attempt']>(null)
   const attemptRef = useRef<AccountView['attempt']>(null)
   const [starting, setStarting] = useState(false)
@@ -43,10 +53,23 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   const [providerError, setProviderError] = useState('')
   const [models, setModels] = useState<readonly WelcomeModel[]>([])
   const [modelsStatus, setModelsStatus] = useState<'idle' | 'loading' | 'ready' | 'empty'>('idle')
+  const [tested, setTested] = useState(false)
+  const [modelId, setModelId] = useState('')
   const [intent, setIntent] = useState<Intent>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [keyVisible, setKeyVisible] = useState(false)
+  const [passwordLimit, setPasswordLimit] = useState<{ email: string; until: number } | null>(null)
+  const [passwordClock, setPasswordClock] = useState(Date.now)
+  const passwordRetry = intent === 'login' && passwordLimit?.email === email.trim().toLowerCase()
+    ? Math.max(0, Math.ceil((passwordLimit.until - passwordClock) / 1000)) : 0
+  useEffect(() => {
+    if (passwordRetry === 0) return
+    const timer = setTimeout(() => { setPasswordClock(Date.now()) }, 1000)
+    return () => { clearTimeout(timer) }
+  }, [passwordClock, passwordRetry])
   const [accountError, setAccountError] = useState('')
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
@@ -63,8 +86,16 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     setPage(next)
   }
   function showAccount(state: AccountView) {
+    if (pageRef.current === 'profile') return
+    if (registration.current && pageRef.current === 'account' && state.status === 'credential-stored'
+      && (state.attempt === null || state.attempt.phase === 'succeeded')) {
+      setPassword('')
+      setConfirm('')
+      navigate('profile')
+      return
+    }
     // The email form stays up while the user is filling it; a leftover failed attempt must not replace it.
-    if (pageRef.current === 'key' || pageRef.current === 'credentials' || (state.attempt === null && pageRef.current === 'entry')) return
+    if (pageRef.current === 'key' || pageRef.current === 'credentials' || pageRef.current === 'recovery' || (state.attempt === null && pageRef.current === 'entry')) return
     attemptRef.current = state.attempt
     setAttempt(state.attempt)
     setStarting(false)
@@ -78,7 +109,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     document.title = m.welcomeTitle
     const takeNotice = (): void => {
       void api.takeNotice().then((notice) => {
-        if (mounted.current && notice === 'session-expired') setExpiryNotice(true)
+        if (!mounted.current) return
+        if (notice === 'session-expired') {
+          setSignedOutNotice(false)
+          setExpiryNotice(true)
+        } else if (notice === 'signed-out') setSignedOutNotice(true)
       }).catch((_closedChannel: unknown) => {
         // A closed Welcome IPC channel must not interrupt the sign-in page.
       })
@@ -161,12 +196,32 @@ export function Welcome({ api }: { api: WelcomeApi }) {
         setError(m.welcomeProviderFailed)
         return
       }
-      const result = await api.saveApiKey(providerId, value)
+      const result = tested && modelId !== '' ? await api.saveApiKey(providerId, value, modelId) : await api.saveApiKey(providerId, value)
       if (!mounted.current) return
       if (result.ok) setDraft('')
-      else setError(m.welcomeKeyFailed)
+      else setError(result.reason === 'default-model' ? m.welcomeDefaultModelFailed : m.welcomeKeyFailed)
     } catch {
       if (mounted.current) setError(m.welcomeKeyFailed)
+    } finally {
+      busyRef.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
+  async function testProvider(): Promise<void> {
+    if (busyRef.current || providerId === '' || draft.trim() === '') return
+    busyRef.current = true
+    setBusy(true)
+    setError('')
+    setModelId('')
+    try {
+      const listed = await api.listModels(providerId, draft.trim())
+      if (!mounted.current) return
+      setModels(listed)
+      setModelsStatus(listed.length === 0 ? 'empty' : 'ready')
+      setModelId(listed[0]?.id ?? '')
+      setTested(true)
+    } catch {
+      if (mounted.current) { setTested(false); setError(m.welcomeKeyTestFailed) }
     } finally {
       busyRef.current = false
       if (mounted.current) setBusy(false)
@@ -194,12 +249,15 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   async function submitAccount(event: FormEvent) {
     event.preventDefault()
     const address = email.trim()
+    if (passwordRetry > 0) return
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 320) { setAccountError(m.welcomeEmailInvalid); return }
     if (password.length < 8 || password.length > 128) { setAccountError(m.welcomePasswordShort); return }
     if (intent === 'register' && password !== confirm) { setAccountError(m.welcomePasswordMismatch); return }
-    await begin(() => intent === 'register' ? api.register(address, password) : api.signInWithPassword(address, password))
+    await begin(() => intent === 'register' ? api.register(address, password) : api.signInWithPassword(address, password), intent === 'register', true)
   }
-  async function begin(request: () => Promise<AccountView>) {
+  async function begin(request: () => Promise<AccountView>, registering: boolean, inlineError = false) {
+    registration.current = registering
+    setReopenFailed(false)
     navigate('account')
     setStarting(true)
     setAttempt(null)
@@ -207,9 +265,26 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     const current = ++revision.current
     try {
       const state = await request()
-      if (mounted.current && revision.current === current) showAccount(state)
+      if (!mounted.current || revision.current !== current) return
+      if (state.passwordRetryAfterSeconds !== undefined) {
+        const now = Date.now()
+        setPasswordClock(now)
+        setPasswordLimit({ email: email.trim().toLowerCase(), until: now + state.passwordRetryAfterSeconds * 1000 })
+        setPassword('')
+        setStarting(false)
+        setAccountError('')
+        navigate('credentials')
+      } else showAccount(state)
     } catch {
-      if (mounted.current && revision.current === current) setStarting(false)
+      if (mounted.current && revision.current === current) {
+        setStarting(false)
+        if (inlineError) {
+          setPassword('')
+          setConfirm('')
+          setAccountError(registering ? m.welcomeRegistrationFailed : m.welcomePasswordFailed)
+          navigate('credentials')
+        }
+      }
     }
   }
   async function returnToForm() {
@@ -247,117 +322,191 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     }
   }
 
+  const waitingId = attempt?.phase === 'waiting-browser' ? attempt.id : undefined
+  useEffect(() => {
+    setWaitSeconds(0)
+    if (waitingId === undefined) return
+    const startedAt = Date.now()
+    const timer = setInterval(() => setWaitSeconds(Math.floor((Date.now() - startedAt) / 1000)), 1000)
+    return () => { clearInterval(timer) }
+  }, [waitingId])
+
+  async function reopenBrowser(): Promise<void> {
+    const waitingAttempt = attemptRef.current
+    if (waitingAttempt?.phase !== 'waiting-browser') return
+    setReopenFailed(false)
+    try { await api.reopenSignInLink(waitingAttempt.id) }
+    catch { if (mounted.current && attemptRef.current === waitingAttempt) setReopenFailed(true) }
+  }
+
   const phase = starting ? 'initializing' : attempt?.phase ?? 'failed'
   const waiting = phase === 'waiting-browser'
   const failed = phase === 'expired' || phase === 'failed'
   const title = phase === 'initializing' ? m.welcomeAuthStarting
     : waiting ? m.welcomeAuthWaiting : phase === 'expired' ? m.welcomeAuthExpired
       : phase === 'failed' ? m.welcomeAuthFailed : m.welcomeAuthExchanging
-  const heading = page === 'entry' ? 'welcome-heading' : page === 'key' ? 'key-title' : page === 'credentials' ? 'account-title' : 'auth-status'
+  const heading = page === 'entry' ? 'welcome-heading' : page === 'key' ? 'key-title' : page === 'credentials' ? 'account-title' : page === 'recovery' ? 'recovery-title' : page === 'profile' ? 'profile-title' : 'auth-status'
 
   return <>
     {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={() => { setExpiryNotice(false) }} />}
     <div className="titlebar" aria-hidden="true" />
-    <main className={page === 'credentials' ? 'welcome credentials' : 'welcome'} aria-labelledby={heading}>
-      {offline && <p className="network-status" role="status">{m.welcomeOffline}</p>}
+    <aside className="welcome-brand">
       <img className="brand" src="assets/welcome-brand.svg" alt={m.welcomeBrand} width="261" height="72" />
-      <div id="tagline" className="tagline" hidden={page !== 'entry'}>
-        <h1 id="welcome-heading"><span>{m.welcomeTaglineBefore}</span><em>{m.welcomeTaglineBrand}</em><span>{m.welcomeTaglineAfter}</span></h1>
-        <p id="welcome-description">{m.welcomeDescription}</p>
-      </div>
-      <form id="key-form" className="key-form" hidden={page !== 'key'} noValidate onSubmit={(event) => { void saveKey(event) }} aria-busy={busy}>
-        <header className="key-heading"><h1 id="key-title">{m.welcomeKeyTitle}</h1><p id="key-description">{m.welcomeKeyDescription}</p></header>
-        <div className="key-fields">
-          <div className="key-field">
-            <label htmlFor="provider-input">{m.welcomeProviderLabel}</label>
-            <select id="provider-input" value={providerId} disabled={busy || providers.length === 0}
-              onChange={(event) => { setProviderId(event.target.value); setError(''); setProviderError('') }}>
-              {providers.length === 0 ? <option value="">{m.welcomeProviderPlaceholder}</option> : null}
-              {providers.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
-            </select>
-            <p className="key-error" role="alert" hidden={providerError === ''}>{providerError}</p>
-          </div>
-          <div className="key-field">
-            <label htmlFor="key-input">{m.welcomeKeyPlaceholder}</label>
-            <input ref={input} id="key-input" type="password" autoComplete="new-password" autoCapitalize="off" spellCheck={false} required
-              aria-describedby="key-description key-error" aria-invalid={error !== ''} placeholder={m.welcomeKeyPlaceholder}
-              value={draft} disabled={busy} onChange={(event) => { setDraft(event.target.value); setError('') }} />
-            <p id="key-error" className="key-error" role="alert" hidden={error === ''}>{error}</p>
-          </div>
-          <div id="provider-models" className="models" aria-live="polite">
-            <p className="models-label">{m.welcomeModelsLabel}</p>
-            {modelsStatus === 'ready'
-              ? <ul>{models.map(model => <li key={model.id}>{model.name}</li>)}</ul>
-              : <p className="models-note">{
-                modelsStatus === 'loading' ? m.welcomeModelsLoading
-                  : modelsStatus === 'empty' ? m.welcomeModelsEmpty
-                    : m.welcomeModelsWaiting
-              }</p>}
-          </div>
+      <div className="brand-logo" aria-hidden="true"><span>C</span>{m.welcomeBrand}</div>
+      <div className="brand-showcase" aria-hidden="true">
+        <div className="brand-inbox">
+          <strong><IconShieldOutlineRegular size={14} />{m.welcomePreviewInbox}</strong>
+          <span>{m.welcomePreviewReview}</span>
+          <span>{m.welcomePreviewApprove}</span>
         </div>
-      </form>
-      <form id="account-form" className="key-form" hidden={page !== 'credentials'} noValidate onSubmit={(event) => { void submitAccount(event) }}>
-        <header className="key-heading"><h1 id="account-title">{intent === 'register' ? m.welcomeRegister : m.welcomeSignIn}</h1></header>
-        <div className="key-fields">
-          <div className="key-field">
-            <label htmlFor="account-email">{m.welcomeEmail}</label>
-            <input id="account-email" type="email" autoComplete="username" value={email} onChange={(event) => { setEmail(event.target.value); setAccountError('') }} />
-          </div>
-          <div className="key-field">
-            <label htmlFor="account-password">{m.welcomePassword}</label>
-            <input id="account-password" type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} value={password}
-              onChange={(event) => { setPassword(event.target.value); setAccountError('') }} />
-          </div>
-          {intent === 'register' && <div className="key-field">
-            <label htmlFor="account-confirm">{m.welcomeConfirmPassword}</label>
-            <input id="account-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(event) => { setConfirm(event.target.value); setAccountError('') }} />
-          </div>}
-          <p className="key-error" role="alert" hidden={accountError === ''}>{accountError}</p>
+        <div className="brand-progress">
+          <strong><IconSparkleRegular size={14} />{m.welcomePreviewAgent}</strong>
+          <div className="brand-progress-track" />
         </div>
-      </form>
-      <section id="auth-page" className={`key-heading ${waiting ? 'auth-waiting' : phase === 'expired' ? 'auth-expired' : ''}`}
-        hidden={page !== 'account'} aria-live="polite">
-        <h1 id="auth-status">{title}</h1>
-        <p id="auth-description" hidden={!waiting && phase !== 'expired'}>{waiting ? m.welcomeAuthWaitingDescription : m.welcomeAuthExpiredDescription}</p>
-        <button id="auth-copy" className="copy-link" type="button" hidden={!waiting} disabled={!waiting || (copyState === 'busy' || copyState === 'copied')} onClick={() => { void copyLink() }}>
-          {copyState === 'copied' ? m.welcomeAuthCopied : copyState === 'failed' ? m.welcomeAuthCopyFailed : m.welcomeAuthCopyLink}
-        </button>
-      </section>
-      <div id="auth-actions" className="actions" hidden={page !== 'account'}>
-        <button id="auth-loading" className="primary" type="button" hidden={failed} disabled aria-label={m.welcomeAuthExchanging}>
-          <StateDot state="ongoing" size={16} className="welcome-loading" />
-        </button>
-        <button id="auth-retry" className="primary" type="button" hidden={!failed} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); void returnToForm() }}>{m.welcomeAuthRetry}</button>
-        <button id="auth-api-key" className="secondary" type="button" hidden={!failed} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>
-        <button id="auth-cancel" className="secondary" type="button" hidden={failed}
-          disabled={cancelling || phase === 'committing' || phase === 'succeeded' || (phase === 'initializing' && !attempt?.id)}
-          onClick={() => { void cancel() }}>{m.welcomeAuthCancel}</button>
+        <div className="brand-chip"><IconSparkleRegular size={14} />{m.welcomePreviewWork}</div>
       </div>
-      <div id="entry-actions" className="actions" hidden={page !== 'entry'}>
-        <button id="sign-in" className="primary" type="button" onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); openAccount('login') }}>{m.welcomeSignIn}</button>
-        <button id="register" className="secondary" type="button" onClick={() => { openAccount('register') }}>{m.welcomeRegister}</button>
-        <button ref={keyButton} id="api-key" className="secondary" type="button" onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>
-      </div>
-      <div id="account-actions" className="actions" hidden={page !== 'credentials'}>
-        <button id="account-submit" className="primary" type="submit" form="account-form">{intent === 'register' ? m.welcomeRegister : m.welcomeSignIn}</button>
-        <div className="providers">
-          <button id="account-google" className="secondary provider" type="button" onClick={() => { void begin(() => api.startOAuth('google', intent)) }}><ProviderMark provider="google" /><span>{m.welcomeGoogle}</span></button>
-          <button id="account-github" className="secondary provider" type="button" onClick={() => { void begin(() => api.startOAuth('github', intent)) }}><ProviderMark provider="github" /><span>{m.welcomeGitHub}</span></button>
-          <button id="account-apple" className="secondary provider" type="button" onClick={() => { void begin(() => api.startOAuth('apple', intent)) }}><ProviderMark provider="apple" /><span>{m.welcomeApple}</span></button>
+      <div className="brand-pitch"><h2>{m.welcomePitchTitle}</h2><p>{m.welcomePitchDescription}</p></div>
+    </aside>
+    <main className={page === 'credentials' || page === 'recovery' ? 'welcome credentials' : 'welcome'} aria-labelledby={heading} data-page={page}>
+      <div className="welcome-content">
+        {offline && <p className="network-status" role="status">{m.welcomeOffline}</p>}
+        <div id="tagline" className="tagline" hidden={page !== 'entry'}>
+          <h1 id="welcome-heading"><span>{m.welcomeTaglineBefore}</span><em>{m.welcomeTaglineBrand}</em><span>{m.welcomeTaglineAfter}</span></h1>
+          <p id="welcome-description">{m.welcomeDescription}</p>
         </div>
-        <p className="account-switch">
-          <span>{intent === 'register' ? m.welcomeHaveAccountLead : m.welcomeNeedAccountLead}</span>
-          <button id="account-switch" type="button" onClick={() => { openAccount(intent === 'register' ? 'login' : 'register') }}>{intent === 'register' ? m.welcomeHaveAccountAction : m.welcomeNeedAccountAction}</button>
-        </p>
-        <button id="account-back" className="back" type="button" onClick={() => { navigate('entry') }}>{m.welcomeKeyBack}</button>
-      </div>
-      <div id="key-actions" className="actions" hidden={page !== 'key'}>
-        <button id="save-key" className="primary" type="submit" form="key-form" disabled={busy || providerId === '' || modelsStatus === 'loading' || draft.trim() === ''}>{m.welcomeKeySave}</button>
-        <button id="skip-key" className="secondary" type="button" disabled={busy} onClick={() => { void skip() }}>{m.welcomeKeyLater}</button>
-        <button id="back-to-login" className="back" type="button" disabled={busy} onClick={() => {
-          if (busyRef.current) return
-          setDraft(''); setError(''); focusEntry.current = true; navigate('entry')
-        }}>{m.welcomeKeyBack}</button>
+        {page === 'entry' && signedOutNotice && <div className="signed-out-notice" role="status">
+          <strong>{m.welcomeSignedOut}</strong>
+          <p>{m.welcomeSignedOutDescription}</p>
+        </div>}
+        <form id="key-form" className="key-form" hidden={page !== 'key'} noValidate onSubmit={(event) => { void saveKey(event) }} aria-busy={busy}>
+          <header className="key-heading"><h1 id="key-title">{m.welcomeKeyTitle}</h1><p id="key-description">{m.welcomeKeyDescription}</p></header>
+          <div className="key-fields">
+            <div className="key-field">
+              <label htmlFor="provider-input">{m.welcomeProviderLabel}</label>
+              <select id="provider-input" value={providerId} disabled={busy || providers.length === 0}
+                onChange={(event) => { setProviderId(event.target.value); setTested(false); setError(''); setProviderError('') }}>
+                {providers.length === 0 ? <option value="">{m.welcomeProviderPlaceholder}</option> : null}
+                {providers.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
+              </select>
+              <p className="key-error" role="alert" hidden={providerError === ''}>{providerError}</p>
+            </div>
+            <div className="key-field">
+              <label htmlFor="key-input">{m.welcomeKeyPlaceholder}</label>
+              <input ref={input} id="key-input" className="revealable" type={keyVisible ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="off" spellCheck={false} required
+                aria-describedby="key-description key-error" aria-invalid={error !== ''} placeholder={m.welcomeKeyPlaceholder}
+                value={draft} disabled={busy} onChange={(event) => { setDraft(event.target.value); setTested(false); setError('') }} />
+              <button type="button" className="reveal" aria-controls="key-input" onClick={() => { setKeyVisible(value => !value) }}>{keyVisible ? m.welcomeHide : m.welcomeShow}</button>
+              <p id="key-error" className="key-error" role="alert" hidden={error === ''}>{error}</p>
+            </div>
+            <div id="provider-models" className="key-field models" aria-live="polite" hidden={!tested}>
+              {modelsStatus === 'ready'
+                ? <>
+                  <label htmlFor="default-model">{m.welcomeDefaultModel}</label>
+                  <select id="default-model" value={modelId} disabled={busy} onChange={(event) => { setModelId(event.target.value) }}>
+                    {models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+                  </select>
+                </>
+                : <p className="models-note">{
+                  modelsStatus === 'loading' ? m.welcomeModelsLoading
+                    : modelsStatus === 'empty' ? m.welcomeModelsEmpty
+                      : m.welcomeModelsWaiting
+                }</p>}
+            </div>
+          </div>
+        </form>
+        {page === 'profile' && <WelcomeProfile api={api} />}
+        {page === 'recovery' && <div className="key-form">
+          <PasswordRecovery headingId="recovery-title" initialEmail={email} actions={api} t={key => recoveryCopy[key]} onBack={() => openAccount('login')} />
+        </div>}
+        <form id="account-form" className="key-form" hidden={page !== 'credentials'} noValidate onSubmit={(event) => { void submitAccount(event) }}>
+          <header className="key-heading"><h1 id="account-title">{intent === 'register' ? m.welcomeRegisterTitle : m.welcomeSignInTitle}</h1>
+            <p>{intent === 'register' ? m.welcomeRegisterDescription : m.welcomeSignInDescription}</p>
+          </header>
+          <div className="account-mode" role="group" aria-label={m.welcomeAccountMethods}>
+            <button type="button" aria-pressed={intent === 'login'} onClick={() => { if (intent !== 'login') openAccount('login') }}>{m.welcomeSignIn}</button>
+            <button type="button" aria-pressed={intent === 'register'} onClick={() => { if (intent !== 'register') openAccount('register') }}>{m.welcomeRegister}</button>
+          </div>
+          <div className="providers">
+            <button id="account-google" className="provider" aria-label={m.welcomeGoogle} type="button" onClick={() => { void begin(() => api.startOAuth('google', intent), intent === 'register') }}><ProviderMark provider="google" /><span>Google</span></button>
+            <button id="account-github" className="provider" aria-label={m.welcomeGitHub} type="button" onClick={() => { void begin(() => api.startOAuth('github', intent), intent === 'register') }}><ProviderMark provider="github" /><span>GitHub</span></button>
+            <button id="account-apple" className="provider" aria-label={m.welcomeApple} type="button" onClick={() => { void begin(() => api.startOAuth('apple', intent), intent === 'register') }}><ProviderMark provider="apple" /><span>Apple</span></button>
+          </div>
+          <div className="account-divider">{m.welcomeEmailDivider}</div>
+          <div className="key-fields">
+            <div className="key-field">
+              <label htmlFor="account-email">{m.welcomeEmail}</label>
+              <input id="account-email" type="email" autoComplete="username" value={email} onChange={(event) => { setEmail(event.target.value); setAccountError('') }} />
+            </div>
+            <div className="key-field">
+              <label htmlFor="account-password">{m.welcomePassword}</label>
+              <input id="account-password" className="revealable" type={passwordVisible ? 'text' : 'password'} autoComplete={intent === 'register' ? 'new-password' : 'current-password'} value={password}
+                onChange={(event) => { setPassword(event.target.value); setAccountError('') }} />
+              <button type="button" className="reveal" aria-controls="account-password" onClick={() => { setPasswordVisible(value => !value) }}>{passwordVisible ? m.welcomeHide : m.welcomeShow}</button>
+            </div>
+            {intent === 'login' && <button type="button" className="copy-link" onClick={() => {
+              setPassword('')
+              setAccountError('')
+              navigate('recovery')
+            }}>{recoveryCopy.forgotPassword}</button>}
+            {intent === 'register' && <div className="key-field">
+              <label htmlFor="account-confirm">{m.welcomeConfirmPassword}</label>
+              <input id="account-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(event) => { setConfirm(event.target.value); setAccountError('') }} />
+            </div>}
+            {passwordRetry > 0 && <p className="key-error" role="status">{m.welcomePasswordLimited.replace('{seconds}', String(passwordRetry))}</p>}
+            <p className="key-error" role="alert" hidden={accountError === ''}>{accountError}</p>
+          </div>
+        </form>
+        <section id="auth-page" className={`key-heading ${waiting ? 'auth-waiting' : phase === 'expired' ? 'auth-expired' : ''}`}
+          hidden={page !== 'account'} aria-live="polite">
+          <h1 id="auth-status">{title}</h1>
+          <p id="auth-description" hidden={!waiting && phase !== 'expired'}>{waiting ? m.welcomeAuthWaitingDescription : m.welcomeAuthExpiredDescription}</p>
+          {waiting && <p>{m.welcomeAuthWaitTime.replace('{seconds}', String(waitSeconds))}</p>}
+          {waiting && <button className="secondary" type="button" onClick={() => { void reopenBrowser() }}>{m.welcomeAuthReopen}</button>}
+          {waiting && reopenFailed && <p className="key-error" role="alert">{m.welcomeAuthReopenFailed}</p>}
+          <button id="auth-copy" className="copy-link" type="button" hidden={!waiting} disabled={!waiting || (copyState === 'busy' || copyState === 'copied')} onClick={() => { void copyLink() }}>
+            {copyState === 'copied' ? m.welcomeAuthCopied : copyState === 'failed' ? m.welcomeAuthCopyFailed : m.welcomeAuthCopyLink}
+          </button>
+        </section>
+        <div id="auth-actions" className="actions" hidden={page !== 'account'}>
+          <button id="auth-loading" className="primary" type="button" hidden={failed} disabled aria-label={m.welcomeAuthExchanging}>
+            <StateDot state="ongoing" size={16} className="welcome-loading" />
+          </button>
+          <button id="auth-retry" className="primary" type="button" hidden={!failed} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); void returnToForm() }}>{m.welcomeAuthRetry}</button>
+          <button id="auth-api-key" className="secondary" type="button" hidden={!failed} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>{m.welcomeApiKey}</button>
+          <button id="auth-cancel" className="secondary" type="button" hidden={failed}
+            disabled={cancelling || phase === 'committing' || phase === 'succeeded' || (phase === 'initializing' && !attempt?.id)}
+            onClick={() => { void cancel() }}>{m.welcomeAuthCancel}</button>
+        </div>
+        <div id="entry-actions" className="actions" hidden={page !== 'entry'}>
+          <button id="sign-in" className="choice accent" type="button" aria-label={m.welcomeSignIn} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'sign_in' }); openAccount('login') }}>
+            <IconUserOutlineRegular size={20} />
+            <span><strong>{m.welcomeSignIn}</strong><small>{m.welcomeSignInChoice}</small></span>
+            <IconChevronRightOutlineRegular size={14} />
+          </button>
+          <button id="register" className="choice" type="button" aria-label={m.welcomeRegister} onClick={() => { openAccount('register') }}>
+            <IconPlusOutlineRegular size={20} />
+            <span><strong>{m.welcomeRegister}</strong><small>{m.welcomeRegisterChoice}</small></span>
+            <IconChevronRightOutlineRegular size={14} />
+          </button>
+          <button ref={keyButton} id="api-key" className="choice" type="button" aria-label={m.welcomeApiKey} onClick={() => { void api.analytics?.('auth_page_click', { button_name: 'api-key' }); navigate('key') }}>
+            <IconShieldOutlineRegular size={20} />
+            <span><strong>{m.welcomeApiKey}</strong><small>{m.welcomeKeyChoice}</small></span>
+            <IconChevronRightOutlineRegular size={14} />
+          </button>
+        </div>
+        <div id="account-actions" className="actions" hidden={page !== 'credentials'}>
+          <button id="account-submit" className="primary" type="submit" form="account-form" disabled={passwordRetry > 0}>{intent === 'register' ? m.welcomeRegister : m.welcomeSignIn}</button>
+          <button id="account-back" className="back" type="button" onClick={() => { navigate('entry') }}>{m.welcomeKeyBack}</button>
+        </div>
+        <div id="key-actions" className="actions" hidden={page !== 'key'}>
+          <button id="test-provider" className={tested ? 'secondary' : 'primary'} type="button" disabled={busy || providerId === '' || modelsStatus === 'loading' || draft.trim() === ''} onClick={() => { void testProvider() }}>{m.welcomeKeyTest}</button>
+          <button id="save-key" className={tested ? 'primary' : 'secondary'} type="submit" form="key-form" hidden={draft.trim() === ''} disabled={busy || providerId === '' || modelsStatus === 'loading' || draft.trim() === ''}>{m.welcomeKeySave}</button>
+          <button id="skip-key" className="back" type="button" disabled={busy} onClick={() => { void skip() }}>{m.welcomeKeyLater}</button>
+          <button id="back-to-login" className="back" type="button" disabled={busy} onClick={() => {
+            if (busyRef.current) return
+            setDraft(''); setTested(false); setError(''); setKeyVisible(false); focusEntry.current = true; navigate('entry')
+          }}>{m.welcomeKeyBack}</button>
+        </div>
       </div>
     </main>
   </>

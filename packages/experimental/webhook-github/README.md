@@ -58,6 +58,8 @@ The normal Web profile already owns `ctx.webServer`. Mount another `dsh-host-web
 
 The package distributes the example overlay and rule module under `examples/github-review/`. Install this package and its `dsh-webhook` peer into the profile before loading that installed overlay; the [guide](../../../docs/user/guide/github-review.md) gives the complete commands.
 
+Configure this adapter in a deployment overlay. Its credential reference holds an inbound webhook secret. Publishing reviews, fetching private repository data, and configuring GitHub access require a separately authorized outbound integration.
+
 <a id="model-experience"></a>
 ## Model Experience
 

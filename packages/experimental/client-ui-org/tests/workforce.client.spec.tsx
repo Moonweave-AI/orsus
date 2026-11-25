@@ -8,6 +8,9 @@ import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { useAction } from '../src/workforce/actions.ts'
 import { Workforce } from '../src/workforce/Workforce.tsx'
+import { WorkforceAttention } from '../src/workforce/WorkforceAttention.tsx'
+import { WorkforceCreator } from '../src/workforce/WorkforceCreator.tsx'
+import { emptyCapabilityOptions } from '../src/workforce/capability-options.ts'
 import { en, zh } from '../src/workforce/locales.ts'
 import {
   archived, fail, ok, port, preview, proposal, refused, requisition, resident,
@@ -19,13 +22,59 @@ type Port = ReturnType<typeof port>
 
 const t = makeTranslate(en)
 
+it('opens the hiring Creator without submitting until the member completes the real form', async () => {
+  const member = { signal: new AbortController().signal, revision: 1 }
+  const access = { getSnapshot: () => member, subscribe: () => () => {} }
+  const scripted = port()
+  render(<WorkforceCreator port={scripted} memberAccess={access} membershipRevision={1} sessionId="hiring-session"
+    knownReview={false} request={{ kind: 'hire' }} t={t} loadCapabilities={() => Promise.resolve(emptyCapabilityOptions)} />)
+  fireEvent.click(await screen.findByRole('button', { name: en['form.title'] }))
+  expect(scripted.createRequisition).not.toHaveBeenCalled()
+  const editor = within(screen.getByRole('dialog', { name: en['form.title'] }))
+  fireEvent.change(editor.getByRole('textbox', { name: en['field.role'] }), { target: { value: 'Analyst' } })
+  fireEvent.change(editor.getByRole('textbox', { name: en['field.purpose'] }), { target: { value: 'Review evidence' } })
+  fireEvent.change(editor.getByRole('textbox', { name: en['field.justification'] }), { target: { value: 'Expand QA coverage' } })
+  fireEvent.click(editor.getByRole('button', { name: en['form.submit'] }))
+  await screen.findByText(en['creator.hireSubmitted'])
+  expect(scripted.createRequisition).toHaveBeenCalledOnce()
+})
+
+it('counts only available Workforce decisions and withdraws the count when access ends', async () => {
+  const authorization = new AbortController()
+  let member: { readonly signal: AbortSignal | undefined; readonly revision: number } = { signal: authorization.signal, revision: 1 }
+  let update = (): void => {}
+  const access = {
+    getSnapshot: () => member,
+    subscribe: (listener: () => void) => { update = listener; return () => {} },
+  }
+  const scripted = port({
+    requisitions: () => Promise.resolve(ok([requisition({ canDecide: true }), requisition({ canDecide: false })])),
+    residents: () => Promise.resolve(ok([resident({ offboarding: proposal({ canDecide: true }) }), resident()])),
+  })
+  render(<WorkforceAttention port={scripted} access={access} subscribe={() => () => {}} getRevision={() => 0} />)
+  await screen.findByText('2')
+  expect(scripted.listRequisitions).toHaveBeenCalledWith({ state: 'requisition' }, expect.any(AbortSignal))
+  act(() => {
+    authorization.abort()
+    member = { signal: undefined, revision: 2 }
+    update()
+  })
+  expect(screen.queryByText('2')).toBeNull()
+})
+
 async function open(scripted: Port, tab?: string) {
   const rendered = render(<Workforce port={scripted} t={t} />)
   await screen.findByRole('heading', { level: 1 })
-  if (tab !== undefined) fireEvent.click(screen.getByRole('tab', { name: tab }))
+  if (tab !== undefined) showTab(tab)
   return rendered
 }
 
+const showTab = (name: string) => {
+  const tabs = screen.getAllByRole('tab')
+  const tab = tabs.find(item => item.textContent?.trim() === name || item.textContent?.startsWith(name + ' '))
+  if (tab === undefined) throw new Error(`No tab named ${name}`)
+  fireEvent.click(tab)
+}
 const click = (name: string | RegExp) => { fireEvent.click(screen.getByRole('button', { name })) }
 const type = (name: string | RegExp, value: string) => { fireEvent.change(screen.getByLabelText(name), { target: { value } }) }
 const pending = <T,>() => {
@@ -37,15 +86,18 @@ const pending = <T,>() => {
 describe('page', () => {
   it('shows a spinner, then the title, the tabs, and the requisitions', async () => {
     const scripted = port()
+    scripted.listResidents.mockResolvedValue(ok([resident({ state: 'probation' })]))
     render(<Workforce port={scripted} t={t} />)
     expect(screen.getByRole('status', { name: en['page.loading'] })).toBeTruthy()
     await screen.findByRole('heading', { level: 1, name: en['panel'] })
     expect(scripted.listRequisitions).toHaveBeenCalledWith({}, expect.any(AbortSignal))
-    expect(screen.getAllByRole('tab').map(node => node.textContent)).toEqual([en['tab.requisitions'], en['tab.residents'], en['tab.archived']])
+    expect(screen.getAllByRole('tab').map(node => node.textContent?.replace(/\s*\d*$/, ''))).toEqual([
+      en['tab.requisitions'], en['tab.probation'], en['tab.offboarding'], en['tab.archived'],
+    ])
     expect(screen.getByText('Data analyst')).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: en['tab.residents'] }))
+    showTab(en['tab.probation'])
     expect(screen.getByText('Analyst')).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: en['tab.archived'] }))
+    showTab(en['tab.archived'])
     expect(screen.getByText('Retired')).toBeTruthy()
   })
 
@@ -117,6 +169,31 @@ describe('page', () => {
 })
 
 describe('requisitions', () => {
+  it('retries an approved requisition using its approved revision and reloads the residents after assembly', async () => {
+    const approved = requisition({ state: 'assembly', canDecide: false, canAssemble: true })
+    const scripted = port({ requisitions: () => Promise.resolve(ok([approved])), residents: () => Promise.resolve(ok([])) })
+    scripted.assembleRequisition.mockResolvedValueOnce(refused('assembly-step-failed'))
+    await open(scripted)
+    click('View requisition Data analyst')
+    click(en['requisition.assemble'])
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.assemblyFailed'])
+    scripted.assembleRequisition.mockImplementationOnce(async () => {
+      const completed = { ...approved, assembled: true, canAssemble: false }
+      scripted.listRequisitions.mockResolvedValue(ok([completed]))
+      scripted.listResidents.mockResolvedValue(ok([resident({ state: 'probation' })]))
+      return ok(completed)
+    })
+    click(en['requisition.retryAssembly'])
+    const details = screen.getByRole('region', { name: 'Decision for requisition Data analyst' })
+    await within(details).findByText(en['requisition.assembled'])
+    expect(scripted.assembleRequisition.mock.calls).toEqual([
+      [{ requisitionId: approved.id, revision: approved.revision }],
+      [{ requisitionId: approved.id, revision: approved.revision }],
+    ])
+    showTab(en['tab.probation'])
+    expect(screen.getByText('Analyst')).toBeTruthy()
+  })
+
   it('drafts a standing requisition and reloads', async () => {
     const scripted = port()
     await open(scripted)
@@ -131,7 +208,7 @@ describe('requisitions', () => {
     type(en['field.tools'], 'grep')
     type(en['field.scopesHint'], 'space-page:page-9:write')
     type(en['field.costLimit'], '4.5')
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'c2' } })
+    fireEvent.change(screen.getByRole('combobox', { name: en['field.circle'] }), { target: { value: 'c2' } })
     expect(submit.disabled).toBe(false)
     fireEvent.submit(screen.getByRole('form', { name: en['form.title'] }))
     await waitFor(() => { expect(scripted.createRequisition).toHaveBeenCalledTimes(1) })
@@ -198,7 +275,7 @@ describe('requisitions', () => {
     scripted.createRequisition.mockImplementation(() => Promise.resolve(refused('hire-limit-reached')))
     await open(scripted)
     click(en['requisition.new'])
-    expect((screen.getByRole('button', { name: en['requisition.new'] }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: en['requisition.new'] }).getAttribute('aria-disabled')).toBe('true')
     type(en['field.role'], 'R')
     type(en['field.purpose'], 'P')
     type(en['field.justification'], 'J')
@@ -217,7 +294,7 @@ describe('requisitions', () => {
     expect((screen.getByRole('button', { name: en['form.submit'] }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('opens the decision view, approves with a note, and reloads', async () => {
+  it('keeps the approved requisition open for assembly after submitting a note', async () => {
     const scripted = port()
     await open(scripted)
     click(en['requisition.open'].replace('{role}', 'Data analyst'))
@@ -227,12 +304,17 @@ describe('requisitions', () => {
     expect(within(view).getByText('search')).toBeTruthy()
     expect(within(view).getByText(en['budget.cost'].replace('{usd}', '3'))).toBeTruthy()
     expect(within(view).getByText('inbox-1')).toBeTruthy()
+    const approved = requisition({ state: 'assembly', canDecide: false, canAssemble: true })
+    scripted.decideRequisition.mockImplementationOnce(async () => {
+      scripted.listRequisitions.mockResolvedValue(ok([approved]))
+      return ok(approved)
+    })
     type(en['decision.note'], ' fine ')
     click(en['decision.approve'])
     await waitFor(() => { expect(scripted.decideRequisition).toHaveBeenCalledTimes(1) })
     expect(scripted.decideRequisition).toHaveBeenCalledWith({ requisitionId: 'rq-1', decision: 'approved', revision: 2, note: 'fine' })
     await waitFor(() => { expect(scripted.listRequisitions).toHaveBeenCalledTimes(2) })
-    expect(screen.queryByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Data analyst') })).toBeNull()
+    expect(await within(view).findByRole('button', { name: en['requisition.assemble'] })).toBeTruthy()
   })
 
   it('rejects without a note and reports a stale revision', async () => {
@@ -261,6 +343,7 @@ describe('requisitions', () => {
     expect(within(view).getByText(en['decision.cancelled'].replace('{reason}', 'expired'))).toBeTruthy()
     expect(within(view).getAllByText(en['value.none'])).toHaveLength(3)
     expect(within(view).queryByRole('button', { name: en['decision.approve'] })).toBeNull()
+    click(en['page.close'])
     click(en['requisition.open'].replace('{role}', 'Editor'))
     expect(within(screen.getByRole('region', { name: en['requisition.decisionFor'].replace('{role}', 'Editor') })).getByText(en['decision.rejectedBy'].replace('{name}', 'Owner'))).toBeTruthy()
   })
@@ -286,7 +369,7 @@ describe('residents', () => {
       scorecard: { periods: [{ period: '2026-W44', outcome: 'meets', at: 1 }], consecutiveBelow: 0 },
       probation: { passRate: 0.4, evaluated: 5, passed: false, threshold: 0.75 },
     })
-    await open(port({ residents: () => Promise.resolve(ok([row, failed])) }), en['tab.residents'])
+    await open(port({ residents: () => Promise.resolve(ok([row, failed])) }), en['tab.probation'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     const detail = screen.getByRole('region', { name: en['resident.detail'].replace('{name}', 'Analyst') })
     expect(within(detail).getByText(`${en['probation.passed'].replace('{percent}', '80').replace('{count}', '5').replace('{threshold}', '75')} · solid`)).toBeTruthy()
@@ -294,12 +377,13 @@ describe('residents', () => {
     expect(within(detail).getByText(en['scorecard.meets'].replace('{period}', '2026-W47'))).toBeTruthy()
     expect(within(detail).getByText(en['scorecard.twoBelow'].replace('{count}', '2'))).toBeTruthy()
     expect(within(detail).getByText('Cut latency')).toBeTruthy()
+    click(en['page.close'])
     click(en['resident.open'].replace('{name}', 'Newbie'))
     expect(screen.getByText(en['probation.failed'].replace('{percent}', '40').replace('{count}', '5').replace('{threshold}', '75'))).toBeTruthy()
     expect(screen.getByText(en['scorecard.meets'].replace('{period}', '2026-W44'))).toBeTruthy()
     expect(screen.queryByText(/in a row/)).toBeNull()
     expect(screen.queryByRole('button', { name: en['offboarding.start'] })).toBeNull()
-    click(en['resident.open'].replace('{name}', 'Newbie'))
+    click(en['page.close'])
     expect(screen.queryByRole('region', { name: /Newbie/ })).toBeNull()
   })
 
@@ -307,7 +391,7 @@ describe('residents', () => {
     const translated = makeTranslate(zh)
     render(<Workforce port={port()} t={translated} />)
     await screen.findByRole('heading', { level: 1 })
-    fireEvent.click(screen.getByRole('tab', { name: zh['tab.residents'] }))
+    click(zh['workforce.startOffboarding'])
     fireEvent.click(await screen.findByRole('button', { name: zh['resident.open'].replace('{name}', 'Analyst') }))
     click(zh['offboarding.start'])
     fireEvent.click(await screen.findByRole('radio', { name: zh['offboarding.reason.other'] }))
@@ -317,13 +401,13 @@ describe('residents', () => {
   })
 
   it('shows an empty list message', async () => {
-    await open(port({ residents: () => Promise.resolve(ok([])) }), en['tab.residents'])
-    expect(screen.getByText(en['residents.empty'])).toBeTruthy()
+    await open(port({ residents: () => Promise.resolve(ok([])) }), en['tab.offboarding'])
+    expect(screen.getByText(en['workforce.noOffboarding'])).toBeTruthy()
   })
 
   it('shows a pending offboarding request and decides it', async () => {
     const scripted = port({ residents: () => Promise.resolve(ok([resident({ offboarding: proposal() })])) })
-    await open(scripted, en['tab.residents'])
+    await open(scripted, en['tab.offboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     expect(screen.getByText(en['proposal.offboarding'])).toBeTruthy()
     expect(screen.getByText(en['proposal.inbox'].replace('{id}', 'inbox-9'))).toBeTruthy()
@@ -336,14 +420,14 @@ describe('residents', () => {
   it('declines a request and reports a refusal', async () => {
     const scripted = port({ residents: () => Promise.resolve(ok([resident({ offboarding: proposal() })])) })
     scripted.decideProposal.mockImplementation(() => Promise.resolve(refused('offboarding-incomplete')))
-    await open(scripted, en['tab.residents'])
+    await open(scripted, en['tab.offboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     click(en['decision.reject'])
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.offboardingIncomplete'])
   })
 
   it('hides decision buttons for a request the member cannot decide', async () => {
-    await open(port({ residents: () => Promise.resolve(ok([resident({ offboarding: proposal({ canDecide: false }) })])) }), en['tab.residents'])
+    await open(port({ residents: () => Promise.resolve(ok([resident({ offboarding: proposal({ canDecide: false }) })])) }), en['tab.offboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     expect(screen.queryByRole('button', { name: en['decision.approve'] })).toBeNull()
   })
@@ -351,7 +435,7 @@ describe('residents', () => {
   it('resumes an offboarding that was approved but did not finish', async () => {
     const stuck = resident({ state: 'offboarding', offboarding: proposal({ state: 'approved', canDecide: false }) })
     const scripted = port({ residents: () => Promise.resolve(ok([stuck])) })
-    await open(scripted, en['tab.residents'])
+    await open(scripted, en['tab.offboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     expect(screen.getByText(en['proposal.approved'])).toBeTruthy()
     expect(screen.queryByRole('button', { name: en['decision.reject'] })).toBeNull()
@@ -366,7 +450,8 @@ describe('residents', () => {
 
 describe('offboarding wizard', () => {
   async function wizard(scripted = port()) {
-    await open(scripted, en['tab.residents'])
+    await open(scripted)
+    click(en['workforce.startOffboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     click(en['offboarding.start'])
     await screen.findByRole('form', { name: en['offboarding.title'].replace('{name}', 'Analyst') })
@@ -438,7 +523,8 @@ describe('offboarding wizard', () => {
   ] as const)('reports %s while previewing', async (_name, answer, key) => {
     const scripted = port()
     scripted.previewOffboarding.mockImplementation(answer as never)
-    await open(scripted, en['tab.residents'])
+    await open(scripted)
+    click(en['workforce.startOffboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     click(en['offboarding.start'])
     expect((await screen.findByRole('alert')).textContent).toBe(en[key])
@@ -450,7 +536,8 @@ describe('offboarding wizard', () => {
     const slow = pending<never>()
     const scripted = port()
     scripted.previewOffboarding.mockImplementation(() => slow.promise as never)
-    await open(scripted, en['tab.residents'])
+    await open(scripted)
+    click(en['workforce.startOffboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     click(en['offboarding.start'])
     expect(screen.getByRole('status', { name: en['page.loading'] })).toBeTruthy()
@@ -461,7 +548,8 @@ describe('offboarding wizard', () => {
     const late = pending<never>()
     failing.previewOffboarding.mockImplementation(() => late.promise as never)
     cleanup()
-    await open(failing, en['tab.residents'])
+    await open(failing)
+    click(en['workforce.startOffboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     click(en['offboarding.start'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
@@ -479,6 +567,7 @@ describe('archive and rehire', () => {
   it('proposes a rehire with a reason', async () => {
     const scripted = port()
     await open(scripted, en['tab.archived'])
+    click(en['rehire.open'])
     const propose = screen.getByRole('button', { name: en['rehire.propose'] }) as HTMLButtonElement
     expect(propose.disabled).toBe(true)
     type(en['rehire.detail'].replace('{name}', 'Retired'), ' needed again ')
@@ -491,6 +580,7 @@ describe('archive and rehire', () => {
     const scripted = port()
     scripted.proposeRehire.mockImplementation(() => Promise.resolve(refused('hire-limit-reached')))
     await open(scripted, en['tab.archived'])
+    click(en['rehire.open'])
     type(en['rehire.detail'].replace('{name}', 'Retired'), 'why')
     click(en['rehire.propose'])
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.hireLimit'])
@@ -570,7 +660,8 @@ describe('keyboard and long lists', () => {
   })
 
   it('cancels the offboarding wizard with Escape', async () => {
-    await open(port(), en['tab.residents'])
+    await open(port())
+    click(en['workforce.startOffboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     click(en['offboarding.start'])
     const form = await screen.findByRole('form', { name: en['offboarding.title'].replace('{name}', 'Analyst') })
@@ -668,7 +759,8 @@ describe('Escape discards safely', () => {
     fireEvent.keyDown(screen.getByRole('region', regionName), { key: 'Escape' })
     expect(screen.queryByRole('region', regionName)).toBeNull()
     cleanup()
-    await open(port(), en['tab.residents'])
+    await open(port())
+    click(en['workforce.startOffboarding'])
     click(en['resident.open'].replace('{name}', 'Analyst'))
     click(en['offboarding.start'])
     const wizardName = { name: en['offboarding.title'].replace('{name}', 'Analyst') }

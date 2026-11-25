@@ -3,7 +3,7 @@
 import type { TranslateNS } from '@moonweaveai/dsh-client-ui-slots'
 import type { RemoteFailure } from '@moonweaveai/dsh-typert-protocol'
 import type { PlannerKey, NS } from './locales.ts'
-import { addDays, sameHour, startOfDay, startOfWeek } from './schedule.ts'
+import { addDays, sameHour, startOfDay, startOfWeek, type WeekStart } from './schedule.ts'
 import type { PlannerTask } from './types.ts'
 
 /** Translate in the Planner namespace. */
@@ -24,7 +24,7 @@ export interface FailureMessage {
  */
 export function failureMessage(error: RemoteFailure): FailureMessage {
   if (error.code === 'planner/unauthenticated') return { key: 'error.unauthenticated' }
-  if (error.code === 'planner/invalid-request') return { key: 'error.invalid' }
+  if (error.code === 'planner/invalid-request') return { key: error.details.reason === 'stale-placement' ? 'error.stalePlacement' : 'error.invalid' }
   if (error.code === 'planner/not-stored') return { key: 'error.confirm' }
   if (error.code === 'planner/place-failed') return { key: 'error.place', message: error.details.message }
   return { key: 'error.generic' }
@@ -33,22 +33,25 @@ export function failureMessage(error: RemoteFailure): FailureMessage {
 /**
  * Format the calendar day of a local midnight for the page title.
  * @param day - local midnight.
+ * @param locale - active UI locale when available.
  * @returns the weekday and date in the browser's locale, without a clock time.
  */
-export function formatDayTitle(day: Date): string {
-  return day.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+export function formatDayTitle(day: Date, locale?: string): string {
+  return day.toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' })
 }
 
 /**
- * Format the Monday-to-Sunday span of a week.
+ * Format the span of a calendar week.
  * @param anchor - any instant in the week.
+ * @param weekStart - which weekday starts the week.
+ * @param locale - active UI locale when available.
  * @returns the first and last dates, without a year or a clock time.
  */
-export function formatWeekTitle(anchor: Date): string {
-  const start = startOfWeek(anchor)
+export function formatWeekTitle(anchor: Date, weekStart: WeekStart = 'monday', locale?: string): string {
+  const start = startOfWeek(anchor, weekStart)
   const end = addDays(start, 6)
   const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
-  return `${start.toLocaleDateString(undefined, options)} – ${end.toLocaleDateString(undefined, options)}`
+  return `${start.toLocaleDateString(locale, options)} – ${end.toLocaleDateString(locale, options)}`
 }
 
 /**
@@ -66,19 +69,21 @@ export function formatHour(day: Date, hour: number): string {
 /**
  * Format an instant as hour and minute.
  * @param epochMs - milliseconds since the Unix epoch.
+ * @param locale - active UI locale when available.
  * @returns the clock time in the browser's locale.
  */
-export function formatClock(epochMs: number): string {
-  return new Date(epochMs).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+export function formatClock(epochMs: number, locale?: string): string {
+  return new Date(epochMs).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
 }
 
 /**
  * A short weekday and date for a week column.
  * @param day - local midnight.
+ * @param locale - active UI locale when available.
  * @returns the weekday and date in the browser's locale.
  */
-export function formatWeekday(day: Date): string {
-  return day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })
+export function formatWeekday(day: Date, locale?: string): string {
+  return day.toLocaleDateString(locale, { weekday: 'short', day: 'numeric' })
 }
 
 /**
@@ -139,12 +144,13 @@ export function shiftAnchor(anchor: Date, mode: 'day' | 'week', direction: -1 | 
 /**
  * Local range currently on screen.
  * @param anchor - the current anchor.
- * @param mode - day shows one midnight-to-midnight span. Week shows Monday through the next Monday.
+ * @param mode - day spans one local day and week spans seven.
+ * @param weekStart - which weekday starts the week.
  * @returns the inclusive start and exclusive end.
  */
-export function visibleRange(anchor: Date, mode: 'day' | 'week'): { readonly start: Date; readonly end: Date } {
+export function visibleRange(anchor: Date, mode: 'day' | 'week', weekStart: WeekStart = 'monday'): { readonly start: Date; readonly end: Date } {
   if (mode === 'week') {
-    const start = startOfWeek(anchor)
+    const start = startOfWeek(anchor, weekStart)
     return { start, end: addDays(start, 7) }
   }
   const start = startOfDay(anchor)
@@ -152,8 +158,8 @@ export function visibleRange(anchor: Date, mode: 'day' | 'week'): { readonly sta
 }
 
 /** Visible part of a task on one day, including its horizontal lane during overlaps. */
-export interface CalendarBlock {
-  task: PlannerTask & { start: number; end: number }
+export interface CalendarBlock<T extends PlannerTask = PlannerTask> {
+  task: T & { start: number; end: number }
   startMinute: number
   endMinute: number
   lane: number
@@ -166,19 +172,20 @@ export interface CalendarBlock {
  * @param day - local calendar day to show.
  * @returns the visible task portions in start-time order with their column assignments.
  */
-export function dayBlocks(tasks: readonly PlannerTask[], day: Date): CalendarBlock[] {
+export function dayBlocks<T extends PlannerTask>(tasks: readonly T[], day: Date): CalendarBlock<T>[] {
   const midnight = startOfDay(day).getTime()
   const tomorrow = addDays(startOfDay(day), 1).getTime()
   const minute = (instant: number) => {
     const local = new Date(instant)
     return local.getHours() * 60 + local.getMinutes()
   }
-  const blocks = tasks.filter(isPlaced).filter(task => task.start < tomorrow && task.end > midnight).map((task) => {
+  const placed = tasks.filter((task): task is T & { start: number; end: number } => isPlaced(task))
+  const blocks = placed.filter(task => task.start < tomorrow && task.end > midnight).map((task) => {
     const startMinute = task.start <= midnight ? 0 : minute(task.start)
     const endMinute = task.end >= tomorrow ? 1440 : minute(task.end)
     return { task, startMinute, endMinute: Math.max(startMinute + 1, endMinute), lane: 0, laneCount: 1 }
   }).sort((a, b) => a.startMinute - b.startMinute || b.endMinute - a.endMinute)
-  let group: CalendarBlock[] = []
+  let group: CalendarBlock<T>[] = []
   let ends: number[] = []
   const finish = () => {
     for (const block of group) block.laneCount = ends.length

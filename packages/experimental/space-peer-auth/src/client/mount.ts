@@ -49,7 +49,10 @@ export async function mountSpacePeerAuth(ctx: Context, contribution: TypertRemot
       },
     }
     const unprovideMember = searchCtx.provide('spaceMemberPeerBinding', memberPeer)
-    const unprovideOwner = searchCtx.provide('spaceLocalOwnerBinding', createLocalOwnerBinding(connection.generation, search, owner.signal))
+    const unprovideOwner = searchCtx.provide('spaceLocalOwnerBinding', createLocalOwnerBinding(connection.generation, search, owner.signal,
+      refresh => searchCtx.remote.$on('space/changed', ({ reason }) => {
+        if (['space-created', 'member', 'space-archived', 'space-deleted', 'space-restored', 'org-pages-bound'].includes(reason)) refresh()
+      }), connection.state))
     return () => { unprovideOwner(); unprovideMember() }
   })
   await memberBinding.await()

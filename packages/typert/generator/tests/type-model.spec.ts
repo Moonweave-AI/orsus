@@ -1178,6 +1178,33 @@ describe('WorkspaceAnalyzer', { timeout: 60_000 }, () => {
     ])
   })
 
+  it('uses explicit compiler files to discover shared exports without dsh.client metadata', () => {
+    const root = copyFixture('typert-neutral-exports-')
+    const shared = join(root, 'packages/neutral')
+    mkdirSync(join(shared, 'src'), { recursive: true })
+    const manifest = { name: '@fixture/neutral', exports: { '.': './lib/index.js', './ids': './lib/types/ids.d.ts' } }
+    const writeJson = (path: string, value: object): void => { writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`) }
+    writeJson(join(shared, 'package.json'), manifest)
+    writeFileSync(join(shared, 'src/index.ts'), '/** @typert schema */\nexport interface HostValue { readonly name: string }\n')
+    writeFileSync(join(shared, 'src/ids.ts'), '/** @typert schema */\nexport type SharedId = string\n')
+    for (const face of ['host', 'client'] as const) {
+      writeJson(join(shared, `tsconfig.${face}.json`), { files: face === 'host' ? ['src/index.ts', 'src/ids.ts'] : ['src/ids.ts'] })
+      const aggregatePath = join(root, `tsconfig.${face}.json`)
+      const aggregate = JSON.parse(readFileSync(aggregatePath, 'utf8')) as { references: { path: string }[] }
+      aggregate.references.push({ path: `./packages/neutral/tsconfig.${face}.json` })
+      writeJson(aggregatePath, aggregate)
+    }
+    const options = { root, packages: [manifest.name] }
+    const analyzer = new WorkspaceAnalyzer(options)
+    expect(analyzer.discoverPackages()).toContainEqual({ package: manifest.name, root: 'packages/neutral', faces: ['client', 'host'] })
+    const { faces } = analyzer.analyze()
+    expect(faces.find(face => face.face === 'client')?.packages[0]?.exports.map(item => item.subpath)).toEqual(['./ids'])
+    expect(faces.find(face => face.face === 'host')?.packages[0]?.exports.map(item => item.subpath)).toEqual(['.', './ids'])
+
+    writeJson(join(shared, 'package.json'), { ...manifest, exports: { ...manifest.exports, './missing': './lib/missing.js' } })
+    expect(() => new WorkspaceAnalyzer(options).analyze()).toThrow('export ./missing resolves to missing source')
+  })
+
   it('accepts package export forms while skipping artifact-only rows and unexported packages', { timeout: 180_000 }, () => {
     const root = copyFixture('typert-export-forms-')
     const hostRoot = join(root, 'packages/host')

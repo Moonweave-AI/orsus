@@ -1,20 +1,38 @@
-/** Read-only dashboard page with an empty-dashboard create action. */
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, IconRefreshOutlineRegular, Input, Modal, SegmentedTabs, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+/** Dashboard list, detail, and revision-checked card editing. */
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { Button, HoldToConfirm, IconCopyOutlineRegular, IconDataOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSparkleRegular, Input, Menu, Modal, PageFrame, Switch, Toast, Tooltip, writeClipboard } from '@moonweaveai/dsh-client-ui-primitives'
 import { assertNever } from '@moonweaveai/dsh-util-values'
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
+import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { DashboardKey } from './locales.ts'
 import {
   barWidth, failureKey, linePoints, pieShare, taskStatusLabel, withdrawsPage, workforceStateLabel,
   type DashboardTranslate,
 } from './model.ts'
+import { summaryFacts } from './summary-facts.ts'
 import type { DashboardsPort } from './port.ts'
-import type { DashboardCardView, DashboardPageSummary, DashboardView } from './types.ts'
+import type { DashboardCard, DashboardCardView, DashboardEdit, DashboardPageSummary, DashboardView } from './types.ts'
+import { Pulse, type PulseMetric } from './Pulse.tsx'
 import css from './Dashboards.module.css'
 
 /** Port injected by the registration owner. */
 export interface DashboardsInjected {
   readonly port: DashboardsPort
+  /** Open the product panel corresponding to a metric when it is registered. */
+  readonly openPulsePanel?: (metric: PulseMetric) => boolean
+  /** Open a logged native Session draft from a source-backed dashboard. */
+  readonly openSummaryDraft?: (pageId: string, title: string, prompt: string) => boolean
+  /** Recover a dashboard opened by the native Session's return affordance. */
+  readonly returnDashboardId?: () => string | null
+  /** Capture an admitted Trash receipt across Space permission refresh. */
+  readonly onSetTrashed?: NonNullable<DashboardsPort['setTrashed']>
+  /** Keep the share operation and dialog across a Space access refresh. */
+  readonly onSetSharing?: NonNullable<DashboardsPort['edit']>
+  readonly reopenShare?: boolean
+  readonly onShareClosed?: () => void
+  /** Subscribe to changes in the Space ledger while the pulse is mounted. */
+  readonly subscribePulse?: (refresh: () => void) => () => void
 }
 
 /** Dashboard component's injected port and localized copy. */
@@ -47,16 +65,27 @@ function pageBusy(load: Load): boolean {
  * @param props - Remote port and translator.
  * @returns localized dashboard page.
  */
-export function Dashboards({ port, t, longListThreshold, accessSignal }: DashboardsProps): ReactNode {
-  const tabsId = useId()
+export function Dashboards({
+  port, t, longListThreshold, accessSignal, openPulsePanel, subscribePulse, openSummaryDraft, returnDashboardId,
+  onSetTrashed, onSetSharing, reopenShare, onShareClosed,
+}: DashboardsProps): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(() => returnDashboardId?.() ?? null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [arranging, setArranging] = useState(false)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const [undo, setUndo] = useState<DashboardPageSummary | null>(null)
+  const [editor, setEditor] = useState<'new' | 'summary' | null>(null)
+  const [writeBusy, setWriteBusy] = useState(false)
+  const [writeError, setWriteError] = useState<DashboardKey>()
+  const mutation = useRef<AbortController | null>(null)
   const [title, setTitle] = useState('')
-  const [shareOpen, setShareOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(reopenShare === true)
   const [copied, setCopied] = useState<'success' | 'failure' | null>(null)
-  const pendingTitle = useRef<string | null>(null)
+  useEffect(() => () => mutation.current?.abort(), [port, accessSignal])
   useEffect(() => {
     const controller = new AbortController()
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
@@ -68,22 +97,11 @@ export function Dashboards({ port, t, longListThreshold, accessSignal }: Dashboa
         : { status: 'failed', busy: false, failure })
     }
     const run = async (): Promise<void> => {
-      const creating = pendingTitle.current
-      pendingTitle.current = null
-      let preferred = selectedId
-      if (creating !== null) {
-        const created = await port.create({ title: creating }, signal)
-        if (signal.aborted) return
-        if (!created.ok) { fail(failureKey(created.error)); return }
-        preferred = created.value.id
-        setSelectedId(created.value.id)
-        setTitle('')
-      }
       const listed = await port.list(signal)
       if (signal.aborted) return
       if (!listed.ok) { fail(failureKey(listed.error)); return }
       const pages = listed.value
-      const id = preferred !== null && pages.some(page => page.id === preferred) ? preferred : pages[0]?.id ?? null
+      const id = selectedId !== null && pages.some(page => page.id === selectedId) ? selectedId : null
       if (id === null) {
         setLoad({ status: 'ready', pages, selected: null, busy: false })
         return
@@ -98,73 +116,244 @@ export function Dashboards({ port, t, longListThreshold, accessSignal }: Dashboa
   }, [port, attempt, selectedId, accessSignal])
   const reload = (): void => { setAttempt(value => value + 1) }
   const busy = pageBusy(load)
-  const reference = load.status === 'ready' ? load.selected?.reference : undefined
+  const selected = load.status === 'ready' && load.selected?.page.id === selectedId ? load.selected : null
+  const reference = selected?.reference
+  const canShare = selected?.canShare === true && port.edit !== undefined
+  const closeShare = (): void => {
+    if (writeBusy) return
+    setShareOpen(false)
+    onShareClosed?.()
+  }
+  const summaryCard = selected?.cards.find(card => card.kind === 'agent-summary')
   const dashboardPages = load.status === 'ready' ? load.pages : []
-  const [firstDashboard, ...otherDashboards] = dashboardPages
-  const toTab = (page: DashboardPageSummary) => ({
-    value: page.id, label: page.title, id: `${tabsId}-${page.id}`, panelId: `${tabsId}-panel`,
-  })
+  const writable = selected?.canEdit === true
+  const navigate = (id: string | null): void => {
+    setSelectedId(id)
+    setArranging(false)
+    setMenuOpen(false)
+    setWriteError(undefined)
+  }
+  const write = async <T,>(operation: (signal: AbortSignal) => Promise<RemoteResult<T>>,
+    commit: (value: T) => void): Promise<void> => {
+    if (mutation.current !== null || accessSignal?.aborted === true) return
+    const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([controller.signal, accessSignal])
+    mutation.current = controller
+    setWriteBusy(true)
+    setWriteError(undefined)
+    try {
+      const result = await operation(signal)
+      if (signal.aborted) return
+      if (result.ok) commit(result.value)
+      else setWriteError(failureKey(result.error))
+    } catch {
+      if (!signal.aborted) setWriteError('error.transport')
+    } finally {
+      if (mutation.current === controller) {
+        mutation.current = null
+        setWriteBusy(false)
+      }
+    }
+  }
+  const requestSummaryDraft = (): void => {
+    if (selected === null || openSummaryDraft === undefined) return
+    void write(signal => port.get({ pageId: selected.page.id }, signal), (fresh) => {
+      if (fresh.canEdit !== true || fresh.page.headRevisionId !== selected.page.headRevisionId) {
+        setWriteError('error.conflict')
+        return
+      }
+      const facts = summaryFacts(fresh.cards)
+      if (facts.length === 0) {
+        setWriteError('summary.noSources')
+        return
+      }
+      if (!openSummaryDraft(fresh.page.id, fresh.page.title, t('summary.draftPrompt', { facts: JSON.stringify(facts) }))) {
+        setWriteError('error.transport')
+      }
+    })
+  }
+  const closeCreate = (): void => {
+    if (writeBusy) return
+    setTitle('')
+    setCreateOpen(false)
+    setWriteError(undefined)
+  }
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
     const next = title.trim()
     if (next === '' || busy) return
-    pendingTitle.current = next
-    reload()
+    void write(signal => port.create({ title: next }, signal), (page) => {
+      setCreateOpen(false)
+      setTitle('')
+      navigate(page.id)
+      reload()
+    })
+  }
+  const edit = (operation: DashboardEdit): void => {
+    if (selected === null || port.edit === undefined) return
+    const { page } = selected
+    const save = operation.kind === 'set-sharing' ? onSetSharing ?? port.edit : port.edit
+    void write(signal => save({ pageId: page.id, expectedHeadId: page.headRevisionId, edit: operation }, signal), (view) => {
+      setLoad(current => current.status === 'ready' ? {
+        ...current, selected: view, pages: current.pages.map(item => item.id === view.page.id ? view.page : item),
+      } : current)
+      setEditor(null)
+    })
+  }
+  const setTrashed = (page: DashboardPageSummary, trashed: boolean): void => {
+    const trash = onSetTrashed ?? port.setTrashed
+    if (trash === undefined) return
+    void write(signal => trash({ pageId: page.id, expectedHeadId: page.headRevisionId, trashed }, signal), (stored) => {
+      setRemoveOpen(false)
+      if (onSetTrashed === undefined) setUndo(trashed ? stored : null)
+      navigate(trashed ? null : stored.id)
+      reload()
+    })
   }
   if (load.status === 'loading') {
-    return <article className={css.page}><h1>{t('panel')}</h1><div className={css.loading} role="status" aria-label={t('loading')}><span /><span /><span /></div></article>
+    return <PageFrame title={t('panel')} className={css.page ?? ''}><div className={css.loading} role="status" aria-label={t('loading')}><span /><span /><span /></div></PageFrame>
   }
+  const newButton = <Button variant="accent" icon={<IconPlusOutlineRegular size={14} />}
+    onClick={() => { setCreateOpen(true); setWriteError(undefined) }} disabled={writeBusy}>{t('new')}</Button>
   return (
-    <article className={css.page}>
-      <header className={css.heading}>
-        <h1>{t('panel')}</h1>
-        <div className={css.headerActions}>
-          <Tooltip label={t('refresh')}>
-            <Button variant="ghost" size="sm" aria-label={t('refresh')} onClick={reload} disabled={busy}><IconRefreshOutlineRegular size={16} /></Button>
-          </Tooltip>
-          {reference === undefined ? null : <Button variant="outline" size="sm" onClick={() => { setCopied(null); setShareOpen(true) }}>{t('share')}</Button>}
-        </div>
-      </header>
+    <PageFrame title={selected?.page.title ?? t('panel')} className={css.page ?? ''}
+      breadcrumb={selected === null ? null : <button className={css.back} type="button" onClick={() => { navigate(null) }} disabled={writeBusy}>{t('panel')}</button>}
+      subtitle={selected === null ? t('list.count', { count: dashboardPages.length }) : t(selected.page.shared === true ? 'share.shared' : 'share.private')}
+      actions={<div className={css.headerActions}>
+        <Tooltip label={t('refresh')}>
+          <Button variant="ghost" size="sm" aria-label={t('refresh')} onClick={reload} disabled={busy || writeBusy}><IconRefreshOutlineRegular size={16} /></Button>
+        </Tooltip>
+        {selected === null ? newButton : <>
+          {arranging ? <Button size="sm" onClick={() => { setArranging(false) }}>{t('arrange.done')}</Button> : null}
+          {writable && port.edit !== undefined ? <Button variant="accent" icon={<IconPlusOutlineRegular size={14} />}
+            onClick={() => { setWriteError(undefined); setEditor('new') }}>{t('card.add')}</Button> : null}
+          {reference === undefined && !writable && !canShare ? null : <Menu
+            open={menuOpen} onClose={() => { setMenuOpen(false) }} align="end" portal autoFocus
+            items={[
+              ...(reference === undefined && !canShare ? [] : [{ id: 'share', label: t('share') }]),
+              ...(!writable || port.edit === undefined || arranging || selected.cards.length === 0 ? [] : [{ id: 'arrange', label: t('arrange') }]),
+              ...(!writable || port.setTrashed === undefined ? [] : [{ id: 'remove', label: t('delete') }]),
+            ]}
+            onSelect={(id) => {
+              setMenuOpen(false)
+              if (id === 'share') { setCopied(null); setShareOpen(true) }
+              else if (id === 'arrange') setArranging(true)
+              else if (id === 'remove') { setWriteError(undefined); setRemoveOpen(true) }
+            }}
+            anchor={<Button size="sm" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t('more')}
+              icon={<IconEllipsisOutlineRegular size={16} />} onClick={() => { setMenuOpen(value => !value) }} />}
+          />}
+        </>}
+      </div>}>
       {load.failure === undefined ? null : (
         <div className={css.notice}>
           <p role="alert">{t(load.failure)}</p>
           <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('retry')}</Button>
         </div>
       )}
-      {load.status !== 'ready' ? null : (
-        <>
-          {load.selected === null || firstDashboard === undefined ? null : <SegmentedTabs className={css.tabs} appearance="line" label={t('choose')}
-            value={load.selected.page.id} onChange={setSelectedId}
-            items={[toTab(firstDashboard), ...otherDashboards.map(toTab)]} />}
-          {load.pages.length === 0 ? <p className={css.empty}>{t('empty')}</p> : null}
-          <form className={css.create} onSubmit={submit}>
-            <Input aria-label={t('newTitle')} placeholder={t('newTitle')} value={title} onChange={(event) => { setTitle(event.target.value) }} />
-            <Button type="submit" variant="primary" size="sm" disabled={busy || title.trim() === ''}>
-              <IconPlusOutlineRegular size={14} />{t('create')}</Button>
-          </form>
-          {load.selected === null ? null : (
-            <section role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${load.selected.page.id}`}>
-              <div className={css.cards} role="group" aria-label={t('cards')} data-long={longAttribute(load.selected.cards.length, threshold)}>
-                {load.selected.cards.toSorted((a, b) => Number(b.kind === 'metric') - Number(a.kind === 'metric'))
-                  .map(card => <DashboardCard key={card.id} card={card} t={t} />)}
+      {!createOpen && editor === null && !removeOpen && !shareOpen && writeError !== undefined ? <p className={css.notice} role="alert">{t(writeError)}</p> : null}
+      {load.status !== 'ready' ? null : selected === null ? <>
+        {port.pulse === undefined ? null : <Pulse port={port} t={t} accessSignal={accessSignal}
+          refresh={attempt} openPanel={openPulsePanel} subscribe={subscribePulse} />}
+        {dashboardPages.length === 0 ? <p className={css.empty}>{t('empty')}</p> : <ul className={css.dashboardList} aria-label={t('choose')}>
+          {dashboardPages.map(page => <li key={page.id}>
+            <button className={css.dashboardTile} type="button" onClick={() => { navigate(page.id) }}>
+              <span className={css.cover}><IconDataOutlineRegular size={24} /></span>
+              <span className={css.tileTitle}><strong>{page.title}</strong>
+                {page.shared === true ? <span>{t('share.shared')}</span> : null}</span>
+              {page.summary === undefined ? null : <span className={css.preview}>{page.summary}</span>}
+              {page.cardKinds === undefined ? null : <>
+                <span className={css.kinds}>{[...new Set(page.cardKinds)].map(kind => <span key={kind}>{t(`kind.${kind}`)}</span>)}</span>
+                <span className={css.kinds}>{t('list.cards', { count: page.cardKinds.length })}</span>
+              </>}
+            </button>
+          </li>)}
+        </ul>}
+      </> : <>
+        <section className={css.summary} aria-label={t('summary.body')}>
+          <p>{summaryCard?.body ?? t('summary.empty')}</p>
+          {writable && port.edit !== undefined ? <Button size="sm" variant="ghost" icon={<IconSparkleRegular size={14} />}
+            onClick={() => { setWriteError(undefined); setEditor('summary') }}>
+            {t(summaryCard === undefined ? 'summary.write' : 'summary.edit')}
+          </Button> : null}
+        </section>
+        {selected.cards.length === 0 ? <p className={css.empty}>{t('card.empty')}</p> : (
+          <section className={css.cards} aria-label={t('cards')} data-long={longAttribute(selected.cards.length, threshold)}>
+            {selected.cards.map((card, index) => <DashboardCard key={card.id} card={card} t={t} actions={
+              !arranging ? undefined : <div className={css.headerActions}>
+                <Button size="sm" disabled={writeBusy || index === 0} onClick={() => { edit({ kind: 'move', cardId: card.id, direction: 'earlier' }) }}>{t('card.earlier')}</Button>
+                <Button size="sm" disabled={writeBusy || index === selected.cards.length - 1} onClick={() => { edit({ kind: 'move', cardId: card.id, direction: 'later' }) }}>{t('card.later')}</Button>
+                <Button size="sm" disabled={writeBusy} onClick={() => { edit({ kind: 'remove', cardId: card.id }) }}>{t('card.remove')}</Button>
               </div>
-            </section>
-          )}
-        </>
-      )}
-      {reference === undefined ? null : <Modal open={shareOpen} title={t('share')} closeLabel={t('share.close')}
-        onClose={() => { setShareOpen(false) }}>
+            } />)}
+          </section>
+        )}
+      </>}
+      <Modal open={createOpen} title={t('new')} closeLabel={t('cancel')} onClose={closeCreate} description={t('new.description')}>
+        <form className={css.create} onSubmit={submit}>
+          <label>{t('newTitle')}<Input value={title} data-modal-autofocus required onChange={(event) => { setTitle(event.target.value) }} /></label>
+          {writeError === undefined ? null : <p className={css.notice} role="alert">{t(writeError)}</p>}
+          <div className={css.formActions}>
+            <Button onClick={closeCreate} disabled={writeBusy}>{t('cancel')}</Button>
+            <Button type="submit" variant="primary" disabled={busy || writeBusy || title.trim() === ''}>{t('create')}</Button>
+          </div>
+        </form>
+      </Modal>
+      {editor === 'new' ? <CardEditor t={t} busy={writeBusy} error={writeError}
+        close={() => { if (!writeBusy) { setWriteError(undefined); setEditor(null) } }}
+        add={(card) => { edit({ kind: 'add', card }) }} /> : null}
+      {editor === 'summary' && selected !== null ? <Modal open title={t(summaryCard === undefined ? 'summary.write' : 'summary.edit')} closeLabel={t('cancel')}
+        onClose={() => { if (!writeBusy) { setWriteError(undefined); setEditor(null) } }}>
+        <form className={css.create} onSubmit={(event) => {
+          event.preventDefault()
+          const body = new FormData(event.currentTarget).get('body')
+          if (typeof body !== 'string' || body.trim() === '') return
+          edit(summaryCard === undefined
+            ? { kind: 'create-summary', id: randomUUID(), title: t('summary.body'), body: body.trim() }
+            : { kind: 'rewrite', cardId: summaryCard.id, body: body.trim() })
+        }}>
+          <label>{t('summary.body')}<textarea data-modal-autofocus name="body" required defaultValue={summaryCard?.body} /></label>
+          {openSummaryDraft === undefined ? null : <div>
+            <Button size="sm" variant="ghost" disabled={writeBusy} icon={<IconSparkleRegular size={14} />}
+              onClick={requestSummaryDraft}>{t('summary.draft')}</Button>
+            <p>{t('summary.draftHint')}</p>
+          </div>}
+          {writeError === undefined ? null : <p className={css.notice} role="alert">{t(writeError)}</p>}
+          <div className={css.formActions}><Button type="submit" variant="primary" disabled={writeBusy}>{t('save')}</Button></div>
+        </form>
+      </Modal> : null}
+      <Modal open={removeOpen && selected !== null} title={t('delete')} closeLabel={t('cancel')}
+        onClose={() => { if (!writeBusy) setRemoveOpen(false) }} description={t('delete.description')}
+        footer={<HoldToConfirm label={t('delete')} disabled={writeBusy} onConfirm={() => { if (selected !== null) setTrashed(selected.page, true) }} />}>
+        {writeError === undefined ? null : <p className={css.notice} role="alert">{t(writeError)}</p>}
+      </Modal>
+      {undo === null ? null : <Toast tone="success" holdMs={8000} text={t('delete.done')}
+        actions={[{ label: t('undo'), onClick: () => { setTrashed(undo, false) } }]}
+        onDone={() => { setUndo(null) }} />}
+      {reference === undefined && !canShare ? null : <Modal open={shareOpen} title={t('share.title')} closeLabel={t('share.close')}
+        className={css.shareModal ?? ''}
+        description={t(canShare ? 'share.scope' : 'share.viewScope')} onClose={closeShare}
+        footer={<Button variant="primary" disabled={writeBusy} onClick={closeShare}>{t('share.done')}</Button>}>
         <div className={css.share}>
-          <p>{t('share.scope')}</p>
-          <Input aria-label={t('share.reference')} readOnly value={reference} onFocus={(event) => { event.currentTarget.select() }} />
-          <Button size="sm" variant="primary" onClick={() => {
-            void Promise.resolve().then(() => navigator.clipboard.writeText(reference))
-              .then(() => { setCopied('success') }, () => { setCopied('failure') })
-          }}>{t('share.copy')}</Button>
+          {selected === null || !canShare ? null : <div className={css.shareOption}>
+            <div>
+              <span aria-hidden="true">{t('share.switch')}</span>
+              <p>{t('share.help')}</p>
+            </div>
+            <Switch label={t('share.switch')} checked={selected.page.shared === true} disabled={writeBusy}
+              onChange={(shared) => { setCopied(null); edit({ kind: 'set-sharing', shared, expectedShared: selected.page.shared === true }) }} />
+          </div>}
+          {writeError === undefined ? null : <p role="alert">{t(writeError)}</p>}
+          {reference === undefined ? null : <div className={css.shareReference}>
+            <Input aria-label={t('share.reference')} readOnly value={reference} onFocus={(event) => { event.currentTarget.select() }} />
+            <Button size="sm" variant="ghost" icon={<IconCopyOutlineRegular size={14} />} onClick={() => {
+              void writeClipboard(reference).then((copied) => { setCopied(copied ? 'success' : 'failure') })
+            }}>{t('share.copy')}</Button>
+          </div>}
           {copied === 'success' ? <p role="status">{t('share.copied')}</p> : copied === 'failure' ? <p role="alert">{t('share.copyFailed')}</p> : null}
         </div>
       </Modal>}
-    </article>
+    </PageFrame>
   )
 }
 
@@ -173,15 +362,58 @@ export function Dashboards({ port, t, longListThreshold, accessSignal }: Dashboa
  * @param props - card view and translator.
  * @returns one card.
  */
-export function DashboardCard({ card, t }: { readonly card: DashboardCardView; readonly t: DashboardTranslate }): ReactNode {
+export function DashboardCard({ card, t, actions }: {
+  readonly card: DashboardCardView
+  readonly t: DashboardTranslate
+  readonly actions?: ReactNode
+}): ReactNode {
   const headingId = `dashboard-card-${card.id}`
   return (
     <section className={css.card} data-kind={card.kind} aria-labelledby={headingId}>
       <h2 id={headingId}>{card.title}</h2>
-      <p>{t(`kind.${card.kind}`)}</p>
+      <p className={css.cardKind}>{t(`kind.${card.kind}`)}</p>
       {cardBody(card, t)}
+      {actions}
     </section>
   )
+}
+
+const CARD_KINDS = ['metric', 'line', 'bar', 'pie', 'task-list', 'burndown', 'workload', 'workforce', 'signal-radar'] as const
+
+function CardEditor({ t, add, close, busy, error }: {
+  readonly t: DashboardTranslate
+  readonly add: (card: Extract<DashboardCard, { readonly kind: typeof CARD_KINDS[number] }>) => void
+  readonly close: () => void
+  readonly busy: boolean
+  readonly error: DashboardKey | undefined
+}): ReactNode {
+  const [kind, setKind] = useState<typeof CARD_KINDS[number]>('metric')
+  const [name, setName] = useState('')
+  return <Modal open title={t('card.add')} closeLabel={t('cancel')} onClose={close}>
+    <form className={css.create} onSubmit={(event) => {
+      event.preventDefault()
+      const title = name.trim()
+      if (title === '' || busy) return
+      const id = randomUUID()
+      if (kind === 'metric') add({ kind, id, title, source: { kind: 'tasks' } })
+      else if (kind === 'line' || kind === 'bar' || kind === 'pie') {
+        const value = new FormData(event.currentTarget).get('source')
+        add({ kind, id, title, source: value === 'objectives' ? 'objectives' : 'task-status' })
+      } else add({ kind, id, title })
+    }}>
+      <label>{t('card.title')}<Input value={name} data-modal-autofocus required onChange={(event) => { setName(event.target.value) }} /></label>
+      <fieldset className={css.kindOptions}><legend>{t('card.kind')}</legend>
+        {CARD_KINDS.map(value => <label key={value}><input type="radio" name="kind" value={value} checked={kind === value}
+          onChange={() => { setKind(value) }} />{t(`kind.${value}`)}</label>)}
+      </fieldset>
+      {kind === 'line' || kind === 'bar' || kind === 'pie' ? <label>{t('card.source')}
+        <select name="source"><option value="task-status">{t('card.source.tasks')}</option><option value="objectives">{t('card.source.objectives')}</option></select>
+      </label> : null}
+      {error === undefined ? null : <p className={css.notice} role="alert">{t(error)}</p>}
+      <div className={css.formActions}><Button onClick={close} disabled={busy}>{t('cancel')}</Button>
+        <Button type="submit" variant="primary" disabled={busy || name.trim() === ''}>{t('card.add')}</Button></div>
+    </form>
+  </Modal>
 }
 
 function cardBody(card: DashboardCardView, t: DashboardTranslate): ReactNode {
@@ -209,15 +441,29 @@ function metric(card: Extract<DashboardCardView, { kind: 'metric' }>, t: Dashboa
   return <p>{card.value}</p>
 }
 
+function chartLabel(card: ChartCard, label: string, t: DashboardTranslate): string {
+  return card.source === 'task-status' ? taskStatusLabel(label, t) : label
+}
+
 function line(card: ChartCard, t: DashboardTranslate): ReactNode {
   if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
   const points = linePoints(card.points)
   return (
     <>
       {points === '' ? null : (
-        <svg className={css.line} viewBox="0 0 100 40" role="img" aria-label={t('chart.line', { title: card.title })}>
-          <polyline points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
-        </svg>
+        <figure className={css.figure}>
+          <svg className={css.line} viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label={t('chart.line', { title: card.title })}>
+            {[4, 12, 20, 28, 36].map(y => <line key={y} x1="0" x2="100" y1={y} y2={y}
+              stroke="var(--dsx-chart-grid)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />)}
+            {card.points.length === 1 ? <circle cx="50" cy={points.split(',')[1]} r="1" fill="currentColor" /> : <>
+              <polygon points={`0,40 ${points} 100,40`} fill="var(--dsx-accent-soft)" />
+              <polyline points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
+            </>}
+          </svg>
+          <figcaption className={css.chartLabels}>
+            {card.points.map(point => <span key={point.label}>{chartLabel(card, point.label, t)}<b>{point.value}</b></span>)}
+          </figcaption>
+        </figure>
       )}
       {card.truncated ? <p>{t('truncated')}</p> : null}
     </>
@@ -230,10 +476,9 @@ function bar(card: ChartCard, t: DashboardTranslate): ReactNode {
   return (
     <ul className={css.series}>
       {card.points.map(point => (
-        <li key={point.label}>
-          <span>{point.label}</span>
+        <li key={point.label} className={css.barRow}>
           <span className={css.track}><span className={css.bar} style={{ width: barWidth(point.value, max) }} /></span>
-          <span>{point.value}</span>
+          <span>{chartLabel(card, point.label, t)}</span><span>{point.value}</span>
         </li>
       ))}
       {card.truncated ? <li>{t('truncated')}</li> : null}
@@ -241,16 +486,29 @@ function bar(card: ChartCard, t: DashboardTranslate): ReactNode {
   )
 }
 
+const PIE_COLORS = ['accent-fill', 'info-dot', 'success-dot', 'warn-dot', 'danger-dot'] as const
+
 function pie(card: ChartCard, t: DashboardTranslate): ReactNode {
   if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
   const total = card.points.reduce((sum, point) => sum + point.value, 0)
+  let previous = 0
+  const segments = total <= 0 ? [] : card.points.map(({ value }, index) => {
+    const start = previous
+    previous += value / total * 100
+    return `var(--dsx-${PIE_COLORS[index % PIE_COLORS.length]}) ${start}% ${previous}%`
+  })
   return (
-    <ul className={css.series}>
-      {card.points.map(point => (
-        <li key={point.label}><span>{point.label}</span><span>{pieShare(point.value, total)}</span></li>
-      ))}
-      {card.truncated ? <li>{t('truncated')}</li> : null}
-    </ul>
+    <div className={css.distribution}>
+      {total <= 0 ? null : <span className={css.donut} role="presentation"
+        style={{ '--card-distribution': `conic-gradient(${segments.join(', ')})` } as CSSProperties} />}
+      <ul className={css.series}>
+        {card.points.map((point, index) => (
+          <li key={point.label}><span className={css.pieLegend} style={{ '--dot-color': `var(--dsx-${PIE_COLORS[index % PIE_COLORS.length]})` } as CSSProperties}>
+            {chartLabel(card, point.label, t)}</span><span>{pieShare(point.value, total)}</span></li>
+        ))}
+        {card.truncated ? <li>{t('truncated')}</li> : null}
+      </ul>
+    </div>
   )
 }
 
@@ -325,11 +583,20 @@ function radar(card: Extract<DashboardCardView, { kind: 'signal-radar' }>, t: Da
 }
 
 function summary(card: Extract<DashboardCardView, { kind: 'agent-summary' }>, t: DashboardTranslate): ReactNode {
+  const timestamp = new Intl.DateTimeFormat(t('time.locale'), {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    timeZone: 'UTC', timeZoneName: 'short',
+  }).format(new Date(card.generatedAt))
   return (
     <>
       <p>{card.body}</p>
-      <p>{t('author')} {card.authorId}</p>
-      <p>{card.generatedAt}</p>
+      <p className={css.summaryByline}>
+        {card.authorName === undefined ? null : <>
+          <span>{t('author')} {card.authorName}</span>
+          <span aria-hidden="true">·</span>
+        </>}
+        <time dateTime={card.generatedAt}>{timestamp}</time>
+      </p>
       <ul className={css.series}>
         {card.sources.map(source => (
           <li key={source.id}>

@@ -61,7 +61,7 @@ describe('Desktop Host quit inspection', () => {
   it('reports neither active nor scheduled work for idle loaded sessions', async () => {
     agents.push(agent('quiet'))
     activity.set(SessionId('quiet'), [{ kind: 'turn' }])
-    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: false })
+    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: false, runningAgents: 0 })
   })
 
   it.each(['running', 'nextTurn', 'nextStep', 'job'] as const)('counts %s work with the same rule as the update restart check', async (kind) => {
@@ -70,7 +70,7 @@ describe('Desktop Host quit inspection', () => {
     else if (kind === 'job') jobs.set(owner.id, ['stopping'])
     else owner.inbox[kind].push({ queued: true })
     agents.push(owner)
-    expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: false })
+    expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: false, runningAgents: kind === 'running' ? 1 : 0 })
   })
 
   it('counts an armed schedule family in any loaded session and stops at the first one', async () => {
@@ -78,14 +78,14 @@ describe('Desktop Host quit inspection', () => {
     ctx.on('workspace/session-activity', async ({ sessionId }, next) => { asked.push(sessionId); return next() })
     agents.push(agent('first'), agent('second'), agent('third'))
     activity.set(SessionId('second'), [{ kind: 'schedule', items: [{ id: 'reminder-1', label: 'stand-up' }] }])
-    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: true })
+    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: true, runningAgents: 0 })
     expect(asked).toEqual([SessionId('first'), SessionId('second')])
   })
 
   it('reports both when a running session also holds a reminder', async () => {
     agents.push(agent('both', 'running'))
     activity.set(SessionId('both'), [{ kind: 'job', items: [{ id: 'bash-1' }] }, { kind: 'schedule', items: [{ id: 'reminder-2' }] }])
-    expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: true })
+    expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: true, runningAgents: 1 })
   })
 
   it('does not classify unavailable task services as idle', async () => {
@@ -96,7 +96,7 @@ describe('Desktop Host quit inspection', () => {
   })
 
   it('refuses inspection after disposal', async () => {
-    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: false })
+    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: false, runningAgents: 0 })
     await ctx.fiber.dispose()
     await expect(inspect()).rejects.toThrow('Host is stopping')
   })

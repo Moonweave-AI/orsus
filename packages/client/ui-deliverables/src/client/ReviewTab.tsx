@@ -3,7 +3,7 @@
  * selected file's turn-start and turn-end comparison drawn unified or side by
  * side, wrapped or scrolling, and controls to open the file itself.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
@@ -13,7 +13,7 @@ import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStor
 import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import { fileAddressFor } from '@moonweaveai/dsh-util-workspace-path'
 import type { WorkspaceChangedFile } from '@moonweaveai/dsh-workspace-changes/types'
-import { changedFileUrl, changesDiffUrl, changesSummaryUrl, parseChangesReviewAddress } from '../changes.ts'
+import { changedFileUrl, changesDiffUrl, changesReviewUrl, changesSummaryUrl, parseChangesReviewAddress, type ChangeReviewMutation } from '../changes.ts'
 import type { ChangesDiffStore } from './changes-diff.ts'
 import type { ChangesSummaryStore } from './changes-summary.ts'
 import type { PresentedOpenController } from './present-open.ts'
@@ -58,6 +58,82 @@ function Counts({ file, t }: { file: WorkspaceChangedFile } & PropsLocale<typeof
     <span className={css.added}>{t('changes.added', { count: GROUPED.format(file.added) })}</span>
     <span className={css.deleted}>{t('changes.deleted', { count: GROUPED.format(file.deleted) })}</span>
   </>
+}
+
+async function readMarks(url: string, signal: AbortSignal, change?: ChangeReviewMutation): Promise<Set<number>> {
+  const response = await fetch(url, change === undefined ? { signal } : {
+    signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
+  })
+  if (!response.ok) throw new Error(`Change review returned ${response.status}`)
+  const value: unknown = await response.json()
+  if (typeof value !== 'object' || value === null || !('reviewed' in value) || !Array.isArray(value.reviewed)
+    || !value.reviewed.every((item: unknown): item is number => typeof item === 'number' && Number.isSafeInteger(item) && item >= 0)) {
+    throw new Error('Invalid change review response')
+  }
+  return new Set(value.reviewed)
+}
+
+function ReviewChecklist({ url, files, index, select, t }: {
+  url: string
+  files: readonly WorkspaceChangedFile[]
+  index: number
+  select: (index: number) => void
+} & PropsLocale<typeof NS>): ReactNode {
+  const [marks, setMarks] = useState<Set<number>>()
+  const [pending, setPending] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const controller = useRef<AbortController>()
+  const request = useCallback((signal: AbortSignal, change?: ChangeReviewMutation): void => {
+    setPending(true)
+    setFailed(false)
+    void readMarks(url, signal, change).then((next) => {
+      if (!signal.aborted) setMarks(next)
+    }, (_error: unknown) => {
+      if (!signal.aborted) { setMarks(undefined); setFailed(true) }
+    }).finally(() => {
+      if (!signal.aborted) setPending(false)
+    })
+  }, [url])
+  useEffect(() => {
+    const lifetime = new AbortController()
+    controller.current = lifetime
+    request(lifetime.signal)
+    return () => { lifetime.abort() }
+  }, [request])
+  function update(change?: ChangeReviewMutation): void {
+    if (!pending && controller.current !== undefined) request(controller.current.signal, change)
+  }
+  return <div className={css.checklist} aria-label={t('review.checklist')}>
+    <div className={css.checklistHeader}>
+      {marks !== undefined && <>
+        <span role="status">{t('review.progress', { reviewed: String(marks.size), total: String(files.length) })}</span>
+        <progress className={css.progress} value={marks.size} max={files.length} aria-label={t('review.checklist')} />
+      </>}
+      {marks === undefined && !failed && <span role="status">{t('review.loading')}</span>}
+      {failed && <>
+        <span role="alert">{t('review.saveError')}</span>
+        <button type="button" className={css.reviewAction} onClick={() => { update() }}>{t('presented.retry')}</button>
+      </>}
+      {marks !== undefined && <div className={css.reviewActions}>
+        {marks.size > 0 && <button type="button" className={css.reviewAction} disabled={pending}
+          onClick={() => { update({ action: 'clear' }) }}>{t('review.clear')}</button>}
+        <button type="button" className={css.acceptAll} disabled={pending || marks.size === files.length}
+          title={t('review.acceptHelp')} onClick={() => { update({ action: 'all' }) }}>{t('review.acceptAll')}</button>
+      </div>}
+    </div>
+    <ul className={css.checklistFiles}>
+      {files.map((entry, at) => <li key={entry.path} className={css.checklistFile} data-selected={at === index || undefined}>
+        <button type="button" className={css.chooseFile} title={entry.display} aria-current={at === index ? 'true' : undefined}
+          onClick={() => { select(at) }}>
+          <PathLabel path={entry.display} />
+          <span className={css.itemCounts}><Counts file={entry} t={t} /></span>
+        </button>
+        <input className={css.mark} type="checkbox" disabled={pending || marks === undefined} checked={marks?.has(at) === true}
+          aria-label={t('review.mark', { name: entry.display })}
+          onChange={(event) => { update({ action: 'mark', index: at, reviewed: event.currentTarget.checked }) }} />
+      </li>)}
+    </ul>
+  </div>
 }
 
 /**
@@ -110,6 +186,9 @@ export function ReviewTab({
   const summaryState = summary === undefined || summary === 'loading' ? 'loading' : summary === 'missing' ? 'missing' : 'ready'
   return (
     <div className={`${diffCss.root} ${css.root}`} data-changes-review data-review-state={summaryState}>
+      {files.length > 0 && <ReviewChecklist key={changesReviewUrl(sessionId, seq)}
+        url={changesReviewUrl(sessionId, seq)} files={files} index={index}
+        select={(at) => { actions.selected(tab.id, at) }} t={t} />}
       <div className={diffCss.header}>
         {file === undefined
           ? <span className={css.selectorLabel}>{t('review.title', { turn: String(coordinates.turn) })}</span>

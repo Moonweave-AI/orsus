@@ -46,28 +46,53 @@ export function PdfBody(props: PdfBodyProps & { readonly loading: ReactNode }): 
   const { tab } = props.useTabInfo()
   const view = props.useStore(state => state.byTab[tab.id] ?? DEFAULT_PDF_VIEW)
   const data = props.content.kind === 'bytes' ? props.content.data : undefined
-  const [load, setLoad] = useState<LoadState>()
-  const [attempt, setAttempt] = useState(0)
-  const [pageWidth, setPageWidth] = useState<number>()
-  const [renderZoom, setRenderZoom] = useState(1)
-  const { retainTab, actions, t, ZoomViewport, zoomSurfaceClass } = props
-  const preference = view.zoom ?? FIT_WIDTH
-  const labels: ZoomLabels = {
-    controls: t('zoomControls'), menu: t('zoomMenu'), out: t('zoomOut'), into: t('zoomIn'),
-    fitWidth: t('zoomFitWidth'), value: percent => t('zoomValue', { percent }),
-  }
+  const { retainTab, actions } = props
   const pageVisible = useCallback((page: number): void => {
     actions.page(tab.id, page)
   }, [actions, tab.id])
   const setPreference = useCallback((value: ZoomPreference): void => {
     actions.zoom(tab.id, value)
   }, [actions, tab.id])
-
   useEffect(() => { retainTab(tab.id, tab.signal) }, [retainTab, tab.id, tab.signal])
+  return <PdfContent {...props} data={data} signal={tab.signal} view={view}
+    pageVisible={pageVisible} setPreference={setPreference} />
+}
+
+/** Presentation options independent of a sidebar tab's lifetime. */
+export type PdfContentProps = PropsLocale<'sidebarPdf'> & Omit<PdfBodyInjected, 'retainTab'> & {
+  readonly data: Uint8Array<ArrayBuffer> | undefined
+  readonly signal: AbortSignal
+  readonly view: PdfView
+  readonly pageVisible: (page: number) => void
+  readonly setPreference: (value: ZoomPreference) => void
+  readonly scrollportRef: DocumentPreviewProps['scrollportRef']
+  readonly loading: ReactNode
+  /** Render one page at a time when the caller owns an inline preview header. */
+  readonly paginated?: boolean
+  /** Limits supplied by a caller-owned zoom toolbar. */
+  readonly zoomLimits?: ZoomViewportProps['zoomLimits']
+}
+
+/**
+ * Render authorized PDF bytes with caller-owned view preferences.
+ * @param props - content, lifetime, view controls and localized loading.
+ * @returns The PDF reader.
+ */
+export function PdfContent({ data, signal: ownerSignal, view, pageVisible, setPreference,
+  scrollportRef, loading, t, ZoomViewport, zoomSurfaceClass, paginated = false, zoomLimits }: PdfContentProps): ReactNode {
+  const [load, setLoad] = useState<LoadState>()
+  const [attempt, setAttempt] = useState(0)
+  const [pageWidth, setPageWidth] = useState<number>()
+  const [renderZoom, setRenderZoom] = useState(1)
+  const preference = view.zoom ?? FIT_WIDTH
+  const labels: ZoomLabels = {
+    controls: t('zoomControls'), menu: t('zoomMenu'), out: t('zoomOut'), into: t('zoomIn'),
+    fitWidth: t('zoomFitWidth'), value: percent => t('zoomValue', { percent }),
+  }
   useEffect(() => {
-    if (data === undefined || tab.signal.aborted) return
+    if (data === undefined || ownerSignal.aborted) return
     const lifetime = new AbortController()
-    const signal = AbortSignal.any([lifetime.signal, tab.signal])
+    const signal = AbortSignal.any([lifetime.signal, ownerSignal])
     setLoad(undefined)
     const session = openPdf(data, signal, (error) => {
       if (!signal.aborted) setLoad({ kind: 'failed', data, error })
@@ -80,26 +105,44 @@ export function PdfBody(props: PdfBodyProps & { readonly loading: ReactNode }): 
       lifetime.abort()
       void session.dispose()
     }
-  }, [data, tab.signal, attempt])
+  }, [data, ownerSignal, attempt])
   if (data === undefined) return <p className={css.status} role="alert">{t('unsupported')}</p>
-  if (load?.data !== data) return props.loading
+  if (load?.data !== data) return loading
   if (load.kind === 'failed') {
     return <div className={css.status} role="alert">
       <span>{failureText(load.error, t)}</span>
       <Button size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('retry')}</Button>
     </div>
   }
-  const pages = <section className={css.body} data-pdf-preview>
-    {Array.from({ length: load.document.numPages }, (_, index) => (
-      <PdfPage key={index} document={load.document} page={index + 1}
-        requested={index === 0 || view.page === index + 1} onVisible={pageVisible} signal={tab.signal}
-        onWidth={index === 0 ? setPageWidth : undefined} zoom={renderZoom} zoomSurfaceClass={zoomSurfaceClass} t={t} />
+  const pageCount = load.document.numPages
+  const selectedPage = Math.min(view.page, pageCount)
+  const pageNumbers = paginated ? [selectedPage] : Array.from({ length: pageCount }, (_, index) => index + 1)
+  const pages = <section className={css.body} data-pdf-preview data-paginated={paginated || undefined}>
+    {pageNumbers.map(page => (
+      <PdfPage key={page} document={load.document} page={page}
+        requested={paginated || page === 1 || view.page === page} onVisible={paginated ? ignoreVisiblePage : pageVisible}
+        signal={ownerSignal}
+        onWidth={page === 1 || paginated ? setPageWidth : undefined} zoom={renderZoom} zoomSurfaceClass={zoomSurfaceClass} t={t} />
     ))}
   </section>
-  return <ZoomViewport preference={preference} intrinsicWidth={pageWidth} horizontalInset={24} labels={labels}
-    signal={tab.signal} scrollportRef={props.scrollportRef} onPreference={setPreference} onRenderZoom={setRenderZoom}>
+  const viewport = <ZoomViewport key={paginated ? selectedPage : undefined} preference={preference}
+    intrinsicWidth={paginated ? undefined : pageWidth} horizontalInset={24} labels={labels}
+    signal={ownerSignal} scrollportRef={scrollportRef} zoomLimits={zoomLimits} onPreference={setPreference} onRenderZoom={setRenderZoom}>
     {pages}
   </ZoomViewport>
+  if (!paginated) return viewport
+  return <div className={css.paginated}>
+    {viewport}
+    {pageCount > 1 && <div className={css.pagination}>
+      <Button size="sm" disabled={selectedPage <= 1} onClick={() => { pageVisible(selectedPage - 1) }}>{t('previousPage')}</Button>
+      <output>{t('pageCount', { page: selectedPage, total: pageCount })}</output>
+      <Button size="sm" disabled={selectedPage >= pageCount} onClick={() => { pageVisible(selectedPage + 1) }}>{t('nextPage')}</Button>
+    </div>}
+  </div>
+}
+
+function ignoreVisiblePage(): void {
+  // The paginated preview changes page only through its navigation controls.
 }
 
 function PdfPage({ document, page, requested: initiallyRequested, onVisible, signal, onWidth, zoom, zoomSurfaceClass, t }: {

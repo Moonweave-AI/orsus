@@ -91,7 +91,7 @@ export function apply(ctx) {
   /** Install a spec through the page's dialog and switch the bundle on from its finished screen. */
   async function installThroughPage(spec: string): Promise<Locator> {
     const panel = await openPanel()
-    await panel.getByRole('button', { name: '添加插件', exact: true }).click()
+    await panel.getByRole('button', { name: '从来源安装', exact: true }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('textbox', { name: '包名或地址' }).fill(spec)
     await dialog.getByRole('button', { name: '安装', exact: true }).click()
@@ -236,7 +236,7 @@ describe('web e2e: plugin installation without HMR', () => {
       if (await page.getByRole('dialog', { name: '设置' }).count() > 0) await page.keyboard.press('Escape')
       await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
       const panel = page.locator('[data-plugin-panel]')
-      await panel.getByRole('button', { name: '添加插件', exact: true }).click()
+      await panel.getByRole('button', { name: '从来源安装', exact: true }).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('textbox', { name: '包名或地址' }).fill(`file:${dir}`)
       await dialog.getByRole('button', { name: '安装', exact: true }).click()

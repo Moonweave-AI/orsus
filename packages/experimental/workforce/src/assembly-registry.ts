@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-experimental-workforce/assembly-registry
  */
 
+import { isDeepStrictEqual } from 'node:util'
 import type { RequisitionId } from './types.ts'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { roleTemplateSchema, templateKey } from './assembly-schema.ts'
@@ -38,6 +39,11 @@ export class RoleTemplateRegistry implements RoleTemplateService {
   }
 
   /** @inheritDoc */
+  personaForAssembly(requisitionId: RequisitionId) {
+    return this.domain.table('assembly_progress').get(requisitionId)?.personaPage
+  }
+
+  /** @inheritDoc */
   list(): readonly RoleTemplate[] {
     return [...this.latest().values()].sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -70,14 +76,18 @@ export class RoleTemplateRegistry implements RoleTemplateService {
   }
 
   /**
-   * Store the seed templates that do not exist yet. A seed is skipped when its id already has a stored version or
-   * another id serves its name, so an operator's template wins over a seed.
-   * @param seeds - templates to store.
+   * Install missing built-ins. A shipped successor may supersede its exact unmodified predecessor.
+   * @param seeds - current templates to store.
+   * @param previous - complete predecessor templates eligible for a version upgrade.
    */
-  async seed(seeds: readonly RoleTemplate[]): Promise<void> {
+  async seed(seeds: readonly RoleTemplate[], previous: readonly RoleTemplate[] = []): Promise<void> {
     for (const seed of seeds) {
-      if (this.get(seed.id) !== undefined || this.forRole(seed.name) !== undefined) continue
-      await this.register(seed)
+      const existing = this.get(seed.id)
+      if (existing === undefined) {
+        if (this.forRole(seed.name) === undefined) await this.register(seed)
+      } else if (existing.version < seed.version && previous.some(template => isDeepStrictEqual(template, existing))) {
+        await this.register(seed)
+      }
     }
   }
 

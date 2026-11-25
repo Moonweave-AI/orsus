@@ -15,8 +15,9 @@ export interface Action {
    * Run one call; a second call while one is in flight is ignored.
    * @param call - the Remote call.
    * @param onOk - receives the value of a successful call, unless the page was left meanwhile.
+   * @param onSettled - runs after either outcome while the page is still mounted.
    */
-  run<T>(call: () => Promise<RemoteResult<T>>, onOk: (value: T) => void): void
+  run<T>(call: () => Promise<RemoteResult<T>>, onOk: (value: T) => void, onSettled?: () => void): void
 }
 
 /**
@@ -32,7 +33,7 @@ export function useAction(): Action {
     alive.current = true
     return () => { alive.current = false }
   }, [])
-  const run = useCallback(<T>(call: () => Promise<RemoteResult<T>>, onOk: (value: T) => void): void => {
+  const run = useCallback(<T>(call: () => Promise<RemoteResult<T>>, onOk: (value: T) => void, onSettled?: () => void): void => {
     if (flying.current) return
     flying.current = true
     setBusy(true)
@@ -43,11 +44,13 @@ export function useAction(): Action {
       setBusy(false)
       if (result.ok) onOk(result.value)
       else setFailure(failureKey(result.error))
+      onSettled?.()
     }, (error: unknown) => {
       flying.current = false
       if (!alive.current) return
       setBusy(false)
       setFailure(transportFailureKey(error))
+      onSettled?.()
     })
   }, [])
   return { busy, failure, run }

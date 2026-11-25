@@ -31,9 +31,18 @@ export function accountView(value: unknown): AccountView {
   if (attempt !== null && 'authorizeUrl' in attempt) {
     validateBrowserDestination(String(attempt.authorizeUrl))
   }
+  const retry = 'passwordRetryAfterSeconds' in value ? value.passwordRetryAfterSeconds : undefined
+  if (retry !== undefined && (typeof retry !== 'number' || !Number.isSafeInteger(retry) || retry < 1 || retry > 3600)) {
+    throw new Error('desktop account: invalid password retry delay')
+  }
   const parsed = value as AccountView
+  if ('expired' in value && (value.expired !== true || parsed.status !== 'signed-out')) {
+    throw new Error('desktop account: invalid expiry state')
+  }
   return {
     status: parsed.status,
+    ...(parsed.expired === true ? { expired: true } : {}),
+    ...(retry === undefined ? {} : { passwordRetryAfterSeconds: retry }),
     links: { usageUrl: parsed.links.usageUrl, topUpUrl: parsed.links.topUpUrl },
     attempt: parsed.attempt === null ? null : {
       id: parsed.attempt.id, phase: parsed.attempt.phase,
@@ -71,12 +80,20 @@ export interface DesktopAccountBackend {
    * @param password - account secret.
    */
   signInWithPassword(client: AccountClientMetadata, email: string, password: string): Promise<AccountView>
+  /** @param email - account address. @returns resend cooldown seconds. */
+  requestPasswordReset(email: string): Promise<number>
+  /** @param token - emailed code. @param newPassword - replacement secret. */
+  resetPassword(token: string, newPassword: string): Promise<void>
   /**
    * @param client - this window's identity.
    * @param provider - external account provider.
    * @param intent - create an account or enter one.
    */
   startOAuth(client: AccountClientMetadata, provider: AccountOAuthProvider, intent: AccountAuthIntent): Promise<AccountView>
+  /** @param client - the welcome window identity. @returns the current local display name. */
+  profileName(client: AccountClientMetadata): Promise<string>
+  /** @param change - display name and optional avatar to save. */
+  saveProfile(change: { name: string; avatar?: string }): Promise<void>
   /** @param id - attempt to cancel. @returns cancellation or completed commit state. */
   cancel(id: SignInAttemptId): Promise<AccountView>
   /** @param client - this window's identity. @returns state after local sign-out. */
@@ -84,12 +101,12 @@ export interface DesktopAccountBackend {
   /**
    * @param listener - state recipient.
    * @param failed - stream failure recipient.
-   * @param expired - live credential-expiry recipient.
+   * @param expired - optional live credential-expiry recipient.
    * @param onAnalyticsEnabledChanged - optional Desktop collection-policy recipient; disconnected streams publish false.
    * @returns stream disposer.
    */
   watch(
-    listener: (state: AccountView) => void, failed: () => void, expired: () => void,
+    listener: (state: AccountView) => void, failed: () => void, expired?: () => void,
     onAnalyticsEnabledChanged?: (enabled: boolean) => void,
   ): () => void
 }
@@ -109,7 +126,35 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
     start: client => call('startSignIn', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop' }),
     register: (client, email, password) => call('register', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop', email, password }),
     signInWithPassword: (client, email, password) => call('signInWithPassword', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop', email, password }),
+    async requestPasswordReset(email) {
+      const result = await invoke({ namespace: 'account', method: 'requestPasswordReset', args: { email } })
+      if (typeof result !== 'object' || result === null || !('sent' in result) || result.sent !== true
+        || !('cooldownSeconds' in result) || typeof result.cooldownSeconds !== 'number' || !Number.isSafeInteger(result.cooldownSeconds)
+        || result.cooldownSeconds < 0) throw new Error('desktop account: invalid password recovery result')
+      return result.cooldownSeconds
+    },
+    async resetPassword(token, newPassword) {
+      const result = await invoke({ namespace: 'account', method: 'resetPassword', args: { token, newPassword } })
+      if (typeof result !== 'object' || result === null || !('reset' in result) || result.reset !== true) {
+        throw new Error('desktop account: password reset was not confirmed')
+      }
+    },
     startOAuth: (client, provider, intent) => call('startOAuth', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop', provider, intent }),
+    async profileName(client) {
+      const result = await invoke({ namespace: 'account', method: 'getProfile', args: { client } })
+      if (typeof result !== 'object' || result === null || !('status' in result) || result.status !== 'ready'
+        || !('value' in result) || typeof result.value !== 'object' || result.value === null
+        || !('name' in result.value) || typeof result.value.name !== 'string') {
+        throw new Error('desktop account: profile name is unavailable')
+      }
+      return result.value.name
+    },
+    async saveProfile(change) {
+      const result = await invoke({ namespace: 'account', method: 'updateLocalProfile', args: { change } })
+      if (typeof result !== 'object' || result === null || !('status' in result) || result.status !== 'ready') {
+        throw new Error('desktop account: profile update was not confirmed')
+      }
+    },
     cancel: attemptId => call('cancelSignIn', { attemptId }), signOut: client => call('signOut', { client }),
     watch(listener, failed, expired, onAnalyticsEnabledChanged) {
       let closed = false
@@ -126,7 +171,7 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
           socket = new WebSocket(url, { headers: { cookie, origin }, maxPayload: 65_536 })
           socket.on('open', () => {
             if (onAnalyticsEnabledChanged !== undefined) socket?.send(JSON.stringify({ type: 'open', streamId: analyticsPolicyStreamId, endpoint: 'productAnalytics/watchPolicy', payload: { args: {} } }))
-            socket?.send(JSON.stringify({ type: 'open', streamId: expiryStreamId, endpoint: 'account/watchExpiry', payload: { args: {} } }))
+            if (expired !== undefined) socket?.send(JSON.stringify({ type: 'open', streamId: expiryStreamId, endpoint: 'account/watchExpiry', payload: { args: {} } }))
             socket?.send(JSON.stringify({ type: 'open', streamId, endpoint: 'account/watch', payload: { args: {} } }))
           })
           socket.on('message', (data) => {
@@ -138,7 +183,7 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
                 else onAnalyticsEnabledChanged?.(false)
                 return
               }
-              if (frame.streamId === expiryStreamId && frame.type === 'item' && frame.value === 'session-expired') { expired(); return }
+              if (frame.streamId === expiryStreamId && frame.type === 'item' && frame.value === 'session-expired') { expired?.(); return }
               if (frame.streamId !== streamId) throw new Error('desktop account: unexpected stream')
               if (frame.type === 'item') listener(accountView(frame.value))
               else socket?.close()

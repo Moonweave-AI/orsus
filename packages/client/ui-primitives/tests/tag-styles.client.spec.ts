@@ -13,27 +13,27 @@ const css = readFileSync(fileURLToPath(new URL('../src/Tag.module.css', import.m
 const TONES = ['outline', 'solid', 'neutral', 'quiet', 'success', 'info', 'warning', 'danger'] as const
 
 function declarations(tone: string): string {
-  const rule = new RegExp(`\\.tag\\[data-tone='${tone}'\\]\\s*\\{([^}]*)\\}`).exec(css)
-  if (rule === null) throw new Error(`Tag.module.css has no rule for the \`${tone}\` tone`)
-  return rule[1] ?? ''
+  const matches = [...css.matchAll(new RegExp(`\\.tag\\[data-tone='${tone}'\\]\\s*\\{([^}]*)\\}`, 'g'))]
+  if (matches.length === 0) throw new Error(`Tag.module.css has no rule for the \`${tone}\` tone`)
+  return matches.map(match => match[1] ?? '').join(' ')
 }
 
 describe('Tag.module.css', () => {
   it.each(TONES)('gives the %s tone a rule that paints', (tone) => {
-    expect(declarations(tone)).toMatch(/color:|background:|border:/)
+    expect(declarations(tone)).toMatch(/color:|background:|border:|box-shadow:/)
   })
 
-  it('tints every status tone at 10% except the warning the inventory shipped', () => {
-    for (const tone of ['success', 'info', 'danger'] as const) {
-      expect(declarations(tone)).toContain('10%, transparent')
-    }
-    expect(declarations('warning')).toContain('12%, transparent')
+  it('tints every status tone with its semantic tertiary surface and ring', () => {
+    expect(declarations('success')).toContain('--dsw-alias-state-success-tertiary')
+    expect(declarations('info')).toContain('--dsw-alias-state-info-tertiary')
+    expect(declarations('warning')).toContain('--dsw-alias-state-warn-tertiary')
+    expect(declarations('danger')).toContain('--dsw-alias-state-error-tertiary')
   })
 
-  it('keeps the capsule geometry on the base rule, not per tone', () => {
+  it('keeps the badge geometry on the base rule, not per tone', () => {
     const base = /^\.tag \{([^}]*)\}/m.exec(css)?.[1] ?? ''
-    expect(base).toContain('border-radius: 999px')
-    expect(base).toContain('padding: 1px 8px')
+    expect(base).toContain('border-radius: var(--dsw-radius-xs)')
+    expect(base).toContain('padding: 0 8px')
     for (const tone of TONES) expect(declarations(tone)).not.toContain('border-radius')
   })
 })

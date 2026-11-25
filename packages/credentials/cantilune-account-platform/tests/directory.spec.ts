@@ -161,3 +161,20 @@ it('rejects a directory record that is not the directory grant', async () => {
   await expect(directory.active()).rejects.toMatchObject({ code: 'storage' })
   await expect(directory.register('a@b.co', 'correct-horse')).rejects.toMatchObject({ code: 'storage' })
 })
+
+it('rotates a password with a single-use mailed code and suppresses repeated issuance', async () => {
+  const store = memoryStore()
+  const directory = new AccountDirectory(store)
+  const email = 'recovery@example.invalid'
+  await directory.register(email, 'old-password')
+  const code = await directory.issueReset(email)
+  expect(code).toMatch(/^[a-f0-9]{32}$/)
+  if (!code) throw new Error('Expected one delivery')
+  expect(JSON.stringify(store.record)).not.toContain(code)
+  expect(await directory.issueReset(email)).toBeUndefined()
+  expect(await directory.issueReset('absent@example.invalid')).toBeUndefined()
+  await new AccountDirectory(store).resetPassword(code, 'new-password')
+  await expect(directory.login(email, 'old-password')).rejects.toMatchObject({ code: 'rejected' })
+  await expect(directory.login(email, 'new-password')).resolves.toMatchObject({ email })
+  await expect(directory.resetPassword(code, 'other-password')).rejects.toMatchObject({ code: 'rejected' })
+})

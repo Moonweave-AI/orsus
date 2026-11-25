@@ -36,6 +36,8 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
   }),
   section: z.string().min(1),
   deferredFor: z.array(z.string().min(1)).optional(),
+  snoozedFor: z.array(z.object({ principal: z.string().min(1), until: epochMs })).optional(),
+  completion: z.number().int().positive().optional(),
   state: z.enum(INBOX_ITEM_STATES),
   createdAt: epochMs,
   expiresAt: epochMs.optional(),
@@ -49,6 +51,7 @@ export const inboxAuditEntrySchema: z.ZodType<InboxAuditEntry> = z.object({
   actor: z.union([memberRef, z.object({ kind: z.literal('system'), source: z.string().min(1).optional() })]),
   at: epochMs,
   note: z.string().optional(),
+  restoredCompletion: z.number().int().positive().optional(),
 })
 
 /** Atomic storage domain for items keyed by id and audit entries keyed by zero-padded sequence. */

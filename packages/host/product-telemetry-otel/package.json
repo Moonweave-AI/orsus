@@ -43,6 +43,7 @@
     "@moonweaveai/cordis-plugin-loader": "workspace:~",
     "@moonweaveai/dsh-app-boot": "workspace:*",
     "@moonweaveai/dsh-loader-smoke": "workspace:*",
-    "@moonweaveai/dsh-otel": "workspace:*"
+    "@moonweaveai/dsh-otel": "workspace:*",
+    "@moonweaveai/dsh-settings": "workspace:*"
   }
 }

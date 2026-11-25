@@ -70,15 +70,29 @@
 .textarea::placeholder { color: var(--dsw-alias-label-tertiary); opacity: 1; }
 
 .select {
-  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   height: var(--dsx-h-input);
-  padding: 0 34px 0 12px;
+  padding: 0 10px 0 12px;
   cursor: pointer;
-  text-overflow: ellipsis;
+  text-align: left;
+  min-width: 0;
 }
 
+.selectLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectPlaceholder { color: var(--dsw-alias-label-tertiary); }
+
 .selectWrap { position: relative; display: block; min-width: 0; }
-.chevron { position: absolute; top: 50%; right: 12px; translate: 0 -50%; color: var(--dsw-alias-label-tertiary); pointer-events: none; }
+.chevron { flex: none; color: var(--dsw-alias-label-tertiary); pointer-events: none; }
 
 .textarea:hover,
 .select:hover { background: color-mix(in srgb, var(--dsx-ink) 8%, transparent); }

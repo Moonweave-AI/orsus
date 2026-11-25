@@ -2,5 +2,5 @@ Cantilune
 Cantilune
 Sign in timed out
 Sign in again
-Add API Key
+Use my own API key
 Sign in again to continue

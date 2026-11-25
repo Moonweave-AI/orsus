@@ -51,6 +51,10 @@ export interface DesktopUpdateState {
   /** Main-owned diagnostics without subprocess output or credentials; hidden until expanded. */
   readonly technicalDetails?: string
   readonly percent?: number
+  /** Plain release-note lines from the selected update feed entry. */
+  readonly notes?: readonly string[]
+  /** Declared full artifact size, when the feed lists a single artifact. */
+  readonly size?: number
   readonly failedOperation?: 'check' | 'download' | 'install'
   /** Main-owned preparation cause; UI wording is selected by the active locale. */
   readonly preparationFailure?: DesktopUpdatePreparationFailureKind

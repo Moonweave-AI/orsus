@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+“内置插件”的网页搜索标签与插件页的网页搜索卡片使用同一个 Host 配置表单。
+
 官方组中的**网页搜索**卡片打开该页面。**SearXNG 基础地址**显示当前生效值；一旦被覆盖，就带有**已覆盖**标记和**恢复默认**。清空后保存即恢复默认。留空恢复 `http://127.0.0.1:8080`。在点击**保存**之前不会写入。该地址如何被调用见 [web-search-searxng](../../web/web-search-searxng/README.zh.md#use-this-package)。
 
 -----

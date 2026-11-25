@@ -11,53 +11,124 @@ import { Tile, hueOfFile } from '../ui-conversation/Tile.tsx'
 import { ReviewTab } from '../ui-deliverables/ReviewTab.tsx'
 import { PlanCard } from '../ui-user-questions/PlanReviewPanel.tsx'
 import { useMarkdownLabels } from '../ui-tool/labels.ts'
-import { useT } from '../../i18n/index.ts'
+import { useLang, useT } from '../../i18n/index.ts'
 import { FILE_BODY, FS_TREE, type ChangedFile, type Item } from '../../store/domains/conversation.ts'
 import css from './right.module.css'
 
 export type SideTab = 'files' | 'preview' | 'terminal' | 'browser' | 'plan' | 'review'
 export const SIDE_TABS: SideTab[] = ['files', 'preview', 'terminal', 'browser', 'plan', 'review']
 
-function FilesBody({ changed, current, onOpen }: { changed: Set<string>; current: string | undefined; onOpen: (p: string) => void }) {
+export function FilesBody({ changed, current, onOpen }: { changed: Set<string>; current: string | undefined; onOpen: (p: string) => void }) {
+  const lang = useLang()
   const [closed, setClosed] = useState<Set<string>>(new Set())
-  const rows = FS_TREE.filter((n) => { const parts = n.path.split('/'); return parts.slice(0, -1).every((_, i) => !closed.has(parts.slice(0, i + 1).join('/'))) })
+  const [query, setQuery] = useState('')
+  const q = query.trim().toLowerCase()
+  const rows = FS_TREE.filter((n) => {
+    if (q) return n.kind === 'file' && n.path.toLowerCase().includes(q)
+    const parts = n.path.split('/')
+    return parts.slice(0, -1).every((_, i) => !closed.has(parts.slice(0, i + 1).join('/')))
+  })
   return (
-    <div className={css.tree} role="tree">
-      {rows.map((n) => {
-        const depth = n.path.split('/').length - 1
-        const name = n.path.split('/').pop()
-        return (
-          <button key={n.path} type="button" role="treeitem" className={css.node} aria-current={current === n.path} aria-expanded={n.kind === 'dir' ? !closed.has(n.path) : undefined} data-depth={depth} onClick={() => { if (n.kind === 'dir') setClosed((c) => { const x = new Set(c); if (x.has(n.path)) x.delete(n.path); else x.add(n.path); return x }); else onOpen(n.path) }}>
-            <span className={css.indent} style={{ '--depth': depth } as CSSProperties} aria-hidden="true" />
-            {n.kind === 'dir' ? (closed.has(n.path) ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />) : <span className={css.glyphGap} />}
-            {n.kind === 'dir' ? <IconFolder size={14} /> : <Tile hue={hueOfFile(n.path)} size={18}><IconFile size={11} /></Tile>}{name}{changed.has(n.path) && <i className={css.changed} />}
-          </button>
-        )
-      })}
+    <div className={css.filesWrap}>
+      <div className={css.fileSearch}>
+        <input
+          type="search"
+          value={query}
+          placeholder={lang === 'zh' ? '筛选文件夹与文件…' : 'Filter folders & files…'}
+          aria-label={lang === 'zh' ? '筛选文件' : 'Filter files'}
+          onChange={(e) => { setQuery(e.target.value) }}
+        />
+      </div>
+      <div className={css.tree} role="tree">
+        {rows.map((n) => {
+          const depth = q ? 0 : n.path.split('/').length - 1
+          const name = q ? n.path : n.path.split('/').pop()
+          return (
+            <button key={n.path} type="button" role="treeitem" className={css.node} aria-current={current === n.path} aria-expanded={n.kind === 'dir' ? !closed.has(n.path) : undefined} data-depth={depth} onClick={() => { if (n.kind === 'dir') setClosed((c) => { const x = new Set(c); if (x.has(n.path)) x.delete(n.path); else x.add(n.path); return x }); else onOpen(n.path) }}>
+              <span className={css.indent} style={{ '--depth': depth } as CSSProperties} aria-hidden="true" />
+              {n.kind === 'dir' ? (closed.has(n.path) ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />) : <span className={css.glyphGap} />}
+              {n.kind === 'dir' ? <IconFolder size={14} /> : <Tile hue={hueOfFile(n.path)} size={18}><IconFile size={11} /></Tile>}
+              <span className={css.nodeName}>{name}</span>
+              {n.size && <span className={css.nodeSize}>{n.size}</span>}
+              {changed.has(n.path) && <i className={css.changed} />}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
 
-function PreviewBody({ path }: { path: string | undefined }) {
-  const t = useT(); const labels = useMarkdownLabels()
+export function PreviewBody({ path }: { path: string | undefined }) {
+  const t = useT(); const uiLang = useLang(); const labels = useMarkdownLabels()
+  const zh = uiLang === 'zh'
   const [zoom, setZoom] = useState(100)
   const [page, setPage] = useState(1)
+  const [rawMode, setRawMode] = useState(false)
   if (!path) return <EmptyState compact illustration="docs" title={t('conv.preview.empty')} body={t('conv.preview.emptyBody')} />
   const node = FS_TREE.find((n) => n.path === path)
   const lang = node?.lang ?? 'text'
   const body = FILE_BODY[path] ?? ''
-  const zoomable = lang === 'md' || lang === 'image' || lang === 'pdf'
+  const zoomable = lang === 'md' || lang === 'image' || lang === 'pdf' || lang === 'office'
+  const canToggleRaw = lang === 'md' || lang === 'html'
+  const csvRows = (lang === 'excel' || lang === 'csv') ? body.trim().split('\n').map((r) => r.split(',')) : []
+  const officeBlocks = lang === 'office' ? body.trim().split('\n\n') : []
   return (
     <>
-      <div className={css.previewBar}><span className={css.p} title={path}>{path}</span>
-        {zoomable && <><Button iconOnly size="sm" variant="ghost" aria-label={t('conv.preview.zoomOut')} icon={<IconZoomOut size={14} />} onClick={() => { setZoom((z) => Math.max(60, z - 20)) }} /><span className={css.zoomVal}>{zoom}%</span><Button iconOnly size="sm" variant="ghost" aria-label={t('conv.preview.zoomIn')} icon={<IconZoomIn size={14} />} onClick={() => { setZoom((z) => Math.min(200, z + 20)) }} /></>}</div>
+      <div className={css.previewBar}>
+        <span className={css.p} title={path}>{path}</span>
+        <span className={css.typeTag}>{lang.toUpperCase()}</span>
+        {canToggleRaw && (
+          <Button size="sm" variant="ghost" onClick={() => { setRawMode((v) => !v) }}>
+            {rawMode ? (zh ? '预览' : 'Preview') : (zh ? '源码' : 'Source')}
+          </Button>
+        )}
+        {zoomable && !rawMode && <><Button iconOnly size="sm" variant="ghost" aria-label={t('conv.preview.zoomOut')} icon={<IconZoomOut size={14} />} onClick={() => { setZoom((z) => Math.max(60, z - 20)) }} /><span className={css.zoomVal}>{zoom}%</span><Button iconOnly size="sm" variant="ghost" aria-label={t('conv.preview.zoomIn')} icon={<IconZoomIn size={14} />} onClick={() => { setZoom((z) => Math.min(200, z + 20)) }} /></>}
+      </div>
       <div className={css.body}>
-        {lang === 'md' && <div className={css.doc} data-zoom={zoom} ref={(el) => { if (el) el.style.zoom = String(zoom / 100) }}><MarkdownText text={body || '# ' + path} labels={labels} /></div>}
-        {(lang === 'ts' || lang === 'json') && <pre className={css.code}><code>{(body || '').split('\n').map((l, i) => <span key={i} className={css.ln}><span>{i + 1}</span><span>{l}</span></span>)}</code></pre>}
+        {lang === 'md' && !rawMode && <div className={css.doc} data-zoom={zoom} ref={(el) => { if (el) el.style.zoom = String(zoom / 100) }}><MarkdownText text={body || '# ' + path} labels={labels} /></div>}
+        {(lang === 'ts' || lang === 'json' || lang === 'yaml' || lang === 'text' || ((lang === 'md' || lang === 'html') && rawMode)) && (
+          <pre className={css.code}><code>{(body || '').split('\n').map((l, i) => (
+            <span key={i} className={css.ln} data-warn={/\bWARN\b/.test(l) || undefined} data-ok={/\bOK\b/.test(l) || undefined}>
+              <span>{i + 1}</span><span>{l}</span>
+            </span>
+          ))}</code></pre>
+        )}
+        {(lang === 'excel' || lang === 'csv') && (
+          <div className={css.sheetWrap}>
+            <table className={css.sheetTable}>
+              <thead>
+                <tr>
+                  <th className={css.sheetIdx}>#</th>
+                  {(csvRows[0] ?? []).map((h, i) => <th key={i}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {csvRows.slice(1).map((row, ri) => (
+                  <tr key={ri}>
+                    <td className={css.sheetIdx}>{ri + 1}</td>
+                    {row.map((cell, ci) => <td key={ci} data-num={/^[+-]?[$]?\d/.test(cell.trim()) || undefined}>{cell}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {lang === 'office' && (
+          <article className={css.officeDoc} ref={(el) => { if (el) el.style.zoom = String(zoom / 100) }}>
+            {officeBlocks.map((blk, i) => i === 0
+              ? <h2 key={i} className={css.officeTitle}>{blk}</h2>
+              : <p key={i} className={css.officePara}>{blk}</p>)}
+          </article>
+        )}
+        {lang === 'html' && !rawMode && (
+          <div className={css.htmlFrame}>
+            <iframe title={path} sandbox="" srcDoc={body} className={css.htmlIframe} />
+          </div>
+        )}
         {lang === 'image' && <div className={css.imgBox} ref={(el) => { if (el) el.style.zoom = String(zoom / 100) }}><svg viewBox="0 0 320 200" width="320" role="img" aria-label={path}><rect width="320" height="200" rx="8" fill="var(--dsx-sunken)" /><rect x="24" y="28" width="96" height="56" rx="6" fill="none" stroke="var(--dsx-agent-ring)" strokeWidth="2" /><rect x="200" y="28" width="96" height="56" rx="6" fill="none" stroke="var(--dsx-info-dot)" strokeWidth="2" /><rect x="112" y="124" width="96" height="48" rx="6" fill="none" stroke="var(--dsx-success-dot)" strokeWidth="2" /><path d="M120 56h80M160 84v40" stroke="var(--dsx-text-3)" strokeWidth="2" /></svg></div>}
         {lang === 'pdf' && <><div className={css.pdfPage} ref={(el) => { if (el) el.style.zoom = String(zoom / 100) }}><h4>Handbook · {page}</h4>{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</div>
           <div className={css.previewBar}><Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => { setPage(page - 1) }}>{t('conv.preview.prev')}</Button><span className={css.zoomVal}>{page} / 4</span><Button size="sm" variant="ghost" disabled={page >= 4} onClick={() => { setPage(page + 1) }}>{t('conv.preview.next')}</Button></div></>}
-        {lang === 'text' && <EmptyState compact icon={<IconFile size={20} />} title={t('conv.preview.unsupported')} body={t('conv.preview.unsupportedBody')} />}
       </div>
     </>
   )

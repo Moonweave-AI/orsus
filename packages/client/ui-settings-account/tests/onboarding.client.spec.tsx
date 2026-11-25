@@ -33,6 +33,7 @@ it('claims onboarding while loading, offers API key fallback, and completes afte
     useTheme: <T,>(select: (snapshot: ThemeSnapshot) => T) => select(theme),
     start: vi.fn(async () => {}), cancel: vi.fn(async () => {}), signOut: vi.fn(async () => {}),
     registerAccount: vi.fn(async () => {}), signInWithPassword: vi.fn(async () => {}), startOAuth: vi.fn(async () => {}),
+    recovery: { requestPasswordReset: vi.fn(async () => 60), resetPassword: vi.fn(async () => undefined) },
     loadUsage: vi.fn(async () => ({ points: [], calls: [], messages: [] })),
     contactUs: vi.fn(), t: makeTranslate(en),
     refreshAccount: vi.fn(async () => {}), bonusNoticeShown: vi.fn(), bonusNoticeDismissed: vi.fn(),

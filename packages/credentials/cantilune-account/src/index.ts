@@ -48,7 +48,7 @@ export abstract class CantiluneAccount extends Service {
   /**
    * Query Platform recharge and bonus wallet balances independently of profile data.
    * @param client - identity of the requesting UI for this call.
-   * @returns balance outcome, or null if signed out or the grant changed during the query.
+   * @returns balance outcome, including not-provided for identity-only accounts, or null after sign-out or grant replacement.
    */
   abstract getBalance(client: AccountClientMetadata): Promise<AccountDetails['balance'] | null>
   /**
@@ -81,7 +81,7 @@ export abstract class CantiluneAccount extends Service {
    * @param loginSource - initiating UI.
    * @param email - address for the new account.
    * @param password - secret chosen for the new account.
-   * @returns the login snapshot. The default service has no directory and rejects the call.
+   * @returns the login snapshot or the retry delay for a temporarily limited password check. The default service rejects the call.
    */
   register(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
     void client; void callbackOrigin; void loginSource; void email; void password
@@ -100,6 +100,23 @@ export abstract class CantiluneAccount extends Service {
     void client; void callbackOrigin; void loginSource; void email; void password
     return Promise.reject(new Error('account: password sign-in is unavailable'))
   }
+  /** Send a private recovery code through the account provider.
+   * @param _email - account address.
+   * @returns the delay before requesting another code.
+   */
+  requestPasswordReset(_email: string): Promise<{ readonly sent: true; readonly cooldownSeconds: number }> {
+    return Promise.reject(new Error('Password recovery is unavailable.'))
+  }
+
+  /** Consume a recovery code and replace the account password.
+   * @param _token - privately delivered code.
+   * @param _password - new credential.
+   * @returns a committed reset receipt.
+   */
+  resetPassword(_token: string, _password: string): Promise<{ readonly reset: true }> {
+    return Promise.reject(new Error('Password recovery is unavailable.'))
+  }
+
   /**
    * Prove an account with Google, GitHub, or Apple, then continue with the same browser grant.
    * @param client - identity of the requesting UI.

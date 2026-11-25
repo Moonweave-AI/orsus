@@ -1,10 +1,19 @@
 /** Browser entry of the Home and Inbox pages. */
 
+import type { UiHomeCaptureTask } from '../home/capture.ts'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import remote from '@moonweaveai/dsh-experimental-client-ui-home-inbox/remote'
 import { pagesInject, registerPages } from './pages.ts'
 
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Capture a task in the signed-in member’s Space, retaining the caller's retry identity. */
+    uiHomeCaptureTask: UiHomeCaptureTask
+  }
+}
+
+export type { UiHomeCaptureTask }
 export type { HomeKey } from '../home/locales.ts'
 export type { HomePort } from '../home/port.ts'
 export { Home, type HomeInjected, type HomeProps } from '../home/Home.tsx'

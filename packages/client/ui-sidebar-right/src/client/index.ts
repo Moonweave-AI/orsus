@@ -21,6 +21,7 @@
  * from another package does — `ui-sidebar-documentpreview` is the live proof.
  */
 import type {} from '@moonweaveai/dsh-client-shortcuts/client'
+import { flushSync } from 'react-dom'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { AssistantLauncher, AssistantConversation, AssistantTitle } from './assistant.tsx'
 import { observeSidebarFocus } from './focus.ts'
@@ -157,6 +158,22 @@ export function apply(ctx: ClientContext): void {
       autoFullscreen: () => autoFullscreen,
       openWithFocus: (sessionId, open) => { openWithPaneFocus(document, sessionId, open) },
       closeWithFocus: (sessionId, paneId, close) => { closeWithPaneFocus(document, sessionId, paneId, close) },
+      visitTab: (sessionId, tab, restore) => {
+        ctx.get('navigationTrail')?.visit({
+          id: `sidebar-right:${sessionId}:${tab.id}`,
+          label: tab.title,
+          restore: () => {
+            const visible = views.source.getSnapshot().find(view => view.selected)
+            if (visible?.sessionId !== sessionId || layout.panelInfo.getSnapshot().activePanelId !== null) {
+              flushSync(() => {
+                ctx.uiWorkspace.openSession(sessionId)
+                if (assistant.getSnapshot().open) assistant.set({ open: false })
+              })
+            }
+            restore()
+          },
+        })
+      },
     },
   )
   // The Session on screen: the selected one while the Conversation fills the
@@ -202,10 +219,16 @@ export function apply(ctx: ClientContext): void {
     // Each Session Context generation owns one Store. Background tab actions
     // use the latest adoption for that Session.
     const adoptions = new Map<SessionId, () => void>()
-    const pendingAssistantOpens = new Set<SessionId>()
+    let pendingAssistantOpen: SessionId | undefined
+    const commitAssistantOpen = (sessionId: SessionId): void => {
+      if (pendingAssistantOpen !== sessionId) return
+      pendingAssistantOpen = undefined
+      const current = assistant.getSnapshot()
+      if (current.open && current.sessionId === sessionId) controller.openTabIn(sessionId, assistantKind)
+    }
     const revealAssistant = (sessionId: SessionId): void => {
-      if (adoptions.has(sessionId)) controller.openTabIn(sessionId, assistantKind)
-      else pendingAssistantOpens.add(sessionId)
+      pendingAssistantOpen = sessionId
+      if (adoptions.has(sessionId)) commitAssistantOpen(sessionId)
     }
     const store: typeof handle = {
       ...handle,
@@ -215,7 +238,6 @@ export function apply(ctx: ClientContext): void {
           const sessionId = scopeKey as SessionId
           adoptions.get(sessionId)?.()
           adoptions.set(sessionId, adopt(sessionId, instance))
-          if (pendingAssistantOpens.delete(sessionId)) controller.openTabIn(sessionId, assistantKind)
         }
         return { ...instance, clearPersisted() {
           instance.clearPersisted()
@@ -223,7 +245,7 @@ export function apply(ctx: ClientContext): void {
         } }
       },
     }
-    const injected: Omit<SidebarRightInjected, 'keyedHooks' | 'occurrence' | 'closeTab' | 'measureRoom'> = {
+    const injected: Omit<SidebarRightInjected, 'keyedHooks' | 'occurrence' | 'closeTab' | 'focusTab' | 'measureRoom' | 'commitAssistantOpen'> = {
       syncPresentation({ shown, track, fullscreen }) {
         if (shown) layout.openRightbar(track, fullscreen)
         else layout.closeRightbar()
@@ -261,11 +283,13 @@ export function apply(ctx: ClientContext): void {
         store,
         inject: (sessionId): SidebarRightInjected => ({
           ...injected,
+          commitAssistantOpen: () => { commitAssistantOpen(sessionId) },
           measureRoom: (canSplitPane) => { measure(sessionId, canSplitPane) },
           closeTab: (tabId) => {
             try { controller.closeIn(sessionId, tabId) }
             catch (error) { console.error('Sidebar tab close failed:', error) }
           },
+          focusTab: (tabId) => { controller.focusIn(sessionId, tabId) },
           keyedHooks: { tabNavigation: key => controller.tabDomain.occurrence(sessionId, { id: key as TabId }).navigation },
           occurrence: tab => controller.tabDomain.occurrence(sessionId, tab),
         }),

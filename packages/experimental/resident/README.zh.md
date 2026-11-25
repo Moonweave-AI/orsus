@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+获准的章程可指定模型路由、系统提示词、技能、MCP 服务及常驻预设中的插件。普通会话在创建智能体时应用章程配置。
+
 ### 何时使用
 
 当常驻 agent、它们的章程与生命周期状态必须在重启后保留，并被多个包共享时使用。若只需要单次激活内的短期队友，请改用 Agent Team；团队成员不是常驻 agent。
@@ -113,7 +115,7 @@ kind: "package-reference"
 
 `openThread` 返回该键对应线程的在线 Agent；否则恢复线程已存的 Session；否则存入一个新的打开线程，并以章程的 `presetId`（通过 `agentPresets` 绑定）和 `agentDefaultModel` 的选择创建它的 Agent。同一个键的调用一次只运行一个，因此并发调用方得到同一个 Agent。缺少 `agents`、`agentPresets` 或 `agentDefaultModel` 时，调用以 `ResidentThreadsUnavailable` 拒绝，其 `missing` 列出缺少的服务。记录在其 Agent 存在之前写入：创建失败时记录保持打开，下一次调用会以同一个 id 创建 Session。
 
-Duty 通过没有工具的受限 Agent 打开每日分流 Session。普通打开、恢复和分叉会拒绝这些 Session ID。对受管常驻 Session 的可写访问要求当前配置加载 Resident 所有者。现有调用方参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.zh.md)。
+Duty 通过受限 Agent 打开每日分流 Session。其工具掩码覆盖继承工具和本地注册工具，包括之后添加的工具。普通打开、恢复和分叉会拒绝这些 Session ID。对受管常驻 Session 的可写访问要求当前配置加载 Resident 所有者。现有调用方参见[升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.zh.md)。
 
 工作线程在 Agent 空闲期间连续 `threadIdleCloseMinutes` 没有 `openThread` 调用后关闭；运行中的 Agent 视为活跃，变为空闲会重新开始计时。关闭时先释放由本包创建的 Agent，再把记录标记为 `closed`。该键的下一次调用会在同一个 Session 上重新打开线程。空闲计时器仅适用于工作线程。Duty 在每批分流后释放 Agent，保留 Session 供下一批使用。关闭失败会被记录日志，并在又一个空闲期后重试。
 
@@ -176,7 +178,7 @@ Duty 通过没有工具的受限 Agent 打开每日分流 Session。普通打开
 
 #### 模型看到什么
 
-常驻线程接收必需的 `resident:identity` 运行时上下文。它渲染当前章程；若排队或已被领取的用户消息携带试验章程字段，则该消息在领取它的回合结束前渲染这些字段。自我小结仍在准备请求时读取。循环把渲染后的文本记入 Session。人类升级目标的显示名需要由限定在授权人设页所在 Space 内的 Host 解析器查找。无法解析时，上下文使用章程中的成员标识。普通分叉没有生效的常驻身份。卸载常驻 Agent 插件时，在常驻线程服务之外恢复的 Agent 会移除身份上下文。
+常驻线程接收必需的 `resident:identity` 运行时上下文。它渲染当前章程；若排队或已被领取的用户消息携带试验章程字段，则该消息在领取它的回合结束前渲染这些字段。自我小结仍在准备请求时读取。循环把渲染后的文本记入 Session。人类升级目标的显示名需要由限定在授权人设页所在 Space 内的 Host 解析器查找。无法解析时，上下文使用章程中的成员标识。普通分叉没有生效的常驻身份。Resident 的鉴权仍沿不可变的父链进行，包括已存储但没有活跃 Agent 的父 Session。祖先缺失、成环或超过 128 位父辈时，Session 无法发布。卸载常驻 Agent 插件时，在常驻线程服务之外恢复的 Agent 会移除身份上下文。
 
 #### Token 影响
 

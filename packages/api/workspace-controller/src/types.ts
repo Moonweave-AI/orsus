@@ -129,6 +129,19 @@ export interface WorkspaceUnarchiveSessionRequest {
   readonly sessionId: SessionId
 }
 
+/** Session requested for removal from active Workspace surfaces. */
+export interface WorkspaceDeleteSessionRequest {
+  readonly sessionId: SessionId
+  /** Stop any running turn, subagent, job, or schedule before removing the Session. */
+  readonly stopActivity?: boolean
+}
+
+/** Resulting archive set and removed Session id after deletion. */
+export interface WorkspaceDeleteSessionValue {
+  readonly deletedSessionId: SessionId
+  readonly archivedSessionIds: readonly SessionId[]
+}
+
 /** Complete archived Session set after a mutation. */
 export interface WorkspaceArchiveValue {
   readonly archivedSessionIds: readonly SessionId[]

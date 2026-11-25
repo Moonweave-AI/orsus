@@ -5,4 +5,4 @@ Independent review requests concrete changes; one new business attempt repairs t
 Second attempt in this authorization receives an independent durable approval
 Dependent synthesis, mapped milestone, and final delivery are independently accepted
 Original history remains intact; project completes without reviving cancelled work
-A later explicit authorization excludes historical generated tasks and independently accepts only its new delivery report
+A later explicit authorization excludes historical generated tasks and retains the independently accepted delivery baseline without another attempt

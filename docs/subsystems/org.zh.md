@@ -67,17 +67,19 @@ createObjective(input: NewObjective): Promise<Objective>
  * Change an objective.
  * @param id - objective id.
  * @param patch - fields to change.
+ * @param authorize - optional authorization against the current objective inside the transaction.
  * @returns the stored objective.
  * @throws ObjectiveNotFound, ObjectivesInvalid, ObjectiveCycle, ObjectiveDepthExceeded, ObjectivesClosed.
  */
-updateObjective(id: ObjectiveId, patch: ObjectivePatch): Promise<Objective>
+updateObjective(id: ObjectiveId, patch: ObjectivePatch, authorize?: ObjectiveWriteCheck): Promise<Objective>
 
 /**
  * Delete an objective that has no child objective and no key result.
  * @param id - objective id.
+ * @param authorize - optional authorization against the current objective inside the transaction.
  * @throws ObjectiveNotFound, ObjectivesInvalid when it still has children or key results, ObjectivesClosed.
  */
-removeObjective(id: ObjectiveId): Promise<void>
+removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void>
 
 /**
  * Read one key result.
@@ -98,10 +100,11 @@ keyResults(objectiveId: ObjectiveId): readonly KeyResultView[]
  * Create a key result.
  * @param input - fields of the new key result.
  * @param actor - who defines it. Recorded as `setBy`.
+ * @param authorize - optional authorization against the current objective inside the transaction.
  * @returns the stored key result.
  * @throws ObjectivesInvalid, ObjectiveNotFound, ObjectivesLimitExceeded, ObjectivesClosed.
  */
-createKeyResult(input: NewKeyResult, actor: MemberRef): Promise<KeyResultView>
+createKeyResult(input: NewKeyResult, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<KeyResultView>
 
 /**
  * Change the definition of a key result.
@@ -118,18 +121,20 @@ updateKeyResult(id: KeyResultId, patch: KeyResultPatch, actor: MemberRef): Promi
  * @param id - key result id.
  * @param value - new value. A boolean key result takes 0 or 1.
  * @param actor - who measured it.
+ * @param options - optional authorization and note. A note records a point even when the value did not change.
  * @returns the stored key result.
  * @throws KeyResultNotFound, KeyResultBound for a bound key result, ObjectivesInvalid, ObjectivesClosed.
  */
-recordValue(id: KeyResultId, value: number, actor: MemberRef): Promise<KeyResultView>
+recordValue(id: KeyResultId, value: number, actor: MemberRef, options?: CheckInOptions): Promise<KeyResultView>
 
 /**
  * Delete a key result.
  * @param id - key result id.
  * @param actor - who deletes it. An agent cannot delete a key result a human defined.
+ * @param authorize - optional authorization against the current objective inside the transaction.
  * @throws KeyResultNotFound, ObjectivesAuthorityDenied, ObjectivesClosed.
  */
-removeKeyResult(id: KeyResultId, actor: MemberRef): Promise<void>
+removeKeyResult(id: KeyResultId, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<void>
 
 /**
  * Compute the progress of an objective from its key results.
@@ -200,38 +205,93 @@ isOwner(principal: string): boolean
  * Store a circle and mint its coordinator role id. The role row is not written here.
  * @param input - name, purpose, responsibility labels, and optional parent.
  * @param authorize - optional guard that runs inside the transaction before writing.
+ * @param options - optional actor to retain in history.
  * @returns the stored circle.
  * @throws OrgInvalid when a required field is blank or a label is blank or repeated.
  * @throws OrgCircleNotFound when `parent` does not name a circle.
  * @throws OrgClosed when the registry is shutting down.
  */
-createCircle(input: NewCircle, authorize?: () => void): Promise<Circle>
+createCircle(input: NewCircle, authorize?: () => void, options?: CircleWriteOptions): Promise<Circle>
+
+/**
+ * Update an existing circle's name, purpose, domains, or parent.
+ * @param id - circle to update.
+ * @param patch - fields to update; pass `parent: null` to clear the parent.
+ * @param authorize - optional authorization check run inside the serialized transaction.
+ * @param options - expected current revision and actor to retain in history.
+ * @returns the updated circle.
+ * @throws OrgCircleNotFound when `id` or a specified parent does not exist.
+ * @throws OrgInvalid when any supplied field is invalid or reparenting would create a cycle.
+ * @throws OrgClosed when the registry is shutting down.
+ */
+updateCircle(id: CircleId, patch: CirclePatch, authorize?: () => void, options?: CircleWriteOptions): Promise<Circle>
+
+/**
+ * Archive an empty leaf or restore a circle whose parent is active.
+ * @param id - circle to change.
+ * @param archived - whether to set the archive timestamp.
+ * @param options - expected revision and actor to retain in history.
+ * @param authorize - live guard evaluated in the write transaction.
+ * @returns the stored circle.
+ * @throws OrgCircleChangeRefused when the revision or lifecycle precondition has changed.
+ */
+setCircleArchived(id: CircleId, archived: boolean, options: CircleWriteOptions, authorize?: () => void): Promise<Circle>
+
+/**
+ * Restore descriptive fields and parent from a retained revision without restoring its lifecycle.
+ * @param id - circle to change.
+ * @param revision - retained historical revision to use.
+ * @param options - expected current revision and actor to retain in history.
+ * @param authorize - live guard evaluated in the write transaction.
+ * @returns the stored circle at its current or next revision.
+ */
+restoreCircleRevision(id: CircleId, revision: number, options: CircleWriteOptions, authorize?: () => void): Promise<Circle>
+
+/**
+ * Read exact circle changes in descending revision order.
+ * @param id - active or archived circle.
+ * @param limit - maximum entries to return.
+ * @param beforeRevision - optional exclusive revision cursor.
+ * @returns the retained page of changes.
+ */
+circleHistory(id: CircleId, limit: number, beforeRevision?: number): readonly CircleHistoryEntry[]
 
 /**
  * Read one circle.
  * @param id - circle to read.
+ * @param includeArchived - whether to include an archived circle.
  * @returns the circle, or `undefined` when none has that id.
  * @throws OrgClosed when the registry is shutting down.
  */
-circle(id: CircleId): Circle | undefined
+circle(id: CircleId, includeArchived?: boolean): Circle | undefined
 
 /**
- * Read every circle in insertion order.
+ * Read circles in insertion order.
+ * @param includeArchived - whether to include archived circles.
  * @returns the stored circles.
  * @throws OrgClosed when the registry is shutting down.
  */
-circles(): readonly Circle[]
+circles(includeArchived?: boolean): readonly Circle[]
 
 /**
  * Store a role in an existing circle.
  * @param input - circle, name, purpose, accountabilities, and optional id and template.
+ * @param authorize - recheck admission inside the write transaction.
  * @returns the stored role.
  * @throws OrgCircleNotFound when the circle does not exist.
  * @throws OrgInvalid when a required field or template is blank, or an accountability is blank or repeated.
  * @throws OrgRoleExists when `id` is already stored.
  * @throws OrgClosed when the registry is shutting down.
  */
-createRole(input: NewRole): Promise<Role>
+createRole(input: NewRole, authorize?: () => void): Promise<Role>
+
+/** Update a role in its original circle.
+ * @param id - Role identity.
+ * @param patch - Revised name, purpose and responsibilities.
+ * @param authorize - Verify current editing authority at commit.
+ * @returns The stored role.
+ */
+updateRole(id: RoleId, patch: Pick<Role, 'name' | 'purpose' | 'accountabilities'>, authorize?: () => void): Promise<Role>
 
 /**
  * Read one role.
@@ -254,13 +314,14 @@ roles(circleId: CircleId): readonly Role[]
  * Open an assignment, closing any open assignment of the same role in the same write.
  * @param roleId - role to fill.
  * @param member - member who fills it.
+ * @param authorize - recheck admission inside the write transaction.
  * @returns the open assignment.
  * @throws OrgRoleNotFound when the role does not exist.
  * @throws OrgInvalid when the member is incomplete.
  * @throws OrgAssignmentInvalid when the clock has not moved past the current open assignment.
  * @throws OrgClosed when the registry is shutting down.
  */
-assign(roleId: RoleId, member: MemberRef): Promise<Assignment>
+assign(roleId: RoleId, member: MemberRef, authorize?: () => void): Promise<Assignment>
 
 /**
  * Transfer one seat only while its original assignment is still current.
@@ -268,10 +329,11 @@ assign(roleId: RoleId, member: MemberRef): Promise<Assignment>
  * A concurrent change before the first successful transfer, even away and back to the expected member, rejects without writing.
  * @param expected - exact open assignment that was approved for handoff.
  * @param member - successor of the assignment.
+ * @param authorize - recheck admission inside the write transaction.
  * @returns successor assignment, with the previous assignment closed atomically.
  * @throws OrgAssignmentInvalid when the expected assignment is stale or the clock has not advanced.
  */
-handoffAssignment(expected: Assignment, member: MemberRef): Promise<Assignment>
+handoffAssignment(expected: Assignment, member: MemberRef, authorize?: () => void): Promise<Assignment>
 
 /**
  * Assign a vacant role atomically, leaving an incumbent unchanged on failure.
@@ -287,12 +349,13 @@ assignVacant(roleId: RoleId, member: MemberRef): Promise<Assignment>
 /**
  * Set `until` on the role's open assignment.
  * @param roleId - role to vacate.
+ * @param authorize - recheck admission inside the write transaction.
  * @returns the assignment that was closed.
  * @throws OrgRoleNotFound when the role does not exist.
  * @throws OrgAssignmentInvalid when the role has no open assignment, or the clock has not moved past it.
  * @throws OrgClosed when the registry is shutting down.
  */
-endAssignment(roleId: RoleId): Promise<Assignment>
+endAssignment(roleId: RoleId, authorize?: () => void): Promise<Assignment>
 
 /**
  * Read every assignment of one role, oldest first.

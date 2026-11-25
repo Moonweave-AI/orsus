@@ -110,7 +110,7 @@ it('keeps a failed completion visible and the workspace hidden', () => {
 it('waits for completion confirmation after the settings stream first reports done', () => {
   const view = mount()
   view.finish('saving')
-  expect(screen.getByRole('heading')).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
   expect(screen.getByRole('button', { name: zh.onboardingStart }).hasAttribute('disabled')).toBe(true)
   expect(document.querySelector('[data-exiting]')).toBeNull()
   expect(appRoot.style.opacity).toBe('0')
@@ -119,7 +119,7 @@ it('waits for completion confirmation after the settings stream first reports do
   view.finish()
   expect(document.querySelector('[data-exiting]')).not.toBeNull()
   act(() => { vi.advanceTimersByTime(180) })
-  expect(screen.queryByRole('heading')).toBeNull()
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
   expect(appRoot.inert).toBe(false)
 })
 
@@ -127,14 +127,14 @@ it('removes the completed page immediately when motion is reduced', () => {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
   const view = mount()
   view.finish()
-  expect(screen.queryByRole('heading')).toBeNull()
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
   expect(appRoot.inert).toBe(false)
   expect(vi.getTimerCount()).toBe(0)
 })
 
 it('does not replay an exit when an already completed installation mounts', () => {
   mount(true)
-  expect(screen.queryByRole('heading')).toBeNull()
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
   expect(appRoot.inert).toBe(false)
   expect(vi.getTimerCount()).toBe(0)
 })
@@ -143,7 +143,7 @@ it.each([false, true])('removes onboarding immediately on sign-out, including du
   const view = mount()
   if (exiting) view.finish()
   view.signOut()
-  expect(screen.queryByRole('heading')).toBeNull()
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
   expect(appRoot.inert).toBe(false)
   expect(appRoot.style.opacity).toBe('')
   expect(vi.getTimerCount()).toBe(0)

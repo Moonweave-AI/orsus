@@ -294,16 +294,18 @@ export class PluginManager extends TypertRemoteService {
     const snapshot = await readPluginInventory(this.ctx)
     return snapshot.entries.map((entry) => {
       const actual = [...this.ctx.loader.entries()].find(row => row.id === entry.entryId)
+      const services = entry.fiberPhase === 'active' && actual?.fiber !== undefined
+        ? { serviceAccess: Object.keys(actual.fiber.inject).sort() } : {}
       const candidates = rows.filter(row => row.id === actual?.options.id)
       const candidate = candidates[0]
       if (protectedModules.has(entry.moduleName) || entry.entryId === this.ownerEntryId) {
-        return { ...entry, readOnlyReason: 'management-required' as const }
+        return { ...entry, ...services, readOnlyReason: 'management-required' as const }
       }
       if (candidate === undefined || candidates.length > 1 || candidate.name !== entry.moduleName
         || actual?.parent.tree.ctx.fiber.entry?.id !== 'include') {
-        return { ...entry, readOnlyReason: 'unaddressable' as const }
+        return { ...entry, ...services, readOnlyReason: 'unaddressable' as const }
       }
-      return { ...entry, patchId: candidate.id }
+      return { ...entry, ...services, patchId: candidate.id }
     })
   }
 

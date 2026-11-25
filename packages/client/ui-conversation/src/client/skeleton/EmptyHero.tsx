@@ -1,9 +1,9 @@
 // The composer remains in ConversationRoot so switching out of the blank-draft
 // phase does not remount its textarea.
 
-import type { ReactNode, RefObject } from 'react'
+import { useMemo, type RefObject } from 'react'
 import {
-  CantiluneMark, IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
+  CantiluneMark, IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular, relativeTime, StateDot,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { workspaceTitleOf } from '@moonweaveai/dsh-util-workspace-path'
 import type { ConversationContentProps } from '../contract/slots.ts'
@@ -60,43 +60,99 @@ export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }
   )
 }
 
-/** Hero chrome props. The workspace row rides the InputBar accessory hole, not here. */
-export interface HeroShellProps {
-  /** The owner's locale seat, passed down as a plain prop. */
-  t: HeroTranslate
-  /** Authorized renderer for the hero brand-mark slot. */
-  renderSlot: ConversationContentProps['renderSlot']
-  /** Overlay content after the stack (modals). */
-  children?: ReactNode
+/** Blank Conversation heading and its brand-mark seat. */
+export type HeroShellProps = Pick<ConversationContentProps, 't' | 'renderSlot'>
+
+/**
+ * Render the new Session heading above setup controls and composer.
+ * @param props - Locale and brand-mark renderer.
+ * @returns The centered hero heading.
+ */
+export function HeroShell({ t, renderSlot }: HeroShellProps) {
+  return (
+    <div className={css.brand}>
+      <span className={css.markHitbox}>
+        {renderSlot('conversation.hero.brand.mark', { size: 36, className: css.mark }, {
+          fallback: <CantiluneMark size={36} className={css.mark} />,
+        })}
+      </span>
+      <h1>{t('hero.headline')}</h1>
+      <p>{t('hero.description')}</p>
+    </div>
+  )
+}
+
+const IDEAS = [
+  ['hero.idea1', 'hero.idea1Detail'],
+  ['hero.idea2', 'hero.idea2Detail'],
+  ['hero.idea3', 'hero.idea3Detail'],
+  ['hero.idea4', 'hero.idea4Detail'],
+] as const
+
+type HeroActionsProps = Pick<ConversationContentProps, 't' | 'useSessions' | 'useSessionStatus' | 'useWorkspaces' | 'openRecent'> & {
+  setDraft?: (text: string) => void
 }
 
 /**
- * Render the hero chrome (headline only; no composer, no workspace row).
- * The mark is the Cantilune symbol at 34px. Hover still sways it.
- * @param props - see {@link HeroShellProps}.
- * @returns the centered hero element tree.
+ * Offer draft starters and the latest host-backed workspace Sessions.
+ * @param props - Action callbacks and catalog selectors.
+ * @returns Suggestions and any recent non-archived workspace Sessions.
  */
-export function HeroShell({ t, renderSlot, children }: HeroShellProps) {
+export function HeroActions({ t, useSessions, useSessionStatus, useWorkspaces, setDraft, openRecent }: HeroActionsProps) {
+  const workspace = useWorkspaces(value => value)
+  const catalog = useSessions(value => value)
+  const statuses = useSessionStatus(value => value)
+  const recent = useMemo(() => {
+    if (workspace.phase !== 'ready') return []
+    const archived = new Set(workspace.archivedSessionIds)
+    const members = new Set(workspace.items.flatMap(item => item.sessionIds))
+    return catalog.ids
+      .flatMap((id) => {
+        const session = catalog.byId[id]
+        if (session === undefined || session.blank || session.origin === 'subagent'
+          || !members.has(id) || archived.has(id)) return []
+        return [session]
+      })
+      .sort((left, right) => right.updatedAt - left.updatedAt)
+      .slice(0, 3)
+  }, [catalog, workspace])
   return (
-    <div className={css.root}>
-      <div className={css.stack}>
-        <div className={css.headline}>
-          <span className={css.markHitbox}>
-            {renderSlot('conversation.hero.brand.mark', { size: 34, className: css.mark }, {
-              fallback: <CantiluneMark size={34} className={css.mark} />,
-            })}
-          </span>
-          <span className={css.titleGroup}>
-            {/* Own element: keeps the headline text addressable apart from the badge. */}
-            <span>{t('hero.headline')}</span>
-            <span className={css.previewBadge}>{t('hero.preview')}</span>
-          </span>
-        </div>
-        <div className={css.body}>
-          {/* The composer remains mounted outside this component. */}
-        </div>
-      </div>
-      {children}
+    <div className={css.actions}>
+      <ul className={css.ideas} aria-label={t('hero.suggestions')}>
+        {IDEAS.map(([label, detail]) => (
+          <li key={label}>
+            <button type="button" className={css.idea} disabled={setDraft === undefined}
+              onClick={() => { setDraft?.(t(label)) }}>
+              <strong>{t(label)}</strong>
+              <span>{t(detail)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {recent.length > 0 && (
+        <section className={css.recent} aria-label={t('hero.recent')}>
+          <h2>{t('hero.recent')}</h2>
+          {recent.map((session) => {
+            const status = statuses.get(session.id)
+            const running = status?.running ?? session.running
+            const needsAttention = status?.pendingInteraction !== undefined
+            const age = relativeTime(session.updatedAt, Date.now())
+            return (
+              <button key={session.id} type="button" className={css.recentRow}
+                onClick={() => { openRecent(session.id) }}>
+                <span>{session.displayTitle}</span>
+                {(running || needsAttention) && (
+                  <small data-attention={needsAttention || undefined}>
+                    <StateDot state={needsAttention ? 'warning' : 'ongoing'} size={6} />
+                    {t(needsAttention ? 'session.needsYou' : 'hero.running')}
+                  </small>
+                )}
+                <time dateTime={new Date(session.updatedAt).toISOString()}>{t(`hero.age.${age.unit}`, { n: age.n })}</time>
+              </button>
+            )
+          })}
+        </section>
+      )}
     </div>
   )
 }

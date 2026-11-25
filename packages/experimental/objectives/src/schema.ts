@@ -10,8 +10,8 @@ import { CircleId } from '@moonweaveai/dsh-experimental-org/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   AGGREGATE_OPS, BindingSourceId, KEY_RESULT_STATES, KeyResultId, MAX_BINDING_TEXT_CHARS, MAX_FILTER_ENTRIES, MAX_MAGNITUDE,
-  MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT,
-  MAX_UNIT_CHARS, OBJECTIVE_STATES, ObjectiveId,
+  MAX_CHECK_IN_NOTE_CHARS, MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT,
+  MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId,
 } from './types.ts'
 import type { KeyResult, KeyResultBinding, KeyResultTarget, NorthStar, Objective } from './types.ts'
 
@@ -76,12 +76,14 @@ const historyPoint = z.object({
   value: z.number(),
   state: z.enum(KEY_RESULT_STATES),
   by: z.union([z.literal('binding'), memberRef]),
+  note: z.string().min(1).max(MAX_CHECK_IN_NOTE_CHARS).optional(),
 })
 
 /** Schema of a stored {@link NorthStar}. */
 export const northStarSchema: z.ZodType<NorthStar> = z.object({
   title,
   statement: z.string().min(1).max(MAX_STATEMENT_CHARS),
+  metric: z.string().min(1).max(MAX_TITLE_CHARS).optional(),
   setBy: memberRef,
   updatedAt: epochMs,
 })
@@ -94,6 +96,8 @@ export const objectiveSchema: z.ZodType<Objective> = z.object({
   owner,
   period: z.object({ startsAt: epochMs, endsAt: epochMs }),
   state: z.enum(OBJECTIVE_STATES),
+  confidence: z.enum(OBJECTIVE_CONFIDENCES).optional(),
+  archived: z.literal(true).optional(),
   createdAt: epochMs,
   updatedAt: epochMs,
 })

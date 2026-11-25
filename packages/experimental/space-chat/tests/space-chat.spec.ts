@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
@@ -10,14 +13,93 @@ import type { AgentBusService, BusEnvelope } from '@moonweaveai/dsh-experimental
 import type { Agent } from '@moonweaveai/dsh-agent'
 import { createUserMessage } from '@moonweaveai/dsh-llm'
 import { Session, SessionId } from '@moonweaveai/dsh-session'
+import Storage from '@moonweaveai/dsh-storage'
+import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
 import {
   apply, assertSpaceChatConfig, ChannelId, ChatMessageId, chatChannelDomainSpec, chatChannelSchema,
-  chatMessageDomainSpec, chatMessageSchema, chatSource, Config, createSpaceChatPlugin, escalateTarget,
+  chatMessageDomainSpec, chatMessageMigration, chatReadDomainSpec, chatMessageSchema, chatSource,
+  Config, createSpaceChatPlugin, escalateTarget,
   frameChatMessage, SPACE_CHAT_ERROR_CODES, SpaceChat, SpaceChatError, spaceRegistryTaskStore, watchProjection,
 } from '../src/index.ts'
 import { respondDuty, setup, view } from './harness.ts'
 
 describe('space-chat', () => {
+  it('stores independent read positions, ignores self posts, and keeps later messages unread', async () => {
+    const { chat, ctx, human, reopenChat } = await setup()
+    const other = { kind: 'human' as const, principal: 'bea' }
+    const stranger = { kind: 'human' as const, principal: 'outsider' }
+    try {
+      const channel = await chat.createChannel({ scope: { kind: 'group', ref: 'a' }, members: [human, other] })
+      const separate = await chat.createChannel({ scope: { kind: 'group', ref: 'b' }, members: [human, other] })
+      const own = await chat.postMessage(human, { channelId: channel.id, content: 'own' })
+      const first = await chat.postMessage(other, { channelId: channel.id, content: 'first' })
+      const second = await chat.postMessage(other, { channelId: channel.id, content: 'second' })
+      const orphan = await chat.postMessage(other, { channelId: separate.id, content: 'separate' })
+      expect(chat.unreadCounts(human)).toEqual(new Map([[channel.id, 2], [separate.id, 1]]))
+      expect(chat.unreadCounts(other)).toEqual(new Map([[channel.id, 1], [separate.id, 0]]))
+      expect(chat.unreadCounts(stranger).size).toBe(0)
+      await expect(chat.markRead(channel.id, orphan.message.id, human)).rejects.toMatchObject({ code: 'message-not-found' })
+      await expect(chat.markRead(channel.id, second.message.id, stranger)).rejects.toMatchObject({ code: 'not-member' })
+      expect(await chat.markRead(channel.id, first.message.id, human)).toBe(1)
+      expect(await chat.markRead(channel.id, own.message.id, human)).toBe(1)
+      expect(await chat.markRead(channel.id, first.message.id, human)).toBe(1)
+      await expect(chat.markRead(channel.id, second.message.id, human, () => {
+        throw new Error('authorization revoked')
+      })).rejects.toThrow('authorization revoked')
+      expect(chat.unreadCounts(human).get(channel.id)).toBe(1)
+      expect(await chat.markRead(channel.id, second.message.id, human)).toBe(0)
+      expect(await chat.markRead(channel.id, first.message.id, human)).toBe(0)
+      expect(chat.unreadCounts(human).get(separate.id)).toBe(1)
+      expect(chat.unreadCounts(other).get(channel.id)).toBe(1)
+      const reopened = await reopenChat()
+      expect(reopened.unreadCounts(human)).toEqual(new Map([[channel.id, 0], [separate.id, 1]]))
+      expect(reopened.unreadCounts(other).get(channel.id)).toBe(1)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('keeps selected bytes with an attachment-only message across reopen', async () => {
+    const { chat, ctx, human, reopenChat } = await setup()
+    try {
+      const channel = await chat.createChannel({ scope: { kind: 'group', ref: 'files' }, members: [human] })
+      const attachments = [{ fileName: 'notes.txt', mediaType: 'text/plain', data: 'SGVsbG8=' }]
+      const { message } = await chat.postMessage(human, { channelId: channel.id, content: '', attachments })
+      const reopened = await reopenChat()
+      expect(reopened.messages(channel.id, human)).toEqual([message])
+      expect(message.attachments).toEqual([{ id: '1', ...attachments[0] }])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('opens version 1 chat messages unchanged after the version 2 migration', async () => {
+    const ctx = new Context()
+    const root = await mkdtemp(join(tmpdir(), 'dsh-chat-migration-'))
+    const backend = new JsonStorageBackend(root)
+    try {
+      await ctx.plugin(Storage)
+      ctx.effect(() => ctx.storage.backend.register('json', backend), 'test.chat-json')
+      const facility = new DomainFacility(ctx, { backend: 'json' })
+      const predecessor = await facility.open({ ...chatMessageDomainSpec, version: 1 })
+      const id = ChatMessageId('old-message')
+      const original = {
+        id, channelId: ChannelId('old-channel'), author: { kind: 'human' as const, principal: 'owner-ada' },
+        content: 'Older chat text', refs: [], createdAt: 1,
+      }
+      await predecessor.table('message').put(id, original)
+      await predecessor.close()
+      const current = await facility.open(chatMessageDomainSpec, chatMessageMigration)
+      expect(current.table('message').get(id)).toEqual(original)
+      await current.close()
+    } finally {
+      await ctx.fiber.dispose()
+      await backend.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('accepts empty config at load', () => {
     expect(Config({})).toEqual({})
     expect(() => assertSpaceChatConfig({})).not.toThrow()
@@ -391,9 +473,10 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(storage)
     const channels = await storage.storageDomain.open(chatChannelDomainSpec)
     const messages = await storage.storageDomain.open(chatMessageDomainSpec)
+    const reads = await storage.storageDomain.open(chatReadDomainSpec)
     let next = 0
     const chat = new SpaceChat(
-      channels, messages, harness.ctx.residents, harness.bus, harness.clock,
+      channels, messages, reads, harness.ctx.residents, harness.bus, harness.clock,
       () => `report-test-${++next}`, undefined, harness.ctx.get('duties'),
       () => { throw new Error('logger unavailable') },
     )
@@ -698,13 +781,14 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(ctx)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
+    const reads = await ctx.storageDomain.open(chatReadDomainSpec)
     const human = { kind: 'human' as const, principal: 'ada' }
     const errors: unknown[] = []
     let seq = 0
     let creates = 0
     let rejectCreate = true
     const chat = new SpaceChat(
-      channels, messages, { list: () => [] } as Partial<ResidentService> as ResidentService,
+      channels, messages, reads, { list: () => [] } as Partial<ResidentService> as ResidentService,
       {} as Partial<AgentBusService> as AgentBusService, clock,
       () => String(++seq),
       {
@@ -1026,6 +1110,7 @@ describe('space-chat', () => {
     } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
+    const reads = await ctx.storageDomain.open(chatReadDomainSpec)
     const threadId = ThreadId('thread-1')
     const envelopeId = EnvelopeId('env-1')
     const bus = {
@@ -1049,7 +1134,7 @@ describe('space-chat', () => {
       send: () => Promise.reject(new Error('unused')),
       freeze: () => Promise.reject(new Error('unused')),
     } as Partial<AgentBusService> as AgentBusService
-    const chat = new SpaceChat(channels, messages, ctx.residents, bus, clock, () => '1', undefined, undefined, () => {})
+    const chat = new SpaceChat(channels, messages, reads, ctx.residents, bus, clock, () => '1', undefined, undefined, () => {})
     await chat.createChannel({
       scope: { kind: 'dm', ref: 'other' },
       members: [human],
@@ -1070,7 +1155,7 @@ describe('space-chat', () => {
       createdAt: 1,
     })
     await expect(chat.freeze(ChatMessageId('msg-ghost'), 'x', human)).rejects.toMatchObject({ code: 'not-projection' })
-    const missingThread = new SpaceChat(channels, messages, ctx.residents, {
+    const missingThread = new SpaceChat(channels, messages, reads, ctx.residents, {
       ...bus,
       thread: () => undefined,
       threads: () => [],
@@ -1121,13 +1206,13 @@ describe('space-chat', () => {
         })
       },
     } as Partial<AgentBusService> as AgentBusService
-    const circleChat = new SpaceChat(channels, messages, ctx.residents, circleBus, clock, () => '3', undefined, undefined, () => {})
+    const circleChat = new SpaceChat(channels, messages, reads, ctx.residents, circleBus, clock, () => '3', undefined, undefined, () => {})
     await circleChat.escalate(ChatMessageId('msg-ghost'), human)
     const noThreadBus = {
       ...circleBus,
       thread: () => undefined,
     } as Partial<AgentBusService> as AgentBusService
-    const noThreadChat = new SpaceChat(channels, messages, ctx.residents, noThreadBus, clock, () => '4', undefined, undefined, () => {})
+    const noThreadChat = new SpaceChat(channels, messages, reads, ctx.residents, noThreadBus, clock, () => '4', undefined, undefined, () => {})
     await noThreadChat.escalate(ChatMessageId('msg-ghost'), human)
   })
 
@@ -1479,8 +1564,9 @@ describe('space-chat', () => {
     ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
+    const reads = await ctx.storageDomain.open(chatReadDomainSpec)
     let seq = 0
-    const chat = new SpaceChat(channels, messages, ctx.residents, bus, clock, () => String(++seq), {
+    const chat = new SpaceChat(channels, messages, reads, ctx.residents, bus, clock, () => String(++seq), {
       createTask: () => Promise.resolve({ id: 't' }),
       assignTask: () => Promise.resolve(),
     }, undefined, () => {})
@@ -1560,6 +1646,7 @@ describe('space-chat', () => {
     ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
+    const reads = await ctx.storageDomain.open(chatReadDomainSpec)
     const threadId = ThreadId('thread-extra')
     const envelopeId = EnvelopeId('env-extra')
     let currentTo: BusEnvelope['to'] = agent
@@ -1604,7 +1691,7 @@ describe('space-chat', () => {
       freeze: () => Promise.reject(new Error('unused')),
     } as Partial<AgentBusService> as AgentBusService
     let seq = 0
-    const chat = new SpaceChat(channels, messages, ctx.residents, bus, clock, () => `extra-${++seq}`, undefined, undefined, () => {})
+    const chat = new SpaceChat(channels, messages, reads, ctx.residents, bus, clock, () => `extra-${++seq}`, undefined, undefined, () => {})
     const channel = await chat.createChannel({
       scope: { kind: 'space', ref: 's' },
       members: [human, agent],
@@ -1636,6 +1723,7 @@ describe('space-chat', () => {
     ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [] } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
+    const reads = await ctx.storageDomain.open(chatReadDomainSpec)
     const threadId = ThreadId('thread-plain')
     const envelope: BusEnvelope = {
       id: EnvelopeId('env-plain'),
@@ -1662,7 +1750,7 @@ describe('space-chat', () => {
       freeze: () => Promise.reject(new Error('unused')),
     } as Partial<AgentBusService> as AgentBusService
     let seq = 0
-    const chat = new SpaceChat(channels, messages, ctx.residents, bus, clock, () => `plain-${++seq}`, undefined, undefined, () => {})
+    const chat = new SpaceChat(channels, messages, reads, ctx.residents, bus, clock, () => `plain-${++seq}`, undefined, undefined, () => {})
     const none = await chat.createChannel({
       scope: { kind: 'dm', ref: 'plain' },
       members: [human, agent],
@@ -1692,6 +1780,7 @@ describe('space-chat', () => {
     } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
+    const reads = await ctx.storageDomain.open(chatReadDomainSpec)
     const threadId = ThreadId('thread-walk')
     const envelopeId = EnvelopeId('env-walk')
     const envelope: BusEnvelope = {
@@ -1723,7 +1812,7 @@ describe('space-chat', () => {
       freeze: () => Promise.resolve(storedThread),
     } as Partial<AgentBusService> as AgentBusService
     let seq = 0
-    const chat = new SpaceChat(channels, messages, ctx.residents, bus, clock, () => `walk-${++seq}`, undefined, undefined, () => {})
+    const chat = new SpaceChat(channels, messages, reads, ctx.residents, bus, clock, () => `walk-${++seq}`, undefined, undefined, () => {})
     const other = await chat.createChannel({
       scope: { kind: 'dm', ref: 'other' },
       members: [human],

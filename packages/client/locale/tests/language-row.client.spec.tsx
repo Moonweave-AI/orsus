@@ -34,7 +34,7 @@ type AttentionSnapshot = Parameters<Parameters<LanguageRowComponentProps['useSes
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: LanguageRowComponentProps['useSessionStatus'] = selector => selector(noAttention)
 
-function mount(active = 'en') {
+function mount(active = 'en', fullPage = false) {
   // Real store instance — the sanctioned zero-machinery path for tests.
   const store = createLanguageRowStore().create()
   store.actions.sync(active, OPTIONS, 0)
@@ -49,12 +49,20 @@ function mount(active = 'en') {
     actions: store.actions,
     t: (key: string) => key === 'language.title' ? 'Language' : key,
     setLocale,
+    fullPage,
   }
   render(<LanguageRow {...props} />)
   return { store, setLocale }
 }
 
 describe('LanguageRow', () => {
+  it('switches between the two shipped locales from the full Settings page', () => {
+    const b = mount('en', true)
+    const english = screen.getByRole('tab', { name: 'English' })
+    expect(english.getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('tab', { name: '中文' }))
+    expect(b.setLocale).toHaveBeenCalledWith('zh')
+  })
   it('shows the title and the active locale label on the selector pill', () => {
     mount('en')
     expect(screen.getByText('Language')).toBeDefined()

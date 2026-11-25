@@ -8,7 +8,7 @@ import { shared } from '../shared.ts'
 import { actions, useCurrentSpace, useStore } from '../store/index.ts'
 import { useFormat, useLoc, useT } from '../i18n/index.ts'
 import { NAV_FOOTER, NAV_GROUPS, isActive, type NavItem } from './nav.ts'
-import { navigate, useRoute } from './router.ts'
+import { navigate, resetTrail, useRoute } from './router.ts'
 import { ROUTES } from './routes.ts'
 import { openPalette, setDrawer } from './chrome.ts'
 import { SpaceSwitcher } from './SpaceSwitcher.tsx'
@@ -38,7 +38,7 @@ function NavRow({ item, collapsed, badges, path, onGo }: { item: NavItem; collap
   return (
     <a className={cx(css.item, active && css.active)} href={'#' + item.route} aria-current={active ? 'page' : undefined} title={collapsed ? label : undefined}
       aria-label={n > 0 && collapsed ? `${label}, ${n}` : undefined}
-      onClick={() => { onGo() }}>
+      onClick={() => { resetTrail(); onGo() }}>
       <span className={css.itemIcon}><Icon size={16} /></span>
       <span className={css.itemLabel}>{label}</span>
       {n > 0 && <span className={cx(css.count, item.badge === 'needs' && css.countNeeds)} aria-hidden={collapsed ? undefined : true}>{n}</span>}
@@ -78,7 +78,7 @@ function SpaceTree({ onGo }: { onGo: () => void }) {
           {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
           <span>{loc(space.name)}</span>
         </button>
-        <a className={css.iconBtn} href={'#/space'} aria-label={t('space.home.title')} title={t('space.home.title')} onClick={onGo}><IconFolder size={14} /></a>
+        <a className={css.iconBtn} href={'#/space'} aria-label={t('space.home.title')} title={t('space.home.title')} onClick={() => { resetTrail(); onGo() }}><IconFolder size={14} /></a>
       </div>
       {open && (
         <div className={css.recentBody}>
@@ -89,6 +89,38 @@ function SpaceTree({ onGo }: { onGo: () => void }) {
           {dbs.map((d) => row(d.id, `/space/db/${d.id}`, d.icon, loc(d.name), 0))}
         </div>
       )}
+    </section>
+  )
+}
+
+/** Peer top-level Files & Folders section alongside Space and Sessions (matching native DSH workspace folders + all-type preview). */
+function FilesSection({ onGo }: { onGo: () => void }) {
+  const t = useT()
+  const route = useRoute()
+  const space = useCurrentSpace()
+  const mounts = space?.mounts ?? []
+  return (
+    <section className={css.recent} aria-label={t('conv.tab.files')}>
+      <div className={css.recentLabel}>{t('conv.tab.files')}</div>
+      <div className={css.recentBody}>
+        {mounts.length === 0 ? (
+          <a className={cx(css.sessionRow, route.path === '/space/files' && css.active)} href="#/space/files" onClick={() => { resetTrail(); onGo() }}>
+            <IconFolder size={14} />
+            <span className={css.sessionTitle}>{t('conv.tab.files')}</span>
+          </a>
+        ) : (
+          mounts.map((m) => {
+            const folderName = m.path.split('/').filter(Boolean).pop() ?? m.path
+            return (
+              <a key={m.id} className={cx(css.sessionRow, route.path === '/space/files' && css.active)} href="#/space/files" title={m.path} onClick={() => { resetTrail(); onGo() }}>
+                <IconFolder size={14} />
+                <span className={css.sessionTitle}>{folderName}</span>
+                <span className={css.wsCount}>{m.synced ? '✓' : '…'}</span>
+              </a>
+            )
+          })
+        )}
+      </div>
     </section>
   )
 }
@@ -161,6 +193,7 @@ function Identity({ collapsed }: { collapsed: boolean }) {
   const [open, setOpen] = useState(false)
   const onSelect = (id: string): void => {
     setOpen(false)
+    setDrawer(false)
     if (id === 'settings') navigate(ROUTES.settings)
     else if (id === 'feedback') toast({ title: t('shell.feedback'), body: t('shell.feedbackBody') })
     else if (id === 'signIn') navigate(ROUTES.signIn)
@@ -207,9 +240,12 @@ export function Sidebar() {
         <SpaceSwitcher collapsed={collapsed} />
         <button type="button" className={cx(css.iconBtn, css.collapseBtn)} aria-label={collapsed ? t('shell.expand') : t('shell.collapse')} title={collapsed ? t('shell.expand') : t('shell.collapse')} aria-pressed={collapsed} onClick={() => { shared.prefs.set({ sidebarCollapsed: !collapsed }) }}><IconSidebar size={16} /></button>
       </div>
-      <button type="button" className={css.search} onClick={() => { setDrawer(false); openPalette() }} aria-label={t('shell.search')} title={collapsed ? t('shell.search') : undefined}>
-        <IconSearch size={14} /><span className={css.searchLabel}>{t('shell.search')}</span><kbd className={css.kbd}>⌘K</kbd>
-      </button>
+      <div className={css.quickRow}>
+        <button type="button" className={css.search} onClick={() => { setDrawer(false); openPalette() }} aria-label={t('shell.search')} title={collapsed ? t('shell.search') : undefined}>
+          <IconSearch size={14} /><span className={css.searchLabel}>{t('shell.search')}</span><kbd className={css.kbd}>⌘K</kbd>
+        </button>
+        <button type="button" className={cx(css.iconBtn, css.newBtn)} aria-label={t('shell.newSession')} title={t('shell.newSession')} onClick={() => { navigate(ROUTES.newSession); onGo() }}><IconPlus size={15} /></button>
+      </div>
       <nav className={css.scroll} aria-label={t('shell.openMenu')}>
         {NAV_GROUPS.map((g) => {
           const isClosed = closed.includes(g.id) && !collapsed && !g.items.some((i) => isActive(i, route.path))
@@ -231,8 +267,8 @@ export function Sidebar() {
           {collapsed ? <div className={css.railSep} role="presentation" /> : <div className={css.divider} role="presentation" />}
           {NAV_FOOTER.map((item) => <NavRow key={item.id} item={item} collapsed={collapsed} badges={badges} path={route.path} onGo={onGo} />)}
         </div>
+        {!collapsed && <div className={css.lower}><SpaceTree onGo={onGo} /><FilesSection onGo={onGo} /><WorkTree onGo={onGo} /></div>}
       </nav>
-      {!collapsed && <div className={css.lower}><SpaceTree onGo={onGo} /><WorkTree onGo={onGo} /></div>}
       <div className={css.bottom}>
         <Identity collapsed={collapsed} />
       </div>

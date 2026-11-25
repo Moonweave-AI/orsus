@@ -23,6 +23,7 @@ import { DirectoryBrowseError, UiWorkspaceService } from '../src/client/navigati
 import { en, zh } from '../src/client/locales.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
+import { NavigationTrail } from '../../ui-layout/src/client/navigation-trail.ts'
 
 const sid = (id: string): SessionId => SessionId(id)
 const wid = (id: string): WorkspaceId => id as WorkspaceId
@@ -217,6 +218,10 @@ class FakeWorkspaces implements IWorkspaces {
     return this.onArchive(sessionId)
   }
 
+  deleteSession(sessionId: SessionId): Promise<void> {
+    return this.onArchive(sessionId)
+  }
+
   unarchiveSession(sessionId: SessionId): Promise<void> {
     this.unarchiveCalls.push(sessionId)
     return this.onUnarchive(sessionId)
@@ -271,6 +276,7 @@ class FakeDirectoryPicker {
 }
 
 interface BenchOptions {
+  readonly trail?: NavigationTrail
   readonly conversation?: boolean
   readonly configureWorkspaces?: (workspaces: FakeWorkspaces) => void
   readonly workspaces?: WorkspaceSnapshot
@@ -281,6 +287,7 @@ interface BenchOptions {
 function bench(options: BenchOptions = {}) {
   const ctx = new Context()
   contexts.push(ctx)
+  if (options.trail !== undefined) ctx.provide('navigationTrail', options.trail)
   const locale = new LocaleRuntime(ctx)
   locale.setLocale('en')
   ctx.effect(() => locale.register('workspace', { en, zh }))
@@ -289,7 +296,7 @@ function bench(options: BenchOptions = {}) {
   if (options.conversation !== false) ctx.provide('conversation', { input: { requestDraftInitialization } })
   const layout = new LayoutController({
     selectPanel: vi.fn(), retainMainPanels: vi.fn(),
-    setSidebar: vi.fn(), toggleSidebar: vi.fn(), setViewportWidth: vi.fn(),
+    setSidebar: vi.fn(), setNarrowExpanded: vi.fn(), toggleSidebar: vi.fn(), setViewportWidth: vi.fn(),
     setRightbar: vi.fn(), openRightbar: vi.fn(), closeRightbar: vi.fn(),
   }, () => true, createSnapshotStore({ activePanelId: null }))
   const selectPanel = vi.spyOn(layout, 'selectPanel')
@@ -788,6 +795,34 @@ describe('UiWorkspaceService', () => {
     expect(b.selectPanel).toHaveBeenCalledWith(null)
   })
 
+  it('returns to the source of a contextual Conversation and drops its shortcut when another Session opens', async () => {
+    const b = bench()
+    const trail = new NavigationTrail()
+    b.ctx.provide('navigationTrail', trail)
+    const source = { id: 'project:17', label: 'Project', restore: vi.fn() }
+    b.uiWorkspace.openSession(sid('from-project'), { source, label: 'Planning' })
+    expect(trail.getSnapshot().map(entry => entry.label)).toEqual(['Project', 'Planning'])
+    expect(b.uiWorkspace.conversationSource.getSnapshot()).toBe(source)
+    await trail.returnTo(source.id)
+    expect(source.restore).toHaveBeenCalledOnce()
+    expect(trail.getSnapshot().map(entry => entry.id)).toEqual([source.id])
+    b.uiWorkspace.openSession(sid('other'))
+    expect(b.uiWorkspace.conversationSource.getSnapshot()).toBeUndefined()
+  })
+
+  it('records the startup Session and refuses to restore it once its archived state arrives', async () => {
+    const trail = new NavigationTrail()
+    const current = sid('restored')
+    persistSelection({ sessionId: current })
+    const b = bench({ trail, workspaces: workspaceState(), sessions: sessionState([summary('restored')]) })
+    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['session:restored'])
+    expect(b.selectPanel).not.toHaveBeenCalled()
+    b.workspaces.list.set(workspaceState([], [current]))
+    trail.visit({ id: 'page', label: 'Page', restore: vi.fn() })
+    await expect(trail.returnTo('session:restored')).rejects.toThrow('no longer available')
+    expect(trail.getSnapshot().at(-1)?.id).toBe('page')
+  })
+
   describe('startSession draft initialization', () => {
     it.each<{ name: string; options: DraftInitializationOptions }>([
       { name: 'plain text', options: { prompt: '草稿 🧭\nsecond line', clearPreviousDraft: true } },
@@ -813,9 +848,15 @@ describe('UiWorkspaceService', () => {
         return 'applied'
       })
 
-      b.uiWorkspace.startSession(wid('a'), options)
+      const onPrepared = vi.fn((id: SessionId) => {
+        expect(id).toBe(sid('actual-target'))
+        expect(b.requestDraftInitialization).toHaveBeenCalledOnce()
+        expect(b.selectPanel).not.toHaveBeenCalled()
+      })
+      b.uiWorkspace.startSession(wid('a'), { ...options, onPrepared })
       await lastOpening(opening)
 
+      expect(onPrepared).toHaveBeenCalledOnce()
       expect(b.requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(b.sessions.retained[1]!.reference.binding, options)
       expect(b.sessions.binding).toHaveBeenCalledExactlyOnceWith(sid('actual-target'))
       expect(previous.release).toHaveBeenCalledOnce()
@@ -855,6 +896,24 @@ describe('UiWorkspaceService', () => {
       expect(b.sessions.retained[1]!.release).not.toHaveBeenCalled()
       expect(JSON.parse(backing.get('dsh.sessions.current')!)).toEqual({ sessionId: sid('created-a') })
       expect(b.notify).not.toHaveBeenCalled()
+    })
+
+    it('prepares a fresh preset draft without naming or editing an existing blank', async () => {
+      const existing = sid('existing-blank')
+      const current = sid('current-session')
+      persistSelection({ sessionId: current })
+      const b = bench({
+        workspaces: workspaceState([workspace('a', [existing, current])]),
+        sessions: sessionState([summary(existing, { blank: true, cwd: '/w/a' }), summary(current)]),
+      })
+      b.sessions.create.mockResolvedValueOnce(sid('creator-draft'))
+      b.uiWorkspace.startSession(wid('a'), { prompt: 'Review this preset', agentPreset: 'cordis', fresh: true })
+      await vi.waitFor(() => {
+        expect(b.sessions.create).toHaveBeenCalledExactlyOnceWith({ workspaceId: wid('a'), agentPreset: 'cordis' })
+        expect(b.requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(
+          b.sessions.retained.at(-1)?.reference.binding, { prompt: 'Review this preset' },
+        )
+      })
     })
 
     it('captures prompt text and clear intent before asynchronous Session creation', async () => {

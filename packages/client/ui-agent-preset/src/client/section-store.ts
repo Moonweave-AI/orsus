@@ -2,8 +2,13 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/dsh-client-store'
-import type { AgentPresetRow } from '@moonweaveai/dsh-agent-preset-registry/types'
+import type { AgentPresetRow, ManagedAgentPreset } from '@moonweaveai/dsh-agent-preset-registry/types'
 import { AGENT_PRESET_SETTINGS_NS, requiresCodingTools, writeDefaultPreset } from './settings-store.ts'
+
+/** Registry settings served by Hosts that accept direct preset writes. */
+export interface ManagedPresetSettings {
+  readonly managedPresets?: readonly ManagedAgentPreset[]
+}
 
 /** The read-only composition viewer over one preset. */
 export interface PresetView {
@@ -76,6 +81,24 @@ export class AgentPresetSectionController {
    */
   async makeDefault(id: string, sync?: (id: string) => Promise<string | undefined>): Promise<void> {
     await this.save(() => writeDefaultPreset(this.ctx, id), sync)
+  }
+
+  /** Write the reviewed custom roster atomically, using the revision shown by the editor.
+   * @param presets Replacement for the form-owned presets only.
+   * @param revision Registry settings revision at editor open.
+   * @returns Whether the Host accepted the write.
+   */
+  async saveManaged(presets: readonly ManagedAgentPreset[], revision: number): Promise<boolean> {
+    const form = this.ctx.configForms.get<ManagedPresetSettings>(AGENT_PRESET_SETTINGS_NS)
+    const value = presets.map(({ id, name, description, instructions, tools, archived }) => ({
+      id, name, description, instructions, tools: [...tools], archived: archived === true,
+    }))
+    const saved = await form.mutate([{ op: 'set', path: ['managedPresets'], value }], revision)
+    if (saved) {
+      await this.loading
+      await this.load()
+    }
+    return saved
   }
 
   /** Replace a hidden built-in default after accepted Coding Tools changes.

@@ -82,7 +82,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#moonweavea
 
 ### Restrict tools per agent
 
-`ctx.tools.restrict(filter)` applies an allow or deny mask to the global tools one agent inherits; masks intersect, scoped registrations stay visible, and the restriction lifts when disposed. `ctx.tools.get(name, scope)` resolves a tool as one scope sees it. A Host-local presenter consumer passes the calling agent when it must match the definition that executed. `ctx.tools.schemas(scope)` returns the visible schemas without the `execute` functions.
+`ctx.tools.restrict(filter)` applies an allow or deny mask to the tools an agent inherits. Set `includeLocal: true` to also filter local registrations in the agent scope and its descendants, including registrations added later. Masks intersect and disposing a restriction lifts its mask. To assemble a tool-free agent, use `restrict({ allow: [] }, { includeLocal: true })` with native presentation. `ctx.tools.get(name, scope)` resolves a tool as one scope sees it. A Host-local presenter consumer passes the calling agent when it must match the definition that executed. `ctx.tools.schemas(scope)` returns the visible schemas without the `execute` functions.
 
 ### Enforce policy on calls
 

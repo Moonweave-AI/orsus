@@ -34,6 +34,8 @@ Account consumers read stored login state, start or cancel a browser login, and 
 <a id="use-this-package"></a>
 ## Use this package
 
+The account view sets `hasPlatformGrant` when the stored credential can authorize the configured inference endpoint. Clients use this field to initialize a platform model after sign-in. When the Host removes a rejected Platform grant, the signed-out view carries `expired` until the user signs in or explicitly signs out.
+
 `AccountProfile.avatarUrl` is an optional profile image URL; null or absence means no avatar.
 
 Successful local sign-out emits `cantilune-account/signed-out`. The platform provider installs the account-owned cancellation listener, which checks running Agents against `session.requestContext().provider` and cancels account tasks while retaining inboxes. The account controller uses the same predicate for its confirmation dialog. No additional Agent state is maintained. Before a new turn binds its first request, this predicate still sees the previous turn’s provider.
@@ -51,6 +53,8 @@ The service defines account operations without maintaining a second credential i
 ## Further Exploration
 
 The [credentials subsystem](../../../docs/subsystems/credentials.md) owns storage APIs; the [architecture](../../../docs/architecture.md) explains application composition.
+
+An identity-only account reports `AccountDetails.balance.status` as `not-provided`.
 
 A ready AccountDetails.balance keeps recharge wallets in value and bonus wallets in bonusWallets; both arrays preserve decimal strings and currency. Query failure supplies neither amount.
 

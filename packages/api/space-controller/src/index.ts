@@ -1,4 +1,6 @@
 import { registerNativeGraphSources } from './native-graph-sources.ts'
+import { installPlanningTool, promptPlanning } from './project-planning.ts'
+import { json as jsonValue } from 'zod'
 import { ProjectGraphError } from '@moonweaveai/dsh-project-graph'
 import type { ProjectGraphAccess, ProjectGraphOverviewRequest, ProjectGraphOptions, ProjectGraphResult, ProjectGraphExpandRequest, ProjectGraphInspectRequest, ProjectGraphPathRequest, ProjectGraphChangesRequest, ProjectGraphCheckpointRequest } from '@moonweaveai/dsh-project-graph'
 /**
@@ -45,7 +47,7 @@ import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, Property
   RemovePropertyDefinitionRequest, AcceptanceRecord, CitationRecord, CredentialRecord,
   PageRevisionsPage, AgentRecord, DatabaseRecord, PageRecord, ProseBlock, RevisionRecord, RunRecord,
   ViewRecord, WorkSetRecord, ProjectApplyRequest, ProjectOverview, PlanApplyRequest, StructuredPlanState,
-  TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig } from '@moonweaveai/dsh-space/types'
+  TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig, SpaceSettings } from '@moonweaveai/dsh-space/types'
 import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile, resolveInside, writeProjectText } from './mount.ts'
 import { intersectPreset } from './gates.ts'
 import { installSpaceTools } from './execution.ts'
@@ -219,7 +221,7 @@ export class SpaceController extends TypertRemoteService {
     reviewDecisionRetryMaxDelayMs: z.natural().min(1).max(2_147_483_647).default(30_000),
     maxProducerContinuations: z.natural().default(1),
     revisionPageLimit: z.natural().min(1).default(20),
-    previewTimeoutMs: z.natural().min(1).default(20_000),
+    previewTimeoutMs: z.natural().min(1).max(2_147_483_647).default(90_000),
     leaseDurationMs: z.natural().min(1).default(60_000),
     trashSweepIntervalMs: z.natural().default(3_600_000),
     maxInlineBytes: z.natural().min(1).default(1_500_000),
@@ -373,6 +375,12 @@ export class SpaceController extends TypertRemoteService {
       })
     }, 'space.automaticReplies')
     ctx.on('agent/created', async ({ agent }) => {
+      const assignment = await this.executionSessions.planningAssignment({ sessionId: agent.id })
+      if (assignment?.plannerId !== undefined) {
+        const { projectId, actorId, plannerId } = assignment
+        installPlanningTool(agent, this.registry, projectId, actorId, () => { this.projectPlanner(projectId, actorId, plannerId) })
+        return
+      }
       if (await this.executionSessions.isCoordinator(agent.id)) return
       const parentId = agent.session.header.origin === 'subagent' ? agent.session.header.parentSession : undefined
       if (parentId !== undefined && this.registry.getSessionWorkSet(String(agent.id)) === undefined
@@ -461,8 +469,9 @@ export class SpaceController extends TypertRemoteService {
    * @returns stored spaces.
    */
   @Remote('listSpaces')
-  listSpaces(request: { readonly actorId: string | null }): SpaceListValue {
-    return { spaces: this.registry.visibleSpaces(request.actorId) }
+  listSpaces(request: { readonly actorId: string | null; readonly includeArchived?: boolean }): SpaceListValue {
+    if (request.includeArchived) this.assertProjectHost()
+    return { spaces: this.registry.visibleSpaces(request.actorId, request.includeArchived) }
   }
 
   private graphAccess(spaceId: string, projectId: string, write = false): ProjectGraphAccess {
@@ -714,6 +723,65 @@ export class SpaceController extends TypertRemoteService {
     return { project: await this.registry.applyProject({ ...request, actorId }) }
   }
 
+  private projectPlanner(projectId: string, actorId: string, agentId: string) {
+    const project = this.registry.projectOverview(projectId, actorId)
+    this.registry.assertPageAction(projectId, actorId, 'write')
+    const member = this.registry.getAgent(agentId)
+    if (!member || member.spaceId !== project.spaceId || member.status !== 'active' || project.status !== 'active'
+      || !project.agentBindings.some(binding => binding.agentId === agentId)) {
+      throw new SpaceStateError('page/forbidden', 'Select an active agent assigned to this project.')
+    }
+    this.registry.assertPageAction(member.pageId, actorId, 'read')
+    return { project, member }
+  }
+
+  /** Open the bound planner's native Session and admit a retry-safe kickoff turn.
+   * @param request - Project, selected agent and creation request identity.
+   * @returns Native Session identity.
+   */
+  @Remote('startProjectPlanning')
+  async startProjectPlanning(request: { projectId: string; agentId: string; requestId: string }): Promise<{ sessionId: string }> {
+    this.assertProjectHost()
+    const actorId = this.localProjectOwner(this.requirePage(request.projectId).spaceId)
+    const { project, member } = this.projectPlanner(request.projectId, actorId, request.agentId)
+    const agent = await this.executionSessions.planner(project.projectId, actorId, member.id)
+    this.projectPlanner(project.projectId, actorId, member.id)
+    await this.runtime.installPersona(agent.id, member.instructions, member.instructionsRevision, member.modelId, member.toolPreset)
+    await promptPlanning(this.ctx, agent, project, request.requestId)
+    return { sessionId: agent.id }
+  }
+
+  /** Find the retained planning conversation after reloading the project.
+   * @param request - Project page to inspect.
+   * @returns Authorized planning Session identity if one exists.
+   */
+  @Remote('getProjectPlanningSession')
+  async getProjectPlanningSession(request: { projectId: string }): Promise<{ sessionId: string | null }> {
+    this.assertProjectHost()
+    const actorId = this.localProjectOwner(this.requirePage(request.projectId).spaceId)
+    this.registry.assertPageAction(request.projectId, actorId, 'read')
+    const assignment = await this.executionSessions.planningAssignment({ projectId: request.projectId, actorId })
+    return { sessionId: assignment?.sessionId ?? null }
+  }
+
+  /** Publish the selected draft milestones and create their approved task pages.
+   * @param request - Immutable draft, selection, displayed revision and retry identity.
+   * @returns Current plan after adoption.
+   */
+  @Remote('adoptProjectPlan')
+  async adoptProjectPlan(request: {
+    projectId: string
+    expectedRevision: number
+    draftVersion: number
+    milestoneIds: readonly string[]
+    taskBlueprintIds: readonly string[]
+    requestId: string
+  }): Promise<{ plan: StructuredPlanState }> {
+    return this.applyStructuredPlan({
+      ownerPageId: request.projectId, expectedRevision: request.expectedRevision, requestId: request.requestId,
+      action: 'adopt_draft', selection: { draftVersion: request.draftVersion, milestoneIds: request.milestoneIds, taskBlueprintIds: request.taskBlueprintIds } })
+  }
+
   /**
    * Apply a formal plan lifecycle operation as the authenticated local space owner.
    * @param request - plan owner page, operation, and displayed plan revision.
@@ -932,10 +1000,27 @@ export class SpaceController extends TypertRemoteService {
    */
   @Remote('createPage')
   async createPage(request: SpacePageCreateRequest): Promise<SpacePageValue> {
+    const { inboxProjectTitle, ...page } = request
+    if (inboxProjectTitle !== undefined) {
+      if (page.kind !== 'task' || page.bodyKind !== 'prose' || page.parentId != null || page.actorId === undefined
+        || page.taskAgreement === undefined || inboxProjectTitle.trim() === '' || inboxProjectTitle.length > 200) {
+        throw new SpaceStateError('page/forbidden', 'Inbox creation requires a task agreement and a valid Inbox name.')
+      }
+      if (page.requestId !== undefined && page.requestId !== page.taskAgreement.requestId) {
+        throw new SpaceStateError('page/revision-conflict', 'a page creation has one request identity')
+      }
+      const { projectId: _, ...created } = await this.registry.createInboxTask({
+        spaceId: page.spaceId, actorId: page.actorId, requestId: page.taskAgreement.requestId,
+        title: page.title, inboxProjectTitle: inboxProjectTitle.trim(), taskAgreement: page.taskAgreement,
+        ...(page.text === undefined ? {} : { text: page.text }),
+        ...(page.assigneeAgentId === undefined ? {} : { assigneeAgentId: page.assigneeAgentId }),
+      })
+      return created
+    }
     if (request.kind === 'task' && request.assigneeAgentId != null && request.taskAgreement === undefined) {
       throw new Error('assigned task creation requires an initial agreement')
     }
-    return this.registry.createPage(request)
+    return this.registry.createPage(page)
   }
 
   /**
@@ -1146,7 +1231,14 @@ export class SpaceController extends TypertRemoteService {
    * @returns whether a page was stored.
    */
   @Remote('deletePage')
-  async deletePage(request: SpacePageRequest): Promise<SpaceDeletedValue> {
+  async deletePage(request: SpacePageRequest & { readonly trashOnly?: boolean }): Promise<SpaceDeletedValue> {
+    if (request.trashOnly) {
+      this.assertProjectHost()
+      const page = this.requirePage(request.pageId)
+      const count = await this.registry.sweepTrash(page.spaceId, new Date().toISOString(), { pageId: request.pageId })
+      if (!count) throw new SpaceStateError('page/forbidden', 'The page is outside the trash or holds retained evidence.')
+      return { deleted: true }
+    }
     return { deleted: await this.registry.deletePage(request.pageId) }
   }
 
@@ -1328,16 +1420,20 @@ export class SpaceController extends TypertRemoteService {
   /**
    * Read one project source directly, retaining its original bytes and exact loaded digest.
    * @param request - authorized mount and file path.
+   * @param signal - cancels a superseded file preview.
    * @returns bounded content, an optional Office preview, and the save precondition.
    */
   @Remote('readProject')
-  async readProject(request: SpaceProjectPathRequest): Promise<SpaceProjectFileValue> {
+  async readProject(request: SpaceProjectPathRequest, signal?: AbortSignal): Promise<SpaceProjectFileValue> {
+    signal?.throwIfAborted()
     const absolute = await this.projectLocation(request)
     await this.projectWrites.get(absolute)
     const mediaType = mediaTypeFor(request.relativePath)
     const read = await readProjectSnapshot(absolute, mediaType, this.config.maxInlineBytes)
     await this.projectLocation(request)
-    const body = await this.presentFile(read.digest, request.relativePath, read.body)
+    const body = await this.presentFile(read.digest, request.relativePath, read.body, signal)
+    signal?.throwIfAborted()
+    await this.projectLocation(request)
     return { relativePath: request.relativePath, body, digest: read.digest, byteSize: read.byteSize, mediaType,
       writable: body.kind === 'text', desktopAvailable: this.ctx.get('sessionController')?.workspaceDesktop().available ?? false }
   }
@@ -1829,35 +1925,130 @@ export class SpaceController extends TypertRemoteService {
    */
   @Remote('setArchived')
   async setArchived(request: { readonly spaceId: string; readonly archived: boolean }): Promise<SpaceValue> {
+    this.assertProjectHost()
     return { space: await this.registry.setArchived(request.spaceId, request.archived) }
   }
 
   /**
-   * Create a password credential after checking the inviting member.
-   * @param request - inviting actor, name, role, and password.
-   * @returns the member without the password.
+   * Soft-delete a space by archiving it and sweeping its expired trash.
+   * @param request - space id to delete.
+   * @returns the archived space record and deleted flag.
+   */
+  @Remote('deleteSpace')
+  async deleteSpace(request: { readonly spaceId: string }): Promise<SpaceValue & { readonly deleted: true }> {
+    this.assertProjectHost()
+    const space = await this.registry.setDeleted(request.spaceId, true)
+    return { space, deleted: true }
+  }
+
+  /** Restore a soft-deleted Space to the status it had before deletion.
+   * @param request - Local owner's Space.
+   * @returns Restored Space.
+   */
+  @Remote('restoreDeletedSpace')
+  async restoreDeletedSpace(request: { readonly spaceId: string }): Promise<{ space: SpaceSnapshot['space'] }> {
+    this.assertProjectHost()
+    return { space: await this.registry.setDeleted(request.spaceId, false) }
+  }
+
+  /**
+   * Move a task page to the trash.
+   * @param request - task page id.
+   * @returns the trashed task page.
+   */
+  @Remote('trashTask')
+  async trashTask(request: SpacePageRequest): Promise<SpacePageOnlyValue> {
+    this.assertProjectHost()
+    if (this.requirePage(request.pageId).kind !== 'task') throw new SpaceStateError('not-a-task', 'Select a task.')
+    return { page: await this.registry.trashPage(request.pageId) }
+  }
+
+  /**
+   * Restore a trashed task page.
+   * @param request - task page id.
+   * @returns the restored task page.
+   */
+  @Remote('untrashTask')
+  async untrashTask(request: SpacePageRequest): Promise<SpacePageOnlyValue> {
+    this.assertProjectHost()
+    if (this.requirePage(request.pageId).kind !== 'task') throw new SpaceStateError('not-a-task', 'Select a task.')
+    return { page: await this.registry.untrashPage(request.pageId) }
+  }
+
+  /**
+   * Permanently delete a task page.
+   * @param request - task page id.
+   * @returns whether the task page was deleted.
+   */
+  @Remote('purgeTask')
+  async purgeTask(request: SpacePageRequest): Promise<SpaceDeletedValue> {
+    this.assertProjectHost()
+    if (this.requirePage(request.pageId).kind !== 'task') throw new SpaceStateError('not-a-task', 'Select a task.')
+    return this.deletePage({ pageId: request.pageId, trashOnly: true })
+  }
+
+  /**
+   * Archive or restore a project page.
+   * @param request - project page id and target archived state.
+   * @returns the updated project page.
+   */
+  @Remote('archiveProject')
+  async archiveProject(request: {
+    readonly pageId: string
+    readonly archived: boolean
+    readonly expectedRevision: number
+    readonly requestId: string
+  }): Promise<{ project: ProjectOverview }> {
+    this.assertProjectHost()
+    const page = this.requirePage(request.pageId)
+    return this.applyProject({ spaceId: page.spaceId, projectId: request.pageId, expectedRevision: request.expectedRevision,
+      requestId: request.requestId, action: request.archived ? 'archive' : 'restore' })
+  }
+
+  /**
+   * Create a Space member with a legacy password or a temporary email credential.
+   * @param request - inviting actor, member identity, role, and initial password.
+   * @returns the member without its password.
    */
   @Remote('inviteMember')
   async inviteMember(request: { readonly spaceId: string
     readonly actorId: string | null
     readonly name: string
     readonly role: 'owner' | 'admin' | 'member' | 'guest'
-    readonly password: string }): Promise<{ member: Pick<CredentialRecord,
-    'spaceId' | 'principalId' | 'name' | 'role'> & { id: string } }> {
-    return { member: await this.registry.inviteMember(request.spaceId, request.actorId, request.name, request.role, request.password) }
+    readonly password: string
+    readonly email?: string }): Promise<{ member: Pick<CredentialRecord,
+    'spaceId' | 'principalId' | 'name' | 'role' | 'email'> & { id: string } }> {
+    const { spaceId, actorId, name, role, password, email } = request
+    return { member: await this.registry.inviteMember(spaceId, actorId, name, role, password, email) }
   }
 
   /**
-   * Authenticate a space member and issue a session token.
-   * @param request - space, name, and password.
-   * @returns a sign-in token.
+   * Verify an email invitation without issuing a token.
+   * @param request - Space, invitee address, and temporary password.
+   * @returns the confirmation needed to show the password replacement form.
+   */
+  @Remote('verifyInvitation')
+  verifyInvitation(request: { readonly spaceId: string; readonly email: string; readonly password: string }): { verified: true } {
+    this.registry.verifyInvitation(request.spaceId, request.email, request.password)
+    return { verified: true }
+  }
+
+  /**
+   * Authenticate a Space member, replacing the temporary password first when required.
+   * @param request - Space, login name or email, current password, and optional replacement.
+   * @returns the authenticated member and token.
    */
   @Remote('login')
-  async login(request: { readonly spaceId: string; readonly name: string; readonly password: string }): Promise<{ token: string
+  async login(request: {
+    readonly spaceId: string
+    readonly name: string
+    readonly password: string
+    readonly replacement?: string
+  }): Promise<{ token: string
     principalId: string
     role: CredentialRecord['role']
     name: string }> {
-    return this.registry.login(request.spaceId, request.name, request.password)
+    return this.registry.login(request.spaceId, request.name, request.password, request.replacement)
   }
 
   /**
@@ -1984,10 +2175,13 @@ export class SpaceController extends TypertRemoteService {
     const presets = this.ctx.get('permissionPresets')
     if (owner === undefined || presets === undefined) throw new Error('record execution requires an assigned AI member and permission presets')
     if (request.sessionId !== null) {
-      const candidates = await this.taskSessions({ agentId: owner.id, actorId: request.actorId })
+      const candidates = await this.taskSessions({ agentId: owner.id, actorId: request.actorId, forExecution: true })
       const selected = candidates.sessions.find(item => item.sessionId === request.sessionId)
       if (selected === undefined || selected.running || selected.activeRunId !== null) {
         throw new Error('select an idle conversation owned by this person and AI member')
+      }
+      if (selected.directoryMismatch === true) {
+        throw new SpaceStateError('page/forbidden', 'The selected conversation belongs to another directory.')
       }
     }
     return this.withAgentOperation(owner.id, async () => {
@@ -2001,21 +2195,32 @@ export class SpaceController extends TypertRemoteService {
 
   /**
    * Read real conversation choices without opening or replacing their agents.
-   * @param request - AI member and the person who owns the conversation history.
+   * @param request - AI member, conversation owner, and whether Work needs directory compatibility.
    * @returns persisted session titles and current execution availability.
    */
   @Remote('taskSessions')
-  async taskSessions(request: { readonly agentId: string; readonly actorId: string }): Promise<SpaceTaskSessionsValue> {
+  async taskSessions(request: {
+    readonly agentId: string
+    readonly actorId: string
+    readonly forExecution?: boolean
+  }): Promise<SpaceTaskSessionsValue> {
     const candidates = this.registry.taskSessions(request.agentId, request.actorId)
     const controller = this.ctx.get('sessionController')
     if (controller === undefined) throw new Error('conversation choices require the session runtime')
     const listed = await controller.list({}, AbortSignal.timeout(this.config.replyTimeoutMs))
-    return { sessions: candidates.flatMap((candidate) => {
+    const member = request.forExecution === true ? this.registry.getAgent(request.agentId) : undefined
+    const mount = member === undefined ? null : this.registry.getSpace(member.spaceId)?.mountWorkspaceId ?? null
+    const workspace = mount === null ? undefined : this.ctx.get('workspaceRegistry')?.get(WorkspaceId(mount))
+    const sessions = await Promise.all(candidates.map(async (candidate) => {
       const session = listed.items.find(item => String(item.sessionId) === candidate.sessionId)
-      if (session === undefined) return []
+      if (session === undefined) return undefined
       const title = Object.entries(session.projections?.values ?? {}).find(([key]) => key === 'title')?.[1]
-      return [{ ...candidate, title: typeof title === 'string' ? title : '', updatedAt: session.updatedAt, running: session.running }]
-    }) }
+      const compatible = mount === null || workspace !== undefined && session.cwd !== undefined
+        && await realpathNormalize(session.cwd).then(path => path === workspace.path, () => false)
+      return { ...candidate, title: typeof title === 'string' ? title : '', updatedAt: session.updatedAt,
+        running: session.running, ...(compatible ? {} : { directoryMismatch: true as const }) }
+    }))
+    return { sessions: sessions.filter(session => session !== undefined) }
   }
 
   private modelInputBody(page: PageRecord, body: SpaceBodyValue): SpaceBodyValue {
@@ -2221,8 +2426,9 @@ export class SpaceController extends TypertRemoteService {
    * @returns how many pages were purged.
    */
   @Remote('sweepTrash')
-  async sweepTrash(request: { readonly spaceId: string; readonly now: string }): Promise<{ purged: number }> {
-    return { purged: await this.registry.sweepTrash(request.spaceId, request.now) }
+  async sweepTrash(request: { readonly spaceId: string; readonly now: string; readonly all?: boolean }): Promise<{ purged: number }> {
+    this.assertProjectHost()
+    return { purged: await this.registry.sweepTrash(request.spaceId, request.now, request.all ? {} : undefined) }
   }
 
   /**
@@ -2372,6 +2578,7 @@ export class SpaceController extends TypertRemoteService {
     readonly filterPropertyId: string | null
     readonly filterEquals: string | null
     readonly sortPropertyId: string | null
+    readonly sortDirection?: 'asc' | 'desc'
     readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }> {
     const { config, ...fields } = request
     if (fields.kind === 'form' && config !== undefined && config !== null) {
@@ -2380,6 +2587,20 @@ export class SpaceController extends TypertRemoteService {
     return { view: await this.registry.saveView({ ...fields,
       ...(fields.kind === 'form' || config === undefined ? {} : { config }),
       groupPropertyId: fields.groupPropertyId ?? null }, fields.viewId, fields.actorId) }
+  }
+
+  /**
+   * Remove a saved view from an authorized database.
+   * @param request - database, view, and acting member.
+   * @returns whether the view was removed.
+   */
+  @Remote('deleteView')
+  async deleteView(request: {
+    readonly databasePageId: string
+    readonly viewId: string
+    readonly actorId: string
+  }): Promise<{ deleted: boolean }> {
+    return { deleted: await this.registry.deleteView(request.databasePageId, request.viewId, request.actorId) }
   }
 
   /**
@@ -2604,6 +2825,7 @@ export class SpaceController extends TypertRemoteService {
   async setDisplayName(request: { readonly spaceId: string
     readonly principalId: string
     readonly displayName: string }): Promise<{ stored: true }> {
+    this.assertProjectHost()
     await this.registry.setDisplayName(request.spaceId, request.principalId, request.displayName)
     return { stored: true }
   }
@@ -2667,6 +2889,10 @@ export class SpaceController extends TypertRemoteService {
   @Remote('updateSettings')
   async updateSettings(request: { readonly spaceId: string
     readonly expectedRevision: number
+    icon?: string | null
+    readonly accent?: 'indigo' | 'violet' | 'teal' | 'green' | 'amber' | 'rose'
+    readonly purpose?: string
+    readonly boardWipLimits?: NonNullable<SpaceSettings['boardWipLimits']>
     readonly memberCanReadInherited?: boolean
     readonly memberCanWriteOwn?: boolean
     readonly orgStructureMinRole?: 'admin' | 'owner'
@@ -2685,7 +2911,12 @@ export class SpaceController extends TypertRemoteService {
       edit: 'auto' | 'confirm'
       move: 'auto' | 'confirm'
       restore: 'auto' | 'confirm' } }): Promise<{ revision: number }> {
+    this.assertProjectHost()
     const saved = await this.registry.updateSettings(request.spaceId, request.expectedRevision, {
+      ...(request.icon === undefined ? {} : { icon: request.icon }),
+      ...(request.accent === undefined ? {} : { accent: request.accent }),
+      ...(request.purpose === undefined ? {} : { purpose: request.purpose }),
+      ...(request.boardWipLimits === undefined ? {} : { boardWipLimits: request.boardWipLimits }),
       ...(request.memberCanReadInherited === undefined ? {} : { memberCanReadInherited: request.memberCanReadInherited }),
       ...(request.memberCanWriteOwn === undefined ? {} : { memberCanWriteOwn: request.memberCanWriteOwn }),
       ...(request.orgStructureMinRole === undefined ? {} : { orgStructureMinRole: request.orgStructureMinRole }),
@@ -3494,12 +3725,12 @@ export class SpaceController extends TypertRemoteService {
         const findings = (items: typeof review.findings): Record<string, string>[] => items.map(item =>
           item.sourceTaskId === undefined ? { code: item.code, message: item.message }
             : { code: item.code, message: item.message, sourceTaskId: item.sourceTaskId })
-        return { ...review, criteriaSnapshot: review.criteriaSnapshot === null ? null : {
+        return jsonValue().parse({ ...review, criteriaSnapshot: review.criteriaSnapshot === null ? null : {
           ...review.criteriaSnapshot, deliveryBaselineId: review.criteriaSnapshot.deliveryBaselineId ?? null,
           verificationCaseId: review.criteriaSnapshot.verificationCaseId ?? null },
         verificationCaseId: review.verificationCaseId ?? null,
         findings: findings(review.findings), pendingDecision: review.pendingDecision === null
-          ? null : { ...review.pendingDecision, findings: findings(review.pendingDecision.findings) } }
+          ? null : { ...review.pendingDecision, findings: findings(review.pendingDecision.findings) } })
       },
       ...(query === undefined ? {} : { runtimeEvents: createNativeRuntimeEvents(query, this.registry) }),
       readArtifactFile: createNativeArtifactFile(this.ctx, agent, this.config.maxInlineBytes),
@@ -3681,8 +3912,9 @@ export class SpaceController extends TypertRemoteService {
       this.config.maxInlineBytes))
   }
 
-  private presentFile(revisionId: string, fileName: string, body: SpaceBodyValue): Promise<SpaceBodyValue> {
-    return previewOfficeFile(this.ctx.get('officeToPdf'), revisionId, fileName, body, AbortSignal.timeout(this.config.previewTimeoutMs))
+  private presentFile(revisionId: string, fileName: string, body: SpaceBodyValue, signal?: AbortSignal): Promise<SpaceBodyValue> {
+    const deadline = AbortSignal.timeout(this.config.previewTimeoutMs)
+    return previewOfficeFile(this.ctx.get('officeToPdf'), revisionId, fileName, body, signal ? AbortSignal.any([signal, deadline]) : deadline)
   }
 
   private ensureWatch(spaceId: string): void {

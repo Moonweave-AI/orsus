@@ -179,7 +179,7 @@ describe('busLoopMemberKey', () => {
   it('keys residents and humans and rejects an unknown kind', () => {
     expect(busLoopMemberKey(agentA)).toBe('agent:a')
     expect(busLoopMemberKey(human)).toBe('human:ada')
-    expect(() => busLoopMemberKey({ kind: 'ghost' } as unknown as BusLoopMember))
+    expect(() => Reflect.apply(busLoopMemberKey, undefined, [{ kind: 'ghost' }]))
       .toThrow(/BusLoopMember.kind/)
   })
 })
@@ -343,12 +343,12 @@ describe('evaluateBusCausalLoop', () => {
       envelope({ id: 'e2', from: agentB, causedBy: E('e1'), createdAt: 2_000 }),
     ]
     expect(evaluateBusCausalLoop(openThread(), cyclic, E('e2'), resolved({ loopRepeatThreshold: 2 })).triggered).toBe(true)
-    expect(() => evaluateBusCausalLoop(
-      { ...openThread(), state: 'bogus' as unknown as BusLoopThread['state'] },
+    expect(() => Reflect.apply(evaluateBusCausalLoop, undefined, [
+      { ...openThread(), state: 'bogus' },
       pingPong(3),
       E('e3'),
       resolved(),
-    )).toThrow(/BusLoopThread.state/)
+    ])).toThrow(/BusLoopThread.state/)
   })
 
   it('propagates an invalid custom similarity result', () => {

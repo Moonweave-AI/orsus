@@ -3,7 +3,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import { inject as appCenterInject, registerAppCenter } from '../app-center/mount.ts'
 import { inject as automationsInject, registerAutomations } from '../automations/mount.ts'
-import { inject as dashboardsInject, registerDashboards } from '../dashboards/mount.ts'
+import { inject as dashboardsInject, registerDashboards } from '../dashboards/mount.tsx'
 import { inject as goalsInject, registerGoals } from '../goals/mount.ts'
 import { inject as signalsInject, registerSignals } from '../signals/mount.ts'
 

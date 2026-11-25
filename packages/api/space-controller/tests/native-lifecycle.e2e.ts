@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
-type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan'
+type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan' | 'scoped-planning'
 async function scenario(mode: Scenario): Promise<void> {
   const home = await mkdtemp(join(tmpdir(), 'cantilune-native-lifecycle-'))
   const workspace = join(home, 'chat-workspace')
@@ -95,3 +95,7 @@ it('continues a truncated producer in the same Session and attempt before indepe
 it('retains the active formal plan when a Session submits and activates unchanged content', {
   timeout: 90_000, retry: 0,
 }, () => scenario('unchanged-plan'))
+
+it('persists scoped project planning tool results and waits for human adoption', {
+  timeout: 90_000, retry: 0,
+}, () => scenario('scoped-planning'))

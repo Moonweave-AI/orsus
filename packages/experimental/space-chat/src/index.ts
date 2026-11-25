@@ -13,7 +13,7 @@ import type {} from '@moonweaveai/dsh-experimental-agent-bus'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-space'
 import type { BusEnvelope } from './types.ts'
-import { chatChannelDomainSpec, chatMessageDomainSpec } from './schema.ts'
+import { chatChannelDomainSpec, chatMessageDomainSpec, chatMessageMigration, chatReadDomainSpec } from './schema.ts'
 import { SpaceChat } from './service.ts'
 import { spaceRegistryTaskStore } from './task-store.ts'
 import type { ChatTaskStore, SpaceChatService } from './types.ts'
@@ -119,7 +119,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 async function start(ctx: Context, config: Config, options: SpaceChatPluginOptions): Promise<void> {
   assertSpaceChatConfig(config)
   const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
-  const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
+  ctx.effect(() => () => channels.close(), 'space-chat.channels')
+  const messages = await ctx.storageDomain.open(chatMessageDomainSpec, chatMessageMigration)
+  ctx.effect(() => () => messages.close(), 'space-chat.messages')
+  const reads = await ctx.storageDomain.open(chatReadDomainSpec)
+  ctx.effect(() => () => reads.close(), 'space-chat.reads')
   const space = ctx.get('spaceRegistry')
   const taskStore = options.taskStore ?? (space === undefined ? undefined : spaceRegistryTaskStore({
     createPage: input => space.createPage(input),
@@ -128,6 +132,7 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
   const chat = new SpaceChat(
     channels,
     messages,
+    reads,
     ctx.residents,
     ctx.agentBus,
     options.clock,
@@ -137,8 +142,6 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     (error) => { ctx.logger.error(error) },
   )
   ctx.effect(function* () {
-    yield () => channels.close()
-    yield () => messages.close()
     yield ctx.agentBus.onEnvelope((envelope) => {
       watchProjection(item => chat.projectEnvelope(item), envelope, (error) => {
         ctx.logger.error(error)

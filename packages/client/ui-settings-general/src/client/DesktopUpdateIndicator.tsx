@@ -84,13 +84,16 @@ type BadgeProps = PropsRuntime<'sidebar.toggle.badge'> & PropsLocale<'settings'>
 
 /**
  * @param props - Framework-bound carrier and connection state.
- * @returns A non-interactive brand-blue notification on the sidebar expand button.
+ * @returns Host or update status on the collapsed sidebar expand button.
  */
 export function DesktopUpdateBadge({ useDesktopUpdate, useConnectionState, t }: BadgeProps) {
   const { presentation: state, failed } = useDesktopUpdate(value => value)
   const connection = useConnectionState(value => value)
-  if (((connection === 'disconnected' || connection === 'connecting') && state?.phase !== 'installing')
-    || (!failed && (state === undefined || state.phase === 'idle'))) return null
+  if ((connection === 'disconnected' || connection === 'connecting') && state?.phase !== 'installing') {
+    const label = t(connection === 'disconnected' ? 'connection.offline' : 'connection.connecting')
+    return <span role="img" aria-label={label} className={`${css.badge} ${css.offlineBadge}`} />
+  }
+  if (!failed && (state === undefined || state.phase === 'idle')) return null
   const retryLabel = t('desktop.update.retry')
   const copy = state === undefined ? { label: retryLabel, detail: retryLabel } : updateCopy(state, t)
   const label = failed ? retryLabel : copy.label

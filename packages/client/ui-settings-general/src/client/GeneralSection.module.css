@@ -10,3 +10,11 @@
 .section > :global([data-slot='settings.general.item']) > :last-child {
   border-bottom: none;
 }
+.sections { display: flex; flex-direction: column; gap: 24px; }
+.section h3 { margin: 0 0 12px; font: var(--dsx-type-section); }
+.preferenceRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; min-height: 72px; padding-block: 10px; box-sizing: border-box; font: var(--dsx-type-ui); }
+.preferenceCopy { display: flex; flex-direction: column; gap: 2px; }
+.preferenceDescription { margin: 0; color: var(--dsx-text-3); font: var(--dsx-type-meta); }
+.advanced { color: var(--dsx-text-3); font: var(--dsx-type-ui-regular); }
+.advanced summary { margin-block: 4px 10px; cursor: pointer; width: fit-content; }
+.saveError { margin: 2px 0 0; color: var(--dsx-danger); font: var(--dsx-type-meta); }

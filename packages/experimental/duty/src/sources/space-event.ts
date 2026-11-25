@@ -18,10 +18,11 @@ export const SPACE_CHANGE_REASONS = [
   'page-updated', 'page-visited', 'preview-rejected', 'project', 'property', 'property-button',
   'property-copy', 'property-definition', 'property-trigger', 'record-execution-prepared', 'reference-added',
   'reference-removed', 'revision-appended', 'run-accepted', 'run-artifacts', 'run-phase', 'run-session',
-  'run-stage', 'run-submitted', 'settings', 'space-archived', 'space-created', 'space-home', 'space-renamed',
+  'run-stage', 'run-submitted', 'run-work-set-created', 'settings', 'space-archived', 'space-created',
+  'space-deleted', 'space-home', 'space-renamed',
   'space-restored', 'task-agreement', 'task-evidence-adopted', 'task-evidence-selected', 'task-reopened',
   'task-rework', 'task-transition', 'task-relations', 'team-activity', 'team-dispatch', 'verification-case',
-  'verification-classified', 'work-set',
+  'verification-classified', 'view-deleted', 'work-set',
 ] as const
 
 /** A reason the Space ledger can emit with `space/changed`. */

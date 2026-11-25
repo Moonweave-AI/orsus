@@ -1,9 +1,9 @@
 /** Compact task detail with the authorized agreement, execution history, and outputs. */
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { Button, Input, SegmentedTabs, StateDot, Tooltip, IconCloseOutlineRegular,
   IconDeliverDocRegular, IconEditOutlineRegular, IconChevronRightOutlineRegular, IconChevronDownOutlineRegular, IconClockOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
-import type { TaskStatus } from '@moonweaveai/dsh-space/types'
+import type { ProjectOverview, TaskStatus } from '@moonweaveai/dsh-space/types'
 import type { SpaceInjected } from './index.ts'
 import type { SpaceScreen } from './store.ts'
 import { Avatar } from './SpaceConversationIdentity.tsx'
@@ -16,7 +16,10 @@ import { StatusChip } from './SpaceWorkVisuals.tsx'
 import { TaskStatusField } from './SpacePage.tsx'
 import { SpaceAiReview } from './SpaceNativeWork.tsx'
 import { SpaceComments, type SpaceCommentContext } from './SpaceComments.tsx'
+import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
 import { SpaceTaskOutputs } from './SpaceTaskOutputs.tsx'
+import { SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
+import { workDueOptions } from './SpaceWorkTaskForm.tsx'
 import { relationTargetLink } from './relation-navigation.ts'
 import css from './SpaceTaskPeek.module.css'
 
@@ -32,9 +35,16 @@ const STATUS_DOT = { draft: 'idle', queued: 'idle', running: 'ongoing', waiting:
  * @returns the dismissible task detail panel.
  */
 export function SpaceTaskPeek({ taskId, screen, onClose, t, openPage, openSession, openContentReference, actions, humanTask,
-  requestNativeReview, useResource, embedded = false }:
+  requestNativeReview, useResource, embedded = false, managedEscape = false, workLayout = false,
+  detailsExtra, planExtra, onTrash, onTrashed }:
 ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openContentReference' | 'actions' | 'humanTask' | 'requestNativeReview'> & {
   embedded?: boolean
+  managedEscape?: boolean
+  workLayout?: boolean
+  detailsExtra?: ReactNode
+  planExtra?: ReactNode
+  onTrash?: (taskId: string) => Promise<void>
+  onTrashed?: () => void
   taskId: string
   screen: SpaceScreen
   onClose: () => void
@@ -118,13 +128,68 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
             }}>{t('run.start')}</Button></div>}
     {blocked ? <p role="status" className={css.notice}>{t('record.unsaved')}</p> : null}
   </>
-  return <section className={embedded ? css.embedded : css.peek} data-team-task-peek role={embedded ? 'region' : 'dialog'} aria-label={page?.title ?? task?.title ?? t('task.new')} tabIndex={-1}
-    ref={embedded ? peekFocus : focusPeek} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
+  const taskContext = <div className={css.taskContext}>
+    {task == null ? null : <dl className={css.properties}>
+      <dt>{t('teams.peek.status')}</dt><dd>{canWrite && page !== undefined && !task.human && resource.status === 'live'
+        ? <TaskStatusField page={page} hasRun={activeRun !== undefined} actions={actions} t={t} />
+        : status == null ? t('teams.none') : <StatusChip tone={STATUS_DOT[status]}>{teamTaskLabel(task, t)}</StatusChip>}</dd>
+      <dt>{t('task.assignee')}</dt><dd>
+        {owner === undefined && person === undefined ? null
+          : <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
+        <span>{ownerName}</span></dd>
+      <dt>{t('teams.peek.due')}</dt><dd>{canWrite && page !== undefined ? workLayout ? <SpaceValuePicker t={t}
+        label={t('teams.peek.due')} value={page.dueAt ?? ''} options={workDueOptions(new Date(now), page.dueAt, t)}
+        locked={pending} onSelect={(value) => { void actions.setDue(value || null, taskId) }} />
+        : <Input className={css.propertyInput ?? ''} type="date" aria-label={t('teams.peek.due')} value={page.dueAt?.slice(0, 10) ?? ''}
+          onChange={(event) => { void actions.setDue(event.target.value === '' ? null : `${event.target.value}T00:00:00.000Z`, taskId) }} />
+        : page?.dueAt == null ? t('teams.none') : <time dateTime={page.dueAt}>{new Date(page.dueAt).toLocaleDateString(undefined, { timeZone: 'UTC' })}</time>}</dd>
+      <dt>{t('task.priority')}</dt><dd>{!canWrite ? priority ?? t('teams.none') : workLayout ?
+        <SpaceValuePicker t={t} label={t('task.priority')} value={String(priority ?? 0)} locked={agreementDraft?.status === 'saving'}
+          options={[...([0, 1, 2, 3, 4] as const).map(id => ({ id: String(id), label: t(`work.page.priority.${id}`), icon: null })),
+            ...(priority !== null && (priority < 0 || priority > 4)
+              ? [{ id: String(priority), label: String(priority), icon: null }] : [])]}
+          onSelect={(id) => {
+            const value = id === '0' ? null : Number(id)
+            if (value !== priority) {
+              void actions.saveAgreement({ priority: value }, agreement?.revision ?? 1, taskId, { priority: agreement?.priority ?? null })
+            }
+          }} />
+        : <Input className={css.propertyInput ?? ''} key={String(priority)} type="number" step={1} aria-label={t('task.priority')} defaultValue={priority ?? ''}
+          disabled={agreementDraft?.status === 'saving'} onBlur={(event) => {
+            const value = event.currentTarget.value === '' ? null : event.currentTarget.valueAsNumber
+            if (value !== priority && (value === null || Number.isSafeInteger(value))) {
+              void actions.saveAgreement({ priority: value }, agreement?.revision ?? 1, taskId, { priority: agreement?.priority ?? null })
+            }
+          }} />}</dd>
+    </dl>}
+    {resource.status !== 'failed' ? null : <p className={css.notice} role="alert">{resource.failure?.message ?? t('teams.loadFailed')}
+      <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></p>}
+    {agreementDraft?.status !== 'error' ? null : <p className={css.notice} role="alert">
+      {t('editor.saveFailed')}{' · '}{agreementDraft.issue === 'conflict' ? t('task.agreementConflict') : agreementDraft.error ?? t('task.agreementRetry')}
+      <Button size="sm" variant="ghost" onClick={() => { void actions.retryAgreement(taskId) }}>{t('editor.retry')}</Button>
+    </p>}
+    {actionError === null ? null : <p className={css.notice} role="alert">{actionError}</p>}
+    {task?.acceptanceReason == null ? null : <p className={css.notice} role="status">{teamTaskLabel(task, t)}</p>}
+    {task?.human !== false || resource.status !== 'live' || runs.length === 0 ? null : <div className={css.reviewArea}>
+      <SpaceAiReview taskId={taskId} screen={screen} t={t} actions={actions} useResource={useResource}
+        requestNativeReview={requestNativeReview} openSession={openSession} />
+    </div>}
+  </div>
+  return <section data-work-layout={workLayout || undefined} className={embedded ? css.embedded : css.peek} data-team-task-peek role={embedded ? 'region' : 'dialog'} aria-label={page?.title ?? task?.title ?? t('task.new')} tabIndex={-1}
+    ref={embedded ? peekFocus : focusPeek} onKeyDown={(event) => { if (!managedEscape && event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
     <header className={css.peekHeader}>
       <div className={css.peekCrumb}>
         <span>{projects.map(project => project.title).join(' / ') || t('teams.tasks')}</span>
         <Tooltip label={t('teams.openPage')}><Button size="sm" variant="ghost" aria-label={t('teams.openPage')} onClick={() => { openPage(taskId) }}>
           <IconDeliverDocRegular size={16} /></Button></Tooltip>
+        {!canWrite || onTrash === undefined ? null : <Button size="sm" variant="ghost" disabled={pending || activeRun !== undefined}
+          onClick={() => {
+            setPending(true)
+            setActionError(null)
+            void onTrash(taskId).then(onTrashed, (cause: unknown) => {
+              setActionError(cause instanceof Error ? cause.message : String(cause))
+            }).finally(() => { setPending(false) })
+          }}>{t('work.task.trash')}</Button>}
         {embedded ? null : <Tooltip label={t('teams.closePeek')}><Button size="sm" variant="ghost" className={css.closeButton}
           aria-label={t('teams.closePeek')} onClick={onClose}><IconCloseOutlineRegular size={16} /></Button></Tooltip>}
       </div>
@@ -143,56 +208,41 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
         <Button size="sm" variant="ghost" disabled={pending} onClick={() => { setTitleDraft(null) }}>{t('confirm.cancel')}</Button>
       </form>}
     </header>
-    <div className={css.taskContext}>
-      {task == null ? null : <dl className={css.properties}>
-        <dt>{t('teams.peek.status')}</dt><dd>{canWrite && page !== undefined && !task.human && resource.status === 'live'
-          ? <TaskStatusField page={page} hasRun={activeRun !== undefined} actions={actions} t={t} />
-          : status == null ? t('teams.none') : <StatusChip tone={STATUS_DOT[status]}>{teamTaskLabel(task, t)}</StatusChip>}</dd>
-        <dt>{t('task.assignee')}</dt><dd>
-          {owner === undefined && person === undefined ? null
-            : <Avatar avatar={ownerAvatar} name={ownerName} src={ownerAvatar.kind === 'image' ? screen.avatars[ownerAvatar.blobId] : undefined} />}
-          <span>{ownerName}</span></dd>
-        <dt>{t('teams.peek.due')}</dt><dd>{canWrite && page !== undefined ? <Input className={css.propertyInput ?? ''} type="date"
-          aria-label={t('teams.peek.due')} value={page.dueAt?.slice(0, 10) ?? ''}
-          onChange={(event) => { void actions.setDue(event.target.value === '' ? null : `${event.target.value}T00:00:00.000Z`, taskId) }} />
-          : page?.dueAt == null ? t('teams.none') : <time dateTime={page.dueAt}>{new Date(page.dueAt).toLocaleDateString()}</time>}</dd>
-        <dt>{t('task.priority')}</dt><dd>{!canWrite ? priority ?? t('teams.none') : <Input className={css.propertyInput ?? ''}
-          key={String(priority)} type="number" step={1} aria-label={t('task.priority')} defaultValue={priority ?? ''}
-          disabled={agreementDraft?.status === 'saving'} onBlur={(event) => {
-            const value = event.currentTarget.value === '' ? null : event.currentTarget.valueAsNumber
-            if (value !== priority && (value === null || Number.isSafeInteger(value))) {
-              void actions.saveAgreement({ priority: value }, agreement?.revision ?? 1, taskId, { priority: agreement?.priority ?? null })
-            }
-          }} />}</dd>
-      </dl>}
-      {resource.status !== 'failed' ? null : <p className={css.notice} role="alert">{resource.failure?.message ?? t('teams.loadFailed')}
-        <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></p>}
-      {agreementDraft?.status !== 'error' ? null : <p className={css.notice} role="alert">
-        {t('editor.saveFailed')}{' · '}{agreementDraft.issue === 'conflict' ? t('task.agreementConflict') : agreementDraft.error ?? t('task.agreementRetry')}
-        <Button size="sm" variant="ghost" onClick={() => { void actions.retryAgreement(taskId) }}>{t('editor.retry')}</Button>
-      </p>}
-      {actionError === null ? null : <p className={css.notice} role="alert">{actionError}</p>}
-      {task?.acceptanceReason == null ? null : <p className={css.notice} role="status">{teamTaskLabel(task, t)}</p>}
-      {task?.human !== false || resource.status !== 'live' || runs.length === 0 ? null : <div className={css.reviewArea}>
-        <SpaceAiReview taskId={taskId} screen={screen} t={t} actions={actions} useResource={useResource}
-          requestNativeReview={requestNativeReview} openSession={openSession} />
-      </div>}
-    </div>
-    <SegmentedTabs appearance="line" label={t('teams.taskViews')} className={css.tabs} value={tab} onChange={setTab}
-      items={[
-        { value: 'overview', label: t('teams.tab.overview'), id: `${panelId}-overview`, panelId: `${panelId}-overview-panel` },
-        { value: 'execution', label: t('teams.tab.execution'), id: `${panelId}-execution`, panelId: `${panelId}-execution-panel` },
-        { value: 'activity', label: t('teams.peek.activity'), id: `${panelId}-activity`, panelId: `${panelId}-activity-panel` },
-        { value: 'comments', label: t('comment.action'), id: `${panelId}-comments`, panelId: `${panelId}-comments-panel` },
-        { value: 'outputs', label: t('teams.tab.outputs'), id: `${panelId}-outputs`, panelId: `${panelId}-outputs-panel` },
-      ]} />
+    {workLayout ? status == null || task == null ? null : <div className={css.workState}>
+      <StateDot state={STATUS_DOT[status]} />{teamTaskLabel(task, t)}</div> : taskContext}
+    <SegmentedTabs appearance="line" label={t('teams.taskViews')} className={css.tabs} value={tab} onChange={(next) => {
+      if (next === tab) return
+      if (workLayout && next === 'activity') void actions.loadRevisionHistory(taskId)
+      if (workLayout && tab === 'activity' && screen.revisionHistory?.pageId === taskId) actions.closeRevisionHistory()
+      setTab(next)
+    }}
+    items={[
+      { value: 'overview', label: t(workLayout ? 'work.page.taskDetails' : 'teams.tab.overview'), id: `${panelId}-overview`, panelId: `${panelId}-overview-panel` },
+      { value: 'execution', label: t(workLayout ? 'work.page.taskPlanRun' : 'teams.tab.execution'), id: `${panelId}-execution`, panelId: `${panelId}-execution-panel` },
+      { value: 'activity', label: t(workLayout ? 'work.page.taskHistory' : 'teams.peek.activity'), id: `${panelId}-activity`, panelId: `${panelId}-activity-panel` },
+      ...(workLayout ? [] : [{ value: 'comments' as const, label: t('comment.action'), id: `${panelId}-comments`, panelId: `${panelId}-comments-panel` },
+        { value: 'outputs' as const, label: t('teams.tab.outputs'), id: `${panelId}-outputs`, panelId: `${panelId}-outputs-panel` }]),
+    ]} />
     <div className={css.peekBody} role="tabpanel" id={`${panelId}-${tab}-panel`} aria-labelledby={`${panelId}-${tab}`}>
+      {workLayout && tab === 'overview' ? taskContext : null}
+      {tab === 'overview' ? detailsExtra : null}
+      {tab !== 'overview' ? null : <ProjectMilestones projects={projects} taskId={taskId} t={t} />}
       {task === undefined ? resource.status === 'failed' ? null : <div className={css.loading} aria-busy="true">
         <div /><div /><div />
       </div> : <>
         {tab === 'overview' ? <>
           <section className={css.card}><h3 className={css.cardTitle}>{t('teams.section.summary')}</h3>
-            <div className={css.field}><h4>{t('task.objective')}</h4><p>{agreement?.objective || t('teams.notSet')}</p></div>
+            {workLayout && canWrite ? <label className={css.field}>
+              {t('work.page.taskDescription')}
+              <textarea key={agreement?.objective ?? ''} className={css.taskDescription} rows={4} maxLength={8000}
+                disabled={agreementDraft?.status === 'saving'} defaultValue={agreement?.objective ?? ''}
+                onBlur={(event) => {
+                  const objective = event.currentTarget.value.trim()
+                  if (objective !== (agreement?.objective ?? '')) {
+                    void actions.saveAgreement({ objective }, agreement?.revision ?? 1, taskId, { objective: agreement?.objective ?? '' })
+                  }
+                }} />
+            </label> : <div className={css.field}><h4>{t('task.objective')}</h4><p>{agreement?.objective || t('teams.notSet')}</p></div>}
             {runs.length === 0 ? null : <div className={css.field}><h4>{t('teams.progress')}</h4>
               <p className={css.progress}><StateDot state={status == null ? 'idle' : STATUS_DOT[status]} />
                 {task === null ? t('teams.notSet') : teamTaskLabel(task, t)}</p></div>}
@@ -225,8 +275,11 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
             {taskTimeline(task).map(event => <li key={event.key} data-kind={event.key}>
               <span className={css.timelineLabel}>{t(TIMELINE_LABEL[event.key])}</span>
               <time dateTime={event.at} title={new Date(event.at).toLocaleString()}>{relativeTime(event.at, now)}</time></li>)}
-          </ol></section> : null}
-        {tab === 'comments' && snapshot !== null && page !== undefined ? <SpaceComments open embedded
+          </ol>
+          {!workLayout ? null : <SpaceRevisionHistory pageId={taskId} history={screen.revisionHistory?.pageId === taskId
+            ? screen.revisionHistory : null} actions={actions} t={t} />}
+        </section> : null}
+        {(tab === 'comments' || workLayout && tab === 'overview') && snapshot !== null && page !== undefined ? <SpaceComments open embedded
           context={commentContext ?? { pageId: taskId, revisionId: page.headRevisionId, anchor: 'page', unit: 'page' }}
           comments={comments} authors={snapshot.principals.map((principal) => {
             const avatar = snapshot.agents.find(agent => agent.id === principal.id)?.avatar ?? principal.avatar
@@ -239,7 +292,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
           activeId={activeComment} actions={actions} pages={snapshot.pages} t={t}
           onSelect={setActiveComment} onOpenPage={openPage} onClose={() => { setTab('overview') }}
           onNew={() => { void startComment() }} /> : null}
-        {tab === 'execution' ? <><p className={css.hint}>{t('teams.acceptanceHint')}</p>
+        {tab === 'execution' ? <>{planExtra}<p className={css.hint}>{t('teams.acceptanceHint')}</p>
           {runs.length === 0 ? <p className={css.secondary}>{t(task?.human === true ? 'teams.humanExecution' : 'teams.noRuns')}</p>
             : runs.slice(0, runLimit).map((run) => {
               const accepted = snapshot?.acceptances.some(item => item.runId === run.id) === true
@@ -257,11 +310,32 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
             })}
           {runLimit < runs.length ? <Button size="sm" variant="ghost" onClick={() => { setRunLimit(value => value + 5) }}>{t('teams.more')}</Button> : null}
         </> : null}
-        {tab === 'outputs' && screen.spaceId !== null ? <SpaceTaskOutputs onRetry={() => { void actions.refresh() }} taskId={taskId} spaceId={screen.spaceId}
+        {(tab === 'outputs' || workLayout && tab === 'execution') && screen.spaceId !== null ? <SpaceTaskOutputs onRetry={() => { void actions.refresh() }} taskId={taskId} spaceId={screen.spaceId}
           actorId={screen.actorId ?? 'owner'} outputs={outputs} t={t} openContentReference={openContentReference} useResource={useResource} /> : null}
       </>}
     </div>
     {task != null && (humanAction !== null || activeRun !== undefined || canStart)
       ? <footer className={css.peekFooter}>{lifecycleActions}</footer> : null}
+  </section>
+}
+
+function ProjectMilestones({ projects, taskId, t }: {
+  readonly projects: readonly ProjectOverview[]
+  readonly taskId: string
+  readonly t: SpaceInjected['t']
+}) {
+  const withMilestones = projects.filter(project => project.milestones.length > 0)
+  if (withMilestones.length === 0) return null
+  return <section className={css.card} aria-label={t('work.task.projectMilestones')}>
+    <h3 className={css.cardTitle}>{t('work.task.projectMilestones')}</h3>
+    {withMilestones.map(project => <div className={css.projectMilestones} key={project.projectId}>
+      <h4>{project.title}</h4>
+      <ul>{project.milestones.map(milestone => <li key={milestone.id}>
+        <StateDot state={milestone.state === 'accepted' ? 'done' : milestone.state === 'needs_attention' ? 'warning' : 'idle'} />
+        <span>{milestone.title}
+          {milestone.taskIds.includes(taskId) ? <small>{t('work.task.milestoneLinked')}</small> : null}</span>
+        <small>{t(milestone.state === 'awaiting_acceptance' ? 'workbench.milestonePending' : `workbench.stage.${milestone.state}`)}</small>
+      </li>)}</ul>
+    </div>)}
   </section>
 }

@@ -64,6 +64,7 @@ function useItems(query: string, tab: Tab): Item[] {
       for (const n of ALL_NAV) { seen.add(n.route); out.push({ id: 'nav-' + n.id, group: 'screens', icon: n.icon, title: t(n.labelKey), ...(n.shortcut ? { sub: `g ${n.shortcut}` } : {}), preview: { hue: 'indigo', icon: n.icon, eyebrow: t(GROUP_KEY.screens), title: t(n.labelKey), rows: [[t('shell.pal.pv.route'), n.route], ...(n.shortcut ? [[t('shell.pal.hintOpen'), `g ${n.shortcut}`] as [string, ReactNode]] : [])] }, run: go(n.route) }) }
       for (const s of getScreens()) {
         if (s.hidden || s.route.includes(':') || seen.has(s.route)) continue
+        if (s.route.startsWith('/entry') || s.route.startsWith('/system') || s.route.endsWith('/new')) continue
         seen.add(s.route)
         out.push({ id: 'scr-' + s.id, group: 'screens', icon: IconFile, title: t(s.title), sub: s.route, preview: { hue: 'indigo', icon: IconFile, eyebrow: t(GROUP_KEY.screens), title: t(s.title), rows: [[t('shell.pal.pv.route'), s.route]] }, run: go(s.route) })
       }

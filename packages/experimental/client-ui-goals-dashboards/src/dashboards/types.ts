@@ -47,6 +47,35 @@ export interface DashboardPageSummary {
   readonly id: string
   readonly title: string
   readonly headRevisionId: string
+  /** Whether ordinary members inherit read access from the Space. */
+  readonly shared?: boolean
+  /** Visible metadata for the list card. */
+  readonly cardKinds?: readonly DashboardCard['kind'][]
+  /** Existing summary text, if the dashboard has a summary card. */
+  readonly summary?: string
+}
+
+/** One authoring action. Existing source definitions stay on the Host. */
+export type DashboardEdit =
+  | { readonly kind: 'add'; readonly card: Exclude<DashboardCard, { readonly kind: 'agent-summary' }> }
+  | { readonly kind: 'set-sharing'; readonly expectedShared: boolean; readonly shared: boolean }
+  | { readonly kind: 'create-summary'; readonly id: string; readonly title: string; readonly body: string }
+  | { readonly kind: 'rewrite'; readonly cardId: string; readonly body: string }
+  | { readonly kind: 'move'; readonly cardId: string; readonly direction: 'earlier' | 'later' }
+  | { readonly kind: 'remove'; readonly cardId: string }
+
+/** Optimistic head and one card authoring action. */
+export interface DashboardEditRequest {
+  readonly pageId: string
+  readonly expectedHeadId: string
+  readonly edit: DashboardEdit
+}
+
+/** Trash or restore the same dashboard revision while the caller still has access. */
+export interface DashboardTrashRequest {
+  readonly pageId: string
+  readonly expectedHeadId: string
+  readonly trashed: boolean
 }
 
 /** Labeled number used by line, bar, and pie cards. */
@@ -78,6 +107,8 @@ export type DashboardCardView =
     readonly id: string
     readonly title: string
     readonly kind: 'line' | 'bar' | 'pie'
+    /** Declared source distinguishes built-in status tokens from user-authored labels. */
+    readonly source?: DashboardChartSource
     readonly points: readonly DashboardPoint[]
     readonly status: 'ok' | 'unavailable'
     readonly truncated: boolean
@@ -133,6 +164,8 @@ export type DashboardCardView =
     readonly kind: 'agent-summary'
     readonly body: string
     readonly authorId: string
+    /** Display name when the author remains an active member of this Space. */
+    readonly authorName?: string
     readonly generatedAt: string
     readonly sources: readonly DashboardSourceView[]
   }
@@ -149,6 +182,10 @@ export type DashboardCardView =
 export interface DashboardView {
   /** Existing Space page reference. It inherits the page's access policy. */
   readonly reference?: string
+  /** Whether the current viewer may modify the dashboard. */
+  readonly canEdit?: boolean
+  /** Whether this member may change the page's inherited audience. */
+  readonly canShare?: boolean
   readonly page: DashboardPageSummary
   readonly cards: readonly DashboardCardView[]
 }
@@ -168,4 +205,33 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     /** A Space write refused the operation. */
     'dashboard/refused': { readonly reason: string }
   }
+}
+
+/** Four current metrics and their first authorized source records. */
+export interface DashboardPulse {
+  readonly tasks: {
+    readonly completed: number
+    readonly total: number
+    readonly open: number
+    readonly rows: readonly { readonly id: string; readonly title: string; readonly status: string }[]
+  }
+  readonly spend: {
+    readonly count: number
+    readonly spentUsd: number
+    readonly budgetUsd: number
+    readonly rows: readonly { readonly id: string; readonly title: string; readonly spentUsd: number; readonly budgetUsd: number }[]
+  } | null
+  readonly goals: {
+    readonly progress: number | null
+    readonly total: number
+    readonly missingMeasurements: number
+    readonly signalRisks: number
+    readonly rows: readonly { readonly id: string; readonly title: string; readonly progress: number }[]
+  } | null
+  readonly signals: {
+    readonly urgent: number
+    readonly total: number
+    readonly converted: number
+    readonly rows: readonly { readonly id: string; readonly title: string; readonly relevance: number }[]
+  } | null
 }

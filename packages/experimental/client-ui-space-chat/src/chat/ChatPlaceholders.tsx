@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Avatar } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ChatMemberView } from './types.ts'
 import css from './SpaceChat.module.css'
 
@@ -8,7 +9,7 @@ import css from './SpaceChat.module.css'
  * @returns an initial with an agent or human avatar shape.
  */
 export function ChatAvatar({ member }: { readonly member: ChatMemberView }): ReactNode {
-  return <span className={css.avatar} data-kind={member.kind} aria-hidden="true">{Array.from(member.name.trim())[0]}</span>
+  return <span className={css.avatar} aria-hidden="true"><Avatar kind={member.kind} name={member.name} size={24} /></span>
 }
 
 /**

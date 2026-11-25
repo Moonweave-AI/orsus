@@ -2,8 +2,8 @@
 import { createHash } from 'node:crypto'
 import { deadline } from '@moonweaveai/dsh-timeout'
 import type { CatalogSettings } from './config.ts'
-import { LISTING_TIMEOUT } from './listing.ts'
-import type { ModelListing } from './listing.ts'
+import { LISTING_TIMEOUT } from '@moonweaveai/dsh-llm-cantilune'
+import type { ModelListing } from '@moonweaveai/dsh-llm-cantilune'
 
 /** Host-owned inputs of one catalog instance. */
 export interface CatalogDependencies {

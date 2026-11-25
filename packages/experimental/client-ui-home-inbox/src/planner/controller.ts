@@ -1,9 +1,9 @@
 /**
- * Host controller of the Planner page. A time block is two date property values. Dragging writes them with
- * the authorized Space property writer. The page does not create property definitions and does not change `dueAt`.
+ * Planner Host controller for task date properties and persistent member-owned calendar blocks.
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/planner/controller
  */
 
+import { randomUUID } from 'node:crypto'
 import { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
@@ -14,7 +14,12 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typer
 import z from '@moonweaveai/schemastery'
 import { blockOf, canonicalInstant } from './schedule.ts'
 import { canReadResident, currentResidentRows, type ResidentProjection } from '../current-residents.ts'
-import type { PlannerLane, PlannerPlaceRequest, PlannerPlacement, PlannerTask, PlannerView } from './types.ts'
+import type { PlannerBlockDomain } from './block-storage.ts'
+import { PlannerBlockId } from './types.ts'
+import type {
+  PlannerBlock, PlannerBlockKind, PlannerCreateBlockRequest, PlannerDeleteBlockRequest, PlannerLane,
+  PlannerPlaceRequest, PlannerPlacement, PlannerTask, PlannerUpdateBlockRequest, PlannerView,
+} from './types.ts'
 
 /** Host services the controller reads. The package inject already provides them. */
 export const inject = ['spaceRegistry', 'residents', 'duties', 'verifiedSpaceMember'] as const
@@ -27,7 +32,7 @@ export interface PlannerConfig {
   readonly blockEndPropertyId: string
 }
 
-/** Validated `planner` object. Both ids default to empty, which fails a drag instead of inventing a property. */
+/** Both ids default to empty, which schedules tasks on the member's own calendar. */
 export const plannerConfig = z.object({
   planner: z.object({
     blockStartPropertyId: z.string().default(''),
@@ -60,14 +65,22 @@ interface PageRow {
   readonly status: string | null
   readonly title: string
   readonly parentId: string | null
+  readonly assigneeAgentId: string | null
 }
 
 interface SnapshotRows {
   readonly pages: readonly PageRow[]
+  readonly agents?: readonly { readonly id: string; readonly name: string }[]
   readonly taskMeta: readonly { readonly pageId: string; readonly ownerPrincipalId?: string | null; readonly verificationFor?: unknown }[]
+  readonly projects: readonly { readonly projectId: string; readonly purpose?: 'inbox' | undefined }[]
+  readonly taskRelations: readonly { readonly taskPageId: string; readonly primaryProjectId: string | null }[]
   readonly principals: readonly { readonly id: string; readonly kind: string }[]
   readonly propertyValues: readonly { readonly pageId: string; readonly propertyId: string; readonly text: string }[]
-  readonly pageMeta: readonly { readonly pageId: string; readonly properties?: readonly PropertyDefinition[] }[]
+  readonly pageMeta: readonly {
+    readonly pageId: string
+    readonly createdBy?: string | null
+    readonly properties?: readonly PropertyDefinition[]
+  }[]
   readonly databases: readonly { readonly pageId: string; readonly properties: readonly PropertyDefinition[] }[]
 }
 
@@ -79,9 +92,9 @@ export class PlannerController extends TypertRemoteService {
 
   /**
    * @param ctx - Host context carrying the services in {@link inject}.
-   * @param config - Home ledger limit and the two date property ids.
+   * @param config - Home ledger limit, date property ids, and durable block storage.
    */
-  constructor(ctx: Context, private readonly config: PlannerControllerConfig) {
+  constructor(ctx: Context, private readonly config: PlannerControllerConfig & { readonly blocks: PlannerBlockDomain }) {
     super(ctx, 'planner')
   }
 
@@ -107,12 +120,13 @@ export class PlannerController extends TypertRemoteService {
       tasks: this.tasks(current, snapshot),
       lanes,
       propertiesConfigured: this.propertyIds() !== undefined,
+      ...(this.usesPersonalTaskBlocks() ? { personalTaskBlocks: true } : {}),
     }
   }
 
   /**
-   * Write the block start and end onto the task's configured date properties.
-   * A missing property or a property that is not type `date` fails before either write.
+   * Place a task on the member's own calendar or write its configured date properties.
+   * Partially configured or invalid properties fail before either property write.
    * @param request - the task, the two instants, and the texts the page displayed.
    * @param signal - cancels pending writes when the member loses access. A committed start stays written.
    * @returns the canonical instants that were stored.
@@ -122,6 +136,10 @@ export class PlannerController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.authenticate()
     const parsed = parsePlace(request)
+    if (this.usesPersonalTaskBlocks()) {
+      await this.placePersonalTask(member, parsed, signal)
+      return { pageId: parsed.pageId, start: parsed.start, end: parsed.end }
+    }
     const snapshot = this.snapshot(member)
     const row = this.requirePlaceTask(snapshot, parsed.pageId, member.principalId)
     try {
@@ -151,6 +169,124 @@ export class PlannerController extends TypertRemoteService {
     return { pageId: parsed.pageId, start: parsed.start, end: parsed.end }
   }
 
+  /**
+   * List the calling member's planner time blocks in start-time order.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns member-scoped time blocks sorted by start instant.
+   */
+  @Remote
+  async listBlocks(signal: AbortSignal): Promise<readonly PlannerBlock[]> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const rows = [...this.config.blocks.table('blocks').entries()]
+      .flatMap(([, row]) => belongsTo(row, member) ? [row] : [])
+    const snapshot = rows.some(row => row.taskId !== undefined) ? this.snapshot(member) : undefined
+    return rows
+      .filter(row => row.taskId === undefined || (snapshot !== undefined
+        && this.visibleLinkedTask(snapshot, row.taskId, row.placement, member.principalId)))
+      .map((row) => {
+        const proposedByName = row.proposedBy === undefined ? undefined : snapshot?.agents?.find(agent => agent.id === row.proposedBy)?.name
+        return { ...publicBlock(row), ...(proposedByName === undefined ? {} : { proposedByName }) }
+      })
+      .sort((a, b) => Date.parse(a.start) - Date.parse(b.start) || a.id.localeCompare(b.id))
+  }
+
+  /**
+   * Create a new planner time block for the calling member.
+   * @param request - title, kind, instants, and optional task link.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the newly stored time block.
+   */
+  @Remote
+  async createBlock(request: PlannerCreateBlockRequest, signal: AbortSignal): Promise<PlannerBlock> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const title = typeof request?.title === 'string' ? request.title.trim() : ''
+    if (title.length === 0) throw invalidRequest('title')
+    if (!isScheduledKind(request?.kind)) throw invalidRequest('kind')
+    const start = canonicalInstant(request.start)
+    const end = canonicalInstant(request.end)
+    if (start === undefined || end === undefined) throw invalidRequest('instant')
+    if (Date.parse(end) <= Date.parse(start)) throw invalidRequest('order')
+    const taskId = request.taskId?.trim()
+    if (taskId === '') throw invalidRequest('task')
+    const block: PlannerBlock = {
+      id: PlannerBlockId(randomUUID()),
+      title,
+      kind: request.kind,
+      start,
+      end,
+      ...(taskId === undefined ? {} : { taskId }),
+    }
+    return await this.config.blocks.transaction((transaction) => {
+      this.assertMember(member, signal)
+      if (taskId !== undefined && !this.visibleLinkedTask(this.snapshot(member), taskId, undefined, member.principalId)) {
+        throw invalidRequest('task')
+      }
+      transaction.table('blocks').put(block.id, { ...block, spaceId: member.spaceId, principalId: member.principalId })
+      return block
+    })
+  }
+
+  /**
+   * Update an existing planner time block (move, resize, rename, or promote a proposal).
+   * @param request - block id and fields to change.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the updated time block.
+   */
+  @Remote
+  async updateBlock(request: PlannerUpdateBlockRequest, signal: AbortSignal): Promise<PlannerBlock> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    return await this.config.blocks.transaction((transaction) => {
+      this.assertMember(member, signal)
+      const table = transaction.table('blocks')
+      const existing = table.get(request.id)
+      if (existing === undefined || !belongsTo(existing, member)) throw invalidRequest('block')
+      if (existing.taskId !== undefined
+        && !this.visibleLinkedTask(this.snapshot(member), existing.taskId, existing.placement, member.principalId)) {
+        throw invalidRequest('task')
+      }
+      const title = request.title === undefined ? existing.title : request.title.trim()
+      if (title.length === 0) throw invalidRequest('title')
+      const kind = request.kind ?? existing.kind
+      const start = request.start === undefined ? existing.start : canonicalInstant(request.start)
+      const end = request.end === undefined ? existing.end : canonicalInstant(request.end)
+      if (!isScheduledKind(kind)) throw invalidRequest('kind')
+      if (existing.placement === true && kind !== 'task') throw invalidRequest('kind')
+      if (start === undefined || end === undefined) throw invalidRequest('instant')
+      if (Date.parse(end) <= Date.parse(start)) throw invalidRequest('order')
+      const updated = { ...existing, title, kind, start, end }
+      table.put(existing.id, updated)
+      return publicBlock(updated)
+    })
+  }
+
+  /**
+   * Delete a planner time block owned by the calling member.
+   * @param request - block id to remove.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the removed block identifier.
+   */
+  @Remote
+  async deleteBlock(request: PlannerDeleteBlockRequest, signal: AbortSignal): Promise<{ readonly id: PlannerBlockId }> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    return await this.config.blocks.transaction((transaction) => {
+      this.assertMember(member, signal)
+      const table = transaction.table('blocks')
+      const existing = table.get(request.id)
+      if (existing === undefined || !belongsTo(existing, member)) throw invalidRequest('block')
+      table.delete(existing.id)
+      return { id: existing.id }
+    })
+  }
+
+  private assertMember(member: VerifiedSpaceMember, signal: AbortSignal): void {
+    signal.throwIfAborted()
+    if (!belongsTo(member, this.authenticate())) throw unauthenticated('authenticated Space member peer changed')
+  }
+
   private authenticate(): VerifiedSpaceMember {
     const invocation = this.ctx.invocation
     if (invocation === undefined) throw unauthenticated('invocation context is missing')
@@ -161,6 +297,35 @@ export class PlannerController extends TypertRemoteService {
 
   private snapshot(member: VerifiedSpaceMember): SnapshotRows {
     return this.ctx.spaceRegistry.snapshot(member.spaceId, member.principalId)
+  }
+
+  private usesPersonalTaskBlocks(): boolean {
+    return this.config.planner.blockStartPropertyId.trim() === '' && this.config.planner.blockEndPropertyId.trim() === ''
+  }
+
+  private async placePersonalTask(
+    member: VerifiedSpaceMember, placement: ReturnType<typeof parsePlace>, signal: AbortSignal,
+  ): Promise<void> {
+    await this.config.blocks.transaction((transaction) => {
+      this.assertMember(member, signal)
+      const task = this.requirePlaceTask(this.snapshot(member), placement.pageId, member.principalId)
+      const table = transaction.table('blocks')
+      const existing = [...table.entries()]
+        .find(([, row]) => row.placement === true && row.taskId === task.id && belongsTo(row, member))?.[1]
+      if (existing?.start === placement.start && existing.end === placement.end) return
+      if ((existing?.start ?? null) !== placement.expectedStart || (existing?.end ?? null) !== placement.expectedEnd) {
+        throw invalidRequest('stale-placement')
+      }
+      const id = existing?.id ?? PlannerBlockId(randomUUID())
+      table.put(id, { id, taskId: task.id, title: task.title, start: placement.start, end: placement.end,
+        kind: 'task', placement: true, spaceId: member.spaceId, principalId: member.principalId })
+    })
+  }
+
+  private visibleLinkedTask(snapshot: SnapshotRows, id: string, placement: true | undefined, principalId: string): boolean {
+    const task = snapshot.pages.find(page => page.id === id)
+    return task !== undefined && (placement === true ? eligible(task, snapshot, principalId) : activeTask(task)
+      && snapshot.taskMeta.find(meta => meta.pageId === id)?.verificationFor == null)
   }
 
   private propertyIds(): { readonly start: string; readonly end: string } | undefined {
@@ -275,12 +440,24 @@ function storedText(snapshot: SnapshotRows, pageId: string, propertyId: string):
 }
 
 function eligible(page: PageRow, snapshot: SnapshotRows, principalId: string): boolean {
-  if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || SKIPPED_STATUS.has(page.status)) return false
+  if (!activeTask(page)) return false
   const meta = snapshot.taskMeta.find(item => item.pageId === page.id)
   if (meta === undefined || meta.verificationFor != null) return false
-  if (meta.ownerPrincipalId !== principalId) return false
+  if (meta.ownerPrincipalId !== principalId
+    && (meta.ownerPrincipalId != null || !ownInboxCapture(page, snapshot, principalId))) return false
   const owner = snapshot.principals.find(person => person.id === principalId)
   return owner !== undefined && (owner.kind === 'local-user' || owner.kind === 'account')
+}
+
+function ownInboxCapture(page: PageRow, snapshot: SnapshotRows, principalId: string): boolean {
+  if (page.assigneeAgentId !== null || snapshot.pageMeta.find(item => item.pageId === page.id)?.createdBy !== principalId) return false
+  const inbox = snapshot.projects.find(project => project.purpose === 'inbox')
+  return inbox !== undefined
+    && snapshot.taskRelations.find(item => item.taskPageId === page.id)?.primaryProjectId === inbox.projectId
+}
+
+function activeTask(page: PageRow): boolean {
+  return page.kind === 'task' && page.lifecycle === 'active' && page.status !== null && !SKIPPED_STATUS.has(page.status)
 }
 
 function threadLimit(config: unknown): number | undefined {
@@ -322,6 +499,20 @@ function unauthenticated(reason: string): RemoteError<'planner/unauthenticated'>
 
 function invalidRequest(reason: string): RemoteError<'planner/invalid-request'> {
   return new RemoteError('planner/invalid-request', `Planner request was rejected: ${reason}`, { reason })
+}
+
+function belongsTo(row: { readonly spaceId: string; readonly principalId: string }, member: VerifiedSpaceMember): boolean {
+  return row.spaceId === member.spaceId && row.principalId === member.principalId
+}
+
+function publicBlock({
+  spaceId: _space, principalId: _principal, placement: _placement, ...block
+}: PlannerBlock & { spaceId: string; principalId: string; placement?: true | undefined }): PlannerBlock {
+  return block
+}
+
+function isScheduledKind(value: unknown): value is Exclude<PlannerBlockKind, 'proposal'> {
+  return value === 'task' || value === 'event' || value === 'focus'
 }
 
 export default PlannerController

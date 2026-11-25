@@ -30,12 +30,6 @@
   background: var(--dsw-specific-sidebar-fill);
 }
 
-:global([data-windows-titlebar]) .centerCol {
-  background: var(--dsw-alias-bg-base);
-  border-radius: var(--dsh-windows-content-radius) 0 0 0;
-  corner-shape: round;
-}
-
 :global([data-windows-titlebar]) .frame::before {
   content: '';
   position: absolute;
@@ -62,14 +56,243 @@
 }
 
 .centerCol {
+  --dsh-trail-row-size: 36px;
   min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  margin: 8px 8px 8px 0;
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dsx-surface);
+  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-sm), var(--dsx-sh-inset);
 }
 
-/* macOS keeps the native frame transparent; each content column paints its
-   own flat theme surface without a sidebar/center separator. */
+.responsiveNavigation { grid-column: 1 / -1; }
+
+.frame[data-drawer] {
+  grid-template-rows: 44px minmax(0, 1fr) auto;
+}
+
+.frame[data-mobile] {
+  --dsh-frame-navigation-inset: 56px;
+  grid-template-rows: var(--dsh-mobile-chrome, 0px) minmax(0, 1fr) auto var(--dsh-frame-navigation-inset);
+}
+
+.mobileChrome {
+  grid-area: 1 / 1 / 2 / -1;
+  height: var(--dsh-frame-top-clearance);
+}
+
+.frame[data-drawer] .sidebarCol {
+  position: fixed;
+  inset: var(--dsh-frame-chrome-top, 0px) auto 0 0;
+  z-index: 19;
+  width: min(288px, 86vw);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--dsx-dur-calm) var(--dsx-ease-out), visibility var(--dsx-dur-calm);
+}
+
+.frame[data-drawer-open] .sidebarCol {
+  visibility: visible;
+  transform: none;
+  box-shadow: var(--dsx-elevation-dialog);
+}
+
+.scrim {
+  position: fixed;
+  z-index: 18;
+  inset: var(--dsh-frame-chrome-top, 0px) 0 0;
+  padding: 0;
+  border: 0;
+  background: var(--dsx-scrim);
+  cursor: pointer;
+}
+
+.frame[data-drawer] .centerCol {
+  --dsh-frame-top-clearance: 0px;
+  grid-area: 2 / 2;
+  margin: 0 8px 8px;
+}
+
+.frame[data-drawer] .rightbarCol { grid-area: 2 / 3; }
+.frame[data-drawer] .bottomRow { grid-row: 3; }
+.frame[data-drawer] .handle { grid-row: 2; }
+
+.frame[data-mobile] .centerCol {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.frame[data-mobile] .responsiveNavigation { grid-row: 4; }
+
+:global([data-platform='darwin']) .frame[data-mobile] {
+  --dsh-mobile-chrome: var(--dsh-frame-top-clearance);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame[data-drawer] .sidebarCol { transition: none; }
+}
+
+.mainPanel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.mainPanel[data-panel-entering] {
+  animation: panel-enter var(--ds-transition-duration-normal, 160ms) ease-out both;
+}
+
+.centerCol:has([data-shell-hide-trail]) > .trailBar,
+.frame:has(.mainPanel [data-shell-hide-bottom]) > .bottomRow {
+  display: none;
+}
+
+@keyframes panel-enter {
+  from { opacity: 0; }
+}
+
+.trailBar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  min-block-size: var(--dsh-trail-row-size, 36px);
+  padding-inline: 20px;
+  border-block-end: 0.5px solid var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.trailBar + .mainPanel {
+  --dsh-hero-trail-inset: var(--dsh-trail-row-size);
+}
+
+.trailBack,
+.trailLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 24px;
+  padding-inline: 6px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.trailBack { color: var(--dsw-alias-label-primary); }
+
+.trailBack:focus-visible,
+.trailLink:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.trailLink {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trailCrumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+}
+
+.trailSegment {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-inline-size: 2rem;
+}
+
+.trailArrow {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-block-start: 1px solid currentColor;
+  border-inline-end: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.trailArrow[data-back] { transform: rotate(225deg); }
+
+.trailCurrent {
+  flex: 1 0 4rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary);
+}
+
+.trailFailure {
+  position: absolute;
+  z-index: 1;
+  inset: 100% 0 auto;
+  padding: 8px 20px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+}
+
+.standaloneTrailFailure {
+  flex: none;
+  margin: 0;
+  padding: 8px 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.trailBar[data-dialog-trail] {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding-block: 4px;
+}
+
+.trailBar[data-dialog-trail] .trailCrumbs {
+  flex: 1;
+}
+
+.trailBar[data-dialog-trail] .trailFailure {
+  position: static;
+  flex-basis: 100%;
+  padding: 0 0 4px;
+  background: transparent;
+}
+
+:global([data-platform='darwin']) .trailBar:not([data-dialog-trail]) {
+  margin-block-start: var(--dsh-frame-top-clearance);
+}
+
+:global([data-platform='darwin']) .trailBar + .mainPanel {
+  --dsh-frame-top-clearance: 0px;
+}
+
+@media (hover: hover) {
+  .trailBack:not(:disabled):hover,
+  .trailLink:not(:disabled):hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mainPanel[data-panel-entering] { animation: none; }
+}
+
+/* The native frame retains the window's backdrop around the inset panel. */
 :global([data-platform='darwin']) .frame {
   background: transparent;
 }
@@ -103,8 +326,10 @@
   --dsh-frame-chrome-top: 0px;
 }
 
-:global([data-platform='darwin']) .centerCol {
-  background: var(--dsw-alias-bg-base);
+/* Native controls live outside the main column while the wide sidebar is open. */
+:global([data-platform='darwin']) .frame:not([data-drawer], [data-sidebar-collapsed]) .centerCol,
+:global([data-windows-titlebar]) .centerCol {
+  --dsh-frame-top-clearance: 0px;
 }
 
 /* The right track paints the base ground on the transparent frame: while the
@@ -116,10 +341,10 @@
   background: var(--dsw-alias-bg-base);
 }
 
-/* The darwin closed sidebar has no rail: the centre reaches the window edge,
-   where a separator would draw a seam against nothing. */
-:global([data-platform='darwin']) [data-sidebar-collapsed] .centerCol {
-  border-left: none;
+/* A zero-width native sidebar still leaves an outer inset on wide windows. */
+:global([data-platform='darwin']) .frame[data-sidebar-collapsed]:not([data-drawer]) .centerCol,
+:global([data-windows-titlebar]) .frame[data-sidebar-collapsed]:not([data-drawer]) .centerCol {
+  margin-inline-start: 8px;
 }
 
 /* Published while the shell.leading seat is mounted (same condition as the
@@ -128,7 +353,7 @@
    the frame's left edge — traffic lights to x 68, controls at x 88
    (28 + 8 + 28), then 8px of air. Main panels whose content reaches the
    top-left corner pad by this. */
-:global([data-platform='darwin']) .frame[data-sidebar-collapsed] {
+:global([data-platform='darwin']) .frame[data-sidebar-collapsed]:not([data-drawer]) {
   --dsh-frame-leading-clearance: 160px;
 }
 
@@ -137,7 +362,7 @@
    only the controls (12 + 28 + 8 + 28 + 8). The 12px start matches the
    expanded sidebar strip's inline padding (ui-sidebar .topStrip), so
    collapsing never shifts the toggle. */
-:global([data-platform='darwin'][data-fullscreen]) .frame[data-sidebar-collapsed] {
+:global([data-platform='darwin'][data-fullscreen]) .frame[data-sidebar-collapsed]:not([data-drawer]) {
   --dsh-frame-leading-clearance: 84px;
 }
 

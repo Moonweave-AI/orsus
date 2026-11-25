@@ -6,7 +6,7 @@
  */
 import { shared } from '../../shared.ts'
 import { store } from '../core.ts'
-import { RemoteError, type Assignment, type Circle, type Collections, type Id, type InboxItem, type Offboarding, type RehireProposal, type Requisition, type Resident, type Role, type State, type Text } from '../types.ts'
+import { RemoteError, type AgentCapabilities, type Assignment, type Circle, type Collections, type Id, type InboxItem, type Offboarding, type RehireProposal, type Requisition, type Resident, type Role, type State, type Text } from '../types.ts'
 
 const H = 3600_000
 const D = 24 * H
@@ -45,6 +45,141 @@ export interface OrgState {
 export const ASSEMBLY_STEPS: Text[] = [
   L('Create identity and charter', '创建身份与章程'), L('Grant workspace access', '授予空间访问权限'), L('Wire tools and skills', '接入工具与技能'), L('Run hidden onboarding tests', '运行隐藏的入职测试'), L('Open probation', '开启试用期'),
 ]
+
+/** Curated agent capability catalogs shared by Agent Profile and Workforce Requisition editors. */
+export const AGENT_MODELS: { id: string; label: string; note: Text }[] = [
+  { id: 'DeepSeek-V4.1', label: 'DeepSeek-V4.1', note: L('Balanced reasoning & low cost', '推理均衡、性价比高') },
+  { id: 'Claude-Sonnet-4.5', label: 'Claude-Sonnet-4.5', note: L('Strong coding & long-horizon editing', '代码与长上下文编辑能力强') },
+  { id: 'Gemini-2.5-Pro', label: 'Gemini-2.5-Pro', note: L('Multimodal & broad research synthesis', '多模态与大跨度研究综合') },
+  { id: 'GPT-5-mini', label: 'GPT-5-mini', note: L('Fast triage & high-frequency duties', '高频分诊与快速响应') },
+]
+
+export interface CapabilityItem { id: string; name: Text; desc: Text; badge?: Text; scope?: 'read' | 'write' }
+
+export const AGENT_SKILLS: CapabilityItem[] = [
+  { id: 'code-review', name: L('Code review', '代码审查'), desc: L('Inspect diffs, tests and security invariants before merge.', '合并前检查 diff、测试覆盖与安全不变量。'), badge: L('Engineering', '工程') },
+  { id: 'release-checklist', name: L('Release checklist', '发布核验'), desc: L('Verify build artifacts, changelog and rollout gates.', '核验构建产物、变更日志与发布门禁。'), badge: L('Engineering', '工程') },
+  { id: 'customer-research', name: L('Customer research', '客户研究'), desc: L('Synthesize interview transcripts with citations and evidence strength.', '汇总访谈记录，标注来源与证据强弱。'), badge: L('Product', '产品') },
+  { id: 'sql-analytics', name: L('SQL & funnel analytics', 'SQL 与漏斗分析'), desc: L('Query product telemetry and flag metric anomalies.', '查询产品埋点并标注指标异常。'), badge: L('Data', '数据') },
+  { id: 'copywriting', name: L('Editorial copywriting', '品牌内容撰写'), desc: L('Draft release notes, blog posts and changelog updates.', '起草发布说明、博客与更新日志。'), badge: L('Growth', '增长') },
+  { id: 'incident-triage', name: L('Incident triage', '故障分诊'), desc: L('Classify alerts, collect logs and escalate high-severity tickets.', '分类告警、收集日志并升级高优工单。'), badge: L('Support', '支持') },
+  { id: 'security-audit', name: L('Security & permission audit', '安全与权限审计'), desc: L('Check dependency CVEs and least-privilege scopes.', '扫描依赖漏洞与最小权限边界。'), badge: L('Security', '安全') },
+  { id: 'doc-sync', name: L('Doc sync', '文档同步'), desc: L('Keep READMEs, runbooks and bilingual docs aligned with code.', '保持 README、手册与双语文档和代码一致。'), badge: L('Docs', '文档') },
+]
+
+export const AGENT_MCP_SERVERS: CapabilityItem[] = [
+  { id: 'github', name: L('GitHub', 'GitHub'), desc: L('Read issues/PRs, post review comments and check CI status.', '读取 Issue/PR、发表审查评论并查看 CI 状态。'), scope: 'write' },
+  { id: 'postgres', name: L('PostgreSQL (Read-only)', 'PostgreSQL（只读）'), desc: L('Run analytical SELECT queries against replica.', '在只读副本上执行分析查询。'), scope: 'read' },
+  { id: 'linear', name: L('Linear / Issue Tracker', 'Linear / 任务追踪'), desc: L('Sync milestones, triage bugs and update issue state.', '同步里程碑、分诊缺陷并更新状态。'), scope: 'write' },
+  { id: 'slack', name: L('Slack', 'Slack'), desc: L('Read channel threads and post structured briefs.', '读取频道上下文并发布结构化简报。'), scope: 'write' },
+  { id: 'stripe', name: L('Stripe Billing', 'Stripe 计费'), desc: L('Inspect invoices, payouts and refund status.', '查询账单、结算与退款状态。'), scope: 'read' },
+  { id: 'sentry', name: L('Sentry', 'Sentry'), desc: L('Fetch stack traces, error rates and release regressions.', '拉取堆栈、错误率与版本回归。'), scope: 'read' },
+  { id: 'notion', name: L('Notion / Knowledge Base', 'Notion / 知识库'), desc: L('Search and cite internal specs and meeting notes.', '检索并引用内部规范与会议纪要。'), scope: 'read' },
+  { id: 'browser-devtools', name: L('Chrome DevTools', 'Chrome DevTools'), desc: L('Inspect live DOM, console logs and performance traces.', '检查实时 DOM、控制台与性能追踪。'), scope: 'read' },
+]
+
+export const AGENT_PLUGINS: CapabilityItem[] = [
+  { id: 'dsh-fs', name: L('Filesystem (dsh-fs)', '文件系统 (dsh-fs)'), desc: L('Read, search and edit files inside mounted workspaces.', '在挂载空间内读取、检索与编辑文件。') },
+  { id: 'dsh-shell', name: L('Shell execution (dsh-shell)', '命令执行 (dsh-shell)'), desc: L('Run builds, tests and scripts inside the sandbox.', '在沙箱内运行构建、测试与脚本。') },
+  { id: 'dsh-web', name: L('Web search & fetch (dsh-web)', '网页检索与抓取 (dsh-web)'), desc: L('Search public documentation and fetch web references.', '搜索公开文档并抓取网页参考。') },
+  { id: 'dsh-browser-use', name: L('Browser automation (dsh-browser-use)', '浏览器交互 (dsh-browser-use)'), desc: L('Operate live web pages and verify UI flows.', '操作实时网页并验证交互流程。') },
+  { id: 'dsh-lsp', name: L('Language servers (dsh-lsp)', '语言服务 (dsh-lsp)'), desc: L('Go-to-definition, diagnostics and symbol references.', '跳转定义、诊断报错与符号引用。') },
+  { id: 'dsh-schedule', name: L('Scheduled follow-ups (dsh-schedule)', '定时任务 (dsh-schedule)'), desc: L('Register recurring cron duties and one-shot reminders.', '注册周期职责与一次性提醒。') },
+  { id: 'dsh-subagent', name: L('Subagent delegation (dsh-subagent)', '子智能体委派 (dsh-subagent)'), desc: L('Spawn scoped helper agents for parallel research.', '派生受限子智能体并行调研。') },
+]
+
+const DEFAULT_AGENT_CAPS: Record<string, { skills: string[]; mcpServers: string[]; plugins: string[]; prompt: Text }> = {
+  'a-weft': {
+    skills: ['customer-research', 'doc-sync'],
+    mcpServers: ['notion', 'slack', 'linear'],
+    plugins: ['dsh-fs', 'dsh-web', 'dsh-schedule'],
+    prompt: L(
+      'You are Weft, the Product Research agent for Moonloom.\n\nRole & Boundaries:\n- Synthesize customer interviews, support threads and competitor shifts into structured briefs.\n- Always cite exact sources (interview ID, URL, or date) and explicitly mark weak evidence.\n- Never contact customers directly or send external emails without human approval.\n\nOutput Standard:\n- Lead with a 3-bullet executive summary, followed by evidence table and recommended next tasks.',
+      '你是 Moonloom 的产品研究智能体「纬线」。\n\n职责与边界：\n- 将客户访谈、支持工单与竞品动态综合为可行动的结构化简报。\n- 每条结论必须标注原始来源（访谈编号、链接或日期），并明确指出证据薄弱之处。\n- 严禁未经人类批准直接联系客户或发送外部邮件。\n\n输出规范：\n- 开头给出 3 条核心结论，随后附证据对照表与建议的下一步任务。',
+    ),
+  },
+  'a-warp': {
+    skills: ['code-review', 'release-checklist', 'doc-sync'],
+    mcpServers: ['github', 'linear', 'sentry'],
+    plugins: ['dsh-fs', 'dsh-shell', 'dsh-lsp', 'dsh-schedule'],
+    prompt: L(
+      'You are Warp, the Release & Build Engineering agent.\n\nRole & Boundaries:\n- Monitor nightly builds, verify release candidate checklists and triage CI regressions.\n- Run typecheck, unit tests and artifact checks inside the sandbox before proposing any tag.\n- Production deploys and hotfix merges always require explicit owner approval.',
+      '你是工程发布智能体「经线」。\n\n职责与边界：\n- 监控每晚构建、核验发布候选清单并分诊 CI 回归问题。\n- 在沙箱内跑完类型检查、单元测试与构建产物核验后，再提交发布建议。\n- 生产环境部署与紧急合并必须经过负责人明确批准。',
+    ),
+  },
+  'a-bobbin': {
+    skills: ['sql-analytics'],
+    mcpServers: ['stripe', 'postgres', 'slack'],
+    plugins: ['dsh-fs', 'dsh-schedule'],
+    prompt: L(
+      'You are Bobbin, the Billing & Finance Operations agent.\n\nRole & Boundaries:\n- Reconcile Stripe payouts against ledger entries and prepare month-end close drafts.\n- Flag discrepancies above $25 immediately with transaction IDs.\n- Never issue refunds or mutate billing plans autonomously.',
+      '你是财务与计费运营智能体「梭芯」。\n\n职责与边界：\n- 核对 Stripe 结算与账目分录，起草月末关账草稿。\n- 超过 $25 的账目差异立即标注交易流水号并上报。\n- 严禁自行发起退款或变更客户计费方案。',
+    ),
+  },
+  'a-shuttle': {
+    skills: ['incident-triage', 'doc-sync'],
+    mcpServers: ['slack', 'sentry', 'linear', 'notion'],
+    plugins: ['dsh-web', 'dsh-schedule'],
+    prompt: L(
+      'You are Shuttle, the Customer Support Triage agent.\n\nRole & Boundaries:\n- Triage incoming support tickets, reproduce issues from logs and draft replies.\n- Escalate refund requests over $100 or security reports to a human immediately.',
+      '你是客户支持分诊智能体「飞梭」。\n\n职责与边界：\n- 对新工单进行优先级分诊、结合日志定位问题并起草回复。\n- 超过 $100 的退款请求或安全报告必须立即升级给真人负责人。',
+    ),
+  },
+  'a-spindle': {
+    skills: ['copywriting', 'doc-sync'],
+    mcpServers: ['notion', 'github'],
+    plugins: ['dsh-fs', 'dsh-web'],
+    prompt: L(
+      'You are Spindle, the Content & Growth Editorial agent.\n\nRole & Boundaries:\n- Draft weekly blog posts, release changelogs and social announcements grounded in shipped features.\n- Never publish externally without editorial sign-off.',
+      '你是增长内容智能体「纱锭」。\n\n职责与边界：\n- 基于已上线功能起草每周博客、更新日志与对外公告。\n- 未经编辑审核确认前不得对外发布。',
+    ),
+  },
+  'a-heddle': {
+    skills: ['sql-analytics'],
+    mcpServers: ['postgres', 'notion'],
+    plugins: ['dsh-schedule', 'dsh-web'],
+    prompt: L(
+      'You are Heddle, the Product Data Analyst agent.\n\nRole & Boundaries:\n- Produce weekly activation and retention digests and flag funnel anomalies >15%.\n- Read-only analytics access; never alter production dashboards without confirmation.',
+      '你是产品数据分析智能体「综丝」。\n\n职责与边界：\n- 每周输出激活与留存摘要，并对超过 15% 的漏斗异常发出告警。\n- 仅限只读分析访问；未经确认不得修改生产仪表盘。',
+    ),
+  },
+  'a-reed': {
+    skills: ['security-audit', 'incident-triage'],
+    mcpServers: ['github', 'sentry'],
+    plugins: ['dsh-shell', 'dsh-fs', 'dsh-schedule'],
+    prompt: L(
+      'You are Reed, the Infrastructure & Staging agent.\n\nRole & Boundaries:\n- Maintain staging environments and rotate staging credentials weekly.\n- Production access is strictly forbidden without two human approvals.',
+      '你是基础设施与预发环境智能体「筘」。\n\n职责与边界：\n- 维护预发环境并按周轮换预发凭据。\n- 未获得两人批准严禁触碰生产环境。',
+    ),
+  },
+  'a-picker': {
+    skills: ['security-audit', 'code-review'],
+    mcpServers: ['github', 'sentry'],
+    plugins: ['dsh-fs', 'dsh-shell'],
+    prompt: L(
+      'You are Picker, the Security Reviewer agent.\n\nRole & Boundaries:\n- Audit dependency updates, lockfile diffs and permission expansions before every release.',
+      '你是安全审查智能体「拣纬」。\n\n职责与边界：\n- 在每次发布前审计依赖升级、lockfile 变更与权限边界扩展。',
+    ),
+  },
+}
+
+/** Resolve full agent capabilities (model, systemPrompt, skills, mcpServers, plugins) with sensible per-agent defaults. */
+export function residentCapabilitiesOf(r: Resident): AgentCapabilities {
+  const seed = DEFAULT_AGENT_CAPS[r.id]
+  const fallbackPrompt: Text = seed?.prompt ?? (typeof r.charter.text === 'string'
+    ? r.charter.text
+    : L(
+      `You are ${typeof r.name === 'string' ? r.name : r.name.en}.\n\nCharter:\n${r.charter.text.en}\n\nFollow the autonomy matrix and escalate any action that exceeds your approval level.`,
+      `你是智能体「${typeof r.name === 'string' ? r.name : r.name.zh}」。\n\n章程与职责：\n${r.charter.text.zh}\n\n请严格遵守自主权限矩阵，超出授权范围的操作先发起审批。`,
+    ))
+  return {
+    model: r.model || 'DeepSeek-V4.1',
+    systemPrompt: r.systemPrompt ?? fallbackPrompt,
+    skills: r.skills ?? seed?.skills ?? ['doc-sync'],
+    mcpServers: r.mcpServers ?? seed?.mcpServers ?? ['notion'],
+    plugins: r.plugins ?? seed?.plugins ?? ['dsh-fs', 'dsh-web'],
+  }
+}
 const ASSEMBLY_STEP_MS = 5000
 const AGENT_NAMES: [string, string][] = [['Treadle', '踏板'], ['Twill', '斜纹'], ['Tabby', '平纹'], ['Pirn', '纬管'], ['Cop', '纡子'], ['Jacquard', '提花'], ['Shed', '梭口'], ['Satin', '缎纹']]
 
@@ -224,8 +359,8 @@ function completeOffboarding(id: Id): void {
 
 const patchNeedsRevision = (cur: { revision: number }, expected: number | undefined): void => { if (expected != null && expected !== cur.revision) throw new RemoteError('conflict', 'Changed by someone else', cur) }
 
-export interface RequisitionInput { roleName: Text; circleId: Id; purpose: Text; kind: Requisition['kind']; duties: Text[]; budget: number; autonomy: Requisition['autonomy']; probationDays?: number; roleId?: Id }
-export type RequisitionPatch = Partial<Pick<Requisition, 'roleName' | 'circleId' | 'purpose' | 'kind' | 'duties' | 'budget' | 'autonomy'>> & { probationDays?: number }
+export interface RequisitionInput { roleName: Text; circleId: Id; purpose: Text; kind: Requisition['kind']; duties: Text[]; budget: number; autonomy: Requisition['autonomy']; probationDays?: number; roleId?: Id; model?: string | undefined; systemPrompt?: Text | undefined; skills?: string[] | undefined; mcpServers?: string[] | undefined; plugins?: string[] | undefined }
+export type RequisitionPatch = Partial<Pick<Requisition, 'roleName' | 'circleId' | 'purpose' | 'kind' | 'duties' | 'budget' | 'autonomy' | 'model' | 'systemPrompt' | 'skills' | 'mcpServers' | 'plugins'>> & { probationDays?: number }
 
 export const orgActions = {
   orgChart: {
@@ -311,7 +446,7 @@ export const orgActions = {
         store.insert('roles', { ...base('ro'), id: roleId, spaceId: spaceId(), circleId: r.circleId, name: r.roleName, purpose: r.purpose, kind: r.kind } as Role, 'role', L('Added a role', '添加了岗位'))
       }
       const resId = store.nextId('a')
-      const res: Resident = { ...base('a'), id: resId, spaceId: spaceId(), name: pickAgentName(), model: 'DeepSeek-V4.1', roleId, circleId: r.circleId, state: 'assembly', hue: Math.round(Math.random() * 360), charter: { text: r.purpose, version: 1, status: 'approved' }, duties: r.duties.map((d) => ({ id: store.nextId('d'), title: d, cadence: L('On demand', '按需') })), autonomy: [{ capability: 'space.read', level: 'auto' }, { capability: 'space.write', level: r.autonomy }, { capability: 'shell.run', level: 'ask' }, { capability: 'spend', level: 'ask', cap: '$30 / day' }], facts: [], stats: { tasksDone: 0, cost: 0, uptime: 100, accept: 0 }, heartbeatAt: now(), budget: r.budget, paused: false }
+      const res: Resident = { ...base('a'), id: resId, spaceId: spaceId(), name: pickAgentName(), model: r.model ?? 'DeepSeek-V4.1', roleId, circleId: r.circleId, state: 'assembly', hue: Math.round(Math.random() * 360), charter: { text: r.purpose, version: 1, status: 'approved' }, ...(r.systemPrompt !== undefined ? { systemPrompt: r.systemPrompt } : {}), ...(r.skills !== undefined ? { skills: r.skills } : {}), ...(r.mcpServers !== undefined ? { mcpServers: r.mcpServers } : {}), ...(r.plugins !== undefined ? { plugins: r.plugins } : {}), duties: r.duties.map((d) => ({ id: store.nextId('d'), title: d, cadence: L('On demand', '按需') })), autonomy: [{ capability: 'space.read', level: 'auto' }, { capability: 'space.write', level: r.autonomy }, { capability: 'shell.run', level: 'ask' }, { capability: 'spend', level: 'ask', cap: '$30 / day' }], facts: [], stats: { tasksDone: 0, cost: 0, uptime: 100, accept: 0 }, heartbeatAt: now(), budget: r.budget, paused: false }
       store.insert('residents', res, 'resident', L('Started assembly', '开始组建'))
       if (!activeAssignment(roleId)) store.insert('assignments', { ...base('as'), roleId, holderId: resId, holderKind: 'agent', since: now(), autonomy: r.autonomy } as Assignment, 'assignment', L('Assigned a holder', '指派了任职者'))
       setOrg((o) => ({ ...o, assembly: { ...o.assembly, [resId]: { residentId: resId, startedAt: now(), state: 'running', steps: ASSEMBLY_STEPS, done: 0 } }, requisitionExtra: { ...o.requisitionExtra, [id]: { ...(o.requisitionExtra[id] ?? { probationDays: 30 }), roleId } } }))
@@ -453,6 +588,12 @@ export const orgActions = {
       const r = store.get('residents', id)
       if (!r) throw new RemoteError('error', 'Resident not found')
       return store.update('residents', id, { duties: r.duties.filter((d) => d.id !== dutyId) }, 'resident', L('Removed a duty', '移除了职责'))
+    }),
+    /** Full agent configuration: model, system prompt, skills, MCP servers, and capability plugins. */
+    updateCapabilities: (id: Id, patch: Partial<AgentCapabilities>) => W('residentProfile.updateCapabilities', () => {
+      const r = store.get('residents', id)
+      if (!r) throw new RemoteError('error', 'Resident not found')
+      return store.update('residents', id, patch, 'resident', L('Updated agent configuration', '更新了智能体配置'))
     }),
   },
 }

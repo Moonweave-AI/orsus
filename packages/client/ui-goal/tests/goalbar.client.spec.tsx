@@ -34,7 +34,7 @@ function makeActions() {
 }
 
 describe('GoalBar', () => {
-  it('renders nothing while loading, absent, or when the goal is complete', () => {
+  it('renders no goal while loading or absent, and retains a completed goal for clearing', () => {
     const actions = makeActions()
     const loading = render(<GoalBar goal={undefined} {...actions} t={t} />)
     expect(loading.container.firstChild).toBeNull()
@@ -44,8 +44,11 @@ describe('GoalBar', () => {
     expect(absent.container.firstChild).toBeNull()
     cleanup()
 
-    const complete = render(<GoalBar goal={makeGoal({ phase: 'complete' })} {...actions} t={t} />)
-    expect(complete.container.firstChild).toBeNull()
+    render(<GoalBar goal={makeGoal({ phase: 'complete' })} {...actions} t={t} />)
+    expect(screen.getByText(zh['phase.complete'])).toBeTruthy()
+    expect(screen.queryByRole('button', { name: zh['action.edit'] })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: zh['action.clear'] }))
+    expect(actions.onClear).toHaveBeenCalledTimes(1)
   })
 
   it('active goal: goal glyph, "进行中的目标", truncated objective, edit and clear actions', () => {
@@ -55,6 +58,15 @@ describe('GoalBar', () => {
     expect(screen.getByText('Ship the redesign')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '清除目标' }))
     expect(actions.onClear).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows admitted rounds and can mark a goal complete', async () => {
+    const onComplete = vi.fn(async () => ({ ok: true as const, value: undefined }))
+    render(<GoalBar goal={makeGoal()} roundsStarted={2} onComplete={onComplete} {...makeActions()} t={t} />)
+    expect(screen.getByRole('progressbar', { name: zh['rounds.progress'] })).toHaveProperty('value', 2)
+    expect(screen.getByText('2 / 4 轮')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: zh['action.complete'] }))
+    await waitFor(() => { expect(onComplete).toHaveBeenCalledOnce() })
   })
 
   it('single-flights rapid clear clicks and hides the committed goal before its projection catches up', async () => {

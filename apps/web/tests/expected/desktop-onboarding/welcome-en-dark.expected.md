@@ -1,9 +1,28 @@
 - region "Welcome to Cantilune":
+  - complementary:
+    - strong: Cantilune
+    - list:
+      - listitem: Welcome
+      - listitem: Credits
+      - listitem: Purpose
+      - listitem: Detail
+      - listitem: Review
+    - heading "Set up Cantilune in a minute" [level=2]
+    - paragraph: Choose how agents work with you. You can change these settings later.
   - progressbar "Welcome to Cantilune"
-  - strong: Cantilune
-  - text: 1 / 4
+  - text: 1 / 5
   - heading "Welcome to Cantilune" [level=1]:
     - text: Welcome to
     - emphasis: Cantilune
   - paragraph: Cantilune works in a local folder and uses tools to read and write files on your computer. It can help you research and organize information, create documents and spreadsheets, write code, troubleshoot issues, and more.
+  - list:
+    - listitem:
+      - strong: Delegate, then review
+      - paragraph: Assign tasks to agents and review the results before approving them.
+    - listitem:
+      - strong: Collaborate in a workspace
+      - paragraph: Keep files, conversations, and projects together.
+    - listitem:
+      - strong: Stay in control
+      - paragraph: Use access modes to decide when agents need your approval.
   - button "Get started"

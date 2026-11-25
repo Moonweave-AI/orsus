@@ -8,6 +8,15 @@ const LISTED_MODALITIES = ['text', 'image'] as const satisfies readonly ModelMod
 /** Code of a listing deadline's timeout reason; {@link requestModelListing} reports it as `TIMEOUT`. */
 export const LISTING_TIMEOUT = 'MODEL_LISTING_TIMEOUT'
 
+/**
+ * Resolve DeepSeek's model listing on the same origin as the Messages endpoint.
+ * @param baseURL - validated Messages endpoint, including any path prefix.
+ * @returns the origin's model listing URL.
+ */
+export function modelListingEndpoint(baseURL: string): string {
+  return new URL('/models', new URL(baseURL).origin).href
+}
+
 /** The requirement one listing entry declares under this client's product token. */
 export type ClientRequirement =
   | { readonly kind: 'none' }

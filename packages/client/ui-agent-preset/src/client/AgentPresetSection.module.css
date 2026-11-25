@@ -18,6 +18,35 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+.groupTitle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.presetSheet { --ds-sheet-w: 480px; }
+.presetSheet > [data-dialog-trail] { display: none; }
+.authoringForm { display: flex; flex-direction: column; gap: 14px; }
+.authoringForm label { display: flex; flex-direction: column; gap: 6px; font: var(--dsx-type-ui); }
+.authoringForm textarea {
+  padding: 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  resize: vertical;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  font: inherit;
+}
+.authoringForm p { margin: 0; color: var(--dsw-alias-label-secondary); font: var(--dsx-type-meta); }
+.tools {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tools legend { padding: 0 0 8px; font: var(--dsx-type-ui); }
+.tools label { flex-direction: row; align-items: center; }
+.tools input { margin: 0; accent-color: var(--dsw-alias-state-business-primary); }
+.tools p { grid-column: 1 / -1; }
+
 /* Cards, not rows: a preset is a thing you pick, and the description is the
    part that tells them apart — a row would bury it beside the actions. */
 .group {
@@ -377,4 +406,23 @@
 .creatorButton:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.section[data-full-page] { max-width: none; }
+.section[data-full-page] .cards { display: flex; flex-direction: column; gap: 0; }
+.section[data-full-page] .card {
+  flex-direction: row;
+  align-items: center;
+  border: 0;
+  border-bottom: 1px solid var(--dsx-hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.section[data-full-page] .card:last-child { border-bottom: 0; }
+.section[data-full-page] .cardMain { min-width: 0; padding: 10px 0; }
+.section[data-full-page] .cardName { font: var(--dsx-type-ui); }
+.section[data-full-page] .cardFoot { padding: 4px 0 4px 12px; }
+@media (max-width: 560px) {
+  .section[data-full-page] .card { flex-direction: column; align-items: stretch; }
+  .section[data-full-page] .cardFoot { padding-inline-start: 0; }
 }

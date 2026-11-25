@@ -15,8 +15,8 @@
 .edge { fill: none; stroke: color-mix(in srgb, var(--nc) 55%, transparent); stroke-width: 1.75; stroke-linecap: round; }
 
 .node { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); box-sizing: border-box; border-radius: 14px; background: var(--dsx-raised); box-shadow: var(--dsx-raised-shadow); color: var(--dsx-text-1); transition: box-shadow var(--dsx-dur-quick) var(--dsx-ease-out), transform var(--dsx-dur-quick) var(--dsx-ease-out); }
-.rootNode { display: flex; align-items: center; gap: 10px; padding: 0 16px 0 10px; border-radius: 26px; background: var(--dsx-ink); color: var(--dsx-surface); box-shadow: var(--dsx-sh-md); font: var(--dsx-type-card); }
-.rootIcon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: color-mix(in srgb, var(--dsx-surface) 16%, transparent); flex: none; }
+.rootNode { display: flex; align-items: center; gap: 10px; padding: 0 16px 0 10px; border-radius: 26px; background: var(--dsx-raised); color: var(--dsx-text-1); box-shadow: 0 0 0 1px var(--dsx-strong), var(--dsx-sh-md), var(--dsx-sh-inset); font: var(--dsx-type-card); }
+.rootIcon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--dsx-accent-soft); color: var(--dsx-accent-text); flex: none; }
 .rootName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* circle node */

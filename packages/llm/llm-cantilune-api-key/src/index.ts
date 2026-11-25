@@ -3,7 +3,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { assertUsableApiKey, LlmError } from '@moonweaveai/dsh-llm'
 import type {} from '@moonweaveai/cordis-plugin-loader'
 import { launchEnvironmentOf } from '@moonweaveai/dsh-launch-environment'
-import { registerCantiluneProvider, catalogModelInfo } from '@moonweaveai/dsh-llm-cantilune'
+import { registerCantiluneProvider, catalogModelInfo, modelListingEndpoint, requestModelListing } from '@moonweaveai/dsh-llm-cantilune'
 import { Config, plainOptions, resolveAdapterOptions } from './config.ts'
 import type { ResolvedCantiluneOptions } from './config.ts'
 
@@ -33,9 +33,35 @@ export function apply(ctx: Context, config: Config): void {
       'MISSING_CREDENTIAL',
     )
   }
+  const settingsNs = ctx.fiber.entry?.options.id ?? name
   ctx.llm.registerConfigurableProviders([
-    { provider: PROVIDER, displayName: 'DeepSeek', settingsNs: ctx.fiber.entry?.options.id ?? name, settingsPath: [] },
+    { provider: PROVIDER, displayName: 'DeepSeek', settingsNs, settingsPath: [] },
   ])
+  ctx.llm.registerModelDiscovery(settingsNs, async (request, signal) => {
+    if (request.provider !== undefined && request.provider !== PROVIDER) {
+      throw new LlmError('the DeepSeek API-key route cannot test this provider', 'INVALID_DISCOVERY')
+    }
+    const connection = options()
+    if (request.networkOnly !== true) {
+      return connection.models.map(model => catalogModelInfo(PROVIDER, model))
+    }
+    const endpoint = URL.parse(request.baseURL ?? connection.baseURL)
+    if (endpoint === null || (endpoint.protocol !== 'http:' && endpoint.protocol !== 'https:')
+      || endpoint.username !== '' || endpoint.password !== '' || endpoint.search !== '' || endpoint.hash !== '') {
+      throw new LlmError('DeepSeek needs an HTTP(S) endpoint without credentials, a query, or a fragment', 'INVALID_DISCOVERY')
+    }
+    if (request.apiKey === undefined && endpoint.origin !== new URL(connection.baseURL).origin) {
+      throw new LlmError('enter an API key to test a different DeepSeek endpoint', 'MISSING_CREDENTIAL')
+    }
+    const key = request.apiKey === undefined
+      ? await resolveApiKey(connection)
+      : assertUsableApiKey(request.apiKey, 'llm-cantilune', connection.apiKeyEnv)
+    const timeout = AbortSignal.timeout(connection.modelsTimeoutMs)
+    const listing = await requestModelListing(modelListingEndpoint(endpoint.href), { authorization: `Bearer ${key}` },
+      signal === undefined ? timeout : AbortSignal.any([signal, timeout]))
+    const listed = new Set(listing.entries.map(model => model.id))
+    return connection.models.filter(model => listed.has(model.id)).map(model => catalogModelInfo(PROVIDER, model))
+  })
   registerCantiluneProvider(ctx, PROVIDER, {
     options, providerName: 'DeepSeek',
     resolveAuth: async connection => ({ headers: { 'x-api-key': await resolveApiKey(connection) } }),

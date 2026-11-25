@@ -215,9 +215,52 @@ export type ScheduleCatalogEntry = ScheduleRecord & {
   readonly sessionId: SessionId
   /** Inactive reminders remain visible but never schedule another delivery. */
   readonly status: 'active' | 'inactive'
+  /** Paused tasks retain their rule and history, with their timer disabled. */
+  readonly paused?: true
+  /** Latest explicit Run now request and its recorded delivery state. */
+  readonly manualRun?: ScheduleManualRun
   /** Most recent durably acknowledged inbox delivery, when available. */
   readonly lastDelivery?: ScheduleDeliveryReceipt
 }
+
+/** Pause or resume one active task in its original Session. */
+export interface SchedulePauseRequest {
+  readonly id: ScheduleId
+  readonly sessionId: SessionId
+  readonly paused: boolean
+}
+
+/** Result of a committed pause or resume, or a refusal with no write. */
+export type SchedulePauseResult =
+  | { readonly changed: true; readonly paused: boolean }
+  | { readonly changed: false; readonly code: 'schedule_not_found' | 'schedule_ended' | 'no_next_occurrence' | 'subagent_session' | 'session_archived' }
+
+/** Trash or restore an existing task without dropping its history. */
+export interface ScheduleTrashRequest {
+  readonly id: ScheduleId
+  readonly sessionId: SessionId
+  readonly trashed: boolean
+}
+
+/** Identity and outcome of the latest explicit run request. */
+export interface ScheduleManualRun {
+  readonly requestId: string
+  readonly state: 'unconfirmed' | 'delivered'
+}
+
+/** Explicitly request one immediate delivery without moving the recurring target. */
+export interface ScheduleRunNowRequest {
+  readonly id: ScheduleId
+  readonly sessionId: SessionId
+  readonly requestId: string
+  /** Most recent request observed in the catalog. Absent when none exists. */
+  readonly expectedRunId?: string
+}
+
+/** Dispatch is serialized with timers and refusal never queues a message. */
+export type ScheduleRunNowResult =
+  | { readonly state: 'delivered' | 'unconfirmed' }
+  | { readonly state: 'refused'; readonly code: 'schedule_not_found' | 'schedule_ended' | 'stale_run' | 'subagent_session' | 'session_archived' }
 
 /** Creates one durable reminder record. */
 export interface ScheduleCreateChange {

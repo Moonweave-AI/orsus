@@ -13,7 +13,7 @@ describe('createLayoutStore', () => {
     expect(store.getSnapshot()).toEqual({
       panelInfo: { activePanelId: null },
       layoutInfo: {
-        sidebar: 248,
+        sidebar: 256,
         viewportWidth: 1920,
         narrowExpanded: false,
         rightbar: null,
@@ -31,7 +31,7 @@ describe('createLayoutStore', () => {
     const b = createLayoutStore().create()
     a.actions.setSidebar(400)
     a.actions.openRightbar(true, false)
-    expect(b.store.getSnapshot().layoutInfo.sidebar).toBe(248)
+    expect(b.store.getSnapshot().layoutInfo.sidebar).toBe(256)
     expect(b.store.getSnapshot().layoutInfo.rightbar).toBeNull()
     expect(write).not.toHaveBeenCalled()
   })
@@ -50,7 +50,7 @@ describe('createLayoutStore', () => {
     actions.toggleSidebar()
     expect(store.getSnapshot().layoutInfo.sidebar).toBe(0)
     actions.toggleSidebar()
-    expect(store.getSnapshot().layoutInfo.sidebar).toBe(248)
+    expect(store.getSnapshot().layoutInfo.sidebar).toBe(256)
   })
 
   it('keeps the sidebar preference while toggling its narrow override', () => {
@@ -140,18 +140,18 @@ describe('main panel selection', () => {
 })
 
 describe('right panel', () => {
-  it('initializes at 45% of the latest frame only on first opening', () => {
+  it('keeps the dock width unset while opening, resizing and reopening', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setViewportWidth(1000)
     expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
     actions.openRightbar(true, false)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(450)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
     actions.setViewportWidth(2000)
     actions.openRightbar(true, true)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(450)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
     actions.closeRightbar()
     actions.openRightbar(true, false)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(450)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
   })
 
   it('keeps track and fullscreen reports independent and clears both on close', () => {
@@ -189,11 +189,11 @@ describe('right panel', () => {
     expect(store.getSnapshot().layoutInfo.rightbar).toBe(300)
   })
 
-  it('retains a minimum normal preference when first opened fullscreen on a phone', () => {
+  it('keeps the responsive default unset when first opened fullscreen on a phone', () => {
     const { store, actions } = createLayoutStore().create()
     actions.setViewportWidth(320)
     actions.openRightbar(false, true)
-    expect(store.getSnapshot().layoutInfo.rightbar).toBe(300)
+    expect(store.getSnapshot().layoutInfo.rightbar).toBeNull()
   })
 
   it('collapses a manually expanded narrow sidebar on opening, not presentation reports', () => {

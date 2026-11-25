@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Button, IconRefreshOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular, IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconCheckOutlineRegular, IconClockOutlineRegular, IconUserOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, EmptyState, Illustration, Button, Menu, Toast, Tooltip, IconRefreshOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular, IconChevronDownOutlineRegular, IconQuestionOutlineRegular, IconCheckOutlineRegular, IconClockOutlineRegular, IconUserOutlineRegular, IconArchiveCheckOutlineRegular, IconSearchOutlineRegular, IconPlanOutlineRegular, IconSparkleRegular, IconShieldOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import { formatTime } from '../home/model.ts'
 import css from './Inbox.module.css'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
@@ -16,8 +17,14 @@ import type { InboxDecisionReport, InboxDecisionRequest, InboxRow, InboxView } f
 export interface InboxInjected {
   /** The `inbox` Remote namespace. */
   readonly port: InboxPort
+  /** Active UI locale for date and time formats. */
+  readonly formatLocale?: FormatLocale | undefined
   /** Consume an item selected from another authorized panel. */
   readonly takeInitialItem?: (() => string | undefined) | undefined
+  /** Open an authorized requisition's review conversation while preserving Inbox. */
+  readonly openRequisitionReview?: ((id: string) => Promise<boolean>) | undefined
+  /** Refresh the sidebar count after a successful change. */
+  readonly onInboxChanged?: (() => void) | undefined
 }
 
 /** Props of the Inbox page: the injected port and the translator. */
@@ -48,7 +55,10 @@ type Load =
  * @param props - the Remote port and the translator.
  * @returns the inbox, a loading skeleton, or a retryable first-load error.
  */
-export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialItem }: InboxProps): ReactNode {
+export function Inbox({
+  port, t, accessSignal, longListThreshold, takeInitialItem, formatLocale, openRequisitionReview, onInboxChanged,
+}: InboxProps): ReactNode {
+  const locale = useFormatLocale(formatLocale)
   const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -59,8 +69,9 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
   const [selected, setSelected] = useState<readonly string[]>([])
   const [note, setNote] = useState('')
   const [reply, setReply] = useState('')
+  const [completionUndo, setCompletionUndo] = useState<string>()
   const [laterUndo, setLaterUndo] = useState<readonly string[]>([])
-  const [feedback, setFeedback] = useState<'later.moved' | 'later.restored' | 'reply.sent'>()
+  const [feedback, setFeedback] = useState<'later.moved' | 'later.restored' | 'reply.sent' | 'decision.done' | 'decision.reopened'>()
   const [deciding, setDeciding] = useState(false)
   const noticeRef = useRef<FailureMessage | undefined>(undefined)
   const sectionRef = useRef(section)
@@ -75,6 +86,14 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
   }, [])
 
   useEffect(() => () => { decideAbort.current?.abort() }, [])
+  const nextWake = load.status === 'ready' ? load.view.items.reduce<number | undefined>((soonest, item) =>
+    item.snoozedUntil === undefined ? soonest : Math.min(soonest ?? Infinity, item.snoozedUntil), undefined) : undefined
+  const viewTime = load.status === 'ready' ? load.view.generatedAt : undefined
+  useEffect(() => {
+    if (nextWake === undefined || viewTime === undefined) return
+    const timer = setTimeout(reload, Math.max(50, nextWake - viewTime + 50))
+    return () => clearTimeout(timer)
+  }, [nextWake, reload, viewTime])
 
   useEffect(() => {
     requestedItem.current ??= takeInitialItem?.()
@@ -137,6 +156,7 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
     setDeciding(true)
     setFeedback(undefined)
     setLaterUndo([])
+    setCompletionUndo(undefined)
     decideAbort.current = controller
     void call(signal).then((result) => {
       if (signal.aborted) return
@@ -146,6 +166,7 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
           : { key: 'error.decide', count: result.value.failed.length }
         setSelected(current => current.filter(id => !result.value.settled.includes(id)))
         complete?.(result.value.settled)
+        if (result.value.settled.length > 0) onInboxChanged?.()
       } else {
         noticeRef.current = failureMessage(result.error)
       }
@@ -167,6 +188,10 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
     }
     mutate(signal => port.decide(request, signal), (settled) => {
       if (settled.length === ids.length) setNote('')
+      if (decision === 'done' && ids.length === 1 && settled[0] !== undefined && port.reopen !== undefined) {
+        setCompletionUndo(settled[0])
+        setFeedback('decision.done')
+      }
     })
   }
 
@@ -177,6 +202,25 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
       if (settled.length === 0) return
       setFeedback(later ? 'later.moved' : 'later.restored')
       if (later) setLaterUndo(settled)
+    })
+  }
+
+  function snooze(ids: readonly string[], until: number): void {
+    if (port.snooze === undefined || ids.length === 0) return
+    const snoozeItems = port.snooze.bind(port)
+    mutate(signal => snoozeItems({ ids, until }, signal), (settled) => {
+      if (settled.length === 0) return
+      setFeedback('later.moved')
+      setLaterUndo(settled)
+    })
+  }
+
+  function reopen(item: InboxRow): void {
+    if (port.reopen === undefined || item.completion === undefined) return
+    const restore = port.reopen.bind(port)
+    const request = { id: item.id, completion: item.completion }
+    mutate(signal => restore(request, signal), (settled) => {
+      if (settled.length > 0) setFeedback('decision.reopened')
     })
   }
 
@@ -194,7 +238,8 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
   if (load.status === 'loading') {
     return (
       <div className={css.column}>
-        <div className={`${css.loading} ${css.inset}`} role="status" aria-label={t('page.loading')}>
+        <header className={css.appBar}><p className={css.pageTitle}>{t('page.title')}</p></header>
+        <div className={css.loading} role="status" aria-label={t('page.loading')}>
           <PageSkeleton variant="split" />
         </div>
       </div>
@@ -203,8 +248,10 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
   if (load.status === 'failed') {
     return (
       <article className={css.column}>
-        <div className={`${css.loading} ${css.inset}`}>
+        <header className={css.appBar}><p className={css.pageTitle}>{t('page.title')}</p></header>
+        <div className={css.loading}>
           <div className={css.failureBlock}>
+            <Illustration variant="error" size={144} />
             <p className={css.failure} role="alert">{t(load.message.key, { count: load.message.count ?? 0 })}</p>
             <Button variant="outline" size="sm" onClick={reload} disabled={load.refreshing}>{t('page.retry')}</Button>
           </div>
@@ -215,6 +262,7 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
   return (
     <Loaded
       load={load}
+      locale={locale}
       t={t}
       section={section}
       openedFromElsewhere={openedFromElsewhere}
@@ -224,6 +272,11 @@ export function Inbox({ port, t, accessSignal, longListThreshold, takeInitialIte
       reply={reply}
       feedback={feedback}
       laterUndo={laterUndo}
+      onFeedbackDone={() => { setFeedback(undefined); setLaterUndo([]); setCompletionUndo(undefined) }}
+      completionUndo={load.view.items.find(item => item.id === completionUndo && item.completion !== undefined)}
+      onReopen={port.reopen ? reopen : undefined}
+      openRequisitionReview={openRequisitionReview}
+      onSnooze={port.snooze ? snooze : undefined}
       onReplyChange={setReply}
       onReply={port.reply ? sendReply : undefined}
       onLater={port.setLater ? moveLater : undefined}
@@ -252,19 +305,26 @@ function belongsToSection(item: InboxRow, section: InboxSection): boolean {
 }
 
 function Loaded({
-  load, t, section, openedFromElsewhere, focusId, selected, note, reply, feedback, laterUndo,
+  load, t, locale, section, openedFromElsewhere, focusId, selected, note, reply, feedback,
+  laterUndo, completionUndo, onReopen, onSnooze, onFeedbackDone, openRequisitionReview,
   deciding, reload, threshold, onSection, onToggle, onSelectVisible, onFocus, onNote, onDecide, onReplyChange, onReply, onLater,
 }: {
   readonly load: Ready
   readonly t: InboxTranslate
+  readonly locale: string | undefined
   readonly section: InboxSection
   readonly openedFromElsewhere: boolean
   readonly focusId: string | undefined
   readonly selected: readonly string[]
   readonly note: string
   readonly reply: string
-  readonly feedback: 'later.moved' | 'later.restored' | 'reply.sent' | undefined
+  readonly feedback: 'later.moved' | 'later.restored' | 'reply.sent' | 'decision.done' | 'decision.reopened' | undefined
+  readonly onFeedbackDone: () => void
+  readonly openRequisitionReview: ((id: string) => Promise<boolean>) | undefined
   readonly laterUndo: readonly string[]
+  readonly completionUndo: InboxRow | undefined
+  readonly onReopen: ((item: InboxRow) => void) | undefined
+  readonly onSnooze: ((ids: readonly string[], until: number) => void) | undefined
   readonly onReplyChange: (text: string) => void
   readonly onReply: ((id: string) => void) | undefined
   readonly onLater: ((ids: readonly string[], later: boolean) => void) | undefined
@@ -280,7 +340,21 @@ function Loaded({
 }): ReactNode {
   const { view } = load
   const busy = deciding || load.refreshing
-  const visible = view.items.filter(item => belongsToSection(item, section))
+  const [search, setSearch] = useState('')
+  const [selectMode, setSelectMode] = useState(false)
+  const [laterMenuOpen, setLaterMenuOpen] = useState(false)
+  const query = search.trim().toLocaleLowerCase(locale)
+  const grouped = new Map<ReturnType<typeof kindKey>, InboxRow[]>()
+  for (const item of view.items) {
+    if (!belongsToSection(item, section)) continue
+    if (query !== '' && ![item.title, item.body, item.from].some(field => field.toLocaleLowerCase(locale).includes(query))) continue
+    const kind = kindKey(item.kind)
+    const group = grouped.get(kind)
+    if (group) group.push(item)
+    else grouped.set(kind, [item])
+  }
+  const groups = [...grouped.entries()]
+  const visible = groups.flatMap(([, items]) => items)
   const visibleIds = visible.map(item => item.id)
   const selectedVisible = selected.filter(id => visibleIds.includes(id))
   const all = visible.length > 0 && visible.every(item => selectedVisible.includes(item.id))
@@ -294,12 +368,17 @@ function Loaded({
   const [showHelp, setShowHelp] = useState(false)
   const helpButton = useRef<HTMLButtonElement>(null)
   const focusIndex = visibleIds.indexOf(focusId ?? '')
-  const move = (direction: -1 | 1) => onFocus(moveFocus(visibleIds, focusId, direction))
+  const move = (direction: -1 | 1): void => {
+    const id = showDetail ? moveFocus(visibleIds, focusId, direction) : visibleIds[direction === 1 ? 0 : visibleIds.length - 1]
+    onFocus(id)
+    if (id !== undefined) setShowDetail(true)
+  }
   const commands = [
     { keys: ['J', 'K'], label: t('keys.move') },
     { keys: ['A'], label: t('action.approve') },
     { keys: ['R'], label: t('action.reject') },
     { keys: ['E'], label: t('action.done') },
+    { keys: ['X'], label: t('list.selectMode') },
     ...(onLater === undefined ? [] : [{ keys: ['H'], label: t('later.save') }, { keys: ['Z'], label: t('later.undo') }]),
   ]
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
@@ -324,38 +403,61 @@ function Loaded({
     if (event.repeat) return
     if (event.target instanceof HTMLTextAreaElement || ownsEscape(event.target)) return
     if (event.key === '?' && !ownsEscape(event.target)) { event.preventDefault(); setShowHelp(open => !open); return }
-    if (!busy && onLater !== undefined && event.key.toLowerCase() === 'h' && focused?.state === 'open'
-      && (section !== 'later' || focused.deferred)) {
-      event.preventDefault()
-      onLater([focused.id], section !== 'later')
+    if (!busy && event.key.toLowerCase() === 'h' && focused?.state === 'open') {
+      if (section !== 'later' && onSnooze !== undefined) {
+        event.preventDefault()
+        setShowDetail(true)
+        setLaterMenuOpen(true)
+      } else if (onLater !== undefined && (section !== 'later' || focused.deferred)) {
+        event.preventDefault()
+        onLater([focused.id], section !== 'later')
+      }
       return
     }
-    if (!busy && onLater !== undefined && event.key.toLowerCase() === 'z' && laterUndo.length > 0) {
-      event.preventDefault()
-      onLater(laterUndo, false)
+    if (!busy && event.key.toLowerCase() === 'z') {
+      if (laterUndo.length > 0 && onLater !== undefined) {
+        event.preventDefault()
+        onLater(laterUndo, false)
+      } else if (completionUndo !== undefined && onReopen !== undefined) {
+        event.preventDefault()
+        onReopen(completionUndo)
+      }
       return
     }
-    const action = readingKey(event.key)
+    if (!busy && event.key.toLowerCase() === 'x' && focused !== undefined) {
+      event.preventDefault()
+      setSelectMode(true)
+      onToggle(focused.id)
+      return
+    }
+    if (event.key === 'Enter' && focused?.canReply && onReply !== undefined && event.target === event.currentTarget) {
+      event.preventDefault()
+      setShowDetail(true)
+      requestAnimationFrame(() => document.getElementById('inbox-reply-text')?.focus())
+      return
+    }
+    const action = readingKey(event.key.toLowerCase())
     if (action === undefined || busy) return
     if (action === 'next' || action === 'prev') {
       event.preventDefault()
       move(action === 'next' ? 1 : -1)
       return
     }
-    if (focused === undefined || !accepts(focused, action)) return
+    if (!showDetail || focused === undefined || !accepts(focused, action)) return
     event.preventDefault()
     onDecide([focused.id], action, true)
   }
 
   const rowButtons = useRef(new Map<string, HTMLButtonElement>())
   const tabbableId = focused?.id ?? visibleIds[0]
-  const onListKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>): void => {
+  const onListKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.target instanceof HTMLTextAreaElement) return
     const target = rovingTarget(event.key, visibleIds.findIndex(id => id === tabbableId), visibleIds.length, 'vertical')
     const id = target === undefined ? undefined : visibleIds[target]
     if (id === undefined) return
     event.preventDefault()
     onFocus(id)
+    setShowDetail(true)
     rowButtons.current.get(id)?.focus()
   }
   const onTabsKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -365,13 +467,18 @@ function Loaded({
     if (id === undefined) return
     event.preventDefault()
     onSection(id)
+    setShowDetail(false)
+    setLaterMenuOpen(false)
     document.getElementById(`inbox-tab-${id}`)?.focus()
   }
 
   return (
     <article className={css.column} aria-labelledby={`inbox-tab-${section}`} tabIndex={0} onKeyDown={onKeyDown}>
       <header className={css.appBar}>
-        <h1 className={css.pageTitle}>{t('page.title')}</h1>
+        <div>
+          <h1 className={css.pageTitle}>{t('page.title')}</h1>
+          <p>{(counts.get('important') ?? 0) > 0 ? t('page.waiting', { count: counts.get('important') ?? 0 }) : t('page.caughtUp')}</p>
+        </div>
         <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} title={t('page.refresh')} onClick={reload} disabled={busy}>
           <IconRefreshOutlineRegular size={16} />
         </Button>
@@ -382,112 +489,147 @@ function Loaded({
           <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('page.retry')}</Button>
         </div>
       )}
-      {feedback && <div className={css.feedback}>
-        <p role="status">{t(feedback)}</p>
-        {laterUndo.length > 0 && onLater && <Button size="sm" variant="ghost" disabled={busy}
-          onClick={() => onLater(laterUndo, false)}>{t('later.undo')}</Button>}
-      </div>}
-      <div className={css.panes} data-pane={showDetail && focused ? 'detail' : 'queue'}>
-        <div className={css.queue}>
-          <div className={css.queueBar}>
-            <div className={css.tabs} role="tablist" aria-label={t('page.title')} onKeyDown={onTabsKeyDown}>
-              {INBOX_SECTIONS.map(id => (
-                <button
-                  key={id}
-                  type="button"
-                  className={css.tab}
-                  role="tab"
-                  id={`inbox-tab-${id}`}
-                  data-selected={section === id ? 'true' : undefined}
-                  aria-selected={section === id}
-                  tabIndex={section === id ? 0 : -1}
-                  disabled={deciding}
-                  onClick={() => { onSection(id); setShowDetail(false) }}
-                >
-                  {t(`section.${id}`)}
-                  <span className={css.count}>{counts.get(id)}</span>
-                </button>
-              ))}
-            </div>
-            {visible.length > 0 && <input type="checkbox" className={css.selectVisible} aria-label={t('list.selectAll')}
-              title={t('list.selectAll')} ref={(node) => { if (node !== null) node.indeterminate = some && !all }}
-              checked={all} onChange={() => onSelectVisible(all ? [] : visibleIds)} />}
-            <Button ref={helpButton} variant="ghost" size="sm" className={css.iconButton} title={t('keys.help')}
-              aria-label={t('keys.help')} aria-expanded={showHelp} aria-controls="inbox-key-help"
-              onClick={() => setShowHelp(open => !open)}><IconQuestionOutlineRegular size={16} /></Button>
-            {showHelp && <div id="inbox-key-help" className={css.keyboardHelp} role="region" aria-label={t('keys.help')}>
-              <p>{t('keys.hint')}</p>
-            </div>}
-          </div>
-          {section === 'later' ? <p className={css.later}>{t('later.note')}</p> : null}
-          {visible.length === 0 ? <p className={css.empty}>{t('section.empty')}</p> : (
-            <>
-              {some && <div className={css.tools}>
-                <Batch
-                  t={t}
-                  items={visible}
-                  selected={selectedVisible}
-                  disabled={busy}
-                  onDecide={(decision) => { onDecide(applicableIds(visible, selectedVisible, decision), decision, false) }}
-                  onLater={onLater === undefined ? undefined : () => onLater(laterSelection, section !== 'later')}
-                  laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
-                  laterDisabled={laterSelection.length === 0}
-                />
-              </div>}
-              <ul
-                className={css.list}
-                aria-label={t('list.label')}
-                data-long={visible.length > threshold ? 'true' : undefined}
-                onKeyDown={onListKeyDown}
-              >
-                {visible.map(item => (
-                  <Row
-                    key={item.id}
-                    item={item}
-                    day={view.generatedAt}
-                    t={t}
-                    current={item.id === focusId}
-                    tabbable={item.id === tabbableId}
-                    buttons={rowButtons.current}
-                    checked={selectedVisible.includes(item.id)}
-                    onToggle={() => { onToggle(item.id) }}
-                    onFocus={() => { onFocus(item.id); setShowDetail(true) }}
-                  />
-                ))}
-              </ul>
-            </>
-          )}
-          {view.truncated ? <p className={css.truncated}>{t('truncated')}</p> : null}
-          <div className={css.shortcutBar} aria-label={t('keys.help')}>
-            {commands.map(({ keys, label }) => <span key={keys[0]}>{keys.map(key => <kbd key={key}>{key}</kbd>)} {label}</span>)}
-          </div>
+      {feedback && <Toast key={feedback} text={t(feedback)} tone="success" holdMs={8000} onDone={onFeedbackDone}
+        {...(!busy && laterUndo.length > 0 && onLater ? {
+          actions: [{ label: t('later.undo'), prefix: ' ', onClick: () => onLater(laterUndo, false) }],
+        } : !busy && completionUndo && onReopen ? {
+          actions: [{ label: t('later.undo'), prefix: ' ', onClick: () => onReopen(completionUndo) }],
+        } : {})} />}
+      <div className={css.queueBar}>
+        <div className={css.tabs} role="tablist" aria-label={t('page.title')} onKeyDown={onTabsKeyDown}>
+          {INBOX_SECTIONS.map(id => (
+            <button
+              key={id}
+              type="button"
+              className={css.tab}
+              role="tab"
+              id={`inbox-tab-${id}`}
+              data-selected={section === id ? 'true' : undefined}
+              aria-selected={section === id}
+              tabIndex={section === id ? 0 : -1}
+              disabled={deciding}
+              onClick={() => { onSection(id); setShowDetail(false); setLaterMenuOpen(false) }}
+            >
+              {t(`section.${id}`)}
+              <span className={css.count}>{counts.get(id)}</span>
+            </button>
+          ))}
         </div>
-        {focused === undefined ? <p className={css.prompt}>{t('detail.choose')}</p> : (
-          <Detail
-            item={focused}
-            day={view.generatedAt}
-            t={t}
-            note={note}
-            reply={reply}
-            onReplyChange={onReplyChange}
-            onReply={focused.canReply && onReply ? () => onReply(focused.id) : undefined}
-            onLater={onLater && focused.state === 'open' && (section !== 'later' || focused.deferred)
-              ? () => onLater([focused.id], section !== 'later') : undefined}
-            laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
-            disabled={busy}
-            onNote={onNote}
-            hasPrevious={focusIndex > 0}
-            hasNext={focusIndex < visible.length - 1}
-            onPrevious={() => move(-1)}
-            onNext={() => move(1)}
-            onBack={() => {
-              setShowDetail(false)
-              requestAnimationFrame(() => rowButtons.current.get(focused.id)?.focus())
-            }}
-            onDecide={(decision) => { onDecide([focused.id], decision, true) }}
-          />
-        )}
       </div>
+      {view.items.length === 0 ? <EmptyState className={css.inboxEmpty ?? ''}
+        icon={<IconArchiveCheckOutlineRegular size={20} />} title={t('section.empty')} body={t('section.emptyBody')} /> :
+        <div className={css.panes} data-pane={showDetail && focused ? 'detail' : 'queue'}>
+          <div className={css.queue}>
+            <div className={css.filters}>
+              <label className={css.search}>
+                <IconSearchOutlineRegular size={16} />
+                <input type="search" value={search} aria-label={t('list.search')} placeholder={t('list.search')}
+                  onChange={(event) => { setSearch(event.target.value); onSelectVisible([]); setShowDetail(false) }} />
+              </label>
+              <Button size="sm" variant="ghost" aria-pressed={selectMode} onClick={() => {
+                setSelectMode(!selectMode)
+                if (selectMode) onSelectVisible([])
+              }}>{t('list.selectMode')}</Button>
+              <Button ref={helpButton} variant="ghost" size="sm" className={css.iconButton} title={t('keys.help')}
+                aria-label={t('keys.help')} aria-expanded={showHelp} aria-controls="inbox-key-help"
+                onClick={() => setShowHelp(open => !open)}><IconQuestionOutlineRegular size={16} /></Button>
+              {showHelp && <div id="inbox-key-help" className={css.keyboardHelp} role="region" aria-label={t('keys.help')}>
+                <p>{t('keys.hint')}</p>
+              </div>}
+            </div>
+            {section === 'later' ? <p className={css.later}>{t('later.note')}</p> : null}
+            {visible.length === 0 ? <EmptyState className={css.empty ?? ''} compact icon={<IconArchiveCheckOutlineRegular size={20} />}
+              title={t(query === '' ? 'section.clear' : 'section.noResults')}
+              body={t(query === '' ? 'section.clearBody' : 'section.noResultsBody')}
+              primary={query === '' ? undefined : <Button variant="ghost" size="sm" onClick={() => setSearch('')}>{t('list.clearSearch')}</Button>} /> : (
+              <>
+                {(selectMode || some) && <div className={css.tools}>
+                  <input type="checkbox" className={css.selectVisible} aria-label={t('list.selectAll')}
+                    title={t('list.selectAll')} ref={(node) => { if (node !== null) node.indeterminate = some && !all }}
+                    checked={all} onChange={() => onSelectVisible(all ? [] : visibleIds)} />
+                  {some && <Batch
+                    t={t}
+                    items={visible}
+                    selected={selectedVisible}
+                    disabled={busy}
+                    onDecide={(decision) => { onDecide(applicableIds(visible, selectedVisible, decision), decision, false) }}
+                    onLater={onLater === undefined ? undefined : () => onLater(laterSelection, section !== 'later')}
+                    onSnooze={onSnooze === undefined || section === 'later' ? undefined : until => onSnooze(laterSelection, until)}
+                    laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
+                    laterDisabled={laterSelection.length === 0}
+                  />}
+                </div>}
+                <div
+                  className={css.list}
+                  role="group"
+                  aria-label={t('list.label')}
+                  data-long={visible.length > threshold ? 'true' : undefined}
+                  onKeyDown={onListKeyDown}
+                >
+                  {groups.map(([kind, items]) => (
+                    <section key={kind} className={css.group}>
+                      <h3 className={css.groupHead}><KindIcon kind={items[0]?.kind ?? ''} size={14} />{t(kind)}
+                        <span className={css.count}>{items.length}</span></h3>
+                      <ul className={css.groupRows}>{items.map(item => (
+                        <Row
+                          key={item.id}
+                          item={item}
+                          day={view.generatedAt} locale={locale}
+                          t={t}
+                          current={showDetail && item.id === focusId}
+                          tabbable={item.id === tabbableId}
+                          buttons={rowButtons.current}
+                          selectable={selectMode || some}
+                          checked={selectedVisible.includes(item.id)}
+                          onToggle={() => { onToggle(item.id) }}
+                          onFocus={() => { onFocus(item.id); setLaterMenuOpen(false); setShowDetail(true) }}
+                        />
+                      ))}</ul>
+                    </section>
+                  ))}
+                </div>
+              </>
+            )}
+            {view.truncated ? <p className={css.truncated}>{t('truncated')}</p> : null}
+            <div className={css.shortcutBar} aria-label={t('keys.help')}>
+              {commands.map(({ keys, label }) => <span key={keys[0]}>{keys.map(key => <kbd key={key}>{key}</kbd>)} {label}</span>)}
+            </div>
+          </div>
+          {focused === undefined || !showDetail ? <div className={css.prompt}>
+            <EmptyState compact icon={<IconArchiveCheckOutlineRegular size={20} />} title={t('detail.select')} body={t('detail.choose')} />
+          </div> : (
+            <Detail
+              key={focused.id}
+              item={focused}
+              openRequisitionReview={focused.kind === 'requisition' ? openRequisitionReview : undefined}
+              day={view.generatedAt} locale={locale}
+              t={t}
+              note={note}
+              reply={reply}
+              onReplyChange={onReplyChange}
+              onReply={focused.canReply && onReply ? () => onReply(focused.id) : undefined}
+              onLater={onLater && focused.state === 'open' && (section !== 'later' || focused.deferred)
+                ? () => onLater([focused.id], section !== 'later') : undefined}
+              onSnooze={onSnooze && focused.state === 'open' && section !== 'later' ? until => onSnooze([focused.id], until) : undefined}
+              onReopen={onReopen && focused.completion !== undefined ? () => onReopen(focused) : undefined}
+              laterMenuOpen={laterMenuOpen}
+              setLaterMenuOpen={setLaterMenuOpen}
+              laterLabel={t(section === 'later' ? 'later.restore' : 'later.save')}
+              disabled={busy}
+              onNote={onNote}
+              hasPrevious={focusIndex > 0}
+              hasNext={focusIndex < visible.length - 1}
+              onPrevious={() => move(-1)}
+              onNext={() => move(1)}
+              onBack={() => {
+                setShowDetail(false)
+                requestAnimationFrame(() => rowButtons.current.get(focused.id)?.focus())
+              }}
+              onDecide={(decision) => { onDecide([focused.id], decision, true) }}
+            />
+          )}
+        </div>}
+      {view.items.length === 0 && view.truncated && <p className={css.truncated}>{t('truncated')}</p>}
     </article>
   )
 }
@@ -498,17 +640,19 @@ function ownsEscape(target: EventTarget): boolean {
 }
 
 function Batch({
-  t, items, selected, disabled, onDecide, onLater, laterLabel, laterDisabled,
+  t, items, selected, disabled, onDecide, onLater, onSnooze, laterLabel, laterDisabled,
 }: {
   readonly t: InboxTranslate
   readonly items: readonly InboxRow[]
   readonly selected: readonly string[]
   readonly disabled: boolean
   readonly onLater: (() => void) | undefined
+  readonly onSnooze: ((until: number) => void) | undefined
   readonly laterLabel: string
   readonly laterDisabled: boolean
   readonly onDecide: (decision: InboxDecisionName) => void
 }): ReactNode {
+  const [open, setOpen] = useState(false)
   return (
     <span className={css.actions}>
       <span>{t('batch.count', { count: selected.length })}</span>
@@ -530,37 +674,38 @@ function Batch({
         disabled={disabled || applicableIds(items, selected, 'done').length === 0}
         onClick={() => { onDecide('done') }}
       >{t('batch.done')}</Button>
-      {onLater && <Button size="sm" variant="ghost" disabled={disabled || laterDisabled} onClick={onLater}
+      {onSnooze ? <LaterMenu t={t} disabled={disabled || laterDisabled} open={open} setOpen={setOpen} onPick={onSnooze} /> : onLater && <Button size="sm" variant="ghost" disabled={disabled || laterDisabled} onClick={onLater}
         icon={<IconClockOutlineRegular size={14} />}>{laterLabel}</Button>}
     </span>
   )
 }
 
 function Row({
-  item, day, t, current, tabbable, buttons, checked, onToggle, onFocus,
+  item, day, locale, t, current, tabbable, buttons, selectable, checked, onToggle, onFocus,
 }: {
   readonly item: InboxRow
   readonly day: number
+  readonly locale: string | undefined
   readonly t: InboxTranslate
   readonly current: boolean
   readonly tabbable: boolean
   readonly buttons: Map<string, HTMLButtonElement>
+  readonly selectable: boolean
   readonly checked: boolean
   readonly onToggle: () => void
   readonly onFocus: () => void
 }): ReactNode {
-  const letter = avatarLetter(item.from)
   const state = settledLabel(item.state)
   return (
     <li className={css.item} data-current={current ? 'true' : undefined} data-active={item.state === 'open' ? 'true' : undefined}>
-      <input
+      {selectable && <input
         type="checkbox"
         className={css.check}
         checked={checked}
         tabIndex={tabbable ? 0 : -1}
         aria-label={t('list.select', { title: item.title })}
         onChange={onToggle}
-      />
+      />}
       <button
         type="button"
         className={css.row}
@@ -571,17 +716,18 @@ function Row({
         aria-label={t('list.open', { title: item.title, from: item.from })}
         onClick={onFocus}
       >
-        <span className={css.avatar} data-from={item.fromAgent ? 'agent' : 'human'} aria-hidden="true">
-          {letter === '' ? <IconUserOutlineRegular size={14} /> : letter}
-        </span>
+        {!selectable && <span className={css.kindTile} data-kind={item.kind}><KindIcon kind={item.kind} size={16} /></span>}
         <span className={css.text}>
           <span className={css.titleLine}>
+            {item.section === 'important' && <span className={css.unread} aria-hidden="true" />}
             <span className={css.title} title={item.title}>{item.title}</span>
-            <span className={css.time}>{formatTime(item.createdAt, day)}</span>
+            <span className={css.time}>{formatTime(item.createdAt, day, locale)}</span>
           </span>
           <span className={css.summary}>{item.body.trim() === '' ? t('list.summaryEmpty') : item.body}</span>
           <span className={css.meta}>
-            <span>{t(kindKey(item.kind))}</span>
+            <Avatar kind={item.fromAgent ? 'agent' : 'human'} name={item.from} size={20} />
+            <span>{item.from}</span>
+            <span className={css.kindPill} data-kind={item.kind}>{t(kindKey(item.kind))}</span>
             {state === undefined ? null : <span>{t(state)}</span>}
           </span>
         </span>
@@ -590,12 +736,24 @@ function Row({
   )
 }
 
+function KindIcon({ kind, size }: { readonly kind: string; readonly size: number }): ReactNode {
+  switch (kind) {
+    case 'approval': return <IconShieldOutlineRegular size={size} />
+    case 'requisition': return <IconUserOutlineRegular size={size} />
+    case 'proposal': return <IconPlanOutlineRegular size={size} />
+    case 'draft': return <IconSparkleRegular size={size} />
+    case 'reminder': return <IconClockOutlineRegular size={size} />
+    default: return <IconArchiveCheckOutlineRegular size={size} />
+  }
+}
+
 function Detail({
-  item, day, t, note, disabled, onNote, onDecide, hasPrevious, hasNext, onPrevious, onNext, onBack,
-  reply, onReplyChange, onReply, onLater, laterLabel,
+  item, day, locale, t, note, disabled, onNote, onDecide, hasPrevious, hasNext, onPrevious, onNext, onBack,
+  reply, onReplyChange, onReply, onLater, onSnooze, onReopen, laterMenuOpen, setLaterMenuOpen, laterLabel, openRequisitionReview,
 }: {
   readonly item: InboxRow
   readonly day: number
+  readonly locale: string | undefined
   readonly t: InboxTranslate
   readonly note: string
   readonly disabled: boolean
@@ -604,6 +762,11 @@ function Detail({
   readonly onReplyChange: (text: string) => void
   readonly onReply: (() => void) | undefined
   readonly onLater: (() => void) | undefined
+  readonly onSnooze: ((until: number) => void) | undefined
+  readonly onReopen: (() => void) | undefined
+  readonly openRequisitionReview: ((id: string) => Promise<boolean>) | undefined
+  readonly laterMenuOpen: boolean
+  readonly setLaterMenuOpen: (open: boolean) => void
   readonly laterLabel: string
   readonly hasPrevious: boolean
   readonly hasNext: boolean
@@ -613,6 +776,13 @@ function Detail({
   readonly onDecide: (decision: InboxDecisionName) => void
 }): ReactNode {
   const actions = actionsFor(item)
+  const [review, setReview] = useState<'idle' | 'opening' | 'failed'>('idle')
+  const openReview = async () => {
+    if (openRequisitionReview === undefined || review === 'opening') return
+    setReview('opening')
+    try { setReview(await openRequisitionReview(item.id) ? 'idle' : 'failed') }
+    catch { setReview('failed') }
+  }
   const facts = item.basis.facts ?? []
   const state = settledLabel(item.state)
   return (
@@ -635,9 +805,10 @@ function Detail({
             <span className={css.avatar} data-from={item.fromAgent ? 'agent' : 'human'} aria-hidden="true">{avatarLetter(item.from)}</span>
             <p className={css.metaLine}>
               <span>{t('detail.from', { from: item.from })}</span>
-              <span>{formatTime(item.createdAt, day)}</span>
+              <span>{formatTime(item.createdAt, day, locale)}</span>
+              {item.snoozedUntil !== undefined && <span>{t('later.until', { time: formatTime(item.snoozedUntil, day, locale) })}</span>}
               {state === undefined ? null : <span>{t(state)}</span>}
-              {item.expiresAt === undefined ? null : <span>{t('detail.expires', { time: formatTime(item.expiresAt, day) })}</span>}
+              {item.expiresAt === undefined ? null : <span>{t('detail.expires', { time: formatTime(item.expiresAt, day, locale) })}</span>}
             </p>
           </div>
           <h2 id="inbox-detail-title" className={css.detailTitle}>{item.title}</h2>
@@ -669,12 +840,18 @@ function Detail({
                 </>
               )}
           </div>
+          {openRequisitionReview && <div className={css.reviewLink}>
+            <Button variant="ghost" size="sm" disabled={disabled || review === 'opening'} onClick={() => { void openReview() }}>
+              {t('review.open')}
+            </Button>
+            {review === 'failed' && <p className={css.failure} role="alert">{t('review.failed')}</p>}
+          </div>}
           <section className={css.timeline} aria-labelledby="inbox-timeline-title">
             <h3 id="inbox-timeline-title" className={css.basisTitle}>{t('detail.timeline')}</h3>
             <div className={css.timelineRow}>
               <IconClockOutlineRegular size={16} />
               <span>{t('detail.received')}</span>
-              <time dateTime={new Date(item.createdAt).toISOString()}>{formatTime(item.createdAt, day)}</time>
+              <time dateTime={new Date(item.createdAt).toISOString()}>{formatTime(item.createdAt, day, locale)}</time>
             </div>
           </section>
           {onReply && <form className={css.reply} onSubmit={(event) => { event.preventDefault(); onReply() }}>
@@ -689,19 +866,56 @@ function Detail({
           </label>}
         </div>
       </div>
-      {(actions.length > 0 || onLater) && <div className={css.decisionBar}>
+      {(actions.length > 0 || onLater || onSnooze || onReopen) && <div className={css.decisionBar}>
         {actions.map(decision => <Button key={decision} type="button" size="sm"
-          variant={decision === 'rejected' ? 'outline' : 'primary'} disabled={disabled}
+          variant={decision === 'rejected' ? 'outline' : 'accent'} disabled={disabled}
           icon={decision === 'rejected' ? undefined : <IconCheckOutlineRegular size={14} />}
           onClick={() => onDecide(decision)}>
           {t(actionKey(decision))}
           <kbd aria-hidden="true">{decision === 'approved' ? 'A' : decision === 'rejected' ? 'R' : 'E'}</kbd>
         </Button>)}
-        {onLater && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onLater}
+        {onReopen && <Button variant="outline" size="sm" disabled={disabled} onClick={onReopen}>{t('decision.reopen')}</Button>}
+        {onSnooze ? <LaterMenu t={t} disabled={disabled} open={laterMenuOpen} setOpen={setLaterMenuOpen} onPick={onSnooze} /> : onLater && <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onLater}
           icon={<IconClockOutlineRegular size={14} />}>{laterLabel}<kbd aria-hidden="true">H</kbd></Button>}
       </div>}
     </section>
   )
+}
+
+const LATER_PRESETS = ['hour', 'evening', 'tomorrow', 'week'] as const
+
+function LaterMenu({ t, disabled, open, setOpen, onPick }: {
+  readonly t: InboxTranslate
+  readonly disabled: boolean
+  readonly open: boolean
+  readonly setOpen: (open: boolean) => void
+  readonly onPick: (until: number) => void
+}): ReactNode {
+  return <Menu open={open && !disabled} portal side="top" align="end" autoFocus onClose={() => setOpen(false)}
+    anchor={<Tooltip label={t('later.save')}>
+      <Button variant="ghost" size="sm" aria-label={t('later.save')} aria-haspopup="menu" aria-expanded={open && !disabled}
+        disabled={disabled} onClick={() => setOpen(!open)}><IconClockOutlineRegular size={16} /></Button>
+    </Tooltip>}
+    items={[
+      { type: 'label', id: 'when', text: t('later.when') },
+      ...LATER_PRESETS.map(id => ({ id, label: t(`later.${id}`), icon: <IconClockOutlineRegular size={14} /> })),
+    ]}
+    onSelect={(id) => {
+      setOpen(false)
+      const preset = LATER_PRESETS.find(value => value === id)
+      if (preset === undefined) return
+      const now = new Date()
+      const until = new Date(now)
+      if (preset === 'hour') until.setTime(now.getTime() + 60 * 60 * 1000)
+      else if (preset === 'evening') {
+        until.setHours(18, 0, 0, 0)
+        if (until <= now) until.setDate(until.getDate() + 1)
+      } else {
+        until.setDate(now.getDate() + (preset === 'tomorrow' ? 1 : (8 - now.getDay()) % 7 || 7))
+        until.setHours(9, 0, 0, 0)
+      }
+      onPick(until.getTime())
+    }} />
 }
 
 function actionKey(decision: InboxDecisionName): 'action.approve' | 'action.reject' | 'action.done' {

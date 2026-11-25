@@ -34,3 +34,52 @@
 .kindOpt input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .kindOpt:has(input:checked) { background: var(--dsx-accent-soft); color: var(--dsx-accent-text); }
 .kindOpt:has(input:focus-visible) { box-shadow: var(--dsx-focus); }
+
+.liveSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsx-space-3);
+  margin-bottom: var(--dsx-space-5);
+}
+
+.liveHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--dsx-space-3);
+  flex-wrap: wrap;
+}
+
+.liveTitle {
+  font-size: var(--dsx-text-sm);
+  font-weight: 600;
+  color: var(--dsx-fg);
+}
+
+.liveHint {
+  font-size: var(--dsx-text-xs);
+  color: var(--dsx-fg-muted);
+}
+
+.drillCard {
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--dsx-radius-lg);
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.drillCard:hover {
+  transform: translateY(-1px);
+}
+
+.cardHeadRight {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dsx-space-2);
+}

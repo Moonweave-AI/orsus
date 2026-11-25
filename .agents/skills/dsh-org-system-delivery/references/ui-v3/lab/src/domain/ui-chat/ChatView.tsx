@@ -156,7 +156,13 @@ export function ChatView({ items, live, runStart, agent, speakers, meId, handler
   const [away, setAway] = useState(false)
   const last = items[items.length - 1]
   const sig = items.length + ':' + (last?.kind === 'assistant' ? loc(last.text, lang).length : last?.kind === 'tools' ? last.tools.map((x) => x.status + (x.output?.length ?? 0)).join() : '')
-  useLayoutEffect(() => { const el = ref.current; if (el && pinned.current) el.scrollTop = el.scrollHeight }, [sig])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (pinned.current) el.scrollTop = el.scrollHeight
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    if (near) { pinned.current = true; setAway(false) }
+  }, [sig, agent.id])
   const onScroll = (): void => { const el = ref.current; if (!el) return; const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80; pinned.current = near; setAway(!near); onNearBottom?.(near) }
   const jump = (): void => { const el = ref.current; if (el) { el.scrollTo({ top: el.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) } }
   let prevDay = ''
@@ -187,7 +193,7 @@ export function ChatView({ items, live, runStart, agent, speakers, meId, handler
       case 'spec': body = <SpecRecord spec={it.spec} />; break
       case 'schedule': body = <ScheduleCreateCard draft={it.draft} {...(handlers.onSchedule ? { onDecide: (ok: boolean, edited?: Partial<ScheduleDraft>) => { handlers.onSchedule?.(it.id, ok, edited) } } : {})} {...(handlers.onOpenHref && it.draft.automationId && !items.some((x) => x.kind === 'entity' && x.card.id === it.draft.automationId) ? { onOpen: () => { handlers.onOpenHref?.('/automations/' + it.draft.automationId) } } : {})} />; break
       case 'entity': body = <EntityCard card={it.card} {...(handlers.onOpenHref ? { onOpen: () => { handlers.onOpenHref?.(it.card.href) } } : {})} />; break
-      case 'deliverables': body = <><ChangedFiles files={it.files} onReview={handlers.onOpenReview} onOpen={handlers.onOpenFile} />{it.presented.map((p) => <PresentedFileCard key={p.name} file={p} onOpen={() => { handlers.onOpenFile('docs/export-ordering.md') }} />)}</>; break
+      case 'deliverables': body = <>{it.files.length > 0 && <ChangedFiles files={it.files} onReview={handlers.onOpenReview} onOpen={handlers.onOpenFile} />}{it.presented.map((p) => <PresentedFileCard key={p.name} file={p} onOpen={() => { handlers.onOpenFile('docs/export-ordering.md') }} />)}</>; break
       case 'notice': body = <div className={css.notice} data-tone={it.tone} role="status">{loc(it.text, lang)}</div>; break
     }
     const sp = speakerOf(it)

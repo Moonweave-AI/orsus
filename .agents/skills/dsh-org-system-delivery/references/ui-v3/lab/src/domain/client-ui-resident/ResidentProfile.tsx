@@ -13,7 +13,8 @@ import { navigate, setQuery } from '../../app/router.ts'
 import { ROUTES } from '../../app/routes.ts'
 import { cx } from '../../ds/index.ts'
 import { actions, isRemoteError, store, useStore, type Fact, type Id, type Resident, type Text } from '../../store/index.ts'
-import { charterHistoryOf, getOrg, type CharterProposal } from '../../store/domains/org.ts'
+import { charterHistoryOf, getOrg, residentCapabilitiesOf, type CharterProposal } from '../../store/domains/org.ts'
+import { AgentCapabilitySummary, AgentConfigEditor, type AgentConfigDraft } from '../client-ui-org/agentConfigEditor.tsx'
 import { RES_CHIP, reportError, useNarrow, useOrgData } from '../client-ui-org/model.ts'
 import '../client-ui-org/i18n.ts'
 import './i18n.ts'
@@ -21,8 +22,82 @@ import './i18nV4.ts'
 import { activityFor } from './activity.ts'
 import css from './resident.module.css'
 
-type Tab = 'charter' | 'duties' | 'autonomy' | 'memory' | 'threads'
-const TABS: Tab[] = ['charter', 'duties', 'autonomy', 'memory', 'threads']
+type Tab = 'charter' | 'config' | 'duties' | 'autonomy' | 'memory' | 'threads'
+const TABS: Tab[] = ['charter', 'config', 'duties', 'autonomy', 'memory', 'threads']
+
+// ---------------- agent config (model, system prompt, skills, mcp, plugins) ----------------
+function ConfigTab({ r, roleName }: { r: Resident; roleName: string }) {
+  const t = useT()
+  const lang = useLang()
+  const zh = lang === 'zh'
+  const resolved = residentCapabilitiesOf(r)
+  const initialDraft = (): AgentConfigDraft => ({
+    model: resolved.model,
+    systemPrompt: loc(resolved.systemPrompt, lang),
+    skills: [...resolved.skills],
+    mcpServers: [...resolved.mcpServers],
+    plugins: [...resolved.plugins],
+  })
+  const [draft, setDraft] = useState<AgentConfigDraft>(initialDraft)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const cur = residentCapabilitiesOf(r)
+    setDraft({
+      model: cur.model,
+      systemPrompt: loc(cur.systemPrompt, lang),
+      skills: [...cur.skills],
+      mcpServers: [...cur.mcpServers],
+      plugins: [...cur.plugins],
+    })
+  }, [r.id, r.revision, lang])
+
+  const dirty =
+    draft.model !== resolved.model ||
+    draft.systemPrompt !== loc(resolved.systemPrompt, lang) ||
+    draft.skills.join(',') !== resolved.skills.join(',') ||
+    draft.mcpServers.join(',') !== resolved.mcpServers.join(',') ||
+    draft.plugins.join(',') !== resolved.plugins.join(',')
+
+  const generatePrompt = (): string => {
+    const name = loc(r.name, lang)
+    const dutiesText = r.duties.map((d) => `- ${loc(d.title, lang)} (${loc(d.cadence, lang)})`).join('\n')
+    return zh
+      ? `你是智能体「${name}」，担任「${roleName || '专项智能体'}」。\n\n核心章程：\n${loc(r.charter.text, lang)}\n\n常规职责：\n${dutiesText || '- 按需响应团队指派的任务'}\n\n边界与协作原则：\n- 所有重要结论需附带来源与验证证据。\n- 超出自主权限等级（ask/notify）的操作必须先请求负责人确认。`
+      : `You are ${name}, serving as ${roleName || 'a specialist agent'}.\n\nCharter:\n${loc(r.charter.text, lang)}\n\nDuties:\n${dutiesText || '- Respond to assigned workspace tasks on demand'}\n\nGuardrails:\n- Cite sources and verification evidence for every decision.\n- Escalate any action exceeding your autonomy level before executing.`
+  }
+
+  const save = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      await actions.residentProfile.updateCapabilities(r.id, {
+        model: draft.model,
+        systemPrompt: draft.systemPrompt.trim() === loc(resolved.systemPrompt, lang) ? resolved.systemPrompt : draft.systemPrompt.trim(),
+        skills: draft.skills,
+        mcpServers: draft.mcpServers,
+        plugins: draft.plugins,
+      })
+      toast({ title: zh ? '已保存智能体配置' : 'Agent configuration saved', tone: 'success' })
+    } catch (e) {
+      reportError(e, () => { void save() })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className={css.tab}>
+      <AgentConfigEditor value={draft} onChange={setDraft} onGeneratePrompt={generatePrompt} />
+      <div className={css.btnRow}>
+        <Button variant="ghost" disabled={!dirty || busy} onClick={() => { setDraft(initialDraft()) }}>
+          {zh ? '重置修改' : 'Reset'}
+        </Button>
+        <Button variant="primary" loading={busy} disabled={!dirty} onClick={() => { void save() }}>
+          {zh ? '保存智能体配置' : t('common.save')}
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 // ---------------- charter ----------------
 function CharterTab({ r }: { r: Resident }) {
@@ -227,6 +302,7 @@ function Hero({ r, role, circle }: { r: Resident; role: string; circle: string }
   const lang = useLang()
   const f = useFormat()
   const name = loc(r.name, lang)
+  const caps = residentCapabilitiesOf(r)
   const pct = r.budget > 0 ? Math.min(100, (r.stats.cost / r.budget) * 100) : 0
   const hot = pct > 85
   return (
@@ -237,7 +313,7 @@ function Hero({ r, role, circle }: { r: Resident; role: string; circle: string }
         <div className={css.heroText}>
           <div className={css.chips}>
             <StatusChip status={r.paused ? 'paused' : RES_CHIP[r.state]} label={r.paused ? t('org.paused') : t(`org.state.${r.state}`)} />
-            <span className={css.modelChip}>{r.model}</span>
+            <span className={css.modelChip}>{caps.model}</span>
             {r.probation && r.state === 'probation' && <span className={css.modelChip}>{t('org.prob.day', { n: r.probation.day, total: r.probation.total })}</span>}
           </div>
           <dl className={css.heroFacts}>
@@ -245,6 +321,7 @@ function Hero({ r, role, circle }: { r: Resident; role: string; circle: string }
             <div><dt>{t('resident.hero.circle')}</dt><dd>{circle}</dd></div>
             <div><dt>{t('resident.hero.autonomy')}</dt><dd>{(() => { const lead = r.autonomy.find((a) => a.capability === 'space.write') ?? r.autonomy[0]; return lead ? t(`org.autonomy.${lead.level}`) : '—' })()}</dd></div>
           </dl>
+          <AgentCapabilitySummary skills={caps.skills} mcpServers={caps.mcpServers} plugins={caps.plugins} />
           <span className={css.muted}>{t('resident.heartbeat', { when: relativeTime(r.heartbeatAt, lang) })} · {t('resident.hero.joined', { when: relativeTime(r.createdAt, lang) })}</span>
         </div>
         <div className={css.heroGauge}>
@@ -344,9 +421,14 @@ export function ResidentProfile({ id, tab }: { id: Id; tab: string | null }) {
             {r.state === 'improvement' && org.improvement[r.id] && <Notice tone="warn" title={t('org.prob.improveGoal')} action={<Button size="sm" onClick={() => { navigate(`/workforce/probation/${r.id}`) }}>{t('org.decide')}</Button>}>{loc(org.improvement[r.id]?.goal ?? '', lang)}</Notice>}
             <Insights r={r} />
             <Card padded={false} className={css.panel}>
-              <div className={css.tabsBar}><Tabs value={current} onChange={(v) => { setQuery('tab', v === 'charter' ? null : v, { replace: true }) }} label={t('resident.title')} items={TABS.map((x) => ({ value: x, label: t(`resident.tab.${x}`), ...(tight ? {} : { ...(x === 'charter' && pendingCharters > 0 ? { count: pendingCharters } : {}), ...(x === 'duties' ? { count: r.duties.length } : {}), ...(x === 'memory' ? { count: r.facts.length } : {}) }) }))} /></div>
+              <div className={css.tabsBar}><Tabs value={current} onChange={(v) => { setQuery('tab', v === 'charter' ? null : v, { replace: true }) }} label={t('resident.title')} items={TABS.map((x) => {
+                const caps = residentCapabilitiesOf(r)
+                const label = x === 'config' ? (lang === 'zh' ? '能力配置' : 'Agent config') : t(`resident.tab.${x}`)
+                return { value: x, label, ...(tight ? {} : { ...(x === 'charter' && pendingCharters > 0 ? { count: pendingCharters } : {}), ...(x === 'config' ? { count: caps.skills.length + caps.mcpServers.length + caps.plugins.length } : {}), ...(x === 'duties' ? { count: r.duties.length } : {}), ...(x === 'memory' ? { count: r.facts.length } : {}) }) }
+              })} /></div>
               <div role="tabpanel" className={css.panelBody}>
                 {current === 'charter' && <CharterTab r={r} />}
+                {current === 'config' && <ConfigTab r={r} roleName={role ? loc(role.role.name, lang) : ''} />}
                 {current === 'duties' && <DutiesTab r={r} />}
                 {current === 'autonomy' && <AutonomyTab r={r} />}
                 {current === 'memory' && <MemoryTab r={r} />}

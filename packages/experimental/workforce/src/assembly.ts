@@ -236,6 +236,7 @@ export class RoleAssembler implements WorkforceAssembler {
       escalation: [{ kind: 'human', principal: this.options.limits.ownerPrincipal }],
       quietHours: [],
       presetId: template.presetId,
+      ...(requisition.capabilities !== undefined ? { capabilities: requisition.capabilities } : {}),
       kpis: requisition.kpis,
     }
   }
@@ -297,12 +298,12 @@ export class RoleAssembler implements WorkforceAssembler {
       const id = InboxItemId(approval.inboxItemId)
       const trigger = `workforce:requisition:${requisition.id}:${String(approval.revision)}`
       const item = inbox.get(id)
-      const decider = inbox.audit(id).at(-1)?.actor
+      const decision = inbox.audit(id).at(-1)
       if (item?.state !== 'approved' || item.basis.trigger !== trigger
-        || decider?.kind !== 'human' || decider.principal !== approval.by.principal) {
+        || decision?.actor.kind !== 'human' || decision.actor.principal !== approval.by.principal) {
         throw new ProvisioningApprovalInvalid(requisition.id, 'the inbox does not hold the recorded approval of this revision')
       }
-      return { kind: 'human', principal: approval.by.principal, at: new Date(approval.at), requestId: item.id }
+      return { kind: 'human', principal: approval.by.principal, at: new Date(decision.at), requestId: item.id }
     }
     const base = `${APPROVAL_TRIGGER}:${requisition.id}:${String(approval.revision)}`
     const items = this.approvalItems(base, approval.by)
@@ -359,6 +360,7 @@ export class RoleAssembler implements WorkforceAssembler {
       requisition: requisition.id, revision: approval.revision, role: requisition.role, circle: requisition.circleId,
       kind: requisition.kind, template: templateRef(template),
       scopes: requisition.scopes, tools: requisition.tools, budget: mergedBudget(template, requisition),
+      ...(requisition.capabilities === undefined ? {} : { capabilities: requisition.capabilities }),
     }
     const item = await this.options.inbox.post({
       kind: 'approval',

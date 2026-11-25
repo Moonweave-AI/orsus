@@ -43,15 +43,13 @@ export function Sparkline({ data, width = 64, height = 24, tone = 'accent', fill
   )
 }
 
-/** Animate from 0 (or the previous value) to `value` over `ms` with ease-out; reduced motion jumps immediately. */
+/** Animate from the previous value to `value` over `ms` with ease-out; initial mount renders `value` immediately without flashing 0. */
 export function useCountUp(value: number, ms = 600): number {
   const [shown, setShown] = useState(value)
-  const from = useRef(0)
-  const first = useRef(true)
+  const from = useRef(value)
   useEffect(() => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const start = first.current ? 0 : from.current
-    first.current = false
+    const start = from.current
     if (reduce || start === value) { setShown(value); from.current = value; return undefined }
     let raf = 0
     const t0 = performance.now()

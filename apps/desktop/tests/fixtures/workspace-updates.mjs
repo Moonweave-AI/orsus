@@ -11,7 +11,7 @@ import updaterModule from 'electron-updater'
 import { createUpdateServer } from './update-server.mjs'
 import { fixture } from './workspace-update-adapters.mjs'
 import { DesktopUpdateHttpExecutor } from '../../lib/types/update-http-executor.js'
-import { desktopUpdateReadyConfirmation, resolveDesktopLocale } from '../../lib/types/locale.js'
+import { resolveDesktopLocale } from '../../lib/types/locale.js'
 
 const root = process.env.DSH_WORKSPACE_UPDATE_ROOT
 assert.ok(root)
@@ -227,9 +227,10 @@ async function qualify() {
 
     server.select('healthy', '0.1.6-nightly.1')
     checkMenu.click()
-    const available = await dialogWith(messages.updateAvailable.replace('{version}', '0.1.6-nightly.1'))
+    const releaseTitle = messages.updateReleaseTitle.replace('{version}', '0.1.6-nightly.1')
+    const available = await dialogWith(releaseTitle)
     server.select('corrupt', '0.1.6-nightly.1')
-    await clickText(available, messages.updateDownload)
+    await clickText(available, messages.updateDownloadAndInstall)
     await waitFor(() => fixture.coordinator.state.phase === 'error', 'checksum failure')
     const downloadError = await dialogWith(messages.updateDownloadFailed)
     assert.equal(await downloadError.webContents.executeJavaScript("document.getElementById('technical-details').open"), false)
@@ -249,17 +250,17 @@ async function qualify() {
     await press(mainWindow, `document.querySelector('button[data-error="true"]')`)
     await server.arrived()
     await documentReady(mainWindow, `document.querySelector('button[aria-disabled="true"]')`)
-    assert.equal(BrowserWindow.getAllWindows().some(window => window.webContents.getURL() === 'dsh-app://shell/update-dialog.html'), false)
-    await screenshot(mainWindow, 'downloading.png')
+    const downloadProgress = await dialogWith(releaseTitle)
+    await documentReady(downloadProgress, `!document.getElementById('progress').hidden`)
+    await screenshot(downloadProgress, 'downloading.png')
     server.release()
-    const confirmation = desktopUpdateReadyConfirmation(messages, '0.1.6-nightly.1', process.platform)
-    const ready = await dialogWith(confirmation.message)
+    const ready = await dialogWith(messages.updateDownloadComplete)
     assert.equal(fixture.installations.length, 0)
     await screenshot(ready, 'install-confirmation.png')
     cases.push('sidebar-retry-direct-download-and-separate-install-dialog')
 
     assert.equal((await control('queue')).queued, 1)
-    await clickText(ready, messages.installAndRestart)
+    await clickText(ready, messages.updateRestartNow)
     await waitFor(() => fixture.coordinator.state.phase === 'error', 'task-change protection')
     assert.equal(fixture.coordinator.state.message, messages.updateTasksChanged)
     assert.equal(fixture.installations.length, 0)

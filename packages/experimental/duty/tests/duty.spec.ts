@@ -129,15 +129,15 @@ describe('Duty Admission Subsystem', () => {
       openThread: async (id: ResidentId, topic: TopicKey) => {
         const sessionId = SessionId(`sess-${id}-${topic}`)
         const isTriage = topic.startsWith('triage:')
-        const agentMock = {
+        const agentMock: Pick<Agent, 'id' | 'status' | 'inject' | 'followup'> = {
           id: sessionId,
           status: openThreadStatus,
           inject: (msg: UserMessage) => { injectedMessages.push(msg) },
           followup: (msg: UserMessage) => {
             if (!isTriage) followupMessages.push(msg)
           },
-        } as unknown as Agent
-        return agentMock
+        }
+        return agentMock as Agent
       },
     }
     ctx.provide('residents', residentServiceMock as ResidentService)
@@ -618,7 +618,7 @@ describe('Duty Admission Subsystem', () => {
       trust: 'verified',
       dedupeKey: 'item-3',
       occurredAt: clock.now(),
-      payload: [{ type: 'text', text: 'Server incident report' }, { type: 'image' } as unknown as { type: 'text'; text: string }],
+      payload: [{ type: 'text', text: 'Server incident report' }, { type: 'reasoning', text: 'Excluded from recall' }],
       targets: [residentA],
     }
 
@@ -649,7 +649,7 @@ describe('Duty Admission Subsystem', () => {
       ...event,
       id: TriggerEventId('ev-mem-4'),
       dedupeKey: 'item-6',
-      payload: [{ type: 'image' } as unknown as { type: 'text'; text: string }],
+      payload: [{ type: 'reasoning', text: 'Excluded from recall' }],
     })
     expect(decision4.decision).toBe('activated')
   })
@@ -717,18 +717,15 @@ describe('Duty Admission Subsystem', () => {
       { ...validBase, id: '' as TriggerEventId },
       { ...validBase, kind: '' },
       { ...validBase, origin: { source: '' } },
-      { ...validBase, trust: 'invalid-trust' as unknown as TriggerEvent['trust'] },
-      { ...validBase, dedupeKey: 123 as unknown as string },
+      { ...validBase, trust: 'invalid-trust' },
+      { ...validBase, dedupeKey: 123 },
       { ...validBase, occurredAt: new Date(NaN) },
-      { ...validBase, payload: 'not-an-array' as unknown as TriggerEvent['payload'] },
+      { ...validBase, payload: 'not-an-array' },
     ]
 
     for (const bad of invalidCases) {
-      const decision = await ctx.duties.deliver(bad)
-      expect(decision.decision).toBe('dropped')
-      if (decision.decision === 'dropped') {
-        expect(decision.reason).toBe('invalid-event')
-      }
+      const decision = await Reflect.apply(ctx.duties.deliver, ctx.duties, [bad])
+      expect(decision).toMatchObject({ decision: 'dropped', reason: 'invalid-event' })
     }
   })
 
@@ -1580,19 +1577,21 @@ describe('Duty Admission Subsystem', () => {
     const freshMedia = new MemoryStorageMedia()
     await mountMemoryStorageDomain(freshCtx, { media: freshMedia })
 
-    freshCtx.provide('residents', {
+    const residentServiceMock: Pick<ResidentService, 'get' | 'list' | 'threads' | 'openThread'> = {
       get: (id: ResidentId) => mockResidents.get(id)!,
       list: () => [...mockResidents.values()],
       threads: () => [],
       openThread: async (id: ResidentId, topic: TopicKey) => {
-        return {
+        const agent: Pick<Agent, 'id' | 'status' | 'inject' | 'followup'> = {
           id: SessionId(`sess-${id}-${topic}`),
           status: 'idle',
           inject: () => {},
           followup: () => {},
-        } as unknown as Agent
+        }
+        return agent as Agent
       },
-    } as unknown as ResidentService)
+    }
+    freshCtx.provide('residents', residentServiceMock as ResidentService)
 
     const domain = await freshCtx.storageDomain.open(dutyDomainSpec)
     const residentService = freshCtx.get('residents') as ResidentService
@@ -1867,13 +1866,14 @@ describe('Duty Admission Subsystem', () => {
     })
     const recallEntered = Promise.withResolvers<undefined>()
     const recallGate = Promise.withResolvers<undefined>()
-    ctx.provide('memory', {
+    const memoryMock: Pick<MemoryService, 'recall'> = {
       recall: async () => {
         recallEntered.resolve(undefined)
         await recallGate.promise
         return []
       },
-    } as unknown as MemoryService)
+    }
+    ctx.provide('memory', memoryMock as MemoryService)
     await mountAdmission(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
     const delivering = ctx.duties.deliver(telemetryEvent('ev-late-pause'))
     await recallEntered.promise

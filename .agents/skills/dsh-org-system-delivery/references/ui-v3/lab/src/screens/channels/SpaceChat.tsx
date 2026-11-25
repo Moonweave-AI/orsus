@@ -145,8 +145,10 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
 
   const send = async (text: string): Promise<void> => {
     if (!channel) return
-    const to = channelPeople.find((p) => p.id === target)
-    const body = to ? `@${to.name} ${text}` : text
+    const explicit = channelPeople.find((p) => p.id === target)
+    const inline = !explicit ? channelPeople.find((p) => p.kind === 'agent' && (text.includes(`@${p.name}`) || text.toLowerCase().includes(`@${p.name.toLowerCase()}`))) : undefined
+    const to = explicit ?? inline
+    const body = explicit ? `@${explicit.name} ${text}` : text
     try {
       await actions.chatPage.post(channel.id, body)
       setTarget(null)

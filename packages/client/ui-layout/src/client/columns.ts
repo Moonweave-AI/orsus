@@ -14,19 +14,19 @@ export const SIDEBAR_MIN = 248
 /** Sidebar drag clamp ceiling. */
 export const SIDEBAR_MAX = 420
 /** Sidebar width before any user drag. */
-export const SIDEBAR_DEFAULT = 248
-/** Closed-sidebar rail: 36px controls between 8px horizontal paddings. */
-export const SIDEBAR_COLLAPSED = 52
+export const SIDEBAR_DEFAULT = 256
+/** Closed-sidebar rail: 40px controls between 8px horizontal paddings. */
+export const SIDEBAR_COLLAPSED = 56
 /** Viewport width below which the sidebar auto-collapses to the rail (deepsuite
  * LG breakpoint); a manual toggle below it re-expands over the squeezed center
  * (stores.ts narrowExpanded). */
 export const SIDEBAR_AUTO_COLLAPSE = 1024
+/** Web switches from a narrow header to bottom tabs at this inclusive width. */
+export const MOBILE_NAVIGATION_MAX = 760
 /** Right column drag clamp floor. */
 export const RIGHTBAR_MIN = 300
 /** Maximum normal right panel width as a fraction of the frame. */
 export const RIGHTBAR_MAX_RATIO = 0.7
-/** First-open right panel preference as a fraction of the frame. */
-export const RIGHTBAR_DEFAULT_RATIO = 0.45
 
 /**
  * Clamp a panel width into its contract range.
@@ -37,6 +37,15 @@ export const RIGHTBAR_DEFAULT_RATIO = 0.45
  */
 export function clampWidth(px: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(px)))
+}
+
+/**
+ * Measure the unset right dock against the inset content area.
+ * @param contentWidth - frame width after the left track and panel insets.
+ * @returns default dock width before the center's minimum is enforced.
+ */
+export function defaultRightbarWidth(contentWidth: number): number {
+  return clampWidth(contentWidth * 0.36, 360, 520)
 }
 
 /**

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Weighted task plan editing through the Home task details and SQLite. */
+/** Weighted task plan editing through the Space task details and SQLite. */
 import { useSyncExternalStore } from 'react'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
@@ -38,7 +38,7 @@ it('revises a weighted task plan and retains its progress when the task reopens'
     await store.refresh()
     const refresh = vi.spyOn(store, 'refresh')
     try {
-      store.navigate('home')
+      store.navigate('tasks')
     } finally {
       pending.push(...refresh.mock.results.flatMap(result => result.type === 'return' ? [result.value] : []))
       refresh.mockRestore()

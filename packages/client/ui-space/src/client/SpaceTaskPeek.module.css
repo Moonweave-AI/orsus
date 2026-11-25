@@ -93,3 +93,26 @@ form.peekActions { display: grid; flex-basis: 100%; grid-template-columns: minma
 @media (max-width: 650px) { .embedded .peekHeader h2 { font-size: 20px; } }
 .embedded .peekFooter { padding-inline: 0; }
 .propertyInput { max-width: min(160px, 100%); min-height: 28px; height: 28px; color: inherit; }
+
+.projectMilestones h4 { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.projectMilestones ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.projectMilestones li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+.projectMilestones li small { display: block; color: var(--dsw-alias-label-secondary); }
+.workState { display: flex; align-items: center; gap: 6px; padding-block: 6px 12px; color: var(--dsw-alias-label-secondary); }
+.embedded[data-work-layout] .peekHeader { padding: 0 0 4px; }
+.embedded[data-work-layout] .peekHeader h2 {
+  justify-content: space-between; align-items: center; font-size: 14px; font-weight: 500;
+  padding: 3px 6px 3px 12px; background: var(--dsw-alias-interactive-bg-hover); border-radius: var(--dsw-radius-sm);
+}
+.embedded[data-work-layout] .properties { grid-template-columns: minmax(70px, 1fr) minmax(0, 2fr); row-gap: 10px; }
+.embedded[data-work-layout] { min-height: 100%; }
+.embedded[data-work-layout] .peekFooter {
+  position: sticky; inset-block-end: -20px; padding-inline: 4px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.taskDescription {
+  box-sizing: border-box; width: 100%; min-height: 80px; resize: vertical; padding: 8px 12px;
+  border: 0; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-interactive-bg-hover);
+  color: inherit; font: inherit;
+}
+.taskDescription:focus-visible { outline: 2px solid var(--dsw-focus-ring-color); }

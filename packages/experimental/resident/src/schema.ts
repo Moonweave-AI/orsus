@@ -90,7 +90,17 @@ const autonomyMatrix = z.object(
   Object.fromEntries(ACTION_CLASSES.map(action => [action, autonomyLevel])) as Record<ActionClass, typeof autonomyLevel>,
 )
 
+/** Validates capability selections stored by the resident and hiring domains. */
+export const agentCapabilityConfigSchema = z.strictObject({
+  model: z.string().trim().min(1),
+  systemPrompt: z.string(),
+  skills: z.array(z.string().min(1)),
+  mcpServers: z.array(z.string().min(1)),
+  plugins: z.array(z.string().min(1)),
+})
+
 const charterFields = z.strictObject({
+  capabilities: agentCapabilityConfigSchema.optional(),
   role: roleRef,
   purpose: z.string(),
   domains: z.array(scopeRef),

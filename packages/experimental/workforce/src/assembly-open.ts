@@ -4,17 +4,18 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import type { Domain, DomainSpec } from '@moonweaveai/dsh-storage-domain'
+import type { Domain, DomainFacility, DomainSpec } from '@moonweaveai/dsh-storage-domain'
 
 /**
  * Open a domain and run an empty transaction so an unsupported layout fails at load.
  * @param ctx - host context that provides `storageDomain`.
  * @param spec - the domain to open.
+ * @param migration - optional prepared migration from the prior storage version.
  * @returns the open domain, which the caller closes.
  * @throws DomainError when the backend cannot store the layout atomically.
  */
-export async function openChecked<S extends DomainSpec>(ctx: Context, spec: S): Promise<Domain<S>> {
-  const domain = await ctx.storageDomain.open(spec)
+export async function openChecked<S extends DomainSpec>(ctx: Context, spec: S, migration?: Parameters<DomainFacility['open']>[1]): Promise<Domain<S>> {
+  const domain = await ctx.storageDomain.open(spec, migration)
   try {
     // The domain rejects unsupported layouts before invoking the callback, even with no writes.
     await domain.transaction(() => undefined)

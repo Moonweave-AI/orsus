@@ -6,15 +6,16 @@
  */
 
 import { isResidentAdmissionFrozen } from './controls.ts'
-import { residentBindingForSession } from './binding.ts'
+import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { Agent, AgentHandle, AgentOptions, AgentSetup } from '@moonweaveai/dsh-agent'
+import { installModelSelection, type Agent, type AgentHandle, type AgentOptions, type AgentSetup, type ModelSelection } from '@moonweaveai/dsh-agent'
 // Type-only: `ctx.get('agentDefaultModel')` and `ctx.get('agentPresets')` resolve when composed.
 import type {} from '@moonweaveai/dsh-agent-default-model'
 import type {} from '@moonweaveai/dsh-agent-preset-registry'
 import { SessionId, type Session, type SessionUseAuthority } from '@moonweaveai/dsh-session'
 import type { LlmCallConfig } from '@moonweaveai/dsh-llm'
+import type {} from '@moonweaveai/dsh-skill'
 import type {} from '@moonweaveai/dsh-tools'
 import type {} from '@moonweaveai/dsh-system-prompt'
 import { SessionPersistenceNotFoundError } from '@moonweaveai/dsh-session-persistence'
@@ -40,6 +41,8 @@ export interface ResidentThreadsOptions {
   readonly ctx: Context
   /** The opened `resident` domain, closed by the caller after {@link ResidentThreads.dispose}. */
   readonly domain: Domain<typeof residentDomainSpec>
+  /** Exact Resident bindings and prepared ancestor headers. */
+  readonly bindings: ResidentBindingService
   /** Reads the current view of a resident. */
   readonly resident: (id: ResidentId) => ResidentView | undefined
   /** Optional lookup for human escalation names scoped to the persona Space. */
@@ -99,6 +102,7 @@ export class ResidentThreads {
   private readonly triageSessions = new WeakSet<Session>()
   private readonly ownedAgents = new WeakSet<Agent>()
   private readonly identities = new Map<Agent, () => void>()
+  private readonly resumedCharters = new Map<Agent, () => void>()
   private readonly identityReaders: ResidentIdentityMessageReader[] = []
   private readonly stopIdentity: () => void
   private readonly stopIdle: () => void
@@ -123,7 +127,7 @@ export class ResidentThreads {
         }
       }
     }, { prepend: true })
-    this.stopIdentity = options.ctx.on('agent/created', ({ agent }) => {
+    this.stopIdentity = options.ctx.on('agent/created', async ({ agent }) => {
       if (this.disposed) return undefined
       const thread = options.domain.table('resident_thread').get(agent.id)
       if (thread?.kind === 'maintenance' && options.extractionEnabled && !this.extractionAgents.has(agent)) {
@@ -131,6 +135,11 @@ export class ResidentThreads {
       }
       if (thread !== undefined && thread.kind !== 'triage' && !this.extractionAgents.has(agent)) {
         this.ensureIdentity(agent, thread.residentId)
+        if (!this.ownedAgents.has(agent) && (thread.kind === 'main' || thread.kind === 'work')) {
+          const binding = await this.bindCharter(agent.ctx, thread.residentId, false)
+          if (this.disposed) binding.dispose()
+          else this.resumedCharters.set(agent, binding.dispose)
+        }
       }
       return undefined
     }, { prepend: true })
@@ -138,6 +147,8 @@ export class ResidentThreads {
       this.handles.delete(agent.id)
       this.identities.get(agent)?.()
       this.identities.delete(agent)
+      this.resumedCharters.get(agent)?.()
+      this.resumedCharters.delete(agent)
     })
     for (const [, record] of options.domain.table('resident_thread').entries()) {
       if (record.state === 'open') this.schedule(record)
@@ -277,7 +288,7 @@ export class ResidentThreads {
           throw new Error('Resident triage requires Agent tool and prompt isolation.')
         }
         tools.guard(() => 'Resident triage cannot execute tools.')
-        tools.restrict({ allow: [] })
+        tools.restrict({ allow: [] }, { includeLocal: true })
         tools.presentAs('native')
         agentCtx.on('system-prompt/assemble', async (_assembly, _request, next) => ({
           ...await next(), contexts: [],
@@ -307,10 +318,11 @@ export class ResidentThreads {
       const services = this.services(managed?.owner)
       const resident = this.activeResident(residentId)
       const presetId = resident.charter.presetId
-      const setup = managed?.setup ?? this.mountPreset(services, residentId, presetId)
+      const setup = managed?.setup ?? this.mountPreset(residentId)
+      const residentModel = charterModel(resident.charter.capabilities?.model) ?? agentOptions(services)
       const model = managed?.kind === 'triage'
         ? { ...agentOptions(services), ...managed.model }
-        : managed?.model ?? agentOptions(services)
+        : managed?.model ?? residentModel
       const now = this.options.clock.now().getTime()
       const stored = this.findThread(residentId, topicKey)
       if (stored !== undefined) this.assertNotFrozen(stored.sessionId)
@@ -367,6 +379,8 @@ export class ResidentThreads {
       if (!this.ownedAgents.has(agent)) dispose()
     }
     this.identities.clear()
+    for (const dispose of this.resumedCharters.values()) dispose()
+    this.resumedCharters.clear()
     this.stopArchive()
     for (const controller of this.pendingOpens.keys()) controller.abort(new ResidentThreadsClosed())
     for (const timer of this.timers.values()) this.options.clock.clearTimeout(timer)
@@ -404,9 +418,7 @@ export class ResidentThreads {
   }
 
   private isFrozen(agent: Agent): boolean {
-    const binding = residentBindingForSession({
-      boundResidentId: id => this.options.domain.table('resident_thread').get(id)?.residentId,
-    }, agent.session, id => this.options.ctx.get('sessions')?.get(id))
+    const binding = residentBindingForSession(this.options.bindings, agent.session, id => this.options.ctx.get('sessions')?.get(id))
     return binding !== undefined && (this.options.domain.table('thread_freezes').get(binding.sessionId) !== undefined
       || isResidentAdmissionFrozen(this.options.domain, binding.residentId)
       || this.options.resident(binding.residentId)?.state === 'archived'
@@ -525,14 +537,72 @@ export class ResidentThreads {
     return handle
   }
 
-  private mountPreset(services: ThreadServices, residentId: ResidentId, presetId: string): AgentSetup {
+  private mountPreset(residentId: ResidentId): AgentSetup {
     return async (agentCtx, agent) => {
-      await services.presets.mount(agentCtx, presetId)
+      await this.bindCharter(agentCtx, residentId, true)
       return { commit: () => {
         this.activeResident(residentId)
         this.ownedAgents.add(agent)
       } }
     }
+  }
+
+  private async bindCharter(ctx: Context, residentId: ResidentId, mountDefault: boolean): Promise<{ dispose: () => void }> {
+    let attached = true
+    const charter = (): ResidentView['charter'] => this.activeResident(residentId).charter
+    const selection = (): string => {
+      const { presetId, capabilities } = charter()
+      return JSON.stringify([presetId, capabilities?.plugins ?? null])
+    }
+    let applied = !mountDefault && !charter().capabilities ? selection() : undefined
+    let pending: Promise<void> = Promise.resolve()
+    const refresh = (): Promise<void> => {
+      const result = pending.then(async () => {
+        if (!attached || this.disposed) return
+        const wanted = selection()
+        if (wanted === applied) return
+        const { presetId, capabilities } = charter()
+        const presets = this.services().presets
+        if (capabilities) await presets.mountSelection(ctx, presetId, capabilities.plugins)
+        else await presets.mount(ctx, presetId)
+        applied = wanted
+      })
+      pending = result.catch(() => undefined)
+      return result
+    }
+    await refresh()
+    const removeModel = installModelSelection(ctx, {
+      get current() { return attached ? charterModel(charter().capabilities?.model) : undefined }, assembled: undefined,
+    })
+    const removeAssembly = ctx.on('system-prompt/assemble', async (_assembly, _request, next) => {
+      await refresh()
+      return next()
+    }, { prepend: true })
+    const skills = ctx.get('skills')
+    const removeSkills = skills?.registerGate((control) => {
+      const dispose = ctx.on('domain/changed', (change) => {
+        if (change.domain === 'resident' && change.table === 'residents' && change.key === residentId) control.invalidate()
+      })
+      control.signal.addEventListener('abort', dispose, { once: true })
+      return { name: 'resident-charter', admits: candidate => charter().capabilities?.skills.includes(candidate.name) ?? true }
+    })
+    const removeGuard = ctx.tools.guardBody((execution, tool) => {
+      if (applied !== selection()) return 'The resident plugin selection has changed. Prepare the next request before running tools.'
+      const current = charter().capabilities
+      if (!current) return undefined
+      const resource = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'].includes(execution.name)
+      const args = execution.arguments
+      const server = tool.mcpServer ?? (resource && args && typeof args === 'object' && 'server' in args && typeof args.server === 'string' ? args.server : undefined)
+      if (server === undefined) return resource ? 'Select a charter-approved MCP server.' : undefined
+      return current.mcpServers.includes(server) ? undefined : 'The resident charter does not grant this MCP server.'
+    })
+    return { dispose() {
+      attached = false
+      removeGuard()
+      removeSkills?.()
+      removeAssembly()
+      removeModel()
+    } }
   }
 
   /** Store a record and restart its idle-close timer. */
@@ -611,6 +681,13 @@ export class ResidentThreads {
       if (this.queues.get(key) === tail) this.queues.delete(key)
     }
   }
+}
+
+function charterModel(selected?: string): ModelSelection | undefined {
+  if (!selected) return undefined
+  const split = selected.indexOf('/')
+  if (split <= 0 || split === selected.length - 1) throw new Error('Resident model must name a provider and model.')
+  return { provider: selected.slice(0, split), model: selected.slice(split + 1) }
 }
 
 /** The deployment default model route for a thread Agent. */

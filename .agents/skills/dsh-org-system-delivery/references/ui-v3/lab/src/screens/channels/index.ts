@@ -27,9 +27,9 @@ registerScreen({
 })
 registerScreen({
   id: 'chat.new', route: ROUTES.chat + '/new', area: 'collab', title: 'chat.title.new', component: SpaceChatScreen,
-  meta: { ...common, flows: ['D5'], slot: 'main#space-chat', status: 'be-gap',
-    files: { change: [`${P}/SpaceChat.tsx`], add: [`${P}/CreateChannel.tsx`] }, remotes: ['chatPage.createChannel (proposed)'],
-    notes: 'Needs backend: channels are implicit today, there is no create, rename or archive Remote. Name rules (lowercase, hyphens, unique) are enforced in the form and again by the Host.' },
+  meta: { ...common, flows: ['D5'], slot: 'main#space-chat', status: 'live',
+    files: { change: [`${P}/SpaceChat.tsx`, `${P}/port.ts`, `${P}/controller.ts`], add: [`${P}/CreateChannel.tsx`] }, remotes: ['chatPage.createChannel'],
+    notes: 'chatPage.createChannel Remote is live over spaceChat.createChannel.' },
 })
 
 registerFlow({

@@ -43,6 +43,15 @@ declare module '@moonweaveai/cordis' {
 
   interface Events {
     /**
+     * Prepare Host authorization for an unpublished Agent Session before its durable suffix.
+     * Listeners may read access evidence and veto publication. The Session remains detached.
+     * @param session - exact unpublished Session object.
+     * @param signal - Agent initialization cancellation.
+     * @mode serial
+     */
+    'session/prepare-agent-use'(this: Scoped<Session>, session: Session, signal: AbortSignal): void | Promise<void>
+
+    /**
      * Creation announcement during session publication. A synchronous throw vetoes and rolls
      * back with a paired disposal; detach requested during dispatch is deferred.
      * A returned-promise rejection is logged but cannot retroactively veto this
@@ -1419,6 +1428,18 @@ export class SessionStore extends Service {
       ...meta?.agentPreset === undefined ? {} : { agentPreset: meta.agentPreset },
     }
     return Session.create(sessionId, seed, header, options?.inheritedEventCount, this.projections)
+  }
+
+  /**
+   * Await Host access preparation for the exact Agent Session before publishing it.
+   * @param session - detached, immutable Session header and its prepared log.
+   * @param signal - Agent initialization cancellation.
+   * @returns once every preparation listener has finished.
+   */
+  async prepareAgentUse(session: Session, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted()
+    await this.ctx.serial(scopeTarget(session, scopeOf(this.ctx)), 'session/prepare-agent-use', session, signal)
+    signal.throwIfAborted()
   }
 
   /**

@@ -11,6 +11,8 @@ kind: "package-reference"
 
 人和常驻智能体在挂在空间、列表、项目、私信或群组上的频道里发帖。提及和被覆盖的 `respond` 职责指定接收帖子的常驻智能体；挂载 duty 准入时由它控制投递。圈子总线信封显示为卡片；改派、冻结和升级会以人类操作者调用总线。可以把一条消息转成带反向链接的 Space 任务。
 
+频道可以设置主题。每条消息会保存实际收到该消息的常驻智能体及原生会话标识。查看会话轨迹仍需对应的会话权限。
+
 ## 目录
 
 - [使用此包](#use-this-package)
@@ -42,6 +44,8 @@ kind: "package-reference"
 | `channels(actor)` | 列出 `actor` 所属的频道。 |
 | `postMessage(author, { channelId, content, refs? })` | 存储一条消息，然后投递给被提及或被职责覆盖的常驻智能体。每个常驻智能体返回一个投递结果，消息存储后绝不抛出。 |
 | `messages(channelId, actor)` | 列出频道中的消息，最早的在前。`actor` 必须是成员。 |
+| `unreadCounts(actor)` | 统计该成员的已读位置之后由其他作者发布的消息。 |
+| `markRead(channelId, through, actor)` | 只将该成员的已读位置推进到该频道内指定的消息，并返回剩余未读数。 |
 | `convertToTask(messageId, actor, spaceId, title?)` | 创建正文含 `chat_message:<id>` 的 Space 任务，并记录任务引用。`actor` 必须是频道成员，`spaceId` 必须是该频道的空间。已有任务的消息直接返回该任务。 |
 | `reassign(messageId, owner, actor)` | 在镜像线程上发送 `handoff`，并更改关联的智能体任务负责人。发送成功但任务写入失败时报告 `taskWrite: 'failed'`。 |
 | `freeze(messageId, reason, actor)` | 冻结镜像的总线线程。 |
@@ -53,6 +57,10 @@ kind: "package-reference"
 ## 理解实现
 
 域 `chat_channel` 和 `chat_message` 彼此分开。一个事务不会同时写两者。频道保存 `id`、`scope`、`members` 和可选的 `projectionOf`。消息保存 `id`、`channelId`、`author`、`content`、`refs`、可选的 `envelopeId`、`createdAt` 和可选的 `editedAt`。
+
+独立的 `chat_read` 域按人类成员身份和频道保存一条消息位置。首次保存位置前，其他作者发布的消息均为未读。位置按时间线中的创建时间和消息 ID 推进。重复确认或确认较早的消息会保留已保存的位置。
+
+在聊天中选取的文件与消息一同保存。聊天控制器限制每条消息最多包含六个文件，解码后的总大小最多为 1 MiB。读取文件要求当前调用者仍是消息所在频道的成员。内容引用沿用来源当前的权限规则。
 
 `postMessage` 要求作者是频道成员，且该已验证的 `author` 是唯一被存储的身份：请求中的任何字段都不能设置它。请求中的 `task` 引用会被拒绝，只有 `convertToTask` 写入。提及使用 `@agent:<residentId>`。章程中带有 `respond` 职责、且 `chat` 触发器匹配 `channelId`、`ref` 或 `scopeKind` 加 `scopeRef` 的常驻智能体也是目标。作者会被跳过。每个目标只有一条投递路径。挂载了 `ctx.duties` 时，每个目标作为自己的 `chat` 事件走 duty 准入，仅当准入为 `activated` 或 `coalesced` 时常驻智能体才收到消息，该投递由 duty 管线写入。`dropped`（暂停、超额、无路由）或 `deferred` 的目标被跳过。准入为 `no-route` 的提及也会被跳过。未挂载 `ctx.duties` 时直接投递被提及的常驻智能体；仅因 respond 职责成为目标的常驻智能体以 `duties-unavailable` 被跳过，因为无法执行准入。直接消息打开主题 `chat:` 加频道 id；正在运行的智能体用 `steer` 接收，空闲的用 `followup`，来源是 `chat`，包含 `messageId`、`channelId` 和 `author`。结果为每个目标列出一项：`delivered`、带原因的 `skipped`，或带保留原因的类型化 `SpaceChatError`、阶段并标明结果为 `not-delivered` 或 `unknown`（重试可能重复）的 `failed`。失败同时写入日志；日志失败不会阻止返回结构化结果。目标发现先于存储执行，因此目标发现失败不会留下消息。
 

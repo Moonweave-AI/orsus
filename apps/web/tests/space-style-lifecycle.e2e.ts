@@ -41,7 +41,7 @@ it('renders lazy diagrams after moving a page without removing workspace styles'
     await spaceController.updatePage({ pageId: diagram.id, actorId: 'owner', expectedHeadId: current.headRevisionId,
       parentId: parent.id, beforePageId: null })
     await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
-    await page.getByRole('heading', { name: 'People', exact: true }).waitFor()
+    await page.getByRole('heading', { name: 'Projects & tasks', exact: true }).waitFor()
     expect(await styles.count()).toBe(initialStyles)
     await sidebar.getByRole('button', { name: 'Diagram destination', exact: true }).click()
     await sidebar.getByRole('button', { name: 'Lazy diagram document', exact: true }).click()

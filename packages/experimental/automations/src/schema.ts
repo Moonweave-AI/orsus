@@ -177,12 +177,13 @@ export const pendingSchema: z.ZodType<PendingExternal> = z.object({
   claim: z.object({ id: z.string().min(1), at: epochMs }).optional(),
 }).strict()
 
-/** Rule domain. Its only table is `rules`, keyed by rule id. */
+/** Rules and their editor-attributed revision history commit together. */
 export const ruleDomainSpec = defineDomain({
   name: 'automation_rule',
   version: 1,
   tables: {
     rules: domainTable<AutomationId, AutomationRule>(ruleSchema),
+    revisions: domainTable<string, { rule: AutomationRule; savedBy: string }>(z.object({ rule: ruleSchema, savedBy: principal })),
   },
 })
 

@@ -1,11 +1,6 @@
-/* Shared disclosure header: [16px leading] gap 6 [title 13/24] at the default
-   size. The Settings font-size preference moves the row through the
-   body-published axis: title size follows the secondary tier
-   (--dsh-content-font-size-secondary: one step under the body — setting −1 at
-   ≤14, setting −2 above), and the row height, leading box, and glyph edge
-   shift by the body px delta so the icon keeps its optical share of the
-   line. */
-
+/* v3 DisclosureRow: [16px leading] gap 6 [title]. Title follows the secondary text tier from the font-size
+ * preference; row height, leading box and glyph edge shift by the body px delta. The row keeps a focus ring
+ * when it is itself the button. */
 .root {
   display: flex;
   flex-direction: column;
@@ -35,8 +30,9 @@
   align-items: center;
   height: calc(24px + var(--dsh-content-font-delta, 0px));
   min-width: 0;
-  color: var(--dsw-alias-label-tertiary);
-  transition: color 100ms ease;
+  color: var(--dsw-alias-label-secondary);
+  border-radius: var(--dsw-radius-sm);
+  transition: color var(--dsx-dur-instant) var(--dsx-ease-standard);
 }
 
 .row[data-expandable] {
@@ -44,7 +40,12 @@
 }
 
 .row:hover {
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-label-primary);
+}
+
+.row:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
 .leading {
@@ -58,14 +59,16 @@
   margin-right: 6px;
   padding: 0;
   border: none;
+  border-radius: var(--dsw-radius-xs);
   background: none;
   color: inherit;
 }
 
-/* Flow-row glyphs render at 14px inside the 16px box; the CSS edge overrides
-   each svg's own width/height attributes so every registered icon scales
-   without a per-callsite size prop. StateDot (its svg carries data-state)
-   stays at its fixed figma size — it is a status mark, not text furniture. */
+.leading:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
 .leading svg:not([data-state]) {
   width: calc(14px + var(--dsh-content-font-delta, 0px));
   height: calc(14px + var(--dsh-content-font-delta, 0px));
@@ -78,7 +81,7 @@ button.leading {
 .iconIdle {
   display: inline-flex;
   opacity: 1;
-  transition: opacity 100ms ease;
+  transition: opacity var(--dsx-dur-instant) var(--dsx-ease-standard);
 }
 
 .chevronHover {
@@ -86,7 +89,7 @@ button.leading {
   inset: 0;
   margin: auto;
   opacity: 0;
-  transition: opacity 100ms ease;
+  transition: opacity var(--dsx-dur-instant) var(--dsx-ease-standard);
 }
 
 .row:hover .iconIdle {
@@ -100,12 +103,15 @@ button.leading {
 .title {
   flex: none;
   font-size: var(--dsh-content-font-size-secondary, 13px);
+  font-weight: 500;
   line-height: calc(24px + var(--dsh-content-font-delta, 0px));
   color: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row {
+  .row,
+  .iconIdle,
+  .chevronHover {
     transition: none;
   }
 }

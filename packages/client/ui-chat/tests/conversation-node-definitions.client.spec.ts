@@ -7,6 +7,7 @@ import type {
 } from '@moonweaveai/dsh-api-session-controller/client'
 import {
   ConversationNodeAssembler,
+  type NodeKey,
   type ConversationNodeDefinition,
   type ConversationViewDefinition,
 } from '@moonweaveai/dsh-client-ui-conversation/client'
@@ -34,6 +35,7 @@ import { turnProcessDefinition } from '../src/client/conversation-nodes/turn-pro
 import type {
   AssistantChatData, ManualCompactionChatData, RetryChatData, ToolChatData, TurnTailChatData,
 } from '../src/client/contract/chat-nodes.ts'
+import { selectChatOrigin } from '../src/client/chat/chat-origin.ts'
 
 const DEFINITIONS: readonly ConversationNodeDefinition[] = [
   nextStepInboxDefinition,
@@ -613,6 +615,44 @@ describe('built-in conversation node Definitions', () => {
       expect(running.order.map(key => running.nodes.get(key)?.kind)).toEqual([kind, 'turn-process', 'assistant-step'])
     },
   )
+
+  it.each([
+    { kind: 'chat', channelId: 'channel', messageId: 'message' },
+    { kind: 'duty-trigger', source: 'space-chat', ref: 'channel', eventId: 'chat:message:resident' },
+  ])('scopes embedded output to an exact recorded $kind opening', (source) => {
+    const origin = { channelId: 'channel', messageId: 'message' }
+    const trigger = { ...textMessage('chat-input', 'channel post'), source }
+    const unrelated = { ...textMessage('other-input', 'other channel post'),
+      source: { kind: 'chat', channelId: 'other', messageId: 'message' } }
+    const assembled = assembler([
+      at(1, 'agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [trigger] }),
+      at(2, 'turn/start', { turn: 1 }),
+      at(3, 'agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] }),
+      at(4, 'step/start', { turn: 1, step: 1 }),
+      at(5, 'user/message', trigger, { surfaceOp: 'append' }),
+      at(6, 'assistant/message', { turn: 1, step: 1, message: assistantMessage('chat-reply', 'Visible reply') }, { surfaceOp: 'append' }),
+      at(7, 'step/end', { turn: 1, step: 1 }),
+      at(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+      at(9, 'agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [unrelated] }),
+      at(10, 'turn/start', { turn: 2 }),
+      at(11, 'agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] }),
+      at(12, 'step/start', { turn: 2, step: 1 }),
+      at(13, 'user/message', unrelated, { surfaceOp: 'append' }),
+      at(14, 'assistant/live-chunk', { turn: 2, step: 1, chunk: { type: 'text-delta', index: 0, text: 'Hidden reply' } }),
+    ])
+    const current = snapshot(assembled)
+    const entries = current.order.map(key => ({ kind: 'node' as const, key: key as NodeKey }))
+    const scoped = selectChatOrigin(origin, current.nodes, entries, undefined)
+    expect(scoped.order.map(key => current.nodes.get(key))).toContainEqual(expect.objectContaining({
+      kind: 'assistant-step',
+      data: expect.objectContaining({ turn: 1, blocks: [{ kind: 'text', text: 'Visible reply' }] }),
+    }))
+    expect(scoped.order.map(key => current.nodes.get(key))).not.toContainEqual(expect.objectContaining({
+      data: expect.objectContaining({ turn: 2 }),
+    }))
+    expect(scoped.order.map(key => current.nodes.get(key)?.kind)).not.toContain('turn-trigger')
+    expect(selectChatOrigin({ ...origin, messageId: 'wrong' }, current.nodes, entries, undefined).entries).toEqual([])
+  })
 
   it.each(['replay', 'live', 'prepend'] as const)('classifies waking Inbox messages through %s', (mode) => {
     const notice = { ...textMessage('notice', 'scheduled work'), source: { kind: 'schedule' } }

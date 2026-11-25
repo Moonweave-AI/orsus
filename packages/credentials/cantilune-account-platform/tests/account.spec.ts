@@ -262,6 +262,7 @@ it('stores a grant before redirecting, restores account presence, and signs out 
   expect(f.init()).not.toHaveProperty('client_type')
   expect(response.headers.get('location')).toBe(`${f.origin}/dsh/authorized?result=test&locale=zh_CN&login_source=desktop`)
   expect((await f.account.getState()).status).toBe('credential-stored')
+  expect(await f.account.getState()).not.toHaveProperty('hasPlatformGrant')
   expect(await readFile(join(f.home, 'credentials.yaml'), 'utf8')).toContain('dsh_mock_test')
   // The Host publishes identity from a separate profile read; the snapshot only reuses it.
   await f.account.getProfile(clientMetadata())
@@ -300,6 +301,7 @@ it('allows real account credentials only on the exact official HTTPS origin', as
   await f.ctx.credentials.modifyRecord(credentialKey('cantilune-account-platform', 'default'), () => Promise.resolve({
     kind: 'grant', payload: { version: 1, issuer: 'https://platform.deepseek.com', token: 'test-account-token' },
   }))
+  expect(await f.account.getState()).toMatchObject({ hasPlatformGrant: true })
   expect(await f.account.resolveToken('https://api.deepseek.com/v1')).toBe('test-account-token')
   for (const url of ['http://api.deepseek.com', 'https://api.deepseek.com.evil.test', 'https://api.deepseek.com:8443', 'https://user@api.deepseek.com']) {
     expect(await f.account.resolveToken(url)).toBeUndefined()
@@ -1010,7 +1012,7 @@ it.each(['profile', 'balance'] as const)('clears the rejected account grant afte
   f.ctx.on('cantilune-account/session-expired', expired)
   f.detailStatus(401)
   expect(await (field === 'profile' ? f.account.getProfile(clientMetadata()) : f.account.getBalance(clientMetadata()))).toBeNull()
-  expect(await f.account.getState()).toMatchObject({ status: 'signed-out', attempt: null })
+  expect(await f.account.getState()).toMatchObject({ status: 'signed-out', attempt: null, expired: true })
   expect(await f.ctx.credentials.readRecord(credentialKey('cantilune-account-platform', 'default'))).toBeUndefined()
   expect(signedOut).toBe(1)
   expect(expired).toHaveBeenCalledOnce()

@@ -27,16 +27,19 @@ export const THEME_DENSITIES = ['compact', 'default', 'comfortable'] as const
 export type ThemeDensity = typeof THEME_DENSITIES[number]
 
 /** Accent presets shared with the appearance showcase. */
-export const THEME_ACCENTS = ['violet', 'indigo', 'teal', 'green', 'amber', 'rose'] as const
+export const THEME_ACCENTS = ['indigo', 'violet', 'teal', 'green', 'amber', 'rose'] as const
 
 /** Persisted personal accent preset. */
 export type ThemeAccent = typeof THEME_ACCENTS[number]
 
+/** Accent applied until the user selects a different preset. */
+export const DEFAULT_ACCENT: ThemeAccent = 'indigo'
+
 /** Row density validated at the settings boundary, defaulting to the standard spacing. */
 export const themeDensitySchema = z.union([...THEME_DENSITIES]).default('default')
 
-/** Personal accent validated at the settings boundary, defaulting to violet. */
-export const themeAccentSchema = z.union([...THEME_ACCENTS]).default('violet')
+/** Personal accent validated at the settings boundary, defaulting to indigo. */
+export const themeAccentSchema = z.union([...THEME_ACCENTS]).default(DEFAULT_ACCENT)
 
 /**
  * Check whether a value is a supported density.

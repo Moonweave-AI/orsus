@@ -46,10 +46,10 @@ export interface OffboardingCircleDestination {
   readonly actor: string
   readonly librarian: string
   readonly spaceId: string
-  readonly draftParentId: string
-  readonly handoffThread: ThreadId
+  readonly draftParentId?: string
+  readonly handoffThread: ThreadId | ((from: ResidentId, to: MemberRef) => Promise<ThreadId>)
   /** Explicitly approved successor; omitted selects the circle's current coordinator. */
-  readonly successor?: MemberRef
+  readonly successor?: MemberRef | (() => MemberRef)
 }
 
 /** Explicit new grants, supplied only after the current rehire approval has been verified. */
@@ -94,11 +94,12 @@ export interface OffboardingHostServices extends OffboardingHostConfig {
    */
   spacePrincipal(resident: ResidentId): string
   /**
-   * Resolve trusted circle principals, a librarian-only draft parent, and an existing coordinator thread.
+   * Resolve trusted circle principals, a private draft location, and a coordinator thread.
    * @param circle - owning circle.
+   * @param departing - resident whose approved offboarding is being executed.
    * @returns current destination; missing configuration must throw.
    */
-  destination(circle: CircleId): OffboardingCircleDestination
+  destination(circle: CircleId, departing: ResidentId): OffboardingCircleDestination
   /**
    * Resolve grants covered by this new approval; never infer them from an old charter or archived membership.
    * @param resident - rehired identity.
@@ -256,8 +257,10 @@ export class ServiceOffboardingHost implements OffboardingHost {
   }
 
   private successorImpl(record: WorkforceRecord): MemberRef {
-    const member = this.services.destination(record.circleId).successor ?? this.services.org.coordinatorOf(record.circleId)
-    this.assertActiveSuccessor(member, record.circleId)
+    const destination = this.services.destination(record.circleId, record.residentId)
+    const member = typeof destination.successor === 'function' ? destination.successor()
+      : destination.successor ?? this.services.org.coordinatorOf(record.circleId)
+    this.assertActiveSuccessor(member, destination)
     return member
   }
 
@@ -284,15 +287,19 @@ export class ServiceOffboardingHost implements OffboardingHost {
   private async notifyHandoffImpl(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void> {
     const record = this.services.residents.get(from)
     if (record === undefined) throw new OffboardingFailed('resident-missing')
-    const destination = this.services.destination(this.circleOf(from))
+    const destination = this.services.destination(this.circleOf(from), from)
+    const threadId = typeof destination.handoffThread === 'function'
+      ? await destination.handoffThread(from, to) : destination.handoffThread
+    this.assertAvailable()
     await this.services.bus.handoff(key, { kind: 'human', principal: destination.actor }, {
-      threadId: destination.handoffThread, to, act: 'handoff',
+      threadId, to, act: 'handoff',
       content: JSON.stringify({ kind: work.kind, id: work.id, from, to }),
     })
   }
 
   private async transferImpl(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void> {
-    this.assertActiveSuccessor(to, this.circleOf(from))
+    const destination = this.services.destination(this.circleOf(from), from)
+    this.assertActiveSuccessor(to, destination)
     switch (work.kind) {
       case 'seat': return this.seats.transfer(work, from, to)
       case 'commitment': {
@@ -303,7 +310,6 @@ export class ServiceOffboardingHost implements OffboardingHost {
       }
       case 'task': {
         const expected = taskRevision.parse(JSON.parse(work.revision))
-        const destination = this.services.destination(this.circleOf(from))
         this.assertAvailable()
         return this.services.space.handoffTask(work.id, key, expected.revision, expected.owner,
           to.kind === 'human' ? to.principal : this.services.spacePrincipal(to.resident), () => {
@@ -318,7 +324,7 @@ export class ServiceOffboardingHost implements OffboardingHost {
   }
 
   private async exportKnowledgeDraftImpl(key: string, record: WorkforceRecord): Promise<void> {
-    const destination = this.services.destination(record.circleId)
+    const destination = this.services.destination(record.circleId, record.residentId)
     this.assertPrivateDraftDestination(destination)
     const existing = this.services.space.snapshot(destination.spaceId, destination.librarian).pageMeta.find(
       item => item.creationRequest?.requestId === key && item.creationRequest.actorId === destination.librarian)
@@ -345,7 +351,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
     this.assertAvailable()
     const text = JSON.stringify({ resident: record.residentId, facts })
     await this.services.space.createPage({ requestId: key, spaceId: destination.spaceId,
-      parentId: destination.draftParentId, actorId: destination.librarian, privateDraft: true,
+      ...(destination.draftParentId === undefined ? {} : { parentId: destination.draftParentId }),
+      actorId: destination.librarian, privateDraft: true,
       title: `Knowledge draft: ${record.residentId}`,
       kind: 'content', bodyKind: 'prose', mediaType: 'application/json', text,
     }, () => {
@@ -445,14 +452,13 @@ export class ServiceOffboardingHost implements OffboardingHost {
     await this.services.controls.releaseOffboardingFence(resident, owner)
   }
 
-  private assertActiveSuccessor(member: MemberRef, circle: CircleId): void {
+  private assertActiveSuccessor(member: MemberRef, destination: OffboardingCircleDestination): void {
     if (member.kind === 'agent') {
       const target = this.services.residents.get(member.resident)
       if (target?.state !== 'active' || this.services.controls.isResidentFrozen(member.resident)) {
         throw new OffboardingFailed('successor-inactive')
       }
     } else if (member.principal !== 'owner') {
-      const destination = this.services.destination(circle)
       const active = this.services.space.listMembers(destination.spaceId).some(
         value => value.principalId === member.principal && value.status === 'active')
       if (!active) throw new OffboardingFailed('successor-inactive')
@@ -466,6 +472,14 @@ export class ServiceOffboardingHost implements OffboardingHost {
   }
 
   private assertPrivateDraftDestination(destination: OffboardingCircleDestination): void {
+    if (destination.draftParentId === undefined) {
+      const space = this.services.space.getSpace(destination.spaceId)
+      if (space?.lifecycle !== 'active' || space.archived || !this.services.space.listMembers(space.id).some(
+        member => member.principalId === destination.librarian && (member.role === 'owner' || member.role === 'admin'))) {
+        throw new OffboardingFailed('draft-parent-unavailable')
+      }
+      return
+    }
     const page = this.services.space.getPage(destination.draftParentId)
     if (page?.spaceId !== destination.spaceId || page.lifecycle !== 'active') {
       throw new OffboardingFailed('draft-parent-unavailable')
@@ -560,8 +574,7 @@ export function createOffboardingHostPlugin(deployment: Pick<OffboardingHostServ
     inject: ['storageDomain', 'workforce', 'residents', 'residentControls', 'org', 'spaceRegistry',
       'agentBus', 'humanInbox', 'memory', 'sessionPersistence', 'duties'], Config: OffboardingHostConfig,
     apply: async (ctx: Context, config: OffboardingHostConfig): Promise<void> => {
-      const logs = ctx.get('sessionPersistence')
-      if (logs === undefined || !hasLogPaths(logs)) throw new OffboardingFailed('session-log-paths-unavailable')
+      const logs = offboardingLogStore(ctx.get('sessionPersistence'))
       await registerOffboardingHost(ctx, { ...deployment, ...config, logs,
         workforce: ctx.workforce, residents: ctx.residents, controls: ctx.residentControls,
         org: ctx.org, space: ctx.spaceRegistry, bus: ctx.agentBus, inbox: ctx.humanInbox, memory: ctx.memory,
@@ -569,6 +582,15 @@ export function createOffboardingHostPlugin(deployment: Pick<OffboardingHostServ
       })
     },
   }
+}
+
+/** Require the installed persistence to expose committed log paths for an immutable archive baseline.
+ * @param store - active Session persistence backend.
+ * @returns the same backend with read-only log inventory support.
+ */
+export function offboardingLogStore(store: SessionPersistence | undefined): OffboardingLogStore {
+  if (store === undefined || !hasLogPaths(store)) throw new OffboardingFailed('session-log-paths-unavailable')
+  return store
 }
 
 function hasLogPaths(store: SessionPersistence): store is SessionPersistence & OffboardingLogStore {

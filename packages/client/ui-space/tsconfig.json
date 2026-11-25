@@ -82,6 +82,9 @@
     },
     {
       "path": "../../workspace/project-graph"
+    },
+    {
+      "path": "../ui-sidebar-files"
     }
   ]
 }

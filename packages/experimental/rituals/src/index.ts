@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-rituals
  */
 
+import { organizationOwner } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
@@ -154,7 +155,7 @@ async function start(ctx: Context, config: Config, options: RitualsPluginOptions
       clock: options.clock,
       ids: options.ids ?? randomUUID,
       ports: { inbox: ctx.humanInbox, duties: ctx.duties, org: ctx.org, residents: ctx.residents },
-      ownerPrincipal: config.ownerPrincipal,
+      get ownerPrincipal() { return organizationOwner(ctx, config.ownerPrincipal) },
       settings,
       catchUpMinutes: config.catchUpMinutes,
       maxParticipants: config.maxParticipants,

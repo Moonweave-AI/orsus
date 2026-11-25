@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ECElementEvent } from 'echarts'
 import { SpaceProjectForceGraph } from '../src/client/SpaceProjectForceGraph.tsx'
-import { projectForceOption, type ProjectForcePalette } from '../src/client/project-force-graph.ts'
+import { projectForceOption, type ProjectForceModel, type ProjectForcePalette } from '../src/client/project-force-graph.ts'
 import type { ProjectMap, ProjectMapNode } from '../src/client/project-map.ts'
 import { en, type SpaceKey } from '../src/client/locales.ts'
 
@@ -50,10 +50,12 @@ function chartFixture() {
     clone() { return this }, applyTransform() {} }
   const display = { ignore: false, invisible: false, getBoundingRect: () => rect, getComputedTransform: () => null }
   const flush = vi.fn()
+  const dragEvents = new Map<string, () => void>()
+  const on = vi.fn((name: string, listener: () => void) => { dragEvents.set(name, listener) })
   return { setOption: vi.fn(), dispatchAction: vi.fn(), resize: vi.fn(), dispose: vi.fn(),
     on: vi.fn((name: string, callback: (event: ECElementEvent) => void) => { events.set(name, callback) }),
     getWidth: () => 800, getHeight: () => 440, getOption: () => ({ series: [{ id: 'project-force', type: 'graph', zoom: 1 }] }),
-    getZr: () => ({ flush, storage: { getDisplayList: () => [display] } }), events }
+    getZr: () => ({ flush, on, storage: { getDisplayList: () => [display] } }), events, dragEvents }
 }
 let width = 800
 let height = 440
@@ -147,6 +149,18 @@ it('fits actual rendered bounds and provides keyboard pan and zoom through nativ
   expect(chart.setOption).toHaveBeenCalledTimes(1)
 })
 
+it('fits a small project graph on its first settled layout and preserves roaming on updates', async () => {
+  const source: ProjectForceModel = { nodes: model().nodes.map(item => ({ ...item, description: item.title })), edges: model().edges }
+  const view = render(<SpaceProjectForceGraph model={source} selected={null} t={t} onSelect={vi.fn()} />)
+  await waitFor(() => { expect(chart.dispatchAction).toHaveBeenCalledWith({ type: 'graphRoam', seriesId: 'project-force', dx: 100, dy: 20 }) })
+  expect(chart.setOption.mock.calls[0]?.[0].series[0].force).toMatchObject({
+    initLayout: 'circular', layoutAnimation: false,
+  })
+  chart.dispatchAction.mockClear()
+  view.rerender(<SpaceProjectForceGraph model={{ ...source }} selected="a" t={t} onSelect={vi.fn()} />)
+  expect(chart.dispatchAction.mock.calls.some(([call]) => call.type === 'graphRoam')).toBe(false)
+})
+
 it('repaints when the document dark-theme attribute changes', async () => {
   vi.stubGlobal('MutationObserver', BrowserMutationObserver)
   const previous = document.body.getAttribute('data-ds-dark-theme')
@@ -195,4 +209,19 @@ it('waits for visible dimensions and defers hidden theme updates until the graph
   expect(chart.resize).toHaveBeenCalledTimes(1)
   expect(chart.setOption).toHaveBeenCalledTimes(2)
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('fixes a dragged node until the user releases it', async () => {
+  const current = model()
+  render(<SpaceProjectForceGraph model={current} selected="a" t={t} onSelect={vi.fn()} />)
+  await act(async () => { await vi.dynamicImportSettled() })
+  expect(echarts.init).toHaveBeenCalledTimes(1)
+  act(() => {
+    chart.events.get('mousedown')?.({ componentType: 'series', seriesType: 'graph', dataType: 'node', dataIndex: 0 } as ECElementEvent)
+    chart.dragEvents.get('drag')?.()
+    chart.dragEvents.get('dragend')?.()
+  })
+  expect(chart.setOption.mock.lastCall?.[0].series[0].data[0]).toMatchObject({ id: 'a', fixed: true })
+  fireEvent.click(screen.getByRole('button', { name: en['work.graph.release'] }))
+  expect(chart.setOption.mock.lastCall?.[0].series[0].data[0]).not.toHaveProperty('fixed')
 })

@@ -32,6 +32,7 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",

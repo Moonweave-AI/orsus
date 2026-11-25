@@ -28,6 +28,9 @@
     },
     {
       "path": "../../../vendor/loader"
+    },
+    {
+      "path": "../../boot/app-boot"
     }
   ]
 }

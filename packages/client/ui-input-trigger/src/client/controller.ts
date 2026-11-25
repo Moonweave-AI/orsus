@@ -106,14 +106,16 @@ export class InputTriggerController {
   private readonly lexiconOffs = new Map<InputTriggerSource, () => void>()
 
   constructor(private readonly deps: InputTriggerControllerDeps) {
-    // Scope-birth prewarm: sessions are always agent-backed, so the one-time
-    // roster warm here replaces the projection-transition watch — there are
-    // no capability steps to react to.
     const projection = this.project()
-    for (const src of deps.roster.all()) {
-      src.warm?.(projection)
-      this.watchLexicon(src, projection)
-    }
+    const sources = [...deps.roster.all()]
+    for (const source of sources) this.watchLexicon(source, projection)
+    // A composer may create this controller during render. Catalog reads can publish Session state.
+    queueMicrotask(() => {
+      if (this.disposed) return
+      const live = new Set(deps.roster.all())
+      for (const source of sources) if (live.has(source)) source.warm?.(projection)
+      this.refreshLexicon()
+    })
     this.refreshLexicon()
   }
 

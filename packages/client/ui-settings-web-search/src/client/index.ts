@@ -43,7 +43,14 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-settings-web-search: dictionaries')
   const card = new WebSearchCardController(ctx.configForms.get(WEB_SEARCH_NS))
   ctx.effect(() => () => { card.dispose() }, 'ui-settings-web-search: form subscription')
-  ctx.effect(() => ctx.configForms.whileServed([WEB_SEARCH_NS], () => ctx.slots.inject('plugins.item', () => ctx.slots.register({
-    name: 'plugins.item', id: 'web-search', order: 20, label: () => t('title'), locale: NS, inject: () => card.inject(),
-  }, WebSearchCard))), 'ui-settings-web-search: page')
+  ctx.effect(() => ctx.configForms.whileServed([WEB_SEARCH_NS], () => {
+    const options = { id: 'web-search', label: () => t('title'), locale: NS, inject: () => card.inject() } as const
+    const removePage = ctx.slots.inject('plugins.item', () => ctx.slots.register({
+      name: 'plugins.item', ...options, order: 20,
+    }, WebSearchCard))
+    const removeTab = ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
+      name: 'settings.plugins.tab', ...options, order: 3,
+    }, WebSearchCard))
+    return () => { removeTab(); removePage() }
+  }), 'ui-settings-web-search: pages')
 }

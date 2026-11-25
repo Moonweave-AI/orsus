@@ -21,11 +21,12 @@ export interface AvatarProps extends AvatarPerson {
 
 const CJK = /[㐀-鿿豈-﫿]/
 
-/** Initials: last CJK character (given name), otherwise the first letters of up to two words. */
+/** Initials: first CJK character (after stripping role suffixes like “（智能体）”), otherwise the first letters of up to two words. */
 export function initialsOf(name: string): string {
-  const trimmed = name.trim()
+  const cleaned = name.replace(/\s*[（(][^）)]*[）)]\s*$/g, '').trim()
+  const trimmed = cleaned || name.trim()
   if (trimmed === '') return '?'
-  if (CJK.test(trimmed)) return Array.from(trimmed).at(-1) as string
+  if (CJK.test(trimmed)) return Array.from(trimmed)[0] as string
   const words = trimmed.split(/\s+/)
   const letters = words.length === 1 ? Array.from(words[0] as string).slice(0, 2) : [Array.from(words[0] as string)[0], Array.from(words.at(-1) as string)[0]]
   return letters.join('').toUpperCase()

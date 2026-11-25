@@ -7,6 +7,7 @@
   },
   "files": [
     "src/index.ts",
+    "src/change-review.ts",
     "src/changes.ts",
     "src/presented.ts",
     "src/present-open.ts"
@@ -50,6 +51,9 @@
     },
     {
       "path": "../../sandbox/sandbox-policy"
+    },
+    {
+      "path": "../../storage/storage-domain"
     }
   ]
 }

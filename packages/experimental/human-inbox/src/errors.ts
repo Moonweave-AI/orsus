@@ -86,6 +86,16 @@ export class InboxDecisionInvalid extends HumanInboxError {
   }
 }
 
+/** The observed acknowledgement cannot be reopened. No change was stored. */
+export class InboxReopenInvalid extends HumanInboxError {
+  readonly code = 'reopen-invalid'
+
+  /** @param id - the item whose acknowledgement could not be restored. */
+  constructor(readonly id: InboxItemId) {
+    super(`The observed acknowledgement of inbox item '${id}' cannot be reopened.`)
+  }
+}
+
 /** The inbox is shutting down and accepts no further changes. */
 export class InboxClosed extends HumanInboxError {
   readonly code = 'closed'

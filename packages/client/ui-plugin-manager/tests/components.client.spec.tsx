@@ -132,6 +132,7 @@ function renderTab(
     uninstall: vi.fn(),
     confirm: vi.fn(),
     cancelConfirm: vi.fn(),
+    undoUninstall: vi.fn(),
     setRowEnabled: vi.fn(),
     dismissNotice: vi.fn(),
   }
@@ -184,7 +185,8 @@ function renderTab(
   const contents = () => (
     <>
       {showPage ? <PluginManagerPage {...props} t={currentT} /> : null}
-      <PluginRefreshToast usePluginManager={props.usePluginManager} dismissNotice={actions.dismissNotice} t={currentT} />
+      <PluginRefreshToast usePluginManager={props.usePluginManager} dismissNotice={actions.dismissNotice}
+        undoUninstall={actions.undoUninstall} resolveText={props.resolveText} t={currentT} />
     </>
   )
   const { rerender, unmount } = render(contents())
@@ -221,8 +223,9 @@ describe('PluginManagerPage', () => {
     })
     expect(screen.queryByRole('tablist')).toBeNull()
     setTabs([{ id: 'discover', label: 'Discover' }])
-    expect(screen.getByRole('tab', { name: en.installedTab }).getAttribute('aria-selected')).toBe('true')
-    expect(document.querySelector('[data-plugin-group="bundles"]')).not.toBeNull()
+    expect(screen.getByRole('tab', { name: 'Discover' }).getAttribute('aria-selected')).toBe('true')
+    expect(document.querySelector('[data-plugin-group="bundles"]')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: en.installedTab }))
     fireEvent.click(screen.getByRole('tab', { name: 'Discover' }))
     expect(navigation.getSnapshot().tab).toBe('discover')
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(screen.getByRole('tab', { name: 'Discover' }).id)
@@ -256,6 +259,7 @@ describe('PluginManagerPage', () => {
       ),
     }, {}, [{ id: 'discover', label: 'Discover' }])
     const installed = screen.getByRole('tab', { name: en.installedTab })
+    fireEvent.click(installed)
     expect(document.getElementById(installed.getAttribute('aria-controls') as string)?.getAttribute('role')).toBe('tabpanel')
     set({ status: 'ready', packages: [] })
     expect(screen.getByRole('tabpanel', { name: en.installedTab }).textContent).toBe(en.empty)
@@ -374,7 +378,7 @@ describe('PluginManagerPage', () => {
         createPlugin()
       }}><span>Create a plugin</span><span>Describe it to the agent</span></MenuItemButton>,
     })
-    const add = screen.getByRole('button', { name: en.addPlugin })
+    const add = screen.getByRole('button', { name: en.installFromSource })
     const more = screen.getByRole('button', { name: en.chooseAddMethod })
     expect(add.getAttribute('aria-haspopup')).toBeNull()
     expect(more.getAttribute('aria-haspopup')).toBe('menu')
@@ -458,7 +462,7 @@ describe('PluginManagerPage', () => {
     expect(loading.querySelector('ul')?.getAttribute('aria-hidden')).toBe('true')
     expect(loading.querySelector('button, input, [data-state="ongoing"]')).toBeNull()
     expect(document.querySelector('[data-plugin-panel]')?.getAttribute('aria-busy')).toBe('true')
-    expect(screen.getByRole('button', { name: en.addPlugin })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: en.installFromSource })).toHaveProperty('disabled', true)
     expect(screen.getByRole('button', { name: en.chooseAddMethod })).toHaveProperty('disabled', true)
     set({ status: 'unavailable' })
     expect(screen.queryByRole('status', { name: en.loading })).toBeNull()
@@ -471,7 +475,7 @@ describe('PluginManagerPage', () => {
     expect(actions.refresh).toHaveBeenCalledTimes(2)
     set({ status: 'ready' })
     expect(screen.getByText(en.empty)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.addPlugin }))
+    fireEvent.click(screen.getByRole('button', { name: en.installFromSource }))
     expect(actions.openInstall).toHaveBeenCalledTimes(1)
   })
 
@@ -940,6 +944,27 @@ describe('PluginManagerPage', () => {
     expect(screen.getByRole('form', { name: 'theme settings' })).toBeTruthy()
   })
 
+  it('groups current Host service dependencies by module and distinguishes unloaded components', () => {
+    const moduleName = '@acme/dsh-sidebar/navigation'
+    const disabled = '@acme/dsh-sidebar/toolbar'
+    const noDependencies = '@acme/dsh-sidebar/welcome'
+    renderTab({ packages: [pkg({ rows: [
+      row({ moduleName, serviceAccess: ['slots', 'navigation'] }),
+      row({ moduleName, rowId: 'secondary', entryId: 'include:secondary' as PluginEntryId, serviceAccess: ['slots', 'locale'] }),
+      row({ moduleName: disabled, rowId: 'toolbar', entryId: 'include:toolbar' as PluginEntryId, enabled: false, phase: null }),
+      row({ moduleName: noDependencies, rowId: 'welcome', entryId: 'include:welcome' as PluginEntryId, serviceAccess: [] }),
+    ] })] })
+
+    fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', 'dsh-better-sidebar') }))
+
+    const permissions = within(screen.getByRole('region', { name: en.detailPermissions }))
+    expect(permissions.getByText(en.detailHostPermissions)).toBeTruthy()
+    const declared = permissions.getByText(moduleName).closest('div')!
+    expect(within(declared).getAllByRole('listitem').map(item => item.textContent)).toEqual(['locale', 'navigation', 'slots'])
+    expect(within(permissions.getByText(disabled).closest('div')!).getByText(en.detailNoServiceAccess)).toBeTruthy()
+    expect(within(permissions.getByText(noDependencies).closest('div')!).getByText(en.detailNoDeclaredServices)).toBeTruthy()
+  })
+
   it('shows a row id only once when it is the localized title in lists and configuration pages', () => {
     const moduleName = '@acme/dsh-sidebar/navigation'
     const { setLanguage } = renderTab(
@@ -995,7 +1020,7 @@ describe('PluginManagerPage', () => {
       expect(screen.getByRole('button', { name: zh.configureRow.replace('{name}', '导航组件') })).toBeTruthy()
     }
     expect(screen.getByText('sidebar')).toBeTruthy()
-    expect(screen.getByText('@acme/dsh-sidebar-widget')).toBeTruthy()
+    expect(within(screen.getByTestId('plugin-detail-sheet')).getByText('@acme/dsh-sidebar-widget')).toBeTruthy()
     expect(screen.getByText('侧边导航')).toBeTruthy()
     expect(screen.getByText(zh.metadataError.replace('{error}', error))).toBeTruthy()
     const toggle = screen.getByRole('switch', { name: zh.partToggle.replace('{name}', '导航组件') })
@@ -1145,7 +1170,7 @@ describe('PluginManagerPage', () => {
     it('starts on the main list when the navigation store is recreated', () => {
       const first = createNavigationStore().create()
       first.actions.setView({ kind: 'more' })
-      expect(createNavigationStore().create().getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
+      expect(createNavigationStore().create().getSnapshot()).toEqual({ tab: null, view: { kind: 'list' } })
     })
 
     it('counts an official plugin as content: the empty line waits for a page with nothing at all', () => {
@@ -1456,7 +1481,6 @@ describe('PluginManagerPage', () => {
       registry: { kind: 'custom', url: 'https://npm.corp.example/' },
     }
     const enter = (field: HTMLElement) => {
-      // oxlint-disable-next-line typescript/no-deprecated -- Exercise native Enter's legacy keyCode in the IME regression.
       const event = new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, keyCode: 13, bubbles: true, cancelable: true })
       fireEvent(field, event)
       expect(event.defaultPrevented).toBe(false)
@@ -1529,7 +1553,6 @@ describe('PluginManagerPage', () => {
       const field = screen.getByRole('textbox', { name: input === 'package' ? en.installSpecLabel : en.registryCustom })
       fireEvent.compositionStart(field)
       if (!isComposing) fireEvent.compositionEnd(field)
-      // oxlint-disable-next-line typescript/no-deprecated -- Exercise the legacy IME signal when isComposing is false.
       const confirm = new KeyboardEvent('keydown', { key: 'Enter', isComposing, keyCode, bubbles: true, cancelable: true })
       fireEvent(field, confirm)
       expect(actions.runInstall).not.toHaveBeenCalled()
@@ -2208,8 +2231,13 @@ describe('PluginManagerPage', () => {
     expect(screen.getByRole('dialog', { name: en.confirmUninstallTitle.replace('{name}', 'dsh-other') })).toBeTruthy()
     set({ packages: [] })
     expect(screen.getByRole('dialog', { name: en.confirmUninstallTitle.replace('{name}', 'dsh-other') })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.confirmUninstall }))
-    expect(actions.confirm).toHaveBeenCalledTimes(1)
+    vi.useFakeTimers()
+    try {
+      const confirm = screen.getByRole('button', { name: en.holdUninstall })
+      fireEvent.keyDown(confirm, { key: 'Enter' })
+      act(() => { vi.advanceTimersByTime(1_000) })
+      expect(actions.confirm).toHaveBeenCalledTimes(1)
+    } finally { vi.useRealTimers() }
   })
 
   it('words every notice as a toast that dismisses itself', () => {

@@ -6,13 +6,15 @@ import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { Modal } from '@moonweaveai/dsh-client-ui-primitives'
 import { AgentPresetSection, type AgentPresetSectionProps } from '../src/client/AgentPresetSection.tsx'
 import type { AgentPresetSectionState } from '../src/client/section-store.ts'
+import type { ConfigFormSnapshot } from '@moonweaveai/dsh-client-ui-settings/client'
+import type { ManagedPresetSettings } from '../src/client/section-store.ts'
 import { en } from '../src/client/locales.ts'
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
 const translations: ReadonlyMap<string, string> = new Map(Object.entries(en))
 function unusedHook(): never {
   throw new Error('This section does not read global slot sources')
 }
-function view(partial: Partial<AgentPresetSectionState> = {}, startCreatorDraft?: () => void, outerClose?: () => void, enabled = true) {
+function view(partial: Partial<AgentPresetSectionState> = {}, startCreatorDraft?: (prompt?: string) => void, outerClose?: () => void, enabled = true, fullPage = false, managed?: AgentPresetSectionProps['saveManaged']) {
   const developerTools = createSnapshotStore(enabled)
   const store = createSnapshotStore<AgentPresetSectionState>({ status: 'ready', error: null,
     saving: false, rows: [{ id: 'standard', isDefault: true }, { id: 'mine', name: 'Mine', isDefault: false }],
@@ -21,16 +23,37 @@ function view(partial: Partial<AgentPresetSectionState> = {}, startCreatorDraft?
     close: vi.fn() }
   const props: AgentPresetSectionProps = { ...actions,
     ...(startCreatorDraft === undefined ? {} : { startCreatorDraft }),
+    ...(managed === undefined ? {} : { saveManaged: managed }),
     usePanelInfo: unusedHook, useSessions: unusedHook, useSessionStatus: unusedHook, useSessionRetainInfo: unusedHook,
     useWorkspaces: unusedHook, useResource: unusedHook,
     ...allowAllAccess,
     useAgentPresetSection: bindSnapshotSelector(store),
     useDeveloperTools: bindSnapshotSelector(developerTools),
-    t: key => translations.get(key) ?? key }
+    useManagedSettings: bindSnapshotSelector(createSnapshotStore<ConfigFormSnapshot<ManagedPresetSettings>>({
+      status: 'ready', writable: managed !== undefined, value: { managedPresets: [] }, base: {}, user: {}, revision: 12,
+    })),
+    fullPage,
+    t: (key, params) => (translations.get(key) ?? key).replace(/\{(\w+)\}/gu, (_, name: string) => String(params?.[name] ?? '')) }
   render(outerClose === undefined ? <AgentPresetSection {...props} />
     : <Modal open onClose={outerClose} title="Settings" closeLabel="Close"><AgentPresetSection {...props} /></Modal>)
   return { ...actions, store, developerTools }
 }
+
+it('saves a preset with only the checked tool capabilities at the reviewed revision', async () => {
+  const save = vi.fn(async () => true)
+  view({}, undefined, undefined, true, true, save)
+  fireEvent.click(screen.getByRole('button', { name: en.newPreset }))
+  const sheet = screen.getByRole('dialog', { name: en.newPreset })
+  const settings = within(sheet)
+  expect(settings.getByRole<HTMLButtonElement>('button', { name: en.savePreset }).disabled).toBe(true)
+  fireEvent.change(settings.getByRole('textbox', { name: en.presetName }), { target: { value: 'Personal research' } })
+  fireEvent.change(settings.getByRole('textbox', { name: en.presetInstructions }), { target: { value: 'Retain {{literal}} text' } })
+  fireEvent.click(settings.getByRole('checkbox', { name: en['presetTool.edit'] }))
+  fireEvent.click(settings.getByRole('button', { name: en.savePreset }))
+  await waitFor(() => { expect(screen.queryByRole('dialog', { name: en.newPreset })).toBeNull() })
+  expect(save).toHaveBeenCalledExactlyOnceWith([{ id: expect.stringMatching(/^personal-[a-f\d]{32}$/),
+    name: 'Personal research', description: '', instructions: 'Retain {{literal}} text', tools: ['read', 'search'] }], 12)
+})
 function rowFor(id: string): HTMLElement {
   const row = document.querySelector<HTMLElement>(`[data-agent-preset-id="${id}"]`)
   if (row === null) throw new Error(`no card for ${id}`)
@@ -108,6 +131,28 @@ it('launches a Creator-mode task from the entry and closes the settings dialog',
   fireEvent.click(screen.getByRole('button', { name: en.creatorDraft }))
   expect(launch).toHaveBeenCalledOnce()
   expect(actions.close).toHaveBeenCalledOnce()
+})
+
+it('opens an unsent duplicate request for the selected preset and keeps builtin deletion unavailable', () => {
+  const creator = vi.fn()
+  const actions = view({ rows: [{ id: 'standard', isDefault: true }, { id: 'cordis', isDefault: false }] },
+    creator, undefined, true, true)
+  fireEvent.click(screen.getByRole('button', { name: `Actions for ${en.presetStandardName}` }))
+  expect(screen.queryByRole('menuitem', { name: en.deletePreset })).toBeNull()
+  fireEvent.click(screen.getByRole('menuitem', { name: en.duplicatePreset }))
+  expect(creator).toHaveBeenCalledWith(en['presetPrompt.duplicate'].replace('{id}', '"standard"'))
+  expect(actions.close).toHaveBeenCalledOnce()
+})
+
+it('asks before opening a preset deletion draft with the exact custom id', () => {
+  const creator = vi.fn()
+  view({ rows: [{ id: 'standard', isDefault: true }, { id: 'cordis', isDefault: false },
+    { id: 'mine', name: 'Mine', isDefault: false }] }, creator, undefined, true, true)
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for Mine' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: en.deletePreset }))
+  expect(creator).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: en.reviewDeletion }))
+  expect(creator).toHaveBeenCalledWith(en['presetPrompt.delete'].replace('{id}', '"mine"'))
 })
 it('offers no Creator entry without the conversation flow or the cordis preset', () => {
   view({ rows: [{ id: 'cordis', isDefault: true }] })

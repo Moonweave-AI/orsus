@@ -25,9 +25,9 @@ Search organization circles, roles, and members in a chart or list. Open a role 
 <a id="use-this-package"></a>
 ## Use this package
 
-The expanded Space tree adds an **Agents** entry and, with the chat plugin registered, a **Channels** entry. They open the authorized Residents and Chat pages. An empty Space shows no sample members or channels.
+The expanded Space tree adds an **Agents** entry and, with the chat plugin registered, a **Channels** entry. They open the authorized Members & Agents directory and Chat page. An empty Space shows no sample members or channels.
 
-The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). The Workforce page also needs [`workforce`](../workforce/README.md) and [`human-inbox`](../human-inbox/README.md). Enabling this package adds Org chart, Residents, and Workforce to the Organization group of the sidebar navigation ([`ui-sidebar`](../../client/ui-sidebar/README.md) owns the grouping). The Residents entry opens the Workforce page on its Residents tab, titled Residents. The browser plugin mounts the generated `remote.orgChart` and `remote.workforcePage` methods before registering the pages and withdraws them when it unloads.
+The Web Host needs [`org`](../org/README.md), [`resident`](../resident/README.md), [`duty`](../duty/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). The Workforce page also needs [`workforce`](../workforce/README.md) and [`human-inbox`](../human-inbox/README.md). Enabling this package adds Org chart, Members & Agents, and Workforce to the Organization group of the sidebar navigation ([`ui-sidebar`](../../client/ui-sidebar/README.md) owns the grouping). Members & Agents combines active Space members and visible residents. Filter by kind, circle, state, or name, then open a person’s details or a resident profile. The browser plugin mounts the generated `remote.orgChart` and `remote.workforcePage` methods before registering the pages and withdraws them when it unloads.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-org'
@@ -52,7 +52,7 @@ The Organization page reads `spaceId` and `orgChart`. The experimental Workforce
 | Field | Default | Meaning |
 |---|---|---|
 | `spaceId` | unbound | Space eligible to read this Host organization. |
-| `orgChart.ledgerReadLimit` | 1000 | Most duty ledger records read per resident for today's cost. |
+| `orgChart.ledgerReadLimit` | 1000 | Most duty ledger records checked per resident for budget warnings when a payer account is unavailable. |
 | `orgChart.budgetNearPercent` | 90 | Percent of the daily cost limit at which a resident shows the near-budget warning. |
 | `workforce.inboxScanLimit` | 500 | Most inbox items scanned per call to find pending offboarding and rehire requests. |
 | `workforce.requisitionLimit` | 200 | Most requisitions returned by one list call. |
@@ -61,7 +61,7 @@ The Organization page reads `spaceId` and `orgChart`. The experimental Workforce
 
 ### What the page shows
 
-Org chart uses a 48px app bar. Both the chart and list show roles and holders in the circle hierarchy. Search matches a circle, role, or member, and the chart supports zoom. Select a circle or role to open details beside the chart. Select a resident in details to open their profile. A vacant role links to Workforce requisitions. Circle creation requires the owner of the bound organization. The Host rechecks identity and permissions just before writing.
+The organization chart and list show roles and holders in the circle hierarchy. Search matches a circle, role, or member. Drag the chart background or select a position on the overview map to pan. On a focused chart, use the arrow keys to pan, plus or minus to zoom, and zero to fit the view. The list can filter by vacancy or holder type. Select a circle or role to open its detail sheet. Select a resident in details to open their profile. A vacant role links to Workforce requisitions. The organization owner manages circles, roles, and assignments, reviews recorded circle revisions, and restores saved circle fields or archived circles. Ending an assignment requires holding the confirmation button.
 
 | Part | Source and behavior |
 |---|---|
@@ -78,13 +78,17 @@ Circles use roving tabindex. Up, Down, Home and End move or select a circle. Rol
 
 ### What the Workforce page shows
 
-The page has three tabs. A requisition is visible to its human drafter and to the recipients of its approval request in the inbox. A resident appears only when the member may read that resident's persona page, as on the Organization page.
+The Create menu opens a hiring Creator conversation with a draft prompt and a structured requisition form. Submit the form to send the request for approval. A requisition can open the same authorized native review Session from Workforce or its Inbox item. Offboarding opens a native Creator conversation where the member selects a resident and reviews the actual handoff and revocations before submitting. The archive links to recorded offboarding receipts when they exist. The probation tab shows scheduled deadlines and lets the owner extend a deadline, record a result, set improvement targets, or end probation.
+
+A hiring requisition can carry the selected Host model, a multi-line system prompt, skills, MCP servers, and plugins. A pending requisition can be revised. To hire, submit a requisition for a configured role such as Analyst, approve it as the organization owner, and select **Assemble resident** in the approved requisition. An interrupted assembly can be retried from the same requisition. The organization owner records probation results and starts improvement periods from the resident lifecycle view. Recipients can review a saved offboarding request in its Workspace conversation and record their decision in the same approval used by Human Inbox.
+
+The page has Hiring, Probation, Offboarding, and Archived tabs. Hiring summarizes the pipeline and groups requisitions into awaiting decision, assembling, and decided columns. A requisition is visible to its human drafter and to the recipients of its approval request in the inbox. The sidebar badge counts requisition and offboarding decisions available to the current member. A resident appears only when the member may read that resident's persona page, as on the Organization page.
 
 | Part | Source and behavior |
 |---|---|
 | Requisitions | `ctx.workforce.requisitions()`, newest first. A row opens a decision view with purpose, justification, access, tools, budget, revision, and the inbox item id that carries the same request. Approve and Reject call `decide` under the member and the revision shown; the workforce service settles the inbox item. A new requisition is drafted from a form (role, circle, purpose, justification, standing or temporary with days, accountabilities, skills, tools, access as `kind:id:access` lines, daily cost limit). |
-| Residents | Records that are not archived, with a probation-review filter, recorded pass rates and safety verdicts, scorecards, and improvement targets. The scorecard lists review periods from the record history and warns after two consecutive periods below targets. |
-| Offboarding | A wizard for active, improving, and dormant residents. The five steps collect the reason, preview the coordinator handoff, review revocations and knowledge export, and confirm by resident name. Submit sends the request to the owner's inbox. Nothing changes until the owner approves; approval executes the offboarding. A resident left in offboarding after an approved request offers Resume. |
+| Probation | Residents in probation or improvement, with recorded pass rates and safety verdicts, scorecards, and improvement targets. The scorecard lists review periods from the record history and warns after two consecutive periods below targets. |
+| Offboarding | A wizard for active, improving, and dormant residents. The five steps collect the reason, preview the coordinator handoff, review revocations and knowledge export, and confirm by resident name. Submit sends the request to the owner's inbox. Nothing changes until the owner approves; approval executes the offboarding. If an approved request stops partway through, the bound review Session and the Offboarding tab offer Resume from the recorded progress and highlight the interrupted phase. |
 | Archived | Archived residents with the archive date. A rehire reason sends a request to the owner; a pending request is approved or declined in place, and approval reassembles the resident. |
 
 A decision made here is recorded in the inbox under the member, so it appears in Inbox like any other decision; a decision already made in Inbox is adopted.
@@ -160,7 +164,7 @@ None.
 
 - **Organization owner access** — opening the chart to ordinary circle members requires withdrawing loaded content when a circle assignment ends.
 - **No live updates** — the page loads on open and on Refresh; it does not follow org or resident changes.
-- **Recorded cost only** — the duty ledger has a cost field, but admission does not write it yet, so today's cost reads zero until a cost source exists.
+- **Recorded cost only** — chart and directory report model spend from the resident’s payer account. Spend is absent without an account.
 - **Scan limit** — a resident with more than `ledgerReadLimit` ledger records today can miss a cost that would trip the warning.
 - **Host day** — "today" follows the Host clock and its time zone, not the browser's.
 - **Human members** — a human row has no heartbeat, autonomy, or profile. Opening a profile needs the resident profile plugin.

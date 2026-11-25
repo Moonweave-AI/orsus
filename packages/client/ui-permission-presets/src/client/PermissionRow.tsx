@@ -38,7 +38,7 @@ export type PermissionRowProps =
  * @param props - composed slot props.
  * @returns the row, or null when the host does not expose permission settings.
  */
-export function PermissionRow({ load, select, usePermission, t }: PermissionRowProps) {
+export function PermissionRow({ load, select, usePermission, t, fullPage }: PermissionRowProps) {
   const state = usePermission(snapshot => snapshot)
   const [open, setOpen] = useState(false)
   const [confirmingFullAccess, setConfirmingFullAccess] = useState(false)
@@ -61,13 +61,14 @@ export function PermissionRow({ load, select, usePermission, t }: PermissionRowP
   const optionLabel = (option: PermissionSettingsState['options'][number]): string =>
     displayPermissionPreset(option.id, option.label, t)
   const label = selected !== undefined ? optionLabel(selected) : (busy ? t('loading') : t('unavailable'))
-  const description: string = state.error ?? t('description')
+  const title = t(fullPage ? 'page.title' : 'title')
+  const description: string = state.error ?? t(fullPage ? 'page.description' : 'description')
 
   return (
     <>
-      <div className={css.row}>
+      <div className={css.row} data-full-page={fullPage || undefined}>
         <div className={css.rowText}>
-          <div className={css.title}>{t('title')}</div>
+          <div className={css.title}>{title}</div>
           <div className={css.desc} role={state.error === null ? undefined : 'alert'}>{description}</div>
         </div>
         <Menu
@@ -91,6 +92,7 @@ export function PermissionRow({ load, select, usePermission, t }: PermissionRowP
             <button
               type="button"
               className={css.selector}
+              aria-label={fullPage ? `${title} · ${label}` : undefined}
               aria-haspopup="menu"
               aria-expanded={open}
               disabled={busy || !state.writable || state.options.length === 0}

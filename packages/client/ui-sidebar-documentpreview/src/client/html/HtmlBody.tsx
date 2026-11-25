@@ -88,8 +88,12 @@ export function HtmlBody({
     readRelated={readRelated} signal={tab.signal} frameName={frameName} addResource={addResource} setResources={setResources} t={t} />
 }
 
-/** Static preview mounts a separate browsing context so a mode change retires running scripts. */
-function BasicHtmlFrame({ data, frameName, t }: Pick<FrameInput, 'data' | 'frameName'> & { t: HtmlBodyProps['t'] }): ReactNode {
+/**
+ * Present HTML in an isolated, static frame.
+ * @param props - loaded bytes, optional browsing-context name, and frame labels.
+ * @returns Sandboxed preview or a localized read failure.
+ */
+export function BasicHtmlFrame({ data, frameName, t }: Pick<FrameInput, 'data'> & { frameName?: string; t: HtmlBodyProps['t'] }): ReactNode {
   const html = useMemo(() => {
     try {
       return createBasicHtmlDocument(data)

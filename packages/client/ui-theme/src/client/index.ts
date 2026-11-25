@@ -28,7 +28,7 @@ import { installThemeStyles } from './styles.ts'
 import { en, zh, type ThemeKey } from './locales.ts'
 import { appearanceTokens } from '../appearance-tokens.ts'
 import {
-  DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
+  DEFAULT_ACCENT, DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
   fontFamilyVariable, isFontSize, isThemeAccent, isThemeDensity, isThemePreference, normalizeFontFamily, sectionFontSizes,
   THEME_PREFERENCE_FIELD, THEME_SETTINGS_NAMESPACE,
   type FontFamilies, type FontRole, type FontSizes, type ThemeAccent, type ThemeDensity, type ThemePreference, type ThemeSettings,
@@ -171,7 +171,7 @@ export class ThemeRuntime {
   private themes: ThemeDefinition[] = [...BUILTIN_THEMES]
   private preference: ThemePreference
   private density: ThemeDensity = 'default'
-  private accent: ThemeAccent = 'violet'
+  private accent: ThemeAccent = DEFAULT_ACCENT
   private appearanceAccess: 'hidden' | 'readonly' | 'writable' = 'hidden'
   private fontSizes: FontSizes = bootstrapFontSizes()
   private fontFamilies: FontFamilies = bootstrapFontFamilies()
@@ -353,7 +353,7 @@ export class ThemeRuntime {
     const appearanceAccess = status === 'ready' && isThemeDensity(section.density) && isThemeAccent(section.accent)
       ? (writable ? 'writable' : 'readonly') : 'hidden'
     const density = isThemeDensity(section.density) ? section.density : 'default'
-    const accent = isThemeAccent(section.accent) ? section.accent : 'violet'
+    const accent = isThemeAccent(section.accent) ? section.accent : DEFAULT_ACCENT
     const fontFamilies = durableFontFamilies(section)
     const fontSizes = sectionFontSizes(section)
     if (this.preference === section.preference
@@ -449,7 +449,7 @@ export class ThemeRuntime {
    * Without layers the registered definition passes through by identity.
    */
   private composeActive(active: ThemeDefinition): ThemeDefinition {
-    const personal = appearanceTokens(this.density, this.accent, active.colorScheme === 'dark')
+    const personal = appearanceTokens(this.density)
     if (this.overrides.size === 0 && Object.keys(personal).length === 0) return active
     const tokens: ThemeTokens = { ...personal, ...active.tokens }
     for (const layer of [...this.overrides.values()].sort((a, b) => a.seq - b.seq)) {

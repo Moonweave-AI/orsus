@@ -6,6 +6,7 @@
 
 import { Context } from '@moonweaveai/cordis'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import type {} from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-experimental-objectives'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-signals'
@@ -18,11 +19,14 @@ import {
   DASHBOARD_MEDIA_TYPE, DashboardDocumentError, parseDashboardDocument, serializeDashboardDocument,
   type DashboardLimits,
 } from './document.ts'
+import { summaryFacts } from './summary-facts.ts'
 import type { GoalsConfig } from '../goals/controller.ts'
 import type { SignalsControllerConfig } from '../signals/controller.ts'
+import { mutedRadarSources, radarKey } from '../signals/preferences.ts'
 import { SignalVisibility } from '../signals/visibility.ts'
+import { canServeLocalSpace, type LocalPageScope } from '../local-space.ts'
 import { projectCards, type ProjectInput, type ProjectObjective, type ProjectStory, type ProjectTask } from './project.ts'
-import type { DashboardDocument, DashboardPageSummary, DashboardView, RewriteRequest } from './types.ts'
+import type { DashboardDocument, DashboardEditRequest, DashboardPageSummary, DashboardPulse, DashboardTrashRequest, DashboardView, RewriteRequest } from './types.ts'
 
 /** Dashboard tunables after validation. */
 export interface DashboardsConfig {
@@ -89,9 +93,113 @@ export class DashboardsController extends TypertRemoteService {
    * @param ctx - Host context with Space, objectives, signals, workforce, and residents.
    * @param config - validated dashboard limits, objective Space binding, and signal-store Space binding.
    */
-  constructor(ctx: Context, private readonly config: DashboardsConfig & GoalsConfig & SignalsControllerConfig) {
+  constructor(ctx: Context, private readonly config: DashboardsConfig & GoalsConfig & SignalsControllerConfig & LocalPageScope) {
     super(ctx, 'dashboardPage')
     this.visibility = new SignalVisibility(ctx, config.signals.spaceId)
+  }
+
+  /**
+   * Aggregate current Space records and a bounded sample of readable rows for each drill-down.
+   * @param signal - cancels the scans.
+   * @returns four live metrics for this member, with unavailable capabilities represented as null.
+   */
+  @Remote
+  async pulse(signal: AbortSignal): Promise<DashboardPulse> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    let completed = 0
+    let open = 0
+    let total = 0
+    const rows = []
+    for (const page of this.ctx.spaceRegistry.listPages(member.spaceId)) {
+      signal.throwIfAborted()
+      if (page.kind !== 'task' || page.lifecycle !== 'active' || page.status === null || !this.can(page.id, member.principalId, 'read')) continue
+      total += 1
+      if (page.status === 'done') completed += 1
+      else if (page.status !== 'cancelled') open += 1
+      if (rows.length < this.config.taskSampleLimit) rows.push({ id: page.id, title: page.title, status: page.status })
+    }
+    return { tasks: { completed, open, total, rows }, spend: this.budgetPulse(member, signal),
+      goals: this.goalPulse(member, signal), signals: this.signalPulse(member, signal) }
+  }
+
+  private budgetPulse(member: VerifiedSpaceMember, signal: AbortSignal): DashboardPulse['spend'] {
+    const budget = this.ctx.get('budget')
+    if (budget === undefined) return null
+    const rows = []
+    const at = new Date()
+    let spentUsd = 0
+    let budgetUsd = 0
+    let count = 0
+    for (const resident of this.ctx.residents.list()) {
+      signal.throwIfAborted()
+      const page = resident.charter.personaPage
+      if (page.spaceId !== member.spaceId || !this.can(page.pageId, member.principalId, 'read')) continue
+      const account = budget.accountFor({ kind: 'resident', ref: resident.id })
+      if (account === undefined) continue
+      const spent = budget.state(account.id, at).monthlySpendMicros / 1_000_000
+      const cap = account.monthly / 1_000_000
+      spentUsd += spent
+      budgetUsd += cap
+      count += 1
+      if (rows.length < this.config.taskSampleLimit) rows.push({ id: resident.id, title: resident.name, spentUsd: spent, budgetUsd: cap })
+    }
+    return { count, spentUsd, budgetUsd, rows }
+  }
+
+  private goalPulse(member: VerifiedSpaceMember, signal: AbortSignal): DashboardPulse['goals'] {
+    if (member.spaceId !== this.config.spaceId) return null
+    const rows = []
+    const branches = [...this.ctx.objectives.tree()]
+    let total = 0
+    let sum = 0
+    let missingMeasurements = 0
+    let signalRisks = 0
+    const risks = this.ctx.get('signalRadarPreferences')?.table('risks')
+    const flagged = new Set([...(risks?.entries() ?? [])].flatMap(([, row]) => row.spaceId === member.spaceId ? [row.objectiveId] : []))
+    while (branches.length > 0) {
+      signal.throwIfAborted()
+      const node = branches.pop()
+      if (node === undefined) break
+      const { objective, keyResults, progress } = node
+      branches.push(...node.children)
+      if (objective.state !== 'active' && objective.state !== 'achieved') continue
+      total += 1
+      sum += progress
+      if (objective.state === 'active') {
+        if (keyResults.some(result => result.state !== 'ok')) missingMeasurements += 1
+        if (flagged.has(objective.id)) signalRisks += 1
+      }
+      if (rows.length < this.config.taskSampleLimit) rows.push({ id: objective.id, title: objective.title, progress })
+    }
+    return { total, progress: total === 0 ? null : sum / total, missingMeasurements, signalRisks, rows }
+  }
+
+  private signalPulse(member: VerifiedSpaceMember, signal: AbortSignal): DashboardPulse['signals'] {
+    const preferences = this.ctx.get('signalRadarPreferences')
+    if (preferences === undefined || this.visibility.denial(member) !== undefined) return null
+    const muted = mutedRadarSources(preferences, member.spaceId)
+    const dismissals = preferences.table('dismissals')
+    const links = preferences.table('links')
+    const since = Date.now() - this.config.signals.windowDays * 86_400_000
+    const rows = []
+    let urgent = 0
+    let total = 0
+    let converted = 0
+    for (const story of this.ctx.signals.stories()) {
+      signal.throwIfAborted()
+      if (story.lastSeen < since || dismissals.get(radarKey(member.spaceId, member.principalId, story.id))?.ignored === true) continue
+      const records = this.visibility.readable(story)
+      if (records === undefined || records.length > 0 && records.every(record => muted.has(record.source))) continue
+      const task = links.get(radarKey(member.spaceId, story.id))
+      const linked = task !== undefined && this.pageAccess(member, task.taskId).access === 'visible'
+      if (linked) converted += 1
+      else if (story.score.relevance >= 0.75) urgent += 1
+      total += 1
+      rows.push({ id: story.id, title: story.title, relevance: story.score.relevance })
+    }
+    rows.sort((left, right) => right.relevance - left.relevance || left.id.localeCompare(right.id))
+    return { urgent, total, converted, rows: rows.slice(0, this.config.storySampleLimit) }
   }
 
   /**
@@ -108,7 +216,13 @@ export class DashboardsController extends TypertRemoteService {
       signal.throwIfAborted()
       if (page.mediaType !== DASHBOARD_MEDIA_TYPE || page.lifecycle !== 'active') continue
       if (!this.can(page.id, member.principalId, 'read')) continue
-      rows.push(summary(page))
+      const shared = this.isShared(page)
+      try {
+        rows.push({ ...summary(page, this.parseHead(page)), shared })
+      } catch (error) {
+        if (!(error instanceof RemoteError) || error.code !== 'dashboard/invalid-document') throw error
+        rows.push({ ...summary(page), shared })
+      }
     }
     return rows
   }
@@ -141,9 +255,9 @@ export class DashboardsController extends TypertRemoteService {
     const text = serializeDashboardDocument({ cards: [] }, this.limits())
     const created = await this.guard(() => this.ctx.spaceRegistry.createPage({
       spaceId: member.spaceId, title, kind: 'content', bodyKind: 'prose', mediaType: DASHBOARD_MEDIA_TYPE,
-      text, parentId, actorId: member.principalId,
+      text, parentId, actorId: member.principalId, audience: 'private',
     }))
-    return summary(created.page)
+    return { ...summary(created.page), shared: false }
   }
 
   /**
@@ -196,6 +310,132 @@ export class DashboardsController extends TypertRemoteService {
     return this.read(member, page.id, signal)
   }
 
+  /**
+   * Apply a single authorized card change to the expected head.
+   * @param request - page, expected head, and card operation.
+   * @param signal - cancels before the write and afterwards before the read.
+   * @returns the saved dashboard projected for the caller.
+   */
+  @Remote
+  async edit(request: DashboardEditRequest, signal: AbortSignal): Promise<DashboardView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const page = this.writable(member, request?.pageId)
+    this.text(request.expectedHeadId)
+    if (request.edit?.kind === 'set-sharing') return this.setSharing(member, page.id, request.expectedHeadId, request.edit, signal)
+    if (page.headRevisionId !== request.expectedHeadId) throw new RemoteError('dashboard/conflict', 'The dashboard head changed.', {})
+    const cards = [...this.parseHead(page).cards]
+    const operation = request.edit
+    if (operation?.kind === 'add') {
+      const encoded = this.documentText({ cards: [operation.card] })
+      const [card] = parseDashboardDocument(encoded, this.limits()).cards
+      if (card === undefined || cards.some(row => row.id === card.id)) throw refused('card-id')
+      if (card.kind === 'agent-summary') throw refused('card-kind')
+      cards.push(card)
+    } else if (operation?.kind === 'create-summary') {
+      this.text(operation.id)
+      if (cards.some(card => card.id === operation.id || card.kind === 'agent-summary')) throw refused('card-id')
+      if (this.config.maxSources === 0 || summaryFacts(projectCards({ cards }, this.gather(member, signal), signal)).length === 0) {
+        throw refused('summary-source')
+      }
+      cards.push({ kind: 'agent-summary', id: operation.id, title: operation.title, body: operation.body,
+        authorId: member.principalId, generatedAt: new Date().toISOString(), sources: [page.id] })
+    } else if (operation?.kind === 'rewrite') {
+      this.text(operation.cardId)
+      const index = cards.findIndex(card => card.id === operation.cardId)
+      const card = cards[index]
+      if (card?.kind !== 'agent-summary') throw notFound('summary')
+      cards[index] = { ...card, body: operation.body, authorId: member.principalId, generatedAt: new Date().toISOString() }
+    } else if (operation?.kind === 'move' || operation?.kind === 'remove') {
+      this.text(operation.cardId)
+      const index = cards.findIndex(card => card.id === operation.cardId)
+      if (index < 0) throw notFound('card')
+      const [card] = cards.splice(index, 1)
+      if (card === undefined) throw notFound('card')
+      if (operation.kind === 'move') {
+        if (operation.direction !== 'earlier' && operation.direction !== 'later') throw badRequest('Unknown card direction.')
+        cards.splice(Math.max(0, index + (operation.direction === 'earlier' ? -1 : 1)), 0, card)
+      }
+    } else throw badRequest('Unknown card operation.')
+    await this.write(page.id, request.expectedHeadId, this.documentText({ cards }), member.principalId)
+    signal.throwIfAborted()
+    return this.read(member, page.id, signal)
+  }
+
+  /**
+   * Move a dashboard to or from the Space trash using the current page access policy.
+   * @param request - page, expected head, and trash or restore selection.
+   * @param signal - cancels before admission and before lock-time authorization.
+   * @returns the resulting page identity and head.
+   */
+  @Remote
+  async setTrashed(request: DashboardTrashRequest, signal: AbortSignal): Promise<DashboardPageSummary> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    this.text(request?.pageId)
+    this.text(request.expectedHeadId)
+    if (typeof request.trashed !== 'boolean') throw badRequest('Trash selection must be boolean.')
+    const page = this.ctx.spaceRegistry.getPage(request.pageId)
+    const lifecycle = request.trashed ? 'active' : 'trashed'
+    if (page === undefined || page.spaceId !== member.spaceId || page.mediaType !== DASHBOARD_MEDIA_TYPE
+      || page.lifecycle !== lifecycle || !this.can(page.id, member.principalId, 'read')) throw notFound('page')
+    if (!this.can(page.id, member.principalId, 'write')) throw forbidden('write')
+    const preconditions = { authorize: () => {
+      signal.throwIfAborted()
+      this.ctx.spaceRegistry.assertPageAction(page.id, member.principalId, 'write')
+      const latest = this.ctx.spaceRegistry.getPage(page.id)
+      if (latest?.lifecycle !== lifecycle || latest.headRevisionId !== request.expectedHeadId) {
+        throw new RemoteError('dashboard/conflict', 'The dashboard changed.', {})
+      }
+    } }
+    const result = await this.guard(() => request.trashed ? this.ctx.spaceRegistry.trashPage(page.id, preconditions)
+      : this.ctx.spaceRegistry.untrashPage(page.id, preconditions))
+    return summary(result)
+  }
+
+  private async setSharing(member: VerifiedSpaceMember, pageId: string, expectedHeadId: string,
+    { shared, expectedShared }: Extract<DashboardEditRequest['edit'], { kind: 'set-sharing' }>, signal: AbortSignal): Promise<DashboardView> {
+    if (typeof shared !== 'boolean' || typeof expectedShared !== 'boolean') throw badRequest('Sharing selections must be boolean.')
+    const registry = this.ctx.spaceRegistry
+    const authorize = (): void => {
+      signal.throwIfAborted()
+      const active = this.authenticate()
+      if (active.principalId !== member.principalId) throw forbidden('share')
+      const page = this.writable(active, pageId)
+      registry.assertPageAction(pageId, active.principalId, 'share')
+      const audience = registry.pageAudience(pageId)
+      if (audience === 'team' || shared && !this.canInheritSpaceAccess(page)) throw refused('share-policy')
+      if (page.headRevisionId !== expectedHeadId || (audience === 'space') !== expectedShared) throw conflict()
+    }
+    await this.guard(() => registry.setAudience(pageId, shared ? 'space' : 'private', member.principalId, authorize))
+    signal.throwIfAborted()
+    return this.read(member, pageId, signal)
+  }
+
+  private isShared(page: {
+    readonly id: string
+    readonly parentId: string | null
+    readonly spaceId: string
+    readonly aclMode: string
+  }): boolean {
+    return this.ctx.spaceRegistry.pageAudience(page.id) === 'space' && this.canInheritSpaceAccess(page)
+  }
+
+  private canInheritSpaceAccess(page: { readonly parentId: string | null; readonly spaceId: string; readonly aclMode: string }): boolean {
+    const registry = this.ctx.spaceRegistry
+    if (page.aclMode !== 'inherit' || registry.getSpace(page.spaceId)?.settings.memberCanReadInherited !== true) return false
+    const seen = new Set<string>()
+    let parentId = page.parentId
+    while (parentId !== null) {
+      const parent = registry.getPage(parentId)
+      if (parent === undefined || parent.spaceId !== page.spaceId || parent.lifecycle !== 'active' || parent.aclMode !== 'inherit'
+        || registry.pageAudience(parentId) !== 'space' || seen.has(parentId)) return false
+      seen.add(parentId)
+      parentId = parent.parentId
+    }
+    return true
+  }
+
   private limits(): DashboardLimits {
     return {
       maxCards: this.config.maxCards, maxTitleLength: this.config.maxTitleLength,
@@ -208,6 +448,7 @@ export class DashboardsController extends TypertRemoteService {
     if (invocation === undefined) throw unauthenticated('missing-invocation')
     const member = this.ctx.verifiedSpaceMember(invocation.peer)
     if (member === undefined) throw unauthenticated('missing-member')
+    if (this.config.localSpaceOnly === true && (member.spaceId !== this.config.spaceId || !canServeLocalSpace(this.ctx, this.config))) throw forbidden('space')
     const active = this.ctx.spaceRegistry.listMembers(member.spaceId)
       .some(row => row.principalId === member.principalId && row.status === 'active')
     if (!active) throw forbidden('inactive-member')
@@ -218,10 +459,17 @@ export class DashboardsController extends TypertRemoteService {
 
   private read(member: VerifiedSpaceMember, pageId: string, signal: AbortSignal): DashboardView {
     const page = this.dashboard(member, pageId)
+    const document = this.parseHead(page)
+    const shared = this.isShared(page)
+    const canEdit = this.can(page.id, member.principalId, 'write')
+    const audience = this.ctx.spaceRegistry.pageAudience(page.id)
     return {
-      page: summary(page),
-      cards: projectCards(this.parseHead(page), this.gather(member, signal), signal),
-      reference: contentReferenceLink({ type: 'page', spaceId: page.spaceId, pageId: page.id }),
+      page: { ...summary(page, document), shared },
+      cards: projectCards(document, this.gather(member, signal), signal),
+      canEdit,
+      canShare: canEdit && audience !== 'team' && this.canInheritSpaceAccess(page)
+        && this.can(page.id, member.principalId, 'share'),
+      ...(shared ? { reference: contentReferenceLink({ type: 'page', spaceId: page.spaceId, pageId: page.id }) } : {}),
     }
   }
 
@@ -282,14 +530,19 @@ export class DashboardsController extends TypertRemoteService {
     const objectives = this.objectives(member, signal)
     const workforce = this.workforce(member, signal)
     const stories = this.stories(member, signal)
+    const registry = this.ctx.spaceRegistry
+    const roster = new Map<string, string | undefined>(registry.listMembers(member.spaceId)
+      .filter(row => row.status === 'active')
+      .map(row => [row.principalId, registry.getPrincipal(row.principalId)?.displayName]))
     return {
       tasks: tasks.tasks, tasksTruncated: tasks.truncated,
       objectives: objectives.objectives, objectivesStatus: objectives.objectivesStatus,
       workforce: workforce.counts, workforceStatus: workforce.workforceStatus,
       stories: stories.stories, storiesTruncated: stories.storiesTruncated, storiesStatus: stories.storiesStatus,
-      lanes: this.lanes(member),
+      lanes: [...roster].map(([id, name]) => ({ id, name: name ?? id })),
       page: pageId => this.pageAccess(member, pageId),
-      memberName: id => this.ctx.spaceRegistry.getPrincipal(id)?.displayName ?? id,
+      memberName: id => registry.getPrincipal(id)?.displayName ?? id,
+      summaryAuthorName: id => roster.get(id),
     }
   }
 
@@ -371,15 +624,6 @@ export class DashboardsController extends TypertRemoteService {
     }
   }
 
-  private lanes(member: VerifiedSpaceMember): { readonly id: string; readonly name: string }[] {
-    const lanes: { id: string; name: string }[] = []
-    for (const row of this.ctx.spaceRegistry.listMembers(member.spaceId)) {
-      if (row.status !== 'active') continue
-      lanes.push({ id: row.principalId, name: this.ctx.spaceRegistry.getPrincipal(row.principalId)?.displayName ?? row.principalId })
-    }
-    return lanes
-  }
-
   private pageAccess(member: VerifiedSpaceMember, pageId: string): PageAccess {
     const page = this.ctx.spaceRegistry.getPage(pageId)
     if (page === undefined || page.spaceId !== member.spaceId || page.lifecycle !== 'active') return { access: 'missing' }
@@ -387,7 +631,7 @@ export class DashboardsController extends TypertRemoteService {
     return { access: 'visible', title: page.title }
   }
 
-  private can(pageId: string, actorId: string, action: 'read' | 'write'): boolean {
+  private can(pageId: string, actorId: string, action: 'read' | 'write' | 'share'): boolean {
     try {
       this.ctx.spaceRegistry.assertPageAction(pageId, actorId, action)
       return true
@@ -419,8 +663,16 @@ export class DashboardsController extends TypertRemoteService {
   }
 }
 
-function summary(page: { readonly id: string; readonly title: string; readonly headRevisionId: string }): DashboardPageSummary {
-  return { id: page.id, title: page.title, headRevisionId: page.headRevisionId }
+function summary(
+  page: { readonly id: string; readonly title: string; readonly headRevisionId: string },
+  document?: DashboardDocument,
+): DashboardPageSummary {
+  const note = document?.cards.find(card => card.kind === 'agent-summary')
+  return {
+    id: page.id, title: page.title, headRevisionId: page.headRevisionId,
+    ...(document === undefined ? {} : { cardKinds: document.cards.map(card => card.kind) }),
+    ...(note === undefined ? {} : { summary: note.body }),
+  }
 }
 
 function spaceCode(error: unknown): string | undefined {

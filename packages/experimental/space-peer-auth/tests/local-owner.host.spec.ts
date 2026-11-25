@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import * as Connection from '@moonweaveai/dsh-client-connection'
 import Space from '@moonweaveai/dsh-space'
@@ -106,17 +106,22 @@ describe('local owner binding', () => {
     expect(SpacePeerAuth.resolveLocalOwner(registry, { ...config.localOwner, spaceId: 'missing-space' })).toBeUndefined()
   })
 
-  it('refuses an owner member whose principal is not a human', () => {
-    const member = { spaceId: 's', principalId: 'p', role: 'owner', status: 'active' }
-    const registry = (kind: string | undefined) => ({
-      listSpaces: () => [{ id: 's', lifecycle: 'active', archived: false }],
-      listMembers: () => [member],
-      getPrincipal: () => kind === undefined ? undefined : { kind },
-    }) as unknown as Parameters<typeof SpacePeerAuth.resolveLocalOwner>[0]
+  it('refuses an owner member whose principal is not a human', async () => {
+    const { ctx, owner } = await boot()
+    const registry = ctx.spaceRegistry
+    const principal = registry.getPrincipal(owner.principalId)
+    if (principal === undefined) throw new Error('fixture owner principal is absent')
     const config = SpacePeerAuth.Config({}).localOwner
-    expect(SpacePeerAuth.resolveLocalOwner(registry('account'), config)).toMatchObject({ principalId: 'p' })
-    expect(SpacePeerAuth.resolveLocalOwner(registry('agent'), config)).toBeUndefined()
-    expect(SpacePeerAuth.resolveLocalOwner(registry(undefined), config)).toBeUndefined()
+    expect(SpacePeerAuth.resolveLocalOwner(registry, config)).toMatchObject({ principalId: owner.principalId })
+    const getPrincipal = vi.spyOn(registry, 'getPrincipal')
+    try {
+      getPrincipal.mockReturnValueOnce({ ...principal, kind: 'agent' })
+      expect(SpacePeerAuth.resolveLocalOwner(registry, config)).toBeUndefined()
+      getPrincipal.mockReturnValueOnce(undefined)
+      expect(SpacePeerAuth.resolveLocalOwner(registry, config)).toBeUndefined()
+    } finally {
+      getPrincipal.mockRestore()
+    }
   })
 
   it('rejects a pinned member without a pinned Space when the configuration loads', () => {

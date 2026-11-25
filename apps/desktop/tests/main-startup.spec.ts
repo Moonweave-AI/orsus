@@ -335,6 +335,7 @@ vi.mock('../src/update-dialog.ts', () => ({ DesktopUpdateDialog: class {
       : harness.dialog.showMessageBox(options)) as Promise<Electron.MessageBoxReturnValue>
   }
   cancel() {}
+  updateProgress() {}
   readonly focus = harness.shellDialog.focus
   dispose() {}
 } }))
@@ -774,6 +775,7 @@ describe('desktop main startup', () => {
       Response.json({ error: { code: 'UNAUTHENTICATED' } }, { status: 401 })))
     await readyForUpdate()
     await vi.advanceTimersByTimeAsync(0)
+    acceptReleaseDialog()
     harness.updateState = { phase: 'available', version: '1.0.1-nightly.1' }
     await invoke(DESKTOP_IPC.updatesOpen, 'app')
     expect(harness.updateDownload).toHaveBeenCalledWith('1.0.1-nightly.1')
@@ -1213,6 +1215,19 @@ describe('desktop main startup', () => {
     return harness.hosts[0]!
   }
 
+  function acceptReleaseDialog(): void {
+    harness.dialog.showMessageBox.mockImplementation(async (options: MessageBoxOptions) => ({
+      response: options.buttons?.[0] === en.updateDownloadAndInstall ? 0 : 1, checkboxChecked: false,
+    }))
+  }
+
+  function cancelQuitDialog(): void {
+    harness.dialog.showMessageBox.mockImplementation(async (options: MessageBoxOptions) => {
+      if (options.cancelId === undefined) throw new Error('Expected a quit dialog with a cancel action')
+      return { response: options.cancelId, checkboxChecked: false }
+    })
+  }
+
   it.each([
     ['win32', ['--updated'], true],
     ['win32', [], false],
@@ -1354,7 +1369,7 @@ describe('desktop main startup', () => {
     const host = await readyWorkspace()
     const window = harness.windows[0]!
     host.inspectQuit.mockResolvedValue({ activeTasks: true, scheduledTasks: false })
-    harness.dialog.showMessageBox.mockResolvedValue({ response: 1, checkboxChecked: false })
+    cancelQuitDialog()
     harness.powerMonitor.emit('shutdown')
     // Another application vetoed the shutdown; the user comes back to the window.
     window.emit('focus')
@@ -1395,11 +1410,11 @@ describe('desktop main startup', () => {
     const host = await readyWorkspace()
     const window = harness.windows[0]!
     host.inspectQuit.mockResolvedValue({ activeTasks: true, scheduledTasks: true })
-    harness.dialog.showMessageBox.mockResolvedValue({ response: 1, checkboxChecked: false })
+    cancelQuitDialog()
     harness.app.quit()
     await vi.advanceTimersByTimeAsync(0)
     expect(harness.dialog.showMessageBox).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      message: en.quitTitle, detail: en.quitActiveAndScheduledTasks, buttons: [en.quit, en.cancel], defaultId: 0, cancelId: 1,
+      message: en.quitTitle, detail: en.quitActiveAndScheduledTasks, buttons: [en.quit, en.quitBackgroundTray, en.cancel], cancelId: 2,
     }))
     expect(window.hide).not.toHaveBeenCalled()
     expect(host.stop).not.toHaveBeenCalled()
@@ -1425,7 +1440,7 @@ describe('desktop main startup', () => {
     harness.app.isPackaged = false
     const host = await readyWorkspace()
     host.inspectQuit.mockRejectedValue(new Error('desktop quit: inspection timed out'))
-    harness.dialog.showMessageBox.mockResolvedValue({ response: 1, checkboxChecked: false })
+    cancelQuitDialog()
     harness.app.quit()
     await vi.advanceTimersByTimeAsync(0)
     expect(harness.dialog.showMessageBox).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: en.quitActiveTasks }))
@@ -1466,6 +1481,7 @@ describe('desktop main startup', () => {
   it('defers the downloaded-update confirmation until the hidden window is shown again', async () => {
     await readyWorkspace()
     const window = harness.windows[0]!
+    acceptReleaseDialog()
     harness.updateState = { phase: 'available', version: '1.0.1' }
     harness.updateDownload.mockImplementation(async () => { harness.updateState = { phase: 'ready', version: '1.0.1' }; return harness.updateState })
     window.close()
@@ -1679,6 +1695,7 @@ describe('desktop main startup', () => {
 
   it('reports a stale download confirmation as a download failure', async () => {
     await readyForUpdate()
+    acceptReleaseDialog()
     harness.updateCheck.mockResolvedValueOnce({ phase: 'available', version: '1.0.1-nightly.1' })
     harness.updateDownload.mockRejectedValueOnce(new Error('desktop update: download confirmation is stale'))
     await invoke(DESKTOP_IPC.updatesOpen, 'app')
@@ -1694,6 +1711,7 @@ describe('desktop main startup', () => {
     await readyForUpdate()
     await vi.advanceTimersByTimeAsync(0)
     harness.dialog.showMessageBox.mockClear()
+    acceptReleaseDialog()
     harness.updateCheck.mockResolvedValueOnce({ phase: 'available', version: '1.0.1-nightly.1' })
     await invoke(DESKTOP_IPC.updatesOpen, 'app')
     const messages = harness.dialog.showMessageBox.mock.calls.map(call => (call.at(-1) as { message: string }).message)
@@ -1709,6 +1727,7 @@ describe('desktop main startup', () => {
     harness.updateCheck.mockResolvedValue({ phase: 'available', version: '1.0.1-nightly.1' })
     const operation = Promise.resolve().then(async () => {
       await readyForUpdate()
+      acceptReleaseDialog()
       await invoke(DESKTOP_IPC.updatesOpen, 'app')
     })
     try {
@@ -1727,7 +1746,7 @@ describe('desktop main startup', () => {
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementation(() => policy.promise))
     harness.updateCheck.mockResolvedValue({ phase: 'available', version: '1.0.1-nightly.1' })
     harness.dialog.showMessageBox.mockImplementation(({ signal, message }: { signal?: AbortSignal; message: string }) => {
-      if (message !== en.updateAvailable.replace('{version}', '1.0.1-nightly.1') || signal === undefined) return Promise.resolve({ response: 1 })
+      if (message !== en.updateReleaseTitle.replace('{version}', '1.0.1-nightly.1') || signal === undefined) return Promise.resolve({ response: 1 })
       available.resolve(signal)
       return new Promise((resolve) => { signal.addEventListener('abort', () => { resolve({ response: 0 }) }, { once: true }) })
     })
@@ -1785,8 +1804,9 @@ describe('desktop main startup', () => {
     expect(testAuth.login).not.toHaveBeenCalled()
   })
 
-  it('downloads on the first click and opens installation confirmation only after readiness', async () => {
+  it('confirms the release before downloading and opens installation confirmation only after readiness', async () => {
     await readyForUpdate()
+    acceptReleaseDialog()
     harness.updateState = { phase: 'available', version: '1.0.1-nightly.1' }
     const downloading = Promise.withResolvers<DesktopUpdateState>()
     const started = Promise.withResolvers<undefined>()
@@ -1798,7 +1818,11 @@ describe('desktop main startup', () => {
     const action = invoke(DESKTOP_IPC.updatesOpen, 'app')
     await started.promise
     const repeated = invoke(DESKTOP_IPC.updatesOpen, 'app')
-    expect(harness.dialog.showMessageBox).not.toHaveBeenCalled()
+    expect(harness.dialog.showMessageBox).toHaveBeenCalledTimes(2)
+    expect(harness.dialog.showMessageBox.mock.calls[0]?.at(-1)).toMatchObject({
+      buttons: [en.updateDownloadAndInstall, en.later], cancelId: 1,
+    })
+    expect(harness.dialog.showMessageBox.mock.calls[1]?.at(-1)).toMatchObject({ progress: { percent: 0 } })
     expect(harness.updateDownload).toHaveBeenCalledExactlyOnceWith('1.0.1-nightly.1')
     expect(harness.updateInstall).not.toHaveBeenCalled()
     downloading.resolve({ phase: 'ready', version: '1.0.1-nightly.1' })

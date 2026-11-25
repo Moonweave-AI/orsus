@@ -8,12 +8,12 @@ import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { formatAmount } from '../src/home/model.ts'
 import { en, zh } from '../src/planner/locales.ts'
-import { formatDayTitle, formatWeekTitle } from '../src/planner/model.ts'
+import { formatDayTitle, formatWeekday, formatWeekTitle } from '../src/planner/model.ts'
 import { Planner } from '../src/planner/Planner.tsx'
 import { PlannerIcon } from '../src/planner/PlannerIcon.tsx'
 import type { PlannerPort } from '../src/planner/port.ts'
-import { slotRange, startOfDay } from '../src/planner/schedule.ts'
-import type { PlannerLane, PlannerTask, PlannerView } from '../src/planner/types.ts'
+import { slotRange, startOfDay, type WeekStart } from '../src/planner/schedule.ts'
+import { PlannerBlockId, type PlannerBlock, type PlannerLane, type PlannerTask, type PlannerView } from '../src/planner/types.ts'
 
 const NOW = new Date(2026, 10, 12, 15, 0, 0)
 
@@ -74,13 +74,13 @@ it('keeps the page idle when member access already ended before its first load',
 })
 
 describe('the grid', () => {
-  it('opens on the five workdays with an unscheduled task, and an empty schedule', async () => {
+  it('opens on the full week with an unscheduled task, and an empty schedule', async () => {
     const scripted = port()
     await open(scripted)
     expect(scripted.getView).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(en.panel)
     expect(screen.getByText(formatWeekTitle(NOW))).toBeTruthy()
-    expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(5)
+    expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(7)
     expect(screen.getByText('Write the note')).toBeTruthy()
     expect(screen.getByText(en['schedule.empty'])).toBeTruthy()
     expect(screen.getByText(en['lanes.empty'])).toBeTruthy()
@@ -126,9 +126,9 @@ describe('the grid', () => {
     expect(screen.getByRole('heading', { level: 2, name: /Nov/ }).textContent).toBe(formatDayTitle(startOfDay(new Date(2026, 10, 11))))
     fireEvent.click(screen.getByRole('button', { name: en['mode.week'] }))
     expect(document.querySelector('[data-mode="week"]')).toBeTruthy()
-    expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(5)
-    fireEvent.click(screen.getByRole('switch', { name: en['mode.weekend'] }))
     expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(7)
+    fireEvent.click(screen.getByRole('switch', { name: en['mode.weekend'] }))
+    expect(document.querySelectorAll('[data-hour="8"]')).toHaveLength(5)
     expect(screen.getByRole('heading', { level: 2, name: /Nov/ }).textContent).toBe(formatWeekTitle(new Date(2026, 10, 11)))
     fireEvent.click(screen.getByRole('button', { name: en['page.next'] }))
     expect(screen.getByRole('heading', { level: 2, name: /Nov/ }).textContent).toBe(formatWeekTitle(new Date(2026, 10, 18)))
@@ -136,9 +136,22 @@ describe('the grid', () => {
     expect(screen.getByRole('button', { name: en['mode.day'] }).getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('starts the calendar on Sunday when requested and still hides both weekend days', async () => {
+    const weekStart = { getSnapshot: (): WeekStart => 'sunday', subscribe: () => () => {} }
+    render(<Planner port={port()} t={makeTranslate(en)} weekStart={weekStart} />)
+    await screen.findByRole('heading', { name: en.panel })
+    const range = screen.getByRole('group', { name: en['schedule.grid'] })
+    const hours = () => [...range.querySelectorAll('[data-hour="8"]')].map(slot => slot.getAttribute('aria-label'))
+    expect(hours()[0]).toBe(formatWeekday(new Date(2026, 10, 8)) + ' 08:00')
+    expect(hours()).toHaveLength(7)
+    fireEvent.click(screen.getByRole('switch', { name: en['mode.weekend'] }))
+    expect(hours()[0]).toBe(formatWeekday(new Date(2026, 10, 9)) + ' 08:00')
+    expect(hours()).toHaveLength(5)
+  })
+
   it('uses the Chinese labels', async () => {
     await open(port(), zh)
-    expect(screen.getByRole('heading', { name: zh['unscheduled.title'] })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: new RegExp(zh['unscheduled.title']) })).toBeTruthy()
     expect(screen.getByRole('button', { name: zh['mode.week'] })).toBeTruthy()
   })
 })
@@ -351,10 +364,10 @@ describe('column stylesheet', () => {
   const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/planner/Planner.module.css'), 'utf8')
 
   it('uses the design grid and theme palette', () => {
-    expect(stylesheet).toContain('grid-template-columns: 232px minmax(0, 1fr)')
-    expect(stylesheet).toContain('grid-template-columns: 52px repeat(var(--days), minmax(96px, 1fr))')
-    expect(stylesheet).toContain('--hour: 56px')
-    expect(stylesheet).toContain('var(--dsw-alias-bg-base)')
+    expect(stylesheet).toContain('grid-template-columns: minmax(0, 1fr) 300px')
+    expect(stylesheet).toContain('grid-template-columns: 56px repeat(var(--days), minmax(55px, 1fr))')
+    expect(stylesheet).toContain('--hour: 48px')
+    expect(stylesheet).toContain('var(--dsx-surface)')
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {
@@ -426,7 +439,7 @@ describe('keyboard placement', () => {
     fireEvent.click(move())
     expect(move().getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(screen.getByRole('button', { name: en['mode.week'] }))
-    expect(screen.getAllByRole('button', { name: /^Place Write the note at/ })).toHaveLength(12 * 5)
+    expect(screen.getAllByRole('button', { name: /^Place Write the note at/ })).toHaveLength(14 * 7)
   })
 
   it('uses the Chinese labels and styles focus', async () => {
@@ -436,4 +449,33 @@ describe('keyboard placement', () => {
     const sheet = readFileSync(resolve(import.meta.dirname, '../src/planner/Planner.module.css'), 'utf8')
     expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
   })
+})
+
+it('moves a proposal past its conflict and allows removing the accepted block from the keyboard', async () => {
+  const day = startOfDay(NOW)
+  const first = slotRange(day, 9)
+  const second = slotRange(day, 10)
+  const collision: PlannerBlock = { id: PlannerBlockId('overlap'), title: 'Morning review', kind: 'event', ...first }
+  const proposal: PlannerBlock = { id: PlannerBlockId('proposed'), title: 'Prepare briefing', kind: 'proposal', ...first }
+  let blocks = [collision, proposal]
+  const updateBlock: NonNullable<PlannerPort['updateBlock']> = async (patch) => {
+    const block: PlannerBlock = { ...proposal, ...patch }
+    blocks = [collision, block]
+    return ok(block)
+  }
+  const remove = vi.fn<NonNullable<PlannerPort['deleteBlock']>>(async ({ id }) => {
+    blocks = blocks.filter(block => block.id !== id)
+    return ok({ id })
+  })
+  const scripted = { ...port(), listBlocks: async () => ok(blocks), updateBlock: vi.fn(updateBlock), deleteBlock: remove }
+  await open(scripted)
+  fireEvent.click(screen.getByRole('button', { name: en['block.accept'] }))
+  expect(screen.getByRole('dialog', { name: en['block.conflict'] })).toBeTruthy()
+  expect(scripted.updateBlock).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: en['block.nextFree'] }))
+  await waitFor(() => expect(scripted.updateBlock).toHaveBeenCalledWith({ id: proposal.id, kind: 'focus', ...second }, expect.any(AbortSignal)))
+  const block = await screen.findByRole('button', { name: en['place.move'].replace('{title}', proposal.title) })
+  fireEvent.keyDown(block, { key: 'Delete' })
+  await waitFor(() => expect(remove).toHaveBeenCalledWith({ id: proposal.id }, expect.any(AbortSignal)))
+  await waitFor(() => expect(screen.queryByRole('button', { name: en['place.move'].replace('{title}', proposal.title) })).toBeNull())
 })

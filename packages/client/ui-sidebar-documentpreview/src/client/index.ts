@@ -39,6 +39,7 @@ import { apply as registerCode } from './code/index.ts'
 import { apply as registerOffice } from './office/index.ts'
 import { apply as registerExcel } from './excel/index.ts'
 import { Config } from '../config.ts'
+import { LoadedDocument } from './LoadedDocument.tsx'
 
 // Values stay package-private unless another package needs them; the plugin
 // surface is `apply`, `inject`, and the store factory another registration may
@@ -127,4 +128,13 @@ export function apply(ctx: ClientContext): void {
   registerOffice(ctx, config.office)
   registerExcel(ctx, config.excel)
   registerCode(ctx)
+  ctx.effect(() => ctx.slots.registerFactory({
+    name: 'document.loaded', scope: 'root', locale: NS,
+    inject: () => ({
+      markdown: ctx.locale.bind('documentMarkdown'),
+      html: ctx.locale.bind('documentHtml'),
+      pdf: ctx.locale.bind('sidebarPdf'),
+      code: ctx.locale.bind('sidebarCodePreview'),
+    }),
+  }, LoadedDocument), 'ui-sidebar-documentpreview: authorized file viewer')
 }

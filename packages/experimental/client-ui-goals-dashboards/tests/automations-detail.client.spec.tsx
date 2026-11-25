@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { Automations, type AutomationsDetail } from '../src/automations/Automations.tsx'
 import { en } from '../src/automations/locales.ts'
-import { card, draft, fail, list, ok, port } from './automations.support.client.ts'
+import { confirmDeletion, card, draft, fail, list, ok, port } from './automations.support.client.ts'
 
 afterEach(() => { cleanup() })
 
@@ -54,7 +54,7 @@ describe('detail mode', () => {
     const shared = detail('rule-1')
     const scripted = port(() => Promise.resolve(ok(list({ rules: [stored] }))))
     render(<Automations port={scripted} t={t} detail={shared} />)
-    fireEvent.click(await screen.findByRole('button', { name: en.remove }))
+    await confirmDeletion(await screen.findByRole('button', { name: en.remove }))
     await waitFor(() => { expect(shared.onClose).toHaveBeenCalledTimes(1) })
     expect(shared.onChanged).toHaveBeenCalledTimes(1)
   })
@@ -67,7 +67,7 @@ describe('detail mode', () => {
     render(<Automations port={scripted} t={t} detail={shared} />)
     fireEvent.click(await screen.findByRole('button', { name: en.save }))
     await screen.findByText(en['error.invalid'])
-    fireEvent.click(screen.getByRole('button', { name: en.remove }))
+    await confirmDeletion(screen.getByRole('button', { name: en.remove }))
     await screen.findByText(en['error.forbidden'])
     expect(shared.onChanged).not.toHaveBeenCalled()
     expect(shared.onClose).not.toHaveBeenCalled()

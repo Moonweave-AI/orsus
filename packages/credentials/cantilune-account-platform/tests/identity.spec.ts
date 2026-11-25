@@ -16,6 +16,7 @@ import { PlatformAccount } from '../src/index.ts'
 const cleanups: Array<() => Promise<unknown>> = []
 afterEach(async () => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   while (cleanups.length) await cleanups.pop()!()
 })
@@ -34,6 +35,8 @@ async function fixture(config: {
   appleKeyId?: string
   applePrivateKey?: string
   authBrokerOrigin?: string
+  passwordMaxFailures?: number
+  passwordWindowMs?: number
 } = {}) {
   const home = await mkdtemp(join(tmpdir(), 'dsh-identity-'))
   cleanups.push(() => rm(home, { recursive: true, force: true }))
@@ -130,11 +133,86 @@ it('maps directory failures onto account errors', async () => {
 it('signs in with a password after registration without a platform grant', async () => {
   const f = await fixture()
   expect((await f.account.register(client(), f.callbackOrigin, 'desktop', 'person@example.com', 'correct-horse')).status).toBe('credential-stored')
-  expect(await f.account.getBalance(client())).toEqual({ status: 'failed' })
+  expect(await f.account.getBalance(client())).toEqual({ status: 'not-provided' })
   await f.account.signOut(client())
   expect((await f.account.getState()).status).toBe('signed-out')
   expect((await f.account.signInWithPassword(client(), f.callbackOrigin, 'desktop', 'person@example.com', 'correct-horse')).status).toBe('credential-stored')
   expect(await f.account.getProfile(client())).toMatchObject({ status: 'ready', value: { contact: 'person@example.com' } })
+})
+
+it('enforces a local password retry window across repeated checks and then accepts the correct password', async () => {
+  const f = await fixture({ passwordMaxFailures: 2, passwordWindowMs: 2_000 })
+  const email = 'limited@example.invalid'
+  const correct = 'Correct-password1'
+  await f.account.register(client(), f.callbackOrigin, 'desktop', email, correct)
+  await f.account.signOut(client())
+  const signIn = (address: string, password: string) => f.account.signInWithPassword(client(), f.callbackOrigin, 'desktop', address, password)
+  await expect(signIn(email, 'Wrong-password1')).rejects.toThrow()
+  expect(await signIn(email.toUpperCase(), 'Wrong-password2')).toMatchObject({ status: 'signed-out', passwordRetryAfterSeconds: expect.any(Number) })
+  expect(await signIn(email, correct)).toMatchObject({ status: 'signed-out', passwordRetryAfterSeconds: expect.any(Number) })
+  await expect.poll(async () => (await signIn(email, correct)).status, { timeout: 4000 }).toBe('credential-stored')
+})
+
+it('renders a browser denial only for the matching waiting account attempt', async () => {
+  const f = await fixture()
+  await f.account.startSignIn(client(), f.callbackOrigin, 'desktop')
+  await f.wait('waiting-browser')
+  const callback = new URL(f.init().redirect_uri!)
+  callback.searchParams.set('error', 'access_denied')
+  callback.searchParams.set('state', 'different-state')
+  expect((await fetch(callback)).status).toBe(400)
+  callback.searchParams.set('state', f.init().state!)
+  const result = await fetch(callback)
+  expect(result.status).toBe(200)
+  expect(await result.text()).toContain('Sign-in was cancelled')
+  expect(await f.account.getState()).toMatchObject({ status: 'signed-out', attempt: { phase: 'cancelled' } })
+})
+
+it('refreshes account watchers after saving the registered person’s local display profile', async () => {
+  const f = await fixture()
+  await f.account.register(client(), f.callbackOrigin, 'desktop', 'profile@example.invalid', 'Profile-password1')
+  const scope = new AbortController()
+  const accountStates = f.account.watch(scope.signal)[Symbol.asyncIterator]()
+  try {
+    await accountStates.next()
+    const refreshing = accountStates.next()
+    await f.account.updateLocalProfile('Registered profile', 'data:image/png;base64,aaaa')
+    expect((await refreshing).value).toMatchObject({ status: 'credential-stored' })
+    expect(await f.account.getProfile(client())).toMatchObject({
+      status: 'ready', value: { name: 'Registered profile', avatarUrl: 'data:image/png;base64,aaaa' },
+    })
+  } finally {
+    scope.abort()
+    await accountStates.return?.()
+  }
+})
+
+it('trades a code delivered to the isolated mailbox for a new password', async () => {
+  const f = await fixture()
+  const email = 'qa-reset@example.invalid'
+  const original = 'First-password1'
+  const replacement = 'Second-password2'
+  vi.stubEnv('CANTILUNE_RESET_EMAIL_API_KEY', 'isolated-fixture')
+  vi.stubEnv('CANTILUNE_RESET_EMAIL_FROM', 'sender@example.invalid')
+  let code: string | undefined
+  const deliveries = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    expect(requestUrl(input)).toBe('https://api.resend.com/emails')
+    expect(init?.method).toBe('POST')
+    const message = JSON.parse(String(init?.body)) as { to: string[]; text: string }
+    expect(message.to).toEqual([email])
+    code = message.text.trim().split('\n').at(-1)
+    return Response.json({ id: 'isolated' })
+  })
+  vi.stubGlobal('fetch', deliveries)
+  await f.account.register(client(), f.callbackOrigin, 'desktop', email, original)
+  await f.account.signOut(client())
+  expect(await f.account.requestPasswordReset(email)).toEqual({ sent: true, cooldownSeconds: 60 })
+  expect(deliveries).toHaveBeenCalledOnce()
+  expect(code).toMatch(/^[0-9a-f]{32}$/u)
+  expect(await f.account.resetPassword(code!, replacement)).toEqual({ reset: true })
+  await expect(f.account.resetPassword(code!, original)).rejects.toThrow()
+  await expect(f.account.signInWithPassword(client(), f.callbackOrigin, 'desktop', email, original)).rejects.toThrow()
+  expect((await f.account.signInWithPassword(client(), f.callbackOrigin, 'desktop', email, replacement)).status).toBe('credential-stored')
 })
 
 it('signs in from the loopback page when a provider client is not configured', async () => {
@@ -266,7 +344,7 @@ it('registers an email account and signs that person in', async () => {
   expect((await f.account.register(client(), f.callbackOrigin, 'desktop', 'Person@Example.com', 'correct-horse')).status).toBe('credential-stored')
   expect(f.init()).toEqual({})
   expect(await f.account.getProfile(client())).toMatchObject({ status: 'ready', value: { contact: 'person@example.com', name: 'person' } })
-  expect(await f.account.getBalance(client())).toEqual({ status: 'failed' })
+  expect(await f.account.getBalance(client())).toEqual({ status: 'not-provided' })
   expect(await f.account.resolveToken('https://api.deepseek.com')).toBeUndefined()
   await f.account.signOut(client())
   expect(await f.account.getProfile(client())).toBeNull()

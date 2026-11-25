@@ -45,6 +45,8 @@ const CONVERSATION = 'client/ui-conversation/src/client/skeleton/ConversationRoo
 const DOCKKIT = 'client/ui-dockkit/src/components/dockkit.module.css'
 const PLUGIN_MANAGER = 'client/ui-plugin-manager/src/client/PluginManagerPage.module.css'
 const PLATFORM_OVERLAY = 'client/ui-settings-account/src/client/PlatformOverlay.module.css'
+const WORK_PAGES = 'client/ui-space/src/client/SpaceWorkPages.module.css'
+const WORK_MARKUP = 'client/ui-space/src/client/SpaceTeamWorkbench.tsx'
 
 /**
  * One chrome row: the sheet that lays it out, the markup that marks it, and the
@@ -61,6 +63,8 @@ interface ChromeRow {
   readonly markup: string
   /** Height declaration to read, as `[property, value]` exactly as authored; omitted for content-sized rows. */
   readonly height?: readonly [property: string, value: string]
+  /** Selectors and height values for platform-specific geometry of the same row. */
+  readonly platformHeights?: readonly (readonly [selector: string, value: string])[]
   /** Top inset that belongs to the row's own box, as `[property, value]`. */
   readonly inset?: readonly [property: string, value: string]
 }
@@ -82,13 +86,29 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: SIDEBAR,
     selector: '.logoRow',
     markup: 'client/ui-sidebar/src/client/SidebarRoot.tsx',
-    height: ['height', '40px'],
+    height: ['height', '46px'],
+    platformHeights: [
+      ['.topStrip + .logoRow', '40px'],
+      [':global([data-windows-titlebar]) .root .logoRow', '40px'],
+    ],
+  },
+  {
+    file: SIDEBAR,
+    selector: '.tabletBar',
+    markup: 'client/ui-sidebar/src/client/ResponsiveNavigation.tsx',
+    height: ['height', '44px'],
+  },
+  {
+    file: WINDOWS_CAPTION,
+    selector: '.mobileChrome',
+    markup: 'client/ui-layout/src/client/AppFrame.tsx',
+    height: ['height', 'var(--dsh-frame-top-clearance)'],
   },
   {
     file: CONVERSATION,
     selector: '.header',
     markup: 'client/ui-conversation/src/client/skeleton/ConversationHeader.tsx',
-    height: ['min-height', '76px'],
+    height: ['min-height', '56px'],
   },
   {
     file: DOCKKIT,
@@ -119,9 +139,20 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     height: ['height', '48px'],
   },
   {
-    file: 'client/ui-space/src/client/SpaceTeamWorkbench.module.css',
+    file: 'client/ui-space/src/client/SpaceLanding.module.css',
+    selector: '.returnBar',
+    markup: 'client/ui-space/src/client/SpacePage.tsx',
+    height: ['min-height', '36px'],
+  },
+  {
+    file: WORK_PAGES,
     selector: '.header',
-    markup: 'client/ui-space/src/client/SpaceTeamWorkbench.tsx',
+    markup: WORK_MARKUP,
+  },
+  {
+    file: WORK_PAGES,
+    selector: '.detailHeader',
+    markup: WORK_MARKUP,
   },
 ]
 
@@ -227,10 +258,8 @@ function underPackages(file: string): string {
  * @returns the value text, or undefined when the rule or declaration is absent.
  */
 function declaredValue(file: string, selector: string, property: string): string | undefined {
-  const path = packageStylesheets().find(candidate => candidate.endsWith(`/${file}`))
-  /* v8 ignore next -- the manifest names shipped stylesheets; a missing one is reported by the height assertion below. */
-  if (path === undefined) return undefined
-  const rule = parseRules(readFileSync(path, 'utf8')).find(candidate => candidate.selectors.includes(selector))
+  const rules = parseRules(readFileSync(join(PACKAGES_DIR, file), 'utf8'))
+  const rule = rules.find(candidate => candidate.selectors.includes(selector))
   return rule?.declarations.find(([name]) => name === property)?.[1]
 }
 
@@ -259,6 +288,9 @@ describe('window drag-region ownership', () => {
       if (row.height === undefined) continue
       expect(declaredValue(row.file, row.selector, row.height[0]), `${row.selector} ${row.height[0]}`)
         .toBe(row.height[1])
+      for (const [selector, height] of row.platformHeights ?? []) {
+        expect(declaredValue(row.file, selector, 'height'), `${selector} height`).toBe(height)
+      }
       if (row.inset !== undefined) {
         expect(declaredValue(row.file, row.selector, row.inset[0]), `${row.selector} ${row.inset[0]}`)
           .toBe(row.inset[1])

@@ -1,0 +1,322 @@
+/* Neo4j-style Force-Directed Project Relationship Graph */
+.shell {
+  position: relative;
+  display: flex;
+  gap: var(--dsx-space-3);
+  width: 100%;
+  min-height: 560px;
+}
+
+.viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 560px;
+  border-radius: var(--dsx-radius-lg);
+  border: 1px solid var(--dsx-border-subtle);
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--dsx-fg) 8%, transparent) 1px, transparent 1px) 0 0 / 22px 22px,
+    var(--dsx-surface);
+  overflow: hidden;
+  user-select: none;
+  cursor: grab;
+}
+
+.viewport:active { cursor: grabbing; }
+
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.topBar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.chips,
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+
+.chip,
+.toggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--dsx-border-subtle);
+  background: color-mix(in srgb, var(--dsx-surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--dsx-fg);
+  font-size: 12px;
+  cursor: pointer;
+  transition: opacity 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.chip[data-off="true"] {
+  opacity: 0.42;
+}
+
+.toggleBtn[data-on="true"] {
+  border-color: color-mix(in srgb, var(--dsx-accent-fill) 55%, transparent);
+  background: color-mix(in srgb, var(--dsx-accent-fill) 12%, var(--dsx-surface));
+  color: var(--dsx-fg);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.cnt {
+  font-size: 11px;
+  color: var(--dsx-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.edge {
+  color: color-mix(in srgb, var(--dsx-fg-muted) 60%, transparent);
+  transition: opacity 140ms ease;
+}
+
+.edge line {
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+
+.edge[data-dim="true"] { opacity: 0.14; }
+
+.edgeBg {
+  fill: var(--dsx-surface);
+  stroke: var(--dsx-border-subtle);
+  stroke-width: 0.75;
+}
+
+.edgeTxt {
+  font-size: 9.5px;
+  fill: var(--dsx-fg-muted);
+  pointer-events: none;
+}
+
+.node {
+  cursor: pointer;
+  transition: opacity 140ms ease;
+}
+
+.node[data-dim="true"] { opacity: 0.2; }
+
+.circle {
+  stroke: var(--dsx-surface);
+  stroke-width: 2.2;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.14));
+}
+
+.nodeIn {
+  font-size: 10.5px;
+  font-weight: 600;
+  fill: #fff;
+  pointer-events: none;
+}
+
+.nodeLbl {
+  font-size: 11.5px;
+  font-weight: 500;
+  fill: var(--dsx-fg);
+  paint-order: stroke;
+  stroke: var(--dsx-surface);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
+.hint {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 4;
+  font-size: 11px;
+  color: var(--dsx-fg-muted);
+  background: color-mix(in srgb, var(--dsx-surface) 88%, transparent);
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--dsx-border-subtle);
+  pointer-events: none;
+}
+
+.controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--dsx-border-subtle);
+  background: color-mix(in srgb, var(--dsx-surface) 94%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsx-fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.controls button:hover {
+  background: var(--dsx-surface-subtle);
+}
+
+.zoomPct {
+  font-size: 11px;
+  color: var(--dsx-fg-muted);
+  min-width: 36px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.inspector {
+  width: 280px;
+  flex: none;
+  border-radius: var(--dsx-radius-lg);
+  border: 1px solid var(--dsx-border-subtle);
+  background: var(--dsx-surface);
+  padding: var(--dsx-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsx-space-3);
+}
+
+@media (max-width: 960px) {
+  .shell { flex-direction: column; }
+  .inspector { width: 100%; }
+}
+
+.inspHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.inspKind {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.inspClose {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--dsx-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.inspClose:hover { background: var(--dsx-surface-subtle); color: var(--dsx-fg); }
+
+.inspTitle {
+  margin: 0;
+  font-size: var(--dsx-text-md);
+  font-weight: 600;
+  color: var(--dsx-fg);
+}
+
+.inspSub {
+  margin: -6px 0 0;
+  font-size: var(--dsx-text-xs);
+  color: var(--dsx-fg-muted);
+}
+
+.inspRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inspMeta {
+  margin: 0;
+  font-size: var(--dsx-text-xs);
+  line-height: 1.5;
+  color: var(--dsx-fg-muted);
+}
+
+.inspRelSec h5 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dsx-fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.inspRelSec ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.relItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--dsx-border-subtle);
+  background: var(--dsx-surface-subtle);
+  color: var(--dsx-fg);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.relItem:hover { border-color: var(--dsx-border-strong); }
+
+.relName {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relTag {
+  font-size: 10px;
+  color: var(--dsx-fg-muted);
+  flex: none;
+}

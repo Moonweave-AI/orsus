@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 People and residents post in channels on a space, list, project, DM, or group. Mentions and covered `respond` duties target residents for delivery; duty admission controls delivery when mounted. Circle bus envelopes appear as cards; reassign, freeze, and escalate call the bus with the human actor. Convert a message into a Space task that keeps a backlink.
 
+Channels can carry a topic. Messages keep the resident and native Session identities of successful deliveries. Transcript access still requires permission for the selected Session.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -42,6 +44,8 @@ The package has no config fields.
 | `channels(actor)` | Lists the channels `actor` belongs to. |
 | `postMessage(author, { channelId, content, refs? })` | Stores a message, then delivers to mentioned or duty-covered residents. Returns one delivery result per resident and never throws after the message is stored. |
 | `messages(channelId, actor)` | Lists messages in a channel, oldest first. `actor` must be a member. |
+| `unreadCounts(actor)` | Counts other authors’ messages after the verified member’s saved read position. |
+| `markRead(channelId, through, actor)` | Advances only the verified member’s position to a message in that channel and returns the remaining count. |
 | `convertToTask(messageId, actor, spaceId, title?)` | Creates a Space task whose body includes `chat_message:<id>` and records a task ref. `actor` must be a channel member and `spaceId` the channel's space. A message that already has a task returns it. |
 | `reassign(messageId, owner, actor)` | Sends `handoff` on the mirrored thread and changes the linked agent task owner. Reports `taskWrite: 'failed'` when the send succeeded but the task write did not. |
 | `freeze(messageId, reason, actor)` | Freezes the mirrored bus thread. |
@@ -53,6 +57,10 @@ The package has no config fields.
 ## Understand the implementation
 
 Domains `chat_channel` and `chat_message` are separate. A transaction never writes both. A channel stores `id`, `scope`, `members`, and optional `projectionOf`. A message stores `id`, `channelId`, `author`, `content`, `refs`, optional `envelopeId`, `createdAt`, and optional `editedAt`.
+
+The independent `chat_read` domain stores one message position per human principal and channel. Before a position is saved, other authors’ messages are unread. Positions advance in timeline order by creation time and message ID. Repeated or older acknowledgments keep the saved position.
+
+Files selected in Chat are stored atomically with the message that carries them. The Chat controller limits each post to six files and 1 MiB of decoded bytes in total. A file read requires current membership in the channel that contains the message. Canonical content references use the source’s current access rules.
 
 `postMessage` requires the author to be a channel member, and that verified `author` is the only identity stored: nothing in the request can set it. A `task` ref in the request is rejected; only `convertToTask` writes one. Mentions use `@agent:<residentId>`. A resident whose charter has a `respond` duty with a `chat` trigger matching `channelId`, `ref`, or `scopeKind` plus `scopeRef` is also a target. The author is skipped. Each target gets exactly one delivery path. With `ctx.duties` mounted, each target goes through duty admission as its own `chat` event, and the resident receives the message only when admission is `activated` or `coalesced`; the duty pipeline writes that delivery. A `dropped` (paused, capped, no route) or `deferred` target is skipped. Mentions with `no-route` are also skipped. Without `ctx.duties`, direct mentions are delivered, while residents targeted only by a respond duty are skipped with `duties-unavailable` because admission cannot run. The direct message opens topic `chat:` plus the channel id; a running agent receives `steer`, an idle agent `followup`, with source `chat` and `messageId`, `channelId`, and `author`. The result lists one entry per target: `delivered`, `skipped` with a reason, or `failed` with a typed `SpaceChatError` preserving its cause, its phase and whether the outcome is `not-delivered` or `unknown` (a retry can duplicate). Failures are also logged; a logging failure cannot prevent returning the structured result. Target discovery runs before storage, so its failure leaves no message.
 

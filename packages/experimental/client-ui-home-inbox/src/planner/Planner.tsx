@@ -1,8 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useMemo, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useMemo, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import {
-  Button, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular,
-  IconPlusOutlineRegular, IconPlanOutlineRegular, Tooltip,
+  Avatar, Button, ConflictNotice, Sheet, EmptyState, Illustration,
+  IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular,
+  IconPlusOutlineRegular, IconSparkleRegular, IconWarningTriangleOutlineRegular, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
+import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import { budgetBar, formatAmount } from '../home/model.ts'
 import css from './Planner.module.css'
 import { PageSkeleton } from '../client/PageSkeleton.tsx'
@@ -11,13 +13,18 @@ import {
   shiftAnchor, unscheduled, visibleRange, type FailureMessage, type PlannerTranslate,
 } from './model.ts'
 import type { PlannerPort } from './port.ts'
-import { HOURS, weekDays } from './schedule.ts'
-import type { PlannerBudget, PlannerLane, PlannerTask, PlannerView } from './types.ts'
+import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import { HOURS, weekDays, type WeekStart } from './schedule.ts'
+import type { PlannerBlock, PlannerBudget, PlannerLane, PlannerTask, PlannerView } from './types.ts'
 
 /** Port supplied by the registration owner. */
 export interface PlannerInjected {
   /** The `planner` Remote namespace. */
   readonly port: PlannerPort
+  /** Active UI locale for dates and times. */
+  readonly formatLocale?: FormatLocale | undefined
+  /** Live preference for the first weekday. */
+  readonly weekStart?: HostObservable<WeekStart> | undefined
   /** Open a new task draft in the current workspace editor. */
   readonly newTask?: (() => Promise<boolean>) | undefined
 }
@@ -30,7 +37,34 @@ export interface PlannerProps extends PlannerInjected {
   readonly t: PlannerTranslate
 }
 
+const defaultWeekStart: HostObservable<WeekStart> = {
+  getSnapshot: () => 'monday',
+  subscribe: () => () => {},
+}
+
 type Mode = 'day' | 'week'
+
+type BoardItem = PlannerTask & { readonly block?: PlannerBlock }
+type BlockDraft = { readonly start: number; readonly end: number; readonly block?: PlannerBlock }
+type BlockChange = {
+  readonly id?: string
+  readonly title: string
+  readonly start: number
+  readonly end: number
+  readonly write: (start: number, end: number) => void
+}
+const QUARTER_MS = 15 * 60 * 1000
+const HOUR_MS = QUARTER_MS * 4
+
+function calendarItem(block: PlannerBlock): BoardItem {
+  return { id: block.id, title: block.title, startText: block.start, endText: block.end,
+    start: Date.parse(block.start), end: Date.parse(block.end), block }
+}
+
+function localInput(time: number): string {
+  const date = new Date(time)
+  return new Date(time - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
 
 /** Arm buttons by task id, so focus can return to the moved task after a placement. */
 const ArmButtons = createContext<Map<string, HTMLButtonElement>>(new Map())
@@ -39,6 +73,7 @@ type Ready = {
   readonly status: 'ready'
   readonly view: PlannerView
   readonly refreshing: boolean
+  readonly blocks: readonly PlannerBlock[]
   readonly failure?: FailureMessage
 }
 
@@ -53,11 +88,13 @@ type Load =
  * @param props - the Remote port and the translator.
  * @returns the planner, a loading skeleton, or a retryable first-load error.
  */
-export function Planner({ port, t, accessSignal, newTask }: PlannerProps): ReactNode {
+export function Planner({ port, t, accessSignal, newTask, formatLocale, weekStart: source = defaultWeekStart }: PlannerProps): ReactNode {
+  const locale = useFormatLocale(formatLocale)
+  const weekStart = useSyncExternalStore(source.subscribe, source.getSnapshot)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [anchor, setAnchor] = useState(() => new Date())
-  const [mode, setMode] = useState<Mode>('week')
+  const [mode, setMode] = useState<Mode>(() => window.matchMedia?.('(max-width: 760px)').matches ? 'day' : 'week')
   const [placing, setPlacing] = useState(false)
   const [notice, setNotice] = useState<FailureMessage | undefined>(undefined)
   const [armedId, setArmedId] = useState<string | undefined>(undefined)
@@ -65,10 +102,19 @@ export function Planner({ port, t, accessSignal, newTask }: PlannerProps): React
   const refocus = useRef<string | undefined>(undefined)
   const dragging = useRef<string | undefined>(undefined)
   const placingRef = useRef(false)
-  const tasksRef = useRef<readonly PlannerTask[]>([])
+  const tasksRef = useRef<readonly BoardItem[]>([])
+  const [draft, setDraft] = useState<BlockDraft>()
+  const [conflict, setConflict] = useState<BlockChange>()
   const placeAbort = useRef<AbortController | undefined>(undefined)
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
-  tasksRef.current = load.status === 'ready' ? load.view.tasks : tasksRef.current
+  const tasks = load.status === 'ready' ? load.view.tasks : undefined
+  const blocks = load.status === 'ready' ? load.blocks : undefined
+  const items = useMemo(() => {
+    const scheduled = (blocks ?? []).filter(block => block.kind !== 'proposal')
+    const linked = new Set(scheduled.flatMap(block => block.taskId === undefined ? [] : [block.taskId]))
+    return [...(tasks ?? []).filter(task => !linked.has(task.id)), ...scheduled.map(calendarItem)]
+  }, [tasks, blocks])
+  tasksRef.current = items
 
   useEffect(() => () => { placeAbort.current?.abort() }, [])
 
@@ -77,20 +123,21 @@ export function Planner({ port, t, accessSignal, newTask }: PlannerProps): React
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     if (signal.aborted) return
     setLoad((current) => {
-      if (current.status === 'ready') return { status: 'ready', view: current.view, refreshing: true }
+      if (current.status === 'ready') return { ...current, refreshing: true }
       if (current.status === 'failed') return { status: 'failed', message: current.message, refreshing: true }
       return current
     })
     const fail = (message: FailureMessage): void => {
       setLoad(current => current.status === 'ready'
-        ? { status: 'ready', view: current.view, refreshing: false, failure: message }
+        ? { ...current, refreshing: false, failure: message }
         : { status: 'failed', message, refreshing: false })
     }
-    void port.getView(signal).then((result) => {
+    void Promise.all([port.getView(signal), port.listBlocks?.(signal)]).then(([result, blocks]) => {
       if (signal.aborted) return
+      if (blocks?.ok === false) { fail(failureMessage(blocks.error)); return }
       if (result.ok) {
         setNotice(undefined)
-        setLoad({ status: 'ready', view: result.value, refreshing: false })
+        setLoad({ status: 'ready', view: result.value, blocks: blocks?.value ?? [], refreshing: false })
       } else fail(failureMessage(result.error))
     }, () => {
       if (signal.aborted) return
@@ -130,28 +177,101 @@ export function Planner({ port, t, accessSignal, newTask }: PlannerProps): React
     })
   }, [port, accessSignal])
 
-  const moveTask = (task: PlannerTask, day: Date, minute: number): void => {
+  const mutate = async (write: (signal: AbortSignal) => Promise<{ readonly ok: boolean }>, report = true): Promise<boolean> => {
+    if (placingRef.current) return false
+    const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
+    if (signal.aborted) return false
+    placeAbort.current = controller
+    placingRef.current = true
+    setPlacing(true)
+    try {
+      const result = await write(signal)
+      if (signal.aborted) return false
+      if (report || result.ok) setNotice(result.ok ? undefined : { key: 'error.block' })
+      if (result.ok) reload()
+      return result.ok
+    } catch {
+      if (!signal.aborted && report) setNotice({ key: 'error.block' })
+      return false
+    } finally {
+      placingRef.current = false
+      if (!signal.aborted) setPlacing(false)
+    }
+  }
+
+  const overlapping = (id: string | undefined, start: number, end: number) =>
+    tasksRef.current.filter((item): item is BoardItem & { start: number; end: number } =>
+      item.id !== id && isPlaced(item) && item.start < end && item.end > start)
+
+  const nextSlot = (id: string | undefined, start: number, end: number): number => {
+    const duration = end - start
+    let next = start
+    for (let collisions = overlapping(id, next, next + duration); collisions.length > 0;
+      collisions = overlapping(id, next, next + duration)) {
+      next = Math.ceil(Math.max(...collisions.map(item => item.end)) / QUARTER_MS) * QUARTER_MS
+    }
+    return next
+  }
+
+  const changeBlock = (block: PlannerBlock, start: number, end: number, kind: PlannerBlock['kind'] = block.kind) => {
+    const update = port.updateBlock
+    if (kind === 'proposal' || update === undefined || (start === Date.parse(block.start) && end === Date.parse(block.end) && kind === block.kind)) return
+    const write = (nextStart: number, nextEnd: number): void => {
+      refocus.current = block.id
+      void mutate(signal => update({
+        id: block.id, start: new Date(nextStart).toISOString(), end: new Date(nextEnd).toISOString(), kind,
+      }, signal))
+    }
+    if (overlapping(block.id, start, end).length) setConflict({ id: block.id, title: block.title, start, end, write })
+    else write(start, end)
+  }
+
+  const removeBlock = async (block: PlannerBlock, report = true): Promise<boolean> => {
+    const remove = port.deleteBlock
+    return remove === undefined ? false : await mutate(signal => remove({ id: block.id }, signal), report)
+  }
+
+  const saveBlock = async (title: string, kind: 'event' | 'focus', start: number, end: number): Promise<boolean> => {
+    const block = draft?.block
+    if (block !== undefined && port.updateBlock !== undefined) {
+      const update = port.updateBlock
+      return await mutate(signal => update({ id: block.id, title, kind: block.kind === 'task' ? 'task' : kind, start: new Date(start).toISOString(), end: new Date(end).toISOString() }, signal), false)
+    }
+    const create = port.createBlock
+    if (create === undefined) return false
+    return await mutate(signal => create({
+      title, kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
+    }, signal), false)
+  }
+
+  const placeItem = (task: BoardItem, start: number, end: number) => {
+    if (task.block === undefined) place(task, start, end)
+    else changeBlock(task.block, start, end)
+  }
+
+  const moveTask = (task: BoardItem, day: Date, minute: number): void => {
     const start = new Date(day)
     start.setHours(0, minute, 0, 0)
     const duration = isPlaced(task) ? task.end - task.start : 60 * 60 * 1000
-    place(task, start.getTime(), start.getTime() + duration)
+    placeItem(task, start.getTime(), start.getTime() + duration)
   }
 
-  const resizeTask = (task: PlannerTask, change: number): void => {
+  const resizeTask = (task: BoardItem, change: number): void => {
     if (!isPlaced(task) || change === 0) return
-    place(task, task.start, Math.max(task.start + 15 * 60 * 1000, task.end + change * 60 * 1000))
+    placeItem(task, task.start, Math.max(task.start + 15 * 60 * 1000, task.end + change * 60 * 1000))
   }
 
-  const offsetTask = (task: PlannerTask, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'): void => {
+  const offsetTask = (task: BoardItem, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'): void => {
     if (!isPlaced(task)) return
     const start = new Date(task.start)
     if (key === 'ArrowLeft' || key === 'ArrowRight') start.setDate(start.getDate() + (key === 'ArrowLeft' ? -1 : 1))
     else start.setMinutes(start.getMinutes() + (key === 'ArrowUp' ? -15 : 15))
     refocus.current = task.id
-    place(task, start.getTime(), start.getTime() + task.end - task.start)
+    placeItem(task, start.getTime(), start.getTime() + task.end - task.start)
   }
 
-  const placeArmed = (task: PlannerTask, day: Date, hour: number): void => {
+  const placeArmed = (task: BoardItem, day: Date, hour: number): void => {
     setArmedId(undefined)
     refocus.current = task.id
     moveTask(task, day, hour * 60)
@@ -184,6 +304,7 @@ export function Planner({ port, t, accessSignal, newTask }: PlannerProps): React
   if (load.status === 'loading') {
     return (
       <div className={css.column}>
+        <header className={css.heading}><p className={css.loadTitle}>{t('panel')}</p></header>
         <div className={css.loading} role="status" aria-label={t('page.loading')}>
           <PageSkeleton variant="calendar" />
         </div>
@@ -193,8 +314,10 @@ export function Planner({ port, t, accessSignal, newTask }: PlannerProps): React
   if (load.status === 'failed') {
     return (
       <article className={css.column}>
+        <header className={css.heading}><p className={css.loadTitle}>{t('panel')}</p></header>
         <div className={css.loading}>
           <div className={css.failureBlock}>
+            <Illustration variant="error" size={144} />
             <p className={css.failure} role="alert">{t(load.message.key, noticeParams(load.message))}</p>
             <Button variant="outline" size="sm" onClick={reload} disabled={load.refreshing}>{t('page.retry')}</Button>
           </div>
@@ -206,11 +329,24 @@ export function Planner({ port, t, accessSignal, newTask }: PlannerProps): React
     <ArmButtons.Provider value={armButtons.current}>
       <Loaded
         load={load}
+        items={items}
+        onEditBlock={port.updateBlock === undefined ? undefined : block => setDraft({
+          block, start: Date.parse(block.start), end: Date.parse(block.end),
+        })}
+        onNewBlock={port.createBlock === undefined ? undefined : start => setDraft({ start, end: start + HOUR_MS })}
+        onRemoveBlock={port.deleteBlock === undefined ? undefined : (block) => { void removeBlock(block) }}
+        onAcceptBlock={port.updateBlock === undefined ? undefined : block => changeBlock(block, Date.parse(block.start), Date.parse(block.end), block.taskId === undefined ? 'focus' : 'task')}
+        onFixOverlap={(task) => {
+          const start = nextSlot(task.id, task.start, task.end)
+          placeItem(task, start, start + task.end - task.start)
+        }}
         newTask={newTask}
         selectDay={setAnchor}
         t={t}
         anchor={anchor}
         mode={mode}
+        weekStart={weekStart}
+        locale={locale}
         placing={placing}
         reload={reload}
         onMode={setMode}
@@ -226,6 +362,20 @@ export function Planner({ port, t, accessSignal, newTask }: PlannerProps): React
         resizeTask={resizeTask}
         offsetTask={offsetTask}
       />
+      {draft !== undefined && <BlockEditor draft={draft} t={t} pending={placing} onClose={() => setDraft(undefined)} onSave={saveBlock}
+        nextSlot={(start, end) => nextSlot(draft.block?.id, start, end)}
+        onDelete={draft.block !== undefined && port.deleteBlock !== undefined ? block => removeBlock(block, false) : undefined} />}
+      {conflict !== undefined && <Sheet open title={t('block.conflict')} closeLabel={t('block.cancel')} onClose={() => setConflict(undefined)}>
+        <ConflictNotice title={conflict.title} body={t('block.conflictBody')} reloadLabel={t('block.nextFree')}
+          keepLabel={t('block.keep')} onReload={() => {
+            const start = nextSlot(conflict.id, conflict.start, conflict.end)
+            setConflict(undefined)
+            conflict.write(start, start + conflict.end - conflict.start)
+          }} onKeepMine={() => {
+            setConflict(undefined)
+            conflict.write(conflict.start, conflict.end)
+          }} />
+      </Sheet>}
     </ArmButtons.Provider>
   )
 }
@@ -236,17 +386,26 @@ function noticeParams(failure: FailureMessage): { readonly message: string } | u
 }
 
 function Loaded({
-  load, t, anchor, mode, placing, reload, newTask, selectDay, resizeTask, offsetTask, onMode, onShift,
+  load, items, t, locale, anchor, mode, weekStart, placing, reload, newTask, selectDay, resizeTask, offsetTask, onMode, onShift,
+  onNewBlock, onEditBlock, onRemoveBlock, onAcceptBlock, onFixOverlap,
   beginDrag, endDrag, allowDrop, dropOn, notice, armedId, onArm, placeArmed,
 }: {
+  readonly items: readonly BoardItem[]
+  readonly onNewBlock: ((start: number) => void) | undefined
+  readonly onEditBlock: ((block: PlannerBlock) => void) | undefined
+  readonly onRemoveBlock: ((block: PlannerBlock) => void) | undefined
+  readonly onAcceptBlock: ((block: PlannerBlock) => void) | undefined
+  readonly onFixOverlap: (task: BoardItem & { start: number; end: number }) => void
   readonly selectDay: (day: Date) => void
   readonly newTask?: (() => Promise<boolean>) | undefined
-  readonly resizeTask: (task: PlannerTask, change: number) => void
-  readonly offsetTask: (task: PlannerTask, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight') => void
+  readonly resizeTask: (task: BoardItem, change: number) => void
+  readonly offsetTask: (task: BoardItem, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight') => void
   readonly load: Ready
   readonly t: PlannerTranslate
   readonly anchor: Date
   readonly mode: Mode
+  readonly weekStart: WeekStart
+  readonly locale: string | undefined
   readonly placing: boolean
   readonly reload: () => void
   readonly onMode: (mode: Mode) => void
@@ -258,15 +417,16 @@ function Loaded({
   readonly notice: FailureMessage | undefined
   readonly armedId: string | undefined
   readonly onArm: (id: string | undefined) => void
-  readonly placeArmed: (task: PlannerTask, day: Date, hour: number) => void
+  readonly placeArmed: (task: BoardItem, day: Date, hour: number) => void
 }): ReactNode {
   const { view } = load
-  const range = useMemo(() => visibleRange(anchor, mode), [anchor, mode])
-  const loose = unscheduled(view.tasks)
-  const title = mode === 'week' ? formatWeekTitle(anchor) : formatDayTitle(range.start)
+  const range = useMemo(() => visibleRange(anchor, mode, weekStart), [anchor, mode, weekStart])
+  const loose = unscheduled(items)
+  const title = mode === 'week' ? formatWeekTitle(anchor, weekStart, locale) : formatDayTitle(range.start, locale)
   const failure = notice ?? load.failure
-  const armed = view.tasks.find(task => task.id === armedId)
-  const [weekend, setWeekend] = useState(false)
+  const armed = items.find(task => task.id === armedId)
+  const [weekend, setWeekend] = useState(true)
+  const [proposalId, setProposalId] = useState<string>()
   const [allHours, setAllHours] = useState(false)
   const [creating, setCreating] = useState(false)
   const [createFailed, setCreateFailed] = useState(false)
@@ -275,17 +435,26 @@ function Loaded({
     const timer = setInterval(() => setNow(new Date()), 60_000)
     return () => clearInterval(timer)
   }, [])
+  const proposals = useMemo(() => load.blocks.filter(block => block.kind === 'proposal'), [load.blocks])
+  const proposalItems = useMemo(() => proposals.map(calendarItem), [proposals])
+  const proposalDetail = proposals.find(block => block.id === proposalId)
   const columns = useMemo(() => {
-    const days = mode === 'day' ? [range.start] : weekDays(anchor).slice(0, weekend ? 7 : 5)
-    return days.map(day => ({ day, blocks: dayBlocks(view.tasks, day) }))
-  }, [mode, anchor, weekend, range.start, view.tasks])
-  const hours = HOURS.filter(hour => allHours || (hour >= 8 && hour < 20)
-    || columns.some(({ blocks }) => blocks.some(block => hour * 60 < block.endMinute && (hour + 1) * 60 > block.startMinute)))
-  const firstHour = hours[0] ?? 8
-  const lastHour = hours.at(-1) ?? 19
+    const days = mode === 'day' ? [range.start] : weekDays(anchor, weekStart).filter(day => weekend || (day.getDay() !== 0 && day.getDay() !== 6))
+    return days.map(day => ({ day, blocks: dayBlocks(items, day), suggestions: dayBlocks(proposalItems, day) }))
+  }, [mode, anchor, weekend, weekStart, range.start, items, proposalItems])
+  const hours = HOURS.filter(hour => allHours || (hour >= 7 && hour < 21)
+    || columns.some(({ blocks, suggestions }) => [...blocks, ...suggestions].some(block =>
+      hour * 60 < block.endMinute && (hour + 1) * 60 > block.startMinute)))
+  const firstHour = hours[0] ?? 7
+  const lastHour = hours.at(-1) ?? 20
   const visibleHours = HOURS.slice(firstHour, lastHour + 1)
   const clock = (hour: number) => String(hour).padStart(2, '0') + ':00'
   const nowMinute = now.getHours() * 60 + now.getMinutes()
+  const newBlock = (day: Date, hour: number, minute = 0) => {
+    const start = new Date(day)
+    start.setHours(hour, minute, 0, 0)
+    onNewBlock?.(start.getTime())
+  }
   const create = async () => {
     if (!newTask || creating) return
     setCreating(true)
@@ -294,85 +463,91 @@ function Loaded({
     catch { setCreateFailed(true) }
     finally { setCreating(false) }
   }
+  const visibleItems = [...new Set(columns.flatMap(column => column.blocks.map(block => block.task)))]
+    .sort((left, right) => left.start - right.start)
+  const overlapIndex = visibleItems.findIndex((task, index) => visibleItems.slice(0, index).some(previous =>
+    previous.end > task.start))
+  const overlap = overlapIndex < 0 ? undefined : visibleItems[overlapIndex]
+  const earlier = overlap === undefined ? undefined : visibleItems.slice(0, overlapIndex).find(task => task.end > overlap.start)
+  const canMoveOverlap = overlap?.block === undefined || onEditBlock !== undefined
   return (
     <article className={css.column} aria-labelledby="planner-heading" onKeyDown={(event) => {
       if (event.key === 'Escape' && armed) { event.preventDefault(); onArm(undefined) }
     }}>
       <header className={css.heading}>
-        <h1 id="planner-heading">{t('panel')}</h1>
-        {newTask && <Button size="sm" variant="primary" disabled={creating} onClick={() => { void create() }}>
-          <IconPlusOutlineRegular size={14} />{t('page.new')}
-        </Button>}
+        <div>
+          <h1 id="planner-heading">{t('panel')}</h1>
+          <h2 id="planner-range">{title}</h2>
+        </div>
+        <div className={css.controls} role="group" aria-label={t('mode.group')}>
+          <div className={css.segment}>{(['week', 'day'] as const).map(value =>
+            <button key={value} type="button" aria-pressed={mode === value} onClick={() => onMode(value)}>{t(value === 'week' ? 'mode.week' : 'mode.day')}</button>)}</div>
+          <Tooltip label={t('page.previous')}><Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.previous')} onClick={() => onShift(-1)}><IconChevronLeftOutlineRegular size={16} /></Button></Tooltip>
+          <Button variant="ghost" size="sm" onClick={() => {
+            const today = new Date()
+            if (mode === 'week' && [0, 6].includes(today.getDay())) setWeekend(true)
+            selectDay(today)
+          }}>{t('page.today')}</Button>
+          <Tooltip label={t('page.next')}><Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.next')} onClick={() => onShift(1)}><IconChevronRightOutlineRegular size={16} /></Button></Tooltip>
+          {onNewBlock && <Button size="md" variant="accent" disabled={placing} onClick={() => {
+            const today = columns.find(({ day }) => day.toDateString() === now.toDateString())?.day
+            newBlock(today ?? columns[0]?.day ?? anchor, 9)
+          }}>
+            <IconPlusOutlineRegular size={14} />{t('block.new')}
+          </Button>}
+        </div>
       </header>
       {createFailed && <p className={css.failure} role="alert">{t('error.create')}</p>}
       {failure && <div className={css.notice}>
         <p className={css.failure} role="alert">{t(failure.key, noticeParams(failure))}</p>
         <Button variant="outline" size="sm" onClick={reload} disabled={load.refreshing || placing}>{t('page.retry')}</Button>
       </div>}
+      {overlap !== undefined && earlier !== undefined && <div className={css.overlap} role="alert">
+        <IconWarningTriangleOutlineRegular size={16} />
+        <div>
+          <strong>{t('schedule.overlap')}</strong>
+          <p>{t('schedule.overlapDetail', { first: earlier.title, second: overlap.title, date: formatDayTitle(new Date(overlap.start), locale) })}</p>
+        </div>
+        {canMoveOverlap && <Button size="sm" disabled={placing || load.refreshing} onClick={() => onFixOverlap(overlap)}>
+          {t('schedule.resolve', { title: overlap.title })}
+        </Button>}
+      </div>}
       <div className={css.calendarLayout}>
-        <aside className={css.tray} aria-labelledby="planner-unscheduled">
-          <h2 id="planner-unscheduled"><IconPlanOutlineRegular size={16} />{t('unscheduled.title')}
-            <span className={css.count} aria-hidden="true">{loose.length}</span>
-          </h2>
-          <p className={css.hint}>{t('tray.hint')}</p>
-          {loose.length === 0 ? <p className={css.trayEmpty}>{t('unscheduled.empty')}</p> :
-            <ul className={css.list}>{loose.map(task =>
-              <li key={task.id} className={css.row} draggable onDragStart={event => beginDrag(event, task.id)} onDragEnd={endDrag}>
-                <span className={css.dot} /><ArmButton task={task} armed={armed} t={t} onArm={onArm} />
-              </li>)}</ul>}
-        </aside>
         <section className={css.calendar} aria-labelledby="planner-range">
-          <div className={css.controls} role="group" aria-label={t('mode.group')}>
-            <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.previous')} onClick={() => onShift(-1)}><IconChevronLeftOutlineRegular size={16} /></Button>
-            <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.next')} onClick={() => onShift(1)}><IconChevronRightOutlineRegular size={16} /></Button>
-            <h2 id="planner-range">{title}</h2>
-            <Button variant="outline" size="sm" onClick={() => {
-              const today = new Date()
-              if (mode === 'week' && [0, 6].includes(today.getDay())) setWeekend(true)
-              selectDay(today)
-            }}>{t('page.today')}</Button>
-            <div className={css.segment}>{(['week', 'day'] as const).map(value =>
-              <button key={value} type="button" aria-pressed={mode === value} onClick={() => onMode(value)}>{t(value === 'week' ? 'mode.week' : 'mode.day')}</button>)}</div>
-            {mode === 'week' && <label className={css.toggle}><input type="checkbox" role="switch" checked={weekend} onChange={event => setWeekend(event.target.checked)} />{t('mode.weekend')}</label>}
-            <Tooltip label={t('page.refresh')} side="bottom"><Button variant="ghost" size="sm" className={css.refresh} aria-label={t('page.refresh')} onClick={reload} disabled={load.refreshing || placing}><IconRefreshOutlineRegular size={16} /></Button></Tooltip>
-          </div>
-          <div className={css.legend}>
-            <label className={css.toggle}><input type="checkbox" checked={allHours} onChange={event => setAllHours(event.target.checked)} />{t('mode.fullDay')}</label>
-            <span><i className={css.taskKey} />{t('legend.task')}</span>
-            <span><i className={css.timeKey} />{t('page.now')}</span>
-          </div>
-          <div className={css.schedule} data-mode={mode}>
+          <div className={css.schedule} data-mode={mode} role="group" aria-label={t('schedule.grid')}>
             <div className={css.grid} style={{ '--days': columns.length } as CSSProperties}>
               <div className={css.corner} />
-              {columns.map(({ day, blocks }) => {
-                const minutes = blocks.reduce((sum, block) => sum + block.endMinute - block.startMinute, 0)
-                return <div className={css.dayHead} key={day.getTime()}>
-                  <button type="button" aria-label={formatDayTitle(day)} aria-current={day.toDateString() === now.toDateString() ? 'date' : undefined}
+              {columns.map(({ day }) =>
+                <div className={css.dayHead} key={day.getTime()}>
+                  <button type="button" aria-label={formatDayTitle(day, locale)} aria-current={day.toDateString() === now.toDateString() ? 'date' : undefined}
                     onClick={() => { selectDay(day); onMode('day') }}>
-                    {day.toLocaleDateString(undefined, { weekday: 'short' })}<b>{day.getDate()}</b>
+                    {day.toLocaleDateString(locale, { weekday: 'short' })}<b>{day.getDate()}</b>
                   </button>
-                  <div className={css.capacity}><span>{t('schedule.hours', { hours: Math.round(minutes / 6) / 10 })}</span>
-                    <span className={css.bar}><i style={{ width: Math.min(100, minutes / 420 * 100) + '%' }} /></span>
-                  </div>
-                </div>
-              })}
+                </div>)}
               <div className={css.axis} aria-hidden="true">{visibleHours.map(hour =>
                 <div key={hour}>{hour > firstHour && <span>{clock(hour)}</span>}</div>)}</div>
-              {columns.map(({ day, blocks }) =>
-                <div className={css.dayColumn} key={day.getTime()} aria-label={formatWeekday(day)}>
+              {columns.map(({ day, blocks, suggestions }) =>
+                <div
+                  className={css.dayColumn}
+                  data-today={day.toDateString() === now.toDateString() || undefined}
+                  key={day.getTime()}
+                  aria-label={formatWeekday(day, locale)}
+                >
                   {visibleHours.map((hour) => {
-                    const target = formatWeekday(day) + ' ' + clock(hour)
+                    const target = formatWeekday(day, locale) + ' ' + clock(hour)
                     return <div key={hour} className={css.hour} data-hour={hour} aria-label={target}
+                      onClick={(event) => {
+                        if (event.target !== event.currentTarget || armed !== undefined) return
+                        newBlock(day, hour, slotOffset(event.currentTarget, event.clientY))
+                      }}
                       onDragOver={allowDrop} onDrop={(event) => {
-                        const bounds = event.currentTarget.getBoundingClientRect()
-                        const offset = quarterHour((event.clientY - bounds.top) / bounds.height * 60)
-                        dropOn(event, day, hour * 60 + Math.min(45, Math.max(0, offset)))
+                        dropOn(event, day, hour * 60 + slotOffset(event.currentTarget, event.clientY))
                       }}>
                       {armed && <button type="button" className={css.placeHere} aria-label={t('place.here', { title: armed.title, time: target })} onClick={() => placeArmed(armed, day, hour)}>{t('place.slot')}</button>}
                     </div>
                   })}
                   {blocks.map(({ task, startMinute, endMinute, lane, laneCount }) =>
-                    <div className={css.chip} key={task.id} draggable onDragStart={event => beginDrag(event, task.id)} onDragEnd={endDrag}
+                    <div className={css.chip} data-kind={task.block?.kind ?? 'task'} key={task.id} draggable onDragStart={event => beginDrag(event, task.id)} onDragEnd={endDrag}
                       onDragOver={allowDrop} onDrop={(event) => {
                         const bounds = event.currentTarget.getBoundingClientRect()
                         const fraction = Math.max(0, Math.min(0.999, (event.clientY - bounds.top) / (bounds.height || 1)))
@@ -384,6 +559,11 @@ function Loaded({
                       <ArmButton task={task} armed={armed} t={t} onArm={onArm} onKeyDown={(event) => {
                         if (placing || event.altKey || event.metaKey || event.ctrlKey || event.defaultPrevented) return
                         const key = event.key
+                        if ((key === 'Delete' || key === 'Backspace') && task.block !== undefined) {
+                          event.preventDefault()
+                          onRemoveBlock?.(task.block)
+                          return
+                        }
                         if (key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
                         event.preventDefault()
                         if (event.shiftKey) {
@@ -393,24 +573,150 @@ function Loaded({
                       {task.end <= new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() &&
                         <ResizeGrip label={t('task.resize', { title: task.title })} disabled={placing}
                           onResize={change => resizeTask(task, change)} />}
-                      <span>{t('task.time', { start: formatClock(task.start), end: formatClock(task.end) })}</span>
+                      {task.block !== undefined && onEditBlock !== undefined &&
+                        <button className={css.editBlock} type="button" onClick={() => { if (task.block) onEditBlock(task.block) }}>{t('block.edit')}</button>}
+                      <span>{t('task.time', { start: formatClock(task.start, locale), end: formatClock(task.end, locale) })}</span>
                     </div>)}
+                  {suggestions.map(({ task, startMinute, endMinute, lane, laneCount }) =>
+                    <button type="button" className={css.chip} key={task.id} data-kind="proposal"
+                      onClick={() => setProposalId(task.id)}
+                      style={{ top: `calc(var(--hour) * ${startMinute / 60 - firstHour} + 1px)`,
+                        height: `calc(var(--hour) * ${(endMinute - startMinute) / 60} - 2px)`,
+                        left: `calc(${lane / laneCount * 100}% + 2px)`, width: `calc(${100 / laneCount}% - 4px)` }}>
+                      <strong className={css.proposalTitle}><IconSparkleRegular size={11} />{task.title}</strong>
+                      <span>{t('task.time', { start: formatClock(task.start, locale), end: formatClock(task.end, locale) })}</span>
+                    </button>)}
                   {day.toDateString() === now.toDateString() && nowMinute >= firstHour * 60 && nowMinute < (lastHour + 1) * 60 &&
-                    <div className={css.now} aria-label={t('page.now')} style={{ top: 'calc(var(--hour) * ' + (nowMinute / 60 - firstHour) + ')' }} />}
+                    <div className={css.now} aria-label={t('page.now')} style={{ top: 'calc(var(--hour) * ' + (nowMinute / 60 - firstHour) + ')' }}><span>{formatClock(now.getTime(), locale)}</span></div>}
                 </div>)}
             </div>
           </div>
           <footer className={css.footer}>
-            <span role={armed ? 'status' : undefined}>{armed ? t('place.armed', { title: armed.title }) : !view.propertiesConfigured ? t('properties.missing') :
+            <span role={armed ? 'status' : undefined}>{armed ? t('place.armed', { title: armed.title }) : !view.propertiesConfigured && view.personalTaskBlocks !== true ? t('properties.missing') :
               columns.every(col => !col.blocks.length) ? t('schedule.empty') : t('schedule.shortcuts')}</span>
+            <div className={css.legend}>
+              {mode === 'week' && <label className={css.toggle}><input type="checkbox" role="switch" checked={weekend} onChange={event => setWeekend(event.target.checked)} />{t('mode.weekend')}</label>}
+              <label className={css.toggle}><input type="checkbox" checked={allHours} onChange={event => setAllHours(event.target.checked)} />{t('mode.fullDay')}</label>
+              <Tooltip label={t('page.refresh')}><Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} onClick={reload} disabled={load.refreshing || placing}><IconRefreshOutlineRegular size={16} /></Button></Tooltip>
+            </div>
           </footer>
           <details className={css.lanes}><summary>{t('lanes.title')}</summary>
-            {view.lanes.length ? <ul className={css.list}>{view.lanes.map(lane => <Lane key={lane.id} lane={lane} t={t} />)}</ul> : <p>{t('lanes.empty')}</p>}
+            {view.lanes.length ? <ul className={css.list}>{view.lanes.map(lane => <Lane key={lane.id} lane={lane} t={t} locale={locale} />)}</ul> : <p>{t('lanes.empty')}</p>}
           </details>
         </section>
+        <aside className={css.tray} aria-labelledby="planner-unscheduled">
+          {proposals.length > 0 && <section className={css.sideSection} aria-labelledby="planner-proposals">
+            <h2 id="planner-proposals"><IconSparkleRegular size={16} />{t('block.proposals')}<span className={css.count}>{proposals.length}</span></h2>
+            <ul className={css.list}>{proposals.map(block => <li className={css.proposal} key={block.id}>
+              <span className={css.proposer}>
+                {block.proposedByName && <Avatar kind="agent" name={block.proposedByName} size={20} />}
+                {block.proposedByName ? t('block.suggestedBy', { name: block.proposedByName }) : t('block.suggested')}
+              </span>
+              <strong>{block.title}</strong>
+              <span>
+                {formatDayTitle(new Date(block.start), locale)} · {formatClock(Date.parse(block.start), locale)}
+                {'–'}{formatClock(Date.parse(block.end), locale)}
+              </span>
+              <div>{onAcceptBlock && <Button size="sm" disabled={placing} onClick={() => onAcceptBlock(block)}>{t('block.accept')}</Button>}
+                {onRemoveBlock && <Button size="sm" variant="ghost" disabled={placing} onClick={() => onRemoveBlock(block)}>{t('block.ignore')}</Button>}</div>
+            </li>)}</ul>
+          </section>}
+          <section className={css.sideSection}>
+            <h2 id="planner-unscheduled">{t('unscheduled.title')}<span className={css.count}>{loose.length}</span></h2>
+            <p className={css.hint}>{t('tray.hint')}</p>
+            {loose.length === 0 ? <EmptyState compact illustration="tasks" title={t('unscheduled.empty')} /> :
+              <ul className={css.list}>{loose.map(task =>
+                <li key={task.id} className={css.row} draggable onDragStart={event => beginDrag(event, task.id)} onDragEnd={endDrag}>
+                  <ArmButton task={task} armed={armed} t={t} onArm={onArm} />
+                </li>)}</ul>}
+            {newTask && <Button className={css.newTask} size="sm" variant="ghost" disabled={creating} onClick={() => { void create() }}>
+              <IconPlusOutlineRegular size={14} />{t('page.new')}
+            </Button>}
+          </section>
+        </aside>
       </div>
+      {proposalDetail !== undefined && <Sheet open title={proposalDetail.title} closeLabel={t('block.cancel')} onClose={() => setProposalId(undefined)}>
+        <p>
+          {formatDayTitle(new Date(proposalDetail.start), locale)} · {formatClock(Date.parse(proposalDetail.start), locale)}
+          {'–'}{formatClock(Date.parse(proposalDetail.end), locale)}
+        </p>
+        <div className={css.proposalActions}>
+          {onAcceptBlock && <Button variant="accent" disabled={placing} onClick={() => { setProposalId(undefined); onAcceptBlock(proposalDetail) }}>{t('block.accept')}</Button>}
+          {onRemoveBlock && <Button variant="ghost" disabled={placing} onClick={() => { setProposalId(undefined); onRemoveBlock(proposalDetail) }}>{t('block.ignore')}</Button>}
+        </div>
+      </Sheet>}
     </article>
   )
+}
+
+function BlockEditor({ draft, t, pending, onClose, onSave, nextSlot, onDelete }: {
+  readonly draft: BlockDraft
+  readonly t: PlannerTranslate
+  readonly pending: boolean
+  readonly onClose: () => void
+  readonly nextSlot: (start: number, end: number) => number
+  readonly onDelete: ((block: PlannerBlock) => Promise<boolean>) | undefined
+  readonly onSave: (title: string, kind: 'event' | 'focus', start: number, end: number) => Promise<boolean>
+}): ReactNode {
+  const formId = useId()
+  const [title, setTitle] = useState(draft.block?.title ?? '')
+  const [kind, setKind] = useState<'event' | 'focus'>(draft.block?.kind === 'event' ? 'event' : 'focus')
+  const [start, setStart] = useState(localInput(draft.start))
+  const [end, setEnd] = useState(localInput(draft.end))
+  const [failed, setFailed] = useState(false)
+  const [conflicted, setConflicted] = useState(false)
+  const valid = title.trim() !== '' && Date.parse(start) < Date.parse(end)
+  const save = (starts: number, ends: number): void => {
+    setConflicted(false)
+    setFailed(false)
+    void onSave(title.trim(), kind, starts, ends).then((saved) => {
+      if (saved) onClose()
+      else setFailed(true)
+    })
+  }
+  const close = () => { if (!pending) onClose() }
+  return <Sheet open title={t(draft.block ? 'block.edit' : 'block.new')} closeLabel={t('block.cancel')} onClose={close}
+    footer={<div className={css.editorActions}>
+      {draft.block !== undefined && onDelete !== undefined && <Button type="button" className={css.deleteBlock}
+        disabled={pending} onClick={() => {
+          const block = draft.block
+          if (block !== undefined) void onDelete(block).then((deleted) => { if (deleted) onClose(); else setFailed(true) })
+        }}>{t('block.delete')}</Button>}
+      <Button type="button" className={css.cancelBlock} variant="ghost" disabled={pending} onClick={close}>{t('block.cancelAction')}</Button>
+      {!conflicted && <Button form={formId} type="submit" variant="accent" disabled={!valid || pending}>{t(draft.block === undefined ? 'block.create' : 'block.save')}</Button>}
+    </div>}>
+    <form id={formId} className={css.blockForm} onSubmit={(event) => {
+      event.preventDefault()
+      if (!valid || pending) return
+      const starts = Date.parse(start)
+      const ends = Date.parse(end)
+      if ((starts !== draft.start || ends !== draft.end || draft.block === undefined) && nextSlot(starts, ends) !== starts) {
+        setConflicted(true)
+      } else save(starts, ends)
+    }}>
+      <label>{t('block.title')}<input value={title} disabled={pending} onChange={event => setTitle(event.target.value)} required data-modal-autofocus /></label>
+      {draft.block?.kind !== 'task' && <label>{t('block.kind')}<select value={kind} disabled={pending} onChange={event => setKind(event.target.value === 'event' ? 'event' : 'focus')}>
+        <option value="focus">{t('block.focus')}</option><option value="event">{t('block.event')}</option>
+      </select></label>}
+      <div className={css.blockTimes}>
+        <label>{t('block.start')}<input type="datetime-local" value={start} disabled={pending} onChange={(event) => { setStart(event.target.value); setConflicted(false) }} required /></label>
+        <label>{t('block.end')}<input type="datetime-local" value={end} disabled={pending} onChange={(event) => { setEnd(event.target.value); setConflicted(false) }} required /></label>
+      </div>
+      {failed && <p className={css.failure} role="alert">{t('error.block')}</p>}
+      {conflicted ? <ConflictNotice title={t('block.conflict')} body={t('block.conflictBody')}
+        reloadLabel={t('block.nextFree')} keepLabel={t('block.keep')} onReload={() => {
+          if (!valid || pending) return
+          const starts = nextSlot(Date.parse(start), Date.parse(end))
+          save(starts, starts + Date.parse(end) - Date.parse(start))
+        }} onKeepMine={() => { if (valid && !pending) save(Date.parse(start), Date.parse(end)) }} /> : null}
+    </form>
+  </Sheet>
+}
+
+function slotOffset(cell: HTMLElement, clientY: number): number {
+  const { top, height } = cell.getBoundingClientRect()
+  const offset = quarterHour((clientY - top) / height * 60)
+  return Math.min(45, Math.max(0, offset))
 }
 
 function quarterHour(minutes: number): number {
@@ -460,7 +766,11 @@ function ResizeGrip({ label, disabled, onResize }: {
   )
 }
 
-function Lane({ lane, t }: { readonly lane: PlannerLane; readonly t: PlannerTranslate }): ReactNode {
+function Lane({ lane, t, locale }: {
+  readonly lane: PlannerLane
+  readonly t: PlannerTranslate
+  readonly locale: string | undefined
+}): ReactNode {
   const threads = lane.concurrencyLimit === undefined
     ? t('lanes.threadsOpen', { open: lane.openThreads })
     : t('lanes.threads', { open: lane.openThreads, limit: lane.concurrencyLimit })
@@ -471,17 +781,21 @@ function Lane({ lane, t }: { readonly lane: PlannerLane; readonly t: PlannerTran
         <span className={css.role}>{lane.role}</span>
       </p>
       <span className={css.amount}>{threads}</span>
-      <LaneBudget budget={lane.budget} t={t} />
+      <LaneBudget budget={lane.budget} t={t} locale={locale} />
     </li>
   )
 }
 
-function LaneBudget({ budget, t }: { readonly budget: PlannerBudget; readonly t: PlannerTranslate }): ReactNode {
+function LaneBudget({ budget, t, locale }: {
+  readonly budget: PlannerBudget
+  readonly t: PlannerTranslate
+  readonly locale: string | undefined
+}): ReactNode {
   const bar = budgetBar(budget)
-  const spent = formatAmount(budget.spentUsd)
-  if (bar.kind === 'tokens') return <span className={css.amount}>{t('budget.tokens', { limit: formatAmount(bar.limit) })}</span>
+  const spent = formatAmount(budget.spentUsd, locale)
+  if (bar.kind === 'tokens') return <span className={css.amount}>{t('budget.tokens', { limit: formatAmount(bar.limit, locale) })}</span>
   if (bar.kind !== 'limited') return <span className={css.amount}>{t('budget.usedOnly', { spent })}</span>
-  const used = t('budget.used', { spent, limit: formatAmount(bar.limit) })
+  const used = t('budget.used', { spent, limit: formatAmount(bar.limit, locale) })
   return (
     <span className={css.budget}>
       <span

@@ -3,9 +3,11 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
+import type { SpaceMemberAccess } from '@moonweaveai/dsh-client-ui-space/src/client/member-peer.ts'
 import { Home } from '../src/home/Home.tsx'
+import { memberPanel } from '../src/client/member-panel.ts'
 import { en, zh } from '../src/home/locales.ts'
 import { formatAmount, formatDay, formatTime } from '../src/home/model.ts'
 import type { HomeResident } from '../src/home/types.ts'
@@ -29,7 +31,64 @@ it('keeps the page idle when member access already ended before its first load',
   expect(scripted.getToday).not.toHaveBeenCalled()
 })
 
+it('keeps the authorized Home visible and disables writes while the local owner transport is down', async () => {
+  const Panel = memberPanel(Home, true)
+  const scripted = port()
+  const lease = new AbortController()
+  let access: SpaceMemberAccess = { signal: lease.signal, revision: 1, presentationRevision: 1 }
+  let changed: (() => void) | undefined
+  const memberAccess = { getSnapshot: () => access, subscribe: (listener: () => void) => {
+    changed = listener
+    return () => { changed = undefined }
+  } }
+  const publish = (next: SpaceMemberAccess): void => { access = next; changed?.() }
+  const newTask = vi.fn(async () => true)
+  render(<Panel port={scripted} t={makeTranslate(en)} memberAccess={memberAccess} signInMessage="Sign in again" newTask={newTask} />)
+  expect(await screen.findByText('Send the report')).toBeTruthy()
+  const capture = screen.getByRole<HTMLInputElement>('textbox', { name: en['capture.label'] })
+  fireEvent.change(capture, { target: { value: 'New task' } })
+
+  act(() => {
+    lease.abort()
+    publish({ signal: undefined, revision: 2, presentationRevision: 1 })
+  })
+  expect(screen.getByText('Send the report')).toBeTruthy()
+  expect(screen.queryByText('Sign in again')).toBeNull()
+  expect(capture.disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: en['capture.add'] }).disabled).toBe(true)
+  fireEvent.submit(screen.getByRole('search', { name: en['capture.label'] }))
+  expect(scripted.getToday).toHaveBeenCalledOnce()
+  expect(newTask).not.toHaveBeenCalled()
+
+  act(() => { publish({ signal: undefined, revision: 3 }) })
+  expect(screen.queryByText('Send the report')).toBeNull()
+  expect(screen.getByText('Sign in again')).toBeTruthy()
+})
+
 describe('reading', () => {
+  it('shows all four metrics and their observed trends in a populated Space', async () => {
+    const active = view({
+      awaiting: [], awaitingTotal: 0, dueTasks: [], dueWeek: { total: 5, counts: [0, 3, 1, 0, 0, 1, 0] }, residents: [resident({ heartbeat: 'idle' })],
+      activityTrend: {
+        days: [0, 3, 1, 4, 2, 4, 0].map((activations, index) => ({
+          dayStart: GENERATED_AT + (index - 6) * 86_400_000, activations,
+        })),
+        truncated: false,
+      },
+    })
+    const signals = { listStories: async () => ok({ newToday: 0, truncated: false, since: GENERATED_AT - 86_400_000 * 7,
+      stories: [{ id: 'a', title: 'Yesterday', firstSeen: GENERATED_AT - 86_400_000, sources: [], score: { relevance: 0 } }] }) }
+    render(<Home port={port({ getToday: async () => ok(active) })} t={makeTranslate(en)} signals={signals} />)
+    const metrics = await screen.findByLabelText(en['today.metrics'])
+    expect([...metrics.querySelectorAll('dt')].map(label => label.textContent)).toEqual([
+      en['today.decisions'], en['today.tasks'], en['today.activeAgents'], en['today.newSignals'],
+    ])
+    await waitFor(() => expect([...metrics.querySelectorAll('dt + dd')].map(value => value.textContent)).toEqual(['0', '5', '0', '1']))
+    expect(within(metrics).getByText(en['today.dueWeek'])).toBeTruthy()
+    expect(within(metrics).getByText(en['today.signalRecent'])).toBeTruthy()
+    expect(metrics.querySelectorAll('dd svg')).toHaveLength(4)
+  })
+
   it('shows the authorized signal count and opens the radar', async () => {
     const openPanel = vi.fn()
     const signals = { listStories: vi.fn(async () => ({ ok: true as const, value: { newToday: 2 } })) }
@@ -70,6 +129,23 @@ describe('reading', () => {
     expect(brief.querySelector('[class*="badge"]')).toBeNull()
   })
 
+  it('formats the Home date in the active product locale as it changes', async () => {
+    let active = 'en-US'
+    let refresh: (() => void) | undefined
+    const formatLocale = {
+      getSnapshot: () => active,
+      subscribe(listener: () => void) {
+        refresh = listener
+        return () => { refresh = undefined }
+      },
+    }
+    render(<Home port={port()} t={makeTranslate(zh)} formatLocale={formatLocale} />)
+    expect(await screen.findByText(formatDay(GENERATED_AT, 'en-US'))).toBeTruthy()
+    act(() => { active = 'zh-CN'; refresh?.() })
+    expect(screen.getByText(formatDay(GENERATED_AT, 'zh-CN'))).toBeTruthy()
+    expect(screen.queryByText(formatDay(GENERATED_AT, 'en-US'))).toBeNull()
+  })
+
   it('names the items that do not fit and omits the unread dot of a read brief', async () => {
     const data = view({
       awaitingTotal: 4,
@@ -84,8 +160,9 @@ describe('reading', () => {
     const empty = { generatedAt: GENERATED_AT, dueTasks: [], awaiting: [], awaitingTotal: 0, residents: [] }
     await open(port({ getToday: () => Promise.resolve(ok(empty)) }))
     expect(screen.getByText(en['today.empty'])).toBeTruthy()
+    expect(screen.queryByLabelText(en['today.metrics'])).toBeNull()
     expect(screen.queryByText(en['today.overdue'])).toBeNull()
-    expect(screen.getByText(en['brief.empty'])).toBeTruthy()
+    expect(screen.queryByRole('region', { name: en['brief.title'] })).toBeNull()
     expect(screen.getByText(en['agents.empty'])).toBeTruthy()
   })
 
@@ -106,6 +183,42 @@ it('creates a task draft through the quick capture shortcut and opens its editor
   fireEvent.click(screen.getByRole('button', { name: en['capture.add'] }))
   await waitFor(() => expect(newTask).toHaveBeenCalledWith('Write docs'))
   await waitFor(() => expect((capture as HTMLInputElement).value).toBe(''))
+})
+
+it('retries the same captured title under its original request identity', async () => {
+  const capture = vi.fn()
+    .mockResolvedValueOnce(internal())
+    .mockResolvedValueOnce(ok({ id: 'task-1', projectId: 'inbox-1' }))
+  const source = { ...port(), capture }
+  render(<Home port={source} t={makeTranslate(en)} />)
+  const input = await screen.findByRole('textbox', { name: en['capture.label'] })
+  fireEvent.change(input, { target: { value: '  Inbox follow-up  ' } })
+  fireEvent.click(screen.getByRole('button', { name: en['capture.add'] }))
+  await screen.findByText(en['error.create'])
+  fireEvent.click(screen.getByRole('button', { name: en['capture.add'] }))
+  await screen.findByText(en['capture.confirmation'].replace('{title}', 'Inbox follow-up'))
+  expect(capture.mock.calls[0]?.[0]).toEqual({
+    title: 'Inbox follow-up', inboxProjectTitle: 'Inbox', requestId: expect.any(String),
+  })
+  expect(capture.mock.calls[0]?.[0]).toEqual(capture.mock.calls[1]?.[0])
+  expect((input as HTMLInputElement).value).toBe('')
+  expect(source.getToday).toHaveBeenCalledTimes(2)
+})
+
+it('opens a newly captured task by its Space and task identity before search refreshes', async () => {
+  const source = { ...port(), capture: vi.fn(async () => ok({ id: 'task-new', projectId: 'inbox', spaceId: 'current-space' })) }
+  const openTask = vi.fn().mockRejectedValueOnce(new Error('open failed')).mockResolvedValueOnce(undefined)
+  render(<Home port={source} t={makeTranslate(en)} openTask={openTask} taskLink={() => undefined} />)
+  const input = await screen.findByRole('textbox', { name: en['capture.label'] })
+  fireEvent.change(input, { target: { value: 'Follow up' } })
+  fireEvent.submit(input.closest('form')!)
+  const open = await screen.findByRole('button', { name: en['capture.open'] })
+  fireEvent.click(open)
+  expect(await screen.findByText(en['capture.openFailed'])).toBeTruthy()
+  fireEvent.click(open)
+  await waitFor(() => expect(screen.queryByRole('button', { name: en['capture.open'] })).toBeNull())
+  expect(openTask).toHaveBeenNthCalledWith(2, 'current-space', 'task-new', expect.any(AbortSignal))
+  expect(source.capture).toHaveBeenCalledTimes(1)
 })
 
 it('settles an approval by calling the Inbox port and refreshes the summary', async () => {
@@ -139,7 +252,7 @@ describe('resident status', () => {
 
   it('lists the name and role with a decorative avatar', async () => {
     const { container } = await open(port())
-    expect(container.querySelector('[data-kind="agent"][aria-hidden="true"]')?.textContent).toBe('A')
+    expect(container.querySelector('[data-kind="agent"][aria-label="Analyst"]')).toBeTruthy()
     expect(screen.getByText('Analyst')).toBeTruthy()
     expect(screen.getByText('Data analyst')).toBeTruthy()
     expect(screen.queryByText(/activations today/)).toBeNull()
@@ -185,7 +298,7 @@ describe('loading and failure', () => {
     loading.unmount()
     render(<Home port={port({ getToday: () => Promise.resolve(unauthenticated()) })} t={makeTranslate(en)} />)
     const alert = await screen.findByRole('alert')
-    expect(alert.parentElement?.parentElement?.className).toBe(stage)
+    expect(alert.parentElement?.className).toBe(stage)
   })
 
   it('shows quiet loading placeholders with an accessible loading label', () => {
@@ -203,7 +316,7 @@ describe('loading and failure', () => {
     let attempts = 0
     const scripted = port({ getToday: () => Promise.resolve(attempts++ === 0 ? failure() : ok(view())) })
     render(<Home port={scripted} t={makeTranslate(en)} />)
-    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(await screen.findByRole('heading', { name: message })).toBeTruthy()
     expect(screen.getByRole('article')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(en['page.title'])
@@ -222,6 +335,16 @@ describe('loading and failure', () => {
     expect(scripted.getToday).toHaveBeenCalledTimes(3)
   })
 
+  it('withdraws previously loaded Home content when a refresh refuses member access', async () => {
+    let attempts = 0
+    const scripted = port({ getToday: () => Promise.resolve(attempts++ === 0 ? ok(view()) : unauthenticated()) })
+    await open(scripted)
+    expect(screen.getByText('Send the report')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['page.refresh'] }))
+    expect(await screen.findByRole('heading', { name: en['error.unauthenticated'] })).toBeTruthy()
+    expect(screen.queryByText('Send the report')).toBeNull()
+  })
+
   it('keeps the loaded column when a refresh rejects', async () => {
     let attempts = 0
     const scripted = port({ getToday: () => attempts++ === 0 ? Promise.resolve(ok(view())) : Promise.reject(new Error('down')) })
@@ -233,7 +356,7 @@ describe('loading and failure', () => {
 
   it('reports a rejected first read as a generic failure', async () => {
     render(<Home port={port({ getToday: () => Promise.reject(new Error('down')) })} t={makeTranslate(en)} />)
-    expect((await screen.findByRole('alert')).textContent).toBe(en['error.generic'])
+    expect(await screen.findByRole('heading', { name: en['error.generic'] })).toBeTruthy()
   })
 
   it('reloads on Refresh, keeps the rows, and cancels the previous read', async () => {
@@ -277,11 +400,10 @@ describe('loading and failure', () => {
 describe('column stylesheet', () => {
   const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/home/Home.module.css'), 'utf8')
 
-  it('uses the fixed app bar, reading measure, hairlines, and resident budget track', () => {
-    expect(stylesheet).toContain('min-height: 48px')
-    expect(stylesheet).toContain('width: min(960px, 100%)')
-    expect(stylesheet).toContain('border-bottom: 0.5px solid var(--dsw-alias-border-l2)')
-    expect(stylesheet).toContain('width: 120px')
+  it('uses a wide bento layout with responsive cards and token-owned colors', () => {
+    expect(stylesheet).toContain('var(--dsx-wide-w)')
+    expect(stylesheet).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))')
+    expect(stylesheet).toContain('grid-column: span 2')
     expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
   })
 
@@ -289,4 +411,42 @@ describe('column stylesheet', () => {
     expect(stylesheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
     expect(stylesheet).toContain('@media (max-width')
   })
+})
+
+it('opens compact first use with real step progress and moves the first-task action to quick capture', async () => {
+  const setup = { invite: true, folder: false, project: false, agent: false, task: false }
+  const scripted = port({ getToday: async () => ok(view({ setup, spaceName: 'First Space' })) })
+  render(<Home port={scripted} t={makeTranslate(en)} newTask={vi.fn(async () => true)} />)
+  await screen.findByText(en['firstRun.subtitle'])
+  const checklist = screen.getByRole('region', { name: en['firstRun.title'] })
+  expect(checklist.getAttribute('data-standalone')).toBe('true')
+  expect(within(checklist).getByRole('progressbar').getAttribute('value')).toBe('1')
+  expect(within(checklist).getByText(en['firstRun.done'])).toBeTruthy()
+  expect(screen.queryByRole('textbox', { name: en['capture.label'] })).toBeNull()
+  fireEvent.click(within(checklist).getByRole('button', { name: en['firstRun.startStep'].replace('{step}', en['firstRun.step.task']) }))
+  const capture = await screen.findByRole('textbox', { name: en['capture.label'] })
+  expect(document.activeElement).toBe(capture)
+  fireEvent.click(screen.getByRole('button', { name: en['firstRun.show'] }))
+  expect(await screen.findByText(en['firstRun.subtitle'])).toBeTruthy()
+})
+
+it('uses the Host checklist preference after remount and restores it through the same port', async () => {
+  const setup = { invite: true, folder: false, project: false, agent: false, task: false }
+  let checklistDismissed = false
+  const setChecklistDismissed = vi.fn(async (dismissed: boolean) => {
+    checklistDismissed = dismissed
+    return ok({ dismissed })
+  })
+  const scripted = { ...port({ getToday: async () => ok(view({ setup, checklistDismissed })) }), setChecklistDismissed }
+  const first = await open(scripted)
+  fireEvent.click(screen.getByRole('button', { name: en['firstRun.dismiss'] }))
+  await screen.findByRole('button', { name: en['firstRun.show'] })
+  expect(setChecklistDismissed).toHaveBeenLastCalledWith(true, expect.any(AbortSignal))
+  first.unmount()
+
+  await open(scripted)
+  expect(screen.queryByRole('region', { name: en['firstRun.title'] })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en['firstRun.show'] }))
+  expect(await screen.findByRole('region', { name: en['firstRun.title'] })).toBeTruthy()
+  expect(setChecklistDismissed).toHaveBeenLastCalledWith(false, expect.any(AbortSignal))
 })

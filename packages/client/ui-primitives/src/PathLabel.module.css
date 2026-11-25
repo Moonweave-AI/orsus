@@ -1,12 +1,12 @@
-/* Auto margin keeps fitting text at the left. On overflow it becomes zero,
-   so flex-end preserves the filename suffix at the right edge. */
+/* Auto margin keeps fitting text at the left. On overflow it becomes zero, so flex-end preserves the
+ * filename suffix at the right edge. */
 .path {
   display: flex;
   flex: 1 1 auto;
   justify-content: flex-end;
   min-width: 0;
   overflow: hidden;
-  font-size: 12px;
+  font: var(--dsx-type-meta);
   white-space: nowrap;
 }
 
@@ -25,4 +25,5 @@
 
 .name {
   color: var(--dsw-alias-label-primary);
+  font-weight: 500;
 }

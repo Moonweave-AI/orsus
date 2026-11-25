@@ -25,9 +25,9 @@ The knowledge page answers a question from the command palette with excerpts the
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host plugin beside residents, the Space registry, space-peer-auth, session query, memory, and StorageDomain. Mount the Client entry with the command palette, locale, UI primitives, and the generated Remote loader. In the palette, start a question with `@` and select Ask. The Host requires a verified Space member peer for `knowledgePage/ask`. Existing answers leave the panel when the Space reports an access change or the active member lease ends.
+Mount the Host plugin beside residents, the Space registry, space-peer-auth, session query, memory, and StorageDomain. Mount the Client entry with the command palette, locale, UI primitives, and the generated Remote loader. In the palette, select Ask or type `@`. Choose an example or type a question and press Enter. Select a citation number to reveal its source. Page and Session sources open the exact cited revision or event after the Host rechecks access. New conversation clears the current question history. Closing the palette keeps that history until the active membership or its permissions change, or the lease expires.
 
-An answer uses the one active `knowledge-assistant` resident in the asker's Space whose scopes are read-only and whose autonomy stays at L0 or L1. Page hits stay inside that charter, ordinary navigation, and `assertPageAction` read. Session hits stay inside `sessionBindings` for the asker's Space. A fact must be current, have at least internal trust, and cite a source Session in that same set.
+An answer requires exactly one active Knowledge Assistant in the asker's Space with read-only scopes and L0 or L1 autonomy. To provision one, request the Knowledge Assistant role in Workforce with read access to the source pages, approve the request, assemble the resident, and record a passing probation result. Knowledge uses the Workforce record for assembled residents and the Resident state for standalone residents. Page hits stay inside that charter, ordinary navigation, and `assertPageAction` read. Session hits stay inside `sessionBindings` for the asker's Space. A fact must be current, have at least internal trust, and cite a source Session in that same set.
 
 ### Configuration
 
@@ -44,7 +44,7 @@ Omitted fields use their defaults. A supplied limit must be a positive integer.
 
 ### Accessibility and responsive behavior
 
-The answer is a polite live region named Answer, and citations are a named list. Long answers and citations wrap, and the action buttons stack below 520px. Buttons show a `:focus-visible` ring. Escape is handled by the command palette dialog that hosts this panel. Real-browser verification is not recorded; jsdom tests cover roles, labels, and CSS rules.
+The answer is a polite live region. Selecting a citation expands the named source list and moves focus to that source. Long excerpts wrap and the history scrolls within the palette. Escape closes the palette.
 
 -----
 
@@ -61,8 +61,8 @@ The `knowledgePage` Remote rechecks the exact member binding, the current assist
 | [`src/index.ts`](src/index.ts) | Host plugin |
 | [`src/controller.ts`](src/controller.ts) | Membership and authorized retrieval |
 | [`src/types.ts`](src/types.ts) | Answer, citation, and Remote request types |
-| [`src/client/index.ts`](src/client/index.ts) | Dictionaries and the `@` palette mode |
-| [`src/client/QuestionMode.tsx`](src/client/QuestionMode.tsx) | Ask, citations, save, and task controls |
+| [`src/client/index.ts`](src/client/index.ts) | Dictionaries and the Ask palette mode |
+| [`src/client/QuestionMode.tsx`](src/client/QuestionMode.tsx) | Question history, citations, and write controls |
 
 </details>
 
@@ -92,10 +92,10 @@ None.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Extractive answers** — The answer joins authorized excerpts. This package does not call a model.
-- **Session access** — Session search has no per-principal check. This package searches only Sessions in the asker's current Space bindings and drops every other hit. It reads one page and does not follow a cursor, so a denied hit can occupy a slot on that page.
+- **Session access** — Session search has no per-principal check. This package searches only Sessions in the asker's current Space bindings and drops every other hit. It reads one result page, so a denied hit can occupy a slot. When the profile opts out of Session indexing, answers retain authorized page and memory excerpts and show which source is unavailable.
 - **Facts** — A fact without a source Session in that binding set is omitted, including its statement, title, id, and excerpt.
 - **Writes** — Save as page and Make task publish a private document or unassigned draft with pinned page links currently readable by every active Space member. Session and fact citations stay in the answer. The destination stores neither the question nor source text or titles. When the thread carries no shareable page link, these operations return a refusal.
-- **Palette** — The question mode uses the `@` prefix.
+- **Saved answers** — Open page and Open task use the new destination after publication. The private draft task appears in the Space’s reserved Inbox project in Projects and Tasks. The active language supplies the task title and the initial name of any new Inbox project. Switching languages keeps the same task on retry.
 
 <a id="dev-note"></a>
 ### Dev Note

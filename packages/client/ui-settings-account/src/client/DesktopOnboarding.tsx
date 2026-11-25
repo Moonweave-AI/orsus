@@ -1,7 +1,7 @@
 /** Coordinates onboarding navigation, transitions and the shared native recharge page. */
 import type { ProductEventMap } from '@moonweaveai/dsh-client-product-analytics/client'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import { hasOnboardingCredit } from './onboarding-balance.ts'
 import { OnboardingSurface } from './OnboardingSurface.tsx'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
@@ -30,13 +30,14 @@ export function DesktopOnboarding({
 }: DesktopOnboardingProps) {
   const [dialog, setDialog] = useState<OnboardingConfirmationKind | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const page = useRef<HTMLElement>(null)
+  const page = useRef<HTMLDivElement>(null)
   // The one shared native host owns the recharge page; this flow holds only its
   // own request, released when the flow unmounts.
   const releaseRecharge = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => { releaseRecharge.current?.(); releaseRecharge.current = undefined }, [])
   const progress = state.progress
   const targetStep = progress.step
+  const [review, setReview] = useState(false)
   const [step, setStep] = useState(targetStep)
   const busy = state.status === 'loading' || state.status === 'saving' || exiting || step !== targetStep
   useEffect(() => {
@@ -52,7 +53,7 @@ export function DesktopOnboarding({
     })
     return () => { animation.cancel() }
   }, [targetStep, step, state.visible])
-  useEffect(() => { heading.current?.focus() }, [step])
+  useEffect(() => { heading.current?.focus() }, [step, review])
   const pageName = onboardingPages[step]
   const shownPage = useRef<string | null>(null)
   useEffect(() => {
@@ -97,28 +98,59 @@ export function DesktopOnboarding({
     if (balance?.status === 'ready' && !hasOnboardingCredit(balance)) setDialog('credit')
     else go('purpose')
   }
-  const stepNumber = ['welcome', 'credit', 'purpose', 'process'].indexOf(step) + 1
+  const stepLabels = [t('onboardingStepWelcome'), t('onboardingStepCredit'), t('onboardingStepPurpose'), t('onboardingStepProcess'), t('onboardingStepReview')]
+  const purposeLabels = { office: t('onboardingOffice'), development: t('onboardingDevelopment'), both: t('onboardingBoth') }
+  const processLabels = { compact: t('onboardingCompact'), standard: t('onboardingStandard'), detailed: t('onboardingDetailed') }
+  const stepNumber = review ? stepLabels.length : ['welcome', 'credit', 'purpose', 'process'].indexOf(step) + 1
   const purposeNext = () => {
-    if (progress.purpose === 'office') void complete('completed')
+    if (progress.purpose === 'office') setReview(true)
     else go('process')
   }
   return <>
     <OnboardingSurface exiting={exiting}>
-      <section key={step} ref={page} className={`${css.page} ${dialog !== null ? css.blurred : ''}`} data-desktop-onboarding={step} lang={locale} aria-labelledby="desktop-onboarding-title" aria-busy={busy}>
-        <progress className={css.progress} value={stepNumber} max={4} aria-labelledby="desktop-onboarding-title" />
-        <header className={css.top}><strong>{t('onboardingBrand')}</strong><span>{stepNumber} / 4</span></header>
-        {step === 'welcome' && <OnboardingWelcomeStep t={t} locale={locale} heading={heading} busy={busy} onStart={() => { click('next'); go('credit') }} />}
-        {step === 'credit' && <OnboardingCreditStep t={t} locale={locale} heading={heading} busy={busy}
-          funded={state.creditFunded} canRecharge={canRecharge} onContinue={() => { click('continue'); go('purpose') }} onRecharge={() => { click('charge'); recharge() }} onLater={() => { click('later'); later() }} />}
-        {step === 'purpose' && <OnboardingPurposeStep t={t} heading={heading} busy={busy} purpose={progress.purpose}
-          onSelect={(purpose) => { void update({ purpose }) }} onContinue={() => { click('next'); purposeNext() }} />}
-        {step === 'process' && <OnboardingProcessStep t={t} heading={heading} busy={busy} process={progress.process}
-          onSelect={(process) => { void update({ process }) }} onComplete={() => { click('next'); void complete('completed') }} />}
-        {state.error !== null && <div className={css.status} role="alert">{t('onboardingSaveFailed')}<Button disabled={busy} onClick={() => { void retry() }}>{t('onboardingRetry')}</Button></div>}
-        {step !== 'welcome' && <footer className={css.navigation}>
-          <button type="button" disabled={busy} onClick={() => { click('back'); go(step === 'credit' ? 'welcome' : step === 'purpose' ? 'credit' : 'purpose') }}><span className={css.backIcon} style={{ maskImage: `url(${backIcon})` }} aria-hidden="true" />{t('onboardingBack')}</button>
-          <button type="button" disabled={busy} onClick={() => { click('skip'); setDialog(step === 'credit' ? 'credit-skip' : 'skip') }}>{t('onboardingSkip')}</button>
-        </footer>}
+      <section className={`${css.page} ${dialog !== null ? css.blurred : ''}`} data-desktop-onboarding={review ? 'review' : step} lang={locale}
+        aria-labelledby="desktop-onboarding-title" aria-busy={busy}>
+        <aside className={css.stepRail}>
+          <div className={css.mark}><span aria-hidden="true">{t('onboardingBrand').slice(0, 1)}</span><strong>{t('onboardingBrand')}</strong></div>
+          <ol className={css.steps}>
+            {stepLabels.map((label, index) => <li key={label} aria-current={index + 1 === stepNumber ? 'step' : undefined}>
+              <span aria-hidden="true">{index + 1 < stepNumber ? <IconCheckOutlineRegular size={13} /> : index + 1}</span>{label}
+            </li>)}
+          </ol>
+          <div className={css.pitch}><h2>{t('onboardingPanelTitle')}</h2><p>{t('onboardingPanelDescription')}</p></div>
+        </aside>
+        <div key={step} ref={page} className={css.stepContent}>
+          <progress className={css.progress} value={stepNumber} max={stepLabels.length} aria-labelledby="desktop-onboarding-title" />
+          <header className={css.top}><span>{stepNumber} / {stepLabels.length}</span></header>
+          {review ? <div className={css.content}>
+            <div className={css.copy}>
+              <h1 id="desktop-onboarding-title" ref={heading} tabIndex={-1}>{t('onboardingReviewTitle')}</h1>
+              <p className={css.subtitle}>{t('onboardingReviewDescription')}</p>
+            </div>
+            <dl className={css.review}>
+              {progress.purpose !== null && <div><dt>{t('onboardingReviewPurpose')}</dt><dd>{purposeLabels[progress.purpose]}</dd></div>}
+              <div><dt>{t('onboardingReviewProcess')}</dt><dd>{processLabels[progress.purpose === 'office' ? 'compact' : progress.process ?? 'standard']}</dd></div>
+            </dl>
+            <Button className={css.action} variant="primary" disabled={busy} onClick={() => { void complete('completed') }}>{t('onboardingEnter')}</Button>
+          </div> : <>
+            {step === 'welcome' && <OnboardingWelcomeStep t={t} locale={locale} heading={heading} busy={busy} onStart={() => { click('next'); go('credit') }} />}
+            {step === 'credit' && <OnboardingCreditStep t={t} locale={locale} heading={heading} busy={busy}
+              funded={state.creditFunded} canRecharge={canRecharge} onContinue={() => { click('continue'); go('purpose') }} onRecharge={() => { click('charge'); recharge() }} onLater={() => { click('later'); later() }} />}
+            {step === 'purpose' && <OnboardingPurposeStep t={t} heading={heading} busy={busy} purpose={progress.purpose}
+              onSelect={(purpose) => { void update({ purpose }) }} onContinue={() => { click('next'); purposeNext() }} />}
+            {step === 'process' && <OnboardingProcessStep t={t} heading={heading} busy={busy} process={progress.process}
+              onSelect={(process) => { void update({ process }) }} onComplete={() => { click('next'); setReview(true) }} />}
+          </>}
+          {state.error !== null && <div className={css.status} role="alert">{t('onboardingSaveFailed')}<Button disabled={busy} onClick={() => { void retry() }}>{t('onboardingRetry')}</Button></div>}
+          {step !== 'welcome' && <footer className={css.navigation}>
+            <button type="button" disabled={busy} onClick={() => {
+              click('back')
+              if (review) setReview(false)
+              else go(step === 'credit' ? 'welcome' : step === 'purpose' ? 'credit' : 'purpose')
+            }}><span className={css.backIcon} style={{ maskImage: `url(${backIcon})` }} aria-hidden="true" />{t('onboardingBack')}</button>
+            <button type="button" disabled={busy} onClick={() => { click('skip'); setDialog(step === 'credit' ? 'credit-skip' : 'skip') }}>{t('onboardingSkip')}</button>
+          </footer>}
+        </div>
       </section>
     </OnboardingSurface>
     {dialog !== null && <OnboardingConfirmation kind={dialog} t={t} busy={busy} canRecharge={canRecharge}

@@ -1,7 +1,6 @@
 /**
  * Visible Inbox sections and which decisions each item accepts.
- * The human inbox stores `section` as a free string and has no method that moves an item, so Later is only a read
- * of the stored value `later`.
+ * The controller passes a recipient's active deferral as the effective section.
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/inbox/sections
  */
 
@@ -13,7 +12,7 @@ import {
 export { DECISION_KINDS, INBOX_DECISIONS, INBOX_SECTIONS }
 export type { InboxDecisionName, InboxSection }
 
-/** Stored section value that the page shows under Later. The page never writes it. */
+/** Section value the page shows under Later. */
 const LATER_SECTION = 'later'
 
 /**

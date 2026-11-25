@@ -33,6 +33,7 @@ function input(patch: Partial<ProjectInput> = {}): ProjectInput {
       ? { access: 'visible', title: 'Shown' }
       : pageId === 'untitled' ? { access: 'visible' } : pageId === 'secret' ? { access: 'denied', title: 'Secret' } : { access: 'missing' },
     memberName: id => id === 'ada' ? 'Ada' : id,
+    summaryAuthorName: id => id === 'ada' ? 'Ada' : undefined,
     ...patch,
   }
 }
@@ -100,7 +101,7 @@ describe('dashboard card projection', () => {
     expect(view.find(card => card.id === 'staff')).toMatchObject({ counts: [{ state: 'active', count: 2 }], status: 'ok' })
     expect(view.find(card => card.id === 'radar')).toMatchObject({ status: 'ok', truncated: true, stories: [{ id: 'story' }] })
     const summary = view.find(card => card.id === 'sum')
-    expect(summary).toMatchObject({ kind: 'agent-summary' })
+    expect(summary).toMatchObject({ kind: 'agent-summary', authorId: 'ada', authorName: 'Ada' })
     if (summary?.kind !== 'agent-summary') throw new Error('summary card missing')
     expect(summary.sources).toEqual([
       { id: 'visible', access: 'visible', title: 'Shown' },

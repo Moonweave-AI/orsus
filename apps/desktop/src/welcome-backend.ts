@@ -1,5 +1,5 @@
 import type { ProductEvent } from '@moonweaveai/dsh-client-product-analytics/types'
-import type { WelcomeModel, WelcomeProvider } from './welcome-api.ts'
+import type { WelcomeModel, WelcomeProvider, WelcomeSaveResult } from './welcome-api.ts'
 /** Native welcome operations using the shared Web authentication and RPC APIs. */
 
 import { randomUUID } from 'node:crypto'
@@ -40,9 +40,10 @@ export interface DesktopWelcomeBackend {
   /**
    * @param providerId - route chosen in the form.
    * @param apiKey - validated API key.
-   * @returns whether the provider key was stored.
+   * @param modelId - optional model selected from the live catalogue.
+   * @returns whether the provider key and the selected default model were applied.
    */
-  saveProvider(providerId: string, apiKey: string): Promise<{ ok: boolean }>
+  saveProvider(providerId: string, apiKey: string, modelId?: string): Promise<WelcomeSaveResult>
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -169,12 +170,14 @@ export async function connectDesktopWelcome(
     },
     providers,
     models,
-    async saveProvider(providerId, apiKey) {
+    async saveProvider(providerId, apiKey, modelId) {
       if (!/^[\x21-\x7e]+$/.test(apiKey)) return { ok: false }
       try {
         const directory = await providerDirectory()
         const provider = directory.find(item => item.id === providerId)
         if (provider === undefined) return { ok: false }
+        const chosen = modelId === undefined ? undefined : (await models(providerId, apiKey)).find(model => model.id === modelId)
+        if (modelId !== undefined && chosen === undefined) return { ok: false }
         const ref = provider.settingsPath.length === 0
           ? (await settingsAndReference()).ref
           : `${provider.id.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_API_KEY`
@@ -188,10 +191,9 @@ export async function connectDesktopWelcome(
           })
         }
         await invoke({ namespace: 'credentials', method: 'set', args: { ref, value: apiKey } })
-        const listed = await models(provider.id, apiKey)
-        const model = listed[0]
-        if (model !== undefined) {
-          try {
+        try {
+          const model = chosen ?? (await models(provider.id, ''))[0]
+          if (model !== undefined) {
             await invoke({
               namespace: 'settings', method: 'mutate', args: {
                 ns: 'agent-default-model',
@@ -201,9 +203,10 @@ export async function connectDesktopWelcome(
                 ],
               },
             })
-          } catch {
-            // The key is already stored. A missing default-model section does not undo it.
           }
+        } catch {
+          if (modelId !== undefined) return { ok: false, reason: 'default-model' }
+          // The key remains usable if the optional automatic default could not be applied.
         }
         return { ok: true }
       } catch {
@@ -260,14 +263,15 @@ export async function connectDesktopWelcome(
       const discovered = await invoke({
         namespace: 'llm', method: 'discoverModels', args: {
           settingsNs: provider.settingsNs,
-          request: { provider: provider.id, ...apiKey.length === 0 ? {} : { apiKey } },
+          request: { provider: provider.id, ...apiKey.length === 0 ? {} : { apiKey, networkOnly: true } },
         },
       })
       const listed = readModelList(discovered)
       if (listed.length > 0) return listed
     } catch {
-      // A refused lookup still falls through to models already stored for the route.
+      if (apiKey !== '') throw new Error('desktop welcome: provider discovery failed')
     }
+    if (apiKey !== '') return []
     const settings = await invoke({ namespace: 'settings', method: 'describe', args: {} })
     if (!record(settings) || !Array.isArray(settings.namespaces)) return []
     const namespace: unknown = settings.namespaces.find((item: unknown) => record(item) && item.ns === provider.settingsNs)

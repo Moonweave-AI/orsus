@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 Choose an Agent’s tools, prompt sections and skills through declarative presets. One process can run several compositions. Failed definitions remain visible, while existing Agents retain the composition they already use.
 
+A resident may mount an isolated selection of its declared preset modules. Kept modules use the original row configuration and the binding is disposed with its Agent.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -45,7 +47,7 @@ Choose an Agent’s tools, prompt sections and skills through declarative preset
 
 The Web definitions come from the `dsh-web-app` bundle. Definitions are ordinary plugin rows; the registry neither scans directories nor accepts preset paths. The `selectedDefault` volatile field of the `agent-preset-registry` entry retains the user default, which new sessions resolve over the deployment `default`. A profile patch may still carry the retired `modeSelectionEnabled` field; the registry declares no such field and neither reads nor rewrites it.
 
-The registry writes no declarations. The `read` Remote renders one declaration’s child list back as entry-list YAML (`!!js` conditions included) so a client can show what a preset composes; nothing accepts YAML back. A new preset or an override of a shipped one is a bundle patch: an `insert` of a `@moonweaveai/dsh-agent-preset` row, or a patch keyed by that row’s id, installed into the profile with `plugin_manager`; Creator mode authors such bundles in conversation.
+The `read` Remote returns a declaration’s child list as entry-list YAML, including `!!js` conditions. Creator mode authors complete compositions as bundle patches. The `managedPresets` volatile field stores presets saved through the authenticated profile settings form. Each value holds display details, literal system instructions, and selected file read, edit, or search tools. The form accepts only those fields. The Host resolves the installed modules and retains the session’s normal model and permission policy. Removing a form-owned preset hides it from new selections and keeps its ID resolvable for existing Sessions.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -82,11 +84,11 @@ Activation auditing checks imports, missing services and globally leaked service
 
 #### What the model sees
 
-Nothing directly: the selected preset’s `plugins` own the model-visible tools and prompt sections.
+The selected preset’s plugins supply model-visible tools and prompt sections. A form-owned preset also appends its saved `instructions` as a literal system prompt section.
 
 #### Token effect
 
-None from this package; each mounted `plugins` row declares its own tools and sections.
+A form-owned preset adds the tokens in its instruction text. Each mounted plugin row declares its own tools and sections.
 
 #### KV Cache effect
 

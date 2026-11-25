@@ -294,7 +294,7 @@ describe('DiscoverSection', () => {
     fireEvent.click(detail.getByRole('button', { name: 'Install Alpha' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.install }))
     expect(install).toHaveBeenCalledOnce()
-    fireEvent.click(detail.getByRole('button', { name: en.backToList }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Alpha' })).getByRole('button', { name: en.backToList }))
     fireEvent.click(card('dsh-b').getByRole('button', { name: 'View dsh-b' }))
     const git = within(document.querySelector('[data-market-detail="dsh-b"]') as HTMLElement)
     expect(git.queryByRole('link')).toBeNull()

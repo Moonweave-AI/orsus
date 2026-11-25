@@ -1,3 +1,5 @@
+import { act, fireEvent, screen } from '@testing-library/react'
+import { en } from '../src/automations/locales.ts'
 /** Fixtures and a scripted Remote port for the automation editor specs. */
 import { vi } from 'vitest'
 import { RemoteError, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
@@ -63,5 +65,18 @@ export function port(answer: AutomationsPort['list'] = () => Promise.resolve(ok(
     deleteRule: vi.fn<AutomationsPort['deleteRule']>(() => Promise.resolve(ok({ removed: true as const }))),
     test: vi.fn<AutomationsPort['test']>(() => Promise.resolve(ok(matched()))),
     history: vi.fn<AutomationsPort['history']>(() => Promise.resolve(ok(history()))),
+  }
+}
+
+/** Open the destructive confirmation and complete its keyboard hold. */
+export async function confirmDeletion(button: HTMLElement): Promise<void> {
+  fireEvent.click(button)
+  const confirmation = screen.getByRole('button', { name: en['delete.hold'] })
+  vi.useFakeTimers()
+  try {
+    fireEvent.keyDown(confirmation, { key: 'Enter' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+  } finally {
+    vi.useRealTimers()
   }
 }

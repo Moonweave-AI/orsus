@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { DraftSnapshot } from '../src/client/contract/draft-editor.ts'
-import { createConversationStore, readConversationDraft, readConversationViewPreference } from '../src/client/stores.ts'
+import { countSavedConversationDrafts, createConversationStore, readConversationDraft, readConversationViewPreference } from '../src/client/stores.ts'
 
 const KEY = 'dsh.conversation'
 
@@ -52,6 +52,19 @@ describe('createConversationStore', () => {
 
     first.clearPersisted()
     expect(localStorage.getItem(`${KEY}.sess-1`)).toBeNull()
+  })
+
+  it('counts saved unsent drafts across Sessions and ignores empty, invalid, or unrelated entries', () => {
+    createConversationStore().create('plain').actions.setDraft('saved draft')
+    const blank = createConversationStore().create('blank')
+    blank.actions.setDraft('   ')
+    localStorage.setItem(`${KEY}.broken`, '{invalid')
+    localStorage.setItem('unrelated', JSON.stringify({ draft: 'private' }))
+    expect(countSavedConversationDrafts()).toBe(1)
+    blank.actions.setDraft('second draft')
+    expect(countSavedConversationDrafts()).toBe(2)
+    blank.actions.setDraft('')
+    expect(countSavedConversationDrafts()).toBe(1)
   })
 
   it('creates independent live instances', () => {

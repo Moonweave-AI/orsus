@@ -14,7 +14,7 @@
  * rows the user can still fill in by hand.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { LlmDiscoveredModel } from '@moonweaveai/dsh-api-remotes/client'
 import { Button, IconPlusOutlineRegular, Modal } from '@moonweaveai/dsh-client-ui-primitives'
@@ -90,6 +90,8 @@ export interface ModelListEditorProps {
    * told what the field already says.
    */
   probeBlocked?: keyof typeof en | undefined
+  /** Offer an explicit endpoint test alongside catalog discovery. */
+  testConnection?: boolean | undefined
   /** The Host operations whose interrogation answers the fetch action. */
   operations: ModelsOperations
   /** Section copy. */
@@ -157,6 +159,12 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
   const [busy, setBusy] = useState(false)
   useEffect(() => { onBusyChange(busy) }, [busy, onBusyChange])
   const [failure, setFailure] = useState<string | undefined>(undefined)
+  const [connected, setConnected] = useState(false)
+  const target = useMemo(() => ({ settingsNs: probe.settingsNs, provider: probe.provider,
+    baseURL: probe.baseURL, api: probe.api, apiKey: probe.apiKey }),
+  [probe.settingsNs, probe.provider, probe.baseURL, probe.api, probe.apiKey])
+  const currentTarget = useRef(target)
+  useLayoutEffect(() => { currentTarget.current = target; setConnected(false) }, [target])
   const [inheritedCatalog, setInheritedCatalog] = useState<{
     provider: string
     models: readonly LlmDiscoveredModel[]
@@ -237,22 +245,26 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     }))
   }
 
-  const fetchModels = async (): Promise<void> => {
+  const fetchModels = async (networkOnly = false): Promise<void> => {
     setBusy(true)
     setFailure(undefined)
+    if (networkOnly) setConnected(false)
     try {
       const answer = await operations.discoverModels(probe.settingsNs, {
         ...probe.provider === undefined ? {} : { provider: probe.provider },
         ...probe.baseURL === undefined || probe.baseURL.length === 0 ? {} : { baseURL: probe.baseURL },
         ...probe.api === undefined ? {} : { api: probe.api },
         ...probe.apiKey === undefined ? {} : { apiKey: probe.apiKey },
+        ...networkOnly ? { networkOnly: true } : {},
       })
+      if (currentTarget.current !== target) return
       if (answer.kind === 'refused') {
         setFailure(answer.message)
         return
       }
       const found = answer.models
-      if (catalogProvider !== undefined) setInheritedCatalog({ provider: catalogProvider, models: found })
+      if (networkOnly) setConnected(true)
+      else if (catalogProvider !== undefined) setInheritedCatalog({ provider: catalogProvider, models: found })
       if (found.length === 0) {
         setFailure(t('fetchEmpty'))
         return
@@ -323,6 +335,11 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
   const askable = probe.provider !== undefined || (probe.baseURL !== undefined && probe.baseURL.length > 0)
   return (
     <section className={styles['modelCatalog']} aria-label={t('models')}>
+      {props.testConnection && <div className={styles['connectionTest']}>
+        <Button variant="ghost" size="sm" disabled={disabled || busy || !askable || props.probeBlocked !== undefined}
+          onClick={() => { void fetchModels(true) }}>{t('testConnection')}</Button>
+        {connected && <span role="status" className={styles['savedNotice']}>{t('connectionPassed')}</span>}
+      </div>}
       <div className={styles['modelListHead']}>
         <div className={styles['modelCatalogHeading']}>
           <span className={styles['modelCatalogTitle']}>{t('models')}</span>

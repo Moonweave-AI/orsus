@@ -55,6 +55,26 @@ export interface Circle {
   readonly parent?: CircleId | undefined
   /** Role id minted with the circle. The role row is stored separately. */
   readonly coordinatorRole: RoleId
+  /** Monotonic revision. Legacy records start at revision 1. */
+  readonly revision?: number | undefined
+  /** Epoch milliseconds when this circle was archived, when archived. */
+  readonly archivedAt?: number | undefined
+}
+
+/** Versioned circle mutation receipt, committed with the circle. */
+export interface CircleHistoryEntry {
+  readonly revision: number
+  readonly action: 'created' | 'updated' | 'archived' | 'restored' | 'restored-revision'
+  readonly at: number
+  readonly actorId?: string | undefined
+  readonly before?: Circle | undefined
+  readonly after: Circle
+}
+
+/** Current actor and optional revision guard for a circle edit. */
+export interface CircleWriteOptions {
+  readonly actorId?: string | undefined
+  readonly expectedRevision?: number | undefined
 }
 
 /** Fields the caller supplies when creating a circle. The registry mints `id` and `coordinatorRole`. */
@@ -65,6 +85,14 @@ export interface NewCircle {
   readonly domains: readonly string[]
   /** Parent circle. Absent for a root circle. The parent must already exist. */
   readonly parent?: CircleId | undefined
+}
+
+/** Partial update applied to an existing circle. Pass `parent: null` to promote a circle to root. */
+export interface CirclePatch {
+  readonly name?: string | undefined
+  readonly purpose?: string | undefined
+  readonly domains?: readonly string[] | undefined
+  readonly parent?: CircleId | null | undefined
 }
 
 /** A role inside one circle. `templateRef` names a workforce template when one is assigned. */
@@ -169,38 +197,93 @@ export interface OrgService {
    * Store a circle and mint its coordinator role id. The role row is not written here.
    * @param input - name, purpose, responsibility labels, and optional parent.
    * @param authorize - optional guard that runs inside the transaction before writing.
+   * @param options - optional actor to retain in history.
    * @returns the stored circle.
    * @throws OrgInvalid when a required field is blank or a label is blank or repeated.
    * @throws OrgCircleNotFound when `parent` does not name a circle.
    * @throws OrgClosed when the registry is shutting down.
    */
-  createCircle(input: NewCircle, authorize?: () => void): Promise<Circle>
+  createCircle(input: NewCircle, authorize?: () => void, options?: CircleWriteOptions): Promise<Circle>
+
+  /**
+   * Update an existing circle's name, purpose, domains, or parent.
+   * @param id - circle to update.
+   * @param patch - fields to update; pass `parent: null` to clear the parent.
+   * @param authorize - optional authorization check run inside the serialized transaction.
+   * @param options - expected current revision and actor to retain in history.
+   * @returns the updated circle.
+   * @throws OrgCircleNotFound when `id` or a specified parent does not exist.
+   * @throws OrgInvalid when any supplied field is invalid or reparenting would create a cycle.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  updateCircle(id: CircleId, patch: CirclePatch, authorize?: () => void, options?: CircleWriteOptions): Promise<Circle>
+
+  /**
+   * Archive an empty leaf or restore a circle whose parent is active.
+   * @param id - circle to change.
+   * @param archived - whether to set the archive timestamp.
+   * @param options - expected revision and actor to retain in history.
+   * @param authorize - live guard evaluated in the write transaction.
+   * @returns the stored circle.
+   * @throws OrgCircleChangeRefused when the revision or lifecycle precondition has changed.
+   */
+  setCircleArchived(id: CircleId, archived: boolean, options: CircleWriteOptions, authorize?: () => void): Promise<Circle>
+
+  /**
+   * Restore descriptive fields and parent from a retained revision without restoring its lifecycle.
+   * @param id - circle to change.
+   * @param revision - retained historical revision to use.
+   * @param options - expected current revision and actor to retain in history.
+   * @param authorize - live guard evaluated in the write transaction.
+   * @returns the stored circle at its current or next revision.
+   */
+  restoreCircleRevision(id: CircleId, revision: number, options: CircleWriteOptions, authorize?: () => void): Promise<Circle>
+
+  /**
+   * Read exact circle changes in descending revision order.
+   * @param id - active or archived circle.
+   * @param limit - maximum entries to return.
+   * @param beforeRevision - optional exclusive revision cursor.
+   * @returns the retained page of changes.
+   */
+  circleHistory(id: CircleId, limit: number, beforeRevision?: number): readonly CircleHistoryEntry[]
 
   /**
    * Read one circle.
    * @param id - circle to read.
+   * @param includeArchived - whether to include an archived circle.
    * @returns the circle, or `undefined` when none has that id.
    * @throws OrgClosed when the registry is shutting down.
    */
-  circle(id: CircleId): Circle | undefined
+  circle(id: CircleId, includeArchived?: boolean): Circle | undefined
 
   /**
-   * Read every circle in insertion order.
+   * Read circles in insertion order.
+   * @param includeArchived - whether to include archived circles.
    * @returns the stored circles.
    * @throws OrgClosed when the registry is shutting down.
    */
-  circles(): readonly Circle[]
+  circles(includeArchived?: boolean): readonly Circle[]
 
   /**
    * Store a role in an existing circle.
    * @param input - circle, name, purpose, accountabilities, and optional id and template.
+   * @param authorize - recheck admission inside the write transaction.
    * @returns the stored role.
    * @throws OrgCircleNotFound when the circle does not exist.
    * @throws OrgInvalid when a required field or template is blank, or an accountability is blank or repeated.
    * @throws OrgRoleExists when `id` is already stored.
    * @throws OrgClosed when the registry is shutting down.
    */
-  createRole(input: NewRole): Promise<Role>
+  createRole(input: NewRole, authorize?: () => void): Promise<Role>
+
+  /** Update a role in its original circle.
+   * @param id - Role identity.
+   * @param patch - Revised name, purpose and responsibilities.
+   * @param authorize - Verify current editing authority at commit.
+   * @returns The stored role.
+   */
+  updateRole(id: RoleId, patch: Pick<Role, 'name' | 'purpose' | 'accountabilities'>, authorize?: () => void): Promise<Role>
 
   /**
    * Read one role.
@@ -223,13 +306,14 @@ export interface OrgService {
    * Open an assignment, closing any open assignment of the same role in the same write.
    * @param roleId - role to fill.
    * @param member - member who fills it.
+   * @param authorize - recheck admission inside the write transaction.
    * @returns the open assignment.
    * @throws OrgRoleNotFound when the role does not exist.
    * @throws OrgInvalid when the member is incomplete.
    * @throws OrgAssignmentInvalid when the clock has not moved past the current open assignment.
    * @throws OrgClosed when the registry is shutting down.
    */
-  assign(roleId: RoleId, member: MemberRef): Promise<Assignment>
+  assign(roleId: RoleId, member: MemberRef, authorize?: () => void): Promise<Assignment>
 
   /**
    * Transfer one seat only while its original assignment is still current.
@@ -237,10 +321,11 @@ export interface OrgService {
    * A concurrent change before the first successful transfer, even away and back to the expected member, rejects without writing.
    * @param expected - exact open assignment that was approved for handoff.
    * @param member - successor of the assignment.
+   * @param authorize - recheck admission inside the write transaction.
    * @returns successor assignment, with the previous assignment closed atomically.
    * @throws OrgAssignmentInvalid when the expected assignment is stale or the clock has not advanced.
    */
-  handoffAssignment(expected: Assignment, member: MemberRef): Promise<Assignment>
+  handoffAssignment(expected: Assignment, member: MemberRef, authorize?: () => void): Promise<Assignment>
 
   /**
    * Assign a vacant role atomically, leaving an incumbent unchanged on failure.
@@ -256,12 +341,13 @@ export interface OrgService {
   /**
    * Set `until` on the role's open assignment.
    * @param roleId - role to vacate.
+   * @param authorize - recheck admission inside the write transaction.
    * @returns the assignment that was closed.
    * @throws OrgRoleNotFound when the role does not exist.
    * @throws OrgAssignmentInvalid when the role has no open assignment, or the clock has not moved past it.
    * @throws OrgClosed when the registry is shutting down.
    */
-  endAssignment(roleId: RoleId): Promise<Assignment>
+  endAssignment(roleId: RoleId, authorize?: () => void): Promise<Assignment>
 
   /**
    * Read every assignment of one role, oldest first.

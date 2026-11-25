@@ -8,7 +8,7 @@ import type { PendingInteractionPublisher } from '@moonweaveai/dsh-client-ui-ses
 import type { TypertClientEventListener } from '@moonweaveai/dsh-typert-protocol'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
-import { ApprovalPanel } from './ApprovalPanel.tsx'
+import { ApprovalDecisionCard, ApprovalPanel } from './ApprovalPanel.tsx'
 import { PendingApproval } from './contract/slots.ts'
 import { en, zh } from './locales.ts'
 
@@ -19,6 +19,24 @@ export type {
   ApprovalPresentationRequest,
   PendingApproval,
 } from './contract/slots.ts'
+export { ApprovalDecisionCard } from './ApprovalPanel.tsx'
+
+/** Native decision card made available to authorized conversation presenters. */
+export interface ApprovalDecisionPresenter {
+  /**
+   * Display the decisions that the authenticated reviewer may take.
+   * @param props - localized proposal, actions and current submission status.
+   * @returns the decision card for this proposal.
+   */
+  (props: Parameters<typeof ApprovalDecisionCard>[0]): ReturnType<typeof ApprovalDecisionCard>
+}
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Native decision card for a human reviewing a Session-bound proposal. */
+    approvalDecisionCard: ApprovalDecisionPresenter
+  }
+}
 export type { ApprovalKey } from './locales.ts'
 
 /** Required services: Agent scopes, Remote Events, Session UI, Slot registry, and copy. */
@@ -75,6 +93,7 @@ async function answerApproval(
  * @param ctx - Client root context.
  */
 export function apply(ctx: ClientContext): void {
+  ctx.effect(() => ctx.provide('approvalDecisionCard', ApprovalDecisionCard))
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-approval: dictionaries')
   ctx.inject(['shortcuts'], (scope) => {
     const t = ctx.locale.bind(NS)

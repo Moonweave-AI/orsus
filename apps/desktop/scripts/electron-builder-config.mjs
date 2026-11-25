@@ -86,7 +86,7 @@ export function createElectronBuilderConfig(
   let primaryRuntimeDestination
   let dshDestination
   let windowsCode = []
-  const unpack = ['**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
+  const unpack = ['renderer/auth-return.html', '**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
     ...(packagesMacOS ? ['**/node_modules/@moonweaveai/dsh-experimental-messages/native/qq/{entry.cjs,prepare_macos.py}'] : [])]
   const windowsSigner = packagesWindows && !unsigned

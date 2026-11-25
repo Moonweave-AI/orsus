@@ -3,6 +3,8 @@
 import type { MessageBoxOptions, MessageBoxReturnValue, NativeImage } from 'electron'
 import type { DesktopQuitInspection } from './host-process.ts'
 import type { DesktopLocale, DesktopMessages } from './locale.ts'
+import { formatDesktopMessage } from './locale.ts'
+import type { UpdateDialogOptions } from './update-dialog.ts'
 
 /** Locale key of the explanation shown before quitting, or none when quitting interrupts nothing. */
 export type DesktopQuitPrompt = Extract<keyof DesktopMessages, 'quitActiveTasks' | 'quitScheduledTasks' | 'quitActiveAndScheduledTasks'> | undefined
@@ -32,6 +34,16 @@ export interface DesktopQuitConfirmationOptions {
   readonly platform?: NodeJS.Platform
   /** Application icon for the Windows task dialog; macOS composes the app icon onto its warning icon itself. */
   readonly icon?: NativeImage
+  /** Use the application-owned presentation when its parent is visible and accepting input. */
+  readonly showWindow?: (options: UpdateDialogOptions) => Promise<MessageBoxReturnValue> | undefined
+  /** Keep the application running by hiding the visible product window. */
+  readonly background?: () => void
+  /** Best-effort count of already persisted composer drafts from the visible product document. */
+  readonly inspectDrafts?: () => Promise<number | undefined>
+  /** Read the explicit quit preference from the local application profile. */
+  readonly shouldSkip?: () => boolean
+  /** Save the explicit quit preference only after the user confirms Quit. */
+  readonly skipNext?: () => Promise<void>
 }
 
 /** One quit decision at a time; repeated quit requests join the open confirmation instead of stacking. */
@@ -66,15 +78,36 @@ export class DesktopQuitConfirmation {
   dispose(): void { this.disposed = true }
 
   private async decide(): Promise<boolean> {
+    if (this.options.shouldSkip?.()) return true
     const inspection = this.options.inspect()
     if (inspection === undefined) return true
-    const prompt = resolveDesktopQuitPrompt(await inspection.catch((error: unknown) => {
+    const state = await inspection.catch((error: unknown) => {
       console.warn('desktop quit: task inspection unavailable', error)
       return 'unknown' as const
-    }))
+    })
+    const prompt = resolveDesktopQuitPrompt(state)
     if (this.disposed) return false
     if (prompt === undefined) return true
     const { messages } = this.options.locale()
+    const detail = state === 'unknown' || !state.runningAgents ? messages[prompt]
+      : formatDesktopMessage(state.scheduledTasks ? messages.quitRunningAndScheduled : messages.quitRunning,
+        { count: String(state.runningAgents) })
+    const drafts = this.options.inspectDrafts === undefined ? undefined : await this.options.inspectDrafts()
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- A bypassing quit can dispose while reading draft metadata.
+    if (this.disposed) return false
+    const window = this.options.showWindow?.({ kind: 'quit', title: messages.aboutProduct,
+      message: messages.quitTitle, detail, checkboxLabel: messages.quitRemember,
+      ...(drafts ? { notice: formatDesktopMessage(messages.quitDrafts, { count: String(drafts) }) } : {}),
+      buttons: [messages.quit, (this.options.platform ?? process.platform) === 'win32' ? messages.quitBackgroundTray : messages.quitBackground,
+        messages.cancel], cancelId: 2 })
+    if (window !== undefined) {
+      const result = await window
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Shutdown may bypass the open dialog.
+      if (this.disposed) return false
+      if (result.response === 1) this.options.background?.()
+      if (result.response === 0 && result.checkboxChecked) await this.options.skipNext?.()
+      return result.response === 0
+    }
     const windows = (this.options.platform ?? process.platform) === 'win32'
     // Button order follows each platform: macOS lays buttons out right-to-left from index 0, so
     // "Quit" sits right of "Cancel"; the Windows task dialog keeps array order, "Quit" left of "Cancel".
@@ -83,7 +116,7 @@ export class DesktopQuitConfirmation {
       ...(windows && this.options.icon !== undefined ? { icon: this.options.icon } : {}),
       title: messages.aboutProduct,
       message: messages.quitTitle,
-      detail: messages[prompt],
+      detail,
       buttons: [messages.quit, messages.cancel],
       defaultId: 0,
       cancelId: 1,

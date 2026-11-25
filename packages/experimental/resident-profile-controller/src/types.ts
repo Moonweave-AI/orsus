@@ -43,6 +43,10 @@ export interface ResidentProfileView {
   readonly name: string
   /** Current lifecycle state. */
   readonly state: ResidentState
+  /** Effective duty admission pause, available when Duty is mounted. */
+  readonly paused?: boolean
+  /** Whether the current member may pause or resume this resident. */
+  readonly canSetPaused?: boolean
   /** Currently applied charter revision number. */
   readonly revision: number
   /** Applied charter definition. */
@@ -51,8 +55,58 @@ export interface ResidentProfileView {
   readonly duties: Unbranded<Charter['duties']>
   /** Effective autonomy matrix. */
   readonly autonomy: Unbranded<Charter['autonomy']>
+  /** Latest applicable charter proposal addressed to the member. */
+  readonly pendingCharter?: PendingCharterDraft
   /** Current thread records for this resident. */
   readonly threads: Unbranded<readonly ResidentThreadRecord[]>
+  /** Model spend recorded against the resident's own budget account, when it exists. */
+  readonly spend?: ResidentProfileSpend
+  /** Visible Space task executions attributed to the resident's threads. */
+  readonly activity?: ResidentProfileActivity
+}
+
+/** Budget-ledger totals in US dollars for Host-local calendar periods. */
+export interface ResidentProfileSpend {
+  /** Recorded cost since the start of the Host's day. */
+  readonly dailyUsd: number
+  /** Recorded cost today and over the preceding 29 calendar days. */
+  readonly last30DaysUsd: number
+  /** Consecutive Host-local days from oldest to newest. Zero is a recorded account total for that day. */
+  readonly dailyHistory?: readonly { readonly day: string; readonly costUsd: number }[]
+  /** IANA name of the Host time zone used to assign charges to calendar days. */
+  readonly historyTimeZone?: string
+}
+
+/** Recent authorized task execution records belonging to one resident. */
+export interface ResidentProfileActivity {
+  /** Recent executions, newest start first. */
+  readonly recentRuns: readonly ResidentProfileRun[]
+  /** Whether the latest list omits earlier executions within the coverage window. */
+  readonly truncated?: boolean
+}
+
+/** One Space task execution bound to a Session of the resident. */
+export interface ResidentProfileRun {
+  readonly id: string
+  readonly taskId: string
+  readonly title: string
+  readonly phase: 'starting' | 'running' | 'waiting' | 'paused' | 'failed' | 'cancelled' | 'submitted'
+  readonly startedAt: number
+  readonly endedAt?: number
+}
+
+/** Request to change resident duty admission. */
+export interface SetResidentPausedRequest {
+  /** Resident whose duties are affected. */
+  readonly residentId: string
+  /** Desired admission pause for this resident. */
+  readonly paused: boolean
+}
+
+/** Effective duty admission after applying the resident-level change. */
+export interface SetResidentPausedResult {
+  /** True if a resident or global pause remains active. */
+  readonly paused: boolean
 }
 
 /** Request payload to list valid facts for a resident. */
@@ -125,6 +179,54 @@ export interface DraftCharterResult {
   readonly proposalId: string
   /** Proposal status. */
   readonly state: 'draft'
+  /** Inbox approval attached to the draft when the Human Inbox is available. */
+  readonly approvalId?: string
+}
+
+/** Stored charter proposal and approval used to restore an interrupted review. */
+export interface PendingCharterDraft extends DraftCharterResult {
+  /** Proposed next charter. */
+  readonly charter: Unbranded<Charter>
+  /** Original reason for the change. */
+  readonly reason: string
+}
+
+/** Host-registered capabilities selected by stable id. */
+export interface CapabilityInventory {
+  /** Skills available in the unscoped Host skill registry. */
+  readonly skills: readonly { readonly id: string; readonly label: string }[]
+  /** Configured MCP server names. */
+  readonly mcpServers: readonly { readonly id: string; readonly label: string }[]
+}
+
+/** Request to open the main thread of a resident. */
+export interface OpenResidentThreadRequest {
+  /** Resident to contact. */
+  readonly residentId: string
+}
+
+/** Native Session backing the resident's main thread. */
+export interface OpenResidentThreadResult {
+  /** Session id to open in Workspace. */
+  readonly sessionId: string
+}
+
+/** Request payload to apply an approved charter proposal. */
+export interface ApplyCharterProposalRequest {
+  /** The resident whose charter is updated. */
+  readonly residentId: string
+  /** Staged charter proposal identifier to apply. */
+  readonly proposalId: string
+  /** Approval reference recording the human decision. */
+  readonly approvalId: string
+}
+
+/** Result of applying a charter proposal. */
+export interface ApplyCharterProposalResult {
+  /** Resident id whose charter was updated. */
+  readonly residentId: string
+  /** Newly applied charter revision number. */
+  readonly revision: number
 }
 
 declare module '@moonweaveai/dsh-typert-protocol' {

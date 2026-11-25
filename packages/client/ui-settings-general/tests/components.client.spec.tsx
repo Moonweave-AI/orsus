@@ -71,7 +71,9 @@ describe('Desktop collapsed update badge', () => {
     for (const value of ['connecting', 'disconnected'] as const) {
       connection = value
       view.rerender(<DesktopUpdateBadge {...props} />)
-      expect(screen.queryByRole('img')).toBeNull()
+      const key = value === 'connecting' ? 'connection.connecting' : 'connection.offline'
+      expect(screen.getByRole('img', { name: en[key] })).toBeTruthy()
+      expect(screen.queryByRole('img', { name: en['desktop.update.retry'] })).toBeNull()
     }
   })
 })
@@ -119,7 +121,7 @@ describe('GeneralSection', () => {
     const renderSlot = vi.fn(
       ((key: string) => <div data-testid={`slot-${key}`} />) as GeneralSectionComponentProps['renderSlot'],
     )
-    const props: GeneralSectionComponentProps = { ...kit, renderSlot, close: vi.fn() }
+    const props: GeneralSectionComponentProps = { ...kit, renderSlot, close: vi.fn(), t }
     const view = render(<GeneralSection {...props} />)
     return { view, renderSlot }
   }

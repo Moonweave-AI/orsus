@@ -13,11 +13,11 @@ import {
 import { appendHistory, applyReading, keyResultProgress, weightedProgress } from './progress.ts'
 import { bindingSchema, NORTH_STAR_KEY, targetSchema } from './schema.ts'
 import type { objectiveDomainSpec } from './schema.ts'
-import { KeyResultId, MAX_MAGNITUDE, MAX_WEIGHT, MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, ObjectiveId } from './types.ts'
+import { KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE, MAX_WEIGHT, MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, OBJECTIVE_CONFIDENCES, ObjectiveId } from './types.ts'
 import type {
-  BindingChange, BindingReading, KeyResult, KeyResultBinding, KeyResultPatch, KeyResultTarget, KeyResultView, MemberRef,
+  BindingChange, BindingReading, CheckInOptions, KeyResult, KeyResultBinding, KeyResultPatch, KeyResultTarget, KeyResultView, MemberRef,
   NewKeyResult, NewNorthStar, NewObjective, NorthStar, Objective, ObjectiveBindingResolver, ObjectiveNode, ObjectivePatch,
-  ObjectivePeriod, ObjectivesService, RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
+  ObjectivePeriod, ObjectivesService, ObjectiveWriteCheck, RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
 } from './types.ts'
 
 /** Domain the service holds open. The caller closes it after {@link ObjectivesEngine.close}. */
@@ -177,13 +177,16 @@ export class ObjectivesEngine implements ObjectivesService {
     this.assertOpen()
     const title = text(input.title, 'title', MAX_TITLE_CHARS)
     const statement = text(input.statement, 'statement', MAX_STATEMENT_CHARS)
-    const next: NorthStar = { title, statement, setBy: actor, updatedAt: this.now() }
-    await this.domain.transaction((tx) => {
+    const metric = input.metric == null ? input.metric : text(input.metric, 'metric', MAX_TITLE_CHARS)
+    return await this.domain.transaction((tx) => {
       const existing = tx.table('north_stars').get(NORTH_STAR_KEY)
       if (existing !== undefined) guard(existing.setBy, actor, 'north star', NORTH_STAR_KEY)
+      const nextMetric = metric === undefined ? existing?.metric : metric
+      const next: NorthStar = { title, statement, setBy: actor, updatedAt: this.now(),
+        ...(nextMetric == null ? {} : { metric: nextMetric }) }
       tx.table('north_stars').put(NORTH_STAR_KEY, next)
+      return next
     })
-    return next
   }
 
   /** @inheritDoc */
@@ -203,10 +206,12 @@ export class ObjectivesEngine implements ObjectivesService {
     this.assertOpen()
     const title = text(input.title, 'title', MAX_TITLE_CHARS)
     const period = checkPeriod(input.period)
+    if (input.confidence !== undefined && !OBJECTIVE_CONFIDENCES.includes(input.confidence)) throw new ObjectivesInvalid('unknown objective confidence')
     const id = this.mintObjective()
     const now = this.now()
     const next: Objective = {
       id, parent: input.parent, title, owner: input.owner, period, state: input.state ?? 'draft', createdAt: now, updatedAt: now,
+      ...(input.confidence === undefined ? {} : { confidence: input.confidence }),
     }
     await this.domain.transaction((tx) => {
       const table = tx.table('objectives')
@@ -219,20 +224,33 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
-  async updateObjective(id: ObjectiveId, patch: ObjectivePatch): Promise<Objective> {
+  async updateObjective(id: ObjectiveId, patch: ObjectivePatch, authorize?: ObjectiveWriteCheck): Promise<Objective> {
     this.assertOpen()
     const title = patch.title === undefined ? undefined : text(patch.title, 'title', MAX_TITLE_CHARS)
     const period = patch.period === undefined ? undefined : checkPeriod(patch.period)
+    if (patch.confidence != null && !OBJECTIVE_CONFIDENCES.includes(patch.confidence)) throw new ObjectivesInvalid('unknown objective confidence')
     const now = this.now()
     return await this.domain.transaction((tx) => {
       const table = tx.table('objectives')
       const current = table.get(id)
       if (current === undefined) throw new ObjectiveNotFound(id)
+      authorize?.(current)
+      const { confidence: previousConfidence, archived: wasArchived, ...existing } = current
+      const confidence = patch.confidence === undefined ? previousConfidence : patch.confidence
+      const archived = patch.archived ?? wasArchived
+      if (archived === true && [...table.entries()].some(([, row]) => row.parent === id && row.archived !== true)) {
+        throw new ObjectivesInvalid('an objective with visible children cannot be archived')
+      }
+      if (patch.archived === false && current.parent !== undefined && table.get(current.parent)?.archived === true) {
+        throw new ObjectivesInvalid('restore the parent objective first')
+      }
       const parent = patch.parent === undefined ? current.parent : patch.parent ?? undefined
       if (patch.parent !== undefined) this.checkPlacement(table, id, parent)
       const next: Objective = {
-        ...current, parent, title: title ?? current.title, owner: patch.owner ?? current.owner,
+        ...existing, parent, title: title ?? current.title, owner: patch.owner ?? current.owner,
         period: period ?? current.period, state: patch.state ?? current.state, updatedAt: now,
+        ...(confidence == null ? {} : { confidence }),
+        ...(archived === true ? { archived: true as const } : {}),
       }
       table.put(id, next)
       return next
@@ -240,11 +258,13 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
-  async removeObjective(id: ObjectiveId): Promise<void> {
+  async removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void> {
     this.assertOpen()
     await this.domain.transaction((tx) => {
       const table = tx.table('objectives')
-      if (table.get(id) === undefined) throw new ObjectiveNotFound(id)
+      const current = table.get(id)
+      if (current === undefined) throw new ObjectiveNotFound(id)
+      authorize?.(current)
       for (const [, other] of table.entries()) {
         if (other.parent === id) throw new ObjectivesInvalid(`objective '${id}' still has child objectives`)
       }
@@ -270,7 +290,7 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
-  async createKeyResult(input: NewKeyResult, actor: MemberRef): Promise<KeyResultView> {
+  async createKeyResult(input: NewKeyResult, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<KeyResultView> {
     this.assertOpen()
     const title = text(input.title, 'title', MAX_TITLE_CHARS)
     const target = parseTarget(input.target)
@@ -287,7 +307,9 @@ export class ObjectivesEngine implements ObjectivesService {
       setBy: actor, history: [], createdAt: now, updatedAt: now,
     }
     await this.domain.transaction((tx) => {
-      if (tx.table('objectives').get(input.objectiveId) === undefined) throw new ObjectiveNotFound(input.objectiveId)
+      const objective = tx.table('objectives').get(input.objectiveId)
+      if (objective === undefined) throw new ObjectiveNotFound(input.objectiveId)
+      authorize?.(objective)
       const table = tx.table('key_results')
       if (table.get(id) !== undefined) throw new ObjectivesInvalid(`key result id '${id}' already exists`)
       let held = 0
@@ -338,20 +360,25 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
-  async recordValue(id: KeyResultId, value: number, actor: MemberRef): Promise<KeyResultView> {
+  async recordValue(id: KeyResultId, value: number, actor: MemberRef, options?: CheckInOptions): Promise<KeyResultView> {
     this.assertOpen()
+    const message = options?.note === undefined ? undefined : text(options.note, 'check-in note', MAX_CHECK_IN_NOTE_CHARS)
     const now = this.now()
     const stored = await this.domain.transaction((tx) => {
       const table = tx.table('key_results')
       const current = table.get(id)
       if (current === undefined) throw new KeyResultNotFound(id)
+      const objective = tx.table('objectives').get(current.objectiveId)
+      if (objective === undefined) throw new ObjectiveNotFound(current.objectiveId)
+      options?.authorize?.(objective)
       if (current.binding.kind !== 'manual') throw new KeyResultBound(id)
       checkValue(current.target, value)
-      if (current.current === value) return current
+      if (current.current === value && message === undefined) return current
       const next: KeyResult = {
         ...current,
         current: value,
-        history: appendHistory(current.history, { at: now, value, state: 'ok', by: actor }, this.options.maxHistory),
+        history: appendHistory(current.history, { at: now, value, state: 'ok', by: actor,
+          ...(message === undefined ? {} : { note: message }) }, this.options.maxHistory),
         updatedAt: now,
       }
       table.put(id, next)
@@ -361,12 +388,15 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
-  async removeKeyResult(id: KeyResultId, actor: MemberRef): Promise<void> {
+  async removeKeyResult(id: KeyResultId, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<void> {
     this.assertOpen()
     await this.domain.transaction((tx) => {
       const table = tx.table('key_results')
       const current = table.get(id)
       if (current === undefined) throw new KeyResultNotFound(id)
+      const objective = tx.table('objectives').get(current.objectiveId)
+      if (objective === undefined) throw new ObjectiveNotFound(current.objectiveId)
+      authorize?.(objective)
       guard(current.setBy, actor, 'key result', id)
       table.delete(id)
     })
@@ -400,6 +430,7 @@ export class ObjectivesEngine implements ObjectivesService {
     const result: MutableNode[] = []
     const queue = roots.map(objective => ({ objective, into: result }))
     for (const { objective, into } of queue) {
+      if (objective.archived === true) continue
       const own = keyResults.get(objective.id) ?? []
       const node: MutableNode = { objective, progress: weightedProgress(own), keyResults: own, children: [] }
       into.push(node)

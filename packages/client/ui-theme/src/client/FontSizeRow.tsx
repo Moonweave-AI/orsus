@@ -46,17 +46,23 @@ export interface FontSizeRowExpander {
  * @param props - composed slot props.
  * @returns the row element tree.
  */
-export function FontSizeRow({ t, role, setFontSize, useStore, expander }: FontSizeRowComponentProps) {
+export function FontSizeRow({ t, role, setFontSize, useStore, expander, fullPage }: FontSizeRowComponentProps) {
   const fontSize = useStore(s => s.fontSizes[role])
   const { min, max } = FONT_SIZE_SPECS[role]
+  const labelRole = fullPage && role === 'text' ? 'page' : role
+  const label = t(`fontSize.${labelRole}.title`)
   return (
-    <div className={css.row}>
+    <div className={css.row} data-full-page={fullPage || undefined}>
       <div className={css.rowText}>
-        <div className={css.title}>{t(`fontSize.${role}.title`)}</div>
-        <div className={css.desc}>{t(`fontSize.${role}.description`)}</div>
+        <div className={css.title}>{label}</div>
+        <div className={css.desc}>{t(`fontSize.${labelRole}.description`)}</div>
       </div>
       <div className={css.control}>
-        <div className={css.stepper}>
+        {fullPage ? <select className={css.select} aria-label={label} value={fontSize}
+          onChange={(event) => { setFontSize(Number(event.target.value)) }}>
+          {Array.from({ length: max - min + 1 }, (_, index) => index + min).map(value =>
+            <option key={value} value={value}>{value} {t('fontSize.unit')}</option>)}
+        </select> : <div className={css.stepper}>
           <span className={css.value}>{fontSize}</span>
           <span className={css.arrows}>
             <button
@@ -78,8 +84,8 @@ export function FontSizeRow({ t, role, setFontSize, useStore, expander }: FontSi
               <IconChevronDownOutlineRegular size={9} />
             </button>
           </span>
-        </div>
-        <span className={css.unit}>{t('fontSize.unit')}</span>
+        </div>}
+        {!fullPage && <span className={css.unit}>{t('fontSize.unit')}</span>}
         {expander !== undefined && (
           <button
             type="button"

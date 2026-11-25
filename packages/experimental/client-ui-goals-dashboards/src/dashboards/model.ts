@@ -29,7 +29,7 @@ export function failureKey(error: RemoteFailure): DashboardKey {
     case 'dashboard/not-found': return 'error.notFound'
     case 'dashboard/invalid-document': return 'error.invalidDocument'
     case 'dashboard/conflict': return 'error.conflict'
-    case 'dashboard/refused': return 'error.refused'
+    case 'dashboard/refused': return error.details.reason === 'summary-source' ? 'summary.noSources' : 'error.refused'
     case 'gateway/bad-request': return 'error.badRequest'
     default: return 'error.transport'
   }

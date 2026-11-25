@@ -38,6 +38,11 @@
   outline-offset: -2px;
 }
 
+.iconButton[data-filtering] {
+  color: var(--dsx-accent-text);
+  background: var(--dsx-accent-soft);
+}
+
 .iconButton:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
@@ -56,8 +61,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  height: var(--dsh-sidebar-section-height, 36px);
-  font-size: var(--dsh-sidebar-section-font-size, 14px);
+  height: 26px;
+  font-size: 12px;
   padding-left: 4px;
   margin-bottom: 4px;
   box-sizing: border-box;
@@ -72,6 +77,13 @@
 }
 
 .sectionLabel {
+  border: 0;
+  border-radius: var(--dsw-radius-xs);
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
   flex: none;
   max-width: 45%;
   min-width: 0;
@@ -87,6 +99,9 @@
     transform 180ms var(--ds-ease-in-out),
     visibility 0s linear;
 }
+
+.sectionLabel:hover { color: var(--dsx-accent-text); }
+.sectionLabel:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); }
 
 .sectionLabelHidden {
   max-width: 0;

@@ -23,6 +23,10 @@ export interface LocalOwnerConfig {
    * Applies only to loopback-only Hosts, never when `principalId` pins a member, and never when `enabled` is false.
    */
   bootstrap: boolean
+  /** Persist the local profile's first authorized Space for organization services. */
+  bindOrganization?: boolean
+  /** Delay the local browser lease until the profile's organization pages are ready. */
+  waitForOrganizationPages?: boolean
 }
 
 /** Plugin settings as written in cordis.yml. */
@@ -44,6 +48,8 @@ export const Config: z<ConfigInput, Config> = z.object({
     spaceId: z.string().min(1),
     principalId: z.string().min(1),
     bootstrap: z.boolean().default(true),
+    bindOrganization: z.boolean(),
+    waitForOrganizationPages: z.boolean(),
   }).default({}),
 })
 

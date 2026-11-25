@@ -95,7 +95,7 @@ describe('CommandPaletteService', () => {
     const { service } = await serviceWith(fullHost(calls))
     const rows = service.getRows()
     expect(rows.map(r => [r.section, r.title])).toEqual([
-      ['navigate', 'Conversation'], ['navigate', 'Spaces'], ['create', 'New session'], ['commands', 'Toggle sidebar'],
+      ['navigate', 'Spaces'], ['navigate', 'Conversation'], ['create', 'New session'], ['commands', 'Toggle sidebar'],
     ])
     expect(rows.find(r => r.id === 'create:session')?.keys).toEqual(['⌘', 'N'])
     expect(rows.find(r => r.id === 'command:sidebar')?.keys).toEqual([])
@@ -105,7 +105,7 @@ describe('CommandPaletteService', () => {
       service.open()
       await service.selectIndex(index)
     }
-    expect(calls).toEqual(['panel:null', 'panel:spaces', 'start', 'sidebar'])
+    expect(calls).toEqual(['panel:spaces', 'panel:null', 'start', 'sidebar'])
   })
 
   it('hides built-ins the host cannot serve and reports no keys without a resolver', async () => {
@@ -115,6 +115,34 @@ describe('CommandPaletteService', () => {
     expect(bare.service.getRows().map(r => r.id)).toEqual(['navigate:conversation'])
     service.registerItem({ ...item('k', 'create'), shortcutId: 'x' as never })
     expect(service.getRows()[0]?.keys).toEqual([])
+  })
+
+  it('captures a typed task through the live operation and preserves the same request across a retry', async () => {
+    const captureTask = vi.fn<NonNullable<PaletteHost['captureTask']>>()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue({ id: 'task-1', projectId: 'inbox-project' })
+    const { service } = await serviceWith({ captureTask })
+    expect(service.getRows()).toEqual([])
+    service.open({ query: '#Review capture' })
+    expect(service.getRows()).toEqual([])
+    service.open({ query: '+Review capture' })
+    expect(service.getRows()[0]?.title).toBe('Capture “Review capture” as a task')
+    await service.executeCurrent()
+    expect(service.getSnapshot()).toMatchObject({ open: true, query: '+Review capture', runFailed: true })
+    await service.executeCurrent()
+    expect(service.isOpen()).toBe(false)
+    expect(service.captureNotice.getSnapshot()).toBe(captureTask.mock.calls[0]?.[0].requestId)
+    expect(captureTask.mock.calls[0]?.[0]).toMatchObject({ title: 'Review capture', requestId: expect.any(String) })
+    expect(captureTask.mock.calls[1]?.[0]).toEqual(captureTask.mock.calls[0]?.[0])
+    service.open({ query: 'Review capture' })
+    await service.executeCurrent()
+    expect(captureTask.mock.calls[2]?.[0].requestId).not.toBe(captureTask.mock.calls[0]?.[0].requestId)
+    const notice = service.captureNotice.getSnapshot()
+    expect(notice).toBe(captureTask.mock.calls[2]?.[0].requestId)
+    service.dismissCaptureNotice('old-notice')
+    expect(service.captureNotice.getSnapshot()).toBe(notice)
+    service.dismissCaptureNotice(notice!)
+    expect(service.captureNotice.getSnapshot()).toBeNull()
   })
 
   it('lets registrations replace built-ins and be disposed individually', async () => {
@@ -288,7 +316,7 @@ describe('CommandPalette dialog', () => {
     const combo = screen.getByRole('combobox', { name: 'Search commands, pages and sessions' })
     expect(combo.hasAttribute('data-modal-autofocus')).toBe(true)
     expect(combo.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['All', 'Navigate', 'Create', 'Commands', 'Search'])
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['All', 'Go to', 'Create', 'Commands', 'Search'])
     expect(screen.getByText('New session').closest('[role=option]')?.querySelector('kbd')?.textContent).toBe('⌘')
   })
 
@@ -297,23 +325,23 @@ describe('CommandPalette dialog', () => {
     act(() => { service.open() })
     expect(screen.getByRole('dialog', { name: '命令面板' })).toBeTruthy()
     const list = screen.getByRole('listbox')
-    for (const heading of ['跳转', '新建', '命令']) expect(within(list).getByText(heading)).toBeTruthy()
+    for (const heading of ['页面', '操作', '命令']) expect(within(list).getByText(heading)).toBeTruthy()
     expect(screen.getByText('新建会话')).toBeTruthy()
   })
 
-  it('moves the highlight with arrows and wraps', async () => {
+  it('moves the highlight with arrows and stops at the list edges', async () => {
     const { service } = await mounted()
     act(() => { service.open() })
     const input = screen.getByRole('combobox')
     const selected = (): string => screen.getByRole('option', { selected: true }).textContent ?? ''
-    expect(selected()).toContain('Conversation')
+    expect(selected()).toContain('Spaces')
     fireEvent.keyDown(input, { key: 'ArrowUp' })
-    expect(selected()).toContain('Toggle sidebar')
+    expect(selected()).toContain('Spaces')
     expect(input.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { selected: true }).id)
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     expect(selected()).toContain('Conversation')
     fireEvent.keyDown(input, { key: 'ArrowDown' })
-    expect(selected()).toContain('Spaces')
+    expect(selected()).toContain('New session')
     fireEvent.keyDown(input, { key: 'ArrowUp' })
     expect(selected()).toContain('Conversation')
   })
@@ -369,16 +397,15 @@ describe('CommandPalette dialog', () => {
     expect(screen.queryByText('New session')).toBeNull()
   })
 
-  it('filters by typed text, clears it, and runs a row on click', async () => {
+  it('matches typed text and runs a visible row on click', async () => {
     const { service, calls } = await mounted()
     act(() => { service.open() })
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'side' } })
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'side' } })
     expect(screen.getAllByRole('option')).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
-    expect(document.activeElement).toBe(screen.getByRole('combobox'))
-    expect(service.getSnapshot().query).toBe('')
-    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeNull()
-    await act(async () => { fireEvent.click(screen.getByText('Spaces')) })
+    fireEvent.change(input, { target: { value: 'space' } })
+    expect(document.activeElement).toBe(input)
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Spaces' })) })
     expect(calls).toEqual(['panel:spaces'])
   })
 
@@ -434,26 +461,29 @@ describe('CommandPalette dialog', () => {
     await act(async () => { resolve([]); await Promise.resolve() })
   })
 
-  it('shows a prefix mode instead of rows and leaves list keys inert', async () => {
+  it('opens the registered Ask mode from its tab and keeps the query available to the mode', async () => {
     const { service } = await mounted((s) => {
       s.registerMode({
         id: 'ask', prefix: '@',
         render: ({ text, close }) => createElement('button', { type: 'button', onClick: close }, `Mode ${text}`),
       })
     })
-    act(() => { service.open({ query: '@  billing' }) })
+    act(() => { service.open({ query: 'billing' }) })
+    fireEvent.click(screen.getByRole('tab', { name: 'Ask' }))
+    expect(screen.getByRole('tab', { name: 'Ask', selected: true })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Mode billing' })).toBeTruthy()
     expect(screen.queryByRole('listbox')).toBeNull()
-    expect(screen.queryByRole('tab')).toBeNull()
-    const input = screen.getByRole('combobox')
-    fireEvent.keyDown(input, { key: 'Tab' })
+    const input = screen.getByRole('textbox', { name: 'Ask anything about this Space…' })
+    fireEvent.change(input, { target: { value: 'plans' } })
     fireEvent.keyDown(input, { key: 'ArrowDown' })
-    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(service.getSnapshot().filter).toBe('all')
+    expect(service.getSnapshot().mode?.text).toBe('plans')
     expect(service.isOpen()).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Mode billing' }))
-    expect(service.isOpen()).toBe(false)
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(service.getSnapshot().mode?.text).toBe('')
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeTruthy()
+    expect(service.getSnapshot().query).toBe('')
   })
 
   it('closes through Escape on the modal layer', async () => {
@@ -528,6 +558,7 @@ describe('Browser entry', () => {
     addSession('retained', { title: 'Retained fallback' })
     runtime.ctx.provide('shortcuts', {
       catalog: { getSnapshot: () => [{ id: 'session.new', keys: ['⌘', 'N'] }], subscribe: () => () => {} },
+      fixedCatalog: { getSnapshot: () => [], subscribe: () => () => {} },
     })
     runtime.ctx.provide('layout', layout)
     vi.spyOn(runtime.sessions.list, 'getSnapshot').mockReturnValue({ ...runtime.sessions.list.getSnapshot(), byId, ids })
@@ -565,12 +596,12 @@ describe('Browser entry', () => {
     const service = runtime.ctx.commandPalette
     service.open()
     const rows = service.getRows()
-    expect(rows.map(r => r.title)).toEqual(['Conversation', 'beta', 'alpha', 'Zeta', 'New session', 'Toggle sidebar'])
+    expect(rows.map(r => r.title)).toEqual(['beta', 'alpha', 'Zeta', 'Conversation', 'New session', 'Toggle sidebar'])
     expect(rows.find(r => r.id === 'create:session')?.keys).toEqual(['⌘', 'N'])
-    await service.selectIndex(2)
+    await service.selectItem('navigate:alpha')
     expect(layout.selectPanel).toHaveBeenCalledWith('alpha')
     service.open()
-    await service.selectIndex(0)
+    await service.selectItem('navigate:conversation')
     expect(layout.selectPanel).toHaveBeenCalledWith(null)
     service.open()
     await service.selectIndex(4)
@@ -583,6 +614,36 @@ describe('Browser entry', () => {
     expect(service.getRows().map(r => r.id)).not.toContain('search:session:d')
     await service.selectItem('search:session:a')
     expect(uiWorkspace.openSession).toHaveBeenCalledWith('a')
+  })
+
+  it('opens installed creation forms in order and keeps real utilities callable from both views', async () => {
+    const { runtime, layout, uiWorkspace } = await setup()
+    const newTask = vi.fn(async () => true)
+    const newProject = vi.fn(async () => true)
+    const newAutomation = vi.fn(() => true)
+    const hireAgent = vi.fn(() => true)
+    const setTheme = vi.fn()
+    runtime.ctx.provide('uiSpaceNewTask', newTask)
+    runtime.ctx.provide('uiSpaceNewProject', newProject)
+    runtime.ctx.provide('uiNewAutomation', newAutomation)
+    runtime.ctx.provide('uiHireAgent', hireAgent)
+    runtime.ctx.provide('theme', { getTheme: () => ({ active: { colorScheme: 'light' } }), setTheme })
+    const service = runtime.ctx.commandPalette
+    const actions = [
+      ['create:task', newTask], ['create:project', newProject], ['create:automation', newAutomation],
+      ['create:session', uiWorkspace.startSession], ['create:agent', hireAgent],
+      ['command:sidebar', layout.toggleSidebar], ['command:theme', setTheme],
+    ] as const
+    service.open({ filter: 'create' })
+    await vi.waitFor(() => { expect(service.getRows().map(row => row.id)).toEqual(actions.map(([id]) => id)) })
+    for (const [id, call] of actions) {
+      service.open({ filter: 'create' })
+      await service.selectItem(id)
+      expect(call).toHaveBeenCalledOnce()
+    }
+    expect(setTheme).toHaveBeenLastCalledWith('dark')
+    service.open({ query: '>theme' })
+    expect(service.getRows().map(row => row.id)).toEqual(['command:theme'])
   })
 
   it('merges title and content hits and withdraws them when Session access changes', async () => {
@@ -751,7 +812,7 @@ describe('Browser entry', () => {
   it('opens the live palette from the sidebar command row and withdraws it on disposal', async () => {
     const { runtime, handle } = await setup()
     runtime.renderSlot('sidebar.command', { wide: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Search or enter a command' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Search or jump to…' }))
     expect(runtime.ctx.commandPalette.isOpen()).toBe(true)
     await handle.dispose()
     expect(runtime.slots.entries('sidebar.command')).toHaveLength(0)

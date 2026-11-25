@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { Context } from '@moonweaveai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
 import SystemPrompt from '@moonweaveai/dsh-system-prompt'
+import { mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { apply, inject } from '../src/index.ts'
 
 let ctx: Context | undefined
@@ -17,6 +18,7 @@ describe('ui-deliverables node plugin', () => {
   it('registers final-response file-reference guidance only while mounted', async () => {
     ctx = new Context()
     await ctx.plugin(SystemPrompt, { personaPrefix: '' })
+    await mountMemoryStorageDomain(ctx)
     ctx.provide('connection', { fetch: { register: () => () => {} } } as never)
     ctx.provide('sessionQuery', {} as never)
     ctx.provide('sessionController', {} as never)

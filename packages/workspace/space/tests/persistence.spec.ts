@@ -1202,7 +1202,7 @@ describe('space writes on SQLite', () => {
       .rejects.toMatchObject({ code: 'page/revision-conflict', message: 'a page creation has one request identity and one page kind' })
     await expect(registry.createPage({ ...task, taskAgreement: { ...agreement, requestId: 'blank-objective', objective: '  ' } }))
       .rejects.toMatchObject({ code: 'page/forbidden',
-        message: 'assigned task creation requires an actor, request id, agent, and agreement' })
+        message: 'initial task agreement requires an actor, request id, and a valid assignee selection' })
     await expect(registry.createPage({ ...task, taskAgreement: {
       ...agreement, requestId: 'foreign-output', outputPageId: output.page.id,
     } })).rejects.toMatchObject({ code: 'page/forbidden', message: 'task output must belong to the same space' })
@@ -2328,9 +2328,11 @@ describe('space writes on SQLite', () => {
     const login = await registry.admitSaml(space.id, 'directory-subject')
     await expect(registry.login(space.id, 'directory-subject', 'saml-directory-subject-pass')).rejects.toThrow()
     await registry.removeMember(space.id, 'owner', login.principalId)
+    expect(registry.whoami(login.token)).toBeUndefined()
     await expect(registry.admitSaml(space.id, 'directory-subject')).rejects.toMatchObject({ code: 'space/not-member' })
     await registry.applyDirectory(space.id, [{ externalId: 'directory-subject', displayName: 'Restored name', active: true }])
     expect((await registry.admitSaml(space.id, 'directory-subject')).principalId).toBe(login.principalId)
+    expect(registry.whoami(login.token)).toBeUndefined()
     expect(registry.getPrincipal(login.principalId)?.displayName).toBe('Restored name')
   })
 
@@ -2998,6 +3000,12 @@ it.each(['sqlite', 'json'] as const)('persists Teams members, exact Send identit
   expect(() => { registry.assertWorkSetPage(work.id, page.page.id, 'write') }).toThrow('execution scope')
   const restored = await reopen()
   expect(restored.getTeamDispatch(first.id)).toMatchObject({ state: 'sent', taskPageId: pageId, text: request.text, attachments: request.attachments })
+  expect(restored.listTeamDispatches(space.id, 'owner')).toEqual([{
+    id: first.id, requestId: request.requestId, targetPrincipalId: human.principalId, taskPageId: pageId, runId: null,
+    state: 'sent', updatedAt: restored.getTeamDispatch(first.id).updatedAt,
+  }])
+  expect(restored.listTeamDispatches(space.id, human.principalId)).toEqual([])
+  expect(() => restored.listTeamDispatches(space.id, 'outside')).toThrow('not a member')
   expect(restored.getPrincipal(human.principalId)).toMatchObject({ displayName: 'Senior researcher', avatar: { kind: 'emoji', value: '🔬' } })
   expect((await restored.reserveTeamDispatch(request)).id).toBe(first.id)
   expect(await restored.prepareTeamTask(first.id)).toBe(pageId)

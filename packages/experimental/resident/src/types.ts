@@ -184,8 +184,18 @@ export interface DutySpec {
   readonly responseDeadlineMs?: number | undefined
 }
 
+/** Model, instructions and capability selections approved for a resident. */
+export interface AgentCapabilityConfig {
+  readonly model: string
+  readonly systemPrompt: string
+  readonly skills: readonly string[]
+  readonly mcpServers: readonly string[]
+  readonly plugins: readonly string[]
+}
+
 /** Definition of what a resident is, may do, and answers for. One revision of it is current at a time. */
 export interface Charter {
+  readonly capabilities?: AgentCapabilityConfig | undefined
   readonly residentId: ResidentId
   /** Starts at 1 and grows by exactly 1 per amendment. */
   readonly revision: number

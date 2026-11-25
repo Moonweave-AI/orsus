@@ -8,19 +8,20 @@
  * anything else is shown but refuses to open. The header uses the shared
  * PathLabel for the root, followed by reload and workspace directory actions.
  */
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import clsx from 'clsx'
 import type { RemoteFailure } from '@moonweaveai/dsh-api-remotes/client'
 import type {
   PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, TranslateNS,
 } from '@moonweaveai/dsh-client-ui-slots'
 import {
-  FileTypeIcon, IconFolderCloseRegular, IconFolderOpenRegular, IconRefreshOutlineRegular, Tooltip, classifyFileType,
+  IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconFolderCloseRegular, IconRefreshOutlineRegular, Tooltip,
   IconPauseOutlineRegular, IconPlayOutlineRegular, PathLabel,
 } from '@moonweaveai/dsh-client-ui-primitives'
-import { fileAddressFor } from '@moonweaveai/dsh-util-workspace-path'
+import { fileAddressFor, relativizeToCwd } from '@moonweaveai/dsh-util-workspace-path'
 import type { WorkspaceDirectoryEntry } from '@moonweaveai/dsh-api-workspace-files/types'
+import { FileTile, displaySize } from './FileTile.tsx'
 import { childPath } from './face.ts'
 import type { FilesInjected } from './face.ts'
 import type {} from './locales.ts'
@@ -45,11 +46,41 @@ const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base'
  * @param entries - the listing as the endpoint returned it.
  * @returns a new array, directories first, then by name within each group.
  */
-export function orderEntries(entries: readonly WorkspaceDirectoryEntry[]): WorkspaceDirectoryEntry[] {
+export function orderEntries<T extends Pick<WorkspaceDirectoryEntry, 'type' | 'name'>>(entries: readonly T[]): T[] {
   return [...entries].sort((left, right) => {
     const group = Number(right.type === 'directory') - Number(left.type === 'directory')
     return group !== 0 ? group : byName.compare(left.name, right.name)
   })
+}
+
+interface FileRowProps {
+  readonly name: string
+  readonly kind: 'file' | 'directory'
+  readonly expanded?: boolean
+  readonly active?: boolean
+  readonly size?: number | undefined
+  readonly depth?: number | undefined
+  readonly path?: string | undefined
+  readonly onOpen: () => void
+}
+
+/**
+ * Present one navigable file or directory in a file browser.
+ * @param props - Entry name, kind, current state, and activation.
+ * @returns A keyboard-accessible file row.
+ */
+export function FileRow({ name, kind, active, expanded, size, depth, path, onOpen }: FileRowProps): ReactNode {
+  const directory = kind === 'directory'
+  const style = depth === undefined ? undefined : { '--file-tree-depth': depth } as CSSProperties
+  return <button type="button" className={css.row} style={style} aria-expanded={expanded} aria-current={active ? 'true' : undefined}
+    title={path ?? name} onClick={onOpen}>
+    {directory
+      ? expanded ? <IconChevronDownOutlineRegular size={14} /> : <IconChevronRightOutlineRegular size={14} />
+      : <span className={css.chevronGap} />}
+    {directory ? <IconFolderCloseRegular size={14} className={css.icon} /> : <FileTile name={name} />}
+    <span className={css.name}>{name}</span>
+    {size !== undefined && <span className={css.size}>{displaySize(size)}</span>}
+  </button>
 }
 
 /**
@@ -84,10 +115,7 @@ function Entry({ parent, entry, tree }: { parent: string; entry: WorkspaceDirect
     const expanded = tree.state.expanded.includes(path)
     return (
       <li className={css.item} data-files-entry="directory" data-files-path={path}>
-        <button type="button" className={css.row} aria-expanded={expanded} onClick={() => { tree.onToggle(parent, path) }}>
-          {expanded ? <IconFolderOpenRegular className={css.icon} /> : <IconFolderCloseRegular className={css.icon} />}
-          <span className={css.name}>{entry.name}</span>
-        </button>
+        <FileRow name={entry.name} kind="directory" expanded={expanded} onOpen={() => { tree.onToggle(parent, path) }} />
         {expanded && <ul className={css.level}><Level path={path} tree={tree} /></ul>}
       </li>
     )
@@ -95,10 +123,7 @@ function Entry({ parent, entry, tree }: { parent: string; entry: WorkspaceDirect
   if (entry.type === 'file') {
     return (
       <li className={css.item} data-files-entry="file" data-files-path={path}>
-        <button type="button" className={css.row} onClick={() => { tree.onOpen(path) }}>
-          <FileTypeIcon kind={classifyFileType(entry.name)} size={16} className={css.fileIcon} />
-          <span className={css.name}>{entry.name}</span>
-        </button>
+        <FileRow name={entry.name} kind="file" size={entry.size} onOpen={() => { tree.onOpen(path) }} />
       </li>
     )
   }
@@ -136,12 +161,30 @@ function Level({ path, tree }: { path: string; tree: TreeContext }): ReactNode {
   )
 }
 
+function FilteredFiles({ tree, query }: { tree: TreeContext; query: string }): ReactNode {
+  const matches = Object.entries(tree.state.levels).flatMap(([parent, level]) => {
+    if (level.kind !== 'ready') return []
+    return level.level.entries.flatMap((entry) => {
+      if (entry.type !== 'file') return []
+      const path = childPath(parent, entry.name)
+      const label = relativizeToCwd(path, tree.state.root)
+      return label.toLocaleLowerCase().includes(query) ? [{ path, label, size: entry.size }] : []
+    })
+  }).sort((left, right) => byName.compare(left.label, right.label))
+  if (matches.length === 0) return <li className={css.note}>{tree.t('noMatches')}</li>
+  return matches.map(match => <li key={match.path} className={css.item}>
+    <FileRow kind="file" name={match.label} size={match.size} onOpen={() => { tree.onOpen(match.path) }} />
+  </li>)
+}
+
 /** The file tree's body: the workspace root and whatever the reader has opened under it. */
 export function FilesBody({
   useTabInfo, sessionId, useSessions, useStore, actions,
   start, refresh, setAutoRefresh, toggle, t, renderSlot,
 }: FilesBodyProps): ReactNode {
   const { tab } = useTabInfo()
+  const [filter, setFilter] = useState('')
+  const query = filter.trim().toLocaleLowerCase()
   useEffect(() => tab.actions.bindCommands({ refresh: () => { refresh(tab.id) } }), [tab.actions, tab.id, refresh])
   const { signal, actions: tabActions } = tab
   const cwd = useSessions(sessions => sessions.byId[sessionId]?.cwd)
@@ -218,13 +261,15 @@ export function FilesBody({
           absolutePath: state.root,
         })}
       </div>
+      <div className={css.filter}><input type="search" value={filter} placeholder={t('filter')}
+        aria-label={t('filterLabel')} onChange={(event) => { setFilter(event.target.value) }} /></div>
       <div
         ref={bodyRef}
         className={css.body}
         data-files-body
         onScroll={(event) => { scrollTopRef.current = event.currentTarget.scrollTop }}
       >
-        <ul className={css.level}><Level path={state.root} tree={tree} /></ul>
+        <ul className={css.level}>{query === '' ? <Level path={state.root} tree={tree} /> : <FilteredFiles tree={tree} query={query} />}</ul>
       </div>
     </div>
   )

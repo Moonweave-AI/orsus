@@ -79,6 +79,7 @@ function fixture(options: {
     remove: vi.fn(async () => undefined),
     test: vi.fn(() => ({ matched: true, conditionsPassed: true, wouldRun: ['set-property'], needsApproval: false })),
     runs: vi.fn((): readonly AutomationRun[] => []),
+    revisions: vi.fn((id: string) => rules.filter(rule => rule.id === id).map(rule => ({ rule, savedBy: rule.authorizer }))),
     ingest: vi.fn(),
   }
   ctx.provide('automations', service as never)
@@ -301,5 +302,26 @@ describe('test and history', () => {
     const history = await opened.controller.history({ id: 'rule-1' }, signal())
     expect(history.runs.map(item => item.id)).toEqual(['r-open', 'r-none'])
     expect(JSON.stringify(history)).not.toContain('secret r-secret')
+  })
+
+  it('lists engine snapshots and restores one with an optimistic revision check', async () => {
+    const earlier = stored({ revision: 1, name: 'V1', enabled: false })
+    const current = stored({ revision: 2, name: 'V2' })
+    const opened = fixture({ rules: [current] })
+    opened.service.revisions.mockReturnValue([
+      { rule: current, savedBy: current.authorizer }, { rule: earlier, savedBy: earlier.authorizer },
+    ])
+    const revisions = await opened.controller.listRevisions({ id: 'rule-1' }, signal())
+    expect(revisions.map(item => item.revision)).toEqual([2, 1])
+    expect(revisions[1]).toMatchObject({ name: 'V1', enabled: false })
+
+    const restored = await opened.controller.restoreRevision({
+      id: 'rule-1', revision: 1, expectedRevision: 2,
+    }, signal())
+    expect(restored).toMatchObject({ name: 'V1', revision: 3 })
+    expect(opened.service.update.mock.calls[0]?.[2]).toEqual({ principal: ME, approveExternal: false })
+    await expect(opened.controller.restoreRevision({
+      id: 'rule-1', revision: 999, expectedRevision: 2,
+    }, signal())).rejects.toMatchObject({ code: 'automationsPage/not-found' })
   })
 })

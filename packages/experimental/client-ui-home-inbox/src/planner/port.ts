@@ -4,7 +4,10 @@
  */
 
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { PlannerPlaceRequest, PlannerPlacement, PlannerView } from './types.ts'
+import type {
+  PlannerBlock, PlannerBlockId, PlannerCreateBlockRequest, PlannerDeleteBlockRequest, PlannerPlaceRequest, PlannerPlacement,
+  PlannerUpdateBlockRequest, PlannerView,
+} from './types.ts'
 
 /** Client-side view of the `planner` Remote namespace. */
 export interface PlannerPort {
@@ -21,4 +24,31 @@ export interface PlannerPort {
    * @returns the instants that were written, or the failure the controller reported.
    */
   place(request: PlannerPlaceRequest, signal?: AbortSignal): Promise<RemoteResult<PlannerPlacement>>
+  /**
+   * List the calling member's planner time blocks.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns ordered list of time blocks.
+   */
+  listBlocks?(signal?: AbortSignal): Promise<RemoteResult<readonly PlannerBlock[]>>
+  /**
+   * Create a new time block on the member's planner grid.
+   * @param request - block fields and instants.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the created time block.
+   */
+  createBlock?(request: PlannerCreateBlockRequest, signal?: AbortSignal): Promise<RemoteResult<PlannerBlock>>
+  /**
+   * Update an existing time block (move, resize, rename, or accept a proposal).
+   * @param request - block identifier and fields to update.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the updated time block.
+   */
+  updateBlock?(request: PlannerUpdateBlockRequest, signal?: AbortSignal): Promise<RemoteResult<PlannerBlock>>
+  /**
+   * Delete a time block from the member's planner grid.
+   * @param request - block identifier to delete.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns removed block identifier.
+   */
+  deleteBlock?(request: PlannerDeleteBlockRequest, signal?: AbortSignal): Promise<RemoteResult<{ readonly id: PlannerBlockId }>>
 }

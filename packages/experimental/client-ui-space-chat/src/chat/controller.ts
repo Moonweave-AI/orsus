@@ -5,6 +5,7 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-api-space-controller'
 import { BusError, type BusEnvelope, type BusTarget, type BusThread } from '@moonweaveai/dsh-experimental-agent-bus'
 import type {} from '@moonweaveai/dsh-experimental-org'
 import { ResidentId, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
@@ -14,12 +15,17 @@ import {
 } from '@moonweaveai/dsh-experimental-space-chat'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
+import { Remote, RemoteError, TypertRemoteService, principalOf } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
+import { CHAT_MAX_ATTACHMENTS, CHAT_MAX_ATTACHMENT_BYTES } from './types.ts'
 import type {
-  ChatCardView, ChatChannelList, ChatChannelView, ChatConvertRequest, ChatConvertResult, ChatDeliveryView,
-  ChatEscalateRequest, ChatFreezeRequest, ChatMemberView, ChatMessageView, ChatPostRequest, ChatPostResult,
-  ChatReassignRequest, ChatReassignResult, ChatFreezeResult, ChatEscalateResult, ChatTimeline, ChatTimelineRequest,
+  ChatAttachmentRequest, ChatFileInput, ChatReferencesRequest, ChatReferencesResult, ChatRefView, ChatCardView, ChatChannelList,
+  ChatChannelView, ChatConvertRequest, ChatConvertResult, ChatCreateChannelRequest,
+  ChatDeliveryView, ChatEscalateRequest, ChatFreezeRequest, ChatMarkReadRequest, ChatMarkReadResult, ChatMemberView,
+  ChatMessageView, ChatPostRequest,
+  ChatPostResult, ChatReassignRequest, ChatReassignResult, ChatFreezeResult, ChatEscalateResult, ChatTimeline,
+  ChatTimelineRequest, ChatRunView,
 } from './types.ts'
 
 /** Tunables of the chat page, set under `spaceChat` in the plugin configuration. */
@@ -84,12 +90,79 @@ export class SpaceChatController extends TypertRemoteService {
   async listChannels(signal: AbortSignal): Promise<ChatChannelList> {
     signal.throwIfAborted()
     const member = this.authenticate()
-    const channels = await this.guard(() => this.ctx.spaceChat.channels(actorOf(member)))
+    const actor = actorOf(member)
+    const [channels, unread] = await this.guard(() => [this.ctx.spaceChat.channels(actor), this.ctx.spaceChat.unreadCounts(actor)] as const)
+    signal.throwIfAborted()
+    this.assertCurrentMember(member)
     return {
+      candidates: this.channelCandidates(member),
       generatedAt: new Date().getTime(),
       viewerId: member.principalId,
-      channels: channels.map(channel => this.channelView(channel, member)),
+      channels: channels.map(channel => this.channelView(channel, member, unread.get(channel.id) ?? 0)),
     }
+  }
+
+  /**
+   * Create a channel with the calling member and selected members of the same Space.
+   * @param request - channel scope and optional additional resident or human members.
+   * @param signal - cancels the call before the channel is stored.
+   * @returns the created channel view.
+   */
+  @Remote
+  async createChannel(request: ChatCreateChannelRequest, signal: AbortSignal): Promise<ChatChannelView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const scopeRef = requireText(request, 'scopeRef', this.config.spaceChat.contentMaxChars)
+    const topic = request.topic
+    if (topic !== undefined && (typeof topic !== 'string' || topic.trim().length > 200)) throw invalidRequest('topic')
+    const scopeKind = request.scopeKind
+    switch (scopeKind) {
+      case 'space':
+        if (scopeRef !== member.spaceId) throw invalidRequest('scopeRef')
+        break
+      case 'list':
+      case 'project': {
+        const page = this.ctx.spaceRegistry.getPage(scopeRef)
+        if (page?.spaceId !== member.spaceId || page.lifecycle !== 'active') throw invalidRequest('scopeRef')
+        if (scopeKind === 'project' && page.project === undefined) throw invalidRequest('scopeRef')
+        if (scopeKind === 'list' && page.organizationRole !== 'collection') throw invalidRequest('scopeRef')
+        this.ctx.spaceRegistry.assertPageAction(scopeRef, member.principalId, 'read')
+        break
+      }
+      case 'group':
+        if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(scopeRef)) throw invalidRequest('scopeRef')
+        break
+      case 'dm':
+        break
+      default:
+        throw new RemoteError('gateway/bad-request', 'Invalid channel scopeKind.', {})
+    }
+    const candidates = this.channelCandidates(member)
+    const getMembers = (ids: unknown, kind: ChatMemberView['kind']): MemberRef[] => {
+      if (ids === undefined) return []
+      if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) throw invalidRequest('members')
+      return [...new Set(ids)].map((id) => {
+        if (!candidates.some(candidate => candidate.kind === kind && candidate.id === id)) throw invalidRequest('members')
+        return kind === 'agent' ? { kind, resident: ResidentId(id) } : { kind, principal: id }
+      })
+    }
+    const peers = [...getMembers(request.residentIds, 'agent'), ...getMembers(request.humanIds, 'human')]
+    const peer = peers[0]
+    if (scopeKind === 'dm' && (peers.length !== 1 || peer === undefined
+      || scopeRef !== (peer.kind === 'agent' ? peer.resident : peer.principal))) {
+      throw invalidRequest('scopeRef')
+    }
+    const members = [actorOf(member), ...peers]
+    if (scopeKind === 'group' && this.ctx.spaceChat.channels(actorOf(member))
+      .some(channel => channel.scope.kind === scopeKind && channel.scope.ref === scopeRef)) {
+      throw invalidRequest('scopeRef')
+    }
+    const created = await this.guard(() => this.ctx.spaceChat.createChannel({
+      scope: { kind: scopeKind, ref: scopeRef },
+      ...(topic === undefined ? {} : { topic: topic.trim() }),
+      members,
+    }))
+    return this.channelView(created, member, 0)
   }
 
   /**
@@ -103,27 +176,103 @@ export class SpaceChatController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.authenticate()
     const actor = actorOf(member)
-    const channelId = requireText(request, 'channelId', undefined)
-    const channel = this.ctx.spaceChat.channel(ChannelId(channelId), actor)
-    if (channel === undefined) {
-      throw new RemoteError('space-chat/rejected', 'The channel does not exist or you are not a member.', { source: 'chat', code: 'channel-not-found' })
-    }
-    const stored = await this.guard(() => this.ctx.spaceChat.messages(channel.id, actor))
+    const channel = this.readableChannel(ChannelId(requireText(request, 'channelId', undefined)), member)
+    const [stored, unread] = await this.guard(() => [
+      this.ctx.spaceChat.messages(channel.id, actor),
+      this.ctx.spaceChat.unreadCounts(actor).get(channel.id) ?? 0,
+    ] as const)
     const messages = stored.slice(-this.config.spaceChat.messageLimit)
     const projected = channel.projectionOf === undefined ? new Map<string, Projected>() : this.projected(channel)
+    const references = new Map<string, ChatRefView | undefined>()
+    const visible: ChatMessageView[] = []
+    for (const message of messages) {
+      const candidates: ChatRefView[] = []
+      for (const url of message.referenceUrls ?? []) {
+        signal.throwIfAborted()
+        if (!references.has(url)) references.set(url, await this.visibleContentReference(url, member))
+        const reference = references.get(url)
+        if (reference !== undefined) candidates.push(reference)
+      }
+      visible.push(this.messageView(message, projected, member, candidates))
+    }
     signal.throwIfAborted()
+    this.assertCurrentMember(member)
     return {
       generatedAt: new Date().getTime(),
-      channel: this.channelView(channel, member),
-      messages: messages.map(message => this.messageView(message, projected)),
+      channel: this.channelView(channel, member, unread),
+      messages: visible,
       truncated: stored.length > messages.length,
     }
   }
 
   /**
+   * Advance the verified member's read position through an existing message in their channel.
+   * @param request - channel and most recent delivered message.
+   * @param signal - cancels the call before the position is stored.
+   * @returns unread count after acknowledgment.
+   */
+  @Remote
+  async markRead(request: ChatMarkReadRequest, signal: AbortSignal): Promise<ChatMarkReadResult> {
+    signal.throwIfAborted()
+    const admitted = this.authenticate()
+    const actor = actorOf(admitted)
+    const channelId = ChannelId(requireText(request, 'channelId', undefined))
+    const through = ChatMessageId(requireText(request, 'throughMessageId', undefined))
+    this.readableChannel(channelId, admitted)
+    const unreadCount = await this.guard(() => this.ctx.spaceChat.markRead(channelId, through, actor, () => {
+      signal.throwIfAborted()
+      this.assertCurrentMember(admitted)
+    }))
+    return { unreadCount }
+  }
+
+  /**
+   * Discover readable Space content that can be referenced in this channel.
+   * @param request - channel and search query.
+   * @param signal - cancels the search.
+   * @returns current readable file, page, and bound Session candidates.
+   */
+  @Remote
+  async listReferences(request: ChatReferencesRequest, signal: AbortSignal): Promise<ChatReferencesResult> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    this.readableChannel(ChannelId(requireText(request, 'channelId', undefined)), member)
+    if (typeof request.query !== 'string' || request.query.length > 256) throw invalidRequest('query')
+    const space = this.ctx.get('spaceController')
+    if (space === undefined) throw invalidRequest('references')
+    const result = await space.referenceCandidates({ query: request.query, actorId: member.principalId, spaceId: member.spaceId })
+    signal.throwIfAborted()
+    this.assertCurrentMember(member)
+    return { items: result.candidates.flatMap(candidate => candidate.kind === 'project' ? [] : [{
+      url: candidate.url, label: candidate.label, kind: candidate.kind === 'session' ? 'session' : 'file',
+    }]) }
+  }
+
+  /**
+   * Return a file stored with a message visible to this channel member.
+   * @param request - channel, message, and attachment identities.
+   * @param signal - cancels the read.
+   * @returns the selected bytes and their file metadata.
+   */
+  @Remote
+  async getAttachment(request: ChatAttachmentRequest, signal: AbortSignal): Promise<ChatFileInput> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const channel = this.readableChannel(ChannelId(requireText(request, 'channelId', undefined)), member)
+    const messageId = requireText(request, 'messageId', undefined)
+    const attachmentId = requireText(request, 'attachmentId', undefined)
+    const messages = await this.guard(() => this.ctx.spaceChat.messages(channel.id, actorOf(member)))
+    const attachment = messages.find(item => item.id === messageId)?.attachments?.find(item => item.id === attachmentId)
+    signal.throwIfAborted()
+    this.assertCurrentMember(member)
+    if (attachment === undefined) throw invalidRequest('attachment')
+    return { fileName: attachment.fileName, mediaType: attachment.mediaType, data: attachment.data }
+  }
+
+  /**
    * Post a message as the calling member. The message is stored even when a resident delivery fails; every
    * resident's outcome is in the result and none is dropped.
-   * @param request - channel id and message text.
+   * @param request - channel, text, selected files, and optional reply or content references.
    * @param signal - cancels the call before the message is stored.
    * @returns the stored message and per-resident delivery results.
    */
@@ -131,21 +280,38 @@ export class SpaceChatController extends TypertRemoteService {
   async post(request: ChatPostRequest, signal: AbortSignal): Promise<ChatPostResult> {
     signal.throwIfAborted()
     const member = this.authenticate()
-    const channelId = requireText(request, 'channelId', undefined)
-    const content = requireText(request, 'content', this.config.spaceChat.contentMaxChars)
+    const channel = ChannelId(requireText(request, 'channelId', undefined))
     const actor = actorOf(member)
-    const channel = ChannelId(channelId)
+    const attachments = selectedFiles(request.attachments)
+    const urls = request.references ?? []
+    if (!Array.isArray(urls) || urls.length > CHAT_MAX_ATTACHMENTS || urls.some(url => typeof url !== 'string' || url.length > 4096)) {
+      throw invalidRequest('references')
+    }
+    const content = request.content
+    if (typeof content !== 'string' || content.length > this.config.spaceChat.contentMaxChars
+      || (content.trim() === '' && attachments.length === 0 && urls.length === 0)) throw invalidRequest('content')
+    this.readableChannel(channel, member)
+    const references: ChatRefView[] = []
+    for (const url of new Set<string>(urls)) {
+      const reference = await this.visibleContentReference(url, member)
+      if (reference === undefined) throw invalidRequest('references')
+      references.push(reference)
+    }
     const reply = request.replyTo === undefined ? undefined : requireText(request, 'replyTo', 256)
     if (reply !== undefined) {
       const messages = await this.guard(() => this.ctx.spaceChat.messages(channel, actor))
       if (!messages.some(message => message.id === reply)) throw invalidRequest('replyTo')
       signal.throwIfAborted()
     }
+    signal.throwIfAborted()
+    this.assertCurrentMember(member)
     const posted = await this.guard(() => this.ctx.spaceChat.postMessage(actor, {
       channelId: channel, content, ...(reply === undefined ? {} : { refs: [{ kind: 'message' as const, id: reply }] }),
+      ...(attachments.length === 0 ? {} : { attachments }),
+      ...(references.length === 0 ? {} : { referenceUrls: references.map(reference => reference.id) }),
     }))
     return {
-      message: this.messageView(posted.message, new Map()),
+      message: this.messageView(posted.message, new Map(), member, references),
       deliveries: posted.deliveries.map(delivery => this.deliveryView(delivery)),
     }
   }
@@ -220,12 +386,58 @@ export class SpaceChatController extends TypertRemoteService {
     return { threadId: receipt.thread.id, threadState: receipt.thread.state, target }
   }
 
+  private channelCandidates(viewer: VerifiedSpaceMember): ChatMemberView[] {
+    const people = this.ctx.spaceRegistry.listMembers(viewer.spaceId).flatMap((member): ChatMemberView[] => {
+      if (member.principalId === viewer.principalId) return []
+      const principal = this.ctx.spaceRegistry.getPrincipal(member.principalId)
+      if (principal?.kind !== 'local-user' && principal?.kind !== 'account') return []
+      return [{ kind: 'human', id: principal.id, name: principal.displayName }]
+    })
+    const residents = this.ctx.residents.list().filter(resident =>
+      resident.state !== 'archived' && resident.charter.personaPage.spaceId === viewer.spaceId)
+      .map(resident => this.memberView({ kind: 'agent', resident: resident.id }))
+    return [...people, ...residents]
+  }
+
   private authenticate(): VerifiedSpaceMember {
     const invocation = this.ctx.invocation
     if (invocation === undefined) throw unauthenticated('invocation context is missing')
     const member = this.ctx.verifiedSpaceMember(invocation.peer)
     if (member === undefined) throw unauthenticated('authenticated Space member peer is required')
     return member
+  }
+
+  private assertCurrentMember(admitted: VerifiedSpaceMember): void {
+    const current = this.authenticate()
+    if (current.principalId !== admitted.principalId || current.spaceId !== admitted.spaceId) {
+      throw unauthenticated('authenticated Space member peer changed')
+    }
+  }
+
+  private readableChannel(id: ReturnType<typeof ChannelId>, member: VerifiedSpaceMember): ChatChannel {
+    const channel = this.ctx.spaceChat.channel(id, actorOf(member))
+    if (channel === undefined) {
+      throw new RemoteError('space-chat/rejected', 'The channel does not exist or you are not a member.', { source: 'chat', code: 'channel-not-found' })
+    }
+    return channel
+  }
+
+  private async visibleContentReference(url: string, viewer: VerifiedSpaceMember): Promise<ChatRefView | undefined> {
+    const target = parseContentReferenceLink(url)
+    const space = this.ctx.get('spaceController')
+    if (target === null || space === undefined || contentReferenceLink(target) !== url) return undefined
+    if (target.type === 'session') {
+      const bound = this.ctx.spaceRegistry.sessionBindings(viewer.principalId)
+        .some(binding => binding.sessionId === target.sessionId && binding.spaceId === viewer.spaceId)
+      if (!bound) return undefined
+    } else if (target.spaceId !== viewer.spaceId) return undefined
+    try {
+      const resolved = await space.resolveContentReference({ actorId: viewer.principalId, reference: target })
+      return { kind: 'reference', id: resolved.url, label: resolved.title }
+    } catch (error) {
+      if (error instanceof RemoteError && error.code === 'space-reference/unavailable') return undefined
+      throw error
+    }
   }
 
   private async guard<T>(run: () => T | Promise<T>): Promise<T> {
@@ -238,27 +450,49 @@ export class SpaceChatController extends TypertRemoteService {
     }
   }
 
-  private channelView(channel: ChatChannel, viewer: VerifiedSpaceMember): ChatChannelView {
+  private channelView(channel: ChatChannel, viewer: VerifiedSpaceMember, unreadCount: number): ChatChannelView {
     const circle = channel.projectionOf === undefined ? undefined : this.ctx.org.circle(channel.projectionOf)
     return {
       id: channel.id,
       name: circle?.name ?? channel.scope.ref,
+      ...(channel.topic === undefined ? {} : { topic: channel.topic }),
       scopeKind: channel.scope.kind,
       members: channel.members.map(member => this.memberView(member)),
       projection: channel.projectionOf !== undefined,
       canConvert: channel.scope.kind === 'space' && channel.scope.ref === viewer.spaceId,
+      unreadCount,
     }
   }
 
-  private messageView(message: ChatMessage, projected: ReadonlyMap<string, Projected>): ChatMessageView {
+  private visibleRuns(message: ChatMessage, viewer: VerifiedSpaceMember): readonly ChatRunView[] {
+    if (principalOf(this.ctx.invocation) !== undefined) return []
+    return (message.runs ?? []).flatMap((run): ChatRunView[] => {
+      const resident = this.ctx.residents.get(run.resident)
+      if (resident?.charter.personaPage.spaceId !== viewer.spaceId) return []
+      const thread = this.ctx.residents.threads(run.resident)
+        .find(candidate => candidate.sessionId === run.sessionId && candidate.topicKey === `chat:${message.channelId}`)
+      if (thread === undefined) return []
+      return [{ sessionId: thread.sessionId, resident: this.memberView({ kind: 'agent', resident: run.resident }),
+        canApprove: run.via === 'direct' }]
+    })
+  }
+
+  private messageView(
+    message: ChatMessage, projected: ReadonlyMap<string, Projected>, viewer: VerifiedSpaceMember, references: readonly ChatRefView[],
+  ): ChatMessageView {
     const taskId = message.refs.find(ref => ref.kind === 'task')?.id
+    const runs = this.visibleRuns(message, viewer)
     const source = message.envelopeId === undefined ? undefined : projected.get(message.envelopeId)
     return {
       id: message.id,
       author: this.memberView(message.author),
       content: message.content,
       createdAt: message.createdAt,
-      refs: message.refs.map(ref => ({ kind: ref.kind, id: ref.id })),
+      refs: [...message.refs.map(ref => ({ kind: ref.kind, id: ref.id })), ...references],
+      ...(message.attachments === undefined ? {} : { attachments: message.attachments.map(({ id, fileName, mediaType, data }) => ({
+        id, fileName, mediaType, byteSize: Buffer.byteLength(data, 'base64'),
+      })) }),
+      ...(runs.length === 0 ? {} : { runs }),
       ...message.editedAt === undefined ? {} : { editedAt: message.editedAt },
       ...taskId === undefined ? {} : { taskId },
       ...source === undefined ? {} : { card: this.cardView(source) },
@@ -325,7 +559,28 @@ export class SpaceChatController extends TypertRemoteService {
   }
 }
 
-function actorOf(member: VerifiedSpaceMember): MemberRef {
+function selectedFiles(value: unknown): readonly ChatFileInput[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > CHAT_MAX_ATTACHMENTS) throw invalidRequest('attachments')
+  let size = 0
+  return value.map((item: unknown) => {
+    if (item === null || typeof item !== 'object' || !('fileName' in item) || !('mediaType' in item) || !('data' in item)) {
+      throw invalidRequest('attachments')
+    }
+    const { fileName, mediaType, data } = item
+    if (typeof fileName !== 'string' || fileName.trim() === '' || fileName.length > 255 || /[\x00-\x1f\x7f/\\]/.test(fileName)
+      || typeof mediaType !== 'string' || mediaType.length > 128 || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(mediaType)
+      || typeof data !== 'string' || data.length > Math.ceil(CHAT_MAX_ATTACHMENT_BYTES / 3) * 4) {
+      throw invalidRequest('attachments')
+    }
+    const bytes = Buffer.from(data, 'base64')
+    size += bytes.length
+    if (size > CHAT_MAX_ATTACHMENT_BYTES || bytes.toString('base64') !== data) throw invalidRequest('attachments')
+    return { fileName, mediaType, data }
+  })
+}
+
+function actorOf(member: VerifiedSpaceMember): Extract<MemberRef, { kind: 'human' }> {
   return { kind: 'human', principal: member.principalId }
 }
 

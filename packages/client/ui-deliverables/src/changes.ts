@@ -11,6 +11,12 @@ export const CHANGES_DIFF_PATH = '/api/changes.diff'
 /** Authenticated POST route for opening a changed file on the Host desktop. */
 export const CHANGES_OPEN_PATH = '/api/changes.open'
 
+/** Authenticated route reading and updating marks for a turn's already-applied file changes. */
+export const CHANGES_REVIEW_PATH = '/api/changes.review'
+
+/** A reversible acknowledgement request for the summary's canonical file sequence. */
+export type ChangeReviewMutation = { action: 'all' | 'clear' } | { action: 'mark'; index: number; reviewed: boolean }
+
 /**
  * Browser-relative form of {@link CHANGED_FILES_PATH}; see
  * .agents/notes/implemented/architecture/2026-09-14-web-document-relative-app-routes.md.
@@ -109,7 +115,17 @@ export function isChangesEvent(value: unknown): value is { turn: number } {
  * @returns document-relative summary route.
  */
 export function changesSummaryUrl(sessionId: SessionId, seq: number): string {
-  return `${CHANGED_FILES_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq) })}`
+  return `${CHANGED_FILES_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq), onExpired: 'empty' })}`
+}
+
+/**
+ * Address the acknowledgements for the same immutable announcement as the comparisons.
+ * @param sessionId - owning Session.
+ * @param seq - event sequence.
+ * @returns document-relative review route.
+ */
+export function changesReviewUrl(sessionId: SessionId, seq: number): string {
+  return `${CHANGES_REVIEW_PATH.slice(1)}?${new URLSearchParams({ sessionId, seq: String(seq) })}`
 }
 
 /**

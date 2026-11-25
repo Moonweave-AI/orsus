@@ -8,6 +8,7 @@
   "files": [
     "src/index.ts",
     "src/organization-access.ts",
+    "src/daily-spend.ts",
     "src/chart/controller.ts",
     "src/chart/status.ts",
     "src/chart/types.ts",
@@ -20,11 +21,15 @@
     { "path": "../../core/agent" },
     { "path": "../../typert/protocol" },
     { "path": "../../workspace/space" },
+    { "path": "../budget" },
     { "path": "../duty" },
     { "path": "../human-inbox" },
     { "path": "../org" },
     { "path": "../resident" },
     { "path": "../space-peer-auth/tsconfig.host.json" },
-    { "path": "../workforce" }
+    { "path": "../workforce" },
+    { "path": "../../api/session-controller/tsconfig.host.json" },
+    { "path": "../../session/session-persistence" },
+    { "path": "../../core/session" }
   ]
 }

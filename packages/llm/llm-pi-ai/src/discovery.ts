@@ -5,8 +5,8 @@
  * A route the installed pi-ai catalog ships is answered **from that catalog**,
  * with no network call at all: pi-ai's registry is the authoritative list for
  * its own providers, and it carries the capacities a listing endpoint would
- * not disclose. Only a route the catalog does not describe — a gateway, a
- * self-hosted server — is interrogated over the wire.
+ * not disclose. A connection test and a route absent from the catalog use
+ * the provider's model listing endpoint.
  *
  * Neither path is a catalog refresh. Nothing here is stored: the request
  * carries a draft the user is still editing, and the reply is candidate
@@ -250,6 +250,10 @@ function usableProbeKey(raw: string): string {
 
 /** Host-owned profile inputs that a configuration draft deliberately omits. */
 export interface StoredModelDiscoveryProfile {
+  /** Configured endpoint, when it differs from the provider's bundled endpoint. */
+  readonly baseURL?: string | undefined
+  /** Configured wire protocol, when the profile specifies one. */
+  readonly api?: string | undefined
   /** Deployment headers configured on the named route. */
   readonly headers: Readonly<Record<string, string>> | undefined
   /** Resolve the named route's credential only when the draft carries none. */
@@ -270,26 +274,33 @@ export async function discoverModels(
   request: LlmModelDiscoveryOperation,
   storedProfile?: () => StoredModelDiscoveryProfile | undefined,
 ): Promise<readonly LlmDiscoveredModel[]> {
-  // A catalog route already has its answer, and a better one: the installed
-  // entries carry context windows and output caps no listing endpoint reports.
-  if (request.provider !== undefined) {
-    const installed = catalogModels(request.provider)
-    if (installed.size > 0) {
-      return [...installed.values()].map(model => ({
-        id: model.id,
-        name: model.name,
-        contextWindow: model.contextWindow,
-        maxTokens: model.maxTokens,
-        inputModalities: [...model.input],
-      }))
-    }
+  const installed = request.provider === undefined ? undefined : catalogModels(request.provider)
+  if (request.networkOnly !== true && installed !== undefined && installed.size > 0) {
+    return [...installed.values()].map(model => ({
+      id: model.id,
+      name: model.name,
+      contextWindow: model.contextWindow,
+      maxTokens: model.maxTokens,
+      inputModalities: [...model.input],
+    }))
   }
-  if (request.baseURL === undefined || request.baseURL.length === 0) {
+  const profile = request.networkOnly === true ? storedProfile?.() : undefined
+  const catalogModel = installed?.values().next().value
+  const configuredURL = profile?.baseURL ?? catalogModel?.baseUrl
+  const baseURL = request.baseURL ?? (request.networkOnly === true ? configuredURL : undefined)
+  if (baseURL === undefined || baseURL.length === 0) {
     throw new LlmError(
       `pi-ai ships no catalog for provider "${request.provider ?? ''}", so its models can only come from its`
       + " endpoint; set a baseURL, or enter this provider's models by hand",
       'DISCOVERY_FAILED',
     )
+  }
+  if (request.networkOnly === true) {
+    const parsed = URL.parse(baseURL)
+    if (parsed === null || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
+      || parsed.username !== '' || parsed.password !== '' || parsed.search !== '' || parsed.hash !== '') {
+      throw new LlmError('model discovery needs an HTTP(S) endpoint without credentials, a query, or a fragment', 'DISCOVERY_FAILED')
+    }
   }
   // A draft that has not chosen a protocol yet is asked as OpenAI Chat
   // Completions: it is the shape a gateway is overwhelmingly likely to speak,
@@ -297,20 +308,23 @@ export async function discoverModels(
   // the action from the case it exists for. The cost is a misdirected message
   // when the endpoint speaks something else (an Anthropic gateway answers 401,
   // which reads as a credential problem), and hand-entry remains the way out.
-  const api = request.api ?? 'openai-completions'
+  const api = request.api ?? (request.networkOnly === true ? profile?.api ?? catalogModel?.api : undefined) ?? 'openai-completions'
   if (!LISTABLE_PROTOCOLS.has(api)) {
     throw new LlmError(
       `pi-ai protocol "${api}" has no model listing this build can read; enter this provider's models by hand`,
       'DISCOVERY_UNSUPPORTED',
     )
   }
-  const url = listingUrl(request.baseURL, api)
+  const url = listingUrl(baseURL, api)
   // A key typed into the form wins: it may replace the stored key that is
   // failing. The stored profile is asked past the catalog and protocol checks,
   // and its credential resolver remains lazy so a typed key cannot fail over a
   // stored credential it supersedes. A route may still authenticate through a
   // deployment-owned Authorization header when neither key exists.
-  const stored = storedProfile?.()
+  // Only the configured endpoint receives stored authorization on a live test.
+  const stored = request.networkOnly === true
+    ? (configuredURL === baseURL ? profile : undefined)
+    : storedProfile?.()
   const supplied = request.apiKey ?? await stored?.resolveApiKey()
   const apiKey = supplied === undefined ? undefined : usableProbeKey(supplied)
   let response: Response
@@ -327,6 +341,7 @@ export async function discoverModels(
     response = await fetch(url, {
       method: 'GET',
       headers,
+      ...request.networkOnly === true ? { redirect: 'error' as const } : {},
       ...request.signal === undefined ? {} : { signal: request.signal },
     })
   } catch (error: unknown) {

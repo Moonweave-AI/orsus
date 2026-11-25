@@ -59,19 +59,19 @@ export async function qualifyUpdateDialogs(root, fixture) {
         buttons: [...document.querySelectorAll('#actions button')].map(button => button.textContent),
         width: document.querySelector('main').getBoundingClientRect().width,
         radius: getComputedStyle(document.querySelector('main')).borderRadius,
-        primary: getComputedStyle(document.querySelector('.primary')).backgroundColor,
         focused: document.activeElement.id, isolated: typeof window.require === 'undefined',
       })`)
-      assert.deepEqual(view, { title: options.message, detail: options.detail, buttons: options.buttons,
-        width: 380, radius: '24px', primary: 'rgb(15, 17, 21)', focused: 'dialog', isolated: true })
-      assert.equal(await parent.webContents.executeJavaScript('getComputedStyle(document.body).filter'), 'none')
+      assert.deepEqual(view, { title: options.message, detail: options.detail, buttons: [...options.buttons].reverse(),
+        width: 480, radius: '12px', focused: 'close', isolated: true })
+      assert.equal(await parent.webContents.executeJavaScript('getComputedStyle(document.body).filter'), 'blur(2.5px)')
       assert.equal(f.installations.length, 0)
       assert.equal(await window.webContents.executeJavaScript(`
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
-        document.activeElement.id`), 'close')
-      assert.equal(await window.webContents.executeJavaScript(`
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true }));
         document.activeElement.textContent`), options.buttons.at(-1))
+      assert.equal(await window.webContents.executeJavaScript(`
+        document.getElementById('close').focus();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true }));
+        document.activeElement.textContent`), options.buttons[0])
       await window.webContents.executeJavaScript("document.getElementById('dialog').focus()")
       const name = active ? 'update-active-tasks.png' : 'update-ready.png'
       await writeFile(join(root, name), (await window.webContents.capturePage()).toPNG())
@@ -85,6 +85,7 @@ export async function qualifyUpdateDialogs(root, fixture) {
       const result = await pending
       await closed
       assert.equal(window.isDestroyed(), true)
+      assert.equal(await parent.webContents.executeJavaScript('getComputedStyle(document.body).filter'), 'none')
       assert.equal(result.phase, active ? 'installing' : 'ready')
       assert.equal(f.installations.length, active ? 1 : 0)
     }

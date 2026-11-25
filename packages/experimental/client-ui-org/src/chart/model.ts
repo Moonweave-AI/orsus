@@ -45,6 +45,13 @@ export interface FailureMessage {
  */
 export function failureMessage(error: RemoteFailure): FailureMessage {
   if (error.code === 'org-chart/unauthenticated') return { key: 'error.unauthenticated' }
+  if (error.code === 'org-chart/invalid-circle') return { key: 'circle.invalid' }
+  if (error.code === 'org-chart/circle-change-refused') {
+    const key = `circle.failure.${error.details.reason}` as const
+    return { key }
+  }
+  if (error.code === 'org-chart/invalid-role') return { key: 'role.invalid' }
+  if (error.code === 'org-chart/invalid-assignment') return { key: 'role.assignmentInvalid' }
   if (error.code === 'org-chart/forbidden') return { key: 'error.forbidden' }
   console.error(`[client-ui-org] organization chart: unmapped Remote failure ${error.code}`, error)
   return { key: 'error.generic' }

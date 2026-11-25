@@ -23,8 +23,8 @@
 
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, IconPlusOutlineRegular, Modal, SegmentedControl } from '@moonweaveai/dsh-client-ui-primitives'
-import type { InjectFace, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import { Button, IconPlusOutlineRegular, Modal, SegmentedControl, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
+import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/dsh-api-remotes/client'
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
@@ -73,6 +73,7 @@ type ModelsRenderSlot = PropsRenderSlots<ModelsChildSlots>['renderSlot']
  * direct render that forgets it fails to compile instead of mounting nothing.
  */
 export type ModelsSectionProps = Partial<InjectFace<ModelsSectionInjected>> & PropsRenderSlots<ModelsChildSlots>
+  & Pick<PropsRuntime<'settings.section'>, 'fullPage'>
 
 type ModelsSectionFace = InjectFace<ModelsSectionInjected>
 
@@ -115,7 +116,7 @@ interface CatalogDraft {
 /** Values that vary around the shared provider-editor rendering. */
 interface ProviderEditorRenderProps extends Pick<
   ProviderEditorProps,
-  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose'
+  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose' | 'hideTitle' | 'testConnection' | 'onBusyChange'
 > {
   target: EditorTarget
   row: ProviderRow
@@ -253,10 +254,14 @@ export function ModelsSection(props: ModelsSectionProps): ReactNode {
     controller === undefined || useSnapshot === undefined || operations === undefined
     || schema === undefined || t === undefined
   ) return null
-  return <Loaded injected={{ controller, useSnapshot, operations, schema, t }} renderSlot={renderSlot} />
+  return <Loaded injected={{ controller, useSnapshot, operations, schema, t }} renderSlot={renderSlot} fullPage={props.fullPage === true} />
 }
 
-function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderSlot: ModelsRenderSlot }): ReactNode {
+function Loaded({ injected, renderSlot, fullPage }: {
+  injected: ModelsSectionFace
+  renderSlot: ModelsRenderSlot
+  fullPage: boolean
+}): ReactNode {
   const { controller, operations, schema, t } = injected
   const snapshot = injected.useSnapshot(value => value)
   const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'cantilune-account'
@@ -273,6 +278,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   /** Whether each add panel has a write or an interrogation in flight. */
   const [catalogBusy, setCatalogBusy] = useState(false)
   const [customBusy, setCustomBusy] = useState(false)
+  const [editBusy, setEditBusy] = useState(false)
   /** Base of the add card's tab and panel ids. */
   const addId = useId()
   const [deleteTarget, setDeleteTarget] = useState<EditorTarget | undefined>(undefined)
@@ -300,6 +306,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
     setAddOpen(false)
     setCatalogBusy(false)
     setCustomBusy(false)
+    setEditBusy(false)
   }
 
   const closeEditor = (changed: boolean, target: ProviderIdentity): void => {
@@ -357,7 +364,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   if (!hasReadySnapshot && state.status !== 'ready') {
     return (
       <div className={styles['section']}>
-        <h2 className={styles['title']}>{t('title')}</h2>
+        {!fullPage && <h2 className={styles['title']}>{t('title')}</h2>}
         <p className={styles['intro']}>{t('intro')}</p>
       </div>
     )
@@ -421,11 +428,29 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   const addRow = draft === undefined
     ? undefined
     : state.rows.find(row => row.entry.provider === draft.target.provider)
+  const addButton = catalogOffered || customOffered ? (
+    <button type="button" className={styles['addButton']}
+      disabled={!state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled)}
+      onClick={() => {
+        if (controller.store.getSnapshot().status !== 'ready') return
+        const first = addable[0]
+        const initial: AddMode = catalogEnabled ? 'catalog' : 'custom'
+        setSavedTarget(undefined)
+        setEditing(first === undefined ? undefined : targetOf(first.row))
+        setAddMode(initial)
+        setVisited(new Set([initial]))
+        setAddOpen(true)
+      }}>
+      <IconPlusOutlineRegular size={14} />
+      {t('add')}
+    </button>
+  ) : null
 
   return (
-    <div className={styles['section']}>
-      <h2 className={styles['title']}>{t('title')}</h2>
+    <div className={styles['section']} data-full-page={fullPage || undefined}>
+      {!fullPage && <h2 className={styles['title']}>{t('title')}</h2>}
       <p className={styles['intro']}>{t('intro')}</p>
+      {fullPage && <div className={styles['providerHeader']}><h3>{t('providers')}</h3>{addButton}</div>}
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
       {savedIdentity === undefined
         ? null
@@ -472,10 +497,16 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
           const credentialMissing = !credentialConfigured
             && row.apiKeyEnv !== undefined
             && row.credential?.configured === false
+          const editor = open ? renderProviderEditor({
+            target, row, namespace, schema, operations, t, readOnly: !state.writable,
+            hideTitle: fullPage, testConnection: fullPage, onBusyChange: setEditBusy,
+            onClose: (changed) => { closeEditor(changed, target) },
+          }) : null
           return (
             <li key={row.entry.provider} className={styles['rowCard']}>
               <div className={styles['rowHead']}>
                 <span className={styles['rowIdentity']}>
+                  {fullPage && <span className={styles['providerMark']} aria-hidden="true">{row.entry.displayName.slice(0, 1)}</span>}
                   <span className={styles['rowName']}>{row.entry.displayName}</span>
                   {/* Only the adapter can tell a hand-declared route from a
                       shipped one it also has a stored profile for, so the tag
@@ -561,25 +592,15 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 { provider: row.entry, configured: row.configured, keyConfigured: keyConfiguredOf(row) },
                 { entryKey: row.entry.settingsNs },
               )}
-              {open
-                ? renderProviderEditor({
-                  target,
-                  row,
-                  namespace,
-                  schema,
-                  operations,
-                  t,
-                  readOnly: !state.writable,
-                  onClose: (changed) => { closeEditor(changed, target) },
-                })
-                : null}
+              {fullPage && open ? <Sheet open title={providerCopy(t('editProvider'), target)} closeLabel={t('close')}
+                onClose={() => { if (!editBusy) closeEditor(false, target) }}>{editor}</Sheet> : editor}
             </li>
           )
         })}
       </ul>
       <div className={styles['addBlock']}>
-        {addOpen
-          ? (
+        {addOpen ? (() => {
+          const addEditor = (
             <div className={styles['addCard']}>
               <div className={styles['addModes']}>
                 {bothOffered
@@ -655,6 +676,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       provider={draft.target.provider}
                       displayName={draft.target.displayName}
                       hideTitle
+                      testConnection={fullPage}
                       namespace={draft.namespace}
                       schema={schema}
                       settingsPath={draft.target.settingsPath}
@@ -692,6 +714,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       reasoningLevels={reasoningLevels}
                       revision={piAi.revision}
                       operations={operations}
+                      testConnection={fullPage}
                       t={t}
                       readOnly={!state.writable}
                       onClose={(changed) => {
@@ -705,32 +728,9 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                 : null}
             </div>
           )
-          : catalogOffered || customOffered
-            ? (
-              // One entry for both ways to gain a provider; the card behind it
-              // splits them. Full width, so it lines up with the rows above.
-              <div className={styles['addActions']}>
-                <button
-                  type="button"
-                  className={styles['addButton']}
-                  disabled={!state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled)}
-                  onClick={() => {
-                    if (controller.store.getSnapshot().status !== 'ready') return
-                    const first = addable[0]
-                    const initial: AddMode = catalogEnabled ? 'catalog' : 'custom'
-                    setSavedTarget(undefined)
-                    setEditing(first === undefined ? undefined : targetOf(first.row))
-                    setAddMode(initial)
-                    setVisited(new Set([initial]))
-                    setAddOpen(true)
-                  }}
-                >
-                  <IconPlusOutlineRegular size={14} />
-                  {t('add')}
-                </button>
-              </div>
-            )
-            : null}
+          return fullPage ? <Sheet open title={t('add')} closeLabel={t('close')}
+            onClose={() => { if (!switchLocked) closeAdd() }}>{addEditor}</Sheet> : addEditor
+        })() : !fullPage && addButton !== null ? <div className={styles['addActions']}>{addButton}</div> : null}
       </div>
       {renderSlot('settings.models.footer', {})}
       <Modal

@@ -112,6 +112,8 @@ export interface MessageSourceMap {
   model: ModelMessageSource
   tool: ToolMessageSource
   'system-prompt': SystemPromptMessageSource
+  /** Runtime snapshot or clearing notice written by the Agent loop. */
+  'runtime-context': { kind: 'runtime-context' } & ContextFormed
 }
 
 /**

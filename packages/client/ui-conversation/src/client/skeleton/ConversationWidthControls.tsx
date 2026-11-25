@@ -6,6 +6,7 @@ import css from './ConversationRoot.module.css'
 const WIDTH_PREF_KEY = 'dsh.conversation.contentWidth'
 /** Floor for a dragged content width; matches the layout center-column minimum. */
 const CONTENT_MIN = 640
+const DEFAULT_CONTENT_WIDTH = 688
 /** Horizontal room reserved for both handles and their safe edge zones. */
 const CONTENT_EDGE_BUDGET = 176
 const WHEEL_DELTA_LINE = 1
@@ -23,8 +24,7 @@ function readWidthPreference(): number | null {
 /** Resolve the width displayed for one measured Conversation column. */
 function resolveContentWidth(columnWidth: number, preference: number | null): number {
   const max = Math.max(CONTENT_MIN, columnWidth - CONTENT_EDGE_BUDGET)
-  if (preference !== null) return Math.min(Math.max(preference, CONTENT_MIN), max)
-  return Math.max(680, Math.min(columnWidth * 0.64, 920))
+  return Math.min(Math.max(preference ?? DEFAULT_CONTENT_WIDTH, CONTENT_MIN), max)
 }
 
 /** Convert a wheel event's vertical delta to scrollport pixels. */
@@ -139,6 +139,7 @@ export function ConversationWidthControls({ container, phase }: ConversationWidt
     const column = container.offsetWidth
     target.style.setProperty('--dsh-conversation-column-width', `${column}px`)
     const preference = readWidthPreference()
+    target.style.setProperty('--dsh-chat-default-width', `${resolveContentWidth(column, null)}px`)
     if (preference === null) target.style.removeProperty('--dsh-chat-user-width')
     else target.style.setProperty('--dsh-chat-user-width', `${resolveContentWidth(column, preference)}px`)
   }, [])
@@ -152,7 +153,7 @@ export function ConversationWidthControls({ container, phase }: ConversationWidt
   }, [container, publishWidths])
 
   const onStart = useCallback((): number => {
-    if (container === null) return 680
+    if (container === null) return DEFAULT_CONTENT_WIDTH
     return resolveContentWidth(container.offsetWidth, readWidthPreference())
   }, [container])
   const onDrag = useCallback((width: number): void => {

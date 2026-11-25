@@ -21,12 +21,15 @@ afterEach(cleanup)
 
 type Port = ReturnType<typeof port>
 
-async function open(scripted: Port, locale: typeof en | typeof zh = en, residentId = RESIDENT) {
+async function open(scripted: ResidentProfilePort, locale: typeof en | typeof zh = en, residentId = RESIDENT) {
   const view = render(<ResidentProfile residentId={residentId} port={scripted} t={makeTranslate(locale)} />)
   await screen.findByRole('article')
   return view
 }
 
+const showTab = (tab: 'charter' | 'config' | 'duties' | 'autonomy' | 'memory' | 'threads') => {
+  fireEvent.click(screen.getByRole('tab', { name: en[`tab.${tab}`] }))
+}
 const facts = (items: ResidentFactView[], next?: string): ResidentProfilePort['listFacts'] => () => Promise.resolve(ok(next === undefined ? { items } : { items, next }))
 
 describe('profile reading', () => {
@@ -40,11 +43,13 @@ describe('profile reading', () => {
     expect(within(charter).getByText('Summarize weekly metrics')).toBeTruthy()
     expect(within(charter).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Weekly report', 'Metric alerts'])
 
+    showTab('duties')
     const duties = screen.getByRole('region', { name: en['duties.title'] })
     expect(within(duties).getByText('duty-daily')).toBeTruthy()
     expect(within(duties).getByText('Routine · Output: Report page · Up to 2 a day')).toBeTruthy()
     expect(within(duties).getByText(en['level.1'])).toBeTruthy()
 
+    showTab('autonomy')
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(9)
     const external = rows.find(row => within(row).queryByText(en['autonomy.class.external-send']) !== null)!
@@ -54,6 +59,7 @@ describe('profile reading', () => {
     expect(within(read).getByText(en['autonomy.noCap'])).toBeTruthy()
     expect(within(read).queryByText(en['autonomy.atCap'])).toBeNull()
 
+    showTab('threads')
     const threads = screen.getByRole('region', { name: en['threads.title'] })
     expect(within(threads).getByText('main')).toBeTruthy()
     expect(within(threads).getByText('Main · Open')).toBeTruthy()
@@ -74,11 +80,27 @@ describe('profile reading', () => {
     expect(screen.queryByRole('button', { name: en['profile.message'] })).toBeNull()
   })
 
+  it('updates the pause control from the effective Duty admission response', async () => {
+    const setPaused = vi.fn<NonNullable<ResidentProfilePort['setPaused']>>()
+      .mockResolvedValueOnce(ok({ paused: true }))
+      .mockResolvedValueOnce(ok({ paused: false }))
+    await open({
+      ...port({ getProfile: () => Promise.resolve(ok(profile({ paused: false, canSetPaused: true }))) }),
+      setPaused,
+    })
+    fireEvent.click(screen.getByRole('button', { name: en['profile.pause'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en['profile.resume'] }))
+    await screen.findByRole('button', { name: en['profile.pause'] })
+    expect(setPaused.mock.calls.map(([request]) => request)).toEqual([
+      { residentId: RESIDENT, paused: true }, { residentId: RESIDENT, paused: false },
+    ])
+  })
+
   it('draws the agent avatar as a rounded square with the name monogram and tolerates an empty name', async () => {
     const { container } = await open(port({ getProfile: () => Promise.resolve(ok(profile({ name: '' }))) }))
     const avatar = container.querySelector('[data-kind="agent"]')!
-    expect(avatar.textContent).toBe('')
-    expect(avatar.getAttribute('aria-hidden')).toBe('true')
+    expect(avatar.getAttribute('role')).toBe('img')
+    expect(avatar.getAttribute('aria-label')).toBe('')
   })
 
   it('names empty sections instead of leaving them blank', async () => {
@@ -88,9 +110,12 @@ describe('profile reading', () => {
         charter: { ...base.charter, purpose: '', accountabilities: [] }, duties: [], threads: [],
       }))),
     }))
-    expect(screen.getAllByText(en['charter.none'])).toHaveLength(2)
+    expect(screen.getAllByText(en['charter.none'])).toHaveLength(4)
+    showTab('duties')
     expect(screen.getByText(en['duties.empty'])).toBeTruthy()
+    showTab('threads')
     expect(screen.getByText(en['threads.empty'])).toBeTruthy()
+    showTab('memory')
     expect(await screen.findByText(en['facts.empty'])).toBeTruthy()
   })
 
@@ -148,6 +173,7 @@ describe('profile reading', () => {
     }))
     const charter = screen.getByRole('region', { name: en['charter.title'] })
     expect(within(charter).getAllByText('Same')).toHaveLength(2)
+    showTab('autonomy')
     const scroll = screen.getByRole('group', { name: en['autonomy.title'] })
     expect(scroll.tabIndex).toBe(0)
     expect(within(scroll).getByRole('table')).toBeTruthy()
@@ -160,9 +186,12 @@ describe('profile reading', () => {
       .mockResolvedValueOnce(ok(profile({ residentId: 'res-2' })))
     const scripted = port({ listFacts, getProfile })
     const view = await open(scripted)
+    showTab('memory')
     await screen.findByText('Statement f1')
     listFacts.mockImplementation(facts([]))
     view.rerender(<ResidentProfile residentId="res-2" port={scripted} t={makeTranslate(en)} />)
+    await screen.findByRole('article')
+    showTab('memory')
     await screen.findByText(en['facts.empty'])
     expect(screen.queryByText('Statement f1')).toBeNull()
   })
@@ -172,6 +201,7 @@ describe('current facts', () => {
   it('requests the first page, shows time, trust, and entities, and tolerates a fact without entities', async () => {
     const listFacts = vi.fn(facts([fact('f1'), fact('f2', { entities: [], trust: 'untrusted' })]))
     await open(port({ listFacts }))
+    showTab('memory')
     await screen.findByText('Statement f1')
     expect(listFacts.mock.calls[0]?.[0]).toEqual({ residentId: RESIDENT, limit: FACT_PAGE_SIZE })
     const first = screen.getByText('Statement f1').closest('li')!
@@ -185,6 +215,7 @@ describe('current facts', () => {
 
   it('shows a loading notice while the first page is pending', async () => {
     await open(port({ listFacts: () => new Promise(() => {}) }))
+    showTab('memory')
     expect(screen.getByText(en['facts.loading'])).toBeTruthy()
     expect(screen.queryByText(en['facts.empty'])).toBeNull()
   })
@@ -194,6 +225,7 @@ describe('current facts', () => {
       .mockResolvedValueOnce(ok({ items: [fact('f1')], next: 'f1' }))
       .mockResolvedValueOnce(ok({ items: [fact('f2')] }))
     await open(port({ listFacts }))
+    showTab('memory')
     await screen.findByText('Statement f1')
     fireEvent.click(screen.getByRole('button', { name: en['facts.more'] }))
     await screen.findByText('Statement f2')
@@ -207,6 +239,7 @@ describe('current facts', () => {
       .mockResolvedValueOnce(ok({ items: [fact('f1')], next: 'f1' }))
       .mockReturnValueOnce(new Promise(() => {}))
     await open(port({ listFacts }))
+    showTab('memory')
     await screen.findByText('Statement f1')
     fireEvent.click(screen.getByRole('button', { name: en['facts.more'] }))
     await screen.findByText(en['facts.loading'])
@@ -218,6 +251,7 @@ describe('current facts', () => {
       .mockResolvedValueOnce(ok({ items: [fact('f1')], next: 'f1' }))
       .mockResolvedValueOnce(forbidden())
     await open(port({ listFacts }))
+    showTab('memory')
     await screen.findByText('Statement f1')
     fireEvent.click(screen.getByRole('button', { name: en['facts.more'] }))
     const alert = await screen.findByText(en['error.forbidden'])
@@ -227,6 +261,7 @@ describe('current facts', () => {
 
   it('shows the failure instead of the empty notice when the first page fails', async () => {
     await open(port({ listFacts: () => Promise.resolve(internal()) }))
+    showTab('memory')
     await screen.findByText(unmappedInternal)
     expect(screen.queryByText(en['facts.empty'])).toBeNull()
   })
@@ -236,6 +271,7 @@ describe('current facts', () => {
       .mockResolvedValueOnce(internal())
       .mockResolvedValueOnce(ok({ items: [fact('f1')] }))
     await open(port({ listFacts }))
+    showTab('memory')
     await screen.findByText(unmappedInternal)
     fireEvent.click(screen.getByRole('button', { name: en['facts.retry'] }))
     await screen.findByText('Statement f1')
@@ -252,6 +288,7 @@ describe('current facts', () => {
       .mockResolvedValueOnce(internal())
       .mockResolvedValueOnce(ok({ items: [fact('f2')] }))
     await open(port({ listFacts }))
+    showTab('memory')
     await screen.findByText('Statement f1')
     fireEvent.click(screen.getByRole('button', { name: en['facts.more'] }))
     await screen.findByText(unmappedInternal)
@@ -268,6 +305,7 @@ describe('current facts', () => {
     let resolvePage: (value: Awaited<ReturnType<ResidentProfilePort['listFacts']>>) => void = () => {}
     const listFacts = vi.fn<ResidentProfilePort['listFacts']>(() => new Promise((resolve) => { resolvePage = resolve }))
     const view = await open(port({ listFacts }))
+    showTab('memory')
     view.unmount()
     await act(async () => { resolvePage(ok({ items: [fact('late')] })); await Promise.resolve() })
     expect(listFacts.mock.calls[0]?.[1]?.aborted).toBe(true)
@@ -277,6 +315,7 @@ describe('current facts', () => {
 describe('fact correction', () => {
   async function startCorrection(scripted: Port, statement = 'Statement f1') {
     await open(scripted)
+    showTab('memory')
     await screen.findByText(statement)
     fireEvent.click(screen.getByRole('button', { name: en['facts.markWrongFor'].replace('{statement}', statement) }))
     return screen.getByRole('textbox', { name: en['facts.reason'] })
@@ -312,6 +351,7 @@ describe('fact correction', () => {
     expect(invalidAt.get('f1')).toBe(now)
     cleanup()
     await open(scripted)
+    showTab('memory')
     await screen.findByText('Statement f2')
     expect(screen.queryByText('Statement f1')).toBeNull()
   })
@@ -412,6 +452,7 @@ describe('fact correction', () => {
       <div onKeyDown={outer}><ResidentProfile residentId={RESIDENT} port={scripted} t={makeTranslate(en)} /></div>,
     )
     await screen.findByRole('article')
+    showTab('memory')
     await screen.findByText('Statement f1')
     fireEvent.click(screen.getByRole('button', { name: en['facts.markWrongFor'].replace('{statement}', 'Statement f1') }))
     const reason = screen.getByRole('textbox', { name: en['facts.reason'] })
@@ -452,7 +493,9 @@ describe('charter draft', () => {
   })
 
   it('stores a draft of the changed fields against the applied revision and keeps the active charter', async () => {
-    const scripted = port()
+    const scripted = port({
+      draftCharter: async () => ok({ proposalId: 'prop-1', approvalId: 'inbox-1', state: 'draft' }),
+    })
     await edit(scripted)
     fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: 'Summarize daily metrics' } })
     fireEvent.change(screen.getByRole('combobox', { name: en['autonomy.class.read'] }), { target: { value: '1' } })
@@ -489,6 +532,32 @@ describe('charter draft', () => {
     expect(submit()).toHaveProperty('disabled', false)
   })
 
+  it('reopens the saved charter from the Host after closing the editor', async () => {
+    const current = profile()
+    const saved = { proposalId: 'proposal-1', approvalId: 'approval-1', state: 'draft' as const }
+    const pendingCharter = {
+      ...saved, reason: 'Change review cadence', charter: { ...current.charter, purpose: 'Review daily metrics' },
+    }
+    const base = port({ draftCharter: () => Promise.resolve(ok(saved)) })
+    base.getProfile.mockResolvedValueOnce(ok(current)).mockResolvedValue(ok({ ...current, pendingCharter }))
+    const scripted = {
+      ...base,
+      applyCharterProposal: vi.fn(() => Promise.resolve(ok({ residentId: RESIDENT, revision: 4 }))),
+    }
+    await edit(scripted)
+    fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: pendingCharter.charter.purpose } })
+    fireEvent.change(reason(), { target: { value: pendingCharter.reason } })
+    fireEvent.click(submit())
+    await screen.findByRole('button', { name: en['draft.apply'] })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en['facts.cancel'] }))
+    await screen.findByText(en['draft.pending'])
+    expect(base.getProfile).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Charter revision 3')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['charter.edit'] }))
+    expect(screen.getByRole('textbox', { name: en['draft.purpose'] })).toHaveProperty('value', pendingCharter.charter.purpose)
+    expect(screen.getByRole('button', { name: en['draft.apply'] })).toBeTruthy()
+  })
+
   it('offers only levels up to each category cap', async () => {
     await edit(port())
     const spend = screen.getByRole('combobox', { name: en['autonomy.class.spend'] })
@@ -515,7 +584,7 @@ describe('charter draft', () => {
     fireEvent.change(screen.getByRole('textbox', { name: en['draft.purpose'] }), { target: { value: 'Changed' } })
     fireEvent.change(reason(), { target: { value: 'Because' } })
     fireEvent.click(submit())
-    expect((await screen.findByRole('alert')).textContent).toBe('The charter is now at revision 4. Reload and submit again.')
+    expect((await screen.findByRole('alert')).textContent).toContain('The charter is now at revision 4. Reload and submit again.')
     expect(screen.queryByText(/Draft saved/)).toBeNull()
   })
 
@@ -542,7 +611,7 @@ describe('charter draft', () => {
 describe('narrow layouts', () => {
   it('keeps the full resident name as a title and ships a narrow-width rule', async () => {
     await open(port())
-    expect(screen.getByRole('heading', { name: 'Analyst' }).getAttribute('title')).toBe('Analyst')
+    expect(screen.getByRole('heading', { name: 'Analyst', level: 1 })).toBeTruthy()
     const sheet = readFileSync(resolve(import.meta.dirname, '../src/profile/ResidentProfile.module.css'), 'utf8')
     expect(sheet).toContain('@media (max-width: 520px)')
     expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline/)

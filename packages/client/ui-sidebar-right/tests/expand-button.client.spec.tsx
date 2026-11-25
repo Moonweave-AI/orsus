@@ -4,7 +4,7 @@
  * while the panel is collapsed, asks for it to expand, and renders nothing
  * while the panel is shown.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import type { GlobalStandardProps, SessionStandardProps } from '@moonweaveai/dsh-client-ui-slots'
@@ -53,6 +53,20 @@ function mountButton(shortcuts: readonly ShortcutCatalogEntry[] = []) {
 
 describe('ExpandButton', () => {
   it('advertises the configured expand binding', async () => {
+    class TooltipSizeObserver implements ResizeObserver {
+      constructor(private readonly deliver: ResizeObserverCallback) {}
+      observe(target: Element): void {
+        const size = { inlineSize: 80, blockSize: 20 }
+        this.deliver([{
+          target, borderBoxSize: [size], contentBoxSize: [size], devicePixelContentBoxSize: [size],
+          contentRect: new DOMRect(0, 0, size.inlineSize, size.blockSize),
+        }], this)
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', TooltipSizeObserver)
+    onTestFinished(() => { vi.unstubAllGlobals() })
     const { control, view } = mountButton([{ id: 'sidebar.right.toggle' as never, label: 'Toggle', aliases: [],
       binding: null, keys: ['Ctrl', 'B'], aria: 'Control+B', modified: true, conflicts: [], issue: null }])
     expect(control()?.getAttribute('aria-keyshortcuts')).toBe('Control+B')

@@ -274,6 +274,21 @@ function replayProviders(contextWindow: number | undefined): typeof REPLAY_PROVI
   }))
 }
 
+/**
+ * Resolve the initial replay route from the fixture's model request and resolved context.
+ * @param fixture - Selected Session JSONL contents.
+ * @returns Initial model selection and its recorded context window, when present.
+ */
+export function recordedReplayInitialModel(fixture: string) {
+  const events = parseSessionLog(fixture)
+  const header = events.find(event => event.type === 'request/header')
+  if (header === undefined) throw new Error('Recorded initial model requires a fixture with a model request')
+  const { provider, model } = header.data.header.config
+  const context = events.find(event => event.type === 'request/context'
+    && event.data.provider === provider && event.data.model === model)
+  return { selection: { provider, model }, contextWindow: context?.type === 'request/context' ? context.data.contextWindow : undefined }
+}
+
 /** A booted web scaffold: real composition, mode-selected model backend, temp world. */
 export interface WebScaffold {
   /** The active snapshot mode this scaffold booted under. */
@@ -353,6 +368,8 @@ export interface LaunchOptions {
   replayFixture?: string
   /** Explicit replay routes for scenarios exercising provider-dependent behavior; replay/refresh only. */
   replayProviders?: ReplayProviderConfig[]
+  /** Start keyless replay on the selected fixture's recorded initial model and context window. */
+  replayUseRecordedInitialModel?: boolean
   /**
    * Mount the replay provider catalog (the model directory the UI shows)
    * without consuming any recorded script: for scenarios that never call a
@@ -484,6 +501,11 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
   const replayFixture = options.replayFixture === undefined
     ? undefined
     : await selectedSessionFixture(options.replayFixture, options.replayOverride !== undefined)
+  let recordedModel: ReturnType<typeof recordedReplayInitialModel> | undefined
+  if (mode !== 'record' && options.replayUseRecordedInitialModel === true) {
+    if (replayFixture === undefined) throw new Error('replayUseRecordedInitialModel requires replayFixture')
+    recordedModel = recordedReplayInitialModel(await readFile(replayFixture, 'utf8'))
+  }
   const replayChildFixtures = options.replayChildFixtures === undefined
     ? undefined
     : await Promise.all(options.replayChildFixtures.map(path => selectedSessionFixture(path)))
@@ -593,7 +615,7 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     { id: 'ui-plugin-manager', config: { registryProbeEnabled: false } },
     ...mode === 'record' || options.cantiluneMissingCredential === true
       ? []
-      : [{ id: 'agent-default-model', config: { provider: 'cantilune-official', model: 'cantilune-v4-flash' } }],
+      : [{ id: 'agent-default-model', config: recordedModel?.selection ?? { provider: 'cantilune-official', model: 'cantilune-v4-flash' } }],
     ...extraOverlayPatches,
     { id: 'agent-preset-registry', config: { default: 'standard' } },
     { id: 'session-persistence-jsonl', config: { root: persistenceRoot } },
@@ -886,9 +908,15 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
       }
     }
     if (mode !== 'record' && replayFixture !== undefined) {
+      const contextWindow = options.replayContextWindow ?? recordedModel?.contextWindow
+      const providers = options.replayProviders ?? (recordedModel === undefined
+        ? replayProviders(contextWindow)
+        : [{ id: recordedModel.selection.provider, models: [{ id: recordedModel.selection.model,
+          ...(contextWindow === undefined ? {} : { contextWindow }),
+        }] }])
       replayHandle = installLlmReplay(ctx, {
         file: replayFixture,
-        providers: (options.replayProviders ?? replayProviders(options.replayContextWindow)).map(provider => ({
+        providers: providers.map(provider => ({
           ...provider,
           ...(options.replayRetryPolicy === undefined ? {} : { retryPolicy: options.replayRetryPolicy }),
         })),

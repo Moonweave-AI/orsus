@@ -1,25 +1,7 @@
 {
-  "extends": "../../../tsconfig.base.json",
-  "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "lib/types"
-  },
-  "include": [
-    "src"
-  ],
+  "files": [],
   "references": [
-    { "path": "../resident" },
-    { "path": "../duty" },
-    { "path": "../agent-bus" },
-    { "path": "../../../vendor/cosmokit" },
-    { "path": "../../../vendor/cordis" },
-    { "path": "../../../vendor/schemastery" },
-    { "path": "../../util/brand" },
-    { "path": "../../util/time" },
-    { "path": "../../core/agent" },
-    { "path": "../../core/session" },
-    { "path": "../../llm/llm" },
-    { "path": "../../storage/storage-domain" },
-    { "path": "../../workspace/space" }
+    { "path": "./tsconfig.host.json" },
+    { "path": "./tsconfig.client.json" }
   ]
 }

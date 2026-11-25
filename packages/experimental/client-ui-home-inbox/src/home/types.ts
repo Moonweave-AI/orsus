@@ -64,7 +64,7 @@ export interface HomeResidentBudget {
   readonly limitUsd?: number
   /** Daily token limit from the charter, when set. */
   readonly limitTokens?: number
-  /** Sum of the cost recorded in the duty ledger since the start of the Host's day, in US dollars. */
+  /** Spend since the start of the Host's day, from the payer ledger when connected, in US dollars. */
   readonly spentUsd: number
 }
 
@@ -90,20 +90,86 @@ export interface HomeResident {
   readonly budget: HomeResidentBudget
 }
 
+/** Completed steps in the current member’s Space, from the authorized workspace snapshot. */
+export interface HomeSetupProgress {
+  /** Whether another human member is active. */
+  readonly invite: boolean
+  /** Whether a folder is mounted. */
+  readonly folder: boolean
+  /** Whether an active project exists. */
+  readonly project: boolean
+  /** Whether the member can read an existing resident. */
+  readonly agent: boolean
+  /** Whether a non-draft business task exists. */
+  readonly task: boolean
+}
+
+/** Duty admissions on a calendar day in the Host's timezone. */
+export interface HomeActivityDay {
+  /** Epoch milliseconds at the start of the day. */
+  readonly dayStart: number
+  /** Admitted duty activations recorded on this day. */
+  readonly activations: number
+  /** USD recorded by the budget ledger for the readable residents with payer accounts. */
+  readonly recordedSpendUsd?: number
+}
+
+/** The last seven Host-local days for the viewer's readable residents. */
+export interface HomeActivityTrend {
+  /** Oldest day first. */
+  readonly days: readonly HomeActivityDay[]
+  /** Whether the record limit omitted duty history in the window. */
+  readonly truncated: boolean
+}
+
 /** Everything the Home page shows for the signed-in member. */
 export interface HomeView {
   /** Epoch milliseconds when the Host assembled the view. */
   readonly generatedAt: number
+  /** Current authorized Space title. */
+  readonly spaceName?: string
+  /** Display name of the authenticated member, when available. */
+  readonly viewerName?: string
+  /** Recorded duty activity for the viewer's readable residents. */
+  readonly activityTrend?: HomeActivityTrend
   /** Overdue and soon due tasks of the viewer, earliest due first. */
   readonly dueTasks: readonly HomeDueTask[]
+  /** Due-work count through the next seven calendar days and daily due counts from today. */
+  readonly dueWeek?: { readonly total: number; readonly counts: readonly number[] }
   /** Open decision items, newest first, limited to the page size. */
   readonly awaiting: readonly HomeAwaitingItem[]
   /** Number of open decision items, including those beyond the listed ones. */
   readonly awaitingTotal: number
+  /** Currently open items first received since the start of the Host's day. */
+  readonly awaitingToday?: number
   /** Newest brief, when one exists. */
   readonly brief?: HomeBrief
   /** Non-archived residents whose persona page the viewer may read, in registry order. */
   readonly residents: readonly HomeResident[]
+  /** Setup steps in the current Space. */
+  readonly setup?: HomeSetupProgress
+  /** Whether this Space member has dismissed the setup checklist. */
+  readonly checklistDismissed?: boolean
+}
+
+/** File an unassigned task in the current Space's reserved Inbox project. */
+export interface HomeCaptureRequest {
+  /** Title entered by the member. */
+  readonly title: string
+  /** Stable per-submission request ID. Reuse it with the same title when retrying. */
+  readonly requestId: string
+  /** Localized name to store when first creating the reserved project. */
+  readonly inboxProjectTitle: string
+}
+
+/** A durably filed task and its project. */
+export interface HomeCaptureResult {
+  /** Task page ID. */
+  readonly id: string
+  /** Reserved Inbox project page ID. */
+  readonly projectId: string
+  /** Space containing the stored task. Older Hosts may omit this field. */
+  readonly spaceId?: string
 }
 
 /** Inbox wire types, re-exported from the package `./types` entry. */
@@ -116,6 +182,10 @@ declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** The call lacked a verified Space member Peer. */
     'home/unauthenticated': {
+      readonly reason: string
+    }
+    /** The Space registry refused to file the task. */
+    'home/capture-denied': {
       readonly reason: string
     }
   }

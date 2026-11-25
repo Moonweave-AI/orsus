@@ -73,6 +73,26 @@ function fixture(channel: 'nightly' | 'latest' = 'nightly', version = '1.1.0-alp
 }
 
 describe('desktop update coordinator', () => {
+  it('keeps the selected release notes and artifact size through download progress', async () => {
+    const f = fixture()
+    const release = {
+      isUpdateAvailable: true,
+      updateInfo: {
+        version: '1.1.0-rc.2',
+        releaseNotes: [
+          { version: '1.1.0-rc.1', note: 'Previous release' },
+          { version: '1.1.0-rc.2', note: '- Faster recovery\n\n- Improved keyboard behavior' },
+        ],
+        files: [{ size: 84_000_000 }],
+      },
+    }
+    f.checkForUpdates.mockResolvedValueOnce(release)
+    await expect(f.coordinator.check()).resolves.toMatchObject({ phase: 'available',
+      version: '1.1.0-rc.2', notes: ['Faster recovery', 'Improved keyboard behavior'], size: 84_000_000 })
+    await f.coordinator.download('1.1.0-rc.2')
+    expect(f.states.find(state => state.percent === 58)).toMatchObject({ phase: 'downloading',
+      version: '1.1.0-rc.2', notes: ['Faster recovery', 'Improved keyboard behavior'], size: 84_000_000 })
+  })
   it('keeps safe preparation diagnostics separate and clears them on an explicit retry', async () => {
     const f = fixture()
     await f.coordinator.check()

@@ -1,8 +1,9 @@
 Cantilune
 Cantilune
-添加模型提供商
-选择供应商并填写 API 密钥，下方会列出可以调用的模型
+连接你的服务商
+密钥保存在这台设备配置的凭据存储中。
 输入 API 密钥 [password]
-保存并继续 [disabled]
+显示
+测试连接 [disabled]
 稍后配置
 返回登录

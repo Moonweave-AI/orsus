@@ -153,7 +153,8 @@ export function HomeScreen() {
   const checkDone = Object.values(data.checklist).every(Boolean)
   const showChecklist = !dismissed && !checkDone
   const noSpace = !space && state !== 'loading'
-  const dueSoon = data.dueTasks.length + data.todayBlocks.filter((b) => b.kind === 'task').length
+  const weekAhead = ymd(new Date(Date.now() + 7 * 86400_000))
+  const dueSoon = data.tasks.filter((x) => x.due != null && x.due <= weekAhead && x.status !== 'done' && x.status !== 'cancelled').length
   const needsDelta = data.newToday
 
   const captureBar = (

@@ -6,16 +6,10 @@
  */
 
 import { createSystemMessage, createUserMessage } from '@moonweaveai/dsh-llm'
-import type { ContextFormed, ContextSnapshotSection, Message } from '@moonweaveai/dsh-llm'
+import type { ContextSnapshotSection, Message } from '@moonweaveai/dsh-llm'
 import type { Session, SessionEvent, SessionSeq, SurfaceIntent, SystemMessage, UserMessage } from '@moonweaveai/dsh-session'
 import { isReplacementSurfaceEvent } from '@moonweaveai/dsh-session'
 import type { Context } from '@moonweaveai/cordis'
-declare module '@moonweaveai/dsh-llm' {
-  interface MessageSourceMap {
-    'runtime-context': { kind: 'runtime-context' } & ContextFormed
-  }
-}
-
 const SOURCE = 'runtime-context'
 const CLEARED = 'Current runtime context: none. Earlier runtime-context snapshots no longer apply.'
 

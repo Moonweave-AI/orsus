@@ -1,26 +1,36 @@
 /** Goals page with native disclosure navigation, typed progress, and accessible measurement history. */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Button, IconChevronRightOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, Input, Modal, Pill, Tag } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEditOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, HoldToConfirm, Input, Modal, PageFrame, Pill, Sheet, Tag, Toast } from '@moonweaveai/dsh-client-ui-primitives'
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import { failureKey, ownerId, sparkline, targetValue, type GoalsTranslate } from './model.ts'
 import type { GoalsKey } from './locales.ts'
 import type { GoalsPort } from './port.ts'
-import type { GoalsKeyResult, GoalsNode, GoalsView } from './types.ts'
+import type { GoalsKeyResult, GoalsNode, GoalsNorthStarView, GoalsUpdateRequest, GoalsView } from './types.ts'
 import css from './Goals.module.css'
+import insight from '../client/insight-page.module.css'
 
-const FILTERS = ['all', 'mine', 'agent', 'unavailable'] as const
+const STATES = ['draft', 'active', 'achieved', 'dropped'] as const
+const CONFIDENCES = ['on-track', 'at-risk', 'off-track'] as const
+
+const FILTERS = ['all', ...CONFIDENCES, 'mine', 'agent', 'unavailable'] as const
 type GoalFilter = typeof FILTERS[number]
 
 type Dialog =
   | { readonly kind: 'objective' }
   | { readonly kind: 'result'; readonly objectiveId: string }
   | { readonly kind: 'checkIn'; readonly result: GoalsKeyResult }
+  | { readonly kind: 'northStar'; readonly current: GoalsNorthStarView | undefined }
+  | { readonly kind: 'edit'; readonly node: GoalsNode }
+  | { readonly kind: 'remove'; readonly node: GoalsNode }
+  | { readonly kind: 'removeResult'; readonly result: GoalsKeyResult }
+  | { readonly kind: 'restore'; readonly node: GoalsNode }
 
 function filterTree(nodes: readonly GoalsNode[], filter: GoalFilter, viewer: string | undefined): GoalsNode[] {
   if (filter === 'all') return [...nodes]
   return nodes.flatMap((node) => {
     const matches = filter === 'mine' ? node.owner.kind === 'human' && node.owner.principal === viewer
-      : filter === 'agent' ? node.owner.kind === 'agent' : node.keyResults.some(result => result.state !== 'ok')
+      : filter === 'agent' ? node.owner.kind === 'agent'
+        : filter === 'unavailable' ? node.keyResults.some(result => result.state !== 'ok') : node.confidence === filter
     const children = filterTree(node.children, filter, viewer)
     return matches || children.length > 0 ? [{ ...node, children }] : []
   })
@@ -59,6 +69,9 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
   const [expanded, setExpanded] = useState(true)
   const [disclosure, setDisclosure] = useState(0)
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [undo, setUndo] = useState<GoalsNode | null>(null)
+  const [restoreError, setRestoreError] = useState<GoalsKey | null>(null)
+  const [nextEdit, setNextEdit] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<GoalsKey | null>(null)
   const mutation = useRef<AbortController | null>(null)
@@ -67,35 +80,31 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
     setError(null)
     setDialog(next)
   }
-  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault()
-    if (dialog === null || saving || accessSignal?.aborted === true) return
-    const data = new FormData(event.currentTarget)
-    const str = (field: string): string => String(data.get(field) ?? '').trim()
+  const submit = async (data?: FormData, choice = dialog): Promise<void> => {
+    if (choice === null || mutation.current !== null || accessSignal?.aborted === true) return
+    const str = (field: string): string => String(data?.get(field) ?? '').trim()
     const controller = new AbortController()
     mutation.current = controller
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
     setSaving(true)
     setError(null)
+    setRestoreError(null)
+    const report = choice.kind === 'restore' ? setRestoreError : setError
     try {
-      const result = await (dialog.kind === 'objective'
-        ? port.createObjective?.({ title: str('title'),
-          startsAt: new Date(`${str('startDate')}T00:00:00`).getTime(),
-          endsAt: new Date(`${str('endDate')}T23:59:59.999`).getTime(),
-        }, signal)
-        : dialog.kind === 'result' ? port.addKeyResult?.({
-          objectiveId: dialog.objectiveId, title: str('title'), start: Number(str('start')), goal: Number(str('goal')),
-        }, signal) : port.checkIn?.({ resultId: dialog.result.id, value: Number(str('value')) }, signal))
+      const result = await sendGoalMutation(port, choice, str, signal)
       if (signal.aborted) return
       if (result === undefined || !result.ok) {
-        setError(result === undefined ? 'error.generic' : failureKey(result.error))
+        report(result === undefined ? 'error.generic' : failureKey(result.error))
         return
       }
-      setDialog(null)
+      if (choice.kind !== 'restore') setDialog(null)
+      if (choice.kind === 'objective' && 'id' in result.value) setNextEdit(result.value.id)
+      if (choice.kind === 'remove' && port.setArchived !== undefined) setUndo(choice.node)
+      if (choice.kind === 'restore') setUndo(null)
       setFilter('all')
       setAttempt(value => value + 1)
     } catch {
-      if (!signal.aborted) setError('error.generic')
+      if (!signal.aborted) report('error.generic')
     } finally {
       if (mutation.current === controller) {
         mutation.current = null
@@ -120,29 +129,40 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
     }, () => { fail('error.generic') })
     return () => { controller.abort() }
   }, [port, attempt, accessSignal])
+  useEffect(() => {
+    if (nextEdit === null || load.status !== 'ready' || load.busy) return
+    const created = load.view.roots.find(node => node.id === nextEdit)
+    if (created === undefined) return
+    setNextEdit(null)
+    if (created.owner.kind === 'human' && created.owner.principal === load.view.viewer && port.updateObjective !== undefined) {
+      setDialog({ kind: 'edit', node: created })
+    }
+  }, [load, nextEdit, port.updateObjective])
   const reload = (): void => { setAttempt(value => value + 1) }
   if (load.status === 'loading') {
-    return <div className={css.page}><h1>{t('panel')}</h1><div className={css.loading} role="status" aria-label={t('loading')}>
+    return <PageFrame title={t('panel')} className={css.page ?? ''}><div className={css.loading} role="status" aria-label={t('loading')}>
       <span /><span /><span />
-    </div></div>
+    </div></PageFrame>
   }
   const roots = load.status === 'ready' ? filterTree(load.view.roots, filter, load.view.viewer) : []
   const canCreate = load.status === 'ready' && load.view.canCreate === true && port.createObjective !== undefined
+  const Overlay = dialog?.kind === 'checkIn' || dialog?.kind === 'northStar' || dialog?.kind === 'remove' || dialog?.kind === 'removeResult' ? Modal : Sheet
   const edit = load.status !== 'ready' || load.view.canCreate !== true ? undefined : {
     viewer: load.view.viewer,
+    onEdit: port.updateObjective === undefined ? undefined : (node: GoalsNode) => { open({ kind: 'edit', node }) },
+    onRemove: port.removeObjective === undefined && port.setArchived === undefined ? undefined : (node: GoalsNode) => { open({ kind: 'remove', node }) },
     onAdd: port.addKeyResult === undefined ? undefined : (objectiveId: string) => { open({ kind: 'result', objectiveId }) },
+    onRemoveResult: port.removeKeyResult === undefined ? undefined : (result: GoalsKeyResult) => { open({ kind: 'removeResult', result }) },
     onMeasure: port.checkIn === undefined ? undefined : (result: GoalsKeyResult) => { open({ kind: 'checkIn', result }) },
   }
   return (
-    <article className={css.page}>
-      <header className={css.heading}>
-        <h1>{t('panel')}</h1>
-        <div className={css.headerActions}>
-          <Button variant="ghost" size="sm" onClick={reload} disabled={load.busy}>{t('refresh')}</Button>
-          {!canCreate ? null : <Button variant="primary" size="sm" onClick={() => { open({ kind: 'objective' }) }}>
-            <IconPlusOutlineRegular size={14} />{t('newObjective')}</Button>}
-        </div>
-      </header>
+    <PageFrame title={t('panel')} className={css.page ?? ''}
+      subtitle={load.status === 'ready' ? t('subtitle', { count: load.view.roots.length }) : null}
+      actions={<div className={css.headerActions}>
+        <Button variant="ghost" size="sm" onClick={reload} disabled={load.busy}>{t('refresh')}</Button>
+        {!canCreate ? null : <Button variant="accent" onClick={() => { open({ kind: 'objective' }) }} icon={<IconPlusOutlineRegular size={14} />}>
+          {t('newObjective')}</Button>}
+      </div>}>
       {load.failure === undefined ? null : (
         <div className={css.notice}>
           <p role="alert">{t(load.failure)}</p>
@@ -151,15 +171,27 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
       )}
       {load.status !== 'ready' ? null : (
         <>
-          {load.view.northStar === undefined ? null : (
-            <section className={css.northStar}>
-              <h2>{load.view.northStar.title}</h2><p>{load.view.northStar.statement}</p>
+          {load.view.northStar === undefined && (load.view.canCreate !== true || port.setNorthStar === undefined) ? null : (
+            <section className={css.northStar} aria-label={t('northStar')}>
+              <IconGoalOutlineRegular size={24} className={css.northStarIcon} />
+              <div>
+                <span>{t('northStar')}</span>
+                {load.view.northStar === undefined ? <p>{t('northStar.empty')}</p> : <>
+                  <h2>{load.view.northStar.title}</h2>
+                  <p>{load.view.northStar.statement}</p>
+                  {load.view.northStar.metric === undefined ? null : <p>{t('northStar.metricValue', { metric: load.view.northStar.metric })}</p>}
+                </>}
+              </div>
+              {load.view.canCreate !== true || port.setNorthStar === undefined ? null : <Button size="sm"
+                icon={<IconEditOutlineRegular size={14} />}
+                onClick={() => { open({ kind: 'northStar', current: load.view.northStar }) }}>{t('editNorthStar')}</Button>}
             </section>
           )}
+          {load.view.roots.length === 0 ? null : <GoalsMetrics nodes={load.view.roots} t={t} />}
           {load.view.roots.length > 0 ? <div className={css.filters} role="group" aria-label={t('filter.label')}>
             {FILTERS.filter(item => item !== 'mine' || load.view.viewer !== undefined).map(item => (
               <Pill key={item} active={item === filter} aria-pressed={item === filter} onClick={() => { setFilter(item) }}>
-                {t(`filter.${item}`)}</Pill>
+                {t(`filter.${item}`)}<span className={css.count}>{filterTree(load.view.roots, item, load.view.viewer).length}</span></Pill>
             ))}
             <Button size="sm" variant="ghost" onClick={() => { setExpanded(value => !value); setDisclosure(value => value + 1) }}>
               {t(expanded ? 'collapseAll' : 'expandAll')}</Button>
@@ -173,30 +205,128 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
           )}
         </>
       )}
-      <Modal open={dialog !== null} title={t(dialog?.kind === 'result' ? 'newResult' : dialog?.kind === 'checkIn' ? 'checkIn' : 'newObjective')}
-        closeLabel={t('cancel')} onClose={() => { if (!saving) setDialog(null) }}>
-        {dialog === null ? null : <form className={css.editForm} onSubmit={(event) => { void submit(event) }}>
+      {restoreError === null ? null : <p role="alert" className={css.warning}>{t(restoreError)}</p>}
+      {undo === null ? null : <Toast tone="success" text={t('removeObjective.done')} holdMs={8000}
+        actions={[{ label: t('undo'), onClick: () => { void submit(undefined, { kind: 'restore', node: undo }) } }]}
+        onDone={() => { setUndo(null) }} />}
+      <Overlay open={dialog !== null} className={css.goalOverlay ?? ''} title={t(dialogTitle(dialog))} closeLabel={t('cancel')} onClose={() => { if (!saving) setDialog(null) }}>
+        {dialog === null ? null : <form key={dialog.kind} className={css.editForm} onSubmit={(event: FormEvent<HTMLFormElement>) => {
+          event.preventDefault()
+          if (dialog.kind !== 'remove' && dialog.kind !== 'removeResult') void submit(new FormData(event.currentTarget))
+        }}>
           {dialog.kind === 'checkIn' ? <label>{dialog.result.title}
             {dialog.result.target.kind === 'boolean' ? <select name="value" defaultValue={String(dialog.result.current)}>
               <option value="0">{t('value.false')}</option><option value="1">{t('value.true')}</option>
-            </select> : <Input name="value" type="number" step="any" required defaultValue={dialog.result.current} />}</label>
-            : <label>{t('titleField')}<Input name="title" maxLength={200} required /></label>}
-          {dialog.kind === 'objective' ? <div><label>{t('startDate')}<Input name="startDate" type="date" required /></label>
-            <label>{t('endDate')}<Input name="endDate" type="date" required /></label></div> : null}
-          {dialog.kind === 'result' ? <div><label>{t('startValue')}<Input name="start" type="number" step="any" required /></label>
-            <label>{t('goalValue')}<Input name="goal" type="number" step="any" required /></label></div> : null}
+            </select> : <Input name="value" type="number" step="any" required defaultValue={dialog.result.current} data-modal-autofocus />}</label>
+            : dialog.kind === 'remove' ? <p>{t('removeObjectiveBody', { title: dialog.node.title })}</p>
+              : dialog.kind === 'removeResult' ? <p>{t('removeResultBody', { title: dialog.result.title })}</p>
+                : <label>{t('titleField')}<Input name="title" maxLength={200} required data-modal-autofocus
+                  defaultValue={dialog.kind === 'edit' ? dialog.node.title : dialog.kind === 'northStar' ? dialog.current?.title : undefined} /></label>}
+          {dialog.kind === 'checkIn' ? <label>{t('checkInNote')}<Input name="note" maxLength={1000} /></label> : null}
+          {dialog.kind === 'northStar' ? <>
+            <label>{t('statementField')}<textarea name="statement" required defaultValue={dialog.current?.statement} /></label>
+            <label>{t('northStar.metric')}<Input name="metric" defaultValue={dialog.current?.metric} maxLength={200} /></label>
+          </> : null}
+          {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
+            && load.view.ownerChoices !== undefined && load.view.ownerChoices.length > 0 ? (
+              <label>{t('ownerField')}<select name="ownerId" defaultValue={dialog.kind === 'edit' && dialog.node.owner.kind === 'human'
+                ? dialog.node.owner.principal : load.view.viewer}>
+                {load.view.ownerChoices.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
+              </select></label>
+            ) : null}
+          {dialog.kind === 'edit' ? <label>{t('confidenceField')}<select name="confidence" defaultValue={dialog.node.confidence ?? ''}>
+            <option value="">{t('confidence.none')}</option>
+            {CONFIDENCES.map(confidence => <option key={confidence} value={confidence}>{t(`filter.${confidence}`)}</option>)}
+          </select></label> : null}
+          {dialog.kind === 'edit' ? <label>{t('stateField')}<select name="state" defaultValue={dialog.node.state}>
+            {STATES.map(state => <option key={state} value={state}>{t(`state.${state}`)}</option>)}
+          </select></label> : null}
+          {dialog.kind === 'objective' || dialog.kind === 'edit' ? <div>
+            <label>{t('startDate')}<Input name="startDate" type="date" required
+              defaultValue={dialog.kind === 'edit' && dialog.node.period !== undefined ? inputDate(new Date(dialog.node.period.startsAt)) : relativeDate(0)} /></label>
+            <label>{t('endDate')}<Input name="endDate" type="date" required
+              defaultValue={dialog.kind === 'edit' && dialog.node.period !== undefined ? inputDate(new Date(dialog.node.period.endsAt)) : relativeDate(90)} /></label>
+          </div> : null}
+          {dialog.kind === 'edit' ? <section className={css.editResults}>
+            <h3>{t('results')}</h3>
+            {dialog.node.keyResults.length === 0 ? <p>{t('noResults')}</p> : <ul className={css.results}>
+              {dialog.node.keyResults.map(result => <KeyResult key={result.id} result={result} t={t}
+                onMeasure={edit?.onMeasure} onRemove={edit?.onRemoveResult} />)}
+            </ul>}
+            {edit?.onAdd === undefined ? null : <Button icon={<IconPlusOutlineRegular size={14} />}
+              onClick={() => { edit.onAdd?.(dialog.node.id) }}>{t('newResult')}</Button>}
+          </section> : null}
+          {dialog.kind === 'result' ? <>
+            <div><label>{t('startValue')}<Input name="start" type="number" step="any" required defaultValue={0} /></label>
+              <label>{t('goalValue')}<Input name="goal" type="number" step="any" required defaultValue={100} /></label></div>
+            <label>{t('resultUnit')}<Input name="unit" maxLength={24} /></label>
+          </> : null}
           {error === null ? null : <p className={css.warning} role="alert">{t(error)}</p>}
           <footer><Button type="button" variant="ghost" disabled={saving} onClick={() => { setDialog(null) }}>{t('cancel')}</Button>
-            <Button type="submit" variant="primary" disabled={saving}>{t('save')}</Button></footer>
+            {dialog.kind === 'remove' || dialog.kind === 'removeResult' ? <HoldToConfirm label={t(dialogTitle(dialog))} disabled={saving} onConfirm={() => { void submit() }} />
+              : <Button type="submit" variant="primary" disabled={saving}>{t('save')}</Button>}</footer>
         </form>}
-      </Modal>
-    </article>
+      </Overlay>
+    </PageFrame>
   )
+}
+
+function dialogTitle(dialog: Dialog | null): GoalsKey {
+  switch (dialog?.kind) {
+    case 'result': return 'newResult'
+    case 'checkIn': return 'checkIn'
+    case 'northStar': return 'editNorthStar'
+    case 'edit': return 'editObjective'
+    case 'remove': return 'removeObjective'
+    case 'removeResult': return 'removeResult'
+    default: return 'newObjective'
+  }
+}
+
+function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string) => string, signal: AbortSignal) {
+  const ownerId = field('ownerId')
+  const confidence = CONFIDENCES.find(value => value === field('confidence'))
+  switch (dialog.kind) {
+    case 'objective': return port.createObjective?.({
+      title: field('title'),
+      startsAt: new Date(`${field('startDate')}T00:00:00`).getTime(),
+      endsAt: new Date(`${field('endDate')}T23:59:59.999`).getTime(),
+      ...(ownerId === '' ? {} : { ownerId }),
+      confidence: 'on-track',
+    }, signal)
+    case 'result': return port.addKeyResult?.({
+      objectiveId: dialog.objectiveId, title: field('title'), start: Number(field('start')), goal: Number(field('goal')), unit: field('unit'),
+    }, signal)
+    case 'checkIn': {
+      const note = field('note')
+      return port.checkIn?.({ resultId: dialog.result.id, value: Number(field('value')), ...(note === '' ? {} : { note }) }, signal)
+    }
+    case 'northStar': return port.setNorthStar?.({ title: field('title'), statement: field('statement'), metric: field('metric') || null }, signal)
+    case 'edit': {
+      const state = STATES.find(value => value === field('state'))
+      const update: GoalsUpdateRequest = {
+        objectiveId: dialog.node.id, title: field('title'), ...(state === undefined ? {} : { state }),
+        startsAt: new Date(`${field('startDate')}T00:00:00`).getTime(),
+        endsAt: new Date(`${field('endDate')}T23:59:59.999`).getTime(),
+        ...(ownerId === '' || (dialog.node.owner.kind === 'human' && dialog.node.owner.principal === ownerId) ? {} : { ownerId }),
+        confidence: confidence ?? null,
+      }
+      return port.updateObjective?.(update, signal)
+    }
+    case 'removeResult': return port.removeKeyResult?.({ resultId: dialog.result.id }, signal)
+    case 'remove': return port.setArchived !== undefined
+      ? port.setArchived({ objectiveId: dialog.node.id, archived: true }, signal)
+      : port.removeObjective?.({ objectiveId: dialog.node.id }, signal)
+    case 'restore': return port.setArchived?.({ objectiveId: dialog.node.id, archived: false }, signal)
+  }
 }
 
 type GoalEditing = {
   readonly viewer: string | undefined
+  readonly onEdit: ((node: GoalsNode) => void) | undefined
+  readonly onRemove: ((node: GoalsNode) => void) | undefined
   readonly onAdd: ((objectiveId: string) => void) | undefined
+  readonly onRemoveResult: ((result: GoalsKeyResult) => void) | undefined
   readonly onMeasure: ((result: GoalsKeyResult) => void) | undefined
 }
 
@@ -206,23 +336,43 @@ function Objective({ node, t, expanded, edit }: {
   readonly expanded: boolean
   readonly edit: GoalEditing | undefined
 }): ReactNode {
-  const add = node.owner.kind === 'human' && node.owner.principal === edit?.viewer &&
-    (node.state === 'active' || node.state === 'draft') ? edit?.onAdd : undefined
+  const owns = node.owner.kind === 'human' && node.owner.principal === edit?.viewer &&
+    (node.state === 'active' || node.state === 'draft')
+  const add = owns ? edit?.onAdd : undefined
+  const update = owns ? edit?.onEdit : undefined
+  const remove = owns ? edit?.onRemove : undefined
   const id = ownerId(node.owner)
-  const owner = t(`owner.${node.owner.kind}`, { id })
+  const owner = node.ownerName ?? t(`owner.${node.owner.kind}`, { id })
   return (
     <li className={css.node}>
       <details open={expanded}>
         <summary className={css.summary}>
-          <span className={css.title}><IconChevronRightOutlineRegular size={14} />{node.title}</span>
-          <span className={css.owner}><span className={css.avatar} aria-hidden="true">{id.slice(0, 2).toUpperCase()}</span>{owner}</span>
-          <Tag tone={node.state === 'achieved' ? 'success' : node.state === 'active' ? 'info' : 'neutral'}>{t(`state.${node.state}`)}</Tag>
-          <Progress title={node.title} value={node.progress} t={t} />
+          <Radial title={node.title} value={node.progress} t={t} />
+          <span className={css.objectiveMain}>
+            <span className={css.title}>{node.title}</span>
+            <span className={css.owner}><span className={css.avatar} aria-hidden="true">{owner.slice(0, 1).toUpperCase()}</span>{owner}
+              {node.period !== undefined && (
+                <span>· {new Date(node.period.startsAt).toLocaleDateString()} – {new Date(node.period.endsAt).toLocaleDateString()}</span>
+              )}
+            </span>
+          </span>
+          <span className={css.objectiveState}>
+            {(node.signalRiskCount ?? 0) > 0 ? <Tag tone="warning">{t('signalRisks', { count: node.signalRiskCount ?? 0 })}</Tag> : null}
+            {node.confidence === undefined ? <Tag tone={node.state === 'achieved' ? 'success' : node.state === 'active' ? 'info' : 'neutral'}>{t(`state.${node.state}`)}</Tag>
+              : <Tag tone={node.confidence === 'on-track' ? 'success' : node.confidence === 'at-risk' ? 'warning' : 'danger'}>{t(`filter.${node.confidence}`)}</Tag>}
+            <IconChevronRightOutlineRegular size={14} />
+          </span>
         </summary>
         <div className={css.body}>
+          {update === undefined && remove === undefined ? null : <div className={css.headerActions}>
+            {update === undefined ? null : <Button size="sm" variant="ghost" onClick={() => { update(node) }}>{t('editObjective')}</Button>}
+            {remove === undefined ? null : <Button size="sm" variant="ghost" onClick={() => { remove(node) }}>{t('removeObjective')}</Button>}
+          </div>}
           {node.keyResults.length === 0 ? <p>{t('noResults')}</p> : (
             <ul className={css.results}>
-              {node.keyResults.map(result => <KeyResult key={result.id} result={result} t={t} onMeasure={edit?.onMeasure} />)}
+              {node.keyResults.map(result => (
+                <KeyResult key={result.id} result={result} t={t} onMeasure={edit?.onMeasure} onRemove={edit?.onRemoveResult} />
+              ))}
             </ul>
           )}
           {add === undefined ? null : <Button size="sm" variant="outline" onClick={() => { add(node.id) }}>
@@ -247,34 +397,33 @@ function Progress({ title, value, t }: { readonly title: string; readonly value:
   )
 }
 
-function KeyResult({ result, t, onMeasure }: {
+function KeyResult({ result, t, onMeasure, onRemove }: {
   readonly result: GoalsKeyResult
   readonly t: GoalsTranslate
   readonly onMeasure: GoalEditing['onMeasure']
+  readonly onRemove: GoalEditing['onRemoveResult']
 }): ReactNode {
   const segments = sparkline(result.history)
   return (
     <li className={css.result}>
       <div className={css.resultHeader}>
-        <div><h3>{result.title}</h3><p>{t(`target.${result.target.kind}`)} · {targetValue(result, t)}</p></div>
+        <h3>{result.title}</h3><p>{targetValue(result, t)}</p>
+      </div>
+      <div className={css.resultMetrics}>
         <Progress title={result.title} value={result.progress} t={t} />
+        {segments.length === 0 ? null : (
+          <svg className={css.sparkline} viewBox="0 0 100 24" aria-hidden="true">
+            {segments.map((points, index) => (
+              <polyline key={index} points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
+            ))}
+          </svg>
+        )}
+        {onMeasure === undefined || result.checkIn !== true ? null : <Button size="sm" icon={<IconCheckOutlineRegular size={14} />} onClick={() => { onMeasure(result) }}>
+          {t('checkIn')}</Button>}
+        {onRemove === undefined || result.removable !== true ? null : <Button size="sm" icon={<IconTrashOutlineRegular size={14} />}
+          onClick={() => { onRemove(result) }}>{t('removeResult')}</Button>}
       </div>
       {result.state !== 'source-missing' ? null : <p className={css.warning}>{t('measurement.source-missing')}</p>}
-      {segments.length === 0 ? null : (
-        <svg className={css.sparkline} viewBox="0 0 100 24" aria-hidden="true">
-          {segments.map((points, index) => (
-            <g key={index}>
-              <polyline points={points} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" />
-              {points.split(' ').map((point, pointIndex) => {
-                const [cx, cy] = point.split(',')
-                return <circle key={pointIndex} cx={cx} cy={cy} r="1" fill="currentColor" />
-              })}
-            </g>
-          ))}
-        </svg>
-      )}
-      {onMeasure === undefined || result.checkIn !== true ? null : <Button size="sm" variant="outline" onClick={() => { onMeasure(result) }}>
-        {t('checkIn')}</Button>}
       <details className={css.history}>
         <summary>{t('history', { title: result.title })}</summary>
         {result.history.length === 0 ? <p>{t('history.empty')}</p> : (
@@ -284,11 +433,57 @@ function KeyResult({ result, t, onMeasure }: {
                 {t('history.sample', {
                   at: new Date(point.at).toLocaleString(), value: point.value, state: t(`measurement.${point.state}`),
                 })}
+                {point.note === undefined ? null : <p>{point.note}</p>}
               </li>
             ))}
           </ol>
         )}
       </details>
     </li>
+  )
+}
+
+function relativeDate(days: number): string {
+  const value = new Date()
+  value.setDate(value.getDate() + days)
+  return inputDate(value)
+}
+
+function inputDate(value: Date): string {
+  return [value.getFullYear(), String(value.getMonth() + 1).padStart(2, '0'), String(value.getDate()).padStart(2, '0')].join('-')
+}
+
+function Radial({ title, value, t }: { readonly title: string; readonly value: number; readonly t: GoalsTranslate }): ReactNode {
+  const percent = Math.round(value * 100)
+  return (
+    <span className={css.radial} role="progressbar" aria-label={title} aria-valuenow={percent}>
+      <svg viewBox="0 0 68 68" aria-hidden="true">
+        <circle cx="34" cy="34" r="29" />
+        <circle cx="34" cy="34" r="29" pathLength="100" strokeDasharray={`${percent} 100`} />
+      </svg>
+      <span>{t('progress', { percent })}</span>
+    </span>
+  )
+}
+
+function GoalsMetrics({ nodes, t }: { readonly nodes: readonly GoalsNode[]; readonly t: GoalsTranslate }): ReactNode {
+  const average = Math.round(nodes.reduce((sum, node) => sum + node.progress, 0) / nodes.length * 100)
+  const results = nodes.flatMap(node => node.keyResults)
+  const complete = results.filter(result => result.state === 'ok' && result.progress >= 1).length
+  const risks = nodes.filter(node => (node.confidence !== undefined && node.confidence !== 'on-track')
+    || (node.signalRiskCount ?? 0) > 0 || node.keyResults.some(result => result.state === 'source-missing')).length
+  const now = Date.now()
+  const futureDates = nodes.flatMap(node => node.period === undefined || node.state === 'dropped' || node.state === 'achieved'
+    || node.period.endsAt < now ? [] : [node.period.endsAt])
+  const next = futureDates.length === 0 ? '—' : Math.ceil((Math.min(...futureDates) - now) / 86_400_000)
+  return (
+    <dl className={insight.metrics}>
+      <div className={`${insight.metric} ${css.metricRadial}`}><dt>{t('metrics.progress')}</dt><dd>{average}<small>%</small></dd>
+        <span className={insight.metricCaption}>{t('metrics.progressCaption', { count: nodes.length })}</span>
+        <Radial title={t('metrics.progress')} value={average / 100} t={t} /></div>
+      <div className={insight.metric}><dt>{t('metrics.complete')}</dt><dd>{complete}<small>/ {results.length}</small></dd><progress aria-label={t('metrics.complete')} value={complete} max={Math.max(1, results.length)} /></div>
+      <div className={insight.metric}><dt>{t('metrics.risk')}</dt><dd>{risks}</dd><progress aria-label={t('metrics.risk')} value={risks} max={nodes.length} /></div>
+      <div className={insight.metric}><dt>{t('metrics.deadline')}</dt><dd>{next}{typeof next === 'number' ? <small>{t('metrics.days')}</small> : null}</dd><span className={insight.metricCaption}>{t('metrics.deadlineCaption')}</span></div>
+    </dl>
   )
 }

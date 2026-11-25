@@ -24,6 +24,8 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
+Saving a rule retains its revision alongside the new current value. Restoring an earlier revision creates a new revision and requires the displayed current revision.
+
 ### When to choose it
 
 Choose it when a page, database, or project should carry rules such as "when a task becomes Done, notify the owner" or "every Monday ask the analyst resident for a summary". Other packages call the service. This package registers no model tools. It registers the `a2a-call`, `mcp-call`, and `http` executors. `a2a-call` calls `ctx.a2aPeers` when that service is present. `mcp-call` calls the tool `ctx.tools` published for a configured MCP server. `http` calls a hostname listed in `httpAllowedHosts`; an empty allowlist denies every host.

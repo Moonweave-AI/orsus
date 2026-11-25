@@ -6,7 +6,7 @@
 
 import { brandString } from '@moonweaveai/dsh-brand'
 import { Context } from '@moonweaveai/cordis'
-import type { HumanInboxItem, InboxBasis, InboxItemId, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import { DECISION_KINDS, inboxSnoozedUntil, isInboxDeferred, isPersonalAcknowledgement, type HumanInboxItem, type InboxBasis, type InboxItemId, type MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type {} from '@moonweaveai/dsh-experimental-human-inbox'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -19,8 +19,10 @@ import type {
   InboxDecisionReport,
   InboxDecisionRequest,
   InboxLaterRequest,
+  InboxReopenRequest,
   InboxReplyRequest,
   InboxRow,
+  InboxSnoozeRequest,
   InboxView,
 } from './types.ts'
 
@@ -44,6 +46,7 @@ function failureCode(name: string): InboxDecisionFailure['code'] | undefined {
     case 'InboxItemNotFound':
     case 'InboxDecisionForbidden': return 'not-found'
     case 'InboxItemNotOpen': return 'not-open'
+    case 'InboxReopenInvalid': return 'invalid'
     case 'InboxItemInvalid':
     case 'InboxDecisionInvalid': return 'invalid'
     case 'InboxClosed': return 'closed'
@@ -78,10 +81,49 @@ export class InboxController extends TypertRemoteService {
     const read = this.readItems(member)
     signal.throwIfAborted()
     const recipients = new Set(this.ctx.spaceRegistry.listMembers(member.spaceId).map(row => row.principalId))
+    const generatedAt = Date.now()
     return {
-      generatedAt: new Date().getTime(),
-      items: read.items.map(item => this.row(item, member, recipients)),
+      generatedAt,
+      items: read.items.map(item => this.row(item, member, recipients, generatedAt)),
       truncated: read.truncated,
+    }
+  }
+
+  /**
+   * Notify the verified recipient of new agent requests that require a decision.
+   * @param signal - stream lifetime.
+   * @returns The latest eligible item id for each burst while subscribed. Existing Inbox items stay in the list.
+   */
+  @Remote({ mode: 'stream' })
+  async *watchApprovals(signal: AbortSignal): AsyncIterable<string> {
+    signal.throwIfAborted()
+    const { member, peer } = this.authorizePeer()
+    let pending: InboxItemId | undefined
+    let wake: (() => void) | undefined
+    const onAbort = (): void => { wake?.() }
+    const stop = this.ctx.humanInbox.onChange(({ type, item }) => {
+      if (type !== 'posted' || item.from.kind !== 'agent' || item.state !== 'open'
+        || !DECISION_KINDS.includes(item.kind) || !item.to.includes(member.principalId)) return
+      pending = item.id
+      wake?.()
+    })
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      while (!signal.aborted) {
+        if (pending === undefined) {
+          await new Promise<void>((resolve) => { wake = resolve })
+          wake = undefined
+          continue
+        }
+        const current = this.ctx.verifiedSpaceMember(peer)
+        if (current?.spaceId !== member.spaceId || current.principalId !== member.principalId) return
+        const id = pending
+        pending = undefined
+        yield id
+      }
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+      stop()
     }
   }
 
@@ -110,6 +152,34 @@ export class InboxController extends TypertRemoteService {
     validateIds(request.ids)
     return this.applyToItems(request.ids, signal, (id, actor, authorize) =>
       this.ctx.humanInbox.setLater(id, request.later, actor, authorize))
+  }
+
+  /**
+   * Defer each open item for the authenticated member until a future timestamp.
+   * @param request - ids and the requested wake time.
+   * @param signal - cancel before applying the next mutation.
+   * @returns the ids moved or refused.
+   */
+  @Remote
+  async snooze(request: InboxSnoozeRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
+    validateIds(request.ids)
+    if (!Number.isSafeInteger(request.until)) throw invalidRequest('until')
+    return this.applyToItems(request.ids, signal, (id, actor, authorize) =>
+      this.ctx.humanInbox.snooze(id, request.until, actor, authorize))
+  }
+
+  /**
+   * Restore one eligible acknowledgement if its audit sequence still matches.
+   * @param request - id and observed acknowledgement sequence.
+   * @param signal - cancel before admitting the restore.
+   * @returns the reopened id or its refusal.
+   */
+  @Remote
+  async reopen(request: InboxReopenRequest, signal: AbortSignal): Promise<InboxDecisionReport> {
+    validateIds([request.id])
+    if (!Number.isSafeInteger(request.completion) || request.completion < 1) throw invalidRequest('completion')
+    return this.applyToItems([request.id], signal, (id, actor, authorize) =>
+      this.ctx.humanInbox.reopen(id, request.completion, actor, authorize))
   }
 
   /**
@@ -178,8 +248,10 @@ export class InboxController extends TypertRemoteService {
     return { items, truncated: true }
   }
 
-  private row(item: HumanInboxItem, viewer: VerifiedSpaceMember, recipients: ReadonlySet<string>): InboxRow {
-    const deferred = item.deferredFor?.includes(viewer.principalId) === true
+  private row(item: HumanInboxItem, viewer: VerifiedSpaceMember, recipients: ReadonlySet<string>, now: number): InboxRow {
+    const deferred = isInboxDeferred(item, viewer.principalId, now)
+    const snoozedUntil = inboxSnoozedUntil(item, viewer.principalId, now)
+    const completion = isPersonalAcknowledgement(item, viewer.principalId, now) ? item.completion : undefined
     const canReply = item.from.kind === 'human' && item.from.principal !== viewer.principalId && recipients.has(item.from.principal)
     const row: InboxRow = {
       id: item.id,
@@ -189,6 +261,8 @@ export class InboxController extends TypertRemoteService {
       section: sectionOf({ kind: item.kind, state: item.state, storedSection: deferred ? 'later' : item.section }),
       storedSection: item.section,
       ...(deferred ? { deferred: true } : {}),
+      ...(snoozedUntil === undefined ? {} : { snoozedUntil }),
+      ...(completion === undefined ? {} : { completion }),
       ...(canReply ? { canReply: true } : {}),
       state: item.state,
       from: this.memberName(item.from),

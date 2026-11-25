@@ -55,6 +55,10 @@ export interface GoalBarActions {
   onPause: () => Promise<GoalActionResult>
   /** Resume a paused goal. */
   onResume: () => Promise<GoalActionResult>
+  /** Complete the current goal and stop goal continuation.
+   * @returns the acknowledged mutation or its failure.
+   */
+  onComplete?: () => Promise<GoalActionResult>
   /** Clear the current goal (tombstone). */
   onClear: () => Promise<GoalActionResult>
 }

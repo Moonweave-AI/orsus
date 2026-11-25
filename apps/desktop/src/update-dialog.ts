@@ -19,17 +19,31 @@ export interface UpdateDialogView {
   readonly closeLabel: string
   readonly technicalDetails: string
   readonly technicalDetailsLabel: string
+  readonly kind: 'update' | 'quit'
+  readonly notesLabel: string
+  readonly notes: readonly string[]
+  readonly progress?: { readonly label: string; readonly percent?: number }
+  readonly checkboxLabel: string
+  readonly notice: string
 }
 
 /** Electron message options with separately expandable, main-owned diagnostics. */
 export interface UpdateDialogOptions extends MessageBoxOptions {
   readonly technicalDetails?: string
+  /** Distinguishes a destructive quit from an ordinary foreground update action. */
+  readonly kind?: 'quit'
+  /** Plain text from the release metadata. */
+  readonly notes?: readonly string[]
+  /** A download survives dismissal. Progress publications never grant installer permission. */
+  readonly progress?: UpdateDialogView['progress']
+  /** Supplemental status supplied by the main process. */
+  readonly notice?: string
 }
 
 /** The document can select only a displayed response index. */
 export interface UpdateDialogApi {
   status(): Promise<UpdateDialogView | null>
-  respond(revision: number, index: number): Promise<void>
+  respond(revision: number, index: number, checked: boolean): Promise<void>
   subscribe(listener: (view: UpdateDialogView | null) => void): () => void
 }
 
@@ -43,13 +57,28 @@ export class DesktopUpdateDialog {
   private window: BrowserWindow | undefined
   private parent: BrowserWindow | undefined
   private closing: ReturnType<typeof setTimeout> | undefined
-  private active: { window: BrowserWindow; view: UpdateDialogView; finish: (index: number, retain?: boolean) => void } | undefined
+  private active: {
+    window: BrowserWindow
+    view: UpdateDialogView
+    finish: (index: number, retain?: boolean, checked?: boolean) => void
+  } | undefined
 
-  /** Focus the current explanation or confirmation without replacing it or granting permission. */
-  focus(): void { this.active?.window.focus() }
+  /** @param kind - Restrict focus to this presentation kind when supplied. */
+  focus(kind?: UpdateDialogView['kind']): void {
+    const active = this.active
+    if (active !== undefined && (kind === undefined || active.view.kind === kind)) active.window.focus()
+  }
 
   /** Whether a shell prompt is awaiting a response. */
   get isOpen(): boolean { return this.active !== undefined }
+
+  /** @param progress - The download's current status, shown only while its prompt is active. */
+  updateProgress(progress: NonNullable<UpdateDialogView['progress']>): void {
+    const active = this.active
+    if (active?.view.progress === undefined || active.window.isDestroyed()) return
+    active.view = { ...active.view, progress }
+    active.window.webContents.send(UPDATE_DIALOG_IPC.changed, active.view)
+  }
 
   /**
    * @param preload - Bundled isolated preload.
@@ -59,7 +88,7 @@ export class DesktopUpdateDialog {
   constructor(private readonly preload: string, private readonly locale: DesktopLocale | (() => DesktopLocale),
     private readonly overlays: Pick<DesktopUpdateOverlays, 'create'>) {
     ipcMain.handle(UPDATE_DIALOG_IPC.status, (event) => { this.owned(event); return this.active?.view ?? null })
-    ipcMain.handle(UPDATE_DIALOG_IPC.respond, (event, revision: unknown, index: unknown) => {
+    ipcMain.handle(UPDATE_DIALOG_IPC.respond, (event, revision: unknown, index: unknown, checked: unknown) => {
       this.owned(event)
       const active = this.active
       if (active === undefined || revision !== active.view.revision) throw new Error('desktop update: stale dialog response')
@@ -67,7 +96,7 @@ export class DesktopUpdateDialog {
         || (index !== active.view.cancelId && (index < 0 || index >= active.view.buttons.length))) {
         throw new Error('desktop update: invalid dialog response')
       }
-      active.finish(index)
+      active.finish(index, false, checked === true && index !== active.view.cancelId && active.view.checkboxLabel !== '')
     })
   }
 
@@ -88,23 +117,26 @@ export class DesktopUpdateDialog {
     clearTimeout(this.closing)
     this.closing = undefined
     const existing = this.window
-    const window = existing ?? this.overlays.create(parent, this.preload, options.title ?? locale.messages.updateTitle, false)
+    const window = existing ?? this.overlays.create(parent, this.preload, options.title ?? locale.messages.updateTitle, false, true)
     this.window = window
     this.parent = parent
     const view: UpdateDialogView = { revision: ++this.revision, locale: locale.id, title: options.title ?? '', message: options.message,
       detail: options.detail ?? '', buttons, cancelId, closeLabel: locale.messages.updateClose,
-      technicalDetails: options.technicalDetails ?? '', technicalDetailsLabel: locale.messages.updateTechnicalDetails }
+      technicalDetails: options.technicalDetails ?? '', technicalDetailsLabel: locale.messages.updateTechnicalDetails,
+      kind: options.kind ?? 'update', notesLabel: locale.messages.updateNotes, notes: options.notes ?? [],
+      checkboxLabel: options.checkboxLabel ?? '', notice: options.notice ?? '',
+      ...(options.progress === undefined ? {} : { progress: options.progress }) }
     return new Promise((resolve) => {
       const abort = (): void => { finish(cancelId) }
-      const finish = (response: number, retain = false): void => {
-        if (this.active?.view !== view) return
+      const finish = (response: number, retain = false, checkboxChecked = false): void => {
+        if (this.active?.view.revision !== view.revision) return
         this.active = undefined
         options.signal?.removeEventListener('abort', abort)
         if (!retain && !window.isDestroyed()) {
           window.webContents.send(UPDATE_DIALOG_IPC.changed, null)
           this.closing = setTimeout(() => { this.close() }, 150)
         }
-        resolve({ response, checkboxChecked: false })
+        resolve({ response, checkboxChecked })
       }
       this.active = { window, view, finish }
       options.signal?.addEventListener('abort', abort, { once: true })

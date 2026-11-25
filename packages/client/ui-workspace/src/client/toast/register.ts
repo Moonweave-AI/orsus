@@ -13,7 +13,7 @@ import { ArchiveToastEntry, ToastEntry, WorkspaceToast } from './Toast.tsx'
 export function registerToasts(
   ctx: Context,
   viewStore: WorkspaceViewStoreHandle,
-  actions: Pick<RowToastActions, 'undoArchive' | 'showArchived' | 'openForkSource'>,
+  actions: RowToastActions,
 ): void {
   const archiveFilterAction: ArchiveToastInjected['filterAction'] = (t, dismiss) => ({
     prefix: t('toast.archivedOr'), label: t('toast.archivedFilter'),
@@ -21,6 +21,26 @@ export function registerToasts(
   })
   ctx.slots.registerFactory({ name: 'workspace.toast.content', scope: 'root' }, WorkspaceToast)
   ctx.slots.inject('workspace.toast', function* () {
+    for (const kind of ['archiveFailed', 'unarchiveFailed', 'undoDeleteFailed', 'restorePinFailed', 'returnFailed'] as const) {
+      yield ctx.slots.register({
+        name: 'workspace.toast', key: kind, locale: 'workspace',
+        inject: (): ToastDisplayInjected<typeof kind> => ({
+          display: (_notice, t) => ({ text: t(`toast.${kind}`), tone: 'warning' }),
+        }),
+      }, ToastEntry<PropsRuntime<'workspace.toast', typeof kind>>)
+    }
+    yield ctx.slots.register({
+      name: 'workspace.toast', key: 'deleted', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'deleted'> => ({
+        display: (notice, t, dismiss) => ({
+          text: t('toast.deleted', { title: notice.title }), tone: 'success', holdMs: 8000,
+          actions: [{
+            label: t('toast.archivedUndo'),
+            onClick: () => { dismiss(); actions.undoDelete(notice.sessionId, notice.pinned) },
+          }],
+        }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'deleted'>>)
     yield ctx.slots.register({
       name: 'workspace.toast', key: 'sessionIdCopied', locale: 'workspace',
       inject: (): ToastDisplayInjected<'sessionIdCopied'> => ({

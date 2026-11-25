@@ -59,7 +59,7 @@ it.each(['network', 'timeout'] as const)('offers a mirror after a GitHub %s, the
   await page.waitForSelector('[class*="frame"]')
   if (await page.getByRole('dialog', { name: '设置' }).count() > 0) await page.keyboard.press('Escape')
   await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
-  await page.getByRole('button', { name: '添加插件', exact: true }).click()
+  await page.getByRole('button', { name: '从来源安装', exact: true }).click()
   const spec = 'https://github.com/example/dsh-plugin.git'
   const title = failure === 'timeout' ? '连接 GitHub 超时' : '无法访问 GitHub'
   let dialog = page.getByRole('dialog', { name: '添加插件', exact: true })

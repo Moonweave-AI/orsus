@@ -1,0 +1,71 @@
+/* Space Files & All-Type Document Preview split view */
+.mountsBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: var(--dsx-space-3);
+}
+
+.mountsLabel {
+  font-size: var(--dsx-text-xs);
+  font-weight: 600;
+  color: var(--dsx-fg-muted);
+}
+
+.mountChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--dsx-border-subtle);
+  background: var(--dsx-surface);
+  font-size: 12px;
+}
+
+.mountChip code {
+  font-family: var(--dsx-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+  color: var(--dsx-fg);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: var(--dsx-space-4);
+  min-height: 600px;
+  align-items: stretch;
+}
+
+@media (max-width: 900px) {
+  .split { grid-template-columns: 1fr; }
+}
+
+.treeCard,
+.previewCard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 540px;
+  max-height: calc(100vh - 220px);
+}
+
+.paneHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--dsx-border-subtle);
+  font-size: var(--dsx-text-xs);
+}
+
+.paneCount {
+  color: var(--dsx-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.treeScroll {
+  flex: 1 1 auto;
+  overflow: auto;
+}

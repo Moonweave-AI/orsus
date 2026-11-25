@@ -13,6 +13,8 @@ const resident: ResidentView = {
   charter: {
     residentId: id,
     revision: 1,
+    capabilities: { model: 'fixture/research', systemPrompt: 'Cite the date of each research finding.\n\nPreserve literal {{source}} labels.',
+      skills: [], mcpServers: [], plugins: [] },
     role: { title: 'Research analyst' },
     purpose: 'Keep the team informed about new research.',
     domains: [],

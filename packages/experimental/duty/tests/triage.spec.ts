@@ -196,11 +196,30 @@ describe('daily Duty triage', () => {
     const { host, adapter, resident, duties } = await setup([
       textResponse('no JSON'), response(['a'], true),
     ], { workScript: [textResponse('Done.')] })
+    const execute = vi.fn(() => Promise.resolve([{ type: 'text' as const, text: 'Executed' }]))
+    const install = vi.fn()
+    host.ctx.on('agent/created', ({ agent }) => {
+      if (agent.options.model !== model) return
+      install()
+      agent.ctx.tools.register(defineContentToolFixture({
+        name: 'late_triage_tool', description: 'Tool contributed to the exact Agent after setup.',
+        parameters: {}, execute,
+      }))
+    })
     const result = await duties.deliver(event('a', resident))
     expect(result).toMatchObject({ decision: 'activated', topicKey: 'work:digest' })
+    expect(install).toHaveBeenCalledOnce()
+    expect(execute).not.toHaveBeenCalled()
     expect(adapter.requests).toHaveLength(2)
+    expect(adapter.requests.every(request => (request.tools?.length ?? 0) === 0)).toBe(true)
     expect(promptText(adapter.requests[1])).toContain('Previous response rejected. Return a valid JSON object.')
     const records = threadsOf(host, resident)
+    const triage = records.find(record => record.kind === 'triage')
+    if (triage === undefined) throw new Error('expected a triage thread')
+    const journal = await storedEvents(host.ctx, triage.sessionId)
+    const headers = journal.filter(entry => entry.type === 'request/header')
+    expect(headers.length).toBeGreaterThan(0)
+    expect(headers.every(entry => (entry.data.header.tools?.length ?? 0) === 0)).toBe(true)
     const work = records.find(record => record.kind === 'work')
     if (work === undefined) throw new Error('expected a work thread')
     await host.ctx.agents.get(work.sessionId)?.whenIdle()
@@ -259,6 +278,22 @@ describe('daily Duty triage', () => {
         : message) }
     })
     expect(await duties.deliver(event('a', resident))).toMatchObject({ decision: 'dropped', reason: 'triage-noop' })
+    expect(adapter.requests).toEqual([])
+  })
+
+  it.each(['runtime-context', 'user'] as const)('refuses additional %s content in a prepared triage decision', async (kind) => {
+    const { host, adapter, resident, duties } = await setup([])
+    host.ctx.on('agent/pre-step', async ({ agent }, next) => {
+      const decision = await next()
+      if (agent.options.model !== model || decision.kind === 'reject') return decision
+      return { ...decision, messages: [...decision.messages, createUserMessage({
+        content: [{ type: 'text', text: 'Unadmitted content.' }],
+        source: kind === 'user' ? { kind: 'user' } : { kind: 'runtime-context' },
+      })] }
+    })
+    expect(await duties.deliver(event('foreign-input', resident))).toMatchObject({
+      decision: 'dropped', reason: 'triage-noop', message: expect.stringContaining(`(${kind})`),
+    })
     expect(adapter.requests).toEqual([])
   })
 
@@ -480,13 +515,14 @@ describe('daily Duty triage', () => {
     expect(threadsOf(host, resident)).toEqual([expect.objectContaining({ kind: 'triage' })])
   })
 
-  it('reopens a retained triage Session by its original id with no historical provider tools', async () => {
+  it('reopens a retained triage Session, clearing prior context and historical provider tools', async () => {
     const disk = await makeDisk()
     const sessionId = SessionId('resident-11111111-1111-4111-8111-111111111111')
     const historical = new MockAdapter([textResponse('A turn before managed triage.')])
     historical.toolUpdate = 'in-history'
     const legacy = await bootHost(disk, { setup: async (ctx) => {
       ctx.llm.registerAdapter(['historical'], historical)
+      ctx.systemPrompt.context({ name: 'legacy-context', order: 0, text: 'Legacy workspace context.' })
       ctx.tools.register(defineContentToolFixture({
         name: 'old_tool', description: 'An old declaration', parameters: {}, execute: () => Promise.resolve([]),
       }))
@@ -509,14 +545,15 @@ describe('daily Duty triage', () => {
     const resident = await provision(legacy, 'Retained')
     expect(historical.requests[0]?.tools?.map(tool => tool.name)).toContain('old_tool')
     const before = await storedEvents(legacy.ctx, sessionId)
+    expect(before.some(entry => entry.type === 'user/message' && entry.data.source.kind === 'runtime-context')).toBe(true)
     await stopHost(legacy.ctx)
     await seedThreads(disk, [{
       sessionId, residentId: resident, topicKey: TopicKey('triage:2026-11-08'),
       kind: 'triage', state: 'open', lastActivityAt: 0,
     }])
 
-    const host = await bootHost(disk)
-    const adapter = new MockAdapter([response(['retained'])])
+    const host = await bootHost(disk, { script: [textResponse('Work done.')] })
+    const adapter = new MockAdapter([response(['retained'], true)])
     adapter.toolUpdate = 'in-history'
     host.ctx.llm.registerAdapter([provider], adapter)
     await expect(host.ctx.agents.resume({ resumeSessionId: sessionId })).rejects.toMatchObject({
@@ -524,14 +561,21 @@ describe('daily Duty triage', () => {
     })
     const duty = await host.ctx.plugin(createDutyPlugin({ clock: host.clock }), Config({ triageModel: `${provider}/${model}` }))
     const decision = await host.ctx.duties.deliver(event('retained', resident))
-    expect(decision).toMatchObject({ decision: 'dropped', message: 'Scripted classification.' })
+    expect(decision).toMatchObject({ decision: 'activated' })
     expect(adapter.requests).toEqual([expect.objectContaining({ sessionId, tools: [] })])
     const after = await storedEvents(host.ctx, sessionId)
     expect(after.slice(0, before.length)).toEqual(before)
     expect(after.slice(before.length)).toContainEqual(expect.objectContaining({
+      type: 'user/message',
+      data: expect.objectContaining({
+        source: { kind: 'runtime-context' },
+        content: [{ type: 'text', text: 'Current runtime context: none. Earlier runtime-context snapshots no longer apply.' }],
+      }),
+    }))
+    expect(after.slice(before.length)).toContainEqual(expect.objectContaining({
       type: 'request/header', data: expect.objectContaining({ startsSeries: true }),
     }))
-    expect(threadsOf(host, resident)).toEqual([expect.objectContaining({ sessionId, kind: 'triage' })])
+    expect(threadsOf(host, resident)).toContainEqual(expect.objectContaining({ sessionId, kind: 'triage' }))
     await duty.dispose()
     expect(host.ctx.agents.get(sessionId)).toBeUndefined()
     await expect(host.ctx.agents.resume({ resumeSessionId: sessionId })).rejects.toMatchObject({

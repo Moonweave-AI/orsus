@@ -41,7 +41,7 @@ import type { AgentPresetSeatInjected } from './AgentPresetSeat.tsx'
 import { AgentPresetSection } from './AgentPresetSection.tsx'
 import type { AgentPresetSectionInjected } from './AgentPresetSection.tsx'
 import { AgentPresetSeatController, type AgentPresetStage } from './seat-store.ts'
-import { AgentPresetSectionController } from './section-store.ts'
+import { AgentPresetSectionController, type ManagedPresetSettings } from './section-store.ts'
 import { en, zh, type AgentPresetSettingsKey } from './locales.ts'
 import { AGENT_PRESET_SETTINGS_NS, AgentPresetSettingsController } from './settings-store.ts'
 
@@ -71,7 +71,7 @@ export const inject = [
  */
 export function apply(ctx: ClientContext): void {
   const toolsSettings = ctx.configForms.get<{ enabled: boolean }>('ui-settings')
-  const presetSettings = ctx.configForms.get(AGENT_PRESET_SETTINGS_NS)
+  const presetSettings = ctx.configForms.get<ManagedPresetSettings>(AGENT_PRESET_SETTINGS_NS)
   let active = true
   // Host preferences start at false before their first accepted document.
   const codingToolsDisabled = (): boolean => active && toolsSettings.getSnapshot().value?.enabled === false
@@ -178,7 +178,7 @@ export function apply(ctx: ClientContext): void {
   // conversation scope below (the seat and the session flow live there) and
   // unbound with it, so the section's face reads the current binding per
   // render and simply hides the button while no flow exists.
-  let creatorDraft: (() => void) | undefined
+  let creatorDraft: ((prompt?: string) => void) | undefined
   ctx.inject(['slots', 'conversation', 'sessions', 'uiWorkspace'], (scope: ClientContext) => {
     const seatInjected = (sessionId: SessionId | undefined): AgentPresetSeatInjected => {
       const binding = sessionId === undefined ? undefined : ctx.sessions.binding(sessionId)
@@ -197,11 +197,14 @@ export function apply(ctx: ClientContext): void {
       load: () => controller.load(),
     })
 
-    const startCreatorDraft = () => {
+    const startCreatorDraft = (prompt?: string) => {
       // The Host composes the reused draft or new Session; the stage only drives the chip's display and introduction.
-      const seat = mainBlankSeat() ?? unboundSeat
-      seat.stage('cordis', true)
-      scope.uiWorkspace.startSession(undefined, { clearPreviousDraft: false, agentPreset: 'cordis' })
+      if (prompt === undefined) (mainBlankSeat() ?? unboundSeat).stage('cordis', true)
+      scope.uiWorkspace.startSession(undefined, {
+        clearPreviousDraft: false,
+        agentPreset: 'cordis',
+        ...prompt === undefined ? {} : { prompt, fresh: true },
+      })
     }
 
     scope.effect(() => {
@@ -253,12 +256,13 @@ export function apply(ctx: ClientContext): void {
   }
 
   const sectionInjected = (): AgentPresetSectionInjected => ({
-    hooks: { agentPresetSection: section.store, developerTools: ctx.configForms.developerTools.enabled },
+    hooks: { agentPresetSection: section.store, developerTools: ctx.configForms.developerTools.enabled, managedSettings: presetSettings },
     load: () => section.load(),
     view: (id: string) => section.view(id),
     closeView: () => { section.closeView() },
     ...creatorDraft === undefined ? {} : { startCreatorDraft: creatorDraft },
     makeDefault: (id: string) => section.makeDefault(id, captureBlankSessionSync()),
+    saveManaged: (presets, revision) => section.saveManaged(presets, revision),
   })
 
   // Ordered after Models: choosing a model is routine, and composing an

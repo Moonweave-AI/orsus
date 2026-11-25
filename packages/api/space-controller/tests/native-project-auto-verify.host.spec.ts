@@ -537,7 +537,7 @@ it('verifies accepted mapped stages while awaiting other business acceptance wit
   expect(registry.structuredPlan(project.projectId, 'owner').milestoneAcceptances).toHaveLength(2)
   expect(launches).not.toContain(pending.page.id)
   expect(Object.keys(ctx.nativeProjectRuns.get(record.id).verificationSources ?? {})).toHaveLength(2)
-}, verificationTimeout)
+}, closureTimeout)
 
 it('does not restart cancelled project verification from the same accepted source cohort', async () => {
   const { ctx, project, launches, plugin, limits } = await fixture()

@@ -11,6 +11,8 @@ English | [中文](README.zh.md)
 
 Edit fields that plugins declare with `.volatile()` and inspect their effective values. Forms identify each plugin by its profile entry id, preserve secret values, and refuse stale writes. Changes persist through the active profile’s Cordis patch.
 
+The effective privacy preferences expose whether diagnostics and the local Space document search index are enabled. Consumers can observe live changes.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)

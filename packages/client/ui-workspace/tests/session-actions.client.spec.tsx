@@ -30,6 +30,7 @@ import {
   ArchiveSessionMenuItem, ArchiveSessionRowButton, SessionArchiveConfirmDialog,
 } from '../src/client/session-actions/ArchiveSession.tsx'
 import { ForkSessionMenuItem } from '../src/client/session-actions/ForkSession.tsx'
+import { DeleteSessionDialog } from '../src/client/session-actions/DeleteSession.tsx'
 import { PinSessionMenuItem, PinSessionRowButton } from '../src/client/session-actions/PinSession.tsx'
 import { RenameSessionMenuItem, SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
 import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
@@ -101,6 +102,30 @@ const actionRow: ActionRowProps = { ...ROW, t, ...standard }
 
 /** Standard and locale seats of a `shell.overlay` entry (no owner share). */
 const overlay: OverlayProps = { t, ...standard }
+
+describe('Delete session confirmation', () => {
+  it('cancels an early release and submits the stop option after a sustained keyboard press', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const request = { ...ROW, running: true }
+    const deleteSession = vi.fn(async () => undefined)
+    const dismissDeleteSession = vi.fn()
+    render(<DeleteSessionDialog {...overlay} useDeleteSessionRequest={hook(request)}
+      deleteSession={deleteSession} dismissDeleteSession={dismissDeleteSession} />)
+    const hold = screen.getByRole('button', { name: '长按删除' })
+    fireEvent.keyDown(hold, { key: 'Enter' })
+    act(() => { vi.advanceTimersByTime(500) })
+    fireEvent.keyUp(hold, { key: 'Enter' })
+    act(() => { vi.advanceTimersByTime(600) })
+    expect(deleteSession).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '停止正在进行的工作' }))
+    fireEvent.keyDown(screen.getByRole('button', { name: '长按停止并删除' }), { key: ' ' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(deleteSession).toHaveBeenCalledExactlyOnceWith(request, true)
+    expect(dismissDeleteSession).toHaveBeenCalledOnce()
+  })
+})
 
 /** An open menu whose setter records the entries' dismissal. */
 function openMenu() {
@@ -569,7 +594,7 @@ describe('RowActionToast', () => {
         subscribe: listener => view.subscribe(listener),
       }),
     }, {
-      undoArchive, showArchived, openForkSource,
+      undoArchive, undoDelete: vi.fn(), showArchived, openForkSource,
     })
     runtime.slots.register({
       name: 'shell.overlay', id: 'workspace.row-toast',

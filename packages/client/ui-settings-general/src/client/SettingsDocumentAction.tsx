@@ -6,11 +6,14 @@ import { Button } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { SettingsDocumentStore } from './settings-document-store.ts'
 import css from './SettingsDocumentAction.module.css'
+import generalCss from './GeneralSection.module.css'
 
 /** Registrant-owned dependencies of {@link SettingsDocumentAction}. */
 export interface SettingsDocumentActionInjected {
   /** Provider metadata and action state owner. */
   controller: SettingsDocumentStore
+  /** Render the shared action as a row on the About section. */
+  about?: boolean
   hooks: {
     /** Controller snapshot bound by the UI renderer as useSnapshot. */
     snapshot: SettingsDocumentStore['store']
@@ -26,7 +29,7 @@ export type SettingsDocumentActionProps =
  * @param props - header owner props, localized copy, and injected document state.
  * @returns the action, or null while unavailable or unresolved.
  */
-export function SettingsDocumentAction({ controller, useSnapshot, t }: SettingsDocumentActionProps): ReactNode {
+export function SettingsDocumentAction({ controller, useSnapshot, t, about }: SettingsDocumentActionProps): ReactNode {
   const state = useSnapshot(snapshot => snapshot)
 
   useEffect(() => {
@@ -34,6 +37,16 @@ export function SettingsDocumentAction({ controller, useSnapshot, t }: SettingsD
   }, [controller])
 
   if (state.status !== 'ready') return null
+  if (about === true) return <div className={generalCss.preferenceRow}>
+    <div className={generalCss.preferenceCopy}>
+      <span>{t('general.openSettingsFile')}</span>
+      <p className={generalCss.preferenceDescription}>{t('general.openSettingsFileDescription')}</p>
+      {state.error === null ? null : <span className={css.error} role="alert">{t('openDocument.error')}</span>}
+    </div>
+    <Button variant="ghost" size="sm" disabled={state.opening} onClick={() => { void controller.open() }}>
+      {t('general.openFile')}
+    </Button>
+  </div>
 
   return (
     <div className={css.action}>

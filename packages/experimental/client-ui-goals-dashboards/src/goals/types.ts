@@ -1,6 +1,6 @@
 /** Read-only Goals responses; actor and binding details stay on the Host. */
 import type {
-  KeyResultId, KeyResultState, KeyResultTarget, ObjectiveId, ObjectiveOwner, ObjectiveState,
+  KeyResultId, KeyResultState, KeyResultTarget, ObjectiveConfidence, ObjectiveId, ObjectiveOwner, ObjectiveState,
 } from '@moonweaveai/dsh-experimental-objectives'
 
 /** A value sample without the identity of the person who wrote it. */
@@ -8,6 +8,8 @@ export interface GoalsHistoryPoint {
   readonly at: number
   readonly value: number
   readonly state: KeyResultState
+  /** Context written with a manual measurement. */
+  readonly note?: string
 }
 
 /** A key result's public measurement and history. */
@@ -21,6 +23,8 @@ export interface GoalsKeyResult {
   readonly history: readonly GoalsHistoryPoint[]
   /** Whether the signed-in member may record this manual result. */
   readonly checkIn?: boolean
+  /** Whether the active member set this result and still owns its objective. */
+  readonly removable?: boolean
 }
 
 /** An objective with its own weighted progress, independent of its children. */
@@ -29,7 +33,14 @@ export interface GoalsNode {
   readonly title: string
   readonly owner: ObjectiveOwner
   readonly state: ObjectiveState
+  readonly confidence?: ObjectiveConfidence
+  /** Original reporting period for dates shown on the objective card. */
+  readonly period?: { readonly startsAt: number; readonly endsAt: number }
+  /** Display name of the human owner when provided by the Space registry. */
+  readonly ownerName?: string
   readonly progress: number
+  /** Number of visible signal stories linked as risks. */
+  readonly signalRiskCount?: number
   readonly keyResults: readonly GoalsKeyResult[]
   readonly children: readonly GoalsNode[]
 }
@@ -40,7 +51,9 @@ export interface GoalsView {
   readonly viewer?: string
   /** Whether the active member may create their own objectives. */
   readonly canCreate?: boolean
-  readonly northStar?: { readonly title: string; readonly statement: string }
+  readonly northStar?: GoalsNorthStarView
+  /** Eligible active human owners offered to the current member. */
+  readonly ownerChoices?: readonly { readonly id: string; readonly name: string }[]
   readonly roots: readonly GoalsNode[]
 }
 
@@ -49,6 +62,8 @@ export interface GoalsCreateRequest {
   readonly title: string
   readonly startsAt: number
   readonly endsAt: number
+  readonly ownerId?: string
+  readonly confidence?: ObjectiveConfidence
 }
 
 /** A manual numerical result on an objective owned by the caller. */
@@ -57,17 +72,55 @@ export interface GoalsAddResultRequest {
   readonly title: string
   readonly start: number
   readonly goal: number
+  readonly unit?: string
 }
 
 /** Record one manual measurement for an owned, active objective. */
 export interface GoalsCheckInRequest {
   readonly resultId: string
   readonly value: number
+  readonly note?: string
 }
 
 /** Identity of the durable Objective or Key Result that was stored. */
 export interface GoalsMutationReceipt {
   readonly id: string
+}
+
+/** Fields to set or update the Space's north star statement. */
+export interface GoalsNorthStarRequest {
+  readonly title: string
+  readonly statement: string
+  readonly metric?: string | null
+}
+
+/** Stored north star title and statement. */
+export interface GoalsNorthStarView {
+  readonly title: string
+  readonly statement: string
+  readonly metric?: string
+}
+
+/** Fields to update an owned objective's title or lifecycle state. */
+export interface GoalsUpdateRequest {
+  readonly objectiveId: string
+  readonly title?: string
+  readonly state?: ObjectiveState
+  readonly startsAt?: number
+  readonly endsAt?: number
+  readonly ownerId?: string
+  readonly confidence?: ObjectiveConfidence | null
+}
+
+/** Identifier of an owned objective to remove. */
+export interface GoalsRemoveRequest {
+  readonly objectiveId: string
+}
+
+/** Move a goal out of the shared tree or return it with its original key results. */
+export interface GoalsArchiveRequest {
+  readonly objectiveId: string
+  readonly archived: boolean
 }
 
 declare module '@moonweaveai/dsh-typert-protocol' {

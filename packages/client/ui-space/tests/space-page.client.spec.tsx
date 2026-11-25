@@ -3,7 +3,7 @@ import { api } from './space-api.ts'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { useState, useSyncExternalStore } from 'react'
 import { LexicalComposerContext, createLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
-import { describe, expect, it, afterEach } from 'vitest'
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
 import LlmRuntime from '@moonweaveai/dsh-llm'
@@ -77,9 +77,10 @@ describe('space page', () => {
         }}
       />,
     )
-    fireEvent.change(screen.getByLabelText('空间名称'), { target: { value: '实验室' } })
+    fireEvent.change(screen.getByLabelText(zh['space.name']), { target: { value: '实验室' } })
     fireEvent.click(screen.getByRole('button', { name: zh['create.wizard.next'] }))
-    fireEvent.click(screen.getByRole('button', { name: '创建' }))
+    fireEvent.click(screen.getByRole('button', { name: zh['create.wizard.next'] }))
+    fireEvent.click(screen.getByRole('button', { name: zh['create.action'] }))
     await waitFor(() => { expect(store.getSnapshot().spaceId).not.toBeNull() })
     fireEvent.click(await screen.findByRole('button', { name: zh['create.wizard.finish'] }))
     await act(async () => {
@@ -87,8 +88,8 @@ describe('space page', () => {
       store.navigate('page')
     })
     await screen.findByRole('textbox', { name: zh['title.placeholder'] })
-    expect(screen.queryByLabelText('封面')).toBeNull()
-    expect(screen.queryByLabelText('成员名称')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('switch', { name: '全宽' })).toBeNull()
     const editor = screen.getByLabelText(zh['body.placeholder'])
     const lexical = getNearestEditorFromDOMNode(editor)
     if (lexical === null) throw new Error('Document editor is not mounted')
@@ -119,14 +120,17 @@ describe('space page', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '关闭讨论' }))
     fireEvent.click(screen.getAllByRole('button', { name: '页面菜单' }).at(-1)!)
-    fireEvent.click(await screen.findByRole('menuitem', { name: '版本' }))
-    await screen.findByRole('dialog', { name: '版本' })
-    fireEvent.click(screen.getAllByText(/^查看修订 1/)[0]!)
+    fireEvent.click(await screen.findByRole('menuitem', { name: zh.revisions }))
+    const history = within(await screen.findByRole('dialog', { name: zh.revisions }))
+    fireEvent.click(await history.findByText(translate('revision.inspect', { sequence: 1 })))
+    const sequence = store.getSnapshot().revisionHistory?.items[0]?.sequence
+    if (sequence === undefined) throw new Error('Expected the existing history head')
     const before = store.getSnapshot().snapshot?.pages.find(page => page.id === store.getSnapshot().pageId)?.headRevisionId
-    fireEvent.click(await screen.findByRole('button', { name: '恢复版本 1' }))
+    fireEvent.click(await history.findByRole('button', { name: translate('restore.revision', { sequence: 1 }) }))
     await waitFor(() => {
       expect(store.getSnapshot().snapshot?.pages.find(page => page.id === store.getSnapshot().pageId)?.headRevisionId).not.toBe(before)
     })
+    await history.findByText(translate('revision.inspect', { sequence: sequence + 1 }))
     view.unmount()
     await host.dispose()
   })
@@ -735,7 +739,7 @@ it('edits labeled task properties and chooses the exact output page among duplic
       loadModels={async () => { throw new Error('No model catalog expected') }}
       openPage={(id) => { void store.selectPage(id) }} openSession={() => { throw new Error('No session expected') }}
       startChat={() => { throw new Error('No chat expected') }} />)
-    act(() => { store.navigate('home') })
+    act(() => { store.navigate('tasks') })
     fireEvent.click(screen.getByText(zh['task.details']))
     const panel = within(screen.getByRole('region', { name: zh['home.taskInstructions'] }))
     expect(panel.getByText(zh['task.priority'])).toBeTruthy()
@@ -797,6 +801,55 @@ it('edits labeled task properties and chooses the exact output page among duplic
 })
 
 describe('agent settings with the live model directory', () => {
+  it('loads the model catalog once when navigation opens Agent creation, including on page remount', async () => {
+    const host = await api()
+    try {
+      const store = new SpaceScreenStore(host.api)
+      await store.createSpace('Starter space')
+      const loadModels = vi.fn(async () => ({
+        default: { provider: 'provider', model: 'model' },
+        routableProviders: ['provider'],
+        groups: [{ id: 'provider', name: 'Test provider', models: [{ id: 'model', name: 'Test model' }] }],
+        failures: [],
+      }))
+      const page = <SpacePage actions={createSpaceActions(store)} t={translate} loadModels={loadModels}
+        useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
+        useViewRendererKinds={selector => selector([])}
+        useSpace={selector => selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot()))}
+        loadPermissionPresets={host.loadPermissionPresets}
+        requestNativeReview={async () => { throw new Error('No independent review requested') }}
+        controlNativeProject={async () => { throw new Error('No project execution requested') }}
+        openTeamCollaboration={async () => { throw new Error('No Teams conversation requested') }}
+        resolveContentReference={reference => host.ctx.spaceController.resolveContentReference({
+          actorId: store.getSnapshot().actorId ?? 'owner', reference,
+        })}
+        loadContentReferences={async () => { throw new Error('No content references requested') }}
+        openGraphDataReference={async () => { throw new Error('No graph reference navigation requested') }}
+        openContentReference={async () => { throw new Error('No content reference navigation requested') }}
+        loadDirectories={async () => { throw new Error('No directory catalog requested') }}
+        pickDirectory={async () => { throw new Error('No folder picker requested') }}
+        renderSlot={() => { throw new Error('No embedded conversation expected') }}
+        renderFactorySlot={() => { throw new Error('No document preview expected') }}
+        openPage={(id) => { void store.selectPage(id) }}
+        openSession={() => { throw new Error('No session expected') }}
+        startChat={() => { throw new Error('No chat expected') }} />
+      const mounted = render(page)
+      expect(loadModels).not.toHaveBeenCalled()
+      act(() => { store.navigate('agent') })
+      const dialog = await screen.findByRole('dialog', { name: zh['agent.new'] })
+      fireEvent.click(within(dialog).getByRole('button', { name: zh['agent.model'] }))
+      expect(await screen.findByRole('menuitemradio', { name: 'Test model' })).toBeTruthy()
+      await act(async () => { await store.refresh() })
+      expect(loadModels).toHaveBeenCalledTimes(1)
+      mounted.unmount()
+      render(page)
+      await waitFor(() => { expect(loadModels).toHaveBeenCalledTimes(2) })
+    } finally {
+      cleanup()
+      await host.dispose()
+    }
+  })
+
   it('keeps work-set choices independent and reports unavailable permission configuration without granting access', async () => {
     const host = await api()
     const catalogContext = new Context()
@@ -1017,7 +1070,7 @@ describe('child insertion through the host ledger', () => {
 })
 
 
-it('manages one task across Home views while ordinary task pages retain only their content', async () => {
+it('manages one task across the Space task views while its document retains only content', async () => {
   const host = await api()
   try {
     const store = new SpaceScreenStore(host.api)
@@ -1047,7 +1100,7 @@ it('manages one task across Home views while ordinary task pages retain only the
       openPage={(id) => { void store.selectPage(id) }} openSession={() => { throw new Error('No session requested') }}
       startChat={() => { throw new Error('No chat requested') }} />)
     expect(screen.queryByRole('table')).toBeNull()
-    act(() => { store.navigate('home') })
+    act(() => { store.navigate('tasks') })
     const work = within(screen.getByRole('region', { name: zh['home.assigned'] }))
     fireEvent.click(screen.getAllByRole('button', { name: zh['database.row'] })[0]!)
     const title = await screen.findByRole('textbox', { name: translate('db.renameRow', { title: zh['database.untitled'] }) })
@@ -1148,12 +1201,19 @@ it('keeps one properties section and one editor through page navigation and fore
       openPage={(id) => { void store.selectPage(id) }} openSession={() => { throw new Error('No session expected') }}
       startChat={() => { throw new Error('No chat expected') }} />)
     for (const target of [task, database, source, note, database, task, note]) {
-      await act(async () => { await store.selectPage(target.page.id) })
-      await waitFor(() => {
-        expect(screen.getAllByRole('region', { name: zh['page.properties'] })).toHaveLength(1)
-        expect(screen.getAllByRole('button', { name: zh['property.add'] })).toHaveLength(1)
+      const expectSingleEditor = (): void => {
         expect(view.container.querySelectorAll('[contenteditable="true"]')).toHaveLength(1)
-      })
+        if (target === database) {
+          expect(screen.queryByRole('region', { name: zh['page.properties'] })).toBeNull()
+          expect(screen.getAllByRole('button', { name: translate('space.propertyCount', { count: 1 }) })).toHaveLength(1)
+        } else {
+          expect(screen.getAllByRole('region', { name: zh['page.properties'] })).toHaveLength(1)
+          expect(screen.getAllByRole('button', { name: zh['property.add'] })).toHaveLength(1)
+          expect(screen.queryByRole('region', { name: zh['database.title'] })).toBeNull()
+        }
+      }
+      await act(async () => { await store.selectPage(target.page.id) })
+      await waitFor(expectSingleEditor)
       await act(async () => {
         fireEvent.focus(window)
         await store.refresh()
@@ -1161,10 +1221,7 @@ it('keeps one properties section and one editor through page navigation and fore
         fireEvent.focus(window)
         await store.refresh()
       })
-      expect(screen.getAllByRole('region', { name: zh['page.properties'] })).toHaveLength(1)
-      expect(screen.getAllByRole('button', { name: zh['property.add'] })).toHaveLength(1)
-      expect(view.container.querySelectorAll('[contenteditable="true"]')).toHaveLength(1)
-      if (target !== database) expect(screen.queryByRole('region', { name: zh['database.title'] })).toBeNull()
+      expectSingleEditor()
     }
     view.unmount()
     expect(view.container.children).toHaveLength(0)
@@ -1216,9 +1273,9 @@ it('searches page bodies and opens a distinct Home with real recent-page navigat
     expect(screen.getByRole('textbox', { name: zh['body.placeholder'] })).toBe(editor)
     act(() => { store.navigate('home') })
     expect(screen.queryByRole('textbox', { name: zh['body.placeholder'] })).toBeNull()
-    expect(screen.getByRole('region', { name: zh['home.workspaces'] })).toBeTruthy()
-    const recent = screen.getByRole('region', { name: zh['home.recent'] })
-    fireEvent.click(await within(recent).findByRole('button', { name: 'Reading page' }))
+    expect(screen.getByRole('region', { name: zh['space.homeQuick'] })).toBeTruthy()
+    const recent = screen.getByRole('region', { name: zh['space.homePages'] })
+    fireEvent.click(await within(recent).findByRole('button', { name: /Reading page/ }))
     await screen.findByRole('textbox', { name: zh['body.placeholder'] })
     expect(store.getSnapshot().pageId).toBe(parentId)
     view.unmount()
@@ -1316,7 +1373,7 @@ it('retains conflicting task instructions across navigation and blocks execution
       openPage={(id) => { void store.selectPage(id) }} openSession={() => { throw new Error('No session requested') }}
       startChat={() => { throw new Error('No chat requested') }} />)
     expect(screen.queryByRole('textbox', { name: zh['task.objective'] })).toBeNull()
-    act(() => { store.navigate('home') })
+    act(() => { store.navigate('tasks') })
     const input = screen.getByRole('textbox', { name: zh['task.objective'] })
     fireEvent.focus(input)
     fireEvent.change(input, { target: { value: 'Local task instruction' } })
@@ -1381,7 +1438,7 @@ it('changes a task status from its own menu and asks for a cancellation reason',
       openPage={(id) => { void store.selectPage(id) }} openSession={() => { throw new Error('No session expected') }}
       startChat={() => { throw new Error('No chat expected') }} />)
     expect(screen.queryByRole('button', { name: zh['property.type.status'] })).toBeNull()
-    act(() => { store.navigate('home') })
+    act(() => { store.navigate('tasks') })
     fireEvent.click(screen.getByRole('button', { name: zh['property.type.status'] }))
     expect(screen.queryByRole('dialog', { name: zh['task.details'] })).toBeNull()
     fireEvent.click(await screen.findByRole('menuitem', { name: zh['status.queued'] }))
@@ -1629,7 +1686,7 @@ it('keeps accepted and closed attempt history separate from the task current sta
       loadModels={async () => { throw new Error('No model catalog requested') }}
       openPage={(id) => { void store.selectPage(id) }} openSession={() => { throw new Error('No session requested') }}
       startChat={() => { throw new Error('No chat requested') }} />)
-    act(() => { store.navigate('home') })
+    act(() => { store.navigate('tasks') })
     const history = () => within(screen.getByRole('region', { name: zh['run.history'] }))
     expect(history().getByText(zh['agent.workspace.phase.submitted'])).toBeTruthy()
     await act(async () => {
@@ -1690,7 +1747,7 @@ it('saves acceptance criteria focused before the preceding objective write finis
       loadModels={async () => { throw new Error('No model catalog requested') }}
       openPage={(id) => { void store.selectPage(id) }} openSession={() => { throw new Error('No session requested') }}
       startChat={() => { throw new Error('No chat requested') }} />)
-    act(() => { store.navigate('home') })
+    act(() => { store.navigate('tasks') })
     const objective = screen.getByRole('textbox', { name: zh['task.objective'] })
     const criteria = screen.getByRole('textbox', { name: zh['task.criteria'] })
     fireEvent.focus(objective)

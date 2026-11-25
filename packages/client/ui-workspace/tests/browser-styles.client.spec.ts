@@ -62,10 +62,10 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(declarations('.list::-webkit-scrollbar')).toBeUndefined()
   })
 
-  it('uses the shell section typography and leaves gutter ownership to its scrollport', () => {
+  it('uses the compact Work section header and leaves gutter ownership to the shell', () => {
     expect(list?.get('scrollbar-gutter')).toBeUndefined()
-    expect(declarations('.sectionHeader')?.get('height')).toBe('var(--dsh-sidebar-section-height, 36px)')
-    expect(declarations('.sectionHeader')?.get('font-size')).toBe('var(--dsh-sidebar-section-font-size, 14px)')
+    expect(declarations('.sectionHeader')?.get('height')).toBe('26px')
+    expect(declarations('.sectionHeader')?.get('font-size')).toBe('12px')
   })
 
   it('keeps 2px between rows and 4px between workspace groups', () => {
@@ -98,8 +98,8 @@ describe('WorkspaceBrowser.module.css list', () => {
   it('keeps the overflow control, search field, and row heights', () => {
     expect(declarations('.sessionOverflowButton')?.get('height')).toBe('28px')
     expect(declarations('.searchExpanded')?.get('height')).toBe('30px')
-    expect(rowDeclarations('.projectRow')?.get('height')).toBe('34px')
-    expect(rowDeclarations('.sessionRow')?.get('height')).toBe('32px')
+    expect(rowDeclarations('.projectRow')?.get('height')).toBe('26px')
+    expect(rowDeclarations('.sessionRow')?.get('height')).toBe('30px')
     // One leading status cell for every session row, grouped or flat: the cell
     // hosts either the row's status dot or the leading seat, and it reserves its
     // own box, so the title's one shared margin below needs no per-view override.

@@ -51,6 +51,7 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "devDependencies": {
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-api-remotes": "workspace:*",
     "@moonweaveai/dsh-client-connection": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
@@ -89,6 +90,8 @@
     "lib/types/**/*.d.ts"
   ],
   "dependencies": {
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "zod": "4.4.3"
   }
 }

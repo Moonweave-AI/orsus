@@ -27,7 +27,7 @@ describe('ui-theme host', () => {
     const ctx = new Context()
     const configuration = await liveConfig(ctx, { Config, apply })
     const { fiber } = configuration
-    expect(plainConfig(configuration.fiber.config)).toEqual({ preference: DEFAULT_PREFERENCE, density: 'default', accent: 'violet', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' })
+    expect(plainConfig(configuration.fiber.config)).toEqual({ preference: DEFAULT_PREFERENCE, density: 'default', accent: 'indigo', fontSize: 14, codeFontSize: 11, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '', terminalFontFamily: '' })
     await configuration.update({ preference: 'dark', density: 'comfortable', accent: 'teal', fontSize: 10, codeFontSize: 16, codeFontFamily: '"Iosevka"' })
     expect(plainConfig(configuration.fiber.config)).toEqual({ preference: 'dark', density: 'comfortable', accent: 'teal', fontSize: 10, codeFontSize: 16, terminalFontSize: 13, textFontFamily: '', codeFontFamily: '"Iosevka"', terminalFontFamily: '' })
     await configuration.update({ fontSize: 22 })
@@ -66,7 +66,7 @@ describe('ui-theme host', () => {
     expect(rowText(collect(ctx)[1])).toContain('"22px"')
     await configuration.update({ density: 'compact', accent: 'rose' })
     expect(rowText(collect(ctx)[1])).toContain('"--dsh-ui-density-offset":"-4px"')
-    expect(rowText(collect(ctx)[1])).toContain('"--dsw-alias-link":"#f2a2bd"')
+    expect(rowText(collect(ctx)[1])).toContain('document.body.dataset.accent = "rose"')
     await fiber.dispose()
     expect(collect(ctx)).toEqual([{ kind: 'script', placement: 'head', text: 'window.afterTheme=true' }])
   })

@@ -37,7 +37,7 @@ kind: "package-reference"
 
 当 Host 的 Connection 不接受任何远程权限（`allowsRemoteAuthorities` 为 false，例如桌面端和回环 Web Host）时，未受限的所有者 Peer 调用 `verifiedSpaceMember` 会得到该空间的人类所有者成员，这些页面无需登录。若挂载了 Web 服务器，它还必须绑定在回环地址：绑定到局域网地址的 Host 即使 `trustedHosts` 为空也不会绑定，配置了非回环 `trustedHosts` 的 Host 同样不会绑定。因此远程 Web 用户仍需显式的密码或 SAML 登录。没有 Web 服务器的 Host 没有网络监听，视为本机。绑定在每次调用时读取，所以之后把 Web 服务器绑定到局域网地址会立即结束绑定。
 
-在这样的本机 Host 上，任何已认证的 API 凭据都以该所有者身份行事：Host 接纳的每个未受限所有者 Peer（桌面窗口、同机浏览器，以及 Connection 认证的其他凭据持有者）在这些页面中都是该空间的所有者成员。请把本机 Host 凭据视为该空间的所有者访问权限。
+在这样的本机 Host 上，任何已认证的 API 凭据都以该所有者身份行事：Host 接纳的每个未受限所有者 Peer（桌面窗口、同机浏览器，以及 Connection 认证的其他凭据持有者）在这些页面中都是该空间的所有者成员。请把本机 Host 凭据视为该空间的所有者访问权限。连接中断时，调用租约失效。Client 可在恢复期间保留原所有者的只读显示标记。授权遭拒、新连接建立或成员权限变化时撤回该标记。
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -49,11 +49,13 @@ kind: "package-reference"
       bootstrap: true       # false never creates the owner member below
 ```
 
-当所选空间没有活跃的人类所有者成员时，Host 在加载时恰好创建一个：以桌面用户命名的 `local-user` 主体（平台未报告名称时为 `Owner`）、一个活跃的 `owner` 成员关系，以及操作者为 `local-owner-bootstrap` 的空间活动记录。注册表写入是单飞的，并在队列内重新检查所有者，因此重复或并发加载只会添加一个成员。`enabled` 或 `bootstrap` 为 false、`principalId` 固定了成员、存在多个活跃空间且未设置 `spaceId`、空间已归档、空间已有任何人类所有者，或 Host 不是仅限回环时，都不会创建。加载之后新建的空间要到下次加载才会被处理。
+当所选空间没有活跃的人类所有者成员时，Host 在加载时恰好创建一个：以桌面用户命名的 `local-user` 主体（平台未报告名称时为 `Owner`）、一个活跃的 `owner` 成员关系，以及操作者为 `local-owner-bootstrap` 的空间活动记录。注册表写入是单飞的，并在队列内重新检查所有者，因此重复或并发加载只会添加一个成员。`enabled` 或 `bootstrap` 为 false、`principalId` 固定了成员、存在多个活跃空间且未设置 `spaceId`、空间已归档、空间已有任何人类所有者，或 Host 不是仅限回环时，都不会创建。启用了 `localOwner.bindOrganization` 或指定了空间的 profile 也会在匹配空间创建时检查所有者。组织绑定会保存首次获准的空间，并在每次使用时重新验证所有者。
 
-所有者成员在每次调用时从 Space 注册表读取，因此空间被归档、所有者被移除或出现第二个所有者（选择变得有歧义）都会在下一次调用时结束绑定。已显式登录的 Peer 保留该成员的身份，携带凭据请求头的请求绝不会被当作所有者。绑定只适用于同一 Host 的 Peer，不适用于受一元限制或已结束的 Peer。
+所有者成员在每次调用时从 Space 注册表读取，因此空间被归档、所有者被移除或出现第二个所有者（选择变得有歧义）都会在下一次调用时结束绑定。已显式登录的 Peer 保留该成员的身份，携带凭据请求头的请求绝不会被当作所有者。绑定只适用于同一 Host 的 Peer，不适用于受一元限制或已结束的 Peer。 Client 仅在所选空间与 Host 返回的身份所属空间一致时使用本机所有者租约。切换空间会终止原成员的视图投影。
 
-Client 通过 `spaceMemberSearch/localOwner` Remote 得知该绑定：它针对传输 Peer 返回 `{ owner }`（没有适用的绑定时为 `null`），并忽略任何凭据请求头。可选的 Client 提供者 `spaceLocalOwnerBinding` 每个 Connection 世代查询一次，Host 报告所有者时持有一个租约；没有显式登录时，Space 界面把该租约视为已登录成员的访问权限，因此首页、收件箱、规划和自动化无需登录提示即可加载。查询失败会连同 Remote 错误码记录到控制台，页面保持未登录状态。所有者被移除或空间被归档会在下一次 Host 调用时结束绑定；Client 租约在下一个 Connection 世代重新获取。
+Client 通过 `spaceMemberSearch/localOwner` Remote 得知该绑定：它针对传输 Peer 返回 `{ owner }`（没有适用的绑定时为 `null`），并忽略任何凭据请求头。可选的 Client 提供者 `spaceLocalOwnerBinding` 在建立连接、成员或空间状态改变后查询，Host 报告所有者时持有一个租约；没有显式登录时，Space 界面把该租约视为已登录成员的访问权限，因此首页、收件箱、规划和自动化无需登录提示即可加载。查询失败会连同 Remote 错误码记录到控制台，页面保持未登录状态。所有者被移除或空间被归档会在下一次 Host 调用时结束绑定；Client 收到对应事件后会重新获取租约。
+
+挂载 HTTP 监听器时，已验证的 Space 所有者可通过 `spacePublicLinks` 为指定的已保存文本修订发布或撤销只读链接。`publishPageLink` 仅返回一次带访问令牌的 URL，并替换原链接。`getPublicLink` 返回链接状态，但不返回令牌。URL 采用已配置的 Web 应用地址或监听器的绑定地址。Client 将回环地址标记为仅本机可用。没有 HTTP 监听器的桌面 IPC 或 Worker 部署无法提供公开链接。 链接不存在或已撤销时均显示相同的简短提示，并按浏览器语言偏好选择简体中文或英语。
 
 <a id="understand-the-implementation"></a>
 ## 了解实现
@@ -61,7 +63,7 @@ Client 通过 `spaceMemberSearch/localOwner` Remote 得知该绑定：它针对�
 <details>
 <summary>实现细节</summary>
 
-[Host 适配器](src/index.ts) 用登录换取独立 Peer 和连接凭据。Host 保存连接凭据与登录令牌的哈希值。[Client 适配器](src/client/index.ts) 仅在当前身份的内存中保留连接凭据，并且只通过精确路由或档案 RPC 的请求头发送。首页读取 `home/getToday`、收件箱的 `inbox/list` 和 `inbox/decide` 与常驻成员档案路由和空间搜索同在这份精确一元允许列表上。规划页的 `planner/getView` 和 `planner/place`、组织图的 `orgChart/getChart` 与 `orgChart/createCircle`、信号雷达的 `signalsPage/listStories`，以及编制页的十一个 `workforcePage/*` 方法（`listCircles`、`listRequisitions`、`createRequisition`、`decideRequisition`、`listResidents`、`listArchived`、`previewOffboarding`、`startOffboarding`、`resumeOffboarding`、`proposeRehire`、`decideProposal`），也在同一份允许列表上。仪表盘页每个调用一条路由：`dashboardPage/list`、`dashboardPage/get`、`dashboardPage/create`、`dashboardPage/save` 和 `dashboardPage/rewriteSummary`。目标页加入 `goalsPage/getTree`、`goalsPage/createObjective`、`goalsPage/addKeyResult` 和 `goalsPage/checkIn`。写入前，目标控制器检查配置的空间、活跃人类成员的写权限、目标归属和手工测量绑定。自动化编辑器加入 `automationsPage/list`、`automationsPage/save`、`automationsPage/deleteRule`、`automationsPage/test` 和 `automationsPage/history`；其控制器重新核对调用者与授权人，`test` 不执行任何动作。知识页加入 `knowledgePage/ask`、`knowledgePage/saveAsPage` 和 `knowledgePage/makeTask`。聊天页每个调用一条路由：`chatPage/listChannels`、`chatPage/getTimeline`、`chatPage/post`、`chatPage/convertToTask`、`chatPage/reassign`、`chatPage/freeze` 和 `chatPage/escalate`。表单视图加入 `form/getEditor`、`form/saveSettings` 和 `form/submit`。档案方法的请求体承载业务参数。空间搜索只接收查询，并按已绑定成员的当前权限返回最多八个普通页面标识。Host 沿用 Space 注册表的搜索，并读取成员当前有权查看的版本以匹配正文。档案控制器通过 `verifiedSpaceMember(invocation.peer)` 读取有效 Space 成员，并按当前身份页权限判断访问。Host 在内存中将此身份与确切的 Peer 实例关联。会话 principal 使用其现有声明类型。 绑定响应包含登录剩余有效期。浏览器扣除交换耗时后，按本地单调时钟结束连接租约。
+[Host 适配器](src/index.ts) 用登录换取独立 Peer 和连接凭据。Host 保存连接凭据与登录令牌的哈希值。[Client 适配器](src/client/index.ts) 仅在当前身份的内存中保留连接凭据，并且只通过精确路由或档案 RPC 的请求头发送。首页、收件箱、规划页、信号雷达、档案、组织图与编制页的空间成员调用均使用[精确一元路由允许列表](src/protocol.ts)。这包括常驻成员暂停或恢复职责、圈子历史和归档操作、编制申请评审会话，以及试用期延期和裁决。各控制器仍按当前成员身份检查相应权限。仪表盘页每个调用一条路由：`dashboardPage/list`、`dashboardPage/get`、`dashboardPage/create`、`dashboardPage/save`、`dashboardPage/rewriteSummary`、`dashboardPage/edit` 和 `dashboardPage/setTrashed`。目标页加入 `goalsPage/getTree`、`goalsPage/setNorthStar`、`goalsPage/createObjective`、`goalsPage/updateObjective`、`goalsPage/removeObjective`、`goalsPage/setArchived`、`goalsPage/addKeyResult`、`goalsPage/removeKeyResult` 和 `goalsPage/checkIn`。目标控制器检查配置的空间、活跃人类成员的写权限、目标归属，以及转让或手工测量所需的权限。自动化编辑器加入 `automationsPage/list`、`automationsPage/save`、`automationsPage/deleteRule`、`automationsPage/test` 和 `automationsPage/history`；其控制器重新核对调用者与授权人，`test` 不执行任何动作。知识页加入 `knowledgePage/ask`、`knowledgePage/saveAsPage` 和 `knowledgePage/makeTask`。聊天页每个调用一条路由：`chatPage/listChannels`、`chatPage/getTimeline`、`chatPage/post`、`chatPage/convertToTask`、`chatPage/reassign`、`chatPage/freeze` 和 `chatPage/escalate`。表单视图加入 `form/getEditor`、`form/saveSettings` 和 `form/submit`。档案方法的请求体承载业务参数。空间搜索只接收查询，并按已绑定成员的当前权限返回最多八个普通页面标识。Host 沿用 Space 注册表的搜索，并读取成员当前有权查看的版本以匹配正文。档案控制器通过 `verifiedSpaceMember(invocation.peer)` 读取有效 Space 成员，并按当前身份页权限判断访问。Host 在内存中将此身份与确切的 Peer 实例关联。会话 principal 使用其现有声明类型。 绑定响应包含登录剩余有效期。浏览器扣除交换耗时后，按本地单调时钟结束连接租约。
 
 Host Network Inspector 观察出站 Fetch。原生 Web 桥接器和浏览器 Worker 通道通过各自的入站适配器交付这些请求。浏览器开发者工具可以显示浏览器自身的请求。
 

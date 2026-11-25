@@ -6,16 +6,15 @@
    mid-slide. */
 
 .root {
-  --dsh-sidebar-inline-padding: 8px;
-  --dsh-sidebar-section-font-size: 13px;
+  --dsh-sidebar-inline-padding: 12px;
   --dsh-sidebar-section-height: calc(32px + var(--dsh-ui-density-offset, 0px));
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 6px var(--dsh-sidebar-inline-padding);
+  padding: 12px 10px 10px var(--dsh-sidebar-inline-padding);
   box-sizing: border-box;
   background: var(--dsw-specific-sidebar-fill);
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsx-text-2);
   font-size: 13px;
   line-height: 20px;
   /* The sidebar is elevated above the conversation surface, so a revealed
@@ -26,10 +25,12 @@
 
 /* AppFrame owns the macOS sidebar surface. */
 :global([data-platform='darwin']) .root {
+  padding-block-start: 6px;
+  padding-block-end: 12px;
   background: transparent;
 }
 
-/* Rail controls are 36px, centered in a 52px column with 8px side padding. */
+/* Rail controls use the 40px track inside the sidebar insets. */
 .root.collapsed {
   padding: 12px 8px 8px;
 }
@@ -41,7 +42,7 @@
   padding: 0;
 }
 
-:global([data-windows-titlebar]) .toggle {
+:global([data-windows-titlebar]) .root:not([data-drawer]) .toggle {
   position: fixed;
   top: calc((var(--dsh-windows-titlebar-height) - 28px) / 2);
   left: 12px;
@@ -74,7 +75,6 @@
 }
 
 :global([data-windows-titlebar]) .root:not(.collapsed) .newSession {
-  margin-top: 8px;
   margin-left: 0;
 }
 
@@ -87,6 +87,8 @@
 :global(html[data-windows-titlebar]:has([data-sidebar-collapsed='true'])) {
   --dsh-windows-menu-start: 84px;
 }
+
+:global([data-windows-titlebar]) .collapsed .quickRow > :not(.newSession) { display: none; }
 
 :global([data-windows-titlebar]) .collapsed .newSession {
   position: fixed;
@@ -105,15 +107,13 @@
 }
 
 :global([data-windows-titlebar]) .collapsed .toggle,
+:global([data-windows-titlebar]) .collapsed .quickRow > :not(.newSession) { display: none; }
+
 :global([data-windows-titlebar]) .collapsed .newSession {
   width: 28px;
   height: 28px;
   border-radius: var(--dsw-radius-sm);
   color: var(--dsw-alias-label-secondary);
-}
-
-:global([data-windows-titlebar]) .collapsed .toggle .panelIcon {
-  display: inline;
 }
 
 /* Scrollbars in the column are a pointer affordance: the shell adds this
@@ -152,8 +152,7 @@
    render stays static. */
 .railIn .iconButton,
 .railIn .newSession,
-.railIn .panelList,
-.railIn .regionArea {
+.railIn .body {
   animation: rail-in 150ms var(--ds-ease-in-out) backwards;
 }
 
@@ -201,6 +200,7 @@
    tucks 12px back under it, still clear of the toggle (28px control centered
    in the strip ends at y 40). */
 .topStrip + .logoRow {
+  height: 40px;
   margin-top: -12px;
 }
 
@@ -220,19 +220,28 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  height: 40px;
-  padding: 0 4px 0 8px;
-  margin-bottom: 4px;
+  gap: 6px;
+  height: 46px;
+  padding: 0;
+  margin-bottom: 10px;
   box-sizing: border-box;
   overflow: hidden;
 }
 
+/* The mounted slot has a display: contents wrapper. Its control and the
+   unwrapped fallback both occupy the available space before the toggle. */
+.root:not(.collapsed) .logoRow > :first-child,
+.root:not(.collapsed) .logoRow > :first-child > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .collapsed .logoRow {
-  height: 36px;
+  height: auto;
   padding: 0;
-  margin-bottom: 12px;
-  justify-content: flex-start;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
   /* The settled rail's 36px toggle is wider than this 35px row; the base row's clip would cut
      the control's right edge, so the rail stops clipping once the slide has settled. */
   overflow: visible;
@@ -341,37 +350,15 @@
 }
 
 .collapsed .iconButton {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 32px;
   /* Rail hovers share the panel rows' and New Session's 12px rounding. */
   border-radius: var(--dsw-radius-md);
 }
 
-/* Rail logo swap: collapsed, the toggle rests as the whale mark (brand ink,
-   no hover circle) and hovering reveals the panel icon — the expand
-   affordance (figma sidebar-hover flow). Expanded it is a plain panel icon. */
-.collapsed .toggle .panelIcon {
-  display: none;
-}
-
-.collapsed .toggle:hover .panelIcon {
-  display: inline;
-}
-
-.collapsed .toggle:hover .railMark {
-  display: none;
-}
-
-.railMark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Rail icons ride the primary ink (figma rail spec); expanded keeps the
-   secondary icon-button ink. */
-.collapsed .iconButton {
-  color: var(--dsw-alias-label-primary);
+.collapsed .toggle {
+  width: 28px;
+  height: 28px;
 }
 
 .buildVersion {
@@ -390,99 +377,50 @@
   white-space: nowrap;
 }
 
-/* New Session shares the navigation row geometry and uses a flat surface. */
-.newSession {
-  container-type: inline-size;
-  position: relative;
+.quickRow {
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0;
-  height: 32px;
-  padding: 4px 8px;
-  margin: 4px 0 8px;
-  box-sizing: border-box;
-  border: 0;
-  border-radius: var(--dsw-radius-md);
-  background: transparent;
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 22px;
-  cursor: pointer;
-  overflow: hidden;
+  gap: 6px;
+  margin-bottom: 10px;
 }
 
-.newSession:hover {
-  background: var(--dsw-specific-sidebar-nav-item-hover);
+.collapsed .quickRow {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.newSession {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--dsw-radius-md);
+  background: color-mix(in srgb, var(--dsx-ink) 5%, transparent);
 }
 
 .collapsed .newSession {
-  align-self: flex-start;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  margin: 0 0 12px;
-  gap: 0;
-  border-color: transparent;
-  background: transparent;
+  width: 100%;
+  height: 32px;
 }
 
-.collapsed .newSession:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .newSession:hover { background: color-mix(in srgb, var(--dsx-ink) 9%, transparent); }
 }
 
-.newSessionLabel {
-  max-width: 200px;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.collapsed .newSessionLabel {
-  max-width: 0;
-}
-
-.newSessionLabelMask { flex: 1; min-width: 0; }
-.newSession:is(:hover, :focus-visible) .newSessionLabelMask:has(+ .newSessionShortcut) { overflow: hidden; mask-image: linear-gradient(to right, black calc(100% - 16px), transparent); }
-.newSessionContent { display: flex; width: 100cqw; align-items: center; justify-content: center; gap: 6px; }
-.newSessionContent > svg { flex: none; }
-
-.newSessionShortcut {
-  opacity: 0;
-  display: inline-flex;
-  flex: none;
-  pointer-events: none;
-  font-weight: 400;
-}
-
-.newSession:is(:hover, :focus-visible) .newSessionShortcut { opacity: 1; }
-
-/* The body is the sidebar content between the controls and the foot. Its two
-   children start at 7:13; the divider supplies updated shares. Both bases
-   are 0 so content never moves the split; each pane scrolls independently. */
+/* Settings and the top controls stay fixed as the navigation scrolls. */
 .body {
-  --dsh-sidebar-nav-share: 7;
-  --dsh-sidebar-list-share: 13;
-  flex: 1;
+  flex: 1 1 0%;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.panelList {
-  flex: var(--dsh-sidebar-nav-share) 1 0%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: 0;
-  margin-right: calc(-1 * var(--dsh-sidebar-inline-padding));
-  padding-right: var(--dsh-sidebar-inline-padding);
+  margin-inline: -4px;
+  padding-inline: 4px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
+}
+
+.panelList {
+  display: flex;
+  flex-direction: column;
 }
 
 /* Scroll affordance: while more rows lie below, the last visible row fades out; the fade ends at the scroll end.
@@ -494,7 +432,7 @@
 }
 
 @supports (animation-timeline: scroll()) {
-  .panelList {
+  .body {
     mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dsh-nav-fade)), transparent);
     animation: navFade linear both;
     animation-timeline: scroll(self block);
@@ -510,48 +448,47 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 8px;
+  margin-bottom: 6px;
 }
-
-.group:first-child { margin-top: 0; }
 
 .groupHeader {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0;
-  min-height: var(--dsh-sidebar-section-height);
-  padding: 2px 8px;
+  justify-content: space-between;
+  min-height: 24px;
+  padding: 0 10px;
   box-sizing: border-box;
-  border: none;
-  border-radius: var(--dsw-radius-md);
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsx-text-3);
   font: inherit;
-  font-size: var(--dsh-sidebar-section-font-size);
+  font-size: 11px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
   text-align: left;
-  cursor: pointer;
 }
 
-.groupHeader:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
+button.groupHeader { cursor: pointer; }
+button.groupHeader:hover { color: var(--dsx-text-1); }
 
 .groupHeader:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
   outline-offset: -2px;
 }
 
 .groupChevron {
   flex: none;
-  transition: transform 150ms var(--ds-ease-in-out);
+  transition: transform var(--dsx-dur-quick) var(--dsx-ease-out), opacity var(--dsx-dur-quick);
 }
 
 .groupOpen .groupChevron {
+  opacity: 0;
   transform: rotate(90deg);
 }
+
+.groupHeader:is(:hover, :focus-visible) .groupChevron { opacity: 1; }
 
 .groupLabel {
   flex: 1;
@@ -562,27 +499,26 @@
 }
 
 .groupItems {
-  padding-left: 16px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-/* Group children are indented; standalone utility entries retain the root edge. */
 .panelRow {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
   min-height: var(--dsh-sidebar-section-height);
-  padding: 4px 8px;
+  padding: 0 8px 0 10px;
   box-sizing: border-box;
   border: none;
   border-radius: var(--dsw-radius-md);
   background: transparent;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsx-text-2);
   font: inherit;
-  line-height: 22px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
@@ -592,12 +528,12 @@
 }
 
 .panelRow.panelActive {
-  background: var(--dsw-specific-sidebar-nav-item-active);
+  background: var(--dsx-selected);
   color: var(--dsw-alias-label-primary);
   font-weight: 500;
 }
 
-.panelActive .panelGlyph { color: inherit; }
+.panelActive .panelGlyph { color: var(--dsx-accent-fill); }
 
 .panelRow:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
@@ -605,7 +541,7 @@
 }
 
 .panelGlyph {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsx-text-3);
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -613,51 +549,82 @@
 }
 
 .panelTitle {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.collapsed .panelList {
-  margin-right: 0;
-  padding-right: 0;
-  gap: 4px;
-  margin-bottom: 8px;
-  scrollbar-gutter: auto;
-  scrollbar-width: none;
+.panelBadge { display: contents; }
+.panelBadge span {
+  flex: none;
+  min-width: 18px;
+  box-sizing: border-box;
+  padding-inline: 4px;
+  color: var(--dsx-text-3);
+  font: 500 11px/18px var(--dsw-font-family);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.panelActive .panelBadge span { color: var(--dsx-text-2); }
+.panelBadge[data-attention] span {
+  height: 18px;
+  padding-inline: 5px;
+  border-radius: var(--dsx-radius-pill);
+  corner-shape: round;
+  background: var(--dsx-warn-soft);
+  box-shadow: inset 0 0 0 1px var(--dsx-warn-ring);
+  color: var(--dsx-warn);
+  font-weight: 600;
+  text-align: center;
+}
+.collapsed .panelBadge span {
+  position: absolute;
+  inset: 3px 5px auto auto;
+  min-width: 0;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsx-warn-dot);
+  box-shadow: none;
+  font-size: 0;
+}
+
+.utilityGroup::before {
+  content: '';
+  height: 6px;
+}
+
+.collapsed .group + .group::before {
+  content: '';
+  height: 1px;
+  margin: 4px 10px 6px;
+  background: var(--dsx-hairline);
 }
 
 .collapsed .panelRow {
-  width: 36px;
-  height: 36px;
+  width: 100%;
+  height: 32px;
   justify-content: center;
   margin: 0;
   padding: 0;
-  color: var(--dsw-alias-label-primary);
 }
 
-/* Work, Spaces, and Projects share this scrollport; controls and account remain fixed. */
 .regionArea {
-  flex: var(--dsh-sidebar-list-share) 1 0%;
-  /* Both panes may shrink so the account row stays reachable in short windows. */
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  margin-left: -4px;
-  margin-right: calc(-1 * var(--dsh-sidebar-inline-padding));
-  padding-left: 4px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  overscroll-behavior: contain;
 }
 
-.collapsed .regionArea {
-  margin-left: 0;
-  margin-right: 0;
-  padding-left: 0;
+.regionAfterNav {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsx-hairline);
 }
+
+.collapsed .regionArea { display: none; }
 
 /* Footer seats: additive actions stack above Settings. Each occupant owns its
    button geometry and hover chrome. */
@@ -665,6 +632,7 @@
   flex: none;
   display: flex;
   flex-direction: column;
+  padding-top: 8px;
 }
 
 .settingsArea,
@@ -689,45 +657,87 @@
   width: auto;
 }
 
+.tabletBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding-inline: 12px;
+  color: var(--dsx-text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+:global([data-platform='darwin']:not([data-fullscreen])) .tabletBar {
+  padding-inline-start: 88px;
+}
+
+.drawerTrigger {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tabBar {
+  display: flex;
+  height: 100%;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: border-box;
+  border-top: 1px solid var(--dsx-hairline);
+  background: var(--dsx-canvas);
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsx-text-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tab span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab[aria-current='page'] { color: var(--dsx-accent-text); }
+
+.drawerTrigger:focus-visible,
+.tab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -4px;
+}
+
+@media (hover: hover) {
+  .drawerTrigger:hover { background: var(--dsx-hover); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wide,
   .fading > *,
   .railIn .iconButton,
   .railIn .newSession,
   .groupChevron,
-  .railIn .panelList,
-  .railIn .footArea,
-  .railIn .regionArea {
+  .railIn .body,
+  .railIn .footArea {
     transition: none;
     animation: none;
   }
-}
-
-/* Nine-pixel hit strip between independently scrollable sidebar panes. */
-.divider {
-  position: relative;
-  flex: 0 0 9px;
-  cursor: row-resize;
-  touch-action: none;
-}
-
-.divider::after {
-  content: '';
-  position: absolute;
-  inset: 4px 8px auto;
-  height: 0.5px;
-  background: var(--dsw-alias-border-l2);
-}
-
-.divider:hover::after,
-.divider:focus-visible::after,
-.divider[data-dragging]::after {
-  background: var(--dsw-alias-brand-accent);
-  height: 2px;
-}
-
-.divider:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
-  outline-offset: -2px;
-  border-radius: var(--dsw-radius-xs);
 }

@@ -87,6 +87,8 @@ interface MessageSourceMap {
   model: ModelMessageSource
   tool: ToolMessageSource
   'system-prompt': SystemPromptMessageSource
+  /** Runtime snapshot or clearing notice written by the Agent loop. */
+  'runtime-context': { kind: 'runtime-context' } & ContextFormed
 }
 ```
 
@@ -741,6 +743,8 @@ interface LlmModelDiscoveryRequest {
   api?: string
   /** Credential for this interrogation alone; the harness never stores it. */
   apiKey?: string
+  /** Require a live endpoint response even when a bundled model catalog is available. */
+  networkOnly?: boolean
 }
 ```
 

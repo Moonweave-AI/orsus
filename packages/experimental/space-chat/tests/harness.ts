@@ -20,6 +20,8 @@ export interface ChatHarness {
   ctx: Context
   clock: FakeClock
   chat: SpaceChatService
+  /** Reopen the service against the same storage backend. */
+  reopenChat(): Promise<SpaceChatService>
   bus: AgentBusService
   agentA: MemberRef & { kind: 'agent' }
   agentB: MemberRef & { kind: 'agent' }
@@ -134,9 +136,17 @@ export async function setup(options: {
       isPaused: (id: ResidentId) => paused.has(id),
     } as Partial<DutyService> as DutyService)
   }
-  await ctx.plugin(createSpaceChatPlugin({ clock, createId, ...(taskStore === undefined ? {} : { taskStore }) }), Config({}))
+  const plugin = createSpaceChatPlugin({ clock, createId, ...(taskStore === undefined ? {} : { taskStore }) })
+  let fiber = ctx.plugin(plugin, Config({}))
+  await fiber.await()
   return {
     ctx, clock, chat: ctx.spaceChat, bus: ctx.agentBus,
+    reopenChat: async () => {
+      await fiber.dispose()
+      fiber = ctx.plugin(plugin, Config({}))
+      await fiber.await()
+      return ctx.spaceChat
+    },
     agentA, agentB, human, steered, followups, running, tasks, dutyEvents, residents, admit, paused, failures,
   }
 }

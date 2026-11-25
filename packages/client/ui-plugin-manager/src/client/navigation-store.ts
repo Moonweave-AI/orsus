@@ -10,7 +10,7 @@ type View =
   | { readonly kind: 'row'; readonly name: string; readonly rowId: string; readonly from?: 'more' }
 
 /** `installed` is the page's own tab; any other value is the id of a `plugins.tab` entry. */
-type NavigationState = { view: View; tab: string }
+type NavigationState = { view: View; tab: string | null }
 type NavigationActions = {
   setView: (draft: NavigationState, view: View) => void
   setTab: (draft: NavigationState, tab: string) => void
@@ -22,7 +22,7 @@ type NavigationActions = {
  */
 export function createNavigationStore(): EngineStoreHandle<NavigationState, NavigationActions> {
   return defineStore({
-    init: (): NavigationState => ({ view: { kind: 'list' }, tab: 'installed' }),
+    init: (): NavigationState => ({ view: { kind: 'list' }, tab: null }),
     actions: {
       setView: (draft, view: View) => { draft.view = view },
       setTab: (draft, tab: string) => { draft.tab = tab },

@@ -28,6 +28,7 @@ export function channel(patch: Patch<ChatChannelView> = {}): ChatChannelView {
     members: [ME, ANALYST, BUILDER],
     projection: true,
     canConvert: true,
+    unreadCount: 0,
     ...patch,
   })
 }
@@ -48,7 +49,7 @@ export function message(patch: Patch<ChatMessageView> = {}): ChatMessageView {
 }
 
 export function list(patch: Partial<ChatChannelList> = {}): ChatChannelList {
-  return { generatedAt: GENERATED_AT, viewerId: VIEWER, channels: [channel()], ...patch }
+  return { generatedAt: GENERATED_AT, viewerId: VIEWER, candidates: [], channels: [channel()], ...patch }
 }
 
 export function timeline(patch: Partial<ChatTimeline> = {}): ChatTimeline {
@@ -75,6 +76,10 @@ type Port = { [K in keyof SpaceChatPort]: ReturnType<typeof vi.fn<SpaceChatPort[
 export function port(patch: Partial<SpaceChatPort> = {}): Port {
   return {
     listChannels: vi.fn<SpaceChatPort['listChannels']>(patch.listChannels ?? (() => Promise.resolve(ok(list())))),
+    createChannel: vi.fn<SpaceChatPort['createChannel']>(patch.createChannel ?? (() => Promise.resolve(ok(channel({ id: 'chan-new' }))))),
+    markRead: vi.fn<SpaceChatPort['markRead']>(patch.markRead ?? (() => Promise.resolve(ok({ unreadCount: 0 })))),
+    listReferences: vi.fn<SpaceChatPort['listReferences']>(patch.listReferences ?? (() => Promise.resolve(ok({ items: [] })))),
+    getAttachment: vi.fn<SpaceChatPort['getAttachment']>(patch.getAttachment ?? (() => Promise.resolve(invalid()))),
     getTimeline: vi.fn<SpaceChatPort['getTimeline']>(patch.getTimeline ?? (() => Promise.resolve(ok(timeline())))),
     post: vi.fn<SpaceChatPort['post']>(patch.post ?? (() => Promise.resolve(ok({ message: message({ id: 'msg-new', author: ME, content: 'hi' }), deliveries: [] })))),
     convertToTask: vi.fn<SpaceChatPort['convertToTask']>(patch.convertToTask ?? (() => Promise.resolve(ok({ taskId: 'task-1', backlink: 'written' as const })))),

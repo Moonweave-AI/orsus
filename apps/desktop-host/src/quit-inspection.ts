@@ -9,6 +9,8 @@ import { hasDesktopActiveTasks } from './update-tasks.ts'
 export interface DesktopQuitInspection {
   /** Work the shared update-restart check also counts: running agents, queued messages, live jobs. */
   readonly activeTasks: boolean
+  /** Running agents and subagents at inspection time. */
+  readonly runningAgents: number
   /** A loaded session holds a scheduled reminder whose timer is armed in this process. */
   readonly scheduledTasks: boolean
 }
@@ -30,11 +32,12 @@ export function installDesktopQuitInspection(ctx: Context): () => Promise<Deskto
     if (agents === undefined || jobs === undefined) throw new Error('desktop quit: task services are unavailable')
     const liveAgents = agents.list()
     const activeTasks = hasDesktopActiveTasks(liveAgents, jobs)
+    const runningAgents = liveAgents.filter(agent => agent.status === 'running').length
     let scheduledTasks = false
     for (const agent of liveAgents) {
       const activity = await ctx.waterfall('workspace/session-activity', { sessionId: agent.id }, () => Promise.resolve([]))
       if (activity.some(entry => entry.kind === 'schedule')) { scheduledTasks = true; break }
     }
-    return { activeTasks, scheduledTasks }
+    return { activeTasks, scheduledTasks, runningAgents }
   }
 }

@@ -4,10 +4,11 @@ import type { CantilunePluginGroup, NativePluginStatus } from './inventory.ts'
 /** Dictionary keys owned by the companion cards. */
 export type NativePluginLocaleKey = `${CantilunePluginGroup}.${'title' | 'description' | 'details'}`
   | `status.${NativePluginStatus}` | 'hostEntries' | 'enabled' | 'disabled' | 'phase.pending' | 'phase.loading'
-  | 'phase.active' | 'phase.failed' | 'phase.unloading' | 'phase.unknown' | 'refresh' | 'loadFailed' | 'scopeHint' | 'absentHint' | 'staleHint'
+  | 'phase.active' | 'phase.failed' | 'phase.unloading' | 'phase.unknown' | 'refresh' | 'loadFailed' | 'scopeHint' | 'absentHint' | 'staleHint' | 'tools'
 
 /** English card copy. */
 export const en: Record<NativePluginLocaleKey, string> = {
+  tools: 'Tools',
   'space.title': 'Cantilune spaces and projects',
   'space.description': 'Manage logical spaces, projects, and formal project plans.',
   'space.details': 'Read and organize logical spaces, link existing project resources, and draft or activate project plans. Project bindings preserve existing file permissions.',
@@ -40,6 +41,7 @@ export const en: Record<NativePluginLocaleKey, string> = {
 
 /** Chinese card copy. */
 export const zh: Record<NativePluginLocaleKey, string> = {
+  tools: '工具',
   'space.title': 'Cantilune 空间与项目',
   'space.description': '管理逻辑空间、项目和正式项目计划。',
   'space.details': '读取和整理逻辑空间，关联已有项目资源，起草或激活项目计划。项目绑定保留既有文件权限。',

@@ -4,12 +4,64 @@
  * The dialog lives outside the row menu because the row unmounts with the
  * menu; the browser raises the same request from a title double-click.
  */
+import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import { useRef, useState } from 'react'
 import { Button, IconEditOutlineRegular, MenuItemButton, Modal } from '@moonweaveai/dsh-client-ui-primitives'
 import type {
   RenameSessionInjected, SessionMenuItemProps, SessionRenameDialogInjected, SessionRenameDialogProps, SessionRenameTarget,
 } from '../contract/slots.ts'
 import css from '../rows/WorkspaceBrowser.module.css'
+import headerCss from './SessionTitle.module.css'
+
+type HeaderTitleProps = PropsRuntime<'conversation.session.header.title'> & PropsLocale<'workspace'>
+  & InjectFace<Pick<SessionRenameDialogInjected, 'renameSession'>>
+
+/**
+ * Rename the current ordinary Session in its header.
+ * @param props - Current Session identity and name, persistence callback, and locale.
+ * @returns The title or its single-line editor.
+ */
+export function SessionHeaderTitle({ sessionId, displayTitle, renameSession, t }: HeaderTitleProps) {
+  const [draft, setDraft] = useState<string>()
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string>()
+  const cancelled = useRef(false)
+
+  const finish = (value: string): void => {
+    setDraft(undefined)
+    const title = value.trim()
+    if (cancelled.current || title === '' || title === displayTitle) return
+    setSaving(true)
+    void renameSession(sessionId, title).catch((reason: unknown) => {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    }).finally(() => { setSaving(false) })
+  }
+
+  return (
+    <>
+      {draft === undefined ? (
+        <button type="button" className={headerCss.title} title={t('rename')} disabled={saving}
+          onClick={() => { cancelled.current = false; setError(undefined); setDraft(displayTitle) }}>
+          {displayTitle}
+        </button>
+      ) : (
+        <input className={headerCss.input} aria-label={t('field.sessionName')} autoFocus value={draft}
+          onFocus={(event) => { event.currentTarget.select() }}
+          onChange={(event) => { setDraft(event.currentTarget.value) }}
+          onBlur={(event) => { finish(event.currentTarget.value) }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            if (event.key !== 'Escape' && event.key !== 'Enter') return
+            event.preventDefault()
+            event.stopPropagation()
+            cancelled.current = event.key === 'Escape'
+            event.currentTarget.blur()
+          }} />
+      )}
+      {error !== undefined && <span className={headerCss.error} role="alert" title={error}>{error}</span>}
+    </>
+  )
+}
 
 /**
  * Menu row (order 200): ask for the rename dialog, seeded with the row's current title.

@@ -35,6 +35,7 @@ EditorProps) {
   const [nativeReady, setNativeReady] = useState(runtime === 'web')
   const [message, setMessage] = useState('')
   const [retry, setRetry] = useState<ShortcutBinding | null>(null)
+  const [replacement, setReplacement] = useState<{ binding: ShortcutBinding; conflicts: readonly ShortcutCommandId[] } | null>(null)
   const descriptionId = useId()
   const recorder = useRef<HTMLButtonElement>(null)
   const mounted = useRef(true)
@@ -57,15 +58,22 @@ EditorProps) {
     else { setRetry(operation.type === 'set' ? operation.binding : null); report(shortcutFailure(result, [...catalog, ...fixed], t, runtime)) }
   }
   const capture = (binding: ShortcutBinding, id: ShortcutCommandId): void => {
-    setCandidate(binding); setCaptured(true); setRetry(null)
+    setCandidate(binding); setCaptured(true); setRetry(null); setReplacement(null)
     const described = describeBinding(binding)
     const conflicts = described.conflicts.filter(value => value !== id)
-      .map(value => [...catalog, ...fixed].find(row => row.id === value)?.label ?? value)
     if (described.issue !== null) {
       report(t(described.issue))
       return
     }
-    if (conflicts.length > 0) { report(t('conflict', { commands: conflicts.join(', ') })); return }
+    if (conflicts.length > 0) {
+      const names = conflicts.map(value => [...catalog, ...fixed].find(row => row.id === value)?.label ?? value)
+      const conflict = t('conflict', { commands: names.join(', ') })
+      if (!stale && config.status === 'ready' && conflicts.every(value => catalog.some(row => row.id === value))) {
+        setReplacement({ binding, conflicts })
+      }
+      report(conflict)
+      return
+    }
     if (stale) { setRetry(binding); report(t('stale')); return }
     if (config.status !== 'ready') { report(config.status === 'loading' ? t('not-ready') : shortcutReadFailure(config, runtime, t)); return }
     void save({ type: 'set', id, binding })
@@ -117,7 +125,7 @@ EditorProps) {
       try {
         const codes: [string, ...string[]] = [event.code, ...desktopChords ? [...held].filter(value => value !== event.code) : []]
         pending = describeBinding({ code: codes[0], ...(codes[1] === undefined ? {} : { secondCode: codes[1] }), modifiers }).binding
-        setCandidate(pending); setCaptured(desktopChords); setMessage(''); setRetry(null)
+        setCandidate(pending); setCaptured(desktopChords); setMessage(''); setRetry(null); setReplacement(null)
       } catch (_error) { blocked = desktopChords; pending = null; handlers.current.report(t('unsupported-key')) }
     }
     const up = (event: KeyboardEvent): void => {
@@ -158,7 +166,7 @@ EditorProps) {
   const readonly = busy || stale || config.status !== 'ready'
   const review = stale && <div className={css.review}>
     <span>{t('stale')}</span><button type="button" className={css.inlineAction} disabled={busy}
-      onClick={() => { setRevision(config.revision); setMessage('') }}>{t('review')}</button>
+      onClick={() => { setRevision(config.revision); setMessage(''); setReplacement(null) }}>{t('review')}</button>
   </div>
   return <div className={css.inlineEditor} role="group" aria-label={target.label} data-shortcut-modal="shortcut-edit" aria-busy={busy}>
     <div className={css.inlineControls}>
@@ -168,13 +176,22 @@ EditorProps) {
       <button ref={recorder} type="button" className={clsx(css.recorder, message && css.invalid)} disabled={!nativeReady} aria-disabled={busy || !nativeReady}
         onBlur={() => { restart.current() }}
         aria-label={t('record')} aria-invalid={message !== ''} aria-describedby={descriptionId}
-        onClick={() => { if (!writing.current) { restart.current(); setCaptured(false); setMessage(''); setRetry(null) } }}>
+        onClick={() => { if (!writing.current) { restart.current(); setCaptured(false); setMessage(''); setRetry(null); setReplacement(null) } }}>
         {captured && message === '' ? <ShortcutKeys keys={describeBinding(candidate).keys} className={css.recorded} /> : t('record')}
       </button>
     </div>
-    <span id={descriptionId} className={css.srOnly}>{message || (desktopChords ? '' : t(runtime === 'web'
-      ? platform === 'windows' ? 'windows-web-help' : platform === 'macos' ? 'macos-web-help' : 'web-help' : 'record-help'))}</span>
+    {(replacement === null || stale) && <span id={descriptionId} className={css.srOnly}>{message || (desktopChords ? '' : t(runtime === 'web'
+      ? platform === 'windows' ? 'windows-web-help' : platform === 'macos' ? 'macos-web-help' : 'web-help' : 'record-help'))}</span>}
     {review}
+    {replacement !== null && !stale && <div className={css.replacement}>
+      <span id={descriptionId}>{message}</span>
+      <button type="button" className={css.inlineAction} disabled={readonly} onClick={() => {
+        setReplacement(null); setMessage(''); setCaptured(false); recorder.current?.focus()
+      }}>{t('cancel')}</button>
+      <button type="button" className={css.inlineAction} disabled={readonly} onClick={() => {
+        void save({ type: 'replace', id: target.id, ...replacement })
+      }}>{t('replace-shortcut')}</button>
+    </div>}
     {retry !== null && !stale && <button type="button" className={css.inlineAction} disabled={readonly}
       onClick={() => { capture(retry, target.id) }}>{t('retry-save')}</button>}
   </div>

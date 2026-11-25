@@ -1,43 +1,43 @@
+/* v3 Menu: opaque elevated card (r12, L3), rows 32px r8 so inner = outer - 4px inset. Entry is a 160ms
+ * scale+fade from 98%. Compact and dense lists shrink rows for toolbars. */
 .root {
   position: relative;
   display: inline-flex;
 }
 
-/* Compact translucent dropdown card shared by feature menus. */
 .list,
 .submenu {
-  /* min-widths below are the design's outer card widths — include the pad. */
   box-sizing: border-box;
-  padding: 4px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 0;
   border: 0;
-  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  --dsw-elevation-stroke-color: var(--dsx-strong);
   box-shadow: var(--dsw-elevation-prominent);
-  /* Elevated surface: the scrollbar thumb takes the l2 elevation tokens. The
-     declaration sits on the card rather than on `.scrollable .viewport`
-     because the elevation is a property of this surface, and the custom
-     properties inherit down to whichever descendant actually scrolls (see
-     ui-theme styles/scrollbar.css for the rebinding contract). */
+  border-radius: var(--dsw-radius-lg);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  animation: menuIn var(--dsx-dur-quick) var(--dsx-ease-out);
+  transform-origin: top left;
 }
 
-/* Primary cards grow with their content between compact and readable bounds. */
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
 .list {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
   z-index: 100;
-  min-width: 144px;
+  min-width: 180px;
   max-width: 360px;
 }
 
-/* Portal mode: fixed in the viewport, coordinates supplied inline from the
- * anchor rect (side/align resolved in JS, the in-place offset rules above
- * don't apply). Portaled lists must layer above modal overlays (z 1000) —
- * an anchor inside a dialog still expects its menu on top. */
 .portal {
   position: fixed;
   top: auto;
@@ -45,10 +45,10 @@
   z-index: 1100;
 }
 
-/* Open above the anchor (empty-state workspace chip: figma 122:9481). */
 .sideTop {
   top: auto;
   bottom: calc(100% + 4px);
+  transform-origin: bottom left;
 }
 
 .alignEnd {
@@ -56,12 +56,6 @@
   right: 0;
 }
 
-/* Viewport fit: the card stops 12px short of the viewport's top/bottom edges
- * (the portal MARGIN in Menu.tsx; the top side widens to the frame's published
- * overlay inset) and taller content scrolls inside
- * .viewport, so a pinned .footer stays visible. Menus with submenu rows skip
- * this class — the overflow clip would crop the side card, so they rely on
- * staying short. */
 .scrollable {
   max-height: calc(100vh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));
 }
@@ -76,14 +70,12 @@
   overflow-y: auto;
 }
 
-/* Pinned rows below the scroll region; l2 hairline (l1 is near-invisible on
- * the menu surface) mirrors the .separator spacing. */
 .footer {
   flex: none;
   display: flex;
   flex-direction: column;
-  margin-top: 3px;
-  padding-top: 3px;
+  margin-top: 4px;
+  padding-top: 4px;
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
@@ -91,85 +83,80 @@
   position: relative;
 }
 
-/* Menu cell: compact text, icon, and selection spacing. */
 .item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   min-height: 34px;
-  padding: 6px 8px;
+  padding: 0 8px;
   border: none;
   border-radius: var(--dsw-radius-md);
   background: transparent;
   cursor: pointer;
-  font-size: 13px;
-  line-height: 20px;
+  font: var(--dsx-type-ui-regular);
   color: var(--dsw-alias-label-primary);
   text-align: left;
+  transition: background-color var(--dsx-dur-instant) var(--dsx-ease-standard);
 }
 
 .item:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Arrow navigation moves real focus, so the row the keyboard is on carries the
-   same fill the pointer gets: the fill is the row's focus indication, and the
-   browser's default ring would double it. */
+/* Arrow navigation moves real focus; the fill is the focus indication for rows. */
 .item:focus-visible:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-alias-interactive-bg-active);
   outline: none;
 }
 
 .denseList .item {
-  min-height: 30px;
-  padding-block: 4px;
+  min-height: 28px;
 }
 
 .denseList .label {
-  padding-block: 3px;
+  padding-block: 2px;
 }
 
 .list.compactList,
 .submenu.compactList {
   min-width: 156px;
-  padding: 4px;
+  padding: 3px;
 }
 
 .compactList .item {
   min-height: 24px;
-  gap: 5px;
-  padding: 2px 6px;
+  gap: 6px;
+  padding: 0 6px;
   border-radius: var(--dsw-radius-sm);
-  font-size: 11px;
-  line-height: 17px;
+  font: var(--dsx-type-meta);
 }
 
 .compactList .itemIcon {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 
 .compactList .separator {
-  margin: 2px;
+  margin: 3px 0;
 }
 
 .compactList .label {
   padding: 3px 6px;
-  font-size: 10px;
-  line-height: 15px;
+  font-size: 11px;
+  line-height: 14px;
 }
 
 .item:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .itemIcon {
   display: inline-flex;
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   align-items: center;
   justify-content: center;
   color: var(--dsw-alias-menu-icon);
@@ -177,14 +164,14 @@
 
 .itemIcon svg,
 .check {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .compactList .itemIcon svg,
 .compactList .check {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 
 .itemLabel {
@@ -201,28 +188,22 @@
 }
 
 .shortcut .shortcutKeys {
-  color: var(--dsw-alias-label-caption);
-  font-size: 11px;
-  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .check {
   flex: none;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-accent-text);
 }
 
-/* Selected cell keeps the plain fill (marker is the trailing check); the
- * class remains as a hook for owner-side emphasis. */
 .selected {
   background: transparent;
 }
 
-/* Fill-mode selection: the row holds the hover fill instead of a check. */
 .selectedFill {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-alias-interactive-bg-selected);
 }
 
-/* Destructive row: error text/icon, danger hover fill. */
 .danger {
   color: var(--dsw-alias-state-error-primary);
 }
@@ -231,48 +212,38 @@
   color: var(--dsw-alias-state-error-primary);
 }
 
-.danger:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-danger);
-}
-
+.danger:hover:not(:disabled),
 .danger:focus-visible:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover-danger);
   outline: none;
 }
 
-/* Heading row: non-interactive small grey text, padding aligned with items. */
 .label {
-  padding: 6px 8px;
-  font-size: 11px;
-  line-height: 15px;
+  padding: 6px 8px 4px;
+  font: var(--dsx-type-meta-strong);
+  font-weight: 500;
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* Separator cell (figma 122:9481): py 4 / px 2 around the hairline. l2, not
- * l1, for the same reason as .footer: l1 is near-invisible on this surface. */
 .separator {
   height: 0.5px;
-  margin: 3px 2px;
+  margin: 4px 0;
   background: var(--dsw-alias-border-l2);
 }
 
-/* A data separator directly followed by a row that starts a group draws one
- * line, not two; a group start on the list's first row draws none. */
 .separator + .separator,
 .separator + .itemWrap > .separator:first-child,
 .itemWrap:first-child > .separator:first-child {
   display: none;
 }
 
-/* The submenu aligns with the parent's bottom edge. Its hit bridge covers
- * the menu inset and the 6px gap so pointer movement keeps it open. */
 .submenu {
   position: absolute;
   top: auto;
   bottom: -4px;
   left: calc(100% + 10px);
   z-index: 101;
-  min-width: 163px;
+  min-width: 180px;
 }
 
 .submenu::before {
@@ -282,4 +253,17 @@
   bottom: 0;
   left: -10px;
   width: 10px;
+}
+
+@media (pointer: coarse) {
+  .item {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list,
+  .submenu {
+    animation: none;
+  }
 }

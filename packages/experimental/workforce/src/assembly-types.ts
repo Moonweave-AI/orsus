@@ -111,6 +111,13 @@ export interface RoleTemplateService {
   forAssembly(requisitionId: RequisitionId): RoleTemplate | undefined
 
   /**
+   * Find the persona page saved for an in-progress or completed assembly.
+   * @param requisitionId - requisition whose assembly created the page.
+   * @returns the durable page reference once that step has completed.
+   */
+  personaForAssembly(requisitionId: RequisitionId): PageRef | undefined
+
+  /**
    * Read the latest version of every template.
    * @returns templates ordered by name.
    */

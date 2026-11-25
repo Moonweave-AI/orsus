@@ -1,11 +1,14 @@
+import type { AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import type { ProductEventMap, ProductEvent } from '@moonweaveai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { serveYangshipinWidget } from './yangshipin-widget.ts'
 import { serveBeRealWidget } from './bereal-widget.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
+import { readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -445,8 +448,9 @@ async function main(): Promise<void> {
   let stopAccount: (() => void) | undefined
   let openedAuthorization: string | undefined
   let returnedAttempt: string | undefined
+  let welcomeRegistrationPending = false
   let pendingWelcomeNotice: WelcomeNotice | undefined
-  let previousAccountStatus: string | undefined
+  let wasSignedInOrExpired = false
   const assertProductSender = (event: IpcMainInvokeEvent): void => {
     assertDesktopSender(event, ['app'])
     if (mainWindow === undefined || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents
@@ -471,12 +475,17 @@ async function main(): Promise<void> {
   }
   const platformView = new DesktopPlatformView(join(app.getAppPath(), 'lib', 'preload-platform-account.cjs'),
     () => locale.id === 'zh-CN' ? 'zh_CN' : 'en_US', process.platform === 'win32' ? 'win32' : 'darwin')
+  const authReturnTemplate = join(app.isPackaged ? app.getAppPath() + '.unpacked' : app.getAppPath(), 'renderer', 'auth-return.html')
   const backend = new DesktopBackendController((onFailure) => {
     const hostInspectPort = developmentHostInspectPort(development)
     let acceptingHostFeeds = true
     const hostFeedsAllowed = () => acceptingHostFeeds && !isQuitting() && !shuttingDown && updateState.phase !== 'installing'
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
-      hostInspectPort, { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() }, onFailure,
+      hostInspectPort, {
+        ...hostEnvironment,
+        DSH_CLIENT_VERSION: desktopClientVersion(),
+        DSH_DESKTOP_AUTH_RETURN_TEMPLATE: authReturnTemplate,
+      }, onFailure,
       primaryRuntime,
       resources, (next) => { platformView.setSession(next) }, {
         catalog: () => feedBrowser.catalog(),
@@ -516,12 +525,13 @@ async function main(): Promise<void> {
             returnedAttempt = attempt.id
             focusPrimaryWindow()
           }
-          if (state.status === 'credential-stored' && welcomeWindow !== undefined && (attempt === null || attempt.phase === 'succeeded')) {
+          if (!welcomeRegistrationPending && state.status === 'credential-stored' && welcomeWindow !== undefined && (attempt === null || attempt.phase === 'succeeded')) {
             void enterWorkspace({ activate: false }).catch(() => undefined)
           }
-          if (previousAccountStatus === 'credential-stored' && state.status === 'signed-out') {
+          if (wasSignedInOrExpired && state.status === 'signed-out' && state.expired !== true) {
             void readWelcomeState().then(async (value) => {
               if (needsWelcome(value) && !isQuitting()) {
+                pendingWelcomeNotice ??= 'signed-out'
                 enteredWorkspace = false
                 await showWelcome()
                 if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
@@ -529,19 +539,10 @@ async function main(): Promise<void> {
               return undefined
             }).catch(() => undefined)
           }
-          previousAccountStatus = state.status
+          wasSignedInOrExpired = state.status === 'credential-stored' || state.expired === true
         }, () => {
           // The stream reconnects; a transport failure does not change account state.
-        }, () => {
-          void readWelcomeState().then(async (value) => {
-            if (!needsWelcome(value) || isQuitting()) return
-            pendingWelcomeNotice = 'session-expired'
-            enteredWorkspace = false
-            await showWelcome()
-            const state = await accountBackend.state()
-            if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
-          }).catch(() => undefined)
-        }, (enabled) => { analyticsEnabled = enabled })
+        }, undefined, (enabled) => { analyticsEnabled = enabled })
         feedAdmission = true
       },
       stop: async () => {
@@ -582,6 +583,11 @@ async function main(): Promise<void> {
     updateJournal?.state(state)
     updateState = state
     mandatoryUI?.sync()
+    if (state.phase === 'downloading' || state.phase === 'verifying') {
+      const percent = Math.floor(state.percent ?? 0)
+      updateDialog.updateProgress({ percent, label: state.phase === 'verifying' ? locale.messages.updateVerifying
+        : formatDesktopMessage(locale.messages.updateDownloading, { percent: String(percent) }) })
+    }
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(DESKTOP_IPC.updatesPresentation, presentDesktopUpdate(state))
     }
@@ -657,9 +663,10 @@ async function main(): Promise<void> {
       const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
       const confirmation: Electron.MessageBoxOptions = {
         type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
-        message: active ? locale.messages.updateActiveTasks : ready.message,
+        message: active ? locale.messages.updateActiveTasks : locale.messages.updateDownloadComplete,
         detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
-        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
+        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater]
+          : [locale.messages.updateRestartNow, locale.messages.updateRestartLater],
         defaultId: 1, cancelId: 1,
       }
       if (isMandatory()) {
@@ -706,7 +713,23 @@ async function main(): Promise<void> {
   const downloadUpdate = async (version: string): Promise<DesktopUpdateState> => {
     void track('desktop_upgrade_click', {})
     updateJournal?.action('download-requested')
-    const state = await updates.download(version)
+    const controller = new AbortController()
+    const parent = currentDialogWindow()
+    const progress = !isMandatory() && parent !== undefined ? updateDialog.show(parent, {
+      title: locale.messages.updateTitle,
+      message: formatDesktopMessage(locale.messages.updateReleaseTitle, { version }),
+      ...(updates.state.notes === undefined ? {} : { notes: updates.state.notes }),
+      progress: { label: formatDesktopMessage(locale.messages.updateDownloading, { percent: '0' }), percent: 0 },
+      buttons: [locale.messages.updateHideProgress], cancelId: 0, signal: controller.signal,
+    }) : undefined
+    if (progress !== undefined) ordinaryDialogs.add(controller)
+    let state: DesktopUpdateState
+    try { state = await updates.download(version) }
+    finally {
+      ordinaryDialogs.delete(controller)
+      controller.abort()
+      await progress
+    }
     if (state.phase !== 'ready' || isQuitting()) return state
     // Only a completed user-driven download opens this prompt; cancelling installation does not reopen it.
     // A confirmation on a hidden window would go unseen, so it waits for the next show; the mandatory
@@ -911,15 +934,20 @@ async function main(): Promise<void> {
           }
           return
         }
-        if (state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) return
-        if (manual) {
+        if ((state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) || state.version === undefined) return
+        if (state.phase === 'available') {
+          const current = app.getVersion()
+          const size = state.size === undefined ? undefined
+            : new Intl.NumberFormat(locale.id, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 }).format(state.size / 1_000_000)
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
-            message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
-            detail: locale.messages.updateDetail,
-            buttons: [locale.messages.updateDownload], cancelId: 1 })
+            message: formatDesktopMessage(locale.messages.updateReleaseTitle, { version: state.version }),
+            detail: size === undefined ? formatDesktopMessage(locale.messages.updateReleaseVersion, { current })
+              : formatDesktopMessage(locale.messages.updateReleaseSize, { current, size }),
+            ...(state.notes === undefined ? {} : { notes: state.notes }),
+            buttons: [locale.messages.updateDownloadAndInstall, locale.messages.later], cancelId: 1 })
           if (result.response !== 0) return
         }
-        if (!isMandatory() && state.version !== undefined) {
+        if (!isMandatory()) {
           controller?.abort()
           failedOperation = 'download'
           await showUpdateFailure(await downloadUpdate(state.version))
@@ -1067,14 +1095,53 @@ async function main(): Promise<void> {
     ? new DesktopBackgroundNotice({ markerPath: join(app.getPath('userData'), 'background-close-confirmed'),
       locale: () => locale, show: ordinaryMessageBox, focus: () => { updateDialog.focus() } })
     : undefined
+  const quitDialogParent = (): BrowserWindow | undefined => {
+    const window = mainWindow
+    if (window === undefined || window.isDestroyed() || !window.isVisible() || !enteredWorkspace || isMandatory()
+      || (process.platform !== 'darwin' && tray === undefined)) return undefined
+    return window
+  }
   const quitConfirmation = new DesktopQuitConfirmation({
     locale: () => locale,
     inspect: () => backend.host?.inspectQuit(),
+    showWindow: (options) => {
+      const parent = quitDialogParent()
+      return parent === undefined ? undefined : updateDialog.show(parent, options)
+    },
+    inspectDrafts: async () => {
+      const parent = quitDialogParent()
+      if (parent === undefined || !parent.webContents.mainFrame.url.startsWith(applicationUrl)) return undefined
+      const timeout = new AbortController()
+      try {
+        const limit = delay(350, undefined, { signal: timeout.signal }).catch(() => undefined)
+        // This product-owned callback supplies presentation metadata only; it cannot authorize the quit.
+        const count: unknown = await Promise.race([parent.webContents.executeJavaScript('window.dshConversationDraftCount?.()'), limit])
+        return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : undefined
+      } catch (_error) {
+        // A closing or unavailable renderer cannot report saved drafts.
+        return undefined
+      } finally { timeout.abort() }
+    },
+    background: () => {
+      const window = mainWindow
+      if (window !== undefined && !window.isDestroyed() && !isQuitting() && !isMandatory()) hideMainWindow(window)
+    },
+    shouldSkip: () => {
+      try { return readFileSync(join(app.getPath('userData'), 'skip-quit-confirmation'), 'utf8') === 'confirmed\n' }
+      catch (_error) { return false }
+    },
+    skipNext: async () => {
+      try { await writeFile(join(app.getPath('userData'), 'skip-quit-confirmation'), 'confirmed\n') }
+      catch (error) { console.warn('desktop quit: could not save confirmation preference', error) }
+    },
     // No owner window: a hidden window stays hidden and the native box is its own top-level window.
     show: options => dialog.showMessageBox(options),
     // macOS raises the open alert with the application; Electron exposes no handle to the Windows task
     // dialog, so a repeated request there only joins the open decision.
-    focus: () => { if (process.platform === 'darwin') app.focus({ steal: true }) },
+    focus: () => {
+      updateDialog.focus('quit')
+      if (process.platform === 'darwin') app.focus({ steal: true })
+    },
     // The task dialog draws its main icon at the system icon size; the multi-size ICO yields that
     // size directly, where the 1024 px PNG would be scaled down by GDI.
     ...(process.platform === 'win32' ? { icon: nativeImage.createFromPath(trayIconPath) } : {}),
@@ -1217,6 +1284,18 @@ async function main(): Promise<void> {
       welcomeWindow.focus()
       return Promise.resolve()
     }
+    const currentSignInLink = async (id: SignInAttemptId): Promise<string> => {
+      const state = await welcomeBackend?.account.state()
+      if (state?.attempt?.id !== id || state.attempt.phase !== 'waiting-browser' || state.attempt.authorizeUrl === undefined) {
+        throw new Error('desktop welcome: login link is unavailable')
+      }
+      return platformLoginUrl(state.attempt.authorizeUrl)
+    }
+    const register = async (operation: () => Promise<AccountView>): Promise<AccountView> => {
+      welcomeRegistrationPending = true
+      try { return await operation() }
+      catch (error) { welcomeRegistrationPending = false; throw error }
+    }
     openingWelcome ??= (async () => {
       welcomeWindow = await openWelcomeWindow(locale, {
         analytics: track,
@@ -1232,32 +1311,53 @@ async function main(): Promise<void> {
         },
         register: async (email, password) => {
           if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.register(desktopClientMetadata(locale.id), email, password)
+          const { account } = welcomeBackend
+          return register(() => account.register(desktopClientMetadata(locale.id), email, password))
         },
         signInWithPassword: async (email, password) => {
           if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          welcomeRegistrationPending = false
           return welcomeBackend.account.signInWithPassword(desktopClientMetadata(locale.id), email, password)
+        },
+        requestPasswordReset: async (email) => {
+          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          return welcomeBackend.account.requestPasswordReset(email)
+        },
+        resetPassword: async (token, password) => {
+          if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
+          await welcomeBackend.account.resetPassword(token, password)
         },
         startOAuth: async (provider, intent) => {
           if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
-          return welcomeBackend.account.startOAuth(desktopClientMetadata(locale.id), provider, intent)
+          const { account } = welcomeBackend
+          const start = () => account.startOAuth(desktopClientMetadata(locale.id), provider, intent)
+          if (intent === 'register') return register(start)
+          welcomeRegistrationPending = false
+          return start()
         },
         cancelSignIn: async (id) => {
           if (welcomeBackend === undefined) throw new Error('desktop welcome: backend unavailable')
           return welcomeBackend.account.cancel(id)
         },
-        copySignInLink: async (id) => {
-          const state = await welcomeBackend?.account.state()
-          if (state?.attempt?.id !== id || state.attempt.phase !== 'waiting-browser' || state.attempt.authorizeUrl === undefined) {
-            throw new Error('desktop welcome: login link is unavailable')
+        copySignInLink: async (id) => { clipboard.writeText(await currentSignInLink(id)) },
+        reopenSignInLink: async (id) => { await shell.openExternal(await currentSignInLink(id)) },
+        readProfile: async () => {
+          if (!welcomeRegistrationPending || welcomeBackend === undefined) throw new Error('desktop welcome: no registration')
+          return welcomeBackend.account.profileName(desktopClientMetadata(locale.id))
+        },
+        finishProfile: async (change) => {
+          if (!welcomeRegistrationPending || welcomeBackend === undefined
+            || (await welcomeBackend.account.state()).status !== 'credential-stored') {
+            throw new Error('desktop welcome: no completed registration')
           }
-          await clipboard.writeText(platformLoginUrl(state.attempt.authorizeUrl))
+          if (change !== null) await welcomeBackend.account.saveProfile(change)
+          await enterWorkspace()
         },
         listProviders: async () => welcomeBackend === undefined ? [] : welcomeBackend.providers(),
         listModels: async (providerId, apiKey) => welcomeBackend === undefined ? [] : welcomeBackend.models(providerId, apiKey),
-        saveApiKey: async (providerId, apiKey) => {
+        saveApiKey: async (providerId, apiKey, modelId) => {
           if (backend.host === undefined || welcomeBackend === undefined) return { ok: false }
-          const saved = await welcomeBackend.saveProvider(providerId, apiKey)
+          const saved = await welcomeBackend.saveProvider(providerId, apiKey, modelId)
           if (!saved.ok) return saved
           await enterWorkspace()
           return { ok: true }
@@ -1272,6 +1372,7 @@ async function main(): Promise<void> {
         }).catch(() => undefined)
       })
       window.once('closed', () => {
+        welcomeRegistrationPending = false
         if (welcomeWindow === window) welcomeWindow = undefined
         if (enteredWorkspace || recovery.active) return
         // Nothing runs before the workspace opens. macOS keeps the Dock convention and drops the
@@ -1375,7 +1476,7 @@ async function main(): Promise<void> {
       if (approved) { finishQuit(); return }
       // A quit that started from closing the welcome window destroyed it; a cancelled quit needs it back.
       if (!enteredWorkspace && !recovery.active) void showWelcome().catch((error: unknown) => { reportFatal(error, 'main') })
-    }).catch((error: unknown) => { console.error(error); if (!isQuitting() && !shellInstallerOwnsQuit) finishQuit() })
+    }).catch((error: unknown) => { console.error('desktop quit: confirmation unavailable', error) })
   })
 
   mainWindow = createMainWindow()

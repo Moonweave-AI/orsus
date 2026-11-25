@@ -17,7 +17,7 @@ import * as moduleAsPlugin from '../src/index.ts'
 import {
   Config, DEFAULT_URGENCY_PHRASES, HumanInboxProvider, InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid,
   InboxItemId, InboxItemInvalid, InboxItemNotFound, InboxItemNotOpen, InboxUrgencyRejected,
-  createHumanInboxPlugin, inboxItemDomainSpec,
+  createHumanInboxPlugin, inboxItemDomainSpec, isInboxDeferred, inboxSnoozedUntil,
   type HumanInboxService, type InboxChange, type HumanInboxItem, type NewInboxItem,
 } from '../src/index.ts'
 
@@ -380,6 +380,61 @@ describe('decide', () => {
 })
 
 describe('Later and replies', () => {
+  it('persists a recipient-specific snooze and restores its visibility at the deadline', async () => {
+    const inbox = h.ctx.humanInbox
+    const item = await inbox.post(draft({ kind: 'approval', to: ['alice', 'bob'] }))
+    const until = h.clock.now().getTime() + 5_000
+    await inbox.setLater(item.id, true, bob)
+    await inbox.snooze(item.id, until, alice)
+    await inbox.snooze(item.id, until, alice)
+    expect(inbox.audit(item.id).map(row => row.action)).toEqual(['posted', 'deferred', 'deferred'])
+    await h.ctx.fiber.dispose()
+    const restarted = await boot(h.media)
+    const stored = restarted.ctx.humanInbox.get(item.id)!
+    expect(inboxSnoozedUntil(stored, 'alice', until - 1)).toBe(until)
+    expect(isInboxDeferred(stored, 'alice', until)).toBe(false)
+    expect(isInboxDeferred(stored, 'bob', until)).toBe(true)
+    expect(stored.state).toBe('open')
+    await expect(restarted.ctx.humanInbox.snooze(item.id, until, alice, () => false))
+      .rejects.toMatchObject({ code: 'decision-forbidden' })
+    await restarted.ctx.humanInbox.setLater(item.id, false, alice)
+    expect(inboxSnoozedUntil(restarted.ctx.humanInbox.get(item.id)!, 'alice', until - 1)).toBeUndefined()
+  })
+
+  it('reopens only the current personal acknowledgement and preserves the earlier audit', async () => {
+    const inbox = h.ctx.humanInbox
+    const item = await inbox.post(draft({ kind: 'mention' }))
+    const done = await inbox.decide(item.id, 'done', alice)
+    const first = done.completion!
+    await expect(inbox.reopen(item.id, first, bob)).rejects.toMatchObject({ code: 'decision-forbidden' })
+    await expect(inbox.reopen(item.id, first, alice)).resolves.toMatchObject({ state: 'open' })
+    const again = await inbox.decide(item.id, 'done', alice)
+    await expect(inbox.reopen(item.id, first, alice)).rejects.toMatchObject({ code: 'reopen-invalid' })
+    expect(inbox.get(item.id)?.completion).toBe(again.completion)
+    expect(inbox.audit(item.id).map(row => [row.action, row.restoredCompletion])).toEqual([
+      ['posted', undefined], ['done', undefined], ['restored', first], ['done', undefined],
+    ])
+
+    const shared = await inbox.post(draft({ kind: 'mention', to: ['alice', 'bob'] }))
+    const sharedDone = await inbox.decide(shared.id, 'done', alice)
+    await expect(inbox.reopen(shared.id, sharedDone.completion!, alice)).rejects.toMatchObject({ code: 'reopen-invalid' })
+    const approval = await inbox.post(draft({ kind: 'approval' }))
+    await inbox.decide(approval.id, 'rejected', alice)
+    await expect(inbox.reopen(approval.id, inbox.audit(approval.id).at(-1)!.seq, alice))
+      .rejects.toMatchObject({ code: 'reopen-invalid' })
+  })
+
+  it('projects acknowledgement sequences from the existing audit when stored items lack them', async () => {
+    const inbox = h.ctx.humanInbox
+    const item = await inbox.post(draft({ kind: 'mention' }))
+    const done = await inbox.decide(item.id, 'done', alice)
+    const domain = h.ctx.storageDomain.get(inboxItemDomainSpec.name)!
+    const { completion, ...legacy } = done
+    await domain.table('items').put(item.id, legacy)
+    expect(inbox.list('alice', undefined, { limit: 1 }).items[0]?.completion).toBe(completion)
+    await expect(inbox.reopen(item.id, completion!, alice)).resolves.toMatchObject({ state: 'open' })
+  })
+
   it('stores and restores Later independently for each recipient without settling approvals', async () => {
     const { humanInbox } = h.ctx
     const item = await humanInbox.post(draft({ to: ['alice', 'bob'] }))

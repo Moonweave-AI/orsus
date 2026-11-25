@@ -3,7 +3,7 @@
  * @module @moonweaveai/dsh-client-ui-space/client/store-types
  */
 
-import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
+import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceCommentValue, SpaceListValue, PageRevisionSummary, PageRevisionsPage, RevisionRecord, SpacePageCreateRequest, SpacePageValue, SpaceProjectValue, SpaceProjectDownloadFrame, SpaceProjectFileValue, SpaceProjectOpenRequest, SpaceProjectOpenValue, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { DataChangeReceipt, DataChangeRequest, DataContent, DataObject, DataPage, DataReference, DataResult, DataSnapshot, DataSnapshotRequest, DataTarget, DataVersion } from '@moonweaveai/dsh-data-tree/types'
 import type { ProjectApplyRequest, ProjectOverview, ProjectFields, PlanApplyRequest, StructuredPlanState, TaskRelationsRequest, TaskRelations } from '@moonweaveai/dsh-space/types'
@@ -34,6 +34,11 @@ export type AgentSave = (Pick<AgentSettings, 'name' | 'duty' | 'instructions' | 
 
 /** Host methods this page calls. */
 export interface SpaceApi {
+  renameSpace(request: { spaceId: string; title: string }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
+  setArchived(request: { spaceId: string; archived: boolean }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
+  deleteSpace(request: { spaceId: string }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
+  restoreDeletedSpace(request: { spaceId: string }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
+  deletePage(request: { pageId: string; trashOnly?: boolean }): Promise<RemoteResult<{ deleted: boolean }>>
   dataRead?(request: { reference: DataReference; offset: number; maxBytes: number }): Promise<RemoteResult<DataResult<DataContent>>>
   dataApply?(request: DataChangeRequest & { spaceId: string }): Promise<RemoteResult<DataResult<DataChangeReceipt>>>
   dataQuery?(request: { target: DataTarget; limit: number; cursor?: string }): Promise<RemoteResult<DataResult<DataPage<DataObject>>>>
@@ -43,32 +48,13 @@ export interface SpaceApi {
   applyProject(request: Omit<ProjectApplyRequest, 'actorId'>): Promise<RemoteResult<{ project: ProjectOverview }>>
   applyStructuredPlan(request: Omit<PlanApplyRequest, 'actorId'>): Promise<RemoteResult<{ plan: StructuredPlanState }>>
   relateTask(request: Omit<TaskRelationsRequest, 'actorId'>): Promise<RemoteResult<{ relations: TaskRelations }>>
-  listSpaces(request: { actorId: string | null }): Promise<RemoteResult<SpaceListValue>>
+  listSpaces(request: { actorId: string | null; includeArchived?: boolean }): Promise<RemoteResult<SpaceListValue>>
   createSpace(request: {
     title: string
     mountWorkspaceId?: string | null
   }): Promise<RemoteResult<{ space: SpaceSnapshot['space'] }>>
   snapshot(request: { spaceId: string; actorId?: string | null }): Promise<RemoteResult<SpaceSnapshot>>
-  createPage(request: {
-    spaceId: string
-    title: string
-    kind: 'content' | 'task' | 'organization'
-    bodyKind: PageRecord['bodyKind']
-    mediaType: string
-    text?: string | null
-    externalUri?: string | null
-    parentId?: string | null
-    organizationRole?: 'project' | 'wiki' | 'database' | 'collection'
-    actorId?: string
-    assigneeAgentId?: string
-    taskAgreement?: { requestId: string; objective: string; acceptanceCriteria: string; outputPageId?: string | null }
-    requestId?: string
-    databaseDefinition?: {
-      requestId: string
-      properties: readonly { name: string; type: 'text' | 'number' | 'select' | 'date' | 'person' | 'checkbox' }[]
-      viewName: string
-    }
-  }): Promise<RemoteResult<SpacePageValue>>
+  createPage(request: SpacePageCreateRequest): Promise<RemoteResult<SpacePageValue>>
   updatePage(request: {
     actorId: string
     expectedHeadId: string
@@ -222,15 +208,18 @@ export interface SpaceApi {
     name: string
     role: 'owner' | 'admin' | 'member' | 'guest'
     password: string
+    email?: string
   }): Promise<
     RemoteResult<{
       member: { principalId: string; name: string; role: 'owner' | 'admin' | 'member' | 'guest' }
     }>
   >
+  verifyInvitation(request: { spaceId: string; email: string; password: string }): Promise<RemoteResult<{ verified: true }>>
   login(request: {
     spaceId: string
     name: string
     password: string
+    replacement?: string
   }): Promise<
     RemoteResult<{
       token: string
@@ -246,9 +235,7 @@ export interface SpaceApi {
       member: { principalId: string; name: string; role: 'owner' | 'admin' | 'member' | 'guest' } | null
     }>
   >
-  taskSessions(request: { agentId: string; actorId: string }): Promise<RemoteResult<{
-    sessions: readonly { sessionId: string; title: string; updatedAt: number; activeRunId: string | null; running: boolean }[]
-  }>>
+  taskSessions(request: { agentId: string; actorId: string; forExecution?: boolean }): Promise<RemoteResult<SpaceTaskSessionsValue>>
   prepareRecordRun(request: {
     executionRootPageId?: string | null
     instruction: string
@@ -356,7 +343,7 @@ export interface SpaceApi {
     blocks: readonly SpaceBlock[]
     authorId: string
   }): Promise<RemoteResult<{ revisionId: string | null; previewId: string | null }>>
-  sweepTrash(request: { spaceId: string; now: string }): Promise<RemoteResult<{ purged: number }>>
+  sweepTrash(request: { spaceId: string; now: string; all?: boolean }): Promise<RemoteResult<{ purged: number }>>
   attachMount(request: {
     spaceId: string
     directoryWorkspaceId: string
@@ -366,6 +353,10 @@ export interface SpaceApi {
   updateSettings(request: {
     spaceId: string
     expectedRevision: number
+    icon?: string | null
+    readonly accent?: 'indigo' | 'violet' | 'teal' | 'green' | 'amber' | 'rose'
+    readonly purpose?: string
+    readonly boardWipLimits?: NonNullable<SpaceSnapshot['space']['settings']['boardWipLimits']>
     memberCanReadInherited?: boolean
     memberCanWriteOwn?: boolean
     orgStructureMinRole?: 'admin' | 'owner'
@@ -495,6 +486,7 @@ export interface SpaceApi {
     filterPropertyId: string | null
     filterEquals: string | null
     sortPropertyId: string | null
+    sortDirection?: 'asc' | 'desc'
     groupPropertyId?: string | null
     showAssignee?: boolean
     titleName?: string | null
@@ -502,6 +494,7 @@ export interface SpaceApi {
     chartType?: 'bar' | 'line' | 'donut'
     chartPropertyId?: string | null
   }): Promise<RemoteResult<{ view: { id: string } }>>
+  deleteView(request: { databasePageId: string; viewId: string; actorId: string }): Promise<RemoteResult<{ deleted: boolean }>>
   rejectPreview(request: {
     spaceId: string
     previewId: string
@@ -666,6 +659,8 @@ export interface SpaceRevisionHistory {
 
 /** Retained navigation and collaboration focus for one person in one space. */
 export interface TeamWorkbenchSelection {
+  readonly projectCreationRequest?: number | null
+  readonly taskCreationRequest?: { readonly id: number; readonly title: string } | null
   readonly mode: 'projects' | 'tasks'
   readonly projectId: string | null
   readonly taskId: string | null
@@ -692,6 +687,8 @@ export interface SpaceScreen {
   readonly teamProjectDrafts?: Readonly<Record<string, TeamProjectDraft>>
   /** Cross-space permission changes and reconnects invalidate resolved source previews. */
   readonly referenceAccessVersion?: number
+  /** Changes to existing access rights revoke protected member views. */
+  readonly memberAccessVersion?: number
   readonly revisionHistory?: SpaceRevisionHistory | null
   readonly contentReference?: SpaceResolvedContentReference | null
   readonly contentNavigation?: { readonly serial: number; readonly destination: 'page' | 'reference' | import('./navigation.ts').SpaceDestination | 'project-management' } | null

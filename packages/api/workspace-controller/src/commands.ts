@@ -25,6 +25,8 @@ import type {
   WorkspacePinSessionRequest,
   WorkspacePinValue,
   WorkspaceRenameRequest,
+  WorkspaceDeleteSessionRequest,
+  WorkspaceDeleteSessionValue,
   WorkspaceUnarchiveSessionRequest,
   WorkspaceUnpinSessionRequest,
   WorkspaceValue,
@@ -192,6 +194,20 @@ export class WorkspaceCommands {
   async unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue> {
     await this.ctx.workspaceRegistry.unarchiveSession(request.sessionId)
     return { archivedSessionIds: [...this.ctx.workspaceRegistry.archivedSessionIds] }
+  }
+
+  /**
+   * Remove one Session from active Workspace grouping surfaces, unpinning it and
+   * stopping running activity when requested.
+   * @param request - Session identity to delete and optional stopActivity flag.
+   * @returns the deleted Session id and resulting archive set.
+   */
+  async deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue> {
+    const { archivedSessionIds } = await this.archiveSession({
+      sessionId: request.sessionId,
+      ...(request.stopActivity === true ? { stopActivity: true } : {}),
+    })
+    return { deletedSessionId: request.sessionId, archivedSessionIds }
   }
 
   /**

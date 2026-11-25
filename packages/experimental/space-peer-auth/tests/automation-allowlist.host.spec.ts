@@ -7,6 +7,8 @@ describe('automation editor peer allowlist', () => {
   it('lists each editor method and leaves a sibling method off the proof', () => {
     expect(automationPageEndpoints).toEqual([
       'automationsPage/list',
+      'automationsPage/listRevisions',
+      'automationsPage/restoreRevision',
       'automationsPage/save',
       'automationsPage/deleteRule',
       'automationsPage/test',

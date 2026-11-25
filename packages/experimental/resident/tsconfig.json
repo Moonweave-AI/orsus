@@ -67,6 +67,9 @@
     },
     {
       "path": "../space-peer-auth/tsconfig.host.json"
+    },
+    {
+      "path": "../../skill/skill"
     }
   ]
 }

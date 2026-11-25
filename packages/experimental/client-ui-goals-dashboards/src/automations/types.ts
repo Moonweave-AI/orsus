@@ -269,6 +269,38 @@ export interface CompiledDraft {
   readonly actions: readonly CompiledAction[]
 }
 
+/** One historical snapshot of a rule stored on save. */
+export interface AutomationRevisionView {
+  /** Monotonic rule revision number recorded by the engine. */
+  readonly revision: number
+  /** Epoch milliseconds when this revision was captured. */
+  readonly savedAt: number
+  /** Principal who saved this revision. */
+  readonly savedBy: string
+  /** Rule name at this revision. */
+  readonly name: string
+  /** Enabled flag at this revision. */
+  readonly enabled: boolean
+}
+
+/** Request for a rule's recorded revision history. */
+export interface RevisionsRequest {
+  /** Rule id to inspect. */
+  readonly id: string
+}
+
+/** Request to restore a rule to a previously recorded revision. */
+export interface RestoreRevisionRequest {
+  /** Rule id to restore. */
+  readonly id: string
+  /** Revision number to restore from history. */
+  readonly revision: number
+  /** Current revision last read by the caller (optimistic concurrency check). */
+  readonly expectedRevision: number
+  /** Explicit approval to enable external actions from the restored revision. */
+  readonly approveExternal?: boolean
+}
+
 declare module '@moonweaveai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     /** A live verified Space member is required. */

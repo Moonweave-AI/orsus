@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
+import type { UiHomeCaptureTask } from '@moonweaveai/dsh-experimental-client-ui-home-inbox/client'
 
 /** Palette sections in display order. */
 export const PALETTE_SECTIONS = ['navigate', 'create', 'commands', 'search'] as const
@@ -27,6 +28,13 @@ export interface PaletteItem {
   readonly keywords?: readonly string[]
   /** Shortcut command whose effective keys the row displays; absent shows no key badge. */
   readonly shortcutId?: ShortcutCommandId
+  /**
+   * Project the item's registered icon, if it has one.
+   * @param size - Square edge in pixels.
+   * @param active - Whether this item is highlighted.
+   * @returns The contributing icon, or undefined for the section icon.
+   */
+  renderIcon?(size: number, active: boolean): ReactNode
   /** A live permission check for a search result; a false result removes it from the palette. */
   available?(): boolean
   /**
@@ -49,6 +57,8 @@ export type PaletteItemProvider = () => readonly PaletteItem[]
 export interface PaletteModeView {
   /** Text after the mode prefix, with surrounding whitespace removed. */
   readonly text: string
+  /** Replace the question while keeping the active mode. */
+  readonly setText: (text: string) => void
   /** Close the palette. */
   readonly close: () => void
 }
@@ -74,6 +84,8 @@ export interface PaletteMode {
 export interface PaletteModeState {
   /** Registration id. */
   readonly id: string
+  /** Prefix used by the query parser to enter this mode. */
+  readonly prefix: string
   /** Text after the prefix, with surrounding whitespace removed. */
   readonly text: string
   /**
@@ -117,14 +129,20 @@ export interface CommandPaletteState {
 /** Render-ready palette snapshot. */
 export interface CommandPaletteView extends CommandPaletteState {
   readonly rows: readonly PaletteRow[]
+  /** A registered question mode makes the Ask tab available. */
+  readonly canAsk: boolean
 }
 
 /** State hook and actions delivered by the shell overlay registration. */
 export interface CommandPaletteInjected {
-  readonly hooks: { readonly palette: HostObservable<CommandPaletteView> }
+  readonly hooks: {
+    readonly palette: HostObservable<CommandPaletteView>
+    readonly captureNotice: HostObservable<string | null>
+  }
   readonly close: () => void
+  readonly dismissCaptureNotice: (requestId: string) => void
   readonly setQuery: (query: string) => void
-  readonly setFilter: (filter: PaletteFilter) => void
+  readonly setFilter: (filter: PaletteFilter, query?: string) => void
   readonly setSelectedIndex: (index: number) => void
   readonly selectItem: (id: string) => Promise<void>
 }
@@ -138,11 +156,17 @@ export interface OpenPaletteOptions {
 /** Live host operations behind the built-in items; an absent member hides the items it backs. */
 export interface PaletteHost {
   /** Navigable main panels in sidebar order. */
-  panels?: () => readonly { readonly id: string; readonly label: string }[]
+  panels?: () => readonly {
+    readonly id: string
+    readonly label: string
+    readonly renderIcon?: PaletteItem['renderIcon']
+  }[]
   /** Select a main panel, or the Conversation for `null`. */
   selectPanel?: (id: string | null) => void
   /** Start a new Session. */
   startSession?: () => void
+  /** Capture text as an Inbox task in the current member's Space, when configured. */
+  captureTask?: UiHomeCaptureTask | undefined
   /** Toggle the sidebar. */
   toggleSidebar?: () => void
   /** Sessions available to search, newest first. */

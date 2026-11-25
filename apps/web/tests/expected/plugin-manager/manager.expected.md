@@ -1,9 +1,9 @@
 - heading "插件" [level=1]
-- text: 安装、启用和配置插件
+- text: 为智能体添加能力。插件以你批准的权限运行。
 - button "插件说明"
 - button "刷新"
 - group "添加插件":
-  - button "添加插件"
+  - button "从来源安装"
   - button "选择添加插件方式"
 - heading "内置插件配置" [level=3]
 - list:

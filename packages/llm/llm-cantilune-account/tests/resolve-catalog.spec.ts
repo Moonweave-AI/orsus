@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_REQUEST_IMAGE_MAX_BYTES, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
 import type { ModelOverride } from '../src/config.ts'
-import { parseModelListing } from '../src/listing.ts'
+import { parseModelListing } from '@moonweaveai/dsh-llm-cantilune'
 import { resolveAccountCatalog } from '../src/resolve-catalog.ts'
 
 const FLASH = {

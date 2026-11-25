@@ -3,7 +3,7 @@
  * and outputs; the review shows evidence, a diff and accept / request changes / reopen. Lands in `SpaceTaskExecution.tsx`.
  */
 import { useEffect, useState } from 'react'
-import { Avatar, Button, EmptyState, Field, IconCheck, IconClose, IconPlay, IconPause, IconSparkle, IconChevronDown, Notice, ProgressBar, StatusChip, TextArea, TextInput, confirm, toast, cx } from '../../ds/index.ts'
+import { Avatar, Button, EmptyState, Field, IconCheck, IconClose, IconPlay, IconPause, IconSparkle, IconChevronDown, MemberPicker, Notice, ProgressBar, StatusChip, TextArea, TextInput, confirm, toast, cx, type MemberOption } from '../../ds/index.ts'
 import { actions, usePeople, type Task } from '../../store/index.ts'
 import { formatCurrency, loc, relativeTime, useLang, useT } from '../../i18n/index.ts'
 import { navigate } from '../../app/router.ts'
@@ -88,7 +88,18 @@ export function RunPanel({ task }: { task: Task }) {
 
       <section aria-labelledby="run-h">
         <div className={css.head}><h3 id="run-h" className={css.h3}>{t('work.run')}</h3></div>
-        {!agent && !run && <p className={css.muted}>{t('work.runNeedsAgent')}</p>}
+        {!agent && !run && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 280 }}>
+            <p className={css.muted} style={{ margin: 0 }}>{t('work.runNeedsAgent')}</p>
+            <MemberPicker
+              people={people.filter((p) => p.kind === 'agent').map((p): MemberOption => ({ id: p.id, kind: 'agent', name: loc(p.name, lang), role: t('common.agent') }))}
+              value=""
+              aria-label={t('work.peek.assignee')}
+              placeholder={t('work.peek.assignee')}
+              onChange={(v) => { if (v) void act('assign', () => actions.space.saveTask({ id: task.id, patch: { assigneeId: v } })) }}
+            />
+          </div>
+        )}
         {run && (
           <div className={css.strip} data-status={run.status}>
             <div className={css.stripHead}>

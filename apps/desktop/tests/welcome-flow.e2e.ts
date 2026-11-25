@@ -177,6 +177,19 @@ describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
       // A failed remote logout must not block local sign-out through the real Host composition.
       await backend!.account.signOut(desktopClientMetadata('en'))
       expect(await status()).toMatchObject({ hasApiKey: true, loggedIn: false })
+      const client = desktopClientMetadata('en')
+      const email = 'new-profile@example.invalid'
+      const password = 'Local-acceptance1'
+      expect(await backend!.account.register(client, email, password)).toMatchObject({ status: 'credential-stored' })
+      await backend!.account.saveProfile({ name: 'QA Profile' })
+      expect(await backend!.account.profileName(client)).toBe('QA Profile')
+      await restart()
+      expect(await backend!.account.profileName(client)).toBe('QA Profile')
+      await backend!.account.signOut(client)
+      await expect(backend!.account.signInWithPassword(client, email, 'Incorrect-acceptance1')).rejects.toThrow()
+      expect(await backend!.account.signInWithPassword(client, email, password)).toMatchObject({ status: 'credential-stored' })
+      expect(await backend!.account.profileName(client)).toBe('QA Profile')
+      await backend!.account.signOut(client)
       await backend!.account.start(desktopClientMetadata('en'))
       await expect.poll(async () => (await backend!.account.state()).attempt?.phase).toBe('waiting-browser')
       const waiting = await backend!.account.state()

@@ -12,6 +12,7 @@ type GraphProps = {
   readonly selected: string | null
   readonly t: SpaceTranslate
   readonly onSelect: (id: string) => void
+  readonly onExpand?: (id: string) => void
 }
 type GraphController = {
   readonly update: () => void
@@ -20,6 +21,7 @@ type GraphController = {
   readonly pan: (dx: number, dy: number) => void
   readonly fit: () => void
 }
+type GraphPoint = [number, number]
 
 /**
  * Render the project's actual relationship network through ECharts' force simulation.
@@ -32,6 +34,8 @@ export function SpaceProjectForceGraph(props: GraphProps) {
   const latest = useRef(props)
   latest.current = props
   const controller = useRef<GraphController | null>(null)
+  const pinned = useRef(new Set<string>())
+  const [fixed, setFixed] = useState<ReadonlySet<string>>(pinned.current)
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const hintId = useId()
@@ -44,6 +48,7 @@ export function SpaceProjectForceGraph(props: GraphProps) {
     let resize: ResizeObserver | undefined
     let theme: MutationObserver | undefined
     let pendingUpdate = true
+    let initialFit = true
     const measurable = (): boolean => target.isConnected && target.clientWidth > 0 && target.clientHeight > 0
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     const release = (): void => {
@@ -67,7 +72,12 @@ export function SpaceProjectForceGraph(props: GraphProps) {
       if (chart === undefined || lifetime.signal.aborted || !measurable()) return false
       try {
         const current = latest.current
-        chart.setOption(projectForceOption(current.model, readPalette(target), motion.matches, current.t), { notMerge: false })
+        const option = projectForceOption(current.model, readPalette(target), motion.matches, current.t, pinned.current)
+        chart.setOption(option, { notMerge: false })
+        if (initialFit) {
+          initialFit = false
+          if (!('unavailable' in current.model) && option.series[0]?.force?.layoutAnimation === false) fitGraph(chart)
+        }
         select()
         pendingUpdate = false
         return true
@@ -90,6 +100,42 @@ export function SpaceProjectForceGraph(props: GraphProps) {
           const node = latest.current.model.nodes[event.dataIndex]
           if (node !== undefined) latest.current.onSelect(node.id)
         }
+        let dragged: { readonly id: string; readonly pointer: GraphPoint; readonly position: GraphPoint } | undefined
+        let moved = false
+        instance.on('mousedown', (event) => {
+          moved = false
+          dragged = undefined
+          if (event.componentType !== 'series' || event.seriesType !== 'graph' || event.dataType !== 'node' || event.event === undefined) return
+          const id = latest.current.model.nodes[event.dataIndex]?.id
+          const points = graphPositions(instance)
+          if (id === undefined || points === null) return
+          const position = graphPoint(Reflect.get(points, id))
+          const pointer = graphPoint(instance.convertFromPixel({ seriesId: 'project-force' }, [event.event.offsetX, event.event.offsetY]))
+          if (position !== null && pointer !== null) dragged = { id, position, pointer }
+        })
+        instance.getZr().on('drag', () => { moved = true })
+        instance.getZr().on('dragend', (event) => {
+          const start = dragged
+          dragged = undefined
+          if (start === undefined || !moved || lifetime.signal.aborted) return
+          if (!latest.current.model.nodes.some(node => node.id === start.id)) return
+          const points = graphPositions(instance)
+          const pointer = graphPoint(instance.convertFromPixel({ seriesId: 'project-force' }, [event.offsetX, event.offsetY]))
+          if (points === null || pointer === null) return
+          // A settled force layout can reopen from its pre-drag coordinates when ECharts applies the fixed flag.
+          Reflect.set(points, start.id, [
+            start.position[0] + pointer[0] - start.pointer[0],
+            start.position[1] + pointer[1] - start.pointer[1],
+          ])
+          pinned.current = new Set(pinned.current).add(start.id)
+          setFixed(pinned.current)
+          update()
+        })
+        instance.on('dblclick', (event) => {
+          if (event.componentType !== 'series' || event.seriesType !== 'graph' || event.dataType !== 'node') return
+          const node = latest.current.model.nodes[event.dataIndex]
+          if (node !== undefined) latest.current.onExpand?.(node.id)
+        })
         instance.on('click', click)
         instance.on('globalout', select)
         const pan = (dx: number, dy: number): void => { instance.dispatchAction({ type: 'graphRoam', seriesId: 'project-force', dx, dy }) }
@@ -114,6 +160,17 @@ export function SpaceProjectForceGraph(props: GraphProps) {
   }, [attempt])
   useEffect(() => { controller.current?.update() }, [model, t])
   useEffect(() => { controller.current?.select() }, [selected])
+  const fix = (id: string | null): void => {
+    if (id === null) pinned.current = new Set()
+    else {
+      const next = new Set(pinned.current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      pinned.current = next
+    }
+    setFixed(pinned.current)
+    controller.current?.update()
+  }
   const keyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     switch (event.key) {
       case 'ArrowLeft': controller.current?.pan(40, 0); break
@@ -128,13 +185,6 @@ export function SpaceProjectForceGraph(props: GraphProps) {
     event.preventDefault()
   }
   return <div className={css.root}>
-    <div className={css.toolbar}>
-      <p id={hintId}>{t('workbench.projectMap.forceHint')}</p>
-      <div className={css.zoom}>
-        <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={() => { controller.current?.zoom(0.8) }}>{t('workbench.projectMap.zoomOut')}</Button>
-        <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={() => { controller.current?.fit() }}>{t('workbench.projectMap.fit')}</Button>
-        <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={() => { controller.current?.zoom(1.25) }}>{t('workbench.projectMap.zoomIn')}</Button>
-      </div></div>
     {'unavailable' in model ? <div className={css.legend}>
       <span><i />{t('workbench.projectMap.dependency')}</span>
       <span data-kind="phase"><i />{t('workbench.projectMap.phaseDependency')}</span>
@@ -147,7 +197,36 @@ export function SpaceProjectForceGraph(props: GraphProps) {
       {status === 'error' ? <div className={css.state} role="alert"><p>{t('diagram.failed')}</p>
         <Button size="sm" variant="ghost" onClick={() => { setStatus('loading'); setAttempt(value => value + 1) }}>{t('reference.retry')}</Button></div> : null}
     </div>
+    <div className={css.toolbar}>
+      <p id={hintId}>{t('workbench.projectMap.forceHint')}</p>
+      <div className={css.zoom}>
+        {selected === null || !model.nodes.some(node => node.id === selected) ? null : <Button size="sm" variant="ghost"
+          disabled={status !== 'ready'} aria-pressed={fixed.has(selected)}
+          onClick={() => { fix(selected) }}>{t(fixed.has(selected) ? 'work.graph.release' : 'work.graph.pin')}</Button>}
+        {fixed.size === 0 ? null : <Button size="sm" variant="ghost" disabled={status !== 'ready'}
+          onClick={() => { fix(null) }}>{t('work.graph.releaseAll')}</Button>}
+        <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={() => { controller.current?.zoom(0.8) }}>{t('workbench.projectMap.zoomOut')}</Button>
+        <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={() => { controller.current?.fit() }}>{t('workbench.projectMap.fit')}</Button>
+        <Button size="sm" variant="ghost" disabled={status !== 'ready'} onClick={() => { controller.current?.zoom(1.25) }}>{t('workbench.projectMap.zoomIn')}</Button>
+      </div></div>
   </div>
+}
+
+function graphPoint(value: unknown): GraphPoint | null {
+  if (!Array.isArray(value) || typeof value[0] !== 'number' || typeof value[1] !== 'number'
+    || !Number.isFinite(value[0]) || !Number.isFinite(value[1])) return null
+  return [value[0], value[1]]
+}
+
+// ECharts keeps force positions in the series model and does not project them through getOption.
+function graphPositions(chart: ECharts): object | null {
+  const readModel: unknown = Reflect.get(chart, 'getModel')
+  if (typeof readModel !== 'function') return null
+  const model: unknown = Reflect.apply(readModel, chart, [])
+  if (model === null || typeof model !== 'object' || !('getSeriesByIndex' in model) || typeof model.getSeriesByIndex !== 'function') return null
+  const series: unknown = Reflect.apply(model.getSeriesByIndex, model, [0])
+  if (series === null || typeof series !== 'object' || !('preservedPoints' in series)) return null
+  return series.preservedPoints !== null && typeof series.preservedPoints === 'object' ? series.preservedPoints : null
 }
 
 function readPalette(element: HTMLElement): ProjectForcePalette {
@@ -157,7 +236,9 @@ function readPalette(element: HTMLElement): ProjectForcePalette {
     background: value('--dsw-alias-bg-base'), border: value('--dsw-alias-border-l2'), accent: value('--dsw-alias-brand-accent'),
     warning: value('--dsw-alias-state-warn-primary'), fontFamily: style.fontFamily,
     phases: ['--dsw-alias-brand-accent', '--dsw-alias-state-success-primary', '--dsw-alias-state-warn-primary',
-      '--dsw-alias-state-error-primary', '--dsw-alias-label-primary-bluish'].map(value) }
+      '--dsw-alias-state-error-primary', '--dsw-alias-state-info-secondary', '--dsw-alias-state-info-primary',
+      '--dsw-alias-state-error-secondary', '--dsw-alias-state-success-secondary', '--dsw-alias-state-warn-secondary',
+      '--dsw-alias-state-info-secondary', '--dsw-alias-label-secondary', '--dsw-alias-state-business-primary'].map(value) }
 }
 
 function fitGraph(chart: ECharts): void {
@@ -177,7 +258,7 @@ function fitGraph(chart: ECharts): void {
   const series = Array.isArray(option.series) ? option.series.find((item): item is GraphSeriesOption => item.type === 'graph') : undefined
   const currentZoom = series?.zoom ?? 1
   const centerX = (left + right) / 2, centerY = (top + bottom) / 2
-  const factor = Math.min(1.25 / currentZoom,
+  const factor = Math.min(1.85 / currentZoom,
     (chart.getWidth() - 80) / Math.max(1, right - left), (chart.getHeight() - 72) / Math.max(1, bottom - top))
   chart.dispatchAction({ type: 'graphRoam', seriesId: 'project-force', zoom: Math.max(0.05, factor), originX: centerX, originY: centerY })
   chart.dispatchAction({ type: 'graphRoam', seriesId: 'project-force', dx: chart.getWidth() / 2 - centerX, dy: chart.getHeight() / 2 - centerY })

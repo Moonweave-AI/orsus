@@ -266,13 +266,20 @@ export interface ResidentCharterService {
    * Apply a stored proposal against its original base through the normal approval checks.
    * @param id - proposal to apply.
    * @param approval - the human approval for applying the proposal.
+   * @param expectedResidentId - required proposal owner when applying from a resident profile.
    * @returns the resident with the new applied charter.
    * @throws ResidentChartersClosed when the charter service is shutting down.
    * @throws CharterProposalNotFound when no proposal has this id.
    * @throws CharterRevisionConflict when the base revision is stale. The draft stays stored.
    * @throws ResidentArchived, CharterApprovalRejected, CharterInvalid, or CharterVerificationFailed on refusal.
    */
-  applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView>
+  applyCharterProposal(id: CharterProposalId, approval: ApprovalRef, expectedResidentId?: ResidentId): Promise<ResidentView>
+  /** Read a draft belonging to the authorized resident.
+   * @param id - proposal identity.
+   * @param residentId - authorized resident.
+   * @returns matching draft data, if present.
+   */
+  getCharterProposal(id: CharterProposalId, residentId: ResidentId): { baseRevision: number; reason: string; charter: Charter } | undefined
 }
 
 /** Restricted runtime inputs supplied by the Host Duty worker. */

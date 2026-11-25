@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Button, ConflictNotice, HoldToConfirm, SegmentedTabs, Sheet, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import { compileDraft } from './compile.ts'
 import {
@@ -12,7 +12,7 @@ import {
   dropRule, failureKey, formatTime, kindLabel, outcomeKey, replaceRule, selectionAfterLoad, statusKey, type AutomationsTranslate,
 } from './model.ts'
 import type { AutomationsPort } from './port.ts'
-import type { AutomationCard, AutomationList, EditorDraft, HistoryView, PageOption, TestView } from './types.ts'
+import type { AutomationCard, AutomationList, AutomationRevisionView, EditorDraft, HistoryView, PageOption, TestView } from './types.ts'
 import {
   ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, CONDITION_KINDS, TRIGGER_FIELDS, TRIGGER_KINDS, fieldsFor, type FieldSpec,
 } from './vocabulary.ts'
@@ -51,6 +51,8 @@ export interface AutomationsProps extends AutomationsInjected {
 
 type Gate = { readonly status: 'loading' } | { readonly status: 'failed'; readonly key: AutomationsKey } | { readonly status: 'ready' }
 
+type EditorTab = 'edit' | 'runs' | 'history'
+
 type HistoryState =
   | { readonly status: 'idle' }
   | { readonly status: 'loading' }
@@ -76,6 +78,12 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
   const [testResult, setTestResult] = useState<TestView | undefined>(undefined)
   const [history, setHistory] = useState<HistoryState>({ status: 'idle' })
   const [attempt, setAttempt] = useState(0)
+  const [tab, setTab] = useState<EditorTab>('edit')
+  const [revisions, setRevisions] = useState<readonly AutomationRevisionView[]>()
+  const [revisionError, setRevisionError] = useState<AutomationsKey>()
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const tabId = useId()
+  const tabItem = (value: EditorTab) => ({ value, label: t(`tabs.${value}`), id: `${tabId}-${value}`, panelId: `${tabId}-panel-${value}` })
   const selectedRef = useRef(selected)
   const draftRef = useRef(draft)
   const edited = useRef(false)
@@ -104,7 +112,10 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
         setGate(current => current.status === 'ready' ? current : { status: 'failed', key })
         return
       }
-      const next = selectionAfterLoad(result.value, selectedRef.current, edited.current ? draftRef.current : undefined)
+      const intended = selectedRef.current
+      const missingDetail = detail !== undefined && intended !== 'new' && !result.value.rules.some(rule => rule.id === intended)
+      const next = missingDetail ? { selected: intended, draft: blankDraft('') }
+        : selectionAfterLoad(result.value, intended, edited.current ? draftRef.current : undefined)
       if (!(edited.current && next.draft === draftRef.current)) settle()
       setSelected(next.selected)
       setDraft(next.draft)
@@ -121,7 +132,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
       setGate(current => current.status === 'ready' ? current : { status: 'failed', key: 'error.generic' })
     })
     return () => { controller.abort() }
-  }, [port, attempt, accessSignal])
+  }, [port, attempt, accessSignal, detail !== undefined])
 
   useEffect(() => {
     if (gate.status !== 'ready' || selected === 'new') {
@@ -141,6 +152,22 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
     })
     return () => { controller.abort() }
   }, [port, gate.status, selected, attempt, accessSignal])
+
+  const revision = view?.rules.find(rule => rule.id === selected)?.revision
+  useEffect(() => {
+    const list = port.listRevisions
+    if (list === undefined || revision === undefined) return
+    const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
+    setRevisions(undefined)
+    setRevisionError(undefined)
+    void list({ id: selected }, signal).then((result) => {
+      if (signal.aborted) return
+      if (result.ok) setRevisions(result.value)
+      else setRevisionError(failureKey(result.error))
+    }, () => { if (!signal.aborted) setRevisionError('error.generic') })
+    return () => { controller.abort() }
+  }, [port, selected, revision, attempt, accessSignal])
 
   useEffect(() => () => { mutation.current?.abort() }, [])
 
@@ -174,14 +201,17 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
   }
 
   const card = view.rules.find(rule => rule.id === selected)
-  const readOnly = card !== undefined && (card.origin !== 'native' || !card.authorizerActive)
+  const missingDetail = detail !== undefined && selected !== 'new' && card === undefined
+  const readOnly = card !== undefined && (card.origin !== 'native' || !card.authorizerActive || card.editable === false)
   const begin = (): AbortSignal => {
     const controller = new AbortController()
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
+    mutation.current?.abort()
     mutation.current = controller
     return signal
   }
-  const save = (): void => {
+  const save = (expectedRevision?: number): void => {
+    if (readOnly) return
     if (compileDraft(draft, view.limits) === undefined) {
       setNotice('error.invalid')
       return
@@ -193,7 +223,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
     const signal = begin()
     const request = card === undefined
       ? { draft }
-      : { id: card.id, expectedRevision: baseRevision.current ?? card.revision, draft }
+      : { id: card.id, expectedRevision: expectedRevision ?? baseRevision.current ?? card.revision, draft }
     setBusy(true)
     void port.save(request, signal).then((result) => {
       if (signal.aborted) return
@@ -215,6 +245,40 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
       setNotice(saveFailure(card, 'error.generic'))
     })
   }
+  const keepMine = (): void => {
+    if (card === undefined || busy || readOnly) return
+    const signal = begin()
+    setBusy(true)
+    void port.list(signal).then((result) => {
+      if (signal.aborted) return
+      setBusy(false)
+      if (!result.ok) { setNotice(failureKey(result.error)); return }
+      const latest = result.value.rules.find(rule => rule.id === card.id)
+      if (latest === undefined || latest.editable === false || !latest.authorizerActive) {
+        setNotice(latest === undefined ? 'error.notFound' : 'error.forbidden')
+        return
+      }
+      save(latest.revision)
+    }, () => { if (!signal.aborted) { setBusy(false); setNotice('error.generic') } })
+  }
+  const restore = (target: AutomationRevisionView): void => {
+    const restoreRevision = port.restoreRevision
+    if (card === undefined || restoreRevision === undefined || readOnly || busy) return
+    const signal = begin()
+    setBusy(true)
+    setRevisionError(undefined)
+    void restoreRevision({ id: card.id, revision: target.revision, expectedRevision: card.revision }, signal).then((result) => {
+      if (signal.aborted) return
+      setBusy(false)
+      if (!result.ok) { setRevisionError(failureKey(result.error)); return }
+      setView(replaceRule(view, result.value))
+      setDraft(result.value.draft)
+      settle()
+      setNotice('revision.restored')
+      setTestResult(undefined)
+      detail?.onChanged()
+    }, () => { if (!signal.aborted) { setBusy(false); setRevisionError('error.generic') } })
+  }
   const deleteRule = (current: AutomationCard): void => {
     const signal = begin()
     setBusy(true)
@@ -222,6 +286,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
       if (signal.aborted) return
       setBusy(false)
       if (!result.ok) {
+        setConfirmDelete(false)
         setNotice(failureKey(result.error))
         return
       }
@@ -230,6 +295,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
       setSelected('new')
       setDraft(blankDraft(writablePage(nextView)))
       settle()
+      setConfirmDelete(false)
       setNotice('removed')
       setTestResult(undefined)
       detail?.onChanged()
@@ -237,6 +303,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
     }, () => {
       if (signal.aborted) return
       setBusy(false)
+      setConfirmDelete(false)
       setNotice('error.generic')
     })
   }
@@ -264,6 +331,7 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
   }
   const choose = (id: string): void => {
     setSelected(id)
+    setTab('edit')
     setNotice(undefined)
     setTestResult(undefined)
     settle()
@@ -276,17 +344,22 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
     setDraft(next.draft)
   }
 
+  const embedded = detail !== undefined
   return (
-    <article className={css.page}>
+    <article className={embedded ? `${css.page} ${css.embedded}` : css.page}>
       <header className={css.heading}>
         {detail === undefined ? <h1>{t('panel')}</h1> : <h2>{card?.name ?? t('newRule')}</h2>}
-        <Button variant="outline" size="sm" onClick={reload} disabled={busy}>{t('refresh')}</Button>
-        <Button variant="outline" size="sm" onClick={discard} disabled={busy}>{t('discard')}</Button>
+        {embedded && card === undefined ? null : <div className={css.headerActions}>
+          <Button size="sm" onClick={reload} disabled={busy}>{t('refresh')}</Button>
+          <Button size="sm" onClick={discard} disabled={busy}>{t('discard')}</Button>
+        </div>}
       </header>
       {detail === undefined ? <p className={css.summary}>{t('pluginSummary')}</p> : null}
       {failure === undefined ? null : <p className={css.failure} role="alert">{t(failure)}</p>}
-      {notice === undefined ? null : <p className={css.notice} role="status">{t(notice)}</p>}
-      {view.rules.length === 0 ? <p>{t('empty')}</p> : null}
+      {notice !== 'error.conflict' ? null : <ConflictNotice title={t('revision.conflictTitle')} body={t('error.conflict')}
+        reloadLabel={t('discard')} keepLabel={t('revision.keepMine')} onReload={discard} onKeepMine={keepMine} />}
+      {notice === undefined || notice === 'error.conflict' ? null : <p className={css.notice} role="status">{t(notice)}</p>}
+      {embedded || view.rules.length > 0 ? null : <p>{t('empty')}</p>}
       {view.truncated ? <p>{t('truncated')}</p> : null}
       {detail === undefined ? (
         <label className={css.field}>
@@ -306,194 +379,238 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
       {card !== undefined && card.origin !== 'native' ? <p>{t('legacyNotice')}</p> : null}
       {card !== undefined && !card.authorizerActive ? <p>{t('authorizerInactive')}</p> : null}
       {readOnly ? <p>{t('readOnly')}</p> : null}
-      <div className={css.section}>
-        <label className={css.field}>
-          <span>{t('name')}</span>
-          <input
-            aria-label={t('name')}
-            value={draft.name}
-            disabled={readOnly || busy}
-            onChange={(event) => { changeDraft(editName(draft, event.target.value)) }}
-          />
-        </label>
-        <label className={css.field}>
-          <span>{t('scope')}</span>
-          <select
-            aria-label={t('chooseScope')}
-            value={draft.scopePage}
-            disabled={selected !== 'new' || readOnly || busy}
-            onChange={(event) => { changeDraft(editScope(draft, event.target.value)) }}
-          >
-            {view.pages.length === 0 ? <option value="">{t('noPages')}</option> : null}
-            {view.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
-          </select>
-        </label>
-        <div className={css.checks}>
-          <label>
+      {detail === undefined || card === undefined ? null : <SegmentedTabs appearance="line" label={t('tabs.label')}
+        items={[tabItem('edit'), tabItem('runs'), ...(port.listRevisions === undefined ? [] : [tabItem('history')])]}
+        value={tab} onChange={setTab} />}
+      {missingDetail ? <p role="alert">{t('error.notFound')}</p> : null}
+      {(detail === undefined || tab === 'edit') && !missingDetail ? <div role={detail === undefined || card === undefined ? undefined : 'tabpanel'}
+        id={`${tabId}-panel-edit`} aria-labelledby={detail === undefined || card === undefined ? undefined : `${tabId}-edit`}>
+        {embedded ? <section className={css.sentence} aria-label={t('preview')}>
+          <p>{t('preview')}</p>
+          <div>
+            <span>{kindLabel(t, 'trigger', draft.triggerKind)}</span>
+            {draft.conditions.length === 0 ? null : <span>{t('preview.conditions', { count: draft.conditions.length })}</span>}
+            {draft.actions.map((action, index) => <span key={`${action.kind}:${index}`}>{kindLabel(t, 'action', action.kind)}</span>)}
+          </div>
+        </section> : null}
+        <div className={css.section}>
+          <label className={css.field}>
+            <span>{t('name')}</span>
             <input
-              type="checkbox"
-              checked={draft.enabled}
+              aria-label={t('name')}
+              data-modal-autofocus
+              value={draft.name}
               disabled={readOnly || busy}
-              onChange={(event) => { changeDraft(editEnabled(draft, event.target.checked)) }}
+              onChange={(event) => { changeDraft(editName(draft, event.target.value)) }}
             />
-            {t('enabled')}
           </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={draft.approveExternal}
-              disabled={readOnly || busy}
-              onChange={(event) => { changeDraft(editApproval(draft, event.target.checked)) }}
-            />
-            {t('approveExternal')}
+          <label className={css.field}>
+            <span>{t('scope')}</span>
+            <select
+              aria-label={t('chooseScope')}
+              value={draft.scopePage}
+              disabled={selected !== 'new' || readOnly || busy}
+              onChange={(event) => { changeDraft(editScope(draft, event.target.value)) }}
+            >
+              {view.pages.length === 0 ? <option value="">{t('noPages')}</option> : null}
+              {view.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
+            </select>
           </label>
+          <div className={css.checks}>
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.enabled}
+                disabled={readOnly || busy}
+                onChange={(event) => { changeDraft(editEnabled(draft, event.target.checked)) }}
+              />
+              {t('enabled')}
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.approveExternal}
+                disabled={readOnly || busy}
+                onChange={(event) => { changeDraft(editApproval(draft, event.target.checked)) }}
+              />
+              {t('approveExternal')}
+            </label>
+          </div>
+          {card?.externalApproved === true ? <p>{t('externalApproved')}</p> : null}
         </div>
-        {card?.externalApproved === true ? <p>{t('externalApproved')}</p> : null}
-      </div>
-      <section className={css.section}>
-        <h2>{t('trigger')}</h2>
-        <label className={css.field}>
-          <span>{t('trigger')}</span>
-          <select
-            aria-label={t('trigger')}
-            value={draft.triggerKind}
+        <section className={css.section}>
+          <h2>{t('trigger')}</h2>
+          <label className={css.field}>
+            <span>{t('triggerKind')}</span>
+            <select
+              aria-label={t('trigger')}
+              value={draft.triggerKind}
+              disabled={readOnly || busy}
+              onChange={(event) => { changeDraft(editTriggerKind(draft, event.target.value)) }}
+            >
+              {TRIGGER_KINDS.map(kind => <option key={kind} value={kind}>{kindLabel(t, 'trigger', kind)}</option>)}
+              {TRIGGER_KINDS.some(kind => kind === draft.triggerKind) ? null : (
+                <option value={draft.triggerKind}>{kindLabel(t, 'trigger', draft.triggerKind)}</option>
+              )}
+            </select>
+          </label>
+          <Fields
+            specs={fieldsFor(TRIGGER_FIELDS, draft.triggerKind)}
+            values={draft.triggerFields}
             disabled={readOnly || busy}
-            onChange={(event) => { changeDraft(editTriggerKind(draft, event.target.value)) }}
-          >
-            {TRIGGER_KINDS.map(kind => <option key={kind} value={kind}>{kindLabel(t, 'trigger', kind)}</option>)}
-            {TRIGGER_KINDS.some(kind => kind === draft.triggerKind) ? null : (
-              <option value={draft.triggerKind}>{kindLabel(t, 'trigger', draft.triggerKind)}</option>
-            )}
-          </select>
-        </label>
-        <Fields
-          specs={fieldsFor(TRIGGER_FIELDS, draft.triggerKind)}
-          values={draft.triggerFields}
-          disabled={readOnly || busy}
-          onChange={(key, value) => { changeDraft(editTriggerField(draft, key, value)) }}
-          t={t}
-        />
-      </section>
-      <section className={css.section}>
-        <h2>{t('conditions')}</h2>
-        {draft.conditionsLocked ? <p>{t('conditionsLocked')}</p> : null}
-        {draft.conditionsLocked && !readOnly ? (
+            onChange={(key, value) => { changeDraft(editTriggerField(draft, key, value)) }}
+            t={t}
+          />
+        </section>
+        <section className={css.section}>
+          <h2>{t('conditions')}</h2>
+          {draft.conditionsLocked ? <p>{t('conditionsLocked')}</p> : null}
+          {draft.conditionsLocked && !readOnly ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => { changeDraft(unlockConditions(draft)) }}
+              disabled={busy}
+            >{t('unlockConditions')}</Button>
+          ) : null}
+          <label className={css.field}>
+            <span>{t('combiner')}</span>
+            <select
+              aria-label={t('combiner')}
+              value={draft.combiner}
+              disabled={readOnly || draft.conditionsLocked || busy}
+              onChange={(event) => { changeDraft(editCombiner(draft, event.target.value)) }}
+            >
+              <option value="all">{t('combiner.all')}</option>
+              <option value="any">{t('combiner.any')}</option>
+            </select>
+          </label>
+          {draft.conditions.map((row, index) => (
+            <div className={css.row} key={`${row.kind}:${String(index)}`} role="group" aria-label={t('condition.row', { index: index + 1 })}>
+              <label className={css.field}>
+                <span>{t('conditions')}</span>
+                <select
+                  aria-label={t('conditions')}
+                  value={row.kind}
+                  disabled={readOnly || draft.conditionsLocked || busy}
+                  onChange={(event) => { changeDraft(editConditionKind(draft, index, event.target.value)) }}
+                >
+                  {CONDITION_KINDS.map(kind => <option key={kind} value={kind}>{kindLabel(t, 'condition', kind)}</option>)}
+                </select>
+              </label>
+              <Fields
+                specs={fieldsFor(CONDITION_FIELDS, row.kind)}
+                values={row.fields}
+                disabled={readOnly || draft.conditionsLocked || busy}
+                onChange={(key, value) => { changeDraft(editConditionField(draft, index, key, value)) }}
+                t={t}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => { changeDraft(removeCondition(draft, index)) }}
+                disabled={readOnly || draft.conditionsLocked || busy}
+              >{t('removeCondition')}</Button>
+            </div>
+          ))}
           <Button
             variant="outline"
             size="sm"
-            onClick={() => { changeDraft(unlockConditions(draft)) }}
-            disabled={busy}
-          >{t('unlockConditions')}</Button>
-        ) : null}
-        <label className={css.field}>
-          <span>{t('combiner')}</span>
-          <select
-            aria-label={t('combiner')}
-            value={draft.combiner}
-            disabled={readOnly || draft.conditionsLocked || busy}
-            onChange={(event) => { changeDraft(editCombiner(draft, event.target.value)) }}
-          >
-            <option value="all">{t('combiner.all')}</option>
-            <option value="any">{t('combiner.any')}</option>
-          </select>
-        </label>
-        {draft.conditions.map((row, index) => (
-          <div className={css.row} key={`${row.kind}:${String(index)}`} role="group" aria-label={t('condition.row', { index: index + 1 })}>
-            <label className={css.field}>
-              <span>{t('conditions')}</span>
-              <select
-                aria-label={t('conditions')}
-                value={row.kind}
-                disabled={readOnly || draft.conditionsLocked || busy}
-                onChange={(event) => { changeDraft(editConditionKind(draft, index, event.target.value)) }}
-              >
-                {CONDITION_KINDS.map(kind => <option key={kind} value={kind}>{kindLabel(t, 'condition', kind)}</option>)}
-              </select>
-            </label>
-            <Fields
-              specs={fieldsFor(CONDITION_FIELDS, row.kind)}
-              values={row.fields}
-              disabled={readOnly || draft.conditionsLocked || busy}
-              onChange={(key, value) => { changeDraft(editConditionField(draft, index, key, value)) }}
-              t={t}
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => { changeDraft(removeCondition(draft, index)) }}
-              disabled={readOnly || draft.conditionsLocked || busy}
-            >{t('removeCondition')}</Button>
-          </div>
-        ))}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => { changeDraft(addCondition(draft)) }}
-          disabled={readOnly || draft.conditionsLocked || draft.conditions.length >= view.limits.maxConditions || busy}
-        >{t('addCondition')}</Button>
-      </section>
-      <section className={css.section}>
-        <h2>{t('actions')}</h2>
-        {draft.actions.map((row, index) => (
-          <div className={css.row} key={`${row.kind}:${String(index)}`} role="group" aria-label={t('action.row', { index: index + 1 })}>
-            <label className={css.field}>
-              <span>{t('actions')}</span>
-              <select
-                aria-label={t('actions')}
-                value={row.kind}
-                disabled={readOnly || busy}
-                onChange={(event) => { changeDraft(editActionKind(draft, index, event.target.value)) }}
-              >
-                {ACTION_KINDS.map(kind => <option key={kind} value={kind}>{kindLabel(t, 'action', kind)}</option>)}
-              </select>
-            </label>
-            <Fields
-              specs={fieldsFor(ACTION_FIELDS, row.kind)}
-              values={row.fields}
-              disabled={readOnly || busy}
-              onChange={(key, value) => { changeDraft(editActionField(draft, index, key, value)) }}
-              t={t}
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => { changeDraft(removeAction(draft, index)) }}
-              disabled={readOnly || busy}
-            >{t('removeAction')}</Button>
-          </div>
-        ))}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => { changeDraft(addAction(draft)) }}
-          disabled={readOnly || draft.actions.length >= view.limits.maxActions || busy}
-        >{t('addAction')}</Button>
-      </section>
-      <div className={css.toolbar}>
-        <Button variant="primary" size="sm" onClick={save} disabled={busy}>{t('save')}</Button>
-        {card !== undefined && !readOnly ? (
-          <Button variant="outline" size="sm" onClick={() => { deleteRule(card) }} disabled={busy}>{t('remove')}</Button>
-        ) : null}
-      </div>
-      <section className={css.section}>
-        <h2>{t('test')}</h2>
-        {selected === 'new' ? <p>{t('testEmpty')}</p> : null}
-        <label className={css.field}>
-          <span>{t('sample')}</span>
-          <select aria-label={t('sample')} value={sample} disabled={busy} onChange={(event) => { setSample(event.target.value) }}>
-            {view.pages.length === 0 ? <option value="">{t('noPages')}</option> : null}
-            {view.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
-          </select>
-        </label>
-        <Button variant="outline" size="sm" onClick={runTest} disabled={busy}>{t('test')}</Button>
-        {testResult === undefined ? null : <TestResult result={testResult} t={t} />}
-      </section>
-      {selected === 'new' ? null : (
+            onClick={() => { changeDraft(addCondition(draft)) }}
+            disabled={readOnly || draft.conditionsLocked || draft.conditions.length >= view.limits.maxConditions || busy}
+          >{t('addCondition')}</Button>
+        </section>
         <section className={css.section}>
+          <h2>{t('actions')}</h2>
+          {draft.actions.map((row, index) => (
+            <div className={css.row} key={`${row.kind}:${String(index)}`} role="group" aria-label={t('action.row', { index: index + 1 })}>
+              <label className={css.field}>
+                <span>{t('actions')}</span>
+                <select
+                  aria-label={t('actions')}
+                  value={row.kind}
+                  disabled={readOnly || busy}
+                  onChange={(event) => { changeDraft(editActionKind(draft, index, event.target.value)) }}
+                >
+                  {ACTION_KINDS.map(kind => <option key={kind} value={kind}>{kindLabel(t, 'action', kind)}</option>)}
+                </select>
+              </label>
+              <Fields
+                specs={fieldsFor(ACTION_FIELDS, row.kind)}
+                values={row.fields}
+                disabled={readOnly || busy}
+                onChange={(key, value) => { changeDraft(editActionField(draft, index, key, value)) }}
+                t={t}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => { changeDraft(removeAction(draft, index)) }}
+                disabled={readOnly || busy}
+              >{t('removeAction')}</Button>
+            </div>
+          ))}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => { changeDraft(addAction(draft)) }}
+            disabled={readOnly || draft.actions.length >= view.limits.maxActions || busy}
+          >{t('addAction')}</Button>
+        </section>
+        <div className={css.toolbar}>
+          <Button variant="primary" size="sm" onClick={() => { save() }} disabled={readOnly || busy}>{t('save')}</Button>
+          {card !== undefined && !readOnly ? (
+            <Button variant="outline" size="sm" onClick={() => { setConfirmDelete(true) }} disabled={busy}>{t('remove')}</Button>
+          ) : null}
+        </div>
+        <section className={css.section}>
+          <h2>{t('test')}</h2>
+          {selected === 'new' ? <p>{t('testEmpty')}</p> : null}
+          <label className={css.field}>
+            <span>{t('sample')}</span>
+            <select aria-label={t('sample')} value={sample} disabled={busy} onChange={(event) => { setSample(event.target.value) }}>
+              {view.pages.length === 0 ? <option value="">{t('noPages')}</option> : null}
+              {view.pages.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
+            </select>
+          </label>
+          <Button variant="outline" size="sm" onClick={runTest} disabled={busy}>{t('test')}</Button>
+          {testResult === undefined ? null : <TestResult result={testResult} t={t} />}
+        </section>
+      </div> : null}
+      {selected === 'new' || detail !== undefined && tab !== 'runs' ? null : (
+        <section className={css.section} role={detail === undefined ? undefined : 'tabpanel'}
+          id={`${tabId}-panel-runs`} aria-labelledby={detail === undefined ? undefined : `${tabId}-runs`}>
           <h2>{t('history')}</h2>
           <History history={history} t={t} threshold={threshold} />
         </section>
       )}
+      {port.listRevisions === undefined || card === undefined || detail !== undefined && tab !== 'history' ? null : (
+        <section className={css.section} role={detail === undefined ? undefined : 'tabpanel'}
+          id={`${tabId}-panel-history`} aria-labelledby={detail === undefined ? undefined : `${tabId}-history`}>
+          <h2>{t('tabs.history')}</h2>
+          {revisionError === undefined ? null : <div role="alert"><p>{t(revisionError)}</p>
+            <Button size="sm" variant="outline" onClick={reload}>{t('retry')}</Button>
+          </div>}
+          {revisions === undefined ? revisionError === undefined ? <p role="status">{t('loading')}</p> : null
+            : revisions.length === 0 ? <p>{t('revision.empty')}</p> : <ol className={css.history}>
+              {revisions.map(snapshot => (
+                <li key={snapshot.revision} className={css.historyItem}>
+                  <h3>{snapshot.name}</h3>
+                  <p>{t('revision.row', { revision: snapshot.revision, date: formatTime(snapshot.savedAt) })}</p>
+                  {snapshot.revision === card.revision ? <p>{t('revision.current')}</p>
+                    : readOnly || port.restoreRevision === undefined ? null : <HoldToConfirm
+                      label={t('revision.restore', { revision: snapshot.revision })} disabled={busy}
+                      onConfirm={() => { restore(snapshot) }} />}
+                </li>
+              ))}
+            </ol>}
+        </section>
+      )}
+      {card === undefined || !confirmDelete ? null : <Sheet open title={t('remove')} closeLabel={t('delete.cancel')}
+        onClose={() => { if (!busy) setConfirmDelete(false) }}>
+        <p>{t('delete.body', { name: card.name })}</p>
+        <HoldToConfirm label={t('delete.hold')} disabled={busy} onConfirm={() => { deleteRule(card) }} />
+      </Sheet>}
     </article>
   )
 }

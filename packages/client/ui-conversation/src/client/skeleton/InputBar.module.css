@@ -58,9 +58,9 @@
      soft elevation tier. Fill: the input surface token (elevated in dark). */
   border: 0;
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-panel);
-  background: var(--dsw-specific-input-major);
-  box-shadow: var(--dsw-elevation-soft);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsx-raised);
+  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-sm), var(--dsx-sh-inset);
   /* The draft text follows the Settings font-size preference (the textarea,
      mirror, and backdrop all inherit from here, so the three layers stay in
      step); the line height keeps the default 10px leading via the shared px
@@ -74,6 +74,22 @@
      (see ui-theme styles/scrollbar.css for the rebinding contract). */
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.card:focus-within {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -1px;
+}
+
+.hero .card {
+  padding: 16px 14px 12px 20px;
+  min-height: 160px;
+  border-radius: calc(var(--dsw-radius-xl) + 4px);
+  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-lg), var(--dsx-sh-inset);
+}
+
+.hero .row {
+  padding-inline: 0;
 }
 
 /* No-workspace trigger state: an inset 1px dashed outline marks the card as a
@@ -218,7 +234,7 @@
 .placeholder {
   position: absolute;
   inset: 4px 8px auto 14px;
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsx-text-3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -238,12 +254,16 @@
 /* Hero (centered empty-state) keeps the 2-line floor (figma min-h 52 = ~2 × 24
    line + 4pt); the docked composer collapses to the content height. */
 .hero .input {
-  min-height: 52px;
+  min-height: 56px;
+  padding-inline-start: 0;
+  font-size: max(15px, var(--dsh-content-font-size, 14px));
 }
 
 /* The hero's 52px floor fits two lines, so its placeholder clamps at two
    instead of the docked single line. */
 .hero .placeholder {
+  inset-inline-start: 0;
+  font-size: max(15px, var(--dsh-content-font-size, 14px));
   white-space: normal;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -371,9 +391,6 @@
   cursor: default;
 }
 
-/* Primary send (figma IconButton 34:10465): 34px circle, #3964FE light /
-   #679EFE dark — the info-fill pair (500→400), NOT button-primary (ink);
-   white glyph; empty text = 0.4 opacity. */
 .primary {
   display: grid;
   place-items: center;
@@ -381,12 +398,9 @@
   width: 34px;
   height: 34px;
   border: none;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--dsw-alias-button-info-fill);
-  /* Static white, not the foreground token: the arrow stays white on the blue
-     fill in both themes (design 34:10465). */
-  color: #fff;
+  border-radius: calc(var(--dsw-radius-md) + 1px);
+  background: var(--dsx-accent-grad);
+  color: var(--dsx-on-accent);
   cursor: pointer;
   transition: background-color 100ms ease;
   /* Opts out of the row's 2px downward shift (.row top pad): the send circle
@@ -396,11 +410,12 @@
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--dsw-alias-button-info-hover);
+  background: var(--dsx-accent-grad-hover);
 }
 
 .primary:disabled {
-  opacity: 0.4;
+  background: var(--dsx-sunken);
+  color: var(--dsx-disabled);
   cursor: default;
 }
 

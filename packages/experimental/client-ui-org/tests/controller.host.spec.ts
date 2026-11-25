@@ -1,8 +1,8 @@
 /** Host tests for the organization-chart controller: authorization and circle assembly. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { Circle, NewCircle, Role } from '@moonweaveai/dsh-experimental-org'
-import { CircleId, RoleId } from '@moonweaveai/dsh-experimental-org'
+import type { Assignment, Circle, MemberRef, NewCircle, NewRole, Role } from '@moonweaveai/dsh-experimental-org'
+import { CircleId, OrgAssignmentInvalid, OrgCircleNotFound, OrgInvalid, OrgRoleNotFound, RoleId } from '@moonweaveai/dsh-experimental-org'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
@@ -63,6 +63,7 @@ function resident(id: string, patch: {
 interface Options {
   readonly circles?: readonly Circle[]
   readonly authorizeCircleWrite?: () => Promise<void>
+  readonly awaitRoleWrite?: () => Promise<void>
   readonly roles?: readonly Role[]
   readonly assignments?: Readonly<Record<string, readonly { member: { kind: 'agent'; resident: string } | { kind: 'human'; principal: string }; until?: number }[]>>
   readonly residents?: readonly ResidentView[]
@@ -93,8 +94,29 @@ function fixture(options: Options = {}) {
     authorize?.()
     return circle('created-circle', input)
   })
+  const writeRole = async <T>(authorize: (() => void) | undefined, value: T): Promise<T> => {
+    await options.awaitRoleWrite?.()
+    authorize?.()
+    return value
+  }
+  const createRole = vi.fn((input: NewRole, authorize?: () => void) =>
+    writeRole(authorize, role('created-role', input.circleId, input.name)))
+  const updateRole = vi.fn(async (id: RoleId) => role(id, 'c1'))
+  const updateCircle = vi.fn(async (id: CircleId) => circle(id))
+  const assign = vi.fn((roleId: RoleId, member: MemberRef, authorize?: () => void): Promise<Assignment> =>
+    writeRole(authorize, { roleId, member, since: 100 }))
+  const endAssignment = vi.fn((roleId: RoleId, authorize?: () => void): Promise<Assignment> =>
+    writeRole(authorize, { roleId, member: { kind: 'human', principal: ME }, since: 10, until: 200 }))
+  const handoffAssignment = vi.fn((expected: Assignment, member: MemberRef, authorize?: () => void): Promise<Assignment> =>
+    writeRole(authorize, { roleId: expected.roleId, member, since: 300 }))
   ctx.provide('org', {
     createCircle,
+    updateCircle,
+    createRole,
+    updateRole,
+    assign,
+    endAssignment,
+    handoffAssignment,
     circles: () => circles,
     isOwner: (principal: string) => options.anyOwner === true || principal === (options.owner ?? ME),
     circle: (id: string) => circles.find(row => row.id === id),
@@ -106,6 +128,7 @@ function fixture(options: Options = {}) {
   const residents = options.residents ?? []
   ctx.provide('residents', {
     get: (id: string) => residents.find(candidate => candidate.id === id),
+    list: () => residents,
     threads: (id: string) => (options.threads?.[id] ?? []).map(thread => ({ residentId: id, ...thread })),
   } as never)
   const ledger = vi.fn((id: string, _range?: { readonly since: Date; readonly limit: number }) => Promise.resolve(
@@ -129,7 +152,7 @@ function fixture(options: Options = {}) {
     assertPageAction,
     listMembers: () => [ME, 'ghost', ...Object.keys(options.principals ?? {})].map(principalId => ({ principalId, status: 'active' })),
     getPrincipal: (id: string) => id === ME || id === 'ghost' || options.principals?.[id] !== undefined
-      ? { kind: options.accountPrincipals?.includes(id) === true ? 'account' : 'local-user', displayName: options.principals?.[id] }
+      ? { id, kind: options.accountPrincipals?.includes(id) === true ? 'account' : 'local-user', displayName: options.principals?.[id] }
       : undefined,
   } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
@@ -145,7 +168,8 @@ describe('circle creation authority', () => {
   it('normalizes an owner draft and returns the stored identity', async () => {
     const { controller, createCircle } = fixture()
     await expect(controller.createCircle(draft, signal())).resolves.toEqual({ id: 'created-circle' })
-    expect(createCircle).toHaveBeenCalledWith({ name: 'Support', purpose: 'Help customers', domains: ['onboarding'], parent: 'product' }, expect.any(Function))
+    expect(createCircle).toHaveBeenCalledWith({ name: 'Support', purpose: 'Help customers', domains: ['onboarding'], parent: 'product' },
+      expect.any(Function), { actorId: ME })
   })
 
   it('refuses invalid domains, unauthorized members, and the wrong Space', async () => {
@@ -488,5 +512,158 @@ describe('plugin export', () => {
     expect(() => Config({ orgChart: { budgetNearPercent: 101 } })).toThrow()
     expect(() => Config({ orgChart: { budgetNearPercent: 0 } })).toThrow()
     expect(() => Config({ orgChart: { ledgerReadLimit: 0 } })).toThrow()
+  })
+})
+
+describe('local organization binding', () => {
+  it.each([
+    { configured: null, bound: SPACE, allowed: true },
+    { configured: SPACE, bound: SPACE, allowed: true },
+    { configured: null, bound: undefined, allowed: false },
+    { configured: SPACE, bound: undefined, allowed: false },
+    { configured: SPACE, bound: 'second-space', allowed: false },
+    { configured: 'second-space', bound: SPACE, allowed: false },
+  ])('checks explicit Space $configured and local Space $bound', async ({ configured, bound, allowed }) => {
+    const { ctx, controller } = fixture({ config: { spaceId: configured } })
+    ctx.provide('localOrganizationSpace', {
+      readOwner: () => bound === undefined ? undefined : { kind: 'space-member', spaceId: bound, principalId: ME } as never,
+    })
+    if (allowed) await expect(controller.getChart(signal())).resolves.toMatchObject({ circles: [] })
+    else await expect(controller.getChart(signal())).rejects.toMatchObject({ code: 'org-chart/forbidden' })
+  })
+})
+
+const roleWrites = [
+  { name: 'createRole', run: (controller: OrgChartController) => controller.createRole(
+    { circleId: 'c1', name: 'QA', purpose: 'Own checks', accountabilities: [] }, signal()) },
+  { name: 'assign', run: (controller: OrgChartController) => controller.assign(
+    { roleId: 'ro-1', member: { kind: 'human', id: ME } }, signal()) },
+  { name: 'endAssignment', run: (controller: OrgChartController) => controller.endAssignment({ roleId: 'ro-1' }, signal()) },
+  { name: 'handoffAssignment', run: (controller: OrgChartController) => controller.handoffAssignment(
+    { roleId: 'ro-1', to: { kind: 'human', id: ME } }, signal()) },
+] as const
+
+describe('role write authority', () => {
+  it.each(roleWrites)('refuses $name for an ordinary member with a role assignment', async ({ name, run }) => {
+    const { ctx, controller } = fixture({
+      owner: 'organization-owner', assignments: { 'ro-1': [{ member: { kind: 'human', principal: ME } }] },
+    })
+    ctx.provide('localOrganizationSpace', {
+      readOwner: () => ({ kind: 'space-member', spaceId: SPACE, principalId: 'organization-owner' } as never),
+    })
+    await expect(run(controller)).rejects.toMatchObject({ code: 'org-chart/forbidden' })
+    expect(ctx.org[name]).not.toHaveBeenCalled()
+  })
+
+  it('refuses to update a global role for an ordinary member', async () => {
+    const { controller, ctx } = fixture({ owner: 'organization-owner' })
+    await expect(controller.updateRole({ roleId: 'ro-1', name: 'QA', purpose: 'Own checks', accountabilities: [] }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/forbidden' })
+    expect(ctx.org.updateRole).not.toHaveBeenCalled()
+  })
+
+  it('refuses a queued assignment when the proposed human leaves the Space', async () => {
+    const gate = Promise.withResolvers<undefined>()
+    const { controller, ctx } = fixture({ awaitRoleWrite: () => gate.promise })
+    const pending = controller.assign({ roleId: 'ro-1', member: { kind: 'human', id: 'ghost' } }, signal())
+    const members = ctx.spaceRegistry.listMembers(SPACE).filter(member => member.principalId !== 'ghost')
+    vi.spyOn(ctx.spaceRegistry, 'listMembers').mockReturnValue(members)
+    gate.resolve(undefined)
+    await expect(pending).rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+  })
+
+  it.each(roleWrites)('rechecks the owner before $name mutates a queued write', async ({ name, run }) => {
+    const gate = Promise.withResolvers<undefined>()
+    const { controller, ctx } = fixture({
+      config: { spaceId: null }, awaitRoleWrite: () => gate.promise,
+      assignments: { 'ro-1': [{ member: { kind: 'human', principal: 'ghost' } }] },
+    })
+    let bound = true
+    ctx.provide('localOrganizationSpace', {
+      readOwner: () => bound ? { kind: 'space-member', spaceId: SPACE, principalId: ME } as never : undefined,
+    })
+    const pending = run(controller)
+    expect(ctx.org[name]).toHaveBeenCalledOnce()
+    bound = false
+    gate.resolve(undefined)
+    await expect(pending).rejects.toMatchObject({ code: 'org-chart/forbidden' })
+  })
+})
+
+describe('roles and assignments', () => {
+  it('creates a role and maps org validation failures', async () => {
+    const { controller, ctx } = fixture({ circles: [circle('c1')] })
+    expect(await controller.createRole({
+      circleId: 'c1', name: 'QA Lead', purpose: 'Own release checks', accountabilities: ['Verify builds'], templateRef: 'tmpl-1',
+    }, signal())).toEqual({ id: 'created-role' })
+    await expect(controller.createRole({
+      circleId: 'c1', name: ' ', purpose: 'p', accountabilities: [],
+    }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-role' })
+    vi.mocked(ctx.org.createRole).mockRejectedValueOnce(new OrgCircleNotFound(CircleId('c1')))
+    await expect(controller.createRole({
+      circleId: 'c1', name: 'QA', purpose: 'p', accountabilities: ['a'],
+    }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-role' })
+    const boom = new Error('boom')
+    vi.mocked(ctx.org.createRole).mockRejectedValueOnce(boom)
+    await expect(controller.createRole({
+      circleId: 'c1', name: 'QA', purpose: 'p', accountabilities: ['a'],
+    }, signal())).rejects.toBe(boom)
+  })
+
+  it('assigns, hands off, and ends assignments with typed error mapping', async () => {
+    const { controller, ctx } = fixture({
+      circles: [circle('c1')],
+      roles: [role('ro-1', 'c1'), role('ro-vacant', 'c1')],
+      residents: [resident('r1'), resident('r2')],
+      assignments: { 'ro-1': [{ member: { kind: 'human', principal: ME } }] },
+    })
+    expect(await controller.assign({ roleId: 'ro-1', member: { kind: 'agent', id: 'r1' } }, signal())).toEqual({
+      roleId: 'ro-1', memberKind: 'agent', memberId: 'r1', since: 100,
+    })
+    await expect(controller.assign({ roleId: '', member: { kind: 'agent', id: 'r1' } }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    await expect(controller.assign({ roleId: 'ro-1', member: { kind: 'human', id: ' ' } }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    vi.mocked(ctx.org.assign).mockRejectedValueOnce(new OrgRoleNotFound(RoleId('ro-1')))
+    await expect(controller.assign({ roleId: 'ro-1', member: { kind: 'human', id: ME } }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    const assignBoom = new Error('assign-boom')
+    vi.mocked(ctx.org.assign).mockRejectedValueOnce(assignBoom)
+    await expect(controller.assign({ roleId: 'ro-1', member: { kind: 'human', id: ME } }, signal())).rejects.toBe(assignBoom)
+
+    expect(await controller.endAssignment({ roleId: 'ro-1' }, signal())).toEqual({
+      roleId: 'ro-1', memberKind: 'human', memberId: ME, since: 10, until: 200,
+    })
+    await expect(controller.endAssignment({ roleId: ' ' }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    vi.mocked(ctx.org.endAssignment).mockRejectedValueOnce(new OrgAssignmentInvalid('none'))
+    await expect(controller.endAssignment({ roleId: 'ro-1' }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    const endBoom = new Error('end-boom')
+    vi.mocked(ctx.org.endAssignment).mockRejectedValueOnce(endBoom)
+    await expect(controller.endAssignment({ roleId: 'ro-1' }, signal())).rejects.toBe(endBoom)
+
+    expect(await controller.handoffAssignment({ roleId: 'ro-1', to: { kind: 'agent', id: 'r2' } }, signal())).toEqual({
+      roleId: 'ro-1', memberKind: 'agent', memberId: 'r2', since: 300,
+    })
+    await expect(controller.handoffAssignment({ roleId: 'ro-vacant', to: { kind: 'agent', id: 'r2' } }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    await expect(controller.handoffAssignment({ roleId: '', to: { kind: 'agent', id: 'r2' } }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    vi.mocked(ctx.org.handoffAssignment).mockRejectedValueOnce(new OrgInvalid('bad'))
+    await expect(controller.handoffAssignment({ roleId: 'ro-1', to: { kind: 'human', id: ME } }, signal()))
+      .rejects.toMatchObject({ code: 'org-chart/invalid-assignment' })
+    const handoffBoom = new Error('handoff-boom')
+    vi.mocked(ctx.org.handoffAssignment).mockRejectedValueOnce(handoffBoom)
+    await expect(controller.handoffAssignment({ roleId: 'ro-1', to: { kind: 'human', id: ME } }, signal())).rejects.toBe(handoffBoom)
+  })
+
+  it('updates a circle and maps validation errors', async () => {
+    const { controller, ctx } = fixture({ circles: [circle('c1')] })
+    expect(await controller.updateCircle({ circleId: 'c1', name: 'Renamed', domains: ['eng'], parentId: null }, signal())).toEqual({ id: 'c1' })
+    await expect(controller.updateCircle({ circleId: ' ', name: 'X' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
+    await expect(controller.updateCircle({ circleId: 'c1', domains: ['a', 'a'] }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
+    vi.mocked(ctx.org.updateCircle).mockRejectedValueOnce(new OrgCircleNotFound(CircleId('c1')))
+    await expect(controller.updateCircle({ circleId: 'c1', name: 'X' }, signal())).rejects.toMatchObject({ code: 'org-chart/invalid-circle' })
   })
 })

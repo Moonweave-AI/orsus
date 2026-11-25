@@ -47,7 +47,7 @@ kind: "package-reference"
 
 | 方法 | 作用 |
 |---|---|
-| `openThread(sender, { topic, participants, budgetRef })` | 保存一个打开的线程。圈子展开为当前成员。发送者包含在内。 |
+| `openThread(sender, { topic, participants, budgetRef, requestKey? })` | 保存一个打开的线程。圈子展开为当前成员。发送者包含在内。 可信 Host 调用方可用同一请求键重试并沿用原线程。 |
 | `send(sender, draft, origin?)` | 投递一封信封。草稿中的 `from`、`hop` 和 `causedBy` 会被拒绝。 |
 | `freeze(threadId, reason, actor)` | 冻结一个打开的线程。人、发起者或发起者的协调人可以调用。 |
 | `unfreeze(threadId, actor)` | 重新打开一个冻结的线程。同一类调用者可以调用。 |

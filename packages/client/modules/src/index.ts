@@ -130,16 +130,22 @@ class ClientPackageCompositionError extends AggregateError {
   }
 }
 
+/** Entry bytes and the hashed chunks known to be reachable from them. */
+interface ClientGeneration {
+  readonly entry: WebBootEntry
+  readonly bundle: Buffer
+  chunkReferences?: Set<string>
+}
+
 /** One composed table row: the wire entry plus the resolved package metadata behind it. */
 interface WebPluginRecord {
-  entry: WebBootEntry
+  generation: ClientGeneration
+  previousGeneration?: ClientGeneration
   /** Loader specifier whose active row contributes this browser module. */
   loaderName: string
   /** Loader resolution input that selected this package instance. */
   sourceKey: string
   meta: PkgMeta
-  /** Exact build artifact included in the startup batches. */
-  bundle: Buffer
   /** Pre-read filesystem baseline handed to the HMR watcher. */
   baseline: ClientArtifactBaseline
 }
@@ -178,7 +184,7 @@ interface ComboArtifact {
  */
 type BatchArtifact = ComboArtifact & { descriptor: WebBootBatch }
 
-/** Versioned code is immutable; mismatched revisions are rejected instead of serving newer bytes. */
+/** Versioned code is immutable. */
 const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable'
 /** Generated request URLs stay below conservative browser and intermediary request-target limits. */
 const MAX_COMBO_URL_BYTES = 3 * 1024
@@ -191,6 +197,29 @@ const SOURCE_MAP_TRAILER = /(?:\r?\n)?\/\/# sourceMappingURL=[^\r\n]*(?:\r?\n)?$
 const SOURCE_URL_TRAILER = /(?:\r?\n)?\/\/# sourceURL=([^\r\n]+)(?:\r?\n)?$/
 /** Published package-local client chunk names accepted by the on-demand route. */
 const CLIENT_CHUNK = /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/
+/** Content-hashed sibling names emitted by the browser build preset. */
+const HASHED_CHUNK = /^client\.[A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9_-]{8}\.js$/
+const FACTORY_IMPORTS = /^window\.__ModuleLoader__\.load\(\{\s*id: "[^"]+",\s*(?:chunk: "[^"]+",\s*)?imports: (\[[^\]\r\n]*\]),\s*factory:/
+const FACTORY_CHUNK_REQUIRE = /\brequire(?:\.async)?\(\s*"\.\/([^"\/]+)"\s*\)/g
+
+function addChunkReferences(references: Set<string>, bundle: Buffer): void {
+  const source = bundle.toString('utf8')
+  const imports = FACTORY_IMPORTS.exec(source)?.[1] ?? ''
+  for (const [, name] of imports.matchAll(/"([^"]+)"/g)) {
+    if (name !== undefined && HASHED_CHUNK.test(name)) references.add(name)
+  }
+  for (const [, name] of source.matchAll(FACTORY_CHUNK_REQUIRE)) {
+    if (name !== undefined && HASHED_CHUNK.test(name)) references.add(name)
+  }
+}
+
+function chunkReferences(generation: ClientGeneration): Set<string> {
+  if (generation.chunkReferences === undefined) {
+    generation.chunkReferences = new Set()
+    addChunkReferences(generation.chunkReferences, generation.bundle)
+  }
+  return generation.chunkReferences
+}
 
 /** Resolve `exports["./client"]` to a relative path, accepting the string and one-level conditional forms. */
 function clientExportOf(pkgName: string, exportsField: unknown): string | undefined {
@@ -263,7 +292,7 @@ function chunkMapReference(fileName: string, rev: string): string {
 /** Measure the longest browser-facing combo URL used to partition a startup resource list. */
 function projectedComboUrlBytes(records: readonly WebPluginRecord[]): number {
   return Buffer.byteLength(comboReference(
-    records.map(record => record.entry.id),
+    records.map(record => record.generation.entry.id),
     COMBO_REVISION_PLACEHOLDER,
     true,
   ))
@@ -281,14 +310,14 @@ function partitionComboRecords(records: readonly WebPluginRecord[]): WebPluginRe
     }
     if (current.length === 0) {
       throw new Error(
-        `client-modules: ${record.entry.id} exceeds the ${String(MAX_COMBO_URL_BYTES)}-byte combo URL limit`,
+        `client-modules: ${record.generation.entry.id} exceeds the ${String(MAX_COMBO_URL_BYTES)}-byte combo URL limit`,
       )
     }
     chunks.push(current)
     current = [record]
     if (projectedComboUrlBytes(current) > MAX_COMBO_URL_BYTES) {
       throw new Error(
-        `client-modules: ${record.entry.id} exceeds the ${String(MAX_COMBO_URL_BYTES)}-byte combo URL limit`,
+        `client-modules: ${record.generation.entry.id} exceeds the ${String(MAX_COMBO_URL_BYTES)}-byte combo URL limit`,
       )
     }
   }
@@ -444,11 +473,11 @@ function buildCombo(
   revision?: string,
 ): ComboArtifact {
   const resources = records.map(record => ({
-    id: record.entry.id,
-    rev: record.entry.rev,
+    id: record.generation.entry.id,
+    rev: record.generation.entry.rev,
     clientPath: record.meta.clientPath,
     fileName: 'client.js',
-    bundle: record.bundle,
+    bundle: record.generation.bundle,
   }))
   const rev = revision ?? comboRevision(resources)
   const entries = resources.map(resource => resource.id)
@@ -731,11 +760,11 @@ export class ClientModuleRegistry extends Service {
     if (record === undefined) return undefined
     const baseline = this.captureArtifactBaseline(record.meta.clientPath)
     const rev = artifactRevision(baseline)
-    if (rev === record.entry.rev) return rev
+    if (rev === record.generation.entry.rev) return rev
     const bundle = readFileSync(record.meta.clientPath)
     record.baseline = baseline
-    record.entry = graphRow(id, rev, record.meta)
-    record.bundle = bundle
+    record.previousGeneration = record.generation
+    record.generation = { entry: graphRow(id, rev, record.meta), bundle }
     this.composed = this.compose()
     for (const notify of this.rebuildListeners) {
       // Containment: rebuilt() runs inside the HMR watch callback — a
@@ -772,11 +801,11 @@ export class ClientModuleRegistry extends Service {
   }
 
   private compose(): WebBootGraph {
-    const entries = orderByModuleGraph([...this.table.values()].map(record => record.entry))
+    const entries = orderByModuleGraph([...this.table.values()].map(record => record.generation.entry))
     const bootstrap = PARSER_PRELOAD_IDS
       .map(id => this.table.get(id))
       .filter((record): record is WebPluginRecord => record !== undefined)
-    const bootstrapIds = new Set(bootstrap.map(record => record.entry.id))
+    const bootstrapIds = new Set(bootstrap.map(record => record.generation.entry.id))
     const application = entries
       .filter(entry => !bootstrapIds.has(entry.id))
       .map(entry => this.table.get(entry.id))
@@ -804,7 +833,7 @@ export class ClientModuleRegistry extends Service {
     }
     const responses = new Map(batchResponses)
     for (const record of this.table.values()) {
-      const artifact = buildCombo([record], this.readSourceMap, record.entry.rev)
+      const artifact = buildCombo([record], this.readSourceMap, record.generation.entry.rev)
       responses.set(artifact.url, responses.get(artifact.url) ?? this.responses.get(artifact.url) ?? {
         body: artifact.scriptBody,
         contentType: 'text/javascript; charset=utf-8',
@@ -1059,11 +1088,10 @@ export class ClientModuleRegistry extends Service {
     const snapshot = this.initialBundleSnapshot(packageName, source.meta.clientPath)
     const rev = artifactRevision(snapshot.baseline)
     this.table.set(packageName, {
-      entry: graphRow(packageName, rev, source.meta),
+      generation: { entry: graphRow(packageName, rev, source.meta), bundle: snapshot.bundle },
       loaderName: source.loaderName,
       sourceKey: source.sourceKey,
       meta: source.meta,
-      bundle: snapshot.bundle,
       baseline: snapshot.baseline,
     })
     return true
@@ -1097,16 +1125,18 @@ export class ClientModuleRegistry extends Service {
     this.notifyGraphChanged()
   }
 
-  /** Match an exact current-revision package-local chunk URL without reading its file. */
+  /** Match a current chunk or a referenced hashed chunk from the package's prior build. */
   private chunkRequest(requestUrl: URL): {
-    record: WebPluginRecord
+    generation: ClientGeneration
+    clientPath: string
     fileName: string
     sourceMap: boolean
     resourceUrl: string
   } | undefined {
     const resourceUrl = `${requestUrl.pathname}${requestUrl.search}`
     for (const record of this.table.values()) {
-      const prefix = `/plugins/${record.entry.id}/`
+      const { id, rev } = record.generation.entry
+      const prefix = `/plugins/${id}/`
       if (!requestUrl.pathname.startsWith(prefix)) continue
       const requested = requestUrl.pathname.slice(prefix.length)
       const sourceMap = requested.endsWith('.map')
@@ -1114,8 +1144,14 @@ export class ClientModuleRegistry extends Service {
       // The Node Client entry and its split chunks share this directory but
       // must never be served as browser factory scripts.
       if (!CLIENT_CHUNK.test(fileName) || fileName === 'client.node.js' || fileName.startsWith('client.node.')) return undefined
-      if (resourceUrl !== chunkUrl(record.entry.id, fileName, record.entry.rev, sourceMap)) return undefined
-      return { record, fileName, sourceMap, resourceUrl }
+      let generation = record.generation
+      if (resourceUrl !== chunkUrl(id, fileName, rev, sourceMap)) {
+        const prior = record.previousGeneration
+        if (prior === undefined || resourceUrl !== chunkUrl(id, fileName, prior.entry.rev, sourceMap)
+          || !HASHED_CHUNK.test(fileName) || !chunkReferences(prior).has(fileName)) return undefined
+        generation = prior
+      }
+      return { generation, clientPath: join(dirname(record.meta.clientPath), fileName), fileName, sourceMap, resourceUrl }
     }
     return undefined
   }
@@ -1124,19 +1160,20 @@ export class ClientModuleRegistry extends Service {
   private chunkResponse(requestUrl: URL): LazyResponse | undefined {
     const request = this.chunkRequest(requestUrl)
     if (request === undefined) return undefined
-    const { record, fileName, sourceMap, resourceUrl } = request
-    const clientPath = join(dirname(record.meta.clientPath), fileName)
+    const { generation, clientPath, fileName, sourceMap, resourceUrl } = request
     if (!existsSync(clientPath)) return undefined
-    const sourceMapUrl = chunkMapReference(fileName, record.entry.rev)
+    const { id, rev } = generation.entry
+    const sourceMapUrl = chunkMapReference(fileName, rev)
     // An on-demand chunk is read asynchronously: a host whose filesystem fetches
     // lazily requested files on first read can serve it without a blocking read.
-    const resource = async (): Promise<ComboResource> => ({
-      id: record.entry.id,
-      rev: record.entry.rev,
-      clientPath,
-      fileName,
-      bundle: await readFile(clientPath),
-    })
+    const resource = async (): Promise<ComboResource> => {
+      const bundle = await readFile(clientPath)
+      if (!sourceMap && HASHED_CHUNK.test(fileName)) {
+        const references = chunkReferences(generation)
+        if (references.has(fileName)) addChunkReferences(references, bundle)
+      }
+      return { id, rev, clientPath, fileName, bundle }
+    }
     const response: LazyResponse = sourceMap
       ? {
         body: lazyBody(async () => buildComboSourceMap([await resource()], this.readSourceMap, fileName)),

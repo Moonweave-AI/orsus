@@ -37,6 +37,9 @@ import type { PluginTabInstall } from './slot-contract.ts'
 import type { PluginTab } from './tab-ledger.ts'
 import { shortName } from './presentation.ts'
 
+/** How long a confirmed uninstall can be undone before the Host removes the bundle. */
+export const UNINSTALL_UNDO_MS = 8_000
+
 /** The action a failed notice names. */
 export type FailedAction = 'enable' | 'disable' | 'uninstall' | 'rowEnable' | 'rowDisable'
 
@@ -46,6 +49,7 @@ export type ManagerNotice =
   | { readonly kind: 'overridden'; readonly packageName: string; readonly seq: number }
   | { readonly kind: 'cancelled'; readonly seq: number }
   | { readonly kind: 'refresh-failed'; readonly seq: number }
+  | { readonly kind: 'uninstalled'; readonly packageName: string; readonly seq: number }
   | { readonly kind: 'install'; readonly outcome: 'done' | 'failed' | 'unconfirmed' | 'applying' | 'unknown'; readonly seq: number }
   | {
     readonly kind: 'failed'
@@ -75,6 +79,8 @@ export interface PackageRow {
   readonly enabled: boolean
   /** The entry's fiber phase, null without a live fiber. */
   readonly phase: PluginInfo['fiberPhase']
+  /** Services declared by the loaded Host entry, when available. */
+  readonly serviceAccess?: readonly string[]
   /** Why the Host refuses to switch the row, when it does. */
   readonly readOnlyReason?: ReadOnlyReason
 }
@@ -318,6 +324,8 @@ export interface PluginManagerState {
   readonly notice: ManagerNotice | null
   readonly install: InstallState
   readonly confirm: ConfirmState | null
+  /** The removal waiting for its undo window to expire. */
+  readonly pendingUninstall?: string | null
   /** The package the list scrolls to and marks, once an install enabled it. */
   readonly highlight: string | null
 }
@@ -382,6 +390,8 @@ export interface PluginManagerFace {
   uninstall: (packageName: string) => void
   confirm: () => void
   cancelConfirm: () => void
+  /** Cancel the queued uninstall before it reaches the Host. */
+  undoUninstall: () => void
   /** Switch one of a bundle's rows on or off in the profile's user layer. */
   setRowEnabled: (entryId: PluginEntryId, enabled: boolean) => void
   dismissNotice: () => void
@@ -458,6 +468,7 @@ export function packageView(bundle: BundleInfo, plugins: readonly PluginInfo[]):
       ...row.meta === undefined ? {} : { meta: row.meta },
       ...row.entryId === undefined ? {} : { entryId: row.entryId },
       ...live?.readOnlyReason === undefined ? {} : { readOnlyReason: live.readOnlyReason },
+      ...live?.serviceAccess === undefined ? {} : { serviceAccess: live.serviceAccess },
     }
   })
   return {
@@ -558,6 +569,7 @@ export class PluginManagerController {
   /** A successful managed-profile read remains usable even when it returned no bundles. */
   private hasCachedInventory = false
   private pendingConfirm: (() => Promise<void>) | undefined
+  private uninstallTimer: ReturnType<typeof setTimeout> | undefined
   /** Cancels the check the dialog has in flight. */
   private inspectAbort: AbortController | undefined
   private request: InstallRequest | undefined
@@ -579,7 +591,7 @@ export class PluginManagerController {
   ) {
     this.store = createSnapshotStore<PluginManagerState>({
       status: 'idle', refreshStatus: 'idle', packages: [], moduleIcons: {}, busy: [], notice: null,
-      install: IDLE_INSTALL, confirm: null, highlight: null,
+      install: IDLE_INSTALL, confirm: null, pendingUninstall: null, highlight: null,
     })
   }
 
@@ -594,6 +606,8 @@ export class PluginManagerController {
   /** Stop publishing and drop every late settlement. */
   dispose(): void {
     this.disposed = true
+    clearTimeout(this.uninstallTimer)
+    this.uninstallTimer = undefined
     this.registryRead = undefined
     this.request = undefined
     this.generation += 1
@@ -676,6 +690,7 @@ export class PluginManagerController {
       enableInstalled: () => { void this.enableInstalled() },
       clearHighlight: () => { if (this.getSnapshot().highlight !== null) this.patch({ highlight: null }) },
       setEnabled: (packageName, enabled) => {
+        if (this.getSnapshot().pendingUninstall === packageName) return
         const pkg = this.getSnapshot().packages.find(pkg => pkg.name === packageName)
         if (enabled && pkg?.availability === 'missing' && pkg.installTarget !== undefined) {
           this.openCatalogInstall(pkg, pkg.installTarget, true)
@@ -688,6 +703,7 @@ export class PluginManagerController {
         })
       },
       update: (packageName) => {
+        if (this.getSnapshot().pendingUninstall === packageName) return
         const pkg = this.getSnapshot().packages.find(pkg => pkg.name === packageName)
         const target = pkg?.installTarget
         if (pkg === undefined || target === undefined || pkg.availability === 'installation') return
@@ -709,14 +725,25 @@ export class PluginManagerController {
         })
       },
       uninstall: (packageName) => {
+        if (this.uninstallTimer !== undefined) return
         this.pendingConfirm = () => this.run(packageName, { packageName, action: 'uninstall' }, async () => {
           this.ctx.get('productAnalytics')?.track('confirm_uninstall_plugin', { plugin_name: packageName })
-          this.applied(await this.ctx.remote.pluginManager.removeBundle(packageName), packageName)
+          const result = await this.ctx.remote.pluginManager.removeBundle(packageName)
+          this.applied(result, packageName)
+          if (result.ok && result.value.application === 'applied') {
+            this.patch({ notice: { kind: 'uninstalled', packageName, seq: ++this.noticeSeq } })
+          }
         })
         this.patch({ confirm: { action: 'uninstall', packageName } })
       },
-      confirm: () => { void this.confirm() },
+      confirm: () => { this.confirm() },
       cancelConfirm: () => { this.pendingConfirm = undefined; this.patch({ confirm: null }) },
+      undoUninstall: () => {
+        if (this.uninstallTimer === undefined) return
+        clearTimeout(this.uninstallTimer)
+        this.uninstallTimer = undefined
+        this.patch({ pendingUninstall: null })
+      },
       setRowEnabled: (entryId, enabled) => {
         void this.run(rowKey(entryId), { packageName: entryId, action: enabled ? 'rowEnable' : 'rowDisable' }, async () => {
           const result = await this.ctx.remote.pluginManager.setPluginEnabled(entryId, enabled)
@@ -910,11 +937,17 @@ export class PluginManagerController {
     return this.rerun
   }
 
-  private async confirm(): Promise<void> {
+  private confirm(): void {
     const pending = this.pendingConfirm
+    const packageName = this.getSnapshot().confirm?.packageName
     this.pendingConfirm = undefined
-    this.patch({ confirm: null })
-    if (pending !== undefined) await pending()
+    if (pending === undefined || packageName === undefined) return
+    this.patch({ confirm: null, pendingUninstall: packageName })
+    this.uninstallTimer = setTimeout(() => {
+      this.uninstallTimer = undefined
+      void pending()
+      this.patch({ pendingUninstall: null })
+    }, UNINSTALL_UNDO_MS)
   }
 
   /** Drop the check in flight; its answer is ignored. */

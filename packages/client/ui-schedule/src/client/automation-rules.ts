@@ -27,6 +27,8 @@ export interface AutomationRuleRow {
   readonly setEnabled?: (enabled: boolean) => Promise<string | null>
   /** Localized outcome of the last visible run, when available. */
   readonly latest?: () => string
+  /** Time and outcome of the last visible execution, for catalog metrics. */
+  readonly latestRun?: { readonly at: number; readonly outcome: string }
 }
 
 /** Provider state the shared list renders. */

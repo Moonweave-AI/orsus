@@ -251,6 +251,8 @@ export type WorkspaceBrowserInjected = {
   startSession: (workspaceId?: WorkspaceId, options?: StartSessionOptions) => void
   /** Open a real Session. */
   open: (sessionId: SessionId) => void
+  /** Open the Session management page. */
+  openSessionManager: () => void
   /**
    * Search current visible conversation messages. The Host fixes the result
    * bound; `hasMore` means the query needs narrowing.
@@ -299,6 +301,12 @@ export type SessionRowActionProps<Injected extends object = object> =
 export type RowToast =
   | { kind: 'archived'; sessionId: SessionId }
   | { kind: 'stoppedAndArchived'; sessionId: SessionId }
+  | { kind: 'deleted'; sessionId: SessionId; title: string; pinned: boolean }
+  | { kind: 'archiveFailed' }
+  | { kind: 'unarchiveFailed' }
+  | { kind: 'undoDeleteFailed' }
+  | { kind: 'restorePinFailed' }
+  | { kind: 'returnFailed' }
   | { kind: 'sessionIdCopied' }
   | { kind: 'sessionIdCopyFailed' }
   | { kind: 'pinFailed' }
@@ -443,6 +451,8 @@ export interface RowToastInjected {
 export interface RowToastActions {
   /** Undo an archive from its notice. */
   undoArchive: (sessionId: SessionId) => void
+  /** Restore a deleted Session and its former pin state. */
+  undoDelete: (sessionId: SessionId, pinned: boolean) => void
   /** Switch the archived filter to "show" so the archived row is back in view. */
   showArchived: () => void
   /** Open the fork source without retrying the fork. */

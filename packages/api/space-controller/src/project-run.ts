@@ -984,7 +984,8 @@ export class NativeProjectRuns extends Service {
       const dependenciesSatisfied = registry.taskRelations(id, record.authorizer).dependencies
         .every(dependency => registry.isTaskDependencySatisfied(dependency, record.authorizer))
       const missingWorker = open !== undefined && (open.phase === 'running' || open.phase === 'starting')
-        && (open.sessionId === null || this.ctx.agents.get(SessionId(open.sessionId)) === undefined)
+        && (open.sessionId === null || this.ctx.agents.get(SessionId(open.sessionId)) === undefined
+          && !this.producerContinuations.hasPendingDelivery(record.id, open.id, open.sessionId))
       const reviewSource = this.reviewSource(record, id, state)
       const reviewing = this.ctx.nativeReviews.list(id).some(review =>
         review.sourceRunId === reviewSource?.id && (review.phase === 'starting' || review.phase === 'reviewing' || review.phase === 'deciding')

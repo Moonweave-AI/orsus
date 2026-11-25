@@ -14,6 +14,9 @@
       "path": "../../packages/client/ui-primitives"
     },
     {
+      "path": "../../packages/client/ui-settings-account"
+    },
+    {
       "path": "../../packages/credentials/cantilune-account"
     },
     {

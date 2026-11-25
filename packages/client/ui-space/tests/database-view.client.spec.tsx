@@ -235,13 +235,15 @@ async function database(options: DatabaseOptions = {}) {
         }}
         onView={(patch) => {
           commit(async () => {
+            const { sortDirection, ...configuration } = patch
             const saved = await controller.saveView({ actorId: 'owner',
               spaceId: space.id,
               databasePageId: page.id,
               ...(selectedViewId === null ? {} : { viewId: selectedViewId }),
               name: snapshot.views.find(view => view.id === selectedViewId)?.name ?? 'Measurements',
               kind: snapshot.views.find(view => view.id === selectedViewId)?.kind ?? 'table',
-              ...patch,
+              ...configuration,
+              ...(sortDirection === undefined ? {} : { sortDirection }),
             })
             selectedViewId = saved.view.id
           })

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 /** Signal radar page: loading, rows, filter, failures, stale responses, and untrusted text. */
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { Signals } from '../src/signals/Signals.tsx'
 import { en, zh } from '../src/signals/locales.ts'
+import type { SignalsPort } from '../src/signals/port.ts'
+import type { SignalsDispatchView } from '../src/signals/types.ts'
 import { fail, generic, ok, port, radar, story } from './signals.support.client.ts'
 
 afterEach(() => { cleanup() })
@@ -168,5 +170,178 @@ describe('failures and requests', () => {
     else done.reject(new Error('late'))
     await Promise.resolve()
     expect(screen.queryByRole('heading')).toBeNull()
+  })
+})
+
+describe('story actions', () => {
+  it('passes the selected project and owner to the authenticated task conversion', async () => {
+    const triage = vi.fn(async () => ok({ taskId: 'task-1' }))
+    const destinations = vi.fn(async () => ok({
+      projects: [{ id: 'project-1', label: 'Research' }], owners: [{ id: 'person-1', label: 'Ada' }],
+      agents: [], goals: [],
+    }))
+    render(<Signals port={{ ...port(), triage, destinations }} t={t} />)
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('button', { name: 'Competitor ships feature' }))
+    const sheet = screen.getByRole('dialog', { name: 'Competitor ships feature' })
+    fireEvent.click(within(sheet).getByRole('button', { name: en['task.create'] }))
+    fireEvent.change(await within(sheet).findByRole('combobox', { name: en['triage.project'] }), { target: { value: 'project-1' } })
+    fireEvent.change(within(sheet).getByRole('combobox', { name: en['triage.owner'] }), { target: { value: 'person-1' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: en['triage.apply'] }))
+    await screen.findByText(en['triage.done.task'])
+    expect(triage).toHaveBeenCalledWith({
+      kind: 'task', storyId: 'story-1', projectId: 'project-1', ownerId: 'person-1',
+    }, expect.any(AbortSignal))
+  })
+
+  it('refreshes dispatch receipts, reports model failure separately, and offers another recipient', async () => {
+    let refreshDispatches: (() => void) | undefined
+    const subscribeDispatches = (refresh: () => void) => {
+      refreshDispatches = refresh
+      return () => { refreshDispatches = undefined }
+    }
+    const first: SignalsDispatchView = { id: 'receipt', agentId: 'first', agentLabel: 'Planner', state: 'starting' }
+    let dispatch: SignalsDispatchView = first
+    const scripted = port(async () => ok(radar({ stories: [story({ dispatches: [dispatch] })] })))
+    const triage = vi.fn(async () => ok({ taskId: 'task-2' }))
+    const destinations = vi.fn(async () => ok({ projects: [], owners: [], goals: [],
+      agents: [{ id: 'first', label: 'Planner' }, { id: 'second', label: 'Analyst' }],
+    }))
+    render(<Signals port={{ ...scripted, triage, destinations }} t={t} subscribeDispatches={subscribeDispatches} />)
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('button', { name: 'Competitor ships feature' }))
+    const sheet = screen.getByRole('dialog', { name: 'Competitor ships feature' })
+    expect(within(sheet).getByText(en['dispatch.state.starting'])).toBeTruthy()
+    dispatch = { ...first, state: 'sent', execution: { phase: 'failed', failureCode: 'CONTEXT_WINDOW_EXCEEDED' } }
+    act(() => { refreshDispatches?.() })
+    expect(await within(sheet).findByText(en['dispatch.state.sent'])).toBeTruthy()
+    expect(within(sheet).getByText(/Run failed.*CONTEXT_WINDOW_EXCEEDED/)).toBeTruthy()
+
+    fireEvent.click(within(sheet).getByRole('button', { name: en['triage.agent'] }))
+    const select = await within(sheet).findByRole('combobox', { name: en['triage.agentLabel'] })
+    expect(within(select).queryByRole('option', { name: 'Planner' })).toBeNull()
+    fireEvent.change(select, { target: { value: 'second' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: en['triage.apply'] }))
+    await screen.findByText(en['triage.done.agent'])
+    expect(triage).toHaveBeenCalledWith({ kind: 'agent', storyId: 'story-1', agentId: 'second' }, expect.any(AbortSignal))
+  })
+})
+
+describe('source management', () => {
+  it('opens a persisted linked task using the Space and page identities returned by the radar', async () => {
+    const task = { spaceId: 'converted-task-space', pageId: 'canonical-page' }
+    const linked = story({ task })
+    const openTask = vi.fn<NonNullable<Parameters<typeof Signals>[0]['openTask']>>()
+      .mockRejectedValueOnce(new Error('Task no longer readable'))
+    const navigation = pending<boolean>()
+    openTask.mockReturnValueOnce(navigation.promise)
+    render(<Signals port={port(async () => ok(radar({ stories: [linked] })))} t={t} openTask={openTask} />)
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('button', { name: linked.title }))
+    const sheet = screen.getByRole('dialog', { name: linked.title })
+    const button = within(sheet).getByRole('button', { name: en['task.open'] })
+
+    fireEvent.click(button)
+    expect((await within(sheet).findByRole('alert')).textContent).toBe(en['task.unavailable'])
+    expect(button.hasAttribute('disabled')).toBe(false)
+    fireEvent.click(button)
+    expect(openTask).toHaveBeenLastCalledWith(task, linked.title, expect.any(AbortSignal))
+    expect(button.hasAttribute('disabled')).toBe(true)
+
+    await act(async () => { navigation.resolve(true) })
+    expect(screen.queryByRole('dialog', { name: linked.title })).toBeNull()
+  })
+
+  it('cancels a linked task navigation when the story sheet closes', async () => {
+    const linked = story({ task: { spaceId: 'space-1', pageId: 'page-1' } })
+    const openTask = vi.fn<NonNullable<Parameters<typeof Signals>[0]['openTask']>>()
+    const navigation = pending<boolean>()
+    openTask.mockReturnValueOnce(navigation.promise)
+    render(<Signals port={port(async () => ok(radar({ stories: [linked] })))} t={t} openTask={openTask} />)
+    const table = await screen.findByRole('table')
+    const row = within(table).getByRole('button', { name: linked.title })
+    fireEvent.click(row)
+    const sheet = screen.getByRole('dialog', { name: linked.title })
+    fireEvent.click(within(sheet).getByRole('button', { name: en['task.open'] }))
+    const signal = openTask.mock.calls[0]?.[2]
+    fireEvent.click(within(sheet).getByRole('button', { name: en.cancel }))
+    expect(signal?.aborted).toBe(true)
+
+    fireEvent.click(row)
+    await act(async () => { navigation.resolve(true) })
+    expect(screen.getByRole('dialog', { name: linked.title })).toBeTruthy()
+  })
+
+  it('loads once through a volatile Remote proxy and permits muting the newly added source', async () => {
+    type ListAnswer = Awaited<ReturnType<NonNullable<SignalsPort['listSources']>>>
+    type AddAnswer = Awaited<ReturnType<NonNullable<SignalsPort['addSource']>>>
+    const reads: ReturnType<typeof pending<ListAnswer>>[] = []
+    const listSources = vi.fn<NonNullable<SignalsPort['listSources']>>(() => {
+      const read = pending<ListAnswer>()
+      reads.push(read)
+      return read.promise
+    })
+    const added = pending<AddAnswer>()
+    const addSource = vi.fn<NonNullable<SignalsPort['addSource']>>(() => added.promise)
+    const entry = { id: 'feed:engineering', muted: false, custom: true }
+    const setSourceMuted = vi.fn<NonNullable<SignalsPort['setSourceMuted']>>(async () => ok({ ...entry, muted: true }))
+    const remote = new Proxy<SignalsPort>({ ...port(), listSources, addSource, setSourceMuted }, {
+      get(target, key, receiver) {
+        const method: unknown = Reflect.get(target, key, receiver)
+        return typeof method === 'function' ? (...args: unknown[]) => Reflect.apply(method, target, args) : method
+      },
+    })
+    expect(remote.listSources).not.toBe(remote.listSources)
+    const view = render(<Signals port={remote} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['source.manage'] }))
+    const sheet = screen.getByRole('dialog', { name: en['source.manage'] })
+    const field = within(sheet).getByRole('textbox', { name: en['source.id'] })
+    expect(reads).toHaveLength(1)
+    await act(async () => { reads[0]?.resolve(ok([])) })
+    expect(within(sheet).getByText(en['source.empty'])).toBeTruthy()
+    fireEvent.change(field, { target: { value: entry.id } })
+    expect(reads).toHaveLength(1)
+
+    const add = within(sheet).getByRole('button', { name: en['source.add'] })
+    fireEvent.click(add)
+    expect(add).toHaveProperty('disabled', true)
+    view.rerender(<Signals port={remote} t={t} />)
+    expect(addSource.mock.calls[0]?.[1]?.aborted).toBe(false)
+    expect(reads).toHaveLength(1)
+    await act(async () => { added.resolve(ok(entry)) })
+    expect(reads).toHaveLength(2)
+    await act(async () => { reads[1]?.resolve(ok([entry])) })
+
+    const mute = within(sheet).getByRole('switch', { name: en['source.mute'] })
+    expect(mute).toHaveProperty('disabled', false)
+    fireEvent.click(mute)
+    await waitFor(() => { expect(reads).toHaveLength(3) })
+    expect(setSourceMuted).toHaveBeenCalledExactlyOnceWith({ sourceId: entry.id, muted: true }, expect.any(AbortSignal))
+    expect(setSourceMuted.mock.calls[0]?.[1]?.aborted).toBe(false)
+    await act(async () => { reads[2]?.resolve(ok([{ ...entry, muted: true }])) })
+    expect(within(sheet).getByRole('switch', { name: en['source.unmute'] })).toHaveProperty('disabled', false)
+  })
+
+  it('aborts a pending source write when the sheet closes and allows a fresh write after reopening', async () => {
+    type AddAnswer = Awaited<ReturnType<NonNullable<SignalsPort['addSource']>>>
+    const added = pending<AddAnswer>()
+    const addSource = vi.fn<NonNullable<SignalsPort['addSource']>>(() => added.promise)
+    const listSources = vi.fn<NonNullable<SignalsPort['listSources']>>(async () => ok([]))
+    render(<Signals port={{ ...port(), addSource, listSources }} t={t} />)
+    const manage = await screen.findByRole('button', { name: en['source.manage'] })
+    fireEvent.click(manage)
+    const first = screen.getByRole('dialog', { name: en['source.manage'] })
+    fireEvent.change(within(first).getByRole('textbox', { name: en['source.id'] }), { target: { value: 'feed:old' } })
+    fireEvent.click(within(first).getByRole('button', { name: en['source.add'] }))
+    const oldSignal = addSource.mock.calls[0]?.[1]
+    fireEvent.click(within(first).getByRole('button', { name: en.cancel }))
+    expect(oldSignal?.aborted).toBe(true)
+    fireEvent.click(manage)
+    const second = screen.getByRole('dialog', { name: en['source.manage'] })
+    await within(second).findByText(en['source.empty'])
+    await act(async () => { added.resolve(ok({ id: 'feed:old', muted: false, custom: true })) })
+    expect(listSources).toHaveBeenCalledTimes(2)
+    fireEvent.change(within(second).getByRole('textbox', { name: en['source.id'] }), { target: { value: 'feed:new' } })
+    expect(within(second).getByRole('button', { name: en['source.add'] })).toHaveProperty('disabled', false)
   })
 })

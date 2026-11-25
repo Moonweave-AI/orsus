@@ -210,6 +210,29 @@ decide(id: InboxItemId, decision: InboxDecision, actor: MemberRef, note?: string
 setLater(id: InboxItemId, later: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>
 
 /**
+ * Place an open item in a human recipient's Later queue until a future host time.
+ * Repeating the same deadline adds no audit entry. An item's expiry still applies.
+ * @param id - existing inbox item.
+ * @param until - epoch milliseconds when the item returns to its ordinary section.
+ * @param actor - human recipient.
+ * @param authorize - current recipient authority check at transaction admission.
+ * @returns the item after the change.
+ * @throws InboxItemInvalid when the deadline is out of range or has passed at admission.
+ */
+snooze(id: InboxItemId, until: number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>
+
+/**
+ * Reopen an unexpired personal acknowledgement, appending a restore audit entry.
+ * @param id - existing inbox item.
+ * @param completion - acknowledgement sequence observed by the caller.
+ * @param actor - the sole human recipient who acknowledged the item.
+ * @param authorize - current recipient authority check at transaction admission.
+ * @returns the reopened item.
+ * @throws InboxReopenInvalid when the acknowledgement is final, stale, or has passed its expiry.
+ */
+reopen(id: InboxItemId, completion: number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>
+
+/**
  * Deliver a reply to the original human sender and link it to the original item.
  * The actor must be a recipient. The caller verifies both humans belong to the same active Space.
  * @param id - existing inbox item.
@@ -244,7 +267,7 @@ list(principal: PrincipalId, section: string | undefined, page: InboxPage): Inbo
 audit(id: InboxItemId): readonly InboxAuditEntry[]
 
 /**
- * Observe all committed changes for trusted Host code. Verify recipient access before forwarding a change.
+ * Observe committed posts, decisions, reopens, and expirations. Verify recipient access before forwarding a change.
  * A listener that throws is logged and skipped.
  * @param listener - receives each change after it is stored.
  * @returns disposer that removes the listener.

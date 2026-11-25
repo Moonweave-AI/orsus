@@ -1,13 +1,13 @@
-/** Settings sections are registered once. The sidebar opens them in the main pane,
- * while account and shortcut entry points present the same sections in a dialog.
+/** Settings sections open in the main pane when a layout outlet is available.
  * The onboarding coordinator mounts one eligible step at a time. */
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
-  ConnectionIndicator, Tooltip, useModalLayer,
+  ConnectionIndicator, Tooltip, focusWithoutRing, isBehindModal, useModalLayer,
   IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular, IconDataOutlineMedium,
-  IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium,
+  IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconShieldOutlineRegular, IconSparkleRegular,
+  IconUserOutlineMedium,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { ConnectionIndicatorState } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
@@ -22,25 +22,32 @@ const CONNECTING_MIN_VISIBLE_MS = 800
 /** Nav glyph by section id; unknown ids fall back to the settings gear. */
 function navIcon(id: string) {
   if (id === 'account') return <IconUserOutlineMedium className={css.navIcon} size={16} />
-  if (id === 'models') return <IconDataOutlineMedium className={css.navIcon} size={16} />
+  if (id === 'models') return <IconSparkleRegular className={css.navIcon} size={16} />
+  if (id === 'appearance') return <IconPersonalizationOutlineMedium className={css.navIcon} size={16} />
+  if (id === 'privacy' || id === 'autonomy') return <IconShieldOutlineRegular className={css.navIcon} size={16} />
   if (id === 'agent-presets') return <IconAgentPresetOutlineMedium className={css.navIcon} size={16} />
-  if (id === 'plugins') return <IconPersonalizationOutlineMedium className={css.navIcon} size={16} />
+  if (id === 'plugins') return <IconDataOutlineMedium className={css.navIcon} size={16} />
   if (id === 'archived-sessions') return <IconArchiveOutlineMedium className={css.navIcon} size={16} />
   return <IconSettingsOutlineMedium className={css.navIcon} size={16} />
 }
 
-/** Layout outlet for the page opened from the navigation sidebar. */
+/**
+ * Host the Settings page inside the app layout.
+ * @param props - The callback that receives the current page mount node.
+ * @returns The portal target for the full-page settings surface.
+ */
 export function SettingsPageOutlet({ attach }: { attach: (node: HTMLDivElement | null) => void }) {
-  return <div className={css.pageMount} ref={attach} />
+  return <div className={css.pageMount} ref={attach} data-shell-hide-trail data-shell-hide-bottom />
 }
 
 const noPage = () => null
 const preferenceGroups = {
-  appearance: ['appearance', 'language', 'font-size'],
-  autonomy: ['permission'],
+  appearance: ['appearance', 'font-size', 'language'],
+  autonomy: ['permission', 'inbox-notifications'],
   privacy: ['session-log-cantilune'],
 } as const
 type PreferenceGroup = keyof typeof preferenceGroups
+const sectionOrder = ['account', 'appearance', 'autonomy', 'privacy', 'general', 'models', 'plugins', 'agent-presets', 'shortcuts']
 const emptyIds: readonly string[] = []
 const noIds = () => emptyIds
 const idleSubscribe = () => () => {}
@@ -49,6 +56,7 @@ type PanelProps = {
   target: HTMLDivElement | null
   generalIds: readonly string[]
   groupLabels: Record<PreferenceGroup, string>
+  groupDescriptions: Pick<Record<PreferenceGroup, string>, 'appearance' | 'autonomy'>
   rows: readonly SettingsSectionRow[]
   renderSlot: SettingsRootComponentProps['renderSlot']
   activeId: string | undefined
@@ -56,20 +64,46 @@ type PanelProps = {
   onClose: () => void
 }
 
-function SettingsPanel({ target, rows: sections, generalIds, groupLabels, renderSlot, activeId, onSelect, onClose }: PanelProps) {
+function SettingsPanel({
+  target, rows: sections, generalIds, groupLabels, groupDescriptions, renderSlot, activeId, onSelect, onClose,
+}: PanelProps) {
   const groups = target ? (Object.keys(preferenceGroups) as PreferenceGroup[]).map(id => ({
     id, order: 0, label: groupLabels[id], items: preferenceGroups[id].filter(item => generalIds.includes(item)),
   })).filter(group => group.items.length && !sections.some(section => section.id === group.id)) : []
-  const rows = groups.length ? sections.flatMap(row => row.id === 'general' ? [...groups, row] : [row]) : sections
-  const active = rows.find(row => row.id === activeId)?.id ?? (target && rows.find(row => row.id === 'account')?.id) ?? rows[0]?.id
+  const hasPrivacy = sections.some(row => row.id === 'privacy')
+  const groupAnchor = hasPrivacy ? 'privacy' : 'general'
+  const projected = groups.length ? sections.flatMap(row => row.id === groupAnchor ? [...groups, row] : [row]) : sections
+  const rows = target ? [
+    ...sectionOrder.flatMap(id => projected.filter(row => row.id === id)),
+    ...projected.filter(row => !sectionOrder.includes(row.id)),
+  ] : projected
+  const firstVisible = rows[0]?.id === 'privacy' ? sections.find(row => row.id === 'general')?.id ?? 'privacy' : rows[0]?.id
+  const active = rows.find(row => row.id === activeId)?.id ?? (target && rows.find(row => row.id === 'account')?.id) ?? firstVisible
   const group = groups.find(entry => entry.id === active)
   const groupedItems = new Set<string>(groups.flatMap(entry => [...entry.items]))
   if (sections.some(row => row.id === 'shortcuts')) groupedItems.add('shortcuts')
-  const generalItemIds = group?.items ?? (target && active === 'general' ? generalIds.filter(id => !groupedItems.has(id)) : undefined)
+  if (hasPrivacy) groupedItems.add('session-log-cantilune')
+  const generalItemIds = group?.items ?? ((target || hasPrivacy) && active === 'general' ? generalIds.filter(id => !groupedItems.has(id)) : undefined)
   const titleId = useId()
 
   const panel = useRef<HTMLDivElement>(null)
   useModalLayer(panel, target === null, onClose)
+  useLayoutEffect(() => {
+    if (target === null || panel.current === null || isBehindModal(panel.current)) return
+    const selected = panel.current.querySelector<HTMLElement>('[aria-current="page"]') ?? panel.current
+    focusWithoutRing(selected, { preventScroll: true })
+  }, [target])
+  useEffect(() => {
+    if (target === null) return
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== 'Escape' || document.querySelector('[aria-modal="true"]')) return
+      const source = event.target
+      if (source instanceof HTMLElement && (source.isContentEditable || source.matches('input, textarea, select'))) return
+      onClose()
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => { window.removeEventListener('keydown', onEscape) }
+  }, [onClose, target])
 
   // Portalled beside #root like the Modal primitive: a covering surface mounted
   // inside the root would precede the columns' chrome in document order, so a
@@ -79,9 +113,9 @@ function SettingsPanel({ target, rows: sections, generalIds, groupLabels, render
     <div className={target ? css.pageLayout : css.overlay} role="presentation">
       {!target && <div className={css.mask} aria-hidden="true" onClick={onClose} />}
       <div ref={panel} tabIndex={-1} data-shortcut-modal={target ? undefined : 'settings'} className={target ? css.pagePanel : css.panel} role={target ? 'region' : 'dialog'} aria-modal={target ? undefined : true} aria-labelledby={titleId}>
-        <nav className={css.nav}>
-          <div className={css.navTitle} id={titleId} tabIndex={-1}
-            data-modal-autofocus={active === undefined ? '' : undefined}>{renderSlot('settings.header', {})}</div>
+        <nav className={css.nav} aria-labelledby={titleId}>
+          <h1 className={css.navTitle} id={titleId} tabIndex={-1}
+            data-modal-autofocus={active === undefined ? '' : undefined}>{renderSlot('settings.header', {})}</h1>
           <div className={css.navList} onKeyDown={(event) => {
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
             const buttons = Array.from(event.currentTarget.querySelectorAll('button'))
@@ -98,7 +132,7 @@ function SettingsPanel({ target, rows: sections, generalIds, groupLabels, render
                 key={row.id}
                 type="button"
                 className={clsx(css.navCell, row.id === active && css.active)}
-                aria-current={row.id === active ? 'true' : undefined}
+                aria-current={row.id === active ? (target ? 'page' : 'true') : undefined}
                 data-modal-autofocus={row.id === active ? '' : undefined}
                 onClick={() => { onSelect(row.id) }}
               >
@@ -118,7 +152,10 @@ function SettingsPanel({ target, rows: sections, generalIds, groupLabels, render
             </button>
           </div>
           <div className={css.options}>
+            {(active === 'appearance' || active === 'autonomy') && <p className={css.description}>{groupDescriptions[active]}</p>}
             {active !== undefined && renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), ...(generalItemIds ? { generalItemIds } : {}) }, { only: group ? 'general' : active })}
+            {hasPrivacy && active === 'privacy' && generalIds.includes('session-log-cantilune') &&
+              renderSlot('settings.section', { close: onClose, ...(target ? { fullPage: true } : {}), generalItemIds: ['session-log-cantilune'] }, { only: 'general' })}
           </div>
         </div>
       </div>
@@ -139,8 +176,10 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   const generalIds = useSyncExternalStore(props.generalItems?.subscribe ?? idleSubscribe, props.generalItems?.getSnapshot ?? noIds)
   const pageTarget = useSyncExternalStore(props.pageHost?.subscribe ?? idleSubscribe, props.pageHost?.getSnapshot ?? noPage)
   const { open, activeId } = useStore(state => state)
+  const openSettings = props.openPage ?? actions.open
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'settings.open'))
-  const { close, openSection } = actions
+  const close = actions.close
+  const openSection = props.openPage ?? actions.openSection
   const [requestedOnboarding, setRequestedOnboarding] = useState<string | undefined>()
   const [completedOnboarding, setCompletedOnboarding] = useState<ReadonlySet<string>>(() => new Set())
   const [showRecovery, setShowRecovery] = useState(false)
@@ -239,7 +278,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
     <>
       <div className={clsx(css.triggerRow, !wide && css.railRow)}>
         {renderSlot('settings.launcher', {
-          wide, settingsOpen: open, openSettings: actions.open,
+          wide, settingsOpen: open || pageTarget !== null, openSettings,
           ...(shortcut?.keys.length ? { settingsShortcut: { keys: shortcut.keys, aria: shortcut.aria } } : {}),
           openOnboarding: (id) => { close(); setRequestedOnboarding(id) },
         }, { fallback: <Tooltip disabled={open} label={t('trigger')} shortcutKeys={shortcut?.keys}>
@@ -248,9 +287,9 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
             className={clsx(css.trigger, !wide && css.rail)}
             aria-label={t('trigger')}
             aria-keyshortcuts={shortcut?.aria}
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            onClick={() => { actions.open() }}
+            aria-haspopup={props.openPage === undefined ? 'dialog' : undefined}
+            aria-expanded={open || pageTarget !== null}
+            onClick={() => { openSettings() }}
           >
             {renderSlot('settings.trigger', { wide })}
           </button>
@@ -272,6 +311,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
           target={open ? null : pageTarget}
           generalIds={generalIds}
           groupLabels={{ appearance: t('appearance.nav'), autonomy: t('autonomy.nav'), privacy: t('privacy.nav') }}
+          groupDescriptions={{ appearance: t('appearance.description'), autonomy: t('autonomy.description') }}
           rows={rows}
           renderSlot={renderSlot}
           activeId={activeId}

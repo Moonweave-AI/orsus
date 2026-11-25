@@ -212,6 +212,22 @@ describe('restrict() over an inherited scope layer', () => {
     return { scope, key }
   }
 
+  it('filters local tools added after registration when local filtering is selected', async () => {
+    const ctx = await mount()
+    ctx.tools.register(tool('global'))
+    const parent = await mintAgentScope(ctx, 'parent')
+    const child = await mintChild(ctx, parent.key, 'child')
+    const release = parent.scope.ctx.tools.restrict({ allow: [] }, { includeLocal: true })
+    parent.scope.ctx.tools.register(tool('late-parent'))
+    child.scope.ctx.tools.register(tool('late-child'))
+    expect(ctx.tools.schemas(parent.key)).toEqual([])
+    expect(ctx.tools.schemas(child.key)).toEqual([])
+    expect(ctx.tools.schemas().map(entry => entry.name)).toEqual(['global'])
+    expect(await run(ctx, 'late-child', child.key)).toBe('Error: unknown tool "late-child"')
+    release()
+    expect(ctx.tools.schemas(child.key).map(entry => entry.name).sort()).toEqual(['global', 'late-child', 'late-parent'])
+  })
+
   it('filters tools the child inherits from an ancestor scope, not only global ones', async () => {
     // The shape every preset deployment has: no model-facing row in the global
     // layer, all of them contributed by an ancestor scope the child joined.

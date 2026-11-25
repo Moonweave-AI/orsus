@@ -61,6 +61,7 @@
     "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
     "@moonweaveai/cordis": "workspace:~",
     "react": "^18.2.0",
+    "react-dom": "^18.2.0",
     "clsx": "^2.0.0",
     "@moonweaveai/dsh-client-shortcuts": "workspace:*",
     "@moonweaveai/dsh-client-product-analytics": "workspace:*"

@@ -455,6 +455,8 @@
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
+.connectionTest { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
 .modelCatalogHeading {
   display: flex;
   flex-direction: column;
@@ -828,4 +830,23 @@ select.input {
   font-size: 13px;
   line-height: 20px;
   text-align: center;
+}
+
+.section[data-full-page] { max-width: none; gap: 12px; }
+.section[data-full-page] .rows { gap: 0; margin-block: 0; }
+.section[data-full-page] .rowCard { padding: 10px 0; border: 0; border-bottom: 1px solid var(--dsx-hairline); border-radius: 0; background: transparent; }
+.section[data-full-page] .rowCard:last-child { border-bottom: 0; }
+.providerHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.providerHeader h3 { margin: 0; font: var(--dsx-type-section); }
+.providerMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-inline-end: 6px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsx-accent-soft);
+  color: var(--dsx-accent-text);
+  font: var(--dsx-type-card);
 }

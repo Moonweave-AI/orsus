@@ -83,6 +83,8 @@ export interface CustomProviderCardProps {
   t: (key: keyof typeof en) => string
   /** Disable writes (read-only settings provider). */
   readOnly: boolean
+  /** Offer a live endpoint test while editing the provider in its sheet. */
+  testConnection?: boolean | undefined
   /** Close the card; `changed` reports whether a provider was created. */
   onClose: (changed: boolean) => void
   /**
@@ -117,7 +119,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
    * the credential alone.
    */
   const [committed, setCommitted] = useState(false)
-  const disabled = props.readOnly || busy
+  const disabled = props.readOnly || busy || listBusy
   /** Everything but the key stops being editable once the provider exists. */
   const profileDisabled = disabled || committed
 
@@ -302,6 +304,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
         probeBlocked={baseUrlInvalid
           ? 'customBaseUrlInvalid'
           : keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure}
+        testConnection={props.testConnection}
         operations={operations}
         t={t}
         disabled={profileDisabled}

@@ -12,6 +12,7 @@ import type { HireDraft } from '../../store/domains/conversation.ts'
 import { RES_CHIP, reportError, useOrgData, usePersonOptions } from './model.ts'
 import { REQ_CHIP, isDue, useWorkforce } from './workforceModel.ts'
 import { RevisionList } from './Revisions.tsx'
+import { AgentCapabilitySummary, AgentConfigEditor, type AgentConfigDraft } from './agentConfigEditor.tsx'
 import './i18n.ts'
 import css from './org.module.css'
 
@@ -40,6 +41,13 @@ function RequisitionBody({ req, draft, onDone, onCancel }: { req?: Requisition; 
   const [budget, setBudget] = useState(String(init?.budget ?? req?.budget ?? 120))
   const [autonomy, setAutonomy] = useState<'ask' | 'notify' | 'auto'>(init?.autonomy ?? req?.autonomy ?? 'ask')
   const [probation, setProbation] = useState(String(init?.probationDays ?? extra?.probationDays ?? 30))
+  const [agentCfg, setAgentCfg] = useState<AgentConfigDraft>(() => ({
+    model: init?.model ?? req?.model ?? 'DeepSeek-V4.1',
+    systemPrompt: init?.systemPrompt ? loc(init.systemPrompt, lang) : req?.systemPrompt ? loc(req.systemPrompt, lang) : '',
+    skills: init?.skills ? [...init.skills] : req?.skills ? [...req.skills] : ['doc-sync'],
+    mcpServers: init?.mcpServers ? [...init.mcpServers] : req?.mcpServers ? [...req.mcpServers] : ['notion'],
+    plugins: init?.plugins ? [...init.plugins] : req?.plugins ? [...req.plugins] : ['dsh-fs', 'dsh-web'],
+  }))
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [conflict, setConflict] = useState(false)
@@ -63,17 +71,24 @@ function RequisitionBody({ req, draft, onDone, onCancel }: { req?: Requisition; 
     setBusy(true)
     try {
       const name: Text = chosenRole && !newRole ? chosenRole.role.name : roleName.trim()
+      const capFields = {
+        model: agentCfg.model,
+        ...(agentCfg.systemPrompt.trim() ? { systemPrompt: agentCfg.systemPrompt.trim() } : {}),
+        skills: agentCfg.skills,
+        mcpServers: agentCfg.mcpServers,
+        plugins: agentCfg.plugins,
+      }
       if (draft) {
         const keep = (cur: string, was: Text): Text => (cur === loc(was, lang) ? was : cur)
-        draft.onSave({ roleName: chosenRole && !newRole ? name : keep(roleName.trim(), draft.initial.roleName), circleId, circleName: data.circleName(circleId), purpose: keep(purpose.trim(), draft.initial.purpose), kind, duties: all.map((d, i) => (draft.initial.duties[i] && loc(draft.initial.duties[i], lang) === d ? draft.initial.duties[i] as Text : d)), autonomy, budget: amount, probationDays: kind === 'temporary' ? 0 : Number(probation), ...(chosenRole && !newRole ? { roleId: chosenRole.role.id } : {}) })
+        draft.onSave({ roleName: chosenRole && !newRole ? name : keep(roleName.trim(), draft.initial.roleName), circleId, circleName: data.circleName(circleId), purpose: keep(purpose.trim(), draft.initial.purpose), kind, duties: all.map((d, i) => (draft.initial.duties[i] && loc(draft.initial.duties[i], lang) === d ? draft.initial.duties[i] as Text : d)), autonomy, budget: amount, probationDays: kind === 'temporary' ? 0 : Number(probation), ...capFields, ...(chosenRole && !newRole ? { roleId: chosenRole.role.id } : {}) })
         return
       }
       if (req) {
-        const r = await actions.workforcePage.reviseRequisition(req.id, { roleName: roleName.trim() === loc(req.roleName, lang) ? req.roleName : roleName.trim(), circleId, purpose: purpose.trim() === loc(req.purpose, lang) ? req.purpose : purpose.trim(), kind, duties: all, budget: amount, autonomy, probationDays: Number(probation) }, force ? undefined : req.revision)
+        const r = await actions.workforcePage.reviseRequisition(req.id, { roleName: roleName.trim() === loc(req.roleName, lang) ? req.roleName : roleName.trim(), circleId, purpose: purpose.trim() === loc(req.purpose, lang) ? req.purpose : purpose.trim(), kind, duties: all, budget: amount, autonomy, probationDays: Number(probation), ...capFields }, force ? undefined : req.revision)
         toast({ title: t('org.hire.revised'), tone: 'success' })
         onDone(r)
       } else {
-        const r = await actions.workforcePage.createRequisition({ roleName: name, circleId, purpose: purpose.trim(), kind, duties: all, budget: amount, autonomy, probationDays: kind === 'temporary' ? 0 : Number(probation), ...(chosenRole && !newRole ? { roleId: chosenRole.role.id } : {}) })
+        const r = await actions.workforcePage.createRequisition({ roleName: name, circleId, purpose: purpose.trim(), kind, duties: all, budget: amount, autonomy, probationDays: kind === 'temporary' ? 0 : Number(probation), ...capFields, ...(chosenRole && !newRole ? { roleId: chosenRole.role.id } : {}) })
         toast({ title: t('org.hire.submitted'), body: t('org.hire.submittedBody'), tone: 'success', durationMs: 8000, action: { label: t('common.open'), onClick: () => { navigate(`/workforce/requisition/${r.id}`) } } })
         onDone(r)
       }
@@ -113,7 +128,27 @@ function RequisitionBody({ req, draft, onDone, onCancel }: { req?: Requisition; 
       <Field label={t('org.hire.probation')} help={kind === 'temporary' ? t('org.hire.probationTemp') : t('org.hire.probationHelp')}>
         <Segmented value={kind === 'temporary' ? '0' : probation} onChange={setProbation} disabled={kind === 'temporary'} label={t('org.hire.probation')} options={kind === 'temporary' ? [{ value: '0', label: t('org.hire.noProbation') }] : [14, 30, 60].map((d) => ({ value: String(d), label: t('org.hire.days', { n: d }) }))} />
       </Field>
-      <div className={css.formActions}><Button variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button><Button variant="primary" type="submit" loading={busy}>{draft ? t('org.hire.saveDraft') : req ? t('org.hire.saveRevision') : t('org.hire.submit')}</Button></div>
+      <AgentConfigEditor
+        compact
+        value={agentCfg}
+        onChange={setAgentCfg}
+        onGeneratePrompt={() => {
+          const rn = chosenRole && !newRole ? loc(chosenRole.role.name, lang) : roleName.trim() || (lang === 'zh' ? '新岗位智能体' : 'New Specialist Agent')
+          const allDuties = duty.trim() ? [...duties, duty.trim()] : duties
+          return lang === 'zh'
+            ? `你是担任「${rn}」的智能体。\n\n岗位目标：\n${purpose.trim() || '协助团队高质量完成所属圈子的核心目标。'}\n\n主要职责：\n${allDuties.length > 0 ? allDuties.map((d) => `- ${d}`).join('\n') : '- 响应分配的任务与周期性检查'}\n\n权限与红线：\n- 当前自主级别：${t(`org.autonomy.${autonomy}`)}；越界操作前必须提交审批。\n- 所有外部影响动作需留痕并附带验证证据。`
+            : `You are the ${rn} agent.\n\nPurpose:\n${purpose.trim() || 'Deliver high-quality outcomes for your circle.'}\n\nKey Duties:\n${allDuties.length > 0 ? allDuties.map((d) => `- ${d}`).join('\n') : '- Execute assigned tasks and scheduled checks'}\n\nBoundaries:\n- Autonomy level: ${t(`org.autonomy.${autonomy}`)}; ask for approval before exceeding scope.\n- Cite evidence and log every external action.`
+        }}
+      />
+      <div className={css.formActions}>
+        {!req && !draft && (
+          <Button variant="ghost" style={{ marginRight: 'auto' }} onClick={() => { onCancel(); navigate('/session/new?creator=hire') }}>
+            {lang === 'zh' ? '在 DSH 原生会话中对话起草' : 'Draft in native DSH Conversation'}
+          </Button>
+        )}
+        <Button variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button variant="primary" type="submit" loading={busy}>{draft ? t('org.hire.saveDraft') : req ? t('org.hire.saveRevision') : t('org.hire.submit')}</Button>
+      </div>
     </form>
   )
 }
@@ -122,7 +157,7 @@ function RequisitionBody({ req, draft, onDone, onCancel }: { req?: Requisition; 
 export function RequisitionDraftSheet({ open, initial, onSave, onClose }: { open: boolean; initial: HireDraft; onSave: (d: HireDraft) => void; onClose: () => void }) {
   const t = useT()
   return (
-    <Sheet open={open} onClose={onClose} title={t('org.hire.title')} subtitle={t('org.hire.draftSubtitle')} width={560}>
+    <Sheet open={open} onClose={onClose} title={t('org.hire.title')} subtitle={t('org.hire.draftSubtitle')} width={640}>
       {open && <RequisitionBody draft={{ initial, onSave }} onDone={onClose} onCancel={onClose} />}
     </Sheet>
   )
@@ -132,7 +167,7 @@ export function RequisitionDraftSheet({ open, initial, onSave, onClose }: { open
 export function RequisitionForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT()
   return (
-    <Sheet open={open} onClose={onClose} title={t('org.hire.title')} subtitle={t('org.hire.subtitle')} width={560}>
+    <Sheet open={open} onClose={onClose} title={t('org.hire.title')} subtitle={t('org.hire.subtitle')} width={640}>
       {open && <RequisitionBody onDone={(r) => { navigate(`/workforce/requisition/${r.id}`) }} onCancel={onClose} />}
     </Sheet>
   )
@@ -209,7 +244,18 @@ export function RequisitionDetail({ id, onClose }: { id: Id | undefined; onClose
                 <dt>{t('org.hire.budget')}</dt><dd className={css.num}>{t('org.perMonth', { n: f.money(req.budget) })}</dd>
                 <dt>{t('org.hire.autonomy')}</dt><dd>{t(`org.autonomy.${req.autonomy}`)}</dd>
                 <dt>{t('org.hire.probation')}</dt><dd>{req.kind === 'temporary' ? t('org.hire.noProbation') : t('org.hire.days', { n: extra?.probationDays ?? 30 })}</dd>
+                <dt>{lang === 'zh' ? '基础模型' : 'Model'}</dt><dd>{req.model ?? 'DeepSeek-V4.1'}</dd>
+                {req.systemPrompt && <><dt>{lang === 'zh' ? '系统提示词' : 'System Prompt'}</dt><dd style={{ whiteSpace: 'pre-wrap', fontSize: '12px' }}>{loc(req.systemPrompt, lang)}</dd></>}
               </dl>
+            </section>
+            <section>
+              <h3 className={css.h3}>{lang === 'zh' ? '接入能力（Skills / MCP / Plugins）' : 'Capabilities (Skills / MCP / Plugins)'}</h3>
+              <AgentCapabilitySummary
+                showNames
+                skills={req.skills ?? ['doc-sync']}
+                mcpServers={req.mcpServers ?? ['notion']}
+                plugins={req.plugins ?? ['dsh-fs', 'dsh-web']}
+              />
             </section>
             {req.state === 'pending' && (
               <section>

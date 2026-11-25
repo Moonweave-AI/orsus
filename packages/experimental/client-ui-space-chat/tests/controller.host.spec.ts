@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { BusError } from '@moonweaveai/dsh-experimental-agent-bus'
-import { SpaceChatError } from '@moonweaveai/dsh-experimental-space-chat'
+import { ChatAttachmentId, SpaceChatError } from '@moonweaveai/dsh-experimental-space-chat'
 import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
 import * as plugin from '../src/index.ts'
 import { Config, SpaceChatController, type SpaceChatControllerConfigInput } from '../src/chat/controller.ts'
 import SpaceChatControllerDefault from '../src/chat/controller.ts'
@@ -56,6 +57,7 @@ interface Options {
   readonly principals?: Readonly<Record<string, string>>
   readonly brokenPrincipal?: boolean
   readonly residents?: Readonly<Record<string, string>>
+  readonly residentThreads?: readonly { readonly residentId: string; readonly sessionId: string; readonly topicKey: string }[]
 }
 
 function fixture(options: Options = {}) {
@@ -71,6 +73,11 @@ function fixture(options: Options = {}) {
     channels: vi.fn(() => options.channels ?? [chatChannel()]),
     channel: vi.fn(() => 'channel' in options ? options.channel : chatChannel()),
     messages: vi.fn(() => options.messages ?? []),
+    unreadCounts: vi.fn(() => new Map([['chan-1', 3]])),
+    markRead: vi.fn(async (_channelId: string, _through: string, _actor: ReturnType<typeof human>, authorize: () => void) => {
+      authorize()
+      return 1
+    }),
     postMessage: vi.fn(),
     convertToTask: vi.fn(),
     reassign: vi.fn(),
@@ -81,10 +88,15 @@ function fixture(options: Options = {}) {
   ctx.provide('agentBus', agentBus as never)
   const residents = options.residents ?? { r1: 'Analyst', r2: '  ' }
   ctx.provide('residents', {
-    get: (id: string) => id in residents ? { id, name: residents[id] } : undefined,
+    get: (id: string) => id in residents
+      ? { id, name: residents[id], charter: { personaPage: { spaceId: SPACE } } } : undefined,
+    threads: (id: string) => options.residentThreads?.filter(thread => thread.residentId === id) ?? [],
+    list: () => Object.entries(residents).map(([id, name]) => ({ id, name, state: 'active',
+      charter: { personaPage: { spaceId: SPACE } } })),
   } as never)
   ctx.provide('org', { circle: (id: string) => id === 'circ-1' ? { id, name: 'Product engineering' } : undefined } as never)
   ctx.provide('spaceRegistry', {
+    listMembers: () => [],
     getPrincipal: (id: string) => {
       if (options.brokenPrincipal === true) throw new Error('registry offline')
       if (id === 'gone') {
@@ -140,6 +152,7 @@ describe('authorization', () => {
     aborted.abort()
     await expect(controller.listChannels(aborted.signal)).rejects.toBeDefined()
     await expect(controller.getTimeline({ channelId: 'chan-1' }, aborted.signal)).rejects.toBeDefined()
+    await expect(controller.markRead({ channelId: 'chan-1', throughMessageId: 'msg-1' }, aborted.signal)).rejects.toBeDefined()
     await expect(controller.post({ channelId: 'chan-1', content: 'x' }, aborted.signal)).rejects.toBeDefined()
     await expect(controller.convertToTask({ messageId: 'm' }, aborted.signal)).rejects.toBeDefined()
     await expect(controller.reassign({ messageId: 'm', residentId: 'r1' }, aborted.signal)).rejects.toBeDefined()
@@ -171,7 +184,7 @@ describe('channels', () => {
     expect(view.generatedAt).toBe(NOW.getTime())
     expect(view.viewerId).toBe(ME)
     expect(view.channels[0]).toEqual({
-      id: 'chan-1', name: 'Product engineering', scopeKind: 'space', projection: true, canConvert: true,
+      id: 'chan-1', name: 'Product engineering', scopeKind: 'space', projection: true, canConvert: true, unreadCount: 3,
       members: [
         { kind: 'human', id: ME, name: 'Mika' },
         { kind: 'agent', id: 'r1', name: 'Analyst' },
@@ -191,6 +204,81 @@ describe('channels', () => {
   it('does not hide a principal lookup that fails for another reason', async () => {
     const { controller } = fixture({ brokenPrincipal: true })
     await expect(controller.listChannels(signal())).rejects.toThrow('registry offline')
+  })
+})
+
+describe('read acknowledgment', () => {
+  const request = { channelId: 'chan-1', throughMessageId: 'msg-old' }
+
+  it('advances the verified member only and returns the remaining count', async () => {
+    const { controller, spaceChat } = fixture()
+    await expect(controller.markRead(request, signal())).resolves.toEqual({ unreadCount: 1 })
+    expect(spaceChat.markRead).toHaveBeenCalledWith('chan-1', 'msg-old', human(ME), expect.any(Function))
+  })
+
+  it('refuses unknown channels and bindings revoked before publication', async () => {
+    const absent = fixture({ channel: undefined })
+    await expect(absent.controller.markRead(request, signal())).rejects.toEqual(rejectedWith('chat', 'channel-not-found'))
+    expect(absent.spaceChat.markRead).not.toHaveBeenCalled()
+
+    const active = fixture()
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValueOnce({ kind: 'space-member', spaceId: SPACE, principalId: ME } as never)
+      .mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: 'other' } as never)
+    await expect(active.controller.markRead(request, signal())).rejects.toMatchObject({ code: 'space-chat/unauthenticated' })
+  })
+})
+
+describe('channel files and content references', () => {
+  const file = { fileName: 'notes.txt', mediaType: 'text/plain', data: 'SGVsbG8=' }
+  const target = { type: 'page' as const, spaceId: SPACE, pageId: 'page-1', revisionId: 'revision-1' }
+  const url = contentReferenceLink(target)
+
+  it('returns exact file bytes only to a member of the channel containing the message', async () => {
+    const { controller } = fixture({ messages: [stored('m-1', { attachments: [{ id: '1', ...file }] })] })
+    const request = { channelId: 'chan-1', messageId: 'm-1', attachmentId: ChatAttachmentId('1') }
+    await expect(controller.getAttachment(request, signal())).resolves.toEqual(file)
+    await expect(controller.getAttachment({ ...request, messageId: 'other' }, signal()))
+      .rejects.toMatchObject({ code: 'space-chat/invalid-request' })
+    const unauthorized = fixture({ channel: undefined })
+    await expect(unauthorized.controller.getAttachment(request, signal())).rejects.toEqual(rejectedWith('chat', 'channel-not-found'))
+    expect(unauthorized.spaceChat.messages).not.toHaveBeenCalled()
+    const timeline = await controller.getTimeline({ channelId: 'chan-1' }, signal())
+    expect(timeline.messages[0]?.attachments).toEqual([{ id: '1', fileName: file.fileName, mediaType: file.mediaType, byteSize: 5 }])
+  })
+
+  it('stores selected bytes and verified references without requiring placeholder text', async () => {
+    const { controller, ctx, spaceChat } = fixture()
+    const resolveContentReference = vi.fn(async () => ({ url, title: 'Authorized document' }))
+    ctx.provide('spaceController', { resolveContentReference } as never)
+    spaceChat.postMessage.mockResolvedValue({ message: stored('m-1', { content: '', attachments: [{ id: '1', ...file }] }), deliveries: [] })
+    const result = await controller.post({ channelId: 'chan-1', content: '', attachments: [file], references: [url] }, signal())
+    expect(resolveContentReference).toHaveBeenCalledWith({ actorId: ME, reference: target })
+    expect(spaceChat.postMessage).toHaveBeenCalledWith(human(ME), {
+      channelId: 'chan-1', content: '', attachments: [file], referenceUrls: [url],
+    })
+    expect(result.message.refs).toContainEqual({ kind: 'reference', id: url, label: 'Authorized document' })
+  })
+
+  it('uses the existing authorized picker and discards no-longer-readable references', async () => {
+    const { controller, ctx } = fixture({ messages: [stored('m-1', { referenceUrls: [url] })] })
+    const referenceCandidates = vi.fn(async () => ({ candidates: [{ url, label: 'Authorized document', kind: 'page' }], truncated: false }))
+    const resolveContentReference = vi.fn(async () => { throw new RemoteError('space-reference/unavailable', 'Unavailable', { reason: 'forbidden' }) })
+    ctx.provide('spaceController', { referenceCandidates, resolveContentReference } as never)
+    await expect(controller.listReferences({ channelId: 'chan-1', query: 'document' }, signal()))
+      .resolves.toEqual({ items: [{ url, label: 'Authorized document', kind: 'file' }] })
+    expect(referenceCandidates).toHaveBeenCalledWith({ query: 'document', actorId: ME, spaceId: SPACE })
+    const timeline = await controller.getTimeline({ channelId: 'chan-1' }, signal())
+    expect(timeline.messages[0]?.refs).toEqual([])
+  })
+
+  it('does not post invalid bytes or a reference to another Space', async () => {
+    const { controller, spaceChat } = fixture()
+    const request = { channelId: 'chan-1', content: '' }
+    await expect(controller.post({ ...request, attachments: [{ ...file, data: 'not base64!' }] }, signal()))
+      .rejects.toMatchObject({ code: 'space-chat/invalid-request' })
+    await expect(controller.post({ ...request, references: [contentReferenceLink({ ...target, spaceId: 'other' })] }, signal()))
+      .rejects.toMatchObject({ code: 'space-chat/invalid-request' })
+    expect(spaceChat.postMessage).not.toHaveBeenCalled()
   })
 })
 
@@ -229,6 +317,29 @@ describe('timeline', () => {
     })
     expect(view.messages[3]?.card).toBeUndefined()
     expect(view.messages[4]?.card?.to).toBe('circ-x')
+  })
+
+  it('projects only delivered native runs bound to the channel and the resident’s Space', async () => {
+    const { controller } = fixture({
+      channel: chatChannel({ projectionOf: undefined }),
+      messages: [stored('prompt', { runs: [
+        { resident: 'r1', sessionId: 'channel-run', via: 'direct' },
+        { resident: 'r1', sessionId: 'other-channel', via: 'direct' },
+        { resident: 'r2', sessionId: 'duty-session', via: 'duty' },
+        { resident: 'r2', sessionId: 'channel-duty', via: 'duty' },
+      ] })],
+      residentThreads: [
+        { residentId: 'r1', sessionId: 'channel-run', topicKey: 'chat:chan-1' },
+        { residentId: 'r1', sessionId: 'other-channel', topicKey: 'chat:chan-2' },
+        { residentId: 'r2', sessionId: 'duty-session', topicKey: 'main' },
+        { residentId: 'r2', sessionId: 'channel-duty', topicKey: 'chat:chan-1' },
+      ],
+    })
+    const response = await controller.getTimeline({ channelId: 'chan-1' }, signal())
+    expect(response.messages[0]?.runs).toEqual([
+      { resident: { kind: 'agent', id: 'r1', name: 'Analyst' }, sessionId: 'channel-run', canApprove: true },
+      { resident: { kind: 'agent', id: 'r2', name: 'r2' }, sessionId: 'channel-duty', canApprove: false },
+    ])
   })
 
   it('reads each bus thread once even when several members share it, and skips the bus for a plain channel', async () => {
@@ -386,5 +497,22 @@ describe('card actions', () => {
     spaceChat.escalate.mockResolvedValue({ disposition: 'escalated', envelope: {}, thread: { id: 'thread-1', state: 'open' }, target: agent('r1') })
     expect(await controller.escalate({ messageId: 'msg-1' }, signal())).toMatchObject({ target: 'Analyst' })
     expect(spaceChat.escalate).toHaveBeenCalledWith('msg-1', { kind: 'human', principal: ME })
+  })
+
+  it('creates a channel scoped to a group including the authenticated caller and optional members', async () => {
+    const invalid = (reason: string): unknown => expect.objectContaining({ code: 'space-chat/invalid-request', details: { reason } })
+    const { controller, spaceChat } = fixture()
+    const created = { id: 'chan-new', scope: { kind: 'group', ref: 'release-2' }, members: [human(ME), agent('r1')], topic: 'Release notes' }
+    const create = vi.fn(async () => created)
+    ;(spaceChat as Record<string, unknown>).createChannel = create
+    const view = await controller.createChannel({ scopeKind: 'group', scopeRef: 'release-2', topic: ' Release notes ', residentIds: ['r1'] }, signal())
+    expect(view).toMatchObject({ id: 'chan-new', topic: 'Release notes' })
+    expect(create).toHaveBeenCalledWith({ scope: created.scope, members: created.members, topic: 'Release notes' })
+    await expect(controller.createChannel({ scopeKind: 'space', scopeRef: 'outside' }, signal()))
+      .rejects.toEqual(invalid('scopeRef'))
+    await expect(controller.createChannel({ scopeKind: 'group', scopeRef: 'release-3', humanIds: ['outside'] }, signal()))
+      .rejects.toEqual(invalid('members'))
+    await expect(controller.createChannel({ scopeKind: 'bad' as never, scopeRef: 'x' }, signal()))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
   })
 })

@@ -59,6 +59,8 @@ export interface ScopeRef {
 export const MAX_TITLE_CHARS = 200
 /** Longest north star statement, in characters. */
 export const MAX_STATEMENT_CHARS = 2000
+/** Longest manual check-in note. */
+export const MAX_CHECK_IN_NOTE_CHARS = 1000
 /** Longest target unit, in characters. */
 export const MAX_UNIT_CHARS = 32
 /** Largest absolute value of a target bound, current value, or reading. It keeps progress arithmetic finite. */
@@ -90,6 +92,8 @@ export interface NorthStar {
   readonly title: string
   /** What the workspace is aiming at and why. */
   readonly statement: string
+  /** Optional measure used to judge the north star. */
+  readonly metric?: string | undefined
   /** Who last wrote it. An agent cannot overwrite a human's. */
   readonly setBy: MemberRef
   /** Epoch milliseconds of the last write. */
@@ -100,6 +104,8 @@ export interface NorthStar {
 export interface NewNorthStar {
   readonly title: string
   readonly statement: string
+  /** Replace the metric, clear it with null, or keep it by leaving it absent. */
+  readonly metric?: string | null
 }
 
 /** Every objective state. */
@@ -107,6 +113,12 @@ export const OBJECTIVE_STATES = ['draft', 'active', 'achieved', 'dropped'] as co
 
 /** Lifecycle of an objective. */
 export type ObjectiveState = (typeof OBJECTIVE_STATES)[number]
+
+/** Human assessment of whether an objective is on course. */
+export const OBJECTIVE_CONFIDENCES = ['on-track', 'at-risk', 'off-track'] as const
+
+/** Owner's independent assessment of progress. */
+export type ObjectiveConfidence = (typeof OBJECTIVE_CONFIDENCES)[number]
 
 /** Time span an objective covers. */
 export interface ObjectivePeriod {
@@ -125,6 +137,10 @@ export interface Objective {
   readonly owner: ObjectiveOwner
   readonly period: ObjectivePeriod
   readonly state: ObjectiveState
+  /** Owner confidence; absent on older objectives without an assessment. */
+  readonly confidence?: ObjectiveConfidence | undefined
+  /** Archived objectives and their results remain stored for recovery. */
+  readonly archived?: true | undefined
   readonly createdAt: number
   readonly updatedAt: number
 }
@@ -137,6 +153,7 @@ export interface NewObjective {
   readonly period: ObjectivePeriod
   /** Defaults to `draft`. */
   readonly state?: ObjectiveState | undefined
+  readonly confidence?: ObjectiveConfidence | undefined
 }
 
 /** Fields of an objective a caller may change. `parent: null` moves it to the top level. */
@@ -146,6 +163,10 @@ export interface ObjectivePatch {
   readonly owner?: ObjectiveOwner
   readonly period?: ObjectivePeriod
   readonly state?: ObjectiveState | undefined
+  /** Supply null to clear the stored assessment. */
+  readonly confidence?: ObjectiveConfidence | null
+  /** Hide this objective or restore it without changing its state. */
+  readonly archived?: boolean
 }
 
 /** Target of a key result. `boolean` and `task-rate` targets run from 0 to 1. */
@@ -192,6 +213,8 @@ export interface HistoryPoint {
   readonly state: KeyResultState
   /** `binding` when a refresh wrote it, otherwise the member who recorded it. */
   readonly by: 'binding' | MemberRef
+  /** Note supplied at a manual check-in. */
+  readonly note?: string | undefined
 }
 
 /** A measurable result of an objective. */
@@ -286,6 +309,15 @@ export interface RefreshOutcome {
   readonly error?: ObjectivesError
 }
 
+/** Authorize a write against the objective as read within its transaction. */
+export type ObjectiveWriteCheck = (current: Objective) => void
+
+/** Optional context and transaction-time authorization for a manual check-in. */
+export interface CheckInOptions {
+  readonly note?: string
+  readonly authorize?: ObjectiveWriteCheck
+}
+
 /** Provides `ctx.objectives`: the north star, objective tree, and key results with bound values. */
 export interface ObjectivesService {
   /**
@@ -323,16 +355,18 @@ export interface ObjectivesService {
    * Change an objective.
    * @param id - objective id.
    * @param patch - fields to change.
+   * @param authorize - optional authorization against the current objective inside the transaction.
    * @returns the stored objective.
    * @throws ObjectiveNotFound, ObjectivesInvalid, ObjectiveCycle, ObjectiveDepthExceeded, ObjectivesClosed.
    */
-  updateObjective(id: ObjectiveId, patch: ObjectivePatch): Promise<Objective>
+  updateObjective(id: ObjectiveId, patch: ObjectivePatch, authorize?: ObjectiveWriteCheck): Promise<Objective>
   /**
    * Delete an objective that has no child objective and no key result.
    * @param id - objective id.
+   * @param authorize - optional authorization against the current objective inside the transaction.
    * @throws ObjectiveNotFound, ObjectivesInvalid when it still has children or key results, ObjectivesClosed.
    */
-  removeObjective(id: ObjectiveId): Promise<void>
+  removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void>
   /**
    * Read one key result.
    * @param id - key result id.
@@ -350,10 +384,11 @@ export interface ObjectivesService {
    * Create a key result.
    * @param input - fields of the new key result.
    * @param actor - who defines it. Recorded as `setBy`.
+   * @param authorize - optional authorization against the current objective inside the transaction.
    * @returns the stored key result.
    * @throws ObjectivesInvalid, ObjectiveNotFound, ObjectivesLimitExceeded, ObjectivesClosed.
    */
-  createKeyResult(input: NewKeyResult, actor: MemberRef): Promise<KeyResultView>
+  createKeyResult(input: NewKeyResult, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<KeyResultView>
   /**
    * Change the definition of a key result.
    * @param id - key result id.
@@ -368,17 +403,19 @@ export interface ObjectivesService {
    * @param id - key result id.
    * @param value - new value. A boolean key result takes 0 or 1.
    * @param actor - who measured it.
+   * @param options - optional authorization and note. A note records a point even when the value did not change.
    * @returns the stored key result.
    * @throws KeyResultNotFound, KeyResultBound for a bound key result, ObjectivesInvalid, ObjectivesClosed.
    */
-  recordValue(id: KeyResultId, value: number, actor: MemberRef): Promise<KeyResultView>
+  recordValue(id: KeyResultId, value: number, actor: MemberRef, options?: CheckInOptions): Promise<KeyResultView>
   /**
    * Delete a key result.
    * @param id - key result id.
    * @param actor - who deletes it. An agent cannot delete a key result a human defined.
+   * @param authorize - optional authorization against the current objective inside the transaction.
    * @throws KeyResultNotFound, ObjectivesAuthorityDenied, ObjectivesClosed.
    */
-  removeKeyResult(id: KeyResultId, actor: MemberRef): Promise<void>
+  removeKeyResult(id: KeyResultId, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<void>
   /**
    * Compute the progress of an objective from its key results.
    * @param id - objective id.

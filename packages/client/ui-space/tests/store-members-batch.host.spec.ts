@@ -31,6 +31,29 @@ async function serve(body: string, status = 200): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
 }
 
+it('publishes confirmed task removal and restoration while the next snapshot is pending', async () => {
+  const { host, store } = await fixture()
+  const space = await host.space.createSpace('Lifecycle')
+  const { page } = await host.space.createPage({ spaceId: space.id, title: 'Check results', kind: 'task', bodyKind: 'prose', mediaType: 'text/plain' })
+  await store.refresh()
+  const refresh = vi.spyOn(store, 'refresh').mockResolvedValue(undefined)
+  const target = () => store.getSnapshot().snapshot?.pages.find(row => row.id === page.id)
+  await store.updateTaskLifecycle(page.id, async () => {
+    const changed = await host.space.trashPage(page.id)
+    store.invalidateReferenceAccess('page-trashed')
+    return changed
+  })
+  expect(target()?.lifecycle).toBe('trashed')
+  await expect(store.updateTaskLifecycle(page.id, () => Promise.reject(new Error('Permission changed')))).rejects.toThrow('Permission changed')
+  expect(target()?.lifecycle).toBe('trashed')
+  await store.updateTaskLifecycle(page.id, () => host.space.untrashPage(page.id))
+  expect(target()?.lifecycle).toBe('active')
+  await host.space.trashPage(page.id)
+  await store.updateTaskLifecycle(page.id, async () => { await host.space.deletePage(page.id); return null })
+  expect(target()).toBeUndefined()
+  expect(refresh).toHaveBeenCalledTimes(3)
+})
+
 it('ignores space-scoped actions before a space is selected', async () => {
   const { host, store } = await fixture()
   const calls = { batch: 0, saml: 0, directory: 0 }
@@ -193,7 +216,7 @@ it('binds password and signed SAML logins using only their current Host-issued S
   expect(scopes[1]?.aborted).toBe(true)
   expect(store.getSnapshot()).toMatchObject({ actorId: null, memberName: null, snapshot: null })
   await switching
-  expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null })
+  expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null, includeArchived: true })
   expect(bindings).toHaveBeenCalledExactlyOnceWith({ actorId: 'owner' })
   expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: next.id, actorId: null })
   await store.selectSpace(space.id)
@@ -261,7 +284,7 @@ it('withdraws the prior member and proof before an already signed-in member trie
     expect(store.getSnapshot()).toMatchObject({ actorId: null, memberName: null, status: 'error' })
     expect(observed.mock.calls.length).toBeGreaterThan(0)
     expect(observed.mock.calls.every(([state]) => state.actorId === null && state.proofRevoked === true)).toBe(true)
-    expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null })
+    expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null, includeArchived: true })
     expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
   } finally {
     unsubscribe()
@@ -275,6 +298,6 @@ it('withdraws the prior member and proof before an already signed-in member trie
   await store.login('Local member', 'fixture-password')
   expect(replacement?.aborted).toBe(true)
   expect(store.getSnapshot()).toMatchObject({ actorId: null, memberName: null, error: 'Sign in again' })
-  expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null })
+  expect(listSpaces).toHaveBeenCalledExactlyOnceWith({ actorId: null, includeArchived: true })
   expect(snapshot).toHaveBeenCalledExactlyOnceWith({ spaceId: space.id, actorId: null })
 })

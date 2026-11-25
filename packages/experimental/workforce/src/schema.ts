@@ -4,9 +4,10 @@
  */
 
 import { z } from 'zod'
-import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
+import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { CircleId, RoleId } from '@moonweaveai/dsh-experimental-org'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import { agentCapabilityConfigSchema } from '@moonweaveai/dsh-experimental-resident'
 import {
   OFFBOARDING_REASON_KINDS, PROPOSAL_STATES, REQUISITION_KINDS, REVIEW_OUTCOMES, RequisitionId, SIGNAL_KINDS,
   WORKFORCE_STATES, WorkforceProposalId,
@@ -39,6 +40,7 @@ const budget = z.object({
 
 /** Draft fields shared by requisitions as stored; `signalId` is only an input and is not stored here. */
 export const requisitionContent = {
+  capabilities: agentCapabilityConfigSchema.optional(),
   role: text,
   circleId,
   purpose: text,
@@ -51,6 +53,7 @@ export const requisitionContent = {
   budget,
   justification: text,
   kind: z.enum(REQUISITION_KINDS),
+  probationDays: z.number().int().positive().optional(),
   expiresAt: epochMs.optional(),
   reviewer: residentId.optional(),
 } as const
@@ -95,6 +98,23 @@ const transitionEntry = z.object({
   approvalRequestId: text.optional(),
 })
 
+const probationExtendedEntry = z.object({
+  kind: z.literal('probation-extended'),
+  seq: z.number().int().positive(),
+  at: epochMs,
+  by: memberRef,
+  before: epochMs,
+  until: epochMs,
+})
+
+const probationImprovementEntry = z.object({
+  kind: z.literal('probation-improvement'),
+  seq: z.number().int().positive(),
+  at: epochMs,
+  by: memberRef,
+  action: z.enum(['started', 'completed']),
+})
+
 const reviewEntry = z.object({
   kind: z.literal('review'),
   seq: z.number().int().positive(),
@@ -117,6 +137,7 @@ export const workforceRecordSchema: z.ZodType<WorkforceRecord> = z.object({
   expiresAt: epochMs.optional(),
   hiredAt: epochMs,
   since: epochMs,
+  probationDeadlineAt: epochMs.optional(),
   probation: z.object({
     passRate: z.number().min(0).max(1),
     evaluated: z.number().int().positive(),
@@ -125,8 +146,8 @@ export const workforceRecordSchema: z.ZodType<WorkforceRecord> = z.object({
     passed: z.boolean(),
     threshold: z.number().min(0).max(1),
   }).optional(),
-  improvement: z.object({ targets: z.array(text).min(1), startedAt: epochMs }).optional(),
-  history: z.array(z.discriminatedUnion('kind', [transitionEntry, reviewEntry])).min(1),
+  improvement: z.object({ targets: z.array(text).min(1), startedAt: epochMs, dueAt: epochMs.optional() }).optional(),
+  history: z.array(z.discriminatedUnion('kind', [transitionEntry, reviewEntry, probationExtendedEntry, probationImprovementEntry])).min(1),
 })
 
 /** Schema of a stored {@link WorkforceProposal}. */
@@ -172,7 +193,7 @@ export const loadDaySchema: z.ZodType<LoadDay> = z.object({
 /** Requisition domain: requisitions, drafting signals, and daily circle load, which change together. */
 export const requisitionDomainSpec = defineDomain({
   name: 'requisition',
-  version: 1,
+  version: 2,
   layout: 'single',
   tables: {
     requisitions: domainTable<RequisitionId, Requisition>(requisitionSchema),
@@ -184,13 +205,31 @@ export const requisitionDomainSpec = defineDomain({
 /** Workforce record domain: resident lifecycles and their approval proposals, which change together. */
 export const workforceRecordDomainSpec = defineDomain({
   name: 'workforce_record',
-  version: 1,
+  version: 2,
   layout: 'single',
   tables: {
     records: domainTable<ResidentId, WorkforceRecord>(workforceRecordSchema),
+    proposal_sessions: domainTable(z.object({ proposalId: z.string(), recipient: z.string(), sessionId: z.string() })),
     proposals: domainTable<WorkforceProposalId, WorkforceProposal>(workforceProposalSchema),
     assemblies: domainTable<RequisitionId, Requisition>(requisitionSchema),
     rehires: domainTable<WorkforceProposalId, WorkforceProposal>(workforceProposalSchema),
+  },
+})
+
+/** Version 2 adds optional probation schedules and new review history entries. Existing rows remain valid. */
+export const workforceProbationMigration = {
+  fromVersion: 1,
+  prepare: () => [],
+} satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
+
+/** Durable indexes for each authorized member's native requisition review Session. */
+export const workforceReviewSessionDomainSpec = defineDomain({
+  name: 'workforce_review_sessions',
+  version: 1,
+  layout: 'single',
+  tables: {
+    reviews: domainTable(z.object({ requisitionId, reviewer: text, sessionId: text })),
+    session_keys: domainTable(z.object({ key: text })),
   },
 })
 

@@ -8,7 +8,7 @@ import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type { ApprovalRef, MemberRef, ResidentView, ScopeGrant } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  WorkforceProvider, requisitionDomainSpec, workforceRecordDomainSpec,
+  WorkforceProvider, requisitionDomainSpec, workforceRecordDomainSpec, workforceReviewSessionDomainSpec,
   type CapabilityGapSource, type Requisition, type RequisitionDraft, type WorkforceAssembler, type WorkforceLimits,
   type WorkforceRecord,
 } from '../src/index.ts'
@@ -86,6 +86,7 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
   const domains = {
     requisition: await ctx.storageDomain.open(requisitionDomainSpec),
     record: await ctx.storageDomain.open(workforceRecordDomainSpec),
+    reviewSessions: await ctx.storageDomain.open(workforceReviewSessionDomainSpec),
   }
   const roles = new Map<string, Role>([['analyst', { id: RoleId('analyst'), circleId: circle, name: 'Analyst',
     purpose: 'Analyze', accountabilities: [] }]])
@@ -142,6 +143,7 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
   }
   ctx.effect(() => async () => {
     await workforce.close()
+    await domains.reviewSessions.close()
     await domains.record.close()
     await domains.requisition.close()
     await inbox.close()

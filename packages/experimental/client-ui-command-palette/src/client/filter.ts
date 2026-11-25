@@ -19,6 +19,17 @@ const PREFIXES: Readonly<Record<string, PaletteSection>> = {
   '?': 'search',
 }
 
+const CREATE_ORDER = [
+  'create:task', 'create:capture-task', 'create:project', 'create:automation',
+  'create:session', 'create:agent', 'command:sidebar', 'command:theme',
+]
+const CREATE_UTILITIES = new Set(['command:sidebar', 'command:theme'])
+
+const defaultRank = (item: PaletteItem): number => {
+  const index = CREATE_ORDER.indexOf(item.id)
+  return index === -1 ? CREATE_ORDER.length : index
+}
+
 /**
  * Whether a character selects a palette section.
  * Mode prefixes cannot use these characters.
@@ -66,12 +77,16 @@ export function filterItems(
 ): readonly PaletteItem[] {
   const parsed = parseQuery(query, filter)
   const inFilter = (item: PaletteItem): boolean => parsed.filter === 'all' || item.section === parsed.filter
-  const local = items.filter(item => (item.section !== 'search' || parsed.text !== '') && inFilter(item))
+  const local = items.flatMap((item) => {
+    if (parsed.filter === 'create' && CREATE_UTILITIES.has(item.id)) return [{ ...item, section: 'create' as const }]
+    return inFilter(item) && (item.section !== 'search' || parsed.text !== '') ? [item] : []
+  })
   const candidates: Candidate[] = local.flatMap(item => [
     { name: item.title, label: item.description ?? '', item },
     ...(item.keywords ?? []).map(name => ({ name, label: item.title, item })),
   ])
-  const ranked = parsed.text === '' ? local : [...new Set(rankByName(candidates, parsed.text).map(c => c.item))]
+  const ranked = parsed.text === '' ? local.sort((a, b) => defaultRank(a) - defaultRank(b))
+    : [...new Set(rankByName(candidates, parsed.text).map(c => c.item))]
   const found = new Map(results.map(item => [item.id, { ...item, section: 'search' as const }]))
   const all = [
     ...ranked.filter(item => item.section !== 'search' || !found.has(item.id)),

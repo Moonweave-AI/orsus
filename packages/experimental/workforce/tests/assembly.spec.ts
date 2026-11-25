@@ -45,7 +45,14 @@ const provisioningItems = (h: AssemblyHarness): HumanInboxItem[] =>
 describe('assembly from a human-approved requisition', () => {
   it('provisions a resident in probation from the template and the requisition, with the requisition approval', async () => {
     const h = await boot()
-    const requisition = await approvedRequisition(h, standingDraft({ scopes: [readScope, writeScope, readScope] }), owner)
+    const capabilities = {
+      model: 'provider/analyst', systemPrompt: 'Review the data.\nCite each source.',
+      skills: ['metrics'], mcpServers: ['local-reports'], plugins: ['report-tools'],
+    }
+    const requisition = await approvedRequisition(h, standingDraft({ scopes: [readScope, writeScope, readScope], capabilities }), owner)
+    expect(h.workforce.requisition(requisition.id)?.capabilities).toEqual(capabilities)
+    expect(JSON.parse(h.inbox.get(InboxItemId(requisition.request.inboxItemId))?.basis.diff ?? '{}')).toMatchObject({ capabilities })
+    expect(h.registry.personaForAssembly(requisition.id)).toBeUndefined()
     const record = await h.workforce.assemble(requisition.id)
     expect(h.provisions).toHaveLength(1)
     const { request, approval } = h.provisions[0] ?? (() => { throw new Error('no provision') })()
@@ -65,6 +72,8 @@ describe('assembly from a human-approved requisition', () => {
       personaPage: { spaceId: 'space-1', pageId: 'page-1' },
     })
     expect(request.charter.duties).toEqual(analyst(h).defaultDuties)
+    expect(h.views[0]?.charter.capabilities).toEqual(capabilities)
+    expect(h.registry.personaForAssembly(requisition.id)).toEqual(request.charter.personaPage)
     expect(approval).toMatchObject({ kind: 'human', principal: 'owner', requestId: requisition.request.inboxItemId })
     expect(record).toMatchObject({ state: 'assembly', residentId: h.views[0]?.id, roleId: 'analyst' })
   })

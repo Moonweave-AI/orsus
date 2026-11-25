@@ -415,15 +415,6 @@
   outline: none;
 }
 
-/* A provider's rule editor in the detail pane: the close strip, then the
-   provider's own page scrolling inside the pane. */
-.ruleDetailBar {
-  display: flex;
-  flex: none;
-  justify-content: flex-end;
-  padding: 12px var(--detail-gutter) 0;
-}
-
 .ruleDetailScroll {
   flex: 1;
   min-height: 0;
@@ -1543,3 +1534,159 @@
 .catalogSkeleton span { width: 66%; height: 16px; border-radius: var(--dsw-radius-xs); background: var(--dsw-alias-interactive-bg-hover); }
 .catalogSkeleton span:nth-child(2) { width: 48%; }
 .catalogSkeleton span:nth-child(3) { width: 72%; }
+
+.automations {
+  background: var(--dsx-surface);
+}
+
+.automations .pageContent {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--dsx-wide-w) + var(--dsx-page-pad) * 2);
+  padding: 0 var(--dsx-page-pad) 48px;
+}
+
+.automations .pageHeading {
+  align-items: start;
+  padding-top: 40px;
+  margin-bottom: 24px;
+}
+
+.automations .pageHeading h1 {
+  font: var(--dsx-type-title);
+  letter-spacing: var(--dsx-track-title);
+}
+
+:global([data-platform='darwin']) .automations .pageHeading {
+  padding-top: calc(40px + var(--dsh-frame-top-clearance, 0px));
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-body);
+}
+
+.automations .newButton {
+  height: 34px;
+  border-radius: var(--dsw-radius-md);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  margin: 0 0 16px;
+}
+
+.metrics > div {
+  display: grid;
+  align-content: space-between;
+  min-width: 0;
+  min-height: 80px;
+  gap: 4px;
+}
+
+.metrics dt,
+.metrics span {
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-meta);
+}
+
+.metrics dd {
+  margin: 0;
+  color: var(--dsx-text-1);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+
+.metrics small {
+  margin-inline-start: 4px;
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta);
+}
+
+.metrics progress { width: 100%; height: 4px; accent-color: var(--dsx-accent-fill); }
+
+.automations .catalogTools {
+  display: grid;
+  grid-template-columns: minmax(110px, 205px) minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 10px 16px;
+  margin-block-end: 16px;
+}
+
+.automations .searchField {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.automations .filters { grid-column: 2; grid-row: 1; margin: 0; }
+.automations .filterTabActive { background: var(--dsx-accent-soft); color: var(--dsx-accent-text); }
+
+.filterCount {
+  margin-inline-start: 4px;
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.statusMenu {
+  grid-column: 3;
+  max-width: 136px;
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta-strong);
+}
+
+.automations .listHeader,
+.automations .listEntry .row {
+  grid-template-columns: 20px minmax(126px, 2.5fr) minmax(70px, .5fr) minmax(70px, 1fr) minmax(70px, 1fr) minmax(54px, auto);
+}
+
+.automations .listHeader,
+.automations .listEntry {
+  border-bottom-color: transparent;
+}
+
+.automations .listEntry .row { border-radius: var(--dsw-radius-lg); }
+
+.rowGlyph[data-kind='schedule'] { color: var(--dsx-warn); }
+.rowGlyph[data-kind='rule'] { color: var(--dsx-accent-text); }
+
+.typeCell {
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta);
+}
+
+@container (max-width: 690px) {
+  .automations .catalogTools { grid-template-columns: minmax(0, 1fr) auto; }
+  .automations .filters { grid-column: 1 / -1; grid-row: 2; }
+  .statusMenu { grid-column: 2; grid-row: 1; }
+}
+
+@container (max-width: 590px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .automations .listHeader { display: none; }
+  .automations .listEntry .row { grid-template-columns: 16px minmax(75px, 1fr) auto; }
+  .typeCell { grid-column: 2; grid-row: 2; }
+  .automations .nextCell { grid-column: 2; grid-row: 3; }
+}
+
+@media (max-width: 760px) {
+  .automations .pageContent { --dsx-page-pad: 16px; }
+  .automations .pageHeading { padding-top: 24px; }
+}
+
+.ruleSheet {
+  --ds-sheet-w: 560px;
+}

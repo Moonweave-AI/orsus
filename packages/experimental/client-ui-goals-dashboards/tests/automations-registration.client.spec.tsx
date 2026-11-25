@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 /** Browser registration of the automation rule provider in the shared Automations page. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import type { Context } from '@moonweaveai/cordis'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { AutomationRuleRegistry, type AutomationRuleSource } from '@moonweaveai/dsh-client-ui-schedule/client'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import { registerPages as apply, pagesInject as inject } from '../src/client/pages.ts'
 import { en } from '../src/automations/locales.ts'
 import { inject as automationsInject } from '../src/automations/mount.ts'
-import { card, list, ok, port } from './automations.support.client.ts'
+import { confirmDeletion, card, list, ok, port } from './automations.support.client.ts'
 import { port as dashboardsPort } from './support.client.ts'
 import { port as goalsPort } from './goals.support.client.ts'
 import { port as signalsPort } from './signals.support.client.ts'
@@ -27,13 +29,14 @@ async function setup(options: { readonly registry?: boolean } = {}) {
   const lifetime = new AbortController()
   let access: { signal: AbortSignal | undefined; revision: number } = { signal: lifetime.signal, revision: 0 }
   const listeners = new Set<() => void>()
-  runtime.ctx.provide('uiSpaceMemberAccess', {
+  const memberAccess: Context['uiSpaceMemberAccess'] = {
     getSnapshot: () => access,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-  })
+  }
+  runtime.ctx.provide('uiSpaceMemberAccess', memberAccess)
   const registry = new AutomationRuleRegistry()
   if (options.registry !== false) runtime.ctx.provide('scheduleAutomationRules', registry)
   runtime.remote.provideNamespaces({
@@ -142,7 +145,7 @@ describe('automation rule provider browser plugin', () => {
     scripted.history.mockReturnValueOnce(history.promise)
     scripted.deleteRule.mockReturnValueOnce(deletion.promise)
     mountDetail(provider(), 'rule-1')
-    fireEvent.click(await screen.findByRole('button', { name: en.remove }))
+    await confirmDeletion(await screen.findByRole('button', { name: en.remove }))
     const historySignal = scripted.history.mock.calls[0]?.[1]
     const deleteSignal = scripted.deleteRule.mock.calls[0]?.[1]
     expect(historySignal?.aborted).toBe(false)
@@ -160,7 +163,7 @@ describe('automation rule provider browser plugin', () => {
     const { scripted, provider } = await setup()
     scripted.list.mockResolvedValue(ok(list({ rules: [card()] })))
     const { onChanged, onClose } = mountDetail(provider(), 'rule-1')
-    fireEvent.click(await screen.findByRole('button', { name: en.remove }))
+    await confirmDeletion(await screen.findByRole('button', { name: en.remove }))
     await waitFor(() => { expect(onClose).toHaveBeenCalledTimes(1) })
     expect(onChanged).toHaveBeenCalledTimes(1)
   })

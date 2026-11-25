@@ -37,7 +37,7 @@ Authentication resolution returns the validated API key in `x-api-key` for both 
 
 The endpoint and credential reference come from one configuration resolution. In-flight requests retain that snapshot; subsequent updates affect subsequent calls. Account login state cannot change this route’s credential.
 
-`models` is an independently configurable catalog for this provider; defaults and protocol capabilities come from the shared transport. Discovery does not probe inference endpoints. The settings namespace is the Cordis entry id, or the plugin name without an entry. Product profiles retain the official entry id `llm-cantilune` and use `llm-cantilune-account` for the account route.
+`models` is an independently configurable catalog for this provider; defaults and protocol capabilities come from the shared transport. Explicit connection tests contact the [DeepSeek model listing](https://api-docs.deepseek.com/api/list-models/) on the Messages endpoint’s origin using the draft API key, or the stored key for the configured origin. The response determines which configured models are available. Set `modelsTimeoutMs` to change the five-second deadline. The settings namespace is the Cordis entry id, or the plugin name without an entry. Product profiles retain the official entry id `llm-cantilune` and use `llm-cantilune-account` for the account route.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

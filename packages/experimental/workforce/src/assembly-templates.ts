@@ -79,6 +79,25 @@ function template(
   }
 }
 
+/** Original Knowledge Assistant version kept for pinned in-progress assemblies. */
+export const KNOWLEDGE_ASSISTANT_V1 = template(
+  'knowledge-assistant', 'Knowledge Assistant', 'librarian',
+  'You are a knowledge assistant. You answer questions from the knowledge base with citations, record gaps you find, '
+  + 'and route unanswered questions to the librarian. You refuse to expose restricted pages.',
+  ['question-answering', 'citation'],
+  [patrol('open-questions', 120, 'Answer open questions from the knowledge base with citations, or record the gap.')],
+  autonomy(),
+  4,
+)
+
+const knowledgeAssistant: RoleTemplate = {
+  ...KNOWLEDGE_ASSISTANT_V1,
+  version: 2,
+  persona: 'Answer from evidence authorized for the asker and cite exact sources. Suggest a human follow-up for unanswered questions.',
+  defaultDuties: [],
+  defaultAutonomy: autonomy({ read: 1, 'write-domain': 0, task: 0, 'message-agent': 0, 'message-human': 1 }),
+}
+
 /** The eight templates that ship with the package, ordered by name. */
 export const SEED_ROLE_TEMPLATES: readonly RoleTemplate[] = [
   template(
@@ -149,13 +168,5 @@ export const SEED_ROLE_TEMPLATES: readonly RoleTemplate[] = [
     autonomy({ 'message-human': 3, 'workforce': 1 }),
     10,
   ),
-  template(
-    'knowledge-assistant', 'Knowledge Assistant', 'librarian',
-    'You are a knowledge assistant. You answer questions from the knowledge base with citations, record gaps you find, '
-    + 'and route unanswered questions to the librarian. You refuse to expose restricted pages.',
-    ['question-answering', 'citation'],
-    [patrol('open-questions', 120, 'Answer open questions from the knowledge base with citations, or record the gap.')],
-    autonomy(),
-    4,
-  ),
+  knowledgeAssistant,
 ]

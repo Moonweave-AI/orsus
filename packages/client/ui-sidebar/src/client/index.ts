@@ -1,7 +1,8 @@
 /** Registers the sidebar shell and global panel navigation. */
 import type {} from '@moonweaveai/dsh-client-product-analytics/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { ReactNode } from 'react'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import { resolveSlotLabel } from '@moonweaveai/dsh-client-ui-slots'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
@@ -13,6 +14,8 @@ import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import type { SidebarPanelMetadata, SidebarRootInjected } from './contract/slots.ts'
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
+import { installJumpShortcuts } from './jump-shortcuts.ts'
+import { arrangeNavigation } from './navigation.ts'
 import { en, zh, type SidebarKey } from './locales.ts'
 
 export type {
@@ -21,6 +24,24 @@ export type {
   SidebarRootComponentProps, SidebarRootInjected, SidebarSectionOwnerProps, SidebarSettingsOwnerProps,
 } from './contract/slots.ts'
 export type { SidebarKey } from './locales.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Installed destinations in visible sidebar order, with the same navigation action. */
+    sidebarNavigation: {
+      readonly panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
+      readonly selectPanel: SidebarRootInjected['selectPanel']
+      /**
+       * Render the icon contributed by an installed sidebar destination.
+       * @param id - Sidebar destination identity.
+       * @param size - Square edge in pixels.
+       * @param active - Whether the destination is highlighted.
+       * @returns The rendered icon, or undefined until the sidebar mounts.
+       */
+      renderIcon(id: MainPanelId, size: number, active: boolean): ReactNode
+    }
+  }
+}
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -47,42 +68,77 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-sidebar: dictionaries')
   const panels = createSnapshotStore<readonly SidebarPanelMetadata[]>([])
   const syncPanels = (): void => {
-    const next = ctx.slots.entriesOfSlot('sidebar.panellist').map(({ options }) => {
+    const badgeIds = new Set(ctx.slots.entriesOfSlot('sidebar.panel.badge').map(({ options }) => options.id))
+    const registered = ctx.slots.entriesOfSlot('sidebar.panellist').map(({ options }) => {
       // The list registration requires an id; StoredEntry erases the slot kind.
       const id = options.id as MainPanelId
-      return { id, order: options.order ?? 0, label: resolveSlotLabel(options.label) ?? id }
+      return {
+        id, order: options.order ?? 0, label: resolveSlotLabel(options.label) ?? id,
+        ...(badgeIds.has(id) ? { badge: true as const } : {}),
+      }
     }).sort((a, b) => a.order - b.order)
+    const next = arrangeNavigation(registered).flatMap(entry => entry.kind === 'panel' ? [entry.panel] : entry.panels)
     const previous = panels.getSnapshot()
     if (previous.length === next.length && previous.every((panel, index) => {
       const candidate = next[index] as SidebarPanelMetadata
-      return panel.id === candidate.id && panel.order === candidate.order && panel.label === candidate.label
+      return panel.id === candidate.id && panel.order === candidate.order
+        && panel.label === candidate.label && panel.badge === candidate.badge
     })) return
     panels.set(next)
   }
   ctx.effect(() => ctx.slots.subscribe('sidebar.panellist', syncPanels), 'ui-sidebar: panel entries')
+  ctx.effect(() => ctx.slots.subscribe('sidebar.panel.badge', syncPanels), 'ui-sidebar: panel attention counts')
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
 
+  const selectPanel: SidebarRootInjected['selectPanel'] = (id) => {
+    if (id === 'plugins' || id === 'schedules') ctx.get('productAnalytics')?.track('sidebar_menu_click', { menu_name: id === 'plugins' ? 'plugin' : 'cron' })
+    const trail = ctx.get('navigationTrail')
+    const alreadyOpen = trail !== undefined && ctx.layout.panelInfo.getSnapshot().activePanelId === id
+    ctx.layout.selectPanel(id)
+    if (trail === undefined || alreadyOpen) return
+    const owner = ctx.slots.entriesOfSlot('main').find(entry => entry.options.key === id)
+    const panel = panels.getSnapshot().find(panel => panel.id === id)
+    trail.clear()
+    trail.visit({
+      id: `panel:${id}`,
+      label: panel?.label ?? id,
+      restore: () => {
+        if (ctx.slots.entriesOfSlot('main').find(entry => entry.options.key === id) !== owner || owner === undefined) {
+          throw new Error(`Panel "${id}" is no longer available`)
+        }
+        ctx.layout.selectPanel(id)
+      },
+    })
+  }
+  let icons: Parameters<NonNullable<SidebarRootInjected['attachIconRenderer']>>[0] | undefined
+  ctx.effect(() => ctx.provide('sidebarNavigation', {
+    panels,
+    selectPanel,
+    renderIcon: (id, size, active) => icons?.('sidebar.panellist', { size, active }, { only: id }),
+  }), 'ui-sidebar: navigation catalog')
   const injectProps = (): SidebarRootInjected => ({
-    // The shell's New Session button rides the Workspace UI's shared action
-    // (current Session Workspace, then recent Workspace).
     startSession: (workspaceId) => { workspaceNavigation.startSession(workspaceId) },
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
-    selectPanel: (id) => {
-      if (id === 'plugins' || id === 'schedules') ctx.get('productAnalytics')?.track('sidebar_menu_click', { menu_name: id === 'plugins' ? 'plugin' : 'cron' })
-      ctx.layout.selectPanel(id)
+    selectPanel,
+    attachIconRenderer: (render) => {
+      icons = render
+      return () => { if (icons === render) icons = undefined }
     },
     hooks: { panels, shortcuts: ctx.shortcuts.catalog },
   })
+  ctx.effect(() => installJumpShortcuts(panels, ctx.shortcuts, selectPanel), 'ui-sidebar: jump shortcuts')
   ctx.slots.inject('sidebar', () => ctx.slots.register({
     name: 'sidebar',
     locale: NS,
     children: {
       'sidebar.command': { kind: 'single', scope: 'root' },
+      'sidebar.space.switcher': { kind: 'single', scope: 'root' },
       'sidebar.actions': { kind: 'list', scope: 'root' },
       'sidebar.brand.mark': { kind: 'single', scope: 'root' },
       'sidebar.brand.name': { kind: 'single', scope: 'root' },
       'sidebar.toggle.badge': { kind: 'single', scope: 'root' },
       'sidebar.panellist': { kind: 'list', scope: 'root' },
+      'sidebar.panel.badge': { kind: 'list', scope: 'root' },
       'sidebar.navigation': { kind: 'list', scope: 'root' },
       'sidebar.workspaces': { kind: 'single', scope: 'root' },
       'sidebar.settings': { kind: 'single', scope: 'root' },

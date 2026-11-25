@@ -4,6 +4,8 @@
  */
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 
+import { newResetCode, resetDigest, resetPolicy, sendResetMail } from './password-recovery.ts'
+
 const FLOW_MS = 600_000
 const TICKET_MS = 120_000
 const PASSWORD_ITERATIONS = 100_000
@@ -17,7 +19,7 @@ const CANCELLED = 'Sign-in was cancelled. Return to Cantilune and try again.\nç™
 /** One prepared statement against the email-account database. */
 export interface AuthBrokerStatement {
   /** @param values - bound SQL parameters. @returns the same statement. */
-  bind(...values: string[]): AuthBrokerStatement
+  bind(...values: (string | number)[]): AuthBrokerStatement
   /** @returns the first row, or null when none match. */
   first<T>(): Promise<T | null>
   /** @returns the write result. */
@@ -40,6 +42,9 @@ export interface AuthBrokerEnv {
   TICKET_KEY: string
   /** Email-account database. Absent disables email registration and password sign-in. */
   DB?: AuthBrokerDatabase
+  /** Transactional email API key and verified From address for recovery. */
+  RESET_EMAIL_API_KEY?: string
+  RESET_EMAIL_FROM?: string
 }
 
 /** Email account the broker stored or accepted. */
@@ -87,6 +92,9 @@ export async function handleAuthRequest(request: Request, env: AuthBrokerEnv, no
   const url = new URL(request.url)
   if (url.origin !== origin) return text('Bad request', 400)
   if (request.method === 'GET' && url.pathname === '/') return text('Cantilune', 200)
+  if (request.method === 'POST' && (url.pathname === '/email/request-reset' || url.pathname === '/email/reset')) {
+    return recoverEmail(request, env, url.pathname === '/email/request-reset', now)
+  }
   if (request.method === 'GET' && url.pathname === '/oauth/start') return start(url, env, origin, now)
   if (request.method === 'GET' && url.pathname === '/oauth/callback') return callback(request, url, env, origin, now)
   if (request.method === 'POST' && url.pathname === '/oauth/redeem') return redeem(request, env, now)
@@ -211,21 +219,30 @@ async function start(url: URL, env: AuthBrokerEnv, origin: string, now: number):
 }
 
 async function callback(request: Request, url: URL, env: AuthBrokerEnv, origin: string, now: number): Promise<Response> {
-  if (oneParam(request.url, url, 'error') !== undefined) return text(CANCELLED, 400)
+  if (url.searchParams.getAll('error').length > 1) return text('Bad request', 400)
+  const error = oneParam(request.url, url, 'error')
   const code = oneParam(request.url, url, 'code')
   const state = oneParam(request.url, url, 'state')
-  if (code === undefined || state === undefined) return text('Sign-in failed: code', 400)
+  if (error !== undefined && error !== 'access_denied') return text(CANCELLED, 400)
+  if (state === undefined) return text('Sign-in failed: code', 400)
+  if (error === undefined && code === undefined) return text('Sign-in failed: code', 400)
   const flow = parseFlow(await openJson(env.TICKET_KEY, state))
   if (flow === undefined || flow.exp < now) return text('Sign-in failed: state', 400)
+  const next = new URL('/oauth/callback', flow.returnOrigin)
+  next.searchParams.set('state', flow.desktopState)
+  if (error === 'access_denied') {
+    if (url.searchParams.has('code')) return text('Bad request', 400)
+    next.searchParams.set('error', error)
+    return redirect(next.href)
+  }
+  if (code === undefined) return text('Bad request', 400)
   const oauth = clientOf(env, flow.provider)
   if (oauth === undefined) return text('Sign-in failed: client', 400)
   let identity: Pick<BrokerIdentity, 'subject' | 'email' | 'name' | 'picture'>
   try { identity = await identityOf(flow.provider, oauth, `${origin}/oauth/callback`, code, flow.verifier) }
   catch (error) { return text(signInFailure(error, code.length), 400) }
   const ticket: Ticket = { kind: 'ticket', ...identity, provider: flow.provider, state: flow.desktopState, exp: now + TICKET_MS }
-  const next = new URL('/oauth/callback', flow.returnOrigin)
   next.searchParams.set('code', await sealJson(env.TICKET_KEY, ticket))
-  next.searchParams.set('state', flow.desktopState)
   return redirect(next.href)
 }
 
@@ -582,6 +599,49 @@ async function emailAccount(request: Request, env: AuthBrokerEnv, action: 'regis
     if (action === 'register') return await registerEmail(database, email, password)
     return await loginEmail(database, email, password)
   } catch { return text('Storage', 500) }
+}
+
+async function recoverEmail(request: Request, env: AuthBrokerEnv, issuing: boolean, now: number): Promise<Response> {
+  const database = env.DB
+  if (!database || !env.RESET_EMAIL_API_KEY || !env.RESET_EMAIL_FROM) return text('Password recovery is unavailable', 503)
+  const body = await request.text()
+  if (body.length > 4_000) return text('Bad request', 400)
+  let parsed: unknown
+  try { parsed = JSON.parse(body) } catch (_error) { return text('Invalid JSON', 400) }
+  try {
+    await database.prepare(CREATE_USERS).run()
+    await database.prepare('CREATE TABLE IF NOT EXISTS password_resets (email TEXT PRIMARY KEY, digest TEXT UNIQUE NOT NULL, previous_hash TEXT NOT NULL, issued INTEGER NOT NULL)').run()
+    if (issuing) {
+      const email = usableEmail(stringField(parsed, 'email'))
+      if (!email) return text('Invalid email', 400)
+      const code = newResetCode(), digest = await resetDigest(code)
+      const inserted = await database.prepare(
+        'INSERT INTO password_resets (email, digest, previous_hash, issued) SELECT email, ?, hash, ? FROM users WHERE email = ? '
+        + 'ON CONFLICT(email) DO UPDATE SET digest=excluded.digest, previous_hash=excluded.previous_hash, issued=excluded.issued '
+        + 'WHERE password_resets.issued <= ? RETURNING email',
+      ).bind(digest, now, email, now - resetPolicy.cooldown).first<{ email: string }>()
+      if (inserted !== null) {
+        try { await sendResetMail(env.RESET_EMAIL_API_KEY, env.RESET_EMAIL_FROM, email, code) }
+        catch (_error) {
+          await database.prepare('DELETE FROM password_resets WHERE digest = ?').bind(digest).run()
+          return text('Mail delivery unavailable', 503)
+        }
+      }
+      return json({ sent: true, cooldownSeconds: resetPolicy.cooldown / 1000 })
+    }
+    const token = stringField(parsed, 'token'), password = stringField(parsed, 'password')
+    if (!token || !/^[a-f0-9]{32}$/i.test(token) || !password || password.length < 8 || password.length > 128) return text('Bad request', 400)
+    const digest = await resetDigest(token)
+    const challenge = await database.prepare('SELECT email FROM password_resets WHERE digest = ? AND issued > ?')
+      .bind(digest, now - resetPolicy.lifetime).first<{ email: string }>()
+    if (!challenge) return text('Invalid or expired code', 400)
+    const salt = crypto.getRandomValues(new Uint8Array(16)), hash = await passwordHash(password, salt)
+    const changed = await database.prepare('UPDATE users SET hash = ?, salt = ? WHERE email = ? AND hash = '
+      + '(SELECT previous_hash FROM password_resets WHERE digest = ? AND issued > ?) RETURNING id')
+      .bind(hash, bytesToBase64Url(salt), challenge.email, digest, now - resetPolicy.lifetime).first<{ id: string }>()
+    if (!changed) return text('Invalid or expired code', 400)
+    return json({ reset: true })
+  } catch (_error) { return text('Recovery unavailable', 503) }
 }
 
 async function registerEmail(database: AuthBrokerDatabase, email: string, password: string): Promise<Response> {

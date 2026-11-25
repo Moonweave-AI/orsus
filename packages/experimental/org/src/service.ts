@@ -4,14 +4,14 @@
  */
 
 import { isDeepStrictEqual } from 'node:util'
-import type { Domain } from '@moonweaveai/dsh-storage-domain'
+import type { Domain, DomainTransaction } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import {
   checkedMember, checkedRound, escalationSender, needsEscalation, objectionStatus,
 } from './decisions.ts'
 import {
-  OrgAssignmentInvalid, OrgCircleNotFound, OrgClosed, OrgCoordinatorMismatch, OrgCoordinatorUnassigned,
+  OrgAssignmentInvalid, OrgCircleChangeRefused, OrgCircleNotFound, OrgClosed, OrgCoordinatorMismatch, OrgCoordinatorUnassigned,
   OrgDecisionNotFound, OrgDecisionNotOpen, OrgEscalationUndelivered, OrgInvalid, OrgObjectionsOutstanding,
   OrgRoleExists, OrgRoleNotFound,
 } from './errors.ts'
@@ -19,7 +19,8 @@ import { assignmentKey } from './schema.ts'
 import type { assignmentDomainSpec, circleDomainSpec, decisionRecordDomainSpec, roleDomainSpec } from './schema.ts'
 import { CircleId, DecisionRecordId, RoleId } from './types.ts'
 import type {
-  Assignment, Circle, DecisionEntry, DecisionRecord, DecisionResolution, DecisionRoundKind, MemberRef,
+  Assignment, Circle, CircleHistoryEntry, CirclePatch, CircleWriteOptions, DecisionEntry, DecisionRecord, DecisionResolution,
+  DecisionRoundKind, MemberRef,
   NewCircle, NewDecision, NewRole, OrgInbox, OrgService, Role,
 } from './types.ts'
 
@@ -64,7 +65,7 @@ export class OrgRegistry implements OrgService {
   }
 
   /** @inheritDoc */
-  createCircle(input: NewCircle, authorize?: () => void): Promise<Circle> {
+  createCircle(input: NewCircle, authorize?: () => void, options?: CircleWriteOptions): Promise<Circle> {
     return this.serial(async () => {
       const name = requiredText(input.name, 'name')
       const purpose = requiredText(input.purpose, 'purpose')
@@ -73,12 +74,13 @@ export class OrgRegistry implements OrgService {
       const parent = input.parent
       const stored = await this.domains.circle.transaction((tx) => {
         authorize?.()
-        if (parent !== undefined && tx.table('records').get(parent) === undefined) throw new OrgCircleNotFound(parent)
+        if (parent !== undefined) this.requireActiveCircle(parent)
         const id = this.mint(CircleId)
-        const circle: Circle = {
-          id, name, purpose, domains, coordinatorRole, ...parent === undefined ? {} : { parent },
-        }
+        const circle = {
+          id, name, purpose, domains, coordinatorRole, revision: 1, ...parent === undefined ? {} : { parent },
+        } satisfies Circle
         tx.table('records').put(id, circle)
+        this.recordCircle(tx, 'created', circle, options?.actorId)
         return circle
       })
       return structuredClone(stored)
@@ -86,24 +88,73 @@ export class OrgRegistry implements OrgService {
   }
 
   /** @inheritDoc */
-  circle(id: CircleId): Circle | undefined {
+  updateCircle(id: CircleId, patch: CirclePatch, authorize?: () => void, options?: CircleWriteOptions): Promise<Circle> {
+    const edits = structuredClone(patch)
+    return this.changeCircle(id, 'updated', options, authorize, circle => this.editCircle(circle, edits))
+  }
+
+  /** @inheritDoc */
+  setCircleArchived(id: CircleId, archived: boolean, options: CircleWriteOptions, authorize?: () => void): Promise<Circle> {
+    return this.changeCircle(id, archived ? 'archived' : 'restored', options, authorize, (circle, tx) => {
+      if ((circle.archivedAt !== undefined) === archived) return circle
+      if (archived) {
+        if ([...tx.table('records').entries()].some(([, child]) => child.parent === id && child.archivedAt === undefined)) {
+          throw new OrgCircleChangeRefused('active-children')
+        }
+        const roles = new Set(this.roles(id).map(role => role.id))
+        if ([...this.domains.assignment.table('records').entries()].some(([, row]) => roles.has(row.roleId) && row.until === undefined)) {
+          throw new OrgCircleChangeRefused('held-roles')
+        }
+        if ([...this.domains.decision.table('records').entries()].some(([, decision]) =>
+          decision.outcome === 'open' && decision.circleIds.includes(id))) throw new OrgCircleChangeRefused('open-decisions')
+        return { ...circle, archivedAt: this.now() }
+      }
+      if (circle.parent !== undefined && this.circle(circle.parent) === undefined) throw new OrgCircleChangeRefused('parent-unavailable')
+      const { archivedAt: _archivedAt, ...active } = circle
+      return active
+    })
+  }
+
+  /** @inheritDoc */
+  restoreCircleRevision(id: CircleId, revision: number, options: CircleWriteOptions, authorize?: () => void): Promise<Circle> {
+    return this.changeCircle(id, 'restored-revision', options, authorize, (circle, tx) => {
+      const history = tx.table('history')
+      const version = history.get(circleHistoryKey(id, revision))?.after ?? history.get(circleHistoryKey(id, revision + 1))?.before
+      if (version === undefined) throw new OrgCircleChangeRefused('revision-not-found')
+      return this.editCircle(circle, {
+        name: version.name, purpose: version.purpose, domains: version.domains, parent: version.parent ?? null,
+      })
+    })
+  }
+
+  /** @inheritDoc */
+  circleHistory(id: CircleId, limit: number, beforeRevision?: number): readonly CircleHistoryEntry[] {
+    this.assertOpen()
+    if (this.circle(id, true) === undefined) throw new OrgCircleNotFound(id)
+    const entries = [...this.domains.circle.table('history').entries()]
+      .flatMap(([, entry]) => entry.after.id === id && (beforeRevision === undefined || entry.revision < beforeRevision) ? [entry] : [])
+      .sort((left, right) => right.revision - left.revision)
+    return structuredClone(entries.slice(0, limit))
+  }
+
+  /** @inheritDoc */
+  circle(id: CircleId, includeArchived = false): Circle | undefined {
     this.assertOpen()
     const found = this.domains.circle.table('records').get(id)
-    return found === undefined ? undefined : structuredClone(found)
+    return found === undefined || (!includeArchived && found.archivedAt !== undefined) ? undefined : structuredClone(found)
   }
 
   /** @inheritDoc */
-  circles(): readonly Circle[] {
+  circles(includeArchived = false): readonly Circle[] {
     this.assertOpen()
-    return [...this.domains.circle.table('records').entries()].map(([, row]) => structuredClone(row))
+    return [...this.domains.circle.table('records').entries()]
+      .flatMap(([, row]) => includeArchived || row.archivedAt === undefined ? [structuredClone(row)] : [])
   }
 
   /** @inheritDoc */
-  createRole(input: NewRole): Promise<Role> {
+  createRole(input: NewRole, authorize?: () => void): Promise<Role> {
     return this.serial(async () => {
-      if (this.domains.circle.table('records').get(input.circleId) === undefined) {
-        throw new OrgCircleNotFound(input.circleId)
-      }
+      this.requireActiveCircle(input.circleId)
       const name = requiredText(input.name, 'name')
       const purpose = requiredText(input.purpose, 'purpose')
       const accountabilities = labels(input.accountabilities, 'accountabilities')
@@ -112,6 +163,7 @@ export class OrgRegistry implements OrgService {
       }
       const id = input.id ?? this.mint(RoleId)
       const stored = await this.domains.role.transaction((tx) => {
+        authorize?.()
         if (tx.table('records').get(id) !== undefined) throw new OrgRoleExists(id)
         const role: Role = {
           id,
@@ -123,6 +175,24 @@ export class OrgRegistry implements OrgService {
         }
         tx.table('records').put(id, role)
         return role
+      })
+      return structuredClone(stored)
+    })
+  }
+
+  /** @inheritDoc */
+  updateRole(id: RoleId, patch: Pick<Role, 'name' | 'purpose' | 'accountabilities'>, authorize?: () => void): Promise<Role> {
+    return this.serial(async () => {
+      const stored = await this.domains.role.transaction((tx) => {
+        authorize?.()
+        const roles = tx.table('records')
+        const existing = roles.get(id)
+        if (existing === undefined) throw new OrgRoleNotFound(id)
+        this.requireActiveCircle(existing.circleId)
+        const updated = { ...existing, name: requiredText(patch.name, 'name'), purpose: requiredText(patch.purpose, 'purpose'),
+          accountabilities: labels(patch.accountabilities, 'accountabilities') }
+        roles.put(id, updated)
+        return updated
       })
       return structuredClone(stored)
     })
@@ -145,12 +215,13 @@ export class OrgRegistry implements OrgService {
   }
 
   /** @inheritDoc */
-  assign(roleId: RoleId, member: MemberRef): Promise<Assignment> {
+  assign(roleId: RoleId, member: MemberRef, authorize?: () => void): Promise<Assignment> {
     return this.serial(async () => {
-      this.requireRole(roleId)
+      this.requireActiveCircle(this.requireRole(roleId).circleId)
       const storedMember = checkedMember(member)
       const since = this.now()
       const stored = await this.domains.assignment.transaction((tx) => {
+        authorize?.()
         const table = tx.table('records')
         for (const [key, row] of table.entries()) {
           if (row.roleId !== roleId || row.until !== undefined) continue
@@ -166,12 +237,13 @@ export class OrgRegistry implements OrgService {
   }
 
   /** @inheritDoc */
-  handoffAssignment(expected: Assignment, member: MemberRef): Promise<Assignment> {
+  handoffAssignment(expected: Assignment, member: MemberRef, authorize?: () => void): Promise<Assignment> {
     const input = structuredClone(expected)
     const successor = checkedMember(member)
     return this.serial(async () => {
-      this.requireRole(input.roleId)
+      const role = this.requireRole(input.roleId)
       const result = await this.domains.assignment.transaction((tx) => {
+        authorize?.()
         const table = tx.table('records')
         const memberKey = (value: MemberRef): readonly string[] => value.kind === 'human'
           ? ['human', value.principal] : ['agent', value.resident]
@@ -182,6 +254,7 @@ export class OrgRegistry implements OrgService {
           if (!isDeepStrictEqual(receipt.expected, input)) throw new OrgAssignmentInvalid('the handoff receipt differs from the request')
           return receipt.result
         }
+        this.requireActiveCircle(role.circleId)
         const original = table.get(assignmentKey(input.roleId, input.since))
         const current = [...table.entries()].map(([, row]) => row)
           .find(row => row.roleId === input.roleId && row.until === undefined)
@@ -207,7 +280,7 @@ export class OrgRegistry implements OrgService {
   /** @inheritDoc */
   assignVacant(roleId: RoleId, member: MemberRef): Promise<Assignment> {
     return this.serial(async () => {
-      this.requireRole(roleId)
+      this.requireActiveCircle(this.requireRole(roleId).circleId)
       const storedMember = checkedMember(member)
       const stored = await this.domains.assignment.transaction((tx) => {
         const table = tx.table('records')
@@ -223,11 +296,12 @@ export class OrgRegistry implements OrgService {
   }
 
   /** @inheritDoc */
-  endAssignment(roleId: RoleId): Promise<Assignment> {
+  endAssignment(roleId: RoleId, authorize?: () => void): Promise<Assignment> {
     return this.serial(async () => {
       this.requireRole(roleId)
       const until = this.now()
       const stored = await this.domains.assignment.transaction((tx) => {
+        authorize?.()
         const table = tx.table('records')
         let found: Assignment | undefined
         for (const [key, row] of table.entries()) {
@@ -256,8 +330,7 @@ export class OrgRegistry implements OrgService {
   /** @inheritDoc */
   coordinatorOf(circleId: CircleId): MemberRef {
     this.assertOpen()
-    const circle = this.domains.circle.table('records').get(circleId)
-    if (circle === undefined) throw new OrgCircleNotFound(circleId)
+    const circle = this.requireActiveCircle(circleId)
     const role = this.domains.role.table('records').get(circle.coordinatorRole)
     if (role === undefined) throw new OrgRoleNotFound(circle.coordinatorRole)
     if (role.circleId !== circleId) throw new OrgCoordinatorMismatch(circleId, role.id)
@@ -275,7 +348,7 @@ export class OrgRegistry implements OrgService {
       for (const circleId of input.circleIds) {
         if (seen.has(circleId)) throw new OrgInvalid('a decision repeats a circle')
         seen.add(circleId)
-        if (this.domains.circle.table('records').get(circleId) === undefined) throw new OrgCircleNotFound(circleId)
+        this.requireActiveCircle(circleId)
       }
       const stored = await this.domains.decision.transaction((tx) => {
         const id = this.mint(DecisionRecordId)
@@ -341,6 +414,60 @@ export class OrgRegistry implements OrgService {
     await this.tail
   }
 
+  private changeCircle(
+    id: CircleId,
+    action: CircleHistoryEntry['action'],
+    options: CircleWriteOptions | undefined,
+    authorize: (() => void) | undefined,
+    change: (circle: Circle, tx: DomainTransaction<typeof circleDomainSpec>) => Circle,
+  ): Promise<Circle> {
+    return this.serial(async () => structuredClone(await this.domains.circle.transaction((tx) => {
+      authorize?.()
+      const table = tx.table('records')
+      const current = table.get(id)
+      if (current === undefined) throw new OrgCircleNotFound(id)
+      const revision = current.revision ?? 1
+      if (options?.expectedRevision !== undefined && options.expectedRevision !== revision) throw new OrgCircleChangeRefused('stale')
+      const updated = change(current, tx)
+      if (isDeepStrictEqual(updated, current)) return current
+      const next = { ...updated, revision: revision + 1 }
+      table.put(id, next)
+      this.recordCircle(tx, action, next, options?.actorId, { ...current, revision })
+      return next
+    })))
+  }
+
+  private editCircle(circle: Circle, patch: CirclePatch): Circle {
+    if (circle.archivedAt !== undefined) throw new OrgCircleChangeRefused('archived')
+    const parent = patch.parent === undefined ? circle.parent : patch.parent ?? undefined
+    if (parent !== undefined) {
+      let cursor: CircleId | undefined = parent
+      while (cursor !== undefined) {
+        if (cursor === circle.id) throw new OrgInvalid('circle parent cycle detected')
+        cursor = this.requireActiveCircle(cursor).parent
+      }
+    }
+    const { parent: _parent, ...current } = circle
+    return {
+      ...current,
+      name: patch.name === undefined ? circle.name : requiredText(patch.name, 'name'),
+      purpose: patch.purpose === undefined ? circle.purpose : requiredText(patch.purpose, 'purpose'),
+      domains: patch.domains === undefined ? circle.domains : labels(patch.domains, 'domains'),
+      ...(parent === undefined ? {} : { parent }),
+    }
+  }
+
+  private recordCircle(
+    tx: DomainTransaction<typeof circleDomainSpec>,
+    action: CircleHistoryEntry['action'],
+    after: Circle & { readonly revision: number },
+    actorId?: string,
+    before?: Circle,
+  ): void {
+    tx.table('history').put(circleHistoryKey(after.id, after.revision), { revision: after.revision, action, at: this.now(),
+      ...(actorId === undefined ? {} : { actorId }), ...(before === undefined ? {} : { before }), after })
+  }
+
   private async deliver(record: DecisionRecord): Promise<DecisionRecord> {
     const sender = escalationSender(record.rounds)
     const owner: MemberRef = { kind: 'human', principal: this.options.ownerPrincipal }
@@ -364,8 +491,17 @@ export class OrgRegistry implements OrgService {
     return structuredClone(stored)
   }
 
-  private requireRole(roleId: RoleId): void {
-    if (this.domains.role.table('records').get(roleId) === undefined) throw new OrgRoleNotFound(roleId)
+  private requireActiveCircle(id: CircleId): Circle {
+    const circle = this.domains.circle.table('records').get(id)
+    if (circle === undefined) throw new OrgCircleNotFound(id)
+    if (circle.archivedAt !== undefined) throw new OrgCircleChangeRefused('parent-unavailable')
+    return circle
+  }
+
+  private requireRole(roleId: RoleId): Role {
+    const role = this.domains.role.table('records').get(roleId)
+    if (role === undefined) throw new OrgRoleNotFound(roleId)
+    return role
   }
 
   private requireOpen(id: DecisionRecordId): DecisionRecord {
@@ -402,6 +538,10 @@ export class OrgRegistry implements OrgService {
     this.tail = run.then(() => undefined, () => undefined)
     return run
   }
+}
+
+function circleHistoryKey(id: CircleId, revision: number): string {
+  return JSON.stringify([id, revision])
 }
 
 function escalationBody(record: DecisionRecord): string {

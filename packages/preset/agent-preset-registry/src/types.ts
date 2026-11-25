@@ -24,6 +24,25 @@ export interface AgentPresetRoster {
   readonly presets: readonly AgentPresetRow[]
 }
 
+/** A profile-owned preset edited by the Settings form. Tools are fixed product capabilities. */
+export interface ManagedAgentPreset {
+  /** Stable profile-generated identity used by Sessions. */
+  readonly id: string
+  /** Preset name displayed in the roster and session picker. */
+  readonly name: string
+  /** Optional summary displayed alongside the name; empty omits it. */
+  readonly description: string
+  /** Literal system prompt text appended for Sessions using this preset. */
+  readonly instructions: string
+  /** File capabilities exposed through the profile’s filesystem permissions. */
+  readonly tools: readonly ManagedAgentTool[]
+  /** Omit from new selections while continuing to resolve Sessions that already use it. */
+  readonly archived?: boolean
+}
+
+/** File capabilities configurable without installing plugins. */
+export type ManagedAgentTool = 'read' | 'edit' | 'search'
+
 /** One preset's declared composition, rendered for reading. */
 export interface AgentPresetDocument {
   /** The preset the composition belongs to. */

@@ -45,9 +45,13 @@ const operations = {
   startSignIn: async () => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out' as const, attempt: null }),
   register: async () => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out' as const, attempt: null }),
   signInWithPassword: async () => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out' as const, attempt: null }),
+  requestPasswordReset: vi.fn(async () => 60), resetPassword: vi.fn(async () => undefined),
   startOAuth: async () => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out' as const, attempt: null }),
   cancelSignIn: async () => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out' as const, attempt: null }),
   copySignInLink: async () => undefined,
+  reopenSignInLink: vi.fn(async () => undefined),
+  readProfile: vi.fn(async () => 'QA Name'),
+  finishProfile: vi.fn(async () => undefined),
   listProviders: () => Promise.resolve([]),
   listModels: () => Promise.resolve([]),
   saveApiKey: () => Promise.resolve({ ok: true as const }),
@@ -55,11 +59,11 @@ const operations = {
 }
 
 describe('desktop welcome window', () => {
-  it.each(['darwin', 'win32', 'linux'] as const)('keeps the %s preview fixed-size and sandboxed', (platform) => {
+  it.each(['darwin', 'win32', 'linux'] as const)('opens a resizable, sandboxed %s welcome window', (platform) => {
     const options = welcomeWindowOptions(platform, resolveDesktopLocale('zh-CN'))
     expect(options).toMatchObject({
-      width: 600, height: 700, useContentSize: true, center: true, show: false,
-      resizable: false, maximizable: false, fullscreenable: false,
+      width: 1120, height: 760, minWidth: 480, minHeight: 560, useContentSize: true, center: true, show: false,
+      resizable: true, maximizable: false, fullscreenable: false,
       webPreferences: {
         nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true,
         additionalArguments: ['--dsh-welcome-locale=zh-CN'],
@@ -145,6 +149,25 @@ describe('desktop welcome window', () => {
     expect(copySignInLink).toHaveBeenCalledExactlyOnceWith('attempt')
     window.once.mock.calls[0]![1]()
     expect(electron.handlers.size).toBe(0)
+  })
+
+  it('fences password recovery to the owning frame and forwards only confirmed results', async () => {
+    const window = createWindow()
+    electron.create.mockReturnValue(window)
+    const requestPasswordReset = vi.fn(async (_email: string) => 45)
+    const resetPassword = vi.fn(async (_token: string, _password: string) => undefined)
+    await openWelcomeWindow(resolveDesktopLocale('en'), { ...operations, requestPasswordReset, resetPassword })
+    const own = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    const request = electron.handlers.get(WELCOME_IPC.requestReset)!
+    const reset = electron.handlers.get(WELCOME_IPC.resetPassword)!
+    await expect(request({ ...own, senderFrame: {} }, 'reader@example.com')).rejects.toThrow('unowned frame')
+    await expect(reset(own, 42, 'replacement')).rejects.toThrow('invalid password reset')
+    expect(requestPasswordReset).not.toHaveBeenCalled()
+    expect(resetPassword).not.toHaveBeenCalled()
+    await expect(request(own, 'reader@example.com')).resolves.toBe(45)
+    await reset(own, 'test-reset-code', 'replacement')
+    expect(requestPasswordReset).toHaveBeenCalledExactlyOnceWith('reader@example.com')
+    expect(resetPassword).toHaveBeenCalledExactlyOnceWith('test-reset-code', 'replacement')
   })
 
   it('does not show a superseded window when its delayed document finishes loading', async () => {

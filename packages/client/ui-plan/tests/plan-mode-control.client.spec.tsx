@@ -1,12 +1,8 @@
 // @vitest-environment jsdom
-/**
- * PlanChip over the `plan` projection: nothing renders while the capability
- * is absent or the effective target is the default mode; while plan mode is
- * the target, the chip executes /plan off and remains visible through failures
- * until the projection confirms the exit.
- */
+/** PlanChip follows the Host projection and keeps command failures visible. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { SessionProjectionMap } from '@moonweaveai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { PlanProjection } from '@moonweaveai/dsh-plan-mode/client'
@@ -19,32 +15,54 @@ afterEach(cleanup)
 
 // The framework-injected t seat, stubbed over the zh dictionaries (the default locale).
 const t: PlanChipProps['t'] = makeTranslate(zh, commonZh)
+type ProjectionKey = Extract<keyof SessionProjectionMap, string>
 
 function setup(
   plan: PlanProjection | undefined,
-  exitPlanMode = vi.fn(() => Promise.resolve<string | null>(null)),
+  setPlanMode = vi.fn(() => Promise.resolve<string | null>(null)),
   locked = false,
 ) {
   const store = createSnapshotStore<{ value: PlanProjection | undefined }>({ value: plan })
-  const useProjection = (_key: string, selector?: (v: unknown) => unknown) =>
-    bindSnapshotSelector(store)(s => (selector ?? (v => v))(s.value))
-  const props = { useProjection, locked, exitPlanMode, t } as unknown as PlanChipProps
+  const useSnapshot = bindSnapshotSelector(store)
+  function useProjection<K extends ProjectionKey>(key: K): SessionProjectionMap[K] | undefined
+  function useProjection<K extends ProjectionKey, S>(
+    key: K, select: (value: SessionProjectionMap[K] | undefined) => S,
+  ): S
+  function useProjection<K extends ProjectionKey, S>(
+    key: K, select?: (value: SessionProjectionMap[K] | undefined) => S,
+  ): SessionProjectionMap[K] | undefined | S {
+    return useSnapshot(({ value }) => {
+      const projections: Partial<SessionProjectionMap> = value === undefined ? {} : { plan: value }
+      return select === undefined ? projections[key] : select(projections[key])
+    })
+  }
+  const props: PlanChipProps = { useProjection, locked, setPlanMode, t }
   const view = render(<PlanChip {...props} />)
-  return { store, exitPlanMode, view }
+  return { store, setPlanMode, view }
 }
 
 const chip = () => screen.getByRole('button', { name: '计划模式已开启，按下关闭' })
 
 describe('PlanChip', () => {
-  it('renders nothing for an absent capability or a default-mode target', () => {
+  it('hides an absent capability and renders an inactive toggle for the default mode', () => {
     const absent = setup(undefined)
     expect(absent.view.container.innerHTML).toBe('')
     cleanup()
     const inactive = setup({ active: false, pending: false })
-    expect(inactive.view.container.innerHTML).toBe('')
+    expect(inactive.view.getByRole('button', { name: zh['chip.off.aria'] }).getAttribute('aria-pressed')).toBe('false')
     cleanup()
     const leaving = setup({ active: true, pending: true })
-    expect(leaving.view.container.innerHTML).toBe('')
+    expect(leaving.view.getByRole('button', { name: zh['chip.off.aria'] }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('requests plan mode without changing the displayed state before the projection', async () => {
+    const { store, setPlanMode } = setup({ active: false, pending: false })
+    const inactive = screen.getByRole('button', { name: zh['chip.off.aria'] })
+    fireEvent.click(inactive)
+    expect(setPlanMode).toHaveBeenCalledWith(true)
+    expect(inactive.getAttribute('aria-pressed')).toBe('false')
+    store.set({ value: { active: false, pending: true } })
+    await waitFor(() => { expect(chip().getAttribute('aria-pressed')).toBe('true') })
   })
 
   it('renders the Plan status for active and pending-entry targets', () => {
@@ -72,12 +90,12 @@ describe('PlanChip', () => {
 
   it('executes /plan off once and follows the projection down', async () => {
     let resolve!: (value: string | null) => void
-    const exitPlanMode = vi.fn(() => new Promise<string | null>((done) => { resolve = done }))
-    const { store } = setup({ active: true, pending: false }, exitPlanMode)
+    const setPlanMode = vi.fn(() => new Promise<string | null>((done) => { resolve = done }))
+    const { store } = setup({ active: true, pending: false }, setPlanMode)
     fireEvent.click(chip())
-    expect(exitPlanMode).toHaveBeenCalledTimes(1)
+    expect(setPlanMode).toHaveBeenCalledTimes(1)
     fireEvent.click(chip())
-    expect(exitPlanMode).toHaveBeenCalledTimes(1)
+    expect(setPlanMode).toHaveBeenCalledTimes(1)
     resolve(null)
     store.set({ value: { active: true, pending: true } })
     await waitFor(() => {
@@ -91,11 +109,11 @@ describe('PlanChip', () => {
   })
 
   it('surfaces admission and transport failures while staying visible', async () => {
-    const exitPlanMode = vi.fn()
+    const setPlanMode = vi.fn()
       .mockResolvedValueOnce('host said no')
       .mockRejectedValueOnce(new Error('network down'))
       .mockRejectedValueOnce('socket closed')
-    setup({ active: true, pending: false }, exitPlanMode)
+    setup({ active: true, pending: false }, setPlanMode)
     fireEvent.click(chip())
     expect((await screen.findByText('退出计划模式失败')).getAttribute('title')).toBe('host said no')
     expect(chip()).toBeTruthy()
@@ -118,8 +136,8 @@ describe('PlanChip', () => {
     expect(() => { resolve(null) }).not.toThrow()
 
     let reject!: (reason: unknown) => void
-    const exitPlanMode = vi.fn(() => new Promise<string | null>((_done, fail) => { reject = fail }))
-    const { view } = setup({ active: true, pending: false }, exitPlanMode)
+    const setPlanMode = vi.fn(() => new Promise<string | null>((_done, fail) => { reject = fail }))
+    const { view } = setup({ active: true, pending: false }, setPlanMode)
     fireEvent.click(chip())
     view.unmount()
     expect(() => { reject(new Error('late')) }).not.toThrow()

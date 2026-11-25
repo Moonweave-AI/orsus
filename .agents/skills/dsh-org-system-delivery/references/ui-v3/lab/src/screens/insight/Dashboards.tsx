@@ -26,25 +26,94 @@ type ChartKind = DashChartKind
 const NAMES_EN = ['Warp', 'Spindle', 'Weft', 'Bobbin', 'Shuttle']
 const NAMES_ZH = ['经线', '纱锭', '纬线', '梭芯', '飞梭']
 
-/** Metric sources a card can show; data is generated deterministically for the prototype. */
+/** Live workspace telemetry computed from the store so Dashboards stay 100% consistent with Org, Work, Goals & Signals. */
+function useLiveMetrics() {
+  const spaceId = useStore((s) => s.currentSpaceId)
+  const tasks = useStore((s) => s.c.tasks)
+  const residents = useStore((s) => s.c.residents)
+  const stories = useStore((s) => s.c.stories)
+  const objectives = useStore((s) => s.c.objectives)
+  const automations = useStore((s) => s.c.automations)
+
+  return useMemo(() => {
+    const spTasks = tasks.filter((x) => x.spaceId === spaceId && !x.deletedAt)
+    const tasksDone = spTasks.filter((x) => x.status === 'done').length
+    const tasksOpen = spTasks.filter((x) => x.status !== 'done' && x.status !== 'cancelled').length
+
+    const spRes = residents.filter((r) => r.spaceId === spaceId && !r.deletedAt && r.state !== 'archived')
+    const agentSpend = Math.round(spRes.reduce((acc, r) => acc + r.stats.cost, 0))
+    const agentBudget = Math.round(spRes.reduce((acc, r) => acc + r.budget, 0))
+
+    const spStories = stories.filter((st) => st.spaceId === spaceId && !st.deletedAt)
+    const urgentSignals = spStories.filter((st) => st.severity === 'urgent').length
+    const linkedSignals = spStories.filter((st) => Boolean(st.taskId)).length
+
+    const spGoals = objectives.filter((o) => o.spaceId === spaceId && !o.deletedAt)
+    const krPcts = spGoals.flatMap((o) => o.krs.map((k) => {
+      const span = k.target - k.start
+      return span === 0 ? 0 : Math.max(0, Math.min(100, Math.round(((k.current - k.start) / span) * 100)))
+    }))
+    const goalsAvg = krPcts.length === 0 ? 0 : Math.round(krPcts.reduce((a, b) => a + b, 0) / krPcts.length)
+    const goalsAtRisk = spGoals.filter((o) => o.confidence !== 'on-track').length
+
+    const spAuto = automations.filter((a) => a.spaceId === spaceId && !a.deletedAt)
+    const autoActive = spAuto.filter((a) => a.enabled).length
+
+    return {
+      tasksDone,
+      tasksOpen,
+      tasksTotal: spTasks.length,
+      agentSpend,
+      agentBudget,
+      agentCount: spRes.length,
+      agentNamesEn: spRes.slice(0, 5).map((r) => (typeof r.name === 'string' ? r.name : r.name.en)),
+      agentNamesZh: spRes.slice(0, 5).map((r) => (typeof r.name === 'string' ? r.name : r.name.zh)),
+      urgentSignals,
+      totalSignals: spStories.length,
+      linkedSignals,
+      goalsAvg,
+      goalsAtRisk,
+      goalsTotal: spGoals.length,
+      autoActive,
+    }
+  }, [spaceId, tasks, residents, stories, objectives, automations])
+}
+
+/** Metric sources a card can show; key workspace metrics pull live values from the store. */
 const SOURCES: { id: string; en: string; zh: string; unit: string; base: number; stat: string; partsEn: string[]; partsZh: string[] }[] = [
   { id: 'tasks', en: 'Tasks done', zh: '已完成任务', unit: '', base: 6, stat: '9', partsEn: ['Atlas 2.0', 'Billing', 'Research', 'Q4 close', 'Growth'], partsZh: ['Atlas 2.0', '计费', '客户研究', 'Q4 结账', '增长'] },
+  { id: 'spend', en: 'Agent spend', zh: '智能体开销', unit: '$', base: 40, stat: '$440', partsEn: NAMES_EN, partsZh: NAMES_ZH },
+  { id: 'signals', en: 'Active signals', zh: '活跃信号', unit: '', base: 8, stat: '8', partsEn: ['Urgent', 'Watch', 'Info', 'Converted', 'Saved'], partsZh: ['紧急', '关注', '信息', '已转任务', '已收藏'] },
+  { id: 'goals', en: 'Goal completion', zh: '目标平均进度', unit: '%', base: 62, stat: '62%', partsEn: ['On track', 'At risk', 'Off track', 'Completed', 'New'], partsZh: ['正常推进', '存在风险', '已偏离', '已完成', '新建'] },
   { id: 'signups', en: 'Qualified signups', zh: '合格注册', unit: '', base: 150, stat: '175', partsEn: ['Content', 'Partners', 'Direct', 'Referral', 'Paid'], partsZh: ['内容', '合作伙伴', '直接访问', '推荐', '付费'] },
-  { id: 'spend', en: 'Agent spend', zh: '智能体开销', unit: '$', base: 40, stat: '$562', partsEn: NAMES_EN, partsZh: NAMES_ZH },
-  { id: 'builds', en: 'Builds per day', zh: '每日构建数', unit: '', base: 14, stat: '14', partsEn: ['Passed', 'Retried', 'Failed', 'Cancelled', 'Skipped'], partsZh: ['通过', '重试', '失败', '已取消', '已跳过'] },
-  { id: 'traffic', en: 'Traffic', zh: '流量', unit: '', base: 900, stat: '12.4k', partsEn: ['Search', 'Direct', 'Social', 'Referral', 'Email'], partsZh: ['搜索', '直接访问', '社交', '引荐', '邮件'] },
 ]
+
+function drillRouteForCard(title: string): string | undefined {
+  if (/spend|cost|budget|开销|成本|预算/i.test(title)) return ROUTES.members
+  if (/task|bug|build|任务|缺陷|构建/i.test(title)) return ROUTES.work
+  if (/signal|alert|信号|告警/i.test(title)) return ROUTES.signals
+  if (/goal|okr|target|目标/i.test(title)) return ROUTES.goals
+  return undefined
+}
 const series = (base: number, n: number, seed: number): number[] => Array.from({ length: n }, (_, i) => Math.max(1, Math.round(base * (1 + Math.sin((i + seed) / 1.9) * 0.22 + (i / n) * 0.25 + ((i * 7 + seed) % 5) * 0.02))))
 
 function AddCard({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (c: DashCard) => Promise<void> }) {
   const t = useT()
   const lang = useLang()
+  const live = useLiveMetrics()
   const [type, setType] = useState<'stat' | ChartKind>('area')
   const [src, setSrc] = useState('tasks')
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (open) { setType('area'); setSrc('tasks'); setTitle('') } }, [open])
-  const source = SOURCES.find((x) => x.id === src) ?? (SOURCES[0] as (typeof SOURCES)[number])
+  const baseSource = SOURCES.find((x) => x.id === src) ?? (SOURCES[0] as (typeof SOURCES)[number])
+  const source = useMemo(() => {
+    if (baseSource.id === 'tasks') return { ...baseSource, stat: String(live.tasksDone), base: Math.max(2, live.tasksDone) }
+    if (baseSource.id === 'spend') return { ...baseSource, stat: `$${live.agentSpend}`, base: Math.max(10, Math.round(live.agentSpend / 10)), partsEn: live.agentNamesEn.length ? live.agentNamesEn : NAMES_EN, partsZh: live.agentNamesZh.length ? live.agentNamesZh : NAMES_ZH }
+    if (baseSource.id === 'signals') return { ...baseSource, stat: String(live.totalSignals), base: Math.max(2, live.totalSignals) }
+    if (baseSource.id === 'goals') return { ...baseSource, stat: `${live.goalsAvg}%`, base: Math.max(10, live.goalsAvg) }
+    return baseSource
+  }, [baseSource, live])
   const submit = async (): Promise<void> => {
     setBusy(true)
     const name = title.trim() || (lang === 'zh' ? source.zh : source.en)
@@ -117,10 +186,19 @@ function DashCell({ c, i, span, actions, arrange }: { c: DashCard; i: number; sp
     )
   }
   const kind = chartKind(c)
+  const drillTo = drillRouteForCard(loc(c.title, lang))
   return (
     <BentoCell bare span={span} className={css.chartCell ?? ''} data-kind={kind} data-i={i}>
       <Card className={css.chartCard}>
-        <CardHeader title={loc(c.title, lang)} actions={arrange ? actions : <span className={css.kindChip}>{t('dash.type.' + kind)}</span>} />
+        <CardHeader
+          title={loc(c.title, lang)}
+          actions={arrange ? actions : (
+            <span className={css.cardHeadRight}>
+              {drillTo && <Button size="sm" variant="ghost" onClick={() => { navigate(drillTo) }}>{lang === 'zh' ? '下钻查看' : 'Drill down'}</Button>}
+              <span className={css.kindChip}>{t('dash.type.' + kind)}</span>
+            </span>
+          )}
+        />
         <CardBody className={css.chartBody ?? ''}><DashChart card={c} index={i} /></CardBody>
       </Card>
       <span hidden>{fmt(0)}</span>
@@ -133,6 +211,7 @@ function Detail({ id }: { id: string }) {
   const lang = useLang()
   const f = useFormat()
   const d = useStore((s) => s.c.dashboards.find((x) => x.id === id))
+  const live = useLiveMetrics()
   const [arrange, setArrange] = useState(false)
   const [adding, setAdding] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -143,6 +222,21 @@ function Detail({ id }: { id: string }) {
   if (!d) return <Page title={t('dash.title')}><EmptyState icon={<IconAlertCircle size={20} />} title={t('dash.missing')} body={t('dash.missingBody')} primary={<Button onClick={back}>{t('dash.back')}</Button>} /></Page>
   const run = async (key: string, fn: () => Promise<unknown>): Promise<void> => { setBusy(key); try { await fn() } catch (e) { reportError(e, () => { void run(key, fn) }) } finally { setBusy(null) } }
   const saveCards = (cards: DashCard[]): Promise<unknown> => actions.dashboardPage.save(d.id, { cards })
+  const syncLiveCards = (): void => {
+    const next = d.cards.map((c) => {
+      if (c.kind !== 'stat') return c
+      const label = loc(c.title, lang)
+      if (/spend|cost|开销|成本/i.test(label)) return { ...c, value: `$${live.agentSpend}` }
+      if (/task|任务/i.test(label)) return { ...c, value: String(live.tasksDone) }
+      if (/signal|信号/i.test(label)) return { ...c, value: String(live.totalSignals) }
+      if (/goal|目标/i.test(label)) return { ...c, value: `${live.goalsAvg}%` }
+      return c
+    })
+    void run('sync', async () => {
+      await saveCards(next)
+      toast({ title: lang === 'zh' ? '已同步空间实时指标' : 'Synced live workspace metrics', tone: 'success' })
+    })
+  }
   const move = (i: number, dir: -1 | 1): void => { const cards = [...d.cards]; const j = i + dir; if (j < 0 || j >= cards.length) return; [cards[i], cards[j]] = [cards[j] as DashCard, cards[i] as DashCard]; void run('move', () => saveCards(cards)) }
   const remove = (c: DashCard): void => { const prev = d.cards; void run('rm', async () => { await saveCards(d.cards.filter((x) => x.id !== c.id)); toast({ title: t('dash.card.removed'), tone: 'info', durationMs: 8000, action: { label: t('common.undo'), onClick: () => { void actions.dashboardPage.save(d.id, { cards: prev }) } } }) }) }
   const del = async (): Promise<void> => { try { const { undoToken } = await actions.dashboardExt.remove(d.id); back(); toastUndo(t('dash.deleted', { name: loc(d.name, lang) }), undoToken) } catch (e) { reportError(e, () => { void del() }) } }
@@ -177,6 +271,7 @@ function Detail({ id }: { id: string }) {
         <section className={css.summary} aria-label={t('dash.summary')}>
           <Avatar kind="agent" name="Weft" size={24} />
           <p>{loc(d.summary, lang) || t('dash.summary.empty')}</p>
+          <Button size="sm" variant="ghost" loading={busy === 'sync'} onClick={syncLiveCards}>{lang === 'zh' ? '同步实时数据' : 'Sync live data'}</Button>
           <Tooltip label={t('dash.summary.hint')}><span><Button size="sm" variant="ghost" icon={<IconSparkle size={14} />} loading={busy === 'sum'} onClick={() => { void run('sum', () => actions.dashboardPage.rewriteSummary(d.id)) }}>{t('dash.rewrite')}</Button></span></Tooltip>
         </section>
         {arrange && <p className={css.muted}>{t('dash.arrange.hint')}</p>}
@@ -223,6 +318,8 @@ export function Dashboards({ params }: ScreenProps) {
   const f = useFormat()
   const all = useStore((s) => s.c.dashboards)
   const spaceId = useStore((s) => s.currentSpaceId)
+  const live = useLiveMetrics()
+  const zh = lang === 'zh'
   const list = useMemo(() => all.filter((d) => d.spaceId === spaceId && !d.deletedAt), [all, spaceId])
   const isNew = location.hash.includes('/dashboards/new')
   const id = params['id'] && !isNew ? params['id'] : undefined
@@ -233,6 +330,34 @@ export function Dashboards({ params }: ScreenProps) {
     <Page title={t('dash.title')} subtitle={t('dash.subtitle', { n: list.length })} {...(list.length > 0 ? { actions: newBtn } : {})}>
       <StateGate isEmpty={list.length === 0} skeleton={<LayoutSkeleton kpis={0} blocks={[1, 1, 1, 1]} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
         empty={<EmptyState illustration="dashboards" title={t('dash.empty.title')} body={t('dash.empty.body')} primary={newBtn} />}>
+        <section className={css.liveSection} aria-label={zh ? '实时运营总览' : 'Live operations pulse'}>
+          <div className={css.liveHead}>
+            <span className={css.liveTitle}>{zh ? '空间实时指标（点击下钻）' : 'Live workspace pulse (click to drill down)'}</span>
+            <span className={css.liveHint}>{zh ? '与工作、组织、目标和信号数据实时同步' : 'Synced live with Work, Org, Goals & Signals'}</span>
+          </div>
+          <BentoGrid columns={4}>
+            <BentoCell bare>
+              <button type="button" className={css.drillCard} onClick={() => { navigate(ROUTES.work) }}>
+                <KpiCard label={zh ? '任务完成进度' : 'Tasks completed'} value={live.tasksDone} unit={`/ ${live.tasksTotal}`} comparison={zh ? `${live.tasksOpen} 项进行中 · 点击查看工作` : `${live.tasksOpen} open · Open Work`} />
+              </button>
+            </BentoCell>
+            <BentoCell bare>
+              <button type="button" className={css.drillCard} onClick={() => { navigate(ROUTES.members) }}>
+                <KpiCard label={zh ? '智能体月度开销' : 'Agent monthly spend'} value={f.money(live.agentSpend)} comparison={zh ? `预算上限 ${f.money(live.agentBudget)} · ${live.agentCount} 名智能体` : `Budget ${f.money(live.agentBudget)} · ${live.agentCount} agents`} />
+              </button>
+            </BentoCell>
+            <BentoCell bare>
+              <button type="button" className={css.drillCard} onClick={() => { navigate(ROUTES.goals) }}>
+                <KpiCard label={zh ? '目标平均进度' : 'Goal completion'} value={live.goalsAvg} unit="%" delta={live.goalsAtRisk > 0 ? { text: zh ? `${live.goalsAtRisk} 项有风险` : `${live.goalsAtRisk} at risk`, tone: 'bad' } : { text: zh ? '全部正常' : 'All on track', tone: 'good' }} comparison={zh ? `共 ${live.goalsTotal} 项季度目标` : `${live.goalsTotal} objectives`} />
+              </button>
+            </BentoCell>
+            <BentoCell bare>
+              <button type="button" className={css.drillCard} onClick={() => { navigate(ROUTES.signals) }}>
+                <KpiCard label={zh ? '紧急信号待处理' : 'Urgent signals'} value={live.urgentSignals} unit={`/ ${live.totalSignals}`} delta={live.urgentSignals > 0 ? { text: zh ? '需关注' : 'Needs triage', tone: 'bad' } : { text: zh ? '平稳' : 'Calm', tone: 'good' }} comparison={zh ? `${live.linkedSignals} 条已转任务` : `${live.linkedSignals} converted to tasks`} />
+              </button>
+            </BentoCell>
+          </BentoGrid>
+        </section>
         <ul className={css.list}>
           {list.map((d, di) => {
             const stats = d.cards.filter((c) => c.kind === 'stat')

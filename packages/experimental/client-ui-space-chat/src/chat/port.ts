@@ -5,8 +5,10 @@
 
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type {
-  ChatChannelList, ChatConvertRequest, ChatConvertResult, ChatEscalateRequest, ChatEscalateResult, ChatFreezeRequest,
-  ChatFreezeResult, ChatPostRequest, ChatPostResult, ChatReassignRequest, ChatReassignResult, ChatTimeline, ChatTimelineRequest,
+  ChatAttachmentRequest, ChatFileInput, ChatReferencesRequest, ChatReferencesResult, ChatChannelList, ChatChannelView,
+  ChatConvertRequest, ChatConvertResult, ChatCreateChannelRequest,
+  ChatEscalateRequest, ChatEscalateResult, ChatFreezeRequest, ChatFreezeResult, ChatPostRequest, ChatPostResult,
+  ChatMarkReadRequest, ChatMarkReadResult, ChatReassignRequest, ChatReassignResult, ChatTimeline, ChatTimelineRequest,
 } from './types.ts'
 
 /** Client-side view of the `chatPage` Remote namespace. */
@@ -19,12 +21,44 @@ export interface SpaceChatPort {
   listChannels(signal?: AbortSignal): Promise<RemoteResult<ChatChannelList>>
 
   /**
+   * Create a channel that includes the signed-in member and optional additional members.
+   * @param request - scope kind, scope ref, and optional resident/human member ids.
+   * @param signal - cancels the call before the channel is stored.
+   * @returns the created channel view, or the failure the controller reported.
+   */
+  createChannel(request: ChatCreateChannelRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+
+  /**
    * Read one channel with its latest messages and bus cards.
    * @param request - the channel id.
    * @param signal - cancels the call when the channel changes or the page unmounts.
    * @returns the timeline, or the failure the controller reported.
    */
   getTimeline(request: ChatTimelineRequest, signal?: AbortSignal): Promise<RemoteResult<ChatTimeline>>
+
+  /**
+   * Advance the member's read position through a delivered channel message.
+   * @param request - channel and message to acknowledge.
+   * @param signal - cancels the call before the position is stored.
+   * @returns the channel's remaining unread count or a refusal.
+   */
+  markRead(request: ChatMarkReadRequest, signal?: AbortSignal): Promise<RemoteResult<ChatMarkReadResult>>
+
+  /**
+   * Read selected file bytes under current channel membership.
+   * @param request - channel, message, and attachment.
+   * @param signal - cancels the read.
+   * @returns the file bytes and metadata, or a refusal.
+   */
+  getAttachment(request: ChatAttachmentRequest, signal?: AbortSignal): Promise<RemoteResult<ChatFileInput>>
+
+  /**
+   * Discover content the current member may reference.
+   * @param request - channel and search query.
+   * @param signal - cancels the search.
+   * @returns bounded content references or a refusal.
+   */
+  listReferences(request: ChatReferencesRequest, signal?: AbortSignal): Promise<RemoteResult<ChatReferencesResult>>
 
   /**
    * Post a message as the signed-in member.

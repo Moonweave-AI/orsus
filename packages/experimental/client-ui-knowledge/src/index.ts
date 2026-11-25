@@ -7,7 +7,7 @@ import type { KnowledgeConfig } from './types.ts'
 
 export type {
   KnowledgeAnswer, KnowledgeAskRequest, KnowledgeCitation, KnowledgeConfig,
-  KnowledgeThreadRequest, KnowledgeWriteResult,
+  KnowledgeTaskRequest, KnowledgeThreadRequest, KnowledgeWriteResult,
 } from './types.ts'
 export { Config, inject, KnowledgeController }
 

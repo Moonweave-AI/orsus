@@ -294,6 +294,25 @@ it('shows conflicting command labels and preserves a blocked draft', async () =>
   expect(f.onError).toHaveBeenCalledWith('Already used by “Other action”')
 })
 
+it('reassigns a conflicted shortcut only after the user confirms both writes', async () => {
+  const other = 'other.toggle' as ShortcutCommandId
+  const f = await mount({ setup: (registry) => {
+    registry.register({ id: other, label: () => 'Other action', aliases: [], defaults: {
+      'desktop:macos': { code: 'KeyJ', modifiers: ['primary'] },
+    }, regions: ['page'], modals: [], resolve: () => ({ status: 'pass' }) })
+  } })
+  act(() => { f.persistence.setDefinitions(f.registry.definitions()) })
+  const review = screen.getByRole('button', { name: en.review })
+  fireEvent.click(review)
+  press('KeyJ')
+  expect(f.storage.write).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: en['replace-shortcut'] }))
+  await waitFor(() => { expect(f.onSaved).toHaveBeenCalledOnce() })
+  expect(f.storage.write).toHaveBeenCalledOnce()
+  expect(f.registry.config.getSnapshot().document.profiles['desktop:macos'])
+    .toMatchObject({ [id]: { code: 'KeyJ' }, [other]: null })
+})
+
 it.each(['reserved', 'conflict', 'unknown-conflict', 'empty-conflict'] as const)('shows the save-time %s diagnosis', async (status) => {
   const f = await mount({ result: async () => ({ status: 'conflict', snapshot: f.registry.config.getSnapshot(),
     ...(status === 'reserved' ? { issue: 'reserved' as const }

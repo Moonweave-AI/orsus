@@ -5,6 +5,7 @@
  */
 
 import type { SpaceChatError } from './errors.ts'
+import type { ChatAttachmentId } from './ids.ts'
 import type { Branded } from '@moonweaveai/dsh-brand'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { CircleId, EnvelopeId } from '@moonweaveai/dsh-experimental-agent-bus/types'
@@ -15,6 +16,7 @@ import type { DropReason, TriggerEvent } from '@moonweaveai/dsh-experimental-dut
 export type { BusEnvelope, BusThread, CircleId, EnvelopeId, SendReceipt, ThreadId } from '@moonweaveai/dsh-experimental-agent-bus/types'
 export type { MemberRef, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 export type { TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
+export { ChatAttachmentId } from './ids.ts'
 
 /** Identifies one chat channel. */
 export type ChannelId = Branded<'ChannelId'>
@@ -63,6 +65,8 @@ export interface ChatRef {
 
 /** One stored chat channel. */
 export interface ChatChannel {
+  /** Optional channel topic displayed to members. */
+  readonly topic?: string | undefined
   readonly id: ChannelId
   readonly scope: ChannelScope
   readonly members: readonly MemberRef[]
@@ -72,18 +76,39 @@ export interface ChatChannel {
 
 /** Fields a caller supplies to create a channel. The service mints the id. */
 export interface CreateChannelRequest {
+  /** Optional channel topic displayed to members. */
+  readonly topic?: string | undefined
   readonly scope: ChannelScope
   readonly members: readonly MemberRef[]
   readonly projectionOf?: CircleId
 }
 
+/** Selected bytes kept with a channel message and read only by authorized members. */
+export interface ChatFile {
+  readonly fileName: string
+  readonly mediaType: string
+  /** Canonical base64, as submitted by the sender. */
+  readonly data: string
+}
+
+/** Stored file bytes plus an id local to their message. */
+export interface ChatAttachment extends ChatFile {
+  readonly id: ChatAttachmentId
+}
+
 /** One stored chat message. */
 export interface ChatMessage {
+  /** Successful deliveries; each Session keeps its own access and turn history. */
+  readonly runs?: readonly Pick<ChatDelivered, 'resident' | 'sessionId' | 'via'>[] | undefined
   readonly id: ChatMessageId
   readonly channelId: ChannelId
   readonly author: MemberRef
   readonly content: string
   readonly refs: readonly ChatRef[]
+  /** Canonical content links, all verified for the author at send time. */
+  readonly referenceUrls?: readonly string[] | undefined
+  /** Files stored with this message. */
+  readonly attachments?: readonly ChatAttachment[] | undefined
   /** Bus envelope this row mirrors, when it is a projection. */
   readonly envelopeId?: EnvelopeId | undefined
   /** Epoch milliseconds. */
@@ -97,6 +122,10 @@ export interface PostMessageRequest {
   readonly channelId: ChannelId
   readonly content: string
   readonly refs?: readonly ChatRef[]
+  /** Host-validated canonical content links. */
+  readonly referenceUrls?: readonly string[]
+  /** Host-validated selected file bytes. */
+  readonly attachments?: readonly ChatFile[]
 }
 
 /**
@@ -247,11 +276,11 @@ export interface SpaceChatService {
    * duty-only targets are skipped with `duties-unavailable` because admission cannot run.
    * @param author - verified caller. Stored as the author and the only identity trusted: nothing in
    *   `request` can set or override it. Must be a channel member.
-   * @param request - channel, content, and optional refs. `task` refs are written only by `convertToTask`.
+   * @param request - channel, optional references and files, and text. At least one of text, file, or content reference is required.
    * @returns the stored message, the aggregate TriggerEvent, and per-resident results.
    * @throws SpaceChatError `channel-not-found` when the channel is unknown.
    * @throws SpaceChatError `not-member` when the author is not in the channel.
-   * @throws SpaceChatError `content-invalid` when content is blank.
+   * @throws SpaceChatError `content-invalid` when text, files, and content references are all absent.
    * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` ref is supplied.
    */
   postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>
@@ -265,6 +294,23 @@ export interface SpaceChatService {
    * @throws SpaceChatError `not-member` when `actor` is not in the channel.
    */
   messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[]
+
+  /**
+   * Count messages by other authors after the caller's read position in each of their channels.
+   * @param actor - verified human whose own counts are read.
+   * @returns current unread counts by accessible channel.
+   */
+  unreadCounts(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, number>
+
+  /**
+   * Advance the caller's position through a message in their channel, including that message.
+   * @param channelId - channel the caller has read.
+   * @param through - message in that channel, ordered as in the timeline.
+   * @param actor - verified human whose position can advance.
+   * @param authorize - optional live authorization recheck at publication.
+   * @returns remaining unread count in the acknowledged channel.
+   */
+  markRead(channelId: ChannelId, through: ChatMessageId, actor: Extract<MemberRef, { kind: 'human' }>, authorize?: () => void): Promise<number>
 
   /**
    * Create a task with a backlink to the message. This is the RPC entry. A message that already

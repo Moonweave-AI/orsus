@@ -33,6 +33,7 @@
   "dependencies": {
     "@js-temporal/polyfill": "0.5.1",
     "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",

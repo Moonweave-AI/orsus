@@ -1,26 +1,131 @@
-/* Base variables referenced by the token sheets and component CSS but defined
- * upstream (deepsuite theme/global.css) — supplied here so the composite
- * --dsw-font-* variables resolve and motion rides the upstream curve. Code
+/* Base variables referenced by the token sheets and component CSS — font
+ * stacks, radii, motion curves, typography roles, and density geometry. Code
  * font stack deliberately omits a bare `monospace` tail (Windows CJK falls
  * back to SimSun otherwise). */
 :root {
-  --dsh-font-family-text-default: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --dsh-font-family-text-default: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei UI',
+    'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
   --dsw-font-family: var(--dsh-font-family-text-default);
   --dsw-font-family-brand: 'Cantilune Display', 'Montserrat', var(--dsh-font-family-text-default);
-  --dsh-font-family-code-default: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas,
-    'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei';
+  --dsh-font-family-code-default: 'JetBrains Mono', 'SF Mono', ui-monospace, 'Fira Code', Consolas, 'Liberation Mono',
+    Menlo, 'PingFang SC', 'Microsoft YaHei UI';
   --ds-font-family-code: var(--dsh-font-family-code-default);
-  --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --ds-transition-duration: 0.2s;
-  --ds-transition-duration-fast: 0.1s;
-  --ds-transition-duration-slow: 0.3s;
-  --dsw-radius-xs: 4px;
+
+  /* Radii (concentric: inner = outer - inset). */
+  --dsw-radius-xs: 6px;
   --dsw-radius-sm: 8px;
-  --dsw-radius-md: 12px;
-  --dsw-radius-lg: 16px;
-  --dsw-radius-xl: 20px;
-  --dsw-radius-panel: 28px;
+  --dsw-radius-md: 10px;
+  --dsw-radius-lg: 12px;
+  --dsw-radius-xl: 16px;
+  --dsw-radius-panel: 16px;
+  --dsw-radius-2xl: 20px;
+  --dsx-radius-2xl: 20px;
+  --dsx-radius-pill: 9999px;
+
+  /* Motion. */
+  --dsx-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dsx-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --dsx-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dsx-dur-instant: 120ms;
+  --dsx-dur-quick: 160ms;
+  --dsx-dur-std: 220ms;
+  --dsx-dur-calm: 320ms;
+  --dsx-dur-slow: 420ms;
+  --dsx-exit-factor: 0.65;
+  --ds-ease-in-out: var(--dsx-ease-standard);
+  --ds-transition-duration: var(--dsx-dur-std);
+  --ds-transition-duration-fast: var(--dsx-dur-instant);
+  --ds-transition-duration-slow: var(--dsx-dur-calm);
+
+  /* Type roles (size / line-height, family). Latin tracking only under :lang(en). */
+  --dsx-track-display: 0;
+  --dsx-track-title: 0;
+  --dsx-track-section: 0;
+  --dsx-track-kpi: 0;
+  --dsx-features: 'cv11', 'ss03';
+  --dsx-features-num: 'cv11', 'ss03', 'tnum';
+  --dsx-body-lh: 22px;
+
+  /* Density: html[data-density] re-derives these. */
+  --dsx-h-md: 32px;
+  --dsx-row-h: 52px;
+  --dsx-table-row-h: 44px;
+  --dsx-nav-h: 32px;
+  --dsx-gap: 12px;
+  --dsx-page-pad: 28px;
+  --dsx-card-pad: 20px;
+  --dsx-rail-w: 56px;
+  --dsx-content-w: 720px;
+  --dsx-wide-w: 1120px;
+  --dsx-sidebar-w: 256px;
+
+  /* Fixed preset swatches (accent pickers, Space tiles). */
+  --dsx-on-accent: #fff;
+  --dsx-preset-indigo: #4f46e5;
+  --dsx-preset-violet: #7a3fd6;
+  --dsx-preset-teal: #0f766e;
+  --dsx-preset-green: #16722f;
+  --dsx-preset-amber: #9a5b00;
+  --dsx-preset-rose: #c2255c;
+}
+
+:root:lang(en) {
+  --dsx-track-display: -0.025em;
+  --dsx-track-title: -0.02em;
+  --dsx-track-section: -0.01em;
+  --dsx-track-kpi: -0.02em;
+}
+
+html[data-density='compact'],
+[data-density-scope='compact'] {
+  --dsx-h-md: 28px;
+  --dsx-row-h: 44px;
+  --dsx-table-row-h: 36px;
+  --dsx-nav-h: 28px;
+  --dsx-gap: 8px;
+  --dsx-page-pad: 20px;
+  --dsx-card-pad: 14px;
+}
+
+html[data-density='comfortable'],
+[data-density-scope='comfortable'] {
+  --dsx-h-md: 36px;
+  --dsx-row-h: 60px;
+  --dsx-table-row-h: 52px;
+  --dsx-nav-h: 36px;
+  --dsx-gap: 16px;
+  --dsx-page-pad: 36px;
+  --dsx-card-pad: 24px;
+}
+
+/* Derived control heights re-resolve wherever a density is applied. */
+:root,
+[data-density-scope] {
+  --dsx-h-sm: calc(var(--dsx-h-md) - 4px);
+  --dsx-h-lg: calc(var(--dsx-h-md) + 8px);
+  --dsx-h-input: calc(var(--dsx-h-md) + 4px);
+}
+
+/* Touch: 40px minimum targets. */
+@media (pointer: coarse) {
+  :root {
+    --dsx-h-md: 40px;
+    --dsx-nav-h: 40px;
+    --dsx-row-h: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dsx-dur-instant: 80ms;
+    --dsx-dur-quick: 80ms;
+    --dsx-dur-std: 80ms;
+    --dsx-dur-calm: 80ms;
+    --dsx-dur-slow: 80ms;
+    --ds-transition-duration: 80ms;
+    --ds-transition-duration-fast: 80ms;
+    --ds-transition-duration-slow: 80ms;
+  }
 }
 
 /* User font lists (--dsh-font-family-text/-code, written on body by the theme
@@ -29,8 +134,51 @@
 body {
   --dsw-font-family: var(--dsh-font-family-text, var(--dsh-font-family-text-default)), var(--dsh-font-family-text-default);
   --ds-font-family-code: var(--dsh-font-family-code, var(--dsh-font-family-code-default)), var(--dsh-font-family-code-default);
+  --dsx-type-display: 650 32px/38px var(--dsw-font-family);
+  --dsx-type-title: 640 24px/30px var(--dsw-font-family);
+  --dsx-type-section: 600 16px/24px var(--dsw-font-family);
+  --dsx-type-card: 600 14px/20px var(--dsw-font-family);
+  --dsx-type-body: 400 14px/22px var(--dsw-font-family);
+  --dsx-type-ui: 500 13px/20px var(--dsw-font-family);
+  --dsx-type-ui-regular: 400 13px/20px var(--dsw-font-family);
+  --dsx-type-meta: 450 12px/16px var(--dsw-font-family);
+  --dsx-type-meta-strong: 600 12px/16px var(--dsw-font-family);
+  --dsx-type-micro: 500 11px/14px var(--dsw-font-family);
+  --dsx-type-kpi: 650 30px/36px var(--dsw-font-family);
+  --dsx-type-kpi-hero: 650 40px/44px var(--dsw-font-family);
+  --dsx-type-mono: 400 12px/18px var(--dsw-font-family-mono, var(--ds-font-family-code));
   --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
   --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l4);
+  font-feature-settings: var(--dsx-features);
+  font-synthesis: none;
+  text-autospace: normal;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body:lang(zh) {
+  --dsx-body-lh: 24px;
+  --dsx-type-body: 400 14px/24px var(--dsw-font-family);
+  --dsx-type-title: 640 24px/34px var(--dsw-font-family);
+  --dsx-type-display: 650 32px/44px var(--dsw-font-family);
+}
+
+/* CJK: no italics, no negative tracking. */
+:lang(zh) em,
+:lang(zh) i {
+  font-style: normal;
+}
+
+/* Numbers that align or update use tabular figures. */
+.dsx-num,
+[data-tabular] {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: var(--dsx-features-num);
+}
+
+/* Product icons ship a 1px stroke attribute; v4/v5 draws every outline icon at 1.5px. */
+svg[stroke-width='1'] {
+  stroke-width: 1.5px;
 }
 
 [data-dsh-automatic-focus]:focus,

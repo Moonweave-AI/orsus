@@ -70,7 +70,7 @@ describe('ui-plugin-manager browser plugin', () => {
     const entry = b.slots.entries('main')[0]!
     assert(entry.store && 'create' in entry.store)
     const navigation = entry.store.create()
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
+    expect(navigation.getSnapshot()).toEqual({ tab: null, view: { kind: 'list' } })
     b.ctx.pluginNavigation.openBundle('dsh-navigation-test')
     expect(b.panelInfo.getSnapshot().activePanelId).toBe(PANEL_ID)
     expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
@@ -170,7 +170,9 @@ describe('ui-plugin-manager browser plugin', () => {
     const overlayFace = overlayInjected as PluginRefreshToastFace
     expect(overlayFace.hooks.pluginManager).toBe(face.hooks.pluginManager)
     expect(overlayFace.dismissNotice).toBe(face.dismissNotice)
-    expect(Object.keys(overlayFace).sort()).toEqual(['dismissNotice', 'hooks'])
+    expect(overlayFace.undoUninstall).toBe(face.undoUninstall)
+    expect(overlayFace.resolveText).toBe(face.resolveText)
+    expect(Object.keys(overlayFace).sort()).toEqual(['dismissNotice', 'hooks', 'resolveText', 'undoUninstall'])
     expect(Object.keys(overlayFace.hooks)).toEqual(['pluginManager'])
     const text = { en: 'Local tools', zh: '本地工具' }
     expect(face.resolveText(text)).toBe('本地工具')

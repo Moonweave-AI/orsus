@@ -91,6 +91,34 @@ test('routes authored links to an exact Session message, a whole Session, and a 
   expect(resolve.mock.calls).toEqual([conversation, message, pageRef].map(reference => [{ actorId: 'owner', reference }]))
 }, 60_000)
 
+test('opens a newly created page directly after the Host authorizes its identity', async ({ mock, start }) => {
+  const host = await api()
+  onTestFinished(host.dispose)
+  const space = await host.space.createSpace('Signal projects')
+  mock.load({ unary: {
+    'space/listSpaces': ok({ spaces: [space] }), 'space/watchMount': ok({ changed: 0 }), 'space/snapshot': host.api.snapshot,
+    'space/readBody': host.api.readBody, 'space/visitPage': host.api.visitPage, 'space/cite': host.api.cite, 'space/setCursor': host.api.setCursor,
+    'space/resolveContentReference': async (request: SpaceResolveContentReferenceRequest) =>
+      ok(await host.ctx.spaceController.resolveContentReference(request)),
+  } })
+  const client = await start()
+  const screen = getHookSnapshot(mainPanel(client).hooks, 'space')
+  await expect.poll(screen).toMatchObject({ status: 'ready', spaceId: space.id })
+  const created = await host.space.createPage({ spaceId: space.id, title: 'Review the signal', kind: 'content',
+    bodyKind: 'prose', mediaType: 'text/plain', text: 'Confirm the event with the team.' })
+  expect(client.ctx.uiSpaceSearch.pages().some(page => page.title === created.page.title)).toBe(false)
+  const cancelled = AbortSignal.abort(new Error('Story closed'))
+  await expect(client.ctx.uiSpaceOpenPage(space.id, created.page.id, cancelled)).rejects.toThrow('Story closed')
+  await client.ctx.uiSpaceOpenPage(space.id, created.page.id)
+  expect(screen()).toMatchObject({ pageId: created.page.id, spaceId: space.id, contentNavigation: { destination: 'page' } })
+  expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('spaces')
+  await client.ctx.uiSpaceOpenPage(space.id, created.page.id, undefined, created.revision.id)
+  expect(screen()).toMatchObject({
+    contentNavigation: { destination: 'reference' },
+    contentReference: { kind: 'page', pinned: true, reference: { revisionId: created.revision.id } },
+  })
+}, 60_000)
+
 test('refuses aborted and former-reader picker requests and reports a denied content link', async ({ mock, start }) => {
   const host = await api()
   onTestFinished(host.dispose)

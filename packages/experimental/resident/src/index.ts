@@ -7,13 +7,14 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-storage-domain'
+import type {} from '@moonweaveai/dsh-session-persistence'
 import type {} from '@moonweaveai/dsh-tools'
 import { ResidentMaintenance } from './maintenance.ts'
 import { ResidentControls } from './controls.ts'
 import { ResidentEpisodes, type EpisodeExtractionConfig } from './episodes.ts'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
-import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
+import { residentBindingForSession, ResidentSessionAncestry } from './binding.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'
 import { openResidentDomain } from './charter-migration.ts'
 import { validateResidentStore } from './integrity.ts'
@@ -34,6 +35,7 @@ export { charterPatchSchema } from './schema.ts'
 export type { CharterResolver } from './charter-resolvers.ts'
 export type { ApprovalVerdict, CharterIssue, CharterIssueKind, ProtectedField, RejectedApprovalVerdict } from './charter-types.ts'
 export { AUTONOMY_CAPS, PROTECTED_FIELDS } from './charter-types.ts'
+export { agentCapabilityConfigSchema } from './schema.ts'
 export type { ResidentDisplayNameResolver, ResidentIdentityFields, ResidentIdentityMessageReader } from './context.ts'
 export { residentIdentityFields } from './context.ts'
 export * from './errors.ts'
@@ -208,6 +210,12 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     }
   }, 'resident.storage')
   validateResidentStore(domain.table('residents'), domain.table('charter_revisions'), domain.table('resident_thread'))
+  const bindings = new ResidentSessionAncestry(
+    id => domain.table('resident_thread').get(id)?.residentId,
+    async (id, signal) => ctx.get('sessions')?.get(id)?.header
+      ?? (await ctx.get('sessionPersistence')?.stat(id, { signal }))?.header,
+  )
+  ctx.on('session/prepare-agent-use', (session, signal) => bindings.prepare(session, signal))
   const registry: ResidentRegistry = new ResidentRegistry(domain, config.maxResidents, ctx.logger, {
     openThread: (id, topic) => threads.openThread(id, topic),
     threads: id => threads.threads(id),
@@ -216,6 +224,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   const threads: ResidentThreads = new ResidentThreads({
     ctx,
     domain,
+    bindings,
     resident: id => registry.get(id),
     idleCloseMs: config.threadIdleCloseMinutes * 60_000,
     clock: options.clock,
@@ -232,15 +241,13 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
   const controls = new ResidentControls({
     ctx,
     domain,
+    bindings,
     clock: options.clock,
     resident: id => registry.get(id),
     verifyEditor: (id, approval) => registry.verifyEditor(id, approval),
     authorizedHumans: principals => registry.authorizedHumans(principals),
   })
   lifecycle.controls = controls
-  const bindings: ResidentBindingService = {
-    boundResidentId: session => domain.table('resident_thread').get(session)?.residentId,
-  }
   ctx.inject(['sessions'], accessCtx => accessCtx.sessions.registerUsePolicy((request) => {
     const session = request.operation === 'publish' || request.operation === 'execute-tool'
       ? request.session : accessCtx.sessions.get(request.sessionId)

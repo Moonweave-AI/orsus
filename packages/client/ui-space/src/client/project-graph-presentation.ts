@@ -23,7 +23,7 @@ export function projectGraphModel(graph: ProjectGraphResult, t: SpaceTranslate):
   const visible = new Set(nodes.map(node => node.id))
   return { nodes: nodes.map(node => ({ id: node.id,
     title: node.details['taskRole'] === 'verification' ? `${node.title} · ${projectGraphNodeLabel(node, t)}` : node.title, kind: node.kind,
-    tone: projectGraphNodeKinds.indexOf(node.kind) % 5, completion: node.state === 'accepted' || node.state === 'done' ? 1 : 0,
+    tone: projectGraphNodeKinds.indexOf(node.kind), completion: node.state === 'accepted' || node.state === 'done' ? 1 : 0,
     attention: node.details['recheckRequired'] === true || node.details['needsAttention'] === true
       || node.state === 'needs_attention' || node.state === 'failed', cycle: false,
     description: `${node.title}\n${projectGraphNodeLabel(node, t)}${node.state === null ? '' : ` · ${projectGraphState(node.state, t)}`}`,
@@ -31,6 +31,21 @@ export function projectGraphModel(graph: ProjectGraphResult, t: SpaceTranslate):
       : node.kind === 'project' || node.kind === 'phase' || node.kind === 'plan' ? 'roundRect' : node.kind === 'data-reference' ? 'rect' : 'circle',
   })), edges: graph.edges.filter(edge => visible.has(edge.source) && visible.has(edge.target)).map(edge => ({ ...edge,
     description: `${graph.nodes.find(node => node.id === edge.source)?.title ?? ''}\n${t(`projectGraph.edge.${edge.kind}`)} → ${graph.nodes.find(node => node.id === edge.target)?.title ?? ''}` })) }
+}
+
+/**
+ * Add one live neighborhood to the overview when both share an authorized graph revision.
+ * @param overview - current overview page.
+ * @param neighborhood - authorized expansion of one selected node.
+ * @returns an overview with deduplicated neighborhood nodes and edges.
+ */
+export function mergeProjectGraph(overview: ProjectGraphResult, neighborhood: ProjectGraphResult): ProjectGraphResult {
+  if (overview.graphRevision !== neighborhood.graphRevision || overview.projectId !== neighborhood.projectId) return overview
+  return {
+    ...overview,
+    nodes: [...new Map([...overview.nodes, ...neighborhood.nodes].map(node => [node.id, node])).values()],
+    edges: [...new Map([...overview.edges, ...neighborhood.edges].map(edge => [edge.id, edge])).values()],
+  }
 }
 
 /**

@@ -5,9 +5,11 @@ import type { AccountDetails, AccountOAuthProvider, AccountView, SignInAttemptId
 import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { ThemeSnapshot } from '@moonweaveai/dsh-client-ui-theme/client'
 import type { PlatformPages } from './platform-pages.ts'
+import type { PasswordRecoveryActions } from './PasswordRecovery.tsx'
 import { AccountAvatar } from './AccountAvatar.tsx'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
+import { formatBalance } from './formatBalance.ts'
 import type { BonusNotice } from './bonus-notices.ts'
 import { ProfileHome } from './ProfileHome.tsx'
 import { SignOutDialog } from './SignOutDialog.tsx'
@@ -86,7 +88,9 @@ export interface AccountSectionInjected {
   /** @param email - new account address. @param password - chosen secret. */
   registerAccount: (email: string, password: string) => Promise<void>
   /** @param email - existing account address. @param password - account secret. */
-  signInWithPassword: (email: string, password: string) => Promise<void>
+  signInWithPassword: (email: string, password: string) => Promise<number | void>
+  /** Password recovery over the account Remote namespace. */
+  recovery: PasswordRecoveryActions
   /** @param provider - external account provider. @param intent - create an account or enter one. */
   startOAuth: (provider: AccountOAuthProvider, intent: 'login' | 'register') => Promise<void>
   /** @param id - attempt to cancel. @returns after cancellation or an already-admitted commit. */
@@ -108,7 +112,8 @@ export type AccountSectionProps =
   PropsRuntime<'settings.section'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>
 /** @param props - localized actions, account subscription, and the shared Platform page channel. @returns account settings UI. */
 export function AccountSection({
-  t, useAccount, useTheme, showLogin, cancel, avatarFailed, loadUsage, updateProfile, fullPage, signOut, hasRunningAccountTasks,
+  t, useAccount, useTheme, showLogin, cancel, avatarFailed, loadUsage, updateProfile,
+  fullPage, signOut, hasRunningAccountTasks, openPlatformPage,
 }: AccountSectionProps) {
   const { view: state, details, avatar, failed: streamFailed } = useAccount(value => value)
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
@@ -144,6 +149,11 @@ export function AccountSection({
     </section>
   )
   const showProfile = signedIn && !active
+  const balance = details?.balance
+  const walletRows = balance?.status === 'ready' ? [
+    { id: 'recharge', label: t('balance'), wallets: balance.value },
+    { id: 'bonus', label: t('bonusBalance'), wallets: balance.bonusWallets },
+  ].filter(row => row.wallets.length > 0) : []
   return (
     <section className={css.section} aria-label={t('nav')}>
       {!showProfile && <div className={css.card}>
@@ -168,7 +178,21 @@ export function AccountSection({
       {signedIn && <>
         <ProfileHome loadUsage={loadUsage} name={profile?.name ?? null} contact={profile?.contact ?? null}
           avatar={avatar} avatarFailed={avatarFailed} {...(updateProfile === undefined ? {} : { updateProfile })} t={t} />
+        {balance?.status === 'not-provided' && <div className={css.status} role="status">{t('balanceNotProvided')}</div>}
         <UsageBoard loadUsage={loadUsage} t={t} />
+        {balance?.status === 'ready' && <section className={css.balance} aria-label={t('walletTitle')}>
+          <header className={css.walletHead}>
+            <div><h3>{t('walletTitle')}</h3><p>{t('walletDescription')}</p></div>
+            {openPlatformPage !== undefined
+              ? <Button variant="ghost" size="sm" onClick={() => { openPlatformPage('top-up', () => {}) }}>{t('topUp')}</Button>
+              : state.links.topUpUrl !== '' && <a className={css.linkButton} href={state.links.topUpUrl} target="_blank" rel="noreferrer">{t('topUp')}</a>}
+          </header>
+          {walletRows.length > 0 && <dl className={css.walletKpis}>
+            {walletRows.map(row => <div key={row.id}><dt>{row.label}</dt>
+              <dd>{row.wallets.map(wallet => formatBalance(wallet.balance, wallet.currency === 'CNY' ? '¥' : '$')).join(' · ')}</dd>
+            </div>)}
+          </dl>}
+        </section>}
         {fullPage && <div className={css.actions}><Button variant="outline" disabled={busy} onClick={() => {
           void run(async () => { setSignOutImpact(await hasRunningAccountTasks().catch(() => 'unknown' as const)) })
         }}>{t('signOut')}</Button></div>}

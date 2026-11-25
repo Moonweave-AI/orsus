@@ -1,5 +1,6 @@
 /** Host tests for the Planner controller: authorization, date properties, and capacity lanes. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { Context } from '@moonweaveai/cordis'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
@@ -7,7 +8,8 @@ import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { setAuthorizedSpaceProperty, SpaceStateError } from '@moonweaveai/dsh-space'
 import * as plugin from '../src/index.ts'
 import { PlannerController, type PlannerControllerConfig } from '../src/planner/controller.ts'
-import type { PlannerPlaceRequest } from '../src/planner/types.ts'
+import { plannerBlockDomain } from '../src/planner/block-storage.ts'
+import { PlannerBlockId, type PlannerPlaceRequest } from '../src/planner/types.ts'
 
 vi.mock('@moonweaveai/dsh-experimental-space-peer-auth', () => ({ verifiedSpaceMember: vi.fn() }))
 
@@ -36,7 +38,10 @@ interface TaskInput {
   readonly status?: string | null
   readonly kind?: string
   readonly lifecycle?: string
-  readonly owner?: string
+  readonly owner?: string | null
+  readonly createdBy?: string
+  readonly primaryProjectId?: string
+  readonly assigneeAgentId?: string
   readonly principalKind?: string
   readonly verificationFor?: unknown
   readonly omitMeta?: boolean
@@ -48,6 +53,7 @@ interface TaskInput {
 
 interface Options {
   readonly tasks?: readonly TaskInput[]
+  readonly projects?: readonly { readonly projectId: string; readonly purpose?: 'inbox' }[]
   readonly properties?: readonly { readonly id: string; readonly type: string }[]
   readonly pageProperties?: Readonly<Record<string, readonly { readonly id: string; readonly type: string }[]>>
   readonly residents?: readonly ResidentView[]
@@ -79,7 +85,7 @@ function resident(id: string, patch: { state?: ResidentView['state']; spaceId?: 
   } as never
 }
 
-function fixture(options: Options = {}) {
+async function fixture(options: Options = {}, media?: MemoryStorageMedia) {
   const ctx = new Context()
   roots.push(ctx)
   const invocation = 'invocation' in options ? options.invocation : { peer: {} }
@@ -90,12 +96,15 @@ function fixture(options: Options = {}) {
     pages: tasks.map(task => ({
       id: task.id, kind: task.kind ?? 'task', lifecycle: task.lifecycle ?? 'active', status: task.status === undefined ? 'queued' : task.status,
       title: task.title ?? task.id, parentId: task.parentId === undefined ? 'database-1' : task.parentId,
+      assigneeAgentId: task.assigneeAgentId ?? null,
     })),
     taskMeta: tasks.filter(task => task.omitMeta !== true).map(task => ({
       pageId: task.id,
-      ownerPrincipalId: task.owner ?? ME,
+      ownerPrincipalId: task.owner === undefined ? ME : task.owner,
       ...(task.verificationFor === undefined ? {} : { verificationFor: task.verificationFor }),
     })),
+    projects: options.projects ?? [],
+    taskRelations: tasks.map(task => ({ taskPageId: task.id, primaryProjectId: task.primaryProjectId ?? null })),
     principals: options.principals ?? [{
       id: ME,
       kind: tasks.find(task => task.principalKind !== undefined)?.principalKind ?? 'local-user',
@@ -108,7 +117,7 @@ function fixture(options: Options = {}) {
       ...tasks.flatMap((task) => {
         if (task.omitPageMeta === true) return []
         if (task.bareMeta === true) return [{ pageId: task.id }]
-        return [{ pageId: task.id, properties: options.pageProperties?.[task.id] ?? [] }]
+        return [{ pageId: task.id, createdBy: task.createdBy, properties: options.pageProperties?.[task.id] ?? [] }]
       }),
     ],
     databases: [
@@ -144,7 +153,9 @@ function fixture(options: Options = {}) {
       blockEndPropertyId: options.config?.blockEndPropertyId ?? 'end',
     },
   }
-  return { controller: new PlannerController(ctx, config), ctx, setProperty, ledger, snapshot, assertPageAction }
+  await mountMemoryStorageDomain(ctx, media === undefined ? {} : { media })
+  const blocks = await ctx.storageDomain.open(plannerBlockDomain)
+  return { controller: new PlannerController(ctx, { ...config, blocks }), ctx, blocks, setProperty, ledger, snapshot, assertPageAction }
 }
 
 const signal = () => new AbortController().signal
@@ -154,20 +165,20 @@ const request = (patch: Partial<PlannerPlaceRequest> = {}): PlannerPlaceRequest 
 
 describe('authorization', () => {
   it('refuses a call outside a Remote invocation', async () => {
-    const { controller } = fixture({ invocation: undefined })
+    const { controller } = await fixture({ invocation: undefined })
     await expect(controller.getView(signal())).rejects.toMatchObject({ code: 'planner/unauthenticated', details: { reason: 'invocation context is missing' } })
   })
 
   it('refuses a peer that is not a signed-in member', async () => {
     vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
-    const { controller } = fixture()
+    const { controller } = await fixture()
     await expect(controller.place(request(), signal())).rejects.toMatchObject({ code: 'planner/unauthenticated' })
   })
 })
 
 describe('the view', () => {
   it('lists the member\'s active tasks and reads stored date texts', async () => {
-    const { controller, snapshot } = fixture({
+    const { controller, snapshot } = await fixture({
       tasks: [
         { id: 'b', title: 'Beta', values: [{ propertyId: 'start', text: START }, { propertyId: 'end', text: END }] },
         { id: 'a', title: 'Alpha', values: [{ propertyId: 'start', text: '' }, { propertyId: 'end', text: 'not-a-date' }] },
@@ -199,7 +210,7 @@ describe('the view', () => {
   })
 
   it('orders equal titles by id and reads a task with no property schema', async () => {
-    const { controller } = fixture({
+    const { controller } = await fixture({
       tasks: [
         { id: 'z', title: 'Twin' },
         { id: 'y', title: 'Twin' },
@@ -213,14 +224,14 @@ describe('the view', () => {
   })
 
   it('skips a task whose owner is not a human member of the space', async () => {
-    const agent = fixture({ tasks: [{ id: 'task-1', principalKind: 'agent' }] })
+    const agent = await fixture({ tasks: [{ id: 'task-1', principalKind: 'agent' }] })
     expect((await agent.controller.getView(signal())).tasks).toEqual([])
-    const missing = fixture({ principals: [] })
+    const missing = await fixture({ principals: [] })
     expect((await missing.controller.getView(signal())).tasks).toEqual([])
   })
 
   it('prefers a page date property over the database column and accepts an account owner', async () => {
-    const { controller } = fixture({
+    const { controller } = await fixture({
       tasks: [{
         id: 'task-1', title: 'Owned', principalKind: 'account',
         values: [{ propertyId: 'start', text: '2026-11-12T17:00:00Z' }, { propertyId: 'end', text: END }],
@@ -234,15 +245,15 @@ describe('the view', () => {
   })
 
   it('reports the property ids as unset when they are blank or the same', async () => {
-    const blank = fixture({ config: { blockStartPropertyId: '  ', blockEndPropertyId: 'end' } })
+    const blank = await fixture({ config: { blockStartPropertyId: '  ', blockEndPropertyId: 'end' } })
     expect((await blank.controller.getView(signal())).propertiesConfigured).toBe(false)
-    const same = fixture({ config: { blockStartPropertyId: 'start', blockEndPropertyId: ' start ' } })
+    const same = await fixture({ config: { blockStartPropertyId: 'start', blockEndPropertyId: ' start ' } })
     expect((await same.controller.getView(signal())).propertiesConfigured).toBe(false)
     expect((await same.controller.getView(signal())).tasks[0]).toMatchObject({ startText: null, endText: null })
   })
 
   it('hides a resident the member cannot read and sums today\'s cost', async () => {
-    const { controller, ledger } = fixture({
+    const { controller, ledger } = await fixture({
       residents: [
         resident('a', { budget: { dailyCostLimitUsd: 10, dailyTokenLimit: 20 } }),
         resident('archived', { state: 'archived' }),
@@ -269,7 +280,7 @@ describe('the view', () => {
   })
 
   it('reads duty maxConcurrentThreads and ignores other plugins and invalid values', async () => {
-    const { controller, ctx } = fixture({ residents: [resident('a')] })
+    const { controller, ctx } = await fixture({ residents: [resident('a')] })
     function duty(_ctx: Context, _config: { readonly maxConcurrentThreads?: number } | string) {}
     function other(_ctx: Context, _config: { readonly maxConcurrentThreads?: number }) {}
     await ctx.plugin(other, { maxConcurrentThreads: 9 })
@@ -281,12 +292,12 @@ describe('the view', () => {
   })
 
   it('propagates a persona read that is not a Space refusal', async () => {
-    const { controller } = fixture({ residents: [resident('a')], brokenPersona: true })
+    const { controller } = await fixture({ residents: [resident('a')], brokenPersona: true })
     await expect(controller.getView(signal())).rejects.toThrow('registry offline')
   })
 
   it('uses current task and persona access after a delayed ledger read', async () => {
-    const { controller, ledger, snapshot, assertPageAction } = fixture({ residents: [resident('visible')] })
+    const { controller, ledger, snapshot, assertPageAction } = await fixture({ residents: [resident('visible')] })
     const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
     ledger.mockReturnValueOnce(read.promise)
     const pending = controller.getView(signal())
@@ -301,7 +312,7 @@ describe('the view', () => {
   it('stops when the caller aborts before or after the lanes are read', async () => {
     const early = new AbortController()
     early.abort()
-    const { controller } = fixture({ residents: [resident('a')] })
+    const { controller } = await fixture({ residents: [resident('a')] })
     await expect(controller.getView(early.signal)).rejects.toMatchObject({ name: 'AbortError' })
     const controllerSignal = new AbortController()
     const pending = controller.getView(controllerSignal.signal)
@@ -312,7 +323,7 @@ describe('the view', () => {
 
 describe('placing a block', () => {
   it('writes the canonical start and then the end', async () => {
-    const { controller, setProperty } = fixture({
+    const { controller, setProperty } = await fixture({
       tasks: [{ id: 'task-1', values: [{ propertyId: 'start', text: 'old-start' }, { propertyId: 'end', text: 'old-end' }] }],
     })
     await expect(controller.place(request({
@@ -323,75 +334,75 @@ describe('placing a block', () => {
   })
 
   it('fails a missing or non-date property before writing', async () => {
-    const missing = fixture({ properties: [{ id: 'end', type: 'date' }] })
+    const missing = await fixture({ properties: [{ id: 'end', type: 'date' }] })
     await expect(missing.controller.place(request(), signal())).rejects.toMatchObject({
       code: 'planner/place-failed', details: { message: "property 'start' does not belong to this page" },
     })
     expect(missing.setProperty).not.toHaveBeenCalled()
-    const typed = fixture({ properties: [{ id: 'start', type: 'date' }, { id: 'end', type: 'text' }] })
+    const typed = await fixture({ properties: [{ id: 'start', type: 'date' }, { id: 'end', type: 'text' }] })
     await expect(typed.controller.place(request(), signal())).rejects.toMatchObject({
       details: { message: "property 'end' is not a date" },
     })
     expect(typed.setProperty).not.toHaveBeenCalled()
-    const pageDate = fixture({
+    const pageDate = await fixture({
       pageProperties: { 'task-1': [{ id: 'start', type: 'date' }, { id: 'end', type: 'date' }] },
       properties: [{ id: 'start', type: 'text' }, { id: 'end', type: 'text' }],
     })
     await expect(pageDate.controller.place(request(), signal())).resolves.toMatchObject({ pageId: 'task-1' })
-    const pageText = fixture({
+    const pageText = await fixture({
       pageProperties: { 'task-1': [{ id: 'start', type: 'text' }] },
       properties: [{ id: 'start', type: 'date' }, { id: 'end', type: 'date' }],
     })
     await expect(pageText.controller.place(request(), signal())).rejects.toMatchObject({
       details: { message: "property 'start' is not a date" },
     })
-    const root = fixture({ tasks: [{ id: 'task-1', parentId: null }], pageProperties: { 'task-1': [{ id: 'start', type: 'date' }, { id: 'end', type: 'date' }] } })
+    const root = await fixture({ tasks: [{ id: 'task-1', parentId: null }], pageProperties: { 'task-1': [{ id: 'start', type: 'date' }, { id: 'end', type: 'date' }] } })
     await expect(root.controller.place(request(), signal())).resolves.toMatchObject({ pageId: 'task-1' })
-    const orphan = fixture({ tasks: [{ id: 'task-1', parentId: 'missing-db', omitPageMeta: true }] })
+    const orphan = await fixture({ tasks: [{ id: 'task-1', parentId: 'missing-db', omitPageMeta: true }] })
     await expect(orphan.controller.place(request(), signal())).rejects.toMatchObject({ code: 'planner/place-failed' })
-    const bare = fixture({ tasks: [{ id: 'task-1', parentId: null, bareMeta: true }] })
+    const bare = await fixture({ tasks: [{ id: 'task-1', parentId: null, bareMeta: true }] })
     await expect(bare.controller.place(request(), signal())).rejects.toMatchObject({ code: 'planner/place-failed' })
   })
 
   it('fails an empty or duplicate property id before writing', async () => {
-    const start = fixture({ config: { blockStartPropertyId: ' ', blockEndPropertyId: 'end' } })
+    const start = await fixture({ config: { blockStartPropertyId: ' ', blockEndPropertyId: 'end' } })
     await expect(start.controller.place(request(), signal())).rejects.toMatchObject({ code: 'planner/place-failed' })
-    const end = fixture({ config: { blockStartPropertyId: 'start', blockEndPropertyId: '' } })
+    const end = await fixture({ config: { blockStartPropertyId: 'start', blockEndPropertyId: '' } })
     await expect(end.controller.place(request(), signal())).rejects.toMatchObject({
       details: { message: "property '' does not belong to this page" },
     })
-    const same = fixture({ config: { blockStartPropertyId: 'start', blockEndPropertyId: 'start' } })
+    const same = await fixture({ config: { blockStartPropertyId: 'start', blockEndPropertyId: 'start' } })
     await expect(same.controller.place(request(), signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'properties' } })
     expect(same.setProperty).not.toHaveBeenCalled()
   })
 
   it('rejects a request that is not a forward instant on an eligible task', async () => {
-    const { controller, setProperty } = fixture()
+    const { controller, setProperty } = await fixture()
     await expect(controller.place(request({ pageId: '  ' }), signal())).rejects.toMatchObject({ details: { reason: 'task' } })
     await expect(controller.place(request({ start: 'tomorrow' }), signal())).rejects.toMatchObject({ details: { reason: 'instant' } })
     await expect(controller.place(request({ end: '2026-02-31T00:00:00.000Z' }), signal())).rejects.toMatchObject({ details: { reason: 'instant' } })
     await expect(controller.place(request({ end: START }), signal())).rejects.toMatchObject({ details: { reason: 'order' } })
     await expect(controller.place(request({ pageId: 'missing' }), signal())).rejects.toMatchObject({ details: { reason: 'task' } })
-    const done = fixture({ tasks: [{ id: 'task-1', status: 'done' }] })
+    const done = await fixture({ tasks: [{ id: 'task-1', status: 'done' }] })
     await expect(done.controller.place(request(), signal())).rejects.toMatchObject({ details: { reason: 'task' } })
     expect(setProperty).not.toHaveBeenCalled()
   })
 
   it('shows a Space refusal and a confirmation pause, and lets other failures escape', async () => {
-    const refused = fixture({
+    const refused = await fixture({
       setProperty: () => Promise.reject(new SpaceStateError('page/revision-conflict', 'property value changed; refresh before saving')),
     })
     await expect(refused.controller.place(request(), signal())).rejects.toMatchObject({
       code: 'planner/place-failed', details: { message: 'property value changed; refresh before saving' },
     })
-    const paused = fixture({
+    const paused = await fixture({
       setProperty: () => Promise.resolve({ stored: false, previewId: 'preview-1' }),
     })
     await expect(paused.controller.place(request(), signal())).rejects.toMatchObject({
       code: 'planner/not-stored', details: { previewId: 'preview-1' },
     })
     expect(paused.setProperty).toHaveBeenCalledTimes(1)
-    const second = fixture({
+    const second = await fixture({
       setProperty: (pageId, propertyId) => {
         void pageId
         return propertyId === 'end'
@@ -400,16 +411,16 @@ describe('placing a block', () => {
       },
     })
     await expect(second.controller.place(request(), signal())).rejects.toMatchObject({ details: { previewId: 'preview-2' } })
-    const offline = fixture({ setProperty: () => Promise.reject(new Error('registry offline')) })
+    const offline = await fixture({ setProperty: () => Promise.reject(new Error('registry offline')) })
     await expect(offline.controller.place(request(), signal())).rejects.toThrow('registry offline')
-    const odd = fixture({ setProperty: () => Promise.reject('boom') })
+    const odd = await fixture({ setProperty: () => Promise.reject('boom') })
     await expect(odd.controller.place(request(), signal())).rejects.toBe('boom')
   })
 
   it('refuses a queued start when the exact verified member changes', async () => {
     const queued = Promise.withResolvers<undefined>()
     const write = vi.fn(() => Promise.resolve({ stored: true, previewId: null }))
-    const { controller, setProperty } = fixture({ queuedWrite: queued.promise, setProperty: write })
+    const { controller, setProperty } = await fixture({ queuedWrite: queued.promise, setProperty: write })
     const pending = controller.place(request(), signal())
     expect(setProperty).toHaveBeenCalledTimes(1)
     vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: 'other' } as never)
@@ -421,7 +432,7 @@ describe('placing a block', () => {
   it('refuses a queued start after the task leaves the member’s authorized snapshot', async () => {
     const queued = Promise.withResolvers<undefined>()
     const write = vi.fn(() => Promise.resolve({ stored: true, previewId: null }))
-    const { controller, snapshot } = fixture({ queuedWrite: queued.promise, setProperty: write })
+    const { controller, snapshot } = await fixture({ queuedWrite: queued.promise, setProperty: write })
     const pending = controller.place(request(), signal())
     const previous = snapshot()
     snapshot.mockReturnValue({ ...previous, pages: [], taskMeta: [] })
@@ -432,7 +443,7 @@ describe('placing a block', () => {
 
   it('does not write the end when the caller aborts after the start', async () => {
     const controllerSignal = new AbortController()
-    const { controller, setProperty } = fixture({
+    const { controller, setProperty } = await fixture({
       setProperty: () => {
         controllerSignal.abort()
         return Promise.resolve({ stored: true, previewId: null })
@@ -440,6 +451,137 @@ describe('placing a block', () => {
     })
     await expect(controller.place(request(), controllerSignal.signal)).rejects.toMatchObject({ name: 'AbortError' })
     expect(setProperty).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('planner time blocks', () => {
+  it('lets the member schedule their unassigned Inbox capture while excluding other unassigned work', async () => {
+    const { controller, setProperty } = await fixture({
+      config: { blockStartPropertyId: '', blockEndPropertyId: '' },
+      projects: [{ projectId: 'inbox-project', purpose: 'inbox' }, { projectId: 'ordinary-project' }],
+      tasks: [
+        { id: 'capture', createdBy: ME, primaryProjectId: 'inbox-project', owner: null },
+        { id: 'another-member', createdBy: 'someone-else', primaryProjectId: 'inbox-project', owner: null },
+        { id: 'assigned-away', createdBy: ME, primaryProjectId: 'inbox-project', owner: 'someone-else' },
+        { id: 'agent-work', createdBy: ME, primaryProjectId: 'inbox-project', owner: null, assigneeAgentId: 'agent' },
+        { id: 'ordinary-task', createdBy: ME, primaryProjectId: 'ordinary-project', owner: null },
+      ],
+    })
+    expect((await controller.getView(signal())).tasks.map(task => task.id)).toEqual(['capture'])
+    for (const pageId of ['another-member', 'assigned-away', 'agent-work', 'ordinary-task']) {
+      await expect(controller.place(request({ pageId }), signal())).rejects.toMatchObject({ details: { reason: 'task' } })
+    }
+    await controller.place(request({ pageId: 'capture' }), signal())
+    expect(await controller.listBlocks(signal())).toMatchObject([{ taskId: 'capture', start: START, end: END }])
+    expect(setProperty).not.toHaveBeenCalled()
+  })
+
+  it('schedules one durable personal task block by default and rejects stale competing placement', async () => {
+    const media = new MemoryStorageMedia()
+    const config = { blockStartPropertyId: '', blockEndPropertyId: '' }
+    const first = await fixture({ config }, media)
+    expect(await first.controller.getView(signal())).toMatchObject({ personalTaskBlocks: true, propertiesConfigured: false })
+    const input = request()
+    const outcomes = await Promise.allSettled([
+      first.controller.place(input, signal()),
+      first.controller.place(request({ end: '2026-11-12T19:00:00.000Z' }), signal()),
+      first.controller.place(input, signal()),
+    ])
+    expect(outcomes).toMatchObject([
+      { status: 'fulfilled' },
+      { status: 'rejected', reason: { details: { reason: 'stale-placement' } } },
+      { status: 'fulfilled' },
+    ])
+    expect(first.setProperty).not.toHaveBeenCalled()
+    const [block] = await first.controller.listBlocks(signal())
+    expect(block).toMatchObject({ taskId: 'task-1', start: START, end: END, kind: 'task' })
+    await first.ctx.fiber.dispose()
+    const reopened = await fixture({ config }, media)
+    expect(await reopened.controller.listBlocks(signal())).toEqual([block])
+    await reopened.ctx.fiber.dispose()
+    const noAccess = await fixture({ config, tasks: [{ id: 'task-1', owner: 'someone-else' }] }, media)
+    expect(await noAccess.controller.listBlocks(signal())).toEqual([])
+    await expect(noAccess.controller.updateBlock({ id: block!.id, title: 'Blocked' }, signal())).rejects.toMatchObject({ details: { reason: 'task' } })
+    await expect(noAccess.controller.createBlock({ taskId: 'missing', title: 'Blocked', kind: 'task', start: START, end: END }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'task' } })
+  })
+
+  it('creates, lists, updates, and deletes member-scoped time blocks', async () => {
+    const { controller, blocks } = await fixture()
+    expect(await controller.listBlocks(signal())).toEqual([])
+
+    const created = await controller.createBlock({
+      title: 'Deep work',
+      kind: 'focus',
+      start: '2026-04-20T09:00:00Z',
+      end: '2026-04-20T11:00:00Z',
+    }, signal())
+    expect(created).toMatchObject({
+      title: 'Deep work',
+      kind: 'focus',
+      start: '2026-04-20T09:00:00.000Z',
+      end: '2026-04-20T11:00:00.000Z',
+    })
+
+    const proposal = {
+      id: PlannerBlockId('f1babc97-cf16-4934-80bc-9d61cf3610e1'),
+      title: 'Review spec',
+      kind: 'proposal' as const,
+      start: '2026-04-20T08:00:00.000Z',
+      end: '2026-04-20T08:30:00.000Z',
+      taskId: 'task-1',
+      proposedBy: 'native-agent',
+      spaceId: SPACE,
+      principalId: ME,
+    }
+    await blocks.table('blocks').put(proposal.id, proposal)
+    expect((await controller.listBlocks(signal())).map(b => b.id)).toEqual([proposal.id, created.id])
+
+    const promoted = await controller.updateBlock({
+      id: proposal.id,
+      kind: 'task',
+      end: '2026-04-20T09:00:00Z',
+    }, signal())
+    expect(promoted).toMatchObject({ id: proposal.id, kind: 'task', end: '2026-04-20T09:00:00.000Z' })
+
+    const removed = await controller.deleteBlock({ id: created.id }, signal())
+    expect(removed).toEqual({ id: created.id })
+    expect((await controller.listBlocks(signal())).map(b => b.id)).toEqual([proposal.id])
+  })
+
+  it('retains committed blocks on reopen and hides them from other principals and Spaces', async () => {
+    const media = new MemoryStorageMedia()
+    const first = await fixture({}, media)
+    const stored = await first.controller.createBlock({ title: 'Deep work', kind: 'focus', start: START, end: END }, signal())
+    await first.ctx.fiber.dispose()
+    const reopened = await fixture({}, media)
+    expect(await reopened.controller.listBlocks(signal())).toEqual([stored])
+
+    const other = { kind: 'space-member' as const, spaceId: SPACE, principalId: 'other' }
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ ...other, principalId: 'other' } as never)
+    expect(await reopened.controller.listBlocks(signal())).toEqual([])
+    await expect(reopened.controller.deleteBlock({ id: stored.id }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request' })
+
+    vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ ...other, spaceId: 'other-space', principalId: ME } as never)
+    await expect(reopened.controller.updateBlock({ id: stored.id, title: 'Changed' }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request' })
+  })
+
+  it('rejects invalid block inputs and unknown block ids', async () => {
+    const { controller } = await fixture()
+    await expect(controller.createBlock({
+      title: '   ',
+      kind: 'focus',
+      start: '2026-04-20T09:00:00Z',
+      end: '2026-04-20T10:00:00Z',
+    }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'title' } })
+    await expect(controller.createBlock({
+      title: 'Inverted',
+      kind: 'event',
+      start: '2026-04-20T10:00:00Z',
+      end: '2026-04-20T09:00:00Z',
+    }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'order' } })
+    await expect(controller.updateBlock({ id: PlannerBlockId('missing'), title: 'X' }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'block' } })
+    await expect(controller.deleteBlock({ id: PlannerBlockId('missing') }, signal())).rejects.toMatchObject({ code: 'planner/invalid-request', details: { reason: 'block' } })
   })
 })
 
@@ -458,7 +600,8 @@ describe('plugin', () => {
       planner: { blockStartPropertyId: '', blockEndPropertyId: '' },
       home: { ledgerReadLimit: 1000 },
     })
-    plugin.apply(ctx, plugin.Config({}))
+    await mountMemoryStorageDomain(ctx)
+    await plugin.apply(ctx, plugin.Config({}))
     await vi.waitFor(() => {
       expect([...ctx.registry.values()].map(runtime => runtime.name)).toEqual(expect.arrayContaining(['HomeController', 'InboxController', 'PlannerController']))
     })

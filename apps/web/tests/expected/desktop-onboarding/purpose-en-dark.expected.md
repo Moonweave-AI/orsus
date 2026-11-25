@@ -1,7 +1,16 @@
 - region "What would you like Cantilune to help with?":
+  - complementary:
+    - strong: Cantilune
+    - list:
+      - listitem: Welcome
+      - listitem: Credits
+      - listitem: Purpose
+      - listitem: Detail
+      - listitem: Review
+    - heading "Set up Cantilune in a minute" [level=2]
+    - paragraph: Choose how agents work with you. You can change these settings later.
   - progressbar "What would you like Cantilune to help with?"
-  - strong: Cantilune
-  - text: 3 / 4
+  - text: 3 / 5
   - heading "What would you like Cantilune to help with?" [level=1]:
     - text: What would you like
     - emphasis: Cantilune

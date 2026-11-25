@@ -4,6 +4,7 @@
  * @module @moonweaveai/dsh-experimental-org
  */
 
+import { organizationOwner } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
@@ -100,7 +101,7 @@ async function start(ctx: Context, config: Config, options: OrgPluginOptions): P
     clock: options.clock,
     ids: options.ids ?? randomUUID,
     inbox: ctx.humanInbox,
-    ownerPrincipal: config.ownerPrincipal,
+    get ownerPrincipal() { return organizationOwner(ctx, config.ownerPrincipal) },
   })
   ctx.effect(function* () {
     yield async () => {

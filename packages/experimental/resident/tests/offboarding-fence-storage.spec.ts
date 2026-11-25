@@ -31,6 +31,7 @@ async function open(backend: JsonStorageBackend | SqliteStorageBackend) {
     const domain = await openResidentDomain(new DomainFacility(ctx, { backend: 'test' }))
     const controls = new ResidentControls({
       ctx, domain, clock: systemClock,
+      bindings: { boundResidentId: id => domain.table('resident_thread').get(id)?.residentId },
       resident: id => id === residentId ? { ...predecessor, charter: draft } : undefined,
       verifyEditor: async () => undefined,
       authorizedHumans: async principals => principals,

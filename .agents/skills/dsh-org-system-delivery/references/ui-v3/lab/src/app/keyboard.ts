@@ -24,7 +24,7 @@ export function useGlobalKeyboard(): void {
         return
       }
       if (mod && e.key === ',') { e.preventDefault(); navigate('/settings'); return }
-      if (e.key === 'Escape' && chrome.state.drawer) { setDrawer(false); return }
+      if (e.key === 'Escape' && chrome.state.drawer) { e.preventDefault(); e.stopImmediatePropagation(); setDrawer(false); return }
       if (mod || e.altKey || isTyping(e.target) || chrome.state.palette) return
       if (pendingG && Date.now() - pendingG < 1200) {
         pendingG = 0

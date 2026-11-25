@@ -9,3 +9,10 @@
 .entry code { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
 .secondary { color: var(--dsw-alias-label-secondary); }
 .error { color: var(--dsw-alias-state-error-primary); }
+.toolsGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tool { min-width: 0; padding: 12px; border: 1px solid var(--dsx-hairline); border-radius: var(--dsw-radius-lg); }
+.tool summary { cursor: pointer; font: var(--dsx-type-ui); }
+.tool summary strong { font-weight: 500; }
+.tool summary .summary { display: flex; flex-wrap: wrap; }
+.tool .page { margin-block-start: 12px; }
+@media (max-width: 760px) { .toolsGrid { grid-template-columns: minmax(0, 1fr); } }

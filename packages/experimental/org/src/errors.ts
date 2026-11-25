@@ -49,6 +49,18 @@ export class OrgCircleNotFound extends OrgError {
   }
 }
 
+/** The circle change was refused without publishing a new revision. */
+export class OrgCircleChangeRefused extends OrgError {
+  readonly code = 'circle-change-refused'
+
+  /**
+   * @param reason - unmet precondition.
+   */
+  constructor(readonly reason: 'stale' | 'held-roles' | 'active-children' | 'open-decisions' | 'archived' | 'parent-unavailable' | 'revision-not-found') {
+    super(`Circle change refused: ${reason}.`)
+  }
+}
+
 /** No role has the requested id. */
 export class OrgRoleNotFound extends OrgError {
   readonly code = 'role-not-found'

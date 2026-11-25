@@ -11,6 +11,8 @@ kind: "package-reference"
 
 编辑插件通过 `.volatile()` 声明的字段，并查看其实际值。表单以 profile 条目 id 标识插件、保留秘密值，并拒绝过期写入。更改通过当前 profile 的 Cordis patch 持久化。
 
+隐私偏好提供诊断上报和本地空间文档索引的启用状态，消费端可以订阅实时变化。
+
 ## 目录
 
 - [使用此包](#use-this-package)

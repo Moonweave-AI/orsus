@@ -28,13 +28,13 @@ registerScreen({
 })
 registerScreen({
   id: 'work.task-peek', route: ROUTES.work + '/task/:id', sampleRoute: ROUTES.work + '/task/t-2', area: 'work', title: 'work.title.peek', component: WorkScreen,
-  meta: { ...common, flows: ['C4', 'C5', 'C6'], slot: 'main#teams', files: { change: ['packages/client/ui-space/src/client/SpaceTaskPeek.tsx', 'packages/client/ui-space/src/client/SpaceTaskExecution.tsx', 'packages/client/ui-space/src/client/SpaceStructuredPlan.tsx', 'packages/client/ui-space/src/client/VerificationHistory.tsx'], add: ['packages/client/ui-space/src/client/TaskHistory.tsx (revision timeline + restore)'] },
-    remotes: ['space.saveTask', 'space.transitionTask', 'space.cancelTask', 'space.reopenTask', 'space.savePlan', 'space.acceptPlanItem', 'space.dropPlanItem', 'space.startRun', 'space.acceptRun', 'space.rejectPreview', 'teams.sendMessage', 'teams.history'],
-    status: 'ui-gap', notes: 'Inline edit with optimistic revision check (conflict → ConflictNotice). Task revision history/restore and task trash have no Remote today: trashTask, untrashTask, purgeTask and restoreTaskRevision are proposed; use cancelTask until the Host adds them (be-gap for those four).' },
+  meta: { ...common, flows: ['C4', 'C5', 'C6'], slot: 'main#teams', files: { change: ['packages/api/space-controller/src/index.ts', 'packages/client/ui-space/src/client/SpaceTaskPeek.tsx', 'packages/client/ui-space/src/client/SpaceTaskExecution.tsx', 'packages/client/ui-space/src/client/SpaceStructuredPlan.tsx', 'packages/client/ui-space/src/client/VerificationHistory.tsx'], add: [] },
+    remotes: ['space.saveTask', 'space.transitionTask', 'space.cancelTask', 'space.reopenTask', 'space.trashTask', 'space.untrashTask', 'space.purgeTask', 'space.pageRevisions', 'space.pageRevision', 'space.savePlan', 'space.acceptPlanItem', 'space.dropPlanItem', 'space.startRun', 'space.acceptRun', 'space.rejectPreview', 'teams.sendMessage', 'teams.history'],
+    status: 'live', notes: 'Backed by space.saveTask, space.trashTask/untrashTask/purgeTask, space.pageRevisions/pageRevision, and task plan/run Remotes.' },
 })
 registerScreen({
   id: 'work.trash', route: ROUTES.work + '/trash', area: 'work', title: 'work.title.trash', component: WorkScreen,
-  meta: { ...common, flows: ['C6'], slot: 'main#teams', files: { change: ['packages/client/ui-space/src/client/SpaceTeamWorkbench.tsx'], add: ['packages/client/ui-space/src/client/TaskTrash.tsx'] }, remotes: ['space.untrashTask', 'space.purgeTask'], status: 'be-gap', notes: 'Inventory §3: no task delete/trash Remote exists (only cancel). Soft delete with 8s undo and a 30-day trash are designed here; needs backend.' },
+  meta: { ...common, flows: ['C6'], slot: 'main#teams', files: { change: ['packages/api/space-controller/src/index.ts', 'packages/client/ui-space/src/client/SpaceTeamWorkbench.tsx'], add: [] }, remotes: ['space.trashTask', 'space.untrashTask', 'space.purgeTask'], status: 'live', notes: 'Backed by space.trashTask, space.untrashTask, and space.purgeTask Host Remotes.' },
 })
 
 registerScreen({
@@ -47,7 +47,7 @@ registerScreen({
 })
 registerScreen({
   id: 'work.project', route: ROUTES.work + '/project/:id', sampleRoute: ROUTES.work + '/project/p-atlas', area: 'work', title: 'work.tab.overview', component: ProjectOverview,
-  meta: { ...common, flows: ['C2'], slot: 'main#teams', files: { change: ['packages/client/ui-space/src/client/SpaceProjectOverview.tsx', 'packages/client/ui-space/src/client/SpaceProjectGraph.tsx'], add: ['packages/client/ui-space/src/client/SpaceProjectPeople.tsx'] }, remotes: ['space.readProject', 'space.applyProject', 'space.graphOverview', 'space.graphExpand', 'space.graphInspect', 'teams.activity'], status: 'ui-gap', notes: 'Overview with health, milestones, people and roles (autosave with revision check), plus map, timeline, graph and activity tabs. Archive has no Remote (be-gap): soft archive with undo, restore from the Archived filter.' },
+  meta: { ...common, flows: ['C2'], slot: 'main#teams', files: { change: ['packages/api/space-controller/src/index.ts', 'packages/client/ui-space/src/client/SpaceProjectOverview.tsx', 'packages/client/ui-space/src/client/SpaceProjectGraph.tsx'], add: [] }, remotes: ['space.readProject', 'space.applyProject', 'space.archiveProject', 'space.graphOverview', 'space.graphExpand', 'space.graphInspect', 'teams.activity'], status: 'live', notes: 'Backed by space.readProject, space.applyProject, space.archiveProject, space.graphOverview/Expand/Inspect, and teams.activity Host Remotes.' },
 })
 
 registerFlow({

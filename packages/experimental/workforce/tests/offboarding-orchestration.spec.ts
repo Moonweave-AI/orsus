@@ -122,10 +122,21 @@ describe('durable offboarding orchestration', () => {
     vi.mocked(h.host.transfer).mockRejectedValueOnce(new Error('CAS conflict'))
     await expect(h.provider.run(h.current.record)).rejects.toMatchObject({ stage: 'handoff-cas' })
     expect(h.residents.archive).not.toHaveBeenCalled()
+    const interrupted = h.provider.progress(resident, approval.requestId)
+    expect(interrupted).toMatchObject({
+      completed: ['freeze'], failedAt: 'handoff-cas', work: { tasks: 1, commitments: 0, seats: 0 },
+    })
     await h.domain.close()
     const reopened = await h.ctx.storageDomain.open(offboardingDomainSpec)
     const restarted = new WorkforceOffboarding(reopened, h.options)
+    expect(restarted.progress(resident, approval.requestId)).toEqual(interrupted)
     await restarted.run(h.current.record)
+    expect(restarted.progress(resident, approval.requestId)).toMatchObject({
+      startedAt: interrupted?.startedAt,
+      completed: ['freeze', 'handoff', 'knowledge-draft', 'revocation', 'budget-close', 'archive'],
+    })
+    expect(restarted.progress(resident, approval.requestId)?.failedAt).toBeUndefined()
+    expect(restarted.progress(resident, 'unrelated-request')).toBeUndefined()
     expect(h.host.work).toHaveBeenCalledOnce()
     expect(h.host.successor).toHaveBeenCalledOnce()
     expect(vi.mocked(h.host.transfer).mock.calls[0]).toEqual(vi.mocked(h.host.transfer).mock.calls[1])
@@ -192,6 +203,18 @@ describe('durable offboarding orchestration', () => {
     await expect(h.provider.run(h.current.record)).rejects.toMatchObject({ stage: 'archive', cause: { message: 'approval rejected' } })
     await h.domain.close()
     await expect(h.provider.run(h.current.record)).rejects.toMatchObject({ stage: 'baseline' })
+  })
+
+  it('retains the archival cause when the progress journal also fails', async () => {
+    const h = await fixture()
+    const failure = new Error('approval rejected')
+    vi.mocked(h.residents.archive).mockImplementationOnce(async () => {
+      await h.domain.close()
+      throw failure
+    })
+    await expect(h.provider.run(h.current.record)).rejects.toMatchObject({
+      stage: 'archive', cause: failure, progressError: { code: 'closed' },
+    })
   })
 
   it('closes and reopens the actual budget account without removing its identity or ledger', async () => {

@@ -4,7 +4,7 @@ import { projectScope, projectTabKey, type ProjectWorkbenchState, type ProjectDi
  * @module @moonweaveai/dsh-client-ui-space/client/store
  */
 
-import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceProjectDownloadFrame, SpaceResolvedContentReference, SpaceSnapshot, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
+import type { AgentRecord, PageRecord, SpaceBindingsValue, SpaceBodyValue, SpaceProjectDownloadFrame, SpaceResolvedContentReference, SpaceSnapshot, SpaceTaskSessionsValue, TaskStatus } from '@moonweaveai/dsh-api-space-controller/types'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { DataObject } from '@moonweaveai/dsh-data-tree/types'
@@ -56,6 +56,7 @@ import type {
 
 const EMPTY: SpaceScreen = {
   referenceAccessVersion: 0,
+  memberAccessVersion: 0,
   executionSelection: null,
   executionPageId: null,
   executionCreatedPageId: null,
@@ -150,6 +151,27 @@ export class SpaceScreenStore {
   }
 
   /**
+   * Publish the Host's task lifecycle receipt while the same reader still holds this Space.
+   * @param pageId - Task targeted by the operation.
+   * @param write - Mutation returning the committed task page, or null after permanent deletion.
+   * @returns Resolves when the Host commits the change.
+   */
+  async updateTaskLifecycle(pageId: string, write: () => Promise<(PageRecord & { readonly id: string }) | null>): Promise<void> {
+    const identity = this.identityGeneration
+    const spaceId = this.screen.spaceId
+    const page = await write()
+    const current = this.screen
+    if (!current.snapshot || current.spaceId !== spaceId || this.identityGeneration !== identity) return
+    const pages = page === null ? current.snapshot.pages.filter(row => row.id !== pageId)
+      : current.snapshot.pages.map(row => row.id === pageId
+        ? { ...row, lifecycle: page.lifecycle, trashedAt: page.trashedAt, parentId: page.parentId } : row)
+    const clearSelection = current.pageId === pageId && page === null
+    this.replace({ ...current, snapshot: { ...current.snapshot, pages },
+      ...(clearSelection ? { pageId: null, body: null } : {}) })
+    void this.refresh()
+  }
+
+  /**
    * Check retained edits for every signed-in person before the browser discards this screen.
    * @returns whether current or inactive-person drafts, or project edits, remain unsaved.
    */
@@ -181,9 +203,12 @@ export class SpaceScreenStore {
    */
   invalidateReferenceAccess(reason: string | null): void {
     if (reason !== null && !contentReferenceAccessChanged(reason)) return
-    this.memberAccessPending = true
+    // Binding a new run refreshes conversation previews while the member keeps their current access.
+    const permissionsChanged = reason !== 'run-work-set-created' && reason !== 'run-session'
+    if (permissionsChanged) this.memberAccessPending = true
     ++this.refreshGeneration
-    this.replace({ ...this.screen, referenceAccessVersion: (this.screen.referenceAccessVersion ?? 0) + 1 })
+    this.replace({ ...this.screen, referenceAccessVersion: (this.screen.referenceAccessVersion ?? 0) + 1,
+      memberAccessVersion: (this.screen.memberAccessVersion ?? 0) + (permissionsChanged ? 1 : 0) })
   }
 
   /** Reload spaces, the open snapshot, and session bindings. */
@@ -193,7 +218,7 @@ export class SpaceScreenStore {
     try {
       if (!this.screen.bindingsReady) this.replace({ ...this.screen, bindingsError: null })
       const [listed, bindings] = await Promise.all([
-        this.api.listSpaces({ actorId: this.screen.actorId }),
+        this.api.listSpaces({ actorId: this.screen.actorId, ...(this.screen.actorId === null ? { includeArchived: true } : {}) }),
         this.api.bindings({ actorId: this.screen.actorId ?? 'owner' }),
       ])
       if (generation !== this.refreshGeneration) return
@@ -211,7 +236,7 @@ export class SpaceScreenStore {
         await this.refresh()
         return
       }
-      const spaceId = this.screen.spaceId ?? listed.value.spaces[0]?.id ?? null
+      const spaceId = this.screen.spaceId ?? listed.value.spaces.find(space => !space.archived)?.id ?? null
       if (spaceId === null) {
         this.replace({ ...EMPTY, actorId: this.screen.actorId, memberName: this.screen.memberName, status: 'ready',
           spaces: listed.value.spaces, bindings: this.screen.bindings, bindingsReady: this.screen.bindingsReady,
@@ -248,6 +273,7 @@ export class SpaceScreenStore {
       this.replace({
         status: 'ready',
         referenceAccessVersion: this.screen.referenceAccessVersion ?? 0,
+        memberAccessVersion: this.screen.memberAccessVersion ?? 0,
         revisionHistory: this.screen.revisionHistory != null
           && snapshot.value.pages.some(page => page.id === this.screen.revisionHistory?.pageId)
           ? this.screen.revisionHistory : null,
@@ -300,15 +326,41 @@ export class SpaceScreenStore {
    * @returns whether the space was created.
    */
   async createSpace(title: string): Promise<boolean> {
+    return await this.createSpaceRecord(title) !== null
+  }
+
+  /**
+   * Create and select a Space and retain its identity for follow-up setup.
+   * @param title - user-entered display title.
+   * @returns the durable Space record, or null when creation failed.
+   */
+  async createSpaceRecord(title: string): Promise<SpaceSnapshot['space'] | null> {
     const created = await this.api.createSpace({ title })
     if (!created.ok) {
       this.fail(created.error.message)
-      return false
+      return null
     }
     this.clearMemberSignIn()
     this.replace({ ...this.screen, spaceId: created.value.space.id, pageId: null })
     await this.refresh()
-    return true
+    return created.value.space
+  }
+
+  /**
+   * Save identity fields on the Space that the current wizard created.
+   * @param id - durable identity returned by createSpaceRecord.
+   * @param identity - icon, accent, and purpose selected by the creator.
+   * @returns whether the identity is stored.
+   */
+  async saveSpaceIdentity(id: string, identity: Pick<Parameters<SpaceApi['updateSettings']>[0], 'icon' | 'accent' | 'purpose'>): Promise<boolean> {
+    const loaded = await this.api.snapshot({ spaceId: id, actorId: null })
+    if (!loaded.ok) {
+      this.fail(loaded.error.message)
+      return false
+    }
+    return this.refreshMutation(this.api.updateSettings({
+      spaceId: id, expectedRevision: loaded.value.space.settings.revision, ...identity,
+    }))
   }
 
   /**
@@ -480,6 +532,7 @@ export class SpaceScreenStore {
    * @param kind - page kind.
    * @param title - title.
    * @param parentId - Parent page, or null for the space root.
+   * @param text - initial markdown for a page template.
    * @param organizationRole - Organization presentation for an organization page.
    * @returns whether the page was created and selected.
    */
@@ -488,6 +541,7 @@ export class SpaceScreenStore {
     title: string,
     parentId: string | null = null,
     organizationRole?: 'project' | 'wiki' | 'database' | 'collection',
+    text = '',
   ): Promise<boolean> {
     const spaceId = this.screen.spaceId
     if (spaceId === null) return false
@@ -497,7 +551,7 @@ export class SpaceScreenStore {
       kind,
       bodyKind: 'prose',
       mediaType: 'text/plain',
-      text: '',
+      text,
       actorId: this.screen.actorId ?? 'owner',
       ...(parentId === null ? {} : { parentId }),
       ...(organizationRole === undefined ? {} : { organizationRole }),
@@ -1110,29 +1164,41 @@ export class SpaceScreenStore {
   }
 
   /**
-   * Create one existing task record and select it in the workbench.
-   * @param title - task title entered by the user.
-   * @param parentId - explicitly selected authorized storage location.
+   * Create an authorized task and its initial fields, then select it in Work.
+   * @param draft - task text, authorized parent and assignee, and initial priority and due time.
    * @param requestId - stable creation identity reused after an uncertain acknowledgment.
-   * @returns whether the task was created.
+   * @returns the task page ID after creation, or null if creation did not complete in the current Space.
    */
-  async createTeamTask(title: string, parentId: string | null, requestId: string): Promise<boolean> {
+  async createTeamTask(draft: {
+    title: string
+    description: string
+    parentId: string | null
+    inboxProjectTitle?: string
+    priority: number
+    dueAt: string | null
+    assignee: { kind: 'human' | 'ai'; id: string } | null
+  }, requestId: string): Promise<string | null> {
     const spaceId = this.screen.spaceId
     const identity = this.identityGeneration
-    if (spaceId === null) return false
+    if (spaceId === null) return null
     try {
-      const created = await this.api.createPage({ spaceId, title, parentId, kind: 'task', bodyKind: 'prose',
-        mediaType: 'text/plain', text: '', actorId: this.screen.actorId ?? 'owner', requestId })
-      if (identity !== this.identityGeneration || spaceId !== this.screen.spaceId) return false
-      if (!created.ok) { this.fail(created.error.message); return false }
-      this.setTeamSelection({ mode: 'tasks', taskId: created.value.page.id, taskProjectFilterId: null })
+      const created = await this.api.createPage({ spaceId, title: draft.title, parentId: draft.parentId, kind: 'task', bodyKind: 'prose',
+        mediaType: 'text/plain', text: draft.description, actorId: this.screen.actorId ?? 'owner', requestId,
+        ...(draft.inboxProjectTitle === undefined ? {} : { inboxProjectTitle: draft.inboxProjectTitle }),
+        ...(draft.assignee?.kind === 'ai' ? { assigneeAgentId: draft.assignee.id } : {}),
+        taskAgreement: { requestId, objective: draft.description || draft.title, acceptanceCriteria: '',
+          priority: draft.priority, dueAt: draft.dueAt,
+          ...(draft.assignee?.kind === 'ai' ? {} : { ownerPersonId: draft.assignee?.id ?? null }) },
+      })
+      if (identity !== this.identityGeneration || spaceId !== this.screen.spaceId) return null
+      if (!created.ok) { this.fail(created.error.message); return null }
       await this.refresh()
-      return true
+      return identity === this.identityGeneration && spaceId === this.screen.spaceId ? created.value.page.id : null
     } catch (error) {
       if (identity === this.identityGeneration && spaceId === this.screen.spaceId) {
         this.fail(error instanceof Error ? error.message : String(error))
       }
-      return false
+      return null
     }
   }
 
@@ -1142,9 +1208,33 @@ export class SpaceScreenStore {
    */
   setTeamSelection(changes: Partial<TeamWorkbenchSelection>): void {
     const key = JSON.stringify([this.screen.spaceId, this.screen.actorId ?? 'owner'])
-    const current = this.screen.teamWorkbenches?.[key] ?? { mode: 'projects' as const, projectId: null, taskId: null,
+    const current = this.screen.teamWorkbenches?.[key] ?? { mode: 'tasks' as const, projectId: null, taskId: null,
       taskProjectFilterId: null, projectQuery: '', taskQuery: '', pinnedProjectIds: [], aiBinding: { mode: 'follow' as const } }
     this.replace({ ...this.screen, teamWorkbenches: { ...this.screen.teamWorkbenches, [key]: { ...current, ...changes } } })
+  }
+
+  /**
+   * Consume the current Space and actor's request to open project creation.
+   * @param requestId - serial from the workbench selection.
+   * @returns whether this workbench received that request.
+   */
+  takeProjectCreationRequest(requestId: number): boolean {
+    const key = JSON.stringify([this.screen.spaceId, this.screen.actorId ?? 'owner'])
+    if (this.screen.teamWorkbenches?.[key]?.projectCreationRequest !== requestId) return false
+    this.setTeamSelection({ projectCreationRequest: null })
+    return true
+  }
+
+  /**
+   * Consume the active actor and Space's pending task sheet request.
+   * @param requestId - serial from the workbench selection.
+   * @returns whether the active workbench owned the request.
+   */
+  takeTaskCreationRequest(requestId: number): boolean {
+    const key = JSON.stringify([this.screen.spaceId, this.screen.actorId ?? 'owner'])
+    if (this.screen.teamWorkbenches?.[key]?.taskCreationRequest?.id !== requestId) return false
+    this.setTeamSelection({ taskCreationRequest: null })
+    return true
   }
 
   /**
@@ -1996,9 +2086,10 @@ export class SpaceScreenStore {
   /**
    * Restore a historical revision after any required confirmation.
    * @param revisionId - older revision to copy forward.
+   * @param pageId - explicit page when history is opened from a task sheet.
    */
-  async restore(revisionId: string): Promise<void> {
-    const page = this.page()
+  async restore(revisionId: string, pageId?: string): Promise<void> {
+    const page = pageId === undefined ? this.page() : this.screen.snapshot?.pages.find(item => item.id === pageId)
     if (page === undefined) return
     const request = {
       pageId: page.id,
@@ -2044,33 +2135,59 @@ export class SpaceScreenStore {
    * @param name - unique name.
    * @param password - password.
    * @param role - space role.
+   * @param email - optional email login that requires password replacement.
+   * @returns whether the invitation was committed.
    */
-  async invite(name: string, password: string, role: 'owner' | 'admin' | 'member' | 'guest'): Promise<void> {
+  async invite(name: string, password: string, role: 'owner' | 'admin' | 'member' | 'guest', email?: string): Promise<boolean> {
     const spaceId = this.screen.spaceId
-    if (spaceId === null) return
-    const saved = await this.api.inviteMember({ spaceId, actorId: this.screen.actorId, name, role, password })
+    if (spaceId === null) return false
+    const saved = await this.api.inviteMember({
+      spaceId, actorId: this.screen.actorId, name, role, password, ...(email === undefined ? {} : { email }),
+    })
     if (!saved.ok) {
       this.fail(saved.error.message)
-      return
+      return false
     }
     await this.refresh()
+    return true
+  }
+
+  /**
+   * Check the submitted temporary password before offering permanent password selection.
+   * @param email - address receiving the invitation.
+   * @param password - temporary password supplied by the Space administrator.
+   * @returns whether a current invitation was verified.
+   */
+  async verifyInvitation(email: string, password: string): Promise<boolean> {
+    const spaceId = this.screen.spaceId
+    if (spaceId === null) return false
+    const result = await this.api.verifyInvitation({ spaceId, email, password })
+    if (this.screen.spaceId !== spaceId) return false
+    if (!result.ok) {
+      this.fail(result.error.message)
+      return false
+    }
+    return true
   }
 
   /**
    * Sign in and keep the principal for later writes.
    * @param name - member name.
    * @param password - password.
+   * @param replacement - permanent password chosen for an email invitation.
+   * @returns whether the Space accepted and retained the signed-in member.
    */
-  async login(name: string, password: string): Promise<void> {
+  async login(name: string, password: string, replacement?: string): Promise<boolean> {
     const attempt = this.beginMemberSignIn()
-    if (attempt === undefined) return
-    const saved = await this.api.login({ spaceId: attempt.spaceId, name, password })
-    if (attempt.signal.aborted) return
+    if (attempt === undefined) return false
+    const saved = await this.api.login({ spaceId: attempt.spaceId, name, password, ...(replacement === undefined ? {} : { replacement }) })
+    if (attempt.signal.aborted) return false
     if (!saved.ok) {
       await this.failMemberSignIn(attempt, saved.error.message)
-      return
+      return false
     }
     await this.acceptMemberSignIn(attempt, saved.value, saved.value.name)
+    return !attempt.signal.aborted && this.screen.spaceId === attempt.spaceId && this.screen.actorId === saved.value.principalId
   }
 
   private beginMemberSignIn(): MemberSignIn | undefined {
@@ -2309,16 +2426,11 @@ export class SpaceScreenStore {
   /**
    * Load continuable conversations belonging to the chosen agent and signed-in person.
    * @param agentId - assigned agent.
+   * @param forExecution - include compatibility with the Work task directory.
    * @returns the host-filtered conversation catalog.
    */
-  async taskSessions(agentId: string): Promise<readonly {
-    sessionId: string
-    title: string
-    updatedAt: number
-    activeRunId: string | null
-    running: boolean
-  }[]> {
-    const result = await this.api.taskSessions({ agentId, actorId: this.screen.actorId ?? 'owner' })
+  async taskSessions(agentId: string, forExecution = false): Promise<SpaceTaskSessionsValue['sessions']> {
+    const result = await this.api.taskSessions({ agentId, actorId: this.screen.actorId ?? 'owner', ...(forExecution ? { forExecution } : {}) })
     if (!result.ok) throw new Error(result.error.message)
     return result.value.sessions
   }
@@ -2378,10 +2490,11 @@ export class SpaceScreenStore {
    * @param title - Database title.
    * @param statusName - Initial status property label.
    * @param dateName - Initial date property label.
+   * @returns whether the database was created and selected.
    */
-  async createDatabase(title = 'Database', statusName = 'Status', dateName = 'Due date'): Promise<void> {
+  async createDatabase(title = 'Database', statusName = 'Status', dateName = 'Due date'): Promise<boolean> {
     const spaceId = this.screen.spaceId
-    if (spaceId === null) return
+    if (spaceId === null) return false
     const created = await this.api.createPage({
       spaceId,
       title,
@@ -2392,7 +2505,7 @@ export class SpaceScreenStore {
     })
     if (!created.ok) {
       this.fail(created.error.message)
-      return
+      return false
     }
     const defined = await this.api.defineDatabase({
       actorId: this.screen.actorId ?? 'owner',
@@ -2404,10 +2517,33 @@ export class SpaceScreenStore {
     })
     if (!defined.ok) {
       this.fail(defined.error.message)
-      return
+      return false
     }
     this.screen = { ...this.screen, pageId: created.value.page.id, view: 'page' }
     await this.refresh()
+    return true
+  }
+
+  /**
+   * Publish a named database and its table view in the same write.
+   * @param title - database name.
+   * @param properties - initial property definitions.
+   * @param viewName - display name of the first table view.
+   * @param requestId - stable identity for an unchanged creation retry.
+   * @returns whether the database was created and selected.
+   */
+  async createDatabaseDraft(title: string, properties: NonNullable<Parameters<SpaceApi['createPage']>[0]['databaseDefinition']>['properties'],
+    viewName: string, requestId: string): Promise<boolean> {
+    const spaceId = this.screen.spaceId
+    if (spaceId === null) return false
+    const result = await this.api.createPage({
+      spaceId, title, kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain', organizationRole: 'database',
+      actorId: this.screen.actorId ?? 'owner', requestId, databaseDefinition: { properties, viewName, requestId },
+    })
+    if (!result.ok) { this.fail(result.error.message); return false }
+    if (this.screen.spaceId === spaceId) this.replace({ ...this.screen, pageId: result.value.page.id, view: 'page' })
+    await this.refresh()
+    return this.screen.spaceId === spaceId
   }
 
   /**
@@ -2757,11 +2893,96 @@ export class SpaceScreenStore {
     await this.refresh()
   }
 
+  private async refreshMutation(operation: Promise<RemoteResult<object>>): Promise<boolean> {
+    const generation = this.identityGeneration
+    try {
+      const result = await operation
+      if (generation !== this.identityGeneration) return false
+      if (!result.ok) { this.fail(result.error.message); return false }
+      await this.refresh()
+      return true
+    } catch (error) {
+      if (generation === this.identityGeneration) this.fail(error instanceof Error ? error.message : String(error))
+      return false
+    }
+  }
+
+  /** Rename the current Space.
+   * @param title - new display title.
+   * @returns whether the Host committed the change.
+   */
+  async renameSpace(title: string): Promise<boolean> {
+    const spaceId = this.screen.spaceId
+    if (spaceId === null) return false
+    return this.refreshMutation(this.api.renameSpace({ spaceId, title }))
+  }
+
+  /** Archive or reopen the selected Space.
+   * @param spaceId - selected Space.
+   * @param archived - desired archive state.
+   * @returns whether the Host committed the change.
+   */
+  async setArchived(spaceId: string, archived: boolean): Promise<boolean> {
+    return this.refreshMutation(this.api.setArchived({ spaceId, archived }))
+  }
+
+  /** Remove a Space from active navigation.
+   * @param spaceId - selected Space.
+   * @returns whether the Host committed the change.
+   */
+  async deleteSpace(spaceId: string): Promise<boolean> {
+    return this.refreshMutation(this.api.deleteSpace({ spaceId }))
+  }
+
+  /** Undo a soft deletion.
+   * @param spaceId - Deleted Space.
+   * @returns Whether restoration succeeded.
+   */
+  async restoreDeletedSpace(spaceId: string): Promise<boolean> {
+    return this.refreshMutation(this.api.restoreDeletedSpace({ spaceId }))
+  }
+
+  /** Rename a member in this Space.
+   * @param principalId - selected member.
+   * @param displayName - new member name.
+   * @returns whether the Host committed the change.
+   */
+  async setDisplayName(principalId: string, displayName: string): Promise<boolean> {
+    const spaceId = this.screen.spaceId
+    if (spaceId === null) return false
+    return this.refreshMutation(this.api.setDisplayName({ spaceId, principalId, displayName }))
+  }
+
+  /** Replace a Space member password.
+   * @param principalId - selected member.
+   * @param password - replacement credential.
+   * @returns whether the Host committed the change.
+   */
+  async resetPassword(principalId: string, password: string): Promise<boolean> {
+    const spaceId = this.screen.spaceId
+    if (spaceId === null) return false
+    return this.refreshMutation(this.api.resetPassword({ spaceId, principalId, password, actorId: this.screen.actorId ?? 'owner' }))
+  }
+
+  /** Permanently clear a page in the trash.
+   * @param pageId - trashed page.
+   * @returns whether the Host committed the change.
+   */
+  async purgePage(pageId: string): Promise<boolean> {
+    return this.refreshMutation(this.api.deletePage({ pageId, trashOnly: true }))
+  }
+
   /**
    * Update settings against the loaded settings revision.
    * @param patch - space settings.
+   * @param expectedRevision - revision shown when the editor opened, or use the current revision.
+   * @returns whether the Host committed the change.
    */
   async saveSettings(patch: {
+    icon?: string | null
+    readonly accent?: 'indigo' | 'violet' | 'teal' | 'green' | 'amber' | 'rose'
+    readonly purpose?: string
+    readonly boardWipLimits?: NonNullable<SpaceSnapshot['space']['settings']['boardWipLimits']>
     memberCanReadInherited?: boolean
     memberCanWriteOwn?: boolean
     orgStructureMinRole?: 'admin' | 'owner'
@@ -2779,38 +3000,25 @@ export class SpaceScreenStore {
       move: 'auto' | 'confirm'
       restore: 'auto' | 'confirm'
     }
-  }): Promise<void> {
+  }, expectedRevision?: number): Promise<boolean> {
     const space = this.screen.snapshot?.space
-    if (space === undefined) return
-    const saved = await this.api.updateSettings({
+    if (space === undefined) return false
+    return this.refreshMutation(this.api.updateSettings({
       spaceId: space.id,
-      expectedRevision: space.settings.revision,
+      expectedRevision: expectedRevision ?? space.settings.revision,
       ...patch,
-    })
-    if (!saved.ok) {
-      this.fail(saved.error.message)
-      return
-    }
-    await this.refresh()
+    }))
   }
 
   /**
    * Remove a principal from the current space.
    * @param principalId - member to remove.
+   * @returns whether the Host committed the change.
    */
-  async removeMember(principalId: string): Promise<void> {
-    const spaceId = this.screen.spaceId
-    if (spaceId === null) return
-    const saved = await this.api.removeMember({
-      spaceId,
-      actorId: this.screen.actorId ?? 'owner',
-      principalId,
-    })
-    if (!saved.ok) {
-      this.fail(saved.error.message)
-      return
-    }
-    await this.refresh()
+  async removeMember(principalId: string): Promise<boolean> {
+    const { spaceId, actorId } = this.screen
+    if (spaceId === null) return false
+    return this.refreshMutation(this.api.removeMember({ spaceId, actorId: actorId ?? 'owner', principalId }))
   }
 
   /**
@@ -2835,19 +3043,25 @@ export class SpaceScreenStore {
   }
 
   /**
+   * Reconcile adopted files across locally owned mounts in the current Space.
+   * @returns whether the Host finished scanning the mounted folders.
+   */
+  async syncMountedFolders(): Promise<boolean> {
+    const spaceId = this.screen.spaceId
+    if (spaceId === null) return false
+    return this.refreshMutation(this.api.watchMount({ spaceId }))
+  }
+
+  /**
    * Attach a workspace directory to the current space.
    * @param directoryWorkspaceId - directory to mount.
    * @param label - label.
+   * @returns whether the Host committed the change.
    */
-  async mountDirectory(directoryWorkspaceId: string, label: string | null): Promise<void> {
+  async mountDirectory(directoryWorkspaceId: string, label: string | null): Promise<boolean> {
     const spaceId = this.screen.spaceId
-    if (spaceId === null) return
-    const saved = await this.api.attachMount({ spaceId, directoryWorkspaceId, label })
-    if (!saved.ok) {
-      this.fail(saved.error.message)
-      return
-    }
-    await this.refresh()
+    if (spaceId === null) return false
+    return this.refreshMutation(this.api.attachMount({ spaceId, directoryWorkspaceId, label }))
   }
 
   /**
@@ -3096,6 +3310,7 @@ export class SpaceScreenStore {
     filterPropertyId?: string | null
     filterEquals?: string | null
     sortPropertyId?: string | null
+    sortDirection?: 'asc' | 'desc' | undefined
     groupPropertyId?: string | null
     showAssignee?: boolean
     titleName?: string | null
@@ -3121,6 +3336,7 @@ export class SpaceScreenStore {
       ...(patch.config === undefined ? {} : { config: patch.config }),
       filterPropertyId: patch.filterPropertyId === undefined ? current?.filterPropertyId ?? null : patch.filterPropertyId,
       filterEquals: patch.filterEquals === undefined ? current?.filterEquals ?? null : patch.filterEquals,
+      ...(patch.sortDirection === undefined ? {} : { sortDirection: patch.sortDirection }),
       sortPropertyId: patch.sortPropertyId === undefined ? current?.sortPropertyId ?? null : patch.sortPropertyId,
       groupPropertyId: patch.groupPropertyId === undefined ? current?.groupPropertyId ?? null : patch.groupPropertyId,
       showAssignee: patch.showAssignee ?? current?.showAssignee ?? false,
@@ -3136,6 +3352,25 @@ export class SpaceScreenStore {
     if (patch.viewId === undefined) this.screen = { ...this.screen, selectedViewId: saved.value.view.id }
     await this.refresh()
     return true
+  }
+
+  /**
+   * Delete the selected saved view after its confirmation.
+   * @param viewId - saved view in the open database.
+   * @returns whether the operation removed the saved view.
+   */
+  async deleteDatabaseView(viewId: string): Promise<boolean> {
+    const page = this.page()
+    const view = this.screen.snapshot?.views.find(item => item.id === viewId)
+    if (page === undefined || view?.databasePageId !== page.id) return false
+    const result = await this.api.deleteView({ databasePageId: page.id, viewId, actorId: this.screen.actorId ?? 'owner' })
+    if (!result.ok) {
+      this.fail(result.error.message)
+      return false
+    }
+    if (this.screen.selectedViewId === viewId) this.selectDatabaseView(null)
+    await this.refresh()
+    return result.value.deleted
   }
 
   /**
@@ -3507,16 +3742,13 @@ export class SpaceScreenStore {
     await this.refresh()
   }
 
-  /** Purge trash older than 30 days. */
-  async sweep(): Promise<void> {
+  /** Empty the trash, preserving retained evidence.
+   * @returns whether the command committed.
+   */
+  async sweep(): Promise<boolean> {
     const spaceId = this.screen.spaceId
-    if (spaceId === null) return
-    const saved = await this.api.sweepTrash({ spaceId, now: new Date().toISOString() })
-    if (!saved.ok) {
-      this.fail(saved.error.message)
-      return
-    }
-    await this.refresh()
+    if (spaceId === null) return false
+    return this.refreshMutation(this.api.sweepTrash({ spaceId, now: new Date().toISOString(), all: true }))
   }
 
   /**
@@ -3718,4 +3950,4 @@ export class SpaceScreenStore {
 
 /** Plain commands injected into the space presentation. */
 export type SpaceActions = Omit<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'hasUnsavedChanges' | 'invalidateReferenceAccess' | 'clearMemberSignIn' | 'searchMemberPages'
-  | 'memberPeerSignal'>
+  | 'memberPeerSignal' | 'updateTaskLifecycle'>

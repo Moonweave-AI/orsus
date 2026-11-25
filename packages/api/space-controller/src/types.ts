@@ -44,6 +44,8 @@ export interface SpaceSnapshotRequest {
 
 /** Page create request. */
 export interface SpacePageCreateRequest {
+  /** File the task in the Space's reserved Inbox, using this title when creating that project. */
+  readonly inboxProjectTitle?: string
   /** Stable identity for a creation attempt; reuse only with identical input after a failed response. */
   readonly requestId?: string
   /** Initial database columns and table view, prepared before the page becomes visible. */
@@ -52,12 +54,18 @@ export interface SpacePageCreateRequest {
     readonly properties: readonly { name: string; type: DatabaseRecord['properties'][number]['type'] }[]
     readonly viewName: string
   }
-  /** Initial task agreement, published together with the assigned page. Reuse requestId when retrying. */
+  /** Initial task details, published together with the task page. Reuse requestId when retrying. */
   readonly taskAgreement?: {
     readonly requestId: string
     readonly objective: string
     readonly acceptanceCriteria: string
     readonly outputPageId?: string | null
+    /** Entry-ready human assignee, or null for an unassigned draft. Omit for the existing agent assignment path. */
+    readonly ownerPersonId?: string | null
+    /** Initial due timestamp in ISO 8601 format. */
+    readonly dueAt?: string | null
+    /** Initial integer priority, if set. */
+    readonly priority?: number | null
   }
   /** Principal authorizing creation; required when a creation request id is provided. */
   readonly actorId?: string
@@ -391,7 +399,9 @@ export interface SpaceTaskSessionsValue {
     readonly title: string
     readonly updatedAt: number
     readonly activeRunId: string | null
-    readonly running: boolean }[]
+    readonly running: boolean
+    /** The retained conversation is outside the Work task's mounted directory. */
+    readonly directoryMismatch?: true }[]
 }
 
 /** Search readable content, or list children of one explicitly selected target. */

@@ -213,6 +213,8 @@ The controller's `initializeDefault` takes no request: it owns the fixed `defaul
 
 The controller's [transport types](../../packages/api/workspace-controller/src/types.ts) define `WorkspacePinSessionRequest` and `WorkspaceUnpinSessionRequest`, each carrying one `sessionId`. Both operations return `WorkspacePinValue`: the complete `pinnedSessionIds` array of Session ids, most recently pinned first. Pinning requires a known, unarchived Session; unpinning an id that is not pinned succeeds without changing the set. Archiving removes the Session's pin in the same durable write, and unarchiving does not restore it.
 
+`WorkspaceDeleteSessionRequest` identifies the Session by `sessionId`. An active Session requires `stopActivity: true`. After deletion, `WorkspaceDeleteSessionValue` returns `deletedSessionId` and the remaining `archivedSessionIds`.
+
 ## Archive admission
 
 Archiving is a registry-global durable set, and the registry refuses to hide running work behind it. The rule is a capability seam over two Host events the package declares and dispatches ([events](#workspace-events)): `workspace/session-activity` (waterfall) asks the composed providers what still runs for a Session, and `workspace/session-stop` (parallel) asks them to stop it. Each provider registers on the root like any listener, so the package knows no agent, job, or schedule vocabulary; the families are keys of a merge-extensible map.
@@ -1470,7 +1472,7 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @param request - actor whose memberships determine visibility.
  * @returns stored spaces.
  */
-@Remote('listSpaces') listSpaces(request: { readonly actorId: string | null }): SpaceListValue
+@Remote('listSpaces') listSpaces(request: { readonly actorId: string | null; readonly includeArchived?: boolean }): SpaceListValue
 
 /** Read a bounded current project overview.
  * @param request - Project identity and bounded query.
@@ -1584,6 +1586,24 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @returns the committed authorized project overview.
  */
 @Remote('applyProject') async applyProject(request: Omit<ProjectApplyRequest, 'actorId'>): Promise<{ project: ProjectOverview }>
+
+/** Open the bound planner's native Session and admit a retry-safe kickoff turn.
+ * @param request - Project, selected agent and creation request identity.
+ * @returns Native Session identity.
+ */
+@Remote('startProjectPlanning') async startProjectPlanning(request: { projectId: string; agentId: string; requestId: string }): Promise<{ sessionId: string }>
+
+/** Find the retained planning conversation after reloading the project.
+ * @param request - Project page to inspect.
+ * @returns Authorized planning Session identity if one exists.
+ */
+@Remote('getProjectPlanningSession') async getProjectPlanningSession(request: { projectId: string }): Promise<{ sessionId: string | null }>
+
+/** Publish the selected draft milestones and create their approved task pages.
+ * @param request - Immutable draft, selection, displayed revision and retry identity.
+ * @returns Current plan after adoption.
+ */
+@Remote('adoptProjectPlan') async adoptProjectPlan(request: { projectId: string expectedRevision: number draftVersion: number milestoneIds: readonly string[] taskBlueprintIds: readonly string[] requestId: string }): Promise<{ plan: StructuredPlanState }>
 
 /**
  * Apply a formal plan lifecycle operation as the authenticated local space owner.
@@ -1732,7 +1752,7 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @param request - page id.
  * @returns whether a page was stored.
  */
-@Remote('deletePage') async deletePage(request: SpacePageRequest): Promise<SpaceDeletedValue>
+@Remote('deletePage') async deletePage(request: SpacePageRequest & { readonly trashOnly?: boolean }): Promise<SpaceDeletedValue>
 
 /**
  * Store an authorized comment and any explicitly selected mention or attachment.
@@ -1800,9 +1820,10 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
 /**
  * Read one project source directly, retaining its original bytes and exact loaded digest.
  * @param request - authorized mount and file path.
+ * @param signal - cancels a superseded file preview.
  * @returns bounded content, an optional Office preview, and the save precondition.
  */
-@Remote('readProject') async readProject(request: SpaceProjectPathRequest): Promise<SpaceProjectFileValue>
+@Remote('readProject') async readProject(request: SpaceProjectPathRequest, signal?: AbortSignal): Promise<SpaceProjectFileValue>
 
 /**
  * Hand an unchanged project file to the native desktop only after an explicit user gesture.
@@ -1905,18 +1926,66 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
 @Remote('setArchived') async setArchived(request: { readonly spaceId: string; readonly archived: boolean }): Promise<SpaceValue>
 
 /**
- * Create a password credential after checking the inviting member.
- * @param request - inviting actor, name, role, and password.
- * @returns the member without the password.
+ * Soft-delete a space by archiving it and sweeping its expired trash.
+ * @param request - space id to delete.
+ * @returns the archived space record and deleted flag.
  */
-@Remote('inviteMember') async inviteMember(request: { readonly spaceId: string readonly actorId: string | null readonly name: string readonly role: 'owner' | 'admin' | 'member' | 'guest' readonly password: string }): Promise<{ member: Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role'> & { id: string } }>
+@Remote('deleteSpace') async deleteSpace(request: { readonly spaceId: string }): Promise<SpaceValue & { readonly deleted: true }>
+
+/** Restore a soft-deleted Space to the status it had before deletion.
+ * @param request - Local owner's Space.
+ * @returns Restored Space.
+ */
+@Remote('restoreDeletedSpace') async restoreDeletedSpace(request: { readonly spaceId: string }): Promise<{ space: SpaceSnapshot['space'] }>
 
 /**
- * Authenticate a space member and issue a session token.
- * @param request - space, name, and password.
- * @returns a sign-in token.
+ * Move a task page to the trash.
+ * @param request - task page id.
+ * @returns the trashed task page.
  */
-@Remote('login') async login(request: { readonly spaceId: string; readonly name: string; readonly password: string }): Promise<{ token: string principalId: string role: CredentialRecord['role'] name: string }>
+@Remote('trashTask') async trashTask(request: SpacePageRequest): Promise<SpacePageOnlyValue>
+
+/**
+ * Restore a trashed task page.
+ * @param request - task page id.
+ * @returns the restored task page.
+ */
+@Remote('untrashTask') async untrashTask(request: SpacePageRequest): Promise<SpacePageOnlyValue>
+
+/**
+ * Permanently delete a task page.
+ * @param request - task page id.
+ * @returns whether the task page was deleted.
+ */
+@Remote('purgeTask') async purgeTask(request: SpacePageRequest): Promise<SpaceDeletedValue>
+
+/**
+ * Archive or restore a project page.
+ * @param request - project page id and target archived state.
+ * @returns the updated project page.
+ */
+@Remote('archiveProject') async archiveProject(request: { readonly pageId: string readonly archived: boolean readonly expectedRevision: number readonly requestId: string }): Promise<{ project: ProjectOverview }>
+
+/**
+ * Create a Space member with a legacy password or a temporary email credential.
+ * @param request - inviting actor, member identity, role, and initial password.
+ * @returns the member without its password.
+ */
+@Remote('inviteMember') async inviteMember(request: { readonly spaceId: string readonly actorId: string | null readonly name: string readonly role: 'owner' | 'admin' | 'member' | 'guest' readonly password: string readonly email?: string }): Promise<{ member: Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role' | 'email'> & { id: string } }>
+
+/**
+ * Verify an email invitation without issuing a token.
+ * @param request - Space, invitee address, and temporary password.
+ * @returns the confirmation needed to show the password replacement form.
+ */
+@Remote('verifyInvitation') verifyInvitation(request: { readonly spaceId: string; readonly email: string; readonly password: string }): { verified: true }
+
+/**
+ * Authenticate a Space member, replacing the temporary password first when required.
+ * @param request - Space, login name or email, current password, and optional replacement.
+ * @returns the authenticated member and token.
+ */
+@Remote('login') async login(request: { readonly spaceId: string readonly name: string readonly password: string readonly replacement?: string }): Promise<{ token: string principalId: string role: CredentialRecord['role'] name: string }>
 
 /**
  * Resolve a space login token without returning credential material.
@@ -1960,10 +2029,10 @@ async continueExecution(sessionId: string, message: import('@moonweaveai/dsh-llm
 
 /**
  * Read real conversation choices without opening or replacing their agents.
- * @param request - AI member and the person who owns the conversation history.
+ * @param request - AI member, conversation owner, and whether Work needs directory compatibility.
  * @returns persisted session titles and current execution availability.
  */
-@Remote('taskSessions') async taskSessions(request: { readonly agentId: string; readonly actorId: string }): Promise<SpaceTaskSessionsValue>
+@Remote('taskSessions') async taskSessions(request: { readonly agentId: string readonly actorId: string readonly forExecution?: boolean }): Promise<SpaceTaskSessionsValue>
 
 /**
  * Execute a held durable attempt through the ordinary session and goal lifecycle.
@@ -1986,7 +2055,7 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
  * @param request - space and the instant used to expire trash older than 30 days.
  * @returns how many pages were purged.
  */
-@Remote('sweepTrash') async sweepTrash(request: { readonly spaceId: string; readonly now: string }): Promise<{ purged: number }>
+@Remote('sweepTrash') async sweepTrash(request: { readonly spaceId: string; readonly now: string; readonly all?: boolean }): Promise<{ purged: number }>
 
 /**
  * Store a page property with value comparison and execute configured database triggers.
@@ -2045,7 +2114,14 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
  * @param request - view fields.
  * @returns the stored view.
  */
-@Remote('saveView') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: 'bar' | 'line' | 'donut' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: string readonly config?: ViewConfig | null readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>
+@Remote('saveView') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: 'bar' | 'line' | 'donut' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: string readonly config?: ViewConfig | null readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly sortDirection?: 'asc' | 'desc' readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>
+
+/**
+ * Remove a saved view from an authorized database.
+ * @param request - database, view, and acting member.
+ * @returns whether the view was removed.
+ */
+@Remote('deleteView') async deleteView(request: { readonly databasePageId: string readonly viewId: string readonly actorId: string }): Promise<{ deleted: boolean }>
 
 /**
  * Create a database row from submitted form values.
@@ -2185,7 +2261,7 @@ async executeHeldRun(started: { run: RunRecord & { id: string }; workSet: WorkSe
  * @param request - settings patch.
  * @returns the new revision.
  */
-@Remote('updateSettings') async updateSettings(request: { readonly spaceId: string readonly expectedRevision: number readonly memberCanReadInherited?: boolean readonly memberCanWriteOwn?: boolean readonly orgStructureMinRole?: 'admin' | 'owner' readonly agentMayStartRuns?: boolean readonly residency?: string readonly samlMetadataUrl?: string readonly scimEndpoint?: string readonly auditEnabled?: boolean readonly directoryUrl?: string readonly inputUsdPerMillion?: number readonly outputUsdPerMillion?: number readonly confirm?: { purge: 'auto' | 'confirm' share: 'auto' | 'confirm' publish: 'auto' | 'confirm' crossSpace: 'auto' | 'confirm' edit: 'auto' | 'confirm' move: 'auto' | 'confirm' restore: 'auto' | 'confirm' } }): Promise<{ revision: number }>
+@Remote('updateSettings') async updateSettings(request: { readonly spaceId: string readonly expectedRevision: number icon?: string | null readonly accent?: 'indigo' | 'violet' | 'teal' | 'green' | 'amber' | 'rose' readonly purpose?: string readonly boardWipLimits?: NonNullable<SpaceSettings['boardWipLimits']> readonly memberCanReadInherited?: boolean readonly memberCanWriteOwn?: boolean readonly orgStructureMinRole?: 'admin' | 'owner' readonly agentMayStartRuns?: boolean readonly residency?: string readonly samlMetadataUrl?: string readonly scimEndpoint?: string readonly auditEnabled?: boolean readonly directoryUrl?: string readonly inputUsdPerMillion?: number readonly outputUsdPerMillion?: number readonly confirm?: { purge: 'auto' | 'confirm' share: 'auto' | 'confirm' publish: 'auto' | 'confirm' crossSpace: 'auto' | 'confirm' edit: 'auto' | 'confirm' move: 'auto' | 'confirm' restore: 'auto' | 'confirm' } }): Promise<{ revision: number }>
 
 /**
  * Remove a member and revoke its space membership.
@@ -2512,6 +2588,13 @@ async duplicatePage(pageId: string): Promise<{ page: Stored<PageRecord>; revisio
  */
 async setArchived(spaceId: string, archived: boolean, preconditions: SpaceWritePreconditions = {}): Promise<Stored<SpaceRecord>>
 
+/** Hide a Space from both ordinary and archived listings, or undo its soft deletion.
+ * @param spaceId - Local owner's Space.
+ * @param deleted - Whether to hide the Space and retain its content for recovery.
+ * @returns Current stored Space.
+ */
+async setDeleted(spaceId: string, deleted: boolean): Promise<Stored<SpaceRecord>>
+
 /**
  * Append a revision when the caller still sees the current head.
  * @param pageId - page to revise.
@@ -2708,6 +2791,14 @@ async reserveTeamDispatch(input: TeamMessageRequest): Promise<TeamDispatchRecord
  * @returns task page identity, also persisted on the receipt.
  */
 async prepareTeamTask(dispatchId: string): Promise<string>
+
+/**
+ * Read the sender's dispatch status and currently readable tasks in one Space.
+ * @param spaceId - Space containing the messages.
+ * @param actorId - authenticated sender.
+ * @returns operation and execution identities, ordered by the latest receipt update.
+ */
+listTeamDispatches(spaceId: string, actorId: string): Array<Pick<TeamDispatchRecord, 'requestId' | 'targetPrincipalId' | 'taskPageId' | 'runId' | 'state' | 'updatedAt'> & { id: string }>
 
 /**
  * Read one durable Send receipt; callers must separately check its author and page access.
@@ -2952,27 +3043,37 @@ listReceipts(spaceId: string): Stored<ReceiptRecord>[]
 
 /**
  * Add a person who can sign in. The first owner can be created by the host.
- * Later invitations require an owner.
+ * Space owners can grant any role. Admins can issue email invitations for members and guests.
  * @param spaceId - space id.
  * @param actorId - inviting principal, or null for the host.
- * @param name - unique name in the space.
- * @param role - owner, member, or viewer.
- * @param password - at least 4 characters.
- * @returns the stored credential without its hash.
+ * @param name - display name for email accounts or login name for legacy accounts.
+ * @param role - assigned Space role.
+ * @param password - initial password. Email invitations require a replacement before sign-in.
+ * @param email - optional address used to sign in without sending mail.
+ * @returns the stored login information without its password.
  */
-async inviteMember( spaceId: string, actorId: string | null, name: string, role: CredentialRecord['role'], password: string, ): Promise<Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role'> & { id: string }>
+async inviteMember( spaceId: string, actorId: string | null, name: string, role: CredentialRecord['role'], password: string, email?: string, ): Promise<Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role' | 'email'> & { id: string }>
 
 /**
- * Sign a member in.
+ * Verify an active email invitation without issuing any Space authority.
+ * @param spaceId - Space holding the invitation.
+ * @param email - invited address.
+ * @param password - temporary password.
+ */
+verifyInvitation(spaceId: string, email: string, password: string): void
+
+/**
+ * Sign in with an existing password or replace a verified temporary password before signing in.
  * @param spaceId - space id.
- * @param name - member name.
- * @param password - password.
+ * @param name - credential name or invited email address.
+ * @param password - current password.
+ * @param replacement - optional permanent password for an email invitation.
  * @returns a token that later calls can pass as the actor.
  */
-async login(spaceId: string, name: string, password: string): Promise<{ token: string principalId: string role: CredentialRecord['role'] name: string }>
+async login(spaceId: string, name: string, password: string, replacement?: string): Promise<{ token: string principalId: string role: CredentialRecord['role'] name: string }>
 
 /**
- * Resolve a login token.
+ * Resolve a login token while its membership remains active.
  * @param token - token returned by {@link login}.
  * @returns the member, or undefined.
  */
@@ -3379,6 +3480,15 @@ async defineDatabase( pageId: string, properties: readonly { name: string; type:
 async saveView(input: Omit<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'> & Partial<Pick<ViewRecord, 'showAssignee' | 'chartType' | 'chartPropertyId' | 'titleName' | 'titleIcon' | 'config'>>, viewId?: string, actorId?: string, authorize?: () => void): Promise<Stored<ViewRecord>>
 
 /**
+ * Remove a saved view after checking write access to its current database.
+ * @param databasePageId - database open in the caller's view.
+ * @param viewId - saved view to remove.
+ * @param actorId - authorized Space member.
+ * @returns whether a view was removed.
+ */
+async deleteView(databasePageId: string, viewId: string, actorId: string): Promise<boolean>
+
+/**
  * Add a saved-view kind that the Host accepts on write.
  * Saved views of a kind without a registered validator stay stored unchanged and cannot be rewritten.
  * @param kind - lowercase kebab-case kind name; built-in and already registered kinds are refused.
@@ -3496,6 +3606,33 @@ nativeCommandReceipt(input: Pick<NativeCommandRequest, 'spaceId' | 'actorId' | '
  * @returns current authorized project overview.
  */
 applyProject(input: ProjectApplyRequest, authorize?: () => void): Promise<ProjectOverview>
+
+/**
+ * File an unassigned queued task in the Space's reserved Inbox project.
+ * The first capture creates the project with the supplied title. A failed task write can leave that project
+ * available for retry. Reuse the request id with the same task title after an unknown outcome.
+ * @param input - Space, actor, request identity, task title, and first-use project title.
+ * @param authorize - current authority check before preparing or publishing either page.
+ * @returns the task page and its reserved project identity.
+ */
+captureTask(input: { readonly spaceId: string readonly actorId: string readonly requestId: string readonly title: string readonly inboxProjectTitle: string }, authorize?: () => void): Promise<{ readonly id: string; readonly projectId: string }>
+
+/**
+ * File an Inbox task with its initial agreement and body.
+ * @param input - checked Space and actor, retry identity, and the task fields.
+ * @param authorize - optional live delegation check.
+ * @returns the created task, body revision, and reserved project identity.
+ */
+createInboxTask(input: { readonly spaceId: string readonly actorId: string readonly requestId: string readonly title: string readonly inboxProjectTitle: string readonly text?: string | null readonly assigneeAgentId?: string | null readonly taskAgreement?: NonNullable<CreatePageInput['taskAgreement']> }, authorize?: () => void): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord>; projectId: string }>
+
+/**
+ * Publish an unassigned private draft in the reserved Inbox project. A retry accepts known translated
+ * titles for the same draft and returns a previously published unfiled draft without moving it.
+ * @param input - checked Space, author, stable creation request, draft body, and first-use project title.
+ * @param authorize - current authority check before publishing the project or the draft.
+ * @returns the draft page and its head revision.
+ */
+createInboxDraft(input: { readonly spaceId: string readonly actorId: string readonly requestId: string readonly title: string readonly inboxProjectTitle: string readonly text: string /** Titles the caller may have used for the same request in another language. */ readonly retryTitles: readonly string[] }, authorize?: () => void): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }>
 
 /**
  * Read a logical project using current page access.
@@ -3905,13 +4042,20 @@ taskRelations(taskPageId: string, actorId: string): TaskRelations
  */
 snapshot(spaceId: string, viewerPrincipalId: string = 'owner'): SpaceSnapshot
 
+/** Read a page's stored audience before applying inherited ACL.
+ * @param pageId - existing page.
+ * @returns its audience, using the inherited Space default for pages without metadata.
+ */
+pageAudience(pageId: string): 'space' | 'private' | 'team'
+
 /**
  * Hide private pages from other members. Missing meta stays visible to the space.
  * @param pageId - page id.
  * @param audience - who can see it in lists.
  * @param actorId - editor.
+ * @param authorize - optional current page authority and comparison checked before publication.
  */
-async setAudience(pageId: string, audience: 'space' | 'private' | 'team', actorId: string | null): Promise<void>
+async setAudience(pageId: string, audience: 'space' | 'private' | 'team', actorId: string | null, authorize?: () => void): Promise<void>
 
 /**
  * Edit one's own comment or moderate it as a space administrator without triggering another AI reply.
@@ -4009,9 +4153,10 @@ getRun(runId: string): RunRecord & { id: string }
 /**
  * Spaces the actor may list. A null actor is the host and sees every space that is not archived.
  * @param actorId - principal id, or null for the host.
+ * @param includeArchived - include archived Spaces accessible to the actor.
  * @returns spaces.
  */
-visibleSpaces(actorId: string | null): Stored<SpaceRecord>[]
+visibleSpaces(actorId: string | null, includeArchived: boolean = false): Stored<SpaceRecord>[]
 
 /**
  * Create the automatic space once.
@@ -4027,7 +4172,7 @@ async ensureDefaultSpace(language: 'zh' | 'en'): Promise<Stored<SpaceRecord>>
  * @param patch - fields that can change. Agent and guest default read stay `none`.
  * @returns the stored space.
  */
-async updateSettings(spaceId: string, expectedRevision: number, patch: Partial<Pick<SpaceRecord['settings'], 'memberCanReadInherited' | 'memberCanWriteOwn' | 'orgStructureMinRole' | 'agentMayStartRuns' | 'confirm' | 'residency' | 'samlMetadataUrl' | 'scimEndpoint' | 'scimToken' | 'directoryUrl' | 'inputUsdPerMillion' | 'outputUsdPerMillion' | 'auditEnabled'>>): Promise<Stored<SpaceRecord>>
+async updateSettings(spaceId: string, expectedRevision: number, patch: Partial<Pick<SpaceRecord['settings'], 'icon' | 'accent' | 'purpose' | 'boardWipLimits' | 'memberCanReadInherited' | 'memberCanWriteOwn' | 'orgStructureMinRole' | 'agentMayStartRuns' | 'confirm' | 'residency' | 'samlMetadataUrl' | 'scimEndpoint' | 'scimToken' | 'directoryUrl' | 'inputUsdPerMillion' | 'outputUsdPerMillion' | 'auditEnabled'>>): Promise<Stored<SpaceRecord>>
 
 /**
  * Mount another directory into a space. An active directory mounts into at most one space.
@@ -4081,7 +4226,7 @@ assertMountWriter(mountId: string, hostId: string): void
 async detachMount(mountId: string): Promise<Stored<MountRecord>>
 
 /**
- * Remove a member without deleting the row.
+ * Remove a member, retain the membership record, and revoke its existing sign-ins.
  * @param spaceId - space id.
  * @param actorId - owner or admin.
  * @param principalId - member to remove.
@@ -4283,9 +4428,10 @@ async observeDigest(pageId: string, digest: string, byteSize: number, dirty: boo
  * Purge trash older than 30 days, preserving retained task-candidate, acceptance, and delivery evidence.
  * @param spaceId - space id.
  * @param now - comparison instant.
+ * @param selection - optional subset of trashed items to permanently remove.
  * @returns how many pages were purged.
  */
-async sweepTrash(spaceId: string, now: string): Promise<number>
+async sweepTrash(spaceId: string, now: string, selection?: { readonly pageId?: string }): Promise<number>
 
 /**
  * Transfer a task from its exact owner and revision with an atomic replay receipt.
@@ -4824,6 +4970,14 @@ Host service backing the generated `ctx.remote.workspace` namespace.
  * @returns the complete resulting archive set.
  */
 @Remote('unarchiveSession') unarchiveSession(request: WorkspaceUnarchiveSessionRequest): Promise<WorkspaceArchiveValue>
+
+/**
+ * Remove one Session from active Workspace surfaces, unpinning it and stopping
+ * running activity when requested.
+ * @param request - Session identity to delete.
+ * @returns the deleted Session id and resulting archive set.
+ */
+@Remote('deleteSession') deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue>
 
 /**
  * Surface one known unarchived Session ahead of unpinned Sessions.

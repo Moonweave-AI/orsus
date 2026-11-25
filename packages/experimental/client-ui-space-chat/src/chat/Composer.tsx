@@ -1,20 +1,31 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, IconSendOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, IconSendOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { insertMention, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { ChatMemberView } from './types.ts'
 import css from './SpaceChat.module.css'
+import { ComposerAdd, ComposerChips } from './ComposerAdd.tsx'
 import { ChatAvatar } from './ChatPlaceholders.tsx'
 
 /** Props of the message composer. */
 export interface ComposerProps {
   /** Resident members a mention can name. */
   readonly residents: readonly ChatMemberView[]
+  /** Channel-specific prompt when the enclosing thread has a display name. */
+  readonly placeholder?: string | undefined
   /** Translate in the chat namespace. */
   readonly t: SpaceChatTranslate
   /** Draft text, owned by the page so it survives a channel switch. */
   readonly draft: string
   /** Replace the draft. */
   readonly onDraft: (text: string) => void
+  /** Selected channel files and references and their draft actions. */
+  readonly add?: {
+    readonly items: readonly { readonly id: string; readonly name: string; readonly kind: 'file' | 'reference' }[]
+    readonly onFiles: (files: readonly File[], imagesOnly: boolean) => void
+    readonly onReference: () => void
+    readonly onRemove: (id: string) => void
+    readonly problem?: Notice | undefined
+  }
   /** Send the text. Resolves to a notice when the post failed, so the draft is kept; otherwise resolves to nothing. */
   readonly onSend: (content: string) => Promise<Notice | undefined>
 }
@@ -25,7 +36,7 @@ export interface ComposerProps {
  * @param props - the mentionable residents, translator, and send callback.
  * @returns the composer.
  */
-export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps): ReactNode {
+export function Composer({ residents, placeholder, t, draft, onDraft, onSend, add }: ComposerProps): ReactNode {
   const [menu, setMenu] = useState(false)
   const [query, setQuery] = useState<string>()
   const [highlighted, setHighlighted] = useState(0)
@@ -36,6 +47,7 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
   const inflight = useRef(false)
   const wrap = useRef<HTMLDivElement>(null)
   const caret = useRef<number>()
+  const canSend = draft.trim() !== '' || (add?.items.length ?? 0) > 0
   const selection = useRef({ start: 0, end: 0 })
   const menuId = useId()
   const matches = query === undefined ? residents : residents.filter(resident =>
@@ -61,7 +73,7 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
   }, [draft])
 
   const send = (): void => {
-    if (inflight.current || draft.trim() === '') return
+    if (inflight.current || !canSend) return
     inflight.current = true
     setSending(true)
     setProblem(undefined)
@@ -116,16 +128,16 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
     mentionButton.current?.focus()
   }
 
-  return (
+  return (<>
     <form className={css.composer} onSubmit={(event) => { event.preventDefault(); send() }}>
       <label className={css.composerLabel} htmlFor={`${menuId}-text`}>{t('composer.label')}</label>
       <textarea
         id={`${menuId}-text`}
         ref={area}
         className={css.textarea}
-        rows={2}
+        rows={placeholder === undefined ? 2 : 1}
         value={draft}
-        placeholder={t('composer.placeholder')}
+        placeholder={placeholder ?? t('composer.placeholder')}
         aria-describedby={`${menuId}-hint`}
         readOnly={sending}
         aria-busy={sending}
@@ -138,41 +150,49 @@ export function Composer({ residents, t, draft, onDraft, onSend }: ComposerProps
         }}
         onKeyDown={keyDown}
       />
-      {problem === undefined ? null : <p className={css.problem} role="alert">{t(problem.key, problem.params)}</p>}
+      {add !== undefined && <ComposerChips t={t} items={add.items} busy={sending} onRemove={add.onRemove} />}
+      {problem !== undefined && <p className={css.problem} role="alert">{t(problem.key, problem.params)}</p>}
+      {add?.problem !== undefined && <p className={css.problem} role="alert">{t(add.problem.key, add.problem.params)}</p>}
       <div className={css.composerBar}>
-        <div
-          ref={wrap}
-          className={css.mentionWrap}
-          onKeyDown={menuKey}
-          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeMenu() }}
-        >
-          <Button
-            ref={mentionButton} variant="ghost" size="sm" aria-haspopup="true" aria-expanded={menu} aria-controls={menuId}
-            onClick={() => {
-              if (menu) closeMenu()
-              else { setQuery(undefined); setMenu(true) }
-            }}
+        <div className={css.composerActions}>
+          {add !== undefined && <ComposerAdd t={t} busy={sending} onFiles={add.onFiles} onReference={add.onReference} />}
+          <div
+            ref={wrap}
+            className={css.mentionWrap}
+            onKeyDown={menuKey}
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeMenu() }}
           >
-            {t('composer.mention')}
-          </Button>
-          {menu ? (
-            <ul id={menuId} className={css.mentionList} aria-label={t('composer.mentionList')}>
-              {matches.length === 0 ? <li className={css.hint}>{t('composer.mentionNone')}</li> : matches.map((resident, index) => (
-                <li key={resident.id}>
-                  <button id={`${menuId}-${index}`} type="button" className={css.mentionItem}
-                    data-highlighted={query !== undefined && index === highlighted ? 'true' : undefined}
-                    onPointerDown={(event) => { if (query !== undefined) event.preventDefault() }}
-                    onClick={() => { mention(resident.id) }}><ChatAvatar member={resident} />{resident.name}</button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+            <Button
+              ref={mentionButton} variant="ghost" size="sm" aria-haspopup="true" aria-expanded={menu} aria-controls={menuId}
+              onClick={() => {
+                if (menu) closeMenu()
+                else { setQuery(undefined); setMenu(true) }
+              }}
+            >
+              <span aria-hidden="true">@</span>
+              {t('composer.mention')}
+              <IconChevronDownOutlineRegular size={12} />
+            </Button>
+            {menu ? (
+              <ul id={menuId} className={css.mentionList} aria-label={t('composer.mentionList')}>
+                {matches.length === 0 ? <li className={css.hint}>{t('composer.mentionNone')}</li> : matches.map((resident, index) => (
+                  <li key={resident.id}>
+                    <button id={`${menuId}-${index}`} type="button" className={css.mentionItem}
+                      data-highlighted={query !== undefined && index === highlighted ? 'true' : undefined}
+                      onPointerDown={(event) => { if (query !== undefined) event.preventDefault() }}
+                      onClick={() => { mention(resident.id) }}><ChatAvatar member={resident} />{resident.name}</button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         </div>
-        <Button variant="primary" size="sm" type="submit" disabled={sending || draft.trim() === ''} icon={<IconSendOutlineRegular size={16} />}>
-          {t('composer.send')}
-        </Button>
+        <Tooltip label={t('composer.send')}>
+          <Button variant="primary" size="sm" type="submit" className={css.sendButton}
+            aria-label={t('composer.send')} disabled={sending || !canSend} icon={<IconSendOutlineRegular size={16} />} />
+        </Tooltip>
       </div>
-      <p id={`${menuId}-hint`} className={css.composerHint}>{t('composer.hint')}</p>
     </form>
-  )
+    <p id={`${menuId}-hint`} className={css.composerHint}>{t('composer.hint')}</p>
+  </>)
 }

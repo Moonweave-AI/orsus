@@ -6,8 +6,9 @@ import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-resident/client'
-import { PANEL_ID as WORKFORCE_PANEL_ID } from '../workforce/mount.ts'
+import { PANEL_ID as WORKFORCE_PANEL_ID, RESIDENTS_PANEL_ID } from '../workforce/mount.ts'
 import { OrgSpaceLinks } from './OrgSpaceLinks.tsx'
+import type { OrgChartPort } from './port.ts'
 import { MemberChart } from './member-chart.ts'
 import { OrgChartIcon } from './OrgChartIcon.tsx'
 import { en, NS, zh, type OrgChartKey } from './locales.ts'
@@ -33,15 +34,32 @@ export const inject = ['slots', 'locale', 'uiSpaceMemberAccess', 'remote.orgChar
 export function registerOrgChart(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-org: dictionaries')
   const t = ctx.locale.bind(NS)
+  let restoreResidentId: string | undefined
+  const restoreProfile = () => {
+    const id = restoreResidentId
+    restoreResidentId = undefined
+    return id
+  }
   const injected = () => {
     const layout = ctx.get('layout')
     const workspace = ctx.get('uiWorkspace')
+    const fromResident = (residentId: string) => layout === undefined ? undefined : {
+      id: `${PANEL_ID}:${residentId}`,
+      label: t('panel'),
+      restore: () => { restoreResidentId = residentId; layout.selectPanel(PANEL_ID) },
+    }
     return {
-      port: ctx.remote.orgChart,
+      port: ctx.get('remote.orgChart') as OrgChartPort,
+      restoreProfile,
       memberAccess: ctx.uiSpaceMemberAccess,
       openRequisitions: layout === undefined ? undefined : () => { layout.selectPanel(WORKFORCE_PANEL_ID) },
-      openSession: workspace === undefined ? undefined : (id: string) => {
-        workspace.openSession(id as Parameters<typeof workspace.openSession>[0])
+      openSession: workspace === undefined ? undefined : (id: string, residentId: string) => {
+        const source = fromResident(residentId)
+        workspace.openSession(id as Parameters<typeof workspace.openSession>[0], source === undefined ? undefined : { source })
+      },
+      openDraft: workspace === undefined ? undefined : (prompt: string, presetId: string, residentId: string) => {
+        const source = fromResident(residentId)
+        workspace.startSession(undefined, { prompt, agentPreset: presetId, ...(source === undefined ? {} : { source }) })
       },
     }
   }
@@ -52,10 +70,10 @@ export function registerOrgChart(ctx: ClientContext): void {
     inject: injected,
     children: { 'resident.profile': { kind: 'single', scope: 'root' } },
   }, MemberChart))
-  ctx.inject(['layout'], scope => scope.slots.inject('space.sidebar.children', () => scope.slots.register({
+  ctx.inject(['slots', 'layout'], scope => scope.slots.inject('space.sidebar.children', () => scope.slots.register({
     name: 'space.sidebar.children', id: 'organization', order: 20, locale: NS,
     inject: () => ({
-      openResidents: () => { scope.layout.selectPanel('org-residents' as MainPanelId) },
+      openResidents: () => { scope.layout.selectPanel(RESIDENTS_PANEL_ID) },
       openChat: () => { scope.layout.selectPanel('space-chat' as MainPanelId) },
       hooks: { hasChat: {
         getSnapshot: () => scope.slots.entriesOfSlot('sidebar.panellist').some(entry => entry.options.id === 'space-chat'),

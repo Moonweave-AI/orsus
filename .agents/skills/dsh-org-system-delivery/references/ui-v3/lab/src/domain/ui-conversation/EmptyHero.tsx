@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from 'react'
 import { CantiluneMark } from '@prim/CantiluneMark.tsx'
-import { IconSparkle, Select, StatusChip } from '../../ds/index.ts'
+import { Button, IconChevronLeft, IconSparkle, Select, StatusChip } from '../../ds/index.ts'
 import { IconFolder } from './icons.tsx'
 import { loc, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { useStore } from '../../store/index.ts'
@@ -29,6 +29,13 @@ export function EmptyHero({ workspaceId, onWorkspace, preset, onPreset, onSugges
   return (
     <div className={css.heroRoot}>
       <div className={css.heroCol}>
+        {creator && (
+          <div style={{ alignSelf: 'flex-start', marginBottom: 4 }}>
+            <Button variant="ghost" size="sm" icon={<IconChevronLeft size={14} />} onClick={() => { navigate(creator === 'hire' ? ROUTES.workforce : ROUTES.automations) }}>
+              {t('common.back')}
+            </Button>
+          </div>
+        )}
         <div className={css.brand}>
           <span className={css.mark}><CantiluneMark size={36} /></span>
           <h1>{t(creator ? `conv.hero.${creator}.title` : 'conv.hero.title')}</h1>

@@ -19,8 +19,8 @@ import clsx from 'clsx'
 import {
   Button, StateDot, HoverCardGroup, IconArchiveCheckOutlineRegular, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular,
   IconChevronsUpDownOutlineRegular, IconClockOutlineRegular, IconCloseFillRegular,
-  IconFlatListOutlineRegular, IconFolderCloseRegular, IconProjectAddOutlineRegular,
-  IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular,
+  IconFlatListOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, IconProjectAddOutlineRegular,
+  IconPinOutlineRegular, IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular,
   IconWorkspaceTreeOutlineRegular, Menu, Modal, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type {
@@ -146,13 +146,20 @@ function useNativeDragAcceptance(active: boolean): void {
 }
 
 /** Grouping, ordering, and archived-filter menu; own open state so it resets with the wide chrome. */
-function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrderPick, onArchivedFilterPick, t }: {
+function ViewOptionsMenu({
+  groupBy, orderBy, archivedFilter, busyOnly, onBusyToggle, onGroupPick, onOrderPick, onArchivedFilterPick,
+  onAddWorkspace, onManageSessions, t,
+}: {
   groupBy: SessionGroupBy
   orderBy: SessionOrderBy
   archivedFilter: ArchivedFilter
+  busyOnly: boolean
+  onBusyToggle: () => void
   onGroupPick: (mode: SessionGroupBy) => void
   onOrderPick: (mode: SessionOrderBy) => void
   onArchivedFilterPick: (filter: ArchivedFilter) => void
+  onAddWorkspace?: () => void
+  onManageSessions: () => void
   t: WorkspaceBrowserProps['t']
 }) {
   const [open, setOpen] = useState(false)
@@ -174,11 +181,19 @@ function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrde
         { id: 'hide-archived', label: t('viewOptions.hideArchived'), icon: <IconArchiveOffOutlineRegular /> },
         { id: 'show-archived', label: t('viewOptions.showArchived'), icon: <IconQueueOutlineRegular /> },
         { id: 'only-archived', label: t('viewOptions.onlyArchived'), icon: <IconArchiveCheckOutlineRegular /> },
+        { id: 'only-pinned', label: t('viewOptions.onlyPinned'), icon: <IconPinOutlineRegular /> },
+        { id: 'busy-only', label: t('viewOptions.busyOnly'), icon: <IconClockOutlineRegular /> },
+        { type: 'separator' as const, id: 'workspace-actions-separator' },
+        { id: 'manage-sessions', label: t('manager.open'), icon: <IconFlatListOutlineRegular /> },
+        ...(onAddWorkspace === undefined ? [] : [
+          { id: 'add-workspace', label: t('workspace.add'), icon: <IconProjectAddOutlineRegular /> },
+        ]),
       ]}
       selectedIds={[
         groupBy,
         orderBy,
-        { default: 'hide-archived', show: 'show-archived', only: 'only-archived' }[archivedFilter],
+        { default: 'hide-archived', show: 'show-archived', only: 'only-archived', pinned: 'only-pinned' }[archivedFilter],
+        ...(busyOnly ? ['busy-only'] : []),
       ]}
       onSelect={(id) => {
         if (id === 'workspace' || id === 'workspace-tree' || id === 'flat') onGroupPick(id)
@@ -186,6 +201,10 @@ function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrde
         else if (id === 'hide-archived') onArchivedFilterPick('default')
         else if (id === 'show-archived') onArchivedFilterPick('show')
         else if (id === 'only-archived') onArchivedFilterPick('only')
+        else if (id === 'only-pinned') onArchivedFilterPick('pinned')
+        else if (id === 'busy-only') onBusyToggle()
+        else if (id === 'manage-sessions') onManageSessions()
+        else if (id === 'add-workspace') onAddWorkspace?.()
         setOpen(false)
       }}
       align="end"
@@ -200,6 +219,7 @@ function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrde
             type="button"
             className={clsx(css.iconButton, css.wide)}
             aria-label={t('viewOptions.label')}
+            data-filtering={busyOnly || undefined}
             onClick={() => { setOpen(v => !v) }}
           >
             <IconSlidersTwoOutlineRegular />
@@ -283,6 +303,8 @@ type SessionTreeProps = Pick<
   animationResetKey: string
   /** Nest Workspaces under their nearest registered ancestors. */
   nestWorkspaces: boolean
+  /** Temporarily reveal only workspaces containing attention-bearing Sessions. */
+  busyOnly: boolean
   /** Explicit persisted group expansion, including descendants in tree mode. */
   groupExpansion: Readonly<Record<string, boolean>>
   /** Persist one Workspace group's expansion. */
@@ -308,11 +330,13 @@ type SessionTreeProps = Pick<
 /** The list-empty placeholder — a glyph over the text; the archived-only view names its filter and offers the way back. */
 function EmptySessions({ rowState, onLeaveArchivedOnly, t }: Pick<SessionTreeProps, 'rowState' | 'onLeaveArchivedOnly' | 't'>) {
   const archivedOnly = rowState.archivedFilter === 'only'
+  const pinnedOnly = rowState.archivedFilter === 'pinned'
   return (
     <div className={css.emptyState} data-row-key="empty">
-      {archivedOnly ? <IconArchiveOutlineRegular size={24} /> : <IconQueueOutlineRegular size={24} />}
-      <div>{archivedOnly ? t('empty.noneArchived') : t('empty.none')}</div>
-      {archivedOnly && (
+      {archivedOnly ? <IconArchiveOutlineRegular size={24} />
+        : pinnedOnly ? <IconPinOutlineRegular size={24} /> : <IconQueueOutlineRegular size={24} />}
+      <div>{t(archivedOnly ? 'empty.noneArchived' : pinnedOnly ? 'empty.nonePinned' : 'empty.none')}</div>
+      {(archivedOnly || pinnedOnly) && (
         <button type="button" className={css.emptyAction} onClick={onLeaveArchivedOnly}>
           {t('empty.viewOthers')}
         </button>
@@ -329,7 +353,7 @@ function SessionTree({
   onRenameRequest, onDeleteRequest, onSessionRenameRequest,
   renderSlot,
   insertWorkspaceBefore,
-  nestWorkspaces, groupExpansion, setGroupExpanded,
+  nestWorkspaces, busyOnly, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t,
   revealSessionId, onSessionRevealed, shortcuts,
 }: SessionTreeProps) {
@@ -378,14 +402,14 @@ function SessionTree({
   const expandedGroups = useMemo(() => {
     const ancestorKeys = new Set<string | undefined>(parents.values())
     return [...workspaces.map(workspace => workspace.workspaceId), UNGROUPED_KEY]
-      .filter(key => groupExpansion[key] ?? ancestorKeys.has(key))
-  }, [groupExpansion, parents, workspaces])
+      .filter(key => busyOnly || (groupExpansion[key] ?? ancestorKeys.has(key)))
+  }, [busyOnly, groupExpansion, parents, workspaces])
   const groups = useMemo(
     () => deriveGroups(list, workspaces, rowState, statuses, {
       expandedGroups,
       ungroupedOrder: ungroupedSessionIds,
-    }),
-    [list, workspaces, rowState, statuses, expandedGroups, ungroupedSessionIds],
+    }).filter(group => !busyOnly || group.sessionCount > 0),
+    [list, workspaces, rowState, statuses, expandedGroups, ungroupedSessionIds, busyOnly],
   )
   useEffect(() => {
     for (let key = revealGroup; key !== undefined; key = parents.get(key)) {
@@ -496,7 +520,7 @@ function SessionTree({
     const workspaceMarker = workspaceId !== undefined && workspaceDrag?.over?.id === workspaceId
       ? workspaceDrag.over.half
       : null
-    const workspaceDragProps = workspaceId === undefined ? undefined : {
+    const workspaceDragProps = workspaceId === undefined || busyOnly ? undefined : {
       start: () => {
         workspaceDropCommitted.current = false
         setWorkspaceDrag({ workspaceId, over: null })
@@ -640,7 +664,7 @@ function SessionTree({
               onReveal={node.id === revealSessionId && group.key === revealGroup
                 ? () => { onSessionRevealed(node.id) }
                 : undefined}
-              drag={dragProps}
+              drag={busyOnly ? undefined : dragProps}
               t={t}
             />
           )
@@ -695,7 +719,7 @@ function SessionTree({
 /** The flat "In one list" body: every session is one draggable top-level row. */
 function FlatList({
   list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, open, onSessionRenameRequest,
-  usePanelInfo, setSessionOrder, workspaceReady, animationResetKey,
+  usePanelInfo, setSessionOrder, workspaceReady, animationResetKey, busyOnly,
   revealSessionId, onSessionRevealed, renderSlot, t,
 }: Pick<
   SessionTreeProps,
@@ -706,6 +730,7 @@ function FlatList({
   | 'usePanelInfo'
   | 'setSessionOrder'
   | 'workspaceReady'
+  | 'busyOnly'
   | 'animationResetKey'
   | 'revealSessionId'
   | 'onSessionRevealed'
@@ -764,7 +789,7 @@ function FlatList({
               onReveal={node.id === revealSessionId
                 ? () => { onSessionRevealed(node.id) }
                 : undefined}
-              drag={{
+              drag={busyOnly ? undefined : {
                 start: () => {
                   dropCommitted.current = false
                   setDrag({ accountKey: FLAT_SESSION_ORDER_KEY, sessionId: node.id, pinned: node.pinned, over: null })
@@ -810,6 +835,8 @@ function SearchResults({
   workspaces,
   archivedSessionIds,
   archivedFilter,
+  pinnedSessionIds,
+  retrySearch,
   query,
   remote,
   resultLimit,
@@ -821,6 +848,8 @@ function SearchResults({
   archivedSessionIds: readonly SessionNode['id'][]
   /** Search matches follow the archived filter selected for the list. */
   archivedFilter: ArchivedFilter
+  pinnedSessionIds: readonly SessionId[]
+  retrySearch: () => void
   /** Unarchive an archived result row in place. */
   onUnarchive: (id: SessionNode['id']) => void
   query: string
@@ -843,8 +872,9 @@ function SearchResults({
       statuses,
       currentRemote,
       resultLimit,
+      pinnedSessionIds,
     ),
-    [list, workspaces, query, archivedSessionIds, archivedFilter, statuses, currentRemote, resultLimit],
+    [list, workspaces, query, archivedSessionIds, archivedFilter, statuses, currentRemote, resultLimit, pinnedSessionIds],
   )
   const pending = currentRemote.status === 'loading'
   const currentId = panelActive
@@ -882,7 +912,13 @@ function SearchResults({
             ))}
           </div>
         )}
-        {!pending && results.items.length === 0 && (
+        {currentRemote.status === 'error' && (
+          <div className={css.searchStatus} role="alert">
+            {t('search.failed')}{' '}
+            <button type="button" className={css.emptyAction} onClick={retrySearch}>{t('hierarchy.retry')}</button>
+          </div>
+        )}
+        {currentRemote.status === 'ready' && results.items.length === 0 && (
           <div className={css.empty}>{t('search.noMatches')}</div>
         )}
         {results.hasMore && (
@@ -911,6 +947,7 @@ export function WorkspaceBrowser({
   actions,
   startSession,
   open,
+  openSessionManager,
   requestSessionRename,
   notifyArchivedNotOpenable,
   renameWorkspace,
@@ -933,9 +970,12 @@ export function WorkspaceBrowser({
   renderSlot,
   t,
 }: WorkspaceBrowserProps) {
+  const [busyOnly, setBusyOnly] = useState(false)
+  const statuses = useSessionStatus(state => state)
   const home = useHostInfo(info => info.home)
   const shortcuts = useShortcuts(rows => rows)
   const addShortcut = shortcuts.find(row => row.id === 'workspace.add')
+  const newShortcut = shortcuts.find(row => row.id === 'session.new')
   const shortcutState = useWorkspaceShortcuts(state => state)
   const searchShortcut = shortcutState.delegatedSearch ? undefined : shortcuts.find(row => row.id === 'session.search')
   // Ordering remains live while the rail or search replaces the list body.
@@ -1077,8 +1117,21 @@ export function WorkspaceBrowser({
     sessionOrderByAccount,
     workspaceReady,
   ])
+  const inactiveIds = useMemo(() => {
+    const inactive = new Set<SessionId>()
+    if (busyOnly) {
+      for (const id of accessibleList.ids) {
+        const status = statuses.get(id)
+        const running = status?.running ?? (accessibleList.byId[id]?.running === true)
+        if (!running && status?.pendingInteraction === undefined) inactive.add(id)
+      }
+    }
+    return inactive
+  }, [busyOnly, accessibleList, statuses])
+  const shownList = useMemo(() => withoutSessions(list, inactiveIds), [list, inactiveIds])
+  const searchList = useMemo(() => withoutSessions(accessibleList, inactiveIds), [accessibleList, inactiveIds])
   const saveSessionOrder = (accountKey: string, order: readonly string[]): void => {
-    actions.setSessionOrder(accountKey, order, activeSessionOrders)
+    if (!busyOnly) actions.setSessionOrder(accountKey, order, activeSessionOrders)
   }
   // The query outlives the tree and the input (both wide-only) so collapsing
   // does not silently drop an in-progress filter.
@@ -1161,6 +1214,7 @@ export function WorkspaceBrowser({
     return () => { document.removeEventListener('click', onClick) }
   }, [normalizedQuery, wide, searchExpanded, searchOnExpand])
 
+  const [searchAttempt, setSearchAttempt] = useState(0)
   useEffect(() => {
     if (normalizedQuery === '') {
       setRemoteSearch({ query: '', status: 'idle', items: [], hasMore: false })
@@ -1196,7 +1250,7 @@ export function WorkspaceBrowser({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [normalizedQuery, searchSessions])
+  }, [normalizedQuery, searchSessions, searchAttempt])
 
   // Rename dialog (browser-owned so it outlives row unmounts during collapse).
   // The stored title decides whether confirming is a real rename; the draft is
@@ -1279,9 +1333,10 @@ export function WorkspaceBrowser({
     <div className={clsx(css.root, !wide && css.rail)}>
       <div className={css.sectionHeader}>
         {wide && (
-          <span className={clsx(css.sectionLabel, css.wide, searchExpanded && css.sectionLabelHidden)}>
+          <button type="button" aria-label={t('manager.open')} className={clsx(css.sectionLabel, css.wide, searchExpanded && css.sectionLabelHidden)}
+            onClick={openSessionManager}>
             {groupBy === 'flat' ? t('section.sessions') : t('section.workspaces')}
-          </span>
+          </button>
         )}
         {wide && (
           <div className={clsx(css.searchSlot, searchExpanded && css.searchSlotExpanded)}>
@@ -1346,28 +1401,30 @@ export function WorkspaceBrowser({
               groupBy={groupBy}
               orderBy={orderBy}
               archivedFilter={archivedFilter}
+              busyOnly={busyOnly}
+              onBusyToggle={() => { setBusyOnly(current => !current) }}
               onGroupPick={actions.setGroupBy}
               onOrderPick={(mode) => { actions.setOrderBy(mode, activeSessionOrders) }}
               onArchivedFilterPick={actions.setArchivedFilter}
+              onManageSessions={openSessionManager}
+              {...(directoryFlowAvailable ? { onAddWorkspace: requestAddWorkspace } : {})}
               t={t}
             />
           )}
-          {/* Adding is the button's one action, so a composition with no
-              picking affordance has nothing to offer here: the region hides the
-              button rather than leaving a dead one in the header. */}
-          {directoryFlowAvailable && (
+          {wide ? (
+            <Tooltip label={t('actions.newSession')} shortcutKeys={newShortcut?.keys} side="bottom" delayMs={500}>
+              <button ref={wsPlusRef} type="button" className={css.iconButton}
+                aria-label={t('actions.newSession')} aria-keyshortcuts={newShortcut?.aria}
+                onClick={() => { startSession() }}>
+                <IconPlusOutlineRegular size={14} />
+              </button>
+            </Tooltip>
+          ) : directoryFlowAvailable && (
             <Tooltip label={t('workspace.add')} shortcutKeys={addShortcut?.keys} side="bottom" delayMs={500}>
-              <button
-                ref={wsPlusRef}
-                type="button"
-                className={css.iconButton}
-                aria-label={t('workspace.add')}
-                aria-keyshortcuts={addShortcut?.aria}
-                onClick={() => {
-                  requestAddWorkspace()
-                }}
-              >
-                <IconProjectAddOutlineRegular size={wide ? 16 : 18} />
+              <button ref={wsPlusRef} type="button" className={css.iconButton}
+                aria-label={t('workspace.add')} aria-keyshortcuts={addShortcut?.aria}
+                onClick={requestAddWorkspace}>
+                <IconProjectAddOutlineRegular size={18} />
               </button>
             </Tooltip>
           )}
@@ -1422,15 +1479,21 @@ export function WorkspaceBrowser({
             <SearchResults
               renderSlot={renderSlot}
               usePanelInfo={usePanelInfo}
-              useSessions={selector => selector(accessibleList)}
+              useSessions={selector => selector(searchList)}
               useSessionStatus={useSessionStatus}
               open={openSearchResult}
               onUnarchive={onSessionUnarchive}
               workspaces={workspaces}
               archivedSessionIds={archivedSessionIds}
               archivedFilter={archivedFilter}
+              pinnedSessionIds={pinnedSessionIds}
+              retrySearch={() => { setSearchAttempt(attempt => attempt + 1) }}
               query={normalizedQuery}
-              remote={{ ...remoteSearch, items: remoteSearch.items.filter(item => !hierarchy.hidden.has(item.sessionId)) }}
+              remote={{
+                ...remoteSearch,
+                items: remoteSearch.items.filter(item => !hierarchy.hidden.has(item.sessionId)
+                  && (!busyOnly || searchList.byId[item.sessionId] !== undefined)),
+              }}
               resultLimit={searchResultLimit}
               t={t}
             />
@@ -1439,12 +1502,13 @@ export function WorkspaceBrowser({
             ? (
               <FlatList
                 usePanelInfo={usePanelInfo}
-                list={list}
+                list={shownList}
+                busyOnly={busyOnly}
                 sessionIds={orderedFlatSessionIds}
                 rowState={rowState}
                 onLeaveArchivedOnly={leaveArchivedOnly}
                 workspaceReady={workspaceReady}
-                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}`}
+                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}/${busyOnly}`}
                 useSessionStatus={useSessionStatus}
                 open={guardedOpen}
                 onSessionRenameRequest={requestSessionRename}
@@ -1458,7 +1522,7 @@ export function WorkspaceBrowser({
             : (
               <SessionTree
                 usePanelInfo={usePanelInfo}
-                list={list}
+                list={shownList}
                 shortcuts={shortcuts}
                 useSessionStatus={useSessionStatus}
                 onSessionRenameRequest={requestSessionRename}
@@ -1467,7 +1531,8 @@ export function WorkspaceBrowser({
                 ungroupedSessionIds={orderedUngroupedSessionIds}
                 workspaceReady={workspaceReady}
                 nestWorkspaces={groupBy === 'workspace-tree'}
-                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}`}
+                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}/${busyOnly}`}
+                busyOnly={busyOnly}
                 groupExpansion={groupExpansion}
                 setGroupExpanded={actions.setGroupExpanded}
                 setSessionOrder={saveSessionOrder}

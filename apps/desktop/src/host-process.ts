@@ -40,6 +40,7 @@ type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | { reado
   readonly requestId: number
   readonly activeTasks: boolean
   readonly scheduledTasks: boolean
+  readonly runningAgents?: number
   readonly error?: string
 }
 
@@ -50,6 +51,8 @@ type DesktopHostControlResponse = Extract<DesktopHostEvent, { readonly requestId
 export interface DesktopQuitInspection {
   readonly activeTasks: boolean
   readonly scheduledTasks: boolean
+  /** Count omitted by Shell-compatible Host versions that report only presence. */
+  readonly runningAgents?: number
 }
 
 /** Feed reads and native authorization reserved for the spawned Desktop Host. */
@@ -142,6 +145,8 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
         && (candidate.error === undefined || typeof candidate.error === 'string')
     case 'quit-inspection':
       return Number.isSafeInteger(candidate.requestId) && typeof candidate.activeTasks === 'boolean'
+        && (candidate.runningAgents === undefined || (typeof candidate.runningAgents === 'number'
+          && Number.isSafeInteger(candidate.runningAgents) && candidate.runningAgents >= 0))
         && typeof candidate.scheduledTasks === 'boolean' && (candidate.error === undefined || typeof candidate.error === 'string')
     default:
       return false
@@ -365,7 +370,8 @@ export class DesktopHostProcess {
   async inspectQuit(): Promise<DesktopQuitInspection> {
     const response = await this.control({ type: 'quit-inspection' }, QUIT_INSPECTION_DEADLINE_MS, 'desktop quit: inspection timed out')
     if (response.type !== 'quit-inspection') throw new Error('desktop quit: Host answered with a different control response')
-    return { activeTasks: response.activeTasks, scheduledTasks: response.scheduledTasks }
+    return { activeTasks: response.activeTasks, scheduledTasks: response.scheduledTasks,
+      ...(response.runningAgents === undefined ? {} : { runningAgents: response.runningAgents }) }
   }
 
   private async control(

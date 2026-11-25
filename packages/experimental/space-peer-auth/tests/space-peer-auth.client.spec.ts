@@ -65,7 +65,7 @@ describe('Space peer Client authentication', () => {
     )
     const unmount = vi.fn(async () => {})
     ctx.provide('remote.spaceMemberSearch', { search })
-    ctx.provide('remote', {
+    ctx.provide('remote', { $on: () => () => {},
       $mount: async (value: typeof contribution) => { expect(value).toBe(contribution); return unmount },
       spaceMemberSearch: { search },
     })
@@ -115,7 +115,7 @@ describe('Space peer Client authentication', () => {
     const result = Promise.withResolvers<{ ok: true; value: { pageIds: string[] } }>()
     const search = { search: () => result.promise }
     ctx.provide('remote.spaceMemberSearch', search)
-    ctx.provide('remote', {
+    ctx.provide('remote', { $on: () => () => {},
       $mount: async () => () => {},
       spaceMemberSearch: search,
     })

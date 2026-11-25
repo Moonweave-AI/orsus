@@ -195,6 +195,7 @@ export class AutomationsEngine implements AutomationsService {
         throw new AutomationLimitExceeded(`automation rules of page '${rule.scopePage}'`, this.options.maxRulesPerScope)
       }
       tx.table('rules').put(rule.id, rule)
+      tx.table('revisions').put(JSON.stringify([rule.id, rule.revision]), { rule, savedBy: editor.principal })
     })
     return rule
   }
@@ -229,6 +230,10 @@ export class AutomationsEngine implements AutomationsService {
       this.assertEditor(editor, latest.authorizer, latest.scopePage)
       if (latest.revision !== revision) throw new AutomationRevisionConflict()
       rules.put(id, next)
+      const revisions = tx.table('revisions')
+      const previousKey = JSON.stringify([id, latest.revision])
+      if (revisions.get(previousKey) === undefined) revisions.put(previousKey, { rule: latest, savedBy: latest.authorizer })
+      revisions.put(JSON.stringify([id, next.revision]), { rule: next, savedBy: editor.principal })
     })
     return next
   }
@@ -246,7 +251,18 @@ export class AutomationsEngine implements AutomationsService {
       this.assertEditor(editor, latest.authorizer, latest.scopePage)
       if (latest.revision !== revision) throw new AutomationRevisionConflict()
       rules.delete(id)
+      const revisions = tx.table('revisions')
+      for (const [key, snapshot] of revisions.entries()) if (snapshot.rule.id === id) revisions.delete(key)
     })
+  }
+
+  /** @inheritDoc */
+  revisions(id: AutomationId): readonly { rule: AutomationRule; savedBy: string }[] {
+    const rule = this.ruleDomain.table('rules').get(id)
+    if (rule === undefined) return []
+    const history = [...this.ruleDomain.table('revisions').entries()].map(([, entry]) => entry)
+      .filter(entry => entry.rule.id === id).sort((left, right) => right.rule.revision - left.rule.revision)
+    return history.length > 0 ? history : [{ rule, savedBy: rule.authorizer }]
   }
 
   /** @inheritDoc */

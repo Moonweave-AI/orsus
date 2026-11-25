@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Button, Input, Tag, type TagTone } from '@moonweaveai/dsh-client-ui-primitives'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import { MessageAttachments } from './MessageAttachments.tsx'
 import { DeliveryResults } from './DeliveryResults.tsx'
 import { failureNotice, formatTime, mentionRuns, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
@@ -34,6 +35,12 @@ export interface MessageProps {
   readonly quoted?: ChatMessageView | undefined
   /** Called when the member dismisses the delivery results. */
   readonly onDismissDeliveries: () => void
+  /** Active membership used for attachment reads and source navigation. */
+  readonly accessSignal?: AbortSignal | undefined
+  /** Open a canonical link under the viewing member's current source permissions. */
+  readonly openReference?: ((url: string, signal?: AbortSignal) => Promise<void>) | undefined
+  /** Native authorized turn output following this message. */
+  readonly nativeRuns?: ReactNode
 }
 
 type Panel = 'reassign' | 'freeze' | 'escalate'
@@ -58,8 +65,10 @@ const STATE_TONE: Readonly<Record<ChatCardView['threadState'], TagTone>> = { ope
  * @returns the message row.
  */
 export function Message({
-  message, channel, viewerId, generatedAt, port, t, deliveries, onChanged, onDismissDeliveries, onReply, quoted,
+  message, channel, viewerId, generatedAt, port, t, deliveries, onChanged, onDismissDeliveries,
+  onReply, quoted, nativeRuns, openReference, accessSignal,
 }: MessageProps): ReactNode {
+  const [referenceProblem, setReferenceProblem] = useState(false)
   const [panel, setPanel] = useState<Panel>()
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome>()
@@ -141,16 +150,28 @@ export function Message({
         <strong>{quoted.author.name}</strong>
         <p>{mentionRuns(quoted.content, channel.members).map(run => run.text).join('')}</p>
       </blockquote>}
-      <p className={css.content}>
+      {message.content !== '' && <p className={css.content}>
         {runs.map((run, index) => run.mention
           ? <span key={index} className={css.mention}>{run.text}</span>
           : <span key={index}>{run.text}</span>)}
-      </p>
+      </p>}
+      {message.attachments !== undefined && message.attachments.length > 0 &&
+        <MessageAttachments channelId={channel.id} messageId={message.id} files={message.attachments}
+          port={port} accessSignal={accessSignal} t={t} />}
       {message.refs.length === 0 && message.taskId === undefined ? null : (
         <ul className={css.refs}>
-          {message.refs.filter(ref => ref.kind !== 'message' || ref.id !== quoted?.id).map(ref => <li key={`${ref.kind}:${ref.id}`}><Tag tone={ref.kind === 'task' ? 'info' : 'outline'}>{t(`card.ref.${ref.kind}`, { id: ref.id })}</Tag></li>)}
+          {message.refs.filter(ref => ref.kind !== 'message' || ref.id !== quoted?.id).map(ref => <li key={`${ref.kind}:${ref.id}`}>
+            {ref.kind === 'reference' ? <Button size="sm" disabled={openReference === undefined} onClick={() => {
+              setReferenceProblem(false)
+              void openReference?.(ref.id, accessSignal).catch(() => {
+                if (!accessSignal?.aborted) setReferenceProblem(true)
+              })
+            }}>{ref.label ?? t('composer.sharedReference')}</Button>
+              : <Tag tone={ref.kind === 'task' ? 'info' : 'outline'}>{t(`card.ref.${ref.kind}`, { id: ref.id })}</Tag>}
+          </li>)}
         </ul>
       )}
+      {referenceProblem && <p className={css.problem} role="alert">{t('composer.openReferenceFailed')}</p>}
       {card === undefined && !canConvert ? null : (
         <div className={css.actions} role="group" aria-label={t('action.group', { act: card === undefined ? message.author.name : t(`card.act.${card.act}`) })}>
           {card === undefined ? null : (
@@ -184,6 +205,7 @@ export function Message({
         </p>
       )}
       {deliveries === undefined ? null : <DeliveryResults deliveries={deliveries} t={t} onDismiss={onDismissDeliveries} />}
+      {nativeRuns}
     </li>
   )
 }

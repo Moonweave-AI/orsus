@@ -134,7 +134,7 @@ export interface PackageRegistration {
   /** The parsed package.json content. */
   readonly manifest: Record<string, unknown>
   /** Export subpaths owned by this face for dual-face packages. */
-  readonly exportSubpaths?: readonly string[]
+  readonly exportSubpaths?: readonly string[] | undefined
 }
 
 interface ExportRecord {
@@ -551,16 +551,23 @@ export class WorkspaceAnalyzer {
         const caches = this.caches
         // The project config is parsed on first use, so discovery and analysis
         // read only the projects they select.
-        const register = (registrationFace: TypertFace, exportSubpaths?: readonly string[]): PackageRegistration => ({
+        const register = (registrationFace: TypertFace, subpaths?: readonly string[] | (() => string[])): PackageRegistration => ({
           face: registrationFace,
           name,
           root,
           get config() { return caches.config(configPath) },
           manifest,
-          ...(exportSubpaths === undefined ? {} : { exportSubpaths }),
+          get exportSubpaths() {
+            if (typeof subpaths === 'function') subpaths = subpaths()
+            return subpaths
+          },
         })
         if (!isDualFacePackage(manifest)) {
-          registrations.push(register(face))
+          const otherFaceConfig = join(packageRoot, face === 'host' ? 'tsconfig.client.json' : 'tsconfig.host.json')
+          const splitProjects = configPath === join(packageRoot, `tsconfig.${face}.json`) && existsSync(otherFaceConfig)
+          registrations.push(register(face, splitProjects
+            ? () => compilerFaceExportSubpaths(root, manifest, caches.config(configPath), caches.config(otherFaceConfig))
+            : undefined))
         } else if (configPath === join(packageRoot, 'tsconfig.json')) {
           registrations.push(
             register('host', hostExportSubpaths(manifest)),
@@ -2958,6 +2965,18 @@ function clientExportSubpaths(manifest: Record<string, unknown>): string[] {
   return packageExportTargets(manifest)
     .map(([subpath]) => subpath)
     .filter(subpath => subpath === './client' || subpath.startsWith('./client/'))
+}
+
+function compilerFaceExportSubpaths(
+  root: string, manifest: Record<string, unknown>, current: ParsedConfig, other: ParsedConfig,
+): string[] {
+  const currentFiles = new Set(current.parsed.fileNames.map(realPath))
+  const otherFiles = new Set(other.parsed.fileNames.map(realPath))
+  return packageExportTargets(manifest).flatMap(([subpath, target]) => {
+    const source = realPath(sourcePathForExport(root, target))
+    // Exports absent from both projects still reach the missing-source check.
+    return currentFiles.has(source) || !otherFiles.has(source) ? [subpath] : []
+  })
 }
 
 function packageExportTargets(manifest: Record<string, unknown>): [string, string][] {

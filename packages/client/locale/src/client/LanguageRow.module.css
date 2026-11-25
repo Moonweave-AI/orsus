@@ -49,3 +49,14 @@
 .chevron {
   flex: none;
 }
+
+.row[data-full-page] {
+  box-sizing: border-box;
+  min-height: 72px;
+  padding-block: 10px;
+  flex-wrap: wrap;
+  border: 0;
+}
+.row[data-full-page] .rowText { padding-inline-end: 0; }
+.row[data-full-page] .title { font: var(--dsx-type-ui); }
+.description { margin: 0; color: var(--dsw-alias-label-secondary); font: var(--dsx-type-meta); }

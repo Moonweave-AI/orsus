@@ -66,7 +66,11 @@
     "react": "^18.2.0",
     "clsx": "^2.0.0",
     "react-dom": "^18.2.0",
-    "@moonweaveai/dsh-client-shortcuts": "workspace:*"
+    "@moonweaveai/dsh-client-shortcuts": "workspace:*",
+    "@moonweaveai/dsh-api-space-controller": "workspace:*",
+    "@moonweaveai/dsh-client-ui-layout": "workspace:*",
+    "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
+    "@moonweaveai/dsh-client-ui-sidebar-documentpreview": "workspace:*"
   },
   "files": [
     "locale/*.json",

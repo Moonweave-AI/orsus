@@ -4,6 +4,9 @@ import { zoomEn, zoomZh } from '../zoom/locales.ts'
 export const zh = {
   ...zoomZh,
   title: 'PDF',
+  previousPage: '上一页',
+  nextPage: '下一页',
+  pageCount: '{page} / {total}',
   pageImage: 'PDF 第 {page} 页',
   loading: '文档渲染中...',
   rendering: '正在绘制页面…',
@@ -21,6 +24,9 @@ export type PdfLocaleKey = keyof typeof zh
 export const en = {
   ...zoomEn,
   title: 'PDF',
+  previousPage: 'Previous page',
+  nextPage: 'Next page',
+  pageCount: '{page} / {total}',
   pageImage: 'PDF page {page}',
   loading: 'Rendering document...',
   rendering: 'Rendering page…',

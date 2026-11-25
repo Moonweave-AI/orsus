@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /** Browser registration of the signal radar main panel and its sidebar entry. */
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { registerPages as apply, pagesInject as inject } from '../src/client/pages.ts'
 import { SignalsIcon } from '../src/signals/SignalsIcon.tsx'
 import { en } from '../src/signals/locales.ts'
 import { PANEL_ID } from '../src/signals/mount.ts'
-import { port } from './signals.support.client.ts'
+import { ok, port, radar, story } from './signals.support.client.ts'
 import { port as goalsPort } from './goals.support.client.ts'
 import { port as automationsPort } from './automations.support.client.ts'
 import { port as dashboardsPort } from './support.client.ts'
@@ -71,6 +71,22 @@ describe('signal radar browser plugin', () => {
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByRole('heading', { level: 1 })
     expect(scripted.listStories).toHaveBeenCalledTimes(1)
+  })
+
+  it('delegates a linked task to authorized Space navigation without a palette entry', async () => {
+    const { runtime, scripted } = await setup()
+    const task = { spaceId: 'linked-space', pageId: 'linked-page' }
+    const linked = story({ task })
+    scripted.listStories.mockResolvedValueOnce(ok(radar({ stories: [linked] })))
+    const openPage = vi.fn(async () => {})
+    runtime.ctx.provide('uiSpaceOpenPage', openPage)
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    const table = await slot.view.findByRole('table')
+    fireEvent.click(within(table).getByRole('button', { name: linked.title }))
+    const sheet = screen.getByRole('dialog', { name: linked.title })
+    fireEvent.click(within(sheet).getByRole('button', { name: en['task.open'] }))
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: linked.title })).toBeNull() })
+    expect(openPage).toHaveBeenCalledWith(task.spaceId, task.pageId, expect.any(AbortSignal))
   })
 
   it('keeps the panel closed until a Space member signs in', async () => {

@@ -94,7 +94,7 @@ export interface Config {
 
 - `inject`: `agents` · `sessions` · `llm` · `tools` · `systemPrompt` · `sessionProjections`
 - `refs`: [`AgentOptions`](subsystems/core.zh.md) · [`SessionId`](subsystems/core.zh.md) · `Volatile` (`@moonweaveai/cosmokit`)
-- `source`: [`packages/core/agent-loop/src/index.ts:303`](../packages/core/agent-loop/src/index.ts)
+- `source`: [`packages/core/agent-loop/src/index.ts:302`](../packages/core/agent-loop/src/index.ts)
 
 ```ts config-catalog
 /** Agent-loop plugin configuration. */
@@ -141,7 +141,7 @@ export type Config = PresetDefinition
 
 - `inject`: `loader` · `sessionProjections`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:13`](../packages/preset/agent-preset-registry/src/preset.ts)
+- `source`: [`packages/preset/agent-preset-registry/src/preset.ts:14`](../packages/preset/agent-preset-registry/src/preset.ts)
 
 ```ts config-catalog
 /** Registry selection policy. */
@@ -150,7 +150,28 @@ export interface Config {
   default: string
   /** User-selected default; edited through Settings. */
   selectedDefault: Volatile<string | undefined>
+  /** Profile-owned preset forms, applied without replacing existing Agent bindings. */
+  managedPresets: Volatile<readonly ManagedAgentPreset[]>
 }
+
+/** A profile-owned preset edited by the Settings form. Tools are fixed product capabilities. */
+export interface ManagedAgentPreset {
+  /** Stable profile-generated identity used by Sessions. */
+  readonly id: string
+  /** Preset name displayed in the roster and session picker. */
+  readonly name: string
+  /** Optional summary displayed alongside the name; empty omits it. */
+  readonly description: string
+  /** Literal system prompt text appended for Sessions using this preset. */
+  readonly instructions: string
+  /** File capabilities exposed through the profile’s filesystem permissions. */
+  readonly tools: readonly ManagedAgentTool[]
+  /** Omit from new selections while continuing to resolve Sessions that already use it. */
+  readonly archived?: boolean
+}
+
+/** File capabilities configurable without installing plugins. */
+export type ManagedAgentTool = 'read' | 'edit' | 'search'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-agent-preset-registry -->
 
@@ -257,7 +278,7 @@ export interface SettingsControllerInternals {
 ## `@moonweaveai/dsh-api-space-controller`
 
 - `inject`: `spaceRegistry` · `cantiluneTools` · `systemPrompt` · `dataTree` · `projectGraph` · `storageDomain`
-- `source`: [`packages/api/space-controller/src/index.ts:146`](../packages/api/space-controller/src/index.ts)
+- `source`: [`packages/api/space-controller/src/index.ts:148`](../packages/api/space-controller/src/index.ts)
 
 ```ts config-catalog
 /** Host limits for space sessions and mounted project observation. */
@@ -365,7 +386,7 @@ export interface Config {
 ## `@moonweaveai/dsh-api-workspace-controller`
 
 - `inject`: `remoteAccess` · `typert` · `workspaceRegistry`
-- `source`: [`packages/api/workspace-controller/src/index.ts:37`](../packages/api/workspace-controller/src/index.ts)
+- `source`: [`packages/api/workspace-controller/src/index.ts:39`](../packages/api/workspace-controller/src/index.ts)
 
 ```ts config-catalog
 /** First-use directory policy for the Host account. */
@@ -499,7 +520,7 @@ export type Config = LocalConfig
 ## `@moonweaveai/dsh-cantilune-account-platform`
 
 - `inject`: `credentials` · `authorization`
-- `source`: [`packages/credentials/cantilune-account-platform/src/index.ts:30`](../packages/credentials/cantilune-account-platform/src/index.ts)
+- `source`: [`packages/credentials/cantilune-account-platform/src/index.ts:33`](../packages/credentials/cantilune-account-platform/src/index.ts)
 
 ```ts config-catalog
 /** Deployment-specific platform and request deadlines. */
@@ -530,6 +551,12 @@ export interface Config {
   logoutRetryDelayMs?: number
   /** Upper bound for the entire local attempt, even if the server advertises a longer TTL. */
   attemptTimeoutMs?: number
+  /** Maximum incorrect passwords per local address before the window closes. */
+  passwordMaxFailures?: number
+  /** Local password admission window in milliseconds. */
+  passwordWindowMs?: number
+  /** Maximum addresses tracked by the local password throttle. */
+  passwordTrackedAddresses?: number
   /** HTTPS origin that holds Google and GitHub client secrets. Empty keeps provider proof on this Host. */
   authBrokerOrigin?: string
   /** Google OAuth client id. Empty disables that provider when no broker is configured. */
@@ -723,6 +750,31 @@ export type OnboardingPurpose = 'office' | 'development' | 'both'
 export type OnboardingProcess = 'compact' | 'standard' | 'detailed'
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-client-ui-settings-account -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-client-ui-settings-general -->
+<a id="moonweaveaidsh-client-ui-settings-general"></a>
+
+## `@moonweaveai/dsh-client-ui-settings-general`
+
+- `refs`: `Volatile` (`@moonweaveai/cordis`)
+- `source`: [`packages/client/ui-settings-general/src/index.ts:10`](../packages/client/ui-settings-general/src/index.ts)
+
+```ts config-catalog
+/** Runtime preferences projected to the browser. */
+export interface Config {
+  /** Last acknowledged welcome notice version. */
+  welcomeNoticeVersion: Volatile<string | undefined>
+  /** Enable anonymous diagnostics subject to the Host collection policy. */
+  diagnosticsEnabled: Volatile<boolean>
+  /** Maintain the local Space search index. */
+  localIndexingEnabled: Volatile<boolean>
+  /** First day of the Planner week. */
+  weekStartsOn: Volatile<'monday' | 'sunday'>
+  /** Show in-app notifications for incoming Inbox items awaiting the member's decision. */
+  inboxNotificationsEnabled: Volatile<boolean>
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/dsh-client-ui-settings-general -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-client-ui-settings-models -->
 <a id="moonweaveaidsh-client-ui-settings-models"></a>
@@ -1374,7 +1426,7 @@ export interface CotTranslationPreferences {
 
 - `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...automationsInject, ...appCenterInject])`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:34`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:35`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
 /** Goals Space binding, dashboard limits, the signal radar, the editor under `automations`, and the owner-only app center. */
@@ -1505,7 +1557,8 @@ export type OwningSide = (typeof OWNING_SIDES)[number]
 
 ## `@moonweaveai/dsh-experimental-client-ui-home-inbox`
 
-- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:24`](../packages/experimental/client-ui-home-inbox/src/index.ts)
+- `inject`: `...homeInject` · `storageDomain`
+- `source`: [`packages/experimental/client-ui-home-inbox/src/index.ts:31`](../packages/experimental/client-ui-home-inbox/src/index.ts)
 
 ```ts config-catalog
 /** Home tunables plus the two date property ids the planner writes. */
@@ -1538,7 +1591,7 @@ export interface HomeConfig {
   awaitingLimit: number
   /** Most inbox items read per scan of the viewer's inbox; older items are not considered. */
   inboxScanLimit: number
-  /** Most duty ledger records read per resident for today's activations and cost. */
+  /** Most duty ledger records used per resident across the seven-day activity view. */
   ledgerReadLimit: number
   /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
   budgetNearPercent: number
@@ -1551,7 +1604,7 @@ export interface HomeConfig {
 
 ## `@moonweaveai/dsh-experimental-client-ui-knowledge`
 
-- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:4`](../packages/experimental/client-ui-knowledge/src/types.ts)
+- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:6`](../packages/experimental/client-ui-knowledge/src/types.ts)
 
 ```ts config-catalog
 /** Deployment limits. Every field is a positive integer validated at load. */
@@ -1597,13 +1650,13 @@ export interface WorkforceControllerConfig extends OrganizationAccessConfig {
 
 /** Space selected by the Host operator for these organization pages. */
 export interface OrganizationAccessConfig {
-  /** Exact Space id. An absent binding disables organization data access. */
+  /** Exact Space id. A local profile may supply the binding when this is absent. */
   readonly spaceId?: string | null
 }
 
 /** Tunables of the organization-chart data, set under `orgChart` in the plugin configuration. */
 export interface OrgChartConfig {
-  /** Most duty ledger records read per resident for today's cost. */
+  /** Most duty ledger records checked per resident when a payer account is unavailable. */
   ledgerReadLimit: number
   /** Percent of the daily cost limit at which a resident gets the `budget-near` warning. */
   budgetNearPercent: number
@@ -2136,7 +2189,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-org`
 
 - `inject`: `storageDomain` · `humanInbox`
-- `source`: [`packages/experimental/org/src/index.ts:42`](../packages/experimental/org/src/index.ts)
+- `source`: [`packages/experimental/org/src/index.ts:43`](../packages/experimental/org/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the organization registry. */
@@ -2222,7 +2275,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:62`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:64`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2263,7 +2316,7 @@ export interface EpisodeExtractionConfig {
 ## `@moonweaveai/dsh-experimental-rituals`
 
 - `inject`: `storageDomain` · `humanInbox` · `duties` · `org` · `residents`
-- `source`: [`packages/experimental/rituals/src/index.ts:46`](../packages/experimental/rituals/src/index.ts)
+- `source`: [`packages/experimental/rituals/src/index.ts:47`](../packages/experimental/rituals/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the ritual engine. */
@@ -2382,7 +2435,7 @@ export interface Config {}
 ## `@moonweaveai/dsh-experimental-space-peer-auth`
 
 - `inject`: `connection` · `spaceRegistry`
-- `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:35`](../packages/experimental/space-peer-auth/src/local-owner.ts)
+- `source`: [`packages/experimental/space-peer-auth/src/local-owner.ts:39`](../packages/experimental/space-peer-auth/src/local-owner.ts)
 
 ```ts config-catalog
 /** Settings as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -2404,6 +2457,10 @@ export interface LocalOwnerConfig {
    * Applies only to loopback-only Hosts, never when `principalId` pins a member, and never when `enabled` is false.
    */
   bootstrap: boolean
+  /** Persist the local profile's first authorized Space for organization services. */
+  bindOrganization?: boolean
+  /** Delay the local browser lease until the profile's organization pages are ready. */
+  waitForOrganizationPages?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-space-peer-auth -->
@@ -2616,7 +2673,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:113`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:115`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */
@@ -2677,6 +2734,8 @@ export interface Config {
   experimentMinSample: number
   /** Resident assembly from role templates; absent, no assembler is registered and `assemble` fails. */
   assembly?: AssemblyConfig | undefined
+  /** Execute approved offboarding through the live organization, Space and Session providers. */
+  offboarding?: OffboardingProfileConfig | undefined
 }
 
 /** Settings of resident assembly. The assembler is not registered while the block is absent. */
@@ -2695,6 +2754,18 @@ export interface AssemblyConfig {
   maxStoredTemplateVersions: number
   /** Resume assembly automatically when the owner decides a provisioning approval item. */
   resumeOnDecision: boolean
+}
+
+/** Settings for private knowledge drafts and memory reads in a real offboarding. */
+export interface OffboardingProfileConfig extends OffboardingHostConfig {
+  /** Space receiving private knowledge drafts, or `$local` to use the bound local organization Space. */
+  readonly spaceId: string
+}
+
+/** Deployment configuration for paginated knowledge export. */
+export interface OffboardingHostConfig {
+  /** Positive safe integer controlling facts read from memory per page. */
+  readonly factPageSize: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-workforce -->
@@ -3026,7 +3097,7 @@ export interface Config {
 ## `@moonweaveai/dsh-host-product-telemetry-otel`
 
 - `inject`: `otel`
-- `source`: [`packages/host/product-telemetry-otel/src/index.ts:18`](../packages/host/product-telemetry-otel/src/index.ts)
+- `source`: [`packages/host/product-telemetry-otel/src/index.ts:19`](../packages/host/product-telemetry-otel/src/index.ts)
 
 ```ts config-catalog
 /** Collector routing, application identity, and bounded in-memory batch settings. */
@@ -3174,13 +3245,15 @@ export type ModelOverride = Omit<CantiluneCatalogModel, 'id'>
 
 - `inject`: `llm`
 - `refs`: [`ProtocolConfig`](../packages/llm/llm-cantilune/src/index.ts) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/llm/llm-cantilune-api-key/src/config.ts:10`](../packages/llm/llm-cantilune-api-key/src/config.ts)
+- `source`: [`packages/llm/llm-cantilune-api-key/src/config.ts:12`](../packages/llm/llm-cantilune-api-key/src/config.ts)
 
 ```ts config-catalog
 /** Messages configuration with a per-request API-key reference. */
 export interface Config extends ProtocolConfig {
   /** Credential reference resolved per request; defaults to CANTILUNE_API_KEY. */
   apiKeyEnv: Volatile<string>
+  /** Deadline in milliseconds for an explicit model listing test. */
+  modelsTimeoutMs: Volatile<number>
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-llm-cantilune-api-key -->
@@ -4149,7 +4222,7 @@ export interface Config {
 ## `@moonweaveai/dsh-schedule`
 
 - `inject`: `agents` · `sessions` · `storageDomain` · `sessionController` · `sessionPersistence`
-- `source`: [`packages/schedule/schedule/src/index.ts:77`](../packages/schedule/schedule/src/index.ts)
+- `source`: [`packages/schedule/schedule/src/index.ts:78`](../packages/schedule/schedule/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the Host Schedule domain. */
@@ -6076,7 +6149,7 @@ export interface Config {
 | `@moonweaveai/dsh-client-ui-commands` | — | [`packages/client/ui-commands/src/index.ts`](../packages/client/ui-commands/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-conversation` | — | [`packages/client/ui-conversation/src/index.ts`](../packages/client/ui-conversation/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-cordis` | — | [`packages/extensions/ui-cordis/src/index.ts`](../packages/extensions/ui-cordis/src/index.ts) |
-| `@moonweaveai/dsh-client-ui-deliverables` | `systemPrompt` · `connection` · `sessionQuery` · `sessionController` · `workspaceFiles` · `fs` · `sandboxPolicy` · `workspaceChanges` | [`packages/client/ui-deliverables/src/index.ts`](../packages/client/ui-deliverables/src/index.ts) |
+| `@moonweaveai/dsh-client-ui-deliverables` | `systemPrompt` · `connection` · `sessionQuery` · `sessionController` · `workspaceFiles` · `fs` · `sandboxPolicy` · `workspaceChanges` · `storageDomain` | [`packages/client/ui-deliverables/src/index.ts`](../packages/client/ui-deliverables/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-directory-picker-browse` | — | [`packages/client/ui-directory-picker-browse/src/index.ts`](../packages/client/ui-directory-picker-browse/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-directory-picker-native` | — | [`packages/client/ui-directory-picker-native/src/index.ts`](../packages/client/ui-directory-picker-native/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-feed` | — | [`packages/client/ui-feed/src/index.ts`](../packages/client/ui-feed/src/index.ts) |
@@ -6098,7 +6171,6 @@ export interface Config {
 | `@moonweaveai/dsh-client-ui-settings` | — | [`packages/client/ui-settings/src/index.ts`](../packages/client/ui-settings/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings-agent-loop` | — | [`packages/client/ui-settings-agent-loop/src/index.ts`](../packages/client/ui-settings-agent-loop/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings-cantilune-tools` | — | [`packages/client/ui-settings-cantilune-tools/src/index.ts`](../packages/client/ui-settings-cantilune-tools/src/index.ts) |
-| `@moonweaveai/dsh-client-ui-settings-general` | — | [`packages/client/ui-settings-general/src/index.ts`](../packages/client/ui-settings-general/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings-plugin-inventory` | — | [`packages/client/ui-settings-plugin-inventory/src/index.ts`](../packages/client/ui-settings-plugin-inventory/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings-plugins` | — | [`packages/client/ui-settings-plugins/src/index.ts`](../packages/client/ui-settings-plugins/src/index.ts) |
 | `@moonweaveai/dsh-client-ui-settings-session-log` | — | [`packages/client/ui-settings-session-log/src/index.ts`](../packages/client/ui-settings-session-log/src/index.ts) |

@@ -45,6 +45,8 @@ export type SettingsRootInjected = {
   pageHost?: HostObservable<HTMLDivElement | null>
   /** Return to the previously active main panel. */
   closePage?: () => void
+  /** Open settings in the main panel, optionally selecting a section. */
+  openPage?: (id?: string) => void
   /** Request the current shell-owned update action. */
   openDesktopUpdate: () => void
   /** Request a fresh logical generation and physical WebSocket immediately. */

@@ -4,14 +4,21 @@
  */
 
 import type {
+  ApplyCharterProposalRequest,
+  ApplyCharterProposalResult,
+  CapabilityInventory,
   CorrectFactRequest,
   CorrectFactResult,
   DraftCharterRequest,
   DraftCharterResult,
   GetProfileRequest,
   ListFactsRequest,
+  OpenResidentThreadRequest,
+  OpenResidentThreadResult,
   ResidentFactPage,
   ResidentProfileView,
+  SetResidentPausedRequest,
+  SetResidentPausedResult,
 } from '@moonweaveai/dsh-experimental-resident-profile-controller/types'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 
@@ -24,6 +31,13 @@ export interface ResidentProfilePort {
    * @returns the profile, or the failure the controller reported.
    */
   getProfile(request: GetProfileRequest, signal?: AbortSignal): Promise<RemoteResult<ResidentProfileView>>
+  /**
+   * Pause or resume the resident's duty admission.
+   * @param request - resident and desired pause.
+   * @param signal - cancellation before admission changes.
+   * @returns the effective admission pause or the controller's refusal.
+   */
+  setPaused?(request: SetResidentPausedRequest, signal?: AbortSignal): Promise<RemoteResult<SetResidentPausedResult>>
   /**
    * Read one page of current facts.
    * @param request - the resident, page size from 1 to 100, and the cursor after which to continue.
@@ -45,6 +59,30 @@ export interface ResidentProfilePort {
    * @returns the stored draft, or the failure the controller reported.
    */
   draftCharter(request: DraftCharterRequest, signal?: AbortSignal): Promise<RemoteResult<DraftCharterResult>>
+  /**
+   * Read configured Host capabilities.
+   * @param signal - cancels the call.
+   * @returns selectable skills and MCP servers.
+   */
+  capabilityInventory?(signal?: AbortSignal): Promise<RemoteResult<CapabilityInventory>>
+  /**
+   * Resolve or create the resident's main native Session.
+   * @param request - resident to contact.
+   * @param signal - cancels the call before opening.
+   * @returns the native Session id or the controller's refusal.
+   */
+  openThread?(request: OpenResidentThreadRequest, signal?: AbortSignal): Promise<RemoteResult<OpenResidentThreadResult>>
+
+  /**
+   * Apply a staged charter proposal under human approval.
+   * @param request - the resident, the proposal id, and the approval reference id.
+   * @param signal - cancels the call.
+   * @returns the applied revision, or the failure the controller reported.
+   */
+  applyCharterProposal?(
+    request: ApplyCharterProposalRequest,
+    signal?: AbortSignal,
+  ): Promise<RemoteResult<ApplyCharterProposalResult>>
 }
 
 declare module '@moonweaveai/dsh-api-gateway/client' {

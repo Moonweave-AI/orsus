@@ -1,6 +1,12 @@
 /** Navigation destinations shared by the store and its client surfaces. */
 /** Space destinations that do not change the selected Session's working directory. */
 export type SpaceDestination =
+  | 'all'
+  | 'create'
+  | 'pages'
+  | 'databases'
+  | 'settings-folders'
+  | 'members-invite'
   | 'home'
   | 'search'
   | 'inbox'

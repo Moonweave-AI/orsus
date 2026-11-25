@@ -1,57 +1,59 @@
+/* v4 SegmentedTabs. Segmented: sunken r12 tray, raised thumb r9 glides (inline width/translate come from the
+ * component and assume a 4px tray inset). Line: page-level tabs; the 2px accent indicator is drawn and slid by
+ * ds/Tabs (this file only draws the hairline and the selected text weight). */
 .tabs {
   position: relative;
   display: grid;
   padding: 4px;
   border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-module-platform);
+  background: var(--dsw-alias-bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--dsx-hairline), inset 0 1px 2px rgb(16 24 40 / 4%);
 }
 
 .indicator {
   position: absolute;
   inset: 4px auto 4px 4px;
   box-sizing: border-box;
-  border: 0.5px solid var(--dsw-alias-border-l3);
+  border: 0;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-3);
-  transition: transform 180ms ease;
+  background: var(--dsx-raised);
+  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-sm), var(--dsx-sh-inset);
+  transition: transform var(--dsx-dur-std) cubic-bezier(0.34, 1.3, 0.64, 1);
   pointer-events: none;
 }
 
-.tab {
+.tabs .tab {
   position: relative;
   justify-content: center;
-  height: 34px;
+  height: var(--dsx-h-md);
   padding: 0 12px;
   border-radius: var(--dsw-radius-md);
-  font-size: 14px;
-  line-height: 20px;
+  font: var(--dsx-type-ui);
   background: transparent;
+  box-shadow: none;
   color: var(--dsw-alias-label-secondary);
-  transition: color 180ms ease;
+  transition: color var(--dsx-dur-instant) var(--dsx-ease-standard);
 }
 
-.tab:hover,
-.tab[aria-selected='true'] {
+.tabs .tab:hover,
+.tabs .tab[aria-selected='true'] {
   background: transparent;
+  box-shadow: none;
   color: var(--dsw-alias-label-primary);
 }
 
-.tab[aria-selected='true'] {
-  font-weight: 600;
-}
-
-.tab:focus-visible {
-  outline: none;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 4px;
+.tabs .tab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
 }
 
 .tabs[data-appearance='line'] {
+  display: flex !important;
+  gap: 4px;
   padding: 0;
   border-radius: 0;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
   background: transparent;
+  box-shadow: none;
 }
 
 .tabs[data-appearance='line'] .indicator {
@@ -59,21 +61,42 @@
 }
 
 .tabs[data-appearance='line'] .tab {
-  height: 36px;
-  padding: 0 8px;
-  border-radius: 0;
-  font-size: 13px;
-  font-weight: 400;
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--dsw-radius-sm) var(--dsw-radius-sm) 0 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.tabs[data-appearance='line'] .tab:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .tabs[data-appearance='line'] .tab[aria-selected='true'] {
-  font-weight: 500;
-  box-shadow: inset 0 -1px 0 currentColor;
+  color: var(--dsw-alias-label-primary);
+  box-shadow: none;
+}
+
+.tabs[data-appearance='line'] .tab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+@media (max-width: 480px) {
+  .tabs[data-appearance='line'] .tab {
+    padding: 0 8px;
+  }
+}
+
+@media (pointer: coarse) {
+  .tabs .tab {
+    height: 40px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .indicator,
-  .tab {
+  .tabs .tab {
     transition: none;
   }
 }

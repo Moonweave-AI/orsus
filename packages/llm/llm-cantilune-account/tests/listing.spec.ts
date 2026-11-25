@@ -4,8 +4,8 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
 import { APP_IDENTITY } from '@moonweaveai/dsh-llm'
 import { deadline } from '@moonweaveai/dsh-timeout'
-import { LISTING_TIMEOUT, parseModelListing, requestModelListing } from '../src/listing.ts'
-import type { ListedCapabilities } from '../src/listing.ts'
+import { LISTING_TIMEOUT, parseModelListing, requestModelListing } from '@moonweaveai/dsh-llm-cantilune'
+import type { ListedCapabilities } from '@moonweaveai/dsh-llm-cantilune'
 
 /** The account listing the service returned on 2026-09-24. */
 const LISTING = {

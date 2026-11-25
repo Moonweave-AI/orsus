@@ -66,7 +66,7 @@ export function cards(): readonly DashboardCardView[] {
     { id: 'radar-open', title: 'Radar open', kind: 'signal-radar', status: 'ok', truncated: false, stories: [] },
     { id: 'radar-down', title: 'Radar down', kind: 'signal-radar', status: 'unavailable', truncated: false, stories: [] },
     {
-      id: 'sum', title: 'Summary', kind: 'agent-summary', body: 'Shipped the work.', authorId: 'ada', generatedAt: at,
+      id: 'sum', title: 'Summary', kind: 'agent-summary', body: 'Shipped the work.', authorId: 'ada', authorName: 'Ada', generatedAt: at,
       sources: [
         { id: 'shown', access: 'visible', title: 'Shown' },
         { id: 'untitled', access: 'visible' },

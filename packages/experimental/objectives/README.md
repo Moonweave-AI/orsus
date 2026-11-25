@@ -66,6 +66,8 @@ A key result target is `number` (`start`, `goal`, optional `unit`), `currency` (
 
 A resolver returns `{ value, sampledAt }`, `{ missing: true }` when the source is gone, or `{ denominator: 0 }` for a rate over nothing. The package depends on no Space or project-graph package; adapters supply resolvers and call `notifyChanged({ kind: 'source', source })` or `notifyChanged({ kind: 'scope', scope })` when matching records change.
 
+Optional North Star metrics and owner confidence assessments are stored with their records. A manual check-in note records a history point even when the value stays the same. Archiving a leaf removes it from the active tree and preserves its key results. Restore keeps its original status and confidence. Objective write callbacks may revalidate authorization against the row in the storage transaction.
+
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 

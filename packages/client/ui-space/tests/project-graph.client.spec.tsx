@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Bounded project exploration retains source versions and distinct execution and acceptance facts. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ResourceSnapshot } from '@moonweaveai/dsh-client-resources/client'
@@ -69,6 +69,40 @@ it('shows source freshness, execution and acceptance separately, and expands one
   expect(input.useResource).toHaveBeenCalledWith(expect.stringContaining('cursor=next'))
 })
 
+it('merges an authorized neighborhood and removes its extra nodes on collapse', () => {
+  const overview = graph()
+  const nearby = node('Neighbor', 'milestone')
+  const expansion = { ...overview, nodes: [overview.nodes[0]!, nearby],
+    edges: [{ id: edgeId('contains'), kind: 'CONTAINS' as const, source: id('Task'), target: nearby.id, details: {} }] }
+  const live = (value: ProjectGraphResult): ResourceSnapshot<ProjectGraphResult> => ({ status: 'live', value, failure: undefined })
+  const input = props(live(overview))
+  vi.mocked(input.useResource).mockImplementation(address =>
+    live(address.includes('focus=') || address.includes('nodeId=') ? expansion : overview))
+  render(<SpaceProjectGraph {...input} />)
+  const picker = screen.getByRole('combobox', { name: en['projectGraph.items'] })
+  fireEvent.change(picker, { target: { value: 'Task' } })
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.expand'] }))
+  expect(within(picker).getByRole('option', { name: 'Neighbor · Milestone' })).toBeTruthy()
+  expect(within(picker).getByRole('option', { name: 'Review · Review' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['work.graph.collapse'] }))
+  expect(within(picker).queryByRole('option', { name: 'Neighbor · Milestone' })).toBeNull()
+})
+
+it('keeps full-project type and state queries available through the compact controls', () => {
+  const input = props({ status: 'live', value: graph(), failure: undefined })
+  render(<SpaceProjectGraph {...input} />)
+  const kinds = within(screen.getByRole('group', { name: en['projectGraph.nodeKind'] }))
+  fireEvent.click(kinds.getByRole('button', { name: /Task/u }))
+  expect(input.useResource).toHaveBeenCalledWith(expect.stringContaining('nodeKind=task'))
+  vi.mocked(input.useResource).mockClear()
+  fireEvent.click(kinds.getByRole('button', { name: en['projectGraph.all'] }))
+  expect(input.useResource).toHaveBeenCalledWith(expect.stringContaining('projectId=project'))
+  expect(input.useResource).not.toHaveBeenCalledWith(expect.stringContaining('nodeKind='))
+  fireEvent.click(screen.getByText(en['work.graph.filters']))
+  fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.state'] }), { target: { value: 'done' } })
+  expect(input.useResource).toHaveBeenCalledWith(expect.stringContaining('state=done'))
+})
+
 it('opens the fixed evidence version and hides retained data after access rejection', () => {
   const input = props({ status: 'live', value: graph(), failure: undefined })
   const view = render(<SpaceProjectGraph {...input} />)
@@ -130,7 +164,9 @@ it('labels generated verification roles without reclassifying unmarked tasks by 
   render(<SpaceProjectGraph {...props({ status: 'live', value: source, failure: undefined })} />)
   expect(screen.getByRole('option', { name: 'Task · Delivery verification' })).toBeTruthy()
   fireEvent.change(screen.getByRole('combobox', { name: en['projectGraph.items'] }), { target: { value: 'Task' } })
-  expect(screen.getByText('Delivery verification · Done')).toBeTruthy()
+  const inspector = within(screen.getByRole('region', { name: en['workbench.projectMap.details'] }))
+  expect(inspector.getByText('Delivery verification')).toBeTruthy()
+  expect(inspector.getByText('Done')).toBeTruthy()
 })
 
 it('opens a current mounted root through the existing directory destination', () => {

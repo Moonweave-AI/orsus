@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、Space 聊天、A2A，以及人力与总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识和命令面板；设置 `DSH_ORG_SPACE_ID` 后还有目标、仪表盘、信号和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
+`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、Space 聊天、A2A，以及人力与总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板、目标、仪表盘、信号和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
 
 ## 目录
 
@@ -24,6 +24,8 @@ kind: "package-bundle"
 
 <a id="use-this-package"></a>
 ## 使用本包
+
+岗位模板采用 `resident` 智能体预设，提供内置技能、技能读取工具与会话待办工具。获准的章程选择启用的插件、技能和已配置的 MCP 服务。
 
 ### 安装到 profile
 
@@ -48,7 +50,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 
 | 变量 | 默认值 | 作用 |
 |---|---|---|
-| `DSH_ORG_OWNER_PRINCIPAL` | `owner` | 接收 `org`、`workforce` 和 `rituals` 升级事项的人类主体。`owner` 是本地 Host 所有者。 |
+| `DSH_ORG_OWNER_PRINCIPAL` | 本机 Space 所有者 | 接收组织、人力与例行仪式升级事项的人类主体。 |
 | `DSH_ORG_TRIAGE_MODEL` | `cantilune-official/deepseek-flash` | `duty` 为常驻 agent 分诊事件时使用的低成本模型路由。没有常驻 agent 时启动不会调用模型。 |
 | `DSH_WATCHDOG_TOKEN` | 未设置 | 设置该凭据前，`watchdog` 行保持禁用。同时设置 `DSH_WATCHDOG_TOKEN_EXPIRES_AT`；没有有效到期时间时，[watchdog](../watchdog/README.zh.md#use-this-package) 行在加载时失败。 |
 
@@ -57,7 +59,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 | 行 | 包 | 作用 |
 |---|---|---|
 | `resident`、`autonomy`、`human-inbox`、`memory-sqlite`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行，保持不变 | 常驻 agent、记忆、人工审批和档案控制器。 |
-| `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；需求单、试用期、记分卡和离职。`workforce.assembly` 未设置，所有者配置前 `assemble` 会失败。限制：每周 2 次雇用，每个圈子 12 名成员。 |
+| `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；需求单、试用期、记分卡和离职。人力服务使用所选岗位模板在已绑定 Space 中创建获批的常驻成员。获批后，离职流程交接未完成的工作、创建由所有者审阅的私有草稿、撤销访问权限并归档成员。限制：每周 2 次雇用，每个圈子 12 名成员。 |
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
 | `objectives`、`task-market`、`signals` | [`objectives`](../objectives/README.zh.md)、[`task-market`](../task-market/README.zh.md)、[`signals`](../signals/README.zh.md) | 共享目标、投标与授予，以及带提案的故事聚类。 |
 | `rituals`、`automations` | [`rituals`](../rituals/README.zh.md)、[`automations`](../automations/README.zh.md) | 站会与回顾；不允许任何 HTTP 主机的规则。 |
@@ -71,7 +73,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 
 ### Web 页面
 
-在当前树上，侧栏导航新增主页、收件箱、计划页和聊天行，以及由组织架构、常驻成员和编制组成的「组织」分组。`DSH_ORG_SPACE_ID` 指定 Space 后，目标、信号和仪表盘归入「洞察」分组，自动化和应用中心也会出现。项目与任务、定时任务位于「工作」分组。导航与工作区和会话列表按 7:13 划分侧栏，详见 [`ui-sidebar`](../../client/ui-sidebar/README.zh.md)。
+在当前树上，侧栏导航新增主页、收件箱、计划页和聊天行，以及由组织架构、常驻成员和编制组成的「组织」分组。组织绑定到 Space 后，目标、信号和仪表盘归入「洞察」分组，自动化和应用中心也会出现。项目与任务、定时任务位于「工作」分组。导航与工作区和会话列表按 7:13 划分侧栏，详见 [`ui-sidebar`](../../client/ui-sidebar/README.zh.md)。
 
 -----
 
@@ -116,7 +118,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 <a id="known-limitations-and-deferred-work"></a>
 
 - **仅可选启用** — 本包不属于安装自带集合，也没有任何已发布的 profile 启用它。
-- **目标页面需要 Space** — `client-ui-goals-dashboards` 在 `DSH_ORG_SPACE_ID` 指定一个其成员可读取该 Host 目标和信号的 Space 之前保持禁用。
+- **目标页面需要 Space** — 仅监听回环地址的 Host 持久保存首个可唯一确认所有者的 Space。归档该 Space 会暂停访问。共享 Host 使用 `DSH_ORG_SPACE_ID` 明确指定 Space。
 - **需要 Web profile** — Space 和 Connection 来自 Web 应用组合包。
 - **取代 `org-profile`** — 两个组合包不能同时选用。
 

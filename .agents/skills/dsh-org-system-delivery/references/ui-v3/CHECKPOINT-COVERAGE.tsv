@@ -1,0 +1,266 @@
+类型	编号	设计路径	设计标题	产品截图状态
+页面	knowledge.ask	/ask	提问	对应
+页面	automation.list	/automations	自动化	对应
+页面	automation.new	/automations/new	新建	对应
+页面	automation.edit	/automations/au-3	设置	对应
+页面	goals.list	/goals	目标	对应
+页面	goals.new	/goals/new	新建目标	对应
+页面	goals.edit	/goals/o-1	编辑目标	对应
+页面	chat.channels	/chat	聊天	对应
+页面	chat.thread	/chat/ch-launch	频道	对应
+页面	chat.new	/chat/new	新建频道	对应
+页面	conv.new	/session/new	新建会话	对应
+页面	conv.session	/session/s-demo	Cantilune	对应
+页面	conv.trajectory	/session/s-demo/trajectory	轨迹	对应
+页面	conv.side	/session/s-demo/side/review	工作区面板	对应
+页面	conv.sessions	/sessions	会话	对应
+页面	entry.welcome	/entry/welcome	欢迎	对应
+页面	entry.key	/entry/key	使用自己的 API 密钥	对应
+页面	entry.sign-in	/entry/sign-in	登录	对应
+页面	entry.register	/entry/sign-in?mode=register	创建账号	对应
+页面	entry.handoff	/entry/handoff	前往浏览器继续	对应
+页面	entry.return	/entry/return?state=success	浏览器返回页	对应
+页面	entry.profile	/entry/profile	你的资料	对应
+页面	entry.forgot	/entry/forgot	忘记密码	对应
+页面	entry.reauth	/entry/reauth	登录已过期	对应
+页面	entry.space-login	/entry/space-login	Space 成员登录	对应
+页面	entry.onboarding	/entry/onboarding	桌面端引导	对应
+页面	entry.first-run	/entry/first-run	首页，首次使用	对应
+页面	signals.list	/signals	信号	对应
+页面	signals.story	/signals/story/sg-1	信号	对应
+页面	signals.sources	/signals/sources	来源	对应
+页面	dashboards.list	/dashboards	仪表盘	对应
+页面	dashboards.new	/dashboards/new	新建仪表盘	对应
+页面	dashboards.detail	/dashboards/db-1	仪表盘	对应
+页面	org.chart	/org	组织架构	对应
+页面	org.circle-new	/org/circle/new	新建圈子	对应
+页面	org.circle	/org/circle/c-eng	圈子	对应
+页面	org.role-new	/org/role/new	添加岗位	对应
+页面	org.role	/org/role/ro-qa	岗位	对应
+页面	org.members	/members	成员与智能体	对应
+页面	org.member	/members/person/m-priya	成员	对应
+页面	org.workforce	/workforce	编制	对应
+页面	org.hire	/workforce/hire	招聘智能体	对应
+页面	org.requisition	/workforce/requisition/rq-1	需求单	对应
+页面	org.probation-list	/workforce/probation	试用期	对应
+页面	org.probation	/workforce/probation/a-heddle	试用期评审	对应
+页面	org.offboarding-list	/workforce/offboarding	下线	近似
+页面	org.offboarding-new	/workforce/offboarding/new	下线智能体	对应
+页面	org.offboarding	/workforce/offboarding/ob-1	下线详情	对应
+页面	org.archived	/workforce/archived	已归档	对应
+页面	org.rehire	/workforce/rehire/a-selvage	提议重新聘用	对应
+页面	personal.home	/home	首页	对应
+页面	personal.inbox	/inbox	收件箱	对应
+页面	personal.inbox-item	/inbox/i-1	收件箱	对应
+页面	personal.planner	/planner	规划	对应
+页面	plugins.market	/plugins	插件	对应
+页面	plugins.detail	/plugins/pl-github	插件	对应
+页面	plugins.install	/plugins/install	安装插件	对应
+页面	resident.profile	/resident/a-weft	智能体档案	对应
+页面	space.new	/space/new	创建 Space	对应
+页面	space.home	/space	Space	对应
+页面	space.files	/space/files	文件	对应
+页面	space.all	/space/all	全部 Space	对应
+页面	space.settings	/space/settings	Space 设置	对应
+页面	space.settings-delete	/space/settings/delete	删除此 Space	对应
+页面	space.members	/space/members	成员	对应
+页面	space.join	/space/join	登录你的 Space	对应
+页面	space.pages	/space/pages	页面	对应
+页面	space.page	/space/page/pg-launch	页面	对应
+页面	space.trash	/space/trash	页面回收站	对应
+页面	space.databases	/space/databases	数据库	对应
+页面	space.db	/space/db/db-roadmap	数据库	对应
+页面	settings.general	/settings	设置：通用	近似
+页面	settings.general.section	/settings/general	设置：通用	对应
+页面	settings.appearance	/settings/appearance	设置：通用	对应
+页面	settings.autonomy	/settings/autonomy	设置：通用	对应
+页面	settings.privacy	/settings/privacy	设置：通用	对应
+页面	settings.account	/settings/account	设置：账号	对应
+页面	settings.models	/settings/models	设置：模型	对应
+页面	settings.plugins	/settings/plugins	设置：内置插件	对应
+页面	settings.presets	/settings/presets	设置：智能体预设	对应
+页面	settings.shortcuts	/settings/shortcuts	设置：快捷键	对应
+页面	chrome.update	/system/chrome/update	有可用更新	对应
+页面	chrome.mandatory	/system/chrome/mandatory	强制更新	对应
+页面	chrome.quit	/system/chrome/quit	退出确认	对应
+页面	chrome.offline	/system/chrome/offline	离线指示	对应
+页面	work.tasks	/work	项目与任务	对应
+页面	work.task-new	/work/new	新建任务	对应
+页面	work.task-peek	/work/task/t-2	任务	对应
+页面	work.trash	/work/trash	回收站	对应
+页面	work.projects	/work/projects	项目	对应
+页面	work.project-new	/work/project/new	新建项目	对应
+页面	work.project	/work/project/p-atlas	概览	对应
+步骤	A1-01	/entry/welcome	首次启动：欢迎窗口提供登录、创建账号或使用自己的 API 密钥。	对应
+步骤	A1-02	/entry/key	自有密钥路径：选择服务商，测试密钥，选择默认模型。	对应
+步骤	A1-03	/entry/onboarding?step=welcome	进入应用后开始引导：左侧是平静的品牌面板和步骤条，右侧是表单。	对应
+步骤	A1-04	/entry/onboarding?step=purpose	选择用途。选定之前“继续”保持不可用。	对应
+步骤	A1-05	/entry/onboarding?step=process	选择要显示多少智能体的过程。	对应
+步骤	A1-06	/entry/onboarding?step=done	完成：查看摘要，然后前往首页。	对应
+步骤	A1-07	/entry/first-run	首页带着首次使用清单打开，随真实操作逐项完成。	对应
+步骤	A2-01	/entry/sign-in?mode=register	创建账号：邮箱加密码（带强度提示），或使用 Google、GitHub、Apple。	对应
+步骤	A2-02	/entry/handoff?provider=google	跳转浏览器，并提供复制链接作为备选。取消即可返回。	近似
+步骤	A2-03	/entry/return?state=success	浏览器返回页：成功后自动关闭。	近似
+步骤	A2-04	/entry/return?state=expired	链接过期状态。	对应
+步骤	A2-05	/entry/return?state=denied	访问被拒绝状态。	近似
+步骤	A2-06	/entry/return?state=timeout	超时状态。	对应
+步骤	A2-07	/entry/profile	回到应用：设置名称和头像颜色。	对应
+步骤	A3-01	/entry/sign-in	登录。输入密码 “wrong” 可看到密码错误提示。	对应
+步骤	A3-02	/entry/sign-in?email=lin@moonloom.dev&pw=locked	密码 “locked”（或连续失败五次）会显示带倒计时的频率限制。	对应
+步骤	A3-03	/entry/handoff?provider=github	服务商登录会等待浏览器；取消不会产生任何改动。	近似
+步骤	A4-01	/entry/forgot	输入邮箱。需要后端：目前没有重置密码的 Remote。	对应
+步骤	A4-02	/entry/forgot?step=sent	请查收邮件，重发有冷却时间。	对应
+步骤	A4-03	/entry/forgot?step=reset	设置新密码，带强度提示。	对应
+步骤	A4-04	/entry/forgot?step=done	密码已更新，返回登录。	对应
+步骤	A5-01	/entry/reauth	登录已过期。出现提示条，草稿保持在屏幕上。	近似
+步骤	A5-02	/entry/reauth?sheet=1	在抽屉里重新登录，你正在做的事一件都不会丢。	对应
+步骤	A5-03	/settings/account	在“账号”里退出登录：确认框说明会保留什么，随后回到欢迎页。	对应
+步骤	A5-04	/entry/welcome?signedout=1	再次来到欢迎页，并显示已退出登录的提示。	对应
+步骤	A6-01	/settings/account	账号：资料、余额、赠送额度提示，以及 80% 与 100% 的额度提醒。	近似
+步骤	A6-02	/settings/account	用量面板：在 7 天与 30 天之间切换，图表重新加载；没有用量时显示空状态。	对应
+步骤	A7-01	/entry/space-login	远程 Host：使用管理员创建的成员名称和密码登录，或使用 SSO。	近似
+步骤	A7-02	/entry/space-login?host=local	这台电脑：自动绑定本地所有者，没有登录门槛。	对应
+步骤	B1-01	/space/new	在切换器中选择“创建 Space”。填写名称，选择图标和强调色。	对应
+步骤	B1-02	/space/new?first=1	首次使用：同一个向导，没有“取消”，文案更欢迎。	对应
+步骤	B1-03	/space/new?done=1	创建后出现下一步：邀请、关联文件夹、招聘智能体、设置。	对应
+步骤	B2-01	/space/all	全部 Space：切换、搜索、打开设置、恢复已归档的。	对应
+步骤	B2-02	/space	Space 首页：页面、数据库和最近动态。	对应
+步骤	B3-01	/space/settings	名称、图标、强调色和用途一起保存，归档在下方。	对应
+步骤	B3-02	/space/settings?tab=folders	已关联文件夹：关联、同步、取消关联。	对应
+步骤	B3-03	/space/settings/delete	删除需要输入 Space 名称；8 秒内可撤销。	对应
+步骤	B4-01	/space/members	成员：直接改角色；行菜单可重命名、重置密码或移除。	对应
+步骤	B4-02	/space/members?invite=1	邀请：姓名、邮箱、角色和临时密码。	对应
+步骤	B4-03	/space/join	受邀者用临时密码登录，再设置自己的密码。	对应
+步骤	B5-01	/space/pages	页面：“新建页面”提供模板。	对应
+步骤	B5-02	/space/page/pg-launch	编辑块：输入 / 打开块菜单，改动自动保存。	对应
+步骤	B5-03	/space/page/pg-launch?panel=comments	评论并标记为已解决。	对应
+步骤	B5-04	/space/page/pg-launch?panel=share	分享：仅自己、整个 Space 或链接。	对应
+步骤	B5-05	/space/page/pg-launch?panel=history	版本历史显示改了什么，可恢复到某次改动之前。	对应
+步骤	B5-06	/space/trash	回收站：恢复、长按永久删除单个页面，或清空。	对应
+步骤	B6-01	/space/databases	用带类型的属性定义数据库。	对应
+步骤	B6-02	/space/db/db-roadmap	表格视图：排序、筛选并保存视图；点击行进行编辑。	对应
+步骤	B6-03	/space/db/db-roadmap?view=v-board	按状态分组的看板：拖动卡片，或用 Alt+方向键。	对应
+步骤	B6-04	/space/db/db-roadmap?view=v-cal	按目标日期的日历。	对应
+步骤	B6-05	/space/db/db-roadmap?view=v-time	时间线。	对应
+步骤	B6-06	/space/db/db-roadmap?view=v-gal	图库。	对应
+步骤	B6-07	/space/db/db-roadmap?view=v-form	表单视图：提交会新增一行。	对应
+步骤	C1-01	/work/projects	“项目”页一眼看到健康度、进度和成员。点击“新建项目”。	对应
+步骤	C1-02	/work/project/new	填写名称与目标，选择负责人和成员，可选关联文件夹。	对应
+步骤	C1-03	/work/project/p-research	创建后进入项目概览，8 秒内可撤销。	对应
+步骤	C2-01	/work/project/p-atlas	编辑目标、勾选里程碑、调整角色，所有改动自动保存并检查修订。	对应
+步骤	C2-02	/work/project/p-atlas?tab=map	地图：以里程碑为泳道，列出各自的任务。	对应
+步骤	C2-03	/work/project/p-atlas?tab=timeline	时间线：从创建到截止的条形，顶部是里程碑。	对应
+步骤	C2-04	/work/project/p-atlas?tab=graph	关系图：选择节点查看关联；展开可包含全部任务。	对应
+步骤	C2-05	/work/project/p-atlas?tab=activity	动态记录了谁改了什么。	对应
+步骤	C3-01	/home	在记录框里输入并按 Enter，任务会进入“收集箱”项目。在任何页面按 ⌘K 输入一句话也一样。	对应
+步骤	C3-02	/work?project=p-inbox	记录的任务先放在“收集箱”项目里。打开后可以分配或移到别的项目。	对应
+步骤	C3-03	/planner	它们也会出现在规划的待安排托盘里，随时可以安排时间。	对应
+步骤	C4-01	/work	打开“项目与任务”。任务按需要谁行动来分组。	对应
+步骤	C4-02	/work/new	新建任务：输入标题，选择项目，并分配给成员或智能体。点击“创建任务”。	对应
+步骤	C4-03	/work/task/t-5	任务详情抽屉打开。可直接修改优先级、截止日期或负责人，改动会自动保存。	对应
+步骤	C5-01	/work/task/t-2	打开分配给智能体的任务，进入“计划与运行”。	对应
+步骤	C5-02	/work/task/t-28	智能体起草计划；逐项采纳或舍弃，然后开始运行。	近似
+步骤	C5-03	/work/task/t-21	实时进度条显示步骤、用时与花费；结束后出现产出。	近似
+步骤	C6-01	/work/task/t-2	打开分配给智能体的任务。发表评论，再在“历史”里查看早期版本。	近似
+步骤	C6-02	/work/task/t-17	计划与运行：这次运行已完成。检查证据后“采纳并完成”，或“要求修改”。	近似
+步骤	C6-03	/work/task/t-7	删除任务。提示条会提供 8 秒的撤销。	对应
+步骤	C6-04	/work/trash	删除的任务保留在回收站。可恢复，或长按确认永久删除。	对应
+步骤	C7-01	/work	分组列表，可在上方切换分组方式。	对应
+步骤	C7-02	/work?view=board	看板：在状态之间拖动卡片；为每列设置在制上限。	近似
+步骤	C7-03	/work?view=timeline	跨项目的时间线。	对应
+步骤	C7-04	/work?view=workload	工作量：每个人的未完成任务与容量对比。	对应
+步骤	C7-05	/work?view=calendar	日历：按天查看截止日期。	对应
+步骤	D1-01	/session/new	首页选择工作区和智能体；输入框支持附件、@引用、/指令、计划模式、权限与模型。选择“修复不稳定的导出测试”并发送。	对应
+步骤	D1-02	/session/s-demo	一轮已完成的对话：思考、折叠的工具调用、Markdown 回复、改动文件与用量。助手工作时输入会排队。	对应
+步骤	D2-01	/session/s-demo	展开工具组：读取、搜索、带终端输出的 shell、带 diff 的编辑，以及一次失败的网页获取。	对应
+步骤	D2-02	/session/s-2	审批会接管输入框：操作、对象、原因、影响、风险与范围。Enter 允许，Esc 拒绝。	近似
+步骤	D2-03	/session/s-3	智能体提出问题：选择选项或自己输入，然后继续。	近似
+步骤	D2-04	/session/s-plan	方案评审：批准后执行，或附上备注要求修改。	近似
+步骤	D2-05	/session/s-demo/trajectory	轨迹视图按步骤列出耗时和 tokens。	对应
+步骤	D3-01	/session/s-demo	一轮以改动文件卡片和展示文件结束。点击“评审改动”。	对应
+步骤	D3-02	/session/s-demo/side/review	评审标签页：逐文件查看 diff、标记已评审、全部接受。	对应
+步骤	D4-01	/sessions	搜索、置顶、重命名、分支、归档与恢复。删除需长按确认，并提供撤销。	对应
+步骤	D4-02	/session/s-1	同样的操作也在会话标题栏菜单里；点击标题可直接重命名。	对应
+步骤	D5-01	/chat/ch-launch	选择一个频道。成员的发言是用户消息；智能体以完整的助手回合回复。悬停消息点“转为任务”。	近似
+步骤	D5-02	/chat/ch-agents	在智能体回合上打开“智能体操作”，可重新分配、升级或冻结。结果以提示行显示。	缺图
+步骤	D5-03	/chat/ch-general	输入 @ 或用“发送给”菜单指定智能体。它会运行，必要时在输入框请求批准，然后回复；“打开运行”可查看其记录。	近似
+步骤	D5-04	/chat/new	新建频道：小写名称、主题和成员（需要后端）。	对应
+步骤	D6-01	/inbox	“待你处理”按类型列出等你的事项。用 J、K 上下移动。	对应
+步骤	D6-02	/inbox/i-1	打开审批可以看到依据。按 A 批准、按 R 拒绝，提示条提供撤销（Z）。	对应
+步骤	D6-03	/inbox/i-5	现在不方便？选择“稍后”和时间，到时事项会回来。	对应
+步骤	D6-04	/inbox/i-6	回复一条提及，然后标记完成（E）。	对应
+步骤	D6-05	/inbox?tab=done	处理过的事项留在“已处理”。改主意了可以重新打开。	对应
+步骤	D7-01	/ask	按 ⌘K，再按 Tab 切到“提问”。选一个示例，或输入问题后按 Enter。	对应
+步骤	D7-02	/ask	回答是一条助手回合，带“来源”行。可以把它保存为页面，或转为任务。	对应
+步骤	D7-03	/work?project=p-inbox	由回答创建的任务会进入“收集箱”项目。	对应
+步骤	E1-01	/org	组织架构按圈子、岗位和任职者展示。智能体是紫色方块并带心跳；空缺岗位是虚线框。拖动平移，⌘/Ctrl + 滚轮缩放。	对应
+步骤	E1-02	/org?view=list	列表视图展示同样的数据，可按空缺、智能体或成员筛选。	对应
+步骤	E1-03	/org/role/ro-qa	打开一个岗位。这个空缺岗位可以“招聘智能体”或“指派成员”。	近似
+步骤	E1-04	/members	成员与智能体：Space 里的所有人在一个列表中，可按类型、圈子和状态筛选。	对应
+步骤	E2-01	/org/circle/new	新建圈子：名称与宗旨必填，可选上级圈子。点击“创建圈子”。	对应
+步骤	E2-02	/org/circle/c-platform	圈子抽屉列出岗位、子圈子与历史。编辑时会检查修订版本。	对应
+步骤	E2-03	/org/circle/c-ops	岗位仍有任职者时无法归档，并说明原因。空圈子可归档，且可撤销。	对应
+步骤	E3-01	/org/role/new?circle=c-eng	给圈子添加岗位：名称、宗旨，长期或临时。	对应
+步骤	E3-02	/org/role/ro-release	已有任职者的岗位：调整智能体自主程度、交接给他人，或结束任职。	近似
+步骤	E3-03	/org/role/ro-oncall	结束任职后岗位变为空缺。可指派成员或智能体，或去招聘。	对应
+步骤	E4-01	/workforce	编制页展示待决事项。点击“招聘智能体”。	对应
+步骤	E4-02	/session/new?creator=hire&seed=On-call%20engineer	招聘是与组织组建者的一次对话：描述岗位，再回答它的澄清问题（圈子、自主程度、预算）。	近似
+步骤	E4-03	/session/new?creator=hire&requisition=rq-1	待审批的需求单会打开同一个会话（收件箱里也是）。审阅章程；“编辑详情”打开原表单。批准时确认范围与预算，提交需求单、创建常驻成员，并链接到试用期档案。	对应
+步骤	E4-04	/workforce/requisition/rq-1	所有者仍可在此决定。批准后开始组建；待审批的需求单仍可修订。	对应
+步骤	E4-05	/workforce/requisition/rq-4	组建进度。这一条因未配置组建而失败；点击重试会从失败的步骤继续。	近似
+步骤	E5-01	/workforce/probation	试用中的智能体：天数、测试结果与决定时间。	对应
+步骤	E5-02	/workforce/probation/a-heddle	第 30/30 天：该做决定了。通过、延期、改进计划，或终止（长按确认）。	近似
+步骤	E5-03	/workforce/probation/a-reed	改进计划有目标与截止日期；可标记达标或终止聘用。	对应
+步骤	E6-01	/resident/a-weft	章程页：有一份待批准的草稿，旁边是当前章程。“对话”打开该智能体自己的会话；“提议修改”打开章程对话。	对应
+步骤	E6-02	/session/new?creator=charter&resident=a-weft	以对话方式修改章程：先起草，用修改前后对比供审阅，批准后提交为新版本。	近似
+步骤	E6-03	/resident/a-weft?tab=duties	职责及其频率。	对应
+步骤	E6-04	/resident/a-weft?tab=autonomy	自主程度矩阵与预算。把某项能力提升为“自行执行”需要确认。	对应
+步骤	E6-05	/resident/a-weft?tab=memory	记忆事实：更正错误的一条，会标记为“已更正”。	对应
+步骤	E6-06	/resident/a-weft?tab=threads	近期会话及其状态与花费。暂停会停止全部职责。	对应
+步骤	E7-01	/session/new?creator=offboard&resident=a-bobbin	下线是一次对话：先预览影响（职责、未完成任务、自动化、岗位），询问原因与交接，批准后才归档。	对应
+步骤	E7-02	/workforce/offboarding/ob-1	这次下线停在了撤销权限一步。点击“继续”会从中断处接着执行。	近似
+步骤	E7-03	/workforce/offboarding	各下线流程的阶段与进度。	近似
+步骤	E8-01	/workforce/archived	已归档的智能体保留下线回执。点击“重新聘用”。	对应
+步骤	E8-02	/workforce/rehire/a-selvage	附上说明提出重新聘用，由所有者决定。	对应
+步骤	F1-01	/automations	定时任务和规则合并在一个列表。按类型筛选，关掉开关即可暂停。	对应
+步骤	F1-02	/session/new?creator=automation&kind=schedule	“新建自动化”会打开创建者对话：描述需求，审阅定时卡片，然后点“启用”。原构建器仍在 /automations/new。	近似
+步骤	F1-03	/automations/au-3	编辑时会检查修订。“运行记录”标签页显示历史，可立即运行。	对应
+步骤	F1-04	/automations/au-6	在编辑器中删除，8 秒内可撤销。	对应
+步骤	F2-01	/automations?type=rule	筛选到“规则”。	对应
+步骤	F2-02	/session/new?creator=automation&kind=rule	规则的创建方式相同：对话起草事件、条件与操作，再由规则卡片启用。	近似
+步骤	F2-03	/automations/au-7	已有规则及其历史与修订。	对应
+步骤	F3-01	/goals	顶部是北极星，下面是带关键结果的目标。可编辑北极星，并更新手动关键结果。	对应
+步骤	F3-02	/goals/new	创建目标。	对应
+步骤	F3-03	/goals/o-2	编辑目标，添加或移除关键结果，查看更新历史。删除可撤销。	对应
+步骤	F4-01	/session/s-demo	目标栏在输入框上方：暂停、继续、完成或清除。用 /goal 设置。	对应
+步骤	G1-01	/signals	雷达把最相关的动态放在靠近中心的位置。可按来源或相关度筛选。	对应
+步骤	G1-02	/signals/story/sg-1	打开动态后可收藏，或转为任务。	对应
+步骤	G1-03	/signals/sources	选择哪些来源进入雷达（Host 支持前仅保存在浏览器）。	对应
+步骤	G2-01	/dashboards	所有仪表盘及其摘要。	对应
+步骤	G2-02	/dashboards/new	输入名称即可创建。	对应
+步骤	G2-03	/dashboards/db-1	顶部是指标条，下面是图表。可排列、添加卡片、重写摘要或共享。	对应
+步骤	H1-01	/settings/general	通用：主题、强调色、密度、文字与语言即时生效，保存状态就地显示。	对应
+步骤	H1-02	/settings/account	账号：资料、余额、用量面板与退出登录。	对应
+步骤	H1-03	/settings/models	模型：服务商与默认模型。添加服务商、测试密钥、选择模型。	对应
+步骤	H1-04	/settings/plugins?tab=shell	内置插件：终端、Agent 循环、子智能体、网页搜索与工具。	对应
+步骤	H1-05	/settings/presets	智能体预设：内置预设只读，复制后再修改。	对应
+步骤	H1-06	/settings/shortcuts	快捷键：点击“录制”并按下组合键。冲突时会先询问再替换。	对应
+步骤	H2-01	/plugins	浏览并搜索市场。分类筛选，已安装的插件带有开关。	对应
+步骤	H2-02	/plugins/pl-figma	打开插件：它做什么、要哪些权限，然后安装。	近似
+步骤	H2-03	/plugins/install	从包、Git、压缩包或本地路径安装。输入来源并继续。	对应
+步骤	H2-04	/plugins/pl-github	已安装的插件：启用或停用、配置，或移除（可撤销）。	对应
+步骤	H2-05	/plugins?tab=installed	“已安装”标签列出你已有的插件。	对应
+步骤	H3-01	/home	按 ⌘K 或点击“搜索”行：跳转、新建、搜索或提问。方向键移动，回车打开，Esc 关闭。	对应
+步骤	H3-02	/home	“提问”标签：回答会引用 Space 页面，可保存为页面或任务。	对应
+步骤	H3-03	/work/new?into=p-inbox	从面板新建任务会打开新建窗口，并默认选中“收集箱”项目。	对应
+步骤	H4-01	/session/s-demo/side/files	文件：打开 Markdown 文件进行预览。	对应
+步骤	H4-02	/session/s-demo/side/terminal	终端：试试 ls 或 pnpm test。	对应
+步骤	H4-03	/session/s-demo/side/browser	浏览器：沙箱内，仅 http 和 https。	对应
+步骤	H4-04	/session/s-plan/side/plan	计划标签页显示待评审的方案。用全屏按钮可展开任一标签页。	近似
+步骤	H5-01	/system/chrome/update	有可用更新：更新内容、下载进度、重启。	对应
+步骤	H5-02	/system/chrome/mandatory	强制更新：无法关闭，只能更新或退出。	对应
+步骤	H5-03	/system/chrome/quit	退出确认：列出运行中的智能体和草稿。	对应
+步骤	H5-04	/system/chrome/offline	离线指示：切换离线再恢复。	对应
+步骤	PL-01	/planner	周视图显示你的时间块。周三有重叠，提示条可以一键处理。	对应
+步骤	PL-02	/planner	把托盘里的任务拖到日程上；拖动时间块可移动，拉它的下边缘可调整时长。	对应
+步骤	PL-03	/planner	智能体会在侧栏建议时间块。接受即加入你的计划，也可以忽略。	对应

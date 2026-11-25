@@ -234,3 +234,13 @@ p.hint { margin: 6px 0; }
 .recordButton:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .recordButton:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
 .recordButton:disabled { opacity: 0.5; cursor: default; }
+
+.replacement {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--dsx-danger);
+  font: var(--dsx-type-meta);
+}

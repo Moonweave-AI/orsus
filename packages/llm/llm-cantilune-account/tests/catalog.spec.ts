@@ -2,8 +2,8 @@
 import { expect, it, vi } from 'vitest'
 import { timeoutOf } from '@moonweaveai/dsh-timeout'
 import { AccountModelCatalog } from '../src/catalog.ts'
-import { LISTING_TIMEOUT } from '../src/listing.ts'
-import type { ModelListing } from '../src/listing.ts'
+import { LISTING_TIMEOUT } from '@moonweaveai/dsh-llm-cantilune'
+import type { ModelListing } from '@moonweaveai/dsh-llm-cantilune'
 
 const listing = (...ids: string[]): ModelListing => ({
   skipped: 0,

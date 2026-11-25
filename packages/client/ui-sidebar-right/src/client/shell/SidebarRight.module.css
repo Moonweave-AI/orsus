@@ -31,6 +31,8 @@
 .panel {
   --dsh-dockkit-dock-layer: 10;
   --dsh-dockkit-float-layer: 60;
+  --dsw-alias-bg-base: var(--dsx-surface);
+  --dsw-alias-border-l4: var(--dsx-hairline);
   position: absolute;
   top: 0;
   right: 0;

@@ -363,7 +363,7 @@ it('excludes facts that are invalidated, unreadable to a circle member, or not c
 
 it('accepts a named active successor and rejects removed human successors', async () => {
   const h = await fixture()
-  const destination = h.services.destination(record.circleId)
+  const destination = h.services.destination(record.circleId, record.residentId)
   const next = await h.space.inviteMember(h.root.id, 'owner', 'Successor', 'member', 'password')
   vi.mocked(h.services.destination).mockReturnValue({ ...destination, successor: { kind: 'human', principal: next.principalId } })
   expect(await h.host.successor(record)).toEqual({ kind: 'human', principal: next.principalId })

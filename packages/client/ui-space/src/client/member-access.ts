@@ -5,7 +5,7 @@ import type { SpaceScreenStore } from './store.ts'
 
 /**
  * Publish an access signal tied to the member lease and current Space permissions.
- * An explicit member sign-in takes precedence; without one, the Host's local owner binding grants access.
+ * An explicit member sign-in takes precedence. The Host's local owner binding grants access to its own Space.
  * @param store - store owning the login and its permission notifications.
  * @param localOwner - optional lifetime of the owner member the Host binds without a sign-in.
  * @returns the access projection and its disposer.
@@ -14,22 +14,39 @@ export function createSpaceMemberAccess(
   store: Pick<SpaceScreenStore, 'getSnapshot' | 'subscribe' | 'memberPeerSignal'>,
   localOwner?: SpaceLocalOwnerBinding,
 ): UiSpaceMemberAccess & { dispose(): void } {
-  let accessVersion = store.getSnapshot().referenceAccessVersion
+  const initial = store.getSnapshot()
+  let accessVersion = initial.memberAccessVersion
+  let spaceId = initial.spaceId
   const live = (signal: AbortSignal | undefined): AbortSignal | undefined => signal === undefined || signal.aborted ? undefined : signal
-  const source = (): AbortSignal | undefined => live(store.memberPeerSignal()) ?? live(localOwner?.getSnapshot())
-  let current = source()
+  const source = (state: Pick<ReturnType<SpaceScreenStore['getSnapshot']>, 'spaceId' | 'actorId'>): AbortSignal | undefined => {
+    if (state.spaceId === null) return undefined
+    if (state.actorId !== null) return live(store.memberPeerSignal())
+    return live(localOwner?.getSnapshot(state.spaceId))
+  }
+  const display = (state: Pick<ReturnType<SpaceScreenStore['getSnapshot']>, 'spaceId' | 'actorId'>): object | undefined =>
+    state.spaceId === null || state.actorId !== null ? undefined : localOwner?.getPresentation?.(state.spaceId)
+  let current = source(initial)
+  let presentation = display(initial)
+  let presentationRevision = 0
   let authorization = new AbortController()
   const observed = (): AbortSignal | undefined => current === undefined ? undefined : AbortSignal.any([current, authorization.signal])
-  const access = createSnapshotStore<SpaceMemberAccess>({ signal: observed(), revision: 0 })
+  const access = createSnapshotStore<SpaceMemberAccess>({ signal: observed(), revision: 0,
+    ...(presentation === undefined ? {} : { presentationRevision }) })
   const refresh = (): void => {
-    const version = store.getSnapshot().referenceAccessVersion
-    const next = source()
-    if (next === current && version === accessVersion) return
-    accessVersion = version
+    const state = store.getSnapshot()
+    const next = source(state)
+    const nextPresentation = display(state)
+    const scopeChanged = state.memberAccessVersion !== accessVersion || state.spaceId !== spaceId
+    if (next === current && nextPresentation === presentation && !scopeChanged) return
+    if (nextPresentation !== presentation || scopeChanged) presentationRevision++
+    presentation = nextPresentation
+    accessVersion = state.memberAccessVersion
+    spaceId = state.spaceId
     current = next
     authorization.abort()
     authorization = new AbortController()
-    access.set({ signal: observed(), revision: access.getSnapshot().revision + 1 })
+    access.set({ signal: observed(), revision: access.getSnapshot().revision + 1,
+      ...(presentation === undefined ? {} : { presentationRevision }) })
   }
   const stops = [store.subscribe(refresh), ...localOwner === undefined ? [] : [localOwner.subscribe(refresh)]]
   return {
@@ -63,7 +80,9 @@ export function createLocalOwnerSwitch(): LocalOwnerSwitch {
   const listeners = new Set<() => void>()
   const notify = (): void => { for (const listener of [...listeners]) listener() }
   return {
-    getSnapshot: () => bound?.getSnapshot(),
+    getSnapshot: spaceId => bound?.getSnapshot(spaceId),
+    getPrincipalId: spaceId => bound?.getPrincipalId?.(spaceId),
+    getPresentation: spaceId => bound?.getPresentation?.(spaceId),
     subscribe: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

@@ -1,7 +1,7 @@
 /** Host tests for the Inbox controller: authorization, section placement, and decisions audited by the inbox. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import type { HumanInboxItem, InboxDecision, InboxPage, InboxPageResult, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
+import type { HumanInboxItem, InboxChange, InboxChangeListener, InboxDecision, InboxPage, InboxPageResult, MemberRef } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import { Config } from '../src/home/controller.ts'
@@ -123,12 +123,40 @@ function fixture(options: Options = {}) {
     options.onDecided?.(id)
     return next
   })
-  ctx.provide('humanInbox', { list, decide } as never)
+  let listener: InboxChangeListener | undefined
+  const stop = vi.fn(() => { listener = undefined })
+  ctx.provide('humanInbox', { list, decide, onChange: (callback: InboxChangeListener) => { listener = callback; return stop } } as never)
   const config = Config(options.scanLimit === undefined ? {} : { home: { inboxScanLimit: options.scanLimit } })
   const controller = new InboxController(ctx, config)
   const audit = (id: string) => audits.filter(row => row.itemId === id)
-  return { controller, list, decide, audit, stored }
+  return { controller, list, decide, audit, stored, stop, change: (event: InboxChange) => { listener?.(event) } }
 }
+
+it('streams only newly posted agent requests for the verified recipient and stops on abort', async () => {
+  const f = fixture({ items: [item('existing')] })
+  const controller = new AbortController()
+  const stream = f.controller.watchApprovals(controller.signal)[Symbol.asyncIterator]()
+  const first = stream.next()
+  f.change({ type: 'posted', item: item('wrong-recipient', { to: [OTHER] }) })
+  f.change({ type: 'posted', item: item('mention', { kind: 'mention' }) })
+  f.change({ type: 'posted', item: item('from-human', { from: { kind: 'human', principal: OTHER } }) })
+  f.change({ type: 'posted', item: item('approval') })
+  expect(await first).toEqual({ done: false, value: 'approval' })
+  const end = stream.next()
+  controller.abort()
+  expect((await end).done).toBe(true)
+  expect(f.stop).toHaveBeenCalledOnce()
+})
+
+it('drops a queued approval if the subscriber has lost access', async () => {
+  const f = fixture()
+  const stream = f.controller.watchApprovals(new AbortController().signal)[Symbol.asyncIterator]()
+  const next = stream.next()
+  f.change({ type: 'posted', item: item('queued') })
+  vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
+  expect((await next).done).toBe(true)
+  expect(f.stop).toHaveBeenCalledOnce()
+})
 
 const signal = () => new AbortController().signal
 

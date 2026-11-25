@@ -172,6 +172,13 @@ export type ResidentState = 'requisition' | 'rejected' | 'assembly' | 'probation
 export interface Duty { id: Id; title: Text; cadence: Text }
 export interface AutonomyRule { capability: string; level: 'ask' | 'notify' | 'auto'; cap?: string }
 export interface Fact { id: Id; text: Text; source: Text; at: number; corrected?: boolean }
+export interface AgentCapabilities {
+  model: string
+  systemPrompt: Text
+  skills: string[]
+  mcpServers: string[]
+  plugins: string[]
+}
 export interface Resident extends Base {
   spaceId: Id
   name: Text
@@ -181,6 +188,10 @@ export interface Resident extends Base {
   state: ResidentState
   hue: number
   charter: { text: Text; version: number; status: 'approved' | 'draft' | 'pending' }
+  systemPrompt?: Text | undefined
+  skills?: string[] | undefined
+  mcpServers?: string[] | undefined
+  plugins?: string[] | undefined
   duties: Duty[]
   autonomy: AutonomyRule[]
   facts: Fact[]
@@ -199,6 +210,11 @@ export interface Requisition extends Base {
   duties: Text[]
   budget: number
   autonomy: 'ask' | 'notify' | 'auto'
+  model?: string | undefined
+  systemPrompt?: Text | undefined
+  skills?: string[] | undefined
+  mcpServers?: string[] | undefined
+  plugins?: string[] | undefined
   requesterId: Id
   state: 'pending' | 'approved' | 'rejected' | 'assembling' | 'cancelled'
   decisionNote?: Text

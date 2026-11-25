@@ -15,6 +15,24 @@ export interface OffboardingJournal {
   readonly work: readonly OffboardingWork[]
 }
 
+const completedStages = ['freeze', 'handoff', 'knowledge-draft', 'revocation', 'budget-close', 'archive'] as const
+
+/** An offboarding outcome whose completed effects were verified by the orchestrator. */
+export type OffboardingCompletedStage = (typeof completedStages)[number]
+
+/** Latest committed execution progress for one approved offboarding. */
+export interface OffboardingProgress {
+  readonly startedAt: number
+  readonly updatedAt: number
+  readonly completed: readonly OffboardingCompletedStage[]
+  readonly failedAt?: string | undefined
+  readonly work?: {
+    readonly tasks: number
+    readonly commitments: number
+    readonly seats: number
+  } | undefined
+}
+
 const member: z.ZodType<MemberRef> = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('human'), principal: z.string().min(1) }),
   z.strictObject({ kind: z.literal('agent'), resident: z.string().min(1).transform(ResidentId) }),
@@ -30,8 +48,15 @@ const journal: z.ZodType<OffboardingJournal> = z.strictObject({
   })),
 })
 
-/** Offboarding baseline and original CAS tokens, keyed by resident and approved request; no Session bytes are stored here. */
+const progressSchema = z.strictObject({
+  startedAt: z.number().int().nonnegative(),
+  updatedAt: z.number().int().nonnegative(),
+  completed: z.array(z.enum(completedStages)),
+  failedAt: z.string().min(1).optional(),
+})
+
+/** Offboarding baseline and verified progress keyed by resident and approved request. */
 export const offboardingDomainSpec = defineDomain({
   name: 'workforce_offboarding', version: 1, layout: 'single',
-  tables: { journals: domainTable<string, OffboardingJournal>(journal) },
+  tables: { journals: domainTable<string, OffboardingJournal>(journal), progress: domainTable(progressSchema) },
 })

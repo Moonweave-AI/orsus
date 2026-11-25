@@ -1,0 +1,18 @@
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: none;
+  width: min(720px, calc(100% - 32px));
+  box-sizing: border-box;
+  margin: 12px auto 0;
+  padding: 12px 14px;
+  border: 1px solid var(--dsx-warn-ring);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsx-warn-soft);
+  color: var(--dsx-text-1);
+  font: var(--dsx-type-ui);
+}
+.icon { flex: none; color: var(--dsw-alias-state-warn-label); }
+.copy { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.copy span { color: var(--dsx-text-2); }

@@ -11,7 +11,7 @@ import { projectLink, projectScope } from './project.ts'
 import { SpaceAiReview } from './SpaceNativeWork.tsx'
 /** The workspace page: a page tree and the open page, board, or table. */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   FileTypeIcon,
@@ -23,7 +23,9 @@ import {
   MarkdownText,
   Menu,
   Modal,
+  Sheet,
   Tooltip,
+  Toast,
   IconEllipsisOutlineRegular,
   IconDeliverDocRegular,
   IconDatabaseOutlineRegular,
@@ -33,12 +35,12 @@ import {
   IconSettingsOutlineRegular,
   IconPlayOutlineRegular,
   IconClockOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconChevronLeftOutlineRegular,
   IconAgentPresetOutlineRegular,
   IconRefreshOutlineRegular,
   IconChevronDownOutlineRegular,
   IconCheckOutlineRegular,
-  IconTrashOutlineRegular,
-  IconUsersOutlineRegular,
   IconPlusOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsRuntime, PropsRenderFactories, PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
@@ -70,6 +72,14 @@ import { Avatar } from './SpaceConversationIdentity.tsx'
 import { AgreementField, ManagementField, PlanEditor } from './SpaceTaskManagement.tsx'
 import { SpaceDocumentBlock, SpaceValuePicker } from './SpaceDocumentBlocks.tsx'
 import { SpaceRevisionHistory } from './SpaceRevisionHistory.tsx'
+import { SpaceList } from './SpaceList.tsx'
+import { SpaceDirectory, SpaceLanding, SpaceLandingHeading, type SpaceLandingCreate } from './SpaceLanding.tsx'
+import landingCss from './SpaceLanding.module.css'
+import { SpacePublicLink } from './SpacePublicLink.tsx'
+import managementCss from './SpaceManagementFlows.module.css'
+import { SpaceMembers } from './SpaceMembers.tsx'
+import { SpaceSettings } from './SpaceSettings.tsx'
+import { SpaceTrash } from './SpaceTrash.tsx'
 import { SpaceDatabaseView } from './SpaceDatabaseView.tsx'
 import './SpaceViewSlot.ts'
 import { databaseRows, rowValues } from './view-rows.ts'
@@ -97,6 +107,9 @@ export function SpacePage({
   useSpace,
   t,
   openSession,
+  publicLinks,
+  openPage: activatePage,
+  navigationTrail,
   renderFactorySlot,
   renderSlot,
   useViewRendererKinds,
@@ -115,20 +128,27 @@ export function SpacePage({
   const [models, setModels] = useState<Awaited<ReturnType<SpaceInjected['loadModels']>> | null>(null)
   const [modelError, setModelError] = useState<string | null>(null)
   const [modelLoading, setModelLoading] = useState(false)
-  const modelRequest = useRef(0)
-  const reloadModels = async (): Promise<void> => {
-    const request = ++modelRequest.current
+  const modelRequest = useRef<Promise<void>>()
+  const modelCatalogMounted = useRef(false)
+  useEffect(() => {
+    modelCatalogMounted.current = true
+    return () => { modelCatalogMounted.current = false }
+  }, [])
+  const reloadModels = useCallback((): Promise<void> => {
+    if (modelRequest.current !== undefined) return modelRequest.current
     setModelError(null)
     setModelLoading(true)
-    try {
-      const catalog = await loadModels()
-      if (request === modelRequest.current) setModels(catalog)
-    } catch (error) {
-      if (request === modelRequest.current) setModelError(error instanceof Error ? error.message : String(error))
-    } finally {
-      if (request === modelRequest.current) setModelLoading(false)
-    }
-  }
+    const request = Promise.resolve().then(loadModels).then((catalog) => {
+      if (modelCatalogMounted.current) setModels(catalog)
+    }, (error: unknown) => {
+      if (modelCatalogMounted.current) setModelError(error instanceof Error ? error.message : String(error))
+    }).finally(() => {
+      modelRequest.current = undefined
+      if (modelCatalogMounted.current) setModelLoading(false)
+    })
+    modelRequest.current = request
+    return request
+  }, [loadModels])
   const [destination, setDestination] = useState<SpaceDestination | 'page' | 'reference'>('page')
   const [navigationSerial, setNavigationSerial] = useState<number | undefined>(undefined)
   const [panel, setPanel] = useState<
@@ -143,6 +163,7 @@ export function SpacePage({
     | null
   >(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [databaseRow, setDatabaseRow] = useState<{ parentId: string; id: string; access: number | undefined }>()
   const [projectManagement, setProjectManagement] = useState(false)
   const [appearancePart, setAppearancePart] = useState<'icon' | 'cover' | 'page'>('page')
   const [creatingInitialSpace, setCreatingInitialSpace] = useState(false)
@@ -172,7 +193,7 @@ export function SpacePage({
   const [viewName, setViewName] = useState('')
   const [externalTitle, setExternalTitle] = useState('')
   const [externalUri, setExternalUri] = useState('')
-  const snapshot = screen.snapshot
+  const snapshot = screen.snapshot?.space.id === screen.spaceId ? screen.snapshot : null
   const referenceAccessKey = useMemo(() => contentReferenceAccessKey(snapshot), [snapshot])
   const resolveAuthorizedReference = useMemo<ResolveLinkedContent>(
     () => (reference, signal) => resolveContentReference(reference, signal),
@@ -183,7 +204,16 @@ export function SpacePage({
   const referenceDetails = useMemo(() => Object.fromEntries(snapshot?.taskMeta.map(item => [item.pageId,
     [item.objective, item.acceptanceCriteria].filter(Boolean).join('\n\n')]) ?? []), [snapshot?.taskMeta])
   const page = snapshot?.pages.find(item => item.id === screen.pageId)
+  const historyPageId = panel === 'history' ? page?.id : undefined
+  const historyHeadId = panel === 'history' ? page?.headRevisionId : undefined
+  useEffect(() => {
+    if (historyPageId !== undefined) void store.loadRevisionHistory(historyPageId)
+  }, [historyPageId, historyHeadId, store])
   const agent = snapshot?.agents.find(item => item.pageId === page?.id)
+  const needsModels = destination === 'agent' || (destination === 'page' && agent !== undefined && agentTab === 'settings')
+  useEffect(() => {
+    if (needsModels) void reloadModels()
+  }, [needsModels, reloadModels])
   const comments = snapshot?.comments.filter(item => item.pageId === page?.id) ?? []
   const beginComment = async (anchor: string, unit: SpaceCommentContext['unit'], selection?: SpaceCommentSelection): Promise<void> => {
     if (page === undefined) return
@@ -217,6 +247,13 @@ export function SpacePage({
     snapshot === null || page === undefined ? [] : (snapshot.referenceSources ?? []).filter(item => item.toPageId === page.id)
   const revision = snapshot?.revisions.find(item => item.id === page?.headRevisionId)
   const isDatabase = page?.organizationRole === 'database'
+  const databaseDescription = isDatabase ? revision?.text?.split(/\r?\n/).find(line => line.trim() !== '')?.trim() : undefined
+  const audience = snapshot?.pageMeta?.find(item => item.pageId === page?.id)?.audience ?? 'space'
+  const pageId = page?.id
+  const publicLinkActions = useMemo(() => pageId === undefined || publicLinks === undefined
+    ? undefined : publicLinks(pageId), [pageId, publicLinks])
+  const canRequestPublicLink = publicLinkActions !== undefined && page?.kind === 'content'
+    && page.bodyKind === 'prose' && page.lifecycle === 'active'
   const members = snapshot?.members.filter(item => item.status === 'active').map(item => ({
     id: item.principalId,
     name: snapshot.principals.find(principal => principal.id === item.principalId)?.displayName ?? item.principalId,
@@ -227,34 +264,62 @@ export function SpacePage({
   const referenceRevision = page === undefined ? null : store.referenceRevision(page.id)
   const pageSourceReference = screen.spaceId !== null && page !== undefined && referenceRevision !== null
     ? { type: 'page' as const, spaceId: screen.spaceId, pageId: page.id, revisionId: referenceRevision } : undefined
+  const viewerRole = screen.actorId === null ? 'owner' : snapshot?.members
+    .find(member => member.principalId === screen.actorId && member.status === 'active')?.role
+  const canManageSpace = viewerRole === 'owner' || viewerRole === 'admin'
+  const workspaceNoticeId = useRef(0)
+  const [workspaceNotice, setWorkspaceNotice] = useState<{ id: number; message: string; undo?: () => Promise<boolean> }>()
   const readingPage = destination === 'page'
+  const selectedDatabaseRow = readingPage && isDatabase && databaseRow?.parentId === page?.id
+    && databaseRow?.access === screen.referenceAccessVersion
+    ? activePages.find(item => item.id === databaseRow?.id && item.parentId === page?.id)
+    : undefined
   const management =
     destination === 'agent' ||
-    destination === 'settings' ||
-    destination === 'members' ||
     destination === 'external' ||
     destination === 'help'
   const openPage = (id: string): void => {
+    setDatabaseRow(undefined)
     setAgentTab('chat')
     setSearchOpen(false)
     setDestination('page')
     setPanel(null)
     void store.selectPage(id)
+    const target = activePages.find(item => item.id === id)
+    if (target !== undefined) navigationTrail?.visit({
+      id: `space:${target.spaceId}:page:${target.id}`,
+      label: target.title,
+      restore: async () => {
+        await store.selectSpace(target.spaceId)
+        activatePage(id)
+      },
+    })
   }
   const navigate = (next: SpaceDestination): void => {
+    setDatabaseRow(undefined)
     store.cancelReferenceNavigation()
     if (next === 'search') { setSearchOpen(true); return }
-    setDestination(next === 'tasks' ? 'home' : next)
+    setDestination(next)
     if (next === 'home' || next === 'tasks') void store.refresh()
-    if (next === 'agent') {
-      void reloadModels()
-    }
     setPanel(null)
+  }
+  const inspectDatabaseRow = (id: string): void => {
+    if (page !== undefined && activePages.some(item => item.id === id && item.parentId === page.id)) {
+      setDatabaseRow({ parentId: page.id, id, access: screen.referenceAccessVersion })
+    }
+  }
+  const createLandingItem = async (kind: SpaceLandingCreate): Promise<void> => {
+    const template = kind === 'meeting'
+      ? ['space.meetingAgenda', 'space.meetingNotes', 'space.meetingTodos'] as const
+      : kind === 'plan' ? ['space.planGoals', 'space.planSteps'] as const : []
+    const text = template.map(heading => `## ${t(heading)}`).join('\n\n')
+    if (await store.createPage('content', t(kind === 'meeting' ? 'space.meetingPage' : kind === 'plan' ? 'space.planPage' : 'page.new'),
+      null, undefined, text)) setDestination('page')
   }
   const destinationTitle =
     destination === 'reference' ? screen.contentReference?.title ?? t('reference.section') : destination === 'agent'
       ? t('agent.new')
-      : destination === 'page'
+      : destination === 'all' ? t('space.all') : destination === 'page'
         ? (page?.title ?? t('entry.home'))
         : destination === 'home'
           ? t('entry.home')
@@ -277,6 +342,13 @@ export function SpacePage({
                           : destination === 'external'
                             ? t('external.new')
                             : t('help.entry')
+  const settingsOpen = destination === 'settings' || destination === 'settings-folders'
+  const standardRecord = readingPage && page !== undefined && agent === undefined && page.kind !== 'task'
+  const showReturn = standardRecord || settingsOpen || destination === 'all' || destination === 'pages'
+    || destination === 'databases' || destination === 'trash' || destination === 'members' || destination === 'members-invite'
+  const landingOpen = destination === 'home' || readingPage && page === undefined || destination === 'all'
+    || destination === 'create' || destination === 'pages' || destination === 'databases'
+    || destination === 'trash' || destination === 'members' || destination === 'members-invite' || settingsOpen
   if (!creatingInitialSpace && screen.status === 'loading' && screen.spaces.length === 0) return <div className={css.loading} aria-busy="true" />
   if (!creatingInitialSpace && screen.spaces.length === 0 && screen.error !== null) return <section className={css.welcome}>
     <div><p role="alert">{screen.error}</p><Button onClick={() => { void store.refresh() }}>
@@ -287,24 +359,31 @@ export function SpacePage({
     return <section className={css.welcome}>
       <SpaceCreationWizard t={t} createSpace={(name) => {
         setCreatingInitialSpace(true)
-        return store.createSpace(name)
-      }} onFinish={(destination) => { setCreatingInitialSpace(false); navigate(destination) }} />
+        return store.createSpaceRecord(name)
+      }} saveIdentity={store.saveSpaceIdentity} onFinish={(destination) => { setCreatingInitialSpace(false); navigate(destination) }} />
     </section>
   }
   return (
     <div className={css.shell}>
       <main className={css.main}>
-        <header className={css.toolbar}>
+        {showReturn && <nav className={landingCss.returnBar} aria-label={t('space.returnNavigation')} data-window-drag>
+          <Button size="sm" variant="ghost" icon={<IconChevronLeftOutlineRegular size={14} />}
+            onClick={() => { navigate('home') }}>
+            {t('space.returnHome')}
+          </Button>
+          <span>{t('space.label')}</span>
+        </nav>}
+        {!landingOpen && <header className={css.toolbar} data-record={standardRecord ? isDatabase ? 'database' : 'page' : undefined}>
           <nav className={css.breadcrumb} aria-label={t('tree.label')}>
             <button
               type="button"
               onClick={() => {
-                navigate('home')
+                navigate(standardRecord ? isDatabase ? 'databases' : 'pages' : 'home')
               }}
             >
-              {snapshot?.space.title}
+              {standardRecord ? t(isDatabase ? 'space.homeDatabases' : 'space.homePages') : snapshot?.space.title}
             </button>
-            <span aria-hidden="true">/</span>
+            <IconChevronRightOutlineRegular size={12} />
             {readingPage && page?.parentId != null ? (
               <>
                 <button
@@ -315,13 +394,16 @@ export function SpacePage({
                 >
                   {snapshot?.pages.find(item => item.id === page.parentId)?.title}
                 </button>
-                <span aria-hidden="true">/</span>
+                <IconChevronRightOutlineRegular size={12} />
               </>
             ) : null}
             <span>{destinationTitle}</span>
           </nav>
           {page !== undefined && (readingPage || management) ? (
             <div className={css.toolbarActions}>
+              {standardRecord && !isDatabase && <time className={landingCss.editDate} dateTime={page.updatedAt}>
+                <IconClockOutlineRegular size={12} />{t('space.lastEdited', { date: new Date(page.updatedAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) })}
+              </time>}
               {screen.spaceId === null ? null : <CopyContentReference t={t} label={page.title} url={contentReferenceLink({ type: 'page', spaceId: screen.spaceId, pageId: page.id })} />}
               <Button
                 size="sm"
@@ -369,18 +451,22 @@ export function SpacePage({
                 items={[
                   { id: 'favorite', label: page.favorite ? t('unfavorite') : t('favorite') },
                   { id: 'appearance', label: t('page.appearance') },
+                  ...(standardRecord ? [{ id: 'cover', label: t('page.cover') }] : []),
                   { id: 'permissions', label: t('page.permissions') },
                   { id: 'history', label: t('revisions') },
                   { id: 'activity', label: t('agent.activity') },
                   { id: 'actions', label: t('page.actions') },
+                  ...(snapshot?.creatableParentPageIds.includes(page.id) === true ? [{ id: 'task', label: t('task.child') }] : []),
                   { id: 'duplicate', label: t('duplicate') },
                   { id: 'trash', label: t('trash'), danger: true },
                 ]}
                 onSelect={(id) => {
                   setMenuOpen(false)
                   if (id === 'favorite') void store.favorite(!page.favorite)
+                  else if (id === 'task') void store.createPage('task', t('task.new'), page.id)
                   else if (id === 'duplicate') void store.duplicate()
                   else if (id === 'trash') void store.trash()
+                  else if (id === 'cover') { setAppearancePart('cover'); setPanel('appearance') }
                   else if (
                     id === 'appearance' ||
                     id === 'permissions' ||
@@ -389,14 +475,13 @@ export function SpacePage({
                     id === 'actions'
                   ) {
                     if (id === 'appearance') setAppearancePart('page')
-                    if (id === 'history') void store.loadRevisionHistory(page.id)
                     setPanel(id)
                   }
                 }}
               />
             </div>
           ) : null}
-        </header>
+        </header>}
         {screen.error === null ? null : (
           <p role="alert" className={css.errorBanner}>
             {screen.error}
@@ -405,10 +490,21 @@ export function SpacePage({
         <div className={css.viewport} data-comments={panel === 'comments' && readingPage} data-project={destination === 'mounts'}>
           {destination === 'reference' && screen.contentReference != null ? <SpaceContentReference key={screen.contentReference.url} resolved={screen.contentReference} t={t} onOpen={openContentReference} /> : null}
           {destination === 'mounts' ? <SpaceProjectWorkbench onOpenReference={openContentReference} loadContentReferences={loadContentReferences} screen={screen} actions={store} t={t} renderFactorySlot={renderFactorySlot} /> : null}
-          {destination === 'home' || (readingPage && page === undefined) ? <HomeSurface
-            screen={screen} actions={store} t={t} onOpen={openPage} onOpenSession={openSession}
-            requestNativeReview={requestNativeReview} useResource={useResource}
-            onCreate={async () => { if (await store.createPage('content', t('page.new'))) setDestination('page') }} /> : null}
+          {destination === 'home' || readingPage && page === undefined
+            ? <SpaceLanding snapshot={snapshot} t={t} onOpen={openPage} onNavigate={navigate} onCreate={createLandingItem} /> : null}
+          {destination === 'tasks' && <section className={css.homeSheet}>
+            <HomeTasks key={screen.spaceId} screen={screen} actions={store} t={t} onOpen={openPage} onOpenSession={openSession}
+              requestNativeReview={requestNativeReview} useResource={useResource} />
+          </section>}
+          {(destination === 'pages' || destination === 'databases') &&
+            <SpaceDirectory key={destination} kind={destination} snapshot={snapshot} t={t} onOpen={openPage}
+              onNavigate={navigate} onCreate={createLandingItem} onCreateDatabase={async (...args) => {
+                const created = await store.createDatabaseDraft(...args)
+                if (created) setDestination('page')
+                return created
+              }} />}
+          {destination === 'create' && <SpaceCreationWizard t={t} createSpace={store.createSpaceRecord} saveIdentity={store.saveSpaceIdentity} onCancel={() => { navigate('home') }}
+            onFinish={navigate} />}
           {searchOpen ? <SpaceSearch screen={screen} actions={store} t={t}
             onClose={() => { setSearchOpen(false) }} onOpen={openPage} /> : null}
           {destination === 'inbox' ? (
@@ -436,38 +532,39 @@ export function SpacePage({
               />
             </section>
           ) : null}
-          {destination === 'trash' ? (
-            <section className={css.homeSheet}>
-              <h1>{t('trash.heading')}</h1>
-              {snapshot?.pages
-                .filter(item => item.lifecycle === 'trashed')
-                .map(item => (
-                  <div key={item.id} className={css.trashRow}>
-                    <span><IconDeliverDocRegular size={16} />{item.title}</span>
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        void store.untrash(item.id)
-                      }}
-                    >
-                      {t('restore')} {item.title}
-                    </Button>
-                  </div>
-                ))}
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  void store.sweep()
-                }}
-              >
-                <IconTrashOutlineRegular size={15} />{t('shell.sweep')}
-              </Button>
-            </section>
-          ) : null}
+          {destination === 'all' && <SpaceList spaces={screen.spaces} currentId={screen.spaceId} actions={store} t={t}
+            canRestore={canManageSpace} onCreate={() => { navigate('create') }} onOpen={(id) => { void store.selectSpace(id).then(() => { setDestination('home') }) }}
+            onSettings={(id) => { void store.selectSpace(id).then(() => { navigate('settings') }) }} />}
+          {settingsOpen && <section className={landingCss.content}>
+            <SpaceLandingHeading title={t('settings.heading')} subtitle={snapshot?.space.title} breadcrumb={<nav className={landingCss.crumb} aria-label={t('tree.label')}>
+              <button type="button" onClick={() => { navigate('home') }}>{snapshot?.space.title}</button>
+              <IconChevronRightOutlineRegular size={12} /><span>{t('settings.heading')}</span>
+            </nav>} />
+            <SpaceSettings key={`${screen.spaceId}:${destination}`} initialTab={destination === 'settings-folders' ? 'folders' : 'general'}
+              folderCount={snapshot?.mounts.filter(mount => mount.status === 'active').length ?? 0} space={snapshot?.space} actions={store} t={t} canManage={canManageSpace}
+              onExit={(undo, message) => {
+                setWorkspaceNotice({ id: ++workspaceNoticeId.current, message, undo })
+                setDestination('all')
+              }} folders={<MountForm load={loadDirectories} pick={pickDirectory} store={store} t={t} canManage={canManageSpace}
+                mounts={(snapshot?.mounts ?? []).filter(mount => mount.status === 'active')} />} />
+          </section>}
+          {(destination === 'members' || destination === 'members-invite') && <SpaceMembers key={`${screen.spaceId}:${destination}`}
+            onBack={() => { navigate('home') }} initialInvite={destination === 'members-invite'} store={store} t={t} name={screen.memberName} error={screen.error}
+            viewerRole={viewerRole} viewerId={screen.actorId} credentialIds={(snapshot?.credentials ?? []).map(item => item.principalId)}
+            members={(snapshot?.members ?? []).map((member) => {
+              const credential = snapshot?.credentials.find(item => item.principalId === member.principalId)
+              return { ...member,
+                name: snapshot?.principals.find(person => person.id === member.principalId)?.displayName ?? member.principalId,
+                ...(credential?.email === undefined ? {} : { email: credential.email }),
+                ...(credential?.pendingInvitation === undefined ? {} : { pendingInvitation: credential.pendingInvitation }),
+              }
+            })} />}
+          {destination === 'trash' && <SpaceTrash pages={snapshot?.pages ?? []} actions={store} t={t}
+            canPurge={viewerRole === 'owner'} onBack={() => { navigate('pages') }} />}
           {page !== undefined && (readingPage || management) ? (
             <article
               className={`${css.sheet} ${isDatabase || page.fullWidth ? css.full : ''} ${page.smallText ? css.small : ''}`}
+              data-record={standardRecord ? isDatabase ? 'database' : 'page' : undefined}
             >
               {agent !== undefined || page.cover === null ? null : (
                 <div
@@ -515,7 +612,7 @@ export function SpacePage({
                           src={agent.avatar.kind === 'image' ? screen.avatars[agent.avatar.blobId] : undefined} />
                       </button>
                     )}
-                    {agent === undefined ? <Button size="sm" variant="ghost" onClick={() => {
+                    {agent === undefined && !standardRecord ? <Button size="sm" variant="ghost" onClick={() => {
                       setAppearancePart('cover')
                       setPanel('appearance')
                     }}><IconBrowseOutlineRegular size={15} />{t('page.cover')}</Button> : null}
@@ -539,8 +636,15 @@ export function SpacePage({
                   onDraft={(title, expected) =>{  store.updateTitleDraft(page.id, title, expected) }}
                   onSave={(title, expected) => store.renamePage(page.id, title, expected)}
                   onDiscard={() =>{  store.discardTitleDraft(page.id) }} />
+                {isDatabase && <div className={css.databaseCommands}>
+                  <Button variant="ghost" size="sm" icon={<IconSettingsOutlineRegular size={16} />}
+                    onClick={() => { setPanel('database') }}>{t('space.propertyCount', { count: databaseProperties.length })}</Button>
+                  <Button size="sm" variant="accent" icon={<IconPlusOutlineRegular size={16} />}
+                    onClick={() => { void store.addRow(t('database.untitled')) }}>{t('database.row')}</Button>
+                </div>}
               </div>
-              {snapshot === null || agent !== undefined ? null : <SpacePageAttributes key={`properties:${page.id}`} page={page} snapshot={snapshot}
+              {databaseDescription !== undefined && <p className={css.databaseDescription}>{databaseDescription}</p>}
+              {snapshot === null || agent !== undefined || isDatabase ? null : <SpacePageAttributes key={`properties:${page.id}`} page={page} snapshot={snapshot}
                 actions={store} cellDrafts={screen.cellDrafts} avatars={screen.avatars} t={t} onOpen={openPage} />}
               {agent === undefined ? null : (
                 <>
@@ -551,10 +655,7 @@ export function SpacePage({
                         size="sm"
                         role="tab"
                         aria-selected={agentTab === tab}
-                        onClick={() => {
-                          setAgentTab(tab)
-                          if (tab === 'settings') void reloadModels()
-                        }}
+                        onClick={() => { setAgentTab(tab) }}
                       >
                         {tab === 'chat' ? <IconNewChatOutlineRegular size={15} /> : tab === 'activity'
                           ? <IconClockOutlineRegular size={15} /> : <IconSettingsOutlineRegular size={15} />}
@@ -616,11 +717,15 @@ export function SpacePage({
                   key={`database:${page.id}`}
                   pages={snapshot?.pages ?? []}
                   databaseId={page.id}
+                  detailControls
+                  {...(snapshot?.creatableParentPageIds.includes(page.id) === true ? { onDeleteView: store.deleteDatabaseView } : {})}
                   members={members}
                   cellDrafts={screen.cellDrafts}
                   onDiscardCell={store.discardCellDraft}
                   assignment={{ agents: snapshot?.agents.filter(agent => agent.status === 'active' && agent.mayOwnTasks) ?? [],
                     avatars: screen.avatars, onAssign: store.assign, onExecute: store.prepareRecordRun }}
+                  onTrashRow={store.trash}
+                  canTrashRow={id => canManageSpace && snapshot?.creatableParentPageIds?.includes(id) === true}
                   onRename={(id, title, expected) => store.renamePage(id, title, expected)}
                   titleDrafts={screen.titleDrafts}
                   onTitleDraft={store.updateTitleDraft}
@@ -637,7 +742,7 @@ export function SpacePage({
                       properties: databaseProperties,
                       rows: viewRows,
                       values: rowValues(propertyValues, viewRows),
-                      onOpen: openPage,
+                      onOpen: (id) => { if (viewRows.some(row => row.id === id)) inspectDatabaseRow(id); else openPage(id) },
                       activity: view.kind === 'activity' ? {
                         spaceId: page.spaceId,
                         actorId: screen.actorId ?? 'owner',
@@ -673,9 +778,6 @@ export function SpacePage({
                   schemaRevision={snapshot?.databases.find(item => item.pageId === page.id)?.revision ?? 0}
                   onSaveProperty={input => store.savePageProperty({ ...input, pageId: page.id, scope: 'database' })}
                   onRemoveProperty={(propertyId, expectedRevision) => store.removePageProperty({ pageId: page.id, scope: 'database', propertyId, expectedRevision })}
-                  onProperties={() => {
-                    setPanel('database')
-                  }}
                   onAddRow={() => {
                     void store.addRow(t('database.untitled'))
                   }}
@@ -687,6 +789,7 @@ export function SpacePage({
                   }}
                   onCell={(pageId, propertyId, text, expectedText) => store.setCell(pageId, propertyId, text, expectedText)}
                   onOpen={openPage}
+                  onInspectRow={inspectDatabaseRow}
                   onView={(patch) => {
                     void store.saveDatabaseView(patch)
                   }}
@@ -918,6 +1021,24 @@ export function SpacePage({
             onSelect={openComment} onOpenPage={openPage} onClose={() => { setPanel(null) }} onNew={() => { void beginComment('page', 'page') }} /> : null}
         </div>
       </main>
+      {selectedDatabaseRow !== undefined && snapshot !== null && <Sheet open title={selectedDatabaseRow.title}
+        closeLabel={t('confirm.cancel')} onClose={() => { setDatabaseRow(undefined) }}
+        footer={<>
+          <Button size="sm" variant="ghost" onClick={() => { openPage(selectedDatabaseRow.id) }}>{t('nav.open')}</Button>
+          {canManageSpace && snapshot.creatableParentPageIds.includes(selectedDatabaseRow.id) && <Button
+            size="sm" variant="outline" className={css.databaseRowTrash} onClick={() => { void store.trash(selectedDatabaseRow.id) }}>{t('trash')}</Button>}
+          <Button size="sm" variant="accent" onClick={() => { setDatabaseRow(undefined) }}>{t('space.shareDone')}</Button>
+        </>}>
+        <label className={css.databaseRowTitle}><span>{t('property.name')}</span>
+          <SpacePageTitle key={selectedDatabaseRow.id} row title={selectedDatabaseRow.title} t={t}
+            label={t('property.name')} draft={screen.titleDrafts[selectedDatabaseRow.id]}
+            onDraft={(title, expected) => { store.updateTitleDraft(selectedDatabaseRow.id, title, expected) }}
+            onSave={(title, expected) => store.renamePage(selectedDatabaseRow.id, title, expected)}
+            onDiscard={() => { store.discardTitleDraft(selectedDatabaseRow.id) }} />
+        </label>
+        <SpacePageAttributes key={selectedDatabaseRow.id} rowEditor page={selectedDatabaseRow} snapshot={snapshot}
+          actions={store} cellDrafts={screen.cellDrafts} avatars={screen.avatars} t={t} onOpen={openPage} />
+      </Sheet>}
       <Modal
         open={management}
         onClose={() => {
@@ -926,7 +1047,7 @@ export function SpacePage({
         title={destinationTitle}
         closeLabel={t('confirm.cancel')}
         className={destination === 'agent' ? css.agentCreateDialog ?? ''
-          : destination === 'members' ? css.memberDialog ?? '' : css.modal ?? ''}
+          : css.modal ?? ''}
         contentClassName={css.panel ?? ''}
       >
         {destination === 'agent' ? (
@@ -950,12 +1071,6 @@ export function SpacePage({
               }
             }}
           />
-        ) : null}
-        {destination === 'settings' ? <SettingsForm store={store} t={t} space={snapshot?.space} /> : null}
-        {destination === 'members' ? (
-          <MemberForm store={store} t={t} name={screen.memberName} members={(snapshot?.members ?? []).map(member => ({
-            ...member, name: snapshot?.principals.find(person => person.id === member.principalId)?.displayName ?? member.principalId,
-          }))} />
         ) : null}
         {destination === 'external' ? (
           <form
@@ -1016,35 +1131,51 @@ export function SpacePage({
                           : t('page.properties')
           }
           closeLabel={t('confirm.cancel')}
-          className={css.managementModal ?? ''}
+          placement={panel === 'share' || panel === 'history' ? 'end' : 'center'}
+          {...(panel === 'share' ? { footer: <Button size="sm" variant="primary" onClick={() => { setPanel(null) }}>
+            {t('space.shareDone')}
+          </Button> } : {})}
+          {...(panel === 'share' ? { description: page.title } : panel === 'history' && screen.revisionHistory?.pageId === page.id
+            ? { description: t('space.revisionCount', { count: screen.revisionHistory.items.length }) } : {})}
+          className={panel === 'history' ? landingCss.historyDrawer ?? '' : panel === 'share' ? '' : css.managementModal ?? ''}
           contentClassName={css.managementPanel ?? ''}
         >
           {panel === 'share' ? (
-            <ShareForm
-              key={page.id}
-              pageId={page.id}
-              people={[
-                ...(snapshot?.agents ?? []).map(item => ({ id: item.id, name: item.name })),
-                ...(snapshot?.members ?? []).map(item => ({
-                  id: item.principalId,
-                  name: item.principalId.slice(0, 8),
-                })),
-              ]}
-              revisions={screen.revisionHistory?.pageId === page.id ? screen.revisionHistory.items : []}
-              revisionHistory={screen.revisionHistory}
-              onLoadRevisions={() => { void store.loadRevisionHistory(page.id, screen.revisionHistory?.nextBeforeSequence ?? null) }}
-              t={t}
-              onShare={(level, granteeId, pinRevisionId, expiresAt, previewId) =>
-                store.sharePage(level, granteeId, pinRevisionId, expiresAt, previewId)
-              }
-            />
+            <>
+              {canRequestPublicLink ? <SpacePublicLink key={`${page.id}:${screen.referenceAccessVersion ?? 0}`}
+                audience={audience} spaceName={snapshot?.space.title ?? ''} revisionId={page.headRevisionId} title={page.title}
+                hasDraft={screen.documentDrafts[page.id] !== undefined || screen.titleDrafts[page.id] !== undefined}
+                actions={publicLinkActions} t={t} /> : null}
+              <details className={managementCss.sharingNamed} open={canRequestPublicLink ? undefined : true}>
+                <summary>{t('space.namedSharing')}</summary>
+                <ShareForm
+                  key={page.id}
+                  pageId={page.id}
+                  people={[
+                    ...(snapshot?.agents ?? []).map(item => ({ id: item.id, name: item.name })),
+                    ...(snapshot?.members ?? []).map(item => ({
+                      id: item.principalId,
+                      name: snapshot?.principals.find(principal => principal.id === item.principalId)?.displayName
+                        ?? item.principalId.slice(0, 8),
+                    })),
+                  ]}
+                  revisions={screen.revisionHistory?.pageId === page.id ? screen.revisionHistory.items : []}
+                  revisionHistory={screen.revisionHistory}
+                  onLoadRevisions={() => { void store.loadRevisionHistory(page.id, screen.revisionHistory?.nextBeforeSequence ?? null) }}
+                  t={t}
+                  onShare={(level, granteeId, pinRevisionId, expiresAt, previewId) =>
+                    store.sharePage(level, granteeId, pinRevisionId, expiresAt, previewId)
+                  }
+                />
+              </details>
+            </>
           ) : null}
           {panel === 'permissions' ? (
             <div className={css.settingsFields}>
               {' '}
               <ManagementField label={t('shell.audience')} icon={<IconShareOutlineRegular size={15} />}>
                 <SpaceValuePicker label={t('shell.audience')} locked={false} t={t}
-                  value={(snapshot?.pageMeta ?? []).find(item => item.pageId === page.id)?.audience ?? 'space'}
+                  value={audience}
                   options={(['space', 'private', 'team'] as const).map(id => ({ id, label: t(`audience.${id}`), icon: <IconShareOutlineRegular /> }))}
                   onSelect={(next) => {
                     if (next === 'space' || next === 'private' || next === 'team') void store.setAudience(next)
@@ -1253,9 +1384,21 @@ export function SpacePage({
       )}
       <Modal open={projectManagement} onClose={() => { setProjectManagement(false) }}
         title={t('project.references')} closeLabel={t('confirm.cancel')} className={css.modal ?? ''} contentClassName={css.panel ?? ''}>
-        <MountForm load={loadDirectories} pick={pickDirectory} store={store} t={t}
+        <MountForm load={loadDirectories} pick={pickDirectory} store={store} t={t} canManage={canManageSpace}
           mounts={(snapshot?.mounts ?? []).filter(mount => mount.status === 'active')} />
       </Modal>
+      {workspaceNotice !== undefined && <Toast key={workspaceNotice.id} text={workspaceNotice.message} holdMs={6000}
+        {...workspaceNotice.undo === undefined ? {} : { tone: 'success', actions: [{
+          label: t('space.undo'),
+          onClick: () => {
+            const undo = workspaceNotice.undo
+            if (undo === undefined) return
+            setWorkspaceNotice(undefined)
+            void undo().then((restored) => {
+              if (!restored) setWorkspaceNotice({ id: ++workspaceNoticeId.current, message: t('space.actionError') })
+            })
+          },
+        }] as const }} onDone={() => { setWorkspaceNotice(undefined) }} />}
       <SpaceExecutionOverlays screen={screen} actions={store} t={t} openPage={openPage} openSession={openSession}
         requestNativeReview={requestNativeReview} useResource={useResource} />
     </div>
@@ -1442,65 +1585,6 @@ export function AgentPresetPicker({ value, t, load, onChange }: {
   </div>
 }
 
-
-function MemberForm({ store, t, name, members }: {
-  readonly store: SpaceActions
-  readonly t: SpaceTranslate
-  readonly name: string | null
-  readonly members: readonly { principalId: string; name: string; role: 'owner' | 'admin' | 'member' | 'guest'; status: string }[]
-}) {
-  const [memberName, setMemberName] = useState('')
-  const [password, setPassword] = useState('')
-  const [role, setRole] = useState<'owner' | 'admin' | 'member' | 'guest'>('member')
-  const [busy, setBusy] = useState(false)
-  const submit = async (kind: 'invite' | 'login'): Promise<void> => {
-    if (busy || memberName.trim() === '' || password === '') return
-    setBusy(true)
-    try {
-      if (kind === 'invite') await store.invite(memberName, password, role)
-      else await store.login(memberName, password)
-    } finally { setBusy(false) }
-  }
-  return <div className={css.members}>
-    {name === null ? null : <p className={css.note}>{t('member.signed', { name })}</p>}
-    <div className={css.memberList}>
-      {members.filter(member => member.status === 'active').map(member => <div key={member.principalId} className={css.memberRow}>
-        <span className={css.avatar}>{member.name.slice(0, 1)}</span>
-        <span className={css.memberName}>{member.name}</span>
-        <SpaceValuePicker label={t('member.role')} value={member.role} locked={busy} t={t}
-          options={(['owner', 'admin', 'member', 'guest'] as const).map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
-          onSelect={(next) => { if (next === 'owner' || next === 'admin' || next === 'member' || next === 'guest') void store.setRole(member.principalId, next) }} />
-        <Tooltip label={t('member.remove')}><Button size="sm" variant="ghost" disabled={busy}
-          aria-label={`${t('member.remove')} ${member.name}`} onClick={() => { void store.removeMember(member.principalId) }}>
-          <IconTrashOutlineRegular size={15} />
-        </Button></Tooltip>
-      </div>)}
-    </div>
-    <form className={css.memberInvite} onSubmit={(event) => { event.preventDefault(); void submit('invite') }}>
-      <h3><IconPlusOutlineRegular size={16} />{t('member.invite')}</h3>
-      <p className={css.note}>{t('member.localAccount')}</p>
-      <ManagementField label={t('member.name')} icon={<IconUsersOutlineRegular size={15} />}>
-        <Input className={css.memberInput ?? ''} aria-label={t('member.name')} placeholder={t('member.name')} autoComplete="username" value={memberName}
-          onChange={(event) => { setMemberName(event.target.value) }} />
-      </ManagementField>
-      <ManagementField label={t('member.password')} icon={<IconSettingsOutlineRegular size={15} />}>
-        <Input className={css.memberInput ?? ''} aria-label={t('member.password')} placeholder={t('member.password')}
-          autoComplete="new-password" type="password" value={password}
-          onChange={(event) => { setPassword(event.target.value) }} />
-      </ManagementField>
-      <ManagementField label={t('member.role')} icon={<IconShareOutlineRegular size={15} />}>
-        <SpaceValuePicker label={t('member.role')} value={role} locked={busy} t={t}
-          options={(['admin', 'member', 'guest'] as const).map(id => ({ id, label: t(`role.${id}`), icon: <IconUsersOutlineRegular /> }))}
-          onSelect={(next) => { if (next === 'admin' || next === 'member' || next === 'guest') setRole(next) }} />
-      </ManagementField>
-      <div className={css.managementActions}>
-        <Button type="submit" size="sm" disabled={busy || memberName.trim() === '' || password === ''}>{t('member.invite')}</Button>
-        <Button size="sm" variant="ghost" disabled={busy || memberName.trim() === '' || password === ''}
-          onClick={() => { void submit('login') }}>{t('member.login')}</Button>
-      </div>
-    </form>
-  </div>
-}
 
 type FileBodyProps = {
   readonly title: string
@@ -2456,17 +2540,22 @@ function downloadText(name: string, text: string): void {
   URL.revokeObjectURL(link.href)
 }
 
-function MountForm({ store, t, mounts, load, pick }: {
+function MountForm({ store, t, mounts, load, pick, canManage }: {
   readonly store: SpaceActions
   readonly t: SpaceTranslate
   readonly mounts: readonly { id: string; label: string | null; directoryWorkspaceId: string; writerHost: string }[]
   readonly load: SpaceInjected['loadDirectories']
   readonly pick: SpaceInjected['pickDirectory']
+  readonly canManage: boolean
 }) {
+  const [path, setPath] = useState('')
+  const [syncResult, setSyncResult] = useState<boolean>()
   const [directory, setDirectory] = useState('')
   const [choices, setChoices] = useState<Awaited<ReturnType<typeof load>>>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [detachId, setDetachId] = useState<string>()
+  const detach = mounts.find(mount => mount.id === detachId)
   const [reload, setReload] = useState(0)
   useEffect(() => {
     let active = true
@@ -2475,17 +2564,20 @@ function MountForm({ store, t, mounts, load, pick }: {
     })
     return () => { active = false }
   }, [load, reload])
-  const browse = async (): Promise<void> => {
+  const browse = async (enteredPath?: string): Promise<void> => {
     setBusy(true)
     try {
-      const selected = await pick()
-      if (selected !== null) { await store.mountDirectory(selected.id, selected.title); setReload(value => value + 1) }
+      const selected = await pick(enteredPath)
+      if (selected !== null && await store.mountDirectory(selected.id, selected.title)) {
+        setPath('')
+        setReload(value => value + 1)
+      }
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) }
     finally { setBusy(false) }
   }
   return <section className={css.managementSection}>
-    <p className={css.note}>{t('mount.description')}</p>
     <div className={css.memberList}>
+      {mounts.length === 0 && <p className={css.note}>{t('space.noFolders')}</p>}
       {mounts.map(mount => <div key={mount.id} className={css.memberRow}>
         <IconFolderOpenOutlineRegular size={20} />
         <div className={css.memberName}><span>
@@ -2493,85 +2585,60 @@ function MountForm({ store, t, mounts, load, pick }: {
         </span>
         <small className={css.directoryPath}>{choices.find(item => item.id === mount.directoryWorkspaceId)?.path}</small>
         </div>
-        <Button size="sm" variant="ghost" aria-label={`${t('mount.detach')} ${mount.label ?? ''}`}
-          onClick={() => { void store.unmount(mount.id) }}>{t('mount.detach')}</Button>
+        <Button size="sm" variant="ghost" disabled={!canManage || busy} aria-label={`${t('mount.detach')} ${mount.label ?? mount.directoryWorkspaceId}`}
+          onClick={() => { setDetachId(mount.id) }}>{t('mount.detach')}</Button>
       </div>)}
     </div>
+    {mounts.length > 0 && <Button size="sm" variant="ghost" disabled={!canManage || busy}
+      icon={<IconRefreshOutlineRegular size={15} />} onClick={() => {
+        setBusy(true)
+        setSyncResult(undefined)
+        void store.syncMountedFolders().then(setSyncResult, () => { setSyncResult(false) })
+          .finally(() => { setBusy(false) })
+      }}>{t('space.syncFolders')}</Button>}
+    {syncResult !== undefined && <p className={css.note} role="status">{t(syncResult ? 'space.foldersSynced' : 'space.actionError')}</p>}
+    <form className={landingCss.mountPath} onSubmit={(event) => {
+      event.preventDefault()
+      if (path.trim() && canManage && !busy) void browse(path.trim())
+    }}>
+      <label><span>{t('space.folderPath')}</span><Input value={path} onChange={(event) => { setPath(event.target.value) }}
+        placeholder={t('space.folderExample')} disabled={!canManage || busy} /></label>
+      <Button size="sm" variant="primary" type="submit" disabled={!canManage || busy || !path.trim()}>{t('mount.add')}</Button>
+    </form>
     <ManagementField label={t('mount.existing')} icon={<IconFolderOpenOutlineRegular size={15} />}>
-      <SpaceValuePicker label={t('mount.existing')} value={directory} locked={busy} t={t}
+      <SpaceValuePicker label={t('mount.existing')} value={directory} locked={busy || !canManage} t={t}
         options={choices.filter(item => !mounts.some(mount => mount.directoryWorkspaceId === item.id))
           .map(item => ({ id: item.id, label: `${item.title} · ${item.path}`, icon: <IconFolderOpenOutlineRegular /> }))}
         onSelect={setDirectory} />
     </ManagementField>
     <div className={css.managementActions}>
-      <Button size="sm" disabled={busy || directory === ''} onClick={() => {
-        void store.mountDirectory(directory, choices.find(item => item.id === directory)?.title ?? null)
-      }}><IconPlusOutlineRegular size={15} />{t('mount.add')}</Button>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => { void browse() }}>
+      <Button size="sm" disabled={busy || !canManage || directory === ''} onClick={() => {
+        const label = choices.find(item => item.id === directory)?.title ?? null
+        setBusy(true)
+        void store.mountDirectory(directory, label).then((added) => {
+          if (added) setDirectory('')
+        }).finally(() => { setBusy(false) })
+      }}><IconPlusOutlineRegular size={15} />{t('space.attachExistingFolder')}</Button>
+      <Button size="sm" variant="ghost" disabled={busy || !canManage} onClick={() => { void browse() }}>
         <IconFolderOpenOutlineRegular size={15} />{t('mount.browse')}
       </Button>
     </div>
+    {detach !== undefined && <Modal open onClose={() => { if (!busy) setDetachId(undefined) }}
+      title={t('space.detachConfirm', { name: detach.label
+        ?? choices.find(item => item.id === detach.directoryWorkspaceId)?.title ?? detach.directoryWorkspaceId })}
+      closeLabel={t('confirm.cancel')} description={t('space.detachBody')}
+      footer={<><Button disabled={busy} onClick={() => { setDetachId(undefined) }}>{t('confirm.cancel')}</Button>
+        <Button disabled={busy} variant="outline" className={css.spaceDanger} onClick={() => {
+          setBusy(true)
+          void store.unmount(detach.id).then(() => { setDetachId(undefined) }, () => {
+            setError(t('space.actionError'))
+            setDetachId(undefined)
+          }).finally(() => { setBusy(false) })
+        }}>{t('mount.detach')}</Button></>} />}
     {error === null ? null : <div className={css.error} role="alert">{error}
       <Button size="sm" variant="ghost" onClick={() => { setReload(value => value + 1) }}>{t('editor.retry')}</Button>
     </div>}
   </section>
-}
-
-function SettingsForm({
-  store,
-  t,
-  space,
-}: {
-  readonly store: SpaceActions
-  readonly t: SpaceTranslate
-  readonly space:
-    | {
-      id: string
-      settings: {
-        revision: number
-        memberCanReadInherited: boolean
-        memberCanWriteOwn: boolean
-        orgStructureMinRole: 'admin' | 'owner'
-        agentMayStartRuns: boolean
-        residency: string
-        samlMetadataUrl: string
-        scimEndpoint: string
-        auditEnabled: boolean
-        confirm: {
-          purge: 'auto' | 'confirm'
-          share: 'auto' | 'confirm'
-          publish: 'auto' | 'confirm'
-          crossSpace: 'auto' | 'confirm'
-          edit: 'auto' | 'confirm'
-          move: 'auto' | 'confirm'
-          restore: 'auto' | 'confirm'
-        }
-      }
-    }
-    | undefined
-}) {
-  if (space === undefined) return null
-  const settings = space.settings
-  return <div className={css.managementFields}>
-    {([
-      ['memberCanReadInherited', 'settings.read'], ['memberCanWriteOwn', 'settings.own'],
-      ['agentMayStartRuns', 'settings.agentRuns'], ['auditEnabled', 'settings.audit'],
-    ] as const).map(([key, label]) => <ManagementField key={key} label={t(label)} icon={<IconSettingsOutlineRegular size={15} />}>
-      <Switch label={t(label)} checked={settings[key]} onChange={(checked) => { void store.saveSettings({ [key]: checked }) }} />
-    </ManagementField>)}
-    <ManagementField label={t('settings.org')} icon={<IconAgentPresetOutlineRegular size={15} />}>
-      <Switch label={t('settings.org')} checked={settings.orgStructureMinRole === 'owner'}
-        onChange={(checked) => { void store.saveSettings({ orgStructureMinRole: checked ? 'owner' : 'admin' }) }} />
-    </ManagementField>
-    {([['purge', 'settings.purge'], ['share', 'settings.share'], ['crossSpace', 'settings.cross']] as const).map(([key, label]) => (
-      <ManagementField key={key} label={t(label)} icon={<IconCheckOutlineRegular size={15} />}>
-        <Switch label={t(label)} checked={settings.confirm[key] === 'confirm'} onChange={(checked) => {
-          void store.saveSettings({ confirm: { ...settings.confirm, [key]: checked ? 'confirm' : 'auto' } })
-        }} />
-      </ManagementField>
-    ))}
-    <p className={css.note}>{t('settings.enterpriseReserved')}</p>
-  </div>
 }
 
 /**
@@ -2886,6 +2953,68 @@ function HomeTasks({ screen, actions, t, onOpen, onOpenSession, requestNativeRev
   </section>
 }
 
+function SpaceTaskBrief({ taskId, screen, actions, t }: {
+  taskId: string
+  screen: SpaceScreen
+  actions: SpaceActions
+  t: SpaceTranslate
+}) {
+  const draft = screen.agreementDrafts[taskId]
+  const meta = screen.snapshot?.taskMeta.find(item => item.pageId === taskId)
+  return <div className={css.taskBrief}>
+    <AgreementField label={t('task.objective')} icon={<IconDeliverDocRegular size={15} />} revision={meta?.revision ?? 1}
+      value={draft?.request.objective ?? meta?.objective ?? ''}
+      onCommit={(objective, revision, original) => {
+        void actions.saveAgreement({ objective }, revision, taskId, { objective: original })
+      }} />
+    <AgreementField label={t('task.criteria')} icon={<IconCheckOutlineRegular size={15} />} revision={meta?.revision ?? 1}
+      value={draft?.request.acceptanceCriteria ?? meta?.acceptanceCriteria ?? ''}
+      onCommit={(acceptanceCriteria, revision, original) => {
+        void actions.saveAgreement({ acceptanceCriteria }, revision, taskId, { acceptanceCriteria: original })
+      }} />
+    {draft?.status !== 'error' ? null : <div className={css.taskActions}>
+      <span role="alert">{t('editor.saveFailed')}{' · '}{draft.issue === 'conflict' ? t('task.agreementConflict')
+        : draft.issue === 'transport' ? t('task.agreementTransport') : draft.error ?? t('task.agreementRetry')}</span>
+      <Button size="sm" variant="ghost" onClick={() => { void actions.retryAgreement(taskId) }}>
+        <IconRefreshOutlineRegular size={15} />{t('editor.retry')}</Button>
+      <Button size="sm" variant="ghost" onClick={() => { actions.discardAgreement(taskId) }}>{t('editor.restoreServer')}</Button>
+    </div>}
+  </div>
+}
+
+/**
+ * Edit the optional agreement settings and weighted plan from a task management surface.
+ * @param props - selected task, authorized Space snapshot and mutation actions.
+ * @returns the collapsible task settings.
+ */
+export function SpaceTaskAdvanced({ taskId, screen, actions, t, showBrief = false }: {
+  taskId: string
+  screen: SpaceScreen
+  actions: SpaceActions
+  t: SpaceTranslate
+  showBrief?: boolean
+}) {
+  const snapshot = screen.snapshot
+  const draft = screen.agreementDrafts[taskId]
+  const meta = snapshot?.taskMeta.find(item => item.pageId === taskId)
+  const items = (snapshot?.planItems ?? []).filter(item => item.taskPageId === taskId)
+  return <details className={css.settingsSection}>
+    <summary>{t('task.details')}</summary>
+    {!showBrief ? null : <SpaceTaskBrief taskId={taskId} screen={screen} actions={actions} t={t} />}
+    <TaskFields pageId={taskId} draft={draft?.request} meta={meta} pages={snapshot?.pages ?? []}
+      collaborators={(snapshot?.principals ?? []).filter(principal => principal.kind === 'agent'
+        ? snapshot?.agents.some(agent => agent.id === principal.id && agent.status === 'active')
+        : principal.kind !== 'automation' && (principal.id === 'owner'
+        || snapshot?.members.some(member => member.principalId === principal.id && member.status === 'active')))
+        .map(principal => ({ id: principal.id, title: principal.displayName }))}
+      t={t} onSave={(patch, revision) => { void actions.saveAgreement(patch, revision, taskId) }} />
+    <PlanEditor items={items} t={t}
+      onAdd={(title, weight, parentId) => { void actions.addPlanItem(title, weight, parentId, taskId) }}
+      onAccept={(id) => { void actions.acceptPlan(id) }} onDrop={(id) => { void actions.dropPlan(id) }}
+      onCancel={(reason) => { void actions.cancel(reason, taskId) }} onReopen={(reason) => { void actions.reopen(reason, taskId) }} />
+  </details>
+}
+
 function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requestNativeReview, useResource }: NativeReviewProps & {
   page: PageRecord & { id: string }
   screen: SpaceScreen
@@ -2898,7 +3027,6 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
   const [blocked, setBlocked] = useState(false)
   const snapshot = screen.snapshot
   const meta = snapshot?.taskMeta.find(item => item.pageId === page.id)
-  const draft = screen.agreementDrafts[page.id]
   const runs = (snapshot?.runs ?? []).filter(run => run.taskPageId === page.id).toSorted((a, b) => b.startedAt.localeCompare(a.startedAt))
   const active = runs.find(run => run.endedAt === null)
   const items = (snapshot?.planItems ?? []).filter(item => item.taskPageId === page.id)
@@ -2924,25 +3052,7 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
             onChange={(event) => { void actions.setDue(event.target.value === '' ? null : `${event.target.value}T00:00:00.000Z`, page.id) }} />
         </ManagementField>
       </div>
-      <div className={css.taskBrief}>
-        <AgreementField label={t('task.objective')} icon={<IconDeliverDocRegular size={15} />} revision={meta?.revision ?? 1}
-          value={draft?.request.objective ?? meta?.objective ?? ''}
-          onCommit={(objective, revision, original) => {
-            void actions.saveAgreement({ objective }, revision, page.id, { objective: original })
-          }} />
-        <AgreementField label={t('task.criteria')} icon={<IconCheckOutlineRegular size={15} />} revision={meta?.revision ?? 1}
-          value={draft?.request.acceptanceCriteria ?? meta?.acceptanceCriteria ?? ''}
-          onCommit={(acceptanceCriteria, revision, original) => {
-            void actions.saveAgreement({ acceptanceCriteria }, revision, page.id, { acceptanceCriteria: original })
-          }} />
-        {draft?.status !== 'error' ? null : <div className={css.taskActions}>
-          <span role="alert">{t('editor.saveFailed')}{' · '}{draft.issue === 'conflict' ? t('task.agreementConflict')
-            : draft.issue === 'transport' ? t('task.agreementTransport') : draft.error ?? t('task.agreementRetry')}</span>
-          <Button size="sm" variant="ghost" onClick={() => { void actions.retryAgreement(page.id) }}>
-            <IconRefreshOutlineRegular size={15} />{t('editor.retry')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => { actions.discardAgreement(page.id) }}>{t('editor.restoreServer')}</Button>
-        </div>}
-      </div>
+      <SpaceTaskBrief taskId={page.id} screen={screen} actions={actions} t={t} />
       {total === 0 ? null : <div className={css.homeTaskProgress}>
         <progress value={accepted} max={total} aria-label={t('plan.progress', { ratio: Math.round(accepted / total * 100) })} />
         <span>{t('plan.count', { done: accepted, total })}</span>
@@ -2956,20 +3066,7 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
           <Button size="sm" disabled={basis.trim() === ''} onClick={() => { void actions.accept(basis, page.id) }}>
             <IconCheckOutlineRegular size={15} />{t('run.accept')}</Button>
         </div></details>}
-      <details className={css.settingsSection}>
-        <summary>{t('task.details')}</summary>
-        <TaskFields pageId={page.id} draft={draft?.request} meta={meta} pages={snapshot?.pages ?? []}
-          collaborators={(snapshot?.principals ?? []).filter(principal => principal.kind === 'agent'
-            ? snapshot?.agents.some(agent => agent.id === principal.id && agent.status === 'active')
-            : principal.kind !== 'automation' && (principal.id === 'owner'
-            || snapshot?.members.some(member => member.principalId === principal.id && member.status === 'active')))
-            .map(principal => ({ id: principal.id, title: principal.displayName }))}
-          t={t} onSave={(patch, revision) => { void actions.saveAgreement(patch, revision, page.id) }} />
-        <PlanEditor items={items} t={t}
-          onAdd={(title, weight, parentId) => { void actions.addPlanItem(title, weight, parentId, page.id) }}
-          onAccept={(id) => { void actions.acceptPlan(id) }} onDrop={(id) => { void actions.dropPlan(id) }}
-          onCancel={(reason) => { void actions.cancel(reason, page.id) }} onReopen={(reason) => { void actions.reopen(reason, page.id) }} />
-      </details>
+      <SpaceTaskAdvanced taskId={page.id} screen={screen} actions={actions} t={t} />
     </>}
     {runs.length === 0 ? null : <section className={css.homeTaskRuns} aria-label={t('run.history')}>
       <h4>{t('run.history')}</h4>
@@ -2984,52 +3081,5 @@ function HomeTaskDetails({ page, screen, actions, t, onOpen, onOpenSession, requ
         </div>
       })}
     </section>}
-  </section>
-}
-
-function HomeSurface({ screen, actions, t, onOpen, onOpenSession, onCreate, requestNativeReview, useResource }: NativeReviewProps & {
-  screen: SpaceScreen
-  actions: SpaceActions
-  t: SpaceTranslate
-  onOpen: (id: string) => void
-  onOpenSession: (id: string) => void
-  onCreate: () => Promise<void>
-}) {
-  const snapshot = screen.snapshot
-  const pages = snapshot?.pages.filter(page => page.lifecycle === 'active') ?? []
-  const recent = [...(snapshot?.recentVisits ?? [])].sort((left, right) => right.visitedAt.localeCompare(left.visitedAt))
-    .flatMap((visit) => {
-      const page = pages.find(page => page.id === visit.pageId)
-      return page === undefined ? [] : [page]
-    })
-  const recordIcon = (page: PageRecord & { id: string }): ReactNode => {
-    const agent = snapshot?.agents.find(item => item.pageId === page.id)
-    if (agent !== undefined) return <Avatar avatar={agent.avatar} name={agent.name}
-      src={agent.avatar.kind === 'image' ? screen.avatars[agent.avatar.blobId] : undefined} />
-    if (page.icon !== null) return <SpaceIconValue value={page.icon} size={16} />
-    if (page.organizationRole === 'database') return <IconDatabaseOutlineRegular size={16} />
-    if (page.kind === 'task') return <IconChecklistOutlineRegular size={16} />
-    if (page.kind === 'organization') return <IconFolderOpenOutlineRegular size={16} />
-    return <IconDeliverDocRegular size={16} />
-  }
-  return <section className={`${css.homeSheet} ${css.homeWorkspace}`} aria-label={t('entry.home')}>
-    <h1>{snapshot?.space.title ?? t('entry.home')}</h1>
-    <section className={css.homeSection} aria-label={t('home.workspaces')}>
-      <h2><IconFolderOpenOutlineRegular size={18} />{t('home.workspaces')}</h2>
-      <div className={css.homeSpaces}>{screen.spaces.map(space => <button key={space.id} type="button"
-        aria-current={space.id === screen.spaceId ? 'page' : undefined}
-        onClick={() => { void actions.selectSpace(space.id) }}>
-        <IconFolderOpenOutlineRegular size={18} /><span>{space.title}</span>
-      </button>)}</div>
-    </section>
-    <HomeTasks key={screen.spaceId} screen={screen} actions={actions} t={t} onOpen={onOpen} onOpenSession={onOpenSession}
-      requestNativeReview={requestNativeReview} useResource={useResource} />
-    <section className={css.homeSection} aria-label={t('home.recent')}><h2><IconClockOutlineRegular size={18} />{t('home.recent')}</h2>
-      {recent.length === 0 ? <p>{t('home.start')}</p> : <ul className={css.homeRecords}>{recent.map(page => <li key={page.id}>
-        <button type="button" onClick={() => { onOpen(page.id) }}>{recordIcon(page)}{page.title}</button>
-      </li>)}</ul>}
-      <Button size="sm" variant="ghost" onClick={() => { void onCreate() }}>
-        <IconDeliverDocRegular size={16} />{t('page.new')}</Button>
-    </section>
   </section>
 }

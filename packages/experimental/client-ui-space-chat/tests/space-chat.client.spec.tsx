@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import { SpaceChat } from '../src/chat/SpaceChat.tsx'
+import { SpaceChat, type SpaceChatProps } from '../src/chat/SpaceChat.tsx'
 import { en, zh } from '../src/chat/locales.ts'
 import { formatTime } from '../src/chat/model.ts'
 import type { ChatDeliveryView, ChatTimeline } from '../src/chat/types.ts'
@@ -79,6 +79,47 @@ describe('channels', () => {
   it('says so when the member belongs to no channel', async () => {
     await open(port({ listChannels: () => Promise.resolve(ok(list({ channels: [] }))) }))
     expect(screen.getByText(en['page.empty'])).toBeTruthy()
+  })
+
+  it('creates and opens a channel with only the members selected in the sheet', async () => {
+    const created = channel({ id: 'chan-created', name: 'release-team', topic: 'Coordinate the release', scopeKind: 'group', members: [ME, ANALYST] })
+    const scripted = port({
+      listChannels: () => Promise.resolve(ok(list({ candidates: [BUILDER, ANALYST] }))),
+      createChannel: () => Promise.resolve(ok(created)),
+      getTimeline: request => Promise.resolve(ok(timeline({ channel: request.channelId === created.id ? created : channel() }))),
+    })
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', { name: en['create.title'] }))
+    const sheet = screen.getByRole('dialog', { name: en['create.title'] })
+    const submit = within(sheet).getByRole<HTMLButtonElement>('button', { name: en['create.submit'] })
+    expect(submit.disabled).toBe(true)
+    fireEvent.change(within(sheet).getByRole('textbox', { name: en['create.name'] }), { target: { value: 'release-team' } })
+    fireEvent.change(within(sheet).getByRole('textbox', { name: en['create.topic'] }), { target: { value: 'Coordinate the release' } })
+    fireEvent.click(within(sheet).getByText(en['create.memberPicker']))
+    fireEvent.click(within(sheet).getByRole('checkbox', { name: ANALYST.name }))
+    fireEvent.click(submit)
+    await waitFor(() => { expect(scripted.createChannel).toHaveBeenCalledWith({
+      scopeKind: 'group', scopeRef: 'release-team', topic: 'Coordinate the release', residentIds: [ANALYST.id], humanIds: [],
+    }, expect.any(AbortSignal)) })
+    const selected = await screen.findByRole('button', { name: 'Open release-team' })
+    expect(selected.getAttribute('aria-current')).toBe('true')
+    expect(screen.getByText('Coordinate the release')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('hands a linked delivery to native transcript and approval slots and opens the run sheet', async () => {
+    const run = { sessionId: 'sess-release', resident: ANALYST, canApprove: true }
+    const delivered = message({ id: 'msg-delivered', runs: [run] })
+    const scripted = port({ getTimeline: () => Promise.resolve(ok(timeline({ messages: [delivered] }))) })
+    const renderSlot = vi.fn<NonNullable<SpaceChatProps['renderSlot']>>(() => null)
+    render(<SpaceChat port={scripted} t={makeTranslate(en)} renderSlot={renderSlot} />)
+    const button = await screen.findByRole('button', { name: en['run.open'] })
+    const target = { channelId: 'chan-1', messageId: delivered.id, run }
+    expect(renderSlot).toHaveBeenCalledWith('spaceChat.run', { ...target, region: 'transcript' })
+    expect(renderSlot).toHaveBeenCalledWith('spaceChat.approval', expect.objectContaining({ runs: [target] }), expect.anything())
+    fireEvent.click(button)
+    expect(screen.getByRole('dialog', { name: makeTranslate(en)('run.title', { name: ANALYST.name }) })).toBeTruthy()
+    expect(renderSlot).toHaveBeenCalledWith('spaceChat.run', { ...target, region: 'full' })
   })
 
   it('shows localized Chinese copy', async () => {

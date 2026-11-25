@@ -153,7 +153,11 @@ export function TaskPeek({ taskId }: { taskId: string | undefined }) {
   const shown = task ?? lastTask.current
   const open = taskId !== undefined
   useEffect(() => { setTab(lastTask.current?.review?.state === 'pending' && lastTask.current.run ? 'run' : 'details'); setConflict(null) }, [taskId])
-  const close = (): void => { navigate(workHref(ROUTES.work)) }
+  const close = (): void => {
+    const qs = location.hash.includes('?') ? new URLSearchParams(location.hash.split('?')[1]) : null
+    const from = qs?.get('from')
+    navigate(from && from.startsWith('/') ? from : workHref(ROUTES.work))
+  }
   const save = useTaskSave(shown as Task, (p) => { setConflict(p) })
 
   const remove = async (): Promise<void> => {

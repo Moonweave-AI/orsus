@@ -3,14 +3,8 @@
 # their tools, and the Web pages. Apply it after dsh-base and dsh-web-app, and do not add both layers
 # (their row ids collide).
 #
-# Local-owner defaults. A single Host serves one local owner, whose Space principal is `owner`, or
-# `local-owner-<space id>` when `DSH_ORG_SPACE_ID` is set; `DSH_ORG_OWNER_PRINCIPAL` overrides both. The Space-bound Goals row stays off until
-# `DSH_ORG_SPACE_ID` names the one Space whose members may read this Host's objectives and signals,
-# because the objective and signal stores carry no per-record Space identity.
-#
-# Conservative defaults: the workforce assembler is unset (no resident is hired without a human),
-# automations may call no HTTP host, A2A opens no server and trusts no peer, the watchdog needs an
-# explicit credential, and duty admission uses a low daily activation cap and slow heartbeat.
+# A loopback-only Host binds organization data to its first authorized Space. Multi-user
+# deployments select the Space and its owner explicitly. Hiring requires human approval.
 
 - insert:
     # ── resident stack (identical to org-profile) ───────────────────────────
@@ -41,6 +35,11 @@
 
     - id: space-peer-auth
       name: '@moonweaveai/dsh-experimental-space-peer-auth'
+      config:
+        localOwner:
+          waitForOrganizationPages: !!js "!process.env.DSH_ORG_SPACE_ID"
+          bindOrganization: !!js "!process.env.DSH_ORG_SPACE_ID"
+          spaceId: !!js process.env.DSH_ORG_SPACE_ID
 
     - id: resident-profile-controller
       name: '@moonweaveai/dsh-experimental-resident-profile-controller'
@@ -51,11 +50,29 @@
     - id: client-ui-knowledge
       name: '@moonweaveai/dsh-experimental-client-ui-knowledge'
 
+    - id: preset-resident
+      name: '@moonweaveai/dsh-agent-preset'
+      config:
+        id: resident
+        plugins:
+          - id: skill-filesystem
+            name: '@moonweaveai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@moonweaveai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@moonweaveai/dsh-tool-skill'
+          - id: tool-todo
+            name: '@moonweaveai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: false
+
     # ── organization services ───────────────────────────────────────────────
     - id: org
       name: '@moonweaveai/dsh-experimental-org'
       config:
-        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : 'owner')"
+        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : '$local')"
 
     - id: budget
       name: '@moonweaveai/dsh-experimental-budget'
@@ -83,7 +100,12 @@
     - id: workforce
       name: '@moonweaveai/dsh-experimental-workforce'
       config:
-        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : 'owner')"
+        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : '$local')"
+        assembly:
+          spaceId: !!js "process.env.DSH_ORG_SPACE_ID || '$local'"
+        offboarding:
+          spaceId: !!js "process.env.DSH_ORG_SPACE_ID || '$local'"
+          factPageSize: 100
         maxHiresPerWeek: 2
         maxHeadcountPerCircle: 12
 
@@ -99,7 +121,7 @@
     - id: rituals
       name: '@moonweaveai/dsh-experimental-rituals'
       config:
-        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : 'owner')"
+        ownerPrincipal: !!js "process.env.DSH_ORG_OWNER_PRINCIPAL || (process.env.DSH_ORG_SPACE_ID ? 'local-owner-' + process.env.DSH_ORG_SPACE_ID : '$local')"
         defaultTimeZone: UTC
 
     - id: automations
@@ -149,8 +171,7 @@
     # Goals, dashboards, signals, automations and the App Center need the Space they work in.
     - id: client-ui-goals-dashboards
       name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
-      disabled: !!js "!process.env.DSH_ORG_SPACE_ID"
       config:
-        spaceId: !!js process.env.DSH_ORG_SPACE_ID
+        spaceId: !!js "process.env.DSH_ORG_SPACE_ID || '$local'"
         signals:
-          spaceId: !!js process.env.DSH_ORG_SPACE_ID
+          spaceId: !!js "process.env.DSH_ORG_SPACE_ID || '$local'"

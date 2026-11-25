@@ -19,6 +19,8 @@ Profile and balance HTTP 401 responses or top-level response code `40003` (inval
 
 Sign in through the system browser and keep the account credential in the existing local credential store. Local cancellation prevents late callbacks and exchange responses from signing the user in. Balance, model listing, and embedded platform pages use a stored platform grant.
 
+Email password recovery stores only a digest of a single-use code and enforces a resend delay. Configure a verified Resend sender and sending key with `RESET_EMAIL_FROM` and `RESET_EMAIL_API_KEY` in the broker, or `CANTILUNE_RESET_EMAIL_FROM` and `CANTILUNE_RESET_EMAIL_API_KEY` for local email accounts.
+
 ## Table of Contents
 
 - [Use this package](#use-this-package)
@@ -29,6 +31,10 @@ Sign in through the system browser and keep the account credential in the existi
 ## Use this package
 
 When authBrokerOrigin is an HTTPS origin, email registration and password sign-in are stored on that host, and Google and GitHub send the browser there. The host keeps the client secrets and password hashes, and redirects a one-time ticket to this Host's loopback callback for those providers. Without that origin, email accounts stay in the local directory. Apple, and Google or GitHub without a broker, use a configured client in the browser, or the loopback email page when the client is empty.
+
+The local Host limits incorrect password checks per normalized email. Set `passwordMaxFailures` (5), `passwordWindowMs` (30,000), and `passwordTrackedAddresses` (256) in the provider configuration. Limits apply to email sign-in and the browser’s loopback password form, expire on the Host, and are cleared by successful proof or Host restart. A configured remote broker owns its admission policy.
+
+The callback verifies state before accepting a provider denial. An expired authorizing attempt or a timed-out exchange shows the corresponding browser result when a callback is waiting for the Host. A settled attempt releases its callback route.
 
 Platform requests report `no-response` when fetch rejects before returning a Response, including request timeouts. HTTP errors and response-body failures do not use this code; authorization-attempt expiry retains `expired`.
 
@@ -41,6 +47,10 @@ Token resolution refuses requests while local sign-out is in progress. Successfu
 getProfile / getBalance sends the stored grant in the x-dsh-auth-token header to GET /auth-api/v0/users/current and GET /api/v0/users/get_user_summary on platformOrigin. The grant issuer must match that origin. Host projects only the account UID, profile name, avatar URL, phone or email exactly as masked by Platform, and normal_wallets / bonus_wallets currency/balance strings; response tokens and other fields are discarded. A balance or bonus-amount string is accepted when it matches the numeric grammar Platform's Web client already passes to big.js, which allows an omitted integer or fraction part and a decimal exponent, so values such as 0E-16 and 5.0000000000000000 stay valid; the original string is retained and NaN, Infinity and malformed text are rejected. Bonus wallets remain separate from recharge balances. Credential changes and disposal invalidate in-flight queries.
 
 getUnnotifiedBonuses reads GET /api/v0/users/get_unnotified_bonuses and ackBonusNotified posts POST /api/v0/users/ack_bonus_notified with a JSON body naming the order on the same origin, each sending the five client headers built from the caller's metadata. Both resolve the account identity for the captured grant first, so a signed-out or switched account yields null or false instead of acknowledging another account's bonus, and a read publishes only after the whole query settled under one credential lifetime. The Host forwards the bonus list in Platform order, retains the string fields order_id, expires_at and msg, and maps them to orderId, expiresAt and message. An optional string title is forwarded unchanged; null or absent titles use the client default. An empty, null or absent expires_at becomes an empty expiresAt and means the notice never expires. Order IDs need not be UUIDs; campaign, amount, currency and granted_at are optional, unvalidated metadata forwarded as campaign, amount, currency and grantedAt; malformed payloads, other HTTP failures and other business failures throw, while a credential rejection (HTTP 401 or response code `40003`) invalidates the current grant and yields null or false.
+
+For a locally registered email account, the provider reads the profile from its stored identity and skips the Platform wallet request.
+
+The account view sets `hasPlatformGrant` when the stored credential can authorize the configured inference endpoint. Clients use this field to initialize a platform model after sign-in.
 
 Balance requests use balanceTimeoutMs (30,000ms by default); timeout returns a failed outcome without clearing the account or manufacturing a zero balance. Configure platformOrigin, authBrokerOrigin, allowLoopbackHttp, requestTimeoutMs, balanceTimeoutMs, and attemptTimeoutMs in the plugin row. HTTP is accepted only for explicitly enabled loopback development. The provider registers /oauth/callback on the existing Host webServer before auth_init, validates state, exchanges an S256 PKCE code once, and commits a grant before redirecting to auth_exchange.biz_data.authorized_url. Browser destinations default to the configured platform origin and always require the fixed /dsh/authorize or /dsh/authorized path. The completion URL sets `login_source` to the initiating client (`web` or `desktop`) and preserves other Platform-supplied query parameters. Device identity is a separate random UUID record shared by processes using the same credential store; device_model reports OS and architecture.
 

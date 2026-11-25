@@ -15,16 +15,19 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
     ? null
     : props.renderSlot('conversation.approval.detail', { callId: approval.callId })
   const reason = approval.displayReason === undefined ? approval.reason : props.resolveReason(approval.displayReason)
-  return <ApprovalFlow key={approval.key} pending={approval} reason={reason} detail={detail} t={props.t} />
+  return <ApprovalFlow key={approval.key} pending={approval} reason={reason} detail={detail} t={props.t}
+    guard={props.allowPendingInteraction} />
 }
 
-function ApprovalFlow({ pending, reason, detail, t }: {
+function ApprovalFlow({ pending, reason, detail, t, guard }: {
+  guard: (() => Promise<boolean>) | undefined
   pending: PendingApproval
   reason: string | undefined
   detail: ReactNode
   t: ApprovalComposerProps['t']
 }) {
   const [answered, setAnswered] = useState(false)
+  const [denied, setDenied] = useState(false)
   const waiting = useRef(false)
   const active = useRef(true)
   const composing = useRef(false)
@@ -37,7 +40,16 @@ function ApprovalFlow({ pending, reason, detail, t }: {
     if (waiting.current || !pending.answerable) return
     waiting.current = true
     setAnswered(true)
-    void pending.answer(outcome).catch(() => {
+    const submit = async (): Promise<void> => {
+      if (guard !== undefined) {
+        if (!(await guard()) || !active.current || !pending.answerable) {
+          if (active.current) setDenied(true)
+          throw new Error('Approval is no longer available')
+        }
+      }
+      await pending.answer(outcome)
+    }
+    void submit().catch(() => {
       if (!active.current || !pending.answerable) return
       waiting.current = false
       setAnswered(false)
@@ -52,7 +64,6 @@ function ApprovalFlow({ pending, reason, detail, t }: {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
     event.stopPropagation()
-    // oxlint-disable-next-line typescript/no-deprecated -- IME 229 covers engines without isComposing.
     if (event.repeat || composing.current || compositionEnded.current || event.nativeEvent.isComposing || event.keyCode === 229) return
     answer(event.key === 'Enter' ? 'allowed-once' : 'rejected')
   }
@@ -74,6 +85,7 @@ function ApprovalFlow({ pending, reason, detail, t }: {
           <div className={css.headline}>{reason ?? t('escalation', { toolName: pending.toolName })}</div>
           {detail !== null && <div className={css.command}>{detail}</div>}
         </div>
+        {denied && <p role="alert">{t('denied')}</p>}
         <div className={css.actionRow}>
           <Button variant="outline" className={css.reject} disabled={answered} onClick={() => { answer('rejected') }}>
             {t('reject')}
@@ -85,4 +97,25 @@ function ApprovalFlow({ pending, reason, detail, t }: {
       </div>
     </div>
   )
+}
+
+/** Display a domain decision within its bound native conversation.
+ * @param props - Localized proposal, actions and submission status.
+ * @returns The two decisions available to the authenticated recipient.
+ */
+export function ApprovalDecisionCard(props: {
+  reason: string
+  allowLabel: string
+  rejectLabel: string
+  disabled: boolean
+  onAllow: () => void
+  onReject: () => void
+}) {
+  return <section className={css.card} aria-label={props.reason} aria-busy={props.disabled}>
+    <div className={css.headline}>{props.reason}</div>
+    <div className={css.actionRow}>
+      <Button variant="outline" disabled={props.disabled} onClick={props.onReject}>{props.rejectLabel}</Button>
+      <Button variant="primary" disabled={props.disabled} onClick={props.onAllow}>{props.allowLabel}</Button>
+    </div>
+  </section>
 }

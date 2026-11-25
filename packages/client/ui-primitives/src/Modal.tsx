@@ -1,10 +1,13 @@
-import { useRef } from 'react'
+import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEventHandler, ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import clsx from 'clsx'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
 import { useModalLayer } from './useModalLayer.ts'
+import { DialogTrailContext } from './DialogTrailContext.ts'
 import css from './Modal.module.css'
+
+const ParentDialog = createContext<string | undefined>(undefined)
 
 interface ModalBaseProps {
   open: boolean
@@ -18,6 +21,7 @@ interface ModalBaseProps {
   shortcutModal?: string
   onKeyDownCapture?: KeyboardEventHandler<HTMLDivElement>
   backdropBlur?: boolean
+  placement?: 'center' | 'end' | 'palette'
 }
 
 type ModalProps = ModalBaseProps & (
@@ -47,15 +51,30 @@ type ModalProps = ModalBaseProps & (
  */
 export function Modal({
   open, onClose, title, closeLabel, description, children, footer, className, contentClassName,
-  onKeyDownCapture, headless = false, backdropBlur = true, shortcutModal,
+  onKeyDownCapture, headless = false, backdropBlur = true, shortcutModal, placement = 'center',
 }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null)
   useModalLayer(dialog, open, onClose)
+  const trail = useContext(DialogTrailContext)
+  const parent = useContext(ParentDialog)
+  const id = `dialog:${useId()}`
+  const current = useRef({ title, onClose })
+  useLayoutEffect(() => { current.current = { title, onClose } }, [title, onClose])
+  useLayoutEffect(() => {
+    if (!open || trail === undefined) return
+    return trail.register(id, current.current.title, () => {
+      flushSync(() => current.current.onClose())
+      return dialog.current === null || !dialog.current.isConnected
+    }, parent)
+  }, [id, open, parent, trail])
+  useLayoutEffect(() => {
+    if (open) trail?.rename(id, title)
+  }, [id, open, title, trail])
 
   if (!open) return null
 
   return createPortal((
-    <div className={css.root} role="presentation" onKeyDownCapture={onKeyDownCapture}>
+    <div className={css.root} data-placement={placement} role="presentation" onKeyDownCapture={onKeyDownCapture}>
       <div className={css.mask} style={backdropBlur ? undefined : { backdropFilter: 'none' }} aria-hidden="true" onClick={onClose} />
       <div
         ref={dialog}
@@ -66,25 +85,28 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
       >
-        {headless
-          ? children
-          : (
-            <>
-              <div className={clsx(css.content, contentClassName)}>
-                <div className={css.header}>
-                  <h2 className={css.title}>{title}</h2>
-                  <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}>
-                    <IconCloseOutlineRegular size={14} />
-                  </button>
+        <ParentDialog.Provider value={id}>
+          {placement !== 'palette' && trail?.renderTrail(id)}
+          {headless
+            ? children
+            : (
+              <>
+                <div className={clsx(css.content, contentClassName)}>
+                  <div className={css.header}>
+                    <h2 className={css.title}>{title}</h2>
+                    <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}>
+                      <IconCloseOutlineRegular size={14} />
+                    </button>
+                  </div>
+                  {description !== undefined && description !== '' && (
+                    <p className={css.description}>{description}</p>
+                  )}
+                  {children !== undefined && <div className={css.body}>{children}</div>}
                 </div>
-                {description !== undefined && description !== '' && (
-                  <p className={css.description}>{description}</p>
-                )}
-                {children !== undefined && <div className={css.body}>{children}</div>}
-              </div>
-              {footer !== undefined && <div className={css.footer}>{footer}</div>}
-            </>
-          )}
+                {footer !== undefined && <div className={css.footer}>{footer}</div>}
+              </>
+            )}
+        </ParentDialog.Provider>
       </div>
     </div>
   ), document.body)

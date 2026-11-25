@@ -1,7 +1,16 @@
 - region "Add credits":
+  - complementary:
+    - strong: Cantilune
+    - list:
+      - listitem: Welcome
+      - listitem: Credits
+      - listitem: Purpose
+      - listitem: Detail
+      - listitem: Review
+    - heading "Set up Cantilune in a minute" [level=2]
+    - paragraph: Choose how agents work with you. You can change these settings later.
   - progressbar "Add credits"
-  - strong: Cantilune
-  - text: 2 / 4
+  - text: 2 / 5
   - heading "Add credits" [level=1]
   - paragraph: Cantilune charges credits based on the tokens used by models and tools. Add credits in advance to keep your tasks running without interruption. Your balance is only used while the agent is working on a task.
   - button "Continue"

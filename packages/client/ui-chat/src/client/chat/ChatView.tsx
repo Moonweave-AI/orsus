@@ -11,12 +11,13 @@ import {
   Button, IconChevronDownOutlineRegular, MarkdownDelegateProvider, Modal,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import { isAtOrOutside } from '../contract/group-tree.ts'
-import type { ChatFlowHookContext, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
+import type { ChatFlowHookContext, ChatScrollPosition, ChatViewSlotProps, OpenFileOptions } from '../contract/slots.ts'
 import { findMessageNode, type ChatMessageDestination } from '../navigation.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { TurnNavigator } from './TurnNavigator.tsx'
 import { mergeTurnRailItems } from './turn-rail-items.ts'
 import { useChatScroll } from './use-chat-scroll.ts'
+import { selectChatOrigin } from './chat-origin.ts'
 import { fileMediaUrl, resolveWorkspacePath } from '@moonweaveai/dsh-util-workspace-path'
 import css from './ChatView.module.css'
 
@@ -53,6 +54,7 @@ type PendingInput = PendingSubmission | InboxState['next-step'][number]
 
 /** How long fold transitions stay enabled after a Turn stops running. */
 const MOTION_TAIL_MS = 800
+const EMPTY_TURN_NAVIGATION = [] as const
 
 /**
  * The chat view slot entry: pure component over the composed props; each
@@ -61,16 +63,23 @@ const MOTION_TAIL_MS = 800
 export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
   sessionId, openFile, openExternalLink, openInternalLink, loadOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, fileMentions,
-  usePresentation, useProjection, useMessageNavigation, acknowledgeNavigation, actions, t,
+  usePresentation, useProjection, useMessageNavigation, acknowledgeNavigation, actions, t, chatOrigin,
 }: ChatViewSlotProps) {
-  const destination = useMessageNavigation(value => value)
+  const scoped = chatOrigin !== undefined
+  const destination = useMessageNavigation(value => scoped ? null : value)
   const [loadedDestination, setLoadedDestination] = useState<ChatMessageDestination | null>(null)
   const [navigationError, setNavigationError] = useState<string | null>(null)
-  const order = useChat(s => s.order)
+  const sessionOrder = useChat(s => s.order)
   const groupedEntries = useConversation(snapshot => snapshot.views.grouped('chat')?.entries)
-  const entries = useMemo<readonly RenderEntry[]>(() => groupedEntries
-    ?? order.map(key => ({ kind: 'node', key: key as NodeKey })), [groupedEntries, order])
+  const sessionEntries = useMemo<readonly RenderEntry[]>(() => groupedEntries
+    ?? sessionOrder.map(key => ({ kind: 'node', key: key as NodeKey })), [groupedEntries, sessionOrder])
   const nodeStore = useChat(s => s.nodes)
+  const scopedConversation = useConversation(snapshot => scoped ? snapshot : undefined)
+  const selection = useMemo(() => chatOrigin === undefined ? undefined
+    : selectChatOrigin(chatOrigin, nodeStore, sessionEntries, scopedConversation?.views.grouped('chat')),
+  [chatOrigin, nodeStore, sessionEntries, scopedConversation])
+  const order = selection?.order ?? sessionOrder
+  const entries = selection?.entries ?? sessionEntries
   const deferCompletedTurns = usePresentation(policy => policy.collapseTiming === 'next-input')
   const transcriptView = usePresentation(policy => policy.mode)
   // The rail's items are accumulated in the Chat snapshot, so this selector is
@@ -94,7 +103,7 @@ export function ChatView({
       dialog: t('image.dialog'), close: t('image.close'),
     },
   }), [cwd, t])
-  const running = useSession(s => s.running)
+  const running = useSession(s => !scoped && s.running)
   // Fold transitions run while a Turn is live, while an input is pending, and briefly after settling.
   const [motionTail, setMotionTail] = useState(false)
   useEffect(() => {
@@ -169,21 +178,23 @@ export function ChatView({
   }, [])
 
   const inboxSteering = useMemo(
-    () => inbox?.['next-step'].filter(message => message.source.kind === 'user') ?? [],
-    [inbox],
+    () => scoped ? [] : inbox?.['next-step'].filter(message => message.source.kind === 'user') ?? [],
+    [inbox, scoped],
   )
   const pendingSubmissions = useSession(s => s.pendingSubmissions)
   // Submission echoes still awaiting their durable counterpart. `order` is the
   // recompute trigger: durable user material always arrives as an append, and
   // every append replaces the order array.
   const [visibleSubmissions, lastInputTurn] = useMemo(() => {
+    if (scoped) return [[], undefined] as const
     if (pendingSubmissions.length === 0) return [pendingSubmissions, undefined] as const
     const observed = observedInputs(order, nodeStore)
     return [pendingSubmissions.filter(submission => (
       submission.placement !== 'queued' && !observed.rpcIds.has(submission.requestId)
     )), observed.lastInputTurn] as const
-  }, [pendingSubmissions, order, nodeStore])
+  }, [pendingSubmissions, order, nodeStore, scoped])
   const pendingInputs = useMemo(() => {
+    if (scoped) return []
     const local = new Map(visibleSubmissions.map(submission => [submission.requestId, submission]))
     // Admitted local identities outlive their bubbles until the Inbox claim watermark.
     const localIds = new Set(pendingSubmissions.filter(submission => submission.placement !== 'queued')
@@ -197,7 +208,7 @@ export function ChatView({
       return [submission]
     })
     return [...pending, ...local.values()]
-  }, [inboxSteering, pendingSubmissions, visibleSubmissions])
+  }, [inboxSteering, pendingSubmissions, scoped, visibleSubmissions])
   const deferCollapse = deferCompletedTurns
     && !pendingInputs.some(item => 'requestId' in item && item.placement === 'transcript')
 
@@ -207,13 +218,20 @@ export function ChatView({
   const latestSteering = pendingInputs.findLast(item => 'source' in item)
   const steeringId = latestSteering?.source.kind === 'user' && 'rpcId' in latestSteering.source
     ? latestSteering.source.rpcId : latestSteering?.id ?? null
+  const embeddedPosition = useRef<ChatScrollPosition | null>(null)
+  const embeddedScroll = useMemo(() => ({
+    read: () => embeddedPosition.current,
+    save: (position: ChatScrollPosition | null) => { embeddedPosition.current = position },
+  }), [])
   const scroll = useChatScroll({
     ready: openState === 'open',
-    order, firstSeq, lastKey, running, loadingOlder, hasMore, chatScroll, loadOlder, loadThrough, deferCompletedTurns,
+    order, firstSeq, lastKey, running, loadingOlder, hasMore,
+    chatScroll: scoped ? embeddedScroll : chatScroll,
+    loadOlder, loadThrough, deferCompletedTurns,
     lastIsUser: lastKey !== null && nodeStore.get(lastKey)?.kind === 'user',
     steeringId,
     submissionId: visibleSubmissions.at(-1)?.requestId ?? null,
-    loadedTurns: turnNavigationItems,
+    loadedTurns: scoped ? EMPTY_TURN_NAVIGATION : turnNavigationItems,
     transcriptView,
   })
   useLayoutEffect(() => {
@@ -237,7 +255,7 @@ export function ChatView({
   return (
     <div className={css.frame}>
       {navigationError === null ? null : <p role="alert">{navigationError}</p>}
-      {scroll.initialized && (
+      {!scoped && scroll.initialized && (
         <TurnNavigator
           items={railItems}
           activeTurn={scroll.activeTurn}
@@ -257,18 +275,22 @@ export function ChatView({
                 {t('chat.loadError', { message: openError.message, code: openError.code })}
               </div>
             )}
-            {hasMore && (
+            {hasMore && (!scoped || entries.length === 0) && (
               <div className={css.older}>
                 <button type="button" disabled={loadingOlder} onClick={scroll.loadEarlier}>
                   {loadingOlder ? t('loading') : t('chat.loadOlder')}
                 </button>
               </div>
             )}
+            {scoped && openState === 'open' && !hasMore && entries.length === 0 && (
+              <div className={css.hint}>{t('chat.originUnavailable')}</div>
+            )}
             <MarkdownDelegateProvider openFile={requestOpenFile} openExternalLink={openExternalLink}
               openInternalLink={openInternalLink} fileImages={fileImages}>
               {renderSlot('conversation.chat.flow', {
                 entries, pendingInputs, lastInputTurn, deferCollapse,
                 cwd, openFile: requestOpenFile, inspectCall, forkAt, loadImage, fileMentions,
+                ...scoped ? { showRunningStatus: false } : {},
               }, { hookContext: flowContext })}
             </MarkdownDelegateProvider>
             {/* No pending placeholders: questions (ui-user-questions) and approvals
@@ -279,7 +301,7 @@ export function ChatView({
           <div className={css.turnSpacer} data-chat-turn-spacer aria-hidden="true" />
         </div>
       </div>
-      {!scroll.followingTail && (
+      {!scoped && !scroll.followingTail && (
         <div className={css.toBottomSlot}>
           <button
             type="button"

@@ -2,3 +2,4 @@
 export type {
   SpaceLocalOwner, SpaceLocalOwnerResult, SpaceMemberSearchPageId, SpaceMemberSearchRequest, SpaceMemberSearchResult,
 } from './protocol.ts'
+export type * from './public-link-types.ts'

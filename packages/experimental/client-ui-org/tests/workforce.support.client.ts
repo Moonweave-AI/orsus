@@ -55,15 +55,18 @@ export interface Script {
   requisitions?: WorkforcePort['listRequisitions']
   residents?: WorkforcePort['listResidents']
   archived?: WorkforcePort['listArchived']
+  listMembers?: WorkforcePort['listMembers']
 }
 
 /** A port whose methods are spies; an override replaces a list answer and stays a spy. */
 export function port(script: Script = {}) {
   return {
+    listMembers: vi.fn(script.listMembers ?? (() => Promise.resolve(ok([])))),
     listCircles: vi.fn<WorkforcePort['listCircles']>(script.circles ?? (() => Promise.resolve(ok([{ id: 'c1', name: 'Product' }, { id: 'c2', name: 'Ops' }])))),
     listRequisitions: vi.fn<WorkforcePort['listRequisitions']>(script.requisitions ?? (() => Promise.resolve(ok([requisition()])))),
     createRequisition: vi.fn<WorkforcePort['createRequisition']>(() => Promise.resolve(ok(requisition()))),
     decideRequisition: vi.fn<WorkforcePort['decideRequisition']>(() => Promise.resolve(ok(requisition({ state: 'assembly' })))),
+    assembleRequisition: vi.fn<NonNullable<WorkforcePort['assembleRequisition']>>(() => Promise.resolve(ok(requisition({ state: 'assembly', assembled: true })))),
     listResidents: vi.fn<WorkforcePort['listResidents']>(script.residents ?? (() => Promise.resolve(ok([resident()])))),
     listArchived: vi.fn<WorkforcePort['listArchived']>(script.archived ?? (() => Promise.resolve(ok([archived()])))),
     previewOffboarding: vi.fn<WorkforcePort['previewOffboarding']>(() => Promise.resolve(ok(preview()))),

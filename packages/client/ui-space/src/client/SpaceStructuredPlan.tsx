@@ -15,6 +15,7 @@ type PlanProps = Pick<SpaceInjected, 't' | 'actions'> & {
   readonly state: StructuredPlanState | undefined
   readonly editable: boolean
   readonly compact?: boolean
+  readonly taskPlan?: boolean
   readonly overview?: Pick<ProjectOverview, 'phases' | 'milestones' | 'progress'>
   readonly tasks?: readonly { readonly id: string; readonly title: string }[]
 }
@@ -26,7 +27,7 @@ const lines = (text: string): string[] => text.split('\n').map(line => line.trim
  * @returns plan progress, draft editor, activation, and acceptance controls.
  */
 export function SpaceStructuredPlan(props: PlanProps) {
-  const { ownerPageId, defaultGoal, state, editable, overview, compact = false, t, actions } = props
+  const { ownerPageId, defaultGoal, state, editable, overview, compact = false, taskPlan = false, t, actions } = props
   const active = state?.versions.find(version => version.version === state.activeVersion)
   const draft = state?.versions.find(version => version.version === state.draftVersion)
   const [editing, setEditing] = useState(false)
@@ -56,10 +57,11 @@ export function SpaceStructuredPlan(props: PlanProps) {
       else setError(t('teams.saveFailed'))
     }).finally(() => { setPending(false) })
   }
-  return <section className={css.section} aria-label={t('workbench.progress')}>
-    <div className={css.sectionHeading}><h2>{t(compact ? 'workbench.currentPlan' : 'workbench.progress')}</h2>
+  const title = t(taskPlan ? 'work.task.formalPlan' : compact ? 'workbench.currentPlan' : 'workbench.progress')
+  return <section className={css.section} aria-label={taskPlan ? title : t('workbench.progress')}>
+    <div className={css.sectionHeading}><h2>{title}</h2>
       {editable ? <Button size="sm" variant="ghost" onClick={() => { setEditing(true) }}>{t(state === undefined ? 'workbench.planNew' : 'workbench.planEdit')}</Button> : null}</div>
-    {active === undefined ? <p className={css.secondary}>{t('workbench.noPlan')}</p> : compact ? null : <>
+    {active === undefined ? <p className={css.secondary}>{t(taskPlan ? 'work.task.noFormalPlan' : 'workbench.noPlan')}</p> : compact ? null : <>
       {milestones.length === 0 ? null : <>
         <div className={css.progressSummary}>
           <span>{t('workbench.acceptedProgress', { accepted, planned: milestones.length })}</span>

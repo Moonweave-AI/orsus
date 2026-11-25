@@ -30,10 +30,23 @@ export interface SpaceMemberPeerBinding {
  */
 export interface SpaceLocalOwnerBinding {
   /**
-   * Read the current lease.
-   * @returns the lease signal while the Host reports a local owner binding; undefined otherwise.
+   * Read the Host's local owner lease for the selected Space.
+   * @param spaceId - active Space whose protected views require access.
+   * @returns the lease signal if the Host's owner belongs to that Space.
    */
-  getSnapshot(): AbortSignal | undefined
+  getSnapshot(spaceId: string): AbortSignal | undefined
+  /**
+   * Identify the verified local owner only while the live lease remains valid.
+   * @param spaceId - Space associated with the binding.
+   * @returns The principal ID, if the binding exposes one.
+   */
+  getPrincipalId?(spaceId: string): string | undefined
+  /**
+   * Identify a render that can remain mounted through transport loss. This token grants no RPC access.
+   * @param spaceId - Space whose last authorized data can remain on screen.
+   * @returns An identity token discarded before authorizing a replacement generation.
+   */
+  getPresentation?(spaceId: string): object | undefined
   /**
    * Observe changes of the lease.
    * @param listener - notified after the lease changes.
@@ -48,6 +61,8 @@ export interface SpaceMemberAccess {
   readonly signal: AbortSignal | undefined
   /** Changes whenever the lease or source access changes. */
   readonly revision: number
+  /** Local owner render identity, independent of the live RPC lease. Changes on scope or permission changes. */
+  readonly presentationRevision?: number
 }
 
 /** Observable authorization for the active Space. */

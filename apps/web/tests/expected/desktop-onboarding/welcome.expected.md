@@ -1,9 +1,28 @@
 - region "欢迎使用 Cantilune":
+  - complementary:
+    - strong: Cantilune
+    - list:
+      - listitem: 欢迎
+      - listitem: 额度
+      - listitem: 用途
+      - listitem: 过程
+      - listitem: 完成
+    - heading "一分钟完成设置" [level=2]
+    - paragraph: 选择智能体如何与你协作，这些设置之后都可以更改。
   - progressbar "欢迎使用 Cantilune"
-  - strong: Cantilune
-  - text: 1 / 4
+  - text: 1 / 5
   - heading "欢迎使用 Cantilune" [level=1]:
     - text: 欢迎使用
     - emphasis: Cantilune
   - paragraph: Cantilune 会以本地文件夹作为工作区，通过调用各种工具，读写本机文件，完成搜索整理资料、制作文档表格、编写代码、排查问题等各种任务。
+  - list:
+    - listitem:
+      - strong: 委派，再评审
+      - paragraph: 把任务交给智能体，检查结果后再确认完成。
+    - listitem:
+      - strong: 在工作区里协作
+      - paragraph: 把文件、对话和项目放在一处。
+    - listitem:
+      - strong: 始终由你掌控
+      - paragraph: 通过访问模式决定智能体何时需要你的批准。
   - button "开始设置"

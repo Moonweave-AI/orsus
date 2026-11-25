@@ -40,6 +40,8 @@ export interface ZoomViewportProps {
   readonly horizontalInset?: number
   readonly labels: ZoomLabels
   readonly signal: AbortSignal
+  /** Optional gesture limits for a caller-owned zoom toolbar. */
+  readonly zoomLimits?: { readonly min: number; readonly max: number } | undefined
   readonly scrollportRef: RefCallback<HTMLElement>
   readonly onPreference: (preference: ZoomPreference) => void
   /** Resolved scale after a gesture settles or fit-width measurement changes. */
@@ -106,10 +108,12 @@ export function ZoomViewport(props: ZoomViewportProps): ReactNode {
     scrollport.current = node
     props.scrollportRef(node)
   }, [props.scrollportRef])
+  const minZoom = props.zoomLimits?.min ?? MIN_FIXED_ZOOM
+  const maxZoom = props.zoomLimits?.max ?? MAX_FIXED_ZOOM
   const showZoom = useCallback((next: number, clientX?: number, clientY?: number): number => {
     const node = scrollport.current as HTMLDivElement
     const previous = zoomRef.current
-    next = Math.min(MAX_FIXED_ZOOM, Math.max(MIN_FIXED_ZOOM, next))
+    next = Math.min(maxZoom, Math.max(minZoom, next))
     if (next === previous) return previous
     const bounds = node.getBoundingClientRect()
     const x = clientX === undefined ? node.clientWidth / 2 : clientX - bounds.left
@@ -132,7 +136,7 @@ export function ZoomViewport(props: ZoomViewportProps): ReactNode {
       node.scrollTop += nextBounds.top + anchor.y * ratio - anchor.clientY
     }
     return next
-  }, [])
+  }, [maxZoom, minZoom])
   const setZoom = useCallback((next: number): void => {
     clearTimeout(pinchTimer.current)
     pinchTimer.current = undefined

@@ -19,3 +19,20 @@
 .tool[aria-pressed='true'] .compareIcon { transform: rotate(90deg); }
 .tool:disabled { cursor: progress; }
 .tool[data-error] { color: var(--dsw-alias-state-error-primary); }
+.checklist { display: flex; flex: 0 0 auto; flex-direction: column; max-height: max(38px, 30%); overflow: auto; border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
+.checklistHeader { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; padding: 6px 10px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.reviewActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-start: auto; }
+.progress { box-sizing: border-box; width: 80px; height: 6px; accent-color: var(--dsw-alias-state-success-primary); }
+.reviewAction, .acceptAll { padding: 4px 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; cursor: pointer; }
+.reviewAction:hover:not(:disabled), .chooseFile:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.acceptAll { background: var(--dsw-alias-interactive-bg-hover); }
+.reviewAction:disabled, .acceptAll:disabled, .mark:disabled { opacity: 0.55; cursor: default; }
+.checklistFiles { max-height: min(128px, 24dvh); margin: 0 6px 6px; padding: 0; overflow: auto; list-style: none; }
+.checklistFile { display: flex; gap: 4px; align-items: center; min-width: 0; padding-inline-end: 6px; border-radius: var(--dsw-radius-sm); }
+.checklistFile[data-selected='true'] { background: var(--dsw-alias-interactive-bg-hover); }
+.mark { width: 14px; height: 14px; margin: 0; cursor: pointer; }
+.chooseFile { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: inherit; font: inherit; font-size: 12px; text-align: start; cursor: pointer; }
+.reviewAction:focus-visible, .acceptAll:focus-visible, .mark:focus-visible, .chooseFile:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -1px;
+}

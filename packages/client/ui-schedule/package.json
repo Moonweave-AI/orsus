@@ -72,6 +72,7 @@
     "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
     "@moonweaveai/dsh-schedule": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/dsh-util-values": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "clsx": "^2.1.1",

@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Button, IconNewChatOutlineRegular, IconRefreshOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import { Button, IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { channelTarget, resolveLongListThreshold } from './navigation.ts'
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
-import { Thread } from './Thread.tsx'
+import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
+import { CreateChannel } from './CreateChannel.tsx'
+import { Thread, type ChatDraftItem } from './Thread.tsx'
 import { ChatAvatar, ChatSkeleton } from './ChatPlaceholders.tsx'
 import type { ChatChannelList, ChatChannelView, ChatDeliveryView, ChatMemberView, ChatMessageView } from './types.ts'
 import css from './SpaceChat.module.css'
@@ -12,10 +16,16 @@ import css from './SpaceChat.module.css'
 export interface SpaceChatInjected {
   /** The `chatPage` Remote namespace. */
   readonly port: SpaceChatPort
+  /** Verified member access in a Space-aware Client. */
+  readonly memberAccess?: Context['uiSpaceMemberAccess'] | undefined
+  /** Open a canonical link with the current member's source permissions. */
+  readonly openReference?: Context['uiSpaceOpenReference'] | undefined
+  /** Invalidate the independently mounted sidebar badge after a confirmed receipt. */
+  readonly onRead?: (() => void) | undefined
 }
 
 /** Props of the chat page: the injected port and translator. */
-export interface SpaceChatProps extends SpaceChatInjected {
+export interface SpaceChatProps extends SpaceChatInjected, Partial<PropsRenderSlots<'spaceChat.run' | 'spaceChat.approval'>> {
   /** Translate in the chat namespace. */
   readonly t: SpaceChatTranslate
   /** Messages above which off-screen messages skip layout. Positive integer; defaults to 100. */
@@ -39,28 +49,56 @@ type Load =
  * @param props - the Remote port and translator.
  * @returns the page, a centered spinner, or a failure with Retry.
  */
-export function SpaceChat({ port, t, longListThreshold }: SpaceChatProps): ReactNode {
+export function SpaceChat(props: SpaceChatProps): ReactNode {
+  return props.memberAccess === undefined
+    ? <ChatPanel {...props} />
+    : <AuthorizedChatPanel {...props} memberAccess={props.memberAccess} />
+}
+
+function AuthorizedChatPanel(props: SpaceChatProps & { readonly memberAccess: Context['uiSpaceMemberAccess'] }) {
+  const { memberAccess, t } = props
+  const { revision, signal } = useSyncExternalStore(memberAccess.subscribe, memberAccess.getSnapshot)
+  if (signal === undefined || signal.aborted) return <p className={css.notice} role="status">{t('error.unauthenticated')}</p>
+  return <ChatPanel {...props} accessSignal={signal} key={revision} />
+}
+
+function ChatPanel({ port, t, longListThreshold, renderSlot, onRead, openReference, accessSignal }: SpaceChatProps & {
+  readonly accessSignal?: AbortSignal
+}): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
   const [cursor, setCursor] = useState<string>()
   const channelButtons = useRef(new Map<string, HTMLButtonElement>())
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
+  const [creating, setCreating] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
   const [pane, setPane] = useState<'list' | 'thread'>('list')
   const [replies, setReplies] = useState<Readonly<Record<string, ChatMessageView | undefined>>>({})
+  const [draftItems, setDraftItems] = useState<Readonly<Record<string, readonly ChatDraftItem[]>>>({})
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
   const [kept, setKept] = useState<Readonly<Record<string, KeptDeliveries>>>({})
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
   const keep = useCallback((channelId: string, messageId: string, deliveries: readonly ChatDeliveryView[]) => {
     setKept(current => ({ ...current, [messageId]: { channelId, deliveries } }))
   }, [])
+  const recordRead = useCallback((channelId: string, unreadCount: number) => {
+    setLoad(current => current.status === 'ready' ? {
+      ...current,
+      list: {
+        ...current.list,
+        channels: current.list.channels.map(channel => channel.id === channelId ? { ...channel, unreadCount } : channel),
+      },
+    } : current)
+    onRead?.()
+  }, [onRead])
   const dismiss = useCallback((messageId: string) => {
     setKept(({ [messageId]: _dismissed, ...rest }) => rest)
   }, [])
 
   useEffect(() => {
     const controller = new AbortController()
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([controller.signal, accessSignal])
     setLoad((current) => {
       if (current.status === 'ready') return { ...current, refreshing: true }
       if (current.status === 'failed') return { ...current, refreshing: true }
@@ -71,16 +109,16 @@ export function SpaceChat({ port, t, longListThreshold }: SpaceChatProps): React
         ? { status: 'ready', list: current.list, refreshing: false, failure: notice }
         : { status: 'failed', notice, refreshing: false })
     }
-    void port.listChannels(controller.signal).then((result) => {
-      if (controller.signal.aborted) return
+    void port.listChannels(signal).then((result) => {
+      if (signal.aborted) return
       if (result.ok) setLoad({ status: 'ready', list: result.value, refreshing: false })
       else fail(failureNotice(result.error))
     }, () => {
-      if (controller.signal.aborted) return
+      if (signal.aborted) return
       fail({ key: 'error.generic' })
     })
     return () => { controller.abort() }
-  }, [port, attempt])
+  }, [port, attempt, accessSignal])
 
   if (load.status === 'loading') {
     return (
@@ -126,7 +164,18 @@ export function SpaceChat({ port, t, longListThreshold }: SpaceChatProps): React
   const elsewhere = list.channels.filter(channel => channel.id !== selected?.id && failedIn(channel.id))
   return (
     <article className={css.page} data-pane={pane} data-members={membersOpen ? 'open' : undefined} aria-labelledby="space-chat-title">
-      <PageHeader t={t} onRefresh={reload} busy={load.refreshing} />
+      <h1 id="space-chat-title" className={css.accessibleTitle}>{t('panel')}</h1>
+      {creating && <CreateChannel list={list} port={port} t={t} onClose={() => { setCreating(false) }}
+        onCreated={(channel) => {
+          setLoad(current => current.status === 'ready' ? {
+            ...current, list: { ...current.list, channels: [...current.list.channels, channel] },
+          } : current)
+          setSelectedId(channel.id)
+          setCursor(channel.id)
+          setMembersOpen(false)
+          setPane('thread')
+          setCreating(false)
+        }} />}
       {load.failure === undefined ? null : (
         <div className={css.notice}>
           <p className={css.problem} role="alert">{t(load.failure.key, load.failure.params)}</p>
@@ -141,26 +190,24 @@ export function SpaceChat({ port, t, longListThreshold }: SpaceChatProps): React
           </Button>
         </div>
       ))}
-      {selected === undefined ? <div className={css.emptyState}>
-        <IconNewChatOutlineRegular size={20} />
-        <p className={css.empty}>{t('page.empty')}</p>
-        <Button variant="outline" size="sm" disabled={load.refreshing} onClick={reload}>{t('page.refresh')}</Button>
-      </div> : (
-        <div className={css.layout}>
-          <nav className={css.channels} aria-label={t('page.channels')}>
-            {groups.filter(group => group.channels.length > 0).map(group => (
-              <section key={group.label}>
-                <h2>{group.label}</h2>
-                <ul className={css.channelList} onKeyDown={onChannelKeys}>
-                  {group.channels.map(channel => <li key={channel.id}>
-                    <ChannelRow channel={channel} peer={peer(channel)} current={channel.id === selected.id}
-                      tabbable={channel.id === tabbableId} buttons={channelButtons.current} failed={failedIn(channel.id)}
-                      t={t} onOpen={() => { setSelectedId(channel.id); setCursor(channel.id); setMembersOpen(false); setPane('thread') }} />
-                  </li>)}
-                </ul>
-              </section>
-            ))}
-          </nav>
+      <div className={css.layout}>
+        <nav className={css.channels} aria-label={t('page.channels')}>
+          <ChannelListHeader t={t} onRefresh={reload} busy={load.refreshing} onCreate={() => { setCreating(true) }} />
+          {selected === undefined && <p className={css.empty}>{t('page.empty')}</p>}
+          {groups.filter(group => group.channels.length > 0).map(group => (
+            <section key={group.label}>
+              {group.label !== t('page.channels') && <h2>{group.label}</h2>}
+              <ul className={css.channelList} onKeyDown={onChannelKeys}>
+                {group.channels.map(channel => <li key={channel.id}>
+                  <ChannelRow channel={channel} peer={peer(channel)} current={channel.id === selected?.id}
+                    tabbable={channel.id === tabbableId} buttons={channelButtons.current} failed={failedIn(channel.id)}
+                    t={t} onOpen={() => { setSelectedId(channel.id); setCursor(channel.id); setMembersOpen(false); setPane('thread') }} />
+                </li>)}
+              </ul>
+            </section>
+          ))}
+        </nav>
+        {selected !== undefined && <>
           <div className={css.threadPane}>
             <Thread
               key={selected.id}
@@ -176,17 +223,34 @@ export function SpaceChat({ port, t, longListThreshold }: SpaceChatProps): React
               membersOpen={membersOpen}
               onMembers={() => setMembersOpen(open => !open)}
               draft={drafts[selected.id] ?? ''}
+              draftItems={draftItems[selected.id] ?? []}
+              onDraftItems={(update) => {
+                setDraftItems(current => ({ ...current, [selected.id]: update(current[selected.id] ?? []) }))
+              }}
+              openReference={openReference}
               replyTo={replies[selected.id]}
               onReply={update => setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) }))}
               onDraft={(update) => { setDrafts(current => ({ ...current, [selected.id]: update(current[selected.id] ?? '') })) }}
               deliveries={keptFor(selected.id)}
               onDeliveries={(messageId, rows) => { keep(selected.id, messageId, rows) }}
               onDismiss={dismiss}
+              onChannelRead={recordRead}
+              accessSignal={accessSignal}
               longListThreshold={threshold}
+              renderRun={renderSlot === undefined ? undefined : run => renderSlot('spaceChat.run', run)}
+              renderApproval={renderSlot === undefined ? undefined : (runs, composerFallback) =>
+                renderSlot('spaceChat.approval', { runs, composerFallback, renderRun: run => renderSlot('spaceChat.run', run) },
+                  { fallback: composerFallback })}
             />
           </div>
           <aside id="space-chat-members" className={css.members} aria-label={t('channel.members', { count: selected.members.length })}>
-            <h2>{t('channel.members', { count: selected.members.length })}</h2>
+            <div className={css.membersHead}>
+              <h2>{t('channel.members', { count: selected.members.length })}</h2>
+              <Tooltip label={t('member.close')}>
+                <Button size="sm" className={css.iconButton} aria-label={t('member.close')}
+                  icon={<IconCloseOutlineRegular size={14} />} onClick={() => { setMembersOpen(false) }} />
+              </Tooltip>
+            </div>
             <ul>
               {selected.members.map(member => (
                 <li key={member.id}>
@@ -196,8 +260,8 @@ export function SpaceChat({ port, t, longListThreshold }: SpaceChatProps): React
               ))}
             </ul>
           </aside>
-        </div>
-      )}
+        </>}
+      </div>
     </article>
   )
 }
@@ -222,12 +286,16 @@ function ChannelRow({
       tabIndex={tabbable ? 0 : -1}
       ref={(node) => { if (node === null) buttons.delete(channel.id); else buttons.set(channel.id, node) }}
       aria-label={t('channel.open', { name: channel.name })}
-      title={`${t(`channel.scope.${channel.scopeKind}`)} · ${t('channel.members', { count: channel.members.length })}`}
+      title={`${t(`channel.scope.${channel.scopeKind}`)} · ${t('channel.members', { count: channel.members.length })}${channel.unreadCount > 0
+        ? ` · ${t('channel.unread', { count: channel.unreadCount })}` : ''}`}
       onClick={onOpen}
     >
       <span className={css.channelName}>
         {peer === undefined ? <span className={css.hash} aria-hidden="true">#</span> : <ChatAvatar member={peer} />}
         <span className={css.channelTitle}>{channel.name}</span>
+        {channel.unreadCount > 0 && <span className={css.unreadBadge} aria-label={t('channel.unread', { count: channel.unreadCount })}>
+          {new Intl.NumberFormat().format(channel.unreadCount)}
+        </span>}
         {failed && <span className={css.badge} aria-label={t('channel.deliveryBadge')}>!</span>}
       </span>
       <span className={css.channelMeta}>
@@ -240,21 +308,29 @@ function ChannelRow({
   )
 }
 
-function PageHeader({
-  t, onRefresh, busy,
+function ChannelListHeader({
+  t, onRefresh, onCreate, busy,
 }: {
   readonly t: SpaceChatTranslate
   readonly onRefresh: () => void
+  readonly onCreate: () => void
   readonly busy: boolean
 }): ReactNode {
   return (
-    <header className={css.appBar}>
-      <h1 id="space-chat-title" className={css.title}>{t('panel')}</h1>
-      <Tooltip label={t('page.refresh')} side="bottom">
-        <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} onClick={onRefresh} disabled={busy}>
-          <IconRefreshOutlineRegular size={16} />
-        </Button>
-      </Tooltip>
-    </header>
+    <div className={css.channelListHead}>
+      <h2>{t('page.channels')}</h2>
+      <div className={css.headerActions}>
+        <Tooltip label={t('page.refresh')} side="bottom">
+          <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} onClick={onRefresh} disabled={busy}>
+            <IconRefreshOutlineRegular size={14} />
+          </Button>
+        </Tooltip>
+        <Tooltip label={t('create.title')} side="bottom">
+          <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('create.title')} onClick={onCreate} disabled={busy}>
+            <IconPlusOutlineRegular size={14} />
+          </Button>
+        </Tooltip>
+      </div>
+    </div>
   )
 }

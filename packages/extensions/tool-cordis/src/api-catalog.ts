@@ -134,7 +134,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'openThread(sender: MemberRef, request: OpenThreadRequest): Promise<BusThread>',
         description: 'Open a thread. Circles in `participants` expand to their current members.',
         parameters: [{ name: 'sender', description: 'member opening the thread. Stored as the starter and included in `participants`.' }, { name: 'request', description: 'topic, participants, and budget account.' }],
-        returns: 'the stored open thread.',
+        returns: 'the stored thread. Reusing a key returns the same id and rejects a different request.',
         throws: ['BusError `topic-invalid` when the topic is blank.', 'BusError `budget-invalid` when `budgetRef` is blank.', 'BusError `directory-required` when a circle is named and no directory is registered.', 'BusError `circle-empty` when a circle has no current members.', 'BusError `stopped` when the service has stopped.'],
       },
       {
@@ -287,7 +287,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Current metadata, including failure when activation failed.',
       },
       {
-        signature: '@Remote(\'read\') readDocument(agentPreset: string): Promise<AgentPresetDocument>',
+        signature: '@Remote(\'read\') async readDocument(agentPreset: string): Promise<AgentPresetDocument>',
         description: 'Read one declaration\'s child plugin list as YAML, for viewing only.',
         parameters: [{ name: 'agentPreset', description: 'Preset identity.' }],
         returns: 'The declared composition beside its published metadata.',
@@ -296,6 +296,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'async mount(ctx: Context, id?: string): Promise<AgentPreset>',
         description: 'Bind an unpublished Agent to the current preset revision.',
         parameters: [{ name: 'ctx', description: 'Agent context from its setup callback.' }, { name: 'id', description: 'Requested preset, or the default.' }],
+        returns: 'Bound preset identity.',
+      },
+      {
+        signature: 'async mountSelection(ctx: Context, id: string, allowed: readonly string[]): Promise<AgentPreset>',
+        description: 'Bind an Agent to an isolated selection from a declared preset\'s plugin rows.',
+        parameters: [{ name: 'ctx', description: 'Agent context that owns the selection.' }, { name: 'id', description: 'Preset supplying vetted module names and configuration.' }, { name: 'allowed', description: 'Enabled modules within the declared composition.' }],
         returns: 'Bound preset identity.',
       },
       {
@@ -335,7 +341,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'A revision lease; dispose it after the scoped read completes.',
       },
       {
-        signature: 'compositionInventory(): Promise<AgentPresetComposition[]>',
+        signature: 'async compositionInventory(): Promise<AgentPresetComposition[]>',
         description: 'Read plugin rows without creating an Agent.',
         parameters: [],
         returns: 'Current declaration metadata and activation states.',
@@ -703,6 +709,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the rule, or undefined.',
       },
       {
+        signature: 'revisions(id: AutomationId): readonly { rule: AutomationRule; savedBy: string }[]',
+        description: 'Read native revisions, newest first.',
+        parameters: [{ name: 'id', description: 'stored rule identity.' }],
+        returns: 'durable rule snapshots with their editing principal.',
+      },
+      {
         signature: 'list(scopePage?: string): readonly AutomationRuleView[]',
         description: 'List rules of a scope page: stored rules and adapted Space triggers, ordered by creation time.',
         parameters: [{ name: 'scopePage', description: 'owning page id, or undefined for every rule.' }],
@@ -993,7 +1005,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'abstract getBalance(client: AccountClientMetadata): Promise<AccountDetails[\'balance\'] | null>',
         description: 'Query Platform recharge and bonus wallet balances independently of profile data.',
         parameters: [{ name: 'client', description: 'identity of the requesting UI for this call.' }],
-        returns: 'balance outcome, or null if signed out or the grant changed during the query.',
+        returns: 'balance outcome, including not-provided for identity-only accounts, or null after sign-out or grant replacement.',
       },
       {
         signature: 'abstract getUnnotifiedBonuses(client: AccountClientMetadata): Promise<AccountBonusBatch | null>',
@@ -1017,13 +1029,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'register(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', email: string, password: string): Promise<AccountView>',
         description: 'Create an email account, then continue with the same browser grant used by startSignIn. Product features keep using that grant.',
         parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'email', description: 'address for the new account.' }, { name: 'password', description: 'secret chosen for the new account.' }],
-        returns: 'the login snapshot. The default service has no directory and rejects the call.',
+        returns: 'the login snapshot or the retry delay for a temporarily limited password check. The default service rejects the call.',
       },
       {
         signature: 'signInWithPassword(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', email: string, password: string): Promise<AccountView>',
         description: 'Check an email and password, then continue with the same browser grant used by startSignIn.',
         parameters: [{ name: 'client', description: 'identity of the requesting UI.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin.' }, { name: 'loginSource', description: 'initiating UI.' }, { name: 'email', description: 'address of an existing account.' }, { name: 'password', description: 'secret for that account.' }],
         returns: 'the login snapshot. The default service has no directory and rejects the call.',
+      },
+      {
+        signature: 'requestPasswordReset(_email: string): Promise<{ readonly sent: true; readonly cooldownSeconds: number }>',
+        description: 'Send a private recovery code through the account provider.',
+        parameters: [{ name: '_email', description: 'account address.' }],
+        returns: 'the delay before requesting another code.',
+      },
+      {
+        signature: 'resetPassword(_token: string, _password: string): Promise<{ readonly reset: true }>',
+        description: 'Consume a recovery code and replace the account password.',
+        parameters: [{ name: '_token', description: 'privately delivered code.' }, { name: '_password', description: 'new credential.' }],
+        returns: 'a committed reset receipt.',
       },
       {
         signature: 'startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\', provider: \'google\' | \'github\' | \'apple\', intent: \'login\' | \'register\'): Promise<AccountView>',
@@ -2492,6 +2516,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the item after the change.',
       },
       {
+        signature: 'snooze(id: InboxItemId, until: number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>',
+        description: 'Place an open item in a human recipient\'s Later queue until a future host time. Repeating the same deadline adds no audit entry. An item\'s expiry still applies.',
+        parameters: [{ name: 'id', description: 'existing inbox item.' }, { name: 'until', description: 'epoch milliseconds when the item returns to its ordinary section.' }, { name: 'actor', description: 'human recipient.' }, { name: 'authorize', description: 'current recipient authority check at transaction admission.' }],
+        returns: 'the item after the change.',
+        throws: ['InboxItemInvalid when the deadline is out of range or has passed at admission.'],
+      },
+      {
+        signature: 'reopen(id: InboxItemId, completion: number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>',
+        description: 'Reopen an unexpired personal acknowledgement, appending a restore audit entry.',
+        parameters: [{ name: 'id', description: 'existing inbox item.' }, { name: 'completion', description: 'acknowledgement sequence observed by the caller.' }, { name: 'actor', description: 'the sole human recipient who acknowledged the item.' }, { name: 'authorize', description: 'current recipient authority check at transaction admission.' }],
+        returns: 'the reopened item.',
+        throws: ['InboxReopenInvalid when the acknowledgement is final, stale, or has passed its expiry.'],
+      },
+      {
         signature: 'reply(id: InboxItemId, body: string, actor: MemberRef, authorize: (sender: PrincipalId) => boolean): Promise<HumanInboxItem>',
         description: 'Deliver a reply to the original human sender and link it to the original item. The actor must be a recipient. The caller verifies both humans belong to the same active Space.',
         parameters: [{ name: 'id', description: 'existing inbox item.' }, { name: 'body', description: 'reply text.' }, { name: 'actor', description: 'replying human recipient.' }, { name: 'authorize', description: 'current actor and sender authority check at transaction admission.' }],
@@ -2517,7 +2555,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'onChange(listener: InboxChangeListener): () => void',
-        description: 'Observe all committed changes for trusted Host code. Verify recipient access before forwarding a change. A listener that throws is logged and skipped.',
+        description: 'Observe committed posts, decisions, reopens, and expirations. Verify recipient access before forwarding a change. A listener that throws is logged and skipped.',
         parameters: [{ name: 'listener', description: 'receives each change after it is stored.' }],
         returns: 'disposer that removes the listener.',
       },
@@ -2650,9 +2688,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.'],
       },
       {
-        signature: '@Remote makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>',
-        description: 'Create an unassigned private draft task with readable references from the retained thread.',
-        parameters: [{ name: 'request', description: 'a single `threadId` field.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        signature: '@Remote makeTask(request: KnowledgeTaskRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>',
+        description: 'Create an unassigned private Inbox draft with readable references from the retained thread.',
+        parameters: [{ name: 'request', description: 'thread identity and optional publication language.' }, { name: 'signal', description: 'cancellation for this call.' }],
         returns: 'the new page id.',
         throws: ['RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.'],
       },
@@ -3192,16 +3230,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ObjectivesInvalid, ObjectiveNotFound for a missing parent, ObjectiveDepthExceeded, ObjectivesLimitExceeded, ObjectivesClosed.'],
       },
       {
-        signature: 'updateObjective(id: ObjectiveId, patch: ObjectivePatch): Promise<Objective>',
+        signature: 'updateObjective(id: ObjectiveId, patch: ObjectivePatch, authorize?: ObjectiveWriteCheck): Promise<Objective>',
         description: 'Change an objective.',
-        parameters: [{ name: 'id', description: 'objective id.' }, { name: 'patch', description: 'fields to change.' }],
+        parameters: [{ name: 'id', description: 'objective id.' }, { name: 'patch', description: 'fields to change.' }, { name: 'authorize', description: 'optional authorization against the current objective inside the transaction.' }],
         returns: 'the stored objective.',
         throws: ['ObjectiveNotFound, ObjectivesInvalid, ObjectiveCycle, ObjectiveDepthExceeded, ObjectivesClosed.'],
       },
       {
-        signature: 'removeObjective(id: ObjectiveId): Promise<void>',
+        signature: 'removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void>',
         description: 'Delete an objective that has no child objective and no key result.',
-        parameters: [{ name: 'id', description: 'objective id.' }],
+        parameters: [{ name: 'id', description: 'objective id.' }, { name: 'authorize', description: 'optional authorization against the current objective inside the transaction.' }],
         throws: ['ObjectiveNotFound, ObjectivesInvalid when it still has children or key results, ObjectivesClosed.'],
       },
       {
@@ -3218,9 +3256,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ObjectiveNotFound.'],
       },
       {
-        signature: 'createKeyResult(input: NewKeyResult, actor: MemberRef): Promise<KeyResultView>',
+        signature: 'createKeyResult(input: NewKeyResult, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<KeyResultView>',
         description: 'Create a key result.',
-        parameters: [{ name: 'input', description: 'fields of the new key result.' }, { name: 'actor', description: 'who defines it. Recorded as `setBy`.' }],
+        parameters: [{ name: 'input', description: 'fields of the new key result.' }, { name: 'actor', description: 'who defines it. Recorded as `setBy`.' }, { name: 'authorize', description: 'optional authorization against the current objective inside the transaction.' }],
         returns: 'the stored key result.',
         throws: ['ObjectivesInvalid, ObjectiveNotFound, ObjectivesLimitExceeded, ObjectivesClosed.'],
       },
@@ -3232,16 +3270,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['KeyResultNotFound, ObjectivesInvalid, ObjectivesAuthorityDenied, ObjectivesClosed.'],
       },
       {
-        signature: 'recordValue(id: KeyResultId, value: number, actor: MemberRef): Promise<KeyResultView>',
+        signature: 'recordValue(id: KeyResultId, value: number, actor: MemberRef, options?: CheckInOptions): Promise<KeyResultView>',
         description: 'Record the value of a manual key result.',
-        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'value', description: 'new value. A boolean key result takes 0 or 1.' }, { name: 'actor', description: 'who measured it.' }],
+        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'value', description: 'new value. A boolean key result takes 0 or 1.' }, { name: 'actor', description: 'who measured it.' }, { name: 'options', description: 'optional authorization and note. A note records a point even when the value did not change.' }],
         returns: 'the stored key result.',
         throws: ['KeyResultNotFound, KeyResultBound for a bound key result, ObjectivesInvalid, ObjectivesClosed.'],
       },
       {
-        signature: 'removeKeyResult(id: KeyResultId, actor: MemberRef): Promise<void>',
+        signature: 'removeKeyResult(id: KeyResultId, actor: MemberRef, authorize?: ObjectiveWriteCheck): Promise<void>',
         description: 'Delete a key result.',
-        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'actor', description: 'who deletes it. An agent cannot delete a key result a human defined.' }],
+        parameters: [{ name: 'id', description: 'key result id.' }, { name: 'actor', description: 'who deletes it. An agent cannot delete a key result a human defined.' }, { name: 'authorize', description: 'optional authorization against the current objective inside the transaction.' }],
         throws: ['KeyResultNotFound, ObjectivesAuthorityDenied, ObjectivesClosed.'],
       },
       {
@@ -3330,32 +3368,64 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether this principal owns the organization.',
       },
       {
-        signature: 'createCircle(input: NewCircle, authorize?: () => void): Promise<Circle>',
+        signature: 'createCircle(input: NewCircle, authorize?: () => void, options?: CircleWriteOptions): Promise<Circle>',
         description: 'Store a circle and mint its coordinator role id. The role row is not written here.',
-        parameters: [{ name: 'input', description: 'name, purpose, responsibility labels, and optional parent.' }, { name: 'authorize', description: 'optional guard that runs inside the transaction before writing.' }],
+        parameters: [{ name: 'input', description: 'name, purpose, responsibility labels, and optional parent.' }, { name: 'authorize', description: 'optional guard that runs inside the transaction before writing.' }, { name: 'options', description: 'optional actor to retain in history.' }],
         returns: 'the stored circle.',
         throws: ['OrgInvalid when a required field is blank or a label is blank or repeated.', 'OrgCircleNotFound when `parent` does not name a circle.', 'OrgClosed when the registry is shutting down.'],
       },
       {
-        signature: 'circle(id: CircleId): Circle | undefined',
+        signature: 'updateCircle(id: CircleId, patch: CirclePatch, authorize?: () => void, options?: CircleWriteOptions): Promise<Circle>',
+        description: 'Update an existing circle\'s name, purpose, domains, or parent.',
+        parameters: [{ name: 'id', description: 'circle to update.' }, { name: 'patch', description: 'fields to update; pass `parent: null` to clear the parent.' }, { name: 'authorize', description: 'optional authorization check run inside the serialized transaction.' }, { name: 'options', description: 'expected current revision and actor to retain in history.' }],
+        returns: 'the updated circle.',
+        throws: ['OrgCircleNotFound when `id` or a specified parent does not exist.', 'OrgInvalid when any supplied field is invalid or reparenting would create a cycle.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'setCircleArchived(id: CircleId, archived: boolean, options: CircleWriteOptions, authorize?: () => void): Promise<Circle>',
+        description: 'Archive an empty leaf or restore a circle whose parent is active.',
+        parameters: [{ name: 'id', description: 'circle to change.' }, { name: 'archived', description: 'whether to set the archive timestamp.' }, { name: 'options', description: 'expected revision and actor to retain in history.' }, { name: 'authorize', description: 'live guard evaluated in the write transaction.' }],
+        returns: 'the stored circle.',
+        throws: ['OrgCircleChangeRefused when the revision or lifecycle precondition has changed.'],
+      },
+      {
+        signature: 'restoreCircleRevision(id: CircleId, revision: number, options: CircleWriteOptions, authorize?: () => void): Promise<Circle>',
+        description: 'Restore descriptive fields and parent from a retained revision without restoring its lifecycle.',
+        parameters: [{ name: 'id', description: 'circle to change.' }, { name: 'revision', description: 'retained historical revision to use.' }, { name: 'options', description: 'expected current revision and actor to retain in history.' }, { name: 'authorize', description: 'live guard evaluated in the write transaction.' }],
+        returns: 'the stored circle at its current or next revision.',
+      },
+      {
+        signature: 'circleHistory(id: CircleId, limit: number, beforeRevision?: number): readonly CircleHistoryEntry[]',
+        description: 'Read exact circle changes in descending revision order.',
+        parameters: [{ name: 'id', description: 'active or archived circle.' }, { name: 'limit', description: 'maximum entries to return.' }, { name: 'beforeRevision', description: 'optional exclusive revision cursor.' }],
+        returns: 'the retained page of changes.',
+      },
+      {
+        signature: 'circle(id: CircleId, includeArchived?: boolean): Circle | undefined',
         description: 'Read one circle.',
-        parameters: [{ name: 'id', description: 'circle to read.' }],
+        parameters: [{ name: 'id', description: 'circle to read.' }, { name: 'includeArchived', description: 'whether to include an archived circle.' }],
         returns: 'the circle, or `undefined` when none has that id.',
         throws: ['OrgClosed when the registry is shutting down.'],
       },
       {
-        signature: 'circles(): readonly Circle[]',
-        description: 'Read every circle in insertion order.',
-        parameters: [],
+        signature: 'circles(includeArchived?: boolean): readonly Circle[]',
+        description: 'Read circles in insertion order.',
+        parameters: [{ name: 'includeArchived', description: 'whether to include archived circles.' }],
         returns: 'the stored circles.',
         throws: ['OrgClosed when the registry is shutting down.'],
       },
       {
-        signature: 'createRole(input: NewRole): Promise<Role>',
+        signature: 'createRole(input: NewRole, authorize?: () => void): Promise<Role>',
         description: 'Store a role in an existing circle.',
-        parameters: [{ name: 'input', description: 'circle, name, purpose, accountabilities, and optional id and template.' }],
+        parameters: [{ name: 'input', description: 'circle, name, purpose, accountabilities, and optional id and template.' }, { name: 'authorize', description: 'recheck admission inside the write transaction.' }],
         returns: 'the stored role.',
         throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgInvalid when a required field or template is blank, or an accountability is blank or repeated.', 'OrgRoleExists when `id` is already stored.', 'OrgClosed when the registry is shutting down.'],
+      },
+      {
+        signature: 'updateRole(id: RoleId, patch: Pick<Role, \'name\' | \'purpose\' | \'accountabilities\'>, authorize?: () => void): Promise<Role>',
+        description: 'Update a role in its original circle.',
+        parameters: [{ name: 'id', description: 'Role identity.' }, { name: 'patch', description: 'Revised name, purpose and responsibilities.' }, { name: 'authorize', description: 'Verify current editing authority at commit.' }],
+        returns: 'The stored role.',
       },
       {
         signature: 'role(id: RoleId): Role | undefined',
@@ -3372,16 +3442,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['OrgCircleNotFound when the circle does not exist.', 'OrgClosed when the registry is shutting down.'],
       },
       {
-        signature: 'assign(roleId: RoleId, member: MemberRef): Promise<Assignment>',
+        signature: 'assign(roleId: RoleId, member: MemberRef, authorize?: () => void): Promise<Assignment>',
         description: 'Open an assignment, closing any open assignment of the same role in the same write.',
-        parameters: [{ name: 'roleId', description: 'role to fill.' }, { name: 'member', description: 'member who fills it.' }],
+        parameters: [{ name: 'roleId', description: 'role to fill.' }, { name: 'member', description: 'member who fills it.' }, { name: 'authorize', description: 'recheck admission inside the write transaction.' }],
         returns: 'the open assignment.',
         throws: ['OrgRoleNotFound when the role does not exist.', 'OrgInvalid when the member is incomplete.', 'OrgAssignmentInvalid when the clock has not moved past the current open assignment.', 'OrgClosed when the registry is shutting down.'],
       },
       {
-        signature: 'handoffAssignment(expected: Assignment, member: MemberRef): Promise<Assignment>',
+        signature: 'handoffAssignment(expected: Assignment, member: MemberRef, authorize?: () => void): Promise<Assignment>',
         description: 'Transfer one seat only while its original assignment is still current. A durable receipt returns the original result on replay, even after later seat changes. A concurrent change before the first successful transfer, even away and back to the expected member, rejects without writing.',
-        parameters: [{ name: 'expected', description: 'exact open assignment that was approved for handoff.' }, { name: 'member', description: 'successor of the assignment.' }],
+        parameters: [{ name: 'expected', description: 'exact open assignment that was approved for handoff.' }, { name: 'member', description: 'successor of the assignment.' }, { name: 'authorize', description: 'recheck admission inside the write transaction.' }],
         returns: 'successor assignment, with the previous assignment closed atomically.',
         throws: ['OrgAssignmentInvalid when the expected assignment is stale or the clock has not advanced.'],
       },
@@ -3393,9 +3463,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['OrgAssignmentInvalid when the role is occupied.', 'OrgRoleNotFound when the role does not exist.', 'OrgClosed when the registry is shutting down.'],
       },
       {
-        signature: 'endAssignment(roleId: RoleId): Promise<Assignment>',
+        signature: 'endAssignment(roleId: RoleId, authorize?: () => void): Promise<Assignment>',
         description: 'Set `until` on the role\'s open assignment.',
-        parameters: [{ name: 'roleId', description: 'role to vacate.' }],
+        parameters: [{ name: 'roleId', description: 'role to vacate.' }, { name: 'authorize', description: 'recheck admission inside the write transaction.' }],
         returns: 'the assignment that was closed.',
         throws: ['OrgRoleNotFound when the role does not exist.', 'OrgAssignmentInvalid when the role has no open assignment, or the clock has not moved past it.', 'OrgClosed when the registry is shutting down.'],
       },
@@ -3981,6 +4051,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'session', description: 'trusted Session id. Forks and parent Sessions are never followed.' }],
         returns: 'the recorded resident id, or undefined when the Session has no thread binding.',
       },
+      {
+        signature: 'preparedParent?(session: Session, parentId: SessionId): SessionHeader | undefined',
+        description: 'Read an immutable parent header prepared for this exact Session lifecycle.',
+        parameters: [{ name: 'session', description: 'the descendant whose access preparation owns the evidence.' }, { name: 'parentId', description: 'ancestor identity requested by the authority walk.' }],
+        returns: 'the previously validated header, if available.',
+      },
     ],
   },
   {
@@ -4010,11 +4086,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ResidentChartersClosed when the charter service is shutting down.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'CharterRevisionConflict when the base revision is stale.', 'ResidentInputInvalid, CharterInvalid, or CharterVerificationFailed when candidate validation fails.'],
       },
       {
-        signature: 'applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView>',
+        signature: 'applyCharterProposal(id: CharterProposalId, approval: ApprovalRef, expectedResidentId?: ResidentId): Promise<ResidentView>',
         description: 'Apply a stored proposal against its original base through the normal approval checks.',
-        parameters: [{ name: 'id', description: 'proposal to apply.' }, { name: 'approval', description: 'the human approval for applying the proposal.' }],
+        parameters: [{ name: 'id', description: 'proposal to apply.' }, { name: 'approval', description: 'the human approval for applying the proposal.' }, { name: 'expectedResidentId', description: 'required proposal owner when applying from a resident profile.' }],
         returns: 'the resident with the new applied charter.',
         throws: ['ResidentChartersClosed when the charter service is shutting down.', 'CharterProposalNotFound when no proposal has this id.', 'CharterRevisionConflict when the base revision is stale. The draft stays stored.', 'ResidentArchived, CharterApprovalRejected, CharterInvalid, or CharterVerificationFailed on refusal.'],
+      },
+      {
+        signature: 'getCharterProposal(id: CharterProposalId, residentId: ResidentId): { baseRevision: number; reason: string; charter: Charter } | undefined',
+        description: 'Read a draft belonging to the authorized resident.',
+        parameters: [{ name: 'id', description: 'proposal identity.' }, { name: 'residentId', description: 'authorized resident.' }],
+        returns: 'matching draft data, if present.',
       },
     ],
   },
@@ -4424,6 +4506,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the pinned template, or undefined when progress or that version is missing.',
       },
       {
+        signature: 'personaForAssembly(requisitionId: RequisitionId): PageRef | undefined',
+        description: 'Find the persona page saved for an in-progress or completed assembly.',
+        parameters: [{ name: 'requisitionId', description: 'requisition whose assembly created the page.' }],
+        returns: 'the durable page reference once that step has completed.',
+      },
+      {
         signature: 'list(): readonly RoleTemplate[]',
         description: 'Read the latest version of every template.',
         parameters: [],
@@ -4515,6 +4603,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Delete one task belonging to the selected Session, leaving queued messages intact.\n\nThe row is removed: the task no longer schedules, leaves `list` and `catalog`, and its saved delivery records go with it. A task bound to a Session a delegated child owns stays deletable even though creation and timing edits refuse that binding, so a task stored before that rule existed remains removable.',
         parameters: [{ name: 'request', description: 'Session and exact task identity.' }, { name: 'signal', description: 'Optional cancellation checked before persistence begins, including after FIFO waits.' }],
         returns: 'Whether that Session owned a deleted task. Cancellation does not roll back an in-flight write.',
+      },
+      {
+        signature: '@Remote({ resources: { session: request => request.sessionId } }) async setPaused(request: SchedulePauseRequest, signal?: AbortSignal): Promise<SchedulePauseResult>',
+        description: 'Pause a retained active task, or resume it at its next future recurrence. A past-due one-shot reminder becomes ready immediately after a resume.',
+        parameters: [{ name: 'request', description: 'original Session, task id, and desired pause state.' }, { name: 'signal', description: 'cancels before the serialized write begins.' }],
+        returns: 'the stored pause state, or a refusal that did not change the task.',
+      },
+      {
+        signature: '@Remote({ resources: { session: request => request.sessionId } }) async setTrashed(request: ScheduleTrashRequest, signal?: AbortSignal): Promise<{ readonly stored: boolean }>',
+        description: 'Trash or restore a task and its retained records. A restored overdue one-shot becomes due immediately.',
+        parameters: [{ name: 'request', description: 'original Session, task id, and desired trash state.' }, { name: 'signal', description: 'cancels before the serialized write.' }],
+        returns: 'whether the requested state is stored.',
+      },
+      {
+        signature: '@Remote({ resources: { session: request => request.sessionId } }) async runNow(request: ScheduleRunNowRequest, signal?: AbortSignal): Promise<ScheduleRunNowResult>',
+        description: 'Deliver one reminder immediately. A recorder crash or failed inbox flush leaves an unconfirmed admission so another request cannot send it again by accident.',
+        parameters: [{ name: 'request', description: 'original Session, task, new request id, and last observed request id.' }, { name: 'signal', description: 'cancels before admission. An accepted delivery settles independently of the caller.' }],
+        returns: 'a persisted receipt outcome, an unconfirmed admission, or a refusal before admission.',
       },
       {
         signature: '@Remote(\'update\') async update(request: ScheduleUpdateRequest, signal?: AbortSignal): Promise<ScheduleUpdateResult>',
@@ -5120,6 +5226,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['if a session with `id` already exists, metadata is not a plain lossless-JSON record with valid scalar fields, or `meta.cwd` is a non-absolute path.'],
       },
       {
+        signature: 'async prepareAgentUse(session: Session, signal: AbortSignal): Promise<void>',
+        description: 'Await Host access preparation for the exact Agent Session before publishing it.',
+        parameters: [{ name: 'session', description: 'detached, immutable Session header and its prepared log.' }, { name: 'signal', description: 'Agent initialization cancellation.' }],
+        returns: 'once every preparation listener has finished.',
+      },
+      {
         signature: 'enter(session: Session): () => void',
         description: 'Enter a prepared session into the store: install the module-private append publication hooks and add it to the store. Returns the DETACH disposer (hooks + store removal). Does NOT emit `session/created` — the caller yields this disposer inside its effect and THEN calls announce, so a throwing `session/created` listener rolls the attach back instead of leaking it.\n\nRe-checks the id for a duplicate: `prepare` and `enter` are public cross-package primitives and a caller may interleave arbitrary work (or another create) between them, so a stale prepared session must NOT overwrite a live store entry of the same id — its detach disposer would later delete the REAL session. The create convenience and the agent factory call the two back-to-back so they never trip this, but the public API cannot assume that.',
         parameters: [{ name: 'session', description: 'a {@link prepare}d session not yet in the store.' }],
@@ -5616,9 +5728,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>',
         description: 'Store a message, then deliver to mentioned residents and residents whose `respond` duty covers the channel. The message is stored before any delivery, and delivery never throws: each target\'s outcome is in `deliveries`.\n\nWith `ctx.duties` mounted, each target goes through duty admission as its own `chat` TriggerEvent and receives the message only when admitted (the duty pipeline writes that delivery; this package writes none). Every dropped or deferred target is skipped, including mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message; duty-only targets are skipped with `duties-unavailable` because admission cannot run.',
-        parameters: [{ name: 'author', description: 'verified caller. Stored as the author and the only identity trusted: nothing in `request` can set or override it. Must be a channel member.' }, { name: 'request', description: 'channel, content, and optional refs. `task` refs are written only by `convertToTask`.' }],
+        parameters: [{ name: 'author', description: 'verified caller. Stored as the author and the only identity trusted: nothing in `request` can set or override it. Must be a channel member.' }, { name: 'request', description: 'channel, optional references and files, and text. At least one of text, file, or content reference is required.' }],
         returns: 'the stored message, the aggregate TriggerEvent, and per-resident results.',
-        throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when the author is not in the channel.', 'SpaceChatError `content-invalid` when content is blank.', 'SpaceChatError `refs-invalid` when a reference id is blank or a `task` ref is supplied.'],
+        throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when the author is not in the channel.', 'SpaceChatError `content-invalid` when text, files, and content references are all absent.', 'SpaceChatError `refs-invalid` when a reference id is blank or a `task` ref is supplied.'],
       },
       {
         signature: 'messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[]',
@@ -5626,6 +5738,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'channelId', description: 'channel to read.' }, { name: 'actor', description: 'verified caller. Must be a channel member.' }],
         returns: 'stored messages.',
         throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when `actor` is not in the channel.'],
+      },
+      {
+        signature: 'unreadCounts(actor: Extract<MemberRef, { kind: \'human\' }>): ReadonlyMap<ChannelId, number>',
+        description: 'Count messages by other authors after the caller\'s read position in each of their channels.',
+        parameters: [{ name: 'actor', description: 'verified human whose own counts are read.' }],
+        returns: 'current unread counts by accessible channel.',
+      },
+      {
+        signature: 'markRead(channelId: ChannelId, through: ChatMessageId, actor: Extract<MemberRef, { kind: \'human\' }>, authorize?: () => void): Promise<number>',
+        description: 'Advance the caller\'s position through a message in their channel, including that message.',
+        parameters: [{ name: 'channelId', description: 'channel the caller has read.' }, { name: 'through', description: 'message in that channel, ordered as in the timeline.' }, { name: 'actor', description: 'verified human whose position can advance.' }, { name: 'authorize', description: 'optional live authorization recheck at publication.' }],
+        returns: 'remaining unread count in the acknowledged channel.',
       },
       {
         signature: 'convertToTask(messageId: ChatMessageId, actor: MemberRef, spaceId: string, title?: string): Promise<ConvertToTaskResult>',
@@ -5683,7 +5807,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
-        signature: '@Remote(\'listSpaces\') listSpaces(request: { readonly actorId: string | null }): SpaceListValue',
+        signature: '@Remote(\'listSpaces\') listSpaces(request: { readonly actorId: string | null; readonly includeArchived?: boolean }): SpaceListValue',
         description: 'List spaces visible to the requested actor.',
         parameters: [{ name: 'request', description: 'actor whose memberships determine visibility.' }],
         returns: 'stored spaces.',
@@ -5809,6 +5933,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the committed authorized project overview.',
       },
       {
+        signature: '@Remote(\'startProjectPlanning\') async startProjectPlanning(request: { projectId: string; agentId: string; requestId: string }): Promise<{ sessionId: string }>',
+        description: 'Open the bound planner\'s native Session and admit a retry-safe kickoff turn.',
+        parameters: [{ name: 'request', description: 'Project, selected agent and creation request identity.' }],
+        returns: 'Native Session identity.',
+      },
+      {
+        signature: '@Remote(\'getProjectPlanningSession\') async getProjectPlanningSession(request: { projectId: string }): Promise<{ sessionId: string | null }>',
+        description: 'Find the retained planning conversation after reloading the project.',
+        parameters: [{ name: 'request', description: 'Project page to inspect.' }],
+        returns: 'Authorized planning Session identity if one exists.',
+      },
+      {
+        signature: '@Remote(\'adoptProjectPlan\') async adoptProjectPlan(request: { projectId: string expectedRevision: number draftVersion: number milestoneIds: readonly string[] taskBlueprintIds: readonly string[] requestId: string }): Promise<{ plan: StructuredPlanState }>',
+        description: 'Publish the selected draft milestones and create their approved task pages.',
+        parameters: [{ name: 'request', description: 'Immutable draft, selection, displayed revision and retry identity.' }],
+        returns: 'Current plan after adoption.',
+      },
+      {
         signature: '@Remote(\'applyStructuredPlan\') async applyStructuredPlan(request: Omit<PlanApplyRequest, \'actorId\'>): Promise<{ plan: StructuredPlanState }>',
         description: 'Apply a formal plan lifecycle operation as the authenticated local space owner.',
         parameters: [{ name: 'request', description: 'plan owner page, operation, and displayed plan revision.' }],
@@ -5929,7 +6071,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the attachment\'s immutable page/revision reference and display metadata.',
       },
       {
-        signature: '@Remote(\'deletePage\') async deletePage(request: SpacePageRequest): Promise<SpaceDeletedValue>',
+        signature: '@Remote(\'deletePage\') async deletePage(request: SpacePageRequest & { readonly trashOnly?: boolean }): Promise<SpaceDeletedValue>',
         description: 'Delete a page. A mounted file\'s bytes stay on disk.',
         parameters: [{ name: 'request', description: 'page id.' }],
         returns: 'whether a page was stored.',
@@ -5989,9 +6131,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'bounded direct entries and whether additional entries were omitted.',
       },
       {
-        signature: '@Remote(\'readProject\') async readProject(request: SpaceProjectPathRequest): Promise<SpaceProjectFileValue>',
+        signature: '@Remote(\'readProject\') async readProject(request: SpaceProjectPathRequest, signal?: AbortSignal): Promise<SpaceProjectFileValue>',
         description: 'Read one project source directly, retaining its original bytes and exact loaded digest.',
-        parameters: [{ name: 'request', description: 'authorized mount and file path.' }],
+        parameters: [{ name: 'request', description: 'authorized mount and file path.' }, { name: 'signal', description: 'cancels a superseded file preview.' }],
         returns: 'bounded content, an optional Office preview, and the save precondition.',
       },
       {
@@ -6079,16 +6221,58 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored space.',
       },
       {
-        signature: '@Remote(\'inviteMember\') async inviteMember(request: { readonly spaceId: string readonly actorId: string | null readonly name: string readonly role: \'owner\' | \'admin\' | \'member\' | \'guest\' readonly password: string }): Promise<{ member: Pick<CredentialRecord, \'spaceId\' | \'principalId\' | \'name\' | \'role\'> & { id: string } }>',
-        description: 'Create a password credential after checking the inviting member.',
-        parameters: [{ name: 'request', description: 'inviting actor, name, role, and password.' }],
-        returns: 'the member without the password.',
+        signature: '@Remote(\'deleteSpace\') async deleteSpace(request: { readonly spaceId: string }): Promise<SpaceValue & { readonly deleted: true }>',
+        description: 'Soft-delete a space by archiving it and sweeping its expired trash.',
+        parameters: [{ name: 'request', description: 'space id to delete.' }],
+        returns: 'the archived space record and deleted flag.',
       },
       {
-        signature: '@Remote(\'login\') async login(request: { readonly spaceId: string; readonly name: string; readonly password: string }): Promise<{ token: string principalId: string role: CredentialRecord[\'role\'] name: string }>',
-        description: 'Authenticate a space member and issue a session token.',
-        parameters: [{ name: 'request', description: 'space, name, and password.' }],
-        returns: 'a sign-in token.',
+        signature: '@Remote(\'restoreDeletedSpace\') async restoreDeletedSpace(request: { readonly spaceId: string }): Promise<{ space: SpaceSnapshot[\'space\'] }>',
+        description: 'Restore a soft-deleted Space to the status it had before deletion.',
+        parameters: [{ name: 'request', description: 'Local owner\'s Space.' }],
+        returns: 'Restored Space.',
+      },
+      {
+        signature: '@Remote(\'trashTask\') async trashTask(request: SpacePageRequest): Promise<SpacePageOnlyValue>',
+        description: 'Move a task page to the trash.',
+        parameters: [{ name: 'request', description: 'task page id.' }],
+        returns: 'the trashed task page.',
+      },
+      {
+        signature: '@Remote(\'untrashTask\') async untrashTask(request: SpacePageRequest): Promise<SpacePageOnlyValue>',
+        description: 'Restore a trashed task page.',
+        parameters: [{ name: 'request', description: 'task page id.' }],
+        returns: 'the restored task page.',
+      },
+      {
+        signature: '@Remote(\'purgeTask\') async purgeTask(request: SpacePageRequest): Promise<SpaceDeletedValue>',
+        description: 'Permanently delete a task page.',
+        parameters: [{ name: 'request', description: 'task page id.' }],
+        returns: 'whether the task page was deleted.',
+      },
+      {
+        signature: '@Remote(\'archiveProject\') async archiveProject(request: { readonly pageId: string readonly archived: boolean readonly expectedRevision: number readonly requestId: string }): Promise<{ project: ProjectOverview }>',
+        description: 'Archive or restore a project page.',
+        parameters: [{ name: 'request', description: 'project page id and target archived state.' }],
+        returns: 'the updated project page.',
+      },
+      {
+        signature: '@Remote(\'inviteMember\') async inviteMember(request: { readonly spaceId: string readonly actorId: string | null readonly name: string readonly role: \'owner\' | \'admin\' | \'member\' | \'guest\' readonly password: string readonly email?: string }): Promise<{ member: Pick<CredentialRecord, \'spaceId\' | \'principalId\' | \'name\' | \'role\' | \'email\'> & { id: string } }>',
+        description: 'Create a Space member with a legacy password or a temporary email credential.',
+        parameters: [{ name: 'request', description: 'inviting actor, member identity, role, and initial password.' }],
+        returns: 'the member without its password.',
+      },
+      {
+        signature: '@Remote(\'verifyInvitation\') verifyInvitation(request: { readonly spaceId: string; readonly email: string; readonly password: string }): { verified: true }',
+        description: 'Verify an email invitation without issuing a token.',
+        parameters: [{ name: 'request', description: 'Space, invitee address, and temporary password.' }],
+        returns: 'the confirmation needed to show the password replacement form.',
+      },
+      {
+        signature: '@Remote(\'login\') async login(request: { readonly spaceId: string readonly name: string readonly password: string readonly replacement?: string }): Promise<{ token: string principalId: string role: CredentialRecord[\'role\'] name: string }>',
+        description: 'Authenticate a Space member, replacing the temporary password first when required.',
+        parameters: [{ name: 'request', description: 'Space, login name or email, current password, and optional replacement.' }],
+        returns: 'the authenticated member and token.',
       },
       {
         signature: '@Remote(\'whoami\') whoami(request: { readonly token: string }): { member: { spaceId: string principalId: string role: CredentialRecord[\'role\'] name: string } | null }',
@@ -6125,9 +6309,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the exact review or the real task attempt started on that same page.',
       },
       {
-        signature: '@Remote(\'taskSessions\') async taskSessions(request: { readonly agentId: string; readonly actorId: string }): Promise<SpaceTaskSessionsValue>',
+        signature: '@Remote(\'taskSessions\') async taskSessions(request: { readonly agentId: string readonly actorId: string readonly forExecution?: boolean }): Promise<SpaceTaskSessionsValue>',
         description: 'Read real conversation choices without opening or replacing their agents.',
-        parameters: [{ name: 'request', description: 'AI member and the person who owns the conversation history.' }],
+        parameters: [{ name: 'request', description: 'AI member, conversation owner, and whether Work needs directory compatibility.' }],
         returns: 'persisted session titles and current execution availability.',
       },
       {
@@ -6143,7 +6327,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the submitted run.',
       },
       {
-        signature: '@Remote(\'sweepTrash\') async sweepTrash(request: { readonly spaceId: string; readonly now: string }): Promise<{ purged: number }>',
+        signature: '@Remote(\'sweepTrash\') async sweepTrash(request: { readonly spaceId: string; readonly now: string; readonly all?: boolean }): Promise<{ purged: number }>',
         description: 'Purge retained pages whose trash period has expired.',
         parameters: [{ name: 'request', description: 'space and the instant used to expire trash older than 30 days.' }],
         returns: 'how many pages were purged.',
@@ -6191,10 +6375,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the database and its first view.',
       },
       {
-        signature: '@Remote(\'saveView\') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: \'bar\' | \'line\' | \'donut\' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: string readonly config?: ViewConfig | null readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>',
+        signature: '@Remote(\'saveView\') async saveView(request: { readonly titleName?: string | null readonly titleIcon?: string | null readonly actorId: string readonly showAssignee?: boolean readonly chartType?: \'bar\' | \'line\' | \'donut\' readonly chartPropertyId?: string | null readonly spaceId: string readonly databasePageId: string readonly viewId?: string readonly name: string readonly kind: string readonly config?: ViewConfig | null readonly filterPropertyId: string | null readonly filterEquals: string | null readonly sortPropertyId: string | null readonly sortDirection?: \'asc\' | \'desc\' readonly groupPropertyId?: string | null }): Promise<{ view: ViewRecord & { id: string } }>',
         description: 'Create or update a named view without replacing other views. A kind without a registered validator is refused, and `config` is validated against its kind; omitting `config` keeps the stored configuration of an unchanged kind, and changing the kind resets it to null. The verified Space form editor owns saved form configuration.',
         parameters: [{ name: 'request', description: 'view fields.' }],
         returns: 'the stored view.',
+      },
+      {
+        signature: '@Remote(\'deleteView\') async deleteView(request: { readonly databasePageId: string readonly viewId: string readonly actorId: string }): Promise<{ deleted: boolean }>',
+        description: 'Remove a saved view from an authorized database.',
+        parameters: [{ name: 'request', description: 'database, view, and acting member.' }],
+        returns: 'whether the view was removed.',
       },
       {
         signature: '@Remote(\'submitForm\') async submitForm(request: { readonly databasePageId: string readonly title: string readonly values: readonly { propertyId: string text: string }[] readonly actorId: string | null }): Promise<{ page: PageRecord & { id: string } }>',
@@ -6311,7 +6501,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the detached mount.',
       },
       {
-        signature: '@Remote(\'updateSettings\') async updateSettings(request: { readonly spaceId: string readonly expectedRevision: number readonly memberCanReadInherited?: boolean readonly memberCanWriteOwn?: boolean readonly orgStructureMinRole?: \'admin\' | \'owner\' readonly agentMayStartRuns?: boolean readonly residency?: string readonly samlMetadataUrl?: string readonly scimEndpoint?: string readonly auditEnabled?: boolean readonly directoryUrl?: string readonly inputUsdPerMillion?: number readonly outputUsdPerMillion?: number readonly confirm?: { purge: \'auto\' | \'confirm\' share: \'auto\' | \'confirm\' publish: \'auto\' | \'confirm\' crossSpace: \'auto\' | \'confirm\' edit: \'auto\' | \'confirm\' move: \'auto\' | \'confirm\' restore: \'auto\' | \'confirm\' } }): Promise<{ revision: number }>',
+        signature: '@Remote(\'updateSettings\') async updateSettings(request: { readonly spaceId: string readonly expectedRevision: number icon?: string | null readonly accent?: \'indigo\' | \'violet\' | \'teal\' | \'green\' | \'amber\' | \'rose\' readonly purpose?: string readonly boardWipLimits?: NonNullable<SpaceSettings[\'boardWipLimits\']> readonly memberCanReadInherited?: boolean readonly memberCanWriteOwn?: boolean readonly orgStructureMinRole?: \'admin\' | \'owner\' readonly agentMayStartRuns?: boolean readonly residency?: string readonly samlMetadataUrl?: string readonly scimEndpoint?: string readonly auditEnabled?: boolean readonly directoryUrl?: string readonly inputUsdPerMillion?: number readonly outputUsdPerMillion?: number readonly confirm?: { purge: \'auto\' | \'confirm\' share: \'auto\' | \'confirm\' publish: \'auto\' | \'confirm\' crossSpace: \'auto\' | \'confirm\' edit: \'auto\' | \'confirm\' move: \'auto\' | \'confirm\' restore: \'auto\' | \'confirm\' } }): Promise<{ revision: number }>',
         description: 'Apply settings with optimistic revision checking.',
         parameters: [{ name: 'request', description: 'settings patch.' }],
         returns: 'the new revision.',
@@ -6571,6 +6761,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored space.',
       },
       {
+        signature: 'async setDeleted(spaceId: string, deleted: boolean): Promise<Stored<SpaceRecord>>',
+        description: 'Hide a Space from both ordinary and archived listings, or undo its soft deletion.',
+        parameters: [{ name: 'spaceId', description: 'Local owner\'s Space.' }, { name: 'deleted', description: 'Whether to hide the Space and retain its content for recovery.' }],
+        returns: 'Current stored Space.',
+      },
+      {
         signature: 'async appendRevision( pageId: string, expectedHeadId: string, body: { text?: string | null; digest?: string | null }, options: RevisionOptions = {}, ): Promise<Stored<RevisionRecord>>',
         description: 'Append a revision when the caller still sees the current head.',
         parameters: [{ name: 'pageId', description: 'page to revise.' }, { name: 'expectedHeadId', description: 'head the caller read.' }, { name: 'body', description: 'next text or digest.' }, { name: 'options', description: 'revision metadata and optional serialized filesystem writer.' }],
@@ -6699,6 +6895,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Publish the idempotent task page for a previously committed Send.',
         parameters: [{ name: 'dispatchId', description: 'reserved send receipt.' }],
         returns: 'task page identity, also persisted on the receipt.',
+      },
+      {
+        signature: 'listTeamDispatches(spaceId: string, actorId: string): Array<Pick<TeamDispatchRecord, \'requestId\' | \'targetPrincipalId\' | \'taskPageId\' | \'runId\' | \'state\' | \'updatedAt\'> & { id: string }>',
+        description: 'Read the sender\'s dispatch status and currently readable tasks in one Space.',
+        parameters: [{ name: 'spaceId', description: 'Space containing the messages.' }, { name: 'actorId', description: 'authenticated sender.' }],
+        returns: 'operation and execution identities, ordered by the latest receipt update.',
       },
       {
         signature: 'getTeamDispatch(id: string): TeamDispatchRecord & { id: string }',
@@ -6879,20 +7081,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'stored receipts.',
       },
       {
-        signature: 'async inviteMember( spaceId: string, actorId: string | null, name: string, role: CredentialRecord[\'role\'], password: string, ): Promise<Pick<CredentialRecord, \'spaceId\' | \'principalId\' | \'name\' | \'role\'> & { id: string }>',
-        description: 'Add a person who can sign in. The first owner can be created by the host. Later invitations require an owner.',
-        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'actorId', description: 'inviting principal, or null for the host.' }, { name: 'name', description: 'unique name in the space.' }, { name: 'role', description: 'owner, member, or viewer.' }, { name: 'password', description: 'at least 4 characters.' }],
-        returns: 'the stored credential without its hash.',
+        signature: 'async inviteMember( spaceId: string, actorId: string | null, name: string, role: CredentialRecord[\'role\'], password: string, email?: string, ): Promise<Pick<CredentialRecord, \'spaceId\' | \'principalId\' | \'name\' | \'role\' | \'email\'> & { id: string }>',
+        description: 'Add a person who can sign in. The first owner can be created by the host. Space owners can grant any role. Admins can issue email invitations for members and guests.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'actorId', description: 'inviting principal, or null for the host.' }, { name: 'name', description: 'display name for email accounts or login name for legacy accounts.' }, { name: 'role', description: 'assigned Space role.' }, { name: 'password', description: 'initial password. Email invitations require a replacement before sign-in.' }, { name: 'email', description: 'optional address used to sign in without sending mail.' }],
+        returns: 'the stored login information without its password.',
       },
       {
-        signature: 'async login(spaceId: string, name: string, password: string): Promise<{ token: string principalId: string role: CredentialRecord[\'role\'] name: string }>',
-        description: 'Sign a member in.',
-        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'name', description: 'member name.' }, { name: 'password', description: 'password.' }],
+        signature: 'verifyInvitation(spaceId: string, email: string, password: string): void',
+        description: 'Verify an active email invitation without issuing any Space authority.',
+        parameters: [{ name: 'spaceId', description: 'Space holding the invitation.' }, { name: 'email', description: 'invited address.' }, { name: 'password', description: 'temporary password.' }],
+      },
+      {
+        signature: 'async login(spaceId: string, name: string, password: string, replacement?: string): Promise<{ token: string principalId: string role: CredentialRecord[\'role\'] name: string }>',
+        description: 'Sign in with an existing password or replace a verified temporary password before signing in.',
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'name', description: 'credential name or invited email address.' }, { name: 'password', description: 'current password.' }, { name: 'replacement', description: 'optional permanent password for an email invitation.' }],
         returns: 'a token that later calls can pass as the actor.',
       },
       {
         signature: 'whoami(token: string): { spaceId: string; principalId: string; role: CredentialRecord[\'role\']; name: string } | undefined',
-        description: 'Resolve a login token.',
+        description: 'Resolve a login token while its membership remains active.',
         parameters: [{ name: 'token', description: 'token returned by {@link login}.' }],
         returns: 'the member, or undefined.',
       },
@@ -7169,6 +7376,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored view.',
       },
       {
+        signature: 'async deleteView(databasePageId: string, viewId: string, actorId: string): Promise<boolean>',
+        description: 'Remove a saved view after checking write access to its current database.',
+        parameters: [{ name: 'databasePageId', description: 'database open in the caller\'s view.' }, { name: 'viewId', description: 'saved view to remove.' }, { name: 'actorId', description: 'authorized Space member.' }],
+        returns: 'whether a view was removed.',
+      },
+      {
         signature: 'registerViewKind(kind: string, spec: ViewKindSpec): () => void',
         description: 'Add a saved-view kind that the Host accepts on write. Saved views of a kind without a registered validator stay stored unchanged and cannot be rewritten.',
         parameters: [{ name: 'kind', description: 'lowercase kebab-case kind name; built-in and already registered kinds are refused.' }, { name: 'spec', description: 'configuration validator and property-reference locations.' }],
@@ -7250,6 +7463,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Apply one logical project mutation; request retries do not repeat the mutation.',
         parameters: [{ name: 'input', description: 'project mutation with durable request identity.' }, { name: 'authorize', description: 'optional live delegation check; omitted for trusted host calls.' }],
         returns: 'current authorized project overview.',
+      },
+      {
+        signature: 'captureTask(input: { readonly spaceId: string readonly actorId: string readonly requestId: string readonly title: string readonly inboxProjectTitle: string }, authorize?: () => void): Promise<{ readonly id: string; readonly projectId: string }>',
+        description: 'File an unassigned queued task in the Space\'s reserved Inbox project. The first capture creates the project with the supplied title. A failed task write can leave that project available for retry. Reuse the request id with the same task title after an unknown outcome.',
+        parameters: [{ name: 'input', description: 'Space, actor, request identity, task title, and first-use project title.' }, { name: 'authorize', description: 'current authority check before preparing or publishing either page.' }],
+        returns: 'the task page and its reserved project identity.',
+      },
+      {
+        signature: 'createInboxTask(input: { readonly spaceId: string readonly actorId: string readonly requestId: string readonly title: string readonly inboxProjectTitle: string readonly text?: string | null readonly assigneeAgentId?: string | null readonly taskAgreement?: NonNullable<CreatePageInput[\'taskAgreement\']> }, authorize?: () => void): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord>; projectId: string }>',
+        description: 'File an Inbox task with its initial agreement and body.',
+        parameters: [{ name: 'input', description: 'checked Space and actor, retry identity, and the task fields.' }, { name: 'authorize', description: 'optional live delegation check.' }],
+        returns: 'the created task, body revision, and reserved project identity.',
+      },
+      {
+        signature: 'createInboxDraft(input: { readonly spaceId: string readonly actorId: string readonly requestId: string readonly title: string readonly inboxProjectTitle: string readonly text: string /** Titles the caller may have used for the same request in another language. */ readonly retryTitles: readonly string[] }, authorize?: () => void): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }>',
+        description: 'Publish an unassigned private draft in the reserved Inbox project. A retry accepts known translated titles for the same draft and returns a previously published unfiled draft without moving it.',
+        parameters: [{ name: 'input', description: 'checked Space, author, stable creation request, draft body, and first-use project title.' }, { name: 'authorize', description: 'current authority check before publishing the project or the draft.' }],
+        returns: 'the draft page and its head revision.',
       },
       {
         signature: 'projectOverview(projectId: string, actorId: string, scope?: (pageId: string) => boolean): ProjectOverview',
@@ -7479,9 +7710,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'pages, their readable heads and displayed pins, agents, comments, links, and task progress. Full history is paged separately.',
       },
       {
-        signature: 'async setAudience(pageId: string, audience: \'space\' | \'private\' | \'team\', actorId: string | null): Promise<void>',
+        signature: 'pageAudience(pageId: string): \'space\' | \'private\' | \'team\'',
+        description: 'Read a page\'s stored audience before applying inherited ACL.',
+        parameters: [{ name: 'pageId', description: 'existing page.' }],
+        returns: 'its audience, using the inherited Space default for pages without metadata.',
+      },
+      {
+        signature: 'async setAudience(pageId: string, audience: \'space\' | \'private\' | \'team\', actorId: string | null, authorize?: () => void): Promise<void>',
         description: 'Hide private pages from other members. Missing meta stays visible to the space.',
-        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'audience', description: 'who can see it in lists.' }, { name: 'actorId', description: 'editor.' }],
+        parameters: [{ name: 'pageId', description: 'page id.' }, { name: 'audience', description: 'who can see it in lists.' }, { name: 'actorId', description: 'editor.' }, { name: 'authorize', description: 'optional current page authority and comparison checked before publication.' }],
       },
       {
         signature: 'async editComment(commentId: string, body: string, actorId: string, expectedBody: string): Promise<Stored<CommentRecord>>',
@@ -7545,9 +7782,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored run.',
       },
       {
-        signature: 'visibleSpaces(actorId: string | null): Stored<SpaceRecord>[]',
+        signature: 'visibleSpaces(actorId: string | null, includeArchived: boolean = false): Stored<SpaceRecord>[]',
         description: 'Spaces the actor may list. A null actor is the host and sees every space that is not archived.',
-        parameters: [{ name: 'actorId', description: 'principal id, or null for the host.' }],
+        parameters: [{ name: 'actorId', description: 'principal id, or null for the host.' }, { name: 'includeArchived', description: 'include archived Spaces accessible to the actor.' }],
         returns: 'spaces.',
       },
       {
@@ -7557,7 +7794,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the existing or new space.',
       },
       {
-        signature: 'async updateSettings(spaceId: string, expectedRevision: number, patch: Partial<Pick<SpaceRecord[\'settings\'], \'memberCanReadInherited\' | \'memberCanWriteOwn\' | \'orgStructureMinRole\' | \'agentMayStartRuns\' | \'confirm\' | \'residency\' | \'samlMetadataUrl\' | \'scimEndpoint\' | \'scimToken\' | \'directoryUrl\' | \'inputUsdPerMillion\' | \'outputUsdPerMillion\' | \'auditEnabled\'>>): Promise<Stored<SpaceRecord>>',
+        signature: 'async updateSettings(spaceId: string, expectedRevision: number, patch: Partial<Pick<SpaceRecord[\'settings\'], \'icon\' | \'accent\' | \'purpose\' | \'boardWipLimits\' | \'memberCanReadInherited\' | \'memberCanWriteOwn\' | \'orgStructureMinRole\' | \'agentMayStartRuns\' | \'confirm\' | \'residency\' | \'samlMetadataUrl\' | \'scimEndpoint\' | \'scimToken\' | \'directoryUrl\' | \'inputUsdPerMillion\' | \'outputUsdPerMillion\' | \'auditEnabled\'>>): Promise<Stored<SpaceRecord>>',
         description: 'Replace settings when the caller still has the current revision.',
         parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'expectedRevision', description: 'revision the caller read.' }, { name: 'patch', description: 'fields that can change. Agent and guest default read stay `none`.' }],
         returns: 'the stored space.',
@@ -7599,7 +7836,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'async removeMember(spaceId: string, actorId: string, principalId: string): Promise<MemberRecord>',
-        description: 'Remove a member without deleting the row.',
+        description: 'Remove a member, retain the membership record, and revoke its existing sign-ins.',
         parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'actorId', description: 'owner or admin.' }, { name: 'principalId', description: 'member to remove.' }],
         returns: 'the stored membership.',
       },
@@ -7730,9 +7967,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '`appended`, `unchanged`, or `conflict`.',
       },
       {
-        signature: 'async sweepTrash(spaceId: string, now: string): Promise<number>',
+        signature: 'async sweepTrash(spaceId: string, now: string, selection?: { readonly pageId?: string }): Promise<number>',
         description: 'Purge trash older than 30 days, preserving retained task-candidate, acceptance, and delivery evidence.',
-        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'now', description: 'comparison instant.' }],
+        parameters: [{ name: 'spaceId', description: 'space id.' }, { name: 'now', description: 'comparison instant.' }, { name: 'selection', description: 'optional subset of trashed items to permanently remove.' }],
         returns: 'how many pages were purged.',
       },
       {
@@ -8581,9 +8818,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the exact disposer that unregisters the tool.',
       },
       {
-        signature: 'restrict(filter: ToolRestriction): () => void',
-        description: 'Restrict global tools for the calling agent scope. Empty filters, unknown names, scope-local names, and reserved transport names fail. Restrictions intersect; scoped registrations remain visible.',
-        parameters: [{ name: 'filter', description: 'global-tool mask: `allow` (keep only) and/or `deny` (remove).' }],
+        signature: 'restrict(filter: ToolRestriction, options?: { readonly includeLocal?: boolean }): () => void',
+        description: 'Restrict inherited tools for the calling Agent scope. Opt in to `includeLocal` to apply the same restriction to registrations owned by the viewing Agent. Empty filters, unknown names, and reserved transport names fail. Restrictions intersect.',
+        parameters: [{ name: 'filter', description: '`allow` (keep only) and/or `deny` (remove).' }, { name: 'options', description: 'whether to also filter local registrations in this scope and its descendants.' }],
         returns: 'the exact disposer that lifts this restriction.',
       },
       {
@@ -9020,9 +9257,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RequisitionInvalid when a field violates the stored schema or the temporary limits.', 'WorkforceAuthorityWidened when an agent drafter requests scopes beyond its own charter.', 'WorkforceClosed when the service is shutting down.'],
       },
       {
-        signature: 'reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft): Promise<Requisition>',
+        signature: 'reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft, expectedRevision?: number): Promise<Requisition>',
         description: 'Replace the content of a pending requisition and request approval again. Earlier approval requests no longer apply.',
-        parameters: [{ name: 'id', description: 'requisition to revise.' }, { name: 'by', description: 'the original drafter or a human.' }, { name: 'draft', description: 'the new content.' }],
+        parameters: [{ name: 'id', description: 'requisition to revise.' }, { name: 'by', description: 'the original drafter or a human.' }, { name: 'draft', description: 'the new content.' }, { name: 'expectedRevision', description: 'displayed requisition revision for conflict detection.' }],
         returns: 'the requisition at the next revision.',
         throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotPending when the requisition was already decided.', 'RequisitionInvalid when the content is invalid.', 'WorkforceAuthorityWidened when an agent requests scopes beyond its own charter.', 'WorkforceNotAuthorized when `by` is neither the drafter nor a human.'],
       },
@@ -9034,18 +9271,42 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotPending when the requisition was already decided.', 'StaleApproval when `expectedRevision` is not the current revision or the inbox item no longer matches.', 'SelfApproval when the drafter approves its own requisition.', 'WorkforceNotAuthorized when `by` may not decide this requisition.', 'HireLimitReached when approving would exceed `maxHiresPerWeek` or the circle\'s headcount cap.'],
       },
       {
-        signature: 'assemble(id: RequisitionId): Promise<WorkforceRecord>',
+        signature: 'assemble(id: RequisitionId, authorize?: () => void): Promise<WorkforceRecord>',
         description: 'Commit an assembly intent, provision the resident, then open its record in `assembly`. Retry after failure or restart. An expired temporary requisition without an intent becomes `rejected` with a cancellation reason and releases its slot. Once an intent exists, retries bypass expiry and capacity revalidation so provisioning can complete.',
-        parameters: [{ name: 'id', description: 'approved requisition.' }],
+        parameters: [{ name: 'id', description: 'approved requisition.' }, { name: 'authorize', description: 'Recheck current access when admitting a queued assembly.' }],
         returns: 'the new record.',
         throws: ['RequisitionNotFound when no requisition has that id.', 'RequisitionNotApproved when the requisition is not in `assembly`.', 'RequisitionAlreadyAssembled when a record exists for it.', 'RequisitionInvalid after cancelling an expired temporary requisition whose assembly has not started.', 'HireLimitReached when the weekly or circle cap is reached.', 'AssemblerUnavailable when no assembler is registered.'],
       },
       {
-        signature: 'startProbation(residentId: ResidentId): Promise<WorkforceRecord>',
+        signature: 'startProbation(residentId: ResidentId, authorize?: () => void): Promise<WorkforceRecord>',
         description: 'Move an assembled resident to `probation` after any pending rehire completes.',
-        parameters: [{ name: 'residentId', description: 'resident in `assembly`.' }],
+        parameters: [{ name: 'residentId', description: 'resident in `assembly`.' }, { name: 'authorize', description: 'recheck the caller’s authority when the queued transition starts.' }],
         returns: 'the updated record.',
         throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `assembly`.', 'WorkforceInvalid when rehire provisioning is still pending.'],
+      },
+      {
+        signature: 'extendProbation(residentId: ResidentId, expectedAt: number, until: number, by: MemberRef): Promise<WorkforceRecord>',
+        description: 'Extend a current probation decision deadline as the organization owner.',
+        parameters: [{ name: 'residentId', description: 'resident still on probation.' }, { name: 'expectedAt', description: 'deadline the owner saw before editing.' }, { name: 'until', description: 'later deadline in epoch milliseconds.' }, { name: 'by', description: 'authenticated human owner.' }],
+        returns: 'the updated record.',
+      },
+      {
+        signature: 'endProbation(residentId: ResidentId, expectedSince: number, by: MemberRef): Promise<WorkforceRecord>',
+        description: 'End the resident\'s probation under an explicit owner decision.',
+        parameters: [{ name: 'residentId', description: 'resident still on probation.' }, { name: 'expectedSince', description: 'entry timestamp the owner reviewed.' }, { name: 'by', description: 'authenticated human owner.' }],
+        returns: 'the archived workforce record.',
+      },
+      {
+        signature: 'startProbationImprovement(residentId: ResidentId, targets: readonly string[], by: MemberRef, dueAt?: number): Promise<WorkforceRecord>',
+        description: 'Start targeted improvement during probation while keeping the probation approval requirements.',
+        parameters: [{ name: 'residentId', description: 'resident on probation.' }, { name: 'targets', description: 'nonempty improvement targets.' }, { name: 'by', description: 'authenticated human owner.' }, { name: 'dueAt', description: 'optional deadline for reviewing the targets.' }],
+        returns: 'the updated record, still in probation.',
+      },
+      {
+        signature: 'finishImprovement(residentId: ResidentId, expectedStartedAt: number, by: MemberRef): Promise<WorkforceRecord>',
+        description: 'Mark the known improvement plan met without bypassing any probation review.',
+        parameters: [{ name: 'residentId', description: 'resident under improvement.' }, { name: 'expectedStartedAt', description: 'plan identity shown to the owner.' }, { name: 'by', description: 'authenticated human owner.' }],
+        returns: 'the resident record after closing the plan.',
       },
       {
         signature: 'completeProbation(residentId: ResidentId, result: ProbationResult): Promise<WorkforceRecord>',
@@ -9062,9 +9323,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['WorkforceRecordNotFound when the resident has no record.', 'WorkforceReviewNotApplicable when the resident is in another state.'],
       },
       {
-        signature: 'startImprovement(residentId: ResidentId, targets: readonly string[]): Promise<WorkforceRecord>',
+        signature: 'startImprovement(residentId: ResidentId, targets: readonly string[], dueAt?: number): Promise<WorkforceRecord>',
         description: 'Start an improvement period for an active resident.',
-        parameters: [{ name: 'residentId', description: 'resident in `active`.' }, { name: 'targets', description: 'at least one target to reach.' }],
+        parameters: [{ name: 'residentId', description: 'resident in `active`.' }, { name: 'targets', description: 'at least one target to reach.' }, { name: 'dueAt', description: 'optional owner-chosen decision deadline.' }],
         returns: 'the updated record.',
         throws: ['WorkforceRecordNotFound when the resident has no record.', 'IllegalWorkforceTransition when the resident is not in `active`.', 'WorkforceInvalid when `targets` is empty or has a blank entry.'],
       },
@@ -9153,6 +9414,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read one proposal.',
         parameters: [{ name: 'id', description: 'proposal to read.' }],
         returns: 'the proposal, or `undefined`.',
+      },
+      {
+        signature: 'proposalSession(id: WorkforceProposalId, recipient: string): Promise<string>',
+        description: 'Allocate or return a native approval Session for an addressed recipient.',
+        parameters: [{ name: 'id', description: 'Stored proposal.' }, { name: 'recipient', description: 'Verified recipient principal.' }],
+        returns: 'Stable Session identity.',
+      },
+      {
+        signature: 'proposalForSession(sessionId: string, recipient: string): WorkforceProposal | undefined',
+        description: 'Find the recipient\'s proposal bound to a native Session.',
+        parameters: [{ name: 'sessionId', description: 'Native approval Session identity.' }, { name: 'recipient', description: 'Verified recipient principal.' }],
+        returns: 'Accessible proposal if the binding remains valid.',
+      },
+      {
+        signature: 'requisitionReviewSession(id: RequisitionId, reviewer: string): Promise<string>',
+        description: 'Allocate or reopen the native review Session for a requisition\'s drafter or recipient.',
+        parameters: [{ name: 'id', description: 'stored requisition.' }, { name: 'reviewer', description: 'authenticated human principal.' }],
+        returns: 'stable Session identity.',
+        throws: ['RequisitionNotFound when the requisition or access is unavailable.'],
+      },
+      {
+        signature: 'requisitionForReviewSession(sessionId: string, reviewer: string): Requisition | undefined',
+        description: 'Resolve a requisition bound to a Session for the same authorized reviewer.',
+        parameters: [{ name: 'sessionId', description: 'native review Session.' }, { name: 'reviewer', description: 'authenticated human principal.' }],
+        returns: 'the current requisition or undefined when unavailable.',
       },
       {
         signature: 'signals(): readonly WorkforceSignal[]',
@@ -9280,6 +9566,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'run(record: WorkforceRecord): Promise<void>',
         description: 'Finish handoffs, export, revocation and logical archival without altering Session generations. Failures leave the workforce record in offboarding and retain the original digest baseline.',
         parameters: [{ name: 'record', description: 'approved and committed offboarding record.' }],
+      },
+      {
+        signature: 'progress(resident: ResidentId, requestId: string): OffboardingProgress | undefined',
+        description: 'Read committed progress for one exact approved offboarding.',
+        parameters: [{ name: 'resident', description: 'identity whose approved offboarding is being reviewed.' }, { name: 'requestId', description: 'approval request id for that offboarding.' }],
+        returns: 'completed phases and baseline work counts, when the provider has recorded them.',
       },
       {
         signature: 'reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>',
@@ -9462,6 +9754,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Restore one archived Session to Workspace grouping surfaces.',
         parameters: [{ name: 'request', description: 'Session identity to unarchive.' }],
         returns: 'the complete resulting archive set.',
+      },
+      {
+        signature: '@Remote(\'deleteSession\') deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue>',
+        description: 'Remove one Session from active Workspace surfaces, unpinning it and stopping running activity when requested.',
+        parameters: [{ name: 'request', description: 'Session identity to delete.' }],
+        returns: 'the deleted Session id and resulting archive set.',
       },
       {
         signature: '@Remote(\'pinSession\') pinSession(request: WorkspacePinSessionRequest): Promise<WorkspacePinValue>',
@@ -10084,6 +10382,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'session', description: 'the session whose buffered events must reach durable storage.' }],
   },
   {
+    name: 'session/prepare-agent-use',
+    mode: 'serial',
+    signature: '\'session/prepare-agent-use\'(this: Scoped<Session>, session: Session, signal: AbortSignal): void | Promise<void>',
+    summary: 'Prepare Host authorization for an unpublished Agent Session before its durable suffix.',
+    description: 'Prepare Host authorization for an unpublished Agent Session before its durable suffix. Listeners may read access evidence and veto publication. The Session remains detached.',
+    parameters: [{ name: 'session', description: 'exact unpublished Session object.' }, { name: 'signal', description: 'Agent initialization cancellation.' }],
+  },
+  {
     name: 'settings/document-updated',
     mode: 'emit',
     signature: '\'settings/document-updated\'(ns: SettingsNamespace, revision: number): void',
@@ -10413,7 +10719,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AccountDetails',
-    declaration: 'export interface AccountDetails {\n    readonly profile: {\n        readonly status: \'ready\';\n        readonly value: AccountProfile;\n    } | {\n        readonly status: \'failed\';\n    };\n    readonly balance: {\n        readonly status: \'ready\';\n        readonly value: readonly AccountWallet[];\n        readonly bonusWallets: readonly AccountWallet[];\n    } | {\n        readonly status: \'failed\';\n    };\n}',
+    declaration: 'export interface AccountDetails {\n    readonly profile: {\n        readonly status: \'ready\';\n        readonly value: AccountProfile;\n    } | {\n        readonly status: \'failed\';\n    };\n    readonly balance: {\n        readonly status: \'ready\';\n        readonly value: readonly AccountWallet[];\n        readonly bonusWallets: readonly AccountWallet[];\n    } | {\n        readonly status: \'failed\';\n    } | {\n        readonly status: \'not-provided\';\n    };\n}',
   },
   {
     name: 'AccountLinks',
@@ -10429,7 +10735,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AccountView',
-    declaration: 'export interface AccountView {\n    readonly status: \'signed-out\' | \'credential-stored\';\n    readonly links: AccountLinks;\n    readonly attempt: SignInAttemptView | null;\n}',
+    declaration: 'export interface AccountView {\n    readonly status: \'signed-out\' | \'credential-stored\';\n    readonly expired?: true;\n    readonly hasPlatformGrant?: boolean;\n    readonly passwordRetryAfterSeconds?: number;\n    readonly links: AccountLinks;\n    readonly attempt: SignInAttemptView | null;\n}',
   },
   {
     name: 'AccountWallet',
@@ -10494,6 +10800,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AgentCancelCause',
     declaration: 'export type AgentCancelCause = {\n    readonly kind: \'user\';\n} | {\n    readonly kind: \'parent\';\n} | {\n    readonly kind: \'hook\';\n    readonly reason: string;\n} | {\n    readonly kind: \'disposed\';\n};',
+  },
+  {
+    name: 'AgentCapabilityConfig',
+    declaration: 'export interface AgentCapabilityConfig {\n    readonly model: string;\n    readonly systemPrompt: string;\n    readonly skills: readonly string[];\n    readonly mcpServers: readonly string[];\n    readonly plugins: readonly string[];\n}',
   },
   {
     name: 'AgentFactory',
@@ -11097,7 +11407,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Charter',
-    declaration: 'export interface Charter {\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role: RoleRef;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n}',
+    declaration: 'export interface Charter {\n    readonly capabilities?: AgentCapabilityConfig | undefined;\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role: RoleRef;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n}',
   },
   {
     name: 'CharterDraft',
@@ -11125,11 +11435,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CharterResolver',
-    declaration: 'export interface CharterResolver {\n    hasPreset?(presetId: PresetId): boolean | Promise<boolean>;\n    hasSkill?(name: string): boolean | Promise<boolean>;\n    hasScope?(scope: ScopeRef): boolean | Promise<boolean>;\n    hasHuman?(principal: PrincipalId): boolean | Promise<boolean>;\n    verifyApproval?(approval: ApprovalRef, personaPage: PageRef): ApprovalVerdict | Promise<ApprovalVerdict>;\n}',
+    declaration: 'export interface CharterResolver {\n    hasPreset?(presetId: PresetId): boolean | Promise<boolean>;\n    hasSkill?(name: string): boolean | Promise<boolean>;\n    hasScope?(scope: ScopeRef): boolean | Promise<boolean>;\n    hasHuman?(principal: PrincipalId): boolean | Promise<boolean>;\n    verifyApproval?(approval: ApprovalRef, personaPage: PageRef): ApprovalVerdict | undefined | Promise<ApprovalVerdict | undefined>;\n}',
+  },
+  {
+    name: 'ChatAttachment',
+    declaration: 'export interface ChatAttachment extends ChatFile {\n    readonly id: ChatAttachmentId;\n}',
+  },
+  {
+    name: 'ChatAttachmentId',
+    declaration: 'export type ChatAttachmentId = Branded<\'ChatAttachmentId\'>;',
   },
   {
     name: 'ChatChannel',
-    declaration: 'export interface ChatChannel {\n    readonly id: ChannelId;\n    readonly scope: ChannelScope;\n    readonly members: readonly MemberRef[];\n    readonly projectionOf?: CircleId | undefined;\n}',
+    declaration: 'export interface ChatChannel {\n    readonly topic?: string | undefined;\n    readonly id: ChannelId;\n    readonly scope: ChannelScope;\n    readonly members: readonly MemberRef[];\n    readonly projectionOf?: CircleId | undefined;\n}',
   },
   {
     name: 'ChatDelivered',
@@ -11152,8 +11470,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ChatFailurePhase = \'admission\' | \'open-thread\' | \'deliver\';',
   },
   {
+    name: 'ChatFile',
+    declaration: 'export interface ChatFile {\n    readonly fileName: string;\n    readonly mediaType: string;\n    readonly data: string;\n}',
+  },
+  {
     name: 'ChatMessage',
-    declaration: 'export interface ChatMessage {\n    readonly id: ChatMessageId;\n    readonly channelId: ChannelId;\n    readonly author: MemberRef;\n    readonly content: string;\n    readonly refs: readonly ChatRef[];\n    readonly envelopeId?: EnvelopeId | undefined;\n    readonly createdAt: number;\n    readonly editedAt?: number | undefined;\n}',
+    declaration: 'export interface ChatMessage {\n    readonly runs?: readonly Pick<ChatDelivered, \'resident\' | \'sessionId\' | \'via\'>[] | undefined;\n    readonly id: ChatMessageId;\n    readonly channelId: ChannelId;\n    readonly author: MemberRef;\n    readonly content: string;\n    readonly refs: readonly ChatRef[];\n    readonly referenceUrls?: readonly string[] | undefined;\n    readonly attachments?: readonly ChatAttachment[] | undefined;\n    readonly envelopeId?: EnvelopeId | undefined;\n    readonly createdAt: number;\n    readonly editedAt?: number | undefined;\n}',
   },
   {
     name: 'ChatMessageId',
@@ -11176,12 +11498,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ChatTask {\n    readonly id: string;\n}',
   },
   {
+    name: 'CheckInOptions',
+    declaration: 'export interface CheckInOptions {\n    readonly note?: string;\n    readonly authorize?: ObjectiveWriteCheck;\n}',
+  },
+  {
     name: 'CheckReportRecord',
     declaration: 'export type CheckReportRecord = z.infer<typeof checkReportRecord>;',
   },
   {
     name: 'Circle',
-    declaration: 'export interface Circle {\n    readonly id: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly domains: readonly string[];\n    readonly parent?: CircleId | undefined;\n    readonly coordinatorRole: RoleId;\n}',
+    declaration: 'export interface Circle {\n    readonly id: CircleId;\n    readonly name: string;\n    readonly purpose: string;\n    readonly domains: readonly string[];\n    readonly parent?: CircleId | undefined;\n    readonly coordinatorRole: RoleId;\n    readonly revision?: number | undefined;\n    readonly archivedAt?: number | undefined;\n}',
+  },
+  {
+    name: 'CircleHistoryEntry',
+    declaration: 'export interface CircleHistoryEntry {\n    readonly revision: number;\n    readonly action: \'created\' | \'updated\' | \'archived\' | \'restored\' | \'restored-revision\';\n    readonly at: number;\n    readonly actorId?: string | undefined;\n    readonly before?: Circle | undefined;\n    readonly after: Circle;\n}',
+  },
+  {
+    name: 'CirclePatch',
+    declaration: 'export interface CirclePatch {\n    readonly name?: string | undefined;\n    readonly purpose?: string | undefined;\n    readonly domains?: readonly string[] | undefined;\n    readonly parent?: CircleId | null | undefined;\n}',
+  },
+  {
+    name: 'CircleWriteOptions',
+    declaration: 'export interface CircleWriteOptions {\n    readonly actorId?: string | undefined;\n    readonly expectedRevision?: number | undefined;\n}',
   },
   {
     name: 'CitationRecord',
@@ -11392,6 +11730,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ContentBlockType = keyof ContentBlockMap;',
   },
   {
+    name: 'ContextFormed',
+    declaration: 'export type ContextFormed = {\n    readonly form?: never;\n} | {\n    readonly form: \'instructions\';\n} | {\n    readonly form: \'catalog\';\n} | {\n    readonly form: \'snapshot\';\n    readonly sections: readonly ContextSnapshotSection[];\n} | {\n    readonly form: \'notice\';\n    readonly summary: string;\n} | {\n    readonly form: \'relay\';\n} | {\n    readonly form: \'recall\';\n};',
+  },
+  {
+    name: 'ContextSnapshotSection',
+    declaration: 'export interface ContextSnapshotSection {\n    readonly name: string;\n    readonly text: string;\n}',
+  },
+  {
     name: 'ContinuableCreateRequest',
     declaration: 'export interface ContinuableCreateRequest {\n    readonly cwd: string;\n    readonly sessionId: SessionId;\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n}',
   },
@@ -11485,7 +11831,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CreateChannelRequest',
-    declaration: 'export interface CreateChannelRequest {\n    readonly scope: ChannelScope;\n    readonly members: readonly MemberRef[];\n    readonly projectionOf?: CircleId;\n}',
+    declaration: 'export interface CreateChannelRequest {\n    readonly topic?: string | undefined;\n    readonly scope: ChannelScope;\n    readonly members: readonly MemberRef[];\n    readonly projectionOf?: CircleId;\n}',
   },
   {
     name: 'CreatedWorktree',
@@ -11501,7 +11847,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CreatePageInput',
-    declaration: 'export interface CreatePageInput {\n    readonly privateDraft?: true;\n    readonly initialProject?: Omit<ProjectRecord, \'pageId\' | \'createdAt\' | \'updatedAt\'>;\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n    };\n    readonly audience?: \'private\';\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly text?: string | null;\n    readonly digest?: string | null;\n    readonly parentId?: string | null;\n    readonly status?: TaskStatus;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n    readonly actorId?: string;\n    readonly sourcePageId?: string | null;\n    readonly sourceRevisionId?: string | null;\n    readonly origin?: RevisionRecord[\'origin\'];\n    readonly blocks?: readonly ProseBlock[];\n    readonly fileName?: string | null;\n    readonly byteSize?: numbe /* …truncated — full shape in source */',
+    declaration: 'export interface CreatePageInput {\n    readonly privateDraft?: true;\n    readonly initialProject?: Omit<ProjectRecord, \'pageId\' | \'createdAt\' | \'updatedAt\'>;\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly plannedTask?: {\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n        readonly ownerPersonId?: string | null;\n        readonly dueAt?: string | null;\n        readonly priority?: number | null;\n    };\n    readonly audience?: \'private\';\n    readonly initialTaskProjectId?: string;\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly text?: string | null;\n    readonly digest?: string | null;\n    readonly parentId?: string | null;\n    readonly status?: TaskStatus;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizati /* …truncated — full shape in source */',
   },
   {
     name: 'CreateSessionOptions',
@@ -12053,7 +12399,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExecutionSessions',
-    declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+    declaration: 'export class ExecutionSessions {\n    constructor(private readonly ctx: Context);\n    dispose(): Promise<void>;\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    planner(projectId: string, actorId: string, plannerId: string): Promise<Agent>;\n    async planningAssignment(where: {\n        sessionId: string;\n    } | {\n        projectId: string;\n        actorId: string;\n    }): Promise<z.infer<typeof anchor> | undefined>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
   },
   {
     name: 'Experiment',
@@ -12389,7 +12735,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HistoryPoint',
-    declaration: 'export interface HistoryPoint {\n    readonly at: number;\n    readonly value: number;\n    readonly state: KeyResultState;\n    readonly by: \'binding\' | MemberRef;\n}',
+    declaration: 'export interface HistoryPoint {\n    readonly at: number;\n    readonly value: number;\n    readonly state: KeyResultState;\n    readonly by: \'binding\' | MemberRef;\n    readonly note?: string | undefined;\n}',
   },
   {
     name: 'HookBudget',
@@ -12425,7 +12771,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HumanInboxItem',
-    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly expiresAt?: number | undefined;\n}',
+    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly expiresAt?: number | undefined;\n}',
   },
   {
     name: 'ImageAttachmentLimits',
@@ -12457,7 +12803,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImprovementPlan',
-    declaration: 'export interface ImprovementPlan {\n    readonly targets: readonly string[];\n    readonly startedAt: number;\n}',
+    declaration: 'export interface ImprovementPlan {\n    readonly targets: readonly string[];\n    readonly startedAt: number;\n    readonly dueAt?: number | undefined;\n}',
   },
   {
     name: 'InboxAuditAction',
@@ -12469,7 +12815,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InboxAuditEntry',
-    declaration: 'export interface InboxAuditEntry {\n    readonly seq: number;\n    readonly itemId: InboxItemId;\n    readonly action: InboxAuditAction;\n    readonly actor: InboxAuditActor;\n    readonly at: number;\n    readonly note?: string | undefined;\n}',
+    declaration: 'export interface InboxAuditEntry {\n    readonly seq: number;\n    readonly itemId: InboxItemId;\n    readonly action: InboxAuditAction;\n    readonly actor: InboxAuditActor;\n    readonly at: number;\n    readonly note?: string | undefined;\n    readonly restoredCompletion?: number | undefined;\n}',
   },
   {
     name: 'InboxBasis',
@@ -12477,7 +12823,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InboxChange',
-    declaration: 'export interface InboxChange {\n    readonly type: \'posted\' | \'decided\' | \'expired\';\n    readonly item: HumanInboxItem;\n}',
+    declaration: 'export interface InboxChange {\n    readonly type: \'posted\' | \'decided\' | \'expired\' | \'reopened\';\n    readonly item: HumanInboxItem;\n}',
   },
   {
     name: 'InboxChangeListener',
@@ -12773,7 +13119,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KnowledgeAnswer',
-    declaration: 'export interface KnowledgeAnswer {\n    readonly threadId: string;\n    readonly question: string;\n    readonly answer: string;\n    readonly citations: readonly KnowledgeCitation[];\n}',
+    declaration: 'export interface KnowledgeAnswer {\n    readonly spaceId: import(\'@moonweaveai/dsh-experimental-space-peer-auth\').VerifiedSpaceMember[\'spaceId\'];\n    readonly threadId: string;\n    readonly question: string;\n    readonly answer: string;\n    readonly citations: readonly KnowledgeCitation[];\n    readonly sessionSearchDisabled?: true;\n}',
   },
   {
     name: 'KnowledgeAskRequest',
@@ -12781,7 +13127,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KnowledgeCitation',
-    declaration: 'export type KnowledgeCitation = {\n    readonly kind: \'page\';\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'session\';\n    readonly sessionId: string;\n    readonly seq: number;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'fact\';\n    readonly factId: string;\n    readonly excerpt: string;\n};',
+    declaration: 'export type KnowledgeCitation = {\n    readonly kind: \'page\';\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly title?: string;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'session\';\n    readonly sessionId: string;\n    readonly seq: number;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'fact\';\n    readonly factId: string;\n    readonly excerpt: string;\n};',
+  },
+  {
+    name: 'KnowledgePublicationLanguage',
+    declaration: 'export type KnowledgePublicationLanguage = keyof typeof publicationTitles;',
+  },
+  {
+    name: 'KnowledgeTaskRequest',
+    declaration: 'export interface KnowledgeTaskRequest extends KnowledgeThreadRequest {\n    readonly language?: KnowledgePublicationLanguage;\n}',
   },
   {
     name: 'KnowledgeThreadRequest',
@@ -12877,7 +13231,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmModelDiscoveryRequest',
-    declaration: 'export interface LlmModelDiscoveryRequest {\n    provider?: string;\n    baseURL?: string;\n    api?: string;\n    apiKey?: string;\n}',
+    declaration: 'export interface LlmModelDiscoveryRequest {\n    provider?: string;\n    baseURL?: string;\n    api?: string;\n    apiKey?: string;\n    networkOnly?: boolean;\n}',
   },
   {
     name: 'LlmModelInfo',
@@ -13277,7 +13631,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MessageSourceMap',
-    declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n}',
+    declaration: 'export interface MessageSourceMap {\n    user: {\n        kind: \'user\';\n    };\n    model: ModelMessageSource;\n    tool: ToolMessageSource;\n    \'system-prompt\': SystemPromptMessageSource;\n    \'runtime-context\': {\n        kind: \'runtime-context\';\n    } & ContextFormed;\n}',
   },
   {
     name: 'MetricReading',
@@ -13445,11 +13799,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NewNorthStar',
-    declaration: 'export interface NewNorthStar {\n    readonly title: string;\n    readonly statement: string;\n}',
+    declaration: 'export interface NewNorthStar {\n    readonly title: string;\n    readonly statement: string;\n    readonly metric?: string | null;\n}',
   },
   {
     name: 'NewObjective',
-    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n}',
+    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | undefined;\n}',
   },
   {
     name: 'NewReplanProposal',
@@ -13473,7 +13827,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NorthStar',
-    declaration: 'export interface NorthStar {\n    readonly title: string;\n    readonly statement: string;\n    readonly setBy: MemberRef;\n    readonly updatedAt: number;\n}',
+    declaration: 'export interface NorthStar {\n    readonly title: string;\n    readonly statement: string;\n    readonly metric?: string | undefined;\n    readonly setBy: MemberRef;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'NotedAssignment',
@@ -13489,11 +13843,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Objective',
-    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly confidence?: ObjectiveConfidence | undefined;\n    readonly archived?: true | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'ObjectiveBindingResolver',
     declaration: 'export interface ObjectiveBindingResolver {\n    resolve(binding: ResolvableBinding, ctx: {\n        readonly signal: AbortSignal;\n    }): Promise<BindingReading>;\n}',
+  },
+  {
+    name: 'ObjectiveConfidence',
+    declaration: 'export type ObjectiveConfidence = (typeof OBJECTIVE_CONFIDENCES)[number];',
   },
   {
     name: 'ObjectiveId',
@@ -13509,7 +13867,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ObjectivePatch',
-    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly owner?: ObjectiveOwner;\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n}',
+    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly owner?: ObjectiveOwner;\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | null;\n    readonly archived?: boolean;\n}',
   },
   {
     name: 'ObjectivePeriod',
@@ -13524,12 +13882,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ObjectiveState = (typeof OBJECTIVE_STATES)[number];',
   },
   {
+    name: 'ObjectiveWriteCheck',
+    declaration: 'export type ObjectiveWriteCheck = (current: Objective) => void;',
+  },
+  {
     name: 'ObjectJsonSchema',
     declaration: 'export type ObjectJsonSchema = JsonSchemaNode & {\n    type: \'object\';\n};',
   },
   {
+    name: 'OffboardingCompletedStage',
+    declaration: 'export type OffboardingCompletedStage = (typeof completedStages)[number];',
+  },
+  {
     name: 'OffboardingFenceOwner',
     declaration: 'export type OffboardingFenceOwner = Branded<\'OffboardingFenceOwner\'>;',
+  },
+  {
+    name: 'OffboardingProgress',
+    declaration: 'export interface OffboardingProgress {\n    readonly startedAt: number;\n    readonly updatedAt: number;\n    readonly completed: readonly OffboardingCompletedStage[];\n    readonly failedAt?: string | undefined;\n    readonly work?: {\n        readonly tasks: number;\n        readonly commitments: number;\n        readonly seats: number;\n    } | undefined;\n}',
   },
   {
     name: 'OffboardingReasonKind',
@@ -13589,7 +13959,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'OpenThreadRequest',
-    declaration: 'export interface OpenThreadRequest {\n    readonly topic: string;\n    readonly participants: readonly BusTarget[];\n    readonly budgetRef: string;\n}',
+    declaration: 'export interface OpenThreadRequest {\n    readonly topic: string;\n    readonly participants: readonly BusTarget[];\n    readonly budgetRef: string;\n    readonly requestKey?: string;\n}',
   },
   {
     name: 'OptionalSessionSeq',
@@ -13705,7 +14075,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PlanApplyRequest',
-    declaration: 'export interface PlanApplyRequest {\n    readonly ownerPageId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly expectedRevision: number;\n    readonly action: \'create_draft\' | \'revise_draft\' | \'activate\' | \'accept_milestone\';\n    readonly plan?: StructuredPlan;\n    readonly milestoneId?: string;\n    readonly basis?: string;\n}',
+    declaration: 'export interface PlanApplyRequest {\n    readonly ownerPageId: string;\n    readonly actorId: string;\n    readonly requestId: string;\n    readonly expectedRevision: number;\n    readonly action: \'create_draft\' | \'revise_draft\' | \'activate\' | \'accept_milestone\' | \'adopt_draft\';\n    readonly selection?: {\n        readonly draftVersion: number;\n        readonly milestoneIds: readonly string[];\n        readonly taskBlueprintIds: readonly string[];\n    };\n    readonly plan?: StructuredPlan;\n    readonly milestoneId?: string;\n    readonly basis?: string;\n}',
   },
   {
     name: 'PlanItemRecord',
@@ -13733,7 +14103,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PluginInfo',
-    declaration: 'export type PluginInfo = PluginInventoryEntry & ({\n    patchId: string;\n    readOnlyReason?: never;\n} | {\n    patchId?: never;\n    readOnlyReason: ReadOnlyReason;\n});',
+    declaration: 'export type PluginInfo = PluginInventoryEntry & {\n    readonly serviceAccess?: readonly string[];\n} & ({\n    patchId: string;\n    readOnlyReason?: never;\n} | {\n    patchId?: never;\n    readOnlyReason: ReadOnlyReason;\n});',
   },
   {
     name: 'PluginInspectProblem',
@@ -13789,7 +14159,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PostMessageRequest',
-    declaration: 'export interface PostMessageRequest {\n    readonly channelId: ChannelId;\n    readonly content: string;\n    readonly refs?: readonly ChatRef[];\n}',
+    declaration: 'export interface PostMessageRequest {\n    readonly channelId: ChannelId;\n    readonly content: string;\n    readonly refs?: readonly ChatRef[];\n    readonly referenceUrls?: readonly string[];\n    readonly attachments?: readonly ChatFile[];\n}',
   },
   {
     name: 'PostToolDecision',
@@ -14549,7 +14919,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RequisitionDraft',
-    declaration: 'export interface RequisitionDraft {\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly tools: readonly string[];\n    readonly credentials?: readonly string[] | undefined;\n    readonly scopes: readonly ScopeGrant[];\n    readonly kpis: readonly KpiBinding[];\n    readonly budget: BudgetPolicy;\n    readonly justification: string;\n    readonly kind: RequisitionKind;\n    readonly expiresAt?: number | undefined;\n    readonly reviewer?: ResidentId | undefined;\n    readonly signalId?: string | undefined;\n}',
+    declaration: 'export interface RequisitionDraft {\n    readonly capabilities?: import(\'@moonweaveai/dsh-experimental-resident/types\').AgentCapabilityConfig | undefined;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly purpose: string;\n    readonly accountabilities: readonly string[];\n    readonly skills: readonly string[];\n    readonly tools: readonly string[];\n    readonly credentials?: readonly string[] | undefined;\n    readonly scopes: readonly ScopeGrant[];\n    readonly kpis: readonly KpiBinding[];\n    readonly budget: BudgetPolicy;\n    readonly justification: string;\n    readonly kind: RequisitionKind;\n    readonly probationDays?: number | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly reviewer?: ResidentId | undefined;\n    readonly signalId?: string | undefined;\n}',
   },
   {
     name: 'RequisitionFields',
@@ -14829,7 +15199,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleCatalogEntry',
-    declaration: 'export type ScheduleCatalogEntry = ScheduleRecord & {\n    readonly sessionId: SessionId;\n    readonly status: \'active\' | \'inactive\';\n    readonly lastDelivery?: ScheduleDeliveryReceipt;\n};',
+    declaration: 'export type ScheduleCatalogEntry = ScheduleRecord & {\n    readonly sessionId: SessionId;\n    readonly status: \'active\' | \'inactive\';\n    readonly paused?: true;\n    readonly manualRun?: ScheduleManualRun;\n    readonly lastDelivery?: ScheduleDeliveryReceipt;\n};',
   },
   {
     name: 'ScheduleCreateRequest',
@@ -14884,8 +15254,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ScheduleListRequest {\n    sessionId: SessionId;\n}',
   },
   {
+    name: 'ScheduleManualRun',
+    declaration: 'export interface ScheduleManualRun {\n    readonly requestId: string;\n    readonly state: \'unconfirmed\' | \'delivered\';\n}',
+  },
+  {
+    name: 'SchedulePauseRequest',
+    declaration: 'export interface SchedulePauseRequest {\n    readonly id: ScheduleId;\n    readonly sessionId: SessionId;\n    readonly paused: boolean;\n}',
+  },
+  {
+    name: 'SchedulePauseResult',
+    declaration: 'export type SchedulePauseResult = {\n    readonly changed: true;\n    readonly paused: boolean;\n} | {\n    readonly changed: false;\n    readonly code: \'schedule_not_found\' | \'schedule_ended\' | \'no_next_occurrence\' | \'subagent_session\' | \'session_archived\';\n};',
+  },
+  {
     name: 'ScheduleRecord',
     declaration: 'export type ScheduleRecord = OneShotScheduleRecord | RecurringScheduleRecord;',
+  },
+  {
+    name: 'ScheduleRunNowRequest',
+    declaration: 'export interface ScheduleRunNowRequest {\n    readonly id: ScheduleId;\n    readonly sessionId: SessionId;\n    readonly requestId: string;\n    readonly expectedRunId?: string;\n}',
+  },
+  {
+    name: 'ScheduleRunNowResult',
+    declaration: 'export type ScheduleRunNowResult = {\n    readonly state: \'delivered\' | \'unconfirmed\';\n} | {\n    readonly state: \'refused\';\n    readonly code: \'schedule_not_found\' | \'schedule_ended\' | \'stale_run\' | \'subagent_session\' | \'session_archived\';\n};',
   },
   {
     name: 'ScheduleTimingChange',
@@ -14894,6 +15284,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ScheduleToolError',
     declaration: 'export type ScheduleToolError = InvalidPromptError | InvalidSelectorError | InvalidRuleError | InvalidTimeZoneError | NotFutureError | TimeOutOfRangeError | FrequencyTooHighError | SubagentSessionError | InternalScheduleError;',
+  },
+  {
+    name: 'ScheduleTrashRequest',
+    declaration: 'export interface ScheduleTrashRequest {\n    readonly id: ScheduleId;\n    readonly sessionId: SessionId;\n    readonly trashed: boolean;\n}',
   },
   {
     name: 'ScheduleUpdateContent',
@@ -15969,7 +16363,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpacePageCreateRequest',
-    declaration: 'export interface SpacePageCreateRequest {\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n    };\n    readonly actorId?: string;\n    readonly assigneeAgentId?: string | null;\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly externalUri?: string | null;\n    readonly mountId?: string | null;\n    readonly text?: string | null;\n    readonly parentId?: string | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n}',
+    declaration: 'export interface SpacePageCreateRequest {\n    readonly inboxProjectTitle?: string;\n    readonly requestId?: string;\n    readonly databaseDefinition?: {\n        readonly requestId: string;\n        readonly properties: readonly {\n            name: string;\n            type: DatabaseRecord[\'properties\'][number][\'type\'];\n        }[];\n        readonly viewName: string;\n    };\n    readonly taskAgreement?: {\n        readonly requestId: string;\n        readonly objective: string;\n        readonly acceptanceCriteria: string;\n        readonly outputPageId?: string | null;\n        readonly ownerPersonId?: string | null;\n        readonly dueAt?: string | null;\n        readonly priority?: number | null;\n    };\n    readonly actorId?: string;\n    readonly assigneeAgentId?: string | null;\n    readonly spaceId: string;\n    readonly title: string;\n    readonly kind: \'content\' | \'task\' | \'organization\';\n    readonly bodyKind: PageRecord[\'bodyKind\'];\n    readonly mediaType: string;\n    readonly mountRelativePath?: string | null;\n    readonly externalUri?: string | null;\n    readonly mountId?: string | null;\n    readonly text?: string | null;\n    readonly parentId?: string | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n}',
   },
   {
     name: 'SpacePageMutationValue',
@@ -16120,6 +16514,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpaceSearchValue {\n    readonly hits: {\n        readonly pageId: string;\n        readonly title: string;\n        readonly inTitle: boolean;\n    }[];\n}',
   },
   {
+    name: 'SpaceSettings',
+    declaration: 'export type SpaceSettings = z.infer<typeof spaceSettings>;',
+  },
+  {
     name: 'SpaceSignalInput',
     declaration: 'export interface SpaceSignalInput {\n    readonly spaceId: string;\n    readonly reason: string;\n    readonly title: string;\n    readonly body: string;\n    readonly pageId?: string;\n    readonly eventId?: string;\n    readonly publishedAt?: number;\n    readonly entities?: readonly string[];\n}',
   },
@@ -16137,7 +16535,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpaceTaskSessionsValue',
-    declaration: 'export interface SpaceTaskSessionsValue {\n    readonly sessions: readonly {\n        readonly sessionId: string;\n        readonly title: string;\n        readonly updatedAt: number;\n        readonly activeRunId: string | null;\n        readonly running: boolean;\n    }[];\n}',
+    declaration: 'export interface SpaceTaskSessionsValue {\n    readonly sessions: readonly {\n        readonly sessionId: string;\n        readonly title: string;\n        readonly updatedAt: number;\n        readonly activeRunId: string | null;\n        readonly running: boolean;\n        readonly directoryMismatch?: true;\n    }[];\n}',
   },
   {
     name: 'SpaceTransitionRequest',
@@ -17005,7 +17403,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolRuntime',
-    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition): () => void;\n    restrict(filter: ToolRestriction): () => void;\n    guard(guard: ToolGuard): () => void;\n    guardBody(guard: ToolBodyGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
+    declaration: 'export class ToolRuntime extends Service {\n    static inject;\n    static Config: z<Config>;\n    readonly [TOOL_RUNTIME_SCHEDULER]: ToolRuntimeScheduler;\n    constructor(ctx: Context, config: Config = {});\n    presentAs(mode: ToolPresentationMode): () => void;\n    register(definition: ToolDefinition): () => void;\n    restrict(filter: ToolRestriction, options?: {\n        readonly includeLocal?: boolean;\n    }): () => void;\n    guard(guard: ToolGuard): () => void;\n    guardBody(guard: ToolBodyGuard): () => void;\n    get(name: string, scope?: ScopeKey): ToolDefinition | undefined;\n    schemas(scope?: ScopeKey): ToolSchema[];\n    executionMode(exec: ToolExecutionInput): ToolExecutionMode;\n    async execute(exec: ToolExecutionInput): Promise<ToolExecutionResult>;\n}',
   },
   {
     name: 'ToolRuntimeScheduler',
@@ -17340,6 +17738,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface VerificationTargetView {\n    readonly id: VerificationTargetId;\n    readonly projectId: string;\n    readonly kind: \'milestone\' | \'delivery\';\n    readonly milestoneId: string | null;\n    readonly pageId: string;\n    readonly title: string;\n    readonly currentCaseId: VerificationCaseId | null;\n    readonly currentCase: {\n        readonly id: VerificationCaseId;\n        readonly state: \'unverified\' | \'approved\' | \'blocked\';\n        readonly historicallyApproved: boolean;\n        readonly planVersion: number;\n        readonly decisionId: string | null;\n        readonly reportRefs: readonly {\n            readonly pageId: string;\n            readonly revisionId: string;\n        }[];\n    } | null;\n}',
   },
   {
+    name: 'VerifiedSpaceMember',
+    declaration: 'export interface VerifiedSpaceMember {\n    readonly kind: \'space-member\';\n    readonly spaceId: Branded<\'SpaceId\'>;\n    readonly principalId: Branded<\'SpacePrincipalId\'>;\n}',
+  },
+  {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
   },
@@ -17601,7 +18003,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkforceHistoryEntry',
-    declaration: 'export type WorkforceHistoryEntry = {\n    readonly kind: \'transition\';\n    readonly seq: number;\n    readonly from: WorkforceState;\n    readonly to: WorkforceState;\n    readonly at: number;\n    readonly by: WorkforceActor;\n    readonly note?: string | undefined;\n    readonly approvalRequestId?: string | undefined;\n} | {\n    readonly kind: \'review\';\n    readonly seq: number;\n    readonly period: string;\n    readonly outcome: ReviewOutcome;\n    readonly at: number;\n    readonly note?: string | undefined;\n};',
+    declaration: 'export type WorkforceHistoryEntry = {\n    readonly kind: \'transition\';\n    readonly seq: number;\n    readonly from: WorkforceState;\n    readonly to: WorkforceState;\n    readonly at: number;\n    readonly by: WorkforceActor;\n    readonly note?: string | undefined;\n    readonly approvalRequestId?: string | undefined;\n} | {\n    readonly kind: \'probation-extended\';\n    readonly seq: number;\n    readonly at: number;\n    readonly by: MemberRef;\n    readonly before: number;\n    readonly until: number;\n} | {\n    readonly kind: \'probation-improvement\';\n    readonly seq: number;\n    readonly at: number;\n    readonly by: MemberRef;\n    readonly action: \'started\' | \'completed\';\n} | {\n    readonly kind: \'review\';\n    readonly seq: number;\n    readonly period: string;\n    readonly outcome: ReviewOutcome;\n    readonly at: number;\n    readonly note?: string | undefined;\n};',
   },
   {
     name: 'WorkforceOffboarder',
@@ -17617,7 +18019,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkforceRecord',
-    declaration: 'export interface WorkforceRecord {\n    readonly residentId: ResidentId;\n    readonly state: Exclude<WorkforceState, \'requisition\' | \'rejected\'>;\n    readonly roleId?: RoleId | undefined;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly kind: RequisitionKind;\n    readonly requisitionId: RequisitionId;\n    readonly reviewer?: ResidentId | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly hiredAt: number;\n    readonly since: number;\n    readonly probation?: ProbationVerdict | undefined;\n    readonly improvement?: ImprovementPlan | undefined;\n    readonly history: readonly WorkforceHistoryEntry[];\n}',
+    declaration: 'export interface WorkforceRecord {\n    readonly residentId: ResidentId;\n    readonly state: Exclude<WorkforceState, \'requisition\' | \'rejected\'>;\n    readonly roleId?: RoleId | undefined;\n    readonly role: string;\n    readonly circleId: CircleId;\n    readonly kind: RequisitionKind;\n    readonly requisitionId: RequisitionId;\n    readonly reviewer?: ResidentId | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly hiredAt: number;\n    readonly since: number;\n    readonly probation?: ProbationVerdict | undefined;\n    readonly probationDeadlineAt?: number | undefined;\n    readonly improvement?: ImprovementPlan | undefined;\n    readonly history: readonly WorkforceHistoryEntry[];\n}',
   },
   {
     name: 'WorkforceSignal',
@@ -17678,6 +18080,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceDeleteRequest',
     declaration: 'export interface WorkspaceDeleteRequest {\n    readonly workspaceId: WorkspaceId;\n}',
+  },
+  {
+    name: 'WorkspaceDeleteSessionRequest',
+    declaration: 'export interface WorkspaceDeleteSessionRequest {\n    readonly sessionId: SessionId;\n    readonly stopActivity?: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceDeleteSessionValue',
+    declaration: 'export interface WorkspaceDeleteSessionValue {\n    readonly deletedSessionId: SessionId;\n    readonly archivedSessionIds: readonly SessionId[];\n}',
   },
   {
     name: 'WorkspaceDeleteValue',

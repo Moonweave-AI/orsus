@@ -414,6 +414,7 @@
       "@moonweaveai/dsh-experimental-agent-bus": ["./packages/experimental/agent-bus/src"],
       "@moonweaveai/dsh-experimental-agent-bus/types": ["./packages/experimental/agent-bus/src/types.ts"],
       "@moonweaveai/dsh-experimental-space-chat": ["./packages/experimental/space-chat/src"],
+      "@moonweaveai/dsh-experimental-space-chat/ids": ["./packages/experimental/space-chat/src/ids.ts"],
       "@moonweaveai/dsh-experimental-space-chat/types": ["./packages/experimental/space-chat/src/types.ts"],
       "@moonweaveai/dsh-experimental-budget": ["./packages/experimental/budget/src"],
       "@moonweaveai/dsh-experimental-budget/types": ["./packages/experimental/budget/src/types.ts"],

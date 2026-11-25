@@ -8,6 +8,7 @@ import {
   TemplateConflict, TemplateInvalid, assemblyProgressSchema,
   normalizeRoleName, roleTemplateDomainSpec, roleTemplateSchema, templateKey, templateRef, type RoleTemplate,
 } from '../src/index.ts'
+import { KNOWLEDGE_ASSISTANT_V1 } from '../src/assembly-templates.ts'
 
 const contexts: Context[] = []
 
@@ -43,7 +44,7 @@ describe('seed templates', () => {
     expect(new Set(SEED_ROLE_TEMPLATES.map(template => template.id)).size).toBe(8)
     for (const template of SEED_ROLE_TEMPLATES) {
       expect(roleTemplateSchema.safeParse(template).success, template.name).toBe(true)
-      expect(template.version).toBe(1)
+      expect(template.version).toBe(template.id === KNOWLEDGE_ASSISTANT_V1.id ? 2 : 1)
       expect(EVALUATION_ROLE_CLASSES).toContain(template.evaluationSet.roleClass)
     }
   })
@@ -183,6 +184,25 @@ describe('seeding', () => {
     await registry.seed(SEED_ROLE_TEMPLATES)
     await registry.seed(SEED_ROLE_TEMPLATES)
     expect(registry.list()).toHaveLength(8)
+  })
+
+  it('upgrades the exact original Knowledge Assistant template and preserves pinned versions', async () => {
+    const registry = await open()
+    const original = await registry.register(KNOWLEDGE_ASSISTANT_V1)
+    await registry.seed(SEED_ROLE_TEMPLATES, [KNOWLEDGE_ASSISTANT_V1])
+    await registry.seed(SEED_ROLE_TEMPLATES, [KNOWLEDGE_ASSISTANT_V1])
+    const latest = registry.forRole('Knowledge Assistant')
+    expect(latest?.version).toBe(2)
+    expect(latest?.defaultDuties).toEqual([])
+    expect(Math.max(...Object.values(latest?.defaultAutonomy ?? {}))).toBe(1)
+    expect(registry.get(original.id, 1)).toEqual(original)
+  })
+
+  it('preserves an operator-customized predecessor under the same identity', async () => {
+    const registry = await open()
+    const original = await registry.register({ ...KNOWLEDGE_ASSISTANT_V1, persona: 'Operator policy' })
+    await registry.seed(SEED_ROLE_TEMPLATES, [KNOWLEDGE_ASSISTANT_V1])
+    expect(registry.get(original.id)).toEqual(original)
   })
 
   it('does not replace a template an operator registered under the seed id with a newer version', async () => {

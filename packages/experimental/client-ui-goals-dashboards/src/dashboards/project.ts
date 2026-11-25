@@ -60,6 +60,12 @@ export interface ProjectInput {
    * @returns the name to show.
    */
   memberName(id: string): string
+  /**
+   * Resolve a summary author from the active Space roster.
+   * @param id - stored summary author.
+   * @returns the display name when this Space currently exposes the author.
+   */
+  summaryAuthorName(id: string): string | undefined
 }
 
 const OPEN_EXCLUDED = new Set(['done', 'cancelled'])
@@ -102,9 +108,13 @@ function projectCard(card: DashboardCard, input: ProjectInput): DashboardCardVie
       id: card.id, title: card.title, kind: 'signal-radar', stories: input.stories,
       status: input.storiesStatus, truncated: input.storiesTruncated,
     }
-    case 'agent-summary': return {
-      id: card.id, title: card.title, kind: 'agent-summary', body: card.body, authorId: card.authorId,
-      generatedAt: card.generatedAt, sources: card.sources.map(source => sourceView(source, input)),
+    case 'agent-summary': {
+      const authorName = input.summaryAuthorName(card.authorId)
+      return {
+        id: card.id, title: card.title, kind: 'agent-summary', body: card.body, authorId: card.authorId,
+        ...(authorName === undefined ? {} : { authorName }),
+        generatedAt: card.generatedAt, sources: card.sources.map(source => sourceView(source, input)),
+      }
     }
     case 'embedded-page': return embedded(card, input)
     default: return assertNever(card)
@@ -132,7 +142,7 @@ function metric(card: Extract<DashboardCard, { kind: 'metric' }>, input: Project
 function chart(card: Extract<DashboardCard, { kind: 'line' | 'bar' | 'pie' }>, input: ProjectInput): DashboardCardView {
   if (card.source === 'objectives') {
     return {
-      id: card.id, title: card.title, kind: card.kind, truncated: false, status: input.objectivesStatus,
+      id: card.id, title: card.title, kind: card.kind, source: card.source, truncated: false, status: input.objectivesStatus,
       points: input.objectivesStatus === 'ok'
         ? input.objectives.filter(row => row.root).map(row => ({ label: row.title, value: row.progress }))
         : [],
@@ -143,7 +153,7 @@ function chart(card: Extract<DashboardCard, { kind: 'line' | 'bar' | 'pie' }>, i
     const value = input.tasks.filter(task => task.status === status).length
     if (value > 0) points.push({ label: status, value })
   }
-  return { id: card.id, title: card.title, kind: card.kind, points, status: 'ok', truncated: input.tasksTruncated }
+  return { id: card.id, title: card.title, kind: card.kind, source: card.source, points, status: 'ok', truncated: input.tasksTruncated }
 }
 
 type Lane = { id: string; name: string; open: number; unassigned?: boolean }

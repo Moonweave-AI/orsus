@@ -29,7 +29,7 @@ kind: "package-reference"
 
 使用本包可以控制常驻 agent 何时响应传入事件。静默时段会推迟投递。服务会丢弃 duty 冷却时间内的重复事件，并将已准入的触发消息排入正在运行的线程。
 
-Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮次完成记录。打开工作线程前，服务会拒绝基于旧版章程的结论，按最新规则重新检查，并预留一次激活名额。并发投递共享每日上限和冷却时间。正在打开或已经打开的工作主题只占一个并发名额，即使有多条触发消息指向它。Agent 接收触发消息时计入激活次数，复用运行中的线程也计入。在此之前投递失败会释放名额，已打开的线程可能继续保留。
+Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮次完成记录。 分流只接受未经改写的候选输入以及循环清除保留的运行时上下文快照时生成的规范标记。Host 的准入否决仍然生效。打开工作线程前，服务会拒绝基于旧版章程的结论，按最新规则重新检查，并预留一次激活名额。并发投递共享每日上限和冷却时间。正在打开或已经打开的工作主题只占一个并发名额，即使有多条触发消息指向它。Agent 接收触发消息时计入激活次数，复用运行中的线程也计入。在此之前投递失败会释放名额，已打开的线程可能继续保留。
 
 ### 最小配置
 
@@ -137,7 +137,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 
 - **日程触发丢失。** Session 刷盘成功后，确认可能在 agent 循环从内存收件箱追加排队触发之前推进。此窗口内崩溃可能丢失触发；这一已接受的至多一次限制与 Session 提醒相同。刷盘确认的是当前 Session 状态，而非触发已持久投递。
 - **Token 统计。** 服务缺少 token 用量统计，因此每日 token 上限未生效。`limits.budgetCap` 为 0 的触发会被丢弃。正的上限和 `limits.autonomyCap` 在 follow-up 之前通过 `ctx.autonomy` 装上，该服务统计常驻成员助手消息报告的 token，上限用完后不再允许任何动作；没有该服务时，触发以 `autonomy-cap` 丢弃。同一线程上的后续触发保持最严格的上限；在进行中的回合里到达的触发，其上限会保留到它排队的 follow-up 回合。
-- **可选集成。** 分流需要注册处理器。`InterruptionGate` 与简报例程是导出的库：由 Host 构造，经 `interruptionConfigForDuty` 传入 `digestOnlyDays`，并把 `post` 绑定到人类收件箱。目前尚无生成消息的工具提供 `value`、`urgency` 与 `confidence`。message-feedback 评分只有在 Host 以收件箱条目 id 调用 `recordRating` 时才会改变阈值。心跳设置只有在 Host 构造心跳源时才会传给它。定时触发器随 duty 插件启动；其余[触发源适配器](../../../docs/subsystems/duty.zh.md)需要 Host 注册。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty，冷却与每日上限是唯一的限制。心跳议程文本不可信。
+- **可选集成。** 分流需要注册处理器。`InterruptionGate` 与简报例程是导出的库：由 Host 构造，经 `interruptionConfigForDuty` 传入 `digestOnlyDays`，并把 `post` 绑定到人类收件箱。目前尚无生成消息的工具提供 `value`、`urgency` 与 `confidence`。message-feedback 评分只有在 Host 以收件箱条目 id 调用 `recordRating` 时才会改变阈值。心跳设置只有在 Host 构造心跳源时才会传给它。定时触发器随 duty 插件启动；其余[触发源适配器](../../../docs/subsystems/duty.zh.md)需要 Host 注册。`space/changed` 不带操作者，常驻 agent 自己的写入可能重新触发订阅了该 reason 的 duty，冷却与每日上限是唯一的限制。Host 可以订阅运行工作集第一版创建的 `run-work-set-created`、Space 删除的 `space-deleted` 和保存视图删除的 `view-deleted`。心跳议程文本不可信。
 
 <a id="dev-note"></a>
 ### 开发备注

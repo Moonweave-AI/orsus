@@ -1,5 +1,5 @@
 /** Incrementally highlighted source; the document owner supplies the accumulated text and wrap preference. */
-import type { ReactNode } from 'react'
+import type { ReactNode, RefCallback } from 'react'
 import type { PropsLocale } from '@moonweaveai/dsh-client-ui-slots'
 import { CodeBlock, languageForPath } from '@moonweaveai/dsh-client-ui-primitives'
 import { parseFileAddress } from '@moonweaveai/dsh-util-workspace-path'
@@ -15,15 +15,30 @@ export function CodeBody({ resourceAddress, content, wrap, scrollportRef, t }: C
   if (content.kind !== 'text') return null
   const file = parseFileAddress(resourceAddress)
   if (file === undefined) throw new Error(`ui-sidebar-documentpreview: not a file address "${resourceAddress}"`)
-  const language = languageForPath(file.path)
+  return <CodeContent path={file.path} text={content.text} streaming={!content.eof} wrap={wrap}
+    scrollportRef={scrollportRef} t={t} />
+}
+
+/**
+ * Present a loaded source file using the filename's syntax.
+ * @param props - filename, source, viewing preferences and localized labels.
+ * @returns The shared code block.
+ */
+export function CodeContent({ path, text, streaming = false, wrap = false, scrollportRef, t }: PropsLocale<'sidebarCodePreview'> & {
+  readonly path: string
+  readonly text: string
+  readonly streaming?: boolean
+  readonly wrap?: boolean
+  readonly scrollportRef?: RefCallback<HTMLElement>
+}): ReactNode {
   return (
     <div className={css.renderer} data-code-preview data-wrap={wrap}>
       <CodeBlock
         className={css.code}
-        contentRef={scrollportRef}
-        code={content.text}
-        lang={language}
-        streaming={!content.eof}
+        {...scrollportRef === undefined ? {} : { contentRef: scrollportRef }}
+        code={text}
+        lang={languageForPath(path)}
+        streaming={streaming}
         wrap={wrap}
         lineNumbers
         copyLabel={t('copy')}

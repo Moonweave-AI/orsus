@@ -246,10 +246,9 @@ export function WorkforceScreen({ path, params }: { path: string; params: Record
   const actualId = useScreenId()
   const wf = useWorkforce()
   useEffect(() => {
-    // Hire and offboarding start as Creator conversations; the forms stay behind "Edit details".
+    // Offboarding starts as a Creator conversation; hiring opens the full RequisitionForm drawer directly so System Prompt, Skills, MCP & Plugins are configured up front.
     const q = new URLSearchParams(location.hash.split('?')[1] ?? '')
-    if (path === '/workforce/hire') { const role = q.get('role'); const seed = role ? loc(store.state.c.roles.find((r) => r.id === role)?.name ?? '', lang) : ''; navigate(`/session/new?creator=hire${seed ? `&seed=${encodeURIComponent(seed)}` : ''}`, { replace: true }) }
-    else if (path === '/workforce/offboarding/new') { const res = q.get('resident'); navigate(`/session/new?creator=offboard${res ? `&resident=${res}` : ''}`, { replace: true }) }
+    if (path === '/workforce/offboarding/new') { const res = q.get('resident'); navigate(`/session/new?creator=offboard${res ? `&resident=${res}` : ''}`, { replace: true }) }
   }, [path, lang])
   const tab: Tab = path.startsWith('/workforce/probation') ? 'probation' : path.startsWith('/workforce/offboarding') ? 'offboarding' : path.startsWith('/workforce/archived') || path.startsWith('/workforce/rehire') ? 'archived' : 'hiring'
   const empty = wf.requisitions.length === 0 && wf.probation.length === 0 && wf.offboardings.length === 0 && wf.archived.length === 0

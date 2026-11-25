@@ -94,14 +94,16 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 }
 /** Owner share of a General preference row (the section supplies nothing). */
 export interface SettingsGeneralItemOwnerProps {
-  /** Marker field: item owner props are intentionally empty. */
+  /** Whether the item occupies the main settings page. */
+  fullPage?: boolean
+  /** General item slots do not receive child content. */
   children?: never
 }
 
-/** Owner share of a Plugins tab (the section supplies nothing). */
+/** Owner share of a built-in plugin tab. */
 export interface SettingsPluginsTabOwnerProps {
-  /** Marker field: tab owner props are intentionally empty. */
-  children?: never
+  /** Configuration tabs present the complete plugin form. */
+  view: 'page'
 }
 
 /** Owner share of the trigger content seat: the sidebar column state. */

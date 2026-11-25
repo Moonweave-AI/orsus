@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import worker, { brokerEmailAccount, handleAuthRequest, openJson, redeemBrokerTicket, sealJson, type AuthBrokerDatabase, type AuthBrokerEnv } from '../src/auth-broker.ts'
 
 const env: AuthBrokerEnv = {
@@ -187,7 +187,13 @@ it('keeps a non-primary GitHub address and a public profile address', async () =
 it('rejects provider failures, cancelled logins, and unusable addresses', async () => {
   const google = await begin()
   const state = google.state
-  expect(await (await handleAuthRequest(callbackRequest(state, 'error=access_denied'), env)).text()).toContain('登录已取消')
+  const denial = await handleAuthRequest(callbackRequest(state, `error=access_denied&state=${encodeURIComponent(state)}`), env)
+  expect(denial.status).toBe(302)
+  const returned = new URL(denial.headers.get('location')!)
+  expect(returned.pathname).toBe('/oauth/callback')
+  expect(returned.searchParams.get('error')).toBe('access_denied')
+  expect(returned.searchParams.has('code')).toBe(false)
+  expect((await handleAuthRequest(callbackRequest('invalid-state', 'error=access_denied&state=invalid-state'), env)).status).toBe(400)
   expect((await handleAuthRequest(callbackRequest(state, 'code=only'), env)).status).toBe(400)
   expect((await handleAuthRequest(new Request(`https://auth.example/oauth/callback?code=a&code=b&state=${encodeURIComponent(state)}`), env)).status).toBe(400)
   const wrongState = `${state.slice(0, -1)}${state.endsWith('a') ? 'b' : 'a'}`
@@ -477,4 +483,45 @@ it('rejects a ticket the desktop cannot bind to its attempt', async () => {
   await expect(redeemBrokerTicket('https://auth.example', 'ticket', desktopState, AbortSignal.timeout(1_000))).rejects.toThrow('oauth: ticket')
   vi.stubGlobal('fetch', vi.fn(async () => json({ provider: 'google', subject: 's'.repeat(513), email: 'ada@example.com', name: 'n'.repeat(250), state: desktopState })))
   await expect(redeemBrokerTicket('https://auth.example', 'ticket', desktopState, AbortSignal.timeout(1_000))).rejects.toThrow('oauth: ticket')
+})
+
+it('uses the saved one-time mail code to replace a password in the broker database', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const sqlite = new DatabaseSync(':memory:')
+  onTestFinished(() => sqlite.close())
+  const database: AuthBrokerDatabase = {
+    prepare(query) {
+      const prepared = sqlite.prepare(query)
+      let parameters: (string | number)[] = []
+      return {
+        bind(...values) { parameters = values; return this },
+        first<T>() { return Promise.resolve((prepared.get(...parameters) ?? null) as T | null) },
+        run() { return Promise.resolve(prepared.run(...parameters)) },
+      }
+    },
+  }
+  const delivery: string[] = []
+  const address = 'recipient@example.invalid'
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    expect(url).toBe('https://api.resend.com/emails')
+    const body = JSON.parse(String(init.body)) as { to: string[]; text: string }
+    expect(body.to).toEqual([address])
+    delivery.push(body.text.trim().split(/\s+/).at(-1)!)
+    return json({ id: 'local-receipt' })
+  })
+  const mailEnv = { ...env, DB: database, RESET_EMAIL_FROM: 'sender@example.invalid', RESET_EMAIL_API_KEY: 'test' }
+  const time = Date.now()
+  const post = (action: string, data: Record<string, string>, now = time) =>
+    handleAuthRequest(new Request('https://auth.example/email/' + action, { method: 'POST', body: JSON.stringify(data) }), mailEnv, now)
+  expect((await post('register', { email: address, password: 'first-password' })).status).toBe(200)
+  expect((await post('request-reset', { email: address })).status).toBe(200)
+  expect((await post('request-reset', { email: address }, time + 1)).status).toBe(200)
+  expect(delivery).toHaveLength(1)
+  const token = delivery[0]!
+  expect(token).toMatch(/^[0-9a-f]{32}$/)
+  expect((await post('reset', { token, password: 'new-password' }, time + 601_000)).ok).toBe(false)
+  expect((await post('reset', { token, password: 'new-password' }, time + 1)).status).toBe(200)
+  expect((await post('reset', { token, password: 'another-password' }, time + 2)).ok).toBe(false)
+  expect((await post('login', { email: address, password: 'first-password' })).ok).toBe(false)
+  expect((await post('login', { email: address, password: 'new-password' })).ok).toBe(true)
 })

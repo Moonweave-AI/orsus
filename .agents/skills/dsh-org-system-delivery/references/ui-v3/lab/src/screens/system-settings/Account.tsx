@@ -86,11 +86,11 @@ export function AccountSection() {
         <div className={css.heroMeta}><span>{acc.handle}</span><span>·</span><span>{acc.email}</span><StatusChip status="done" label={t('settings.a.plan', { plan: acc.plan })} /></div>
       </div>
       <StatStrip items={[
-        { label: t('settings2.stat.tokens'), value: f.num(sum) },
-        { label: t('settings2.stat.peak'), value: f.num(peak) },
-        { label: t('settings2.stat.longest'), value: usage ? '48' : '0', unit: t('settings2.unit.min') },
-        { label: t('settings2.stat.streakMax'), value: String(streak), unit: t('settings2.unit.day') },
-        { label: t('settings2.stat.streak'), value: String(streak), unit: t('settings2.unit.day') },
+        { label: t('settings2.stat.tokens'), value: usage ? f.num(sum) : '—' },
+        { label: t('settings2.stat.peak'), value: usage ? f.num(peak) : '—' },
+        { label: t('settings2.stat.longest'), value: usage ? '48' : '—', ...(usage ? { unit: t('settings2.unit.min') } : {}) },
+        { label: t('settings2.stat.streakMax'), value: usage ? String(streak) : '—', ...(usage ? { unit: t('settings2.unit.day') } : {}) },
+        { label: t('settings2.stat.streak'), value: usage ? String(streak) : '—', ...(usage ? { unit: t('settings2.unit.day') } : {}) },
       ]} />
       {!acked && <Notice tone="success" title={t('settings.a.bonus')} action={<Button size="sm" onClick={() => { void actions.accountFlow.ackBonusNotified() }}>{t('settings.a.bonusOk')}</Button>}>{t('settings.a.bonusBody')}</Notice>}
       {pct >= 100 ? <Notice tone="danger" title={t('settings.a.quotaOut')} action={<Button size="sm" variant="primary" onClick={() => { setTop(true) }}>{t('settings.a.topUp')}</Button>}>{t('settings.a.quotaBody', { n: acc.resetsInDays })}</Notice>
@@ -100,7 +100,7 @@ export function AccountSection() {
         <StatStrip items={[
           { label: t('settings.a.credit'), value: f.money(Math.round(acc.credit * 100) / 100) },
           { label: t('settings.a.tokens'), value: f.num(acc.used), unit: `/ ${f.num(acc.limit)}` },
-          { label: t('settings.a.resets', { n: acc.resetsInDays }), value: String(acc.resetsInDays), unit: t('settings2.unit.day') },
+          { label: t('settings.a.resets', { n: acc.resetsInDays }).replace(/\s*\d+\s*(days?|天)(后|前)?/i, '').trim() || t('settings.a.resets', { n: acc.resetsInDays }), value: String(acc.resetsInDays), unit: t('settings2.unit.day') },
         ]} />
       </Group>
       <Group title={t('settings.a.profile')} save={save}>

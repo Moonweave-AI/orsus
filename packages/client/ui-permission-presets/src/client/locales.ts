@@ -9,6 +9,8 @@ export const PERMISSION_ACCESS_NS = 'permission.access'
 export const zh = {
   'title': '权限',
   'description': '选择新会话的默认权限模式',
+  'page.title': '默认权限',
+  'page.description': '智能体无需询问就能做的事。',
   'loading': '加载中',
   'unavailable': '不可用',
   'preset.readOnly': '仅可查看',
@@ -28,6 +30,8 @@ export type PermissionSettingsKey = keyof typeof zh
 export const en = {
   'title': 'Permission',
   'description': 'Choose the default permission mode for new sessions',
+  'page.title': 'Default permission',
+  'page.description': 'What agents can do without asking.',
   'loading': 'Loading',
   'unavailable': 'Unavailable',
   'preset.readOnly': permissionPresetDefaultLabels['preset.readOnly'],

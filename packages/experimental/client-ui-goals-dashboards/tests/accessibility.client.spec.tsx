@@ -42,7 +42,8 @@ describe('long-list threshold', () => {
 describe('Dashboards', () => {
   it('labels the card group and each card, and gives line charts a text alternative', async () => {
     render(<Dashboards port={dashboardsPort()} t={makeTranslate(dashboardsEn)} longListThreshold={3} />)
-    const group = await screen.findByRole('group', { name: dashboardsEn.cards })
+    fireEvent.click(await screen.findByRole('button', { name: 'Operations' }))
+    const group = await screen.findByRole('region', { name: dashboardsEn.cards })
     expect(group.getAttribute('data-long')).toBe('true')
     const card = screen.getByRole('region', { name: 'Open tasks' })
     expect(card.getAttribute('aria-label')).toBeNull()
@@ -52,7 +53,8 @@ describe('Dashboards', () => {
 
   it('does not mark a short list and rejects an invalid threshold', async () => {
     render(<Dashboards port={dashboardsPort()} t={makeTranslate(dashboardsEn)} longListThreshold={1000} />)
-    expect((await screen.findByRole('group', { name: dashboardsEn.cards })).hasAttribute('data-long')).toBe(false)
+    fireEvent.click(await screen.findByRole('button', { name: 'Operations' }))
+    expect((await screen.findByRole('region', { name: dashboardsEn.cards })).hasAttribute('data-long')).toBe(false)
     cleanup()
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const bad = <Dashboards port={dashboardsPort()} t={makeTranslate(dashboardsEn)} longListThreshold={0} />
@@ -122,7 +124,7 @@ describe('stylesheets', () => {
     expect(automations).toContain('content-visibility: auto')
     expect(automations).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
     for (const file of ['dashboards/Dashboards', 'goals/Goals', 'automations/Automations']) {
-      expect(sheet(`${file}.module.css`)).toContain('@media (max-width')
+      expect(sheet(`${file}.module.css`)).toMatch(/@(?:container|media) \(max-width/)
     }
   })
 })

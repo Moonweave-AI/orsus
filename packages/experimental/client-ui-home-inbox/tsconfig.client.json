@@ -15,6 +15,8 @@
   "exclude": [
     "src/home/controller.ts",
     "src/inbox/controller.ts",
+    "src/planner/block-storage.ts",
+    "src/planner/proposal-tool.ts",
     "src/planner/controller.ts"
   ],
   "references": [
@@ -28,6 +30,8 @@
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-space" },
-    { "path": "../../typert/protocol" }
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/brand" },
+    { "path": "../../util/crypto" }
   ]
 }

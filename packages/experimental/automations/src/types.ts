@@ -486,6 +486,11 @@ export interface AutomationsService {
    * @returns the rule, or undefined.
    */
   get(id: AutomationId): AutomationRuleView | undefined
+  /** Read native revisions, newest first.
+   * @param id - stored rule identity.
+   * @returns durable rule snapshots with their editing principal.
+   */
+  revisions(id: AutomationId): readonly { rule: AutomationRule; savedBy: string }[]
 
   /**
    * List rules of a scope page: stored rules and adapted Space triggers, ordered by creation time.

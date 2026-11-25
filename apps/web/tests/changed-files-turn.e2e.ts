@@ -79,7 +79,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
       developerTools: false,
       compareReplaySession: MODE === 'refresh' ? true : 'read-only',
       extraOverlayPath: fileURLToPath(new URL('./changed-files-turn.overlay.yml', import.meta.url)),
-      ...(replayOverride === undefined ? {} : { replayFixture: FIXTURE, replayOverride }),
+      ...(replayOverride === undefined ? {} : { replayFixture: FIXTURE, replayOverride, replayUseRecordedInitialModel: true }),
     })
     await seedRepository(join(scaffold.workspaceCwd, 'workspace'))
     browser = await chromium.launch()
@@ -206,9 +206,11 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     const compactHeight = await header.evaluate(element => element.getBoundingClientRect().height)
     expect(compactHeight).toBeLessThan(60)
     await openSettings(page, 'zh')
-    const settings = page.getByRole('dialog', { name: '设置' })
-    await settings.getByRole('switch', { name: '显示代码工作视图' }).click()
-    await expect.poll(() => settings.getByRole('switch', { name: '显示代码工作视图' }).getAttribute('aria-checked')).toBe('true')
+    const settings = page.getByRole('region', { name: '设置', exact: true })
+    await settings.getByRole('button', { name: '通用设置', exact: true }).click()
+    const codingView = settings.getByRole('switch', { name: '显示代码工作视图', exact: true })
+    await codingView.click()
+    await expect.poll(() => codingView.getAttribute('aria-checked')).toBe('true')
     await settings.getByRole('button', { name: '关闭', exact: true }).click()
     await header.getByRole('tablist').waitFor({ state: 'visible' })
     expect(await header.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThan(compactHeight)
@@ -251,7 +253,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
       }
     })
     expect(geometry).toEqual({
-      radius: '16px',
+      radius: '12px',
       headerHeight: 60,
       headerPadding: '8px 10px',
       tileSize: '40x40',

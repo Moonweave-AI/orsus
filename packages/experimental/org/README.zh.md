@@ -11,6 +11,8 @@ kind: "package-reference"
 
 `ctx.org` 保存圈子、圈内角色、角色的任职者，以及整合决策。圈子包含目的、职责标签、可选的上级圈子，以及协调者角色。两轮未解决的异议会通过 `ctx.humanInbox` 投递给配置的所有者。当多名常驻成员按圈子分担工作，且一项决策需要留下提案、轮次和升级记录时，选用本包。
 
+编辑岗位保留所属圈子和在任指派。注册表在提交岗位名称、用途和职责时核验编辑权限。
+
 ## 目录
 
 - [使用本包](#use-this-package)
@@ -49,6 +51,7 @@ kind: "package-reference"
 | 成员 | 作用 |
 |---|---|
 | `createCircle` / `circle` / `circles` | 保存圈子。返回的 `coordinatorRole` 只是 id；角色行要稍后用 `createRole` 写入。 |
+| `updateCircle` | `CirclePatch` 可修改名称、宗旨、职责标签或上级圈子。将上级设为 null 可把圈子移到根层。 |
 | `createRole` / `role` / `roles` | 在已有圈子中保存角色。该圈子的协调者角色要把 `coordinatorRole` 作为 `id` 传入。 |
 | `assignVacant` | 原子地填补空席；角色已有在任者时以 `OrgAssignmentInvalid` 拒绝，不结束现有任命。 |
 | `assign` / `endAssignment` / `assignments` | 开放一项任命，或给当前开放任命写上 `until`。同一角色的新任命会在同一次写入中结束上一项开放任命。 |
@@ -66,7 +69,9 @@ kind: "package-reference"
 
 ### 存储
 
-四个领域各自有一张 `records` 表：`circle`、`role`、`assignment` 和 `decision_record`。一次写入只使用该领域自己的事务。创建圈子不会写入角色领域；它把铸出的协调者角色 id 存在圈子上。同一角色的任命历史留在任命领域中，键为角色 id 和 `since`。
+`circle`、`role`、`assignment` 和 `decision_record` 各有一张 `records` 表。创建圈子会保存为其生成的协调者角色 ID。同一角色的任命历史留在任命领域中，键为角色 ID 和 `since`。
+
+创建、编辑、归档和恢复圈子时，在同一事务中写入新版本和历史记录。日常读取仅返回活跃圈子。仍有在任岗位、活跃子圈子或未结决定时不能归档。圈子有父级时，父级必须处于活跃状态才可恢复。恢复旧版本会以曾保存的名称、目的、职责范围和父级创建一个新的活跃版本。编辑时可校验向所有者显示的版本。
 
 每个领域的存储路由都必须支持原子批次，SQLite 和单文档 JSON 都支持。路由不支持时插件拒绝加载，并关闭已经打开的领域。
 

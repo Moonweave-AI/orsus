@@ -10,6 +10,8 @@ export const WELCOME_IPC = {
   register: 'dsh-welcome:register',
   password: 'dsh-welcome:password',
   oauth: 'dsh-welcome:oauth',
+  requestReset: 'dsh-welcome:request-password-reset',
+  resetPassword: 'dsh-welcome:reset-password',
   providers: 'dsh-welcome:providers',
   models: 'dsh-welcome:models',
   analytics: 'dsh-welcome:analytics',
@@ -18,12 +20,19 @@ export const WELCOME_IPC = {
   start: 'dsh-welcome:start',
   cancel: 'dsh-welcome:cancel',
   copyLink: 'dsh-welcome:copy-link',
+  reopenLink: 'dsh-welcome:reopen-link',
+  readProfile: 'dsh-welcome:read-profile',
+  finishProfile: 'dsh-welcome:finish-profile',
   state: 'dsh-welcome:state',
   takeNotice: 'dsh-welcome:take-notice',
 } as const
 
 /** Credential writes return a safe outcome without exposing Host diagnostics. */
-export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }
+export type WelcomeSaveResult = { readonly ok: true } | {
+  readonly ok: false
+  /** The key was saved and the requested default model could not be applied. */
+  readonly reason?: 'default-model'
+}
 
 /** One provider the welcome form can store a key for. */
 export interface WelcomeProvider {
@@ -42,7 +51,7 @@ export interface WelcomeModel {
 }
 
 /** One-time notification retained by the main process until Welcome receives it. */
-export type WelcomeNotice = 'session-expired'
+export type WelcomeNotice = 'session-expired' | 'signed-out'
 
 type WelcomeEventName = 'auth_page_view' | 'auth_page_click' | 'api_key_save_click'
 
@@ -60,12 +69,22 @@ export interface WelcomeOperations {
   register(email: string, password: string): Promise<AccountView>
   /** @param email - existing account address. @param password - account secret. */
   signInWithPassword(email: string, password: string): Promise<AccountView>
+  /** @param email - account address. @returns server-provided resend cooldown seconds. */
+  requestPasswordReset(email: string): Promise<number>
+  /** @param token - emailed code. @param newPassword - replacement secret. */
+  resetPassword(token: string, newPassword: string): Promise<void>
   /** @param provider - external account provider. @param intent - create an account or enter one. */
   startOAuth(provider: AccountOAuthProvider, intent: AccountAuthIntent): Promise<AccountView>
   /** @param id - attempt to cancel. @returns the settled state. */
   cancelSignIn(id: SignInAttemptId): Promise<AccountView>
   /** @param id - current waiting attempt whose authorization URL is copied to the system clipboard. */
   copySignInLink(id: SignInAttemptId): Promise<void>
+  /** @param id - current waiting attempt to reopen in the system browser. */
+  reopenSignInLink(id: SignInAttemptId): Promise<void>
+  /** @returns the registered account’s initial display name. */
+  readProfile(): Promise<string>
+  /** @param change - optional display name and local PNG avatar to save before entering the workspace. */
+  finishProfile(change: { name: string; avatar?: string } | null): Promise<void>
 
   /**
    * Providers the welcome form can configure, in display order.
@@ -83,9 +102,10 @@ export interface WelcomeOperations {
    * Store the chosen provider's key before entering the workspace.
    * @param providerId - route chosen in the form.
    * @param value - validated, trimmed API key.
+   * @param modelId - optional model selected from this provider's live catalogue.
    * @returns whether the write completed, without private error details.
    */
-  saveApiKey(providerId: string, value: string): Promise<WelcomeSaveResult>
+  saveApiKey(providerId: string, value: string, modelId?: string): Promise<WelcomeSaveResult>
   /**
    * Enter the workspace without writing an onboarding-completion setting.
    * @returns completion after the workspace opens.

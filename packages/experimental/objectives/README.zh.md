@@ -66,6 +66,8 @@ kind: "package-reference"
 
 解析器返回 `{ value, sampledAt }`，来源已消失时返回 `{ missing: true }`，对空集合求比率时返回 `{ denominator: 0 }`。本包不依赖任何 Space 或 project-graph 包；由适配器提供解析器，并在匹配的记录变化时调用 `notifyChanged({ kind: 'source', source })` 或 `notifyChanged({ kind: 'scope', scope })`。
 
+北极星可选的衡量指标和负责人信心判断随各自记录保存。记录进展时，填写备注即可留下历史点，即使数值没有变化。归档叶子目标会从活动目标树中隐藏该目标并保留其关键结果。恢复会保留原状态和信心判断。写入方可在存储事务内对当前目标重新校验授权。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

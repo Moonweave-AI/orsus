@@ -30,6 +30,34 @@ async function task(registry: SpaceRegistry, spaceId: string, title = 'Task') {
   return (await registry.createPage({ spaceId, title, kind: 'task', bodyKind: 'prose', mediaType: 'text/plain', actorId: 'owner' })).page.id
 }
 
+it('files captures in one reserved project across concurrent members, request retries, and restarts', async () => {
+  const { ctx, registry, pool } = await boot()
+  const space = await registry.createSpace('Capture')
+  const alex = await registry.inviteMember(space.id, null, 'Alex', 'member', 'alex-secret')
+  const sam = await registry.inviteMember(space.id, null, 'Sam', 'member', 'sam-secret')
+  const guest = await registry.inviteMember(space.id, null, 'Guest', 'guest', 'guest-secret')
+  const first = { spaceId: space.id, actorId: alex.principalId, requestId: 'alex-1', title: 'First task', inboxProjectTitle: 'Inbox' }
+  await expect(registry.captureTask({ ...first, actorId: guest.principalId })).rejects.toMatchObject({ code: 'page/forbidden' })
+  expect(registry.listProjects(space.id, 'owner')).toEqual([])
+  const second = { ...first, actorId: sam.principalId, requestId: 'sam-1', title: 'Second task' }
+  const [one, two] = await Promise.all([registry.captureTask(first), registry.captureTask(second)])
+  expect(one.projectId).toBe(two.projectId)
+  expect(one.id).not.toBe(two.id)
+  expect(registry.getPage(one.id)).toMatchObject({ status: 'queued', assigneeAgentId: null, createdBy: alex.principalId })
+  expect(registry.taskRelations(one.id, alex.principalId)).toMatchObject({ primaryProjectId: one.projectId, projectIds: [one.projectId] })
+  expect(registry.listProjects(space.id, 'owner')).toMatchObject([{ projectId: one.projectId, purpose: 'inbox' }])
+  const project = registry.projectOverview(one.projectId, 'owner')
+  await registry.applyProject({ spaceId: space.id, action: 'update', actorId: 'owner', requestId: 'rename',
+    projectId: one.projectId, expectedRevision: project.revision, project: { title: 'Captured Work' } })
+  await ctx.fiber.dispose()
+  const restored = (await boot(pool)).registry
+  await expect(restored.captureTask(first)).resolves.toEqual(one)
+  await expect(restored.captureTask({ ...first, title: 'Different task' })).rejects.toMatchObject({ code: 'page/revision-conflict' })
+  expect(restored.projectOverview(one.projectId, 'owner')).toMatchObject({
+    title: 'Captured Work', taskIds: expect.arrayContaining([one.id, two.id]),
+  })
+})
+
 it('retains distinct versions and anchors of one read-only input across restoration without exposing unpinned revisions', async () => {
   const { ctx, registry, pool } = await boot()
   const space = await registry.createSpace('Version comparison')
@@ -1140,4 +1168,36 @@ it('counts five business tasks and four milestone tasks independently of six gen
   assertCounts(registry)
   await ctx.fiber.dispose()
   assertCounts((await boot(pool)).registry)
+})
+
+it('adopts selected milestones and task proposals exactly once across reloads', async () => {
+  const { registry, ctx, pool } = await boot()
+  const space = await registry.createSpace('Planning')
+  const project = await registry.applyProject({ spaceId: space.id, actorId: 'owner', requestId: 'project',
+    action: 'create', project: { title: 'Launch' } })
+  const plan = structuredPlan.parse({ goal: 'Launch', phases: [], milestones: [{ id: 'm', title: 'Review' }],
+    taskBlueprints: [{ id: 'a', title: 'Draft', objective: 'Write the draft', acceptance: ['Reviewable'], milestoneId: 'm' },
+      { id: 'b', title: 'Standalone', objective: '', acceptance: [] }, { id: 'c', title: 'Excluded', objective: '', acceptance: [] }] })
+  const identity = { ownerPageId: project.projectId, actorId: 'owner' }
+  const draft = await registry.applyPlan({ ...identity, expectedRevision: 0, requestId: 'draft', action: 'create_draft', plan })
+  const request = { ...identity, requestId: 'adopt', expectedRevision: draft.revision, action: 'adopt_draft' as const,
+    selection: { draftVersion: 1, milestoneIds: ['m'], taskBlueprintIds: ['a', 'b'] } }
+  await expect(registry.applyPlan({ ...request, selection: { ...request.selection, taskBlueprintIds: ['missing'] } })).rejects.toThrow()
+  await expect(registry.applyPlan({ ...request, selection: { ...request.selection, milestoneIds: [] } }))
+    .rejects.toThrow('Select the milestone of each linked task.')
+  expect(registry.projectOverview(project.projectId, 'owner').taskIds).toHaveLength(0)
+  const adopted = await registry.applyPlan(request)
+  expect(adopted.draftVersion).toBeNull()
+  expect(adopted.versions.at(-1)?.plan.taskBlueprints.map(item => item.id)).toEqual(['a', 'b'])
+  const taskIds = registry.projectOverview(project.projectId, 'owner').taskIds
+  expect(taskIds.map(id => registry.getPage(id)?.title).sort()).toEqual(['Draft', 'Standalone'])
+  const linkedId = taskIds.find(id => registry.getPage(id)?.title === 'Draft')
+  expect(adopted.versions.at(-1)?.plan.milestones[0]?.taskIds).toEqual([linkedId])
+  expect(registry.snapshot(space.id, 'owner').taskMeta).toContainEqual(expect.objectContaining({
+    pageId: linkedId, objective: 'Write the draft', acceptanceCriteria: 'Reviewable',
+  }))
+  await ctx.fiber.dispose()
+  const restored = (await boot(pool)).registry
+  expect((await restored.applyPlan(request)).activeVersion).toEqual(adopted.activeVersion)
+  expect(restored.projectOverview(project.projectId, 'owner').taskIds).toEqual(taskIds)
 })

@@ -1,3 +1,4 @@
+import type {} from '@moonweaveai/dsh-settings/types'
 /**
  * Product space ledger (`ctx.spaceRegistry`).
  * Project bytes stay on the mounted directory. A page records the intersection
@@ -39,6 +40,8 @@ import { VerificationTargetId, type VerificationAttemptId, type VerificationCase
 import { currentTaskAcceptance, acceptanceRequirementDigest, historicalTaskAcceptance, taskWorkingCopyDrift, taskEvidenceBindingMatches,
   type TaskWorkingCopyDrift, type TaskAcceptanceInput, type TaskAcceptanceState, type TaskHistoricalAcceptanceState, type TaskAcceptanceBaselineResolver } from './task-acceptance.ts'
 import { WorkstreamLedger } from './workstream-ledger.ts'
+import { PublicDocumentLinks, revokeDocumentLinks, revokeSpaceDocumentLinks, spacePublicDocuments } from './public-document-links.ts'
+export { PublicDocumentLinkError, spacePublicDocuments } from './public-document-links.ts'
 import { phaseTaskEvidencePrerequisites } from './phase-task-prerequisites.ts'
 import type { ProjectApplyRequest, ProjectOverview, ProjectRecord, PlanApplyRequest, StructuredPlanRequestReceipt,
   StructuredPlanState, TaskDependency, TaskRelationsRequest, TaskRelations } from './workstreams.ts'
@@ -48,6 +51,7 @@ import { removeSpaceBlob, writeSpaceBlob } from './blob-file.ts'
 import { pageMutationRevision, type PageWritePreconditions, type SpaceWritePreconditions } from './mutation.ts'
 import {
   defaultSettings,
+  spaceSettings,
   databaseProperty,
   viewRecord,
   spaceDomainSpec,
@@ -171,15 +175,25 @@ export interface CreatePageInput {
     readonly properties: readonly { name: string; type: DatabaseRecord['properties'][number]['type'] }[]
     readonly viewName: string
   }
-  /** Initial task agreement, published together with the assigned page. Reuse requestId when retrying. */
+  /** Objective and acceptance criteria for a newly adopted, unassigned task. */
+  readonly plannedTask?: { readonly objective: string; readonly acceptanceCriteria: string }
+  /** Initial task details, published together with the task page. Reuse requestId when retrying. */
   readonly taskAgreement?: {
     readonly requestId: string
     readonly objective: string
     readonly acceptanceCriteria: string
     readonly outputPageId?: string | null
+    /** Human assignee. When provided, the task defaults to queued unless creation overrides the status. */
+    readonly ownerPersonId?: string | null
+    /** Initial due timestamp in ISO 8601 format. */
+    readonly dueAt?: string | null
+    /** Initial integer priority, if set. */
+    readonly priority?: number | null
   }
   /** `private` hides the page from other members from the moment it is published; requires `actorId`. */
   readonly audience?: 'private'
+  /** Initial primary project of a task, published with the page. Requires a request identity and an actor. */
+  readonly initialTaskProjectId?: string
   readonly spaceId: string
   readonly title: string
   readonly kind: 'content' | 'task' | 'organization'
@@ -336,6 +350,12 @@ function loginExpiry(login: LoginRecord): number {
   return login.expiresAt === '' ? Date.parse(login.createdAt) + 12 * 60 * 60 * 1000 : Date.parse(login.expiresAt)
 }
 
+function projectForConfirmation(project: ProjectRecord | undefined): JsonValue {
+  if (project === undefined) return null
+  const { purpose, ...fields } = project
+  return purpose === undefined ? fields : { ...fields, purpose }
+}
+
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Product space ledger. */
@@ -382,6 +402,8 @@ export class SpaceRevisionConflictError extends Error {
     super(`page '${pageId}' head is '${actual}', not '${expected}'`)
   }
 }
+
+const invitationHashPrefix = 'invite:'
 
 /** A task transition is not allowed. */
 export class SpaceStateError extends Error {
@@ -439,6 +461,7 @@ export default class SpaceRegistry extends Service {
   static inject = ['storageDomain']
 
   private domain?: Domain<typeof spaceDomainSpec>
+  private publicDocuments?: PublicDocumentLinks
 
   private nativeCommands?: KvTable<string, NativeCommandRecord>
   private acceptanceOutbox?: AcceptanceOutbox
@@ -504,6 +527,7 @@ export default class SpaceRegistry extends Service {
   protected async [Service.init](): Promise<void> {
     const domain = await this.ctx.storageDomain.open(spaceDomainSpec, spaceReferenceMigration)
     this.domain = domain
+    this.publicDocuments = new PublicDocumentLinks(domain)
     this.ctx.effect(() => async () => {
       this.stopping = true
       await this.acceptanceOutbox?.close()
@@ -554,6 +578,22 @@ export default class SpaceRegistry extends Service {
     this.checkReports = domain.table('check_reports')
     this.notices = domain.table('notices')
     this.searchIndex = domain.table('search_index')
+    let indexing: boolean | undefined
+    const updateIndexPolicy = (): void => {
+      const next = this.ctx.get('privacyPreferences')?.localIndexingEnabled() ?? true
+      if (indexing === undefined && next) { indexing = next; return }
+      if (next === indexing) return
+      indexing = next
+      for (const space of this.listSpaces()) {
+        this.dirtyIndexes.add(space.id)
+        void this.startIndex(space.id)
+      }
+    }
+    this.ctx.inject(['privacyPreferences'], (child) => {
+      updateIndexPolicy()
+      const stop = child.privacyPreferences.subscribe?.(updateIndexPolicy)
+      if (stop) child.effect(() => stop)
+    })
     this.audits = domain.table('audits')
     this.leases = domain.table('leases')
     this.assignments = domain.table('assignments')
@@ -613,6 +653,19 @@ export default class SpaceRegistry extends Service {
           if (mount === undefined || mount.spaceId !== spaceId || mount.status !== 'active') throw new SpaceStateError('page/forbidden', 'the project mount is unavailable')
           this.requireEditor(spaceId, actorId)
         }
+      },
+      createPlannedTask: async (project, actorId, version, blueprint, authorize) => {
+        const requestId = JSON.stringify(['plan-task', project.id, version, blueprint.id])
+        const { page } = await this.createPage({ spaceId: project.spaceId, actorId, requestId, parentId: project.id,
+          kind: 'task', bodyKind: 'prose', mediaType: 'text/markdown', title: blueprint.title,
+          plannedTask: { objective: blueprint.objective, acceptanceCriteria: blueprint.acceptance.join('\n') },
+          text: [blueprint.objective, ...blueprint.acceptance].join('\n') }, authorize)
+        const relations = this.taskRelations(page.id, actorId)
+        if (!relations.projectIds.includes(project.id)) {
+          await this.relateTask({ taskPageId: page.id, actorId, requestId, expectedRevision: relations.revision,
+            projectIds: [...relations.projectIds, project.id], primaryProjectId: relations.primaryProjectId ?? project.id }, authorize)
+        }
+        return page.id
       },
       createPage: async (input, authorize) => (await this.createPage({ ...input, kind: 'organization', organizationRole: 'project',
         bodyKind: 'prose', mediaType: 'text/plain', text: '' }, authorize)).page,
@@ -723,6 +776,14 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
+   * Get the public document publication ledger for a Host route adapter.
+   * @returns the active Space publication service.
+   */
+  [spacePublicDocuments](): PublicDocumentLinks {
+    return this.ready(this.publicDocuments)
+  }
+
+  /**
    * Rename a space.
    * @param spaceId - space id.
    * @param title - next title.
@@ -820,7 +881,7 @@ export default class SpaceRegistry extends Service {
   }
 
   private async createPageRecord(input: CreatePageInput, parentWrites?: OperationWrites, commentParentId?: string, workSetId?: string,
-    authorize?: () => void):
+    authorize?: () => void, draftRetryTitles: readonly string[] = []):
   Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }> {
     return this.exclusive('tree', async () => {
       this.requireSpace(input.spaceId)
@@ -857,18 +918,23 @@ export default class SpaceRegistry extends Service {
             throw new SpaceStateError('page/forbidden', 'page creation retry requires an actor and request id')
           }
           const { requestId: _, taskAgreement, databaseDefinition, ...content } = input
-          const payloadDigest = createHash('sha256').update(JSON.stringify({
-            content: Object.fromEntries(Object.entries(content).sort(([left], [right]) => left.localeCompare(right))),
+          const digest = (fields: typeof content): string => createHash('sha256').update(JSON.stringify({
+            content: Object.fromEntries(Object.entries(fields).sort(([left], [right]) => left.localeCompare(right))),
             agreement: taskAgreement === undefined ? null : { objective: taskAgreement.objective,
-              acceptanceCriteria: taskAgreement.acceptanceCriteria, outputPageId: taskAgreement.outputPageId ?? null },
+              acceptanceCriteria: taskAgreement.acceptanceCriteria, outputPageId: taskAgreement.outputPageId ?? null,
+              ownerPersonId: taskAgreement.ownerPersonId, dueAt: taskAgreement.dueAt, priority: taskAgreement.priority },
             database: databaseDefinition === undefined ? null : { viewName: databaseDefinition.viewName,
               properties: databaseDefinition.properties.map(property => ({ name: property.name, type: property.type })) },
           })).digest('hex')
+          const payloadDigest = digest(content)
           const existing = this.rows(this.requirePageMeta(), meta => meta.creationRequest?.requestId === requestId
             && meta.creationRequest.spaceId === input.spaceId && meta.creationRequest.actorId === input.actorId)[0]
           if (existing !== undefined) {
             authorize?.()
-            if (existing.creationRequest?.payloadDigest !== payloadDigest) {
+            const previousDigest = existing.creationRequest?.payloadDigest
+            const { initialTaskProjectId: _project, ...unfiled } = content
+            if (previousDigest !== payloadDigest && !draftRetryTitles.some(title =>
+              previousDigest === digest({ ...content, title }) || previousDigest === digest({ ...unfiled, title }))) {
               throw new SpaceStateError('page/revision-conflict', 'this page creation request id already identifies different content')
             }
             pageId = existing.id
@@ -886,19 +952,59 @@ export default class SpaceRegistry extends Service {
           || input.initialProject.spaceId !== input.spaceId || input.actorId === undefined || requestId === undefined)) {
           throw new SpaceStateError('page/forbidden', 'logical project creation requires its page, actor, space, and request identity')
         }
+        const projectId = input.initialTaskProjectId
+        const assertInitialTaskProject = (): void => {
+          if (projectId === undefined) return
+          if (input.kind !== 'task' || input.actorId === undefined || requestId === undefined) {
+            throw new SpaceStateError('page/forbidden', 'an initial task project requires a task, actor, and creation request')
+          }
+          this.assertPageAction(projectId, input.actorId, 'read')
+          const project = this.requirePage(projectId)
+          if (project.spaceId !== input.spaceId || project.lifecycle !== 'active' || project.project?.status !== 'active') {
+            throw new SpaceStateError('page/not-found', 'the task project is unavailable')
+          }
+        }
+        assertInitialTaskProject()
         if (requestId === undefined) assertDestination(input.actorId ?? 'owner')
         if (input.blocks !== undefined) this.assertBlockTargets(input.blocks, input.actorId ?? 'owner')
+        if (input.plannedTask !== undefined) {
+          if (input.kind !== 'task' || !input.requestId || !input.actorId || agreement !== undefined) {
+            throw new SpaceStateError('page/forbidden', 'A planned task requires an actor and a creation request.')
+          }
+          await this.requireTaskMeta().put(pageId, { ...this.emptyTask(), ...input.plannedTask })
+        }
+        const validateAssignee = (actorId: string): void => {
+          if (input.assigneeAgentId != null) {
+            const agent = this.requireAgent(input.assigneeAgentId)
+            this.assertPageAction(agent.pageId, actorId, 'read')
+            if (agent.spaceId !== input.spaceId || agent.status !== 'active' || !agent.mayOwnTasks) {
+              throw new SpaceStateError('page/forbidden', 'the assigned agent cannot own a task in this space')
+            }
+          }
+          const personId = agreement?.ownerPersonId
+          if (personId == null) return
+          const member = this.requireMembers().get(`${input.spaceId}\0${personId}`)
+          const principal = this.getPrincipal(personId)
+          if (member?.status !== 'active' || member.role === 'guest' || (principal?.kind !== 'account' && principal?.kind !== 'local-user')) {
+            throw new SpaceStateError('page/forbidden', 'the assigned person must be an active non-guest member of this space')
+          }
+          if (input.parentId != null) this.assertPageAction(input.parentId, personId, 'read')
+        }
         if (agreement !== undefined) {
           if (input.kind !== 'task' || input.bodyKind !== 'prose' || (input.status !== undefined && input.status !== 'draft')
-            || input.actorId === undefined || input.assigneeAgentId == null
-            || agreement.objective.trim() === '') {
-            throw new SpaceStateError('page/forbidden', 'assigned task creation requires an actor, request id, agent, and agreement')
+            || input.actorId === undefined || agreement.objective.trim() === ''
+            || (input.assigneeAgentId == null && agreement.ownerPersonId === undefined)
+            || (input.assigneeAgentId != null && agreement.ownerPersonId !== undefined)) {
+            throw new SpaceStateError('page/forbidden', 'initial task agreement requires an actor, request id, and a valid assignee selection')
           }
-          const agent = this.requireAgent(input.assigneeAgentId)
-          this.assertPageAction(agent.pageId, input.actorId, 'read')
-          if (agent.spaceId !== input.spaceId || agent.status !== 'active' || !agent.mayOwnTasks) {
-            throw new SpaceStateError('page/forbidden', 'the assigned agent cannot own a task in this space')
+          if (agreement.priority != null && !Number.isSafeInteger(agreement.priority)) {
+            throw new SpaceStateError('page/forbidden', 'initial task priority must be an integer')
           }
+          if (agreement.dueAt != null && (!Number.isFinite(Date.parse(agreement.dueAt))
+            || new Date(agreement.dueAt).toISOString() !== agreement.dueAt)) {
+            throw new SpaceStateError('page/forbidden', 'initial task due time must be an ISO 8601 timestamp')
+          }
+          validateAssignee(input.actorId)
           if (agreement.outputPageId != null) {
             this.assertPageAction(agreement.outputPageId, input.actorId, 'write')
             if (this.requirePage(agreement.outputPageId).spaceId !== input.spaceId) {
@@ -907,7 +1013,8 @@ export default class SpaceRegistry extends Service {
           }
           await this.requireTaskMeta().put(pageId, { ...this.emptyTask(), objective: agreement.objective,
             acceptanceCriteria: agreement.acceptanceCriteria, outputPageId: agreement.outputPageId ?? null,
-            ownerPrincipalId: input.actorId })
+            ownerPrincipalId: agreement.ownerPersonId === undefined ? input.actorId : agreement.ownerPersonId,
+            priority: agreement.priority ?? null })
         }
         if (definition !== undefined) {
           if (input.kind !== 'organization' || input.bodyKind !== 'prose' || input.actorId === undefined
@@ -964,7 +1071,7 @@ export default class SpaceRegistry extends Service {
           bodyKind: input.bodyKind,
           mediaType: input.mediaType,
           mountRelativePath: input.bodyKind === 'mount-file' ? relativePath : null,
-          status: input.kind === 'task' ? input.status ?? 'draft' : null,
+          status: input.kind === 'task' ? input.status ?? (agreement?.ownerPersonId == null ? 'draft' : 'queued') : null,
           assigneeAgentId: input.kind === 'task' || input.kind === 'content' ? input.assigneeAgentId ?? null : null,
           sessionId: null,
           weight: input.kind === 'task' ? input.weight ?? 1 : null,
@@ -973,7 +1080,7 @@ export default class SpaceRegistry extends Service {
           previousParentId: null,
           favorite: false,
           orderKey: now,
-          dueAt: null,
+          dueAt: agreement?.dueAt ?? null,
           aclMode: input.privateDraft === true ? 'restrict' : 'inherit',
           tags: [],
           headRevisionId: revision.id,
@@ -991,15 +1098,12 @@ export default class SpaceRegistry extends Service {
           updatedAt: now,
         }
         await this.replaceReferences(pageId, input.spaceId, revision.text, revision.id)
-        if (agreement !== undefined && input.actorId !== undefined && input.assigneeAgentId != null) {
-          const noticed = this.rows(this.requireNotices(), notice => notice.pageId === pageId && notice.kind === 'assignment').length > 0
-          if (!noticed) await this.addNotice(input.spaceId, pageId, 'assignment', input.title)
-          assertDestination(input.actorId)
-          const agent = this.requireAgent(input.assigneeAgentId)
-          this.assertPageAction(agent.pageId, input.actorId, 'read')
-          if (agent.spaceId !== input.spaceId || agent.status !== 'active' || !agent.mayOwnTasks) {
-            throw new SpaceStateError('page/forbidden', 'the assigned agent cannot own a task in this space')
+        if (agreement !== undefined && input.actorId !== undefined) {
+          if (input.assigneeAgentId != null || agreement.ownerPersonId != null) {
+            const noticed = this.rows(this.requireNotices(), notice => notice.pageId === pageId && notice.kind === 'assignment').length > 0
+            if (!noticed) await this.addNotice(input.spaceId, pageId, 'assignment', input.title)
           }
+          validateAssignee(input.actorId)
         }
         assertDestination(input.actorId ?? 'owner')
         if (input.audience === 'private') {
@@ -1023,7 +1127,19 @@ export default class SpaceRegistry extends Service {
             tx.table('pages').put(pageId, page)
           })
         } else {
-          await this.requirePages().put(pageId, page)
+          if (projectId === undefined) {
+            await this.requirePages().put(pageId, page)
+          } else {
+            await this.ready(this.domain).transaction((tx) => {
+              assertDestination(input.actorId ?? 'owner')
+              assertInitialTaskProject()
+              tx.table('task_relations').put(pageId, {
+                spaceId: input.spaceId, taskPageId: pageId, revision: 1,
+                projectIds: [projectId], primaryProjectId: projectId, dependencyTaskIds: [], requests: [],
+              })
+              tx.table('pages').put(pageId, page)
+            })
+          }
         }
         writes.items.push({ targetId: pageId, result: 'written', message: 'page created', status: 'succeeded', errorCode: null })
         if (parentWrites === undefined) {
@@ -1132,14 +1248,20 @@ export default class SpaceRegistry extends Service {
           smallText: input.smallText ?? page.smallText,
           updatedAt: new Date().toISOString(),
         }
-        const stored = await this.requirePages().update(pageId, (current) => {
+        const stored = await this.requireDomain().transaction((tx) => {
+          const table = tx.table('pages')
+          const current = table.get(pageId)
+          if (current === undefined) throw new SpaceStateError('page/not-found', 'the page is unavailable')
           this.assertPageWrite(current, preconditions)
-          return { ...next, headRevisionId: current.headRevisionId, mediaType: current.mediaType,
+          const updated = { ...next, headRevisionId: current.headRevisionId, mediaType: current.mediaType,
             status: current.status, sessionId: current.sessionId, lifecycle: current.lifecycle,
             title: input.title ?? current.title,
             ...(current.project === undefined ? {} : { project: input.title === undefined || input.title === current.title
               ? current.project : { ...current.project, revision: current.project.revision + 1, updatedAt: next.updatedAt } }),
           }
+          if (updated.aclMode !== current.aclMode || updated.parentId !== current.parentId) revokeDocumentLinks(tx, pageId, true)
+          table.put(pageId, updated)
+          return updated
         })
         completed.push({ targetId: pageId, result: 'written', message: 'page metadata saved', status: 'succeeded', errorCode: null })
         if (agent !== undefined && input.title !== undefined) {
@@ -1231,18 +1353,52 @@ export default class SpaceRegistry extends Service {
     return this.exclusive(`settings:${spaceId}`, async () => {
       preconditions.authorize?.()
       this.requireSpace(spaceId)
-      const next = await this.requireSpaces().update(spaceId, (space) => {
+      const next = await this.requireDomain().transaction((tx) => {
+        const table = tx.table('spaces')
+        const space = table.get(spaceId)
+        if (space === undefined) throw new SpaceStateError('page/not-found', 'the Space is unavailable')
         preconditions.authorize?.()
         if (preconditions.expectedRevision !== undefined && space.revision !== preconditions.expectedRevision) {
           throw new SpaceStateError('page/revision-conflict', 'space revision changed; refresh before saving')
         }
         const now = new Date().toISOString()
-        return { ...space, archived, lifecycle: archived ? 'archived' as const : 'active' as const,
+        if (space.deleted) throw new SpaceStateError('page/forbidden', 'Restore the deleted Space before archiving it.')
+        const next = { ...space, archived, lifecycle: archived ? 'archived' as const : 'active' as const,
           archivedAt: archived ? now : null, archivedBy: archived ? 'owner' : null,
           revision: space.revision + 1, updatedAt: now }
+        if (archived) revokeSpaceDocumentLinks(tx, spaceId)
+        table.put(spaceId, next)
+        return next
       })
       this.changed(spaceId, archived ? 'space-archived' : 'space-restored')
       return { id: spaceId, ...next }
+    })
+  }
+
+  /** Hide a Space from both ordinary and archived listings, or undo its soft deletion.
+   * @param spaceId - Local owner's Space.
+   * @param deleted - Whether to hide the Space and retain its content for recovery.
+   * @returns Current stored Space.
+   */
+  async setDeleted(spaceId: string, deleted: boolean): Promise<Stored<SpaceRecord>> {
+    return this.exclusive(`settings:${spaceId}`, async () => {
+      const stored = this.requireSpace(spaceId)
+      if (Boolean(stored.deleted) === deleted) return { ...stored, id: spaceId }
+      const now = new Date().toISOString()
+      const next = await this.requireDomain().transaction((tx) => {
+        const table = tx.table('spaces')
+        const space = table.get(spaceId)
+        if (space === undefined) throw new SpaceStateError('page/not-found', 'the Space is unavailable')
+        const archived = deleted || space.deleted?.wasArchived === true
+        const next = { ...space, archived, lifecycle: archived ? 'archived' as const : 'active' as const,
+          deleted: deleted ? { at: now, wasArchived: space.archived } : null,
+          revision: space.revision + 1, updatedAt: now }
+        if (deleted) revokeSpaceDocumentLinks(tx, spaceId)
+        table.put(spaceId, next)
+        return next
+      })
+      this.changed(spaceId, deleted ? 'space-deleted' : 'space-restored')
+      return { ...next, id: spaceId }
     })
   }
 
@@ -1268,12 +1424,18 @@ export default class SpaceRegistry extends Service {
         const restoredParentId = previousParent?.lifecycle === 'active' && previousParent.spaceId === page.spaceId
           ? previousParentId : null
         const now = new Date().toISOString()
-        const next = await this.requirePages().update(pageId, (current) => {
+        const next = await this.requireDomain().transaction((tx) => {
+          const table = tx.table('pages')
+          const current = table.get(pageId)
+          if (current === undefined) throw new SpaceStateError('page/not-found', 'the page is unavailable')
           this.assertPageWrite(current, preconditions)
-          return { ...current, lifecycle,
+          const next = { ...current, lifecycle,
             previousParentId: lifecycle === 'trashed' ? current.parentId : current.previousParentId,
             parentId: lifecycle === 'active' ? restoredParentId : current.parentId,
             trashedAt: lifecycle === 'trashed' ? now : current.trashedAt, updatedAt: now }
+          if (lifecycle === 'trashed') revokeDocumentLinks(tx, pageId, true)
+          table.put(pageId, next)
+          return next
         })
         completed.push({ targetId: pageId, result: 'written', message: reason, status: 'succeeded', errorCode: null })
         if (parentWrites === undefined) await this.note(page.spaceId, reason, 'owner', 'succeeded', completed)
@@ -1408,9 +1570,12 @@ export default class SpaceRegistry extends Service {
     return this.purgePageRecord(pageId, expectedHeadId)
   }
 
-  private async purgePageRecord(pageId: string, expectedHeadId?: string, parentWrites?: OperationWrites): Promise<Stored<PageRecord>> {
+  private async purgePageRecord(
+    pageId: string, expectedHeadId?: string, parentWrites?: OperationWrites, trashOnly = false,
+  ): Promise<Stored<PageRecord>> {
     return this.exclusive(`page:${pageId}`, async () => {
       const page = this.requirePage(pageId)
+      if (trashOnly && page.lifecycle !== 'trashed') throw new SpaceStateError('page/revision-conflict', 'The page has left the trash.')
       const writes = parentWrites ?? { items: [], revisionIds: [] }
       try {
         if (expectedHeadId !== undefined && page.headRevisionId !== expectedHeadId) throw new SpaceRevisionConflictError(pageId,
@@ -1428,7 +1593,10 @@ export default class SpaceRegistry extends Service {
         }
         const next: PageRecord = { ...this.requirePage(pageId), bodyKind: 'purged', lifecycle: 'purged',
           purgedAt: revision.createdAt, headRevisionId: revision.id }
-        await this.requirePages().put(pageId, next)
+        await this.requireDomain().transaction((tx) => {
+          revokeDocumentLinks(tx, pageId, true)
+          tx.table('pages').put(pageId, next)
+        })
         if (parentWrites === undefined) {
           await this.note(page.spaceId, 'purge', 'owner', 'succeeded', writes.items, writes.revisionIds)
         }
@@ -1459,7 +1627,10 @@ export default class SpaceRegistry extends Service {
     await this.deleteWhere(this.requireRevisions(), revision => revision.pageId === pageId)
     await this.deleteWhere(this.requireComments(), comment => comment.pageId === pageId)
     await this.deleteWhere(this.requireGrants(), grant => grant.pageId === pageId)
-    await this.requirePages().delete(pageId)
+    await this.requireDomain().transaction((tx) => {
+      revokeDocumentLinks(tx, pageId, true)
+      tx.table('pages').delete(pageId)
+    })
     this.changed(page.spaceId, 'page-deleted')
     return true
   }
@@ -1534,7 +1705,8 @@ export default class SpaceRegistry extends Service {
     const owner = ownerId == null ? undefined : this.getPrincipal(ownerId)
     const member = this.requireMembers().get(`${page.spaceId}\0${actorId}`)
     const actor = this.getPrincipal(actorId)
-    if (page.kind !== 'task' || page.lifecycle !== 'active' || page.assigneeAgentId !== null || owner === undefined
+    if (page.kind !== 'task' || page.lifecycle !== 'active' || (page.status !== 'queued' && page.status !== 'running' && page.status !== 'review')
+      || page.assigneeAgentId !== null || owner === undefined
       || owner.kind === 'agent' || owner.kind === 'automation' || actor?.kind === 'agent' || actor?.kind === 'automation'
       || (actorId !== 'owner' && member?.status !== 'active') || !this.principalCan(pageId, actorId, 'read')
       || this.rows(this.requireRuns(), run => run.taskPageId === pageId).length !== 0) return []
@@ -2100,6 +2272,27 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
+   * Read the sender's dispatch status and currently readable tasks in one Space.
+   * @param spaceId - Space containing the messages.
+   * @param actorId - authenticated sender.
+   * @returns operation and execution identities, ordered by the latest receipt update.
+   */
+  listTeamDispatches(spaceId: string, actorId: string): Array<Pick<TeamDispatchRecord,
+    'requestId' | 'targetPrincipalId' | 'taskPageId' | 'runId' | 'state' | 'updatedAt'> & { id: string }> {
+    this.requireSpace(spaceId)
+    this.roleOf(spaceId, actorId)
+    const receipts = []
+    for (const [id, row] of this.ready(this.teamDispatches).entries()) {
+      if (row.spaceId !== spaceId || row.actorId !== actorId) continue
+      if (row.taskPageId !== null && (this.getPage(row.taskPageId)?.lifecycle !== 'active'
+        || !this.principalCan(row.taskPageId, actorId, 'read'))) continue
+      const { requestId, targetPrincipalId, taskPageId, runId, state, updatedAt } = row
+      receipts.push({ id, requestId, targetPrincipalId, taskPageId, runId, state, updatedAt })
+    }
+    return receipts.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+  }
+
+  /**
    * Read one durable Send receipt; callers must separately check its author and page access.
    * @param id - receipt identity.
    * @returns stored Send receipt.
@@ -2612,7 +2805,8 @@ export default class SpaceRegistry extends Service {
     if (needle.length === 0) return []
     const titles: { pageId: string; title: string; inTitle: boolean }[] = []
     const bodies: { pageId: string; title: string; inTitle: boolean }[] = []
-    const indexed = this.rows(this.requireSearchIndex(), row => row.spaceId === spaceId)
+    const indexed = this.ctx.get('privacyPreferences')?.localIndexingEnabled() === false ? []
+      : this.rows(this.requireSearchIndex(), row => row.spaceId === spaceId)
     const pages = [...this.requirePages().entries()].flatMap(([pageId, page]) => page.spaceId === spaceId ? [{ pageId, page,
       text: this.requireRevisions().get(page.headRevisionId)?.text ?? '' }] : [])
     const indexedIds = new Set(indexed.map(row => row.pageId))
@@ -2731,13 +2925,14 @@ export default class SpaceRegistry extends Service {
 
   /**
    * Add a person who can sign in. The first owner can be created by the host.
-   * Later invitations require an owner.
+   * Space owners can grant any role. Admins can issue email invitations for members and guests.
    * @param spaceId - space id.
    * @param actorId - inviting principal, or null for the host.
-   * @param name - unique name in the space.
-   * @param role - owner, member, or viewer.
-   * @param password - at least 4 characters.
-   * @returns the stored credential without its hash.
+   * @param name - display name for email accounts or login name for legacy accounts.
+   * @param role - assigned Space role.
+   * @param password - initial password. Email invitations require a replacement before sign-in.
+   * @param email - optional address used to sign in without sending mail.
+   * @returns the stored login information without its password.
    */
   async inviteMember(
     spaceId: string,
@@ -2745,47 +2940,119 @@ export default class SpaceRegistry extends Service {
     name: string,
     role: CredentialRecord['role'],
     password: string,
-  ): Promise<Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role'> & { id: string }> {
-    this.requireSpace(spaceId)
-    if (password.length < 4) throw new Error('password must be at least 4 characters')
-    if ([...this.requireCredentials().entries()].some(([, row]) => row.spaceId === spaceId && row.name === name)) {
-      throw new Error(`member '${name}' already exists`)
-    }
-    const owners = [...this.requireCredentials().entries()].filter(([, row]) => row.spaceId === spaceId && row.role === 'owner')
-    if (owners.length > 0 && this.roleOf(spaceId, actorId) !== 'owner') {
-      throw new SpaceStateError('forbidden', 'only an owner can invite members')
-    }
-    const principalId = randomUUID()
-    const salt = randomBytes(16).toString('hex')
-    const record: CredentialRecord = { spaceId, principalId, name, role, salt, passwordHash: this.passwordHash(password, salt) }
-    await this.requireCredentials().put(principalId, record)
-    await this.setMember(spaceId, principalId, role)
-    await this.note(spaceId, 'invite', actorId ?? 'owner', 'succeeded', [{ targetId: principalId, result: 'written', message: name }])
-    await this.ensurePrincipal(principalId, 'local-user', name, null)
-    return { id: principalId, spaceId, principalId, name, role }
+    email?: string,
+  ): Promise<Pick<CredentialRecord, 'spaceId' | 'principalId' | 'name' | 'role' | 'email'> & { id: string }> {
+    return this.exclusive(`credentials:${spaceId}`, async () => {
+      this.requireSpace(spaceId)
+      const address = email?.trim().toLowerCase()
+      if (address !== undefined && (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(address))) {
+        throw new SpaceStateError('not-member', 'Enter a valid email address.')
+      }
+      if (address === undefined && password.length < 4) throw new Error('password must be at least 4 characters')
+      if (address !== undefined && (password.length < 8 || password.length > 128)) {
+        throw new SpaceStateError('not-member', 'Choose a password of 8 to 128 characters.')
+      }
+      const credentials = [...this.requireCredentials().entries()].flatMap(([, row]) => row.spaceId === spaceId ? [row] : [])
+      if (credentials.some(row => address === undefined && row.email === undefined
+        ? name === row.name : (address ?? name.trim().toLowerCase()) === (row.email ?? row.name.toLowerCase()))) {
+        throw new SpaceStateError('not-member', 'A login with this name or email already exists in the Space.')
+      }
+      const principalId = randomUUID()
+      const salt = randomBytes(16).toString('hex')
+      const passwordHash = this.passwordHash(password, salt)
+      const at = new Date().toISOString()
+      const displayName = address === undefined ? name : name.trim()
+      const record: CredentialRecord = { spaceId, principalId, name: displayName, role, salt,
+        ...(address === undefined ? { passwordHash } : { email: address, passwordHash: invitationHashPrefix + passwordHash }) }
+      await this.ready(this.domain).transaction((tx) => {
+        const inviter = this.roleOf(spaceId, actorId)
+        if (inviter !== 'owner' && (address === undefined || inviter !== 'admin' || role === 'owner' || role === 'admin')) {
+          throw new SpaceStateError('forbidden', 'This member cannot invite to the requested role.')
+        }
+        tx.table('principals').put(principalId, { kind: 'local-user', displayName, accountId: null, createdAt: at })
+        tx.table('members').put(`${spaceId}\0${principalId}`, { spaceId, principalId, role, status: 'active',
+          responsibility: '', roleDescription: '', collaboratorIds: [], addedAt: at, addedBy: actorId, removedAt: null })
+        tx.table('credentials').put(principalId, record)
+      })
+      this.changed(spaceId, 'member')
+      await this.note(spaceId, 'invite', actorId ?? 'owner', 'succeeded', [{
+        targetId: principalId, result: 'written', message: displayName,
+        // Name-only invites historically retained a receipt without an activity row.
+        ...(address === undefined ? { logActivity: false } : {}),
+      }])
+      return { id: principalId, spaceId, principalId, name: displayName, role, ...(address === undefined ? {} : { email: address }) }
+    })
   }
 
   /**
-   * Sign a member in.
+   * Verify an active email invitation without issuing any Space authority.
+   * @param spaceId - Space holding the invitation.
+   * @param email - invited address.
+   * @param password - temporary password.
+   */
+  verifyInvitation(spaceId: string, email: string, password: string): void {
+    const credential = this.credentialForLogin(spaceId, email)
+    if (password.length < 8 || password.length > 128 || credential?.email === undefined
+      || !credential.passwordHash.startsWith(invitationHashPrefix)
+      || !this.passwordMatches(password, credential.salt, credential.passwordHash.slice(invitationHashPrefix.length))) {
+      throw new SpaceStateError('not-member', 'The email or temporary password does not match an active invitation.')
+    }
+  }
+
+  /**
+   * Sign in with an existing password or replace a verified temporary password before signing in.
    * @param spaceId - space id.
-   * @param name - member name.
-   * @param password - password.
+   * @param name - credential name or invited email address.
+   * @param password - current password.
+   * @param replacement - optional permanent password for an email invitation.
    * @returns a token that later calls can pass as the actor.
    */
-  async login(spaceId: string, name: string, password: string): Promise<{
+  async login(spaceId: string, name: string, password: string, replacement?: string): Promise<{
     token: string
     principalId: string
     role: CredentialRecord['role']
     name: string
   }> {
-    const found = [...this.requireCredentials().entries()].find(([, row]) => row.spaceId === spaceId && row.name === name)?.[1]
-    if (found === undefined) throw new SpaceStateError('not-member', `member '${name}' does not exist`)
-    if (!this.passwordMatches(password, found.salt, found.passwordHash)) {
-      await this.note(spaceId, 'login', found.principalId, 'denied', [{ targetId: found.principalId, result: 'denied',
-        message: 'password' }])
-      throw new Error('password does not match')
-    }
-    return this.issueLogin(spaceId, found.principalId, found.role, found.name)
+    return this.exclusive(`credentials:${spaceId}`, async () => {
+      const credential = this.credentialForLogin(spaceId, name)
+      if (credential === undefined) throw new SpaceStateError('not-member', 'The login or password does not match an active member.')
+      const temporary = credential.passwordHash.startsWith(invitationHashPrefix)
+      const hash = temporary ? credential.passwordHash.slice(invitationHashPrefix.length) : credential.passwordHash
+      if (!this.passwordMatches(password, credential.salt, hash)) {
+        await this.note(spaceId, 'login', credential.principalId, 'denied', [
+          { targetId: credential.principalId, result: 'denied', message: 'password' },
+        ])
+        throw new SpaceStateError('not-member', 'password does not match an active member')
+      }
+      if (temporary) {
+        if (replacement === undefined || replacement.length < 8 || replacement.length > 128 || replacement === password) {
+          throw new SpaceStateError('not-member', 'Choose a different password of at least eight characters.')
+        }
+        const salt = randomBytes(16).toString('hex')
+        const passwordHash = this.passwordHash(replacement, salt)
+        await this.ready(this.domain).transaction((tx) => {
+          const stored = tx.table('credentials').get(credential.principalId)
+          const member = tx.table('members').get(`${spaceId}\0${credential.principalId}`)
+          if (stored?.passwordHash !== credential.passwordHash || member?.status !== 'active') {
+            throw new SpaceStateError('not-member', 'The invitation changed. Ask your Space administrator.')
+          }
+          tx.table('credentials').put(credential.principalId, { ...stored, salt, passwordHash })
+        })
+        this.changed(spaceId, 'member')
+      } else if (replacement !== undefined) {
+        throw new SpaceStateError('not-member', 'The invitation has already been accepted. Sign in with your current password.')
+      }
+      const signedInName = credential.email === undefined ? credential.name
+        : this.requirePrincipals().get(credential.principalId)?.displayName ?? credential.name
+      return this.issueLogin(spaceId, credential.principalId, credential.role, signedInName)
+    })
+  }
+
+  private credentialForLogin(spaceId: string, login: string): CredentialRecord | undefined {
+    const email = login.trim().toLowerCase()
+    return [...this.requireCredentials().entries()].find(([, credential]) => credential.spaceId === spaceId
+      && (credential.email !== undefined ? credential.email === email : credential.name === login)
+      && this.requireMembers().get(`${spaceId}\0${credential.principalId}`)?.status === 'active')?.[1]
   }
 
   private async issueLogin(spaceId: string, principalId: string, role: CredentialRecord['role'],
@@ -2801,7 +3068,7 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
-   * Resolve a login token.
+   * Resolve a login token while its membership remains active.
    * @param token - token returned by {@link login}.
    * @returns the member, or undefined.
    */
@@ -2811,8 +3078,8 @@ export default class SpaceRegistry extends Service {
     const expiry = loginExpiry(login)
     if (Number.isFinite(expiry) && expiry <= Date.now()) return undefined
     const credential = this.requireCredentials().get(login.principalId)
-    /* v8 ignore next -- deleting a credential also removes its login */
-    if (credential === undefined) return undefined
+    const membership = this.requireMembers().get(`${login.spaceId}\0${login.principalId}`)
+    if (credential === undefined || membership?.status !== 'active') return undefined
     return { spaceId: credential.spaceId, principalId: credential.principalId, role: credential.role, name: credential.name }
   }
 
@@ -2969,7 +3236,7 @@ export default class SpaceRegistry extends Service {
             instruction: execution.objective, inputs, command, sessionId: input.sessionId, executionRoot }
           const previewId = await this.consumeConfirm(page.spaceId, 'run', input.actorId, input.pageId, input.previewId, {
             targetSpaceId: null, parentId: page.parentId, granteePrincipalId: page.assigneeAgentId, actions: [], expiresAt: null,
-            payload: { page: { ...page, project: page.project ?? null }, execution,
+            payload: { page: { ...page, project: projectForConfirmation(page.project) }, execution,
               agreement: agreement === undefined ? null : { ...agreement,
                 candidateId: agreement.candidateId ?? null, handoffReceipts: agreement.handoffReceipts ?? null,
                 acceptedDecisionId: agreement.acceptedDecisionId ?? null, deliveryBaselineId: agreement.deliveryBaselineId ?? null,
@@ -4142,7 +4409,7 @@ export default class SpaceRegistry extends Service {
       await this.requireWorkSets().put(id, record)
       await this.note(input.spaceId, 'work-set', input.authorizedBy, 'succeeded', [{ targetId: id, result: 'written',
         message: `revision ${revision}` }])
-      this.changed(input.spaceId, 'work-set')
+      this.changed(input.spaceId, revision === 1 && input.runId !== null ? 'run-work-set-created' : 'work-set')
       return { id, ...record }
     })
   }
@@ -4592,6 +4859,25 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
+   * Remove a saved view after checking write access to its current database.
+   * @param databasePageId - database open in the caller's view.
+   * @param viewId - saved view to remove.
+   * @param actorId - authorized Space member.
+   * @returns whether a view was removed.
+   */
+  async deleteView(databasePageId: string, viewId: string, actorId: string): Promise<boolean> {
+    return this.exclusive('views', async () => {
+      this.assertPageAction(databasePageId, actorId, 'write')
+      const view = this.requireViews().get(viewId)
+      if (view === undefined) return false
+      if (view.databasePageId !== databasePageId) throw new SpaceStateError('page/forbidden', 'the view belongs to another database')
+      await this.requireViews().delete(viewId)
+      this.changed(view.spaceId, 'view-deleted')
+      return true
+    })
+  }
+
+  /**
    * Add a saved-view kind that the Host accepts on write.
    * Saved views of a kind without a registered validator stay stored unchanged and cannot be rewritten.
    * @param kind - lowercase kebab-case kind name; built-in and already registered kinds are refused.
@@ -4795,7 +5081,9 @@ export default class SpaceRegistry extends Service {
     const parentDatabase = page.parentId === null ? undefined : this.requireDatabases().get(page.parentId)
     return this.consumeConfirm(page.spaceId, 'edit', actorId, pageId, previewId, {
       targetSpaceId: null, parentId: null, granteePrincipalId: null, actions: [], expiresAt: null,
-      payload: { ...payload, pageMetadata: { ...page, project: page.project ?? null }, ownSchemaRevision: ownSchema.revision,
+      payload: {
+        ...payload, pageMetadata: { ...page, project: projectForConfirmation(page.project) },
+        ownSchemaRevision: ownSchema.revision,
         databaseSchemaRevision: database?.revision ?? null, inheritedSchemaRevision: parentDatabase?.revision ?? null,
         values: this.rows(this.requirePropertyValues(), value => value.pageId === pageId
           || (payload.scope === 'database' && value.propertyId === payload.propertyId))
@@ -4977,10 +5265,11 @@ export default class SpaceRegistry extends Service {
       ? rows
       : rows.filter(page => this.propertyText(page.id, filterId) === view.filterEquals)
     const sortId = view.sortPropertyId
+    const direction = view.sortDirection === 'desc' ? -1 : 1
     return filtered.toSorted((left, right) => {
       const leftText = sortId === null ? left.title : this.propertyText(left.id, sortId)
       const rightText = sortId === null ? right.title : this.propertyText(right.id, sortId)
-      return leftText.localeCompare(rightText)
+      return direction * leftText.localeCompare(rightText)
     })
   }
 
@@ -5096,6 +5385,122 @@ export default class SpaceRegistry extends Service {
    */
   applyProject(input: ProjectApplyRequest, authorize?: () => void): Promise<ProjectOverview> {
     return this.requireWorkstreams().applyProject(input, authorize)
+  }
+
+  /**
+   * File an unassigned queued task in the Space's reserved Inbox project.
+   * The first capture creates the project with the supplied title. A failed task write can leave that project
+   * available for retry. Reuse the request id with the same task title after an unknown outcome.
+   * @param input - Space, actor, request identity, task title, and first-use project title.
+   * @param authorize - current authority check before preparing or publishing either page.
+   * @returns the task page and its reserved project identity.
+   */
+  captureTask(input: {
+    readonly spaceId: string
+    readonly actorId: string
+    readonly requestId: string
+    readonly title: string
+    readonly inboxProjectTitle: string
+  }, authorize?: () => void): Promise<{ readonly id: string; readonly projectId: string }> {
+    return this.createInboxTask(input, authorize).then(({ page, projectId }) => ({ id: page.id, projectId }))
+  }
+
+  /**
+   * File an Inbox task with its initial agreement and body.
+   * @param input - checked Space and actor, retry identity, and the task fields.
+   * @param authorize - optional live delegation check.
+   * @returns the created task, body revision, and reserved project identity.
+   */
+  createInboxTask(input: {
+    readonly spaceId: string
+    readonly actorId: string
+    readonly requestId: string
+    readonly title: string
+    readonly inboxProjectTitle: string
+    readonly text?: string | null
+    readonly assigneeAgentId?: string | null
+    readonly taskAgreement?: NonNullable<CreatePageInput['taskAgreement']>
+  }, authorize?: () => void): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord>; projectId: string }> {
+    return this.exclusive(`inbox-capture:${input.spaceId}`, async () => {
+      const projectId = await this.ensureInboxProject(input, authorize)
+      const requestId = `inbox-capture:${input.requestId}`
+      const created = await this.createPage({
+        spaceId: input.spaceId,
+        actorId: input.actorId,
+        requestId,
+        title: input.title,
+        kind: 'task',
+        bodyKind: 'prose',
+        mediaType: input.taskAgreement === undefined ? 'text/markdown' : 'text/plain',
+        initialTaskProjectId: projectId,
+        ...(input.text === undefined ? {} : { text: input.text }),
+        ...(input.assigneeAgentId === undefined ? {} : { assigneeAgentId: input.assigneeAgentId }),
+        ...(input.taskAgreement === undefined
+          ? { status: 'queued' as const, plannedTask: { objective: input.title, acceptanceCriteria: '' } }
+          : { taskAgreement: { ...input.taskAgreement, requestId } }),
+      }, authorize)
+      return { ...created, projectId }
+    })
+  }
+
+  /**
+   * Publish an unassigned private draft in the reserved Inbox project. A retry accepts known translated
+   * titles for the same draft and returns a previously published unfiled draft without moving it.
+   * @param input - checked Space, author, stable creation request, draft body, and first-use project title.
+   * @param authorize - current authority check before publishing the project or the draft.
+   * @returns the draft page and its head revision.
+   */
+  createInboxDraft(input: {
+    readonly spaceId: string
+    readonly actorId: string
+    readonly requestId: string
+    readonly title: string
+    readonly inboxProjectTitle: string
+    readonly text: string
+    /** Titles the caller may have used for the same request in another language. */
+    readonly retryTitles: readonly string[]
+  }, authorize?: () => void): Promise<{ page: Stored<PageRecord>; revision: Stored<RevisionRecord> }> {
+    return this.exclusive(`inbox-capture:${input.spaceId}`, async () => {
+      const projectId = await this.ensureInboxProject(input, authorize)
+      return this.createPageRecord({
+        spaceId: input.spaceId, actorId: input.actorId, requestId: input.requestId,
+        title: input.title, text: input.text, kind: 'task', bodyKind: 'prose', mediaType: 'text/markdown',
+        audience: 'private', status: 'draft', initialTaskProjectId: projectId,
+      }, undefined, undefined, undefined, authorize, input.retryTitles)
+    })
+  }
+
+  private async ensureInboxProject(input: {
+    readonly spaceId: string
+    readonly actorId: string
+    readonly inboxProjectTitle: string
+  }, authorize?: () => void): Promise<string> {
+    authorize?.()
+    this.assertDestination(input.spaceId, null, input.actorId)
+    const existing = this.rows(this.requirePages(), page => page.spaceId === input.spaceId && page.project?.purpose === 'inbox')[0]
+    return existing?.id ?? (await this.createPage({
+      spaceId: input.spaceId,
+      actorId: input.actorId,
+      requestId: 'reserved:inbox-project',
+      title: input.inboxProjectTitle,
+      kind: 'organization',
+      organizationRole: 'project',
+      bodyKind: 'prose',
+      mediaType: 'text/markdown',
+      initialProject: {
+        spaceId: input.spaceId,
+        purpose: 'inbox',
+        revision: 1,
+        description: '',
+        health: 'unknown',
+        leadPersonId: input.actorId,
+        memberPersonIds: [input.actorId],
+        agentBindings: [],
+        resourceRefs: [],
+        status: 'active',
+        requests: [],
+      },
+    }, authorize)).page.id
   }
 
   /**
@@ -5890,11 +6295,14 @@ export default class SpaceRegistry extends Service {
       planItems: this.rows(this.requirePlanItems(), item => currentPageIds.has(item.taskPageId)),
       credentials: [...this.requireCredentials().entries()].flatMap(([, credential]) => credential.spaceId === spaceId
         && (privileged || credential.principalId === viewerPrincipalId) ? [{ spaceId: credential.spaceId,
-          principalId: credential.principalId, name: credential.name, role: credential.role }] : []),
+          principalId: credential.principalId, name: credential.name, role: credential.role,
+          ...(credential.email === undefined ? {} : { email: credential.email,
+            pendingInvitation: credential.passwordHash.startsWith(invitationHashPrefix) }) }] : []),
       pageMeta: visiblePages.map(page => ({ pageId: page.id, createdBy: page.createdBy, verified: false,
         audience: 'space' as const, properties: [], propertyRevision: 0, ...this.requirePageMeta().get(page.id) })),
       taskMeta: [...this.requireTaskMeta().entries()].flatMap(([pageId, meta]) => currentPageIds.has(pageId) ? [{ pageId,
         ...meta, currentAcceptance: acceptanceFor(pageId), historicalAcceptance: this.historicalAcceptance(pageId),
+        humanActions: this.humanTaskActions(pageId, viewerPrincipalId),
         workingCopy: this.visibleTaskWorkingCopyDrift(pageId, id => currentPageIds.has(id)),
         outputPageId: meta.outputPageId !== null && readable(meta.outputPageId) ? meta.outputPageId : null }] : []),
       planProgress: this.planProgress(spaceId, currentPageIds),
@@ -6171,23 +6579,33 @@ export default class SpaceRegistry extends Service {
     })
   }
 
+  /** Read a page's stored audience before applying inherited ACL.
+   * @param pageId - existing page.
+   * @returns its audience, using the inherited Space default for pages without metadata.
+   */
+  pageAudience(pageId: string): 'space' | 'private' | 'team' {
+    this.requirePage(pageId)
+    return this.requirePageMeta().get(pageId)?.audience ?? 'space'
+  }
+
   /**
    * Hide private pages from other members. Missing meta stays visible to the space.
    * @param pageId - page id.
    * @param audience - who can see it in lists.
    * @param actorId - editor.
+   * @param authorize - optional current page authority and comparison checked before publication.
    */
-  async setAudience(pageId: string, audience: 'space' | 'private' | 'team', actorId: string | null): Promise<void> {
+  async setAudience(pageId: string, audience: 'space' | 'private' | 'team', actorId: string | null,
+    authorize?: () => void): Promise<void> {
     return this.exclusive('properties', async () => {
       const page = this.requirePage(pageId)
-      this.requireEditor(page.spaceId, actorId)
-      const previous = this.requirePageMeta().get(pageId)
-      await this.requirePageMeta().put(pageId, {
-        properties: previous?.properties ?? [],
-        propertyRevision: previous?.propertyRevision ?? 0,
-        verified: previous?.verified ?? false,
-        createdBy: previous?.createdBy ?? page.createdBy,
-        audience,
+      await this.requireDomain().transaction((tx) => {
+        this.requireEditor(page.spaceId, actorId)
+        authorize?.()
+        const table = tx.table('page_meta')
+        const previous = table.get(pageId)
+        table.put(pageId, { properties: [], propertyRevision: 0, verified: false, createdBy: page.createdBy, ...previous, audience })
+        revokeDocumentLinks(tx, pageId, audience !== 'space')
       })
       this.changed(page.spaceId, 'audience')
     })
@@ -6318,13 +6736,14 @@ export default class SpaceRegistry extends Service {
     const domain = this.requireDomain()
     await domain.transaction((tx) => {
       const search = tx.table('search_index'), keys = tx.table('key_index')
+      const indexing = this.ctx.get('privacyPreferences')?.localIndexingEnabled() ?? true
       const desiredSearch = new Map<string, SearchIndexRecord>(), desiredKeys = new Map<string, KeyIndexRecord>()
       const ownedPages = new Set([...search.entries()].filter(([, row]) => row.spaceId === spaceId).map(([id]) => id))
       for (const [pageId, page] of tx.table('pages').entries()) {
         if (page.spaceId !== spaceId) continue
         ownedPages.add(pageId)
         const body = tx.table('revisions').get(page.headRevisionId)?.text ?? ''
-        desiredSearch.set(pageId, { spaceId, pageId, title: page.title, body, createdBy: page.createdBy,
+        if (indexing) desiredSearch.set(pageId, { spaceId, pageId, title: page.title, body, createdBy: page.createdBy,
           parentId: page.parentId, updatedAt: page.updatedAt })
         const key = `page/${pageId}`, childKey = `ix/children/${spaceId}/${page.parentId ?? 'root'}/${page.orderKey}`
         desiredKeys.set(key, { key, pageId, revisionId: page.headRevisionId })
@@ -6391,7 +6810,7 @@ export default class SpaceRegistry extends Service {
     if (principal === undefined) throw new Error(`principal '${principalId}' does not exist`)
     await this.requirePrincipals().put(principalId, { ...principal, displayName: name })
     const credential = this.requireCredentials().get(principalId)
-    if (credential !== undefined && credential.spaceId === spaceId) {
+    if (credential !== undefined && credential.spaceId === spaceId && credential.email === undefined) {
       await this.requireCredentials().put(principalId, { ...credential, name })
     }
   }
@@ -6462,6 +6881,7 @@ export default class SpaceRegistry extends Service {
       message: string
       status?: 'succeeded' | 'denied' | 'failed'
       errorCode?: string | null
+      logActivity?: false
     }[],
     writtenRevisionIds: readonly string[] = [],
     previewId: string | null = null,
@@ -6479,6 +6899,7 @@ export default class SpaceRegistry extends Service {
       createdAt: new Date().toISOString(),
     })
     for (const item of items) {
+      if (item.logActivity === false) continue
       const target = item.targetId
       const pageId = this.requirePages().get(target) !== undefined ? target
         : this.requireRevisions().get(target)?.pageId ?? this.requireRuns().get(target)?.taskPageId
@@ -6522,7 +6943,7 @@ export default class SpaceRegistry extends Service {
   private passwordMatches(password: string, salt: string, expected: string): boolean {
     const actual = scryptSync(password, salt, 32)
     const wanted = Buffer.from(expected, 'hex')
-    /* v8 ignore next -- stored hashes are 32-byte scrypt digests */
+    /* v8 ignore next -- active credential hashes store 32-byte scrypt digests */
     if (actual.length !== wanted.length) return false
     return timingSafeEqual(actual, wanted)
   }
@@ -6591,11 +7012,13 @@ export default class SpaceRegistry extends Service {
   /**
    * Spaces the actor may list. A null actor is the host and sees every space that is not archived.
    * @param actorId - principal id, or null for the host.
+   * @param includeArchived - include archived Spaces accessible to the actor.
    * @returns spaces.
    */
-  visibleSpaces(actorId: string | null): Stored<SpaceRecord>[] {
+  visibleSpaces(actorId: string | null, includeArchived: boolean = false): Stored<SpaceRecord>[] {
     return this.listSpaces().filter((space) => {
-      if (space.archived || space.lifecycle === 'archived') return false
+      if (space.deleted) return false
+      if (!includeArchived && (space.archived || space.lifecycle === 'archived')) return false
       if (actorId === null || actorId === 'owner') return true
       return [...this.requireMembers().entries()].some(([, member]) => member.spaceId === space.id
         && member.principalId === actorId && member.status === 'active')
@@ -6608,7 +7031,7 @@ export default class SpaceRegistry extends Service {
    * @returns the existing or new space.
    */
   async ensureDefaultSpace(language: 'zh' | 'en'): Promise<Stored<SpaceRecord>> {
-    const existing = this.listSpaces().find(space => space.titleSource === 'automatic')
+    const existing = this.listSpaces().find(space => space.titleSource === 'automatic' && !space.deleted)
     if (existing !== undefined) return existing
     const title = language === 'zh' ? '工作空间' : 'Workspace'
     return this.createSpace(title, null, null, 'automatic')
@@ -6622,10 +7045,13 @@ export default class SpaceRegistry extends Service {
    * @returns the stored space.
    */
   async updateSettings(spaceId: string, expectedRevision: number, patch: Partial<Pick<SpaceRecord['settings'],
-    'memberCanReadInherited' | 'memberCanWriteOwn' | 'orgStructureMinRole' | 'agentMayStartRuns' | 'confirm' | 'residency' | 'samlMetadataUrl' | 'scimEndpoint' | 'scimToken' | 'directoryUrl' | 'inputUsdPerMillion' | 'outputUsdPerMillion' | 'auditEnabled'>>): Promise<Stored<SpaceRecord>> {
+    'icon' | 'accent' | 'purpose' | 'boardWipLimits' | 'memberCanReadInherited' | 'memberCanWriteOwn' | 'orgStructureMinRole' | 'agentMayStartRuns' | 'confirm' | 'residency' | 'samlMetadataUrl' | 'scimEndpoint' | 'scimToken' | 'directoryUrl' | 'inputUsdPerMillion' | 'outputUsdPerMillion' | 'auditEnabled'>>): Promise<Stored<SpaceRecord>> {
     return this.exclusive(`settings:${spaceId}`, async () => {
       const space = this.requireSpace(spaceId)
       if (space.settings.revision !== expectedRevision) throw new SpaceStateError('page/revision-conflict', 'settings revision is stale')
+      if (!spaceSettings.shape.boardWipLimits.safeParse(patch.boardWipLimits).success) {
+        throw new SpaceStateError('page/forbidden', 'Each Work board limit must be a positive integer or null.')
+      }
       const settings = { ...space.settings, ...patch, agentDefaultRead: 'none' as const, guestDefaultRead: 'none' as const,
         revision: space.settings.revision + 1 }
       const next = await this.requireSpaces().update(spaceId, current => ({ ...current, settings,
@@ -6742,21 +7168,26 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
-   * Remove a member without deleting the row.
+   * Remove a member, retain the membership record, and revoke its existing sign-ins.
    * @param spaceId - space id.
    * @param actorId - owner or admin.
    * @param principalId - member to remove.
    * @returns the stored membership.
    */
   async removeMember(spaceId: string, actorId: string, principalId: string): Promise<MemberRecord> {
-    return this.exclusive(`membership:${spaceId}`, async () => {
+    return this.exclusive(`credentials:${spaceId}`, () => this.exclusive(`membership:${spaceId}`, async () => {
       this.assertRole(spaceId, actorId, 'admin')
       const key = `${spaceId}\0${principalId}`
       const member = this.requireMembers().get(key)
       if (member === undefined) throw new SpaceStateError('space/not-member', `principal '${principalId}' is not a member`)
       if (member.role === 'owner') this.assertOwnerRemains(spaceId, principalId)
       const next = { ...member, status: 'removed' as const, removedAt: new Date().toISOString() }
-      await this.requireMembers().put(key, next)
+      const signIns = [...this.requireLogins().entries()].filter(([, login]) =>
+        login.spaceId === spaceId && login.principalId === principalId)
+      await this.ready(this.domain).transaction((tx) => {
+        tx.table('members').put(key, next)
+        for (const [tokenHash] of signIns) tx.table('logins').delete(tokenHash)
+      })
       this.memberRevocations.set(key, {})
       void this.ctx.parallel('space/member-removed', { spaceId, principalId }).catch((error: unknown) => {
         this.ctx.logger.error('Space membership was removed, but a revocation listener failed.', error)
@@ -6764,7 +7195,7 @@ export default class SpaceRegistry extends Service {
       this.changed(spaceId, 'member')
       await this.note(spaceId, 'remove-member', actorId, 'succeeded', [{ targetId: principalId, result: 'written', message: 'removed' }])
       return next
-    })
+    }))
   }
 
   /**
@@ -7455,9 +7886,10 @@ export default class SpaceRegistry extends Service {
    * Purge trash older than 30 days, preserving retained task-candidate, acceptance, and delivery evidence.
    * @param spaceId - space id.
    * @param now - comparison instant.
+   * @param selection - optional subset of trashed items to permanently remove.
    * @returns how many pages were purged.
    */
-  async sweepTrash(spaceId: string, now: string): Promise<number> {
+  async sweepTrash(spaceId: string, now: string, selection?: { readonly pageId?: string }): Promise<number> {
     return this.exclusive('run-state', async () => {
       const limit = new Date(new Date(now).getTime() - 30 * 24 * 60 * 60 * 1000).toISOString()
       const protectedPages = new Set(this.requireDeliveryBaselines().retentionPins(spaceId, () => true).map(pin => pin.pageId))
@@ -7497,8 +7929,9 @@ export default class SpaceRegistry extends Service {
       let count = 0
       for (const [pageId, page] of this.requirePages().entries()) {
         if (protectedPages.has(pageId) || page.spaceId !== spaceId || page.lifecycle !== 'trashed'
-          || page.trashedAt === null || page.trashedAt >= limit) continue
-        await this.purgePage(pageId)
+          || (selection?.pageId !== undefined && selection.pageId !== pageId)
+          || (selection === undefined && (page.trashedAt === null || page.trashedAt >= limit))) continue
+        await this.purgePageRecord(pageId, page.headRevisionId, undefined, true)
         count += 1
       }
       return count
@@ -8274,7 +8707,7 @@ export default class SpaceRegistry extends Service {
       }
       return await this.consumeConfirm(page.spaceId, input.op, input.actorId, input.pageId, input.previewId, {
         targetSpaceId: null, parentId: null, granteePrincipalId: null, actions: [], expiresAt: null,
-        payload: { ...input.payload, pageMetadata: { ...page, project: page.project ?? null } },
+        payload: { ...input.payload, pageMetadata: { ...page, project: projectForConfirmation(page.project) } },
       })
     } catch (error) {
       await this.recordOperationFailure(page.spaceId, input.op, input.actorId, input.pageId, error, [], [], input.previewId)

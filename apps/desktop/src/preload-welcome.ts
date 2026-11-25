@@ -19,10 +19,15 @@ const api: WelcomeApi = {
   register: (email: string, password: string) => ipcRenderer.invoke(WELCOME_IPC.register, email, password) as Promise<AccountView>,
   signInWithPassword: (email: string, password: string) => ipcRenderer.invoke(WELCOME_IPC.password, email,
     password) as Promise<AccountView>,
+  requestPasswordReset: email => ipcRenderer.invoke(WELCOME_IPC.requestReset, email) as Promise<number>,
+  resetPassword: (token, password) => ipcRenderer.invoke(WELCOME_IPC.resetPassword, token, password) as Promise<void>,
   startOAuth: (provider: AccountOAuthProvider, intent: AccountAuthIntent) => ipcRenderer.invoke(WELCOME_IPC.oauth, provider,
     intent) as Promise<AccountView>,
   cancelSignIn: (id: SignInAttemptId) => ipcRenderer.invoke(WELCOME_IPC.cancel, id) as Promise<AccountView>,
   copySignInLink: (id: SignInAttemptId) => ipcRenderer.invoke(WELCOME_IPC.copyLink, id) as Promise<void>,
+  reopenSignInLink: id => ipcRenderer.invoke(WELCOME_IPC.reopenLink, id) as Promise<void>,
+  readProfile: () => ipcRenderer.invoke(WELCOME_IPC.readProfile) as Promise<string>,
+  finishProfile: change => ipcRenderer.invoke(WELCOME_IPC.finishProfile, change) as Promise<void>,
   onAccountState: (listener) => {
     const receive = (_event: Electron.IpcRendererEvent, state: AccountView): void =>{  listener(state) }
     ipcRenderer.on(WELCOME_IPC.state, receive)
@@ -31,8 +36,8 @@ const api: WelcomeApi = {
   listProviders: () => ipcRenderer.invoke(WELCOME_IPC.providers) as Promise<readonly WelcomeProvider[]>,
   listModels: (providerId: string, apiKey: string) => ipcRenderer.invoke(WELCOME_IPC.models, providerId,
     apiKey) as Promise<readonly WelcomeModel[]>,
-  saveApiKey: (providerId: string, value: string) => ipcRenderer.invoke(WELCOME_IPC.saveApiKey, providerId,
-    value) as Promise<WelcomeSaveResult>,
+  saveApiKey: (providerId: string, value: string, modelId?: string) => ipcRenderer.invoke(WELCOME_IPC.saveApiKey, providerId,
+    value, modelId) as Promise<WelcomeSaveResult>,
   skip: () => ipcRenderer.invoke(WELCOME_IPC.skip) as Promise<void>,
 }
 contextBridge.exposeInMainWorld('dshWelcome', api)

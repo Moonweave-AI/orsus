@@ -122,7 +122,7 @@ function rawCall(fetch: RpcFetch, endpoint: string, proof?: string): Promise<Res
 describe('dashboard peer allowlist', () => {
   it('lists each dashboard method and leaves a sibling method off the proof', () => {
     expect(dashboardPageEndpoints).toEqual([
-      'dashboardPage/list', 'dashboardPage/get', 'dashboardPage/create', 'dashboardPage/save', 'dashboardPage/rewriteSummary',
+      'dashboardPage/list', 'dashboardPage/pulse', 'dashboardPage/get', 'dashboardPage/create', 'dashboardPage/save', 'dashboardPage/edit', 'dashboardPage/setTrashed', 'dashboardPage/rewriteSummary',
     ])
     for (const endpoint of dashboardPageEndpoints) expect(spacePeerUnaryEndpoints).toContain(endpoint)
     expect(spacePeerUnaryEndpoints).not.toContain('dashboardPage/drop')

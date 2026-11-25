@@ -9,7 +9,7 @@ import type { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopUpdateAttention } from './update-attention.ts'
 
 /** A renderer action never carries a URL or authorizes a different version. */
-export type MandatoryUpdateAction = 'refresh' | 'download' | 'install' | 'later' | 'page' | 'copy'
+export type MandatoryUpdateAction = 'refresh' | 'download' | 'install' | 'later' | 'page' | 'copy' | 'quit'
 
 /** Combined view rendered as text by the shell-owned page. */
 export interface MandatoryUpdateView {
@@ -76,7 +76,8 @@ export class DesktopMandatoryUpdateWindow {
     ipcMain.handle(MANDATORY_IPC.action, (event, action: unknown, version: unknown, confirmationRevision: unknown) => {
       this.assertSender(event)
       if (!this.options.policy().blocking) throw new Error('desktop policy: no mandatory decision is active')
-      if (typeof action !== 'string' || !['refresh', 'download', 'install', 'later', 'page', 'copy'].includes(action)) throw new Error('desktop policy: invalid action')
+      if (typeof action !== 'string' || !['refresh', 'download', 'install', 'later', 'page', 'copy', 'quit'].includes(action)) throw new Error('desktop policy: invalid action')
+      if (action === 'quit') { if (this.restart === undefined) app.quit(); return }
       if (['download', 'install', 'later'].includes(action) && typeof version !== 'string') throw new Error('desktop policy: missing confirmed version')
       if (action === 'page' || action === 'copy') return this.navigate(action)
       if (this.confirmation !== undefined && (action === 'install' || action === 'later')) {

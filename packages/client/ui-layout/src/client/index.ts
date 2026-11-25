@@ -8,15 +8,18 @@
  * presenter, which projects ctx.theme snapshots onto document.body.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
+import type { ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
 import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import type {} from '@moonweaveai/dsh-client-ui-theme/client'
-import type { HostObservable, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
-import type { PanelInfo } from './service.ts'
+import { resolveSlotLabel, type HostObservable, type SlotMap, type SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
+import type { MainPanelId, PanelInfo } from './service.ts'
+import type { DialogTrail } from '@moonweaveai/dsh-client-ui-primitives'
 import { AppFrame } from './AppFrame.tsx'
 import { createLayoutStore } from './stores.ts'
 import { LayoutController } from './service.ts'
+import { NavigationTrail, type DialogTrailTarget } from './navigation-trail.ts'
 import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import { en, zh } from './shortcut-locales.ts'
 import { ThemePresenter } from './theme-presenter.ts'
@@ -28,6 +31,7 @@ import { ThemePresenter } from './theme-presenter.ts'
 // against; the frame components and the store factory are package-internal.
 export { LayoutController } from './service.ts'
 export type { ILayout, MainPanelId, PanelInfo } from './service.ts'
+export type { NavigationTrail, NavigationDestination } from './navigation-trail.ts'
 
 /** Selector hook over root-scoped panel selection. */
 export type UsePanelInfo = SnapshotSelectorHook<PanelInfo>
@@ -36,6 +40,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** The outward face only; the concrete service stays inside this plugin. */
     layout: import('./service.ts').ILayout
+    /** Contextual navigation history shared by page and drawer owners. */
+    navigationTrail: NavigationTrail
   }
 }
 
@@ -92,6 +98,8 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * Session binding and remains mounted across main-panel navigation.
      */
     'shell.bottom': { kind: 'single'; scope: 'root' }
+    /** Account or workspace notices in the center column above the active panel. */
+    'shell.notice': { kind: 'list'; scope: 'root' }
     /**
      * Frame-wide floating layer, above every column and outside their scroll
      * containers. Deliberately generic and unowned by any feature: a badge, a
@@ -129,8 +137,21 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 export interface SidebarOwnerProps {
   /** True when the sidebar is closed (the column renders the compact control rail). */
   collapsed: boolean
-  /** Rendered column width in px (SIDEBAR_COLLAPSED when collapsed). */
+  /** Sidebar or drawer width in pixels. */
   width: number
+  /** Dismiss the drawer after a navigation action, when opened. */
+  onNavigate?: () => void
+  /** Physical navigation seat outside the dismissible drawer. */
+  responsiveNavigation?: {
+    /** The frame's mounted navigation outlet. */
+    element: HTMLElement | null
+    /** True for bottom tabs, false for the narrow header. */
+    mobile: boolean
+    /** True while the sidebar drawer is open. */
+    open: boolean
+    /** Open the drawer. */
+    openDrawer: () => void
+  }
 }
 
 /** Right column owner share: resolved normal geometry and opening eligibility. */
@@ -147,7 +168,7 @@ export interface RightbarOwnerProps {
 }
 
 /** Required services (cordis fiber inject — the loader passes all module exports as an object plugin). */
-export const inject = ['slots', 'theme', 'locale', 'shortcuts', 'sessions', 'uiSession']
+export const inject = ['slots', 'theme', 'locale', 'shortcuts', 'sessions', 'uiSession', 'connection']
 
 /**
  * Client plugin body: provide ctx.layout, then one register() call — AppFrame
@@ -158,14 +179,20 @@ export const inject = ['slots', 'theme', 'locale', 'shortcuts', 'sessions', 'uiS
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register('shortcuts.layout', { zh, en }), 'layout: command labels')
   const t = ctx.locale.bind('shortcuts.layout')
+  const connection = ctx.get('connection') as ConnectionHandle
 
   ctx.effect(() => {
+    const trail = new NavigationTrail()
+    const disposeTrail = ctx.reflect.provide('navigationTrail', trail)
+    const stopReset = ctx.on('connection/reset', () => { trail.clear() })
     const handle = createLayoutStore()
     const instance = handle.create()
     const store: typeof handle = { ...handle, create: () => instance }
     const retainMainPanels = (): void => {
-      instance.actions.retainMainPanels(ctx.slots.entries('main').flatMap(entry =>
-        entry.options.key === undefined ? [] : [entry.options.key]))
+      const keys = ctx.slots.entries('main').flatMap(entry => entry.options.key === undefined ? [] : [entry.options.key])
+      const active = instance.getSnapshot().panelInfo.activePanelId
+      if (active !== null && !keys.includes(active)) trail.clear()
+      instance.actions.retainMainPanels(keys)
     }
     const panelInfo: HostObservable<PanelInfo> = {
       getSnapshot: () => instance.getSnapshot().panelInfo,
@@ -173,6 +200,16 @@ export function apply(ctx: ClientContext): void {
     }
     const layout = new LayoutController(instance.actions, id =>
       ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo)
+    const dialogCommands: Pick<DialogTrail, 'register' | 'rename'> = {
+      register: trail.registerDialog.bind(trail),
+      rename: trail.renameDialog.bind(trail),
+    }
+    const returnFromDialog = (target: DialogTrailTarget): Promise<void> => trail.returnFromDialog(target)
+    // The optional sidebar occupant declares this leaf slot. The frame can
+    // inspect its winning rows without requiring the occupant to load.
+    const panelListSlot = 'sidebar.panellist' as keyof SlotMap & string
+    const getPanelTrailLabel = (id: MainPanelId): string | undefined =>
+      resolveSlotLabel(ctx.slots.entriesOfSlot(panelListSlot).find(entry => entry.options.id === id)?.options.label)
     const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const disposeService = ctx.reflect.provide('layout', layout)
     const disposeRegistration = ctx.slots.register({
@@ -183,10 +220,20 @@ export function apply(ctx: ClientContext): void {
         'main': { kind: 'keyed', scope: 'root' },
         'rightbar': { kind: 'single', scope: 'root' },
         'shell.bottom': { kind: 'single', scope: 'root' },
+        'shell.notice': { kind: 'list', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
       },
       store,
+      inject: () => ({
+        hooks: { trail, dialogTrail: trail.dialogTrail, connectionState: connection.state },
+        reconnectHost: () => { connection.reconnect() },
+        returnTo: (id: string) => trail.returnTo(id),
+        trailText: t,
+        dialogCommands,
+        returnFromDialog,
+        getPanelTrailLabel,
+      }),
     }, AppFrame)
     const disposeShortcut = ctx.shortcuts.register({
       id: 'sidebar.left.toggle' as ShortcutCommandId, label: () => t('toggle'), aliases: ['sidebar', 'toggle left sidebar'],
@@ -197,12 +244,15 @@ export function apply(ctx: ClientContext): void {
         'web:macos': { code: 'KeyB', modifiers: ['primary', 'alt'] },
         'web:windows': { code: 'KeyB', modifiers: ['primary', 'alt'] },
       },
-      regions: ['page', 'editable'], modals: [],
+      regions: ['page', 'editable'], modals: ['sidebar-drawer'],
       resolve: () => ({ status: 'handled', run: () => { layout.toggleSidebar() } }),
     })
     const disposePanels = ctx.slots.subscribe('main', retainMainPanels)
     retainMainPanels()
     return () => {
+      stopReset()
+      trail.clear()
+      void disposeTrail()
       disposeShortcut()
       layout.dispose()
       disposePanels()

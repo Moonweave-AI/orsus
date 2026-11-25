@@ -26,7 +26,7 @@ describe('SidebarRoot.module.css quiet column', () => {
   })
 
   it('reserves space on the shared navigation scrollport even while its thumb is hidden', () => {
-    const region = /^\.regionArea\s*\{([^{}]*)\}/m.exec(declarationText)
+    const region = /^\.body\s*\{([^{}]*)\}/m.exec(declarationText)
     expect(region?.[1]).toMatch(/scrollbar-gutter:\s*stable/)
     const quiet = /\.root\.quietBars\s*\{([^{}]*)\}/.exec(declarationText)
     expect(quiet?.[1]).not.toMatch(/scrollbar-gutter/)

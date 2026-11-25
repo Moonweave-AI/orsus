@@ -4,8 +4,8 @@ import { Service } from '@moonweaveai/cordis'
 import type { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { SnapshotStore } from '@moonweaveai/dsh-client-store'
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { createBuiltinItems, searchSessions } from './builtins.ts'
-import type { PaletteTranslate } from './builtins.ts'
 import { filterItems, isSectionPrefix, parseQuery } from './filter.ts'
 import { NS } from './locales.ts'
 import type {
@@ -32,7 +32,7 @@ declare module '@moonweaveai/cordis' {
 
 const CLOSED: CommandPaletteView = {
   open: false, query: '', filter: 'all', selectedIndex: 0,
-  searchResults: [], searching: false, failedSources: 0, runFailed: false, rows: [], mode: null,
+  searchResults: [], searching: false, failedSources: 0, runFailed: false, rows: [], mode: null, canAsk: false,
 }
 
 /** Palette state, registries and execution. */
@@ -42,8 +42,12 @@ export class CommandPaletteService extends Service {
   private readonly providers = new Set<PaletteItemProvider>()
   private readonly sources = new Set<PaletteSearchSource>()
   private readonly modes = new Map<string, PaletteMode>()
+  private readonly captureNotices = createSnapshotStore<string | null>(null)
+  /** Latest confirmed Inbox capture until the shell notice expires. */
+  readonly captureNotice: CommandPaletteInjected['hooks']['captureNotice'] = this.captureNotices
   private search = new AbortController()
   private presentation = 0
+  private captureAttempt: { readonly title: string; readonly requestId: string } | undefined
 
   /**
    * @param ctx - owning plugin context.
@@ -120,6 +124,11 @@ export class CommandPaletteService extends Service {
    * @param options - initial filter and query.
    */
   open(options: OpenPaletteOptions = {}): void {
+    this.captureAttempt = undefined
+    this.present(options)
+  }
+
+  private present(options: OpenPaletteOptions): void {
     this.presentation++
     this.updateSearch({ ...CLOSED, open: true, filter: options.filter ?? 'all', query: options.query ?? '' })
   }
@@ -129,6 +138,14 @@ export class CommandPaletteService extends Service {
     this.presentation++
     this.search.abort()
     if (this.store.getSnapshot().open) this.store.set(CLOSED)
+  }
+
+  /**
+   * Clear a confirmed capture notice if it is still current.
+   * @param requestId - Submission identified by the expiring notice.
+   */
+  dismissCaptureNotice(requestId: string): void {
+    if (this.captureNotices.getSnapshot() === requestId) this.captureNotices.set(null)
   }
 
   /**
@@ -150,9 +167,11 @@ export class CommandPaletteService extends Service {
   /**
    * Select a filter pill.
    * @param filter - section or `all`.
+   * @param query - text that replaces the current query during the same transition.
    */
-  setFilter(filter: PaletteFilter): void {
-    this.updateSearch({ ...this.store.getSnapshot(), filter, selectedIndex: 0 })
+  setFilter(filter: PaletteFilter, query?: string): void {
+    const current = this.store.getSnapshot()
+    this.updateSearch({ ...current, filter, query: query ?? current.query, selectedIndex: 0 })
   }
 
   /**
@@ -179,13 +198,32 @@ export class CommandPaletteService extends Service {
 
   private buildRows(state: CommandPaletteState): readonly PaletteRow[] {
     if (this.findMode(state.query) !== undefined) return []
-    const t: PaletteTranslate = this.ctx.locale.bind(NS)
+    const t = this.ctx.locale.bind(NS)
     const pool = new Map<string, PaletteItem>()
     const add = (item: PaletteItem): void => { pool.set(item.id, item) }
     createBuiltinItems(this.host, t).forEach(add)
     this.items.forEach(add)
     for (const provider of this.providers) provider().forEach(add)
     const { filter, text } = parseQuery(state.query, state.filter)
+    const captureTask = this.host.captureTask
+    if ((filter === 'all' || filter === 'create') && text !== '' && captureTask !== undefined) {
+      add({
+        id: 'create:capture-task',
+        section: 'create',
+        title: t('item.create.capture', { title: text }),
+        keywords: [text],
+        onSelect: async () => {
+          const request = this.captureAttempt?.title === text ? this.captureAttempt : { title: text, requestId: randomUUID() }
+          this.captureAttempt = request
+          const task = await captureTask(request)
+          if (task === undefined) throw new Error('Inbox task capture was not confirmed')
+          if (this.captureAttempt === request) {
+            this.captureAttempt = undefined
+            this.captureNotices.set(request.requestId)
+          }
+        },
+      })
+    }
     const sessions = text !== '' && (filter === 'all' || filter === 'search') ? searchSessions(this.host, text, t) : []
     const matches = [...sessions, ...state.searchResults].filter(item => item.available?.() !== false)
     return filterItems([...pool.values()], matches, state.filter, state.query)
@@ -218,7 +256,7 @@ export class CommandPaletteService extends Service {
     } catch {
       // The operation can finish after another palette has opened or the plugin has unloaded.
       if (this.presentation !== presentation) return
-      this.open({ filter: before.filter, query: before.query })
+      this.present({ filter: before.filter, query: before.query })
       this.store.set({ ...this.store.getSnapshot(), runFailed: true })
     }
   }
@@ -256,6 +294,7 @@ export class CommandPaletteService extends Service {
       rows,
       selectedIndex,
       mode,
+      canAsk: this.findMode('@') !== undefined,
       searchResults: mode === null ? state.searchResults.filter(item => item.available?.() !== false) : [],
       searching: mode === null && state.searching,
     })
@@ -271,7 +310,7 @@ export class CommandPaletteService extends Service {
   private modeState(query: string): PaletteModeState | null {
     const mode = this.findMode(query)
     if (mode === undefined) return null
-    return { id: mode.id, text: query.trimStart().slice(1).trim(), render: mode.render }
+    return { id: mode.id, prefix: mode.prefix, text: query.trimStart().slice(1).trim(), render: mode.render }
   }
 
   /** Withdraw old results and search again with the current query and section. */
@@ -308,10 +347,14 @@ export class CommandPaletteService extends Service {
  */
 export function paletteOverlay(service: CommandPaletteService): CommandPaletteInjected {
   return {
-    hooks: { palette: { subscribe: listener => service.subscribe(listener), getSnapshot: () => service.getSnapshot() } },
+    hooks: {
+      palette: { subscribe: listener => service.subscribe(listener), getSnapshot: () => service.getSnapshot() },
+      captureNotice: service.captureNotice,
+    },
     close: () => { service.close() },
+    dismissCaptureNotice: (requestId) => { service.dismissCaptureNotice(requestId) },
     setQuery: (query) => { service.setQuery(query) },
-    setFilter: (filter) => { service.setFilter(filter) },
+    setFilter: (filter, query) => { service.setFilter(filter, query) },
     setSelectedIndex: (index) => { service.setSelectedIndex(index) },
     selectItem: id => service.selectItem(id),
   }

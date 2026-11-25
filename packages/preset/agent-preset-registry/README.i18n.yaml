@@ -9,8 +9,8 @@
   en: a627f37eda4a995c
   zh: 5e782fee0ac5cdc9
 /moonweaveai-dsh-agent-preset-registry/summary:
-  en: a451ec1d5b54b334
-  zh: 777d5043e9c2e9eb
+  en: 63801cad017fe94f
+  zh: 56d14e60b4390028
 /moonweaveai-dsh-agent-preset-registry/table-of-contents:
   en: d152484eb41ac6b4
   zh: b3ad7867f23dad1c
@@ -18,8 +18,8 @@
   en: bbff250eba0f1b89
   zh: b20a47f82d8ab6e0
 /moonweaveai-dsh-agent-preset-registry/use-this-package/minimal-configuration:
-  en: a2068895f8355ff2
-  zh: 7036ca9aee776c93
+  en: ce3f436577fe8508
+  zh: b8eddecff73ccf2a
 /moonweaveai-dsh-agent-preset-registry/understand-the-implementation:
   en: 7df811c1347b9a94
   zh: 141a7feb5ca597fe
@@ -33,11 +33,11 @@
   en: 9c05062c86e3d148
   zh: 2e894dd9d93b65ba
 /moonweaveai-dsh-agent-preset-registry/model-experience/preset-selection/what-the-model-sees:
-  en: 9266e780cd183409
-  zh: b07bfe9fdb8b6f45
+  en: 78ad4a624dfd247b
+  zh: 4df349618898250d
 /moonweaveai-dsh-agent-preset-registry/model-experience/preset-selection/token-effect:
-  en: 5bc14d87cbb67afd
-  zh: 99f62bdfcb31ab90
+  en: 64a01fa439064230
+  zh: 675ea6e504f2b370
 /moonweaveai-dsh-agent-preset-registry/model-experience/preset-selection/kv-cache-effect:
   en: 5e043b0b4ee03719
   zh: a929e47776e209e0

@@ -2,10 +2,10 @@
  * Pins shared client-bundle preset rules: module-edge purity, source-map
  * chaining, and physical watch dependencies hidden behind virtual CSS Modules.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { ClientModuleSystem, type ClientModuleLoaderTarget } from '@moonweaveai/dsh-client-modules/client'
@@ -114,7 +114,7 @@ describe('client bundle build faces', () => {
 })
 
 function dynamicImportFixture(prefix: string): string {
-  const root = mkdtempSync(join(tmpdir(), prefix))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const entry = join(root, 'lib/types/client/index.js')
   mkdirSync(dirname(entry), { recursive: true })
@@ -125,8 +125,8 @@ function dynamicImportFixture(prefix: string): string {
 }
 
 describe('client bundle dynamic imports', () => {
-  it.each(['browser', 'dual-browser', 'node'] as const)('prunes obsolete %s chunks without deleting sibling artifacts', async (face) => {
-    const root = dynamicImportFixture('dsh-client-chunk-pruning-')
+  it.each(['browser', 'dual-browser', 'node'] as const)('keeps %s readers valid through failed and successful rebuilds', async (face) => {
+    const root = dynamicImportFixture('dsh-client-publication-')
     const node = face === 'node'
     const dualClient = face !== 'browser'
     const preserved = ['lib/index.js', 'lib/index.js.map', 'lib/types/client/index.js',
@@ -140,33 +140,81 @@ describe('client bundle dynamic imports', () => {
     const config = configs.find(candidate => node ? candidate.name?.endsWith('/client-node') : candidate.platform === 'browser')
     if (config === undefined) throw new Error('client config missing')
     const prefix = node ? 'client.node' : dualClient ? 'client.browser' : 'client'
-    const obsolete = [`lib/${prefix}.obsolete.js`, `lib/${prefix}.obsolete.js.map`]
-    for (const file of obsolete) writeFileSync(join(root, file), 'obsolete chunk\n')
-    const first = await build({ ...config, cwd: root, config: false, tsconfig: false,
-      exports: false, report: false, logLevel: 'silent' })
-    let previousChunks: string[]
-    try {
-      previousChunks = first.flatMap(bundle => bundle.chunks)
-        .filter(chunk => chunk.type === 'chunk' && !chunk.isEntry).map(chunk => chunk.fileName)
-      expect(previousChunks.length).toBeGreaterThan(0)
-      for (const file of obsolete) expect(existsSync(join(root, file))).toBe(false)
-    } finally {
-      for (const bundle of first) await bundle[Symbol.asyncDispose]()
-    }
-    writeFileSync(join(root, 'lib/types/client/index.js'), 'export const marker = "no lazy chunk";\n')
-    const second = await build({ ...config, cwd: root, config: false, tsconfig: false,
-      exports: false, report: false, logLevel: 'silent' })
-    try {
-      for (const file of previousChunks) {
-        expect(existsSync(join(root, 'lib', file))).toBe(false)
-        expect(existsSync(join(root, 'lib', `${file}.map`))).toBe(false)
+    const entry = join(root, 'lib', `${prefix}.js`)
+    const compile = async (probe?: { name: string; generateBundle?: () => void; writeBundle?: () => void }) => {
+      const built = await build({ ...config, cwd: root, config: false, tsconfig: false,
+        plugins: [config.plugins, probe], exports: false, report: false, logLevel: 'silent' })
+      try {
+        return built.flatMap(bundle => bundle.chunks)
+          .filter(chunk => chunk.type === 'chunk' && !chunk.isEntry).map(chunk => chunk.fileName)
+      } finally {
+        for (const bundle of built) await bundle[Symbol.asyncDispose]()
       }
-      for (const file of preserved) expect(existsSync(join(root, file))).toBe(true)
-      expect(existsSync(join(root, 'lib', `${prefix}.js`))).toBe(true)
-    } finally {
-      for (const bundle of second) await bundle[Symbol.asyncDispose]()
     }
+    const [oldChunk] = await compile()
+    if (oldChunk === undefined) throw new Error('lazy chunk missing')
+    const oldEntry = readFileSync(entry, 'utf8')
+    expect(oldEntry).toContain(oldChunk)
+    const readOldChunk = () => readFileSync(join(root, 'lib', oldChunk), 'utf8')
+    const expectLiveGeneration = () => {
+      expect(readFileSync(entry, 'utf8')).toBe(oldEntry)
+      expect(readOldChunk()).toContain('"terminal"')
+    }
+    writeFileSync(join(root, 'lib/types/client/terminal.js'), 'export const marker = "rebuilt"\n')
+    await expect(compile({ name: 'failed-rebuild', generateBundle() {
+      expectLiveGeneration()
+      throw new Error('fixture build failed')
+    } })).rejects.toThrow('fixture build failed')
+    expectLiveGeneration()
+    const [newChunk] = await compile({ name: 'reader-during-rebuild', writeBundle: expectLiveGeneration })
+    if (newChunk === undefined) throw new Error('rebuilt lazy chunk missing')
+    expect(newChunk).not.toBe(oldChunk)
+    expect(readFileSync(entry, 'utf8')).toContain(newChunk)
+    expect(readFileSync(join(root, 'lib', newChunk), 'utf8')).toContain('"rebuilt"')
+    expect(readOldChunk()).toContain('"terminal"')
+    const mapSources = (file: string): string[] => {
+      const map: { sources: string[] } = JSON.parse(readFileSync(join(root, 'lib', `${file}.map`), 'utf8'))
+      return map.sources.map(source => resolve(root, 'lib', source))
+    }
+    expect(mapSources(`${prefix}.js`)).toContain(join(root, 'lib/types/client/index.js'))
+    expect(mapSources(newChunk)).toContain(join(root, 'lib/types/client/terminal.js'))
+    expect(mapSources(oldChunk)).toContain(join(root, 'lib/types/client/terminal.js'))
+    expect(readdirSync(join(root, 'lib')).some(file => file.startsWith('.dsh-client-stage-'))).toBe(false)
+    for (const file of preserved) expect(existsSync(join(root, file))).toBe(true)
   })
+
+  it('publishes both watched Client faces beside their maps without removing a prior lazy chunk', async () => {
+    const root = dynamicImportFixture('dsh-client-watch-publication-')
+    const source = join(root, 'src/client')
+    mkdirSync(source, { recursive: true })
+    writeFileSync(join(source, 'index.ts'), 'export const load = () => import("./terminal.ts")\n')
+    writeFileSync(join(source, 'terminal.ts'), 'export const marker = "terminal"\n')
+    const configs = clientBundle(root, [], { dualClient: true })({})
+      .filter(config => config.name?.includes('/client'))
+    const lib = join(root, 'lib')
+    const entries = ['client.browser.js', 'client.node.js']
+    const bundles: TsdownBundle[] = []
+    const ready = new Set<UserConfig>()
+    try {
+      for (const config of configs) {
+        bundles.push(...await build({ ...config, cwd: root, config: false, tsconfig: false, watch: true,
+          onSuccess: () => { ready.add(config) }, exports: false, report: false, logLevel: 'info' }))
+      }
+      await vi.waitFor(() => expect(ready.size).toBe(configs.length), { timeout: 5_000 })
+      const previous = entries.map(file => readFileSync(join(lib, file), 'utf8'))
+      const oldChunks = readdirSync(lib).filter(file => /^client\.(?:browser|node)\.terminal-.+\.js$/.test(file))
+      expect(oldChunks).toHaveLength(2)
+      writeFileSync(join(source, 'terminal.ts'), 'export const marker = "watched rebuild"\n')
+      await vi.waitFor(() => {
+        for (const [index, file] of entries.entries()) expect(readFileSync(join(lib, file), 'utf8')).not.toBe(previous[index])
+        expect(readdirSync(lib).some(file => file.startsWith('.dsh-client-stage-'))).toBe(false)
+      }, { timeout: 5_000 })
+      for (const old of oldChunks) expect(readFileSync(join(lib, old), 'utf8')).toContain('"terminal"')
+      for (const file of entries) expect(existsSync(join(lib, `${file}.map`))).toBe(true)
+    } finally {
+      for (const bundle of bundles) await bundle[Symbol.asyncDispose]()
+    }
+  }, 15_000)
 
   it('resolves browser conditions for CommonJS factory output and keeps lazy YAML free of Node imports', async () => {
     const root = dynamicImportFixture('dsh-client-browser-conditions-')
@@ -387,7 +435,7 @@ describe('client bundle dynamic imports', () => {
       try {
         const names = builds.flatMap(bundle => bundle.chunks).map(chunk => chunk.fileName)
         expect(names).toContain(platform === 'node' ? 'client.node.js' : 'client.browser.js')
-        expect(names.some(name => platform === 'node' ? name === 'client.node.terminal.js' : /^client\.browser\.terminal-[\w-]+\.js$/.test(name))).toBe(true)
+        expect(names.some(name => platform === 'node' ? /^client\.node\.terminal-[\w-]+\.js$/.test(name) : /^client\.browser\.terminal-[\w-]+\.js$/.test(name))).toBe(true)
       } finally {
         for (const bundle of builds) await bundle[Symbol.asyncDispose]()
       }

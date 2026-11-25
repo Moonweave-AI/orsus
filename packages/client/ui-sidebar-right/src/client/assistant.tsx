@@ -22,16 +22,17 @@ export interface AssistantConversationInjected {
 }
 
 /**
- * Offer the conversation assistant outside the Work view.
+ * Offer the conversation assistant on application panels that share the work area.
  * @param props - panel selection, localized copy, and the real Session opener.
  * @returns the themed circular launcher and any opening error.
  */
 export function AssistantLauncher({ usePanelInfo, openAssistant, t }:
 PropsRuntime<'shell.overlay'> & PropsLocale<'sidebarRight'> & InjectFace<AssistantLauncherInjected>) {
-  const outsideWork = usePanelInfo(info => info.activePanelId !== null)
+  const showLauncher = usePanelInfo(({ activePanelId }) =>
+    activePanelId !== null && activePanelId !== 'settings' && activePanelId !== 'plugins' && activePanelId !== 'sessions')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (!outsideWork) return null
+  if (!showLauncher) return null
   return <div className={css.launcher}>
     {error === null ? null : <p className={css.error} role="alert">{error}</p>}
     <Tooltip label={t('assistant.open')} side="top"><button type="button" className={css.button}

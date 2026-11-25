@@ -64,7 +64,7 @@ export default class ProductAnalytics extends TypertRemoteService {
    * @returns whether this Host currently accepts Desktop analytics.
    */
   @Remote
-  enabled(): boolean { return this.active && this.config.enabled.get() }
+  enabled(): boolean { return this.active && this.config.enabled.get() && (this.ctx.get('privacyPreferences')?.diagnosticsEnabled() ?? true) }
 
   /**
    * Stream the effective policy initially and after live configuration edits.

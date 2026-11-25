@@ -145,3 +145,32 @@
 .body .status {
   color: var(--dsw-alias-label-document-preview);
 }
+
+:global([data-document-zoom-mode="fixed"]) .body[data-paginated] {
+  width: 100%;
+}
+
+.body[data-paginated] {
+  background: var(--dsx-surface);
+}
+
+.paginated {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.paginated > [data-document-zoom-frame] {
+  flex: 1;
+}
+
+.pagination {
+  display: flex;
+  flex: none;
+  padding-inline: 12px;
+  align-items: center;
+  gap: 6px;
+  font: var(--dsx-type-meta);
+  font-variant-numeric: tabular-nums;
+}

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds the Home, Inbox, and Planner pages. Each is a Web main panel with a sidebar entry and a Host controller. Home, under `home`, is one reading column: due tasks and waiting decisions, the newest brief, and resident budget. Inbox, under `inbox`, settles items. Planner, under `planner`, shows a day or week; dragging a task onto an hour writes that hour as two date properties.
+This package adds Home, Inbox, and Planner. Each is a Web main panel with a sidebar entry and a Host controller. Home summarizes the current Space and records new tasks. Inbox lists evidence and actions for the member’s open and completed items. Planner schedules tasks and personal time blocks in a calendar.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ This package adds the Home, Inbox, and Planner pages. Each is a Web main panel w
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home, Inbox, and Planner entries to the sidebar. The browser plugin mounts the generated `remote.home`, `remote.inbox`, and `remote.planner` methods before registering the pages and withdraws them when it unloads. Mount the Host controllers to serve those requests. Each page loads data while the current Space member lease is active. Changes to member access clear the page state and cancel its previous requests.
+Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`duty`](../duty/README.md), [`human-inbox`](../human-inbox/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md); a missing service fails at load. Enable the package as a Web Client plugin to add the Home, Inbox, and Planner entries to the sidebar. The browser plugin mounts the generated `remote.home`, `remote.inbox`, and `remote.planner` methods before registering the pages and withdraws them when it unloads. Mount the Host controllers to serve those requests. Each page loads data while the current Space member lease is active. Access changes cancel previous requests and clear the page state. Home keeps an already rendered local-owner view read-only during a transport interruption. A replacement generation or rejected authorization withdraws it. The next view loads using newly verified access.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-home-inbox'
@@ -37,11 +37,11 @@ Mount the Host half on a Host that loads [`resident`](../resident/README.md), [`
       blockEndPropertyId: prop_end
 ```
 
-Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller, and the page tells the member to sign in. `space-peer-auth` lists `home/getToday`, `inbox/list`, `inbox/decide`, `planner/getView`, `planner/place`, `inbox/setLater`, and `inbox/reply` on its exact unary allowlist, so the signed-in member's proof reaches the Home, Inbox, and Planner controllers.
+Every browser call needs a verified Space member. The exact unary allowlist in `space-peer-auth` provides the member from an explicit sign-in or the local Host’s owner binding. The page prompts other callers to sign in.
 
 ### Configuration
 
-All fields are optional. Home fields live under `home`. Planner fields live under `planner`. An empty property id is valid configuration and fails the drag.
+All fields are optional. Home fields live under `home`. Planner fields live under `planner`. With both Planner property IDs empty, task placements use the signed-in member’s calendar.
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -49,14 +49,22 @@ All fields are optional. Home fields live under `home`. Planner fields live unde
 | `dueTaskLimit` | 20 | Most due tasks listed. |
 | `awaitingLimit` | 10 | Most waiting items listed; the total still counts all of them. |
 | `inboxScanLimit` | 500 | Most inbox items read per scan, newest first. Older items are not considered. |
-| `ledgerReadLimit` | 1000 | Most duty ledger records read per resident for today's counts and cost. |
+| `ledgerReadLimit` | 1000 | Most duty ledger records used per resident across the seven-day activity view. |
 | `budgetNearPercent` | 90 | Percent of the daily cost limit at which a resident shows the near-budget warning. |
 | `planner.blockStartPropertyId` | empty | Id of the date property that stores the time block's start, an ISO-8601 instant. |
 | `planner.blockEndPropertyId` | empty | Id of the date property that stores the time block's end, an ISO-8601 instant. |
 
 ### What Home shows
 
-Today shows the date and activity summary above separate decision and due-task sections. New and quick capture create a task draft in the Space editor. Command or Ctrl+J focuses quick capture. When the Inbox port is mounted, the decision rows can approve or reject and then refresh the Home summary. A decision’s details action opens its selected record in Inbox. The overdue reminder opens Planner. Task names open readable pages through Space navigation. The latest brief and resident heartbeat and budget remain in the reading column.
+Home shows the date, current activity, outstanding decisions, and today’s plan. When the capture Remote is available, submitting a title saves a task in the current Space’s reserved Inbox project without leaving Home. The project is created on the first capture. A retry of the same submission reuses its request identity. Command or Ctrl+J focuses the capture field. The first blank Session selected during startup opens Home, while a restored existing conversation or already selected panel keeps its place. When present, Planner supplies calendar blocks, Goals supplies objective progress, Signals supplies the radar summary, and the command palette opens Space questions.
+
+The setup checklist reads active members, mounts, projects, residents, and tasks from the current Space. Its steps open the corresponding management page or focus quick capture. Dismissal is saved per Space member. Show setup checklist restores it.
+
+Populated Spaces display outstanding decisions, due tasks, active Agents, and newly discovered signals. Charts use the dates of currently visible decision, task, or signal records and the Host's recorded duty admissions. The summary can still show a count when a partial result leaves the trend unavailable.
+
+Open task in the capture confirmation takes the member directly to the new task in its Space. Navigation checks current access when the member opens the task.
+
+On entry to a Space with no active project or task, Home opens the centered setup checklist. The ring reflects the completed steps. The first-task step opens quick capture, and dismissing the checklist reveals the regular Home.
 
 | Part | Source and behavior |
 |---|---|
@@ -65,7 +73,7 @@ Today shows the date and activity summary above separate decision and due-task s
 | Morning brief | The newest inbox item of kind brief addressed to the member, with an unread mark while it is open. |
 | Agent status | Every resident of the member's Space that is not archived and whose persona page the member may read. The row shows the name, role, heartbeat, and daily budget. |
 
-The view also carries lifecycle, last thread activity, and today's admitted activations; the page does not print them as separate figures. The heartbeat state is derived on the Host:
+The seven-day activity trend counts duty admissions for residents the viewer can read. When resident payer accounts exist, it also includes recorded model charges for those accounts. The view carries last thread activity and today's admitted activations for each resident. The Host derives heartbeat state:
 
 | State | When |
 |---|---|
@@ -77,27 +85,29 @@ The budget bar fills with today's recorded cost over the charter's daily cost li
 
 ### What Inbox shows
 
-Inbox shows a queue beside the selected item. A narrow panel shows one pane at a time and Back returns to the queue. Important lists open decision items and All includes open acknowledgements. Later lists open items the viewer deferred, plus open items posted directly to the `later` section. Cleared lists approved, rejected, done, and expired items. Later and Undo affect the viewer’s queue only. Final decisions remain final. Reply sends a new inbox item to the original human sender when that sender is active in the same Space.
+Inbox groups the queue by kind and opens evidence for the selected item. The four tabs are Needs you, All open, Later, and Done. When Autonomy notifications are enabled, the app shows a banner with an Inbox action for new agent requests that need the active member’s decision. The stream delivers new requests while connected and coalesces bursts into the latest request. Disabling notifications or changing the active member ends that subscription. Search filters the loaded section by title, sender, or body. Select turns on row checkboxes. On a narrow panel Back returns to the queue. Later retains open deferred and snoozed items. A snoozed item returns to its ordinary section at the chosen time. The sole recipient can reopen an unexpired acknowledgement they marked done. Approvals and rejections are final. Reply sends a new inbox item to the original human sender when that sender is active in the same Space. When Workforce provides a corresponding conversation, a requisition can open it from its evidence panel.
 
-A row shows a checkbox, an avatar, the title, the body clamped to two lines, and the time. The detail pane shows the focused item’s body, recorded basis, and available actions. An open approval, draft, requisition, or proposal offers Approve and Reject. Any other open kind offers Done. A cleared item offers no action. `j` and `k` move the focus, `a` approves, `r` rejects, and `e` marks done. Each key acts on the focused item, and only when that item accepts the decision. Checked rows enable Approve selected, Reject selected, and Done selected for the checked rows that accept that decision. The batch buttons do not send the note. A note typed on the focused item is passed to `decide` and stored on that item's audit row.
+A row shows its kind, sender, title, preview, and time. The selected item displays its evidence and available actions. Press J or K to move, A to approve, R to reject, E to mark done, X to select, H for Later, or Z to undo a supported action. The batch controls send each action only for the chosen rows to which it applies. The individual decision can carry a note that is recorded in the audit. Batch decisions omit notes.
 
-`list` reads at most `home.inboxScanLimit` items, newest first, and the page says when older items were left out. `decide` calls `ctx.humanInbox.decide` once per id. That service rechecks the member lease when the transaction starts and writes the audit row with the new state. This page does not keep a second audit store. A refusal stays on that id and the batch continues. Missing items and items addressed to other members both return `not-found`. An empty, duplicate, or unknown decision is rejected before the inbox is called.
+`list` reads at most `home.inboxScanLimit` items, newest first, and the page says when older items were left out. The sidebar badge counts Needs you items in that authorized read. It refreshes after successful local actions, new Agent approval notifications, snooze expiry, or when the window regains focus. `decide` calls `ctx.humanInbox.decide` once per id. That service rechecks the member lease when the transaction starts and writes the audit row with the new state. This page does not keep a second audit store. A refusal stays on that id and the batch continues. Missing items and items addressed to other members both return `not-found`. An empty, duplicate, or unknown decision is rejected before the inbox is called.
 
-The list is a roving-tabindex composite: one row and its checkbox are tab stops, and Up, Down, Home, and End move the focused row and the keyboard focus together. The section tabs use Left, Right, Home, and End with one tab stop. Command or Ctrl+A selects the visible rows. Escape clears the checked rows, and Escape in the note field returns focus to the page. Focus rings use `:focus-visible`. Long titles wrap and carry the full text as a `title`. Below 520px the column drops to a 20px gutter and every group wraps, so the page has no horizontal scroll at 375px. Above `longListThreshold` rows (a positive integer prop of `Inbox`, default 100; anything else throws `InboxConfigError`), rows set `content-visibility: auto`, so the browser skips layout of off-screen rows while they stay focusable and in the accessibility tree. Inbox rows have variable height, so this replaces script windowing. The Host already bounds the list with `home.inboxScanLimit`. Real-browser verification of these behaviors is not recorded; jsdom tests cover roles, labels, and keys. Planner placement is keyboard-operable without dragging: Move on a task selects it, every hour slot then offers a Place here button, and Escape cancels. Home and Planner rows show `:focus-visible` rings.
+Arrow keys, Home, and End move focus within the queue or switch tabs. Command or Ctrl+A selects the visible results. Escape clears the selection and returns focus from the note field. Lists longer than `longListThreshold` skip offscreen row layout while preserving keyboard and accessibility access. The threshold defaults to 100. The Host independently caps the scan through `home.inboxScanLimit`.
 
 ### What the Planner shows
 
-Planner opens on Monday through Friday with a shared 08:00–20:00 time axis and a separate unscheduled task tray. The toolbar switches to one day or includes weekends. The calendar toolbar offers 24 hours, and off-hours tasks extend the visible range automatically. Each day header compares scheduled task hours to the seven-hour design reference. New opens a task draft in the workspace editor. Drag a task to move it in 15-minute steps while preserving its duration. New blocks start at one hour. Drag the block’s bottom edge to resize it, or focus its task button and press Shift+Up or Shift+Down. The Space registry’s authorized property writer saves both dates. The text is a canonical ISO-8601 instant. The two property ids come from `planner.blockStartPropertyId` and `planner.blockEndPropertyId`. The page does not create property definitions and does not change `dueAt`.
+Planner opens the full week on desktop and a day view on narrower screens. General settings controls whether the week starts on Monday or Sunday. Suggestions and unscheduled tasks sit beside the calendar. The toolbar moves between periods and returns to today. The calendar footer controls weekend and full-day visibility. Tasks can be dragged from the tray or selected and placed with the keyboard. Move and resize use 15-minute increments, and an unscheduled task starts at one hour. Existing overlaps offer a move to the next free slot. With both date properties configured, task placements write their start and end as ISO-8601 instants. With both fields empty, placements persist as personal Planner blocks linked to the task.
 
-A task is listed when it belongs to the signed-in member, is an active task, and is not done, cancelled, draft, or a verification task. A task with both properties holding instants, and an end later than the start, is drawn across its stored range. Overlapping blocks share the available column width. Any other pair stays in the unscheduled list. Agent lanes list each resident of the member's Space whose persona page the member may read. A lane shows the charter's daily cost and token limits, today's recorded cost, the open work-thread count, and the duty plugin's `maxConcurrentThreads` when that plugin is mounted with a positive integer.
+In the same grid, members can add an event or focus block, edit it, move it in 15-minute steps, resize it, or delete it. An overlapping block can stay or move to the next free time. Members can accept or ignore stored proposals. Calendar blocks persist with the Host and are isolated by Space and principal. An Agent with a native Space work set can call `planner_propose_block` for a task the work set permits it to write. The proposal appears in its human authorizer’s Planner.
+
+The tray includes active tasks assigned to the signed-in member and unassigned tasks they created in the Space's reserved Inbox project. Completed, cancelled, draft, and verification tasks stay out of the tray. A task with both properties holding instants, and an end later than the start, is drawn across its stored range. Overlapping blocks share the available column width. Any other pair stays in the unscheduled list. Agent lanes list each resident of the member's Space whose persona page the member may read. A lane shows the charter's daily cost and token limits, today's recorded cost, the open work-thread count, and the duty plugin's `maxConcurrentThreads` when that plugin is mounted with a positive integer.
 
 | Part | Source and behavior |
 |---|---|
-| Time block | The start and end date properties named in configuration. Moving preserves block length. Resizing updates the end instant. |
-| Unscheduled | Tasks whose two properties are not a forward pair of instants. |
+| Time block | A member-owned calendar block when both IDs are empty, or the configured start and end date properties. Moving preserves block length. Resizing updates the end instant. |
+| Unscheduled | Eligible tasks with no personal placement or valid configured dates. |
 | Agent capacity | Charter `dailyCostLimitUsd` and `dailyTokenLimit`, duty-ledger cost since the Host's local midnight, open work threads, and `maxConcurrentThreads`. |
 
-If a configured id is empty, missing on the task, or not type `date`, the drag fails before either write and the page shows the Space error. The same id for start and end is rejected before a write, and the page says the block could not be saved. A registry confirmation returns without storing, and the page says so. A refusal from the registry, including a stale displayed value, is shown as that error's message. When the end write fails, the start may already be stored.
+Personal task placements are private to the active Space member. A competing placement with stale dates is refused. If only one property ID is defined, either property is missing or the wrong type, or both IDs match, a configured drag fails before either write. When the registry requests confirmation, it returns without storing. When the configured end write fails, the start may already be stored.
 
 -----
 
@@ -107,7 +117,7 @@ If a configured id is empty, missing on the task, or not type `date`, the drag f
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host entry `apply` mounts one controller per page. The Home controller owns the `home` namespace and `getToday`. The Inbox controller owns the `inbox` namespace and `list` and `decide`. The Planner controller owns the `planner` namespace and `getView` and `place`. All three read the verified member from `ctx.verifiedSpaceMember`, provided by the Space peer adapter. `getToday` assembles the view from the Space registry snapshot filtered to that member, `ctx.humanInbox.list`, `ctx.residents`, the duty ledger, `ctx.duties.isPaused`, and the live Agent registry, and it changes no state. `decide` calls `ctx.humanInbox.decide` for each id; that service appends the audit row. `place` writes the start and then the end. Before accepting each property write, the registry rechecks the member lease, task ownership, and date property. Home and Planner recheck persona page access after reading the duty ledger. Planner then reads the current task snapshot. The browser half renders the returned view and maps every failed call to a localized notice with a Retry button. A Space refusal is shown with that error's message.
+The Host entry `apply` mounts the `home`, `inbox`, and `planner` Remote controllers. Each reads `ctx.verifiedSpaceMember` from the Space peer adapter. Home reads the member’s Space snapshot, Inbox, and resident state. Planner rechecks member access before updating a task’s date properties. The Home dismissal and Planner calendar rows use the same storage domain. The domain serializes writes, which recheck member or Agent authority before changing a row. Browser calls surface failures in the relevant page.
 
 The package keeps the Host and Client compiler faces apart. The wire types in `src/home/types.ts` have no value imports and are shared; `src/home/controller.ts` is Host-only. Package-level files (`src/index.ts`, `src/client/index.ts`, `package.json`, the tsconfig files) are shared by every page of the package; a page adds its own files under its own `src/<page>*` path and one registration call in each entry.
 
@@ -167,16 +177,16 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Recorded cost only** — the duty ledger has a cost field, but admission does not write it yet, so today's cost reads zero until a cost source exists. No daily token usage is recorded, so a token limit has no bar.
-- **No live updates** — the page loads on open and on Refresh; it does not follow inbox or resident changes.
+- **Recorded cost only** — Home plots recorded model spend for residents with payer accounts. Planner uses the duty ledger, whose admission records normally omit costs. The daily token limit is shown as text.
+- **Refresh** — Inbox reloads when a displayed snooze ends. Other changes from the Host appear on open or refresh.
 - **No rituals or meetings** — rituals arrive with a later phase, and no meeting source exists.
-- **Scan limits** — a brief or waiting item older than the newest `inboxScanLimit` items is not found, and a resident with more than `ledgerReadLimit` ledger records today undercounts.
+- **Scan limits** — a brief or waiting item older than the newest `inboxScanLimit` items is not found. Home flags its seven-day trend when a resident’s admission history exceeds `ledgerReadLimit`.
 - **Host day** — "today" and the due window follow the Host clock and its time zone, not the browser's.
-- **Home does not decide** — Home links to no decision view. Inbox settles an item by calling `humanInbox.decide`, which writes the audit row.
-- **Later and replies.** Later is personal and stays set until restored or settled. Undo restores an item moved to Later. Only the original active human sender in the same Space receives a reply.
+- **Decision history** — Home and Inbox use `humanInbox.decide` through the Inbox controller. That service writes the audit row.
+- **Later and replies.** Deferral applies to one recipient and ends at the wake time, on manual restore, or when the item settles. Only the original active human sender in the same Space receives a reply.
 - **Inbox scan** — Inbox reads at most `home.inboxScanLimit` items, newest first. Older items are omitted.
-- **Planner time zone and refresh** — the week starts on Monday in the browser’s time zone. Refresh reloads the task schedule and resident capacity.
-- **Property ids** — the page does not create date properties. An empty id, a missing property, or a property that is not type `date` fails that drag. The duty concurrency limit is absent when the duty plugin is not mounted. No token usage is recorded, so a token limit has no bar. Rituals are not on this page.
+- **Planner time zone and refresh** — calendar days use the browser’s time zone. Refresh reloads the task schedule and resident capacity.
+- **Properties and capacity** — configured scheduling requires existing date properties. The duty concurrency limit is absent when the duty plugin is not mounted. The token limit is shown as text. Rituals are not on this page.
 
 <a id="dev-note"></a>
 ### Dev Note

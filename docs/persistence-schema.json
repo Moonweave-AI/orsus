@@ -25105,7 +25105,7 @@
         "packages/llm/llm/src/message.ts#SystemMessage"
       ],
       "sources": [
-        "packages/llm/llm/src/message.ts:151"
+        "packages/llm/llm/src/message.ts:153"
       ]
     },
     {
@@ -25145,7 +25145,7 @@
         "packages/llm/llm/src/types.ts#ReplayEnvelope"
       ],
       "sources": [
-        "packages/llm/llm/src/types.ts:450"
+        "packages/llm/llm/src/types.ts:452"
       ]
     },
     {
@@ -25325,7 +25325,7 @@
         "packages/llm/llm/src/types.ts#StreamChunk"
       ],
       "sources": [
-        "packages/llm/llm/src/types.ts:472"
+        "packages/llm/llm/src/types.ts:474"
       ]
     },
     {
@@ -25383,7 +25383,7 @@
         "packages/schedule/schedule/src/types.ts#ScheduleDeleteChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:230"
+        "packages/schedule/schedule/src/types.ts:273"
       ]
     },
     {
@@ -25725,7 +25725,7 @@
       "digest": "2abb711460e6238d851c30f3e4bdd87a2aa1887ee70575b3d3b7b25610673095",
       "names": [],
       "sources": [
-        "packages/llm/llm/src/types.ts:475"
+        "packages/llm/llm/src/types.ts:477"
       ]
     },
     {
@@ -25754,7 +25754,7 @@
       "digest": "2d6db77fd7ee3cc6bd246f2f5f2a516a6c00bf946e9c4ba69efd3a3d12feb1a7",
       "names": [],
       "sources": [
-        "packages/llm/llm/src/types.ts:478"
+        "packages/llm/llm/src/types.ts:480"
       ]
     },
     {
@@ -25778,7 +25778,7 @@
         "packages/schedule/schedule/src/types.ts#ScheduleChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:256"
+        "packages/schedule/schedule/src/types.ts:299"
       ]
     },
     {
@@ -25854,7 +25854,7 @@
         "packages/llm/llm/src/message.ts#Message"
       ],
       "sources": [
-        "packages/llm/llm/src/message.ts:196"
+        "packages/llm/llm/src/message.ts:198"
       ]
     },
     {
@@ -26036,7 +26036,7 @@
       "digest": "3bec87f9e6ab3da03346f49923d3c51621debc0159df68605e543c3b2a026f90",
       "names": [],
       "sources": [
-        "packages/llm/llm/src/types.ts:473"
+        "packages/llm/llm/src/types.ts:475"
       ]
     },
     {
@@ -26249,7 +26249,7 @@
         "packages/llm/llm/src/message.ts#ToolResultMessage"
       ],
       "sources": [
-        "packages/llm/llm/src/message.ts:173"
+        "packages/llm/llm/src/message.ts:175"
       ]
     },
     {
@@ -26715,7 +26715,7 @@
         "packages/llm/llm/src/types.ts#ToolSchema"
       ],
       "sources": [
-        "packages/llm/llm/src/types.ts:493"
+        "packages/llm/llm/src/types.ts:495"
       ]
     },
     {
@@ -26774,7 +26774,7 @@
         "packages/llm/llm/src/message.ts#MessageSource"
       ],
       "sources": [
-        "packages/llm/llm/src/message.ts:136"
+        "packages/llm/llm/src/message.ts:138"
       ]
     },
     {
@@ -26943,7 +26943,7 @@
         "packages/llm/llm/src/message.ts#UserMessage"
       ],
       "sources": [
-        "packages/llm/llm/src/message.ts:162"
+        "packages/llm/llm/src/message.ts:164"
       ]
     },
     {
@@ -27283,7 +27283,7 @@
       "digest": "88a610b831be6d92612a464be5c7d0b88ec24d97bd299837bf74bf7672183c9a",
       "names": [],
       "sources": [
-        "packages/llm/llm/src/types.ts:476"
+        "packages/llm/llm/src/types.ts:478"
       ]
     },
     {
@@ -27369,7 +27369,7 @@
         "packages/schedule/schedule/src/types.ts#OneShotScheduleDispatchChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:237"
+        "packages/schedule/schedule/src/types.ts:280"
       ]
     },
     {
@@ -27444,7 +27444,7 @@
       "digest": "95080295115fbd83544520ba247b68a03790131f6a2eac323d388758cb542f65",
       "names": [],
       "sources": [
-        "packages/llm/llm/src/types.ts:474"
+        "packages/llm/llm/src/types.ts:476"
       ]
     },
     {
@@ -27489,7 +27489,7 @@
         "packages/llm/llm/src/message.ts#DeveloperMessage"
       ],
       "sources": [
-        "packages/llm/llm/src/message.ts:157"
+        "packages/llm/llm/src/message.ts:159"
       ]
     },
     {
@@ -27665,7 +27665,7 @@
       "digest": "a2b49331716ba0a7078b026d145306a70eae64b7313c3e6204bd931e75ec3bb1",
       "names": [],
       "sources": [
-        "packages/llm/llm/src/types.ts:479"
+        "packages/llm/llm/src/types.ts:481"
       ]
     },
     {
@@ -28439,7 +28439,7 @@
       "digest": "d4b739491689cc6bb13d07ffac1a32239875abda364c0d5edd8f74faf5e9c00d",
       "names": [],
       "sources": [
-        "packages/llm/llm/src/types.ts:477"
+        "packages/llm/llm/src/types.ts:479"
       ]
     },
     {
@@ -28687,7 +28687,7 @@
         "packages/schedule/schedule/src/types.ts#EveryScheduleDispatchChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:244"
+        "packages/schedule/schedule/src/types.ts:287"
       ]
     },
     {
@@ -28798,7 +28798,7 @@
         "packages/schedule/schedule/src/types.ts#ScheduleCreateChange"
       ],
       "sources": [
-        "packages/schedule/schedule/src/types.ts:223"
+        "packages/schedule/schedule/src/types.ts:266"
       ]
     },
     {
@@ -28896,7 +28896,7 @@
         "packages/llm/llm/src/types.ts#SystemPromptUpdate"
       ],
       "sources": [
-        "packages/llm/llm/src/types.ts:416"
+        "packages/llm/llm/src/types.ts:418"
       ]
     },
     {
@@ -29006,7 +29006,7 @@
         "packages/llm/llm/src/message.ts#AssistantMessage"
       ],
       "sources": [
-        "packages/llm/llm/src/message.ts:167"
+        "packages/llm/llm/src/message.ts:169"
       ]
     },
     {

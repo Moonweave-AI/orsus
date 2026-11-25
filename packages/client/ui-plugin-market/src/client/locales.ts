@@ -3,6 +3,14 @@
 /** Simplified Chinese dictionary and key source of truth. */
 export const zh = {
   title: '发现',
+  heroTitle: '给你的智能体新的能力',
+  heroDescription: '接入任务系统、聊天、数据库和设备。每个插件在你批准前都会列出它能访问的内容。',
+  availableCount: '个可用插件',
+  installedCount: '个已安装',
+  enabled: '已启用',
+  disabled: '已停用',
+  enable: '启用 {name}',
+  detail: '详情',
   refresh: '刷新',
   loading: '正在读取索引',
   retry: '重试',
@@ -88,6 +96,14 @@ export type PluginMarketLocaleKey = keyof typeof zh
 /** English dictionary. */
 export const en = {
   title: 'Discover',
+  heroTitle: 'Give your agents new capabilities',
+  heroDescription: 'Connect task trackers, chat, databases, and devices. Each plugin lists what it can access before you approve it.',
+  availableCount: 'available plugins',
+  installedCount: 'installed',
+  enabled: 'Enabled',
+  disabled: 'Disabled',
+  enable: 'Enable {name}',
+  detail: 'Details',
   refresh: 'Refresh',
   loading: 'Reading the index',
   retry: 'Retry',

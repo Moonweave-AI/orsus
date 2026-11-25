@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 /** Browser registration of the dashboard main panel and its sidebar entry. */
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { IconDataOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import { registerPages as apply, pagesInject as inject } from '../src/client/pages.ts'
 import { en } from '../src/dashboards/locales.ts'
-import { PANEL_ID } from '../src/dashboards/mount.ts'
-import { port } from './support.client.ts'
+import { PANEL_ID } from '../src/dashboards/mount.tsx'
+import type { DashboardsPort } from '../src/dashboards/port.ts'
+import { port, result } from './support.client.ts'
+import type { DashboardPulse } from '../src/dashboards/types.ts'
 import { port as goalsPort } from './goals.support.client.ts'
 import { port as signalsPort } from './signals.support.client.ts'
 import { port as automationsPort } from './automations.support.client.ts'
@@ -20,14 +23,22 @@ afterEach(async () => {
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-async function setup(authenticated = true) {
+async function setup(authenticated = true, pulse?: DashboardPulse) {
   const runtime = await SlotTestRuntime.create()
   runtimes.push(runtime)
   const scripted = port()
+  const loadPulse = vi.fn<NonNullable<DashboardsPort['pulse']>>()
+  if (pulse !== undefined) loadPulse.mockResolvedValue(result(pulse))
+  const dashboardPage = pulse === undefined ? scripted : new Proxy<DashboardsPort>({ ...scripted, pulse: loadPulse }, {
+    get(target, key, receiver) {
+      return key === 'pulse' ? (signal: AbortSignal) => loadPulse(signal) : Reflect.get(target, key, receiver)
+    },
+  })
   const access = { signal: authenticated ? new AbortController().signal : undefined, revision: 0 }
   runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.remote.provideNamespaces({
-    goalsPage: goalsPort(), dashboardPage: scripted, signalsPage: signalsPort(), automationsPage: automationsPort(),
+    goalsPage: goalsPort(), dashboardPage,
+    signalsPage: signalsPort(), automationsPage: automationsPort(),
     appCenterPage: { read: async () => ({ ok: true, value: {} }), replace: async () => ({ ok: true, value: {} }) },
   })
   const locale = new LocaleRuntime(runtime.ctx)
@@ -39,7 +50,7 @@ async function setup(authenticated = true) {
     'sidebar.panellist': { kind: 'list', scope: 'root' },
   })
   const handle = await runtime.mount({ inject: [...inject], apply })
-  return { runtime, handle, scripted }
+  return { runtime, handle, scripted, loadPulse }
 }
 
 describe('dashboard browser plugin', () => {
@@ -71,6 +82,39 @@ describe('dashboard browser plugin', () => {
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByRole('heading', { level: 1 })
     expect(scripted.list).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens each pulse drill-down in the owning registered panel', async () => {
+    const { runtime, loadPulse } = await setup(true, {
+      tasks: { completed: 1, total: 1, open: 0, rows: [{ id: 'task-1', title: 'Completed task', status: 'done' }] },
+      spend: null, goals: null, signals: null,
+    })
+    const selectPanel = vi.fn()
+    runtime.ctx.provide('layout', {
+      selectPanel, panelInfo: runtime.panelInfo, beginNavigation: () => new AbortController().signal,
+      toggleSidebar: vi.fn(), openRightbar: vi.fn(), closeRightbar: vi.fn(),
+    })
+    const registerTargets = await runtime.mount({ inject: ['slots'], apply(ctx) {
+      for (const key of ['teams', 'workforce']) {
+        ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: key as MainPanelId }, () => null))
+      }
+    } })
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    const cases = [
+      ['tasks', 'teams'], ['spend', 'workforce'], ['goals', 'goals'], ['signals', 'signals'],
+    ] as const
+    await slot.view.findByRole('region', { name: en['pulse.title'] })
+    for (const [metric, target] of cases) {
+      const label = en[`pulse.${metric}`]
+      fireEvent.click(await slot.view.findByRole('button', { name: new RegExp(label) }))
+      const sheet = screen.getByRole('dialog', { name: label })
+      if (metric === 'tasks') expect(within(sheet).getByText('Completed task')).toBeTruthy()
+      fireEvent.click(within(sheet).getByRole('button', { name: en['pulse.openPanel'] }))
+      expect(selectPanel).toHaveBeenLastCalledWith(target)
+      expect(screen.queryByRole('dialog', { name: label })).toBeNull()
+    }
+    expect(loadPulse).toHaveBeenCalledTimes(1)
+    await registerTargets.dispose()
   })
 
   it('keeps the panel closed until a Space member signs in', async () => {

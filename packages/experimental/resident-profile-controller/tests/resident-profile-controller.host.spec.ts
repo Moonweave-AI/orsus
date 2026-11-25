@@ -8,6 +8,7 @@ import Gateway from '@moonweaveai/dsh-api-gateway'
 import RemoteAccess from '@moonweaveai/dsh-api-remote-access'
 import * as Connection from '@moonweaveai/dsh-client-connection'
 import type { Branded } from '@moonweaveai/dsh-brand'
+import * as humanInbox from '@moonweaveai/dsh-experimental-human-inbox'
 import { FactId, MemoryError } from '@moonweaveai/dsh-experimental-memory'
 import SqliteMemory from '@moonweaveai/dsh-experimental-memory-sqlite'
 import * as residentPlugin from '@moonweaveai/dsh-experimental-resident'
@@ -96,6 +97,7 @@ async function bootHarness() {
     verifyApproval: () => 'accepted',
   })
 
+  await ctx.plugin(humanInbox, humanInbox.Config({}))
   await ctx.plugin(ResidentProfileController)
 
   // Create Space A
@@ -146,7 +148,7 @@ async function bootHarness() {
     return data.proof
   }
 
-  const invokeRpc = async (proof: string | undefined, method: string, args: Record<string, unknown>) => {
+  const invokeRpc = async (proof: string | undefined, method: string, args?: Record<string, unknown>) => {
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     if (proof !== undefined) headers[spacePeerProofHeader] = proof
     const res = await rpcFetch(`/api/residentProfile/${method}`, {
@@ -156,7 +158,7 @@ async function bootHarness() {
         type: 'client-request',
         rpcId: 'rpc-1',
         method: `residentProfile/${method}`,
-        payload: { args: { request: args } },
+        payload: { args: args === undefined ? {} : { request: args } },
       }),
     })
     const text = await res.text()
@@ -189,6 +191,34 @@ async function bootHarness() {
 }
 
 describe('ResidentProfileController', () => {
+  it('unions the resident preset’s model-invocable skill catalog with the Host catalog', async () => {
+    const { ctx, bindAlice, invokeRpc } = await bootHarness()
+    const key = Symbol('resident skill scope')
+    const release = vi.fn()
+    const skill = (name: string, modelInvocable: boolean) => ({ name, invocation: { modelInvocable } })
+    const list = vi.fn(({ scope }: { readonly scope?: symbol }) => Promise.resolve(scope === key
+      ? [skill('resident-skill', true), skill('shared', true), skill('user-only', false)]
+      : [skill('host-skill', true), skill('shared', true)]))
+    ctx.provide('skills', { list } as never)
+    const presets = vi.fn(() => Promise.resolve([{ id: 'resident' }]))
+    const acquireScope = vi.fn(async () => ({ key, [Symbol.asyncDispose]: release }))
+    ctx.provide('agentPresets', { list: presets, acquireScope } as never)
+    const proof = await bindAlice()
+    const { body } = await invokeRpc(proof, 'capabilityInventory')
+    expect(body.result).toEqual({ ok: true, value: {
+      skills: [{ id: 'host-skill', label: 'host-skill' }, { id: 'shared', label: 'shared' },
+        { id: 'resident-skill', label: 'resident-skill' }],
+      mcpServers: [],
+    } })
+    expect(acquireScope).toHaveBeenCalledExactlyOnceWith('resident')
+    expect(release).toHaveBeenCalledOnce()
+    presets.mockResolvedValueOnce([])
+    expect((await invokeRpc(proof, 'capabilityInventory')).body.result).toMatchObject({ ok: true, value: {
+      skills: [{ id: 'host-skill' }, { id: 'shared' }],
+    } })
+    expect(acquireScope).toHaveBeenCalledOnce()
+  })
+
   describe('authentication & peer binding', () => {
     it('rejects an unauthenticated call without proof', async () => {
       const { invokeRpc, ada } = await bootHarness()
@@ -231,6 +261,14 @@ describe('ResidentProfileController', () => {
       await expect(service.getProfile({ residentId: ada.id }))
         .rejects.toMatchObject({ code: 'resident-profile/unauthenticated' })
     })
+  })
+
+  it('rejects a duty pause by an active member who is not the Space owner', async () => {
+    const { bindAlice, invokeRpc, ada } = await bootHarness()
+    const proof = await bindAlice()
+    const { body } = await invokeRpc(proof, 'setPaused', { residentId: ada.id, paused: true })
+
+    expect(body.result).toMatchObject({ ok: false, error: { code: 'resident-profile/forbidden' } })
   })
 
   describe('forged actor input rejection', () => {
@@ -514,7 +552,7 @@ describe('ResidentProfileController', () => {
 
   describe('successful getProfile and listFacts', () => {
     it('returns charter, duties, autonomy, and open threads', async () => {
-      const { ctx, bindAlice, invokeRpc, ada } = await bootHarness()
+      const { ctx, bindAlice, invokeRpc, ada, alice, spaceA } = await bootHarness()
       const proof = await bindAlice()
 
       // Add a thread row in resident_thread table
@@ -527,6 +565,28 @@ describe('ResidentProfileController', () => {
         state: 'open',
         lastActivityAt: Date.now(),
       })
+      const now = new Date()
+      now.setHours(0, 0, 0, 0)
+      const yesterday = new Date(now)
+      yesterday.setDate(yesterday.getDate() - 1)
+      ctx.provide('budget', {
+        accountFor: ({ ref }: { readonly ref: string }) => ref === ada.id ? { id: 'resident-budget' } : undefined,
+        entries: () => [
+          { at: yesterday.getTime(), costMicros: 200_000, reason: 'model-usage' },
+          { at: now.getTime(), costMicros: 300_000, reason: 'model-usage' },
+          { at: now.getTime(), costMicros: 9_000_000, reason: 'human-reset' },
+        ],
+      } as never)
+      const task = await ctx.spaceRegistry.createPage({
+        spaceId: spaceA, actorId: alice.principalId, title: 'Review findings', kind: 'task',
+        bodyKind: 'prose', mediaType: 'text/markdown', status: 'queued',
+      })
+      const started = await ctx.spaceRegistry.startRun({
+        taskPageId: task.page.id, ownerPrincipalId: alice.principalId, actorId: alice.principalId,
+        toolPreset: 'read', readablePageIds: [], hold: true,
+      })
+      await ctx.spaceRegistry.attachRunSession(started.run.id, 'session-1')
+      await ctx.spaceRegistry.activateRun(started.run.id)
 
       const { body } = await invokeRpc(proof, 'getProfile', { residentId: ada.id })
       expect(body.result.ok).toBe(true)
@@ -548,6 +608,13 @@ describe('ResidentProfileController', () => {
         expect(val.duties).toHaveLength(1)
         expect(val.threads).toHaveLength(1)
         expect(val.threads[0]?.topicKey).toBe('feature/research')
+        expect(val).toMatchObject({
+          spend: { dailyUsd: 0.3, last30DaysUsd: 0.5, historyTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          activity: { recentRuns: [{ id: started.run.id, taskId: task.page.id, title: 'Review findings', phase: 'running' }] },
+        })
+        const history = (val as { spend?: { dailyHistory?: readonly { costUsd: number }[] } }).spend?.dailyHistory
+        expect(history).toHaveLength(30)
+        expect(history?.map(entry => entry.costUsd).slice(-3)).toEqual([0, 0.2, 0.3])
       }
     })
 
@@ -898,5 +965,46 @@ describe('ResidentProfileController', () => {
       await expect(service.draftCharter({ residentId: ada.id, baseRevision: 1, patch: {}, reason: 'r' }))
         .rejects.toThrow('custom draft error')
     })
+
+  })
+
+  it('binds a charter proposal to its audited Inbox approval and rejects stale revisions', async () => {
+    const { ctx, ada, alice, bindAlice, invokeRpc } = await bootHarness()
+    const proof = await bindAlice()
+    const draft = async (purpose: string) => {
+      const { body } = await invokeRpc(proof, 'draftCharter', {
+        residentId: ada.id, baseRevision: 1, patch: { purpose, budget: { dailyCostLimitUsd: 20 } }, reason: purpose,
+      })
+      expect(body.result.ok).toBe(true)
+      if (!body.result.ok) throw new Error(body.result.error.message)
+      return body.result.value as { proposalId: string; approvalId: string }
+    }
+    const first = await draft('Analyze weekly metrics')
+    expect((await invokeRpc(proof, 'getProfile', { residentId: ada.id })).body.result).toMatchObject({
+      ok: true, value: { pendingCharter: { ...first, charter: { purpose: 'Analyze weekly metrics' } } },
+    })
+    const second = await draft('Analyze daily metrics')
+    const approve = (proposalId: string, approvalId: string) =>
+      invokeRpc(proof, 'applyCharterProposal', { residentId: ada.id, proposalId, approvalId })
+    const itemId = humanInbox.InboxItemId(first.approvalId)
+    expect(ctx.humanInbox.get(itemId)?.state).toBe('open')
+    expect((await approve(first.proposalId, 'forged')).body.result).toMatchObject({
+      ok: false, error: { code: 'resident-profile/forbidden' },
+    })
+    expect((await approve(second.proposalId, first.approvalId)).body.result).toMatchObject({
+      ok: false, error: { code: 'resident-profile/forbidden' },
+    })
+    expect(ctx.humanInbox.get(itemId)?.state).toBe('open')
+    expect((await approve(first.proposalId, first.approvalId)).body.result).toMatchObject({
+      ok: true, value: { residentId: ada.id, revision: 2 },
+    })
+    expect(ctx.humanInbox.audit(itemId)).toContainEqual(expect.objectContaining({
+      action: 'approved', actor: { kind: 'human', principal: alice.principalId },
+    }))
+    expect(ctx.residents.get(ada.id)?.charter.purpose).toBe('Analyze weekly metrics')
+    expect((await approve(second.proposalId, second.approvalId)).body.result).toMatchObject({
+      ok: false, error: { code: 'resident-profile/revision-conflict' },
+    })
+    expect(ctx.humanInbox.get(humanInbox.InboxItemId(second.approvalId))?.state).toBe('open')
   })
 })

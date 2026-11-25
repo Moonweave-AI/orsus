@@ -5,7 +5,7 @@
 import { LayoutSkeleton } from '../../domain/client-ui-goals-dashboards/LayoutSkeleton.tsx'
 import kpiBand from '../../domain/client-ui-goals-dashboards/KpiBand.module.css'
 import { useMemo, useState } from 'react'
-import { BentoCell, BentoGrid, Button, Dialog, EmptyState, Field, IconStar, IconPlus, IconRadar, IconSettings, IconTrash, KpiCard, Notice, Select, Sheet, Switch, TextInput, Card, CardBody, CardHeader, toast } from '../../ds/index.ts'
+import { BentoCell, BentoGrid, Button, Dialog, EmptyState, Field, IconAlertCircle, IconStar, IconPlus, IconSettings, IconSparkle, IconTrash, KpiCard, Notice, Select, Sheet, Switch, TextInput, Card, CardBody, CardHeader, toast } from '../../ds/index.ts'
 import { BarList, RadialProgress, Sparkline } from '../../ds/charts/index.ts'
 import { actions, useStore, type Story } from '../../store/index.ts'
 import { loc, useFormat, useLang, useT } from '../../i18n/index.ts'
@@ -13,6 +13,7 @@ import { Page } from '../../app/Page.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
 import { navigate } from '../../app/router.ts'
 import { clearForcedState } from '../../app/screenState.tsx'
+import { toastUndo } from '../../app/undo.ts'
 import { ROUTES } from '../../app/routes.ts'
 import type { ScreenProps } from '../../app/registry.ts'
 import { reportError, SheetStates } from '../automation/parts.tsx'
@@ -85,18 +86,38 @@ function Radar({ stories, sources, onOpen }: { stories: Story[]; sources: string
 function StorySheet({ id }: { id: string }) {
   const t = useT()
   const lang = useLang()
+  const zh = lang === 'zh'
   const f = useFormat()
+  const spaceId = useStore((x) => x.currentSpaceId)
   const s = useStore((x) => x.c.stories.find((y) => y.id === id))
   const task = useStore((x) => (s?.taskId ? x.c.tasks.find((y) => y.id === s.taskId) : undefined))
+  const projects = useStore((x) => x.c.projects.filter((p) => p.spaceId === spaceId && !p.deletedAt && p.state === 'active'))
+  const residents = useStore((x) => x.c.residents.filter((r) => r.spaceId === spaceId && !r.deletedAt && r.state !== 'archived'))
+  const objectives = useStore((x) => x.c.objectives.filter((o) => o.spaceId === spaceId && !o.deletedAt))
+  const [projectId, setProjectId] = useState(projects[0]?.id ?? '')
+  const [agentId, setAgentId] = useState(residents[0]?.id ?? '')
+  const [goalId, setGoalId] = useState(objectives[0]?.id ?? '')
   const [busy, setBusy] = useState<string | null>(null)
   const close = (): void => { navigate(ROUTES.signals) }
   const run = async (k: string, fn: () => Promise<unknown>): Promise<void> => { setBusy(k); try { await fn() } catch (e) { reportError(e, () => { void run(k, fn) }) } finally { setBusy(null) } }
   return (
-    <Sheet open onClose={close} title={s ? loc(s.title, lang) : t('sig.title')} width={480}
+    <Sheet open onClose={close} title={s ? loc(s.title, lang) : t('sig.title')} width={520}
       footer={s ? <>
+        <Button variant="ghost" icon={<IconTrash size={14} />} loading={busy === 'dismiss'} onClick={() => {
+          void run('dismiss', async () => {
+            const { undoToken } = await actions.signalsExt.dismiss(s.id)
+            close()
+            toastUndo(zh ? '已忽略该信号' : 'Signal dismissed', undoToken)
+          })
+        }}>{zh ? '忽略信号' : 'Dismiss'}</Button>
         <Button icon={<IconStar size={14} />} loading={busy === 'save'} aria-pressed={s.saved} onClick={() => { void run('save', () => actions.signalsPage.save(s.id, !s.saved)) }}>{s.saved ? t('sig.unsave') : t('sig.save')}</Button>
         {task ? <Button variant="accent" onClick={() => { navigate(`${ROUTES.work}/task/${task.id}`) }}>{t('sig.openTask', { key: task.key })}</Button>
-          : <Button variant="accent" icon={<IconPlus size={14} />} loading={busy === 'task'} onClick={() => { void run('task', async () => { const tk = await actions.signalsExt.makeTask(s.id); toast({ title: t('sig.taskMade', { key: tk.key }), tone: 'success', action: { label: t('sig.open'), onClick: () => { navigate(`${ROUTES.work}/task/${tk.id}`) } } }) }) }}>{t('sig.makeTask')}</Button>}
+          : <Button variant="accent" icon={<IconPlus size={14} />} loading={busy === 'task'} onClick={() => {
+            void run('task', async () => {
+              const tk = await actions.signalsExt.makeTask(s.id, { projectId: projectId || undefined, assigneeId: agentId || undefined })
+              toast({ title: t('sig.taskMade', { key: tk.key }), tone: 'success', action: { label: t('sig.open'), onClick: () => { navigate(`${ROUTES.work}/task/${tk.id}`) } } })
+            })
+          }}>{t('sig.makeTask')}</Button>}
       </> : null}>
       <SheetStates>
         {!s ? <EmptyState illustration="error" title={t('sig.missing')} body={t('sig.missingBody')} /> : (
@@ -104,6 +125,82 @@ function StorySheet({ id }: { id: string }) {
             <div className={css.meta}><span className={css.sevTag} style={{ '--c': SEV_COLOR[s.severity] } as React.CSSProperties}>{t('sig.sev.' + s.severity)}</span><span>{s.source}</span><span className={css.num}>{t('sig.rel', { n: s.relevance })}</span><span>{f.date(s.at, 'datetime')}</span></div>
             <p className={css.body}>{loc(s.summary, lang)}</p>
             <p className={css.why}>{t('sig.why', { n: s.relevance })}</p>
+
+            <div className={css.triageBox}>
+              <h4 className={css.triageTitle}>{zh ? '信号处置与行动流转' : 'Signal triage & actions'}</h4>
+              {task ? (
+                <div className={css.linkedTask}>
+                  <span>{zh ? `已关联任务 ${task.key}：${loc(task.title, lang)}` : `Linked task ${task.key}: ${loc(task.title, lang)}`}</span>
+                  <Button size="sm" variant="ghost" onClick={() => { navigate(`${ROUTES.work}/task/${task.id}`) }}>{t('sig.open')}</Button>
+                </div>
+              ) : (
+                <div className={css.triageGrid}>
+                  <Field label={zh ? '归属项目' : 'Target project'}>
+                    <Select
+                      value={projectId}
+                      onChange={setProjectId}
+                      options={[
+                        { value: '', label: zh ? '未归属项目（空间任务）' : 'No project (space task)' },
+                        ...projects.map((p) => ({ value: p.id, label: `${p.key} · ${loc(p.name, lang)}` })),
+                      ]}
+                    />
+                  </Field>
+                  <Field label={zh ? '指派智能体' : 'Assign agent'}>
+                    <Select
+                      value={agentId}
+                      onChange={setAgentId}
+                      options={[
+                        { value: '', label: zh ? '暂不指派' : 'Unassigned' },
+                        ...residents.map((r) => ({ value: r.id, label: loc(r.name, lang) })),
+                      ]}
+                    />
+                  </Field>
+                </div>
+              )}
+
+              <div className={css.triageActions}>
+                <Button
+                  size="sm"
+                  icon={<IconSparkle size={13} />}
+                  onClick={() => {
+                    const targetAgent = agentId || residents[0]?.id || 'a-weft'
+                    navigate(`/session/new?creator=agent&resident=${targetAgent}`)
+                    toast({ title: zh ? '已发起智能体专项调研会话' : 'Agent investigation session started', tone: 'info' })
+                  }}
+                >
+                  {zh ? '派发智能体深度调研' : 'Dispatch agent to investigate'}
+                </Button>
+                {objectives.length > 0 && (
+                  <div className={css.goalFlagRow}>
+                    <Select
+                      aria-label={zh ? '选择关联目标' : 'Select objective'}
+                      value={goalId}
+                      onChange={setGoalId}
+                      options={objectives.map((o) => ({ value: o.id, label: loc(o.title, lang) }))}
+                    />
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={<IconAlertCircle size={13} />}
+                      loading={busy === 'goal'}
+                      onClick={() => {
+                        if (!goalId) return
+                        void run('goal', async () => {
+                          await actions.signalsExt.flagGoalRisk(s.id, goalId)
+                          toast({
+                            title: zh ? '已将该目标标记为「存在风险」' : 'Objective flagged as at risk',
+                            tone: 'warn',
+                            action: { label: zh ? '查看目标' : 'View goals', onClick: () => { navigate(ROUTES.goals) } },
+                          })
+                        })
+                      }}
+                    >
+                      {zh ? '标记目标风险' : 'Flag goal risk'}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
       </SheetStates>
@@ -121,7 +218,7 @@ function Sources({ all }: { all: string[] }) {
   return (
     <Dialog open onClose={close} title={t('sig.sources')} description={t('sig.sources.sub')} size="md" footer={<Button variant="primary" onClick={close}>{t('common.done')}</Button>}>
       <div className={css.srcList}>
-        <Notice tone="warn">{t('sig.sources.gap')}</Notice>
+        <Notice tone="info">{t('sig.sources.gap')}</Notice>
         {list.map((id) => {
           const c = cfg.find((x) => x.id === id)
           return (
@@ -148,12 +245,13 @@ export function Signals({ params }: ScreenProps) {
   const spaceId = useStore((s) => s.currentSpaceId)
   const cfg = useSources()
   const [src, setSrc] = useState('all')
+  const [sev, setSev] = useState('all')
   const [minRel, setMinRel] = useState('0')
   const [saved, setSaved] = useState(false)
   const stories = useMemo(() => all.filter((s) => s.spaceId === spaceId && !s.deletedAt), [all, spaceId])
   const sourceIds = useMemo(() => [...new Set(stories.map((s) => s.source))], [stories])
   const muted = new Set(cfg.filter((c) => c.muted).map((c) => c.id))
-  const shown = useMemo(() => stories.filter((s) => !muted.has(s.source) && (src === 'all' || s.source === src) && s.relevance >= Number(minRel) && (!saved || s.saved)).sort((a, b) => b.relevance - a.relevance), [stories, src, minRel, saved, cfg])
+  const shown = useMemo(() => stories.filter((s) => !muted.has(s.source) && (src === 'all' || s.source === src) && (sev === 'all' || s.severity === sev) && s.relevance >= Number(minRel) && (!saved || s.saved)).sort((a, b) => b.relevance - a.relevance), [stories, src, sev, minRel, saved, cfg])
   const counts = { urgent: shown.filter((s) => s.severity === 'urgent').length, watch: shown.filter((s) => s.severity === 'watch').length }
   const avgRel = shown.length === 0 ? 0 : Math.round(shown.reduce((a, s) => a + s.relevance, 0) / shown.length)
   const perDay = Array.from({ length: 10 }, (_, i) => shown.filter((s) => Math.floor((Date.now() - s.at) / (864e5 / 2)) === 9 - i).length + 1 + (i % 4) * 0.4)
@@ -172,6 +270,7 @@ export function Signals({ params }: ScreenProps) {
           <BentoCell bare><KpiCard label={t('sig.kpi.tasks')} value={shown.filter((s) => s.taskId).length} unit={`/ ${shown.length}`} comparison={t('sig.kpi.tasksBody')} chart={<Sparkline data={perDay.map((v, i) => v * 0.6 + i * 0.2)} height={32} tone="good" />} /></BentoCell>
         </BentoGrid>
         <div className={css.filters}>
+          <Select className={css.filterMenu} aria-label={lang === 'zh' ? '按级别筛选' : 'Filter by severity'} value={sev} onChange={setSev} options={[{ value: 'all', label: lang === 'zh' ? '全部级别' : 'All severities' }, { value: 'urgent', label: t('sig.sev.urgent') }, { value: 'watch', label: t('sig.sev.watch') }, { value: 'info', label: t('sig.sev.info') }]} />
           <Select className={css.filterMenu} aria-label={t('sig.filter.source')} value={src} onChange={setSrc} options={[{ value: 'all', label: t('sig.filter.allSources') }, ...sourceIds.map((x) => ({ value: x, label: x }))]} />
           <Select className={css.filterMenu} aria-label={t('sig.filter.rel')} value={minRel} onChange={setMinRel} options={[{ value: '0', label: t('sig.rel.any') }, { value: '60', label: t('sig.rel.min', { n: 60 }) }, { value: '80', label: t('sig.rel.min', { n: 80 }) }]} />
           <Switch checked={saved} onChange={setSaved} label={t('sig.filter.saved')} />
@@ -191,7 +290,7 @@ export function Signals({ params }: ScreenProps) {
             </Card>
           </div>
           <section className={css.feed} aria-label={t('sig.feed')}>
-            {shown.length === 0 ? <EmptyState illustration="search-none" title={t('sig.none.title')} body={t('sig.none.body')} primary={<Button onClick={() => { setSrc('all'); setMinRel('0'); setSaved(false) }}>{t('sig.clear')}</Button>} /> : (
+            {shown.length === 0 ? <EmptyState illustration="search-none" title={t('sig.none.title')} body={t('sig.none.body')} primary={<Button onClick={() => { setSrc('all'); setSev('all'); setMinRel('0'); setSaved(false) }}>{t('sig.clear')}</Button>} /> : (
               <ul>{shown.map((s) => (
                 <li key={s.id}>
                   <button type="button" className={css.story} data-sev={s.severity} onClick={() => { open(s.id) }}>

@@ -34,6 +34,8 @@ getUnnotifiedBonuses 返回平台尚未记录为已展示的赠金及其所属�
 <a id="use-this-package"></a>
 ## 使用此包
 
+已存凭据可授权配置的推理地址时，账号视图会返回 `hasPlatformGrant`。客户端据此在登录后初始化平台模型。Host 移除被服务端拒绝的平台凭据后，退出状态带有 `expired`，直到重新登录或主动退出。
+
 本地成功退出登录后发出 `cantilune-account/signed-out`。Platform 提供方安装账号模块的取消监听器，根据运行中 Agent 的 `session.requestContext().provider` 判断账号任务，取消时保留收件箱。账号控制器的确认弹窗复用同一判断，不维护额外 Agent 状态。新轮次绑定首请求前，该判断仍读取上一轮的提供方。
 
 `AccountProfile.avatarUrl` 是可选的账号头像 URL；为空或缺失时表示没有头像。
@@ -51,6 +53,8 @@ getUnnotifiedBonuses 返回平台尚未记录为已展示的赠金及其所属�
 ## 深入探索
 
 [凭证子系统](../../../docs/subsystems/credentials.zh.md)定义存储接口；[架构](../../../docs/architecture.zh.md)说明应用组合。
+
+仅用于身份验证的账号返回 `AccountDetails.balance.status = not-provided`。
 
 AccountDetails.balance 就绪时，value 保存充值钱包，bonusWallets 保存赠送钱包；两个数组均保留十进制金额字符串和币种。查询失败不提供金额。
 

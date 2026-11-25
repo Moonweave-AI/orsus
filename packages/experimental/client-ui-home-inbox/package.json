@@ -58,18 +58,22 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@moonweaveai/schemastery": "workspace:~"
+    "@moonweaveai/schemastery": "workspace:~",
+    "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
@@ -78,6 +82,7 @@
     "@moonweaveai/dsh-api-remotes": "workspace:*",
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
     "@moonweaveai/dsh-client-ui-layout": "workspace:*",
     "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
@@ -85,6 +90,7 @@
     "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
     "@moonweaveai/dsh-client-ui-space": "workspace:*",
+    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
@@ -93,7 +99,10 @@
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/dsh-tools": "workspace:*"
   },
   "files": [
     "locale/*.json",
@@ -105,5 +114,13 @@
     "lib/typert.host.d.ts",
     "lib/typert.remote-client.js",
     "lib/typert.remote-client.d.ts"
-  ]
+  ],
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-budget": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-tools": {
+      "optional": true
+    }
+  }
 }

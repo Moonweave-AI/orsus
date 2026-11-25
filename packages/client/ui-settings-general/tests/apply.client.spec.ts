@@ -17,6 +17,7 @@ import { inject } from '../src/client/index.ts'
 import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.tsx'
 import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
+import { PrivacySection } from '../src/client/PrivacySection.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
 import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from '../src/client/SettingsDocumentAction.tsx'
@@ -80,7 +81,7 @@ function actionInjectedOf(c: TestClient): SettingsDocumentActionInjected {
 
 function expectSeated(c: TestClient): void {
   for (const [name, component] of SEATS) {
-    expect(ownEntries(c, name).map(entry => entry.component)).toEqual([component])
+    expect(ownEntries(c, name).map(entry => entry.component)).toEqual(name === 'settings.section' ? [PrivacySection, component] : [component])
   }
 }
 
@@ -104,7 +105,8 @@ describe('ui-settings-general apply', () => {
     expect(generalLabel(c)).toBe('通用设置')
     expect(c.ctx.slots.spec('settings.general.item')).toEqual({ kind: 'list', scope: 'root' })
     // The shared developer-tool control belongs to General; onboarding remains feature-owned.
-    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'current-version'])
+    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id))
+      .toEqual(['week-start', 'developer-tools', 'current-version', 'settings-file'])
     expect(c.ctx.slots.entries('settings.onboarding').filter(row => row.locale === NS)).toEqual([])
     const developerRow = c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'developer-tools')!
     const developer = (developerRow.inject as unknown as () => DeveloperToolsRowInjected)()
@@ -120,6 +122,29 @@ describe('ui-settings-general apply', () => {
     for (const [name, component] of SEATS) {
       expect(c.ctx.slots.entries(name).find(row => row.component === component)!.locale).toBe(NS)
     }
+  }, COLD_BOOT_TIMEOUT_MS)
+
+  it('contributes the real Settings opener to an installed command palette', async ({ mock, start }) => {
+    const { c } = await client(mock, start)
+    type Entry = { id: string; title: string; section: string; shortcutId: string; onSelect(): void }
+    let entries: (() => readonly Entry[]) | undefined
+    const off = c.ctx.provide('commandPalette', {
+      registerProvider(provider: () => readonly Entry[]) {
+        entries = provider
+        return () => { entries = undefined }
+      },
+    })
+    try {
+      const item = await vi.waitFor(() => {
+        const item = entries?.()[0]
+        if (item === undefined) throw new Error('Settings command is missing')
+        return item
+      })
+      expect(item).toMatchObject({ id: 'navigate:settings', title: '设置', section: 'navigate', shortcutId: 'settings.jump' })
+      item.onSelect()
+      expect(c.ctx.layout.panelInfo.getSnapshot().activePanelId).toBe('settings')
+    } finally { off() }
+    await vi.waitFor(() => { expect(entries).toBeUndefined() })
   }, COLD_BOOT_TIMEOUT_MS)
 
   it('registers the zh/en settings dictionaries and frees the seats when its row unloads', async ({ mock, start }) => {
@@ -159,14 +184,17 @@ describe('ui-settings-general apply', () => {
     // subscription), not re-registration.
     SEATS.forEach(([name], i) => {
       expect(c.ctx.slots.getVersion(name)).toBe(zhVersions[i]!)
-      expect(ownEntries(c, name)).toHaveLength(1)
     })
+    expectSeated(c)
+    const privacy = ownEntries(c, 'settings.section').find(entry => entry.component === PrivacySection)
+    expect(resolveSlotLabel(privacy?.options.label)).toBe('Privacy')
     expect(generalLabel(c)).toBe('General')
     await vi.waitFor(() => {
       expect(c.ctx.configForms.describe().getSnapshot().view?.namespaces).toEqual([english])
     })
     c.ctx.locale.setLocale('zh')
     expect(generalLabel(c)).toBe('通用设置')
+    expect(resolveSlotLabel(privacy?.options.label)).toBe('隐私')
     await vi.waitFor(() => {
       expect(settings.mutate.mock.calls).toEqual([
         [LOCALE_SETTINGS_NAMESPACE, [{ op: 'set', path: ['preference'], value: 'en' }], 0],
@@ -253,7 +281,8 @@ describe('ui-settings-general apply', () => {
       expect(ownEntries(c, name)[0]).not.toBe(before[index])
     })
     expect(c.ctx.slots.spec('settings.general.item')).toEqual({ kind: 'list', scope: 'root' })
-    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'current-version'])
+    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id))
+      .toEqual(['week-start', 'developer-tools', 'current-version', 'settings-file'])
     // The recovered registrations still ride the locale path.
     const english = localeView('en', 1)
     const chinese = localeView('zh', 2)

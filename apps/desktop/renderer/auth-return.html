@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{{title}}</title>
+  <style nonce="{{nonce}}">
+    :root {
+      color-scheme: light dark;
+      --page: #f6f6f4;
+      --panel: #fff;
+      --text: #18191c;
+      --muted: #696b73;
+      --success: #087449;
+      --success-bg: #e3f6ee;
+      --failure: #a73c45;
+      --failure-bg: #fcf0f1;
+      font: 15px/1.5 system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #17181c;
+        --panel: #222329;
+        --text: #f3f4f6;
+        --muted: #babcc4;
+        --success: #a0e6c8;
+        --success-bg: #174333;
+        --failure: #ffc0c6;
+        --failure-bg: #542830;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--page); color: var(--text); }
+    main { width: min(100%, 32rem); padding: 40px 24px; border-radius: 14px; background: var(--panel); text-align: center; }
+    .brand { display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 20px; font-weight: 600; }
+    .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--text); color: var(--panel); font-size: 16px; }
+    .result { display: grid; place-items: center; margin: 16px auto; width: 58px; height: 58px; border-radius: 22px; color: var(--failure); background: var(--failure-bg); }
+    .result svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    [data-outcome="success"] .result { color: var(--success); background: var(--success-bg); }
+    .success, [data-outcome="success"] .failure { display: none; }
+    [data-outcome="success"] .success { display: inline; }
+    h1 { margin: 0 0 14px; font-size: 18px; font-weight: 650; }
+    p { margin: 0 0 12px; color: var(--muted); }
+    p:empty { display: none; }
+    .action { display: inline-block; margin-top: 6px; border: 0; border-radius: 7px; background: var(--text); color: var(--panel); padding: 7px 12px; font: inherit; text-decoration: none; cursor: pointer; }
+    .action[hidden] { display: none; }
+    .action:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main id="auth-result" data-outcome="{{outcome}}">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">C</span>Cantilune</div>
+    <span class="result" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path class="success" d="m5 12 4 4 10-10"/><path class="failure" d="m7 7 10 10m0-10L7 17"/></svg>
+    </span>
+    <h1>{{title}}</h1>
+    <p>{{body}}</p>
+    <p>{{hint}}</p>
+    <a class="action success" href="dsh://open">{{return}}</a>
+    <button id="close" class="action failure" type="button" hidden>{{close}}</button>
+  </main>
+  <script nonce="{{nonce}}">
+    const result = document.getElementById('auth-result')
+    const closeButton = document.getElementById('close')
+    closeButton.hidden = false
+    closeButton.addEventListener('click', () => window.close())
+    if (result.dataset.outcome === 'success') setTimeout(() => window.close(), 5000)
+  </script>
+</body>
+</html>

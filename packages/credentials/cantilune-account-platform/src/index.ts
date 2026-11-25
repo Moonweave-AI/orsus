@@ -1,5 +1,7 @@
 /** Platform PKCE account provider; browser approval never bypasses local cancellation. */
+import { resetPolicy, sendResetMail } from './password-recovery.ts'
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type {} from '@moonweaveai/dsh-host-webserver'
 import { arch, platform, release } from 'node:os'
@@ -12,6 +14,7 @@ import { credentialKey } from '@moonweaveai/dsh-credentials'
 import type { AuthorizationSession } from '@moonweaveai/dsh-authorization'
 import { profile, readAccountDetail, readUnnotifiedBonuses, sendBonusNotified } from './details.ts'
 import { revokeAccount, type LogoutRetryPolicy } from './logout.ts'
+import { PasswordThrottle, LocalPasswordLimit } from './password-throttle.ts'
 import { AccountDirectory, DirectoryError } from './directory.ts'
 import { brokerEmailAccount, redeemBrokerTicket, type BrokerIdentity } from './auth-broker.ts'
 import { authorizationUrl, redeemOAuth, type OAuthClient, type OAuthProvider } from './oauth.ts'
@@ -54,6 +57,12 @@ export interface Config {
   logoutRetryDelayMs?: number
   /** Upper bound for the entire local attempt, even if the server advertises a longer TTL. */
   attemptTimeoutMs?: number
+  /** Maximum incorrect passwords per local address before the window closes. */
+  passwordMaxFailures?: number
+  /** Local password admission window in milliseconds. */
+  passwordWindowMs?: number
+  /** Maximum addresses tracked by the local password throttle. */
+  passwordTrackedAddresses?: number
   /** HTTPS origin that holds Google and GitHub client secrets. Empty keeps provider proof on this Host. */
   authBrokerOrigin?: string
   /** Google OAuth client id. Empty disables that provider when no broker is configured. */
@@ -88,6 +97,9 @@ export const Config = Schema.object({
   logoutMaxRetries: Schema.number().min(0).max(5).step(1).default(5),
   logoutRetryDelayMs: Schema.number().min(1).max(60_000).default(1_000),
   attemptTimeoutMs: Schema.number().min(1).max(3_600_000).default(600_000),
+  passwordMaxFailures: Schema.number().min(1).max(50).step(1).default(5),
+  passwordWindowMs: Schema.number().min(1_000).max(3_600_000).step(1).default(30_000),
+  passwordTrackedAddresses: Schema.number().min(1).max(10_000).step(1).default(256),
   authBrokerOrigin: Schema.string().default(''),
   googleClientId: Schema.string().default(''),
   googleClientSecret: Schema.string().role('secret').default(''),
@@ -98,6 +110,12 @@ export const Config = Schema.object({
   appleKeyId: Schema.string().default(''),
   applePrivateKey: Schema.string().role('secret').default(''),
 })
+
+class BrowserProofDenied extends Error {}
+
+class BrowserExchangeTimeout extends PlatformAuthError {
+  constructor() { super('no-response') }
+}
 
 interface Attempt {
   locale: 'en_US' | 'zh_CN'
@@ -146,8 +164,10 @@ export class PlatformAccount extends CantiluneAccount {
   private detailsLifetime = new AbortController()
   private closed = false
   private removing: Promise<AccountView> | undefined
+  private expired = false
   private oauthRequest: Attempt['oauth'] | undefined
   private readonly users: AccountDirectory
+  private readonly passwordThrottle: PasswordThrottle
   private readonly oauthClients: Record<OAuthProvider, OAuthClient>
 
   /** @param ctx - Host with authorization and credentials services. @param config - deployment options. */
@@ -156,6 +176,7 @@ export class PlatformAccount extends CantiluneAccount {
     installAccountTaskCancellation(ctx)
     this.users = new AccountDirectory(ctx.credentials)
     const resolved = Config(config)
+    this.passwordThrottle = new PasswordThrottle(resolved.passwordMaxFailures, resolved.passwordWindowMs, resolved.passwordTrackedAddresses)
     this.oauthClients = {
       google: { clientId: resolved.googleClientId, clientSecret: resolved.googleClientSecret, teamId: '', keyId: '', privateKey: '' },
       github: { clientId: resolved.githubClientId, clientSecret: resolved.githubClientSecret, teamId: '', keyId: '', privateKey: '' },
@@ -228,12 +249,15 @@ export class PlatformAccount extends CantiluneAccount {
 
   override async getState(): Promise<AccountView> {
     const record = await this.ctx.credentials.readRecord(KEY)
-    if (record !== undefined && (record.kind !== 'grant' || !grant.safeParse(record.payload).success)) {
+    const parsed = record?.kind === 'grant' ? grant.safeParse(record.payload) : undefined
+    if (record !== undefined && (record.kind !== 'grant' || !parsed?.success)) {
       throw new PlatformAuthError('storage')
     }
     const attempt = this.attempt?.view ?? null
     return {
       status: record === undefined ? 'signed-out' : 'credential-stored',
+      ...(record === undefined && this.expired ? { expired: true } : {}),
+      ...(parsed?.success && this.inferenceToken(parsed.data) !== undefined ? { hasPlatformGrant: true } : {}),
       // Credential removal can notify watchers before sign-out finishes clearing the attempt.
       attempt: record === undefined && attempt?.phase === 'succeeded' ? null : attempt,
       links: { usageUrl: new URL('/usage', this.origin).href, topUpUrl: new URL('/top_up', this.origin).href },
@@ -279,6 +303,7 @@ export class PlatformAccount extends CantiluneAccount {
     if (person === undefined) return null
     const updated = await this.users.updateLocalProfile(person.id, name, avatar)
     this.invalidateDetails()
+    this.changed()
     return {
       status: 'ready', value: {
         id: updated.id as AccountUserId,
@@ -291,7 +316,9 @@ export class PlatformAccount extends CantiluneAccount {
 
   override async getBalance(client: AccountClientMetadata): Promise<AccountDetails['balance'] | null> {
     const lifetime = this.detailsLifetime
-    const stored = await this.readCurrentGrant(lifetime)
+    const stored = await this.readCurrentCredential(lifetime)
+    if (lifetime.signal.aborted) return null
+    if (stored?.kind === 'identity') return { status: 'not-provided' }
     if (stored === null) return await this.users.active() === undefined ? null : { status: 'failed' }
     return this.getDetail('balance', this.detailHeaders(client), { lifetime, stored })
   }
@@ -424,7 +451,9 @@ export class PlatformAccount extends CantiluneAccount {
       if (this.closed || this.detailsLifetime !== lifetime || record?.kind !== 'grant') return this.getState()
       const current = grant.parse(record.payload)
       if (current.token !== token || current.issuer !== this.origin) return this.getState()
-      await this.ctx.credentials.deleteRecord(KEY)
+      this.expired = true
+      try { await this.ctx.credentials.deleteRecord(KEY) }
+      catch (error) { this.expired = false; throw error }
       this.ctx.emit('cantilune-account/session-expired')
       this.attempt = undefined
       this.ctx.emit('cantilune-account/signed-out')
@@ -462,16 +491,19 @@ export class PlatformAccount extends CantiluneAccount {
   }
 
   private async readCurrentGrant(lifetime: AbortController): Promise<z.infer<typeof grant> | null> {
+    const credential = await this.readCurrentCredential(lifetime)
+    return credential?.kind === 'identity' ? null : credential
+  }
+
+  private async readCurrentCredential(lifetime: AbortController): Promise<z.infer<typeof grant> | null> {
     if (this.closed) return null
     const record = await this.ctx.credentials.readRecord(KEY)
     if (record === undefined || lifetime.signal.aborted) return null
     if (record.kind !== 'grant') throw new PlatformAuthError('storage')
     const parsed = grant.safeParse(record.payload)
     if (!parsed.success) throw new PlatformAuthError('storage')
-    // A local identity session is signed in, but it is not a platform token.
-    if (parsed.data.kind === 'identity') return null
     // A private origin override must never forward a grant issued by another environment.
-    if (parsed.data.issuer !== this.origin) throw new PlatformAuthError('protocol')
+    if (parsed.data.kind !== 'identity' && parsed.data.issuer !== this.origin) throw new PlatformAuthError('protocol')
     return parsed.data
   }
 
@@ -484,14 +516,18 @@ export class PlatformAccount extends CantiluneAccount {
     if (record.kind !== 'grant') throw new PlatformAuthError('storage')
     const result = grant.safeParse(record.payload)
     if (!result.success) throw new PlatformAuthError('storage')
-    if (result.data.kind === 'identity' || result.data.token.startsWith('dsh_identity_')) return undefined
+    return this.inferenceToken(result.data)
+  }
+
+  private inferenceToken(credential: z.infer<typeof grant>): string | undefined {
+    if (this.closed || this.removing !== undefined || credential.kind === 'identity' || credential.token.startsWith('dsh_identity_')) return undefined
     // Development grants cannot authenticate production model or file requests.
-    const issuer = new URL(result.data.issuer)
-    if (result.data.token.startsWith('dsh_mock_')) return undefined
+    const issuer = new URL(credential.issuer)
+    if (credential.token.startsWith('dsh_mock_')) return undefined
     if (this.inferenceOrigin === 'https://api.deepseek.com') {
       if (['localhost', '127.0.0.1', '[::1]'].includes(issuer.hostname)) return undefined
     } else if (issuer.origin !== this.origin) return undefined
-    return result.data.token
+    return credential.token
   }
 
   override async register(_client: AccountClientMetadata, _callbackOrigin: string, _loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
@@ -500,10 +536,45 @@ export class PlatformAccount extends CantiluneAccount {
     return this.commitIdentity(user.id)
   }
 
+  override async requestPasswordReset(email: string): Promise<{ readonly sent: true; readonly cooldownSeconds: number }> {
+    if (this.authBrokerOrigin) {
+      await this.brokerReset('/email/request-reset', { email })
+    } else {
+      const key = process.env.CANTILUNE_RESET_EMAIL_API_KEY, from = process.env.CANTILUNE_RESET_EMAIL_FROM
+      if (!key || !from) throw new Error('Password recovery email is not configured.')
+      const code = await this.users.issueReset(email)
+      if (code) {
+        try { await sendResetMail(key, from, email.trim().toLowerCase(), code) }
+        catch (error) { await this.users.cancelReset(code); throw error }
+      }
+    }
+    return { sent: true, cooldownSeconds: resetPolicy.cooldown / 1000 }
+  }
+
+  override async resetPassword(token: string, password: string): Promise<{ readonly reset: true }> {
+    if (this.authBrokerOrigin) await this.brokerReset('/email/reset', { token: token.trim(), password })
+    else await this.users.resetPassword(token, password)
+    return { reset: true }
+  }
+
+  private async brokerReset(path: '/email/request-reset' | '/email/reset', body: Record<string, string>): Promise<void> {
+    const response = await fetch(new URL(path, this.authBrokerOrigin), { method: 'POST', redirect: 'error',
+      signal: AbortSignal.timeout(this.requestTimeout), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    if (!response.ok) throw new Error(response.status === 400 ? 'Invalid address, code or password.' : 'Password recovery is unavailable.')
+    const receipt: unknown = await response.json()
+    const key = path === '/email/reset' ? 'reset' : 'sent'
+    if (!receipt || typeof receipt !== 'object' || Reflect.get(receipt, key) !== true) throw new Error('Invalid recovery receipt.')
+  }
+
   override async signInWithPassword(_client: AccountClientMetadata, _callbackOrigin: string, _loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
     if (this.authBrokerOrigin !== '') return this.commitIdentity((await this.remoteAccount('login', email, password)).id)
-    const user = await this.directoryUser(() => this.users.login(email, password))
-    return this.commitIdentity(user.id)
+    try {
+      const user = await this.directoryUser(() => this.localPassword(email, () => this.users.login(email, password)))
+      return this.commitIdentity(user.id)
+    } catch (error) {
+      if (!(error instanceof LocalPasswordLimit)) throw error
+      return { ...await this.getState(), passwordRetryAfterSeconds: error.retryAfterSeconds }
+    }
   }
 
   override async startOAuth(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', provider: AccountOAuthProvider, intent: AccountAuthIntent): Promise<AccountView> {
@@ -528,7 +599,6 @@ export class PlatformAccount extends CantiluneAccount {
     if (previous !== undefined) {
       await previous.done
       // Disposal can close the provider while the previous attempt settles.
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       if (this.closed) throw new PlatformAuthError('protocol')
       if (this.attempt !== previous) return this.getState()
     }
@@ -548,12 +618,17 @@ export class PlatformAccount extends CantiluneAccount {
       this.update(attempt, { phase: outcome.status === 'authorized' ? 'succeeded' : 'cancelled' })
       if (outcome.status === 'authorized' && attempt.completionUrl !== undefined) {
         attempt.callback?.writeHead(302, { location: attempt.completionUrl, 'cache-control': 'no-store' }).end()
-      } else endWithResult(attempt.callback, attempt.locale, outcome.status === 'authorized' ? 'done' : 'failed')
+      } else endWithResult(attempt.callback, attempt.locale, outcome.status === 'authorized' ? 'done' : 'denied')
     }).catch((error: unknown) => {
+      if (error instanceof BrowserProofDenied) {
+        this.update(attempt, { phase: 'cancelled' })
+        endWithResult(attempt.callback, attempt.locale, 'denied')
+        return
+      }
       const code = error instanceof PlatformAuthError ? error.code : 'protocol'
       console.error('[cantilune-account] sign-in failed', { errorCode: code })
       this.update(attempt, { phase: code === 'expired' ? 'expired' : 'failed', errorCode: code })
-      this.finishFailedCallback(attempt)
+      this.finishFailedCallback(attempt, code === 'expired' ? 'expired' : error instanceof BrowserExchangeTimeout ? 'timeout' : 'failed')
     }).then(async () => {
       // begin() may report cancellation before the HTTP work observes its signal.
       await attempt.running.catch(() => undefined)
@@ -594,6 +669,7 @@ export class PlatformAccount extends CantiluneAccount {
         if (!local) this.revoke(parsed.data.token, platformClientHeaders(this.platform, client))
       }
       this.attempt = undefined
+      this.expired = false
       this.ctx.emit('cantilune-account/signed-out')
       this.changed()
       return this.getState()
@@ -659,18 +735,30 @@ export class PlatformAccount extends CantiluneAccount {
     let timer = setTimeout(() =>{  deadline.abort() }, this.attemptTimeout)
     const abort = (): void => { gate.code.reject(new PlatformAuthError('expired')) }
     signal.addEventListener('abort', abort, { once: true })
-    const acceptCallback = (receivedCode: string | null, receivedState: string, res: ServerResponse, single: boolean): void => {
-      const validState = Buffer.byteLength(receivedState) === Buffer.byteLength(gate.state)
-        && timingSafeEqual(Buffer.from(receivedState), Buffer.from(gate.state))
-      if (!validState || !receivedCode || !single) {
+    let claimed = false
+    let browserDenied = false
+    const acceptCallback = (fields: URLSearchParams, res: ServerResponse): void => {
+      const receivedState = fields.get('state') ?? ''
+      const code = fields.get('code')
+      const error = fields.get('error')
+      const denied = error === 'access_denied' && fields.getAll('error').length === 1 && code === null
+      const accepted = code !== null && code !== '' && fields.getAll('code').length === 1 && error === null
+      if (fields.getAll('state').length !== 1 || !sameState(receivedState, gate.state) || (!accepted && !denied)) {
         res.writeHead(400, { 'cache-control': 'no-store' }).end(); return
       }
-      if (signal.aborted || attempt.view.phase !== 'waiting-browser' || (gate.hold && attempt.callback !== undefined)) {
+      if (signal.aborted || attempt.view.phase !== 'waiting-browser' || claimed || attempt.callback !== undefined) {
         res.writeHead(410, { 'cache-control': 'no-store' }).end(); return
+      }
+      claimed = true
+      if (!accepted) {
+        browserDenied = true
+        attempt.callback = res
+        gate.code.reject(new BrowserProofDenied())
+        return
       }
       if (gate.hold) attempt.callback = res
       else res.writeHead(204, { 'cache-control': 'no-store' }).end()
-      gate.code.resolve(receivedCode)
+      gate.code.resolve(code)
     }
     try {
       attempt.disposeCallback = this.ctx.effect(() => webServer.register({
@@ -680,13 +768,12 @@ export class PlatformAccount extends CantiluneAccount {
           catch { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
           if (url.pathname !== '/oauth/callback') { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
           if (req.method === 'GET') {
-            acceptCallback(url.searchParams.get('code'), url.searchParams.get('state') ?? '', res,
-              url.searchParams.getAll('state').length === 1 && url.searchParams.getAll('code').length === 1)
+            acceptCallback(url.searchParams, res)
             return
           }
           if (req.method !== 'POST') { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }
           void readForm(req).then((form) => {
-            acceptCallback(form.get('code'), form.get('state') ?? '', res, form.getAll('state').length === 1 && form.getAll('code').length === 1)
+            acceptCallback(form, res)
           }).catch(() => {
             // The form reader fails before any response bytes are written.
             res.writeHead(400, { 'cache-control': 'no-store' }).end()
@@ -710,6 +797,7 @@ export class PlatformAccount extends CantiluneAccount {
           kind: 'grant',
           payload: { version: 1, token: `dsh_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
         })
+        this.expired = false
         return
       }
       const redirectUri = `${attempt.origin}/oauth/callback`
@@ -755,26 +843,37 @@ export class PlatformAccount extends CantiluneAccount {
       clearTimeout(timer)
       try { await session.commit({ kind: 'grant', payload: { version: 1, token: result.data.token, issuer: this.origin } }) }
       catch { throw new PlatformAuthError('storage') }
+      this.expired = false
     } catch (error) {
       if (deadline.signal.aborted) throw new PlatformAuthError('expired')
       throw error
     } finally {
-      if (signal.aborted && authorizeId !== undefined) this.cancelRequest(authorizeId, verifier, attempt.clientHeaders)
+      if ((signal.aborted || browserDenied) && authorizeId !== undefined) this.cancelRequest(authorizeId, verifier, attempt.clientHeaders)
       clearTimeout(timer)
       signal.removeEventListener('abort', abort)
       // begin() settles the browser response and removes only this attempt’s route.
     }
   }
 
+  private localPassword<T>(email: string, check: () => Promise<T>): Promise<T> {
+    const address = email.trim().toLowerCase()
+    if (address.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(address)) return check()
+    return this.passwordThrottle.run(address, check, error => error instanceof DirectoryError && error.code === 'rejected')
+  }
+
   private async directoryUser(load: () => Promise<{ id: string }>): Promise<{ id: string }> {
     try { return await load() }
     catch (error) {
+      if (error instanceof LocalPasswordLimit) throw error
       if (error instanceof DirectoryError) throw new PlatformAuthError(error.code === 'storage' ? 'storage' : 'protocol')
       throw new PlatformAuthError('protocol')
     }
   }
 
   private async commitIdentity(userId: string): Promise<AccountView> {
+    if (this.attempt !== undefined && ['succeeded', 'failed', 'expired', 'cancelled'].includes(this.attempt.view.phase)) {
+      this.attempt = undefined
+    }
     await this.users.activate(userId)
     const existing = await this.ctx.credentials.readRecord(KEY)
     const parsed = existing?.kind === 'grant' ? grant.safeParse(existing.payload) : undefined
@@ -785,6 +884,7 @@ export class PlatformAccount extends CantiluneAccount {
         payload: { version: 1, token: `dsh_identity_${randomUUID()}`, issuer: IDENTITY_ISSUER, kind: 'identity' },
       }))
     }
+    this.expired = false
     this.invalidateDetails()
     this.changed()
     return this.getState()
@@ -836,13 +936,19 @@ export class PlatformAccount extends CantiluneAccount {
     /* v8 ignore next -- proveLocal is only entered while the attempt is still running */
     if (signal.aborted) abort()
     else signal.addEventListener('abort', abort, { once: true })
+    let processing = false
     const remove = this.ctx.get('webServer')?.register({
       kind: 'exact', path: '/oauth/local', handler: (req, res) => {
-        void this.handleLocalSignIn(req, res, attempt, oauth.provider, state, posted).catch(() => {
+        if (req.method === 'POST' && (processing || attempt.callback !== undefined || signal.aborted)) {
+          res.writeHead(409, { 'cache-control': 'no-store' }).end()
+          return
+        }
+        if (req.method === 'POST') processing = true
+        void this.handleLocalSignIn(req, res, attempt, oauth.provider, state, posted, signal).catch(() => {
           // A form read that fails before a response still needs a status line.
           /* v8 ignore next -- a handler that already wrote its status cannot write another */
           if (!res.headersSent) res.writeHead(400, { 'cache-control': 'no-store' }).end()
-        })
+        }).finally(() => { if (req.method === 'POST') processing = false })
       },
     })
     const previous = attempt.disposeCallback
@@ -857,7 +963,7 @@ export class PlatformAccount extends CantiluneAccount {
   }
 
   private async handleLocalSignIn(req: IncomingMessage, res: ServerResponse, attempt: Attempt, provider: OAuthProvider,
-    state: string, posted: ReturnType<typeof Promise.withResolvers<string>>): Promise<void> {
+    state: string, posted: ReturnType<typeof Promise.withResolvers<string>>, signal: AbortSignal): Promise<void> {
     /* v8 ignore next -- the web server supplies the request URL */
     const url = new URL(req.url === undefined ? '/' : req.url, 'http://127.0.0.1')
     const locale = attempt.locale
@@ -876,10 +982,17 @@ export class PlatformAccount extends CantiluneAccount {
     try {
       const email = form.get('email')
       const password = form.get('password')
-      const user = await this.users.admitPassword(provider, email === null ? '' : email, password === null ? '' : password)
+      const address = email ?? ''
+      const user = await this.localPassword(address, () => this.users.admitPassword(provider, address, password ?? ''))
+      if (signal.aborted) { endWithResult(res, locale, 'expired'); return }
+      attempt.callback = res
       posted.resolve(user.id)
-      endWithResult(res, locale, 'done')
     } catch (error) {
+      if (error instanceof LocalPasswordLimit) {
+        res.writeHead(429, { ...localPageHeaders(), 'retry-after': String(error.retryAfterSeconds) })
+          .end(localSignInPage(provider, state, locale, 'limited'))
+        return
+      }
       const code = error instanceof DirectoryError ? error.code : 'storage'
       res.writeHead(400, localPageHeaders()).end(localSignInPage(provider, state, locale, code))
     }
@@ -932,13 +1045,20 @@ export class PlatformAccount extends CantiluneAccount {
     this.revocations.add(cancellation)
   }
 
-  private request(method: string, body: unknown, signal: AbortSignal, headers: Record<string, string>): Promise<unknown> {
-    return requestPlatform(this.origin, method, body,
-      AbortSignal.any([signal, AbortSignal.timeout(this.requestTimeout)]), { ...this.requestHeaders, ...headers })
+  private async request(method: string, body: unknown, signal: AbortSignal, headers: Record<string, string>): Promise<unknown> {
+    const timeout = AbortSignal.timeout(this.requestTimeout)
+    try {
+      return await requestPlatform(this.origin, method, body, AbortSignal.any([signal, timeout]), { ...this.requestHeaders, ...headers })
+    } catch (error) {
+      if (method === 'auth_exchange' && error instanceof PlatformAuthError && timeout.aborted && !signal.aborted) {
+        throw new BrowserExchangeTimeout()
+      }
+      throw error
+    }
   }
 
-  private finishFailedCallback(attempt: Attempt): void {
-    endWithResult(attempt.callback, attempt.locale, attempt.loginSource === 'web' ? 'web-failed' : 'failed')
+  private finishFailedCallback(attempt: Attempt, reason: LocalResult): void {
+    endWithResult(attempt.callback, attempt.locale, attempt.loginSource === 'web' && reason === 'failed' ? 'web-failed' : reason)
   }
 }
 export default PlatformAccount
@@ -976,14 +1096,15 @@ function escapeHtml(value: string): string {
   })
 }
 
-function localSignInPage(provider: OAuthProvider, state: string, locale: 'en_US' | 'zh_CN', error?: DirectoryError['code']): string {
+function localSignInPage(provider: OAuthProvider, state: string, locale: 'en_US' | 'zh_CN', error?: DirectoryError['code'] | 'limited'): string {
   escapeHtml('&<>"')
   const zh = locale === 'zh_CN'
   const title = zh ? `使用 ${providerName(provider)} 继续` : `Continue with ${providerName(provider)}`
-  const problem = error === 'rejected' ? (zh ? '邮箱或密码不正确。' : 'That email or password is incorrect.')
-    : error === 'invalid' ? (zh ? '请填写有效的邮箱，密码至少 8 位。' : 'Enter a valid email and a password of at least 8 characters.')
-      : error === 'conflict' ? (zh ? '这个邮箱已经绑定了另一个账号。' : 'That email is already linked to another account.')
-        : error === undefined ? '' : (zh ? '暂时无法保存，请重试。' : 'Could not save the account. Try again.')
+  const problem = error === 'limited' ? (zh ? '尝试次数过多，请稍后重试。' : 'Too many attempts. Try again later.')
+    : error === 'rejected' ? (zh ? '邮箱或密码不正确。' : 'That email or password is incorrect.')
+      : error === 'invalid' ? (zh ? '请填写有效的邮箱，密码至少 8 位。' : 'Enter a valid email and a password of at least 8 characters.')
+        : error === 'conflict' ? (zh ? '这个邮箱已经绑定了另一个账号。' : 'That email is already linked to another account.')
+          : error === undefined ? '' : (zh ? '暂时无法保存，请重试。' : 'Could not save the account. Try again.')
   return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><meta charset="utf-8"><title>${escapeHtml(title)}</title>`
     + `<body><h1>${escapeHtml(title)}</h1>${problem === '' ? '' : `<p>${escapeHtml(problem)}</p>`}`
     + `<form method="post"><label>${zh ? '邮箱' : 'Email'} <input name="email" type="email" required></label>`
@@ -994,7 +1115,7 @@ function localSignInPage(provider: OAuthProvider, state: string, locale: 'en_US'
 }
 
 /** Outcome shown by the loopback result page; both outcomes tell the user the tab is finished. */
-type LocalResult = 'done' | 'failed' | 'web-failed'
+type LocalResult = 'done' | 'failed' | 'web-failed' | 'expired' | 'denied' | 'timeout'
 
 /**
  * Loopback result page. It tries `window.close()` once on load (browsers allow it only for script-opened tabs),
@@ -1007,13 +1128,29 @@ type LocalResult = 'done' | 'failed' | 'web-failed'
 function localResultPage(locale: 'en_US' | 'zh_CN', result: LocalResult, nonce: string): string {
   const zh = locale === 'zh_CN'
   const ok = result === 'done'
-  const title = ok ? (zh ? '登录完成' : 'Sign-in is complete') : (zh ? '登录未完成' : 'Sign-in did not finish')
-  const body = result === 'web-failed'
-    ? (zh ? '登录失败，请关闭此标签页并在原页面重试。' : 'Sign-in failed. Close this tab and try again in the original tab.')
-    : ok ? (zh ? 'Cantilune 已经准备好了。' : 'Cantilune is ready.')
-      : (zh ? '请回到 Cantilune 重试，或添加 API Key。' : 'Return to Cantilune to try again or add an API Key.')
+  const title = ok ? (zh ? '登录完成' : 'Sign-in is complete')
+    : result === 'expired' ? (zh ? '登录链接已过期' : 'Sign-in link expired')
+      : result === 'denied' ? (zh ? '登录已取消' : 'Sign-in was cancelled')
+        : result === 'timeout' ? (zh ? '登录超时' : 'Sign-in timed out')
+          : (zh ? '登录未完成' : 'Sign-in did not finish')
+  const body = result === 'expired' ? (zh ? '登录链接已过期，请回到 Cantilune 重新登录。' : 'This sign-in link expired. Return to Cantilune to start again.')
+    : result === 'denied' ? (zh ? '登录已取消。' : 'Sign-in was cancelled.')
+      : result === 'timeout' ? (zh ? '登录请求超时，请回到 Cantilune 重试。' : 'Sign-in timed out. Return to Cantilune to retry.')
+        : result === 'web-failed'
+          ? (zh ? '登录失败，请关闭此标签页并在原页面重试。' : 'Sign-in failed. Close this tab and try again in the original tab.')
+          : ok ? (zh ? 'Cantilune 已经准备好了。' : 'Cantilune is ready.')
+            : (zh ? '请回到 Cantilune 重试，或添加 API Key。' : 'Return to Cantilune to try again or add an API Key.')
   const hint = zh ? '现在可以关闭此窗口并返回 Cantilune。' : 'You can close this window and return to Cantilune.'
   const close = zh ? '关闭窗口' : 'Close window'
+  const template = process.env.DSH_DESKTOP_AUTH_RETURN_TEMPLATE
+  if (template && result !== 'web-failed') {
+    const variables = {
+      lang: zh ? 'zh-CN' : 'en', title: ok ? zh ? '登录成功' : 'Signed in' : title, body: ok ? hint : body,
+      hint: ok ? '' : hint, close, return: zh ? '回到 Cantilune' : 'Return to Cantilune', nonce, outcome: ok ? 'success' : result,
+    }
+    return readFileSync(template, 'utf8').replace(/\{\{(lang|title|body|hint|close|return|nonce|outcome)\}\}/gu,
+      (_, key: keyof typeof variables) => escapeHtml(variables[key]))
+  }
   const mark = `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="${ok ? 'm7.5 12 3 3 6-6' : 'm9 9 6 6m0-6-6 6'}"/></svg>`
   return `<!doctype html><html lang="${zh ? 'zh-CN' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title><style nonce="${nonce}">
     :root { color-scheme: light dark; --bg: #fafafa; --ink: rgb(36, 28, 49); --muted: rgb(129, 133, 140); --line: rgba(0, 0, 0, 0.1); --brand: rgb(111, 73, 230); --on: #fff; }

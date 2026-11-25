@@ -206,7 +206,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
     'conversation.session': {
       kind: 'single'
       scope: 'session'
-      owner: { view?: string }
+      owner: { view?: string; chatOrigin?: ConversationChatOrigin }
     }
     /** Resident navigation container, including when no Session is selected. */
     'conversation.header': { kind: 'single'; scope: 'session-maybe' }
@@ -218,6 +218,12 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
         /** Parent-owned visibility shared with the header container styling. */
         hideChrome: boolean
       }
+    }
+    /** Optional editor for the current ordinary Session title. */
+    'conversation.session.header.title': {
+      kind: 'single'
+      scope: 'session'
+      owner: { displayTitle: string }
     }
     /** Optional replacement for one Session breadcrumb title. */
     'conversation.session.header.lineage': {
@@ -243,12 +249,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
       scope: 'root'
       owner: ConversationHeaderLeadingOwnerProps
     }
-    /**
-     * The header's far-right corner, past the utilities' edge and into the
-     * header's own padding, for one control. The corner is laid out only while
-     * its occupant renders something; an occupant with nothing to show renders
-     * nothing, and the utilities take the header's edge.
-     */
+    /** The header’s trailing control seat, collapsed when empty. */
     'conversation.session.header.corner': {
       kind: 'single'
       scope: 'session'
@@ -388,6 +389,8 @@ export interface InputZone {
 
 /** Conversation View entries obtain their data from registered standard hooks. */
 export interface ConvViewOwnerProps {
+  /** Limit a Chat embed to the recorded origin of the selected channel message. */
+  chatOrigin?: ConversationChatOrigin
   /** Open a tool call's inspector when an inspection target is available. */
   inspectCall: ((callId: string) => void) | undefined
   /** Focus request addressed to the selected View. */
@@ -403,6 +406,8 @@ export type ConvViewProps = PropsRuntime<'conversation.view'>
 
 /** Business callbacks injected into the resident Conversation shell. */
 export interface ConversationInjected {
+  /** Open a recent Session through the Workspace navigation owner. */
+  openRecent: (id: SessionId) => void
   /** Connect and open a blank Session in the selected Workspace. */
   selectWorkspace: (workspaceId: WorkspaceId, openWorkspace?: ConversationContentInputProps['openWorkspace']) => Promise<void>
   /** Session-addressed composer block source, or the stable absent source. */
@@ -422,6 +427,8 @@ export interface ConversationSessionInjected {
   acknowledgeExternalViewRequest: (request: import('./views.ts').ConversationViewRequest) => void
   /** Bind input draft persistence to the Session-owned store instance. */
   bindDraftPersistence: (write: (draft: DraftSnapshot) => void) => () => void
+  /** Activate an embedded target without changing the Session's selected View. */
+  activateEmbeddedView?: (view: string) => void
   /** Select and activate one View while addressing an opaque focus request to it. */
   openView: (view: string, focus: string) => void
 }
@@ -519,6 +526,8 @@ export interface ComposerChainProps {
   session: SessionSnapshot | undefined
   /** Effective business-owned interaction awaiting the user in this Session. */
   pendingInteraction: SessionPendingInteraction | undefined
+  /** Recheck the containing channel's authorization before submitting a decision. */
+  allowPendingInteraction?: () => Promise<boolean>
 }
 
 /** Presentation props supplied to the blank-session brand mark. */
@@ -535,11 +544,25 @@ export type ConversationSlotProps =
   & PropsRenderSlots<'conversation.header'>
   & PropsRenderFactories
 
+/** Durable identity of a channel message associated with native Turns. */
+export interface ConversationChatOrigin {
+  readonly channelId: string
+  readonly messageId: string
+}
+
 /** Inputs shared by main and embedded Conversation content occurrences. */
 export interface ConversationContentInputProps {
   variant: 'main' | 'embedded'
   phase: 'settling' | 'hero' | 'active'
   hero: boolean
+  /** Render only this region. The default renders the full native body. */
+  region?: 'transcript' | 'composer'
+  /** Channel composer shown when the native pending interaction chain has no occupant. */
+  composerFallback?: ReactNode
+  /** Restrict the transcript region to Turns opened by this exact message. */
+  chatOrigin?: ConversationChatOrigin
+  /** Check authorization again before a channel composer submits a pending decision. */
+  allowPendingInteraction?: () => Promise<boolean>
   /**
    * Replace main navigation for this occurrence. Retain the target before
    * calling preparation synchronously, then commit only while the owner is current.
@@ -588,6 +611,7 @@ export type ConversationSessionHeaderSlotProps =
   PropsRuntime<'conversation.session.header'>
   & PropsRenderSlots<
     'conversation.session.header.lineage'
+    | 'conversation.session.header.title'
     | 'conversation.session.header.actions'
     | 'conversation.session.header.utilities'
     | 'conversation.session.header.corner'

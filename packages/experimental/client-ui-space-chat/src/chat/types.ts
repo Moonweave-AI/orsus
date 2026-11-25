@@ -4,6 +4,18 @@
  * @module @moonweaveai/dsh-experimental-client-ui-space-chat/types
  */
 
+import type { ChatAttachmentId } from '@moonweaveai/dsh-experimental-space-chat/ids'
+
+/** A native Session whose channel-specific resident thread is available in this client. */
+export interface ChatRunView {
+  /** Native Session that received the delivery. */
+  readonly sessionId: string
+  /** Resident who received the channel message. */
+  readonly resident: ChatMemberView
+  /** The direct channel Session may take the approval seat. */
+  readonly canApprove: boolean
+}
+
 /** A human or a resident, named for display. */
 export interface ChatMemberView {
   /** `agent` is a resident and can be mentioned or reassigned to. */
@@ -23,6 +35,8 @@ export interface ChatChannelView {
   readonly id: string
   /** Circle name for a channel that projects a circle; otherwise the scope reference. */
   readonly name: string
+  /** Topic shown to channel members when set. */
+  readonly topic?: string
   /** Scope kind of the channel. */
   readonly scopeKind: ChatScopeKind
   /** Members in stored order. */
@@ -31,6 +45,8 @@ export interface ChatChannelView {
   readonly projection: boolean
   /** Whether a message of this channel can become a task in the member's Space. */
   readonly canConvert: boolean
+  /** Other members' messages after the viewer's read position. */
+  readonly unreadCount: number
 }
 
 /** Channels of the signed-in member. */
@@ -39,6 +55,8 @@ export interface ChatChannelList {
   readonly generatedAt: number
   /** Principal id of the signed-in member. */
   readonly viewerId: string
+  /** Active members of the caller’s Space who can be added to a channel. */
+  readonly candidates: readonly ChatMemberView[]
   /** Channels in channel id order. */
   readonly channels: readonly ChatChannelView[]
 }
@@ -70,9 +88,54 @@ export interface ChatCardView {
 /** A task, page, signal, or message a chat message points at. */
 export interface ChatRefView {
   /** Reference kind. */
-  readonly kind: 'task' | 'page' | 'signal' | 'message'
+  readonly kind: 'task' | 'page' | 'signal' | 'message' | 'reference'
   /** Reference id. */
   readonly id: string
+  /** Visible title resolved under the current member's access. */
+  readonly label?: string
+}
+
+/** Maximum number of files supported by one Chat post. */
+export const CHAT_MAX_ATTACHMENTS = 6
+
+/** Maximum total decoded file bytes in one Chat post. */
+export const CHAT_MAX_ATTACHMENT_BYTES = 1024 * 1024
+
+/** Browser-selected, encoded file. */
+export interface ChatFileInput {
+  readonly fileName: string
+  readonly mediaType: string
+  readonly data: string
+}
+
+/** Authorized attachment metadata in a message timeline. */
+export interface ChatAttachmentView {
+  readonly id: ChatAttachmentId
+  readonly fileName: string
+  readonly mediaType: string
+  readonly byteSize: number
+}
+
+/** Request for an attachment on a particular message. */
+export interface ChatAttachmentRequest {
+  readonly channelId: string
+  readonly messageId: string
+  readonly attachmentId: ChatAttachmentId
+}
+
+/** Search for currently readable content to reference in a channel. */
+export interface ChatReferencesRequest {
+  readonly channelId: string
+  readonly query: string
+}
+
+/** Authorized file, page, and Session references for the picker. */
+export interface ChatReferencesResult {
+  readonly items: readonly {
+    readonly url: string
+    readonly label: string
+    readonly kind: 'file' | 'session'
+  }[]
 }
 
 /** One message in a channel. */
@@ -89,10 +152,14 @@ export interface ChatMessageView {
   readonly editedAt?: number
   /** References stored on the message. */
   readonly refs: readonly ChatRefView[]
+  /** Files available to the current channel member. */
+  readonly attachments?: readonly ChatAttachmentView[]
   /** Task this message became, when it has a task reference. */
   readonly taskId?: string
   /** Present for a projected bus envelope the viewer can act on. */
   readonly card?: ChatCardView
+  /** Successful channel-bound resident deliveries the current caller may open. */
+  readonly runs?: readonly ChatRunView[]
 }
 
 /** A channel with its most recent messages. */
@@ -113,6 +180,20 @@ export interface ChatTimelineRequest {
   readonly channelId: string
 }
 
+/** Acknowledge the timeline through a channel message as the signed-in member. */
+export interface ChatMarkReadRequest {
+  /** Channel the caller read. */
+  readonly channelId: string
+  /** Latest message delivered in that channel's timeline. */
+  readonly throughMessageId: string
+}
+
+/** Read acknowledgment for the signed-in member. */
+export interface ChatMarkReadResult {
+  /** Messages still unread after the acknowledged position. */
+  readonly unreadCount: number
+}
+
 /** Request to post a message as the signed-in member. */
 export interface ChatPostRequest {
   /** Channel to post in. */
@@ -121,6 +202,10 @@ export interface ChatPostRequest {
   readonly content: string
   /** Optional message in this same channel that the post replies to. */
   readonly replyTo?: string
+  /** Selected files to store with the message. */
+  readonly attachments?: readonly ChatFileInput[]
+  /** Canonical links for currently readable content. */
+  readonly references?: readonly string[]
 }
 
 /** A resident thread received the message. */
@@ -162,6 +247,20 @@ export interface ChatPostResult {
   readonly message: ChatMessageView
   /** One entry per target resident. */
   readonly deliveries: readonly ChatDeliveryView[]
+}
+
+/** Request to create a channel scoped to a space, list, project, dm, or group. */
+export interface ChatCreateChannelRequest {
+  /** Scope kind of the channel. */
+  readonly scopeKind: ChatScopeKind
+  /** Non-empty scope reference (for example, a group slug or project id). */
+  readonly scopeRef: string
+  /** Optional channel topic, at most 200 characters. */
+  readonly topic?: string
+  /** Optional resident ids to include alongside the caller. */
+  readonly residentIds?: readonly string[]
+  /** Optional human principal ids to include alongside the caller. */
+  readonly humanIds?: readonly string[]
 }
 
 /** Request to turn a message into a Space task. */

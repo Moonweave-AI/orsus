@@ -49,8 +49,13 @@ describe('lifecycle', () => {
     const events: WorkforceTransition[] = []
     h.workforce.onTransition(change => events.push(change))
     const requisition = await approvedRequisition(h)
+    const deny = (): never => { throw new Error('Member access was revoked') }
+    await expect(h.workforce.assemble(requisition.id, deny)).rejects.toThrow('Member access was revoked')
+    expect(h.workforce.records()).toHaveLength(0)
     const assembled = await h.workforce.assemble(requisition.id)
     const id = assembled.residentId
+    await expect(h.workforce.startProbation(id, deny)).rejects.toThrow('Member access was revoked')
+    expect(h.workforce.record(id)?.state).toBe('assembly')
     await h.clock.advance(1000)
     expect((await h.workforce.startProbation(id)).state).toBe('probation')
     const active = await h.workforce.completeProbation(id, { passRate: 0.75, evaluated: 30, safetyPassed: true, note: 'ok' })
@@ -82,6 +87,33 @@ describe('lifecycle', () => {
     ])
     expect(h.workforce.record(id)).toEqual(back)
     expect(h.workforce.records()).toEqual([back])
+  })
+
+  it('extends a requested probation deadline and checks the reviewed deadline', async () => {
+    const h = await boot()
+    const day = 86_400_000
+    const approved = await approvedRequisition(h, standingDraft({ probationDays: 30 }))
+    const { residentId } = await h.workforce.assemble(approved.id)
+    const initial = h.clock.now().getTime() + 30 * day
+    expect((await h.workforce.startProbation(residentId)).probationDeadlineAt).toBe(initial)
+
+    await expect(h.workforce.extendProbation(residentId, initial, initial + day, assistant)).rejects.toMatchObject({ code: 'not-authorized' })
+    const updated = await h.workforce.extendProbation(residentId, initial, initial + day, owner)
+    expect(updated.probationDeadlineAt).toBe(initial + day)
+    expect(updated.history.at(-1)).toMatchObject({ kind: 'probation-extended', before: initial, until: initial + day, by: owner })
+    await expect(h.workforce.extendProbation(residentId, initial, initial + day * 2, owner)).rejects.toMatchObject({ code: 'stale-approval' })
+  })
+
+  it('completes probation improvement without converting it into a passed probation', async () => {
+    const h = await boot()
+    const approved = await approvedRequisition(h)
+    const { residentId } = await h.workforce.assemble(approved.id)
+    const probation = await h.workforce.startProbation(residentId)
+    const plan = await h.workforce.startProbationImprovement(residentId, ['Write a verified report'], owner)
+    const done = await h.workforce.finishImprovement(residentId, plan.improvement!.startedAt, owner)
+    expect(done).toMatchObject({ state: 'probation', improvement: undefined })
+    await expect(h.workforce.endProbation(residentId, probation.since + 1, owner)).rejects.toMatchObject({ code: 'stale-approval' })
+    expect((await h.workforce.endProbation(residentId, probation.since, owner)).state).toBe('archived')
   })
 
   it('archives a resident that fails probation and records the verdict', async () => {

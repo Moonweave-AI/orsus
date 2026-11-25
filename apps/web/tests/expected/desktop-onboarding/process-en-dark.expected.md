@@ -1,7 +1,16 @@
 - region "How much detail would you like to see?":
+  - complementary:
+    - strong: Cantilune
+    - list:
+      - listitem: Welcome
+      - listitem: Credits
+      - listitem: Purpose
+      - listitem: Detail
+      - listitem: Review
+    - heading "Set up Cantilune in a minute" [level=2]
+    - paragraph: Choose how agents work with you. You can change these settings later.
   - progressbar "How much detail would you like to see?"
-  - strong: Cantilune
-  - text: 4 / 4
+  - text: 4 / 5
   - heading "How much detail would you like to see?" [level=1]
   - paragraph: This only changes how progress is shown, not what Cantilune can do.
   - radiogroup "How much detail would you like to see?":

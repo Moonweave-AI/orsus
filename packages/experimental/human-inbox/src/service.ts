@@ -11,11 +11,11 @@ import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import type { ApprovalOutcome } from '@moonweaveai/dsh-user-approval/types'
 import {
   InboxClosed, InboxDecisionForbidden, InboxDecisionInvalid, InboxItemInvalid, InboxItemNotFound,
-  InboxItemNotOpen, InboxUrgencyRejected,
+  InboxItemNotOpen, InboxReopenInvalid, InboxUrgencyRejected,
 } from './errors.ts'
 import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
-import { DECISION_KINDS, InboxItemId } from './types.ts'
+import { DECISION_KINDS, InboxItemId, isPersonalAcknowledgement } from './types.ts'
 import type {
   HumanInboxService, InboxAuditAction, InboxAuditActor, InboxAuditEntry, InboxChange, InboxChangeListener,
   InboxDecision, HumanInboxItem, InboxItemState, InboxPage, InboxPageResult, MemberRef, NewInboxItem, NewSystemAlert, PrincipalId,
@@ -183,18 +183,58 @@ export class HumanInboxProvider implements HumanInboxService {
 
   /** @inheritDoc */
   setLater(id: InboxItemId, later: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
+    return this.updateLater(id, later, actor, authorize)
+  }
+
+  /** @inheritDoc */
+  snooze(id: InboxItemId, until: number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
+    return this.updateLater(id, until, actor, authorize)
+  }
+
+  private updateLater(id: InboxItemId, later: boolean | number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
+    const recipient = actor.kind === 'human' ? { kind: actor.kind, principal: actor.principal } : undefined
     return this.serial(async () => {
       const item = await this.domain.transaction((tx) => {
-        if (actor.kind !== 'human' || authorize?.() === false) throw new InboxDecisionForbidden(id)
-        const current = this.requireRecipient(tx, id, actor.principal)
+        if (recipient === undefined || authorize?.() === false) throw new InboxDecisionForbidden(id)
+        const current = this.requireRecipient(tx, id, recipient.principal)
         const now = this.options.clock.now().getTime()
         if (current.state !== 'open') throw new InboxItemNotOpen(id, current.state)
         if (current.expiresAt !== undefined && current.expiresAt <= now) throw new InboxItemNotOpen(id, 'expired')
+        const until = typeof later === 'number' ? later : undefined
+        if (until !== undefined && (!Number.isSafeInteger(until) || !Number.isFinite(new Date(until).getTime()) || until <= now)) {
+          throw new InboxItemInvalid('its snooze deadline is not a future timestamp')
+        }
+        const manual = later === true
         const recipients = current.deferredFor ?? []
-        if (recipients.includes(actor.principal) === later) return current
-        const deferredFor = later ? [...recipients, actor.principal] : recipients.filter(id => id !== actor.principal)
-        return this.store(tx, { ...current, deferredFor }, actor, now, undefined, later ? 'deferred' : 'restored')
+        const snoozes = current.snoozedFor ?? []
+        if (recipients.includes(recipient.principal) === manual
+          && snoozes.find(entry => entry.principal === recipient.principal)?.until === until) return current
+        const deferredFor = recipients.filter(principal => principal !== recipient.principal)
+        const snoozedFor = snoozes.filter(entry => entry.principal !== recipient.principal)
+        if (manual) deferredFor.push(recipient.principal)
+        if (until !== undefined) snoozedFor.push({ principal: recipient.principal, until })
+        return this.store(tx, { ...current, deferredFor, snoozedFor }, recipient, now, undefined, later === false ? 'restored' : 'deferred')
       })
+      return structuredClone(item)
+    })
+  }
+
+  /** @inheritDoc */
+  reopen(id: InboxItemId, completion: number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem> {
+    const recipient = actor.kind === 'human' ? { kind: actor.kind, principal: actor.principal } : undefined
+    return this.serial(async () => {
+      const item = await this.domain.transaction((tx) => {
+        if (recipient === undefined || authorize?.() === false) throw new InboxDecisionForbidden(id)
+        const current = this.requireRecipient(tx, id, recipient.principal)
+        const now = this.options.clock.now().getTime()
+        if (!isPersonalAcknowledgement(current, recipient.principal, now)) throw new InboxReopenInvalid(id)
+        const observed = current.completion
+          ?? legacyCompletions(new Set([id]), recipient.principal, tx.table('inbox_audit').entries()).get(id)
+        if (observed === undefined || observed !== completion) throw new InboxReopenInvalid(id)
+        return this.store(tx, { ...current, state: 'open', deferredFor: undefined, snoozedFor: undefined, completion: undefined },
+          recipient, now, undefined, 'restored', observed)
+      })
+      this.notify({ type: 'reopened', item })
       return structuredClone(item)
     })
   }
@@ -243,7 +283,20 @@ export class HumanInboxProvider implements HumanInboxService {
         && (page.states === undefined || page.states.includes(item.state)))
       .sort((a, b) => b.createdAt - a.createdAt)
     const offset = page.offset ?? 0
-    return { items: structuredClone(matching.slice(offset, offset + page.limit)), total: matching.length }
+    const items = matching.slice(offset, offset + page.limit)
+    const now = this.options.clock.now().getTime()
+    const legacy = new Set(items
+      .filter(item => item.completion === undefined && isPersonalAcknowledgement(item, principal, now))
+      .map(item => item.id))
+    if (legacy.size === 0) return { items: structuredClone(items), total: matching.length }
+    const completions = legacyCompletions(legacy, principal, this.domain.table('inbox_audit').entries())
+    return {
+      items: structuredClone(items.map((item) => {
+        const completion = completions.get(item.id)
+        return completion === undefined ? item : { ...item, completion }
+      })),
+      total: matching.length,
+    }
   }
 
   /** @inheritDoc */
@@ -376,13 +429,19 @@ export class HumanInboxProvider implements HumanInboxService {
     at: number,
     note?: string,
     action: InboxAuditAction = item.state === 'open' ? 'posted' : item.state,
+    restoredCompletion?: number,
   ): HumanInboxItem {
     const audit = tx.table('inbox_audit')
     const seq = audit.size + 1
-    const entry: InboxAuditEntry = { seq, itemId: item.id, action, actor, at, ...note === undefined ? {} : { note } }
+    const entry: InboxAuditEntry = {
+      seq, itemId: item.id, action, actor, at,
+      ...(note === undefined ? {} : { note }),
+      ...(restoredCompletion === undefined ? {} : { restoredCompletion }),
+    }
+    const stored = action === 'done' ? { ...item, completion: seq } : item
     audit.put(auditKey(seq), entry)
-    tx.table('items').put(item.id, item)
-    return item
+    tx.table('items').put(stored.id, stored)
+    return stored
   }
 
   private notify(change: InboxChange): void {
@@ -401,4 +460,17 @@ export class HumanInboxProvider implements HumanInboxService {
     this.tail = run.catch(() => undefined)
     return run
   }
+}
+
+function legacyCompletions(
+  ids: ReadonlySet<InboxItemId>,
+  principal: PrincipalId,
+  audit: Iterable<readonly [string, InboxAuditEntry]>,
+): Map<InboxItemId, number> {
+  const completions = new Map<InboxItemId, number>()
+  for (const [, entry] of audit) {
+    if (!ids.has(entry.itemId) || entry.action !== 'done' || entry.actor.kind !== 'human' || entry.actor.principal !== principal) continue
+    if ((completions.get(entry.itemId) ?? 0) < entry.seq) completions.set(entry.itemId, entry.seq)
+  }
+  return completions
 }

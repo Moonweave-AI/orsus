@@ -5,13 +5,15 @@ import type {
   ISessions, SessionListState, SessionReference, SessionSnapshot, SessionSummary,
 } from '@moonweaveai/dsh-api-session-controller/client'
 import { SessionForkError } from '@moonweaveai/dsh-api-session-controller/client'
-import type { WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
+import type { IWorkspaces, WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@moonweaveai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import { SlotRegistry } from '@moonweaveai/dsh-client-ui-renderer/client'
 import type { HostObservable, PropsRenderSlots, StoredEntry } from '@moonweaveai/dsh-client-ui-slots'
 import type { ShortcutCommand } from '@moonweaveai/dsh-client-shortcuts/client'
 import { RemoteError, TestRemote } from '@moonweaveai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
+import type { PanelInfo } from '@moonweaveai/dsh-client-ui-layout/client'
+import { NavigationTrail } from '@moonweaveai/dsh-client-ui-layout/src/client/navigation-trail.ts'
 import { apply, inject } from '@moonweaveai/dsh-client-ui-workspace/client'
 import type { WorkspaceBrowserInjected, WorkspacePickerInjected } from '@moonweaveai/dsh-client-ui-workspace/client'
 import {
@@ -20,7 +22,9 @@ import {
   type SessionIdInjected, type WorkspaceViewStoreHandle,
 } from '../src/client/contract/slots.ts'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
+import type { SessionManagerInjected } from '../src/client/manager/SessionManager.tsx'
 import { ArchiveSessionMenuItem, ArchiveSessionRowButton, SessionArchiveConfirmDialog } from '../src/client/session-actions/ArchiveSession.tsx'
+import { DeleteSessionDialog, DeleteSessionMenuItem, type DeleteSessionDialogInjected } from '../src/client/session-actions/DeleteSession.tsx'
 import { ForkSessionMenuItem } from '../src/client/session-actions/ForkSession.tsx'
 import { PinSessionMenuItem, PinSessionRowButton } from '../src/client/session-actions/PinSession.tsx'
 import { RenameSessionMenuItem, SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
@@ -76,8 +80,9 @@ async function bench() {
     title: 'new', sessionIds: [], createdAt: '0', updatedAt: '0',
   }))
   const rename = vi.fn(async () => ({}))
-  const selectPanel = vi.fn()
-  ctx.provide('layout', { selectPanel, beginNavigation: () => new AbortController().signal })
+  const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null })
+  const selectPanel = vi.fn((activePanelId: PanelInfo['activePanelId']) => { panelInfo.set({ activePanelId }) })
+  ctx.provide('layout', { selectPanel, panelInfo, beginNavigation: () => new AbortController().signal })
   const search = vi.fn(async () => ({
     ok: true as const,
     value: { items: [{ sessionId: 'session' as never, snippet: 'match' }], hasMore: false },
@@ -116,6 +121,7 @@ async function bench() {
   const fork = vi.fn<ISessions['fork']>(async () => sid('forked'))
   const pinSession = vi.fn(async () => undefined)
   const unpinSession = vi.fn(async () => undefined)
+  const deleteSession = vi.fn<IWorkspaces['deleteSession']>(async () => undefined)
   // The Host snapshots the injected hooks derive from and a pin's order write
   // reads at completion; a test replaces them whole, so an unchanged snapshot
   // keeps its identity between reads.
@@ -132,6 +138,7 @@ async function bench() {
     delete: vi.fn(async () => undefined),
     insertBefore: vi.fn(async () => undefined),
     archiveSession: vi.fn(async () => undefined),
+    deleteSession,
     unarchiveSession: vi.fn(async () => undefined),
     pinSession,
     unpinSession,
@@ -163,7 +170,7 @@ async function bench() {
   ctx.provide('locale', locale)
   return {
     ctx, slots: ctx.get('slots') as SlotRegistry, locale, create, rename, commands, accessSource,
-    retain, using, selectPanel, search, renameSession, binding, fork, pickDirectory, pinSession, unpinSession,
+    retain, using, selectPanel, search, renameSession, binding, fork, pickDirectory, pinSession, unpinSession, deleteSession,
     workspacesSubscribe, initializeDefault, history, scope, sessionOf,
     setWorkspaces: (snapshot: WorkspaceSnapshot): void => { workspaceSnapshot = snapshot },
     setSessions: (snapshot: SessionListState): void => { sessionSnapshot = snapshot },
@@ -221,6 +228,58 @@ describe('ui-workspace apply', () => {
     expect(inject).toEqual([
       'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'layout', 'shortcuts', 'remoteAccess',
     ])
+  })
+
+  it('opens the Sessions manager and restores the selected filter after a Conversation', async () => {
+    const b = await bench()
+    onTestFinished(() => b.ctx.fiber.dispose())
+    const trail = new NavigationTrail()
+    b.ctx.provide('navigationTrail', trail)
+    b.slots.register({ name: 'root', children: {
+      main: { kind: 'keyed', scope: 'root' },
+      'sidebar.workspaces': { kind: 'single', scope: 'root' },
+    } }, ({ renderSlot }: PropsRenderSlots<'main' | 'sidebar.workspaces'>) => [
+      renderSlot('main', {}, { entryKey: 'sessions' }),
+      renderSlot('sidebar.workspaces', { wide: true, expandSidebar: () => {} }),
+    ])
+    b.setSessions(sessionState([summary('known-session', 1)]))
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
+    browser.openSessionManager()
+    const manager = b.slots.entriesOfSlot('main').find(entry => entry.options.key === 'sessions')!
+    const face = faceOf(manager) as SessionManagerInjected
+    face.setManagerQuery('known')
+    face.openManagedSession(sid('known-session'))
+    expect(b.selectPanel.mock.calls).toEqual([['sessions'], [null]])
+    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['panel:sessions', 'session:known-session'])
+    await trail.returnTo('panel:sessions')
+    expect(b.selectPanel).toHaveBeenLastCalledWith('sessions')
+    expect(faceOf(manager)).toMatchObject({ hooks: { managerFilter: face.hooks.managerFilter } })
+    expect(face.hooks.managerFilter.getSnapshot()).toEqual({ scope: 'all', query: 'known' })
+  })
+
+  it('replaces the previous setup crumb for the same Workspace and keeps a distinct preset or draft', async () => {
+    const b = await bench()
+    onTestFinished(() => b.ctx.fiber.dispose())
+    const trail = new NavigationTrail()
+    b.ctx.provide('navigationTrail', trail)
+    const blank = (id: string, agentPreset: string): SessionSummary => ({
+      ...summary(id, 1),
+      blank: true, cwd: '/projects/cantilune', displayTitle: 'cantilune', projectionValues: { agentPreset },
+    })
+    b.setSessions(sessionState([blank('first', 'default'), blank('second', 'default'), blank('third', 'review'), blank('fourth', 'review')]))
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    trail.visit({ id: 'panel:work', label: 'Work', restore: () => {} })
+    b.ctx.uiWorkspace.openSession(sid('first'))
+    b.ctx.uiWorkspace.openSession(sid('second'))
+    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['panel:work', 'session:second'])
+    b.ctx.uiWorkspace.openSession(sid('third'))
+    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['panel:work', 'session:second', 'session:third'])
+    b.ctx.provide('conversation', { input: { for: () => ({
+      state: createSnapshotStore({ draft: 'Unsaved prompt', phase: 'plain', attachmentIds: [], queue: [] }),
+    }) } })
+    b.ctx.uiWorkspace.openSession(sid('fourth'))
+    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['panel:work', 'session:second', 'session:third', 'session:fourth'])
   })
 
   it('delegates the search key without handing off the workspace search button', async () => {
@@ -288,9 +347,9 @@ describe('ui-workspace apply', () => {
     await Promise.resolve()
     expect(after.slots.entries('conversation.hero.workspace')[0]!.component).toBe(WorkspacePicker)
     // The row actions follow the browser's own declaration, whenever it lands.
-    expect(after.slots.entries(MENU_ITEM)).toHaveLength(5)
+    expect(after.slots.entries(MENU_ITEM)).toHaveLength(6)
     expect(after.slots.entries(ROW_ACTION)).toHaveLength(2)
-    expect(after.slots.entries('shell.overlay')).toHaveLength(3)
+    expect(after.slots.entries('shell.overlay')).toHaveLength(4)
   })
 
   it('declares the two Session row lists and registers the shipped actions and overlay surfaces into them', async () => {
@@ -312,6 +371,7 @@ describe('ui-workspace apply', () => {
       ['fork', 300, ForkSessionMenuItem, 'workspace'],
       ['archive', 400, ArchiveSessionMenuItem, 'workspace'],
       ['session-id', 450, SessionIdMenuItem, 'workspace'],
+      ['delete', 500, DeleteSessionMenuItem, 'workspace'],
     ])
     expect(rows(ROW_ACTION)).toEqual([
       ['archive', 100, ArchiveSessionRowButton, 'workspace'],
@@ -320,6 +380,7 @@ describe('ui-workspace apply', () => {
     expect(rows('shell.overlay')).toEqual([
       ['workspace.session-rename', undefined, SessionRenameDialog, 'workspace'],
       ['workspace.session-archive', undefined, SessionArchiveConfirmDialog, 'workspace'],
+      ['workspace.session-delete', undefined, DeleteSessionDialog, 'workspace'],
       ['workspace.row-toast', undefined, RowActionToast, undefined],
     ])
     // Only archive notice entries share the browser's viewing store.
@@ -329,6 +390,7 @@ describe('ui-workspace apply', () => {
     const rowToastEntry = entry(b.slots, 'shell.overlay', 'workspace.row-toast')
     expect(rowToastEntry.store).toBeUndefined()
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
+      'archiveFailed', 'unarchiveFailed', 'undoDeleteFailed', 'restorePinFailed', 'returnFailed', 'deleted',
       'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
       'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
     ])
@@ -506,7 +568,7 @@ describe('ui-workspace apply', () => {
     expect(view.getSnapshot().sessionOrderByAccount).toEqual({})
   })
 
-  it('archives through the navigation service and raises the archived notice; Host rejections are console diagnostics', async () => {
+  it('archives through the navigation service and reports Host rejections', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
     await b.ctx.plugin({ inject: [...inject], apply }).await()
@@ -531,17 +593,44 @@ describe('ui-workspace apply', () => {
     const unarchiveRejection = new Error('unarchive exploded')
     archiveSession.mockRejectedValueOnce(archiveRejection)
     unarchiveSession.mockRejectedValueOnce(unarchiveRejection)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      archive.archiveSession(sid('two'))
-      await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('session archive rejected:', archiveRejection) })
-      archive.unarchiveSession(sid('two'))
-      await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('session unarchive rejected:', unarchiveRejection) })
-    } finally {
-      warn.mockRestore()
-    }
-    // A rejected archive raises no notice.
-    expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 })
+    archive.archiveSession(sid('two'))
+    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'archiveFailed' }) })
+    archive.unarchiveSession(sid('two'))
+    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'unarchiveFailed' }) })
+  })
+
+  it('deletes through the Host after the operator permits stopping and restores the archived Session from the notice', async () => {
+    const b = await bench()
+    onTestFinished(() => b.ctx.fiber.dispose())
+    const sessionId = sid('busy')
+    b.setSessions(sessionState([{ ...summary('busy', 1), running: true }]))
+    b.setWorkspaces(workspaceState([], [], [sessionId]))
+    declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const request = { sessionId, displayTitle: 'Busy session', running: true }
+    const activity = [{ kind: 'turn' as const }]
+    b.deleteSession.mockRejectedValueOnce(Object.assign(new Error('active'), {
+      name: 'WorkspaceArchiveError',
+      rpcError: new RemoteError('workspace/session-active', 'active', { sessionId, activity }),
+    }))
+    const dialog = faceOf(entry(b.slots, 'shell.overlay', 'workspace.session-delete')) as DeleteSessionDialogInjected
+    const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+    await expect(dialog.deleteSession(request, false)).resolves.toEqual(activity)
+    expect(b.deleteSession).toHaveBeenLastCalledWith(sessionId, {})
+    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    await expect(dialog.deleteSession(request, true)).resolves.toBeUndefined()
+    expect(b.deleteSession).toHaveBeenLastCalledWith(sessionId, { stopActivity: true })
+    const notice = toast.hooks.toast.getSnapshot()
+    if (notice?.kind !== 'deleted') throw new Error('Expected the delete undo notice')
+    const registration = b.slots.entries('workspace.toast').find(row => row.options.key === 'deleted')!
+    const display = (faceOf(registration) as ToastDisplayInjected<'deleted'>)
+      .display(notice, b.locale.bind('workspace'), toast.dismissToast)
+    expect(display.holdMs).toBe(8000)
+    const restore = vi.spyOn(b.ctx.workspaces, 'unarchiveSession')
+    display.actions?.[0]?.onClick()
+    await vi.waitFor(() => { expect(b.pinSession).toHaveBeenCalledWith(sessionId) })
+    expect(restore).toHaveBeenCalledWith(sessionId)
+    expect(toast.hooks.toast.getSnapshot()).toBeNull()
   })
 
   it('turns the Host\'s running-work refusal into the stop-and-archive confirmation, which archives with stopActivity', async () => {
@@ -610,16 +699,10 @@ describe('ui-workspace apply', () => {
 
     archiveDisplay.display({ kind: 'archived', sessionId: sid('one'), seq: 1 }, b.locale.bind('workspace'), toast.dismissToast).actions![0]!.onClick()
     expect(unarchiveSession).toHaveBeenCalledWith('one')
-    // A rejected undo is a console diagnostic.
     const rejection = new Error('unarchive exploded')
     unarchiveSession.mockRejectedValueOnce(rejection)
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      archiveDisplay.display({ kind: 'archived', sessionId: sid('two'), seq: 2 }, b.locale.bind('workspace'), toast.dismissToast).actions![0]!.onClick()
-      await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('session unarchive rejected:', rejection) })
-    } finally {
-      warn.mockRestore()
-    }
+    archiveDisplay.display({ kind: 'archived', sessionId: sid('two'), seq: 2 }, b.locale.bind('workspace'), toast.dismissToast).actions![0]!.onClick()
+    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'unarchiveFailed' }) })
   })
 
   it('routes fork and rename through their shares, the rename dialog, and the browser face', async () => {
@@ -791,7 +874,7 @@ describe('ui-workspace apply', () => {
     expect(b.selectPanel).not.toHaveBeenCalled()
   })
 
-  it.each(['ordinary', 'other-remote', 'unwrapped-migration'] as const)('keeps a fork failure silent after rejection (%s)', async (kind) => {
+  it.each(['ordinary', 'other-remote', 'unwrapped-migration'] as const)('reports a fork failure after rejection (%s)', async (kind) => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
@@ -816,7 +899,7 @@ describe('ui-workspace apply', () => {
     expect(forkSession).toHaveBeenCalledOnce()
     await expect(forkSession.mock.results[0]!.value).rejects.toBe(error)
 
-    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+    expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'shortcutForkFailed', reason: 'failed' })
     expect(b.fork).toHaveBeenCalledOnce()
     expect(b.retain).not.toHaveBeenCalled()
     expect(b.selectPanel).not.toHaveBeenCalled()
@@ -899,9 +982,9 @@ describe('ui-workspace apply', () => {
     declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace', 'conversation.empty.workspace', 'shell.overlay')
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    expect(b.slots.entries(MENU_ITEM)).toHaveLength(5)
+    expect(b.slots.entries(MENU_ITEM)).toHaveLength(6)
     expect(b.slots.entries(ROW_ACTION)).toHaveLength(2)
-    expect(b.slots.entries('shell.overlay')).toHaveLength(3)
+    expect(b.slots.entries('shell.overlay')).toHaveLength(4)
     await fiber.dispose()
     expect(b.slots.entries('sidebar.workspaces')).toHaveLength(0)
     expect(b.slots.entries('conversation.hero.workspace')).toHaveLength(0)

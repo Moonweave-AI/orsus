@@ -1,7 +1,16 @@
 - region "准备可用额度":
+  - complementary:
+    - strong: Cantilune
+    - list:
+      - listitem: 欢迎
+      - listitem: 额度
+      - listitem: 用途
+      - listitem: 过程
+      - listitem: 完成
+    - heading "一分钟完成设置" [level=2]
+    - paragraph: 选择智能体如何与你协作，这些设置之后都可以更改。
   - progressbar "准备可用额度"
-  - strong: Cantilune
-  - text: 2 / 4
+  - text: 2 / 5
   - heading "准备可用额度" [level=1]
   - paragraph: Cantilune 执行任务时，会根据模型与工具使用的 token 量扣除额度。请提前添加额度，避免任务在执行过程中被迫中断。你的余额只会在 Agent 实际执行任务时消耗。
   - button "去充值"

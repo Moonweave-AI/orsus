@@ -166,6 +166,12 @@ describe('preference document validation and conflict resolution', () => {
     expect(parseShortcutEdit({ type: 'set', id: 'test.one', binding: null })).toEqual({ type: 'set', id: 'test.one', binding: null })
     expect(parseShortcutEdit({ type: 'reset', id: 'test.one' }).type).toBe('reset')
     expect(parseShortcutEdit({ type: 'reset-all' }).type).toBe('reset-all')
+    const replacement = { type: 'replace', id: 'test.one', binding: { code: 'KeyJ', modifiers: ['primary'] }, conflicts: ['test.two'] }
+    expect(parseShortcutEdit(replacement)).toEqual(replacement)
+    for (const conflicts of [[], ['test.one'], ['test.two', 'test.two'], ['../x'], ['test.two', null]]) {
+      expect(() => parseShortcutEdit({ ...replacement, conflicts })).toThrow()
+    }
+    expect(() => parseShortcutEdit({ ...replacement, binding: null })).toThrow()
     for (const value of [null, {}, { type: 'recover' }, { type: 'reset', id: '../x' }, { type: 'reset-all', path: '/tmp' }, { type: 'other', id: 'test.one' }]) expect(() => parseShortcutEdit(value)).toThrow()
     for (const value of [null, [{ ...definitions[0], defaults: {
       'desktop:macos': null,

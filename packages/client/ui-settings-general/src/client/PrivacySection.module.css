@@ -1,0 +1,20 @@
+.section { display: grid; }
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 72px;
+  padding-block: 10px;
+}
+.row h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.row p, .message {
+  margin: 4px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+.saved { margin: 0; color: var(--dsx-success); font: var(--dsx-type-meta); }

@@ -95,11 +95,22 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* Compact one-line Workspace row after removing the session-count subtitle. */
 .projectRow {
-  height: 34px;
+  height: 26px;
   align-items: center;
   box-sizing: border-box;
+  color: var(--dsx-text-2);
+}
+
+.workspaceCount {
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.projectRow:has(.rowActions):hover .workspaceCount,
+.projectRow.menuOpen .workspaceCount {
+  display: none;
 }
 
 .projectRow .rowActions {
@@ -108,7 +119,7 @@
 
 /* Session cell (figma): pad 8, a 16px status slot, then a 4px title gap. */
 .sessionRow {
-  height: 32px;
+  height: 30px;
   gap: 0;
 }
 
@@ -263,6 +274,8 @@
 .projectRow:hover .rowActions,
 .sessionRow:hover .rowActions,
 .searchResultRow:hover .rowActions,
+.searchResultRow:focus-within .rowActions,
+.searchResultRow.menuOpen .rowActions,
 .projectRow.menuOpen .rowActions,
 .sessionRow.menuOpen .rowActions {
   display: inline-flex;

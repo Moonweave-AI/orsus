@@ -101,6 +101,36 @@ describe('catalog-route model discovery', () => {
     await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'deepseek' })).resolves.not.toHaveLength(0)
   })
 
+  it('contacts a live endpoint for a known route and rejects invalid credentials', async () => {
+    const ctx = await harness()
+    const rejected = await listingServer({ status: 401 })
+    const ready = await listingServer({ body: JSON.stringify({ data: [{ id: 'served-by-provider' }] }) })
+    const live = { provider: 'openai', networkOnly: true, apiKey: 'temporary-key' }
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { ...live, baseURL: rejected.url }))
+      .rejects.toThrow(/401; check the API key/)
+    await expect(ctx.llm.discoverModels('llm-pi-ai', { ...live, baseURL: ready.url }))
+      .resolves.toEqual([{ id: 'served-by-provider', name: 'served-by-provider' }])
+    expect(rejected.paths).toEqual(['/models'])
+    expect(ready.headers[0]?.authorization).toBe('Bearer temporary-key')
+  })
+
+  it('keeps stored authorization on the configured endpoint during a connection test', async () => {
+    const configured = await listingServer({ body: '{"data":[]}' })
+    const alternate = await listingServer({ body: '{"data":[]}' })
+    const profile = { baseURL: configured.url, headers: { 'x-deployment-key': 'header-value' },
+      resolveApiKey: async () => 'stored-key' }
+    const live = { provider: 'openai', networkOnly: true }
+    await discoverModels(live, () => profile)
+    await discoverModels({ ...live, baseURL: alternate.url }, () => profile)
+    expect(configured.headers[0]?.authorization).toBe('Bearer stored-key')
+    expect(configured.headers[0]?.['x-deployment-key']).toBe('header-value')
+    expect(alternate.headers[0]?.authorization).toBeUndefined()
+    expect(alternate.headers[0]?.['x-deployment-key']).toBeUndefined()
+    await expect(discoverModels({ ...live, baseURL: alternate.url + '?credential=invalid' }, () => profile))
+      .rejects.toThrow(/without credentials, a query, or a fragment/)
+    expect(alternate.paths).toEqual(['/models'])
+  })
+
   it('says where a route the catalog does not describe must get its models', async () => {
     const ctx = await harness()
     await expect(ctx.llm.discoverModels('llm-pi-ai', { provider: 'acme-gateway' }))

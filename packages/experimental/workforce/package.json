@@ -33,11 +33,12 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-util-time": "workspace:*",
-    "@moonweaveai/schemastery": "workspace:~",
-    "zod": "4.4.3",
     "@moonweaveai/dsh-util-values": "workspace:*",
-    "yaml": "^2.9.0"
+    "@moonweaveai/schemastery": "workspace:~",
+    "yaml": "^2.9.0",
+    "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",

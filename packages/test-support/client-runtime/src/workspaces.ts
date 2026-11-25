@@ -154,6 +154,20 @@ export class TestWorkspaces implements IWorkspaces {
     })
   }
 
+  /** Hide a session until it is restored from the archive.
+   * @param sessionId - Session selected for deletion.
+   * @param options - Whether to stop running activity before archiving.
+   */
+  async deleteSession(sessionId: SessionId, options?: { readonly stopActivity?: boolean }): Promise<void> {
+    this.calls.push({ method: 'deleteSession', args: [sessionId, options] })
+    const stub = this.stubs.get('deleteSession')
+    if (stub) { await stub(sessionId, options); return }
+    await this.update((draft) => {
+      if (!draft.archivedSessionIds.includes(sessionId)) draft.archivedSessionIds = [...draft.archivedSessionIds, sessionId]
+      draft.pinnedSessionIds = draft.pinnedSessionIds.filter(id => id !== sessionId)
+    })
+  }
+
   /**
    * Unarchive a session (recorded). The default mirrors the production face's
    * observable effect: the id leaves the list state's archive set.

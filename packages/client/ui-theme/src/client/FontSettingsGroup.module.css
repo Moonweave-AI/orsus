@@ -6,3 +6,5 @@
 .group:last-child > :last-child > :last-child {
   border-bottom: 0;
 }
+
+.preview { margin: 0; padding: 12px 16px; border-radius: var(--dsw-radius-md); background: var(--dsx-sunken); color: var(--dsx-text-2); line-height: 1.6; }

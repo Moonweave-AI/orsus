@@ -71,6 +71,7 @@ function sectionOperations(account: AccountSnapshot, pages: PlatformPages): Acco
     contactUs: () => {}, showLogin: () => {}, setOnboarding: () => {},
     start: async () => {}, cancel: async () => {}, signOut: async () => {},
     registerAccount: async () => {}, signInWithPassword: async () => {}, startOAuth: async () => {},
+    recovery: { requestPasswordReset: vi.fn(async () => 60), resetPassword: vi.fn(async () => undefined) },
     loadUsage: async () => ({ points: [], calls: [], messages: [] }),
   }
 }

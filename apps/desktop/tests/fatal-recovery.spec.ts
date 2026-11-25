@@ -182,6 +182,51 @@ it('keeps the report line inside the detail budget when the error is long', asyn
   await pending
 })
 
+it.each(['en', 'zh-CN'])('shows the build failure and its remedy before stack frames in %s', async (locale) => {
+  const { operations, choice, stopped, recovery } = fixture(locale, async () => REPORT_PATH)
+  const error = new Error([
+    'dsh desktop Host failed before readiness',
+    'ClientPackageCompositionError: client-modules: 13 client packages failed to compose:',
+    '  client bundles not found; run `pnpm run build` before launch:',
+    ...Array.from({ length: 13 }, (_, index) => `    - package: fixture-${index}`),
+    ...Array.from({ length: 12 }, (_, index) => `    at ModuleJob.run (node:internal/modules/esm/module_job:${index}:7)`),
+    '    [cause]: [ClientPackageCompositionError]',
+  ].join('\r\n'), { cause: new Error('underlying module resolution failure') })
+  const pending = recovery.report(error, 'host')
+  await shown(operations)
+  const detail = operations.show.mock.calls[0]![0].detail!
+  expect(detail).toContain('13 client packages failed to compose')
+  expect(detail).toContain('client bundles not found; run `pnpm run build` before launch:')
+  expect(detail).not.toContain('at ModuleJob.run')
+  expect(detail).not.toContain('[cause]: [ClientPackageCompositionError]')
+  expect(detail).not.toContain('underlying module resolution failure')
+  expect(detail).toContain(REPORT_PATH)
+  expect(detail).toContain(operations.messages().diagnosticTruncated)
+  expect(operations.writeReport).toHaveBeenCalledExactlyOnceWith(error, 'host')
+  choice.resolve({ response: 0, checkboxChecked: false })
+  stopped.resolve(undefined)
+  await pending
+})
+
+it.each(['en', 'zh-CN'])('reserves space for the diagnostic around an unusually long report path in %s', async (locale) => {
+  const name = 'crash-2026-09-22T10-30-00-000Z-host.log'
+  const path = `/temporary/${'目录🗂️/'.repeat(512)}${name}`
+  const { operations, choice, stopped, recovery } = fixture(locale, async () => path)
+  const pending = recovery.report(new Error('Backend failed\u2028No bundles could be loaded'), 'host')
+  await shown(operations)
+  const detail = operations.show.mock.calls[0]![0].detail!
+  expect(detail.length).toBeLessThanOrEqual(1200)
+  expect(detail.isWellFormed()).toBe(true)
+  expect(detail).toContain('No bundles could be loaded')
+  expect(detail).toContain('/temporary/')
+  expect(detail).toContain(name)
+  expect(detail).toContain('…')
+  expect(detail).toContain(operations.messages().startupReinstallAdvice)
+  choice.resolve({ response: 0, checkboxChecked: false })
+  stopped.resolve(undefined)
+  await pending
+})
+
 it('names the report file in the listener-conflict dialog too', async () => {
   const { operations, choice, stopped, recovery } = fixture('en', async () => REPORT_PATH)
   const pending = recovery.report(new Error('listen EADDRINUSE: address already in use 127.0.0.1:19387'), 'host')

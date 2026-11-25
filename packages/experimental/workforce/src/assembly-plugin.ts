@@ -7,6 +7,7 @@ import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type {} from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-space'
+import { organizationSpace } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { RoleAssembler } from './assembly.ts'
 import { ReassemblyUnavailable } from './assembly-errors.ts'
 import { AssemblyRefused } from './errors.ts'
@@ -14,7 +15,7 @@ import type {} from './offboarding.ts'
 import { openChecked } from './assembly-open.ts'
 import { RoleTemplateRegistry } from './assembly-registry.ts'
 import { roleTemplateDomainSpec } from './assembly-schema.ts'
-import { SEED_ROLE_TEMPLATES } from './assembly-templates.ts'
+import { KNOWLEDGE_ASSISTANT_V1, SEED_ROLE_TEMPLATES } from './assembly-templates.ts'
 import type { PersonaPageWriter } from './assembly-types.ts'
 import { RequisitionId } from './types.ts'
 
@@ -88,7 +89,7 @@ async function startAssembly(ctx: Context, config: AssemblyConfig, options: Asse
   const domain = await openChecked(ctx, roleTemplateDomainSpec)
   const registry = new RoleTemplateRegistry(domain, config.maxStoredTemplateVersions)
   try {
-    await registry.seed(SEED_ROLE_TEMPLATES)
+    await registry.seed(SEED_ROLE_TEMPLATES, [KNOWLEDGE_ASSISTANT_V1])
   } catch (error) {
     await domain.close()
     throw error
@@ -96,10 +97,11 @@ async function startAssembly(ctx: Context, config: AssemblyConfig, options: Asse
   const spaces = ctx.spaceRegistry
   const personas: PersonaPageWriter = {
     create: async (request) => {
+      const spaceId = organizationSpace(ctx, config.spaceId)
       const created = await spaces.createPage({
         requestId: request.requestId,
         actorId: options.ownerPrincipal,
-        spaceId: config.spaceId,
+        spaceId,
         title: request.title,
         kind: 'content',
         bodyKind: 'prose',
@@ -107,12 +109,12 @@ async function startAssembly(ctx: Context, config: AssemblyConfig, options: Asse
         text: request.text,
         ...config.parentPageId === undefined ? {} : { parentId: config.parentPageId },
       })
-      return { spaceId: config.spaceId, pageId: created.page.id }
+      return { spaceId, pageId: created.page.id }
     },
   }
   const assembler = new RoleAssembler({
     limits: {
-      ownerPrincipal: options.ownerPrincipal,
+      get ownerPrincipal() { return options.ownerPrincipal },
       monthlyDays: config.monthlyDays,
       breakerDailyFraction: config.breakerDailyFraction,
       inboxScanPageSize: config.inboxScanPageSize,

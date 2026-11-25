@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-permission-presets/README.md
 /:
-  en: bef3c4170b3887a8
-  zh: eb1b5ac2e6e04f5f
+  en: de9b542ca3feb799
+  zh: db500f5ca17045d2
 /moonweaveai-dsh-client-ui-permission-presets:
   en: 560a83d9c67a6b28
   zh: 1607081b3cb354b8
 /moonweaveai-dsh-client-ui-permission-presets/summary:
-  en: 2591adc4721c0564
-  zh: 558413d3f819d3af
+  en: 6d7122e0c5fa4782
+  zh: 33b287d2033ebd07
 /moonweaveai-dsh-client-ui-permission-presets/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-dsh-client-ui-permission-presets/use-this-package:
-  en: 91606bff7da02253
-  zh: ef68e813d64c89be
+  en: 363bc9622b11f17e
+  zh: 5be58e88a02d29f6
 /moonweaveai-dsh-client-ui-permission-presets/use-this-package/the-picker:
   en: 4e5a070ad4321548
   zh: 010063336bd2b8df
@@ -24,8 +24,8 @@
   en: 5067f6aa12496225
   zh: cfa6796684f97535
 /moonweaveai-dsh-client-ui-permission-presets/understand-the-implementation:
-  en: 4089d5bebf3e8bf0
-  zh: 22071e6cd6de0ffc
+  en: 9041519605a51c19
+  zh: 478a61e77f6961ae
 /moonweaveai-dsh-client-ui-permission-presets/further-exploration:
   en: 9bdbdea03d0e2a96
   zh: cc3bf480a0706ef2
@@ -36,8 +36,8 @@
   en: f25206808c8d84c5
   zh: 4fcbc876952d240d
 /moonweaveai-dsh-client-ui-permission-presets/known-limitations-and-deferred-work:
-  en: 08cdc0ad196d12c1
-  zh: 157bee9d5b29f470
+  en: 528e937f9ab4dd46
+  zh: 10f7f671d93b3444
 /moonweaveai-dsh-client-ui-permission-presets/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

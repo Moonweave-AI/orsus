@@ -23,7 +23,7 @@ const PANELS = [
   panel('dashboards', 'Dashboards', 5), panel('signals', 'Signals', 6), panel('plugins', 'Plugins', 7),
 ]
 
-function mount({ active = null, wide = true, expand = true }: { active?: string | null; wide?: boolean; expand?: boolean } = {}) {
+function mount({ active = null, wide = true }: { active?: string | null; wide?: boolean } = {}) {
   const selectPanel = vi.fn()
   const view = render(<SidebarRoot
     collapsed={!wide} width={300}
@@ -36,20 +36,20 @@ function mount({ active = null, wide = true, expand = true }: { active?: string 
     startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
     renderSlot={(() => null) as SidebarRootComponentProps['renderSlot']}
   />)
-  if (wide && expand) {
-    for (const button of screen.getAllByRole('button', { expanded: false })) fireEvent.click(button)
-  }
   return { selectPanel, view }
 }
 
 describe('grouped navigation', () => {
-  it('starts with Personal and the active group expanded, keeping other group headings discoverable', () => {
-    mount({ active: 'signals', expand: false })
-    expect(screen.getByRole('button', { name: 'Personal' }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('button', { name: 'Organization' }).getAttribute('aria-expanded')).toBe('false')
-    expect(screen.getByRole('button', { name: 'Insights' }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
+  it('opens all registered groups on first entry and resets folds on remount', () => {
+    const { view } = mount({ active: 'signals' })
+    for (const group of ['Personal', 'Organization', 'Insights']) {
+      expect(screen.getByRole('button', { name: group }).getAttribute('aria-expanded')).toBe('true')
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Organization' }))
+    expect(screen.queryByRole('button', { name: 'Org chart' })).toBeNull()
+    view.unmount()
+    mount()
+    expect(screen.getByRole('button', { name: 'Organization' }).getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('button', { name: 'Org chart' })).toBeTruthy()
   })
 
@@ -71,18 +71,15 @@ describe('grouped navigation', () => {
     expect(selectPanel).toHaveBeenCalledExactlyOnceWith('workforce')
   })
 
-  it('folds a group but keeps the selected row visible', () => {
+  it('keeps all entries visible while the group contains the selected panel', () => {
     mount({ active: 'signals' })
     const header = screen.getByRole('button', { name: 'Insights' })
     expect(header.getAttribute('aria-expanded')).toBe('true')
     expect(header.getAttribute('aria-controls')).toBe('sidebar-group-insights')
     fireEvent.click(header)
-    expect(header.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('button', { name: 'Dashboards' })).toBeNull()
-    const kept = screen.getByRole('button', { name: 'Signals' })
-    expect(kept.getAttribute('aria-current')).toBe('page')
-    fireEvent.click(header)
+    expect(header.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('button', { name: 'Dashboards' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Signals' }).getAttribute('aria-current')).toBe('page')
   })
 
   it('hides every member of a folded group that holds no selected row, and folds groups independently', () => {
@@ -119,12 +116,12 @@ describe('grouped navigation', () => {
     expect(screen.queryByRole('button', { name: 'Insights' })).toBeNull()
   })
 
-  it('marks the body, navigation, and list regions that the 7:13 split applies to', () => {
+  it('places navigation and browsing inside the same scrollport', () => {
     const { view } = mount()
-    const body = view.container.querySelector('[data-sidebar-body]')
-    expect(body).not.toBeNull()
-    expect(Array.from(body?.children ?? [], child => child.hasAttribute('data-sidebar-nav') ? 'nav' : child.hasAttribute('data-sidebar-scroll') ? 'list' : 'other'))
-      .toEqual(['nav', 'other', 'list'])
+    const body = view.container.querySelector('[data-sidebar-body][data-sidebar-scroll]')
+    expect(body?.querySelector('[data-sidebar-nav]')).not.toBeNull()
+    expect(body?.querySelector('[data-sidebar-scroll]')).toBeNull()
+    expect(screen.queryByRole('separator')).toBeNull()
   })
 
   it('omits the navigation and leaves the whole body to the list when no panel is registered', () => {
@@ -139,7 +136,7 @@ describe('grouped navigation', () => {
       renderSlot={(() => null) as SidebarRootComponentProps['renderSlot']}
     />)
     expect(container.querySelector('[data-sidebar-nav]')).toBeNull()
-    expect(container.querySelector('[data-sidebar-body] > [data-sidebar-scroll]')).not.toBeNull()
+    expect(container.querySelector('[data-sidebar-body][data-sidebar-scroll]')).not.toBeNull()
   })
 })
 

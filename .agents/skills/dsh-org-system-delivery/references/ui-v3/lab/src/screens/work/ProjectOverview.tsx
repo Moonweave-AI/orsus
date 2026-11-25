@@ -3,7 +3,7 @@
  * timeline, graph and activity views. Archive has no Remote today (be-gap); it is a soft archive with undo.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Avatar, AvatarStack, Button, Card, CardBody, CardHeader, ConflictNotice, EmptyState, IconAlertCircle, IconArchive, IconCheck, IconClose, IconFlag, IconPlus, ListRow, MemberPicker, Notice, Segmented, Select, StatusChip, Tabs, TextArea, TextInput, Timeline, Checkbox, confirm, cx } from '../../ds/index.ts'
+import { Avatar, AvatarStack, Button, Card, CardBody, CardHeader, ConflictNotice, EmptyState, IconAlertCircle, IconArchive, IconCheck, IconClose, IconFlag, IconPlus, IconSparkle, ListRow, MemberPicker, Notice, Segmented, Select, SkeletonRows, StatusChip, Tabs, TextArea, TextInput, Timeline, Checkbox, confirm, cx, toast } from '../../ds/index.ts'
 import { AreaChart, BarList, RadialProgress } from '../../ds/charts/index.ts'
 import { actions, isRemoteError, useStore, type Project, type Task } from '../../store/index.ts'
 import { loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
@@ -17,6 +17,7 @@ import { ROUTES } from '../../app/routes.ts'
 import { CHIP, HEALTH_CHIP, HEALTH_KEY, burnUp, catVars, effStatus, isOpen, projectStats, reportError, useProjectCat, usePersonName, usePersonOptions } from './model.ts'
 import { ActionMenu } from './ActionMenu.tsx'
 import { TimelineView } from './TimelineView.tsx'
+import { ProjectForceGraph } from './ProjectForceGraph.tsx'
 import './i18n2.ts'
 import './i18n3.ts'
 import css from './projects.module.css'
@@ -78,6 +79,139 @@ function People({ project, save }: { project: Project; save: (p: Patch) => Promi
   )
 }
 
+const addDaysIso = (n: number): string => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+
+/** Inline Agent Kickoff Planner: drafts milestones & initial tasks from the project goal and applies them in one click. */
+function AgentKickoffPanel({ project, agentId, onClose }: { project: Project; agentId: string; onClose: () => void }) {
+  const lang = useLang()
+  const f = useFormat()
+  const options = usePersonOptions()
+  const agent = options.find((o) => o.id === agentId) ?? options.find((o) => o.kind === 'agent')
+  const [phase, setPhase] = useState<'drafting' | 'ready'>('drafting')
+  const [applying, setApplying] = useState(false)
+  const pname = loc(project.name, lang)
+  const pgoal = loc(project.goal, lang)
+
+  const draftMilestones = useMemo(() => [
+    { id: 'ms-1', title: lang === 'zh' ? `${pname} · 方案与边界确认` : `${pname} · Scope & spec lock`, due: addDaysIso(7) },
+    { id: 'ms-2', title: lang === 'zh' ? `${pname} · 核心实现与联调` : `${pname} · Core implementation`, due: addDaysIso(21) },
+    { id: 'ms-3', title: lang === 'zh' ? `${pname} · 验收发布与复盘` : `${pname} · QA, launch & retro`, due: addDaysIso(35) },
+  ], [pname, lang])
+
+  const draftTasks = useMemo(() => {
+    const a1 = agent?.id
+    const a2 = options.find((o) => o.kind === 'agent' && o.id !== a1)?.id ?? a1
+    return [
+      { id: 'tk-1', title: lang === 'zh' ? `梳理「${pname}」需求规格与风险清单` : `Draft spec and risk register for ${pname}`, priority: 'high' as const, due: addDaysIso(5), assigneeId: a1 },
+      { id: 'tk-2', title: lang === 'zh' ? `搭建「${pname}」核心原型与验收基准` : `Build core prototype and acceptance checks for ${pname}`, priority: 'high' as const, due: addDaysIso(14), assigneeId: a2 },
+      { id: 'tk-3', title: lang === 'zh' ? `完成关键路径测试与边界覆盖` : `Run end-to-end verification and edge-case audit`, priority: 'medium' as const, due: addDaysIso(24), assigneeId: a1 },
+      { id: 'tk-4', title: lang === 'zh' ? `准备发布说明与上线监控看板` : `Prepare release notes and launch health dashboard`, priority: 'medium' as const, due: addDaysIso(32), assigneeId: a2 },
+    ]
+  }, [pname, lang, agent?.id, options])
+
+  const [pickedMs, setPickedMs] = useState<string[]>(() => ['ms-1', 'ms-2', 'ms-3'])
+  const [pickedTk, setPickedTk] = useState<string[]>(() => ['tk-1', 'tk-2', 'tk-3', 'tk-4'])
+
+  useEffect(() => {
+    const id = window.setTimeout(() => { setPhase('ready') }, 550)
+    return () => { window.clearTimeout(id) }
+  }, [project.id, agentId])
+
+  const apply = async (): Promise<void> => {
+    if (applying) return
+    setApplying(true)
+    try {
+      for (const m of draftMilestones.filter((x) => pickedMs.includes(x.id))) {
+        await actions.projectsExt.addMilestone(project.id, m.title, m.due)
+      }
+      for (const tk of draftTasks.filter((x) => pickedTk.includes(x.id))) {
+        await actions.space.saveTask({
+          draft: {
+            title: tk.title,
+            description: pgoal || (lang === 'zh' ? `由 ${agent?.name ?? '智能体'} 根据项目目标自动拆解。` : `Drafted by ${agent?.name ?? 'Agent'} from the project goal.`),
+            projectId: project.id,
+            priority: tk.priority,
+            due: tk.due,
+            ...(tk.assigneeId ? { assigneeId: tk.assigneeId } : {}),
+          },
+        })
+      }
+      toast({
+        title: lang === 'zh'
+          ? `已创建 ${pickedMs.length} 个里程碑与 ${pickedTk.length} 项任务`
+          : `Added ${pickedMs.length} milestones & ${pickedTk.length} tasks`,
+        tone: 'success',
+      })
+      onClose()
+    } catch (e) { reportError(e) } finally { setApplying(false) }
+  }
+
+  return (
+    <Card style={{ borderLeft: '3px solid var(--dsx-agent-ring)' }}>
+      <CardHeader
+        leading={agent ? <Avatar kind="agent" name={agent.name} size={28} status={phase === 'drafting' ? 'running' : 'online'} /> : <IconSparkle size={18} />}
+        title={lang === 'zh' ? `${agent?.name ?? '智能体'} · 项目里程碑与任务规划` : `${agent?.name ?? 'Agent'} · Project Kickoff Plan`}
+        subtitle={phase === 'drafting'
+          ? (lang === 'zh' ? '正在分析项目目标并拆解阶段里程碑与可执行任务…' : 'Analyzing project goal to draft milestones and starter tasks…')
+          : (lang === 'zh' ? '请勾选要落地的里程碑与首批任务，采纳后将直接写入项目并同步到看板与时间线。' : 'Select the milestones and starter tasks to add directly to this project.')}
+        actions={<Button size="sm" variant="ghost" iconOnly icon={<IconClose size={14} />} aria-label={lang === 'zh' ? '关闭规划面板' : 'Dismiss planner'} onClick={onClose} />}
+      />
+      <CardBody>
+        {phase === 'drafting' ? (
+          <SkeletonRows rows={3} label={lang === 'zh' ? '正在生成规划…' : 'Drafting plan…'} />
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20 }}>
+            <div>
+              <h4 style={{ margin: '0 0 8px', font: 'var(--dsx-type-meta-strong)', color: 'var(--dsx-text-2)' }}>
+                {lang === 'zh' ? `建议里程碑 (${pickedMs.length}/${draftMilestones.length})` : `Proposed milestones (${pickedMs.length}/${draftMilestones.length})`}
+              </h4>
+              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {draftMilestones.map((m) => (
+                  <li key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, font: 'var(--dsx-type-ui-regular)' }}>
+                    <Checkbox checked={pickedMs.includes(m.id)} hideLabel label={m.title} onChange={(on) => { setPickedMs((s) => (on ? [...s, m.id] : s.filter((x) => x !== m.id))) }} />
+                    <span style={{ flex: 1 }}>{m.title}</span>
+                    <span className={css.muted}>{f.date(m.due, 'monthDay')}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4 style={{ margin: '0 0 8px', font: 'var(--dsx-type-meta-strong)', color: 'var(--dsx-text-2)' }}>
+                {lang === 'zh' ? `首批可执行任务 (${pickedTk.length}/${draftTasks.length})` : `Starter tasks (${pickedTk.length}/${draftTasks.length})`}
+              </h4>
+              <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {draftTasks.map((tk) => {
+                  const who = options.find((o) => o.id === tk.assigneeId)
+                  return (
+                    <li key={tk.id} style={{ display: 'flex', alignItems: 'center', gap: 8, font: 'var(--dsx-type-ui-regular)' }}>
+                      <Checkbox checked={pickedTk.includes(tk.id)} hideLabel label={tk.title} onChange={(on) => { setPickedTk((s) => (on ? [...s, tk.id] : s.filter((x) => x !== tk.id))) }} />
+                      <span style={{ flex: 1 }}>{tk.title}</span>
+                      {who && <Avatar kind={who.kind} name={who.name} size={20} />}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          </div>
+        )}
+        {phase === 'ready' && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
+            <Button size="sm" variant="ghost" onClick={() => { navigate(`/session/new?creator=agent&resident=${agentId}`) }}>
+              {lang === 'zh' ? '在 DSH 原生会话中继续协作规划' : 'Continue in native DSH Conversation'}
+            </Button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button size="sm" variant="ghost" onClick={onClose}>{lang === 'zh' ? '暂不采用' : 'Dismiss'}</Button>
+              <Button size="sm" variant="accent" icon={<IconCheck size={14} />} loading={applying} disabled={pickedMs.length === 0 && pickedTk.length === 0} onClick={() => { void apply() }}>
+                {lang === 'zh' ? '一键采纳到项目' : 'Apply to project'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </CardBody>
+    </Card>
+  )
+}
+
 function Milestones({ project }: { project: Project }) {
   const t = useT()
   const lang = useLang()
@@ -129,53 +263,9 @@ function MapView({ project, tasks }: { project: Project; tasks: Task[] }) {
   return <div className={css.map}>{lanes.map((l) => <div key={l.m.id}>{lane(loc(l.m.title, lang), f.date(l.m.due, 'monthDay'), l.items, l.m.done)}</div>)}{rest.length > 0 && lane(t('work.map.later'), '', rest)}</div>
 }
 
-/** Graph (graphOverview/Expand/Inspect): milestones, tasks and people as linked nodes; select a node to inspect it. */
+/** Graph (graphOverview/Expand/Inspect): Neo4j-style force-directed graph of project, milestones, tasks, people, agents and sessions. */
 function Graph({ project, tasks }: { project: Project; tasks: Task[] }) {
-  const t = useT()
-  const lang = useLang()
-  const options = usePersonOptions()
-  const [expanded, setExpanded] = useState(false)
-  const [sel, setSel] = useState<string | null>(null)
-  const open = tasks.filter(isOpen)
-  const shownTasks = (expanded ? tasks : open).slice(0, expanded ? 40 : 10)
-  const people = [project.ownerId, ...project.memberIds.filter((m) => m !== project.ownerId)].map((id) => options.find((o) => o.id === id)).filter((x): x is NonNullable<typeof x> => !!x)
-  const ms = [...project.milestones].sort((a, b) => a.due.localeCompare(b.due))
-  const H = Math.max(shownTasks.length, people.length, ms.length) * 44 + 40
-  const y = (i: number, n: number) => (n <= 1 ? H / 2 : 28 + (i * (H - 56)) / (n - 1))
-  const X = { ms: 90, task: 360, who: 630 }
-  const nodes = {
-    ms: ms.map((m, i) => ({ id: 'm:' + m.id, x: X.ms, y: y(i, ms.length), label: loc(m.title, lang), kind: 'ms' as const })),
-    task: shownTasks.map((x, i) => ({ id: 't:' + x.id, x: X.task, y: y(i, shownTasks.length), label: x.key, kind: 'task' as const, task: x })),
-    who: people.map((p, i) => ({ id: 'p:' + p.id, x: X.who, y: y(i, people.length), label: p.name, kind: p.kind })),
-  }
-  const pos = new Map([...nodes.ms, ...nodes.task, ...nodes.who].map((n) => [n.id, n]))
-  const edges: [string, string][] = []
-  for (const n of nodes.task) {
-    if (n.task.assigneeId && pos.has('p:' + n.task.assigneeId)) edges.push([n.id, 'p:' + n.task.assigneeId])
-    const m = ms.find((x) => n.task.due && n.task.due <= x.due)
-    if (m) edges.push(['m:' + m.id, n.id])
-  }
-  const picked = sel ? pos.get(sel) : undefined
-  const linked = sel ? new Set(edges.filter((e) => e.includes(sel)).flat()) : null
-  return (
-    <div className={css.graph}>
-      <div className={css.graphBar}><span className={css.muted}>{t('work.graph.count', { tasks: shownTasks.length, people: people.length })}</span><Button size="sm" onClick={() => { setExpanded(!expanded) }}>{expanded ? t('work.graph.collapse') : t('work.graph.expand', { n: tasks.length })}</Button></div>
-      <div className={css.graphScroll}>
-        <svg viewBox={`0 0 720 ${H}`} role="img" aria-label={t('work.tab.graph')} className={css.svg}>
-          {edges.map(([a, b], i) => { const p = pos.get(a), q = pos.get(b); if (!p || !q) return null; const hot = sel && (a === sel || b === sel); return <path key={i} d={`M${p.x} ${p.y} C${(p.x + q.x) / 2} ${p.y} ${(p.x + q.x) / 2} ${q.y} ${q.x} ${q.y}`} className={css.edge} data-hot={hot || undefined} data-dim={sel && !hot ? '' : undefined} />})}
-          {[...nodes.ms, ...nodes.task, ...nodes.who].map((n) => (
-            <g key={n.id} className={css.node} data-kind={n.kind} data-sel={sel === n.id || undefined} data-dim={linked && sel !== n.id && !linked.has(n.id) ? '' : undefined} transform={`translate(${n.x} ${n.y})`} tabIndex={0} role="button" aria-label={n.label} onClick={() => { setSel(sel === n.id ? null : n.id) }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(sel === n.id ? null : n.id) } }}>
-              {n.kind === 'ms' ? <rect x={-70} y={-14} width={140} height={28} rx={8} /> : n.kind === 'task' ? <rect x={-34} y={-14} width={68} height={28} rx={6} /> : n.kind === 'agent' ? <rect x={-70} y={-14} width={140} height={28} rx={6} /> : <rect x={-70} y={-14} width={140} height={28} rx={14} />}
-              <text textAnchor="middle" y={4}>{n.label.length > 16 ? n.label.slice(0, 15) + '…' : n.label}</text>
-            </g>
-          ))}
-        </svg>
-      </div>
-      {picked && picked.kind === 'task' && 'task' in picked ? (
-        <aside className={css.inspect} aria-live="polite"><strong>{loc(picked.task.title, lang)}</strong><StatusChip status={CHIP[effStatus(picked.task)]} label={t(`common.status_${effStatus(picked.task)}`)} /><Button size="sm" onClick={() => { navigate(`${ROUTES.work}/task/${picked.task.id}`) }}>{t('common.open')}</Button></aside>
-      ) : picked ? <aside className={css.inspect} aria-live="polite"><strong>{picked.label}</strong><span className={css.muted}>{t('work.graph.links', { n: edges.filter((e) => e.includes(picked.id)).length })}</span></aside> : <p className={css.muted}>{t('work.graph.hint')}</p>}
-    </div>
-  )
+  return <ProjectForceGraph project={project} tasks={tasks} />
 }
 
 function Activity({ project, tasks }: { project: Project; tasks: Task[] }) {
@@ -217,11 +307,18 @@ export function ProjectOverview({ params, query }: ScreenProps) {
   }
   const dueNext = project.milestones.filter((m) => !m.done).sort((a, b) => a.due.localeCompare(b.due))[0]
   const tabs: { value: Tab; label: string; count?: number }[] = [{ value: 'overview', label: t('work.tab.overview') }, { value: 'map', label: t('work.tab.map') }, { value: 'timeline', label: t('work.tab.timeline') }, { value: 'graph', label: t('work.tab.graph') }, { value: 'activity', label: t('work.tab.activity') }]
+  const planAgent = query.get('planAgent')
+  const defaultAgentId = optionsAll.find((o) => o.kind === 'agent')?.id
   return (
     <Page title={loc(project.name, lang)} breadcrumb={[{ label: t('work.tab.projects'), onClick: back }, { label: project.key }]}
       subtitle={<span className={css.sub}><StatusChip status={HEALTH_CHIP[project.health]} label={t(HEALTH_KEY[project.health])} />{project.archivedAt && <StatusChip status="archived" label={t('work.pf.archived')} />}<span>{t('work.project.meta', { open: st.open, done: st.done })}</span></span>}
       tabs={<Tabs value={tab} label={t('work.tab.projects')} onChange={(v) => { setQuery('tab', v === 'overview' ? null : v, { replace: true }) }} items={tabs} />}
       actions={<>
+        {defaultAgentId && !project.archivedAt && !planAgent && (
+          <Button variant="ghost" icon={<IconSparkle size={14} />} onClick={() => { setQuery('planAgent', defaultAgentId, { replace: true }) }}>
+            {lang === 'zh' ? '智能体规划' : 'Plan with agent'}
+          </Button>
+        )}
         {project.archivedAt ? <Button onClick={() => { void actions.projectsExt.restore(project.id) }}>{t('common.restore')}</Button> : <ActionMenu label={t('common.more')} items={[{ id: 'archive', label: t('work.archive.confirm'), icon: <IconArchive size={14} />, onSelect: () => { void archive() } }]} />}
         <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(`${ROUTES.work}/new?project=${project.id}`) }}>{t('work.newTask')}</Button>
       </>}>
@@ -230,6 +327,7 @@ export function ProjectOverview({ params, query }: ScreenProps) {
         {project.archivedAt && <Notice tone="warn" title={t('work.pf.archived')}>{t('work.archive.note')}</Notice>}
         {tab === 'overview' && (
           <div className={css.overview}>
+            {planAgent && <AgentKickoffPanel project={project} agentId={planAgent} onClose={() => { setQuery('planAgent', null, { replace: true }) }} />}
             <Card className={css.band} style={catVars(cat(project.id))}>
               <div className={css.bandRing}><RadialProgress value={st.progress} size={104} thickness={10} from={HEALTH_COLOR[project.health]} to={HEALTH_COLOR[project.health]} caption={t('work.progress')} ariaLabel={t('work.progress')} /></div>
               <div className={css.bandMain}>

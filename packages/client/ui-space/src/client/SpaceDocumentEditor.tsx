@@ -100,6 +100,7 @@ import {
   Button,
   renderTexToReact,
   Input,
+  ConflictNotice,
   Menu,
   MenuItemButton,
   Tooltip,
@@ -745,31 +746,30 @@ export interface SpaceDocumentEditorProps extends ProjectMentionProps {
  */
 export function SpaceDocumentEditor(props: SpaceDocumentEditorProps) {
   const [reset, setReset] = useState(0)
+  const [discardFailed, setDiscardFailed] = useState(false)
+  const failed = props.draft?.status === 'error'
+  const changed = failed && props.draft?.baseRevisionId !== props.revisionId
+  const discard = (): void => {
+    setDiscardFailed(false)
+    void props.onDiscard().then(() => {
+      setReset(value => value + 1)
+    }, () => { setDiscardFailed(true) })
+  }
   return (
     <>
       <DocumentSession key={`${props.pageId}:${reset}`} {...props} />
       {props.embeddedLabel === undefined ? <div className={css.status} role="status">
         {props.draft?.status === 'saving' ? props.t('editor.saving') : null}
         {props.draft?.status === 'confirmation' ? props.t('editor.confirmation') : null}
-        {props.draft?.status === 'error' ? (
-          <>
-            <span>{props.draft.error}</span>
-            <Button size="sm" variant="ghost" onClick={props.onRetry}>
-              {props.t('editor.retry')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                void props.onDiscard().then(() => {
-                  setReset(value => value + 1)
-                })
-              }}
-            >
-              {props.t('editor.restoreServer')}
-            </Button>
-          </>
-        ) : null}
+        {changed ? <ConflictNotice title={props.t('space.documentConflict')}
+          body={props.draft?.error ?? props.t('space.actionError')}
+          reloadLabel={props.t('editor.restoreServer')} keepLabel={props.t('editor.retry')}
+          onReload={discard} onKeepMine={props.onRetry} /> : failed ? <>
+          <span>{props.draft?.error ?? props.t('space.actionError')}</span>
+          <Button size="sm" variant="ghost" onClick={props.onRetry}>{props.t('editor.retry')}</Button>
+          <Button size="sm" variant="ghost" onClick={discard}>{props.t('editor.restoreServer')}</Button>
+        </> : null}
+        {discardFailed && <span role="alert">{props.t('space.actionError')}</span>}
       </div> : null}
     </>
   )

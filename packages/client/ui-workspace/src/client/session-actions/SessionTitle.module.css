@@ -1,0 +1,42 @@
+.title,
+.input {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  color: var(--dsx-text-1);
+  font: var(--dsx-type-section);
+  text-align: start;
+}
+
+.title {
+  overflow: hidden;
+  background: transparent;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+
+.title:hover:not(:disabled),
+.input {
+  background: var(--dsx-sunken);
+}
+
+.title:focus-visible,
+.input:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
+.input { width: min(300px, 100%); }
+
+.error {
+  flex-shrink: 1;
+  min-width: 0;
+  color: var(--dsx-danger);
+  font: var(--dsx-type-meta);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

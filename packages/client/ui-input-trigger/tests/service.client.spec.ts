@@ -194,6 +194,8 @@ describe('sessionOf', () => {
     inputTriggers.registerSource(sub.source)
     const a = mint('a')
     inputTriggers.sessionOf(a.actx)
+    expect(cmd.warm).not.toHaveBeenCalled()
+    await Promise.resolve()
     expect(cmd.warm).toHaveBeenCalledExactlyOnceWith({ sessionId: sid('a') })
     expect(sub.warm).toHaveBeenCalledExactlyOnceWith({ sessionId: sid('a') })
     // Re-resolution of the resident controller never re-warms.
@@ -481,15 +483,29 @@ describe('programmatic source launcher', () => {
 })
 
 describe('scope-birth warm', () => {
-  it('construction warms every source once with the session projection', () => {
+  it('warms each source after construction with the session projection', async () => {
     const cmd = deferredSource('/', 'command')
     const sub = deferredSource('@', 'subagent')
     controllerBench([cmd.source, sub.source])
+    expect(cmd.warm).not.toHaveBeenCalled()
+    await Promise.resolve()
     expect(cmd.warm).toHaveBeenCalledExactlyOnceWith({ sessionId: sid('a') })
     expect(sub.warm).toHaveBeenCalledExactlyOnceWith({ sessionId: sid('a') })
   })
 
-  it('hook-less sources are skipped', () => {
+  it('publishes a lexicon initialized during warm by a source without a subscription', async () => {
+    let words: string[] = []
+    const { controller } = controllerBench([{
+      ...deferredSource('/', 'skill').source,
+      warm: () => { words = ['review'] },
+      lexicon: () => words,
+    }])
+    expect(controller.lexicon.getSnapshot().get('/') ?? []).toEqual([])
+    await tick()
+    expect(controller.lexicon.getSnapshot().get('/')).toEqual(['review'])
+  })
+
+  it('hook-less sources are skipped', async () => {
     const bare: InputTriggerSource = {
       trigger: '/',
       name: 'bare',
@@ -499,6 +515,7 @@ describe('scope-birth warm', () => {
     const cmd = deferredSource('/', 'command')
     // No throw on the hook-less source; the implementing one still warms.
     controllerBench([bare, cmd.source])
+    await Promise.resolve()
     expect(cmd.warm).toHaveBeenCalledTimes(1)
   })
 

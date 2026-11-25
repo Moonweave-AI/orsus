@@ -9,6 +9,7 @@
     "src/automations",
     "src/client",
     "src/dashboards",
+    "src/dashboards/summary-facts.ts",
     "src/goals",
     "src/signals",
     "src/app-center",
@@ -28,6 +29,7 @@
     "src/dashboards/project.ts",
     "src/goals/controller.ts",
     "src/signals/controller.ts",
+    "src/signals/preferences.ts",
     "src/signals/visibility.ts",
     "src/app-center/authority.ts",
     "src/app-center/classify.ts",
@@ -48,8 +50,10 @@
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-space" },
+    { "path": "../../client/ui-workspace" },
     { "path": "../../typert/protocol" },
     { "path": "../objectives" },
+    { "path": "../../util/crypto" },
     { "path": "../../util/values" }
   ]
 }

@@ -44,7 +44,14 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-settings-agent-loop: dictionaries')
   const card = new AgentLoopCardController(ctx.configForms.get(AGENT_LOOP_NS))
   ctx.effect(() => () => { card.dispose() }, 'ui-settings-agent-loop: form subscription')
-  ctx.effect(() => ctx.configForms.whileServed([AGENT_LOOP_NS], () => ctx.slots.inject('plugins.item', () => ctx.slots.register({
-    name: 'plugins.item', id: 'agent-loop', order: 30, label: () => t('title'), locale: NS, inject: () => card.inject(),
-  }, AgentLoopCard))), 'ui-settings-agent-loop: page')
+  ctx.effect(() => ctx.configForms.whileServed([AGENT_LOOP_NS], () => {
+    const options = { id: 'agent-loop', label: () => t('title'), locale: NS, inject: () => card.inject() } as const
+    const removePage = ctx.slots.inject('plugins.item', () => ctx.slots.register({
+      name: 'plugins.item', ...options, order: 30,
+    }, AgentLoopCard))
+    const removeTab = ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
+      name: 'settings.plugins.tab', ...options, order: 1,
+    }, AgentLoopCard))
+    return () => { removeTab(); removePage() }
+  }), 'ui-settings-agent-loop: pages')
 }

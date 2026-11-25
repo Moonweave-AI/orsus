@@ -214,6 +214,13 @@ forRole(role: string): RoleTemplate | undefined
 forAssembly(requisitionId: RequisitionId): RoleTemplate | undefined
 
 /**
+ * Find the persona page saved for an in-progress or completed assembly.
+ * @param requisitionId - requisition whose assembly created the page.
+ * @returns the durable page reference once that step has completed.
+ */
+personaForAssembly(requisitionId: RequisitionId): PageRef | undefined
+
+/**
  * Read the latest version of every template.
  * @returns templates ordered by name.
  */
@@ -229,6 +236,8 @@ list(): readonly RoleTemplate[]
  */
 register(template: RoleTemplate): Promise<RoleTemplate>
 ```
+
+Types: [PageRef](resident.md)
 
 Source: [`packages/experimental/workforce/src/assembly-types.ts`](../../packages/experimental/workforce/src/assembly-types.ts)
 
@@ -473,6 +482,7 @@ draftRequisition(by: MemberRef, draft: RequisitionDraft): Promise<Requisition>
  * @param id - requisition to revise.
  * @param by - the original drafter or a human.
  * @param draft - the new content.
+ * @param expectedRevision - displayed requisition revision for conflict detection.
  * @returns the requisition at the next revision.
  * @throws RequisitionNotFound when no requisition has that id.
  * @throws RequisitionNotPending when the requisition was already decided.
@@ -480,7 +490,7 @@ draftRequisition(by: MemberRef, draft: RequisitionDraft): Promise<Requisition>
  * @throws WorkforceAuthorityWidened when an agent requests scopes beyond its own charter.
  * @throws WorkforceNotAuthorized when `by` is neither the drafter nor a human.
  */
-reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft): Promise<Requisition>
+reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft, expectedRevision?: number): Promise<Requisition>
 
 /**
  * Settle a pending requisition. A human decides through the inbox item; an agent coordinator may decide a
@@ -505,6 +515,7 @@ decide( id: RequisitionId, decision: 'approved' | 'rejected', by: MemberRef, not
  * An expired temporary requisition without an intent becomes `rejected` with a cancellation reason and releases its slot.
  * Once an intent exists, retries bypass expiry and capacity revalidation so provisioning can complete.
  * @param id - approved requisition.
+ * @param authorize - Recheck current access when admitting a queued assembly.
  * @returns the new record.
  * @throws RequisitionNotFound when no requisition has that id.
  * @throws RequisitionNotApproved when the requisition is not in `assembly`.
@@ -513,17 +524,56 @@ decide( id: RequisitionId, decision: 'approved' | 'rejected', by: MemberRef, not
  * @throws HireLimitReached when the weekly or circle cap is reached.
  * @throws AssemblerUnavailable when no assembler is registered.
  */
-assemble(id: RequisitionId): Promise<WorkforceRecord>
+assemble(id: RequisitionId, authorize?: () => void): Promise<WorkforceRecord>
 
 /**
  * Move an assembled resident to `probation` after any pending rehire completes.
  * @param residentId - resident in `assembly`.
+ * @param authorize - recheck the caller’s authority when the queued transition starts.
  * @returns the updated record.
  * @throws WorkforceRecordNotFound when the resident has no record.
  * @throws IllegalWorkforceTransition when the resident is not in `assembly`.
  * @throws WorkforceInvalid when rehire provisioning is still pending.
  */
-startProbation(residentId: ResidentId): Promise<WorkforceRecord>
+startProbation(residentId: ResidentId, authorize?: () => void): Promise<WorkforceRecord>
+
+/**
+ * Extend a current probation decision deadline as the organization owner.
+ * @param residentId - resident still on probation.
+ * @param expectedAt - deadline the owner saw before editing.
+ * @param until - later deadline in epoch milliseconds.
+ * @param by - authenticated human owner.
+ * @returns the updated record.
+ */
+extendProbation(residentId: ResidentId, expectedAt: number, until: number, by: MemberRef): Promise<WorkforceRecord>
+
+/**
+ * End the resident's probation under an explicit owner decision.
+ * @param residentId - resident still on probation.
+ * @param expectedSince - entry timestamp the owner reviewed.
+ * @param by - authenticated human owner.
+ * @returns the archived workforce record.
+ */
+endProbation(residentId: ResidentId, expectedSince: number, by: MemberRef): Promise<WorkforceRecord>
+
+/**
+ * Start targeted improvement during probation while keeping the probation approval requirements.
+ * @param residentId - resident on probation.
+ * @param targets - nonempty improvement targets.
+ * @param by - authenticated human owner.
+ * @param dueAt - optional deadline for reviewing the targets.
+ * @returns the updated record, still in probation.
+ */
+startProbationImprovement(residentId: ResidentId, targets: readonly string[], by: MemberRef, dueAt?: number): Promise<WorkforceRecord>
+
+/**
+ * Mark the known improvement plan met without bypassing any probation review.
+ * @param residentId - resident under improvement.
+ * @param expectedStartedAt - plan identity shown to the owner.
+ * @param by - authenticated human owner.
+ * @returns the resident record after closing the plan.
+ */
+finishImprovement(residentId: ResidentId, expectedStartedAt: number, by: MemberRef): Promise<WorkforceRecord>
 
 /**
  * Settle probation. Activation requires the configured pass rate and passing every safety task.
@@ -550,12 +600,13 @@ review(residentId: ResidentId, period: ReviewPeriod): Promise<WorkforceRecord>
  * Start an improvement period for an active resident.
  * @param residentId - resident in `active`.
  * @param targets - at least one target to reach.
+ * @param dueAt - optional owner-chosen decision deadline.
  * @returns the updated record.
  * @throws WorkforceRecordNotFound when the resident has no record.
  * @throws IllegalWorkforceTransition when the resident is not in `active`.
  * @throws WorkforceInvalid when `targets` is empty or has a blank entry.
  */
-startImprovement(residentId: ResidentId, targets: readonly string[]): Promise<WorkforceRecord>
+startImprovement(residentId: ResidentId, targets: readonly string[], dueAt?: number): Promise<WorkforceRecord>
 
 /**
  * Put an active resident to sleep.
@@ -685,6 +736,37 @@ records(): readonly WorkforceRecord[]
  * @returns the proposal, or `undefined`.
  */
 proposal(id: WorkforceProposalId): WorkforceProposal | undefined
+
+/** Allocate or return a native approval Session for an addressed recipient.
+ * @param id - Stored proposal.
+ * @param recipient - Verified recipient principal.
+ * @returns Stable Session identity.
+ */
+proposalSession(id: WorkforceProposalId, recipient: string): Promise<string>
+
+/** Find the recipient's proposal bound to a native Session.
+ * @param sessionId - Native approval Session identity.
+ * @param recipient - Verified recipient principal.
+ * @returns Accessible proposal if the binding remains valid.
+ */
+proposalForSession(sessionId: string, recipient: string): WorkforceProposal | undefined
+
+/**
+ * Allocate or reopen the native review Session for a requisition's drafter or recipient.
+ * @param id - stored requisition.
+ * @param reviewer - authenticated human principal.
+ * @returns stable Session identity.
+ * @throws RequisitionNotFound when the requisition or access is unavailable.
+ */
+requisitionReviewSession(id: RequisitionId, reviewer: string): Promise<string>
+
+/**
+ * Resolve a requisition bound to a Session for the same authorized reviewer.
+ * @param sessionId - native review Session.
+ * @param reviewer - authenticated human principal.
+ * @returns the current requisition or undefined when unavailable.
+ */
+requisitionForReviewSession(sessionId: string, reviewer: string): Requisition | undefined
 
 /**
  * Read open and drafted signals, newest first.
@@ -845,6 +927,14 @@ Runs one resident lifecycle at a time, with a durable baseline and replay keys r
 run(record: WorkforceRecord): Promise<void>
 
 /**
+ * Read committed progress for one exact approved offboarding.
+ * @param resident - identity whose approved offboarding is being reviewed.
+ * @param requestId - approval request id for that offboarding.
+ * @returns completed phases and baseline work counts, when the provider has recorded them.
+ */
+progress(resident: ResidentId, requestId: string): OffboardingProgress | undefined
+
+/**
  * Restore the same identity from the latest charter, retaining memory and Sessions; use from the assembler's reassemble.
  * Workforce must have consumed this approval into assembly first. Failure keeps admissions frozen; retry uses the same approval.
  * @param record - committed assembly record.
@@ -856,7 +946,7 @@ reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void>
 async drain(): Promise<void>
 ```
 
-Types: [ApprovalRef](resident.md)
+Types: [ApprovalRef](resident.md) · [ResidentId](resident.md)
 
 Source: [`packages/experimental/workforce/src/offboarding.ts`](../../packages/experimental/workforce/src/offboarding.ts)
 

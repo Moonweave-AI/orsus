@@ -282,10 +282,21 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     }))
   }
 
-  async applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView> {
+  getCharterProposal(id: CharterProposalId, residentId: ResidentId): {
+    baseRevision: number
+    reason: string
+    charter: Charter
+  } | undefined {
     this.assertChartersOpen()
     const draft = this.domain.table('charter_revisions').get(charterProposalKey(id))
-    if (draft?.state !== 'draft') throw new CharterProposalNotFound(id)
+    return draft?.state === 'draft' && draft.residentId === residentId
+      ? { baseRevision: draft.baseRevision, reason: draft.reason, charter: draft.charter } : undefined
+  }
+
+  async applyCharterProposal(id: CharterProposalId, approval: ApprovalRef, expectedResidentId?: ResidentId): Promise<ResidentView> {
+    this.assertChartersOpen()
+    const draft = this.domain.table('charter_revisions').get(charterProposalKey(id))
+    if (draft?.state !== 'draft' || (expectedResidentId !== undefined && draft.residentId !== expectedResidentId)) throw new CharterProposalNotFound(id)
     const { residentId, revision: _revision, ...patch } = draft.charter
     const submittedApproval = { ...approval, at: new Date(approval.at) }
     return await this.trackCharterOperation(this.amendCharter(residentId, patch, draft.baseRevision, submittedApproval))

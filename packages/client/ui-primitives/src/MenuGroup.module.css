@@ -13,25 +13,20 @@
 }
 
 .group + .group {
-  margin-top: 3px;
+  margin-top: 4px;
 }
 
 .heading {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 4px 7px 2px;
+  padding: 6px 8px 4px;
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  line-height: 16px;
+  font: var(--dsx-type-meta-strong);
   font-weight: 500;
 }
 
 .heading[data-stuck] {
   background: var(--dsw-alias-menu-group-header-fill);
-}
-
-:global(html:not([data-platform='darwin'])) .heading {
-  border-radius: var(--dsw-radius-md);
 }

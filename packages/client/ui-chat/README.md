@@ -35,6 +35,8 @@ File-mention providers receive the viewed Session ID with the closing-turn owner
 
 Internal content links are delegated to their owning plugin, which authorizes the destination before opening it. Exact message navigation selects Chat, loads through the requested durable sequence, expands its containing process, and scrolls to that message. Missing messages and failed history reads remain visible errors; navigation never substitutes a nearby message.
 
+An authorized channel embed selects output from Turns with a recorded opening for that channel message. Mixed Turns that admit a different message or manual input stay in the native Session. The embed shows associated assistant and tool output and uses its own reading position.
+
 Sent generic-file attachments retain the draft's [file-card radius](../../../docs/ui-radius.md#radius-scale).
 
 `ChatView` supplies file and HTTP(S) navigation through the existing `MarkdownDelegateProvider` around its node list, passing `requestOpenFile`, `openExternalLink`, and `fileImages` directly. Its file opener retains Chat's failure feedback and retry handling. Assistant Markdown file links open in the right Sidebar after the message settles, including references to unmodified files. Relative paths resolve in the viewed Session's workspace; absolute paths retain the same Session's filesystem access. `#L24` and `#L24-L30` navigate to the first specified line and reuse an existing file tab. Missing files show the preview's error state.

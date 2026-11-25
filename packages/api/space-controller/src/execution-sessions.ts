@@ -19,7 +19,7 @@ const ownership = z.object({ key: z.string(), spaceId: z.string(), projectId: z.
   actorId: z.string(), memberId: z.string(), parentSessionId: z.string(), sessionId: z.string(),
   mode: z.enum(['spawn', 'fork']), label: z.string(), phase: z.enum(['reserved', 'running', 'settled', 'interrupted']),
   outcome: z.string().nullable(), error: z.string().nullable(), summary: z.string().nullable().default(null) })
-const anchor = z.object({ sessionId: z.string(), projectId: z.string(), actorId: z.string() })
+const anchor = z.object({ plannerId: z.string().optional(), sessionId: z.string(), projectId: z.string(), actorId: z.string() })
 const domain = defineDomain({ name: 'project_execution_sessions', version: 1,
   tables: { executions: domainTable(ownership), anchors: domainTable(anchor),
     legacy: domainTable(z.object({ seqFrom: z.number(), internal: z.boolean() })) } })
@@ -157,10 +157,10 @@ export class ExecutionSessions {
     return result
   }
 
-  private authorize(request: Pick<ExecutionSessionRequest, 'taskId' | 'projectId' | 'actorId'>): void {
+  private authorize(request: Pick<ExecutionSessionRequest, 'projectId' | 'actorId'> & { taskId?: string }): void {
     if (this.closing) throw new SpaceStateError('forbidden', 'Project execution is shutting down; resume the retained attempt after restart.')
     this.ctx.spaceRegistry.assertPageAction(request.projectId, request.actorId, 'read')
-    this.ctx.spaceRegistry.assertPageAction(request.taskId, request.actorId, 'read')
+    if (request.taskId !== undefined) this.ctx.spaceRegistry.assertPageAction(request.taskId, request.actorId, 'read')
   }
 
   /** Read whether this Session is the application's retained project coordinator.
@@ -177,18 +177,43 @@ export class ExecutionSessions {
     return this.resolveParent({ ...request, parentSessionId: null })
   }
 
-  private async resolveParent(request: Pick<ExecutionSessionRequest, 'actorId' | 'projectId' | 'taskId' | 'cwd' | 'label' | 'parentSessionId'>): Promise<Agent> {
+  /** Resolve the project's planning Session independently of its execution coordinator.
+   * @param projectId - Project page.
+   * @param actorId - Authenticated project owner.
+   * @param plannerId - Selected project agent.
+   * @returns Native planning Agent.
+   */
+  planner(projectId: string, actorId: string, plannerId: string): Promise<Agent> {
+    return this.resolveParent({ actorId, projectId, plannerId, cwd: null, label: projectId, parentSessionId: null })
+  }
+
+  /** Read the retained planning assignment matching the active project or Session.
+   * @param where - Session identity or authenticated project selection.
+   * @returns The planning assignment if admitted.
+   */
+  async planningAssignment(
+    where: { sessionId: string } | { projectId: string; actorId: string },
+  ): Promise<z.infer<typeof anchor> | undefined> {
+    return [...(await this.ready).table('anchors').entries()].map(([, row]) => row).find(row => row.plannerId !== undefined &&
+      ('sessionId' in where ? row.sessionId === where.sessionId : row.projectId === where.projectId && row.actorId === where.actorId))
+  }
+
+  private async resolveParent(request: Pick<ExecutionSessionRequest, 'actorId' | 'projectId' | 'cwd' | 'label' | 'parentSessionId'> & { taskId?: string; plannerId?: string }): Promise<Agent> {
     this.authorize(request)
     if (request.parentSessionId !== null) return this.restore(request.parentSessionId)
     return this.serial(`anchor:${request.actorId}:${request.projectId}`, async () => {
       const store = await this.ready
-      const key = JSON.stringify([request.actorId, request.projectId])
+      const key = JSON.stringify(request.plannerId === undefined ? [request.actorId, request.projectId] : [request.actorId, request.projectId, 'planning'])
       let record = store.table('anchors').get(key)
       if (record === undefined) {
-        record = { sessionId: randomUUID(), projectId: request.projectId, actorId: request.actorId }
+        record = {
+          sessionId: randomUUID(), projectId: request.projectId, actorId: request.actorId,
+          ...(request.plannerId === undefined ? {} : { plannerId: request.plannerId }),
+        }
         await store.table('anchors').put(key, record)
       }
       this.authorize(request)
+      if (request.plannerId !== record.plannerId) throw new SpaceStateError('page/revision-conflict', 'Another agent owns this project planning Session.')
       const id = SessionId(record.sessionId)
       if (this.requireRuntime().agents.get(id) === undefined && await this.requireRuntime().sessionPersistence.stat(id) === undefined) {
         const created = await this.requireRuntime().sessionController.create({ sessionId: id,

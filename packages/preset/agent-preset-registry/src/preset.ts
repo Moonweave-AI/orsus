@@ -1,4 +1,5 @@
 import type { Volatile } from '@moonweaveai/cordis'
+import type { ManagedAgentPreset } from './types.ts'
 /** Public preset roster and selection configuration. */
 /** One declared preset and its current activation failure, if any. */
 export interface AgentPreset {
@@ -15,4 +16,6 @@ export interface Config {
   default: string
   /** User-selected default; edited through Settings. */
   selectedDefault: Volatile<string | undefined>
+  /** Profile-owned preset forms, applied without replacing existing Agent bindings. */
+  managedPresets: Volatile<readonly ManagedAgentPreset[]>
 }

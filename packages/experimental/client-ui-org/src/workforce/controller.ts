@@ -5,6 +5,10 @@
  * @module @moonweaveai/dsh-experimental-client-ui-org/workforce/controller
  */
 
+import type {} from '@moonweaveai/dsh-agent'
+import type {} from '@moonweaveai/dsh-api-session-controller'
+import { SessionId } from '@moonweaveai/dsh-session'
+import type {} from '@moonweaveai/dsh-session-persistence'
 import { Context } from '@moonweaveai/cordis'
 import {
   HumanInboxError, InboxItemId, type HumanInboxItem, type InboxItemState,
@@ -15,17 +19,24 @@ import type { MemberRef, ResidentView } from '@moonweaveai/dsh-experimental-resi
 import { ResidentId, type ApprovalRef } from '@moonweaveai/dsh-experimental-resident/types'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import {
-  WorkforceError, WorkforceProposalId, RequisitionId, canTransition,
+  IllegalWorkforceTransition, WorkforceError, WorkforceProposalId, RequisitionAlreadyAssembled, RequisitionId, canTransition,
   type Requisition, type RequisitionDraft, type WorkforceProposal, type WorkforceRecord,
 } from '@moonweaveai/dsh-experimental-workforce'
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
-import { canReadCircle, isOrganizationMember, organizationAccessConfig, type OrganizationAccessConfig } from '../organization-access.ts'
+import { dailySpend } from '../daily-spend.ts'
+import { canReadCircle, matchesOrganizationSpace, organizationAccessConfig, type OrganizationAccessConfig } from '../organization-access.ts'
 import type {
-  WorkforceArchivedView, WorkforceCircleView, WorkforceDecideRequest, WorkforceHandoffTarget, WorkforceOffboardingPreview,
-  WorkforceOffboardingRequest, WorkforceProposalDecision, WorkforceProposalOutcome, WorkforceProposalView,
-  WorkforceRequisitionInput, WorkforceRequisitionState, WorkforceRequisitionView, WorkforceResidentView,
+  WorkforceArchivedView, WorkforceAssembleRequest, WorkforceCircleView, WorkforceCompleteProbationRequest,
+  WorkforceExtendProbationRequest, WorkforceDecideRequest,
+  WorkforceHandoffTarget, WorkforceMemberView, WorkforceOffboardingApprovalView, WorkforceOffboardingSession,
+  WorkforceOffboardingPreview, WorkforceOffboardingProgress, WorkforceOffboardingRequest,
+  WorkforceProposalDecision, WorkforceProposalOutcome, WorkforceProposalView, WorkforceRequisitionInput,
+  WorkforceRequisitionReviewRequest, WorkforceRequisitionReviewSession, WorkforceRequisitionState,
+  WorkforceRequisitionView, WorkforceResidentView, WorkforceReviseRequest,
+  WorkforceSettleLifecycleRequest, WorkforceStartImprovementRequest,
+  WorkforceRolePreset,
 } from './types.ts'
 
 /** Tunables of the Workforce page, set under `workforce` in the plugin configuration. */
@@ -84,7 +95,9 @@ interface PendingProposal {
 export class WorkforceController extends TypertRemoteService {
   static readonly inject = inject
 
+  private readonly approvalSessions = new Map<string, Promise<void>>()
   private readonly draftSchema: ReturnType<typeof draftSchema>
+  private readonly capabilitySchema: ReturnType<typeof capabilitySchema>
 
   /**
    * @param ctx - Host context carrying the services in {@link inject}.
@@ -93,6 +106,7 @@ export class WorkforceController extends TypertRemoteService {
   constructor(ctx: Context, private readonly config: WorkforceControllerConfig) {
     super(ctx, 'workforcePage')
     this.draftSchema = draftSchema(config.workforce)
+    this.capabilitySchema = capabilitySchema(config.workforce)
   }
 
   /**
@@ -109,6 +123,18 @@ export class WorkforceController extends TypertRemoteService {
   }
 
   /**
+   * List current role templates and their Agent presets for the hiring capability editor.
+   * @param signal - cancels the read.
+   * @returns role/preset pairs from the same registry that selects templates during assembly.
+   */
+  @Remote
+  async listRolePresets(signal: AbortSignal): Promise<readonly WorkforceRolePreset[]> {
+    signal.throwIfAborted()
+    this.authenticate()
+    return this.ctx.get('roleTemplates')?.list().map(template => ({ role: template.name, presetId: template.presetId })) ?? []
+  }
+
+  /**
    * List the requisitions the member drafted or may decide, newest first.
    * @param request - optional state filter.
    * @param signal - cancels the call when the page unmounts.
@@ -122,10 +148,13 @@ export class WorkforceController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.authenticate()
     const rows = this.ctx.workforce.requisitions(request.state === undefined ? {} : { state: request.state })
+    const assembled = rows.some(row => row.state === 'assembly')
+      ? new Set(this.ctx.workforce.records().filter(record => !initialAssembly(record)).map(record => record.requisitionId))
+      : undefined
     const views: WorkforceRequisitionView[] = []
     for (const row of rows) {
       if (views.length >= this.config.workforce.requisitionLimit) break
-      if (this.canSee(row, member)) views.push(this.requisitionView(row, member))
+      if (this.canSee(row, member)) views.push(this.requisitionView(row, member, assembled?.has(row.id)))
     }
     return views
   }
@@ -140,10 +169,132 @@ export class WorkforceController extends TypertRemoteService {
   async createRequisition(input: WorkforceRequisitionInput, signal: AbortSignal): Promise<WorkforceRequisitionView> {
     signal.throwIfAborted()
     const member = this.authenticate()
-    const draft = parse(this.draftSchema, input)
+    const draft = parse(this.draftSchema, this.capabilitySchema, input)
     if (this.visibleCircle(member, draft.circleId) === undefined) throw refused('circle-not-found')
     const created = await this.guard(() => this.ctx.workforce.draftRequisition(humanRef(member), draft))
     return this.requisitionView(created, member)
+  }
+
+  /**
+   * Revise a pending requisition as the member.
+   * @param request - requisition id and updated draft fields.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the revised requisition.
+   */
+  @Remote
+  async reviseRequisition(request: WorkforceReviseRequest, signal: AbortSignal): Promise<WorkforceRequisitionView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    assertText(request.requisitionId, 'requisitionId', this.config.workforce.maxTextLength)
+    if (request.revision !== undefined && (!Number.isSafeInteger(request.revision) || request.revision < 1)) {
+      throw badRequest('revision must be a positive safe integer')
+    }
+    const draft = parse(this.draftSchema, this.capabilitySchema, request.draft)
+    const current = this.ctx.workforce.requisition(RequisitionId(request.requisitionId))
+    if (current === undefined || !this.canSee(current, member)) throw refused('requisition-not-found')
+    if (this.visibleCircle(member, draft.circleId) === undefined) throw refused('circle-not-found')
+    const revised = await this.guard(() =>
+      this.ctx.workforce.reviseRequisition(current.id, humanRef(member), draft, request.revision ?? current.revision))
+    return this.requisitionView(revised, member)
+  }
+
+  /**
+   * Settle a resident's probation period.
+   * @param request - resident id and probation result.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the updated resident view.
+   */
+  @Remote
+  async completeProbation(
+    request: WorkforceCompleteProbationRequest,
+    signal: AbortSignal,
+  ): Promise<WorkforceResidentView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    assertText(request.residentId, 'residentId', this.config.workforce.maxTextLength)
+    const resident = this.lifecycleTarget(member, request.residentId)
+    const result = request.result
+    if (typeof result !== 'object' || result === null || !Number.isSafeInteger(result.evaluated)
+      || result.evaluated < 0 || !Number.isFinite(result.passRate) || result.passRate < 0 || result.passRate > 1
+      || typeof result.safetyPassed !== 'boolean') throw badRequest('invalid probation result')
+    const { safetyPassed } = result
+    const updated = await this.guard(() => this.ctx.workforce.completeProbation(resident.id, {
+      evaluated: request.result.evaluated,
+      passRate: request.result.passRate,
+      safetyPassed,
+    }))
+    const pending = this.pending(member, ['open', 'approved'], true)
+    return this.residentView(updated, resident, pending, member)
+  }
+
+  /**
+   * Extend a probation deadline under the current organization owner's identity.
+   * @param request - resident and old and new decision deadlines.
+   * @param signal - cancellation before admission.
+   * @returns the updated resident view.
+   */
+  @Remote
+  async extendProbation(request: WorkforceExtendProbationRequest, signal: AbortSignal): Promise<WorkforceResidentView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const resident = this.lifecycleTarget(member, request.residentId)
+    if (!Number.isSafeInteger(request.expectedAt) || !Number.isSafeInteger(request.until)) throw badRequest('valid probation deadlines required')
+    const updated = await this.guard(() =>
+      this.ctx.workforce.extendProbation(resident.id, request.expectedAt, request.until, humanRef(member)))
+    return this.residentView(updated, resident, this.pending(member, ['open', 'approved'], true), member)
+  }
+
+  /**
+   * Apply an explicit owner decision to end probation or mark improvement complete.
+   * @param request - resident and the reviewed probation or improvement identity.
+   * @param signal - cancellation before admission.
+   * @returns the current resident view after settlement.
+   */
+  @Remote
+  async settleLifecycle(request: WorkforceSettleLifecycleRequest, signal: AbortSignal): Promise<WorkforceResidentView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const resident = this.lifecycleTarget(member, request.residentId)
+    const actor = humanRef(member)
+    const record = await this.guard(() => {
+      switch (request.kind) {
+        case 'end-probation':
+          if (!Number.isSafeInteger(request.probationSince)) throw badRequest('invalid probation identity')
+          return this.ctx.workforce.endProbation(resident.id, request.probationSince, actor)
+        case 'finish-improvement':
+          if (!Number.isSafeInteger(request.planStartedAt)) throw badRequest('invalid improvement identity')
+          return this.ctx.workforce.finishImprovement(resident.id, request.planStartedAt, actor)
+        default: throw badRequest('invalid lifecycle decision')
+      }
+    })
+    return this.residentView(record, resident, this.pending(member, ['open', 'approved'], true), member)
+  }
+
+  /**
+   * Start improvement for an active resident or under an existing probation.
+   * @param request - resident id and non-empty targets.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns the updated resident view.
+   */
+  @Remote
+  async startImprovement(
+    request: WorkforceStartImprovementRequest,
+    signal: AbortSignal,
+  ): Promise<WorkforceResidentView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    assertText(request.residentId, 'residentId', this.config.workforce.maxTextLength)
+    const resident = this.lifecycleTarget(member, request.residentId)
+    if (!Array.isArray(request.targets) || request.targets.length === 0 || request.targets.length > this.config.workforce.maxListItems) {
+      throw badRequest('targets must contain at least one non-empty item')
+    }
+    const targets = request.targets.map(item => text(item, 'target', this.config.workforce.maxTextLength).trim())
+    const record = this.ctx.workforce.record(resident.id)
+    const updated = await this.guard(() => record?.state === 'probation'
+      ? this.ctx.workforce.startProbationImprovement(resident.id, targets, humanRef(member), request.dueAt)
+      : this.ctx.workforce.startImprovement(resident.id, targets, request.dueAt))
+    const pending = this.pending(member, ['open', 'approved'], true)
+    return this.residentView(updated, resident, pending, member)
   }
 
   /**
@@ -169,6 +320,62 @@ export class WorkforceController extends TypertRemoteService {
   }
 
   /**
+   * Provision a resident using the reviewed approval through the workforce assembler.
+   * @param request - requisition id and approved revision.
+   * @param signal - cancels until the operation begins.
+   * @returns the requisition with its current assembly status.
+   */
+  @Remote
+  async assembleRequisition(request: WorkforceAssembleRequest, signal: AbortSignal): Promise<WorkforceRequisitionView> {
+    assertText(request.requisitionId, 'requisitionId', this.config.workforce.maxTextLength)
+    if (!Number.isSafeInteger(request.revision) || request.revision < 1) throw badRequest('revision must be a positive safe integer')
+    const id = RequisitionId(request.requisitionId)
+    signal.throwIfAborted()
+    const admitted = this.authenticate()
+    const authorize = () => {
+      const member = this.authenticate()
+      if (member.spaceId !== admitted.spaceId || member.principalId !== admitted.principalId) {
+        throw unauthenticated('authenticated Space member peer changed')
+      }
+      if (!this.ctx.org.isOwner(member.principalId)) throw forbidden('only the organization owner may assemble a requisition')
+      const current = this.ctx.workforce.requisition(id)
+      if (current === undefined || !this.canSee(current, member)) throw refused('requisition-not-found')
+      if (current.revision !== request.revision) throw refused('stale-approval')
+      if (current.state !== 'assembly' || current.approval?.decision !== 'approved') throw refused('requisition-not-approved')
+      return { current, member }
+    }
+    const authorizeWrite = () => {
+      signal.throwIfAborted()
+      return authorize()
+    }
+    authorizeWrite()
+    await this.guard(async () => {
+      let record: WorkforceRecord | undefined
+      try {
+        record = await this.ctx.workforce.assemble(id, authorizeWrite)
+      } catch (error: unknown) {
+        if (!(error instanceof RequisitionAlreadyAssembled)) throw error
+        record = this.ctx.workforce.record(error.residentId)
+      }
+      if (record === undefined) throw refused('record-not-found')
+      if (!initialAssembly(record)) return
+      const residentId = record.residentId
+      const authorizeProbation = () => {
+        this.target(authorizeWrite().member, residentId)
+      }
+      try {
+        await this.ctx.workforce.startProbation(residentId, authorizeProbation)
+      } catch (error: unknown) {
+        const latest = error instanceof IllegalWorkforceTransition ? this.ctx.workforce.record(residentId) : undefined
+        if (latest === undefined || initialAssembly(latest)) throw error
+      }
+    })
+    const { current, member } = authorize()
+    return this.requisitionView(current, member,
+      this.ctx.workforce.records().some(record => record.requisitionId === id && !initialAssembly(record)))
+  }
+
+  /**
    * List residents that are not archived with their probation result, scorecard, improvement targets, and any
    * pending offboarding proposal. Residents whose persona page the member cannot read are left out.
    * @param signal - cancels the call when the page unmounts.
@@ -184,9 +391,90 @@ export class WorkforceController extends TypertRemoteService {
       if (record.state === 'archived' || this.visibleCircle(member, record.circleId) === undefined) continue
       const resident = this.visibleResident(member, record.residentId)
       if (resident === undefined) continue
-      views.push(this.residentView(record, resident, pending))
+      views.push(this.residentView(record, resident, pending, member))
     }
     return views
+  }
+
+  /**
+   * List human Space members and active agent residents in one unified directory.
+   * @param signal - cancels the call when the page unmounts.
+   * @returns combined human and resident directory entries.
+   */
+  @Remote
+  async listMembers(signal: AbortSignal): Promise<readonly WorkforceMemberView[]> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const dayStart = new Date()
+    dayStart.setHours(0, 0, 0, 0)
+    const agents = this.ctx.get('agents')
+    const entries: WorkforceMemberView[] = []
+    const circles = this.ctx.org.circles().filter(circle => canReadCircle(this.ctx.org, member, circle))
+    const membershipCircles = new Map<string, WorkforceCircleView[]>()
+    for (const circle of circles) {
+      const assigned = new Set<string>()
+      for (const role of this.ctx.org.roles(circle.id)) {
+        for (const assignment of this.ctx.org.assignments(role.id)) {
+          if (assignment.until !== undefined) continue
+          const target = assignment.member
+          assigned.add(target.kind === 'human' ? `human:${target.principal}` : `resident:${target.resident}`)
+        }
+      }
+      for (const id of assigned) {
+        const rows = membershipCircles.get(id) ?? []
+        rows.push({ id: circle.id, name: circle.name })
+        membershipCircles.set(id, rows)
+      }
+    }
+    for (const entry of this.ctx.spaceRegistry.listMembers(member.spaceId)) {
+      if (entry.status !== 'active') continue
+      const principal = this.ctx.spaceRegistry.getPrincipal(entry.principalId)
+      if (principal?.kind !== 'local-user' && principal?.kind !== 'account') continue
+      entries.push({
+        id: principal.id,
+        kind: 'human',
+        name: principal.displayName,
+        role: entry.role,
+        state: 'active',
+        circles: membershipCircles.get(`human:${principal.id}`) ?? [],
+      })
+    }
+    const records = new Map(this.ctx.workforce.records().map(record => [record.residentId, record]))
+    for (const row of this.ctx.residents.list()) {
+      const record = records.get(row.id)
+      const circle = record === undefined ? undefined : this.visibleCircle(member, record.circleId)
+      if (row.state === 'archived' || record?.state === 'archived' || (record !== undefined && circle === undefined)) continue
+      const resident = this.visibleResident(member, row.id)
+      if (resident === undefined) continue
+      const capabilities = resident.charter.capabilities
+      const threads = this.ctx.residents.threads(resident.id)
+      const lastActivityAt = threads.reduce<number | undefined>(
+        (latest, thread) => latest === undefined || thread.lastActivityAt > latest ? thread.lastActivityAt : latest,
+        undefined,
+      )
+      const heartbeat = agents === undefined ? undefined : threads.some(thread => agents.get(thread.sessionId)?.status === 'running')
+        ? 'running' as const : 'idle' as const
+      const assignments = membershipCircles.get(`resident:${resident.id}`) ?? []
+      const residentCircles = circle === undefined || assignments.some(entry => entry.id === circle.id)
+        ? assignments : [...assignments, { id: circle.id, name: circle.name }]
+      entries.push({
+        id: resident.id,
+        kind: 'resident',
+        name: resident.name,
+        role: resident.charter.role.title,
+        state: record?.state ?? resident.state,
+        residentId: resident.id,
+        circles: residentCircles,
+        ...dailySpend(this.ctx, resident, dayStart.getTime()),
+        ...(lastActivityAt === undefined ? {} : { lastActivityAt }),
+        ...(heartbeat === undefined ? {} : { heartbeat }),
+        ...(capabilities === undefined ? {} : { capabilities: {
+          model: capabilities.model, skills: capabilities.skills.length,
+          mcpServers: capabilities.mcpServers.length, plugins: capabilities.plugins.length,
+        } }),
+      })
+    }
+    return entries
   }
 
   /**
@@ -201,10 +489,13 @@ export class WorkforceController extends TypertRemoteService {
     const pending = this.pending(member, ['open', 'approved'])
     const views: WorkforceArchivedView[] = []
     for (const record of this.ctx.workforce.records()) {
-      if (record.state !== 'archived' || this.visibleCircle(member, record.circleId) === undefined) continue
+      if (record.state !== 'archived' || this.visibleCircle(member, record.circleId, true) === undefined) continue
       const resident = this.visibleResident(member, record.residentId)
       if (resident === undefined) continue
       const rehire = pending.find(row => row.proposal.type === 'rehire' && row.proposal.residentId === record.residentId)
+      const archive = record.history.findLast(entry => entry.kind === 'transition' && entry.to === 'archived')
+      const offboarding = archive?.kind === 'transition' && archive.from === 'offboarding'
+        ? record.history.findLast(entry => entry.kind === 'transition' && entry.to === 'offboarding') : undefined
       views.push({
         residentId: record.residentId,
         name: resident.name,
@@ -212,6 +503,7 @@ export class WorkforceController extends TypertRemoteService {
         circleName: this.circleName(record.circleId),
         archivedAt: archivedAt(record),
         ...rehire === undefined ? {} : { rehire: proposalView(rehire) },
+        ...this.offboardingProgress(record.residentId, offboarding?.kind === 'transition' ? offboarding.approvalRequestId : undefined),
       })
     }
     return views
@@ -278,11 +570,11 @@ export class WorkforceController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.authenticate()
     const { record } = this.target(member, request.residentId)
-    const approved = this.pending(member, ['approved'], true).some(row => row.proposal.type === 'offboarding'
+    const approved = this.pending(member, ['approved'], true).find(row => row.proposal.type === 'offboarding'
       && row.proposal.residentId === record.residentId)
-    if (!approved) throw forbidden('no approved offboarding request addressed to the member')
+    if (approved === undefined) throw forbidden('no approved offboarding request addressed to the member')
     const archived = await this.guard(() => this.ctx.workforce.resumeOffboarding(record.residentId))
-    return { result: 'executed', state: archived.state }
+    return { result: 'executed', state: archived.state, ...this.offboardingProgress(record.residentId, approved.proposal.inboxItemId) }
   }
 
   /**
@@ -302,6 +594,132 @@ export class WorkforceController extends TypertRemoteService {
     const { record } = this.target(member, request.residentId)
     const proposal = await this.guard(() => this.ctx.workforce.proposeRehire(record.residentId, detail, humanRef(member)))
     return this.fresh(proposal)
+  }
+
+  /**
+   * Open the durable native review for a requisition's drafter or Inbox recipient.
+   * @param request - requisition or matching Inbox approval.
+   * @param signal - optional cancellation before or after creating the Session.
+   * @returns Session identity and its current requisition label.
+   */
+  @Remote
+  async openRequisitionReview(request: WorkforceRequisitionReviewRequest, signal: AbortSignal): Promise<WorkforceRequisitionReviewSession> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const id = text(request.id, 'id', this.config.workforce.maxTextLength)
+    if (request.kind !== 'inbox' && request.kind !== 'requisition') throw badRequest('kind must be inbox or requisition')
+    const row = request.kind === 'requisition' ? this.ctx.workforce.requisition(RequisitionId(id))
+      : this.ctx.workforce.requisitions().find(item => item.request.inboxItemId === id)
+    if (row === undefined || !this.canSee(row, member)) throw refused('requisition-not-found')
+    const authorize = (): void => {
+      const current = this.authenticate()
+      const requisition = this.ctx.workforce.requisition(row.id)
+      if (current.spaceId !== member.spaceId || current.principalId !== member.principalId
+        || requisition === undefined || !this.canSee(requisition, current)) throw forbidden('requisition review access changed')
+    }
+    const sessionId = SessionId(await this.guard(() => this.ctx.workforce.requisitionReviewSession(row.id, member.principalId)))
+    await this.ensureReviewSession(sessionId, signal, authorize)
+    return { sessionId, requisitionId: row.id, role: row.role }
+  }
+
+  /**
+   * Read the current requisition under the active member's durable review-session binding.
+   * @param request - native Session identity.
+   * @param signal - cancellation of this read.
+   * @returns review data, or null when the Session has no matching authorization.
+   */
+  @Remote
+  async getRequisitionReview(request: { readonly sessionId: string }, signal: AbortSignal): Promise<WorkforceRequisitionView | null> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const sessionId = text(request.sessionId, 'sessionId', this.config.workforce.maxTextLength)
+    const row = this.ctx.workforce.requisitionForReviewSession(sessionId, member.principalId)
+    if (row === undefined || !this.canSee(row, member)) return null
+    const assembled = row.state === 'assembly' && this.ctx.workforce.records().some(record => record.requisitionId === row.id && !initialAssembly(record))
+    return this.requisitionView(row, member, assembled)
+  }
+
+  /**
+   * Open the Workspace Session durably bound to this proposal and its current recipient.
+   * @param request - offboarding proposal id.
+   * @param signal - optional cancellation before Session creation or after it settles.
+   * @returns the exact Session identity associated with the approval.
+   */
+  @Remote
+  async openOffboardingApproval(request: { readonly proposalId: string }, signal: AbortSignal): Promise<WorkforceOffboardingSession> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const proposal = this.offboardingForMember(member, WorkforceProposalId(text(request.proposalId, 'proposalId', this.config.workforce.maxTextLength)))
+    if (proposal === undefined) throw refused('proposal-not-found')
+    const sessionId = SessionId(await this.guard(() => this.ctx.workforce.proposalSession(proposal.id, member.principalId)))
+    signal.throwIfAborted()
+    const authorize = (): void => {
+      const current = this.authenticate()
+      if (current.spaceId !== member.spaceId || current.principalId !== member.principalId
+        || this.offboardingForMember(current, proposal.id) === undefined) throw forbidden('offboarding approval access changed')
+    }
+    await this.ensureReviewSession(sessionId, signal, authorize)
+    return { sessionId }
+  }
+
+  private async ensureReviewSession(sessionId: SessionId, signal: AbortSignal, authorize: () => void): Promise<void> {
+    signal.throwIfAborted()
+    const controllers = this.ctx.get('sessionController')
+    const persistence = this.ctx.get('sessionPersistence')
+    const agents = this.ctx.get('agents')
+    if (controllers === undefined || persistence === undefined || agents === undefined) throw refused('approval-session-unavailable')
+    authorize()
+    let opening = this.approvalSessions.get(sessionId)
+    if (opening === undefined) {
+      opening = (async () => {
+        if (agents.get(sessionId) !== undefined || await persistence.stat(sessionId) !== undefined) return
+        signal.throwIfAborted()
+        authorize()
+        const created = await controllers.create({ sessionId })
+        if (created.sessionId !== sessionId) throw refused('approval-session-mismatch')
+      })()
+      this.approvalSessions.set(sessionId, opening)
+    }
+    try {
+      await opening
+      signal.throwIfAborted()
+      authorize()
+    } finally {
+      if (this.approvalSessions.get(sessionId) === opening) this.approvalSessions.delete(sessionId)
+    }
+  }
+
+  /**
+   * Read a Session approval only when the durable binding and the current Inbox recipient match.
+   * @param request - native Session identity.
+   * @param signal - cancels the read.
+   * @returns current proposal status, or null for an unrelated Session.
+   */
+  @Remote
+  async getOffboardingApproval(
+    request: { readonly sessionId: string }, signal: AbortSignal,
+  ): Promise<WorkforceOffboardingApprovalView | null> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const sessionId = text(request.sessionId, 'sessionId', this.config.workforce.maxTextLength)
+    const bound = this.ctx.workforce.proposalForSession(sessionId, member.principalId)
+    if (bound === undefined || this.offboardingForMember(member, bound.id) === undefined) return null
+    const item = this.ctx.humanInbox.get(InboxItemId(bound.inboxItemId))
+    if (item === undefined) return null
+    const { record, resident } = this.target(member, bound.residentId)
+    const transition = record.history[bound.recordSeq]
+    const canResume = item.state === 'approved' && record.state === 'offboarding'
+      && record.history.length === bound.recordSeq + 1
+      && transition?.kind === 'transition' && transition.approvalRequestId === bound.inboxItemId
+      && transition.by.kind === 'human' && transition.by.principal === member.principalId
+    return {
+      proposalId: bound.id,
+      name: resident.name,
+      reason: bound.reason.detail,
+      state: item.state,
+      pending: bound.state === 'pending' || canResume,
+      ...this.offboardingProgress(bound.residentId, bound.inboxItemId),
+    }
   }
 
   /**
@@ -340,7 +758,29 @@ export class WorkforceController extends TypertRemoteService {
     const executed = await this.guard(() => proposal.type === 'offboarding'
       ? this.ctx.workforce.offboard(proposal.id, approval)
       : this.ctx.workforce.rehire(proposal.residentId, approval))
-    return { result: 'executed', state: executed.state }
+    return { result: 'executed', state: executed.state,
+      ...this.offboardingProgress(proposal.residentId, proposal.type === 'offboarding' ? proposal.inboxItemId : undefined) }
+  }
+
+  private offboardingForMember(member: VerifiedSpaceMember, id: WorkforceProposal['id']): WorkforceProposal | undefined {
+    const proposal = this.ctx.workforce.proposal(id)
+    if (proposal?.type !== 'offboarding') return undefined
+    const item = this.ctx.humanInbox.get(InboxItemId(proposal.inboxItemId))
+    if (item === undefined || !item.to.includes(member.principalId)) return undefined
+    this.target(member, proposal.residentId)
+    return proposal
+  }
+
+  private offboardingProgress(residentId: ResidentView['id'], requestId: string | undefined): {
+    readonly offboardingProgress?: WorkforceOffboardingProgress
+  } {
+    if (requestId === undefined) return {}
+    const progress = this.ctx.get('workforceOffboarding')?.progress(residentId, requestId)
+    if (progress === undefined) return {}
+    const { failedAt, work, ...committed } = progress
+    return { offboardingProgress: {
+      ...committed, ...(failedAt === undefined ? {} : { failedAt }), ...(work === undefined ? {} : { work }),
+    } }
   }
 
   private authenticate(): VerifiedSpaceMember {
@@ -355,7 +795,9 @@ export class WorkforceController extends TypertRemoteService {
     if (principal === undefined || !HUMAN_PRINCIPAL_KINDS.includes(principal.kind)) {
       throw forbidden('caller is not an active human Space principal')
     }
-    if (!isOrganizationMember(registry, this.config, member)) throw forbidden('organization access is unavailable for this Space member')
+    if (!matchesOrganizationSpace(this.ctx, this.config, member)) {
+      throw forbidden('organization access is unavailable for this Space member')
+    }
     return member
   }
 
@@ -396,13 +838,19 @@ export class WorkforceController extends TypertRemoteService {
     return { record, resident }
   }
 
-  private visibleCircle(member: VerifiedSpaceMember, circleId: string): Circle | undefined {
-    const circle = this.ctx.org.circle(CircleId(circleId))
+  private lifecycleTarget(member: VerifiedSpaceMember, id: string): ResidentView {
+    const { resident } = this.target(member, id)
+    if (!this.ctx.org.isOwner(member.principalId)) throw forbidden('only the organization owner may change probation or improvement')
+    return resident
+  }
+
+  private visibleCircle(member: VerifiedSpaceMember, circleId: string, includeArchived = false): Circle | undefined {
+    const circle = this.ctx.org.circle(CircleId(circleId), includeArchived)
     return circle !== undefined && canReadCircle(this.ctx.org, member, circle) ? circle : undefined
   }
 
   private circleName(circleId: string): string {
-    return this.ctx.org.circle(CircleId(circleId))?.name ?? circleId
+    return this.ctx.org.circle(CircleId(circleId), true)?.name ?? circleId
   }
 
   private isRecipient(row: Requisition, member: VerifiedSpaceMember): boolean {
@@ -411,12 +859,12 @@ export class WorkforceController extends TypertRemoteService {
 
   /** A requisition is visible to its human drafter and to the recipients of its approval request. */
   private canSee(row: Requisition, member: VerifiedSpaceMember): boolean {
-    if (this.visibleCircle(member, row.circleId) === undefined) return false
+    if (this.visibleCircle(member, row.circleId, true) === undefined) return false
     const drafter = row.draftedBy.kind === 'human' && row.draftedBy.principal === member.principalId
     return drafter || this.isRecipient(row, member)
   }
 
-  private requisitionView(row: Requisition, member: VerifiedSpaceMember): WorkforceRequisitionView {
+  private requisitionView(row: Requisition, member: VerifiedSpaceMember, assembled = false): WorkforceRequisitionView {
     const item = this.ctx.humanInbox.get(InboxItemId(row.request.inboxItemId))
     return {
       id: row.id,
@@ -425,9 +873,11 @@ export class WorkforceController extends TypertRemoteService {
       circleId: row.circleId,
       circleName: this.circleName(row.circleId),
       kind: row.kind,
+      ...(row.probationDays === undefined ? {} : { probationDays: row.probationDays }),
       purpose: row.purpose,
       accountabilities: [...row.accountabilities],
       skills: [...row.skills],
+      ...(row.capabilities === undefined ? {} : { capabilities: row.capabilities }),
       tools: [...row.tools],
       scopes: row.scopes.map(grant => ({ kind: grant.scope.kind, id: grant.scope.id, access: grant.access })),
       kpis: row.kpis.map(kpi => ({ metric: kpi.metric, ...kpi.target === undefined ? {} : { target: kpi.target } })),
@@ -438,6 +888,9 @@ export class WorkforceController extends TypertRemoteService {
       createdAt: row.createdAt,
       inboxItemId: row.request.inboxItemId,
       canDecide: row.state === 'requisition' && this.isRecipient(row, member) && item?.state === 'open',
+      canAssemble: row.state === 'assembly' && row.approval?.decision === 'approved' && !assembled
+        && this.ctx.org.isOwner(member.principalId),
+      assembled,
       ...row.expiresAt === undefined ? {} : { expiresAt: row.expiresAt },
       ...row.approval === undefined ? {} : {
         decision: {
@@ -473,6 +926,7 @@ export class WorkforceController extends TypertRemoteService {
     record: WorkforceRecord,
     resident: ResidentView,
     pending: readonly PendingProposal[],
+    member: VerifiedSpaceMember,
   ): WorkforceResidentView {
     const offboarding = pending.find(row => row.proposal.type === 'offboarding' && row.proposal.residentId === record.residentId)
     const reviews = record.history.flatMap(entry => entry.kind === 'review' ? [entry] : [])
@@ -490,6 +944,7 @@ export class WorkforceController extends TypertRemoteService {
       state: record.state,
       kind: record.kind,
       since: record.since,
+      canManageLifecycle: this.ctx.org.isOwner(member.principalId),
       scorecard: {
         periods: reviews.map(entry => ({
           period: entry.period,
@@ -501,6 +956,7 @@ export class WorkforceController extends TypertRemoteService {
       },
       ...record.expiresAt === undefined ? {} : { expiresAt: record.expiresAt },
       ...probationStart === undefined ? {} : { probationStartedAt: probationStart.at },
+      ...record.probationDeadlineAt === undefined ? {} : { probationDueAt: record.probationDeadlineAt },
       ...record.probation === undefined ? {} : {
         probation: {
           passRate: record.probation.passRate,
@@ -512,9 +968,17 @@ export class WorkforceController extends TypertRemoteService {
         },
       },
       ...record.improvement === undefined ? {} : {
-        improvement: { targets: [...record.improvement.targets], startedAt: record.improvement.startedAt },
+        improvement: {
+          targets: [...record.improvement.targets], startedAt: record.improvement.startedAt,
+          ...(record.improvement.dueAt === undefined ? {} : { dueAt: record.improvement.dueAt }),
+        },
       },
-      ...offboarding === undefined ? {} : { offboarding: proposalView(offboarding) },
+      ...offboarding === undefined ? {} : { offboarding: {
+        ...proposalView(offboarding),
+        ...this.offboardingProgress(record.residentId, offboarding.proposal.inboxItemId),
+        canOpenSession: this.ctx.get('sessionController') !== undefined
+          && this.ctx.get('sessionPersistence') !== undefined && this.ctx.get('agents') !== undefined,
+      } },
     }
   }
 
@@ -598,14 +1062,33 @@ function draftSchema(limits: WorkforceConfig) {
     budget: z.object({ dailyTokenLimit: z.number().min(0), dailyCostLimitUsd: z.number().min(0) }).default({}),
     justification: line.required(),
     kind: z.union(['standing', 'temporary']).required(),
+    probationDays: z.number().min(1).step(1),
     expiresAt: z.number().step(1),
   })
 }
 
-function parse(schema: ReturnType<typeof draftSchema>, input: WorkforceRequisitionInput): RequisitionDraft {
+function capabilitySchema(limits: WorkforceConfig) {
+  const ids = z.array(z.string().min(1).max(limits.maxTextLength)).max(limits.maxListItems).required()
+  return z.object({
+    model: z.string().min(1).max(limits.maxTextLength).required(),
+    systemPrompt: z.string().max(limits.maxTextLength).required(),
+    skills: ids,
+    mcpServers: ids,
+    plugins: ids,
+  })
+}
+
+function parse(
+  schema: ReturnType<typeof draftSchema>, catalog: ReturnType<typeof capabilitySchema>, input: WorkforceRequisitionInput,
+): RequisitionDraft {
   let parsed: ReturnType<ReturnType<typeof draftSchema>>
+  let capabilities: ReturnType<ReturnType<typeof capabilitySchema>> | undefined
   try {
     parsed = schema(input)
+    if (input.capabilities !== undefined) {
+      if (input.capabilities === null) throw new Error('capabilities must be an object')
+      capabilities = catalog(input.capabilities as Parameters<typeof catalog>[0])
+    }
   } catch (invalid: unknown) {
     throw badRequest(String(invalid))
   }
@@ -615,6 +1098,7 @@ function parse(schema: ReturnType<typeof draftSchema>, input: WorkforceRequisiti
     purpose: parsed.purpose,
     accountabilities: parsed.accountabilities,
     skills: parsed.skills,
+    ...(capabilities === undefined ? {} : { capabilities }),
     tools: parsed.tools,
     scopes: parsed.scopes.map(grant => ({ scope: { kind: grant.kind, id: grant.id }, access: grant.access })),
     kpis: parsed.kpis.map(kpi => ({ metric: kpi.metric, ...kpi.target === undefined ? {} : { target: kpi.target } })),
@@ -624,8 +1108,15 @@ function parse(schema: ReturnType<typeof draftSchema>, input: WorkforceRequisiti
     },
     justification: parsed.justification,
     kind: parsed.kind,
+    ...parsed.probationDays === undefined ? {} : { probationDays: parsed.probationDays },
     ...parsed.expiresAt === undefined ? {} : { expiresAt: parsed.expiresAt },
   }
+}
+
+function initialAssembly(record: WorkforceRecord): boolean {
+  const entry = record.history[0]
+  return record.state === 'assembly' && record.history.length === 1
+    && entry?.kind === 'transition' && entry.from === 'requisition' && entry.to === 'assembly'
 }
 
 function assertText(value: unknown, field: string, max: number): asserts value is string {

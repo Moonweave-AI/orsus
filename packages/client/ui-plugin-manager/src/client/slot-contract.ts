@@ -93,6 +93,14 @@ export interface PluginTabInstall {
 
 /** Owner props of a page tab another plugin contributes, such as Discover. */
 export interface PluginTabProps {
+  /** Installed bundle count from the current device inventory, when available. */
+  readonly installedCount?: number
+  /**
+   * Read the controls for an installed bundle in the device inventory.
+   * @param packageName - npm package name of the bundle.
+   * @returns the bundle's enable state and action, if present.
+   */
+  readonly installedBundle?: (packageName: string) => InstalledBundleControl | undefined
   /**
    * Install an exact version the person already confirmed: the page's install dialog opens at its check and progress
    * screens, without the spec form, and names the plugin and version above the spec.
@@ -104,6 +112,15 @@ export interface PluginTabProps {
    * @param packageName - npm package name of the bundle.
    */
   readonly openPackage: (packageName: string) => void
+}
+
+/** Device-level enable switch exposed to a market tab. */
+export interface InstalledBundleControl {
+  readonly enabled: boolean
+  readonly disabled: boolean
+  readonly title?: string
+  /** @param enabled - state to write for this bundle. */
+  readonly setEnabled: (enabled: boolean) => void
 }
 
 /** Add-plugin menu actions, independent of any selected bundle or Session. */

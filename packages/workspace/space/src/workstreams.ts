@@ -26,7 +26,7 @@ export const structuredPlan = z.object({
   milestones: z.array(z.object({ id, title: z.string().min(1).max(300), phaseId: id.nullable().default(null),
     acceptance: z.array(z.string().min(1)).default([]), taskIds: z.array(id).default([]) })).default([]),
   acceptanceRules: z.array(z.string().min(1)).default([]),
-  taskBlueprints: z.array(z.object({ id, title: z.string().min(1).max(300), objective: z.string(),
+  taskBlueprints: z.array(z.object({ id, title: z.string().min(1).max(300), objective: z.string(), milestoneId: id.optional(),
     acceptance: z.array(z.string().min(1)).default([]) })).default([]),
 })
 
@@ -36,6 +36,8 @@ const mutationRequest = z.object({ requestId: id, actorId: id, digest: id, revis
 /** Logical project metadata; page title, content, and ACL remain page-owned. */
 export const projectRecord = z.object({
   spaceId: id, pageId: id, revision: z.number().int().positive(),
+  /** Reserved identity for the project's capture destination, independent of its editable title. */
+  purpose: z.literal('inbox').optional(),
   description: z.string().max(8000),
   health: z.enum(['on_track', 'needs_attention', 'at_risk', 'unknown']),
   leadPersonId: id.nullable(), memberPersonIds: z.array(id),
@@ -163,7 +165,13 @@ export interface PlanApplyRequest {
   readonly actorId: string
   readonly requestId: string
   readonly expectedRevision: number
-  readonly action: 'create_draft' | 'revise_draft' | 'activate' | 'accept_milestone'
+  readonly action: 'create_draft' | 'revise_draft' | 'activate' | 'accept_milestone' | 'adopt_draft'
+  /** When adopting, include the milestone of every linked task blueprint. */
+  readonly selection?: {
+    readonly draftVersion: number
+    readonly milestoneIds: readonly string[]
+    readonly taskBlueprintIds: readonly string[]
+  }
   readonly plan?: StructuredPlan
   readonly milestoneId?: string
   readonly basis?: string

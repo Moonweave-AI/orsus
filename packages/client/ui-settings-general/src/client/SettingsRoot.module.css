@@ -4,8 +4,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  width: calc(100% + 4px);
-  margin: 4px -2px;
+  width: 100%;
 }
 
 .triggerRow.railRow {
@@ -120,6 +119,7 @@
 
 /* Title row (figma 501:29959): 16/500 lh24, 12px side padding. */
 .navTitle {
+  margin: 0;
   padding: 0 12px;
   font-size: 16px;
   line-height: 24px;
@@ -247,30 +247,56 @@
    overlaps a chrome row's drag — including above every column, which an in-root
    overlay could not promise once a chrome row declares drag itself. */
 
-.pageMount { height: 100%; width: 100%; min-width: 0; overflow: auto; container-type: inline-size; }
-.pageLayout { color: var(--dsw-alias-label-primary); }
+.pageMount {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.pageLayout { height: 100%; color: var(--dsx-text-1); }
 .pagePanel {
   display: grid;
-  grid-template-columns: 216px minmax(0, 1fr);
-  align-items: start;
-  gap: 40px;
-  box-sizing: border-box;
-  max-width: 1080px;
-  margin-inline: auto;
-  padding: max(24px, var(--dsh-frame-chrome-top, 0px)) 32px 64px;
+  grid-template-columns: 248px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
   outline: none;
 }
-.pagePanel .nav { position: sticky; top: 16px; width: 100%; padding: 0; gap: 12px; }
-.pagePanel .navTitle { padding-inline: 8px; font-size: 20px; line-height: 28px; font-weight: 600; }
-.pagePanel .navList { gap: 2px; }
-.pagePanel .navCell { height: 36px; padding: 6px 10px; }
-.pagePanel .header { height: auto; align-items: center; padding: 0 0 12px; }
-.pagePanel .options { padding: 0; overflow: visible; }
-@container (max-width: 700px) {
-  .pagePanel { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; gap: 20px; }
-  .pagePanel .nav { position: static; }
-  .pagePanel .navList { flex-direction: row; overflow-x: auto; }
-  .pagePanel .navCell { flex: none; }
+.pagePanel .nav {
+  width: auto;
+  min-height: 0;
+  padding: 24px 12px 16px 20px;
+  gap: 12px;
+  overflow-y: auto;
 }
-
-.pageHeading { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
+.pagePanel .navTitle, .pageHeading {
+  margin: 0;
+  padding: 0;
+  font: var(--dsx-type-title);
+  letter-spacing: var(--dsx-track-title);
+  color: var(--dsx-text-1);
+}
+.pagePanel .navTitle { margin: 0 0 4px 10px; }
+.pagePanel .navList { gap: 2px; }
+.pagePanel .navCell { flex: none; gap: 10px; height: 36px; padding: 0 10px; color: var(--dsx-text-2); font: var(--dsx-type-ui); }
+.pagePanel .navIcon { color: var(--dsx-text-3); }
+.pagePanel .navCell.active { background: var(--dsx-selected); color: var(--dsx-text-1); }
+.pagePanel .navCell.active .navIcon { color: var(--dsx-accent-fill); }
+.pagePanel .content { min-height: 0; }
+.pagePanel .header { gap: 12px; height: auto; align-items: center; padding: 24px 28px 8px 8px; }
+.pagePanel .options {
+  width: 100%;
+  max-width: 860px;
+  box-sizing: border-box;
+  padding: 16px 28px 48px 8px;
+}
+.description { margin: 0 0 12px; font: var(--dsx-type-ui-regular); color: var(--dsx-text-3); }
+.pagePanel .description { margin-top: 4px; }
+@container (max-width: 720px) {
+  .pagePanel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .pagePanel .nav { padding: 16px 16px 0; overflow: visible; }
+  .pagePanel .navTitle { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .pagePanel .navList { flex-direction: row; overflow-x: auto; }
+  .pagePanel .header { padding: 12px 16px 4px; flex-wrap: wrap; }
+  .pagePanel .options { padding: 12px 16px 40px; }
+}

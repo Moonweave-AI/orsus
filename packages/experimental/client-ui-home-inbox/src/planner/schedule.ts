@@ -1,8 +1,11 @@
 /**
  * Instant parsing and local calendar arithmetic shared by the Host controller and the page.
- * A time block is one hour. The week starts on Monday in the local time zone.
+ * Calendar dates are in the local time zone.
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/planner/schedule
  */
+
+/** Days that can start the displayed calendar week. */
+export type WeekStart = 'monday' | 'sunday'
 
 /** Hours shown in a day, from midnight through 23:00. */
 export const HOURS: readonly number[] = Array.from({ length: 24 }, (_, hour) => hour)
@@ -73,24 +76,26 @@ export function addDays(date: Date, days: number): Date {
 }
 
 /**
- * Monday of the local week that contains the date, at local midnight.
+ * Start of the local week containing the date, at midnight.
  * @param date - any instant in the week.
- * @returns that Monday.
+ * @param weekStart - which weekday starts the week.
+ * @returns the first day of the week.
  */
-export function startOfWeek(date: Date): Date {
+export function startOfWeek(date: Date, weekStart: WeekStart = 'monday'): Date {
   const day = startOfDay(date)
-  const weekday = day.getDay()
-  return addDays(day, weekday === 0 ? -6 : 1 - weekday)
+  const firstDay = weekStart === 'monday' ? 1 : 0
+  return addDays(day, -((day.getDay() - firstDay + 7) % 7))
 }
 
 /**
- * The seven local midnights of the week that contains the anchor, Monday first.
+ * The seven local midnights of the week containing the anchor.
  * @param anchor - any instant in the week.
- * @returns Monday through Sunday.
+ * @param weekStart - which weekday starts the week.
+ * @returns the week in display order.
  */
-export function weekDays(anchor: Date): readonly Date[] {
-  const monday = startOfWeek(anchor)
-  return [0, 1, 2, 3, 4, 5, 6].map(index => addDays(monday, index))
+export function weekDays(anchor: Date, weekStart: WeekStart = 'monday'): readonly Date[] {
+  const first = startOfWeek(anchor, weekStart)
+  return [0, 1, 2, 3, 4, 5, 6].map(index => addDays(first, index))
 }
 
 /**

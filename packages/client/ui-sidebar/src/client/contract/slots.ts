@@ -15,8 +15,10 @@ import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotMap {
-    /** Optional primary command entry; the shell falls back to New Session. */
-    'sidebar.command': { kind: 'single'; scope: 'root'; owner: SidebarSettingsOwnerProps }
+    /** Optional primary command entry beside the shell's New Session button. */
+    'sidebar.command': { kind: 'single'; scope: 'root'; owner: SidebarCommandOwnerProps }
+    /** Active Space identity and switch menu at the top of the sidebar. */
+    'sidebar.space.switcher': { kind: 'single'; scope: 'root'; owner: SidebarSettingsOwnerProps }
     /** Global utility actions following the grouped navigation. */
     'sidebar.actions': { kind: 'list'; scope: 'root'; owner: SidebarSettingsOwnerProps }
     /** Non-interactive notification inside the collapsed sidebar expand button. */
@@ -37,6 +39,8 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * the sidebar owns the button and resolves its label from list metadata.
      */
     'sidebar.panellist': { kind: 'list'; scope: 'root'; owner: SidebarPanelIconOwnerProps }
+    /** Optional attention count. Register by main panel id and render one span for a positive count. */
+    'sidebar.panel.badge': { kind: 'list'; scope: 'root'; owner: SidebarSettingsOwnerProps }
     /**
      * The workspace/session browsing region: section header, search, the
      * grouped/flat session list, and every workspace dialog. Declared by this
@@ -91,6 +95,8 @@ export interface SidebarPanelMetadata {
   order: number
   /** Row title and accessible name: resolved label, or the id when omitted. */
   label: string
+  /** Whether this panel has an installed attention count contributor. */
+  badge?: true
 }
 
 /**
@@ -109,13 +115,19 @@ export interface SidebarSectionOwnerProps {
  * occupant's trigger row must render against (wide row vs rail icon).
  */
 export interface SidebarSettingsOwnerProps {
-  /** Whether the sidebar renders wide content (false = 52px rail). */
+  /** Whether the sidebar renders wide content. */
   wide: boolean
+}
+
+/** The command launcher receives the sidebar width and the drawer dismissal when present. */
+export interface SidebarCommandOwnerProps extends SidebarSettingsOwnerProps {
+  /** Dismiss the drawer before opening the global command surface. */
+  dismissDrawer?: () => void
 }
 
 /** Owner share of an action rendered beside Settings at the sidebar foot. */
 export interface SidebarFooterActionOwnerProps {
-  /** Whether the sidebar renders wide content (false = 52px rail). */
+  /** Whether the sidebar renders wide content. */
   wide: boolean
 }
 
@@ -134,6 +146,12 @@ export type SidebarRootInjected = {
   toggleSidebar: () => void
   /** Select the global panel addressed by a sidebar row. */
   selectPanel: (id: MainPanelId) => void
+  /**
+   * Publish the mounted sidebar's icon renderer for navigation previews.
+   * @param render - Sidebar slot renderer supporting its panel icon list.
+   * @returns Disposer for the mounted renderer.
+   */
+  attachIconRenderer?: (render: PropsRenderSlots<'sidebar.panellist'>['renderSlot']) => () => void
   /** Private reactive sources bound to framework selector hooks. */
   hooks: { panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>; shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]> }
 }
@@ -147,11 +165,13 @@ export type SidebarRootComponentProps =
   PropsRuntime<'sidebar'>
   & PropsRenderSlots<
     | 'sidebar.command'
+    | 'sidebar.space.switcher'
     | 'sidebar.actions'
     | 'sidebar.brand.mark'
     | 'sidebar.brand.name'
     | 'sidebar.toggle.badge'
     | 'sidebar.panellist'
+    | 'sidebar.panel.badge'
     | 'sidebar.workspaces'
     | 'sidebar.navigation'
     | 'sidebar.settings'

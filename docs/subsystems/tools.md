@@ -169,17 +169,17 @@ Registration is a trusted same-process contract. The registry borrows the typed 
 
 ## `ToolRestriction` — one scope's live filter over what it inherits
 
-`ToolRestriction` applies to the tools a scope inherits: the deployment-global layer plus every ancestor scope on its chain. The registry compiles readonly names into private sets, intersects multiple restrictions, then overlays the scope's OWN registrations, which stay exempt so a delegated child keeps the tools it answers through. A deny-only filter admits later unlisted inherited tools, while an allow-list excludes them.
+`ToolRestriction` applies to the tools a scope inherits: the deployment-global layer plus every ancestor scope on its chain. The registry compiles readonly names into private sets, intersects multiple restrictions, then overlays the scope’s own registrations by default. Pass `{ includeLocal: true }` as the second argument to `restrict()` to apply the same filter to local registrations. A deny-only filter admits later unlisted inherited tools, while an allow-list excludes them.
 
 ```ts type-equiv
 /**
- * Per-scope filter over global tools. Restrictions intersect and do not affect
- * scoped registrations or the reserved PTC mode transport.
+ * Per-scope filter over inherited tools. Restrictions intersect and do not
+ * affect the reserved PTC mode transport.
  */
 interface ToolRestriction {
-  /** Global tool names that stay visible; everything else is removed. */
+  /** Tool names that stay visible in the filtered layers; all other names are removed. */
   readonly allow?: readonly string[]
-  /** Global tool names removed from visibility. */
+  /** Tool names removed from visibility in the filtered layers. */
   readonly deny?: readonly string[]
 }
 ```
@@ -541,13 +541,14 @@ presentAs(mode: ToolPresentationMode): () => void
 register(definition: ToolDefinition): () => void
 
 /**
- * Restrict global tools for the calling agent scope. Empty filters, unknown
- * names, scope-local names, and reserved transport names fail. Restrictions
- * intersect; scoped registrations remain visible.
- * @param filter - global-tool mask: `allow` (keep only) and/or `deny` (remove).
+ * Restrict inherited tools for the calling Agent scope. Opt in to `includeLocal`
+ * to apply the same restriction to registrations owned by the viewing Agent.
+ * Empty filters, unknown names, and reserved transport names fail. Restrictions intersect.
+ * @param filter - `allow` (keep only) and/or `deny` (remove).
+ * @param options - whether to also filter local registrations in this scope and its descendants.
  * @returns the exact disposer that lifts this restriction.
  */
-restrict(filter: ToolRestriction): () => void
+restrict(filter: ToolRestriction, options?: { readonly includeLocal?: boolean }): () => void
 
 /**
  * Register a monotonic guard after the extensible `tools/pre-execute`

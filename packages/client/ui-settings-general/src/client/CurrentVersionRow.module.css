@@ -1,7 +1,16 @@
 .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 16px 0;
   color: var(--dsw-alias-label-primary);
   font-size: 14px;
   line-height: 22px;
   overflow-wrap: anywhere;
 }
+
+.pageRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; min-height: 72px; font: var(--dsx-type-ui); }
+.versionActions { display: flex; align-items: center; gap: 8px; }
+.version { color: var(--dsx-text-3); font: var(--dsx-type-meta); }

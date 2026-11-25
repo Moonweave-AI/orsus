@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { Button, Input } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, Button, EmptyState, Input, Sheet } from '@moonweaveai/dsh-client-ui-primitives'
+import { OffboardingProgress } from './OffboardingProgress.tsx'
 import { useAction } from './actions.ts'
 import { formatDate, type WorkforceTranslate } from './model.ts'
 import type { WorkforcePort } from './port.ts'
@@ -23,7 +24,7 @@ export interface TabProps {
  * @returns the archived list.
  */
 export function ArchivedTab({ port, t, rows, onChanged }: TabProps & { readonly rows: readonly WorkforceArchivedView[] }): ReactNode {
-  if (rows.length === 0) return <p className={css.empty}>{t('archived.empty')}</p>
+  if (rows.length === 0) return <EmptyState illustration="agents" title={t('archived.empty')} />
   return (
     <ul className={css.list}>
       {rows.map(row => <ArchivedRow key={row.residentId} port={port} t={t} row={row} onChanged={onChanged} />)}
@@ -32,39 +33,64 @@ export function ArchivedTab({ port, t, rows, onChanged }: TabProps & { readonly 
 }
 
 function ArchivedRow({ port, t, row, onChanged }: TabProps & { readonly row: WorkforceArchivedView }): ReactNode {
-  const [detail, setDetail] = useState('')
-  const action = useAction()
-  const propose = (): void => {
-    action.run(() => port.proposeRehire({ residentId: row.residentId, detail: detail.trim() }), onChanged)
-  }
+  const [open, setOpen] = useState(false)
+  const [receiptOpen, setReceiptOpen] = useState(false)
   return (
-    <li className={css.card}>
-      <p className={css.rowTitle}>
-        <span>{row.name}</span>
-        <span className={css.role}>{row.role}</span>
-      </p>
-      <p className={css.rowSub}>
-        <span>{row.circleName}</span>
-        <span>{t('archived.at', { date: formatDate(row.archivedAt) })}</span>
-      </p>
-      {row.rehire === undefined
-        ? (
-          <div className={css.inline}>
-            <Input
-              aria-label={t('rehire.detail', { name: row.name })}
-              placeholder={t('rehire.placeholder')}
-              value={detail}
-              onChange={(event) => { setDetail(event.target.value) }}
-            />
-            <Button variant="outline" size="sm" disabled={action.busy || detail.trim().length === 0} onClick={propose}>
-              {t('rehire.propose')}
-            </Button>
-          </div>
-        )
-        : <ProposalDecision port={port} t={t} proposal={row.rehire} onChanged={onChanged} />}
-      {action.failure === undefined ? null : <p className={css.failure} role="alert">{t(action.failure)}</p>}
+    <li className={css.archivedRow}>
+      <div className={css.residentIdentity}>
+        <Avatar kind="agent" size={32} name={row.name} />
+        <div>
+          <p className={css.rowTitle}>{row.name}</p>
+          <p className={css.rowSub}>
+            <span>{row.role}</span><span>{row.circleName}</span>
+            <span>{t('archived.at', { date: formatDate(row.archivedAt) })}</span>
+          </p>
+        </div>
+      </div>
+      <div className={css.inline}>
+        {row.offboardingProgress !== undefined && <Button variant="ghost" size="sm" onClick={() => { setReceiptOpen(true) }}>
+          {t('offboarding.receipt')}
+        </Button>}
+        {row.rehire === undefined
+          ? <Button variant="ghost" size="sm" onClick={() => { setOpen(true) }}>{t('rehire.open')}</Button>
+          : <ProposalDecision port={port} t={t} proposal={row.rehire} onChanged={onChanged} />}
+      </div>
+      {receiptOpen && row.offboardingProgress !== undefined && <Sheet open title={t('offboarding.receiptFor', { name: row.name })}
+        closeLabel={t('page.close')} onClose={() => { setReceiptOpen(false) }}>
+        <OffboardingProgress progress={row.offboardingProgress} t={t} />
+      </Sheet>}
+      {open && row.rehire === undefined && <RehireSheet port={port} t={t} row={row}
+        onClose={() => { setOpen(false) }} onChanged={onChanged} />}
     </li>
   )
+}
+
+function RehireSheet({ port, t, row, onChanged, onClose }: TabProps & {
+  readonly row: WorkforceArchivedView
+  readonly onClose: () => void
+}): ReactNode {
+  const [detail, setDetail] = useState('')
+  const action = useAction()
+  const submit = (): void => {
+    if (detail.trim() === '') return
+    action.run(() => port.proposeRehire({ residentId: row.residentId, detail: detail.trim() }), () => {
+      onClose()
+      onChanged()
+    })
+  }
+  return <Sheet open title={t('rehire.open')} closeLabel={t('page.close')} onClose={() => { if (!action.busy) onClose() }}>
+    <form className={css.detailSection} onSubmit={(event) => { event.preventDefault(); submit() }}>
+      <label className={css.field}>
+        {t('rehire.detail', { name: row.name })}
+        <Input data-modal-autofocus placeholder={t('rehire.placeholder')} value={detail}
+          disabled={action.busy} onChange={(event) => { setDetail(event.target.value) }} />
+      </label>
+      {action.failure !== undefined && <p className={css.failure} role="alert">{t(action.failure)}</p>}
+      <div className={css.inline}>
+        <Button type="submit" variant="accent" disabled={action.busy || detail.trim() === ''}>{t('rehire.propose')}</Button>
+      </div>
+    </form>
+  </Sheet>
 }
 
 /**

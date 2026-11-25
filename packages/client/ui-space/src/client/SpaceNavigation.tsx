@@ -355,7 +355,8 @@ export function SpaceNavigation({
           }
         />
       </div>
-      {createOpen && <SpaceCreationDialog t={t} createSpace={actions.createSpace} onCancel={() => { setCreateOpen(false) }}
+      {createOpen && <SpaceCreationDialog t={t} createSpace={actions.createSpaceRecord}
+        saveIdentity={actions.saveSpaceIdentity} onCancel={() => { setCreateOpen(false) }}
         onFinish={(destination) => { setCreateOpen(false); select(destination) }} />}
     </aside>
   )

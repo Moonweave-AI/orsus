@@ -24,7 +24,7 @@ import {
   type TrajectoryTimelineMode,
   type TrajectoryTimeRange,
 } from './timeline.ts'
-import { trajectoryRecordId } from './trajectory-record.ts'
+import { trajectoryRecordId, type TrajectoryCellProps } from './trajectory-record.ts'
 import { TrajectorySearchIndex } from './trajectory-search-index.ts'
 import type { TrajectorySnapshot } from './trajectory-contract.ts'
 import css from './views.module.css'
@@ -129,6 +129,19 @@ function addUsage(
   }
 }
 
+type RecordFilter = 'all' | 'tools' | 'messages' | 'errors'
+
+const FILTERS = ['all', 'tools', 'messages', 'errors'] as const
+
+function filterMatch(cell: TrajectoryCellProps, filter: RecordFilter): boolean {
+  switch (filter) {
+    case 'all': return true
+    case 'tools': return cell.kind === 'tool' || cell.kind === 'subtool'
+    case 'messages': return cell.kind === 'user' || cell.kind === 'message'
+    case 'errors': return cell.isError === true
+  }
+}
+
 export function TrajectoryView({
   useSession, useTrajectory, useDuration, loadOlder, loadImage, setActualDuration,
   viewRequest, completeViewRequest, renderSlot, t, jsonStringWrapping,
@@ -143,6 +156,7 @@ export function TrajectoryView({
   const actualDuration = useDuration(value => value)
   const [actualTime, setActualTime] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [filter, setFilter] = useState<RecordFilter>('all')
   const [searchIndex] = useState(() => new TrajectorySearchIndex())
   const [searchIndexRevision, setSearchIndexRevision] = useState(0)
   const searchIndexTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -387,20 +401,38 @@ export function TrajectoryView({
     () => searchIndex.search(searchQuery),
     [searchIndex, searchIndexRevision, searchQuery],
   )
+  const records = useMemo(() => timelineTurns.flatMap(turn => turn.groups.flatMap(group => group.cells))
+    .filter(cell => !cell.requestOnly), [timelineTurns])
+  const counts = useMemo(() => {
+    const counts = { all: records.length, tools: 0, messages: 0, errors: 0 }
+    let seconds = 0
+    for (const record of records) {
+      if (record.isError === true) counts.errors++
+      if (filterMatch(record, 'tools')) {
+        counts.tools++
+        seconds += record.timeSeconds ?? 0
+      }
+      if (filterMatch(record, 'messages')) counts.messages++
+    }
+    return { counts, seconds }
+  }, [records])
   const searchMatchIndexes = useMemo(() => {
-    if (searchMatchRecordIds === null) return null
+    if (searchMatchRecordIds === null && filter === 'all') return null
     const indexes = new Set<number>()
     for (const turns of searchLayouts) {
       for (const turn of turns) {
         for (const group of turn.groups) {
           for (const cell of group.cells) {
-            if (searchMatchRecordIds.has(trajectoryRecordId(cell))) indexes.add(cell.index)
+            if (!cell.requestOnly && filterMatch(cell, filter)
+              && (searchMatchRecordIds === null || searchMatchRecordIds.has(trajectoryRecordId(cell)))) {
+              indexes.add(cell.index)
+            }
           }
         }
       }
     }
     return indexes
-  }, [searchLayouts, searchMatchRecordIds])
+  }, [filter, searchLayouts, searchMatchRecordIds])
   const timelineRange = timelineSelection
   const timelineFocusIndexes = useMemo(
     () => timelineRange === null
@@ -509,8 +541,18 @@ export function TrajectoryView({
     return true
   }, [hasResidentOlderHistory, loadOlder])
 
+  const usage = requestNumbers.at(-1)?.cumulativeUsage
+  const tokens = usage === undefined ? '—' : new Intl.NumberFormat(undefined, {
+    notation: 'compact', maximumFractionDigits: 1,
+  }).format((usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0) + (usage.output ?? 0))
   return (
     <div className={css.root} data-conversation-composer-overlay="">
+      <dl className={css.summary}>
+        <div><dt>{t('summary.records')}</dt><dd>{counts.counts.all}</dd></div>
+        <div><dt>{t('summary.toolTime')}</dt><dd>{t('unit.seconds', { value: Number(counts.seconds.toFixed(1)) })}</dd></div>
+        <div><dt>{t('summary.tokens')}</dt><dd>{tokens}</dd></div>
+        <div><dt>{t('summary.errors')}</dt><dd>{counts.counts.errors}</dd></div>
+      </dl>
       <TrajectoryToolbar
         actualDuration={actualDuration}
         onActualDurationChange={(nextActualDuration) => {
@@ -530,6 +572,13 @@ export function TrajectoryView({
         onSearchQueryChange={setSearchQuery}
         t={t}
       />
+      <div className={css.filters} role="group" aria-label={t('summary.filter')}>
+        {FILTERS.map(id => (
+          <button key={id} type="button" aria-pressed={id === filter} onClick={() => { setFilter(id) }}>
+            {t(`summary.filter.${id}`)} <span>{counts.counts[id]}</span>
+          </button>
+        ))}
+      </div>
       <TrajectoryTimeline
         t={t}
         turns={timelineTurns}

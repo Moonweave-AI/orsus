@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce, duties, objectives, the task market, signals, rituals, automations, Space chat, A2A, and the workforce and bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and, when `DSH_ORG_SPACE_ID` is set, Goals, Dashboards, Signals, and Automations. Defaults are conservative: no resident is hired without a human, no HTTP host is reachable from an automation, and A2A opens no listener.
+`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce, duties, objectives, the task market, signals, rituals, automations, Space chat, A2A, and the workforce and bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and Goals, Dashboards, Signals, and Automations. Defaults are conservative: no resident is hired without a human, no HTTP host is reachable from an automation, and A2A opens no listener.
 
 ## Table of Contents
 
@@ -24,6 +24,8 @@ English | [中文](README.zh.md)
 
 <a id="use-this-package"></a>
 ## Use this package
+
+The role templates use the `resident` Agent preset. It offers the bundled skills, the skill reader, and Session task tracking. Each approved charter selects its plugins, skills and configured MCP servers.
 
 ### Install into a profile
 
@@ -48,7 +50,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 
 | Variable | Default | Effect |
 |---|---|---|
-| `DSH_ORG_OWNER_PRINCIPAL` | `owner` | Human principal that receives escalations from `org`, `workforce`, and `rituals`. `owner` is the local Host owner. |
+| `DSH_ORG_OWNER_PRINCIPAL` | Local Space owner | Human principal that receives escalations from Org, Workforce, and Rituals. |
 | `DSH_ORG_TRIAGE_MODEL` | `cantilune-official/deepseek-flash` | Low-cost model route that `duty` uses to triage events for a resident. Booting with no residents makes no model call. |
 | `DSH_WATCHDOG_TOKEN` | unset | The `watchdog` row stays disabled until this credential is set. Also set `DSH_WATCHDOG_TOKEN_EXPIRES_AT`; the [watchdog](../watchdog/README.md#use-this-package) row fails at load without a valid expiry. |
 
@@ -57,7 +59,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 | Rows | Packages | Role |
 |---|---|---|
 | `resident`, `autonomy`, `human-inbox`, `memory-sqlite`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`org-profile`](../org-profile/README.md) rows, unchanged | Residents, memory, human approvals, and the profile controller. |
-| `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; requisitions, probation, scorecards, and offboarding. `workforce.assembly` is unset, so `assemble` fails until an owner configures it. Limits: 2 hires a week, 12 members per circle. |
+| `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; requisitions, probation, scorecards, and offboarding. The assembler provisions approved hires in the bound Space using the selected role template. Approved offboarding hands off open work, creates a private draft for owner review, revokes access, and archives the resident. Limits: 2 hires a week, 12 members per circle. |
 | `duty` | [`duty`](../duty/README.md) | Event admission for residents. Heartbeat every 60 minutes, at most 100 activations a day across residents, 2 open threads per resident, 14 digest-only days. |
 | `objectives`, `task-market`, `signals` | [`objectives`](../objectives/README.md), [`task-market`](../task-market/README.md), [`signals`](../signals/README.md) | Shared objectives, bids and awards, and story clustering with proposals. |
 | `rituals`, `automations` | [`rituals`](../rituals/README.md), [`automations`](../automations/README.md) | Standups and reviews; rules with no allowed HTTP host. |
@@ -71,7 +73,7 @@ Override any value through a user patch targeting the row id. A value outside a 
 
 ### Web pages
 
-On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows and an Organization group of Org chart, Residents, and Workforce. Goals, Signals, and Dashboards join an Insights group, and Automations and the App center appear, when `DSH_ORG_SPACE_ID` names a Space. Projects & tasks and Scheduled tasks sit in a Work group. The navigation and the Workspace and Session list split the sidebar 7:13; see [`ui-sidebar`](../../client/ui-sidebar/README.md).
+On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows and an Organization group of Org chart, Residents, and Workforce. Goals, Signals, and Dashboards join an Insights group, and Automations and the App center appear, once the organization is bound to its Space. Projects & tasks and Scheduled tasks sit in a Work group. The navigation and the Workspace and Session list split the sidebar 7:13; see [`ui-sidebar`](../../client/ui-sidebar/README.md).
 
 -----
 
@@ -116,7 +118,7 @@ The bundle adds no request tokens by itself; the mounted packages add their tool
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Opt-in only** — the package is not part of the installation's bundled set and no shipped profile enables it.
-- **Goals pages need a Space** — `client-ui-goals-dashboards` stays disabled until `DSH_ORG_SPACE_ID` names one Space whose members may read the Host's objectives and signals.
+- **Goals pages need a Space** — A loopback Host persists its first unambiguous, owner-authorized Space. Archiving it suspends access. An explicit `DSH_ORG_SPACE_ID` selects the Space for a shared Host.
 - **Web profile required** — Space and Connection come from the Web application bundle.
 - **Replaces `org-profile`** — the two bundles cannot be selected together.
 

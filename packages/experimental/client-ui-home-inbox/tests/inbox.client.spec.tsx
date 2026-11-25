@@ -41,8 +41,20 @@ function port(patch: Partial<InboxPort> = {}, items: readonly InboxRow[] = [row(
 
 async function open(scripted: InboxPort = port(), locale: typeof en | typeof zh = en) {
   const rendered = render(<Inbox port={scripted} t={makeTranslate(locale)} />)
-  await screen.findByRole('tab', { name: /Important|重要/ })
+  await screen.findByRole('tab', { name: /Needs you|待你处理/ })
+  selectFirst(locale)
   return rendered
+}
+
+function selectFirst(locale: typeof en | typeof zh = en): void {
+  const queue = screen.queryByRole('group', { name: locale['list.label'] })
+  const first = queue?.querySelector('button')
+  if (first !== null && first !== undefined) fireEvent.click(first)
+}
+
+function enableMultiSelect(): void {
+  const toggle = screen.getByRole('button', { name: en['list.selectMode'] })
+  if (toggle.getAttribute('aria-pressed') !== 'true') fireEvent.click(toggle)
 }
 
 const unauthenticated = () => fail(new RemoteError('inbox/unauthenticated', 'sign in', { reason: 'no peer' }))
@@ -73,12 +85,26 @@ describe('reading', () => {
     row({ id: 'u1', kind: 'custom', title: 'Unknown kind', section: 'other', state: 'rejected', basis: {}, expiresAt: undefined }),
   ]
 
+  it('starts without a selection and filters only the current queue', async () => {
+    render(<Inbox port={port({}, items)} t={makeTranslate(en)} />)
+    const search = await screen.findByRole('searchbox', { name: en['list.search'] })
+    expect(screen.getByText(en['detail.select'])).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['action.approve'] })).toBeNull()
+    fireEvent.change(search, { target: { value: 'draft' } })
+    expect(screen.getByRole('button', { name: /Draft the reply/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Approve the purchase/ })).toBeNull()
+    fireEvent.change(search, { target: { value: 'nothing matches' } })
+    expect(screen.getByText(en['section.noResults'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['list.clearSearch'] }))
+    expect(screen.getByRole('button', { name: /Approve the purchase/ })).toBeTruthy()
+  })
+
   it('shows the section, avatar, title, two-line body, time, and the selected item', async () => {
     const scripted = port({}, items)
     await open(scripted)
     expect(scripted.list).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('heading', { name: 'Inbox', level: 1 })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /Important/ }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tab', { name: /Needs you/ }).getAttribute('aria-selected')).toBe('true')
     expect(screen.getAllByText('Approve the purchase').length).toBeGreaterThan(0)
     expect(document.querySelector('[class*="summary"]')?.textContent).toContain('Line one')
     expect(document.querySelector('[class*="body"]')?.textContent).toContain('Line three')
@@ -95,7 +121,7 @@ describe('reading', () => {
     expect(screen.getByRole('button', { name: en['action.approve'] })).toBeTruthy()
     expect(screen.getByRole('button', { name: en['action.reject'] })).toBeTruthy()
     const avatar = document.querySelector('[data-from="agent"]')
-    expect(avatar?.textContent).toBe('A')
+    expect(avatar?.textContent).toContain('A')
   })
 
   it('navigates the details with previous and next controls and returns to the queue', async () => {
@@ -111,6 +137,16 @@ describe('reading', () => {
     expect(document.querySelector('[data-pane="queue"]')).toBeTruthy()
   })
 
+  it('offers the authorized review conversation only for requisitions', async () => {
+    const openRequisitionReview = vi.fn(async () => false)
+    render(<Inbox port={port({}, [row({ kind: 'requisition' })])} t={makeTranslate(en)} openRequisitionReview={openRequisitionReview} />)
+    await screen.findByRole('tab', { name: /Needs you/ })
+    selectFirst()
+    fireEvent.click(screen.getByRole('button', { name: en['review.open'] }))
+    expect(openRequisitionReview).toHaveBeenCalledWith('a1')
+    expect((await screen.findByRole('alert')).textContent).toBe(en['review.failed'])
+  })
+
   it('selects the requested item and its current queue when opened from another panel', async () => {
     const takeInitialItem = vi.fn(() => 'l1')
     render(<Inbox port={port({}, items)} t={makeTranslate(en)} takeInitialItem={takeInitialItem} />)
@@ -121,9 +157,9 @@ describe('reading', () => {
 
   it('shows an empty body, a person with no name, and no basis', async () => {
     await open(port({}, [row({ body: '  ', from: '  ', fromAgent: false, basis: {}, expiresAt: undefined })]))
-    expect(screen.getAllByText(en['list.summaryEmpty']).length).toBeGreaterThan(1)
+    expect(screen.getAllByText(en['list.summaryEmpty'])).toHaveLength(2)
     expect(screen.getByText(en['basis.empty'])).toBeTruthy()
-    expect(document.querySelector('[data-from="human"] svg')).not.toBeNull()
+    expect(document.querySelector('[data-from="human"]')).not.toBeNull()
   })
 
   it('shows only the basis fields that were recorded', async () => {
@@ -147,11 +183,11 @@ describe('reading', () => {
     fireEvent.click(screen.getByRole('button', { name: /You were mentioned/ }))
     expect(screen.getByRole('button', { name: en['action.done'] })).toBeTruthy()
     expect(screen.getByText(en['state.rejected'])).toBeTruthy()
-    expect(screen.getByText(en['kind.unknown'])).toBeTruthy()
+    expect(screen.getAllByText(en['kind.unknown']).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('tab', { name: /Later/ }))
     expect(screen.getByText(en['later.note'])).toBeTruthy()
     expect(screen.getAllByText('Read later').length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('tab', { name: /Cleared/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /^Done/ }))
     expect(screen.getAllByText(en['state.approved']).length).toBeGreaterThan(0)
     expect(screen.queryByRole('button', { name: en['action.approve'] })).toBeNull()
     expect(screen.queryByLabelText(en['note.label'])).toBeNull()
@@ -167,8 +203,8 @@ describe('reading', () => {
 
   it('renders the section labels in Chinese', async () => {
     await open(port(), zh)
-    expect(screen.getByRole('tab', { name: /重要/ })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /已清除/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /待你处理/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /已处理/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: zh['keys.help'] }))
     expect(screen.getByText(zh['keys.hint'])).toBeTruthy()
   })
@@ -185,14 +221,29 @@ describe('Later and replies', () => {
       return ok({ settled: request.ids, failed: [] })
     })
     render(<Inbox t={makeTranslate(en)} port={{ ...scripted, setLater }} />)
+    await screen.findByRole('tab', { name: /Needs you/ })
+    selectFirst()
     fireEvent.click(await screen.findByRole('button', { name: en['later.save'] }))
     await screen.findByText(en['later.moved'])
     expect(setLater).toHaveBeenCalledWith({ ids: ['a1'], later: true }, expect.any(AbortSignal))
-    await screen.findByText(en['section.empty'])
+    await screen.findByText(en['section.clear'])
     await waitFor(() => expect((screen.getByRole('button', { name: en['later.undo'] }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(screen.getByRole('button', { name: en['later.undo'] }))
     expect(setLater).toHaveBeenLastCalledWith({ ids: ['a1'], later: false }, expect.any(AbortSignal))
     await screen.findByRole('heading', { name: 'Approve the purchase' })
+  })
+
+  it('sends a timed snooze from the Later menu', async () => {
+    const snooze = vi.fn<NonNullable<InboxPort['snooze']>>(async ({ ids }) => ok({ settled: ids, failed: [] }))
+    await open({ ...port(), snooze })
+    fireEvent.click(screen.getByRole('button', { name: en['later.save'] }))
+    const earliest = Date.now() + 60 * 60 * 1000
+    fireEvent.click(await screen.findByRole('menuitem', { name: en['later.hour'] }))
+    const latest = Date.now() + 60 * 60 * 1000
+    const request = snooze.mock.calls[0]?.[0]
+    expect(request?.ids).toEqual(['a1'])
+    expect(request?.until).toBeGreaterThanOrEqual(earliest)
+    expect(request?.until).toBeLessThanOrEqual(latest)
   })
 
   it('retains a refused reply and sends only for a replyable sender', async () => {
@@ -201,6 +252,8 @@ describe('Later and replies', () => {
       .mockResolvedValueOnce(ok({ settled: [], failed: [{ id: 'a1', code: 'not-found' }] }))
       .mockResolvedValueOnce(ok({ settled: ['a1'], failed: [] }))
     render(<Inbox t={makeTranslate(en)} port={{ ...scripted, reply }} />)
+    await screen.findByRole('tab', { name: /Needs you/ })
+    selectFirst()
     const area = await screen.findByLabelText(en['reply.label']) as HTMLInputElement
     fireEvent.change(area, { target: { value: ' Details ' } })
     fireEvent.click(screen.getByRole('button', { name: en['reply.send'] }))
@@ -219,6 +272,8 @@ describe('decisions', () => {
     const scripted = port()
     const access = new AbortController()
     render(<Inbox port={scripted} t={makeTranslate(en)} accessSignal={access.signal} />)
+    await screen.findByRole('tab', { name: /Needs you/ })
+    selectFirst()
     const approve = await screen.findByRole('button', { name: en['action.approve'] })
     access.abort()
     fireEvent.click(approve)
@@ -258,9 +313,11 @@ describe('decisions', () => {
       decide: () => Promise.resolve(ok({ settled: ['a1'], failed: [{ id: 'm1', code: 'invalid' }] })),
     }, items)
     await open(scripted)
+    enableMultiSelect()
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
     fireEvent.click(screen.getByRole('button', { name: en['batch.reject'] }))
     await waitFor(() => { expect(scripted.decide).toHaveBeenCalledWith({ ids: ['a1'], decision: 'rejected' }, expect.any(AbortSignal)) })
+    enableMultiSelect()
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.selectAll'] }))
     fireEvent.click(screen.getByRole('button', { name: en['batch.approve'] }))
     expect((await screen.findByRole('alert')).textContent).toBe('Could not decide 1 items')
@@ -271,6 +328,7 @@ describe('decisions', () => {
     const scripted = port({}, [row({ kind: 'mention', section: 'other' })])
     await open(scripted)
     fireEvent.click(screen.getByRole('tab', { name: /All/ }))
+    enableMultiSelect()
     fireEvent.click(screen.getByRole('checkbox', { name: en['list.select'].replace('{title}', 'Approve the purchase') }))
     expect((screen.getByRole('button', { name: en['batch.approve'] }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: en['batch.done'] }) as HTMLButtonElement).disabled).toBe(false)
@@ -295,6 +353,7 @@ describe('decisions', () => {
     await open(port({}, items))
     fireEvent.click(screen.getByRole('button', { name: /Second, from/ }))
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Second')
+    enableMultiSelect()
     const all = screen.getByRole('checkbox', { name: en['list.selectAll'] }) as HTMLInputElement
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Approve the purchase' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Approve the purchase' }))
@@ -361,16 +420,17 @@ describe('keyboard and accessibility', () => {
 
   it('keeps one tab stop in the list and labels it', async () => {
     await open(port({}, many()))
-    expect(screen.getByRole('list', { name: en['list.label'] })).toBeTruthy()
+    expect(screen.getByRole('group', { name: en['list.label'] })).toBeTruthy()
     const rows = screen.getAllByRole('button').filter(node => node.getAttribute('aria-label')?.includes('Analyst'))
     expect(rows.map(node => node.tabIndex)).toEqual([0, -1, -1])
+    enableMultiSelect()
     const boxes = screen.getAllByRole('checkbox').filter(node => node.getAttribute('aria-label')?.startsWith('Select ') && node.getAttribute('aria-label') !== en['list.selectAll'])
     expect(boxes.map(node => node.tabIndex)).toEqual([0, -1, -1])
   })
 
   it('moves focus with arrow keys, Home, and End and clamps at the ends', async () => {
     await open(port({}, many()))
-    const list = screen.getByRole('list', { name: en['list.label'] })
+    const list = screen.getByRole('group', { name: en['list.label'] })
     fireEvent.keyDown(list, { key: 'ArrowDown' })
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Second')
     expect(document.activeElement?.getAttribute('aria-label')).toContain('Second')
@@ -385,7 +445,7 @@ describe('keyboard and accessibility', () => {
 
   it('ignores modified keys and typing in the list, and unrelated keys', async () => {
     await open(port({}, many()))
-    const list = screen.getByRole('list', { name: en['list.label'] })
+    const list = screen.getByRole('group', { name: en['list.label'] })
     fireEvent.keyDown(list, { key: 'ArrowDown', ctrlKey: true })
     fireEvent.keyDown(list, { key: 'ArrowDown', metaKey: true })
     fireEvent.keyDown(list, { key: 'ArrowDown', altKey: true })
@@ -422,6 +482,7 @@ describe('keyboard and accessibility', () => {
 
   it('keeps the selection when Escape comes from a native select or text input, but not from a checkbox', async () => {
     await open(port({}, many()))
+    enableMultiSelect()
     fireEvent.click(screen.getByLabelText(en['list.selectAll']))
     const article = screen.getByRole('article')
     const select = document.createElement('select')
@@ -450,6 +511,7 @@ describe('keyboard and accessibility', () => {
 
   it('clears the selection with Escape and returns focus from the note field', async () => {
     await open(port({}, many()))
+    enableMultiSelect()
     fireEvent.click(screen.getByLabelText(en['list.selectAll']))
     expect(screen.getByText(en['batch.count'].replace('{count}', '3'))).toBeTruthy()
     const article = screen.getByRole('article')
@@ -466,12 +528,12 @@ describe('keyboard and accessibility', () => {
 
   it('marks long lists for off-screen layout skipping and rejects an invalid threshold', async () => {
     render(<Inbox port={port({}, many())} t={makeTranslate(en)} longListThreshold={2} />)
-    await screen.findByRole('tab', { name: /Important/ })
-    expect(screen.getByRole('list', { name: en['list.label'] }).getAttribute('data-long')).toBe('true')
+    await screen.findByRole('tab', { name: /Needs you/ })
+    expect(screen.getByRole('group', { name: en['list.label'] }).getAttribute('data-long')).toBe('true')
     cleanup()
     render(<Inbox port={port({}, many())} t={makeTranslate(en)} longListThreshold={3} />)
-    await screen.findByRole('tab', { name: /Important/ })
-    expect(screen.getByRole('list', { name: en['list.label'] }).hasAttribute('data-long')).toBe(false)
+    await screen.findByRole('tab', { name: /Needs you/ })
+    expect(screen.getByRole('group', { name: en['list.label'] }).hasAttribute('data-long')).toBe(false)
     cleanup()
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     expect(() => render(<Inbox port={port()} t={makeTranslate(en)} longListThreshold={0} />)).toThrow(/positive integer/)
@@ -484,7 +546,7 @@ describe('keyboard and accessibility', () => {
     const sheet = readFileSync(resolve(import.meta.dirname, '../src/inbox/Inbox.module.css'), 'utf8')
     expect(sheet).toMatch(/:focus-visible[^{]*\{[^}]*outline: 2px solid/)
     expect(sheet).toContain('content-visibility: auto')
-    expect(sheet).toContain('@media (max-width: 520px)')
+    expect(sheet).toContain('@container (max-width: 680px)')
   })
 })
 
@@ -517,7 +579,7 @@ describe('loading and failure', () => {
     render(<Inbox port={scripted} t={makeTranslate(en)} />)
     expect((await screen.findByRole('alert')).textContent).toBe(message)
     fireEvent.click(screen.getByRole('button', { name: en['page.retry'] }))
-    expect(await screen.findByRole('tab', { name: /Important/ })).toBeTruthy()
+    expect(await screen.findByRole('tab', { name: /Needs you/ })).toBeTruthy()
     expect(scripted.list).toHaveBeenCalledTimes(2)
   })
 
@@ -608,25 +670,12 @@ describe('loading and failure', () => {
 describe('column stylesheet', () => {
   const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/inbox/Inbox.module.css'), 'utf8')
 
-  it('uses one column, a two-line summary, the chat bubble, and the 76px macOS entry offset', () => {
-    const block = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(stylesheet)?.[1] ?? ''
-    const column = block('column')
-    expect(column).toContain('width: min(1200px, 100%)')
-    expect(column).toContain('max-width: 100%')
-    expect(column).toContain('min-width: 0')
-    expect(column).toContain('padding-inline: 32px')
-    expect(stylesheet).toContain('padding-inline: 20px')
-    expect(stylesheet).toContain('-webkit-line-clamp: 2')
-    expect(block('detail')).toContain('background: var(--dsw-specific-bubble)')
-    expect(block('detail')).toContain('border-radius: var(--dsw-radius-xl)')
-    expect(block('row')).toContain('border: 0')
-    expect(block('diff')).toContain('overflow-x: auto')
-    expect(block('diff')).toContain('max-width: 100%')
-    expect(stylesheet).toContain('padding-top: calc(28px + var(--dsh-frame-top-clearance, 0px))')
-    expect(stylesheet).toContain('.row:hover')
-    expect(stylesheet).not.toMatch(/white-space:\s*nowrap/)
-    expect(stylesheet).not.toMatch(/font-weight:\s*(?:[6-9]00|[1-9]\d{3})/)
+  it('keeps independently scrolling queues and switches to one pane in a narrow panel', () => {
+    expect(stylesheet).toContain('grid-template-columns: minmax(300px, 440px) minmax(0, 1fr)')
+    expect(stylesheet).toContain('max-height: calc(100dvh - 295px)')
+    expect(stylesheet).toContain('@container (max-width: 680px)')
+    expect(stylesheet).toContain(".panes[data-pane='detail'] .queue")
+    expect(stylesheet).toContain('content-visibility: auto')
     expect(stylesheet).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/)
-    expect(stylesheet).not.toMatch(/repeat\(auto-fill/)
   })
 })

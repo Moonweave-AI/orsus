@@ -37,11 +37,11 @@ defineDict('shell', {
   'pal.placeholder': 'Search screens, tasks, people, or type a command…', 'pal.askPlaceholder': 'Ask anything about this Space…', 'pal.all': 'All', 'pal.jump': 'Go to', 'pal.create': 'Create', 'pal.search': 'Search', 'pal.ask': 'Ask',
   'pal.screens': 'Screens', 'pal.actions': 'Actions', 'pal.tasks': 'Tasks', 'pal.projects': 'Projects', 'pal.people': 'People & agents', 'pal.sessions': 'Sessions', 'pal.pages': 'Pages',
   'pal.newTask': 'New task', 'pal.newProject': 'New project', 'pal.newAutomation': 'New automation', 'pal.newSession': 'New session', 'pal.toggleSidebar': 'Toggle sidebar', 'pal.toggleTheme': 'Toggle light / dark',
-  'pal.empty': 'No matches for “{q}”', 'pal.askStub': 'Ask mode answers with sources from your Space. This prototype shows a sample answer.', 'pal.askRun': 'Ask “{q}”', 'pal.hintNav': 'Navigate', 'pal.hintOpen': 'Open', 'pal.hintClose': 'Close', 'pal.hintAsk': 'Tab for Ask',
+  'pal.empty': 'No matches for “{q}”', 'pal.askStub': 'Ask mode answers with sources from your Space. This prototype shows a sample answer.', 'pal.askRun': 'Ask “{q}”', 'pal.hintNav': 'Navigate', 'pal.hintOpen': 'Open', 'pal.hintClose': 'Close', 'pal.hintAsk': 'Switch to Ask',
   toastUndone: 'Undone', undoFailed: 'Too late to undo. You can still restore it from the trash.',
   notBuilt: 'This screen is not built yet', notBuiltBody: 'The lab has no screen registered for {route}. Domain builders add it with registerScreen.', goHome: 'Go to Home',
   notFound: 'Page not found',
-  work: 'Work', searchWork: 'Search sessions', filterWork: 'Show running and waiting only', defaultWorkspace: 'Default workspace', workNoMatch: 'No matching sessions', moreSessions: '{n} more', more: 'More', feedback: 'Feedback', feedbackBody: 'The full app opens the feedback form here.', usageShort: 'Credit {pct}% used',
+  work: 'Sessions', searchWork: 'Search sessions', filterWork: 'Show running and waiting only', defaultWorkspace: 'Default workspace', workNoMatch: 'No matching sessions', moreSessions: '{n} more', more: 'More', feedback: 'Feedback', feedbackBody: 'The full app opens the feedback form here.', usageShort: 'Credit {pct}% used',
 }, {
   brand: 'Cantilune', search: '搜索或跳转…', searchHint: '搜索', collapse: '收起侧边栏', expand: '展开侧边栏', openMenu: '打开导航', closeMenu: '关闭导航', mainContent: '主内容',
   'group.personal': '个人', 'group.organization': '组织', 'group.work': '工作', 'group.automation': '自动化', 'group.insights': '洞察',
@@ -55,11 +55,11 @@ defineDict('shell', {
   'pal.placeholder': '搜索页面、任务、成员，或输入命令…', 'pal.askPlaceholder': '就这个 Space 问点什么…', 'pal.all': '全部', 'pal.jump': '跳转', 'pal.create': '新建', 'pal.search': '搜索', 'pal.ask': '提问',
   'pal.screens': '页面', 'pal.actions': '操作', 'pal.tasks': '任务', 'pal.projects': '项目', 'pal.people': '成员与智能体', 'pal.sessions': '会话', 'pal.pages': '文档',
   'pal.newTask': '新建任务', 'pal.newProject': '新建项目', 'pal.newAutomation': '新建自动化', 'pal.newSession': '新建会话', 'pal.toggleSidebar': '切换侧边栏', 'pal.toggleTheme': '切换浅色 / 深色',
-  'pal.empty': '没有与“{q}”匹配的内容', 'pal.askStub': '提问模式会引用你的 Space 内容作答。此原型展示示例回答。', 'pal.askRun': '提问“{q}”', 'pal.hintNav': '导航', 'pal.hintOpen': '打开', 'pal.hintClose': '关闭', 'pal.hintAsk': 'Tab 切换到提问',
+  'pal.empty': '没有与“{q}”匹配的内容', 'pal.askStub': '提问模式会引用你的 Space 内容作答。此原型展示示例回答。', 'pal.askRun': '提问“{q}”', 'pal.hintNav': '导航', 'pal.hintOpen': '打开', 'pal.hintClose': '关闭', 'pal.hintAsk': '切换到提问',
   toastUndone: '已撤销', undoFailed: '已超过撤销时间。你仍可从回收站恢复。',
   notBuilt: '此页面尚未构建', notBuiltBody: '实验室里没有为 {route} 注册页面。领域构建者用 registerScreen 添加。', goHome: '回到首页',
   notFound: '页面不存在',
-  work: '工作', searchWork: '搜索会话', filterWork: '只看运行中和待处理', defaultWorkspace: '默认工作区', workNoMatch: '没有匹配的会话', moreSessions: '还有 {n} 个', more: '更多', feedback: '意见反馈', feedbackBody: '完整应用会在这里打开反馈表单。', usageShort: '额度已用 {pct}%',
+  work: '会话', searchWork: '搜索会话', filterWork: '只看运行中和待处理', defaultWorkspace: '默认工作区', workNoMatch: '没有匹配的会话', moreSessions: '还有 {n} 个', more: '更多', feedback: '意见反馈', feedbackBody: '完整应用会在这里打开反馈表单。', usageShort: '额度已用 {pct}%',
 })
 
 defineDict('lab', {

@@ -83,13 +83,13 @@ Remote `knowledgePage` controller.
 @Remote saveAsPage(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
 
 /**
- * Create an unassigned private draft task with readable references from the retained thread.
- * @param request - a single `threadId` field.
+ * Create an unassigned private Inbox draft with readable references from the retained thread.
+ * @param request - thread identity and optional publication language.
  * @param signal - cancellation for this call.
  * @returns the new page id.
  * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
  */
-@Remote makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
+@Remote makeTask(request: KnowledgeTaskRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
 ```
 
 Source: [`packages/experimental/client-ui-knowledge/src/controller.ts`](../../packages/experimental/client-ui-knowledge/src/controller.ts)
@@ -107,9 +107,17 @@ Read the exact stored resident thread binding.
  * @returns the recorded resident id, or undefined when the Session has no thread binding.
  */
 boundResidentId(session: SessionId): ResidentId | undefined
+
+/**
+ * Read an immutable parent header prepared for this exact Session lifecycle.
+ * @param session - the descendant whose access preparation owns the evidence.
+ * @param parentId - ancestor identity requested by the authority walk.
+ * @returns the previously validated header, if available.
+ */
+preparedParent?(session: Session, parentId: SessionId): SessionHeader | undefined
 ```
 
-Types: [SessionId](core.zh.md)
+Types: [Session](session.zh.md) · [SessionHeader](persistence.zh.md) · [SessionId](core.zh.md)
 
 Source: [`packages/experimental/resident/src/binding.ts`](../../packages/experimental/resident/src/binding.ts)
 
@@ -161,13 +169,21 @@ draftCharter( residentId: ResidentId, request: CharterProposalRequest, proposer:
  * Apply a stored proposal against its original base through the normal approval checks.
  * @param id - proposal to apply.
  * @param approval - the human approval for applying the proposal.
+ * @param expectedResidentId - required proposal owner when applying from a resident profile.
  * @returns the resident with the new applied charter.
  * @throws ResidentChartersClosed when the charter service is shutting down.
  * @throws CharterProposalNotFound when no proposal has this id.
  * @throws CharterRevisionConflict when the base revision is stale. The draft stays stored.
  * @throws ResidentArchived, CharterApprovalRejected, CharterInvalid, or CharterVerificationFailed on refusal.
  */
-applyCharterProposal(id: CharterProposalId, approval: ApprovalRef): Promise<ResidentView>
+applyCharterProposal(id: CharterProposalId, approval: ApprovalRef, expectedResidentId?: ResidentId): Promise<ResidentView>
+
+/** Read a draft belonging to the authorized resident.
+ * @param id - proposal identity.
+ * @param residentId - authorized resident.
+ * @returns matching draft data, if present.
+ */
+getCharterProposal(id: CharterProposalId, residentId: ResidentId): { baseRevision: number; reason: string; charter: Charter } | undefined
 ```
 
 Types: [SessionId](core.zh.md)

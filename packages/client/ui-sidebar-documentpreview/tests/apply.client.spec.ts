@@ -31,6 +31,7 @@ import { LazyPdfBody } from '../src/client/pdf/LazyPdfBody.tsx'
 import { LazyExcelBody, SpreadsheetContent } from '../src/client/excel/LazyExcelBody.tsx'
 import { PDF_BODY_ID } from '../src/client/pdf/index.ts'
 import { CodeBody } from '../src/client/code/CodeBody.tsx'
+import { LoadedDocument } from '../src/client/LoadedDocument.tsx'
 import { en, zh } from '../src/client/locales.ts'
 import type { textFace } from '../src/client/face.ts'
 import type { TextStore } from '../src/client/store.ts'
@@ -108,9 +109,13 @@ describe('ui-sidebar-documentpreview apply', () => {
       ['sidebar.right.tab.document', '@moonweaveai/dsh-client-ui-sidebar-documentpreview/excel', 'sidebarExcel', LazyExcelBody],
       ['sidebar.right.tab.document', '@moonweaveai/dsh-client-ui-sidebar-documentpreview/code', 'sidebarCodePreview', CodeBody],
     ])
-    expect(factories).toMatchObject([{ name: 'document.spreadsheet', scope: 'root', locale: 'sidebarExcel', component: SpreadsheetContent }])
-    expect(factories).toHaveLength(1)
+    expect(factories).toMatchObject([
+      { name: 'document.spreadsheet', scope: 'root', locale: 'sidebarExcel', component: SpreadsheetContent },
+      { name: 'document.loaded', scope: 'root', locale: 'sidebarDocumentPreview', component: LoadedDocument },
+    ])
+    expect(factories).toHaveLength(2)
     expect(typeof factories[0]?.inject).toBe('function')
+    expect(typeof factories[1]?.inject).toBe('function')
     expect(registered[0]?.store).toBeDefined()
     expect(typeof registered[0]?.inject).toBe('function')
   })

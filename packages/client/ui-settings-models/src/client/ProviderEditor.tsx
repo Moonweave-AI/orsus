@@ -25,7 +25,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { CredentialInfo, LlmNativeAuth, SettingsNamespaceView, SettingsPathOpView } from '@moonweaveai/dsh-api-remotes/client'
 import type { JsonValue } from '@moonweaveai/dsh-util-values'
-import { Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import {
   CantiluneModelsEditor, modelDrafts, validateCantiluneModels,
 } from './CantiluneModelsEditor.tsx'
@@ -92,6 +92,8 @@ export interface ProviderEditorProps {
   credentialRequired?: boolean
   /** Give the credential field initial focus when this editor mounts. */
   autoFocusCredential?: boolean
+  /** Expand the endpoint and model fields and show the explicit live test. */
+  testConnection?: boolean | undefined
   /** Override the dismiss action copy. */
   cancelLabelKey?: keyof typeof en
   /** Override the idle commit action copy. */
@@ -182,6 +184,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const [keyDraft, setKeyDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [listBusy, setListBusy] = useState(false)
+  const [connection, setConnection] = useState<{ connected: true } | { connected: false; message: string } | null>(null)
   const { onBusyChange } = props
   useEffect(() => { onBusyChange?.(busy || listBusy) }, [busy, listBusy, onBusyChange])
   const [failure, setFailure] = useState<string | undefined>(undefined)
@@ -195,7 +198,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const root = useMemo(() => schema.rehydrate(namespace.schema), [namespace.schema, schema])
   const node = useMemo(() => schema.nodeAtPath(root, settingsPath), [root, schema, settingsPath])
   const fallback = schema.getPath(namespace.value, settingsPath)
-  const disabled = props.readOnly || busy
+  const disabled = props.readOnly || busy || listBusy
   const layout = layoutOf(namespace.ns)
   const keyRef = refFor(schema, namespace, settingsPath, props.provider)
   // The same schema read the create card makes, so the choices offered here
@@ -258,6 +261,17 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     ...probeBaseURL === undefined ? {} : { baseURL: probeBaseURL },
     ...probeApi === undefined ? {} : { api: probeApi },
     ...keyValue.length === 0 ? {} : { apiKey: keyValue },
+  }
+  useEffect(() => { setConnection(null) }, [keyValue, probeBaseURL])
+  const testCantiluneEndpoint = async () => {
+    if (disabled || keyFailure !== undefined) return
+    setListBusy(true)
+    setConnection(null)
+    try {
+      const { settingsNs, ...request } = probe
+      const outcome = await operations.discoverModels(settingsNs, { ...request, networkOnly: true })
+      setConnection(outcome.kind === 'found' ? { connected: true } : { connected: false, message: outcome.message })
+    } finally { setListBusy(false) }
   }
   /**
    * The write for this card, or a failure message. Every edit travels as
@@ -437,7 +451,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
             {credentialHint === undefined ? null : <p id={`${props.provider}-credential-hint`} className={styles[missingRefs ? 'notice' : detectedRef === undefined ? 'advancedHint' : 'savedNotice']}>{credentialHint}</p>}
             {shownKeyFailure === undefined ? null : <p className={styles['error']}>{t(shownKeyFailure)}</p>}
           </div>}
-        {props.credentialOnly === true ? null : <details className={styles['customized']}>
+        {props.credentialOnly === true ? null : <details className={styles['customized']} open={props.testConnection || undefined}>
           <summary className={styles['customizedSummary']}>{t('customized')}</summary>
           <div className={styles['customizedBody']}>
             {/* The name and the protocol are the create card's two remaining
@@ -516,13 +530,21 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                 endpoint interrogation. */}
             {family === 'cantilune'
               ? (
-                <CantiluneModelsEditor
-                  {...catalogProps}
-                  defaultContextWindow={typeof defaultContextWindow === 'number'
-                    ? defaultContextWindow
-                    : undefined}
-                  defaultMaxTokens={typeof defaultMaxTokens === 'number' ? defaultMaxTokens : undefined}
-                />
+                <>
+                  {props.testConnection && <div className={styles['connectionTest']}>
+                    <Button variant="ghost" size="sm" disabled={disabled || keyFailure !== undefined}
+                      onClick={() => { void testCantiluneEndpoint() }}>{t('testConnection')}</Button>
+                    {connection?.connected === true && <span role="status" className={styles['savedNotice']}>{t('connectionPassed')}</span>}
+                    {connection?.connected === false && <span role="alert" className={styles['error']}>{connection.message}</span>}
+                  </div>}
+                  <CantiluneModelsEditor
+                    {...catalogProps}
+                    defaultContextWindow={typeof defaultContextWindow === 'number'
+                      ? defaultContextWindow
+                      : undefined}
+                    defaultMaxTokens={typeof defaultMaxTokens === 'number' ? defaultMaxTokens : undefined}
+                  />
+                </>
               )
               : (
                 <ModelListEditor
@@ -532,6 +554,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                   defaultInput={Array.isArray(defaultInput) ? defaultInput : undefined}
                   probe={probe}
                   probeBlocked={keyFailure}
+                  testConnection={props.testConnection}
                   operations={operations}
                   onBusyChange={setListBusy}
                 />

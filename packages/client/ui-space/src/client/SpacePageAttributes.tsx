@@ -20,7 +20,7 @@ const TYPES: readonly Definition['type'][] = [
  * @param props - schema owners, visible values, and authorized page actions.
  * @returns compact field rows and contextual schema controls.
  */
-export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, onOpen, schemaOnly = false }: {
+export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, onOpen, schemaOnly = false, rowEditor = false }: {
   readonly page: PageRecord & { id: string }
   readonly snapshot: SpaceSnapshot
   readonly cellDrafts?: import('./store.ts').SpaceScreen['cellDrafts'] | undefined
@@ -29,6 +29,7 @@ export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, on
   readonly t: SpaceTranslate
   readonly onOpen: (pageId: string) => void
   readonly schemaOnly?: boolean
+  readonly rowEditor?: boolean
 }) {
   const [editing, setEditing] = useState<Edit | null>(null)
   const [menuProperty, setMenuProperty] = useState<{ id: string; revision: number } | null>(null)
@@ -54,6 +55,7 @@ export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, on
     pages={snapshot.pages}
     properties={properties}
     schemaRevision={revision}
+    rowEditor={rowEditor}
     values={snapshot.propertyValues}
     members={members}
     t={t}
@@ -71,9 +73,9 @@ export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, on
   />
   return <section className={css.attributes} aria-label={t('page.properties')}>
     {inherited === undefined ? null : <>
-      <p className={css.origin}>{t('property.inherited', {
+      {!rowEditor && <p className={css.origin}>{t('property.inherited', {
         title: snapshot.pages.find(item => item.id === inherited.pageId)?.title ?? '',
-      })}</p>
+      })}</p>}
       {fields(inherited.pageId, 'database', inherited.properties, inherited.revision)}
     </>}
     {schemaOnly ? own.map(property => <div className={css.definition} key={property.id}>
@@ -89,8 +91,8 @@ export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, on
           if (id === 'remove' && menuProperty !== null) void actions.removePageProperty({ pageId: page.id, scope: 'database', propertyId: property.id, expectedRevision: menuProperty.revision })
         }}
       />
-    </div>) : fields(page.id, 'page', own, ownRevision)}
-    <Menu portal compact dense listClassName={css.popover} open={editing !== null} onClose={() => { setEditing(null) }}
+    </div>) : rowEditor ? null : fields(page.id, 'page', own, ownRevision)}
+    {!rowEditor && <Menu portal compact dense listClassName={css.popover} open={editing !== null} onClose={() => { setEditing(null) }}
       anchor={<Button size="sm" variant="ghost" onClick={() => {
         setEditing({ pageId: page.id, scope: ownScope, property: null, expectedRevision: ownRevision })
       }}><IconPlusOutlineRegular size={15} />{t('property.add')}</Button>}
@@ -103,7 +105,7 @@ export function SpacePageAttributes({ page, snapshot, actions, cellDrafts, t, on
           })
           if (accepted) setEditing(null)
         }} />}
-    </Menu>
+    </Menu>}
   </section>
 }
 

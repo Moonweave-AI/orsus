@@ -1,57 +1,41 @@
-/* Capsule geometry is fixed: a tag reads as one size everywhere, and only its
- * palette varies. Tone colors ride background/border/color so a render site can
- * still position the tag with its own class without touching the palette. */
+/* v4 Tag: read-only badge r6, 12px 500. Status tones = dot + text on a 10% tint with a 1px ring of the same hue at 20%. */
 .tag {
+  --ds-tag-dot: var(--dsx-idle);
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
-  corner-shape: round;
-  padding: 1px 8px;
-  font-size: 11px;
-  line-height: 17px;
-  font-weight: 500;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--dsw-radius-xs);
+  font: 500 12px/16px var(--dsw-font-family);
   white-space: nowrap;
 }
 
-.tag[data-tone='outline'] {
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  color: var(--dsw-alias-label-tertiary);
+.tag[data-tone='outline'] { box-shadow: inset 0 0 0 1px var(--dsx-strong); color: var(--dsw-alias-label-secondary); }
+.tag[data-tone='solid'] { background: var(--dsw-alias-label-primary); color: var(--dsw-alias-label-primary-inverted); }
+.tag[data-tone='neutral'] { background: var(--dsx-neutral-soft); box-shadow: inset 0 0 0 1px var(--dsx-neutral-ring); color: var(--dsw-alias-label-secondary); }
+.tag[data-tone='quiet'] { padding-inline: 0; color: var(--dsw-alias-label-tertiary); }
+
+.tag[data-tone='success'],
+.tag[data-tone='info'],
+.tag[data-tone='warning'],
+.tag[data-tone='danger'] { padding-inline-start: 7px; }
+
+.tag[data-tone='success']::before,
+.tag[data-tone='info']::before,
+.tag[data-tone='warning']::before,
+.tag[data-tone='danger']::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--ds-tag-dot);
 }
 
-.tag[data-tone='solid'] {
-  background: var(--dsw-alias-label-primary);
-  color: var(--dsw-alias-bg-layer-3);
-}
-
-.tag[data-tone='neutral'] {
-  background: var(--dsw-alias-bg-module-platform);
-  color: var(--dsw-alias-label-secondary);
-}
-
-.tag[data-tone='quiet'] {
-  color: var(--dsw-alias-label-tertiary);
-}
-
-/* Status tones tint their own color for the fill, so a palette change moves
- * fill and text together and neither needs a second token. The tint is 10%,
- * except `warning`, which keeps the 12% the plugin inventory's conditional
- * tag shipped with — matching it is what makes this a pure consolidation. */
-.tag[data-tone='success'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent);
-  color: var(--dsw-alias-state-success-primary);
-}
-
-.tag[data-tone='info'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.tag[data-tone='warning'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent);
-  color: var(--dsw-alias-state-warn-primary);
-}
-
-.tag[data-tone='danger'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
-  color: var(--dsw-alias-state-error-primary);
-}
+.tag[data-tone='success'] { --ds-tag-dot: var(--dsx-success-dot); background: var(--dsw-alias-state-success-tertiary); box-shadow: inset 0 0 0 1px var(--dsx-success-ring); color: var(--dsw-alias-state-success-primary); }
+.tag[data-tone='info'] { --ds-tag-dot: var(--dsx-info-dot); background: var(--dsw-alias-state-info-tertiary); box-shadow: inset 0 0 0 1px var(--dsx-info-ring); color: var(--dsw-alias-state-info-primary); }
+.tag[data-tone='warning'] { --ds-tag-dot: var(--dsx-warn-dot); background: var(--dsw-alias-state-warn-tertiary); box-shadow: inset 0 0 0 1px var(--dsx-warn-ring); color: var(--dsw-alias-state-warn-label); }
+.tag[data-tone='danger'] { --ds-tag-dot: var(--dsx-danger-dot); background: var(--dsw-alias-state-error-tertiary); box-shadow: inset 0 0 0 1px var(--dsx-danger-ring); color: var(--dsw-alias-state-error-primary); }

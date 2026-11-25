@@ -57,7 +57,7 @@ export interface CharterResolver {
    * @param personaPage - persona page of the resident the operation changes.
    * @returns the verdict; anything but `accepted` refuses the operation.
    */
-  verifyApproval?(approval: ApprovalRef, personaPage: PageRef): ApprovalVerdict | Promise<ApprovalVerdict>
+  verifyApproval?(approval: ApprovalRef, personaPage: PageRef): ApprovalVerdict | undefined | Promise<ApprovalVerdict | undefined>
 }
 
 /**

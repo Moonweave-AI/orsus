@@ -39,3 +39,5 @@ export type { RequestDefaults } from './types.ts'
 
 export { catalogModelInfo } from './model-info.ts'
 export { registerCantiluneProvider } from './host.ts'
+export { LISTING_TIMEOUT, modelListingEndpoint, parseModelListing, requestModelListing } from './listing.ts'
+export type { ListedCapabilities, ListedFacts, ListingEntry, ModelListing } from './listing.ts'

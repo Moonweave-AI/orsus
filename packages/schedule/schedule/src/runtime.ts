@@ -7,9 +7,10 @@ declare module '@moonweaveai/dsh-llm' {
   }
 }
 import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
 import type {} from '@moonweaveai/dsh-api-session-controller'
 import { isRecurringScheduleRecord, renderReminderFraming, renderRecurringReminderBatchFraming, resolveRecurringOccurrence } from './domain.ts'
-import type { DeliveryRetentionBounds, RecurringScheduleRecord } from './types.ts'
+import type { DeliveryRetentionBounds, RecurringScheduleRecord, ScheduleDeliveryReceipt } from './types.ts'
 import type { ScheduleTask } from './storage.ts'
 import { appendDelivery } from './delivery-history.ts'
 
@@ -77,6 +78,32 @@ export class ScheduleRuntime {
     await this.running?.catch(() => undefined)
   }
 
+  /**
+   * Deliver one manually admitted task. The service holds the dispatch queue and durable admission marker.
+   * @param task - current task.
+   * @returns the task with its new receipt and preserved recurring target.
+   */
+  async deliverNow(task: ScheduleTask): Promise<ScheduleTask> {
+    const resolved = await this.ctx.sessionController.resolveAgent(task.sessionId)
+    if ('error' in resolved) throw resolved.error
+    const scheduledAt = new Date(Date.now()).toISOString()
+    const { record } = task
+    const recurring = isRecurringScheduleRecord(record)
+    const text = recurring ? renderRecurringReminderBatchFraming([{ record, occurrenceAt: scheduledAt }])
+      : renderReminderFraming({ ...record, scheduledAt })
+    const receipt = await this.enqueue(resolved.agent, text)
+    const { paused, ...rest } = task
+    const next = recurring ? { ...rest, ...(paused === true ? { paused } : {}) } : { ...rest, status: 'inactive' as const }
+    return { ...next, ...appendDelivery(task, { scheduledAt, ...receipt }, this.retention) }
+  }
+
+  private async enqueue(agent: Agent, text: string): Promise<Omit<ScheduleDeliveryReceipt, 'scheduledAt'>> {
+    const message = createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'schedule' } })
+    agent.followup(message)
+    if (!await this.ctx.sessions.flush(agent.session)) throw new Error('Session persistence did not acknowledge the reminder')
+    return { deliveredAt: new Date(Date.now()).toISOString(), messageId: message.id }
+  }
+
   private clearTimer(): void {
     if (this.timer !== undefined) clearTimeout(this.timer)
     this.timer = undefined
@@ -87,7 +114,7 @@ export class ScheduleRuntime {
     const failed = new Set<string>()
     const handled = new Set<string>()
     const scanNow = Date.now()
-    const due = this.tasks().filter(task => task.status === 'active' && Date.parse(task.record.scheduledAt) <= scanNow)
+    const due = this.tasks().filter(task => timerEligible(task) && Date.parse(task.record.scheduledAt) <= scanNow)
     for (const task of due) {
       if (this.stopping) return
       if (handled.has(task.record.id)) continue
@@ -116,18 +143,11 @@ export class ScheduleRuntime {
             record: member.record, occurrenceAt: occurrence.occurrenceAt,
           })))
           : renderReminderFraming(task.record)
-        const message = createUserMessage({
-          content: [{ type: 'text', text }], source: { kind: 'schedule' },
-        })
-        // followup synchronously appends the inbox splice before flush observes the Session.
-        resolved.agent.followup(message)
-        const flushed = await this.ctx.sessions.flush(resolved.agent.session)
-        if (!flushed) throw new Error('Session persistence did not acknowledge the reminder')
-        const deliveredAt = new Date(Date.now()).toISOString()
+        const receipt = await this.enqueue(resolved.agent, text)
         if (!isRecurringScheduleRecord(task.record)) {
           await this.commit({
             ...task, status: 'inactive',
-            ...appendDelivery(task, { scheduledAt: task.record.scheduledAt, deliveredAt, messageId: message.id }, this.retention),
+            ...appendDelivery(task, { scheduledAt: task.record.scheduledAt, ...receipt }, this.retention),
           })
           committed.add(task.record.id)
         }
@@ -136,7 +156,7 @@ export class ScheduleRuntime {
             ...member,
             record: { ...member.record, scheduledAt: occurrence.nextScheduledAt ?? occurrence.occurrenceAt },
             status: occurrence.nextScheduledAt === undefined ? 'inactive' : 'active',
-            ...appendDelivery(member, { scheduledAt: occurrence.occurrenceAt, deliveredAt, messageId: message.id }, this.retention),
+            ...appendDelivery(member, { scheduledAt: occurrence.occurrenceAt, ...receipt }, this.retention),
           })
           committed.add(member.record.id)
         }
@@ -152,7 +172,7 @@ export class ScheduleRuntime {
       }
     }
     if (this.stopping) return
-    const next = this.tasks().filter(task => task.status === 'active' && !failed.has(task.record.id))
+    const next = this.tasks().filter(task => timerEligible(task) && !failed.has(task.record.id))
       .reduce<number | undefined>((at, task) => {
         const target = Date.parse(task.record.scheduledAt)
         return at === undefined ? target : Math.min(at, target)
@@ -163,4 +183,10 @@ export class ScheduleRuntime {
       this.timer.unref()
     }
   }
+}
+
+
+function timerEligible(task: ScheduleTask): boolean {
+  return task.status === 'active' && task.paused !== true && task.trashed !== true
+    && (task.manualRun?.state !== 'unconfirmed' || isRecurringScheduleRecord(task.record))
 }

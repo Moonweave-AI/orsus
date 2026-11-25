@@ -7,7 +7,7 @@ import z from '@moonweaveai/schemastery'
 
 /** Space selected by the Host operator for these organization pages. */
 export interface OrganizationAccessConfig {
-  /** Exact Space id. An absent binding disables organization data access. */
+  /** Exact Space id. A local profile may supply the binding when this is absent. */
   readonly spaceId?: string | null
 }
 
@@ -17,19 +17,30 @@ export const organizationAccessConfig = z.object({
 })
 
 /**
- * Check that the verified identity is a current human member of the bound Space.
+ * Check that the verified identity is a current human member of its Space.
  * @param registry - Space registry owning current human memberships.
- * @param config - Host deployment binding.
  * @param member - verified Connection peer identity.
- * @returns whether the requested Space may access the Host organization.
+ * @returns whether the verified identity is still an active human member.
  */
-export function isOrganizationMember(
-  registry: Context['spaceRegistry'], config: OrganizationAccessConfig, member: VerifiedSpaceMember,
+export function isActiveHumanSpaceMember(
+  registry: Context['spaceRegistry'], member: VerifiedSpaceMember,
 ): boolean {
-  if (config.spaceId !== member.spaceId) return false
   const principal = registry.getPrincipal(member.principalId)
   return (principal?.kind === 'local-user' || principal?.kind === 'account')
     && registry.listMembers(member.spaceId).some(row => row.principalId === member.principalId && row.status === 'active')
+}
+
+/**
+ * Check the configured organization Space and the local profile binding.
+ * @param ctx - Host context where a profile may publish a local binding.
+ * @param config - optional explicit organization Space.
+ * @param member - authenticated active human Space member.
+ * @returns whether the member matches each configured binding. An enabled local binding must resolve.
+ */
+export function matchesOrganizationSpace(ctx: Context, config: OrganizationAccessConfig, member: VerifiedSpaceMember): boolean {
+  const binding = ctx.get('localOrganizationSpace')
+  if (binding === undefined) return config.spaceId === member.spaceId
+  return (config.spaceId == null || config.spaceId === member.spaceId) && binding.readOwner()?.spaceId === member.spaceId
 }
 
 /**

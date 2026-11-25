@@ -42,6 +42,7 @@ import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-client-connection/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { ScheduleCatalogEntry, ScheduleDeliveryHistoryRequest, ScheduleId, ScheduleUpdateRequest } from '@moonweaveai/dsh-schedule/client'
+import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { AutomationRuleRegistry } from './automation-rules.ts'
 import { createCatalogSource, type CatalogDeleteOutcome, type CatalogInjected } from './catalog-source.ts'
 import { createDeleteToastSource, ScheduleDeleteToast } from './DeleteToast.tsx'
@@ -73,6 +74,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Holder of the rule provider that lists rule-based automations in the Automations page. */
     scheduleAutomationRules: AutomationRuleRegistry
+    /** Open the scheduled automation creator without submitting an instruction or saving a schedule. */
+    uiNewAutomation: () => boolean
   }
 }
 
@@ -101,6 +104,15 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-schedule: dictionaries')
   ctx.effect(() => ctx.locale.register(MANAGER_NS, { zh: managerZh, en: managerEn }), 'ui-schedule: manager dictionaries')
   const t = ctx.locale.bind(MANAGER_NS)
+  const openScheduleCreator = (): boolean => {
+    const layout = ctx.get('layout')
+    if (layout === undefined) ctx.uiWorkspace.startSession()
+    else ctx.uiWorkspace.startSession(undefined, { source: {
+      id: PANEL_ID, label: t('panel'), restore: () => { layout.selectPanel(PANEL_ID) },
+    }, label: t('empty.action') })
+    return true
+  }
+  ctx.effect(() => ctx.provide('uiNewAutomation', openScheduleCreator), 'ui-schedule: new automation command')
   // Built at apply's top level, as the right-Sidebar tab registry is: a registry
   // other plugins register into cannot be hosted by an effect-internal scope.
   const rules = new AutomationRuleRegistry()
@@ -161,6 +173,21 @@ export function apply(ctx: ClientContext): void {
     onUpdateTiming: updateTask,
     loadHistory,
     onOpenSession: openSession,
+    onRunNow: async (task) => {
+      try {
+        const result = await ctx.remote.schedule.runNow({
+          id: task.id,
+          sessionId: task.sessionId,
+          requestId: randomUUID(),
+          ...(task.manualRun === undefined ? {} : { expectedRunId: task.manualRun.requestId }),
+        })
+        return result.ok ? result.value.state : 'unconfirmed'
+      } catch {
+        return 'unconfirmed'
+      } finally {
+        await manager.onRetry(manager.hooks.catalog.getSnapshot().readRequest)
+      }
+    },
   }
   // The Sidebar persists a tab's layout record and not its navigation
   // parameters, so this page type keeps the task it last showed per Session and
@@ -189,8 +216,27 @@ export function apply(ctx: ClientContext): void {
     inject: (): TaskManagerInjected => ({
       ...detail,
       rules,
-      // The page has no creation form: a new reminder starts in a Session.
-      onNewTask: () => { ctx.uiWorkspace.startSession() },
+      onSetScheduleTrashed: async (task, trashed) => {
+        try {
+          const result = await ctx.remote.schedule.setTrashed({ sessionId: task.sessionId, id: task.id, trashed })
+          return result.ok && result.value.stored
+        } finally {
+          await manager.onRetry(manager.hooks.catalog.getSnapshot().readRequest)
+        }
+      },
+      onSetSchedulePaused: async (task, paused) => {
+        try {
+          const result = await ctx.remote.schedule.setPaused({ sessionId: task.sessionId, id: task.id, paused })
+          await manager.onRetry(manager.hooks.catalog.getSnapshot().readRequest)
+          if (!result.ok) return t('catalog.scheduleUpdateFailed')
+          if (result.value.changed) return null
+          return result.value.code === 'schedule_ended' ? t('catalog.scheduleEnded') : t('catalog.scheduleUpdateFailed')
+        } catch {
+          await manager.onRetry(manager.hooks.catalog.getSnapshot().readRequest)
+          return t('catalog.scheduleUpdateFailed')
+        }
+      },
+      onNewTask: openScheduleCreator,
     }),
   }, TaskManagerPage))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

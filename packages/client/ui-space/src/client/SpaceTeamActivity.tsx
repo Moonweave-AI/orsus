@@ -28,10 +28,13 @@ type ActivityProps = Pick<PropsRuntime<'main'>, 'useResource'> & Pick<SpaceInjec
  * @param props - current actor, optional member and saved-view filters, shared resource reader, and navigation callbacks.
  * @returns the dated activity timeline with retained transport failures and retry.
  */
-export function SpaceTeamActivity({ spaceId, actorId, memberId, filters, actorKinds, saveFilters, ...props }: ActivityProps & {
+export function SpaceTeamActivity({
+  spaceId, actorId, memberId, filters, actorKinds, saveFilters, targetPageIds, ...props
+}: ActivityProps & {
   readonly spaceId: string
   readonly actorId: string
   readonly memberId: string | undefined
+  readonly targetPageIds?: readonly string[]
   readonly filters?: ActivityViewConfig
   readonly actorKinds?: SpaceActivityContext['actorKinds']
   readonly saveFilters?: (filters: ActivityViewConfig) => Promise<boolean>
@@ -39,8 +42,11 @@ export function SpaceTeamActivity({ spaceId, actorId, memberId, filters, actorKi
   const options = memberId === undefined ? {} : { memberId }
   const nextAddress = (cursor: string): string => teamAddress(spaceId, actorId, 'activity', { ...options, cursor })
   const address = teamAddress(spaceId, actorId, 'activity', options)
-  const matches = filters === undefined ? undefined : (item: TeamActivity) => matchesActivity(item, filters,
-    actorKinds !== undefined && Object.hasOwn(actorKinds, item.actorId) ? actorKinds[item.actorId] : undefined)
+  const targets = targetPageIds === undefined ? undefined : new Set(targetPageIds)
+  const matches = filters === undefined && targets === undefined ? undefined : (item: TeamActivity) =>
+    (targets === undefined || item.target !== null && targets.has(item.target.pageId)) && (filters === undefined
+      || matchesActivity(item, filters,
+        actorKinds !== undefined && Object.hasOwn(actorKinds, item.actorId) ? actorKinds[item.actorId] : undefined))
   return <div className={css.feed}>
     {filters === undefined || saveFilters === undefined ? null : <SpaceActivityFilters key={address} filters={filters}
       members={props.members} t={props.t} save={saveFilters} />}

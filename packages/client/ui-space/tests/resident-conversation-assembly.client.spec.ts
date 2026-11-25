@@ -163,6 +163,10 @@ test('follows resident evidence and preserves newer navigation over pending auth
     expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
 
     const sidebar = web.getByRole('navigation', { name: en['nav.label'] })
+    const section = sidebar.querySelector(':scope > section[aria-label]')
+    if (!(section instanceof HTMLElement)) throw new Error('The Space section did not mount')
+    const toggle = within(section).getByRole('button', { name: section.getAttribute('aria-label') ?? '' })
+    if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle)
     const newest = within(sidebar).getByRole('button', { name: document.page.title })
     fireEvent.click(newest)
     expect(await web.findByText('The stored calibration result is 3 ms.', {}, { timeout: 5000 })).toBeDefined()

@@ -25,11 +25,11 @@ Open the command palette from the sidebar, the keyboard, or the composer. Jump t
 <a id="use-this-package"></a>
 ## Use this package
 
-The flat **Search or enter a command** row occupies `sidebar.command`. Its trailing hint uses the effective **Search sessions** shortcut, and collapsed navigation keeps the icon and tooltip. **Navigate** jumps to the Conversation or a sidebar page. **Create** starts a new Session or opens a task draft when the task service is available. **Commands** runs actions for the current Session. **Search** finds authorized Space pages and Session titles and messages.
+The flat **Search or jump to…** row occupies `sidebar.command`. Its trailing hint uses the effective **Search sessions** shortcut, and collapsed navigation keeps the icon and tooltip. **Go to** jumps to the Conversation or a sidebar page. **Create** opens the installed task, project, automation, Session, and agent hiring flows. Each opens its owning form or draft. The same menu also toggles the sidebar and light or dark appearance. When Home capture is available, typing a title offers to capture it in the Inbox project. **Commands** runs actions for the current Session. **Search** finds authorized Space pages and Session titles and messages.
 
 Enable the package as a Web Client plugin. It has no configuration fields. Open or close the palette with the existing Search sessions binding. Its defaults are Mod+K on Desktop and Mod+Alt+K on macOS and Windows Web. Linux Web leaves it unbound until configured. The keyboard reference lets you change the binding. You can also type `/palette` in the composer. The workspace Search button opens the sidebar search.
 
-The search field takes focus on open and focus returns to the previous control on close. Arrow Up and Arrow Down move the highlight and wrap, Enter runs the highlighted row, Tab and Shift+Tab switch the section pill, and Escape closes. Enter during IME composition does nothing. A leading `#`, `+`, `>`, or `?` limits the query to Navigate, Create, Commands, or Search. Typing ranks rows by title, description, and keywords. A row shows the effective keys of its shortcut command, so a rebound or removed key appears correctly. The dialog hides key hints in narrow or short windows.
+The search field takes focus on open and focus returns to the previous control on close. Arrow Up and Arrow Down move the highlight, Enter runs the highlighted row, Tab and Shift+Tab switch the section pill, and Escape closes the palette. In Ask, Escape clears the question first. Enter during IME composition does nothing. A leading `#`, `+`, `>`, or `?` limits the query to Navigate, Create, Commands, or Search. Typing ranks rows by title, description, and keywords. A row shows the effective keys of its shortcut command, so a rebound or removed key appears correctly. Wide layouts preview the highlighted result. Narrow layouts keep the list and hide the preview and key hints.
 
 If a row fails and the palette has not been reopened, it restores the previous query and shows "That item could not run. Try again." If some search sources reject, the palette shows the results it has and a notice that results may be incomplete. While a new search runs, the palette keeps current title matches available.
 
@@ -99,7 +99,7 @@ None.
 - **Space search** — Without a bound Space member, only titles from the active authorized Space are searchable.
 - **Accessibility** — The palette keeps focus in the search field, so the filter pills are mouse targets and Tab cycles them. Result rows are options of one listbox without separate focus stops. Screen-reader announcements of result counts and search progress are limited to the status text the palette already shows.
 - **Commands** — The palette lists eligible client contributions. The composer handles Host commands and their argument inputs.
-- **Prefix modes** — A mode owns the area below the search field. Arrow keys, Enter, and Tab do not move the row highlight or the section pills while it is active.
+- **Prefix modes** — A mode owns the area below the search field. When a plugin registers the `@` mode, the palette exposes it as an Ask tab. The mode owns Enter and arrow keys, and Tab can switch to another section.
 
 <a id="dev-note"></a>
 ### Dev Note

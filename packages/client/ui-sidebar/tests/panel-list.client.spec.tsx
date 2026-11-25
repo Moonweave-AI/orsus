@@ -48,7 +48,7 @@ async function bench(collapsed = false) {
   await runtime.mount({
     inject: ['slots'],
     apply(ctx: Context) {
-      ctx.provide('shortcuts', { catalog: createSnapshotStore([]) } as never)
+      ctx.provide('shortcuts', { catalog: createSnapshotStore([]), registerFixed: () => () => {}, observeFixedInput: () => () => {} } as never)
       ctx.provide('layout', layout)
       ctx.provide('uiWorkspace', { startSession: vi.fn() } as never)
       ctx.provide('locale', locale)
@@ -121,6 +121,25 @@ async function mountPanels(runtime: SlotTestRuntime, locale: LocaleRuntime, beta
 }
 
 describe('sidebar global panels', () => {
+  it('associates a late attention count with only its matching panel', async () => {
+    const { runtime, locale, view } = await bench()
+    await mountPanels(runtime, locale)
+    const row = view.getByRole('button', { name: 'Alpha panel' })
+    expect(row.getAttribute('aria-describedby')).toBeNull()
+    const attention = await runtime.mount({
+      inject: ['slots'],
+      apply(ctx: Context) {
+        ctx.slots.inject('sidebar.panel.badge', () => ctx.slots.register({
+          name: 'sidebar.panel.badge', id: ALPHA,
+        }, () => <span>3</span>))
+      },
+    })
+    expect(await view.findByRole('button', { name: 'Alpha panel', description: '3' })).toBe(row)
+    expect(view.getByRole('button', { name: 'Beta panel' }).getAttribute('aria-describedby')).toBeNull()
+    await attention.dispose()
+    await waitFor(() => { expect(row.getAttribute('aria-describedby')).toBeNull() })
+  })
+
   it('adds late registrations, removes each plugin contribution, and leaves no empty panel-list DOM', async () => {
     const { runtime, locale, view } = await bench()
     expect(runtime.slots.entries('sidebar.panellist')).toEqual([])

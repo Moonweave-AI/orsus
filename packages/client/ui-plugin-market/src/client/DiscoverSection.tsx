@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Button, IconChevronDownOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular,
   IconSlidersTwoOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular, Input, Menu, Modal, Pill,
-  PluginArtworkDefault, StateDot, Tag, Tooltip,
+  IconSparkleRegular, PluginArtworkDefault, Sheet, StateDot, Switch, Tag, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { MarketCompatibility, MarketListingEntry, MarketListingVersion, MarketSearchResult, MarketSort } from '@moonweaveai/dsh-api-remotes/client'
@@ -107,7 +107,7 @@ function EntryAction({ entry, title, t, onInstall, onOpenInstalled }: {
   return <Button variant="outline" size="sm" aria-label={t('installTitle', { name: title })} onClick={() => { onInstall(version) }}>{t('install')}</Button>
 }
 
-function EntryCard({ entry, t, face, language, labels, onOpen, onInstall, onOpenInstalled }: {
+function EntryCard({ entry, t, face, language, labels, onOpen, onInstall, onOpenInstalled, control }: {
   readonly entry: MarketListingEntry
   readonly t: Translate
   readonly face: DiscoverActions
@@ -116,27 +116,35 @@ function EntryCard({ entry, t, face, language, labels, onOpen, onInstall, onOpen
   readonly onOpen: () => void
   readonly onInstall: (version: MarketListingVersion) => void
   readonly onOpenInstalled: () => void
+  readonly control: ReturnType<NonNullable<DiscoverSectionProps['installedBundle']>>
 }): ReactNode {
   const title = entryTitle(entry, face)
   const version = presentedVersion(entry)
   const date = formatDate(version.publishTimestamp, language, 'medium')
   return (
     <li className={css.card} data-market-entry={entry.name}>
-      <span className={css.icon} aria-hidden="true"><MarketIcon src={entry.icon} size={ICON} /></span>
-      <div className={css.main}>
-        <div className={css.titleRow}>
-          <button type="button" className={css.cardOpen} aria-label={t('openEntry', { name: title })} onClick={onOpen}>{title}</button>
-          {labels.filter(label => entry.metadata.labels.includes(label.id)).map(label => <Tag key={label.id}>{label.title}</Tag>)}
+      <div className={css.cardHead}>
+        <span className={css.icon} aria-hidden="true"><MarketIcon src={entry.icon} size={ICON} /></span>
+        <div className={css.main}>
+          <strong className={css.cardName}>{title}</strong>
+          <span className={css.meta}>
+            {entry.author === undefined
+              ? t('entryMeta', { version: version.version, date })
+              : t('entryMetaAuthor', { version: version.version, author: entry.author, date })}
+          </span>
         </div>
-        {entry.description === undefined ? null : <span className={css.description}>{face.resolveText(entry.description)}</span>}
-        <span className={css.meta}>
-          {entry.author === undefined
-            ? t('entryMeta', { version: version.version, date })
-            : t('entryMetaAuthor', { version: version.version, author: entry.author, date })}
-        </span>
+      </div>
+      {entry.description === undefined ? null : <span className={css.description}>{face.resolveText(entry.description)}</span>}
+      <div className={css.titleRow}>
+        {labels.filter(label => entry.metadata.labels.includes(label.id)).map(label => <Tag key={label.id}>{label.title}</Tag>)}
       </div>
       <div className={css.cardEnd}>
-        <EntryAction entry={entry} title={title} t={t} onInstall={onInstall} onOpenInstalled={onOpenInstalled} />
+        {control === undefined ? <EntryAction entry={entry} title={title} t={t} onInstall={onInstall} onOpenInstalled={onOpenInstalled} /> :
+          <div className={css.enable}>
+            <span>{t(control.enabled ? 'enabled' : 'disabled')}</span>
+            <Switch checked={control.enabled} disabled={control.disabled} title={control.title} onChange={control.setEnabled} label={t('enable', { name: title })} />
+          </div>}
+        <Button className={css.cardOpen} variant="ghost" size="sm" aria-label={t('openEntry', { name: title })} onClick={onOpen}>{t('detail')}</Button>
       </div>
     </li>
   )
@@ -202,72 +210,74 @@ function EntryDetail({ entry, listing, t, face, language, onBack, onInstall, onO
     .filter(label => entry.metadata.labels.includes(label.id))
   const { compatibility } = version
   return (
-    <div className={css.detail} data-market-detail={entry.name}>
-      <button type="button" className={css.crumb} onClick={onBack}>
-        <IconChevronDownOutlineRegular className={css.crumbIcon} aria-hidden="true" />
-        <span>{t('backToList')}</span>
-      </button>
-      <div className={css.detailHead}>
-        <span className={css.icon} aria-hidden="true"><MarketIcon src={entry.icon} size={ICON} /></span>
-        <div className={css.main}>
-          <div className={css.titleRow}>
-            <h3 className={css.detailTitle}>{title}</h3>
-            <Tag tone="neutral">{version.version}</Tag>
+    <Sheet open title={title} closeLabel={t('close')} onClose={onBack}>
+      <div className={css.detail} data-market-detail={entry.name}>
+        <button type="button" className={css.crumb} onClick={onBack}>
+          <IconChevronDownOutlineRegular className={css.crumbIcon} aria-hidden="true" />
+          <span>{t('backToList')}</span>
+        </button>
+        <div className={css.detailHead}>
+          <span className={css.icon} aria-hidden="true"><MarketIcon src={entry.icon} size={ICON} /></span>
+          <div className={css.main}>
+            <div className={css.titleRow}>
+              <h3 className={css.detailTitle}>{title}</h3>
+              <Tag tone="neutral">{version.version}</Tag>
+            </div>
+            {title === entry.name ? null : <span className={css.meta}>{entry.name}</span>}
           </div>
-          {title === entry.name ? null : <span className={css.meta}>{entry.name}</span>}
+          <EntryAction entry={entry} title={title} t={t} onInstall={onInstall} onOpenInstalled={onOpenInstalled} />
         </div>
-        <EntryAction entry={entry} title={title} t={t} onInstall={onInstall} onOpenInstalled={onOpenInstalled} />
+        {entry.description === undefined ? null : <p className={css.detailDescription}>{face.resolveText(entry.description)}</p>}
+        {compatibility.compatible ? null : (
+          <p className={css.notice} role="note">
+            <IconWarningOutlineRegular size={14} aria-hidden="true" />
+            <span>
+              {compatibility.exempted
+                ? t('exempted')
+                : t('incompatible', { runtime: compatibility.runtimeVersion, range: Object.values(compatibility.requirements).join(' ') })}
+            </span>
+          </p>
+        )}
+        <section className={css.detailSection}>
+          <h4 className={css.sectionTitle}>{t('factSource')}</h4>
+          <dl className={css.facts}>
+            {entry.author === undefined ? null : <div><dt>{t('factAuthor')}</dt><dd>{entry.author}</dd></div>}
+            {entry.homepage === undefined ? null : (
+              <div>
+                <dt>{t('factHomepage')}</dt>
+                <dd><a className={css.link} href={entry.homepage} target="_blank" rel="noopener noreferrer">{entry.homepage}</a></dd>
+              </div>
+            )}
+            {entry.repository === undefined ? null : (
+              <div>
+                <dt>{t('factSourceCode')}</dt>
+                <dd>
+                  <a className={css.link} href={entry.repository.url} target="_blank" rel="noopener noreferrer">{entry.repository.url}</a>
+                  {entry.repository.directory === undefined ? null : <> <code>{entry.repository.directory}</code></>}
+                </dd>
+              </div>
+            )}
+            {sourceFacts(entry.name, version).map(fact => (
+              <div key={fact.kind}><dt>{t(FACT_KEYS[fact.kind])}</dt><dd><code>{fact.value}</code></dd></div>
+            ))}
+            <div><dt>{t('factPublished')}</dt><dd>{date}</dd></div>
+            {category === undefined ? null : <div><dt>{t('factCategory')}</dt><dd>{face.resolveText(category.title)}</dd></div>}
+            {labels.length === 0 ? null : (
+              <div><dt>{t('factLabels')}</dt><dd className={css.tags}>{labels.map(label => <Tag key={label.id}>{label.title}</Tag>)}</dd></div>
+            )}
+            <div><dt>{t('factMarket')}</dt><dd>{face.resolveText(listing.title)}</dd></div>
+          </dl>
+        </section>
+        <section className={css.detailSection}>
+          <h4 className={css.sectionTitle}>{t('versionsTitle')}</h4>
+          <ul className={css.versions} aria-label={t('versionsLabel', { name: title })}>
+            {entry.versions.map(item => (
+              <VersionRow key={item.version} entry={entry} version={item} title={title} t={t} language={language} onInstall={onInstall} />
+            ))}
+          </ul>
+        </section>
       </div>
-      {entry.description === undefined ? null : <p className={css.detailDescription}>{face.resolveText(entry.description)}</p>}
-      {compatibility.compatible ? null : (
-        <p className={css.notice} role="note">
-          <IconWarningOutlineRegular size={14} aria-hidden="true" />
-          <span>
-            {compatibility.exempted
-              ? t('exempted')
-              : t('incompatible', { runtime: compatibility.runtimeVersion, range: Object.values(compatibility.requirements).join(' ') })}
-          </span>
-        </p>
-      )}
-      <section className={css.detailSection}>
-        <h4 className={css.sectionTitle}>{t('factSource')}</h4>
-        <dl className={css.facts}>
-          {entry.author === undefined ? null : <div><dt>{t('factAuthor')}</dt><dd>{entry.author}</dd></div>}
-          {entry.homepage === undefined ? null : (
-            <div>
-              <dt>{t('factHomepage')}</dt>
-              <dd><a className={css.link} href={entry.homepage} target="_blank" rel="noopener noreferrer">{entry.homepage}</a></dd>
-            </div>
-          )}
-          {entry.repository === undefined ? null : (
-            <div>
-              <dt>{t('factSourceCode')}</dt>
-              <dd>
-                <a className={css.link} href={entry.repository.url} target="_blank" rel="noopener noreferrer">{entry.repository.url}</a>
-                {entry.repository.directory === undefined ? null : <> <code>{entry.repository.directory}</code></>}
-              </dd>
-            </div>
-          )}
-          {sourceFacts(entry.name, version).map(fact => (
-            <div key={fact.kind}><dt>{t(FACT_KEYS[fact.kind])}</dt><dd><code>{fact.value}</code></dd></div>
-          ))}
-          <div><dt>{t('factPublished')}</dt><dd>{date}</dd></div>
-          {category === undefined ? null : <div><dt>{t('factCategory')}</dt><dd>{face.resolveText(category.title)}</dd></div>}
-          {labels.length === 0 ? null : (
-            <div><dt>{t('factLabels')}</dt><dd className={css.tags}>{labels.map(label => <Tag key={label.id}>{label.title}</Tag>)}</dd></div>
-          )}
-          <div><dt>{t('factMarket')}</dt><dd>{face.resolveText(listing.title)}</dd></div>
-        </dl>
-      </section>
-      <section className={css.detailSection}>
-        <h4 className={css.sectionTitle}>{t('versionsTitle')}</h4>
-        <ul className={css.versions} aria-label={t('versionsLabel', { name: title })}>
-          {entry.versions.map(item => (
-            <VersionRow key={item.version} entry={entry} version={item} title={title} t={t} language={language} onInstall={onInstall} />
-          ))}
-        </ul>
-      </section>
-    </div>
+    </Sheet>
   )
 }
 
@@ -360,15 +370,7 @@ function ConfirmDialog({ choice, t, face, onCancel, onConfirm }: {
 function ListSkeleton({ label }: { readonly label: string }): ReactNode {
   return (
     <ul className={css.cards} role="status" aria-label={label} aria-busy="true">
-      {[0, 1, 2, 3].map(index => (
-        <li key={index} className={css.card} aria-hidden="true">
-          <span className={`${css.icon} ${css.skeletonFill}`} />
-          <div className={css.main}>
-            <span className={`${css.skeletonBar} ${css.skeletonTitle} ${css.skeletonFill}`} />
-            <span className={`${css.skeletonBar} ${css.skeletonDescription} ${css.skeletonFill}`} />
-          </div>
-        </li>
-      ))}
+      {[0, 1, 2, 3, 4, 5].map(index => <li key={index} className={css.skeletonCard} aria-hidden="true" />)}
     </ul>
   )
 }
@@ -386,7 +388,7 @@ function unfiltered(query: DiscoverQuery): boolean {
   return query.text.trim() === '' && query.category === null && query.labels.length === 0
 }
 
-function Browser({ state, listing, t, face, language, onInstall, openPackage }: {
+function Browser({ state, listing, t, face, language, onInstall, openPackage, installedCount, installedBundle, choosing }: {
   readonly state: DiscoverState
   readonly listing: ListingState
   readonly t: Translate
@@ -394,6 +396,9 @@ function Browser({ state, listing, t, face, language, onInstall, openPackage }: 
   readonly language: string
   readonly onInstall: (choice: InstallChoice) => void
   readonly openPackage: (name: string) => void
+  readonly installedCount: number | undefined
+  readonly installedBundle: DiscoverSectionProps['installedBundle']
+  readonly choosing: boolean
 }): ReactNode {
   const { query, value } = listing
   const [text, setText] = useState(query.text)
@@ -411,12 +416,12 @@ function Browser({ state, listing, t, face, language, onInstall, openPackage }: 
   }), [value, face, language])
   // A reload keeps the opened plugin current while its page is loaded.
   const openEntry = opened === null ? undefined : value?.entries.find(entry => entry.name === opened.name) ?? opened
-  if (openEntry !== undefined && value !== null) {
-    return (
+  const detail = openEntry !== undefined && value !== null && !choosing
+    ? (
       <EntryDetail entry={openEntry} listing={value} t={t} face={face} language={language} onBack={() => { setOpened(null) }}
         onInstall={(version) => { onInstall({ entry: openEntry, version }) }} onOpenInstalled={() => { openPackage(openEntry.name) }} />
     )
-  }
+    : null
   const selected = state.indexes.find(index => index.url === listing.url) ?? { url: listing.url }
   const market = indexLabel(selected, face.resolveText)
   const { sort } = query
@@ -451,100 +456,115 @@ function Browser({ state, listing, t, face, language, onInstall, openPackage }: 
   const busy = listing.status === 'loading' && value !== null
   return (
     <>
-      <div className={css.toolbar}>
-        <Menu open={menu === 'market'} onClose={() => { setMenu(null) }} portal autoFocus selectedId={listing.url}
-          items={state.indexes.map(index => ({ id: index.url, label: indexLabel(index, face.resolveText) }))}
-          footer={[{ id: 'manage', label: t('manageSources'), icon: <IconSlidersTwoOutlineRegular size={14} /> }]}
-          onSelect={(id) => {
-            setMenu(null)
-            if (id === 'manage') face.toggleSources()
-            else face.select(id)
-          }}
-          anchor={(
-            <Button variant="ghost" size="sm" className={css.marketButton} aria-haspopup="menu" aria-expanded={menu === 'market'}
-              aria-label={t('marketMenu', { market })} onClick={() => { toggleMenu('market') }}>
-              <span className={css.marketName}>{market}</span>
-              <IconChevronDownOutlineRegular size={12} aria-hidden="true" />
-            </Button>
-          )} />
-        <Input className={css.search as string} type="search" icon={<IconSearchOutlineRegular size={14} />} value={text}
-          placeholder={t('search')} aria-label={t('search')} onChange={(event) => { setText(event.target.value) }} />
-        {declarations.labels.length === 0 ? null : (
-          <Menu open={menu === 'filter'} onClose={() => { setMenu(null) }} portal autoFocus align="end" selectedIds={query.labels}
-            items={declarations.labels.map(item => ({ id: item.id, label: item.title }))}
+      <div className={css.browserContent} aria-hidden={openEntry !== undefined || choosing || undefined}>
+        <div className={css.hero}>
+          <div className={css.heroText}>
+            <h2>{t('heroTitle')}</h2>
+            <p>{t('heroDescription')}</p>
+            <div className={css.heroStats}>
+              {value !== null && listing.answered !== null && unfiltered(listing.answered) && <span><b>{value.total}</b>{t('availableCount')}</span>}
+              {installedCount !== undefined && <span><b>{installedCount}</b>{t('installedCount')}</span>}
+            </div>
+          </div>
+          <span className={css.heroArt} aria-hidden="true"><IconSparkleRegular size={30} /></span>
+        </div>
+        <div className={css.toolbar}>
+          <Menu open={menu === 'market'} onClose={() => { setMenu(null) }} portal autoFocus selectedId={listing.url}
+            items={state.indexes.map(index => ({ id: index.url, label: indexLabel(index, face.resolveText) }))}
+            footer={[{ id: 'manage', label: t('manageSources'), icon: <IconSlidersTwoOutlineRegular size={14} /> }]}
             onSelect={(id) => {
-              const labels = query.labels.includes(id) ? query.labels.filter(label => label !== id) : [...query.labels, id]
-              face.search({ ...query, labels })
+              setMenu(null)
+              if (id === 'manage') face.toggleSources()
+              else face.select(id)
             }}
             anchor={(
-              <Button variant="ghost" size="sm" aria-haspopup="menu" aria-expanded={menu === 'filter'}
-                icon={<IconSlidersTwoOutlineRegular size={13} />} onClick={() => { toggleMenu('filter') }}>
-                {query.labels.length === 0 ? t('filter') : t('filterCount', { count: String(query.labels.length) })}
+              <Button variant="ghost" size="sm" className={css.marketButton} aria-haspopup="menu" aria-expanded={menu === 'market'}
+                aria-label={t('marketMenu', { market })} onClick={() => { toggleMenu('market') }}>
+                <span className={css.marketName}>{market}</span>
+                <IconChevronDownOutlineRegular size={12} aria-hidden="true" />
               </Button>
             )} />
-        )}
-        <Menu open={menu === 'sort'} onClose={() => { setMenu(null) }} portal autoFocus align="end" selectedId={sortMenuId(sort)}
-          items={sortOptions}
-          {...directed
-            ? { footer: [{ id: 'direction', label: t(sort.direction === 'asc' ? 'switchToDescending' : 'switchToAscending') }] }
-            : {}}
-          onSelect={chooseSort}
-          anchor={(
-            <Button variant="ghost" size="sm" aria-haspopup="menu" aria-expanded={menu === 'sort'} onClick={() => { toggleMenu('sort') }}>
-              {t('sortBy', { sort: sortName })}
-              <IconChevronDownOutlineRegular size={12} aria-hidden="true" />
-            </Button>
-          )} />
-        <Tooltip label={t('refresh')} side="bottom" portal delayMs={500} focusDelayMs={500}>
-          <Button variant="ghost" size="sm" aria-label={t('refresh')} disabled={listing.status === 'loading'} onClick={face.refresh}
-            icon={busy ? <StateDot state="ongoing" /> : <IconRefreshOutlineRegular size={14} />} />
-        </Tooltip>
-      </div>
-      {declarations.categories.length === 0 ? null : (
-        <div className={css.categories} role="group" aria-label={t('categoriesLabel')}>
-          <Pill active={query.category === null} aria-pressed={query.category === null}
-            onClick={() => { face.search({ ...query, category: null }) }}>
-            {t('allCategories')}
-          </Pill>
-          {declarations.categories.map(item => (
-            <Pill key={item.id} active={query.category === item.id} aria-pressed={query.category === item.id}
-              onClick={() => { face.search({ ...query, category: item.id }) }}>
-              {item.title}
-            </Pill>
-          ))}
-        </div>
-      )}
-      {listing.failure === null ? null : (
-        <div className={css.failure}>
-          <p className={css.error} role="alert">
-            <StateDot state="error" />{t(FAILURE_KEYS[listing.failure])}
-          </p>
-          <Button variant="outline" size="sm" onClick={face.retry}>{t('retry')}</Button>
-        </div>
-      )}
-      {value === null
-        ? listing.status === 'loading' ? <ListSkeleton label={t('loading')} /> : null
-        : value.total === 0
-          // Results are published together with the query they answer.
-          ? <p className={css.muted}>{t(unfiltered(listing.answered as DiscoverQuery) ? 'emptyIndex' : 'noMatches')}</p>
-          : (
-            <>
-              <ul className={css.cards} aria-busy={busy}>
-                {value.entries.map(entry => (
-                  <EntryCard key={entry.name} entry={entry} t={t} face={face} language={language} labels={declarations.labels}
-                    onOpen={() => { setOpened(entry) }} onInstall={(version) => { onInstall({ entry, version }) }}
-                    onOpenInstalled={() => { openPackage(entry.name) }} />
-                ))}
-              </ul>
-              {value.nextOffset === null
-                ? null
-                : (
-                  <Button variant="outline" size="sm" className={css.more} disabled={listing.status !== 'ready'} onClick={face.more}>
-                    {t('showMore')}
-                  </Button>
-                )}
-            </>
+          <Input className={css.search as string} type="search" icon={<IconSearchOutlineRegular size={14} />} value={text}
+            placeholder={t('search')} aria-label={t('search')} onChange={(event) => { setText(event.target.value) }} />
+          {declarations.labels.length === 0 ? null : (
+            <Menu open={menu === 'filter'} onClose={() => { setMenu(null) }} portal autoFocus align="end" selectedIds={query.labels}
+              items={declarations.labels.map(item => ({ id: item.id, label: item.title }))}
+              onSelect={(id) => {
+                const labels = query.labels.includes(id) ? query.labels.filter(label => label !== id) : [...query.labels, id]
+                face.search({ ...query, labels })
+              }}
+              anchor={(
+                <Button variant="ghost" size="sm" aria-haspopup="menu" aria-expanded={menu === 'filter'}
+                  icon={<IconSlidersTwoOutlineRegular size={13} />} onClick={() => { toggleMenu('filter') }}>
+                  {query.labels.length === 0 ? t('filter') : t('filterCount', { count: String(query.labels.length) })}
+                </Button>
+              )} />
           )}
+          <Menu open={menu === 'sort'} onClose={() => { setMenu(null) }} portal autoFocus align="end" selectedId={sortMenuId(sort)}
+            items={sortOptions}
+            {...directed
+              ? { footer: [{ id: 'direction', label: t(sort.direction === 'asc' ? 'switchToDescending' : 'switchToAscending') }] }
+              : {}}
+            onSelect={chooseSort}
+            anchor={(
+              <Button variant="ghost" size="sm" aria-haspopup="menu" aria-expanded={menu === 'sort'} onClick={() => { toggleMenu('sort') }}>
+                {t('sortBy', { sort: sortName })}
+                <IconChevronDownOutlineRegular size={12} aria-hidden="true" />
+              </Button>
+            )} />
+          <Tooltip label={t('refresh')} side="bottom" portal delayMs={500} focusDelayMs={500}>
+            <Button variant="ghost" size="sm" aria-label={t('refresh')} disabled={listing.status === 'loading'} onClick={face.refresh}
+              icon={busy ? <StateDot state="ongoing" /> : <IconRefreshOutlineRegular size={14} />} />
+          </Tooltip>
+        </div>
+        {declarations.categories.length === 0 ? null : (
+          <div className={css.categories} role="group" aria-label={t('categoriesLabel')}>
+            <Pill active={query.category === null} aria-pressed={query.category === null}
+              onClick={() => { face.search({ ...query, category: null }) }}>
+              {t('allCategories')}
+            </Pill>
+            {declarations.categories.map(item => (
+              <Pill key={item.id} active={query.category === item.id} aria-pressed={query.category === item.id}
+                onClick={() => { face.search({ ...query, category: item.id }) }}>
+                {item.title}
+              </Pill>
+            ))}
+          </div>
+        )}
+        {listing.failure === null ? null : (
+          <div className={css.failure}>
+            <p className={css.error} role="alert">
+              <StateDot state="error" />{t(FAILURE_KEYS[listing.failure])}
+            </p>
+            <Button variant="outline" size="sm" onClick={face.retry}>{t('retry')}</Button>
+          </div>
+        )}
+        {value === null
+          ? listing.status === 'loading' ? <ListSkeleton label={t('loading')} /> : null
+          : value.total === 0
+          // Results are published together with the query they answer.
+            ? <p className={css.muted}>{t(unfiltered(listing.answered as DiscoverQuery) ? 'emptyIndex' : 'noMatches')}</p>
+            : (
+              <>
+                <ul className={css.cards} aria-busy={busy}>
+                  {value.entries.map(entry => (
+                    <EntryCard key={entry.name} entry={entry} t={t} face={face} language={language} labels={declarations.labels}
+                      onOpen={() => { setOpened(entry) }} onInstall={(version) => { onInstall({ entry, version }) }}
+                      control={entry.installation.status === 'not-installed' ? undefined : installedBundle?.(entry.name)}
+                      onOpenInstalled={() => { openPackage(entry.name) }} />
+                  ))}
+                </ul>
+                {value.nextOffset === null
+                  ? null
+                  : (
+                    <Button variant="outline" size="sm" className={css.more} disabled={listing.status !== 'ready'} onClick={face.more}>
+                      {t('showMore')}
+                    </Button>
+                  )}
+              </>
+            )}
+      </div>
+      {detail}
     </>
   )
 }
@@ -581,7 +601,8 @@ export function DiscoverSection(props: DiscoverSectionProps): ReactNode {
   } else {
     body = (
       <Browser key={state.listing.url} state={state} listing={state.listing} t={t} face={face} language={language}
-        onInstall={(choice) => { setConfirming(choice) }} openPackage={openPackage} />
+        onInstall={(choice) => { setConfirming(choice) }} openPackage={openPackage} installedCount={props.installedCount}
+        installedBundle={props.installedBundle} choosing={confirming !== null} />
     )
   }
   return (

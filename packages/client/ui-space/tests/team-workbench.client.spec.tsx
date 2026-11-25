@@ -8,6 +8,8 @@ import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
 import { Session, SessionId } from '@moonweaveai/dsh-session'
 import type { SessionEvent } from '@moonweaveai/dsh-session/types'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
+import type { ResourceSnapshot } from '@moonweaveai/dsh-client-resources/client'
+import type { ProjectGraphResult } from '@moonweaveai/dsh-project-graph/types'
 import { ApprovalRequestId } from '@moonweaveai/dsh-user-approval/types'
 import { MessageId } from '@moonweaveai/dsh-llm/brand'
 import { InputTriggerController } from '@moonweaveai/dsh-client-ui-input-trigger/client'
@@ -32,6 +34,8 @@ function t(key: SpaceKey, values?: Record<string, string | number>): string {
   for (const [name, replacement] of Object.entries(values ?? {})) value = value.replaceAll(`{${name}}`, String(replacement))
   return value
 }
+type WorkbenchProps = Parameters<typeof SpaceTeamWorkbench>[0]
+
 async function fixture() {
   const host = await api(); hosts.push(host)
   const store = new SpaceScreenStore(host.api)
@@ -47,14 +51,19 @@ async function fixture() {
   const openPage = vi.fn()
   const openSession = vi.fn()
   const openContentReference = vi.fn(async (_reference: string) => {})
-  function Workbench() {
+  function Workbench({ extensions = {}, readGraph }: {
+    extensions?: Partial<WorkbenchProps>
+    readGraph?: (url: URL) => ResourceSnapshot<ProjectGraphResult>
+  }) {
     const props = {
       t, actions: createSpaceActions(store), openTeamCollaboration, openPage, openSession, openContentReference,
       navigate: vi.fn(), humanTask: vi.fn(),
       useSpace: (selector: (state: ReturnType<typeof store.getSnapshot>) => object) =>
         selector(useSyncExternalStore(listener => store.subscribe(listener), () => store.getSnapshot())),
       useResource: (address: string) => {
+        if (address === '') return { status: 'none' }
         const url = new URL(address)
+        if (url.protocol === 'dsh-resource:' && url.hostname === 'project-graph') return readGraph?.(url) ?? { status: 'none' }
         if (url.pathname === '/task') return { status: 'live', value: { kind: 'task', value: host.ctx.teamController.task({
           spaceId, actorId: 'owner', pageId: url.searchParams.get('pageId')! }).task } }
         if (url.pathname === '/activity') return { status: 'live', value: { kind: 'activity', value: host.ctx.teamController.activity({ spaceId, actorId: 'owner' }) } }
@@ -63,11 +72,37 @@ async function fixture() {
           value: host.ctx.teamController.overview({ spaceId, actorId: 'owner' }),
         } }
       },
-    } as Parameters<typeof SpaceTeamWorkbench>[0]
+      ...extensions,
+    } as WorkbenchProps
     return <SpaceTeamWorkbench {...props} />
   }
   return { host, store, spaceId, project, other, task: task.page, independent: independent.page,
     openTeamCollaboration, openPage, openSession, openContentReference, Workbench }
+}
+
+function showProjects(): void {
+  const back = screen.queryByRole('button', { name: en['workbench.projects'] })
+  if (back !== null) fireEvent.click(back)
+  fireEvent.click(screen.getByRole('tab', { name: en['workbench.projects'] }))
+}
+
+function openProject(name = 'Project A'): void {
+  showProjects()
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`, 'u') }))
+}
+
+function projectSettings(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: en['work.page.more'] }))
+  fireEvent.click(screen.getByRole('menuitem', { name: en['workbench.projectSettings'] }))
+  return screen.getByRole('dialog', { name: en['workbench.projectSettings'] })
+}
+
+function taskPanel(): HTMLElement {
+  return screen.getByRole('tabpanel', { name: en['work.page.list'] })
+}
+
+function closeTaskSheet(name: string): void {
+  fireEvent.click(within(screen.getByRole('dialog', { name })).getByRole('button', { name: en['reference.close'] }))
 }
 
 async function acceptedOutput(value: Awaited<ReturnType<typeof fixture>>) {
@@ -84,14 +119,56 @@ async function acceptedOutput(value: Awaited<ReturnType<typeof fixture>>) {
   return output
 }
 
+it('opens a newly created task without leaving its project tab', async () => {
+  const value = await fixture()
+  render(<value.Workbench />)
+  openProject()
+  fireEvent.click(screen.getByRole('tab', { name: en['work.page.map'] }))
+  fireEvent.click(screen.getByRole('button', { name: en['work.page.newTask'] }))
+  const form = screen.getByRole('dialog', { name: en['work.page.newTask'] })
+  fireEvent.change(within(form).getByRole('textbox', { name: en['work.page.taskTitle'] }), { target: { value: 'Project task' } })
+  fireEvent.click(within(form).getByRole('button', { name: en['work.page.createTask'] }))
+  expect(await screen.findByRole('dialog', { name: 'Project task' })).toBeTruthy()
+  const created = value.host.space.snapshot(value.spaceId).pages.find(page => page.title === 'Project task')
+  expect(created?.parentId).toBe(value.project.projectId)
+  closeTaskSheet('Project task')
+  expect(screen.getByRole('tab', { name: en['work.page.map'], selected: true })).toBeTruthy()
+})
+
+it('opens the Inbox task form without writing until it is submitted', async () => {
+  const value = await fixture()
+  const finish = vi.fn()
+  render(<value.Workbench extensions={{ finishWorkCreation: finish }} />)
+  const before = value.host.space.snapshot(value.spaceId)
+  act(() => { value.store.setTeamSelection({ taskCreationRequest: { id: 1, title: 'Draft note' } }) })
+  const first = await screen.findByRole('dialog', { name: en['work.page.newTask'] })
+  expect(within(first).getByRole('button', { name: en['workbench.projects'] }).textContent).toContain(en['work.page.inboxProject'])
+  fireEvent.click(within(first).getByRole('button', { name: en['confirm.cancel'] }))
+  expect(finish).toHaveBeenCalledWith(1, true)
+  expect(value.host.space.snapshot(value.spaceId).pages).toEqual(before.pages)
+  expect(value.host.space.listProjects(value.spaceId, 'owner').some(item => item.purpose === 'inbox')).toBe(false)
+
+  act(() => { value.store.setTeamSelection({ taskCreationRequest: { id: 2, title: 'Persisted note' } }) })
+  const second = await screen.findByRole('dialog', { name: en['work.page.newTask'] })
+  fireEvent.click(within(second).getByRole('button', { name: en['work.page.createTask'] }))
+  expect(await screen.findByRole('dialog', { name: 'Persisted note' })).toBeTruthy()
+  const stored = value.host.space.snapshot(value.spaceId)
+  const task = stored.pages.find(page => page.title === 'Persisted note')
+  const inbox = stored.projects.find(project => project.purpose === 'inbox')
+  expect(inbox?.title).toBe(en['work.page.inboxProject'])
+  expect(inbox?.taskIds).toEqual([task?.id])
+  expect(finish).toHaveBeenCalledWith(2, false)
+})
+
 it('names unassessed project health separately from a completed task acceptance', async () => {
   const value = await fixture()
   await acceptedOutput(value)
   await value.store.refresh()
   render(<value.Workbench />)
-  const health = screen.getByRole('group', { name: en['workbench.projectHealth'] })
+  openProject()
+  const health = screen.getAllByRole('group', { name: en['workbench.projectHealth'] })[0]!
   expect(value.host.space.getPage(value.task.id)?.status).toBe('done')
-  const completed = screen.getByText(en['workbench.completedThisWeek']).closest('span')
+  const completed = within(screen.getByRole('tabpanel', { name: en['work.page.overview'] })).getByText(en['work.page.done'], { selector: 'span' }).closest('span')
   expect(completed?.querySelector('strong')?.textContent).toBe('1')
   expect(within(health).getByText('Not assessed')).toBeTruthy()
   expect({ english: health.textContent, chinese: zh['workbench.health.unknown'] }).toMatchInlineSnapshot(`
@@ -109,6 +186,7 @@ it('opens the selected output revision after the working report changes', async 
     { text: 'A later working report' }, { authorPrincipalId: 'owner' })
   await value.store.refresh()
   render(<value.Workbench />)
+  openProject()
   const resources = screen.getByRole('region', { name: en['workbench.resources'] })
   fireEvent.click(within(resources).getByRole('button', { name: /Checked measurements/ }))
   await waitFor(() => { expect(value.openContentReference).toHaveBeenCalledTimes(1) })
@@ -129,21 +207,18 @@ it('shows actual human and AI task participation without creating explicit proje
   await value.host.space.submitRun(run.id)
   await value.store.refresh()
   render(<value.Workbench />)
+  openProject()
   const people = screen.getByRole('region', { name: en['workbench.peopleAgents'] })
   expect(within(people).getByText('Human collaborator')).toBeTruthy()
   expect(within(people).getByText('Current researcher')).toBeTruthy()
   expect({
     people: screen.getByText('2 participants').textContent,
-    humans: screen.getByText('1 human participants').textContent,
-    agents: screen.getByText('1 AI participants').textContent,
     actualAgentRole: within(people).getByText('Task assignee · Task executor').textContent,
     humanRole: within(people).getByText('Task collaborator').textContent,
   }).toMatchInlineSnapshot(`
     {
       "actualAgentRole": "Task assignee · Task executor",
-      "agents": "1 AI participants",
       "humanRole": "Task collaborator",
-      "humans": "1 human participants",
       "people": "2 participants",
     }
   `)
@@ -161,6 +236,7 @@ it('shows actual human and AI task participation without creating explicit proje
 it('links existing project tasks to new phases and milestones through the plan editor and retains explicit mappings after activation', async () => {
   const value = await fixture()
   render(<value.Workbench />)
+  openProject()
   fireEvent.click(screen.getByRole('button', { name: en['workbench.planEdit'] }))
   const dialog = screen.getByRole('dialog', { name: en['workbench.planEdit'] })
   fireEvent.click(within(dialog).getByRole('button', { name: en['workbench.addPhase'] }))
@@ -183,7 +259,8 @@ it('links existing project tasks to new phases and milestones through the plan e
     milestones: [{ title: 'Evidence checked', taskIds: [value.task.id] }] })
   fireEvent.click(screen.getByRole('button', { name: en['workbench.planActivate'] }))
   await waitFor(() => { expect(value.host.space.structuredPlan(value.project.projectId, 'owner').activeVersion).toBe(1) })
-  await waitFor(() => { expect(screen.getByRole('button', { name: /^Evidence checked ·/u })).toBeTruthy() })
+  const progress = within(screen.getByRole('region', { name: en['workbench.progress'] }))
+  expect(await progress.findByRole('button', { name: /^Evidence checked/u })).toBeTruthy()
   expect(screen.queryByRole('button', { name: /Plan versions/u })).toBeNull()
   expect(value.host.space.snapshot(value.spaceId).runs).toHaveLength(0)
 })
@@ -202,14 +279,14 @@ it('keeps selected milestone acceptance and progress when only the working outpu
     requestId: 'mapped-accept', action: 'accept_milestone', milestoneId: 'verified', basis: 'Original evidence checked' })
   await value.store.refresh()
   render(<value.Workbench />)
+  openProject()
   expect(screen.getByText('1 / 1 milestones accepted')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: /^Evidence checked ·/u }))
+  fireEvent.click(screen.getByRole('button', { name: /^Evidence checked/u }))
   await act(async () => {
     await value.host.space.appendRevision(output.page.id, output.revision.id, { text: 'Revised measurement data' })
     await value.store.refresh()
   })
   expect(screen.getByText('1 / 1 milestones accepted')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: /^Evidence checked ·/u }))
   expect(screen.getByText('Original evidence checked')).toBeTruthy()
   expect(value.host.space.structuredPlan(value.project.projectId, 'owner').milestoneAcceptances).toHaveLength(1)
   expect(screen.queryByRole('region', { name: en['teams.group.needsAttention'] })).toBeNull()
@@ -248,9 +325,9 @@ it('unions expired accepted candidates with disjoint native approval blockers an
   expect(new Set(value.host.ctx.teamController.overview({ spaceId: value.spaceId, actorId: 'owner' }).attentionTaskIds))
     .toEqual(new Set([value.task.id, value.independent.id]))
   render(<value.Workbench />)
-  const nav = screen.getByRole('complementary', { name: en['workbench.mode'] })
-  const count = () => within(nav).getByRole('button', { name: /Project A/u }).textContent
-  expect(count()).toContain('2 need attention')
+  openProject()
+  const count = () => within(screen.getByRole('region', { name: en['teams.group.needsAttention'] })).getAllByRole('button').length
+  expect(count()).toBe(2)
   expect(within(screen.getByRole('region', { name: en['teams.group.needsAttention'] })).getAllByRole('button')).toHaveLength(2)
   await act(async () => {
     await value.host.space.setRunPhase(run.id, 'waiting', 'Waiting for input', null)
@@ -258,57 +335,82 @@ it('unions expired accepted candidates with disjoint native approval blockers an
   })
   expect(new Set(value.host.space.projectOverview(value.project.projectId, 'owner').attentionTaskIds))
     .toEqual(new Set([value.task.id, value.independent.id]))
-  expect(count()).toContain('2 need attention')
+  expect(count()).toBe(2)
   await act(async () => {
     session.append('approval/decided', { id: approvalId, outcome: 'allowed-once' })
     await value.host.space.setRunPhase(run.id, 'running', 'Continuing', null)
     await value.store.refresh()
   })
-  expect(count()).toContain('1 need attention')
+  expect(count()).toBe(1)
 })
 
-it('restores independent selections, filters shared tasks once, and keeps pinned collaboration stable across navigation and background refresh', async () => {
+it('keeps the task list mounted and preserves pinned collaboration across project navigation', async () => {
   const value = await fixture()
-  const view = render(<value.Workbench />)
-  const nav = screen.getByRole('complementary', { name: en['workbench.mode'] })
-  expect(within(screen.getByRole('tablist', { name: en['workbench.mode'] })).getByRole('tab', { name: en['workbench.overview'] }).getAttribute('aria-selected')).toBe('true')
-  expect(screen.getByRole('textbox', { name: en['workbench.projectTitle'] })).toHaveProperty('value', 'Project A')
-  fireEvent.click(within(nav).getByRole('button', { name: /Project B/u }))
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.pin'] }))
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
-  expect(within(nav).queryByRole('button', { name: /Independent task/u })).toBeNull()
-  expect(within(nav).getAllByRole('button', { name: /Shared task/u })).toHaveLength(1)
-  expect(screen.getByRole('region', { name: 'Shared task' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.clearFilter'] }))
-  fireEvent.click(within(nav).getByRole('button', { name: /Independent task/u }))
-  expect(screen.getByRole('region', { name: 'Independent task' })).toBeTruthy()
-  expect(within(screen.getByLabelText(en['workbench.scope'])).getByText('Project B')).toBeTruthy()
-  fireEvent.click(within(screen.getByRole('tablist', { name: en['workbench.mode'] })).getByRole('tab', { name: en['workbench.overview'] }))
-  expect(screen.getByRole('textbox', { name: en['workbench.projectTitle'] })).toHaveProperty('value', 'Project B')
-  fireEvent.click(screen.getByRole('tab', { name: en['teams.tasks'] }))
-  expect(screen.getByRole('region', { name: 'Independent task' })).toBeTruthy()
-  await act(async () => { await value.host.space.recordTeamActivity(value.spaceId, 'owner', 'edit', value.project.projectId, 'Background update'); await value.store.refresh() })
-  expect(screen.getByRole('region', { name: 'Independent task' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.openAI'] }))
-  expect(value.openTeamCollaboration).toHaveBeenCalledWith(undefined)
-  expect(value.host.space.snapshot(value.spaceId).runs).toHaveLength(0)
-  view.unmount()
   render(<value.Workbench />)
-  expect(screen.getByRole('tab', { name: en['teams.tasks'] }).getAttribute('aria-selected')).toBe('true')
-  expect(screen.getByRole('region', { name: 'Independent task' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.unpin'] }))
-  expect(within(screen.getByLabelText(en['workbench.scope'])).getByText('Independent task')).toBeTruthy()
+  openProject('Project B')
+  const settings = projectSettings()
+  fireEvent.click(within(settings).getByRole('button', { name: en['workbench.pin'] }))
+  fireEvent.click(within(settings).getByRole('button', { name: en['workbench.openAI'] }))
+  expect(value.openTeamCollaboration).toHaveBeenCalledWith(undefined)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
+  expect(within(taskPanel()).queryByRole('button', { name: 'Independent task' })).toBeNull()
+  const row = within(taskPanel()).getByRole('button', { name: 'Shared task' })
+  fireEvent.click(row)
+  expect(screen.getByRole('dialog', { name: 'Shared task' })).toBeTruthy()
+  await act(async () => {
+    await value.host.space.recordTeamActivity(value.spaceId, 'owner', 'edit', value.project.projectId, 'Background update')
+    await value.store.refresh()
+  })
+  expect(screen.getByRole('dialog', { name: 'Shared task' })).toBeTruthy()
+  closeTaskSheet('Shared task')
+  expect(within(taskPanel()).getByRole('button', { name: 'Shared task' })).toBe(row)
+  expect(Object.values(value.store.getSnapshot().teamWorkbenches ?? {})[0]?.aiBinding)
+    .toEqual({ mode: 'pinned', type: 'project', id: value.other.projectId })
+  expect(value.host.space.snapshot(value.spaceId).runs).toHaveLength(0)
+})
+
+
+it('opens the project sheet only for an explicit, one-time creation request', async () => {
+  const value = await fixture()
+  const finish = vi.fn()
+  const initial = value.host.space.snapshot(value.spaceId)
+  const ordinary = render(<value.Workbench />)
+  expect(screen.queryByRole('dialog', { name: en['workbench.newProject'] })).toBeNull()
+  ordinary.unmount()
+
+  value.store.setTeamSelection({ projectCreationRequest: 1 })
+  const requested = render(<value.Workbench extensions={{ finishWorkCreation: finish }} />)
+  expect(screen.getByRole('dialog', { name: en['workbench.newProject'] })).toBeTruthy()
+  expect(value.host.space.snapshot(value.spaceId).pages).toEqual(initial.pages)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: en['workbench.newProject'] })).toBeNull()
+  expect(finish).toHaveBeenCalledWith(1, true)
+  expect(value.host.space.snapshot(value.spaceId).pages).toEqual(initial.pages)
+  expect(screen.getByRole('tab', { name: en['teams.tasks'], selected: true })).toBeTruthy()
+  requested.unmount()
+
+  render(<value.Workbench extensions={{ finishWorkCreation: finish }} />)
+  expect(screen.queryByRole('dialog', { name: en['workbench.newProject'] })).toBeNull()
+  act(() => { value.store.setTeamSelection({ projectCreationRequest: 2 }) })
+  const sheet = screen.getByRole('dialog', { name: en['workbench.newProject'] })
+  fireEvent.change(within(sheet).getByRole('textbox', { name: en['workbench.projectTitle'] }), { target: { value: 'Palette project' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: en['work.project.createAction'] }))
+  await waitFor(() => { expect(screen.queryByRole('dialog', { name: en['workbench.newProject'] })).toBeNull() })
+  expect(finish).toHaveBeenCalledWith(2, false)
+  expect(value.host.space.listProjects(value.spaceId, 'owner').some(item => item.title === 'Palette project')).toBe(true)
 })
 
 it('creates a project without mounts and autosaves its objective through the same durable identity', async () => {
   const value = await fixture()
   render(<value.Workbench />)
+  showProjects()
   const count = value.host.space.snapshot(value.spaceId).pages.length
   fireEvent.click(screen.getByRole('button', { name: en['workbench.newProject'] }))
   const dialog = screen.getByRole('dialog', { name: en['workbench.newProject'] })
   fireEvent.change(within(dialog).getByRole('textbox', { name: en['workbench.projectTitle'] }), { target: { value: 'Mount-free research' } })
   fireEvent.change(within(dialog).getByRole('textbox', { name: en['workbench.projectGoal'] }), { target: { value: 'Assess the evidence' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: en['create.action'] }))
+  fireEvent.click(within(dialog).getByRole('button', { name: en['work.project.createAction'] }))
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   const created = value.host.space.listProjects(value.spaceId, 'owner').find(project => project.title === 'Mount-free research')!
   expect(created.resourceRefs).toEqual([])
@@ -318,6 +420,266 @@ it('creates a project without mounts and autosaves its objective through the sam
   fireEvent.change(goal, { target: { value: 'Retain checked observations' } }); fireEvent.blur(goal)
   await waitFor(() => { expect(value.host.space.listProjects(value.spaceId, 'owner').find(project => project.projectId === created.projectId)?.description).toBe('Retain checked observations') })
   await waitFor(() => { expect(value.store.hasUnsavedChanges()).toBe(false) })
+})
+
+it('reconfirms a folder binding on the current project revision without creating a duplicate project', async () => {
+  const value = await fixture()
+  const mount = await value.host.space.attachMount(value.spaceId, 'test-directory', 'Research files', null)
+  await value.store.refresh()
+  const applyProject = value.host.api.applyProject
+  const calls: Parameters<SpaceApi['applyProject']>[0][] = []
+  let advanceRevision = true
+  value.host.api.applyProject = async (request) => {
+    calls.push(request)
+    if (request.action === 'bind_resource' && request.projectId !== undefined && advanceRevision) {
+      advanceRevision = false
+      await value.host.space.applyProject({ spaceId: value.spaceId, actorId: 'owner', projectId: request.projectId,
+        action: 'update', requestId: 'concurrent-project-edit', expectedRevision: 1, project: { title: 'Revised research' } })
+    }
+    return applyProject(request)
+  }
+  render(<value.Workbench />)
+  showProjects()
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.newProject'] }))
+  const dialog = screen.getByRole('dialog', { name: en['workbench.newProject'] })
+  fireEvent.change(within(dialog).getByRole('textbox', { name: en['workbench.projectTitle'] }), { target: { value: 'Research project' } })
+  fireEvent.change(within(dialog).getByRole('combobox', { name: en['work.project.folder'] }), { target: { value: mount.id } })
+  fireEvent.click(within(dialog).getByRole('button', { name: en['work.project.createAction'] }))
+  const confirm = await within(dialog).findByRole('button', { name: en['work.project.attachLatest'] }, { timeout: 15000 })
+  expect(within(dialog).getByRole('alert').textContent).toContain('Revised research')
+  expect(calls.map(request => request.action)).toEqual(['create', 'bind_resource'])
+  fireEvent.click(confirm)
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() }, { timeout: 15000 })
+  expect(calls.map(request => request.action)).toEqual(['create', 'bind_resource', 'bind_resource'])
+  expect(calls[1]).toMatchObject({ expectedRevision: 1 })
+  expect(calls[2]).toMatchObject({ expectedRevision: 2, projectId: calls[1]?.projectId })
+  expect(calls[1]?.requestId).not.toBe(calls[2]?.requestId)
+  expect(calls[2]?.resource?.id).toBe(calls[1]?.resource?.id)
+  const projects = value.host.space.listProjects(value.spaceId, 'owner')
+  expect(projects).toHaveLength(3)
+  expect(projects.find(item => item.title === 'Revised research')?.resourceRefs).toMatchObject([{ objectId: mount.id, type: 'mount' }])
+})
+
+it('recognizes a retained folder binding after its response was lost', async () => {
+  const value = await fixture()
+  const mount = await value.host.space.attachMount(value.spaceId, 'test-directory', 'Research files', null)
+  await value.store.refresh()
+  const applyProject = value.host.api.applyProject
+  const bindProject = vi.fn(async (request: Parameters<SpaceApi['applyProject']>[0]) => {
+    const result = await applyProject(request)
+    if (request.action === 'bind_resource' && result.ok) throw new Error('Lost binding response')
+    return result
+  })
+  value.host.api.applyProject = bindProject
+  render(<value.Workbench />)
+  showProjects()
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.newProject'] }))
+  const dialog = screen.getByRole('dialog', { name: en['workbench.newProject'] })
+  fireEvent.change(within(dialog).getByRole('textbox', { name: en['workbench.projectTitle'] }), { target: { value: 'Research project' } })
+  fireEvent.change(within(dialog).getByRole('combobox', { name: en['work.project.folder'] }), { target: { value: mount.id } })
+  fireEvent.click(within(dialog).getByRole('button', { name: en['work.project.createAction'] }))
+  const retry = await within(dialog).findByRole('button', { name: en['editor.retry'] }, { timeout: 15000 })
+  await waitFor(() => { expect(retry).toHaveProperty('disabled', false) }, { timeout: 15000 })
+  fireEvent.click(retry)
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() }, { timeout: 15000 })
+  expect(bindProject.mock.calls.map(([request]) => request.action)).toEqual(['create', 'bind_resource'])
+  const project = value.host.space.listProjects(value.spaceId, 'owner').find(item => item.title === 'Research project')
+  expect(project?.resourceRefs).toMatchObject([{ objectId: mount.id, type: 'mount' }])
+})
+
+it('starts a bound project Agent, opens its native Session and adopts the selected draft rows', async () => {
+  const value = await fixture()
+  const member = await value.host.space.upsertAgent({ spaceId: value.spaceId, name: 'Planner',
+    duty: 'Plan research', instructions: '', modelId: 'provider/model', toolPreset: 'workspace-write',
+    mayOwnTasks: true, avatar: { kind: 'monogram' } })
+  await value.store.refresh()
+  const startProjectPlanning = vi.fn<NonNullable<WorkbenchProps['startProjectPlanning']>>(async (request) => {
+    await value.host.space.applyPlan({ ownerPageId: request.projectId, actorId: 'owner', requestId: request.requestId,
+      expectedRevision: 0, action: 'create_draft', plan: { goal: 'Analyze research data', phases: [],
+        milestones: [{ id: 'measure', title: 'Measure observations', phaseId: null, acceptance: [], taskIds: [] }],
+        acceptanceRules: [], taskBlueprints: [
+          { id: 'check', title: 'Check the dataset', objective: 'Find missing readings', acceptance: ['Report missing readings'], milestoneId: 'measure' },
+          { id: 'summarize', title: 'Summarize assumptions', objective: 'Retain evidence', acceptance: [] },
+        ],
+      } })
+    await value.store.refresh()
+    return { sessionId: 'planning-session' }
+  })
+  const adoptProjectPlan = vi.fn<NonNullable<WorkbenchProps['adoptProjectPlan']>>(async (request) => {
+    await value.host.space.applyPlan({ ownerPageId: request.projectId, actorId: 'owner', requestId: request.requestId,
+      expectedRevision: request.expectedRevision, action: 'adopt_draft', selection: {
+        draftVersion: request.draftVersion, milestoneIds: request.milestoneIds, taskBlueprintIds: request.taskBlueprintIds,
+      } })
+    await value.store.refresh()
+  })
+  render(<value.Workbench extensions={{ startProjectPlanning, adoptProjectPlan }} />)
+  showProjects()
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.newProject'] }))
+  const dialog = screen.getByRole('dialog', { name: en['workbench.newProject'] })
+  expect(within(dialog).getByRole('switch', { name: en['work.project.autoPlan'] }).getAttribute('aria-checked')).toBe('true')
+  fireEvent.change(within(dialog).getByRole('textbox', { name: en['workbench.projectTitle'] }), { target: { value: 'Kickoff project' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: en['work.project.createAction'] }))
+  const session = await screen.findByRole('button', { name: en['work.project.openPlanningSession'] })
+  const project = value.host.space.listProjects(value.spaceId, 'owner').find(item => item.title === 'Kickoff project')!
+  expect(project.agentBindings.map(binding => binding.agentId)).toContain(member.id)
+  expect(startProjectPlanning).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    projectId: project.projectId,
+    agentId: member.id,
+  }))
+  fireEvent.click(session)
+  expect(value.openSession).toHaveBeenCalledExactlyOnceWith('planning-session', undefined, expect.objectContaining({
+    id: `space:${project.spaceId}:project:${project.projectId}`, label: 'Kickoff project', restore: expect.any(Function),
+  }))
+  const milestone = screen.getByRole('checkbox', { name: 'Measure observations' })
+  const linked = screen.getByRole('checkbox', { name: /Check the dataset/ })
+  const standalone = screen.getByRole('checkbox', { name: /Summarize assumptions/ })
+  fireEvent.click(milestone)
+  expect(linked.matches(':disabled')).toBe(true)
+  expect(linked.matches(':checked')).toBe(false)
+  expect(standalone.matches(':checked')).toBe(true)
+  fireEvent.click(milestone)
+  expect(linked.matches(':checked')).toBe(true)
+  fireEvent.click(standalone)
+  fireEvent.click(screen.getByRole('button', { name: en['work.project.applyPlan'] }))
+  await waitFor(() => { expect(value.host.space.structuredPlan(project.projectId, 'owner').activeVersion).toBe(2) })
+  const adopted = value.host.space.projectOverview(project.projectId, 'owner')
+  expect(adopted.taskIds.map(id => value.host.space.getPage(id)?.title)).toEqual(['Check the dataset'])
+  expect(adopted.milestones[0]?.taskIds).toEqual(adopted.taskIds)
+  expect(value.host.space.snapshot(value.spaceId).taskMeta.find(task => task.pageId === adopted.taskIds[0]))
+    .toMatchObject({ objective: 'Find missing readings', acceptanceCriteria: 'Report missing readings' })
+  expect(adoptProjectPlan).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    projectId: project.projectId, expectedRevision: 1, draftVersion: 1, milestoneIds: ['measure'], taskBlueprintIds: ['check'],
+  }))
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
+  fireEvent.click(within(taskPanel()).getByRole('button', { name: 'Check the dataset' }))
+  const milestones = await screen.findByRole('region', { name: en['work.task.projectMilestones'] })
+  expect(within(milestones).getByText('Kickoff project')).toBeTruthy()
+  expect(within(milestones).getByText('Measure observations')).toBeTruthy()
+  expect(within(milestones).getByText(en['work.task.milestoneLinked'])).toBeTruthy()
+  expect(within(milestones).queryByRole('button', { name: en['workbench.planEdit'] })).toBeNull()
+  fireEvent.click(screen.getByRole('tab', { name: en['work.page.taskPlanRun'] }))
+  const taskPlan = screen.getByRole('region', { name: en['work.task.formalPlan'] })
+  expect(within(taskPlan).getByText(en['work.task.noFormalPlan'])).toBeTruthy()
+})
+
+it('archives a selected project and restores it through the undo notification', async () => {
+  const value = await fixture()
+  const archiveProject = vi.fn<NonNullable<WorkbenchProps['archiveProject']>>(async (id, archived) => {
+    const current = value.host.space.projectOverview(id, 'owner')
+    await value.host.space.applyProject({ spaceId: value.spaceId, actorId: 'owner', projectId: id, requestId: String(archived),
+      expectedRevision: current.revision, action: archived ? 'archive' : 'restore' })
+    await value.store.refresh()
+  })
+  value.store.setTeamSelection({ mode: 'projects', projectId: value.project.projectId })
+  render(<value.Workbench extensions={{ archiveProject }} />)
+  openProject()
+  const dialog = projectSettings()
+  fireEvent.click(within(dialog).getByRole('button', { name: en['workbench.archive'] }))
+  fireEvent.click(await screen.findByRole('button', { name: en['work.project.undo'] }))
+  await waitFor(() => { expect(value.host.space.projectOverview(value.project.projectId, 'owner').status).toBe('active') })
+  expect(archiveProject.mock.calls).toEqual([[value.project.projectId, true], [value.project.projectId, false]])
+})
+
+it('restores a task on retry while the Space readback is still pending', async () => {
+  const value = await fixture()
+  const readback = Promise.withResolvers<undefined>()
+  const waiting = Promise.withResolvers<undefined>()
+  const watchMount = value.host.api.watchMount
+  let pauseReadback = false
+  value.host.api.watchMount = async (request) => {
+    if (pauseReadback) {
+      waiting.resolve(undefined)
+      await readback.promise
+    }
+    return watchMount(request)
+  }
+  const trashTask: NonNullable<WorkbenchProps['trashTask']> = id =>
+    value.store.updateTaskLifecycle(id, () => value.host.space.trashPage(id))
+  const untrashTask = vi.fn<NonNullable<WorkbenchProps['untrashTask']>>(id =>
+    value.store.updateTaskLifecycle(id, () => value.host.space.untrashPage(id)))
+    .mockRejectedValueOnce(new Error('Restoring this task failed'))
+  const purgeTask = vi.fn<NonNullable<WorkbenchProps['purgeTask']>>(id =>
+    value.store.updateTaskLifecycle(id, async () => { await value.host.space.deletePage(id); return null }))
+  value.store.setTeamSelection({ mode: 'tasks', taskId: value.task.id })
+  render(<value.Workbench extensions={{ trashTask, untrashTask, purgeTask }} />)
+  fireEvent.click(within(taskPanel()).getByRole('button', { name: value.task.title }))
+  fireEvent.click(screen.getByRole('button', { name: en['work.task.trash'] }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Trash (1)' }))
+  const trash = screen.getByRole('main')
+  expect(within(trash).getByText(value.task.title)).toBeTruthy()
+  const restore = within(trash).getByRole('button', { name: en['work.task.restore'] })
+  fireEvent.click(restore)
+  expect((await within(trash).findByRole('alert')).textContent).toContain('Restoring this task failed')
+  expect(restore).toHaveProperty('disabled', false)
+  expect(value.host.space.getPage(value.task.id)?.lifecycle).toBe('trashed')
+  pauseReadback = true
+  try {
+    fireEvent.click(restore)
+    await waiting.promise
+    expect(await within(trash).findByText(en['work.task.trashEmpty'])).toBeTruthy()
+    expect(value.host.space.getPage(value.task.id)?.lifecycle).toBe('active')
+    expect(purgeTask).not.toHaveBeenCalled()
+  } finally {
+    pauseReadback = false
+    readback.resolve(undefined)
+    await act(async () => { await value.store.refresh() })
+  }
+})
+
+it('drops the inspected task and its expanded neighborhood after trashing from the project graph', async () => {
+  const value = await fixture()
+  const access = { spaceId: value.spaceId, projectId: value.project.projectId, actorId: 'owner' }
+  const graph = value.host.ctx.projectGraph
+  const overview = await graph.overview(access)
+  const node = overview.nodes.find(item => item.kind === 'task' && item.entityId === value.task.id)
+  if (node === undefined) throw new Error('The project graph has no linked task')
+  const neighborhood = await graph.expand(access, { focus: node.id, depth: 1, direction: 'both' })
+  const details = await graph.inspect(access, { nodeId: node.id })
+  const retiredNodeQueries: string[] = []
+  let visibleOverview = overview
+  const readGraph = vi.fn((url: URL): ResourceSnapshot<ProjectGraphResult> => {
+    const expands = url.searchParams.has('focus')
+    const inspects = url.searchParams.has('nodeId')
+    const page = value.store.getSnapshot().snapshot?.pages.find(item => item.id === value.task.id)
+    if ((expands || inspects) && page?.lifecycle === 'trashed') {
+      retiredNodeQueries.push(url.href)
+      return { status: 'failed', value: undefined,
+        failure: new RemoteError('project-graph/failure', 'The graph node is unavailable.', { kind: 'NOT_FOUND' }) }
+    }
+    return { status: 'live', value: expands ? neighborhood : inspects ? details : visibleOverview, failure: undefined }
+  })
+  const trashTask: NonNullable<WorkbenchProps['trashTask']> = id =>
+    value.store.updateTaskLifecycle(id, () => value.host.space.trashPage(id))
+  value.store.setTeamSelection({ mode: 'projects', projectId: value.project.projectId })
+  render(<value.Workbench extensions={{ trashTask }} readGraph={readGraph} />)
+  openProject()
+  fireEvent.click(screen.getByRole('tab', { name: en['work.page.graph'] }))
+  const picker = screen.getByRole('combobox', { name: en['projectGraph.items'] })
+  fireEvent.change(picker, { target: { value: node.id } })
+  fireEvent.click(screen.getByRole('button', { name: en['projectGraph.expand'] }))
+  expect(screen.getByRole('button', { name: en['work.graph.collapse'] })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projectMap.openTask'] }))
+  const drawer = screen.getByRole('dialog', { name: value.task.title })
+  fireEvent.click(within(drawer).getByRole('button', { name: en['work.task.trash'] }))
+  await waitFor(() => { expect(screen.queryByRole('dialog', { name: value.task.title })).toBeNull() })
+  expect(value.host.space.getPage(value.task.id)?.lifecycle).toBe('trashed')
+  expect(picker).toHaveProperty('value', '')
+  expect(within(picker).queryByRole('option', { name: `${value.task.title} · ${en['projectGraph.kind.task']}` })).toBeNull()
+  expect(screen.queryByRole('button', { name: en['work.graph.collapse'] })).toBeNull()
+  expect(screen.queryByRole('button', { name: en['reference.retry'] })).toBeNull()
+  expect(retiredNodeQueries).toEqual([])
+  visibleOverview = await graph.overview(access)
+  expect(visibleOverview.nodes.some(item => item.id === node.id)).toBe(false)
+  await act(async () => { await value.store.refresh() })
+  expect(screen.getByRole('combobox', { name: en['projectGraph.items'] })).toBe(picker)
+  await act(async () => {
+    await value.host.space.untrashPage(value.task.id)
+    visibleOverview = await graph.overview(access)
+    await value.store.refresh()
+  })
+  expect(within(picker).getByRole('option', { name: `${value.task.title} · ${en['projectGraph.kind.task']}` })).toBeTruthy()
+  expect(picker).toHaveProperty('value', '')
+  expect(screen.queryByRole('button', { name: en['work.graph.collapse'] })).toBeNull()
 })
 
 it('retains project edits across navigation and retries an uncertain acknowledgment without duplicating the mutation', async () => {
@@ -449,16 +811,12 @@ it('keeps project counts and filtered task groups complete beyond the first five
     requestId: 'blocked-project-link', projectIds: [value.project.projectId] })
   await value.store.refresh()
   render(<value.Workbench />)
-  const nav = screen.getByRole('complementary', { name: en['workbench.mode'] })
-  expect(within(nav).getByRole('button', { name: /Project A/u }).textContent).toContain('1 need attention')
-  const completed = screen.getByText(en['workbench.completedThisWeek']).closest('span')!
-  const metrics = within(completed.parentElement!)
-  expect(metrics.getByText('6')).toBeTruthy()
-  expect(completed.querySelector('strong')?.textContent).toBe('0')
-  expect(screen.getByText('6 running · 6 need attention')).toBeTruthy()
+  openProject()
+  const attention = screen.getByRole('region', { name: en['teams.group.needsAttention'] })
+  expect(within(attention).getAllByRole('button')).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
   const taskName = value.host.space.getPage(excluded.taskId)!.title
-  const attentionGroup = within(nav).getByRole('button', { name: /Needs attention/u }).closest('section')!
+  const attentionGroup = within(taskPanel()).getByRole('region', { name: en['work.page.taskStatus.attention'] })
   expect(within(attentionGroup).getByRole('button', { name: new RegExp(taskName, 'u') })).toBeTruthy()
   for (const id of excluded.approvalIds) excluded.session.append('approval/decided', { id, outcome: 'allowed-once' })
   await act(async () => { await value.store.refresh() })
@@ -466,33 +824,32 @@ it('keeps project counts and filtered task groups complete beyond the first five
   expect(refreshed.attentionTaskIds).not.toContain(excluded.taskId)
   expect(refreshed.attentionTaskIds).toHaveLength(5)
   expect(refreshed.groups.find(group => group.group === 'needsAttention')?.total).toBe(5)
-  expect(within(nav).getByRole('button', { name: /Needs attention/u }).textContent).toContain('0')
-  fireEvent.click(within(screen.getByRole('tablist', { name: en['workbench.mode'] })).getByRole('tab', { name: en['workbench.overview'] }))
-  expect(within(nav).getByRole('button', { name: /Project A/u }).textContent).toContain('0 need attention')
+  expect(within(taskPanel()).queryByRole('region', { name: en['work.page.taskStatus.attention'] })).toBeNull()
+  openProject()
+  expect(screen.queryByRole('region', { name: en['teams.group.needsAttention'] })).toBeNull()
 })
 
-it('keeps mode-specific searches and selections while manual task navigation clears project filtering', async () => {
+it('keeps separate project and task searches while a project opens its scoped task list', async () => {
   const value = await fixture()
   render(<value.Workbench />)
-  const nav = screen.getByRole('complementary', { name: en['workbench.mode'] })
-  fireEvent.change(screen.getByRole('textbox', { name: en['workbench.searchProjects'] }), { target: { value: 'Project B' } })
-  fireEvent.click(within(nav).getByRole('button', { name: /Project B/u }))
-  fireEvent.click(screen.getByRole('tab', { name: en['teams.tasks'] }))
-  fireEvent.change(screen.getByRole('textbox', { name: en['workbench.searchTasks'] }), { target: { value: 'Independent' } })
-  fireEvent.click(within(nav).getByRole('button', { name: /Independent task/u }))
-  fireEvent.click(within(screen.getByRole('tablist', { name: en['workbench.mode'] })).getByRole('tab', { name: en['workbench.overview'] }))
-  expect(screen.getByRole('textbox', { name: en['workbench.searchProjects'] })).toHaveProperty('value', 'Project B')
-  expect(screen.getByRole('textbox', { name: en['workbench.projectTitle'] })).toHaveProperty('value', 'Project B')
+  const taskSearch = screen.getByRole('textbox', { name: en['workbench.searchTasks'] })
+  fireEvent.change(taskSearch, { target: { value: 'Independent' } })
+  expect(within(taskPanel()).queryByRole('button', { name: 'Shared task' })).toBeNull()
+  showProjects()
+  const projectSearch = screen.getByRole('textbox', { name: en['workbench.searchProjects'] })
+  fireEvent.change(projectSearch, { target: { value: 'Project B' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Project B/u }))
   fireEvent.click(screen.getByRole('button', { name: en['workbench.viewTasks'] }))
   expect(screen.getByRole('textbox', { name: en['workbench.searchTasks'] })).toHaveProperty('value', '')
-  expect(within(nav).getByRole('button', { name: /Shared task/u })).toBeTruthy()
-  expect(within(nav).queryByRole('button', { name: /Independent task/u })).toBeNull()
-  fireEvent.click(within(screen.getByRole('tablist', { name: en['workbench.mode'] })).getByRole('tab', { name: en['workbench.overview'] }))
+  expect(within(taskPanel()).getByRole('button', { name: 'Shared task' })).toBeTruthy()
+  expect(within(taskPanel()).queryByRole('button', { name: 'Independent task' })).toBeNull()
+  showProjects()
+  expect(screen.getByRole('textbox', { name: en['workbench.searchProjects'] })).toHaveProperty('value', 'Project B')
   fireEvent.click(screen.getByRole('tab', { name: en['teams.tasks'] }))
-  expect(screen.queryByRole('button', { name: en['workbench.clearFilter'] })).toBeNull()
-  expect(within(nav).getByRole('button', { name: /Independent task/u })).toBeTruthy()
-  expect(screen.getByRole('region', { name: 'Shared task' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox', { name: en['workbench.projects'] }), { target: { value: '' } })
+  expect(within(taskPanel()).getByRole('button', { name: 'Independent task' })).toBeTruthy()
 })
+
 
 it('offers following and pinned discussion context, adds it explicitly, and logs permission-checked contents through normal submission', async () => {
   const value = await fixture()
@@ -515,6 +872,7 @@ it('offers following and pinned discussion context, adds it explicitly, and logs
   })
   try {
     input.setDraft('Review this project ')
+    value.store.setTeamSelection({ mode: 'projects', projectId: value.project.projectId })
     function Context() {
       return <SpaceTeamContext {...{
         sessionId: session.id, t,
@@ -568,6 +926,7 @@ it('selects only location metadata for following and pinned project/task assista
     ({ ok: true as const, value: request }))
   const prepare = (sessionId: string, subagent = false) => selectSpaceConversationContext({ screen: value.store.getSnapshot(),
     sessionId, subagent, surface: 'teams', select, unavailable: 'Selection unavailable' })
+  value.store.setTeamSelection({ mode: 'projects', projectId: value.project.projectId })
   await prepare('first-blank-session')
   expect(select).toHaveBeenLastCalledWith({ sessionId: 'first-blank-session', spaceId: value.spaceId,
     projectId: value.project.projectId, pageId: value.project.projectId })
@@ -658,12 +1017,12 @@ it('narrows tasks with built-in view chips, counts each view, and explains an em
   const value = await fixture()
   render(<value.Workbench />)
   fireEvent.click(screen.getByRole('tab', { name: en['teams.tasks'] }))
-  const nav = screen.getByRole('complementary', { name: en['workbench.mode'] })
+  const nav = screen.getByRole('main')
   const views = within(nav).getByRole('group', { name: en['workbench.views'] })
-  const chip = (view: 'all' | 'attention' | 'running' | 'done') => within(views).getByRole('button', { name: new RegExp(`^${en[`workbench.view.${view}`]}`, 'u') })
+  const chip = (view: 'all' | 'review' | 'running' | 'done') => within(views).getByRole('button', { name: new RegExp(`^${en[`work.page.filter.${view}`]}`, 'u') })
   expect(chip('all').getAttribute('aria-pressed')).toBe('true')
   expect(chip('all').textContent).toContain('2')
-  for (const view of ['attention', 'running', 'done'] as const) {
+  for (const view of ['review', 'running', 'done'] as const) {
     fireEvent.click(chip(view))
     expect(chip(view).getAttribute('aria-pressed')).toBe('true')
     expect(within(nav).getByText(en['workbench.emptyView'])).toBeTruthy()
@@ -674,34 +1033,26 @@ it('narrows tasks with built-in view chips, counts each view, and explains an em
   expect(within(nav).getByText(en['workbench.emptyView'])).toBeTruthy()
 })
 
-it('focuses search with the slash key, moves between rows with arrows, and offers row quick actions', async () => {
+it('focuses task search with the slash key, moves between task rows with arrows, and opens the full page from the sheet', async () => {
   const value = await fixture()
   render(<value.Workbench />)
-  const search = screen.getByRole('textbox', { name: en['workbench.searchProjects'] })
-  fireEvent.keyDown(screen.getByRole('complementary', { name: en['workbench.mode'] }), { key: '/', ctrlKey: true })
+  const search = screen.getByRole('textbox', { name: en['workbench.searchTasks'] })
+  fireEvent.keyDown(document, { key: '/', ctrlKey: true })
   expect(document.activeElement).not.toBe(search)
-  fireEvent.keyDown(screen.getByRole('complementary', { name: en['workbench.mode'] }), { key: '/' })
+  fireEvent.keyDown(taskPanel(), { key: '/' })
   expect(document.activeElement).toBe(search)
-  fireEvent.keyDown(search, { key: '/' })
-  fireEvent.click(screen.getByRole('tab', { name: en['teams.tasks'] }))
-  const nav = screen.getByRole('complementary', { name: en['workbench.mode'] })
-  const [first, second] = within(nav).getAllByRole('button', { name: /Shared task|Independent task/u }) as [HTMLElement, HTMLElement]
+  const rows = within(taskPanel()).getAllByRole('button', { name: /Shared task|Independent task/u })
+  const [first, second] = rows as [HTMLElement, HTMLElement]
   first.focus()
   fireEvent.keyDown(first, { key: 'ArrowDown' })
   expect(document.activeElement).toBe(second)
-  fireEvent.keyDown(second, { key: 'ArrowDown' })
-  expect(document.activeElement).toBe(second)
   fireEvent.keyDown(second, { key: 'ArrowUp' })
   expect(document.activeElement).toBe(first)
-  fireEvent.keyDown(first, { key: 'ArrowUp' })
-  expect(document.activeElement).toBe(first)
-  fireEvent.keyDown(first, { key: 'Home' })
-  fireEvent.keyDown(search, { key: 'ArrowDown' })
-  expect(document.activeElement).toBe(first)
-  fireEvent.click(within(nav).getAllByRole('button', { name: en['teams.openPage'] })[0]!)
+  fireEvent.click(first)
+  fireEvent.click(screen.getByRole('button', { name: en['teams.openPage'] }))
   expect(value.openPage).toHaveBeenCalled()
-  expect(within(nav).queryByRole('button', { name: en['teams.openConversation'] })).toBeNull()
 })
+
 
 it('opens the latest conversation of a task from its row and shows a project progress ring', async () => {
   const value = await fixture()
@@ -717,12 +1068,15 @@ it('opens the latest conversation of a task from its row and shows a project pro
   await value.host.space.activateRun(run.id)
   await value.store.refresh()
   render(<value.Workbench />)
+  openProject()
   expect(screen.getByRole('img', { name: /% complete$/u })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projects'] }))
   fireEvent.click(screen.getByRole('tab', { name: en['teams.tasks'] }))
-  const nav = screen.getByRole('complementary', { name: en['workbench.mode'] })
-  fireEvent.click(within(nav).getAllByRole('button', { name: en['teams.openConversation'] })[0]!)
+  fireEvent.click(within(taskPanel()).getByRole('button', { name: 'Independent task' }))
+  fireEvent.click(screen.getByRole('tab', { name: en['work.page.taskPlanRun'] }))
+  fireEvent.click(within(screen.getByRole('tabpanel', { name: en['work.page.taskPlanRun'] }))
+    .getByRole('button', { name: en['session.open'] }))
   expect(value.openSession).toHaveBeenCalledWith(sessionId)
-  fireEvent.click(within(nav).getByRole('button', { name: /Independent task/u }))
   expect(within(screen.getByRole('region', { name: 'Independent task' })).getAllByText(/./u).length).toBeGreaterThan(0)
 })
 
@@ -732,13 +1086,15 @@ it('marks pinned and at-risk projects on their cards and keeps arrow keys inert 
     projectId: value.project.projectId, expectedRevision: value.project.revision, project: { health: 'at_risk' } })
   await value.store.refresh()
   render(<value.Workbench />)
-  const nav = screen.getByRole('complementary', { name: en['workbench.mode'] })
-  fireEvent.click(screen.getByRole('button', { name: en['workbench.pinProject'] }))
-  const card = within(nav).getByRole('button', { name: /Project A/u })
-  expect(card.getAttribute('data-health')).toBe('at_risk')
-  expect(card.querySelector('[data-state="warning"]')).toBeTruthy()
+  openProject()
+  const settings = projectSettings()
+  fireEvent.click(within(settings).getByRole('button', { name: en['workbench.pinProject'] }))
+  fireEvent.keyDown(document, { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: en['workbench.projects'] }))
+  const card = screen.getByRole('button', { name: /^Project A/u })
   expect(within(card).getByText(en['workbench.health.at_risk'])).toBeTruthy()
-  fireEvent.keyDown(within(nav).getByRole('tabpanel'), { key: 'ArrowDown' })
+  expect(Object.values(value.store.getSnapshot().teamWorkbenches ?? {})[0]?.pinnedProjectIds).toEqual([value.project.projectId])
+  fireEvent.keyDown(screen.getByRole('main'), { key: 'ArrowDown' })
   expect(document.activeElement).not.toBe(card)
 })
 
@@ -752,10 +1108,10 @@ it('lists only the groups that hold tasks in a narrowed view', async () => {
   await value.store.refresh()
   render(<value.Workbench />)
   fireEvent.click(screen.getByRole('tab', { name: en['teams.tasks'] }))
-  const nav = screen.getByRole('complementary', { name: en['workbench.mode'] })
-  fireEvent.click(within(nav).getByRole('button', { name: new RegExp(`^${en['workbench.view.attention']}`, 'u') }))
+  const nav = screen.getByRole('main')
+  fireEvent.click(within(nav).getByRole('button', { name: new RegExp(`^${en['work.page.filter.review']}`, 'u') }))
   expect(within(nav).getByRole('button', { name: /Shared task/u })).toBeTruthy()
-  expect(within(nav).queryByRole('button', { name: new RegExp(en['teams.group.notStarted'], 'u') })).toBeNull()
+  expect(within(nav).queryByRole('button', { name: new RegExp(en['work.page.taskStatus.todo'], 'u') })).toBeNull()
 })
 
 it('explains an empty task list and reports a failed load with a retry', async () => {
@@ -785,8 +1141,29 @@ it('opens a real task from the board and returns to the task tab', async () => {
   fireEvent.click(screen.getByRole('tab', { name: en['view.board'] }))
   const board = screen.getByRole('tabpanel', { name: en['view.board'] })
   fireEvent.click(within(board).getByRole('button', { name: /Shared task/u }))
+  expect(screen.getByRole('dialog', { name: 'Shared task' })).toBeTruthy()
+  closeTaskSheet('Shared task')
   expect(screen.getByRole('tab', { name: en['teams.tasks'] }).getAttribute('aria-selected')).toBe('true')
-  expect(screen.getByRole('region', { name: 'Shared task' })).toBeTruthy()
+  expect(screen.getByRole('tabpanel', { name: en['view.board'] })).toBe(board)
+})
+
+it('starts an assigned task from the board using current snapshot actions outside the overview page', async () => {
+  const value = await fixture()
+  const human = await value.host.space.inviteMember(value.spaceId, null, 'Board contributor', 'member', 'qa password')
+  const send = await value.host.ctx.teamController.sendMessage({ spaceId: value.spaceId, actorId: 'owner',
+    requestId: 'board-start', targetPrincipalId: human.principalId, text: 'Check board totals' })
+  expect(await value.store.login('Board contributor', 'qa password')).toBe(true)
+  const started = vi.fn(async () => {})
+  render(<value.Workbench extensions={{
+    humanTask: started,
+    useResource: () => ({ status: 'none', value: undefined, failure: undefined }),
+  }} />)
+  fireEvent.click(screen.getByRole('tab', { name: en['view.board'] }))
+  const board = screen.getByRole('tabpanel', { name: en['view.board'] })
+  const card = within(board).getByRole('button', { name: 'Check board totals' })
+  expect(card.closest('article')?.getAttribute('draggable')).toBe('true')
+  fireEvent.keyDown(card, { altKey: true, key: 'ArrowRight' })
+  await waitFor(() => { expect(started).toHaveBeenCalledWith(send.taskPageId, 'start') })
 })
 
 it('shows task activity as a dated timeline in the peek panel', async () => {
@@ -795,9 +1172,11 @@ it('shows task activity as a dated timeline in the peek panel', async () => {
   await value.store.refresh()
   render(<value.Workbench />)
   fireEvent.click(screen.getByRole('tab', { name: en['teams.tasks'] }))
+  fireEvent.click(within(taskPanel()).getByRole('button', { name: new RegExp(`^${en['work.page.taskStatus.done']}`, 'u') }))
+  fireEvent.click(within(taskPanel()).getByRole('button', { name: 'Shared task' }))
   const peek = screen.getByRole('region', { name: 'Shared task' })
   expect(within(peek).getByText(en['teams.section.evidence'])).toBeTruthy()
-  fireEvent.click(within(peek).getByRole('tab', { name: en['teams.peek.activity'] }))
+  fireEvent.click(within(peek).getByRole('tab', { name: en['work.page.taskHistory'] }))
   expect(within(peek).getByRole('heading', { name: en['teams.section.timeline'] })).toBeTruthy()
   expect(within(peek).getByText(en['teams.timeline.created'])).toBeTruthy()
   expect(within(peek).getAllByText(/Project A/u).length).toBeGreaterThan(0)

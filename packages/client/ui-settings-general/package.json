@@ -75,7 +75,8 @@
     "react": "^18.2.0",
     "@moonweaveai/dsh-settings": "workspace:*",
     "react-dom": "^18.2.0",
-    "@moonweaveai/dsh-client-shortcuts": "workspace:*"
+    "@moonweaveai/dsh-client-shortcuts": "workspace:*",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~"
   },
   "files": [
     "locale/*.json",

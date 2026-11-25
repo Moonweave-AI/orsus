@@ -66,6 +66,45 @@ describe('topic keys', () => {
 })
 
 describe('openThread', () => {
+  it('forks and resumes an ordinary Session with a cold persisted parent', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk, { script: [textResponse('Parent done.'), textResponse('Child done.')] })
+    const parentId = SessionId('ordinary-parent')
+    const childId = SessionId('ordinary-child')
+    const parent = await first.ctx.agents.create({ sessionId: parentId, agentOptions: { provider: 'mock', model: 'mock' } })
+    await prompt(first.ctx, parentId, 'Persist the parent.')
+    await parent.dispose()
+    expect(first.ctx.sessions.get(parentId)).toBeUndefined()
+
+    await first.ctx.agents.create({ sessionId: childId, meta: { parentSession: parentId }, agentOptions: { provider: 'mock', model: 'mock' } })
+    await prompt(first.ctx, childId, 'Persist the child.')
+    await stopHost(first.ctx)
+
+    const restarted = await bootHost(disk)
+    const resumed = await restarted.ctx.agents.resume({ resumeSessionId: childId })
+    expect(resumed.agent.session.header.parentSession).toBe(parentId)
+    expect(restarted.ctx.residentBindings.boundResidentId(childId)).toBeUndefined()
+    expect(restarted.ctx.sessions.get(parentId)).toBeUndefined()
+  })
+
+  it('keeps a cold bound ancestor subject to its live Resident admission policy', async () => {
+    const disk = await makeDisk()
+    const first = await bootHost(disk, { script: [textResponse('Resident turn done.')] })
+    const residentId = await provisioned(first)
+    const parent = await first.ctx.residents.openThread(residentId, TopicKey('main'))
+    await prompt(first.ctx, parent.id, 'Persist the resident thread.')
+    await stopHost(first.ctx)
+
+    const restarted = await bootHost(disk)
+    expect(restarted.ctx.sessions.get(parent.id)).toBeUndefined()
+    restarted.ctx.residents.registerAdmissionPrecondition({ deny: id => id === residentId ? 'Admissions held.' : undefined })
+    const child = SessionId('denied-cold-resident-child')
+    await expect(restarted.ctx.agents.create({ sessionId: child, meta: { parentSession: parent.id } }))
+      .rejects.toBeInstanceOf(SessionUseDenied)
+    expect(restarted.ctx.sessions.get(child)).toBeUndefined()
+    expect(await restarted.ctx.sessionPersistence.stat(child)).toBeUndefined()
+  })
+
   it('serializes concurrent calls for one key so every caller receives the same Agent', async () => {
     const host = await bootHost(await makeDisk())
     const id = await provisioned(host)
@@ -90,6 +129,30 @@ describe('openThread', () => {
     expect(threadsOf(host, id).map(record => [record.topicKey, record.kind])).toEqual([
       ['feature/a', 'work'], ['maintenance:2026-11-08', 'maintenance'], ['triage:2026-11-08', 'triage'],
     ])
+  })
+
+  it('applies the charter model, instructions and MCP grants on the same running thread after an amendment', async () => {
+    const host = await bootHost(await makeDisk(), { script: [textResponse('first'), textResponse('second')] })
+    const caps = { model: 'mock/first', systemPrompt: 'Use metric units.', skills: [], mcpServers: ['library'], plugins: [] }
+    const resident = await host.ctx.residents.provision(provisionRequest('Ada', { charter: charterDraft({ capabilities: caps }) }), approval)
+    const agent = await host.ctx.residents.openThread(resident.id, TopicKey('main'))
+    const execute = vi.fn(() => Promise.resolve('catalogue'))
+    host.ctx.tools.register({ name: 'library_lookup', mcpServer: 'library', description: 'Look up a title', parameters: {},
+      output: { schema: { type: 'string' }, render: () => [] }, execute })
+    const lookup = () => host.ctx.tools.execute({ agent, name: 'library_lookup', arguments: {},
+      callId: ToolCallId('library-call'), signal: new AbortController().signal })
+    await prompt(host.ctx, agent.id, 'Summarize the evidence.')
+    expect(agent.session.requestHeader()?.config.model).toBe('first')
+    expect(JSON.stringify(host.adapter.requests[0])).toContain(caps.systemPrompt)
+    await lookup()
+    expect(execute).toHaveBeenCalledTimes(1)
+    await host.ctx.residents.amendCharter(resident.id, { capabilities: { ...caps, model: 'mock/second',
+      systemPrompt: 'Cite each source.', mcpServers: [] } }, resident.charterRevision, approval)
+    expect((await lookup()).error?.message).toContain('does not grant this MCP server')
+    expect(execute).toHaveBeenCalledTimes(1)
+    await prompt(host.ctx, agent.id, 'Continue the review.')
+    expect(agent.session.requestHeader()?.config.model).toBe('second')
+    expect(JSON.stringify(host.adapter.requests[1])).toContain('Cite each source.')
   })
 
   it('keeps opt-in tool authority closed across absent delegates and Resident unload', async () => {

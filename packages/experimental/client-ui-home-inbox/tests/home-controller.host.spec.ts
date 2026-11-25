@@ -1,5 +1,6 @@
 /** Host tests for the Home controller: authorization, data assembly from live services, and filtering. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { Context } from '@moonweaveai/cordis'
 import type { HumanInboxItem, InboxPage, InboxPageResult } from '@moonweaveai/dsh-experimental-human-inbox/types'
 import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
@@ -9,6 +10,7 @@ import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { RemoteError } from '@moonweaveai/dsh-typert-protocol'
 import * as plugin from '../src/index.ts'
 import { InboxController } from '../src/inbox/controller.ts'
+import { plannerBlockDomain } from '../src/planner/block-storage.ts'
 import { Config, HomeController, type HomeControllerConfigInput } from '../src/home/controller.ts'
 
 vi.mock('@moonweaveai/dsh-experimental-space-peer-auth', () => ({ verifiedSpaceMember: vi.fn() }))
@@ -44,9 +46,10 @@ interface TaskInput {
   readonly owner?: string
 }
 
-function snapshotOf(tasks: readonly TaskInput[], extra: Pick<Options, 'runs' | 'principalKinds'> = {}) {
+function snapshotOf(tasks: readonly TaskInput[], extra: Pick<Options, 'runs' | 'principalKinds' | 'setupState'> = {}) {
   const kinds = extra.principalKinds ?? { [ME]: 'local-user', [OTHER]: 'local-user' }
   return {
+    space: { title: 'Space One' },
     pages: tasks.map(task => ({
       id: task.id, kind: 'task', lifecycle: 'active', status: task.status ?? 'queued', title: `Task ${task.id}`,
       assigneeAgentId: task.agent ?? null, dueAt: task.dueAt, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z',
@@ -59,6 +62,9 @@ function snapshotOf(tasks: readonly TaskInput[], extra: Pick<Options, 'runs' | '
       ...(task.recheck === true ? { recheckRequired: true } : {}),
     })),
     runs: extra.runs ?? [],
+    members: extra.setupState?.members ?? [],
+    mounts: extra.setupState?.mounts ?? [],
+    projects: extra.setupState?.projects ?? [],
     principals: Object.entries(kinds).map(([id, kind]) => ({ id, kind })),
   }
 }
@@ -84,6 +90,7 @@ function resident(id: string, patch: { state?: ResidentView['state']; spaceId?: 
 interface LedgerInput {
   readonly cost?: number
   readonly decision: string
+  readonly occurredAt?: number
 }
 
 interface Options {
@@ -95,15 +102,21 @@ interface Options {
   readonly running?: readonly string[]
   readonly threads?: Record<string, readonly { sessionId: string; lastActivityAt: number }[]>
   readonly ledger?: Record<string, readonly LedgerInput[]>
+  readonly budget?: Readonly<Record<string, readonly { readonly at: number; readonly costMicros: number; readonly reason: string }[]>>
   readonly runs?: readonly { readonly taskPageId: string }[]
   readonly principalKinds?: Readonly<Record<string, string>>
+  readonly setupState?: {
+    readonly members: readonly { readonly status: string; readonly principalId: string }[]
+    readonly mounts: readonly { readonly status: string }[]
+    readonly projects: readonly { readonly status: string }[]
+  }
   readonly invocation?: object | undefined
   readonly deniedPersona?: readonly string[]
   readonly missingPersona?: readonly string[]
   readonly brokenPersona?: boolean
 }
 
-function fixture(options: Options = {}) {
+async function fixture(options: Options = {}, media?: MemoryStorageMedia) {
   const ctx = new Context()
   roots.push(ctx)
   const invocation = 'invocation' in options ? options.invocation : { peer: {} }
@@ -132,11 +145,22 @@ function fixture(options: Options = {}) {
   })
   ctx.provide('humanInbox', { list } as never)
   const ledger = vi.fn((id: string, _range?: { readonly since: Date; readonly limit: number }) => Promise.resolve(
-    (options.ledger?.[id] ?? []).map(record => ({ cost: record.cost, decision: { decision: record.decision } })),
+    (options.ledger?.[id] ?? []).map(record => ({
+      cost: record.cost, occurredAt: record.occurredAt ?? NOW.getTime(), decision: { decision: record.decision },
+    })),
   ))
   ctx.provide('duties', { ledger, isPaused: (id: string) => options.paused?.includes(id) ?? false } as never)
+  if (options.budget !== undefined) {
+    const accounts = options.budget
+    ctx.provide('budget', {
+      accountFor: ({ ref }: { readonly ref: string }) => ref in accounts ? { id: ref } : undefined,
+      entries: (id: string) => accounts[id] ?? [],
+    } as never)
+  }
   ctx.provide('agents', { get: (sessionId: string) => ({ status: options.running?.includes(sessionId) === true ? 'running' : 'idle' }) } as never)
-  const controller = new HomeController(ctx, Config({ ...options.config }))
+  await mountMemoryStorageDomain(ctx, media === undefined ? {} : { media })
+  const blocks = await ctx.storageDomain.open(plannerBlockDomain)
+  const controller = new HomeController(ctx, { ...Config({ ...options.config }), blocks })
   return { controller, ctx, list, ledger, snapshot, assertPageAction }
 }
 
@@ -145,25 +169,25 @@ const hour = 3_600_000
 
 describe('authorization', () => {
   it('refuses a call outside a Remote invocation', async () => {
-    const { controller } = fixture({ invocation: undefined })
+    const { controller } = await fixture({ invocation: undefined })
     await expect(controller.getToday(signal())).rejects.toMatchObject({ code: 'home/unauthenticated' })
   })
 
   it('refuses a Peer without a verified Space member', async () => {
     vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
-    const { controller } = fixture()
+    const { controller } = await fixture()
     const failure = await controller.getToday(signal()).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(RemoteError)
     expect(failure).toMatchObject({ code: 'home/unauthenticated', details: { reason: 'authenticated Space member peer is required' } })
   })
 
   it('stops for an aborted request before and after reading residents', async () => {
-    const { controller } = fixture()
+    const { controller } = await fixture()
     const aborted = new AbortController()
     aborted.abort()
     await expect(controller.getToday(aborted.signal)).rejects.toBeDefined()
     const late = new AbortController()
-    const { controller: second, ledger } = fixture({ residents: [resident('a')] })
+    const { controller: second, ledger } = await fixture({ residents: [resident('a')] })
     ledger.mockImplementation(() => { late.abort(); return Promise.resolve([]) })
     await expect(second.getToday(late.signal)).rejects.toBeDefined()
   })
@@ -172,7 +196,7 @@ describe('authorization', () => {
 describe('due tasks', () => {
   it('lists the viewer\'s overdue and soon due human tasks, earliest first, and skips the rest', async () => {
     const at = (offsetHours: number) => new Date(NOW.getTime() + offsetHours * hour).toISOString()
-    const { controller, snapshot } = fixture({
+    const { controller, snapshot } = await fixture({
       tasks: [
         { id: 'soon', dueAt: at(5) },
         { id: 'overdue', dueAt: at(-3) },
@@ -198,7 +222,7 @@ describe('due tasks', () => {
 
   it('keeps a recheck for an account owner and skips an agent owner, a running task, and a missing principal', async () => {
     const due = new Date(NOW.getTime() + hour).toISOString()
-    const kept = fixture({
+    const kept = await fixture({
       tasks: [
         { id: 'recheck', dueAt: due, status: 'done', recheck: true },
         { id: 'nometa', dueAt: due, status: 'done', omitMeta: true },
@@ -209,7 +233,7 @@ describe('due tasks', () => {
       principalKinds: { [ME]: 'account', bot: 'agent' },
     })
     expect((await kept.controller.getToday(signal())).dueTasks.map(entry => entry.id)).toEqual(['recheck'])
-    const missing = fixture({
+    const missing = await fixture({
       tasks: [{ id: 'ghost', dueAt: due }],
       principalKinds: { stranger: 'local-user' },
     })
@@ -218,17 +242,21 @@ describe('due tasks', () => {
 
   it('applies the configured window and list limit', async () => {
     const at = (offsetHours: number) => new Date(NOW.getTime() + offsetHours * hour).toISOString()
-    const { controller } = fixture({
+    const { controller } = await fixture({
       config: { home: { dueWindowHours: 2, dueTaskLimit: 1 } },
-      tasks: [{ id: 'a', dueAt: at(1) }, { id: 'b', dueAt: at(2) }, { id: 'c', dueAt: at(3) }],
+      tasks: [{ id: 'a', dueAt: at(1) }, { id: 'b', dueAt: at(2) }, { id: 'c', dueAt: at(3) },
+        { id: 'past', dueAt: at(-240) }, { id: 'week', dueAt: at(144) }, { id: 'outside', dueAt: at(240) }],
     })
-    expect((await controller.getToday(signal())).dueTasks.map(task => task.id)).toEqual(['a'])
+    const home = await controller.getToday(signal())
+    expect(home.dueTasks.map(task => task.id)).toEqual(['past'])
+    expect(home.dueWeek?.total).toBe(5)
+    expect(home.dueWeek?.counts.reduce((total, count) => total + count, 0)).toBe(4)
   })
 })
 
 describe('inbox', () => {
   it('lists open decision items for the viewer and the newest brief', async () => {
-    const { controller } = fixture({
+    const { controller } = await fixture({
       items: [
         item('a1', { kind: 'draft', from: { kind: 'human', principal: OTHER }, createdAt: NOW.getTime() - 10 }),
         item('a2', { kind: 'proposal', from: { kind: 'human', principal: 'unknown-person' } }),
@@ -252,20 +280,20 @@ describe('inbox', () => {
   })
 
   it('names an agent poster by its resident name', async () => {
-    const { controller } = fixture({ items: [item('a1')], residents: [resident('res-1')] })
+    const { controller } = await fixture({ items: [item('a1')], residents: [resident('res-1')] })
     expect((await controller.getToday(signal())).awaiting[0]).toMatchObject({ from: 'Resident res-1', fromAgent: true })
   })
 
   it('reports a read brief as not unread and omits the brief when none exists', async () => {
-    const read = fixture({ items: [item('b1', { kind: 'brief', state: 'done' })] })
+    const read = await fixture({ items: [item('b1', { kind: 'brief', state: 'done' })] })
     expect((await read.controller.getToday(signal())).brief).toMatchObject({ id: 'b1', unread: false })
-    const none = fixture({ items: [item('a1')] })
+    const none = await fixture({ items: [item('a1')] })
     expect('brief' in await none.controller.getToday(signal())).toBe(false)
   })
 
   it('limits the listed items but counts all of them', async () => {
     const items = Array.from({ length: 4 }, (_unused, index) => item(`a${index}`))
-    const { controller } = fixture({ items, config: { home: { awaitingLimit: 2 } } })
+    const { controller } = await fixture({ items, config: { home: { awaitingLimit: 2 } } })
     const view = await controller.getToday(signal())
     expect(view.awaiting).toHaveLength(2)
     expect(view.awaitingTotal).toBe(4)
@@ -273,18 +301,18 @@ describe('inbox', () => {
 
   it('reads the inbox page by page and stops at the scan limit', async () => {
     const items = Array.from({ length: 250 }, (_unused, index) => item(`a${index}`))
-    const full = fixture({ items })
+    const full = await fixture({ items })
     expect((await full.controller.getToday(signal())).awaitingTotal).toBe(250)
     expect(full.list.mock.calls.filter(call => call[2].states !== undefined).map(call => [call[2].offset, call[2].limit]))
       .toEqual([[0, 100], [100, 100], [200, 100]])
-    const capped = fixture({ items, config: { home: { inboxScanLimit: 150 } } })
+    const capped = await fixture({ items, config: { home: { inboxScanLimit: 150 } } })
     expect((await capped.controller.getToday(signal())).awaitingTotal).toBe(150)
     expect(capped.list.mock.calls.filter(call => call[2].states !== undefined).map(call => [call[2].offset, call[2].limit]))
       .toEqual([[0, 100], [100, 50]])
   })
 
   it('stops reading once the last page is short', async () => {
-    const { controller, list } = fixture({ items: [item('a1')] })
+    const { controller, list } = await fixture({ items: [item('a1')] })
     await controller.getToday(signal())
     expect(list).toHaveBeenCalledTimes(2)
   })
@@ -292,7 +320,7 @@ describe('inbox', () => {
 
 describe('residents', () => {
   it('lists only non-archived residents of the viewer\'s Space whose persona page the viewer may read', async () => {
-    const { controller } = fixture({
+    const { controller } = await fixture({
       residents: [
         resident('ok'),
         resident('archived', { state: 'archived' }),
@@ -310,7 +338,7 @@ describe('residents', () => {
   })
 
   it('checks current persona access after a delayed ledger read', async () => {
-    const { controller, ledger, assertPageAction } = fixture({ residents: [resident('visible')] })
+    const { controller, ledger, assertPageAction } = await fixture({ residents: [resident('visible')] })
     const read = Promise.withResolvers<Awaited<ReturnType<typeof ledger>>>()
     ledger.mockReturnValueOnce(read.promise)
     const pending = controller.getToday(signal())
@@ -321,12 +349,12 @@ describe('residents', () => {
   })
 
   it('does not hide a failure other than a refused persona read', async () => {
-    const { controller } = fixture({ residents: [resident('ok')], brokenPersona: true })
+    const { controller } = await fixture({ residents: [resident('ok')], brokenPersona: true })
     await expect(controller.getToday(signal())).rejects.toThrow('registry offline')
   })
 
   it('derives running and idle from live Agents and the last activity from the threads', async () => {
-    const { controller } = fixture({
+    const { controller } = await fixture({
       residents: [resident('busy'), resident('quiet'), resident('empty')],
       threads: {
         busy: [{ sessionId: 's1', lastActivityAt: 100 }, { sessionId: 's2', lastActivityAt: 300 }, { sessionId: 's0', lastActivityAt: 50 }],
@@ -342,8 +370,8 @@ describe('residents', () => {
     expect(rows.every(row => row.warning === undefined)).toBe(true)
   })
 
-  it('reads today\'s ledger and sums the cost of activations from the start of the Host day', async () => {
-    const { controller, ledger } = fixture({
+  it('reads the bounded seven-day ledger and sums today from the start of the Host day', async () => {
+    const { controller, ledger } = await fixture({
       residents: [resident('a', { budget: { dailyCostLimitUsd: 10 } })],
       ledger: { a: [
         { cost: 1.5, decision: 'activated' },
@@ -356,10 +384,35 @@ describe('residents', () => {
     const [row] = (await controller.getToday(signal())).residents
     expect(row).toMatchObject({ activationsToday: 2, budget: { limitUsd: 10, spentUsd: 2 }, heartbeat: 'idle' })
     const range = ledger.mock.calls[0]?.[1]
-    expect(range?.limit).toBe(50)
+    expect(range?.limit).toBe(51)
     expect(range?.since.getHours()).toBe(0)
-    expect(range?.since.getTime()).toBeLessThanOrEqual(NOW.getTime())
-    expect(NOW.getTime() - (range?.since.getTime() ?? 0)).toBeLessThan(24 * hour)
+    expect(NOW.getTime() - (range?.since.getTime() ?? 0)).toBeGreaterThanOrEqual(6 * 24 * hour)
+    expect(NOW.getTime() - (range?.since.getTime() ?? 0)).toBeLessThan(7 * 24 * hour)
+  })
+
+  it('uses the authenticated Space title and only plots recorded charges for visible residents', async () => {
+    const yesterday = new Date(NOW)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const { controller } = await fixture({
+      residents: [resident('visible'), resident('denied')],
+      deniedPersona: ['denied'],
+      ledger: { visible: [{ decision: 'activated' }, { decision: 'activated', occurredAt: yesterday.getTime() }] },
+      budget: {
+        visible: [
+          { at: yesterday.getTime(), costMicros: 1_500_000, reason: 'model-usage' },
+          { at: NOW.getTime(), costMicros: 200_000, reason: 'model-usage' },
+          { at: NOW.getTime(), costMicros: 9_000_000, reason: 'human-reset' },
+        ],
+        denied: [{ at: NOW.getTime(), costMicros: 9_000_000, reason: 'model-usage' }],
+      },
+    })
+    const view = await controller.getToday(signal())
+    expect(view).toMatchObject({ spaceName: 'Space One', viewerName: 'Me', activityTrend: { truncated: false } })
+    expect(view.activityTrend?.days.slice(-2)).toEqual([
+      expect.objectContaining({ activations: 1, recordedSpendUsd: 1.5 }),
+      expect.objectContaining({ activations: 1, recordedSpendUsd: 0.2 }),
+    ])
+    expect(view.residents[0]?.budget.spentUsd).toBe(0.2)
   })
 
   it.each([
@@ -368,7 +421,7 @@ describe('residents', () => {
     { name: 'close to the budget', paused: [], spent: 9, expected: 'budget-near' },
     { name: 'within the budget', paused: [], spent: 8.9, expected: undefined },
   ])('marks a resident $name', async ({ paused, spent, expected }) => {
-    const { controller } = fixture({
+    const { controller } = await fixture({
       residents: [resident('a', { budget: { dailyCostLimitUsd: 10 } })],
       paused,
       ledger: { a: [{ cost: spent, decision: 'activated' }] },
@@ -381,7 +434,7 @@ describe('residents', () => {
   })
 
   it('applies the configured near-budget percentage', async () => {
-    const { controller } = fixture({
+    const { controller } = await fixture({
       residents: [resident('a', { budget: { dailyCostLimitUsd: 10 } })],
       ledger: { a: [{ cost: 5, decision: 'activated' }] },
       config: { home: { budgetNearPercent: 50 } },
@@ -390,7 +443,7 @@ describe('residents', () => {
   })
 
   it('never warns about a missing or zero cost limit and reports a token limit without usage', async () => {
-    const { controller } = fixture({
+    const { controller } = await fixture({
       residents: [
         resident('none'),
         resident('zero', { budget: { dailyCostLimitUsd: 0 } }),
@@ -406,9 +459,43 @@ describe('residents', () => {
   })
 })
 
+it('derives checklist progress from active Space records and excludes verification tasks', async () => {
+  const configured = await fixture({
+    tasks: [{ id: 'verify', dueAt: null, verificationFor: 'delivery' }, { id: 'draft', dueAt: null, status: 'draft' }],
+    residents: [resident('setup-agent')],
+    setupState: {
+      members: [{ status: 'active', principalId: ME }, { status: 'active', principalId: OTHER }],
+      mounts: [{ status: 'active' }],
+      projects: [{ status: 'archived' }],
+    },
+  })
+  expect((await configured.controller.getToday(signal())).setup).toEqual({
+    invite: true, folder: true, project: false, agent: true, task: false,
+  })
+  const started = await fixture({ tasks: [{ id: 'first-task', dueAt: null }], setupState: { members: [], mounts: [], projects: [{ status: 'active' }] } })
+  expect((await started.controller.getToday(signal())).setup).toEqual({
+    invite: false, folder: false, project: true, agent: false, task: true,
+  })
+})
+
+it('persists checklist dismissal for the member across restart and supports undo', async () => {
+  const media = new MemoryStorageMedia()
+  const first = await fixture({}, media)
+  await first.controller.setChecklistDismissed(true, signal())
+  await first.ctx.fiber.dispose()
+
+  const reopened = await fixture({}, media)
+  expect((await reopened.controller.getToday(signal())).checklistDismissed).toBe(true)
+  vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: OTHER } as never)
+  expect((await reopened.controller.getToday(signal())).checklistDismissed).toBe(false)
+  vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue({ kind: 'space-member', spaceId: SPACE, principalId: ME } as never)
+  await reopened.controller.setChecklistDismissed(false, signal())
+  expect((await reopened.controller.getToday(signal())).checklistDismissed).toBe(false)
+})
+
 describe('plugin', () => {
   it('declares the services it reads and defaults every tunable', () => {
-    expect(plugin.inject).toEqual(['spaceRegistry', 'residents', 'humanInbox', 'duties', 'agents', 'verifiedSpaceMember'])
+    expect(plugin.inject).toEqual(['spaceRegistry', 'residents', 'humanInbox', 'duties', 'agents', 'verifiedSpaceMember', 'storageDomain'])
     expect(plugin.name).toBe('client-ui-home-inbox')
     expect(Config({})).toEqual({
       home: { dueWindowHours: 24, dueTaskLimit: 20, awaitingLimit: 10, inboxScanLimit: 500, ledgerReadLimit: 1000, budgetNearPercent: 90 },
@@ -422,9 +509,10 @@ describe('plugin', () => {
   it('mounts the controller under the home namespace', async () => {
     const root = new Context()
     roots.push(root)
-    const mounted = fixture()
-    for (const key of plugin.inject) root.provide(key, mounted.ctx.get(key) as never)
+    const mounted = await fixture()
+    for (const key of HomeController.inject) root.provide(key, mounted.ctx.get(key) as never)
     root.accessor('invocation', { get: () => undefined })
+    await mountMemoryStorageDomain(root)
     await root.plugin(plugin, Config({}))
     expect(root.get('home')).toBeInstanceOf(HomeController)
     expect(root.get('inbox')).toBeInstanceOf(InboxController)

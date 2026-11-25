@@ -375,7 +375,7 @@ describe('web e2e: plugin manager', () => {
       await probe.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
       const panel = probe.locator('[data-plugin-panel]')
       const refresh = panel.getByRole('button', { name: '刷新', exact: true })
-      const add = panel.getByRole('button', { name: '添加插件', exact: true })
+      const add = panel.getByRole('button', { name: '从来源安装', exact: true })
       await panel.getByRole('button', { name: '查看 @fixture/bundle', exact: true }).waitFor()
       await expect.poll(() => refresh.isEnabled()).toBe(true)
       await probe.evaluate(() => document.fonts.ready)
@@ -903,7 +903,7 @@ describe('web e2e: plugin manager', () => {
       for (const target of ['package', 'custom registry'] as const) {
         inspectSpy.mockClear()
         installSpy.mockClear()
-        await panel.getByRole('button', { name: '添加插件', exact: true }).click()
+        await panel.getByRole('button', { name: '从来源安装', exact: true }).click()
         const dialog = probe.getByRole('dialog', { name: '添加插件', exact: true })
         await dialog.waitFor({ timeout: 10_000 })
         const spec = target === 'package' ? 'ime-confirm-package' : 'ime-confirm-registry'
@@ -1014,7 +1014,7 @@ describe('web e2e: plugin manager', () => {
   it('checks a spec before installing it and words what the check refused', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-manager-install'))
     const panel = await openPluginsPanel()
-    await panel.getByRole('button', { name: '添加插件', exact: true }).click()
+    await panel.getByRole('button', { name: '从来源安装', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '添加插件' })
     await dialog.waitFor({ timeout: 10_000 })
     const field = dialog.getByRole('textbox', { name: '包名或地址' })

@@ -701,13 +701,13 @@ export interface Config {
 }
 
 /**
- * Per-scope filter over global tools. Restrictions intersect and do not affect
- * scoped registrations or the reserved PTC mode transport.
+ * Per-scope filter over inherited tools. Restrictions intersect and do not
+ * affect the reserved PTC mode transport.
  */
 export interface ToolRestriction {
-  /** Global tool names that stay visible; everything else is removed. */
+  /** Tool names that stay visible in the filtered layers; all other names are removed. */
   readonly allow?: readonly string[]
-  /** Global tool names removed from visibility. */
+  /** Tool names removed from visibility in the filtered layers. */
   readonly deny?: readonly string[]
 }
 
@@ -715,6 +715,7 @@ export interface ToolRestriction {
 interface CompiledToolRestriction {
   readonly allow?: ReadonlySet<string>
   readonly deny?: ReadonlySet<string>
+  readonly includeLocal: boolean
 }
 
 /** One scope's complete registry view, derived in a single layer traversal. */
@@ -770,9 +771,10 @@ class ToolLayer implements ScopeLayer {
       && this.bodyGuards.isEmpty() && this.mode === undefined
   }
 
-  /** Whether every compiled restriction in this layer admits a global tool name. */
-  admits(name: string): boolean {
+  /** Whether every applicable restriction admits the tool name. */
+  admits(name: string, local = false): boolean {
     for (const filter of this.restrictions.values()) {
+      if (local && !filter.includeLocal) continue
       if ((filter.allow !== undefined && !filter.allow.has(name))
         || (filter.deny !== undefined && filter.deny.has(name))) return false
     }
@@ -1111,13 +1113,14 @@ export class ToolRuntime extends Service {
   }
 
   /**
-   * Restrict global tools for the calling agent scope. Empty filters, unknown
-   * names, scope-local names, and reserved transport names fail. Restrictions
-   * intersect; scoped registrations remain visible.
-   * @param filter - global-tool mask: `allow` (keep only) and/or `deny` (remove).
+   * Restrict inherited tools for the calling Agent scope. Opt in to `includeLocal`
+   * to apply the same restriction to registrations owned by the viewing Agent.
+   * Empty filters, unknown names, and reserved transport names fail. Restrictions intersect.
+   * @param filter - `allow` (keep only) and/or `deny` (remove).
+   * @param options - whether to also filter local registrations in this scope and its descendants.
    * @returns the exact disposer that lifts this restriction.
    */
-  restrict(filter: ToolRestriction): () => void {
+  restrict(filter: ToolRestriction, options?: { readonly includeLocal?: boolean }): () => void {
     const scope = scopeOf(this.ctx)
     if (scope === undefined) {
       throw new Error('tools.restrict() requires a scoped context (agent.ctx): a context-global restriction would mask every agent — deny the tool for the intended agent instead')
@@ -1130,14 +1133,17 @@ export class ToolRuntime extends Service {
     const compiled: CompiledToolRestriction = {
       ...allow !== undefined ? { allow: new Set(allow) } : {},
       ...deny !== undefined ? { deny: new Set(deny) } : {},
+      includeLocal: options?.includeLocal === true,
     }
     if ([...allow ?? [], ...deny ?? []].includes(RUN_CODE_NAME)) {
       throw new Error(`tools.restrict() cannot name reserved PTC mode presentation transport "${RUN_CODE_NAME}"; restrict end-capability tools instead`)
     }
-    const known = this.view(scope).restrictableNames
+    const view = this.view(scope)
+    const known = compiled.includeLocal ? view.knownNames : view.restrictableNames
     const unknown = [...allow ?? [], ...deny ?? []].filter(name => !known.has(name))
     if (unknown.length > 0) {
-      throw new Error(`tools.restrict() names unknown global tool${unknown.length > 1 ? 's' : ''} ${unknown.map(n => `"${n}"`).join(', ')}; known global tools: ${[...known].sort().join(', ') || '(none)'}`)
+      const layer = compiled.includeLocal ? '' : 'global '
+      throw new Error(`tools.restrict() names unknown ${layer}tool${unknown.length > 1 ? 's' : ''} ${unknown.map(n => `"${n}"`).join(', ')}; known ${layer}tools: ${[...known].sort().join(', ') || '(none)'}`)
     }
     return this.layers.effect(
       this.ctx,
@@ -1212,7 +1218,7 @@ export class ToolRuntime extends Service {
    * prompt-order validation.
    *
    * A restriction filters what a scope inherits — the global layer and every
-   * ancestor layer on its chain — and never what its OWN layer registers.
+   * ancestor layer on its chain. Only `includeLocal` restrictions also filter what its own layer registers.
    * That exemption is what a per-child capability filter has to keep intact:
    * the delegation runtime registers a child's structured-output tool into the
    * child's own layer, and a filter naming the capabilities the child may use
@@ -1250,12 +1256,11 @@ export class ToolRuntime extends Service {
       // mask an inherited name for everything nested inside it.
       if (layers.every(layer => layer.admits(name))) visible.set(name, definition)
     }
-    // The scope's own registrations last, shadowing an inherited name and
-    // outside the filter above.
+    // Local registrations shadow inherited tools and honor explicit local restrictions.
     if (own !== undefined) {
       for (const [name, definition] of own.tools.entries()) {
         knownNames.add(name)
-        visible.set(name, definition)
+        if (layers.every(layer => layer.admits(name, true))) visible.set(name, definition)
       }
     }
     // Presentation infrastructure is resolved last and outside capability

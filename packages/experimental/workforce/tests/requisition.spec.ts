@@ -38,6 +38,19 @@ describe('drafting', () => {
     expect(h.workforce.requisition(draft.id)).toEqual(draft)
   })
 
+  it('reopens one native review per authorized member and rejects unrelated members', async () => {
+    const h = await boot()
+    const row = await h.workforce.draftRequisition(assistant, standingDraft())
+    const [first, second] = await Promise.all([
+      h.workforce.requisitionReviewSession(row.id, 'owner'),
+      h.workforce.requisitionReviewSession(row.id, 'owner'),
+    ])
+    expect(first).toBe(second)
+    expect(h.workforce.requisitionForReviewSession(first, 'owner')?.id).toBe(row.id)
+    expect(h.workforce.requisitionForReviewSession(first, 'stranger')).toBeUndefined()
+    await expect(h.workforce.requisitionReviewSession(row.id, 'stranger')).rejects.toBeInstanceOf(RequisitionNotFound)
+  })
+
   it('addresses a temporary requisition to a human coordinator as well, but not to an agent coordinator', async () => {
     const h = await boot()
     const forAgent = await h.workforce.draftRequisition(assistant, temporaryDraft(h))

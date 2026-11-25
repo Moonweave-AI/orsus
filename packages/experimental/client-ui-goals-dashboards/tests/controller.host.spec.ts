@@ -1,6 +1,7 @@
 /** Viewer checks, document writes, and read-only card aggregates. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import * as plugin from '../src/index.ts'
 import { Config, DashboardsController, type DashboardsConfig } from '../src/dashboards/controller.ts'
 import { GoalsController } from '../src/goals/controller.ts'
@@ -34,6 +35,8 @@ class Ledger {
     assigneeAgentId: string | null
     text: string | null
     parentId: string | null
+    aclMode: 'inherit' | 'restrict'
+    audience: 'private' | 'space' | 'team'
     actorId?: string
   }[] = []
 
@@ -52,6 +55,21 @@ class Ledger {
     return this.pages.find(page => page.id === id)
   }
 
+  getSpace() {
+    return { settings: { memberCanReadInherited: true } }
+  }
+
+  pageAudience(id: string) {
+    return this.getPage(id)?.audience ?? 'space'
+  }
+
+  async setAudience(id: string, audience: 'private' | 'space', _actor: string, authorize: () => void) {
+    authorize()
+    const page = this.getPage(id)
+    if (page === undefined) throw named('SpaceStateError', 'page/not-found')
+    page.audience = audience
+  }
+
   listRevisions(pageId: string) {
     const page = this.getPage(pageId)
     return page === undefined ? [] : [{ id: page.headRevisionId, text: page.text }]
@@ -65,7 +83,7 @@ class Ledger {
     return this.principals.get(id)
   }
 
-  assertPageAction(pageId: string, _actorId: string, action: 'read' | 'write'): void {
+  assertPageAction(pageId: string, _actorId: string, action: 'read' | 'write' | 'share'): void {
     const key = `${pageId}:${action}`
     if (!this.denial.has(key)) return
     const left = this.passes.get(key) ?? 0
@@ -84,11 +102,12 @@ class Ledger {
     text?: string | null
     parentId?: string | null
     actorId?: string
+    audience?: 'private'
   }) {
     if (this.createError !== undefined) throw this.createError
     const page = this.add({
       spaceId: input.spaceId, title: input.title, kind: input.kind, mediaType: input.mediaType,
-      text: input.text ?? null, parentId: input.parentId ?? null,
+      text: input.text ?? null, parentId: input.parentId ?? null, audience: input.audience ?? 'space',
       ...input.actorId === undefined ? {} : { actorId: input.actorId },
     })
     return { page }
@@ -121,6 +140,7 @@ class Ledger {
       assigneeAgentId: patch.assigneeAgentId ?? null,
       text: patch.text ?? null,
       parentId: patch.parentId ?? null,
+      aclMode: patch.aclMode ?? 'inherit', audience: patch.audience ?? 'space',
       ...patch.actorId === undefined ? {} : { actorId: patch.actorId },
     }
     this.pages.push(page)
@@ -218,7 +238,7 @@ describe('dashboard Host adapter', () => {
     ledger.add({ title: 'Note', kind: 'content', mediaType: 'text/plain' })
     ledger.add({ title: 'Foreign', spaceId: 'other', mediaType: DASHBOARD_MEDIA_TYPE })
     const rows = await controller.list(signal())
-    expect(rows).toEqual([{ id: visible.id, title: 'Visible', headRevisionId: visible.headRevisionId }])
+    expect(rows).toEqual([{ id: visible.id, title: 'Visible', headRevisionId: visible.headRevisionId, shared: true, cardKinds: [] }])
   })
 
   it('projects cards the caller can read and drops hidden titles', async () => {
@@ -283,7 +303,7 @@ describe('dashboard Host adapter', () => {
     ledger.members.push({ spaceId: 'space', principalId: 'former', status: 'removed' })
     ledger.members.push({ spaceId: 'space', principalId: 'quiet', status: 'active' })
     const view = await controller.get({ pageId: page.id }, signal())
-    expect(view.page).toEqual({ id: page.id, title: 'Board', headRevisionId: page.headRevisionId })
+    expect(view.page).toMatchObject({ id: page.id, title: 'Board', headRevisionId: page.headRevisionId })
     expect(view.cards.find(card => card.id === 'running')).toMatchObject({ value: 1, status: 'ok' })
     expect(view.cards.find(card => card.id === 'child')).toMatchObject({ value: 0.5, status: 'ok' })
     expect(view.cards.find(card => card.id === 'missing')).toMatchObject({ status: 'missing', value: null })
@@ -294,7 +314,7 @@ describe('dashboard Host adapter', () => {
       ],
       status: 'ok',
     })
-    expect(view.cards.find(card => card.id === 'bar')).toMatchObject({ points: [{ label: 'Root', value: 0.25 }] })
+    expect(view.cards.find(card => card.id === 'bar')).toMatchObject({ source: 'objectives', points: [{ label: 'Root', value: 0.25 }] })
     expect(view.cards.find(card => card.id === 'burn')).toMatchObject({ remaining: 3, done: 1, truncated: false })
     expect(view.cards.find(card => card.id === 'load')).toMatchObject({
       lanes: [
@@ -456,7 +476,8 @@ describe('dashboard Host adapter', () => {
     await expect(controller.create({ title: 'x'.repeat(81) }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
     await expect(controller.create({ title: 'Ok', parentId: '' }, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
     const solo = await controller.create({ title: 'Solo' }, signal())
-    expect(ledger.getPage(solo.id)?.parentId).toBeNull()
+    expect(ledger.getPage(solo.id)).toMatchObject({ parentId: null, audience: 'private' })
+    expect(solo.shared).toBe(false)
     const created = await controller.create({ title: 'Ops', parentId: 'parent' }, signal())
     expect(created.title).toBe('Ops')
     const stored = ledger.getPage(created.id)
@@ -489,6 +510,36 @@ describe('dashboard Host adapter', () => {
     await expect(controller.create({ title: 'Ops' }, signal())).rejects.toEqual({ name: 'SpaceStateError', code: 1 })
   })
 
+  it('publishes an owner shared dashboard using the existing ACL and refuses stale or unauthorized changes', async () => {
+    const { controller, ledger } = fixture()
+    const page = board(ledger, [], { audience: 'private' })
+    const request = { pageId: page.id, expectedHeadId: page.headRevisionId,
+      edit: { kind: 'set-sharing' as const, shared: true, expectedShared: false } }
+    const initial = await controller.get({ pageId: page.id }, signal())
+    expect(initial).toMatchObject({ canShare: true, page: { shared: false } })
+    expect(initial.reference).toBeUndefined()
+    const shared = await controller.edit(request, signal())
+    expect(shared).toMatchObject({ page: { shared: true, headRevisionId: page.headRevisionId }, reference: expect.any(String) })
+    await expect(controller.edit(request, signal())).rejects.toMatchObject({ code: 'dashboard/conflict' })
+    const unshare = { ...request, edit: { kind: 'set-sharing' as const, shared: false, expectedShared: true } }
+    ledger.denial.set(`${page.id}:share`, named('SpaceStateError', 'page/forbidden'))
+    await expect(controller.edit(unshare, signal())).rejects.toMatchObject({ code: 'dashboard/forbidden' })
+    expect(page.audience).toBe('space')
+    ledger.denial.clear()
+    expect((await controller.edit(unshare, signal())).reference).toBeUndefined()
+    expect(page.audience).toBe('private')
+  })
+
+  it('refuses to advertise inherited access below a private ancestor', async () => {
+    const { controller, ledger } = fixture()
+    const parent = ledger.add({ audience: 'private' })
+    const page = board(ledger, [], { audience: 'private', parentId: parent.id })
+    await expect(controller.get({ pageId: page.id }, signal())).resolves.toMatchObject({ canShare: false, page: { shared: false } })
+    await expect(controller.edit({ pageId: page.id, expectedHeadId: page.headRevisionId,
+      edit: { kind: 'set-sharing', shared: true, expectedShared: false } }, signal())).rejects
+      .toMatchObject({ code: 'dashboard/refused', details: { reason: 'share-policy' } })
+  })
+
   it('saves a document when the caller still holds the head and can write', async () => {
     const { controller, ledger } = fixture()
     const page = board(ledger, [{ kind: 'task-list', id: 'old', title: 'Old' }])
@@ -500,6 +551,23 @@ describe('dashboard Host adapter', () => {
     ledger.denial.set(`${page.id}:write`, named('SpaceStateError', 'page/forbidden'))
     await expect(controller.save({ pageId: page.id, expectedHeadId: saved.page.headRevisionId, document: next }, signal()))
       .rejects.toMatchObject({ code: 'dashboard/forbidden', details: { reason: 'write' } })
+  })
+
+  it('moves cards without replacing denied sources and rejects a stale edit', async () => {
+    const { controller, ledger } = fixture()
+    const source = ledger.add({ title: 'Restricted' })
+    ledger.denial.set(`${source.id}:read`, named('SpaceStateError', 'page/forbidden'))
+    const page = board(ledger, [
+      { kind: 'embedded-page', id: 'embed', title: 'Embed', pageId: source.id },
+      { kind: 'task-list', id: 'tasks', title: 'Tasks' },
+    ])
+    const request = { pageId: page.id, expectedHeadId: page.headRevisionId, edit: {
+      kind: 'move' as const, direction: 'earlier' as const, cardId: 'tasks',
+    } }
+    const edited = await controller.edit(request, signal())
+    expect(edited.cards).toMatchObject([{ id: 'tasks' }, { id: 'embed', access: 'denied' }])
+    expect(JSON.parse(page.text ?? 'null')).toMatchObject({ cards: [{ id: 'tasks' }, { id: 'embed', pageId: source.id }] })
+    await expect(controller.edit(request, signal())).rejects.toMatchObject({ code: 'dashboard/conflict' })
   })
 
   it('reports a head conflict and a write that passes the first check then fails', async () => {
@@ -544,17 +612,35 @@ describe('dashboard Host adapter', () => {
     }
   })
 
+  it('requires measurable cards and keeps the dashboard as the source of its first summary', async () => {
+    const { ledger, controller } = fixture()
+    const page = board(ledger, [])
+    const create = () => controller.edit({ pageId: page.id, expectedHeadId: page.headRevisionId,
+      edit: { kind: 'create-summary', id: 'summary', title: 'Summary', body: 'There are no tracked tasks.' } }, signal())
+    await expect(create()).rejects.toMatchObject({ code: 'dashboard/refused', details: { reason: 'summary-source' } })
+    await controller.edit({ pageId: page.id, expectedHeadId: page.headRevisionId, edit: { kind: 'add',
+      card: { id: 'tasks', kind: 'metric', title: 'Tasks', source: { kind: 'tasks' } } } }, signal())
+    const view = await create()
+    expect(view.cards).toMatchObject([{ id: 'tasks' }, { id: 'summary', kind: 'agent-summary',
+      body: 'There are no tracked tasks.', sources: [{ id: page.id, access: 'visible' }] }])
+    await expect(create()).rejects.toMatchObject({ code: 'dashboard/refused', details: { reason: 'card-id' } })
+  })
+
   it('rewrites one summary as the authenticated member and leaves other cards', async () => {
     const { controller, ledger } = fixture({ kind: 'agent' })
+    ledger.members.push({ spaceId: 'space', principalId: 'previous', status: 'removed' })
+    ledger.principals.set('previous', { kind: 'human', displayName: 'Departed author' })
     const page = board(ledger, [
       { kind: 'task-list', id: 'tasks', title: 'Tasks' },
       { kind: 'agent-summary', id: 'sum', title: 'Sum', body: 'old', authorId: 'previous', generatedAt: at, sources: [] },
     ])
+    const old = await controller.get({ pageId: page.id }, signal())
+    expect(old.cards.find(card => card.id === 'sum')).not.toHaveProperty('authorName')
     const rewritten = await controller.rewriteSummary({
       pageId: page.id, expectedHeadId: page.headRevisionId, cardId: 'sum', body: 'new', sources: ['source'],
     }, signal())
     const summary = rewritten.cards.find(card => card.id === 'sum')
-    expect(summary).toMatchObject({ body: 'new', authorId: 'human', sources: [{ id: 'source', access: 'missing' }] })
+    expect(summary).toMatchObject({ body: 'new', authorId: 'human', authorName: 'Ada', sources: [{ id: 'source', access: 'missing' }] })
     expect(summary?.kind === 'agent-summary' && summary.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
     expect(rewritten.cards.find(card => card.id === 'tasks')).toMatchObject({ kind: 'task-list' })
     await expect(controller.rewriteSummary({
@@ -634,6 +720,7 @@ describe('dashboard Host adapter', () => {
     }
     const ctx = new Context()
     roots.push(ctx)
+    await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
     ctx.provide('spaceRegistry', new Ledger() as never)
     ctx.provide('verifiedSpaceMember', (() => undefined) as never)
     ctx.provide('objectives', { tree: () => [] } as never)
@@ -660,5 +747,19 @@ describe('dashboard Host adapter', () => {
     expect(ctx.get('signalsPage')).toBeUndefined()
     expect(ctx.get('automationsPage')).toBeUndefined()
     expect(ctx.get('appCenterPage')).toBeUndefined()
+  })
+})
+
+describe('live Space pulse', () => {
+  it('counts readable tasks before bounding the drill-down sample', async () => {
+    const { controller, ledger } = fixture({ config: { taskSampleLimit: 1 }, objectivesSpaceId: 'other' })
+    ledger.add({ title: 'Completed', kind: 'task', status: 'done' })
+    ledger.add({ title: 'In progress', kind: 'task', status: 'running' })
+    ledger.add({ title: 'Outside the Space', spaceId: 'other', kind: 'task', status: 'running' })
+    const result = await controller.pulse(signal())
+    expect(result.tasks).toMatchObject({ completed: 1, open: 1, total: 2, rows: [{ title: 'Completed' }] })
+    expect(result.spend).toBeNull()
+    expect(result.goals).toBeNull()
+    expect(result.signals).toBeNull()
   })
 })

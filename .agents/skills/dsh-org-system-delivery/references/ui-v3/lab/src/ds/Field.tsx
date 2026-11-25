@@ -1,6 +1,7 @@
-/** Field (label + help + error) and the inputs that join it: TextInput (real @prim/Input), TextArea, Select. */
-import { createContext, forwardRef, useContext, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+/** Field (label + help + error) and the inputs that join it: TextInput (real @prim/Input), TextArea, custom Menu-backed Select. */
+import { createContext, forwardRef, useContext, useId, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { Input as PrimInput } from '@prim/Input.tsx'
+import { Menu } from './Misc.tsx'
 import { cx } from './cx.ts'
 import { IconAlertCircle, IconChevronDown } from './icons.tsx'
 import { useDsLabels } from './labels.tsx'
@@ -72,23 +73,56 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
 /** One Select option. */
 export interface SelectOption { value: string; label: string; disabled?: boolean }
 
-/** Native select with a drawn chevron; `onChange` receives the value. */
-export function Select({ options, value, onChange, placeholder, invalid, disabled, className, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+/** Custom Menu-backed select with a single crisp chevron and checked active item. */
+export function Select({ options, value, onChange, placeholder, invalid, disabled, className, 'aria-label': ariaLabel, id }: {
   options: readonly SelectOption[]
   value: string
   onChange: (value: string) => void
-  placeholder?: string
-  invalid?: boolean
+  placeholder?: string | undefined
+  invalid?: boolean | undefined
+  disabled?: boolean | undefined
+  className?: string | undefined
+  'aria-label'?: string | undefined
+  id?: string | undefined
 }) {
   const f = useFieldProps()
+  const [open, setOpen] = useState(false)
   const isInvalid = invalid === true || f['aria-invalid'] === true
+  const current = options.find((o) => o.value === value)
+  const display = current?.label ?? placeholder ?? ''
   return (
     <span className={cx(css.selectWrap, disabled && css.disabled, className)}>
-      <select className={cx(css.select, isInvalid && css.invalid)} value={value} disabled={disabled} onChange={e => { onChange(e.target.value) }} {...f} {...rest}>
-        {placeholder !== undefined && <option value="" disabled>{placeholder}</option>}
-        {options.map(o => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
-      </select>
-      <IconChevronDown size={14} className={css.chevron} />
+      <Menu
+        open={open && !disabled}
+        onClose={() => { setOpen(false) }}
+        portal
+        side="bottom"
+        align="start"
+        items={options.map((o) => ({
+          id: o.value,
+          label: o.label,
+          selected: o.value === value,
+          ...(o.disabled ? { disabled: true } : {}),
+        }))}
+        onSelect={(v) => { setOpen(false); onChange(v) }}
+        anchor={(
+          <button
+            type="button"
+            id={id ?? f.id}
+            className={cx(css.select, isInvalid && css.invalid, !current && css.selectPlaceholder)}
+            disabled={disabled}
+            aria-label={ariaLabel}
+            aria-describedby={f['aria-describedby']}
+            aria-invalid={isInvalid || undefined}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            onClick={() => { if (!disabled) setOpen((o) => !o) }}
+          >
+            <span className={css.selectLabel}>{display}</span>
+            <IconChevronDown size={14} className={css.chevron} />
+          </button>
+        )}
+      />
     </span>
   )
 }

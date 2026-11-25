@@ -16,7 +16,11 @@ function dialogProps(attempt: AccountView['attempt'], copy: typeof en | typeof z
   const registerAccount = vi.fn(async () => {})
   const signInWithPassword = vi.fn(async () => {})
   const startOAuth = vi.fn(async () => {})
-  return { cancel, close, useApiKey, clearLoginFailure, registerAccount, signInWithPassword, startOAuth, colorScheme,
+  const recovery = {
+    requestPasswordReset: vi.fn(async (_email: string) => 60),
+    resetPassword: vi.fn(async (_token: string, _password: string) => undefined),
+  }
+  return { cancel, close, useApiKey, clearLoginFailure, registerAccount, signInWithPassword, startOAuth, colorScheme, recovery,
     t: (key: keyof typeof en) => copy[key],
     account: { view: { status: 'signed-out' as const, attempt, links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } }, details: undefined, avatar: undefined, failed: false } }
 }
@@ -248,4 +252,28 @@ it('returns to the email form after a failed attempt', async () => {
   expect(screen.queryByText(en.noResponse)).toBeNull()
   view.rerender(<SignInDialog {...props} account={{ ...props.account, loginFailed: false }} />)
   expect(screen.getByLabelText(en.email)).toBeTruthy()
+})
+
+it('waits for confirmed recovery steps and rejects a wrong code without leaving the form', async () => {
+  const props = mount(null)
+  props.recovery.requestPasswordReset.mockRejectedValueOnce(new Error('unavailable'))
+  props.recovery.resetPassword.mockRejectedValueOnce(new Error('invalid code'))
+  fireEvent.click(screen.getByRole('button', { name: en.forgotPassword }))
+  fireEvent.change(screen.getByLabelText(en.email), { target: { value: 'member@example.com' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.resetSend })) })
+  expect(screen.getByRole('alert').textContent).toBe(en.resetRequestFailed)
+  expect(screen.queryByLabelText(en.resetCode)).toBeNull()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.resetSend })) })
+  expect(props.recovery.requestPasswordReset).toHaveBeenLastCalledWith('member@example.com')
+  expect(screen.getByRole('button', { name: 'Resend in 60s' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.change(screen.getByLabelText(en.resetCode), { target: { value: 'code-test-1' } })
+  expect(screen.getByRole('meter', { name: en.resetStrength }).getAttribute('value')).toBe('0')
+  fireEvent.change(screen.getByLabelText(en.resetNewPassword), { target: { value: 'new-password' } })
+  expect(screen.getByRole('meter', { name: en.resetStrength }).getAttribute('value')).toBe('2')
+  fireEvent.change(screen.getByLabelText(en.confirmPassword), { target: { value: 'new-password' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.resetSave })) })
+  expect(screen.getByRole('alert').textContent).toBe(en.resetFailed)
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.resetSave })) })
+  expect(props.recovery.resetPassword).toHaveBeenLastCalledWith('code-test-1', 'new-password')
+  expect(screen.getByRole('status').textContent).toBe(en.resetSuccess)
 })

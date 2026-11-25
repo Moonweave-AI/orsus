@@ -1057,6 +1057,52 @@ describe('client bundle activation', () => {
     expect((await routeRequest(route, nextUrl)).body.toString('utf8')).toContain('generation: 2')
   })
 
+  it('serves referenced hashed chunks from one previous package revision during rebuilds', async () => {
+    const packageName = '@fixture/prior-chunks'
+    const clientPath = writePackage(packageName)
+    const directory = dirname(clientPath)
+    const startup = 'client.runtime-Ab12Cd34.js'
+    const nested = 'client.lazy-Xy98Za76.js'
+    const next = 'client.runtime-Ef56Gh78.js'
+    const unrelated = 'client.other-Jk12Lm34.js'
+    mkdirSync(directory, { recursive: true })
+    const writeEntry = (imports: string[], generation: number): void => {
+      writeFileSync(clientPath, `window.__ModuleLoader__.load({
+        id: "${packageName}",
+        imports: ${JSON.stringify(imports)},
+        factory: () => "${unrelated}"
+      })\n`)
+      const timestamp = 1_700_000_000 + generation
+      utimesSync(clientPath, timestamp, timestamp)
+    }
+    writeEntry([startup], 1)
+    writeFileSync(join(directory, startup), `require.async("./${nested}")\n`)
+    writeFileSync(join(directory, nested), 'module.exports = "original lazy chunk"\n')
+    writeFileSync(join(directory, next), 'module.exports = "next startup chunk"\n')
+    writeFileSync(join(directory, unrelated), 'module.exports = "unreferenced chunk"\n')
+    const { service, route } = constructWithRoute([packageName])
+    const original = service.graph().entries[0]!.rev
+
+    writeEntry([next], 2)
+    const second = service.rebuilt(packageName)!
+    expect(second).not.toBe(original)
+    const originalUrl = chunkReference(packageName, startup, original)
+    const nestedUrl = chunkReference(packageName, nested, original)
+    expect((await routeRequest(route, nestedUrl)).status).toBe(404)
+    expect((await routeRequest(route, originalUrl)).body.toString('utf8')).toContain(`require.async("./${nested}")`)
+    expect((await routeRequest(route, nestedUrl)).body.toString('utf8')).toContain('original lazy chunk')
+    for (const fileName of [unrelated, next]) {
+      expect((await routeRequest(route, chunkReference(packageName, fileName, original))).status).toBe(404)
+    }
+    expect((await routeRequest(route, chunkReference(packageName, next, second))).body.toString('utf8')).toContain('next startup chunk')
+
+    writeEntry([], 3)
+    expect(service.rebuilt(packageName)).not.toBe(second)
+    expect((await routeRequest(route, originalUrl)).status).toBe(404)
+    expect((await routeRequest(route, nestedUrl)).status).toBe(404)
+    expect((await routeRequest(route, chunkReference(packageName, next, second))).status).toBe(200)
+  })
+
   it('applies sourceRoot before relocating absolute-looking section sources', async () => {
     const packageName = '@fixture/source-root'
     const clientPath = writePackage(packageName)

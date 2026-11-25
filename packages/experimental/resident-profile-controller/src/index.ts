@@ -4,12 +4,20 @@
  * @module @moonweaveai/dsh-experimental-resident-profile-controller
  */
 
+import type {} from '@moonweaveai/cordis-plugin-loader'
+import type {} from '@moonweaveai/dsh-skill'
+import type {} from '@moonweaveai/dsh-experimental-duty'
 import { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-experimental-budget'
+import { InboxItemId, InboxItemNotOpen } from '@moonweaveai/dsh-experimental-human-inbox'
 import { FactId, MemoryError, type MemoryActor, type MemoryFact } from '@moonweaveai/dsh-experimental-memory'
-import { CharterRevisionConflict, type CharterPatch, ResidentId, type ResidentView } from '@moonweaveai/dsh-experimental-resident'
-import type SpaceRegistry from '@moonweaveai/dsh-space'
+import {
+  CharterProposalId, CharterRevisionConflict, MAIN_TOPIC_KEY, ResidentId, type CharterPatch, type ResidentView,
+} from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-space'
 import { verifiedSpaceMember, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { CHARTER_APPROVAL_SECTION, charterApprovalTrigger, registerCharterAccess } from './charter-access.ts'
 import {
   factNotFound,
   forbidden,
@@ -18,15 +26,24 @@ import {
   unauthenticated,
 } from './errors.ts'
 import type {
+  ApplyCharterProposalRequest,
+  ApplyCharterProposalResult,
+  CapabilityInventory,
   CorrectFactRequest,
   CorrectFactResult,
   DraftCharterRequest,
   DraftCharterResult,
   GetProfileRequest,
   ListFactsRequest,
+  OpenResidentThreadRequest,
+  OpenResidentThreadResult,
+  PendingCharterDraft,
   ResidentFactPage,
   ResidentFactView,
+  ResidentProfileRun,
   ResidentProfileView,
+  SetResidentPausedRequest,
+  SetResidentPausedResult,
 } from './types.ts'
 
 export * from './types.ts'
@@ -48,10 +65,11 @@ export class ResidentProfileController extends TypertRemoteService {
    */
   constructor(ctx: Context) {
     super(ctx, 'residentProfile')
+    registerCharterAccess(ctx)
   }
 
   /**
-   * Retrieve a resident's profile including charter, duties, autonomy matrix, and current threads.
+   * Retrieve a resident's profile including charter, current threads, spend, and authorized task execution history.
    * @param request - Profile request containing the resident identifier.
    * @param signal - Optional cancellation signal.
    * @returns Complete resident profile view.
@@ -63,15 +81,145 @@ export class ResidentProfileController extends TypertRemoteService {
     const member = this.authenticate()
     assertKeys(request, ['residentId'])
     const resident = this.resolve(member, request.residentId, 'read')
+    const pendingCharter = this.pendingCharter(member, resident)
+    const duties = this.ctx.get('duties')
+    const threads = this.ctx.residents.threads(resident.id)
+    const now = new Date()
+    const today = new Date(now)
+    today.setHours(0, 0, 0, 0)
+    const since = calendarDayBefore(today, PROFILE_HISTORY_DAYS - 1)
+    const spend = this.spend(resident.id, since, today, now)
+    const sessions = new Set<string>(threads.map(thread => thread.sessionId))
+    const recentRuns = sessions.size === 0 ? [] : this.recentRuns(member, sessions, since.getTime(), now.getTime())
     return {
       residentId: resident.id,
       name: resident.name,
       state: resident.state,
+      ...(duties === undefined ? {} : {
+        paused: duties.isPaused(resident.id),
+        canSetPaused: resident.state !== 'archived' && this.isOwner(member),
+      }),
       revision: resident.charterRevision,
       charter: resident.charter,
+      ...(pendingCharter === undefined ? {} : { pendingCharter }),
       duties: resident.charter.duties,
       autonomy: resident.charter.autonomy,
-      threads: this.ctx.residents.threads(resident.id),
+      threads,
+      ...(spend === undefined ? {} : { spend }),
+      activity: {
+        recentRuns: recentRuns.slice(0, PROFILE_RUN_LIMIT),
+        ...(recentRuns.length > PROFILE_RUN_LIMIT ? { truncated: true } : {}),
+      },
+    }
+  }
+
+  private spend(residentId: ResidentId, since: Date, today: Date, now: Date): ResidentProfileView['spend'] {
+    const ledger = this.ctx.get('budget')
+    if (ledger === undefined) return undefined
+    const account = ledger.accountFor({ kind: 'resident', ref: residentId })
+    if (account === undefined) return undefined
+    const daily = new Map<string, number>()
+    for (let offset = PROFILE_HISTORY_DAYS - 1; offset >= 0; offset--) {
+      daily.set(localCalendarDate(calendarDayBefore(today, offset)), 0)
+    }
+    let totalMicros = 0
+    for (const entry of ledger.entries(account.id)) {
+      if (entry.reason !== 'model-usage' || entry.at < since.getTime() || entry.at > now.getTime()) continue
+      const key = localCalendarDate(new Date(entry.at))
+      daily.set(key, (daily.get(key) ?? 0) + entry.costMicros)
+      totalMicros += entry.costMicros
+    }
+    return {
+      dailyUsd: (daily.get(localCalendarDate(today)) ?? 0) / 1_000_000,
+      last30DaysUsd: totalMicros / 1_000_000,
+      dailyHistory: [...daily].map(([day, micros]) => ({ day, costUsd: micros / 1_000_000 })),
+      historyTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }
+  }
+
+  private recentRuns(member: VerifiedSpaceMember, sessions: ReadonlySet<string>, since: number, now: number): ResidentProfileRun[] {
+    const snapshot = this.ctx.spaceRegistry.snapshot(member.spaceId, member.principalId)
+    const tasks = new Map(snapshot.pages.filter(page => page.kind === 'task' && page.lifecycle === 'active').map(page => [page.id, page]))
+    const activity: ResidentProfileRun[] = []
+    for (const run of snapshot.runs) {
+      if (run.sessionId === null || !sessions.has(run.sessionId)) continue
+      const task = tasks.get(run.taskPageId)
+      const startedAt = Date.parse(run.startedAt)
+      if (task === undefined || !Number.isFinite(startedAt) || startedAt < since || startedAt > now) continue
+      const endedAt = Date.parse(run.endedAt ?? '')
+      activity.push({
+        id: run.id,
+        taskId: task.id,
+        title: task.title,
+        phase: run.phase,
+        startedAt,
+        ...(Number.isFinite(endedAt) ? { endedAt } : {}),
+      })
+    }
+    return activity.sort((a, b) => b.startedAt - a.startedAt || a.id.localeCompare(b.id))
+  }
+
+  /**
+   * Pause or resume duty admission for one resident as the current Space owner.
+   * @param request - target resident and desired pause.
+   * @param signal - optional cancellation signal.
+   * @returns effective admission pause, including any deployment-wide pause.
+   */
+  @Remote
+  async setPaused(request: SetResidentPausedRequest, signal?: AbortSignal): Promise<SetResidentPausedResult> {
+    signal?.throwIfAborted()
+    const member = this.authenticate()
+    assertKeys(request, ['residentId', 'paused'])
+    if (typeof request.paused !== 'boolean') throw badRequest('paused must be a boolean')
+    const resident = this.resolve(member, request.residentId, 'read')
+    if (!this.isOwner(member) || resident.state === 'archived') throw forbidden('only the Space owner can pause an unarchived resident')
+    const duties = this.ctx.get('duties')
+    if (duties === undefined) throw forbidden('duty admission is unavailable')
+    const actor = { kind: 'human' as const, principal: member.principalId }
+    if (request.paused) await duties.pause(resident.id, 'Paused by the Space owner', actor)
+    else await duties.resume(resident.id, actor)
+    return { paused: duties.isPaused(resident.id) }
+  }
+
+  /**
+   * Read registered skills and configured MCP servers from the Host.
+   * @param signal - optional cancellation signal.
+   * @returns public identifiers and labels without connector configuration.
+   */
+  @Remote
+  async capabilityInventory(signal?: AbortSignal): Promise<CapabilityInventory> {
+    signal?.throwIfAborted()
+    const requester = this.authenticate()
+    this.assertHuman(requester)
+    const skills = this.ctx.get('skills')
+    const names = new Set((await skills?.list({ signal }) ?? []).map(skill => skill.name))
+    const presets = this.ctx.get('agentPresets')
+    if (skills !== undefined && presets !== undefined && (await presets.list()).some(preset =>
+      preset.id === 'resident' && preset.broken === undefined)) {
+      await using scope = await presets.acquireScope('resident')
+      for (const skill of await skills.list({ scope: scope.key, signal })) {
+        if (skill.invocation.modelInvocable) names.add(skill.name)
+      }
+    }
+    const servers = new Set<string>()
+    const loader = this.ctx.get('loader')
+    if (loader !== undefined) {
+      for (const entry of loader.entries()) {
+        if (entry.disabled || entry.options.name !== '@moonweaveai/dsh-mcp-client') continue
+        const config: unknown = entry.options.config
+        if (typeof config === 'object' && config !== null && 'serverName' in config
+          && typeof config.serverName === 'string' && config.serverName !== '') servers.add(config.serverName)
+      }
+    }
+    signal?.throwIfAborted()
+    const current = this.authenticate()
+    if (current.principalId !== requester.principalId || current.spaceId !== requester.spaceId) {
+      throw unauthenticated('authenticated Space member peer changed')
+    }
+    this.assertHuman(current)
+    return {
+      skills: [...names].map(name => ({ id: name, label: name })),
+      mcpServers: [...servers].map(server => ({ id: server, label: server })),
     }
   }
 
@@ -167,12 +315,121 @@ export class ResidentProfileController extends TypertRemoteService {
         proposer,
         signal,
       )
-      return { proposalId, state: 'draft' }
+      const inbox = this.ctx.get('humanInbox')
+      if (inbox === undefined) return { proposalId, state: 'draft' }
+      const current = this.authenticate()
+      if (current.spaceId !== member.spaceId || current.principalId !== member.principalId) {
+        throw unauthenticated('authenticated Space member peer changed')
+      }
+      this.resolve(current, resident.id, 'write')
+      const item = await inbox.post({
+        kind: 'draft',
+        from: proposer,
+        to: [member.principalId],
+        title: resident.name,
+        body: request.reason,
+        section: CHARTER_APPROVAL_SECTION,
+        basis: { trigger: charterApprovalTrigger(resident.id, proposalId), diff: JSON.stringify(request.patch, null, 2) },
+      })
+      return { proposalId, state: 'draft', approvalId: item.id }
     } catch (error: unknown) {
       if (error instanceof CharterRevisionConflict) {
         throw revisionConflict(resident.id, error.expected, error.current)
       }
       throw error
+    }
+  }
+
+  /**
+   * Open the main resident thread for an authorized persona-page editor.
+   * @param request - resident to contact.
+   * @param signal - optional cancellation signal.
+   * @returns native Session backing the main thread.
+   */
+  @Remote
+  async openThread(request: OpenResidentThreadRequest, signal?: AbortSignal): Promise<OpenResidentThreadResult> {
+    signal?.throwIfAborted()
+    const member = this.authenticate()
+    assertKeys(request, ['residentId'])
+    const resident = this.resolve(member, request.residentId, 'write')
+    const agent = await this.ctx.residents.openThread(resident.id, MAIN_TOPIC_KEY)
+    return { sessionId: agent.session.id }
+  }
+
+  /**
+   * Apply a staged charter proposal under the caller's human approval reference.
+   * @param request - Resident id, staged proposal id, and approval reference id.
+   * @param signal - Optional cancellation signal.
+   * @returns Applied resident id and new charter revision number.
+   */
+  @Remote
+  async applyCharterProposal(
+    request: ApplyCharterProposalRequest,
+    signal?: AbortSignal,
+  ): Promise<ApplyCharterProposalResult> {
+    signal?.throwIfAborted()
+    const member = this.authenticate()
+    assertKeys(request, ['residentId', 'proposalId', 'approvalId'])
+    assertString(request.proposalId, 'proposalId')
+    assertString(request.approvalId, 'approvalId')
+    const resident = this.resolve(member, request.residentId, 'write')
+    const proposalId = CharterProposalId(request.proposalId)
+    const approvalId = InboxItemId(request.approvalId)
+    const inbox = this.ctx.get('humanInbox')
+    const item = inbox?.get(approvalId)
+    const proposal = this.ctx.residentCharters.getCharterProposal(proposalId, resident.id)
+    if (inbox === undefined || proposal === undefined || item?.kind !== 'draft'
+      || item.section !== CHARTER_APPROVAL_SECTION || item.basis.trigger !== charterApprovalTrigger(resident.id, proposalId)
+      || !item.to.includes(member.principalId)) throw forbidden('no matching charter approval was found')
+    if (proposal.baseRevision !== resident.charterRevision) {
+      throw revisionConflict(resident.id, proposal.baseRevision, resident.charterRevision)
+    }
+    if (item.state === 'open') {
+      try {
+        await inbox.decide(approvalId, 'approved', { kind: 'human', principal: member.principalId }, undefined, () => {
+          this.resolve(member, resident.id, 'write')
+          return true
+        })
+      } catch (error: unknown) {
+        if (!(error instanceof InboxItemNotOpen)) throw error
+      }
+    }
+    const decision = inbox.audit(approvalId).find(entry => entry.action === 'approved'
+      && entry.actor.kind === 'human' && entry.actor.principal === member.principalId)
+    if (decision === undefined) throw forbidden('the charter proposal has not been approved by this editor')
+    this.resolve(member, resident.id, 'write')
+    try {
+      const updated = await this.ctx.residentCharters.applyCharterProposal(
+        proposalId,
+        { kind: 'human', principal: member.principalId, at: new Date(decision.at), requestId: approvalId },
+        resident.id,
+      )
+      return { residentId: updated.id, revision: updated.charterRevision }
+    } catch (error: unknown) {
+      if (error instanceof CharterRevisionConflict) {
+        throw revisionConflict(resident.id, error.expected, error.current)
+      }
+      throw error
+    }
+  }
+
+  private pendingCharter(member: VerifiedSpaceMember, resident: ResidentView): PendingCharterDraft | undefined {
+    const inbox = this.ctx.get('humanInbox')
+    if (inbox === undefined) return undefined
+    const prefix = `charter:${encodeURIComponent(resident.id)}:`
+    const limit = CHARTER_APPROVAL_PAGE_SIZE
+    for (let offset = 0; ; offset += limit) {
+      const page = inbox.list(member.principalId, CHARTER_APPROVAL_SECTION, { offset, limit, states: ['open', 'approved'] })
+      for (const item of page.items) {
+        const trigger = item.basis.trigger
+        if (item.kind !== 'draft' || !trigger?.startsWith(prefix)) continue
+        const proposalId = CharterProposalId(trigger.slice(prefix.length))
+        const proposal = this.ctx.residentCharters.getCharterProposal(proposalId, resident.id)
+        if (proposal?.baseRevision === resident.charterRevision) {
+          return { proposalId, approvalId: item.id, state: 'draft', charter: proposal.charter, reason: proposal.reason }
+        }
+      }
+      if (offset + limit >= page.total) return undefined
     }
   }
 
@@ -200,7 +457,25 @@ export class ResidentProfileController extends TypertRemoteService {
     }
     const personaPage = resident.charter.personaPage
 
-    const registry: SpaceRegistry = this.ctx.spaceRegistry
+    this.assertHuman(member)
+
+    try {
+      this.ctx.spaceRegistry.assertPageAction(personaPage.pageId, member.principalId, action)
+    } catch (error: unknown) {
+      throw forbidden(error instanceof Error ? error.message : 'persona page access denied')
+    }
+
+    return resident
+  }
+
+  private isOwner(member: VerifiedSpaceMember): boolean {
+    return this.ctx.spaceRegistry.listMembers(member.spaceId).some(row => (
+      row.principalId === member.principalId && row.status === 'active' && row.role === 'owner'
+    ))
+  }
+
+  private assertHuman(member: VerifiedSpaceMember): void {
+    const registry = this.ctx.spaceRegistry
     const activeMember = registry.listMembers(member.spaceId)
       .find(item => item.principalId === member.principalId && item.status === 'active')
     if (activeMember === undefined) {
@@ -211,15 +486,23 @@ export class ResidentProfileController extends TypertRemoteService {
     if (principal === undefined || !['local-user', 'account'].includes(principal.kind)) {
       throw forbidden('caller is not an active human Space principal')
     }
-
-    try {
-      registry.assertPageAction(personaPage.pageId, member.principalId, action)
-    } catch (error: unknown) {
-      throw forbidden(error instanceof Error ? error.message : 'persona page access denied')
-    }
-
-    return resident
   }
+}
+
+const CHARTER_APPROVAL_PAGE_SIZE = 100
+const PROFILE_RUN_LIMIT = 100
+const PROFILE_HISTORY_DAYS = 30
+
+function calendarDayBefore(today: Date, days: number): Date {
+  const date = new Date(today)
+  date.setDate(date.getDate() - days)
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
+function localCalendarDate(date: Date): string {
+  return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')].join('-')
 }
 
 /** Page size used when a `listFacts` request omits `limit`. */

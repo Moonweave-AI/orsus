@@ -116,6 +116,36 @@ describe('serialized preference persistence', () => {
     expect((await f.store.edit({ type: 'reset-all' }, f.state().revision)).status).toBe('saved')
   })
 
+  it('moves one reviewed binding and clears its previous command in a single durable write', async () => {
+    const f = fixture()
+    const initial = await f.store.readCurrent()
+    const replacement = { ...binding, code: 'Comma' }
+    const operation: ShortcutEdit = { type: 'replace', id: one, binding: replacement, conflicts: [two] }
+    f.storage.write.mockRejectedValueOnce(new Error('disk full'))
+    expect((await f.store.edit(operation, initial.revision)).status).toBe('write-failed')
+    expect(f.state()).toBe(initial)
+    expect(f.raw()).toBeNull()
+    f.storage.write.mockClear()
+    expect((await f.store.edit(operation, initial.revision)).status).toBe('saved')
+    expect(f.storage.write).toHaveBeenCalledOnce()
+    expect(f.state().document.profiles['desktop:windows']).toEqual({ [one]: replacement, [two]: null })
+    expect((await f.store.edit(operation, initial.revision)).status).toBe('stale')
+    expect(f.storage.write).toHaveBeenCalledOnce()
+  })
+
+  it('rejects replacement if the reviewed command differs or a fixed binding is involved', async () => {
+    const f = fixture()
+    const fixed = 'test.fixed' as ShortcutCommandId
+    const replacement = { ...binding, code: 'Comma' }
+    const initial = await f.store.readCurrent()
+    expect(await f.store.edit({ type: 'replace', id: one, binding: replacement, conflicts: [fixed] }, initial.revision))
+      .toMatchObject({ status: 'conflict', conflicts: [two] })
+    f.store.setDefinitions([...definitions, { id: fixed, defaults: {}, fixed: [replacement] }])
+    expect(await f.store.edit({ type: 'replace', id: one, binding: replacement, conflicts: [two, fixed] }, f.state().revision))
+      .toMatchObject({ status: 'conflict', conflicts: [two, fixed] })
+    expect(f.storage.write).not.toHaveBeenCalled()
+  })
+
   it('rejects early/unknown/stale-owner edits and does not publish a late read after disposal', async () => {
     const f = fixture()
     expect((await f.store.edit(edit, f.state().revision)).status).toBe('not-ready')

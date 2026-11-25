@@ -8,7 +8,7 @@ import { IconPanelRight, IconTerminal } from './icons.tsx'
 import { loc, useLang, useT } from '../../i18n/index.ts'
 import { navigate } from '../../app/router.ts'
 import { ROUTES } from '../../app/routes.ts'
-import { actions, type Session } from '../../store/index.ts'
+import { actions, useStore, type Session } from '../../store/index.ts'
 import type { Extra } from '../../store/domains/conversation.ts'
 import { convActions } from '../../store/domains/conversation.ts'
 import { reportError } from '../../screens/conversation/model.ts'
@@ -34,9 +34,31 @@ export function ConversationHeader({ session, extra, live, needsYou, view, onVie
   const running = extra.jobs.filter((j) => j.status === 'running').length
   const status = needsYou ? 'needs-you' : live ? 'running' : 'done'
   const kids = extra.lineage.children
+  const linkedTaskId = extra.flow?.params['task']
+  const linkedTask = useStore((s) => (linkedTaskId ? s.c.tasks.find((x) => x.id === linkedTaskId) : undefined))
+  const backRoute = extra.lineage.parent
+    ? ROUTES.session((extra.lineage.parent as { id: string }).id)
+    : linkedTaskId
+      ? `/work/task/${linkedTaskId}`
+      : extra.flow?.kind === 'hire' || extra.flow?.kind === 'offboard'
+        ? ROUTES.workforce
+        : extra.flow?.kind === 'automation'
+          ? ROUTES.automations
+          : extra.flow?.kind === 'charter'
+            ? ROUTES.members
+            : undefined
+  const backLabel = extra.lineage.parent
+    ? t('conv.lineage.parent')
+    : linkedTask
+      ? `${linkedTask.key}`
+      : t('common.back')
   return (
     <header className={css.header}>
-      {extra.lineage.parent && <Tooltip label={t('conv.lineage.parent')}><Button iconOnly variant="ghost" aria-label={t('conv.lineage.parent')} icon={<IconChevronLeft size={16} />} onClick={() => { navigate(ROUTES.session((extra.lineage.parent as { id: string }).id)) }} /></Tooltip>}
+      {backRoute && (linkedTask ? (
+        <Button size="sm" variant="ghost" icon={<IconChevronLeft size={14} />} onClick={() => { navigate(backRoute) }}>{backLabel}</Button>
+      ) : (
+        <Tooltip label={backLabel}><Button iconOnly variant="ghost" aria-label={backLabel} icon={<IconChevronLeft size={16} />} onClick={() => { navigate(backRoute) }} /></Tooltip>
+      ))}
       <div className={css.titleWrap}>
         {editing
           ? <input className={css.titleInput} autoFocus aria-label={t('conv.sess.rename.label')} value={draft} onChange={(e) => { setDraft(e.target.value) }} onBlur={() => { void commit() }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void commit(); if (e.key === 'Escape') setEditing(false) }} />

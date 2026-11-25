@@ -2,7 +2,7 @@
 import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
 import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { allowAllAccess, makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import type { ReactNode } from 'react'
@@ -35,10 +35,11 @@ type AttentionSnapshot = Parameters<Parameters<SidebarRootComponentProps['useSes
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: SidebarRootComponentProps['useSessionStatus'] = selector => selector(noAttention)
 
-function mountShell({ collapsed = false, width = 300, shortcuts = [] }: {
+function mountShell({ collapsed = false, width = 300, shortcuts = [], responsiveNavigation }: {
   collapsed?: boolean
   width?: number
   shortcuts?: readonly ShortcutCatalogEntry[]
+  responsiveNavigation?: SidebarRootComponentProps['responsiveNavigation']
 } = {}) {
   const startSession = vi.fn()
   const toggleSidebar = vi.fn()
@@ -52,6 +53,7 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [] }: {
   const root = () => (
     <SidebarRoot
       collapsed={current.collapsed} width={current.width}
+      {...(responsiveNavigation === undefined ? {} : { responsiveNavigation })}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useShortcuts={selector => selector(shortcuts)}
       useResource={useResource} useWorkspaces={neverHook}
@@ -62,7 +64,7 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [] }: {
         owner: SidebarFooterActionOwnerProps | SidebarSectionOwnerProps | SidebarSettingsOwnerProps,
         options?: { fallback?: ReactNode },
       ) => {
-        if (key === 'sidebar.command') return options?.fallback ?? null
+        if (key === 'sidebar.command' || key === 'sidebar.space.switcher') return options?.fallback ?? null
         if (key === 'sidebar.actions') return null
         if (key === 'sidebar.brand.mark') return brandMark
         if (key === 'sidebar.brand.name') return brandName
@@ -112,6 +114,22 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [] }: {
 }
 
 describe('SidebarRoot shell', () => {
+  it('puts the phone menu in the frame seat outside the sidebar column', () => {
+    const element = document.createElement('div')
+    document.body.append(element)
+    const openDrawer = vi.fn()
+    try {
+      mountShell({ responsiveNavigation: { element, mobile: true, open: false, openDrawer } })
+      const menu = within(element).getByRole('button', { name: 'Open navigation' })
+      expect(menu).toHaveProperty('textContent', 'More')
+      expect(menu.getAttribute('aria-expanded')).toBe('false')
+      fireEvent.click(menu)
+      expect(openDrawer).toHaveBeenCalledOnce()
+    } finally {
+      element.remove()
+    }
+  })
+
   it('advertises the effective new-session binding', () => {
     const shortcut: ShortcutCatalogEntry = { id: 'session.new' as ShortcutCommandId, label: 'New', aliases: [],
       binding: null, modified: true, conflicts: [], issue: null, keys: ['Ctrl', 'N'], aria: 'Control+N' }
@@ -119,11 +137,9 @@ describe('SidebarRoot shell', () => {
     for (const button of screen.getAllByRole('button', { name: 'New session' })) {
       expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+N')
     }
-    const expanded = screen.getAllByRole('button', { name: 'New session' }).find(button => button.querySelector('kbd') !== null)!
-    fireEvent.mouseEnter(expanded)
-    fireEvent.focus(expanded)
-    expect(screen.queryByRole('tooltip')).toBeNull()
-    expect(Array.from(expanded.querySelectorAll('kbd'), key => key.textContent)).toEqual(['Ctrl', 'N'])
+    const quickAction = screen.getAllByRole('button', { name: 'New session' }).at(-1)!
+    fireEvent.focus(quickAction)
+    expect(Array.from(screen.getByRole('tooltip').querySelectorAll('kbd'), key => key.textContent)).toEqual(['Ctrl', 'N'])
     cleanup()
     render(<HeaderLeadingControls toggleSidebar={vi.fn()} startSession={vi.fn()} selectPanel={vi.fn()} t={t}
       usePanelInfo={neverHook} useSessions={neverHook} useSessionStatus={neverHook}
@@ -135,11 +151,11 @@ describe('SidebarRoot shell', () => {
     fireEvent.focus(button)
     expect(Array.from(screen.getByRole('tooltip').querySelectorAll('kbd'), key => key.textContent)).toEqual(['Ctrl', 'N'])
   })
-  it('routes New Session (capsule + wordmark) and the column toggle', () => {
+  it('routes New Session (quick action and wordmark) and the column toggle', () => {
     const b = mountShell()
     expect(screen.getByTestId('custom-brand-mark')).toBeTruthy()
     expect(screen.getByTestId('custom-brand-name')).toBeTruthy()
-    // Expanded, both the wordmark and the capsule start a session.
+    // Expanded, both the wordmark and the quick action start a session.
     const starters = screen.getAllByRole('button', { name: 'New session' })
     expect(starters).toHaveLength(2)
     for (const button of starters) fireEvent.click(button)
@@ -235,7 +251,7 @@ describe('SidebarRoot shell', () => {
   it('renders statically collapsed on a cold start (no crossfade classes)', () => {
     const b = mountShell({ collapsed: true })
     expect(b.regionOwner().wide).toBe(false)
-    expect(screen.getByRole('button', { name: 'Open sidebar' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeTruthy()
   })
 
   it('shows only the badge bubble while the rail badge is hovered inside the toggle', () => {
@@ -251,17 +267,17 @@ describe('SidebarRoot shell', () => {
         ? <Tooltip label="Update — V1.2.3"><span data-testid="badge" /></Tooltip>
         : null) as SidebarRootComponentProps['renderSlot']}
     />)
-    const toggle = screen.getByRole('button', { name: 'Open sidebar' })
+    const toggle = screen.getByRole('button', { name: 'Expand sidebar' })
     fireEvent.mouseEnter(toggle)
     act(() => { vi.advanceTimersByTime(500) })
-    expect(screen.getByRole('tooltip').textContent).toBe('Open sidebar')
+    expect(screen.getByRole('tooltip').textContent).toBe('Expand sidebar')
     // The badge's own bubble replaces the toggle's rather than stacking on it,
     // even after the toggle's longer hover delay has elapsed.
     fireEvent.mouseEnter(screen.getByTestId('badge'))
     act(() => { vi.advanceTimersByTime(500) })
     expect(screen.getAllByRole('tooltip').map(bubble => bubble.textContent)).toEqual(['Update — V1.2.3'])
     fireEvent.mouseLeave(screen.getByTestId('badge'), { relatedTarget: toggle })
-    expect(screen.getByRole('tooltip').textContent).toBe('Open sidebar')
+    expect(screen.getByRole('tooltip').textContent).toBe('Expand sidebar')
     fireEvent.mouseLeave(toggle)
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
@@ -274,7 +290,7 @@ it('keeps the macOS sidebar toggle in its top strip', () => {
   expect(shell.toggleSidebar).toHaveBeenCalledOnce()
   // The brand stays part of the logo row's window-drag surface: no button
   // role (the global no-drag rule would subtract it); only the dedicated
-  // New Session capsule starts a session.
+  // New Session button starts a session.
   expect(screen.getAllByRole('button', { name: 'New session' })).toHaveLength(1)
   expect(screen.getByTestId('custom-brand-mark')).toBeTruthy()
 })
@@ -305,7 +321,7 @@ describe('Windows caption tooltips', () => {
       vi.useFakeTimers()
       document.documentElement.setAttribute('data-windows-titlebar', '')
       mountShell({ collapsed, width: collapsed ? 0 : 300 })
-      hover(screen.getByRole('button', { name: collapsed ? 'Open sidebar' : 'Collapse sidebar' }))
+      hover(screen.getByRole('button', { name: collapsed ? 'Expand sidebar' : 'Collapse sidebar' }))
       expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('bottom')
     },
   )
@@ -321,7 +337,7 @@ describe('Windows caption tooltips', () => {
   it('keeps the ordinary Web bubble beside its anchor', () => {
     vi.useFakeTimers()
     mountShell({ collapsed: true, width: 0 })
-    hover(screen.getByRole('button', { name: 'Open sidebar' }))
+    hover(screen.getByRole('button', { name: 'Expand sidebar' }))
     expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('right')
   })
 })

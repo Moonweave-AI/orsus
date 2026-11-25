@@ -13,12 +13,14 @@ import type {
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { zh as commonZh } from '@moonweaveai/dsh-client-locale/src/locales/zh.ts'
 import type { DirectoryFlowOwnerProps, WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
 import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
+import { SessionManager, type SessionManagerProps } from '../src/client/manager/SessionManager.tsx'
 import { zh } from '../src/client/locales.ts'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
@@ -128,6 +130,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     actions: store.actions,
     startSession: vi.fn(),
     open: vi.fn(),
+    openSessionManager: vi.fn(),
     searchSessions: vi.fn(async () => ({ items: [], hasMore: false })),
     searchResultLimit: 20,
     notifyArchivedNotOpenable: vi.fn(),
@@ -147,6 +150,64 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
   const view = render(<WorkspaceBrowser {...props} />)
   return { view, props, store, controls }
 }
+
+describe('SessionManager', () => {
+  it('filters catalog rows, opens a Session, and restores an archived row through its menu', () => {
+    const snapshot: Parameters<Parameters<SessionManagerProps['useManagerFilter']>[0]>[0] = { scope: 'all', query: '' }
+    const managerFilter = createSnapshotStore(snapshot)
+    const openManagedSession = vi.fn()
+    const unarchiveSession = vi.fn()
+    const date = Date.now()
+    render(<SessionManager
+      {...allowAllAccess}
+      t={t}
+      usePanelInfo={usePanelInfo}
+      useResource={useResource}
+      useSessions={hook(sessionState([
+        summary('Active work', date, { running: true }),
+        summary('Pinned work', date - 1, {
+          projectionValues: { modelSelection: { next: { provider: 'test', model: 'Pinned-model' }, lastUsed: null } },
+        }),
+        summary('Archived work', date - 2),
+        summary('Internal work', date),
+        summary('Empty draft', date, { blank: true }),
+      ]))}
+      useSessionStatus={hook(noPendingInteraction)}
+      useSessionRetainInfo={() => undefined}
+      useWorkspaces={hook(workspaceState([workspace('QA', ['Active work', 'Pinned work'])], [sid('Archived work')], [sid('Pinned work')]))}
+      useSessionHierarchy={hook({ paths: new Map(), executions: new Set([sid('Internal work')]), hidden: new Set(), pending: false, error: null })}
+      useManagerFilter={bindSnapshotSelector(managerFilter)}
+      useShortcuts={hook([])}
+      useArchived={hook(new Set([sid('Archived work')]))}
+      usePinned={hook(new Set([sid('Pinned work')]))}
+      setManagerScope={(scope) => { managerFilter.set({ ...managerFilter.getSnapshot(), scope }) }}
+      setManagerQuery={(query) => { managerFilter.set({ ...managerFilter.getSnapshot(), query }) }}
+      openManagedSession={openManagedSession}
+      createManagedSession={vi.fn()}
+      retrySessionHierarchy={vi.fn()}
+      pinSession={vi.fn()}
+      unpinSession={vi.fn()}
+      forkSession={vi.fn()}
+      requestSessionRename={vi.fn()}
+      archiveSession={vi.fn()}
+      unarchiveSession={unarchiveSession}
+      copySessionId={vi.fn(async () => {})}
+      request={vi.fn()}
+    />)
+    expect(screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0]?.textContent))
+      .toEqual(['Pinned workQA', 'Active workQA'])
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Pinned-model' } })
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Pinned work' }))
+    expect(openManagedSession).toHaveBeenCalledWith(sid('Pinned work'))
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: /已归档/ }))
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: /Archived work/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['menu.unarchiveSession'] }))
+    expect(unarchiveSession).toHaveBeenCalledWith(sid('Archived work'))
+  })
+})
 
 /** Re-render with (possibly) changed props — WorkspaceBrowser has no side channel. */
 function rerender(b: ReturnType<typeof mount>, overrides: Partial<WorkspaceBrowserProps>) {
@@ -271,10 +332,10 @@ describe('WorkspaceBrowser', () => {
     const input = screen.getByPlaceholderText('搜索会话名称')
     expect(document.activeElement).toBe(input)
     fireEvent.click(screen.getByRole('button', { name: '清除搜索' }))
-    const add = screen.getByRole('button', { name: '添加工作区' })
-    add.focus()
-    fireEvent.click(add)
-    expect(document.activeElement).toBe(add)
+    const viewOptions = screen.getByRole('button', { name: '视图选项' })
+    viewOptions.focus()
+    fireEvent.click(viewOptions)
+    fireEvent.click(screen.getByRole('menuitem', { name: '添加工作区' }))
     expect(screen.getByTestId('directory-flow')).toBeTruthy()
     expect(panelInfo.activePanelId).toBe('panel-a')
     expect(b.props.open).not.toHaveBeenCalled()
@@ -450,9 +511,9 @@ describe('WorkspaceBrowser', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
     expect(screen.getByText('分组方式')).toBeTruthy() // the menu heading label
-    expect(screen.getAllByRole('separator')).toHaveLength(2)
+    expect(screen.getAllByRole('separator')).toHaveLength(3)
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-      '按工作区', '按工作区树', '单列表', '手动排序', '最近更新', '隐藏已归档', '全部对话（显示已归档）', '仅显示已归档',
+      '按工作区', '按工作区树', '单列表', '手动排序', '最近更新', '隐藏已归档', '全部对话（显示已归档）', '仅显示已归档', '仅显示已置顶', '只看运行中和待处理', '管理会话', '添加工作区',
     ])
     expect(screen.getByRole('menuitem', { name: '按工作区' }).querySelector('svg')).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: '手动排序' }).querySelector('svg')).toBeTruthy()
@@ -476,6 +537,23 @@ describe('WorkspaceBrowser', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
     expect(b.store.getSnapshot().groupBy).toBe('workspace')
+  })
+
+  it('filters both browsing and local search to pinned Sessions', () => {
+    const pinned = summary('pinned', 1, { displayTitle: 'Project pinned' })
+    const ordinary = summary('ordinary', 2, { displayTitle: 'Project ordinary' })
+    mount({
+      useSessions: hook(sessionState([pinned, ordinary])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', [pinned.id, ordinary.id])], [], [pinned.id])),
+    })
+    fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '仅显示已置顶' }))
+    fireEvent.click(screen.getByText('alpha'))
+    expect(screen.getByText('Project pinned')).toBeTruthy()
+    expect(screen.queryByText('Project ordinary')).toBeNull()
+    fireEvent.change(screen.getByPlaceholderText('搜索会话名称'), { target: { value: 'project' } })
+    expect(screen.getByText('Project pinned')).toBeTruthy()
+    expect(screen.queryByText('Project ordinary')).toBeNull()
   })
 
   it('picking 全部对话（显示已归档） keeps existing rows and reveals archived ones in place', () => {
@@ -1605,7 +1683,9 @@ describe('WorkspaceBrowser', () => {
     })
     const input = screen.getByPlaceholderText<HTMLInputElement>('搜索会话名称')
     fireEvent.change(input, { target: { value: 'session-11' } })
-    fireEvent.click(screen.getByRole('treeitem'))
+    const result = screen.getByRole('treeitem')
+    result.focus()
+    fireEvent.keyDown(result, { key: 'Enter' })
 
     expect(b.props.open).toHaveBeenCalledWith(sid('session-11'))
     expect(input.value).toBe('')
@@ -2489,7 +2569,8 @@ describe('Workspace tree grouping', () => {
       renderSlot: ((_name: string, owner: DirectoryFlowOwnerProps) => owner.open
         ? <button onClick={() => { owner.onPicked('/projects') }}>Pick directory</button> : null) as WorkspaceBrowserProps['renderSlot'],
     })
-    fireEvent.click(screen.getByRole('button', { name: '添加工作区' }))
+    fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '添加工作区' }))
     fireEvent.click(screen.getByRole('button', { name: 'Pick directory' }))
     await waitFor(() => { expect(b.props.startSession).toHaveBeenCalledWith(wid('root'), { clearPreviousDraft: false }) })
     expect(b.props.createWorkspace).toHaveBeenCalledWith({ path: '/projects' })

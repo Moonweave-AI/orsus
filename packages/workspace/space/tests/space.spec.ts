@@ -573,6 +573,34 @@ describe('space ledger', () => {
     }
   })
 
+  it('accepts an email invitation only when the invitee replaces its temporary password', async () => {
+    const { ctx, space } = await boot()
+    try {
+      const created = await space.createSpace('Invitation registry')
+      const email = 'researcher@example.invalid'
+      const temporary = 'first-use-fixture'
+      const replacement = 'member-selected-fixture'
+      const member = await space.inviteMember(created.id, null, 'Researcher', 'member', temporary, email)
+      await expect(space.inviteMember(created.id, null, 'Duplicate', 'member', temporary, email.toUpperCase())).rejects.toThrow(/already exists/)
+      expect(space.snapshot(created.id).credentials).toContainEqual(expect.objectContaining({ email, pendingInvitation: true }))
+      expect(() => space.verifyInvitation(created.id, email, temporary)).not.toThrow()
+      await expect(space.login(created.id, email, temporary)).rejects.toThrow(/different password/)
+      const attempts = await Promise.allSettled([
+        space.login(created.id, email.toUpperCase(), temporary, replacement),
+        space.login(created.id, email, temporary, 'duplicate-replacement'),
+      ])
+      expect(attempts.map(result => result.status)).toEqual(['fulfilled', 'rejected'])
+      expect(space.snapshot(created.id).credentials).toContainEqual(expect.objectContaining({ email, pendingInvitation: false }))
+      expect(() => space.verifyInvitation(created.id, email, temporary)).toThrow(/does not match/)
+      await expect(space.login(created.id, email, temporary)).rejects.toThrow(/password does not match/)
+      await expect(space.login(created.id, email, replacement)).resolves.toMatchObject({ principalId: member.principalId, name: 'Researcher' })
+      await space.setDisplayName(created.id, member.principalId, 'Lead researcher')
+      await expect(space.login(created.id, email, replacement)).resolves.toMatchObject({ name: 'Lead researcher' })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('records receipts, sign-in, work sets, acceptance, and database views', async () => {
     const { space } = await boot()
     const created = await space.createSpace('实验室')
@@ -752,7 +780,42 @@ describe('space ledger', () => {
     expect(view.databases).toHaveLength(1)
     expect(view.views.length).toBeGreaterThan(1)
     expect(space.databaseRows(defined.view.id)).toHaveLength(2)
+    const ascending = space.databaseRows(defined.view.id).map(page => page.id)
+    const descending = await space.saveView({
+      spaceId: created.id, databasePageId: databasePage.page.id, name: '降序', kind: 'table',
+      filterPropertyId: null, filterEquals: null, sortPropertyId: null, sortDirection: 'desc', groupPropertyId: null,
+    })
+    expect(space.databaseRows(descending.id).map(page => page.id)).toEqual(ascending.toReversed())
+    await expect(space.deleteView(note.page.id, descending.id, 'owner')).rejects.toMatchObject({ code: 'page/forbidden' })
+    await expect(space.deleteView(databasePage.page.id, descending.id, 'owner')).resolves.toBe(true)
+    await expect(space.deleteView(databasePage.page.id, descending.id, 'owner')).resolves.toBe(false)
+    expect(space.databaseRows(defined.view.id).map(page => page.id)).toEqual(ascending)
     expect(space.snapshot(other.id).databases).toEqual([])
+  })
+
+  it('previews member reads only while the page inherits the Space audience', async () => {
+    const { ctx, space } = await boot()
+    try {
+      const home = await space.createSpace('Dashboard ACL')
+      const owner = await space.inviteMember(home.id, null, 'Owner', 'owner', 'test-password')
+      const viewer = await space.inviteMember(home.id, owner.principalId, 'Viewer', 'member', 'test-password')
+      const { page } = await space.createPage({ spaceId: home.id, title: 'Dashboard', kind: 'content',
+        bodyKind: 'prose', mediaType: 'text/plain', text: 'Private report', actorId: owner.principalId, audience: 'private' })
+      expect(space.pageAudience(page.id)).toBe('private')
+      expect(space.resolveReadableRevision(page.id, viewer.principalId)).toBeUndefined()
+      await expect(space.setAudience(page.id, 'space', owner.principalId, () => {
+        throw new SpaceStateError('page/forbidden', 'test denied')
+      })).rejects.toMatchObject({ code: 'page/forbidden' })
+      expect(space.pageAudience(page.id)).toBe('private')
+      await space.setAudience(page.id, 'space', owner.principalId)
+      expect(space.resolveReadableRevision(page.id, viewer.principalId)?.text).toBe('Private report')
+      expect(() => space.assertPageAction(page.id, viewer.principalId, 'write')).toThrow(SpaceStateError)
+      await space.setAudience(page.id, 'private', owner.principalId)
+      expect(space.resolveReadableRevision(page.id, viewer.principalId)).toBeUndefined()
+      expect(space.resolveReadableRevision(page.id, owner.principalId)?.text).toBe('Private report')
+    } finally {
+      await ctx.fiber.dispose()
+    }
   })
 
   it('stores settings, mounts, blocks, confirmations, conflicts, and statistics', async () => {

@@ -62,6 +62,7 @@ interface IsolatedAgent {
   readonly agent: Agent
   turn?: TriageTurn
   needsSeries: boolean
+  refusal?: string
 }
 
 /** Configuration resolved by the Duty plugin before starting the worker. */
@@ -93,6 +94,25 @@ function matches(messages: readonly UserMessage[], turn: TriageTurn): boolean {
   if (messages.length !== 1 || message?.id !== turn.message.id || message.source.kind !== 'duty-triage') return false
   const [block] = message.content
   return message.content.length === 1 && block?.type === 'text' && block.text === turn.text
+}
+
+function matchesWithRuntimeClear(messages: readonly UserMessage[], turn: TriageTurn): boolean {
+  if (matches(messages, turn)) return true
+  const marker = messages[1]
+  const source = marker?.source
+  const block = marker?.content[0]
+  // The loop refreshes and logs this un-attributed marker to clear retained context.
+  return messages.length === 2 && matches(messages.slice(0, 1), turn)
+    && source?.kind === 'runtime-context' && !('form' in source) && !('sections' in source)
+    && marker?.content.length === 1 && block?.type === 'text'
+    && block.text === 'Current runtime context: none. Earlier runtime-context snapshots no longer apply.'
+}
+
+function changedInputRefusal(messages: readonly UserMessage[], turn: TriageTurn): string {
+  const matchingId = messages.filter(message => message.id === turn.message.id)
+  if (!matches(matchingId, turn)) return 'A Host plugin rewrote or removed the admitted Duty triage candidate.'
+  const kinds = [...new Set(messages.filter(message => message.id !== turn.message.id).map(message => message.source.kind))]
+  return `A Host plugin appended input to the admitted Duty triage candidate (${kinds.sort().slice(0, 8).join(', ')}).`
 }
 
 function parseOutput(text: string, batch: readonly QueuedCandidate[], triageRef: string):
@@ -158,11 +178,21 @@ export class DutyTriage {
         const isolated = this.active
         if (isolated?.agent !== agent) return next()
         const turn = isolated.turn
-        if (this.closed || turn === undefined || turn.admitted || !matches(messages, turn)) return { kind: 'reject' }
+        if (this.closed || turn === undefined || turn.admitted) return { kind: 'reject' }
+        if (!matches(messages, turn)) {
+          isolated.refusal = 'Duty triage received input outside the admitted candidate.'
+          return { kind: 'reject' }
+        }
         turn.admitted = true
         const decision = await next()
-        if (decision.kind === 'reject') return decision
-        if (!matches(decision.messages, turn)) return { kind: 'reject' }
+        if (decision.kind === 'reject') {
+          isolated.refusal = 'A Host policy blocked the Duty triage turn.'
+          return decision
+        }
+        if (!matchesWithRuntimeClear(decision.messages, turn)) {
+          isolated.refusal = changedInputRefusal(decision.messages, turn)
+          return { kind: 'reject' }
+        }
         if (!isolated.needsSeries) return decision
         isolated.needsSeries = false
         return { ...decision, startsRequestSeries: true }
@@ -319,7 +349,7 @@ export class DutyTriage {
       const reply = await this.runTurn(isolated, residentId, day, text)
       triageRef = reply?.ref ?? triageRef
       if (reply?.text === undefined) {
-        return denyBatch(batch, 'Duty triage did not complete with a text response.', triageRef)
+        return denyBatch(batch, isolated.refusal ?? 'Duty triage did not complete with a text response.', triageRef)
       }
       const parsed = parseOutput(reply.text, batch, reply.ref)
       if ('decisions' in parsed) return parsed.decisions
@@ -337,6 +367,7 @@ export class DutyTriage {
       content: [{ type: 'text', text }],
     })
     const turn: TriageTurn = { message, text, admitted: false }
+    delete isolated.refusal
     isolated.turn = turn
     try {
       agent.followup(message)

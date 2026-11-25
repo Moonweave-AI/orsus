@@ -23,7 +23,7 @@ import {
 import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { StateDotState } from '@moonweaveai/dsh-client-ui-primitives'
 import { abbreviateHomePath } from '@moonweaveai/dsh-util-workspace-path'
-import type { MenuOpenState, WorkspaceBrowserProps } from '../contract/slots.ts'
+import type { MenuOpenState, SessionRowOwnerProps, WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
 import css from './Rows.module.css'
 
@@ -44,6 +44,20 @@ type RowRenderSlots = PropsRenderSlots<
   | 'sidebar.session.row.leading'
   | 'sidebar.session.row.hover'
 >['renderSlot']
+
+function SessionRowMenu({ sessionId, displayTitle, t, renderSlot, state }: SessionRowOwnerProps
+  & PropsRenderSlots<'sidebar.workspaces.session.menu.item'> & { t: RowTranslate; state: MenuOpenState }) {
+  const [open, setOpen] = state
+  return <Menu open={open} onClose={() => { setOpen(false) }} portal closeOnPointerLeave anchor={(
+    <button type="button" className={css.iconButton} aria-haspopup="menu"
+      aria-label={t('actions.session.aria', { name: displayTitle || t('session.untitled') })}
+      onClick={() => { setOpen(!open) }}>
+      <IconEllipsisOutlineRegular />
+    </button>
+  )}>
+    {renderSlot('sidebar.workspaces.session.menu.item', { sessionId, displayTitle }, { hookContext: state })}
+  </Menu>
+}
 
 /** Row display title: blank rows show the localized New Session label. */
 function displayTitle(node: SessionNode, t: RowTranslate): string {
@@ -266,6 +280,7 @@ export function ProjectRowItem({ group, containsCurrentDescendant = false, onTog
       <span className={css.projectText}>
         <span className={css.title}>{label}</span>
       </span>
+      {row.sessionCount > 0 && <span className={css.workspaceCount} aria-hidden="true">{row.sessionCount}</span>}
       <span className={css.rowActions}>
         {actions !== undefined && (
           <Menu
@@ -477,17 +492,24 @@ export function SearchResultItem({ result, currentId, onOpen, onUnarchive, t, re
   onOpen: (id: SearchResultNode['id']) => void
   onUnarchive: (id: SearchResultNode['id']) => void
   t: RowTranslate
-} & PropsRenderSlots<'sidebar.session.row.identity'>) {
+} & PropsRenderSlots<'sidebar.session.row.identity' | 'sidebar.workspaces.session.menu.item'>) {
   const selected = result.id === currentId
+  const menu = useState(false)
   const statuses = sessionStatuses(result, t)
   const primaryStatus = statuses[0]
   return (
     <div
-      className={clsx(css.searchResultRow, selected && css.selected, result.archived && css.archived)}
+      className={clsx(css.searchResultRow, selected && css.selected, result.archived && css.archived, menu[0] && css.menuOpen)}
       role="treeitem"
+      tabIndex={0}
       aria-selected={selected}
       aria-description={result.archived ? t('toast.archivedNotOpenable') : undefined}
       onClick={() => { onOpen(result.id) }}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+        event.preventDefault()
+        onOpen(result.id)
+      }}
     >
       <span className={css.searchResultHeading}>
         {/* Like session rows, the leading slot owns every row marker; on
@@ -500,8 +522,9 @@ export function SearchResultItem({ result, currentId, onOpen, onUnarchive, t, re
         </span>
         {renderSlot('sidebar.session.row.identity', { sessionId: result.id })}
         <span className={css.searchResultTitle}>{result.title || t('session.untitled')}</span>
-        {result.archived && (
-          <span className={css.rowActions}>
+        <span className={css.rowActions} onClick={(event) => { event.stopPropagation() }}>
+          <SessionRowMenu sessionId={result.id} displayTitle={result.title} t={t} renderSlot={renderSlot} state={menu} />
+          {result.archived && (
             <Tooltip label={t('actions.unarchive')} side="bottom" align="end" delayMs={500} portal>
               <button
                 type="button"
@@ -512,8 +535,8 @@ export function SearchResultItem({ result, currentId, onOpen, onUnarchive, t, re
                 <IconUnarchiveOutlineRegular size={14} />
               </button>
             </Tooltip>
-          </span>
-        )}
+          )}
+        </span>
       </span>
       <span className={css.searchResultMeta}>
         <span className={css.searchResultWorkspace}>{result.workspace || t('group.ungrouped')}</span>
@@ -671,28 +694,7 @@ export function SessionNodeItem({
           button needs no propagation handling of its own. */}
       {!row.blank && (
         <span className={css.rowActions} onClick={(e) => { e.stopPropagation() }}>
-          <Menu
-            open={menuOpen}
-            onClose={() => { setMenuOpen(false) }}
-            portal
-            closeOnPointerLeave
-            anchor={(
-              <button
-                type="button"
-                className={css.iconButton}
-                aria-label={t('actions.session.aria', { name: title })}
-                onClick={() => { setMenuOpen(v => !v) }}
-              >
-                <IconEllipsisOutlineRegular />
-              </button>
-            )}
-          >
-            {renderSlot(
-              'sidebar.workspaces.session.menu.item',
-              { sessionId: node.id, displayTitle: row.title },
-              { hookContext: menuOpenState },
-            )}
-          </Menu>
+          <SessionRowMenu sessionId={node.id} displayTitle={row.title} t={t} renderSlot={renderSlot} state={menuOpenState} />
           {renderSlot('sidebar.workspaces.session.row.action', { sessionId: node.id, displayTitle: row.title })}
         </span>
       )}

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-/** Account state updates continue after default-model initialization refuses. */
+/** Account frames continue while eligible Platform logins initialize model defaults. */
 import { expect, it, vi, afterEach } from 'vitest'
 import type { AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import { apply, type AccountSectionInjected } from '../src/client/index.ts'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
-it.each(['accepted', 'refused', 'disconnected', 'pending'] as const)('initializes account models and keeps reading account state: %s', async (outcome) => {
+it.each(['accepted', 'refused', 'disconnected', 'pending', 'identity-only', 'unknown-grant'] as const)('initializes eligible account models and keeps reading account state: %s', async (outcome) => {
   vi.stubGlobal('dshDesktop', {})
   vi.stubEnv('DSH_CLIENT_VERSION', '0.0.0-test')
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -21,8 +21,10 @@ it.each(['accepted', 'refused', 'disconnected', 'pending'] as const)('initialize
     return { ok: outcome === 'accepted' || outcome === 'pending', value: undefined }
   })
   const links = { usageUrl: 'https://example.test/usage', topUpUrl: 'https://example.test/top_up' }
+  const eligible = outcome !== 'identity-only' && outcome !== 'unknown-grant'
   const signedIn: AccountView = {
     status: 'credential-stored', links, attempt: { id: 'login' as SignInAttemptId, phase: 'succeeded' },
+    ...(outcome === 'unknown-grant' ? {} : { hasPlatformGrant: eligible }),
   }
   const frames: AccountView[] = [signedIn, signedIn, { status: 'signed-out', links, attempt: null }]
   const disposers: (() => void)[] = []
@@ -66,14 +68,14 @@ it.each(['accepted', 'refused', 'disconnected', 'pending'] as const)('initialize
   try {
     apply(ctx as never)
     await done.promise
-    expect(initializeDefaultModel).toHaveBeenCalledExactlyOnceWith()
+    expect(initializeDefaultModel).toHaveBeenCalledTimes(eligible ? 1 : 0)
     expect(refreshSessions).toHaveBeenCalledTimes(2)
     expect(observed).toEqual([
       { status: 'credential-stored', failed: false },
       { status: 'credential-stored', failed: false },
       { status: 'signed-out', failed: false },
     ])
-    if (outcome === 'accepted' || outcome === 'pending') expect(log).not.toHaveBeenCalled()
+    if (!eligible || outcome === 'accepted' || outcome === 'pending') expect(log).not.toHaveBeenCalled()
     else expect(log).toHaveBeenCalledWith('[cantilune-account] default model initialization failed', {
       reason: outcome === 'refused' ? 'refused' : 'disconnected',
     })

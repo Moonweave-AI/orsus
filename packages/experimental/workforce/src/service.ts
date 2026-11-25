@@ -3,6 +3,7 @@
  * @module @moonweaveai/dsh-experimental-workforce/service
  */
 
+import { randomUUID } from 'node:crypto'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { DEFAULT_URGENCY_PHRASES, InboxUrgencyRejected, InboxItemId } from '@moonweaveai/dsh-experimental-human-inbox'
@@ -21,7 +22,7 @@ import {
   WorkforceRecordNotFound, WorkforceReviewNotApplicable,
 } from './errors.ts'
 import { loadDayKey, requisitionContent } from './schema.ts'
-import type { requisitionDomainSpec, workforceRecordDomainSpec } from './schema.ts'
+import type { requisitionDomainSpec, workforceRecordDomainSpec, workforceReviewSessionDomainSpec } from './schema.ts'
 import {
   RequisitionId, WorkforceProposalId, canTransition,
 } from './types.ts'
@@ -95,6 +96,7 @@ export interface WorkforceProviderOptions {
 export interface WorkforceDomains {
   readonly requisition: Domain<typeof requisitionDomainSpec>
   readonly record: Domain<typeof workforceRecordDomainSpec>
+  readonly reviewSessions: Domain<typeof workforceReviewSessionDomainSpec>
 }
 
 const draftSchema = z.object({ ...requisitionContent, signalId: z.string().min(1).optional() })
@@ -173,10 +175,11 @@ export class WorkforceProvider implements WorkforceService {
   }
 
   /** @inheritDoc */
-  reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft): Promise<Requisition> {
+  reviseRequisition(id: RequisitionId, by: MemberRef, draft: RequisitionDraft, expectedRevision?: number): Promise<Requisition> {
     const input = structuredClone(draft)
     return this.serial(async () => {
       const current = this.requireRequisition(id)
+      if (expectedRevision !== undefined && current.revision !== expectedRevision) throw new RequisitionInvalid('the requisition revision has changed')
       if (current.state !== 'requisition') throw new RequisitionNotPending(id, current.state)
       if (by.kind !== 'human' && !sameMember(by, current.draftedBy)) {
         throw new WorkforceNotAuthorized('only the drafter or a human may revise a requisition')
@@ -232,8 +235,9 @@ export class WorkforceProvider implements WorkforceService {
   }
 
   /** @inheritDoc */
-  assemble(id: RequisitionId): Promise<WorkforceRecord> {
+  assemble(id: RequisitionId, authorize?: () => void): Promise<WorkforceRecord> {
     return this.serial(async () => {
+      authorize?.()
       const requisition = this.requireRequisition(id)
       if (requisition.state !== 'assembly') throw new RequisitionNotApproved(id, requisition.state)
       const existing = this.allRecords().find(record => record.requisitionId === id)
@@ -293,12 +297,97 @@ export class WorkforceProvider implements WorkforceService {
   }
 
   /** @inheritDoc */
-  startProbation(residentId: ResidentId): Promise<WorkforceRecord> {
+  startProbation(residentId: ResidentId, authorize?: () => void): Promise<WorkforceRecord> {
     return this.serial(() => {
+      authorize?.()
       const pending = [...this.domains.record.table('rehires').entries()].some(([, row]) => row.residentId === residentId)
       if (pending) throw new WorkforceInvalid('finish the pending rehire before starting probation')
-      return this.advance(residentId, 'probation', { kind: 'system' }, 'probation started')
+      const record = this.requireRecord(residentId)
+      const days = this.requisition(record.requisitionId)?.probationDays
+      const at = this.now()
+      const deadline = days === undefined ? undefined : at + days * DAY_MS
+      if (deadline !== undefined && !Number.isFinite(new Date(deadline).getTime())) {
+        throw new WorkforceInvalid('probation decision deadline is out of range')
+      }
+      const patch = deadline === undefined && record.probationDeadlineAt === undefined ? {} : { probationDeadlineAt: deadline }
+      return this.commitTransition(record, 'probation', { kind: 'system' }, at, 'probation started', undefined, patch)
     })
+  }
+
+  /** @inheritDoc */
+  extendProbation(residentId: ResidentId, expectedAt: number, until: number, by: MemberRef): Promise<WorkforceRecord> {
+    return this.serial(async () => {
+      this.requireLifecycleOwner(by)
+      const record = this.requireRecord(residentId)
+      if (record.state !== 'probation') throw new WorkforceInvalid('the resident is no longer on probation')
+      if (record.probationDeadlineAt !== expectedAt) throw new StaleApproval('the probation deadline changed')
+      const at = this.now()
+      if (!Number.isSafeInteger(until) || !Number.isFinite(new Date(until).getTime()) || until <= Math.max(expectedAt, at)) {
+        throw new WorkforceInvalid('the new probation deadline must be later')
+      }
+      const entry: WorkforceHistoryEntry = {
+        kind: 'probation-extended', seq: record.history.length + 1, at, by, before: expectedAt, until,
+      }
+      const extended: WorkforceRecord = { ...record, probationDeadlineAt: until, history: [...record.history, entry] }
+      await this.domains.record.transaction((tx) => { tx.table('records').put(residentId, extended) })
+      return structuredClone(extended)
+    })
+  }
+
+  /** @inheritDoc */
+  endProbation(residentId: ResidentId, expectedSince: number, by: MemberRef): Promise<WorkforceRecord> {
+    return this.serial(() => {
+      this.requireLifecycleOwner(by)
+      const record = this.requireRecord(residentId)
+      if (record.state !== 'probation' || record.since !== expectedSince) throw new StaleApproval('the probation changed')
+      return this.commitTransition(record, 'archived', by, this.now(), 'probation ended by owner', undefined, { improvement: undefined })
+    })
+  }
+
+  /** @inheritDoc */
+  startProbationImprovement(residentId: ResidentId, targets: readonly string[], by: MemberRef, dueAt?: number): Promise<WorkforceRecord> {
+    const input = [...targets]
+    return this.serial(async () => {
+      this.requireLifecycleOwner(by)
+      const record = this.requireRecord(residentId)
+      if (record.state !== 'probation' || record.improvement !== undefined) throw new StaleApproval('the probation changed')
+      const now = this.now()
+      if (input.length === 0 || input.some(blank) || (dueAt !== undefined && (!Number.isSafeInteger(dueAt)
+        || !Number.isFinite(new Date(dueAt).getTime()) || dueAt <= now))) throw new WorkforceInvalid('invalid improvement plan')
+      const entry: WorkforceHistoryEntry = { kind: 'probation-improvement', seq: record.history.length + 1, at: now, by, action: 'started' }
+      const updated: WorkforceRecord = {
+        ...record,
+        improvement: { targets: input, startedAt: now, ...(dueAt === undefined ? {} : { dueAt }) },
+        history: [...record.history, entry],
+      }
+      await this.domains.record.transaction((tx) => { tx.table('records').put(residentId, updated) })
+      return structuredClone(updated)
+    })
+  }
+
+  /** @inheritDoc */
+  finishImprovement(residentId: ResidentId, expectedStartedAt: number, by: MemberRef): Promise<WorkforceRecord> {
+    return this.serial(async () => {
+      this.requireLifecycleOwner(by)
+      const record = this.requireRecord(residentId)
+      if ((record.state !== 'probation' && record.state !== 'improvement') || record.improvement?.startedAt !== expectedStartedAt) {
+        throw new StaleApproval('the improvement plan changed')
+      }
+      const now = this.now()
+      if (record.state === 'improvement') {
+        return this.commitTransition(record, 'active', by, now, 'improvement targets met', undefined, { improvement: undefined })
+      }
+      const entry: WorkforceHistoryEntry = { kind: 'probation-improvement', seq: record.history.length + 1, at: now, by, action: 'completed' }
+      const updated: WorkforceRecord = { ...record, improvement: undefined, history: [...record.history, entry] }
+      await this.domains.record.transaction((tx) => { tx.table('records').put(residentId, updated) })
+      return structuredClone(updated)
+    })
+  }
+
+  private requireLifecycleOwner(by: MemberRef): void {
+    if (by.kind !== 'human' || by.principal !== this.options.limits.ownerPrincipal) {
+      throw new WorkforceNotAuthorized('only the organization owner may manage probation')
+    }
   }
 
   /** @inheritDoc */
@@ -318,6 +407,7 @@ export class WorkforceProvider implements WorkforceService {
       if (record.state !== 'probation') throw new IllegalWorkforceTransition(record.state, to)
       return this.advance(residentId, to, { kind: 'system' }, passed ? 'probation passed' : 'probation failed', {
         probation: { ...input, passed, threshold },
+        ...(record.improvement === undefined ? {} : { improvement: undefined }),
       })
     })
   }
@@ -348,12 +438,16 @@ export class WorkforceProvider implements WorkforceService {
   }
 
   /** @inheritDoc */
-  startImprovement(residentId: ResidentId, targets: readonly string[]): Promise<WorkforceRecord> {
+  startImprovement(residentId: ResidentId, targets: readonly string[], dueAt?: number): Promise<WorkforceRecord> {
     const input = [...targets]
     return this.serial(() => {
       if (input.length === 0 || input.some(blank)) throw new WorkforceInvalid('improvement needs at least one non-blank target')
+      const now = this.now()
+      if (dueAt !== undefined && (!Number.isSafeInteger(dueAt) || !Number.isFinite(new Date(dueAt).getTime()) || dueAt <= now)) {
+        throw new WorkforceInvalid('invalid improvement deadline')
+      }
       return this.advance(residentId, 'improvement', { kind: 'system' }, 'improvement started', {
-        improvement: { targets: input, startedAt: this.now() },
+        improvement: { targets: input, startedAt: now, ...(dueAt === undefined ? {} : { dueAt }) },
       })
     })
   }
@@ -424,13 +518,12 @@ export class WorkforceProvider implements WorkforceService {
         await this.freezeOffboarding(record.residentId, proposal.inboxItemId)
         return this.finishOffboarding(record)
       }
-      const resident = this.checkApproval(proposal, input)
+      const { record: resident } = this.checkApproval(proposal, input)
       this.assertReasonDue(resident, proposal.reason)
       await this.freezeOffboarding(resident.residentId, proposal.inboxItemId)
-      const current = await this.recheckFencedOffboarding(proposal, input)
-      const now = this.now()
+      const { record: current, approvedAt } = await this.recheckFencedOffboarding(proposal, input)
       const offboarding = this.withTransition(
-        current, 'offboarding', { kind: 'human', principal: input.principal }, now, 'offboarding approved', input.requestId,
+        current, 'offboarding', { kind: 'human', principal: input.principal }, approvedAt, 'offboarding approved', input.requestId,
       )
       await this.domains.record.transaction((tx) => {
         tx.table('proposals').put(id, { ...proposal, state: 'executed' })
@@ -474,7 +567,7 @@ export class WorkforceProvider implements WorkforceService {
         .find(row => row.type === 'rehire' && row.residentId === residentId && row.inboxItemId === input.requestId)
       if (proposal === undefined) throw new WorkforceProposalNotFound(input.requestId)
       const pending = this.domains.record.table('rehires').get(proposal.id)
-      const record = pending === undefined ? this.checkApproval(proposal, input) : this.requireRecord(residentId)
+      const record = pending === undefined ? this.checkApproval(proposal, input).record : this.requireRecord(residentId)
       if (pending !== undefined) {
         const transition = record.history[proposal.recordSeq]
         if (input.principal !== this.options.limits.ownerPrincipal || record.state !== 'assembly'
@@ -539,6 +632,65 @@ export class WorkforceProvider implements WorkforceService {
   /** @inheritDoc */
   proposal(id: WorkforceProposalId): WorkforceProposal | undefined {
     return structuredClone(this.domains.record.table('proposals').get(id))
+  }
+
+  /** @inheritDoc */
+  async proposalSession(id: WorkforceProposalId, recipient: string): Promise<string> {
+    return this.domains.record.transaction((tx) => {
+      const proposal = tx.table('proposals').get(id)
+      if (!proposal || !this.options.inbox.get(InboxItemId(proposal.inboxItemId))?.to.some(principal => principal === recipient)) {
+        throw new WorkforceProposalNotFound(id)
+      }
+      const sessions = tx.table('proposal_sessions')
+      const key = JSON.stringify([id, recipient])
+      const stored = sessions.get(key)
+      if (stored) return stored.sessionId
+      const sessionId = randomUUID()
+      sessions.put(key, { proposalId: id, recipient, sessionId })
+      return sessionId
+    })
+  }
+
+  /** @inheritDoc */
+  proposalForSession(sessionId: string, recipient: string): WorkforceProposal | undefined {
+    const entry = [...this.domains.record.table('proposal_sessions').entries()].find(([, row]) =>
+      row.recipient === recipient && row.sessionId === sessionId)
+    if (!entry) return undefined
+    const proposal = this.proposal(WorkforceProposalId(entry[1].proposalId))
+    return proposal && this.options.inbox.get(InboxItemId(proposal.inboxItemId))?.to.some(principal => principal === recipient)
+      ? proposal
+      : undefined
+  }
+
+  /** @inheritDoc */
+  async requisitionReviewSession(id: RequisitionId, reviewer: string): Promise<string> {
+    const row = this.requisition(id)
+    if (row === undefined || !this.canReviewRequisition(row, reviewer)) throw new RequisitionNotFound(id)
+    const key = JSON.stringify([id, reviewer])
+    return this.domains.reviewSessions.transaction((tx) => {
+      const reviews = tx.table('reviews')
+      const stored = reviews.get(key)
+      if (stored !== undefined) return stored.sessionId
+      const sessionId = randomUUID()
+      reviews.put(key, { requisitionId: id, reviewer, sessionId })
+      tx.table('session_keys').put(sessionId, { key })
+      return sessionId
+    })
+  }
+
+  /** @inheritDoc */
+  requisitionForReviewSession(sessionId: string, reviewer: string): Requisition | undefined {
+    const key = this.domains.reviewSessions.table('session_keys').get(sessionId)?.key
+    if (key === undefined) return undefined
+    const binding = this.domains.reviewSessions.table('reviews').get(key)
+    if (binding?.reviewer !== reviewer) return undefined
+    const row = this.requisition(binding.requisitionId)
+    return row !== undefined && this.canReviewRequisition(row, reviewer) ? row : undefined
+  }
+
+  private canReviewRequisition(row: Requisition, reviewer: string): boolean {
+    return (row.draftedBy.kind === 'human' && row.draftedBy.principal === reviewer)
+      || this.options.inbox.get(InboxItemId(row.request.inboxItemId))?.to.some(principal => principal === reviewer) === true
   }
 
   /** @inheritDoc */
@@ -770,6 +922,7 @@ export class WorkforceProvider implements WorkforceService {
         trigger: `workforce:requisition:${id}:${String(revision)}`,
         diff: JSON.stringify({ kind: content.kind, expiresAt: content.expiresAt ?? null, scopes: content.scopes,
           tools: content.tools, credentials: content.credentials ?? [], budget: content.budget,
+          ...(content.capabilities === undefined ? {} : { capabilities: content.capabilities }),
           reviewer: content.reviewer ?? null }),
       },
     }
@@ -805,19 +958,18 @@ export class WorkforceProvider implements WorkforceService {
   }
 
   /** Check that `approval` is the recorded human approval of the proposal's item, still unused and current. */
-  private checkApproval(proposal: WorkforceProposal, approval: ApprovalRef): WorkforceRecord {
+  private checkApproval(proposal: WorkforceProposal, approval: ApprovalRef): { record: WorkforceRecord; approvedAt: number } {
     if (proposal.state === 'executed') throw new ApprovalReplayed(proposal.id)
     if (approval.requestId !== proposal.inboxItemId) throw new ApprovalInvalid('it answers a different request')
     const item = this.options.inbox.get(InboxItemId(proposal.inboxItemId))
     const settled = lastEntry(this.options.inbox.audit(InboxItemId(proposal.inboxItemId)))
-    const decider = settled?.actor
-    if (item?.state !== 'approved' || decider?.kind !== 'human' || decider.principal !== approval.principal
+    if (item?.state !== 'approved' || settled?.action !== 'approved' || settled.actor.kind !== 'human' || settled.actor.principal !== approval.principal
       || approval.principal !== this.options.limits.ownerPrincipal) {
       throw new ApprovalInvalid('the inbox holds no approval of this request by that owner')
     }
     const record = this.requireRecord(proposal.residentId)
     if (record.history.length !== proposal.recordSeq) throw new StaleApproval('the resident changed after the proposal')
-    return record
+    return { record, approvedAt: settled.at }
   }
 
   private async settleInbox(itemId: string, decision: 'approved' | 'rejected', by: MemberRef, note: string | undefined): Promise<void> {
@@ -896,10 +1048,12 @@ export class WorkforceProvider implements WorkforceService {
     }
   }
 
-  private async recheckFencedOffboarding(proposal: WorkforceProposal, approval: ApprovalRef): Promise<WorkforceRecord> {
+  private async recheckFencedOffboarding(
+    proposal: WorkforceProposal, approval: ApprovalRef,
+  ): Promise<{ record: WorkforceRecord; approvedAt: number }> {
     try {
       const current = this.checkApproval(proposal, approval)
-      this.assertReasonDue(current, proposal.reason)
+      this.assertReasonDue(current.record, proposal.reason)
       return current
     } catch (cause) {
       if (cause instanceof ApprovalInvalid || cause instanceof StaleApproval || cause instanceof OffboardingNotDue) {

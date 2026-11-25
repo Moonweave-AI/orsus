@@ -2,290 +2,485 @@
 
 exports[`Goals reading > records the localized target tree output without browser-specific timestamps 1`] = `
 <DocumentFragment>
-  <article
-    class="page"
+  <div
+    class="page wide page"
   >
     <header
-      class="heading"
+      class="header"
     >
-      <h1>
-        Goals
-      </h1>
       <div
-        class="headerActions"
+        class="titleRow"
       >
+        <div
+          class="titles"
+        >
+          <h1
+            class="title"
+          >
+            Goals
+          </h1>
+          <div
+            class="subtitle"
+          >
+            1 objectives in this Space
+          </div>
+        </div>
+        <div
+          class="actions"
+        >
+          <div
+            class="headerActions"
+          >
+            <button
+              class="button ghost sm"
+              type="button"
+            >
+              Refresh
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <div
+      class="body"
+    >
+      <section
+        aria-label="North star"
+        class="northStar"
+      >
+        <svg
+          aria-hidden="true"
+          class="northStarIcon"
+          data-content="7d08fe62"
+          fill="none"
+          height="24"
+          stroke-width="1"
+          viewBox="0 0 16 16"
+          width="24"
+          xmlns="http://www.w3.org/2000/svg"
+        />
+        <div>
+          <span>
+            North star
+          </span>
+          <h2>
+            Useful work
+          </h2>
+          <p>
+            Help people ship.
+          </p>
+        </div>
+      </section>
+      <dl
+        class="metrics"
+      >
+        <div
+          class="metric metricRadial"
+        >
+          <dt>
+            Average progress
+          </dt>
+          <dd>
+            50
+            <small>
+              %
+            </small>
+          </dd>
+          <span
+            class="metricCaption"
+          >
+            Across 1 objectives
+          </span>
+          <span
+            aria-label="Average progress"
+            aria-valuenow="50"
+            class="radial"
+            role="progressbar"
+          >
+            <svg
+              aria-hidden="true"
+              data-content="e920109f"
+              viewBox="0 0 68 68"
+            />
+            <span>
+              50%
+            </span>
+          </span>
+        </div>
+        <div
+          class="metric"
+        >
+          <dt>
+            Key results achieved
+          </dt>
+          <dd>
+            1
+            <small>
+              / 4
+            </small>
+          </dd>
+          <progress
+            aria-label="Key results achieved"
+            max="4"
+            value="1"
+          />
+        </div>
+        <div
+          class="metric"
+        >
+          <dt>
+            Need attention
+          </dt>
+          <dd>
+            0
+          </dd>
+          <progress
+            aria-label="Need attention"
+            max="1"
+            value="0"
+          />
+        </div>
+        <div
+          class="metric"
+        >
+          <dt>
+            Next deadline
+          </dt>
+          <dd>
+            —
+          </dd>
+          <span
+            class="metricCaption"
+          >
+            Until the next objective ends
+          </span>
+        </div>
+      </dl>
+      <div
+        aria-label="Filter objectives"
+        class="filters"
+        role="group"
+      >
+        <button
+          aria-pressed="true"
+          class="pill interactive active"
+          type="button"
+        >
+          All
+          <span
+            class="count"
+          >
+            1
+          </span>
+        </button>
+        <button
+          aria-pressed="false"
+          class="pill interactive"
+          type="button"
+        >
+          On track
+          <span
+            class="count"
+          >
+            0
+          </span>
+        </button>
+        <button
+          aria-pressed="false"
+          class="pill interactive"
+          type="button"
+        >
+          At risk
+          <span
+            class="count"
+          >
+            0
+          </span>
+        </button>
+        <button
+          aria-pressed="false"
+          class="pill interactive"
+          type="button"
+        >
+          Off track
+          <span
+            class="count"
+          >
+            0
+          </span>
+        </button>
+        <button
+          aria-pressed="false"
+          class="pill interactive"
+          type="button"
+        >
+          Owned by agents
+          <span
+            class="count"
+          >
+            0
+          </span>
+        </button>
+        <button
+          aria-pressed="false"
+          class="pill interactive"
+          type="button"
+        >
+          Missing data
+          <span
+            class="count"
+          >
+            0
+          </span>
+        </button>
         <button
           class="button ghost sm"
           type="button"
         >
-          Refresh
+          Collapse all
         </button>
       </div>
-    </header>
-    <section
-      class="northStar"
-    >
-      <h2>
-        Useful work
-      </h2>
-      <p>
-        Help people ship.
-      </p>
-    </section>
-    <div
-      aria-label="Filter objectives"
-      class="filters"
-      role="group"
-    >
-      <button
-        aria-pressed="true"
-        class="pill interactive active"
-        type="button"
+      <ul
+        aria-label="Objective tree"
+        class="tree"
       >
-        All
-      </button>
-      <button
-        aria-pressed="false"
-        class="pill interactive"
-        type="button"
-      >
-        Owned by agents
-      </button>
-      <button
-        aria-pressed="false"
-        class="pill interactive"
-        type="button"
-      >
-        Missing data
-      </button>
-      <button
-        class="button ghost sm"
-        type="button"
-      >
-        Collapse all
-      </button>
-    </div>
-    <ul
-      aria-label="Objective tree"
-      class="tree"
-    >
-      <li
-        class="node"
-      >
-        <details
-          open=""
+        <li
+          class="node"
         >
-          <summary
-            class="summary"
+          <details
+            open=""
           >
-            <span
-              class="title"
-            >
-              <svg
-                aria-hidden="true"
-                data-content="199019d7"
-                fill="none"
-                height="14"
-                stroke-width="1"
-                viewBox="0 0 16 16"
-                width="14"
-                xmlns="http://www.w3.org/2000/svg"
-              />
-              Grow adoption
-            </span>
-            <span
-              class="owner"
+            <summary
+              class="summary"
             >
               <span
-                aria-hidden="true"
-                class="avatar"
-              >
-                OW
-              </span>
-              Member owner
-            </span>
-            <span
-              class="tag"
-              data-tone="info"
-            >
-              Active
-            </span>
-            <div
-              class="progress"
-            >
-              <progress
                 aria-label="Grow adoption"
-                max="1"
-                value="0.5"
-              />
-              <span>
-                50%
-              </span>
-            </div>
-          </summary>
-          <div
-            class="body"
-          >
-            <ul
-              class="results"
-            >
-              <li
-                class="result"
+                aria-valuenow="50"
+                class="radial"
+                role="progressbar"
               >
-                <div
-                  class="resultHeader"
+                <svg
+                  aria-hidden="true"
+                  data-content="e920109f"
+                  viewBox="0 0 68 68"
+                />
+                <span>
+                  50%
+                </span>
+              </span>
+              <span
+                class="objectiveMain"
+              >
+                <span
+                  class="title"
                 >
-                  <div>
+                  Grow adoption
+                </span>
+                <span
+                  class="owner"
+                >
+                  <span
+                    aria-hidden="true"
+                    class="avatar"
+                  >
+                    M
+                  </span>
+                  Member owner
+                </span>
+              </span>
+              <span
+                class="objectiveState"
+              >
+                <span
+                  class="tag"
+                  data-tone="info"
+                >
+                  Active
+                </span>
+                <svg
+                  aria-hidden="true"
+                  data-content="199019d7"
+                  fill="none"
+                  height="14"
+                  stroke-width="1"
+                  viewBox="0 0 16 16"
+                  width="14"
+                  xmlns="http://www.w3.org/2000/svg"
+                />
+              </span>
+            </summary>
+            <div
+              class="body"
+            >
+              <ul
+                class="results"
+              >
+                <li
+                  class="result"
+                >
+                  <div
+                    class="resultHeader"
+                  >
                     <h3>
                       Adoption
                     </h3>
                     <p>
-                      Number · 50 / 100 people
+                      50 / 100 people
                     </p>
                   </div>
                   <div
-                    class="progress"
+                    class="resultMetrics"
                   >
-                    <progress
-                      aria-label="Adoption"
-                      max="1"
-                      value="0.5"
-                    />
-                    <span>
-                      50%
-                    </span>
+                    <div
+                      class="progress"
+                    >
+                      <progress
+                        aria-label="Adoption"
+                        max="1"
+                        value="0.5"
+                      />
+                      <span>
+                        50%
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <details
-                  class="history"
+                  <details
+                    class="history"
+                  >
+                    <summary>
+                      Value history for Adoption
+                    </summary>
+                    <p>
+                      No value history yet.
+                    </p>
+                  </details>
+                </li>
+                <li
+                  class="result"
                 >
-                  <summary>
-                    Value history for Adoption
-                  </summary>
-                  <p>
-                    No value history yet.
-                  </p>
-                </details>
-              </li>
-              <li
-                class="result"
-              >
-                <div
-                  class="resultHeader"
-                >
-                  <div>
+                  <div
+                    class="resultHeader"
+                  >
                     <h3>
                       Revenue
                     </h3>
                     <p>
-                      Currency · 50 / 100 USD
+                      50 / 100 USD
                     </p>
                   </div>
                   <div
-                    class="progress"
+                    class="resultMetrics"
                   >
-                    <progress
-                      aria-label="Revenue"
-                      max="1"
-                      value="0.5"
-                    />
-                    <span>
-                      50%
-                    </span>
+                    <div
+                      class="progress"
+                    >
+                      <progress
+                        aria-label="Revenue"
+                        max="1"
+                        value="0.5"
+                      />
+                      <span>
+                        50%
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <details
-                  class="history"
+                  <details
+                    class="history"
+                  >
+                    <summary>
+                      Value history for Revenue
+                    </summary>
+                    <p>
+                      No value history yet.
+                    </p>
+                  </details>
+                </li>
+                <li
+                  class="result"
                 >
-                  <summary>
-                    Value history for Revenue
-                  </summary>
-                  <p>
-                    No value history yet.
-                  </p>
-                </details>
-              </li>
-              <li
-                class="result"
-              >
-                <div
-                  class="resultHeader"
-                >
-                  <div>
+                  <div
+                    class="resultHeader"
+                  >
                     <h3>
                       Launch
                     </h3>
                     <p>
-                      Completion · Complete
+                      Complete
                     </p>
                   </div>
                   <div
-                    class="progress"
+                    class="resultMetrics"
                   >
-                    <progress
-                      aria-label="Launch"
-                      max="1"
-                      value="1"
-                    />
-                    <span>
-                      100%
-                    </span>
+                    <div
+                      class="progress"
+                    >
+                      <progress
+                        aria-label="Launch"
+                        max="1"
+                        value="1"
+                      />
+                      <span>
+                        100%
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <details
-                  class="history"
+                  <details
+                    class="history"
+                  >
+                    <summary>
+                      Value history for Launch
+                    </summary>
+                    <p>
+                      No value history yet.
+                    </p>
+                  </details>
+                </li>
+                <li
+                  class="result"
                 >
-                  <summary>
-                    Value history for Launch
-                  </summary>
-                  <p>
-                    No value history yet.
-                  </p>
-                </details>
-              </li>
-              <li
-                class="result"
-              >
-                <div
-                  class="resultHeader"
-                >
-                  <div>
+                  <div
+                    class="resultHeader"
+                  >
                     <h3>
                       Tasks
                     </h3>
                     <p>
-                      Task completion rate · 50%
+                      50%
                     </p>
                   </div>
                   <div
-                    class="progress"
+                    class="resultMetrics"
                   >
-                    <progress
-                      aria-label="Tasks"
-                      max="1"
-                      value="0.5"
-                    />
-                    <span>
-                      50%
-                    </span>
+                    <div
+                      class="progress"
+                    >
+                      <progress
+                        aria-label="Tasks"
+                        max="1"
+                        value="0.5"
+                      />
+                      <span>
+                        50%
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <details
-                  class="history"
-                >
-                  <summary>
-                    Value history for Tasks
-                  </summary>
-                  <p>
-                    No value history yet.
-                  </p>
-                </details>
-              </li>
-            </ul>
-          </div>
-        </details>
-      </li>
-    </ul>
-  </article>
+                  <details
+                    class="history"
+                  >
+                    <summary>
+                      Value history for Tasks
+                    </summary>
+                    <p>
+                      No value history yet.
+                    </p>
+                  </details>
+                </li>
+              </ul>
+            </div>
+          </details>
+        </li>
+      </ul>
+    </div>
+  </div>
 </DocumentFragment>
 `;

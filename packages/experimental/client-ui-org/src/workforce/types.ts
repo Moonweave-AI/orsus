@@ -4,6 +4,8 @@
  * @module @moonweaveai/dsh-experimental-client-ui-org/workforce/types
  */
 
+import type { AgentCapabilityConfig } from '@moonweaveai/dsh-experimental-resident/types'
+
 /** Lifecycle state of a requisition as the page shows it. */
 export type WorkforceRequisitionState = 'requisition' | 'rejected' | 'assembly'
 
@@ -75,6 +77,8 @@ export interface WorkforceRequisitionView {
   readonly accountabilities: readonly string[]
   /** Skills the resident needs. */
   readonly skills: readonly string[]
+  /** Configured model, prompt, and enabled capabilities. */
+  readonly capabilities?: AgentCapabilityConfig
   /** Tool names the resident needs. */
   readonly tools: readonly string[]
   /** Access the resident would hold. */
@@ -85,6 +89,8 @@ export interface WorkforceRequisitionView {
   readonly budget: WorkforceBudgetView
   /** Why existing members cannot take the work. */
   readonly justification: string
+  /** Requested number of days before the probation decision. */
+  readonly probationDays?: number
   /** Epoch milliseconds when a temporary engagement ends. */
   readonly expiresAt?: number
   /** Display name or id of the drafter. */
@@ -101,6 +107,36 @@ export interface WorkforceRequisitionView {
   readonly cancellation?: { readonly at: number; readonly reason: string }
   /** Whether the signed-in member may decide it now: pending, and the inbox lists the member as a recipient. */
   readonly canDecide: boolean
+  /** Whether the organization owner can provision this approved requisition. */
+  readonly canAssemble?: boolean
+  /** Whether this requisition already produced a resident. */
+  readonly assembled?: boolean
+}
+
+/** Requisition to open from Workforce or its approval in Inbox. */
+export interface WorkforceRequisitionReviewRequest {
+  /** Whether id names the requisition or its Inbox item. */
+  readonly kind: 'requisition' | 'inbox'
+  /** Exact id from the active Space. */
+  readonly id: string
+}
+
+/** Existing or newly created native Session for the authorized reviewer. */
+export interface WorkforceRequisitionReviewSession {
+  /** Session identity durably bound to the reviewer. */
+  readonly sessionId: string
+  /** Requisition identity for returning to Workforce. */
+  readonly requisitionId: string
+  /** Role title for the local Conversation breadcrumb. */
+  readonly role: string
+}
+
+/** Start or retry assembly of the reviewed revision. */
+export interface WorkforceAssembleRequest {
+  /** Approved requisition id. */
+  readonly requisitionId: string
+  /** Revision approved by the human decision. */
+  readonly revision: number
 }
 
 /** A circle a requisition may name. */
@@ -109,6 +145,14 @@ export interface WorkforceCircleView {
   readonly id: string
   /** Circle name. */
   readonly name: string
+}
+
+/** Agent preset of a role template used to assemble new residents. */
+export interface WorkforceRolePreset {
+  /** Role title matched to the requisition. */
+  readonly role: string
+  /** Exact Agent preset id from the template. */
+  readonly presetId: string
 }
 
 /** Fields a member supplies to draft a requisition. */
@@ -123,6 +167,8 @@ export interface WorkforceRequisitionInput {
   readonly accountabilities: string[]
   /** Skills the resident needs. */
   readonly skills: string[]
+  /** Configured model, prompt, and enabled capabilities. */
+  readonly capabilities?: AgentCapabilityConfig
   /** Tool names the resident needs. */
   readonly tools: string[]
   /** Access the resident would hold. */
@@ -135,6 +181,8 @@ export interface WorkforceRequisitionInput {
   readonly justification: string
   /** Standing or temporary. */
   readonly kind: WorkforceRequisitionKind
+  /** Requested number of days before the probation decision. */
+  readonly probationDays?: number
   /** Epoch milliseconds; required for `temporary`. */
   readonly expiresAt?: number
 }
@@ -181,6 +229,8 @@ export interface WorkforceImprovementView {
   readonly targets: readonly string[]
   /** Epoch milliseconds. */
   readonly startedAt: number
+  /** Owner-chosen review deadline, when recorded. */
+  readonly dueAt?: number
 }
 
 /** A proposal waiting for the owner. */
@@ -197,6 +247,19 @@ export interface WorkforceProposalView {
   readonly state: 'open' | 'approved'
   /** Whether the signed-in member is a recipient and may decide it. */
   readonly canDecide: boolean
+  /** Whether this recipient can open the proposal in a native Session. */
+  readonly canOpenSession?: boolean
+  /** Durable execution progress for the approved offboarding, where available. */
+  readonly offboardingProgress?: WorkforceOffboardingProgress
+}
+
+/** Verified execution stages and work inventory for an approved offboarding. */
+export interface WorkforceOffboardingProgress {
+  readonly startedAt: number
+  readonly updatedAt: number
+  readonly completed: readonly ('freeze' | 'handoff' | 'knowledge-draft' | 'revocation' | 'budget-close' | 'archive')[]
+  readonly failedAt?: string
+  readonly work?: { readonly tasks: number; readonly commitments: number; readonly seats: number }
 }
 
 /** One resident with a lifecycle record that is not archived. */
@@ -219,10 +282,14 @@ export interface WorkforceResidentView {
   readonly expiresAt?: number
   /** Most recent transition into probation, when present in the history. */
   readonly probationStartedAt?: number
+  /** Scheduled probation decision timestamp, when requested. */
+  readonly probationDueAt?: number
   /** Probation result, present once probation ended. */
   readonly probation?: WorkforceProbationView
   /** Review history. */
   readonly scorecard: WorkforceScorecardView
+  /** Whether the current member may settle probation or start improvement. */
+  readonly canManageLifecycle?: boolean
   /** Running improvement period. */
   readonly improvement?: WorkforceImprovementView
   /** Pending offboarding proposal. */
@@ -243,6 +310,77 @@ export interface WorkforceArchivedView {
   readonly archivedAt: number
   /** Pending rehire proposal. */
   readonly rehire?: WorkforceProposalView
+  /** Offboarding receipt for the transition that archived the resident, when recorded. */
+  readonly offboardingProgress?: WorkforceOffboardingProgress
+}
+
+/** One bound Workspace Session for the authenticated offboarding recipient. */
+export interface WorkforceOffboardingSession {
+  /** Native Session identity reserved for this proposal and Inbox recipient. */
+  readonly sessionId: string
+}
+
+/** An existing offboarding proposal shown inside its bound Workspace Session. */
+export interface WorkforceOffboardingApprovalView {
+  /** Proposal whose decision is recorded through Workforce. */
+  readonly proposalId: string
+  /** Display name of the resident being offboarded. */
+  readonly name: string
+  /** Explanation recorded in the proposal. */
+  readonly reason: string
+  /** Current state of its Inbox approval. */
+  readonly state: 'open' | 'approved' | 'rejected' | 'done' | 'expired'
+  /** Whether a decision or an authorized retry can still finish the offboarding. */
+  readonly pending: boolean
+  /** Durable execution progress for the approved offboarding, where available. */
+  readonly offboardingProgress?: WorkforceOffboardingProgress
+}
+
+/** Input to revise a pending requisition. */
+export interface WorkforceReviseRequest {
+  /** Pending requisition id to revise. */
+  readonly requisitionId: string
+  /** Revision the editor opened. */
+  readonly revision?: number
+  /** Replacement draft fields. */
+  readonly draft: WorkforceRequisitionInput
+}
+
+/** Input to settle a resident's probation period. */
+export interface WorkforceCompleteProbationRequest {
+  /** Resident id currently in probation. */
+  readonly residentId: string
+  /** Evaluated task count, pass rate, and safety task verdict. */
+  readonly result: {
+    readonly evaluated: number
+    readonly passRate: number
+    readonly safetyPassed: boolean
+  }
+}
+
+/** Settle the probation or improvement plan that the owner reviewed. */
+export type WorkforceSettleLifecycleRequest =
+  | { readonly kind: 'end-probation'; readonly residentId: string; readonly probationSince: number }
+  | { readonly kind: 'finish-improvement'; readonly residentId: string; readonly planStartedAt: number }
+
+/** Request to extend an existing probation deadline. */
+export interface WorkforceExtendProbationRequest {
+  /** Resident whose probation is extended. */
+  readonly residentId: string
+  /** Decision deadline the owner reviewed. */
+  readonly expectedAt: number
+  /** New decision deadline in epoch milliseconds. */
+  readonly until: number
+}
+
+/** Input to start an improvement period for an active resident. */
+export interface WorkforceStartImprovementRequest {
+  /** Active resident id. */
+  readonly residentId: string
+  /** Non-empty list of targets to reach. */
+  readonly targets: readonly string[]
+  /** Optional deadline when improving during probation. */
+  readonly dueAt?: number
 }
 
 /** Who receives open work when the resident leaves. */
@@ -324,6 +462,36 @@ export interface WorkforceProposalOutcome {
   readonly result: 'executed' | 'rejected'
   /** Resident state after the call. */
   readonly state: WorkforceResidentState
+  /** Durable execution progress after the offboarding operation. */
+  readonly offboardingProgress?: WorkforceOffboardingProgress
+}
+
+/** One human member or active resident shown in the unified Members & Agents directory. */
+export interface WorkforceMemberView {
+  /** Principal or resident identifier. */
+  readonly id: string
+  /** Whether this entry is a human Space member or an agent resident. */
+  readonly kind: 'human' | 'resident'
+  /** Display name. */
+  readonly name: string
+  /** Role title or Space membership role. */
+  readonly role: string
+  /** Lifecycle status of the resident, or active Space membership for a person. */
+  readonly state: WorkforceResidentState
+  /** Linked resident id when `kind === 'resident'`. */
+  readonly residentId?: string
+  /** Model spend recorded on the resident’s payer account for the current Host-local day. */
+  readonly dailySpendUsd?: number
+  /** The resident’s daily budget in USD, when configured. */
+  readonly dailyBudgetUsd?: number
+  /** Last recorded activity across this resident's threads. */
+  readonly lastActivityAt?: number
+  /** Whether the Host currently has a running thread for this resident. */
+  readonly heartbeat?: 'running' | 'idle'
+  /** Visible circles in which the member holds a role. */
+  readonly circles: readonly WorkforceCircleView[]
+  /** Model and enabled capability counts. */
+  readonly capabilities?: { readonly model: string; readonly skills: number; readonly mcpServers: number; readonly plugins: number }
 }
 
 declare module '@moonweaveai/dsh-typert-protocol' {

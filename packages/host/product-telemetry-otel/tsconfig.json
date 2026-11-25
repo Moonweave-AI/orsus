@@ -19,6 +19,9 @@
     },
     {
       "path": "../../telemetry/otel"
+    },
+    {
+      "path": "../../settings/settings"
     }
   ]
 }

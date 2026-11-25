@@ -7,6 +7,30 @@ import { parseStoredDraft } from './draft.ts'
 
 const CONVERSATION_STORE_KEY = 'dsh.conversation'
 
+function savedDraft(key: string): DraftSnapshot | undefined {
+  const raw = localStorage.getItem(key)
+  if (raw === null) return undefined
+  const stored: unknown = JSON.parse(raw)
+  return typeof stored === 'object' && stored !== null && 'draft' in stored ? parseStoredDraft(stored.draft) : undefined
+}
+
+/**
+ * Count stored drafts that still contain user text or references.
+ * @returns Number of non-empty persisted conversation drafts, including unopened Sessions.
+ */
+export function countSavedConversationDrafts(): number {
+  let count = 0
+  for (let index = 0; index < localStorage.length; index++) {
+    const key = localStorage.key(index)
+    if (!key?.startsWith(`${CONVERSATION_STORE_KEY}.`)) continue
+    try {
+      const draft = savedDraft(key)
+      if (draft !== undefined && (draft.text.trim() !== '' || draft.references.length > 0)) count++
+    } catch (_error) { /* One malformed or unavailable entry does not invalidate other saved drafts. */ }
+  }
+  return count
+}
+
 /** Declared write set for the Conversation shell. */
 type ConversationActions = {
   setDraft: (draft: ConversationStoreState, text: DraftInput) => void
@@ -44,11 +68,7 @@ export function readConversationDraft(sessionId: SessionId): DraftSnapshot {
   const empty: DraftSnapshot = { text: '', references: [] }
   if (typeof localStorage === 'undefined') return empty
   try {
-    const raw = localStorage.getItem(`${CONVERSATION_STORE_KEY}.${sessionId}`)
-    if (raw === null) return empty
-    const stored: unknown = JSON.parse(raw)
-    if (typeof stored !== 'object' || stored === null || !('draft' in stored)) return empty
-    return parseStoredDraft(stored.draft) ?? empty
+    return savedDraft(`${CONVERSATION_STORE_KEY}.${sessionId}`) ?? empty
   } catch (_error: unknown) {
     // Unavailable browser storage or malformed JSON has no usable saved draft.
     return empty

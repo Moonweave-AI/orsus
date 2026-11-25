@@ -1,6 +1,7 @@
 /** Strict per-session header/body content inserted into the resident conversation layout. */
 
 import clsx from 'clsx'
+import { StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SessionListState, SessionSummary } from '@moonweaveai/dsh-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type {
@@ -56,13 +57,14 @@ function equalBreadcrumbs(left: readonly Breadcrumb[], right: readonly Breadcrum
  * @returns Session navigation controls, with title and tabs after conversation starts.
  */
 export function ConversationSessionHeader({
-  sessionId, hideChrome, useSessions, useConversationViews, useStore,
+  sessionId, hideChrome, useSessions, useSessionStatus, useConversationViews, useStore,
   renderSlot, open, selectView, t,
 }: ConversationSessionHeaderProps) {
   const tabs = useConversationViews(value => value)
   const selectedId = useStore(s => s.view)
   const active = resolveActiveView(tabs, selectedId)
   const ancestry = useSessions(s => deriveAncestry(s, sessionId), equalBreadcrumbs)
+  const status = useSessionStatus(snapshot => snapshot.get(sessionId))
   const showTabs = !hideChrome && tabs.length > 1
   return (
     <>
@@ -110,7 +112,9 @@ export function ConversationSessionHeader({
                           )
                           : (
                             <>
-                              {title}
+                              {renderSlot('conversation.session.header.title', {
+                                displayTitle: summary.displayTitle,
+                              }, { fallback: title })}
                               {renderSlot(
                                 'conversation.session.header.lineage',
                                 lineageOwner,
@@ -124,10 +128,33 @@ export function ConversationSessionHeader({
                 })}
                 {ancestry.length === 0 && <span className={css.crumbCurrent}>{sessionId}</span>}
               </nav>
+              {status?.pendingInteraction !== undefined ? (
+                <span className={clsx(css.sessionState, css.needsAttention)}>
+                  <StateDot state="warning" size={6} />{t('session.needsYou')}
+                </span>
+              ) : status?.running === true ? (
+                <span className={css.sessionState}><StateDot state="ongoing" size={6} />{t('hero.running')}</span>
+              ) : null}
               <div className={css.headerActions}>
                 {renderSlot('conversation.session.header.actions', {})}
               </div>
             </div>
+            {showTabs && (
+              <div className={css.tabs} role="tablist" data-conversation-tabs="">
+                {tabs.map(viewTab => (
+                  <button
+                    key={viewTab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={viewTab.id === active?.id}
+                    className={clsx(css.tab, viewTab.id === active?.id && css.tabActive)}
+                    onClick={() => { selectView(viewTab.id) }}
+                  >
+                    {viewTab.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className={css.headerUtilities}>
               {renderSlot('conversation.session.header.utilities', {})}
             </div>
@@ -137,24 +164,6 @@ export function ConversationSessionHeader({
           {renderSlot('conversation.session.header.corner', {})}
         </div>
       </div>
-      {showTabs && (
-        // data-conversation-tabs: marks the tab strip, which the window-chrome
-        // geometry and the browser coverage lane anchor on.
-        <div className={css.tabs} role="tablist" data-conversation-tabs="">
-          {tabs.map(viewTab => (
-            <button
-              key={viewTab.id}
-              type="button"
-              role="tab"
-              aria-selected={viewTab.id === active?.id}
-              className={clsx(css.tab, viewTab.id === active?.id && css.tabActive)}
-              onClick={() => { selectView(viewTab.id) }}
-            >
-              {viewTab.label}
-            </button>
-          ))}
-        </div>
-      )}
     </>
   )
 }

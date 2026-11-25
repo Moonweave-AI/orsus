@@ -11,16 +11,19 @@ import css from './ConversationRoot.module.css'
  * @returns the active view area, or null while the Session remains blank.
  */
 export function DefaultConversationViews({
-  view, useSession, useConversation, useConversationViews, inputActions, useStore, actions,
-  renderSlot, bindDraftPersistence, openView, useInspectCall, useExternalViewRequest, acknowledgeExternalViewRequest,
+  view, chatOrigin, useSession, useConversation, useConversationViews, inputActions, useStore, actions,
+  renderSlot, bindDraftPersistence, activateEmbeddedView, openView, useInspectCall, useExternalViewRequest, acknowledgeExternalViewRequest,
 }: ConversationSessionSlotProps) {
   const tabs = useConversationViews(value => value)
+  useEffect(() => {
+    if (view !== undefined && tabs.some(tab => tab.id === view)) activateEmbeddedView?.(view)
+  }, [activateEmbeddedView, tabs, view])
   const externalViewRequest = useExternalViewRequest(value => value)
   useEffect(() => {
-    if (externalViewRequest === null || !tabs.some(tab => tab.id === externalViewRequest.view)) return
+    if (chatOrigin !== undefined || externalViewRequest === null || !tabs.some(tab => tab.id === externalViewRequest.view)) return
     openView(externalViewRequest.view, externalViewRequest.focus)
     acknowledgeExternalViewRequest(externalViewRequest)
-  }, [externalViewRequest, tabs, openView, acknowledgeExternalViewRequest])
+  }, [chatOrigin, externalViewRequest, tabs, openView, acknowledgeExternalViewRequest])
   const inspectCall = useInspectCall(value => value)
   const selectedId = useStore(s => s.view)
   const active = resolveActiveView(tabs, selectedId)
@@ -29,19 +32,21 @@ export function DefaultConversationViews({
   const viewRequest = useStore(s => s.viewRequest ?? null)
 
   useEffect(() => {
+    if (chatOrigin !== undefined) return
     const unbindDraftPersistence = bindDraftPersistence(actions.setDraft)
     inputActions.persistDraft()
     return () => { unbindDraftPersistence() }
     // The Session input owns content before this persistence writer is attached.
-  }, [inputActions])
+  }, [inputActions, chatOrigin])
 
   if (session.blank && conversationPhase(session, conversation) === 'blank') return null
   const viewId = view ?? active?.id
   return (
     <div className={css.viewArea}>
       {viewId !== undefined && renderSlot('conversation.view', {
-        inspectCall,
-        viewRequest,
+        inspectCall: chatOrigin === undefined ? inspectCall : undefined,
+        viewRequest: chatOrigin === undefined ? viewRequest : null,
+        ...(chatOrigin === undefined ? {} : { chatOrigin }),
         openView,
         completeViewRequest: actions.completeViewRequest,
       }, { only: viewId })}

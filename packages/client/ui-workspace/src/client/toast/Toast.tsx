@@ -20,7 +20,7 @@ export function ToastEntry<P extends PropsRuntime<'workspace.toast'>>(props: Toa
  */
 export function ArchiveToastEntry(props: ArchiveToastEntryProps) {
   const { dismissToast, display, filterAction, useStore, t, renderFactorySlot, seq } = props
-  const archivedVisible = useStore(state => (state.archivedFilter ?? 'default') !== 'default')
+  const archivedVisible = useStore(state => state.archivedFilter === 'show' || state.archivedFilter === 'only')
   const fields = display(props, t, dismissToast)
   return renderFactorySlot('workspace.toast.content', {
     ...fields,

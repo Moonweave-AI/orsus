@@ -19,6 +19,8 @@ getPlatformSession 仅在已存授权的 issuer 与 platformOrigin 一致时导�
 
 通过系统浏览器登录，并将账号凭证保存在现有本地凭证存储中。本地取消会阻止迟到的回调和兑换响应使用户登录。余额、模型列表和内嵌平台页使用已保存的平台授权。
 
+邮箱密码找回只保存一次性验证码的摘要，并限制重复发送。Broker 通过 `RESET_EMAIL_FROM`、`RESET_EMAIL_API_KEY` 配置已验证的 Resend 发件人与发送密钥。本地邮箱账户使用 `CANTILUNE_RESET_EMAIL_FROM`、`CANTILUNE_RESET_EMAIL_API_KEY`。
+
 ## 目录
 
 - [使用此包](#use-this-package)
@@ -29,6 +31,10 @@ getPlatformSession 仅在已存授权的 issuer 与 platformOrigin 一致时导�
 ## 使用此包
 
 authBrokerOrigin 为 HTTPS 来源时，邮箱注册和密码登录保存在该主机上，Google 和 GitHub 也会把浏览器转到那里。该主机保存客户端密钥和密码摘要，并为这些提供商把一次性票据重定向到本机回调。未设置该来源时，邮箱账号只保存在本机目录。Apple，以及未设置该来源的 Google 或 GitHub，在配置了客户端时由浏览器证明账号，未配置时由本机页面收集邮箱和密码。
+
+本地 Host 按规范化后的邮箱限制错误密码的尝试次数。可以配置 `passwordMaxFailures`（5 次）、`passwordWindowMs`（30,000 毫秒）和 `passwordTrackedAddresses`（256 个邮箱）。邮箱登录和本机浏览器密码表单共用该限制。验证成功或 Host 重启会清除此限制。远程 broker 负责自己的请求准入策略。
+
+回调先核验 state，再确认服务商拒绝了授权。如果浏览器的回调正在等待 Host，授权尝试过期或兑换请求超时后会显示对应结果。尝试结束后释放回调路由。
 
 当 fetch 在返回 Response 前拒绝（包括单次请求超时）时，Platform 请求报告 `no-response`。HTTP 错误和响应体失败不使用此代码；授权尝试到期仍使用 `expired`。
 
@@ -41,6 +47,10 @@ authBrokerOrigin 为 HTTPS 来源时，邮箱注册和密码登录保存在该�
 getProfile / getBalance 将保存的授权 token 通过 x-dsh-auth-token 请求头，向 platformOrigin 上的 GET /auth-api/v0/users/current 和 GET /api/v0/users/get_user_summary 发起请求。授权签发来源必须与该来源一致。Host 只投影账号 UID、资料名称、头像 URL、由 Platform 脱敏的手机号或邮箱（原样保留），以及 normal_wallets / bonus_wallets 的币种和余额字符串，丢弃响应 token 与其他字段。余额和赠金金额字符串只要符合 Platform Web 客户端交给 big.js 的数字文法即可通过，该文法和 big.js 一致，允许省略整数或小数部分以及十进制指数，因此 0E-16、5.0000000000000000 这类值仍然有效；原始字符串会保留，NaN、Infinity 和非法文本仍被拒绝。赠送钱包不计入充值余额。凭证变化和销毁会使进行中的查询失效。
 
 getUnnotifiedBonuses 读取同一来源上的 GET /api/v0/users/get_unnotified_bonuses，ackBonusNotified 向 POST /api/v0/users/ack_bonus_notified 发送仅含订单号的 JSON 正文，两者都按调用方元数据组装这五个客户端请求头。二者都先为捕获到的授权解析账号身份，因此退登或切号时返回 null 或 false，而不会确认另一个账号的赠金；一次读取只有在同一凭证生命周期内全部结算后才发布。Host 按 Platform 返回顺序转发赠金列表，保留字符串字段 order_id、expires_at 和 msg，并映射为 orderId、expiresAt 和 message。可选的字符串 title 原样转发；null 或缺省表示使用客户端默认标题。expires_at 为空字符串、null 或缺省时，统一转为空字符串 expiresAt，表示通知永不过期。订单号不要求 UUID 格式；campaign、amount、currency 和 granted_at 均为可选元数据，不做校验，分别原样转发为 campaign、amount、currency 和 grantedAt；格式错误、其他 HTTP 失败和其他业务失败都会抛出，而凭据被拒绝（HTTP 401 或响应码 `40003`）会使当前授权失效并返回 null 或 false。
+
+对于在本机使用邮箱注册的账号，提供者从已存身份读取资料，并跳过 Platform 钱包请求。
+
+已存凭据可授权配置的推理地址时，账号视图会返回 `hasPlatformGrant`。客户端据此在登录后初始化平台模型。
 
 余额请求使用 balanceTimeoutMs（默认 30,000ms）；超时返回失败结果，不清除账号，也不制造零余额。在插件行配置 platformOrigin、authBrokerOrigin、allowLoopbackHttp、requestTimeoutMs、balanceTimeoutMs 和 attemptTimeoutMs。HTTP 仅用于显式启用的本机开发。提供者先在现有 Host webServer 注册 /oauth/callback，再调用 auth_init；校验 state、使用 S256 PKCE 授权码兑换一次，并在跳转 auth_exchange.biz_data.authorized_url 前提交授权记录。浏览器地址默认要求匹配配置的平台来源，并始终要求固定的 /dsh/authorize 或 /dsh/authorized 路径。完成页地址将 `login_source` 设为发起登录的客户端类型（`web` 或 `desktop`），并保留平台返回的其他查询参数。设备标识是独立的随机 UUID 记录，由使用同一凭证存储的进程共享；device_model 报告操作系统和架构。
 

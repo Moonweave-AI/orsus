@@ -2,12 +2,14 @@
 import { cleanup, fireEvent, render, screen, act, within } from '@testing-library/react'
 import { useMemo, useSyncExternalStore } from 'react'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { GlobalStandardProps } from '@moonweaveai/dsh-client-ui-slots'
 import type { AccountDetails, AccountView, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import type { ThemeSnapshot } from '@moonweaveai/dsh-client-ui-theme/client'
 import type { PlatformBridge } from '../src/client/PlatformOverlay.tsx'
 import { createPlatformPages, type PlatformPages } from '../src/client/platform-pages.ts'
 import { AccountPlatformHost } from '../src/client/AccountPlatformHost.tsx'
+import { AccountExpiryNotice } from '../src/client/AccountExpiryNotice.tsx'
 import { AccountSection, type AccountSectionInjected, type AccountSnapshot } from '../src/client/AccountSection.tsx'
 import type { BonusNotice } from '../src/client/bonus-notices.ts'
 import type { AccountMenuProps } from '../src/client/AccountMenu.tsx'
@@ -51,6 +53,7 @@ function operationsOf(state: Omit<AccountView, 'links'>, details?: Partial<Accou
     avatarFailed: vi.fn(),
     start: vi.fn(() => Promise.resolve()), cancel: vi.fn(() => Promise.resolve()), signOut: vi.fn(() => Promise.resolve()),
     registerAccount: vi.fn(() => Promise.resolve()), signInWithPassword: vi.fn(() => Promise.resolve()),
+    recovery: { requestPasswordReset: vi.fn(async () => 60), resetPassword: vi.fn(async () => undefined) },
     startOAuth: vi.fn(() => Promise.resolve()),
     loadUsage: vi.fn(() => Promise.resolve({ points: [], calls: [], messages: [] })),
   }
@@ -124,6 +127,18 @@ it.each([en, zh])('renders account cards without inventing profile or balance da
   expect(screen.queryByRole('button', { name: copy.signOut })).toBeNull()
   expect(document.body.textContent).not.toContain('209.00')
   await expect(`${screen.getByRole('region').textContent}\n`).toMatchFileSnapshot(`./expected/account-${copy === en ? 'en' : 'zh'}.txt`)
+})
+
+it.each([en, zh])('shows an unconnected Platform wallet for an identity-only balance outcome', (copy) => {
+  const signedIn = { status: 'credential-stored', attempt: null } as const
+  mount(signedIn, copy, { balance: { status: 'not-provided' } })
+  expect(screen.getByText(copy.balanceNotProvided).getAttribute('role')).toBe('status')
+  expect(screen.queryByText(copy.balance)).toBeNull()
+})
+
+it('does not show an unconnected wallet for a failed Platform balance query', () => {
+  mount({ status: 'credential-stored', attempt: null }, en, { balance: { status: 'failed' } })
+  expect(screen.queryByText(en.balanceNotProvided)).toBeNull()
 })
 
 it('starts sign-in and disables cancellation during persistence', async () => {
@@ -201,6 +216,24 @@ it.each([en, zh])('updates the Settings menu keycaps and accessible combination 
   expect(props.openSettings).toHaveBeenCalledOnce()
 })
 
+it('shows the verified Space member without changing the cloud account actions', async () => {
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const spaceName = createSnapshotStore<string | null>('Local Member')
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} wide settingsOpen={false}
+    useAccount={select => select(operations.hooks.account.getSnapshot())}
+    useTheme={select => select(operations.hooks.theme.getSnapshot())}
+    openSettings={vi.fn()} openOnboarding={vi.fn()} spaceName={spaceName}
+    t={key => key in en ? en[key as AccountKey] : key} />)
+  const launcher = screen.getByRole('button', { name: en.menu })
+  expect(within(launcher).getByRole('img', { name: 'Local Member' })).toBeTruthy()
+  fireEvent.click(launcher)
+  expect(screen.getByRole('menuitem', { name: en.signIn })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: en.signOut })).toBeNull()
+  act(() => { spaceName.set(null) })
+  expect(within(launcher).getByText(en.more)).toBeTruthy()
+})
+
 it.each([en, zh])('offers settings, contact and sign-in from the signed-out account menu', async (copy) => {
   const openSettings = vi.fn()
   const operations = operationsOf({ status: 'signed-out', attempt: null })
@@ -249,6 +282,41 @@ it('reports a failed start in the login dialog, not as a sidebar alert', async (
   await expect(`${document.body.textContent}\n`).toMatchFileSnapshot('./expected/login-failed-en.txt')
 })
 
+it('prompts for reauthentication once the Host publishes signed-out state after expiry', async () => {
+  const operations = operationsOf({ status: 'credential-stored', attempt: null })
+  let snapshot = operations.hooks.account.getSnapshot()
+  let expired: (() => void) | undefined
+  const subscribeSessionExpired = (listener: () => void) => { expired = listener; return () => { expired = undefined } }
+  const showLogin = vi.fn((visible: boolean) => { snapshot = { ...snapshot, loginVisible: visible } })
+  const form = { ...operations, subscribeSessionExpired, showLogin }
+  const view = render(await accountMenu(form, () => snapshot, false))
+  act(() => { expired?.() })
+  expect(showLogin).not.toHaveBeenCalled()
+  snapshot = { ...snapshot, view: { ...snapshot.view!, status: 'signed-out', expired: true } }
+  view.rerender(await accountMenu(form, () => snapshot, false))
+  expect(showLogin).toHaveBeenCalledExactlyOnceWith(true)
+  view.rerender(await accountMenu(form, () => snapshot, false))
+  expect(screen.getByRole('dialog', { name: en.reauthTitle })).toBeTruthy()
+  expect(showLogin).toHaveBeenCalledOnce()
+})
+
+it('keeps a sign-in action visible until the expired account state changes', () => {
+  const operations = operationsOf({ status: 'signed-out', attempt: null, expired: true })
+  let snapshot = operations.hooks.account.getSnapshot()
+  const messages: Readonly<Partial<Record<string, string>>> = en
+  const notice = () => <AccountExpiryNotice showLogin={operations.showLogin}
+    useAccount={selector => selector(snapshot)} t={key => messages[key] ?? key} />
+  const view = render(notice())
+  const status = screen.getByRole('status')
+  expect(status.textContent).toContain(en.sessionExpired)
+  fireEvent.click(within(status).getByRole('button', { name: en.reauthTitle }))
+  expect(operations.showLogin).toHaveBeenCalledWith(true)
+  expect(screen.getByRole('status')).toBe(status)
+  snapshot = { ...snapshot, view: operationsOf({ status: 'credential-stored', attempt: null }).hooks.account.getSnapshot().view }
+  view.rerender(notice())
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
 it('keeps the confirmation dialog open after a failed sign-out', async () => {
   const operations = mount({ status: 'credential-stored', attempt: null })
   cleanup()
@@ -275,9 +343,12 @@ it.each([en, zh])('renders Platform profile and recharge wallet balances', async
   })
   expect(screen.getByText('Harness Mock (TEST ONLY)')).toBeTruthy()
   expect(screen.getByText('138****0000')).toBeTruthy()
-  expect(screen.queryByText(copy.balance)).toBeNull()
+  const wallet = screen.getByRole('region', { name: copy.walletTitle })
+  expect(wallet.textContent).toContain(copy.balance)
+  expect(wallet.textContent).toContain('¥1,234.56')
+  expect(wallet.textContent).toContain('<$0.01')
   expect(screen.getByText(copy.usageLoading)).toBeTruthy()
-  await expect(`${screen.getByRole('region').textContent}\n`).toMatchFileSnapshot(`./expected/details-${copy === en ? 'en' : 'zh'}.txt`)
+  await expect(`${screen.getByRole('region', { name: copy.nav }).textContent}\n`).toMatchFileSnapshot(`./expected/details-${copy === en ? 'en' : 'zh'}.txt`)
 })
 
 it.each([en, zh])('shows the signed-out settings prompt without balance or Platform links', async (copy) => {

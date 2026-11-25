@@ -10,11 +10,12 @@
  * WebP imports become watched base64 data URLs inside the bundle.
  * Non-experimental client outputs reject experimental module and stylesheet
  * inputs, including origins recorded by chained source maps.
- * Client builds prune only their owned JavaScript and maps, preserving Host
- * artifacts, declarations, and the independently built Node Client face.
+ * The browser and Node Client faces stage each build beside the live files.
+ * They publish the entry last so existing readers retain a complete generation.
  */
-import { readFile, stat, utimes } from 'node:fs/promises'
-import { existsSync, readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { readFile, readdir, rename, rm, utimes } from 'node:fs/promises'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createRequire, isBuiltin } from 'node:module'
 import { basename, dirname, extname, isAbsolute, relative, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -88,13 +89,22 @@ const GENERATED_REMOTE = /^@moonweaveai\/dsh-[a-z0-9]+(?:-[a-z0-9]+)*\/remote$/
 const SKIP_WORKSPACE_BUILD: UserConfig = { entry: '' }
 
 const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url))
+const CLIENT_STAGE_PREFIX = '.dsh-client-stage-'
 
 /** Rebase a physical lib-relative source onto a browser URL that mirrors the repository directories. */
 function browserSourcePath(source: string, sourcemapPath: string): string {
   if (!source.startsWith('.')) return source
   const physicalSource = resolvePath(dirname(sourcemapPath), source)
   const repositoryPath = relative(REPOSITORY_ROOT, physicalSource).split(sep).join('/')
-  return repositoryPath.startsWith('packages/') ? `../../../${repositoryPath}` : source
+  return repositoryPath.startsWith('packages/') ? `../../../${repositoryPath}` : publishedSourcePath(source, sourcemapPath)
+}
+
+/** Preserve sources relative to the map's published directory. */
+function publishedSourcePath(source: string, mapPath: string): string {
+  const stage = dirname(mapPath)
+  if (!basename(stage).startsWith(CLIENT_STAGE_PREFIX) || !source.startsWith('.')) return source
+  const published = relative(dirname(stage), resolvePath(stage, source)).split(sep).join('/')
+  return published.startsWith('.') ? published : `./${published}`
 }
 
 /**
@@ -490,13 +500,47 @@ function asyncChunkRequirePlugin(): TsdownPlugin {
         }
       }
     },
-    async writeBundle(outputOptions, bundle) {
-      const entry = Object.values(bundle).find(output => output.type === 'chunk' && output.isEntry)
-      if (entry === undefined || outputOptions.dir === undefined) return
-      const entryPath = resolvePath(outputOptions.dir, entry.fileName)
-      const current = await stat(entryPath)
-      const completedAt = new Date(Math.max(Date.now(), current.mtimeMs + 1))
-      await utimes(entryPath, current.atime, completedAt)
+  }
+}
+
+/** Stage Rolldown writes on the output filesystem and publish the entry after its chunks. */
+function clientPublicationPlugin(): TsdownPlugin {
+  return {
+    name: 'dsh-client-publication',
+    outputOptions(options) {
+      if (options.dir === undefined) throw new Error('client bundle compiler: missing output directory')
+      return { ...options, dir: resolvePath(options.dir, `${CLIENT_STAGE_PREFIX}${randomUUID()}`) }
+    },
+    writeBundle: {
+      order: 'post',
+      sequential: true,
+      async handler(options, bundle) {
+        const stage = options.dir
+        if (stage === undefined || !basename(stage).startsWith(CLIENT_STAGE_PREFIX)) {
+          throw new Error('client bundle compiler: missing staging directory')
+        }
+        const dir = dirname(stage)
+        try {
+          const entries = Object.values(bundle).filter(output => output.type === 'chunk' && output.isEntry)
+          const [entry] = entries
+          if (entries.length !== 1 || entry === undefined) {
+            throw new Error('client bundle compiler: publication requires exactly one entry')
+          }
+          const entryPath = resolvePath(dir, entry.fileName)
+          const stagedEntry = resolvePath(stage, entry.fileName)
+          const previous = statSync(entryPath, { throwIfNoEntry: false })
+          const publishedAt = new Date(Math.max(Date.now(), (previous?.mtimeMs ?? 0) + 1))
+          await utimes(stagedEntry, publishedAt, publishedAt)
+          // An older entry can still request its hashed chunks. Offline repository
+          // clean reclaims them with the rest of lib/.
+          for (const file of await readdir(stage)) {
+            if (file !== entry.fileName) await rename(resolvePath(stage, file), resolvePath(dir, file))
+          }
+          await rename(stagedEntry, entryPath)
+        } finally {
+          await rm(stage, { recursive: true, force: true })
+        }
+      },
     },
   }
 }
@@ -508,28 +552,18 @@ function nodeClientConfig(manifest: PackageManifest, entry: string): UserConfig 
     name: `${manifest.name}/client-node`,
     entry: { 'client.node': entry },
     sourcemap: true,
-    clean: clientOutputClean('client.node'),
     inputOptions: { resolve: { conditionNames: ['node', 'import', 'module', 'default'] } },
-    plugins: [tscSourceMapPlugin(), isolation.plugin],
+    plugins: [tscSourceMapPlugin(), isolation.plugin, clientPublicationPlugin()],
     outputOptions: {
       entryFileNames: 'client.node.js',
-      chunkFileNames: 'client.node.[name].js',
+      chunkFileNames: 'client.node.[name]-[hash].js',
       sourcemapExcludeSources: false,
-      sourcemapPathTransform: isolation.sourcePath,
+      sourcemapPathTransform(source, mapPath) {
+        isolation.sourcePath(source, mapPath)
+        return publishedSourcePath(source, mapPath)
+      },
     },
   })
-}
-
-/** Output namespaces belong to one build face; tsdown cleans them before emitting any selected config. */
-function clientOutputClean(prefix: 'client' | 'client.node' | 'client.browser'): string[] {
-  return [
-    `lib/${prefix}.js`, `lib/${prefix}.js.map`,
-    `lib/${prefix}.*.js`, `lib/${prefix}.*.js.map`,
-    ...prefix === 'client' ? [
-      '!lib/client.node.js', '!lib/client.node.js.map',
-      '!lib/client.node.*.js', '!lib/client.node.*.js.map',
-    ] : [],
-  ]
 }
 
 function clientConfig(
@@ -554,7 +588,7 @@ function clientConfig(
     // Plugin code is fetched outside Vite's module graph, so its own bundle
     // must carry the TS/TSX mapping consumed by browser profiling tools.
     sourcemap: true,
-    clean: clientOutputClean(dualClient ? 'client.browser' : 'client'),
+    clean: false,
     deps: {
       neverBundle: isRequested,
       // Anything NOT requested from the loader module table must inline
@@ -682,7 +716,7 @@ function clientConfig(
         const data = await readFile(fileId)
         return `export default ${JSON.stringify(`data:${mediaType};base64,${data.toString('base64')}`)};`
       },
-    }],
+    }, clientPublicationPlugin()],
     outputOptions: {
       entryFileNames: dualClient ? 'client.browser.js' : 'client.js',
       // Content hashes keep equal source basenames distinct inside the published client.* namespace.

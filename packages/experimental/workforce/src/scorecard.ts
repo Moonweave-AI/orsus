@@ -378,7 +378,7 @@ export class ScorecardProvider implements ScorecardService {
       if (entry.kind === 'transition') {
         lastTo = entry.to
         if (entry.to === 'improvement') reviewsSinceImprovement = 0
-      } else {
+      } else if (entry.kind === 'review') {
         reviewsSinceImprovement++
         if (entry.period === card.label) before = lastTo
       }

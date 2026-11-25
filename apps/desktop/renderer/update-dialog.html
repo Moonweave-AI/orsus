@@ -11,10 +11,16 @@
     <main id="dialog" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="title" aria-describedby="detail" hidden>
       <header><h1 id="title"></h1><button id="close" class="close" type="button"><img src="update-close.svg" alt=""></button></header>
       <p id="detail"></p>
+      <h2 id="release-label" hidden></h2>
+      <ul id="release-notes" hidden></ul>
+      <label id="progress-label" for="progress" role="status" hidden></label>
+      <progress id="progress" max="100" hidden></progress>
       <details id="technical-details" hidden>
         <summary id="technical-details-label"></summary>
         <pre id="technical-details-content" tabindex="0"></pre>
       </details>
+      <p id="notice" hidden><span aria-hidden="true">ⓘ</span><span id="notice-text"></span></p>
+      <label id="remember-label" hidden><input id="remember" type="checkbox"><span></span></label>
       <div id="actions"></div>
     </main>
     <script src="update-dialog.js"></script>

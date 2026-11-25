@@ -7,10 +7,12 @@
   },
   "files": [
     "src/index.ts",
+    "src/local-space.ts",
     "src/types.ts",
     "src/dashboards/controller.ts",
     "src/dashboards/document.ts",
     "src/dashboards/project.ts",
+    "src/dashboards/summary-facts.ts",
     "src/dashboards/types.ts",
     "src/automations/access.ts",
     "src/automations/compile.ts",
@@ -27,6 +29,7 @@
     "src/goals/controller.ts",
     "src/goals/types.ts",
     "src/signals/controller.ts",
+    "src/signals/preferences.ts",
     "src/signals/types.ts",
     "src/signals/visibility.ts",
     "src/app-center/authority.ts",
@@ -54,6 +57,9 @@
     { "path": "../space-peer-auth/tsconfig.host.json" },
     { "path": "../workforce" },
     { "path": "../autonomy" },
-    { "path": "../../settings/settings" }
+    { "path": "../../settings/settings" },
+    { "path": "../../storage/storage-domain" },
+    { "path": "../budget" },
+    { "path": "../../api/space-controller" }
   ]
 }

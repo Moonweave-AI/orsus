@@ -58,6 +58,8 @@ kind: "package-reference"
 
 示例的 overlay 与规则模块随本包发布，位于 `examples/github-review/`。先将本包及其 `dsh-webhook` peer 安装到 profile，再从该安装目录加载 overlay；[指南](../../../docs/user/guide/github-review.zh.md)给出完整命令。
 
+此适配器通过部署 overlay 配置，凭据引用保存的是入站 webhook 密钥。发布评审、获取私有仓库数据和配置 GitHub 访问需要单独授权的出站集成。
+
 <a id="model-experience"></a>
 ## 模型体验
 

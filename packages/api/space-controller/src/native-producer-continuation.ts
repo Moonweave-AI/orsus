@@ -199,6 +199,19 @@ export class NativeProducerContinuations {
   }
 
   /**
+   * Identify a worker whose exact Session has a reserved continuation awaiting delivery.
+   * @param projectRunId - Project execution inspecting its worker.
+   * @param runId - Original task attempt.
+   * @param sessionId - Worker Session retained for the attempt.
+   * @returns Whether continuation delivery currently owns the worker's restoration.
+   */
+  hasPendingDelivery(projectRunId: string, runId: string, sessionId: string): boolean {
+    const current = this.table?.get(runId)
+    return current?.phase === 'continuing' && current.pending !== null
+      && current.projectRunId === projectRunId && current.sessionId === sessionId
+  }
+
+  /**
    * Handle only explicit max-token endings of an active project-owned producer.
    * @param runId - original native attempt.
    * @param turn - durable terminal turn identity.

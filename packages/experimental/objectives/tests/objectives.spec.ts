@@ -20,6 +20,15 @@ describe('north star', () => {
     expect(h.objectives.northStar()).toEqual(stored)
   })
 
+  it('preserves a metric on ordinary updates and clears it explicitly', async () => {
+    const h = await boot()
+    await h.objectives.setNorthStar({ title: 'A', statement: 'Original', metric: 'Weekly releases' }, ada)
+    await h.objectives.setNorthStar({ title: 'A', statement: 'Edited' }, ada)
+    expect(h.objectives.northStar()).toMatchObject({ statement: 'Edited', metric: 'Weekly releases' })
+    await h.objectives.setNorthStar({ title: 'A', statement: 'Edited', metric: null }, ada)
+    expect(h.objectives.northStar()).not.toHaveProperty('metric')
+  })
+
   it('lets an agent not overwrite a human north star, but a human may overwrite an agent one', async () => {
     const h = await boot()
     await h.objectives.setNorthStar({ title: 'A', statement: 'a' }, ada)
@@ -53,6 +62,18 @@ describe('objectives', () => {
     expect(h.objectives.objective(a.id)).toEqual(a)
     expect(h.objectives.objective(ObjectiveId('nope'))).toBeUndefined()
     expect(h.objectives.objectives().map(o => o.title)).toEqual(['A', 'B'])
+  })
+
+  it('hides and restores a leaf with its confidence, and retains visible child objectives', async () => {
+    const h = await boot()
+    const parent = await objective(h, 'Group')
+    const child = await objective(h, 'Child', parent.id)
+    await expect(h.objectives.updateObjective(parent.id, { archived: true })).rejects.toBeInstanceOf(ObjectivesInvalid)
+    await h.objectives.updateObjective(child.id, { confidence: 'at-risk', archived: true })
+    expect(h.objectives.tree()[0]?.children).toEqual([])
+    await h.objectives.updateObjective(child.id, { archived: false })
+    expect(h.objectives.tree()[0]?.children[0]?.objective).toMatchObject({ id: child.id, confidence: 'at-risk' })
+    expect(await h.objectives.updateObjective(child.id, { confidence: null })).not.toHaveProperty('confidence')
   })
 
   it('rejects blank titles, bad periods, a missing parent, and blank or duplicate id text', async () => {

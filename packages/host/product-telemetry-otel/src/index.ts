@@ -1,5 +1,6 @@
 /** Product analytics policy adapter for the shared Cordis OTel service. */
 import { Context, Service } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/dsh-settings/types'
 import z from '@moonweaveai/schemastery'
 import { validateHeaderValue } from 'node:http'
 import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base'
@@ -116,6 +117,7 @@ export default class ProductTelemetry extends Service {
    * @param record - caller-owned event containing only approved analytics fields.
    */
   emit(record: ProductTelemetryRecord): void {
+    if (this.ctx.get('privacyPreferences')?.diagnosticsEnabled() === false) return
     this.reporter.emit(record)
   }
 }

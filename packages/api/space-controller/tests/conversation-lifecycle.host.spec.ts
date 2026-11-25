@@ -1,8 +1,8 @@
 /** Private Space conversations through the production Session controller, AgentLoop, and persistence. */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
@@ -173,6 +173,37 @@ it('coalesces same-person opens and restores the separate retained conversations
     content: [{ type: 'text', text: 'A retained private answer' }] }))
   expect(restored.ctx.agents.get(SessionId(other.sessionId))?.session.deriveMessages()).toEqual([])
   expect(restored.adapter.requests).toEqual([])
+})
+
+it('keeps a conversation in history while excluding its different directory from task execution', async () => {
+  const boot = await conversationFixture()
+  const { ctx, space, controller, sqlitePath } = await boot()
+  const directory = join(dirname(sqlitePath), 'task-workspace')
+  await mkdir(directory)
+  const workspace = await ctx.workspaceRegistry.create(directory, 'Task workspace')
+  const created = await space.createSpace('Separate work directory', workspace.id)
+  const member = await space.upsertAgent({ ...persona, spaceId: created.id, name: 'Reviewer' })
+  const request = { agentId: member.id, actorId: 'owner' }
+  const conversation = await controller.openAgentConversation(request)
+  const compatible = await ctx.sessionController.create({ workspaceId: workspace.id })
+  await space.bindWorkSet({ spaceId: created.id, aiMemberId: member.id, authorizedBy: 'owner',
+    runId: null, sessionId: compatible.sessionId, purpose: 'conversation', toolPreset: persona.toolPreset,
+    readablePageIds: [], writablePageIds: [], searchRootIds: [], includeChildren: false,
+    followReferences: false, maxTokens: null, instruction: null })
+  const history = await controller.taskSessions(request)
+  expect(history.sessions.find(item => item.sessionId === conversation.sessionId)?.directoryMismatch).toBeUndefined()
+  const choices = await controller.taskSessions({ ...request, forExecution: true })
+  expect(choices.sessions).toEqual(expect.arrayContaining([
+    expect.objectContaining({ sessionId: conversation.sessionId, directoryMismatch: true }),
+    expect.objectContaining({ sessionId: compatible.sessionId }),
+  ]))
+  expect(choices.sessions.find(item => item.sessionId === compatible.sessionId)?.directoryMismatch).toBeUndefined()
+  const task = await space.createPage({ spaceId: created.id, title: 'Collect observations', kind: 'task',
+    bodyKind: 'prose', mediaType: 'text/plain', assigneeAgentId: member.id })
+  await expect(controller.prepareRecordRun({ pageId: task.page.id, actorId: 'owner', expectedHeadId: task.revision.id,
+    previewId: null, instruction: 'Check the observations.', inputPageIds: [], sessionId: conversation.sessionId }))
+    .rejects.toMatchObject({ code: 'page/forbidden', message: 'The selected conversation belongs to another directory.' })
+  expect(space.snapshot(created.id).runs).toEqual([])
 })
 
 it('keeps an active task attached when reopening and relays only through its current collaborator authority', async () => {

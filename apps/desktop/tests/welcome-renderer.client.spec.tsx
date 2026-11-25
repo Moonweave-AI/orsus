@@ -22,9 +22,13 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
     startSignIn: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
     register: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
     signInWithPassword: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
+    requestPasswordReset: vi.fn(async () => 60), resetPassword: vi.fn(async () => undefined),
     startOAuth: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
     cancelSignIn: vi.fn(async (): Promise<AccountView> => ({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null })),
     copySignInLink: vi.fn(async () => undefined),
+    reopenSignInLink: vi.fn(async () => undefined),
+    readProfile: vi.fn(async () => 'QA Name'),
+    finishProfile: vi.fn(async () => undefined),
     ...resolveDesktopLocale(language),
     listProviders: vi.fn(async () => [{ id: 'deepseek', name: 'DeepSeek' }]),
     listModels: vi.fn(async () => [{ id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash' }]),
@@ -214,6 +218,26 @@ it.each(['zh-CN', 'en'])('renders %s browser fallback and copies only the active
   expect(view.document.querySelector('main')!.classList.contains('waiting-page')).toBe(false)
 })
 
+it('keeps registration open until the new account saves or skips its local profile', async () => {
+  const view = mount('en')
+  const newAccount: AccountView = {
+    status: 'credential-stored', attempt: null,
+    links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' },
+  }
+  view.api.register.mockResolvedValueOnce(newAccount)
+  fireEvent.click(view.button('#register'))
+  fireEvent.change(view.document.querySelector('#account-email')!, { target: { value: 'new@example.invalid' } })
+  fireEvent.change(view.document.querySelector('#account-password')!, { target: { value: 'Correct-horse1' } })
+  fireEvent.change(view.document.querySelector('#account-confirm')!, { target: { value: 'Correct-horse1' } })
+  fireEvent.click(view.button('#account-submit'))
+  const name = await screen.findByRole('textbox', { name: view.api.messages.welcomeProfileName })
+  expect(name).toHaveProperty('value', 'QA Name')
+  expect(view.api.finishProfile).not.toHaveBeenCalled()
+  fireEvent.change(name, { target: { value: 'New name' } })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: view.api.messages.welcomeProfileSave })))
+  expect(view.api.finishProfile).toHaveBeenCalledWith({ name: 'New name' })
+})
+
 it('keeps a newer account notification when the start response arrives late', async () => {
   const view = mount()
   const started = Promise.withResolvers<AccountView>()
@@ -368,4 +392,39 @@ it('reports each return to the welcome entry once, including account cancellatio
   fireEvent.click(view.button('#account-submit'))
   await act(async () => { pending.resolve({ links: { usageUrl: 'http://localhost/usage', topUpUrl: 'http://localhost/top_up' }, status: 'signed-out', attempt: null }) })
   expect(view.api.analytics.mock.calls.map(([action]) => action)).toEqual(['auth_page_click', 'auth_page_view', 'auth_page_click', 'auth_page_view'])
+})
+
+
+it.each([
+  ['success', 'en', 'Sign-in is complete'],
+  ['expired', 'zh-CN', '登录链接已过期'],
+  ['denied', 'en', 'Sign-in was denied'],
+  ['timeout', 'en', 'Sign-in timed out'],
+] as const)('shows the confirmed OAuth %s outcome and keeps a manual close action', (outcome, lang, title) => {
+  const template = readFileSync(join(import.meta.dirname, '../renderer/auth-return.html'), 'utf8')
+  const values: Record<string, string> = { outcome, lang, title, body: 'Status from Host', hint: 'Return to the app', close: 'Close window', return: 'Return to Cantilune', nonce: 'issued-test-nonce' }
+  const tokens = [...template.matchAll(/{{([a-z]+)}}/g)].map(token => token[1])
+  expect([...new Set(tokens)].sort()).toEqual(Object.keys(values).sort())
+  const page = new DOMParser().parseFromString(template.replace(/{{([a-z]+)}}/g, (_, key: string) => values[key] ?? ''), 'text/html')
+  expect(page.documentElement.lang).toBe(lang)
+  expect(page.title).toBe(title)
+  expect(page.querySelector('h1')?.textContent).toBe(title)
+  expect(page.querySelector('main p')?.textContent).toBe(values.body)
+  expect(page.querySelector('[onclick], [src], form')).toBeNull()
+  expect(page.querySelector('a')?.getAttribute('href')).toBe('dsh://open')
+  const inline = [...page.querySelectorAll('style, script')]
+  expect(inline.map(node => node.getAttribute('nonce'))).toEqual([values.nonce, values.nonce])
+  const script = page.querySelector('script')?.textContent ?? ''
+  expect(script).not.toMatch(/location|searchParams|fetch|storage/u)
+  const close = vi.fn()
+  vi.useFakeTimers()
+  try {
+    new Function('document', 'window', script)(page, { close })
+    vi.advanceTimersByTime(5000)
+    expect(close).toHaveBeenCalledTimes(outcome === 'success' ? 1 : 0)
+    const button = page.querySelector('button')!
+    expect(button.hidden).toBe(false)
+    button.click()
+    expect(close).toHaveBeenCalledTimes(outcome === 'success' ? 2 : 1)
+  } finally { vi.useRealTimers() }
 })

@@ -34,10 +34,10 @@ registerScreen({
 })
 registerScreen({
   id: 'personal.planner', route: ROUTES.planner, area: 'personal', title: 'planner.title', component: PlannerScreen,
-  meta: { ...common, flows: ['PL'], slot: 'main#planner', i18nNs: 'client-ui-home-inbox (planner/locales.ts: planner.*)', status: 'be-gap',
-    files: { change: [`${P}/planner/Planner.tsx`, `${P}/planner/Planner.module.css`, `${P}/planner/schedule.ts`, `${P}/planner/model.ts`, `${P}/planner/locales.ts`], add: [`${P}/planner/Tray.tsx`, `${P}/planner/Proposals.tsx`] },
-    remotes: ['plannerPage.listBlocks (proposed)', 'plannerPage.createBlock (proposed)', 'plannerPage.updateBlock (proposed)', 'plannerPage.deleteBlock (proposed)', 'plannerPage.acceptProposal (proposed)', 'space.saveTask'],
-    notes: 'Needs backend: today Planner only writes two date properties on a task; hour-level blocks, events, agent proposals (accept/dismiss) and overlap detection need a time-block object. Drag to move, bottom edge to resize, keyboard: arrows move 15 min, Shift+arrows resize, Delete removes, Enter edits. Phones show one day.' },
+  meta: { ...common, flows: ['PL'], slot: 'main#planner', i18nNs: 'client-ui-home-inbox (planner/locales.ts: planner.*)', status: 'live',
+    files: { change: [`${P}/planner/controller.ts`, `${P}/planner/port.ts`, `${P}/planner/types.ts`, `${P}/planner/Planner.tsx`], add: [] },
+    remotes: ['planner.getView', 'planner.place', 'planner.listBlocks', 'planner.createBlock', 'planner.updateBlock', 'planner.deleteBlock', 'space.saveTask'],
+    notes: 'Backed by planner.getView/place/listBlocks/createBlock/updateBlock/deleteBlock Host Remotes for task scheduling, hour-level blocks, events, and agent proposals.' },
 })
 
 registerFlow({

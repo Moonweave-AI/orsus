@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+招聘申请的各个版本均保留拟授予智能体的能力，组装时沿用这些配置。每位指定收件人都有单独保存的提案审批会话标识。
+
 ### 何时使用
 
 当常驻成员必须经过获批且可审计的步骤进入和离开组织时，选用本包。角色模板和组装随本包提供；试用期、评分卡和离职步骤注册到本服务。技能晋升是单独的插件：候选技能在实时评测不低于当前版本且所有者批准之前，不会进入共享名单。[tool-workforce](../tool-workforce/README.zh.md) 包让劳动力常驻成员起草需求单并提议离职。
@@ -71,7 +73,7 @@ kind: "package-reference"
 
 ### 状态
 
-需求单从 `requisition` 转为 `rejected` 或 `assembly`。常驻成员的记录从 `assembly` 开始，依次进入 `probation`、`active`，之后可进入 `improvement`、`dormant` 或 `offboarding`；`improvement` 和 `dormant` 可回到 `active`；`offboarding` 以 `archived` 结束；重新招募时 `archived` 回到 `assembly`。试用失败使 `probation` 直接转为 `archived`。其他转换都会抛出 `IllegalWorkforceTransition`。
+需求单从 `requisition` 转为 `rejected` 或 `assembly`。常驻成员的记录从 `assembly` 开始，依次进入 `probation`、`active`，之后可进入 `improvement`、`dormant` 或 `offboarding`；`improvement` 和 `dormant` 可回到 `active`；`offboarding` 以 `archived` 结束；重新招募时 `archived` 回到 `assembly`。试用失败或所有者决定终止试用时， `probation` 直接转为 `archived`。其他转换都会抛出 `IllegalWorkforceTransition`。
 
 ### 角色模板与组装
 
@@ -95,7 +97,7 @@ kind: "package-reference"
 | `assembly.maxStoredTemplateVersions` | 1024 | 已存模板版本总数上限，包含种子和历史版本；至少为 8。达到上限后拒绝注册。 |
 | `assembly.resumeOnDecision` | true | 所有者决定开通审批条目后自动续跑组装。 |
 
-`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`forAssembly(requisitionId)`、`list()` 和 `register(template)`。启动时会注册八个种子模板。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
+`ctx.roleTemplates` 保存带版本的角色模板：`get(id, version?)`、`forRole(name)`、`forAssembly(requisitionId)`、`list()` 和 `register(template)`。插件启动时注册八个内置模板。Knowledge Assistant 模板授予 L0/L1 自主权限，不安排定时职责。当前存储的模板仍为原始内置版本时，插件会添加此版本。操作员注册的版本和已固定版本的组建流程继续使用各自选定的版本。模板给出预设、人设文本、技能、默认职责、自主度与预算，以及评测集。注册新版本需要更高的 `version`；一个角色名只属于一个模板 id。参见[编写角色模板](../../../docs/cookbook/writing-a-role-template.zh.md)。
 
 ### 使用服务
 
@@ -114,6 +116,8 @@ kind: "package-reference"
 | `onTransition(listener)` / `registerAssembler` / `registerOffboarder` | 观察状态转换，并注册由其他包负责的组装与离职步骤。 |
 
 ### 试用评测
+
+需求单可以指定试用评审的等待天数。所有者可以延长已安排的截止时间，并在成员仍处于试用期时设置改进目标。标记改进达标后仍需独立记录试用评估。终止试用会归档该成员并保存所有者决定。
 
 `createProbationPlugin({ files, tools, execution })` 在评测组合中提供 `ctx.probation`，依赖 `workforce` 和 `roleTemplates`。加载时会校验随包安装的 `role-eval/v1` 基线内容摘要。可选的 `files` 按 `<role>/<id>.yml` 添加受信任任务，且不可覆盖基线路径；`tools` 是组合中可解析的工具目录。`ProbationConfig` 要求 `temporaryRoot`（已有的私有目录）和 `mode`（`replay`、`live` 或 `record`）；`retainHomes` 默认为 false。
 
@@ -173,7 +177,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`registerOffboarding` 在交接前记录原始 Session 摘要和 CAS 令牌，随后执行草稿导出、权限撤销、预算关闭和归档。通过实际的生命周期、Space、记忆、总线及 JSONL 提供方安装 `createOffboardingHostPlugin`，配置正整数 `factPageSize`、圈子目标、常驻成员到 Space 主体的解析器，以及新批准权限的解析器。Host 发布之前，它会暂停职责并冻结所有劳动力记录仍为 `offboarding` 的常驻成员的准入，因此在该转换之后、冻结之前重启不会准入该成员。获批的离职操作先按收件箱请求持久化准入冻结，再提交劳动力状态转换。如果在提交前中断，可重试原已批准的请求，或由所有者撤销该提案以解除对应冻结。复聘恢复新授权后解除已完成离职的冻结。编辑者设置的冻结由编辑者另行解除。适配器包含未来到期的承诺，为每项义务以原子回执完成转交，创建具有独立私有权限的知识管理员草稿，并撤销待决审批、章程范围、Space 访问、总线订阅，以及域 `workforce_credential_grant` 中该常驻成员的凭证授权。已撤销的授权 id 保持撤销。复聘只安装新批准列出的凭证名称，每个名称使用新的 id。共享提供方密钥继续保留。失败时保留准入冻结和原始日志。已安装 `workforceOffboarding` 时，`RoleAssembler.reassemble` 调用 `workforceOffboarding.reassemble`；未安装时抛出 `ReassemblyUnavailable`。该调用发生在服务消耗新的复聘批准之后；只恢复明确获批的成员资格、章程范围、凭证名称和总线访问。
+`registerOffboarding` 在交接前记录原始 Session 摘要和 CAS 令牌，随后执行草稿导出、权限撤销、预算关闭和归档。组织系统配置通过 `offboarding` 启用离职服务，并设置草稿的 `spaceId` 和正整数记忆分页大小 `factPageSize`。当前 Space 所有者收到私有知识草稿，并在发布前审阅。未完成的工作交给当前圈子协调员；协调员正离职或圈子尚未指派协调员时交给所有者。此配置的复聘批准不附带资源授权。使用其他审阅人、身份或授权策略的部署可配置解析器并安装 `createOffboardingHostPlugin`。两种适配器均需要实际的生命周期、Space、记忆、总线和 JSONL 提供方。Host 发布之前，它会暂停职责并冻结所有劳动力记录仍为 `offboarding` 的常驻成员的准入，因此在该转换之后、冻结之前重启不会准入该成员。获批的离职操作先按收件箱请求持久化准入冻结，再提交劳动力状态转换。如果在提交前中断，可重试原已批准的请求，或由所有者撤销该提案以解除对应冻结。复聘恢复新授权后解除已完成离职的冻结。编辑者设置的冻结由编辑者另行解除。适配器包含未来到期的承诺，为每项义务以原子回执完成转交，创建具有独立私有权限的知识管理员草稿，并撤销待决审批、章程范围、Space 访问、总线订阅，以及域 `workforce_credential_grant` 中该常驻成员的凭证授权。已撤销的授权 id 保持撤销。复聘只安装新批准列出的凭证名称，每个名称使用新的 id。共享提供方密钥继续保留。失败时保留准入冻结和原始日志。已安装 `workforceOffboarding` 时，`RoleAssembler.reassemble` 调用 `workforceOffboarding.reassemble`；未安装时抛出 `ReassemblyUnavailable`。该调用发生在服务消耗新的复聘批准之后；只恢复明确获批的成员资格、章程范围、凭证名称和总线访问。
 
 需求单、信号和圈子每日负载存放在域 `requisition`。常驻成员记录和提案存放在域 `workforce_record`。事务从不跨越这两个域。记录的 `history` 保存每次转换的时间、操作者和授权它的收件箱条目，其间穿插评审条目。
 
@@ -188,6 +192,8 @@ kind: "package-reference"
 **信号采集。** `scanCapabilityGaps` 为每个无人投标的任务招标记录一个 `capability-gap` 信号。`recordLoad` 记录圈子每名成员的活跃线程数；连续第三个 UTC 日高于 `overloadThreadsPerMember` 时，产生一个 `overload` 信号。劳动力常驻成员用 `signalId` 起草需求单，会把该信号标记为 `drafted`。
 
 **组装与离职步骤。** 服务先在 `workforce_record.assemblies` 中提交意图，再创建成员；成功后以成员记录替换意图。失败或重启后重试 `assemble`，组装器必须为同一需求单返回同一成员。复聘先在同一事务中消耗批准、提交 `assembly` 并保存 `rehires` 条目，再调用组装器。失败后使用同一所有者身份和收件箱请求重试 `rehire`。重新组装使用收件箱中的原始决定时间，已恢复为获准范围的章程不会生成重复修订。重新组装必须幂等，记录仍为 `archived` 时不得恢复权限。待完成复聘会阻止试用。`registerOffboarder` 添加按序运行的幂等步骤；失败后保持 `offboarding`，直到 `resumeOffboarding` 或原所有者携原请求重试 `offboard` 成功。`rejectProposal(id, by)` 允许所有者删除待处理提案，即使其收件箱条目已关闭；成员记录保持不变。
+
+`workforceOffboarding.progress(resident, requestId)` 返回一次已批准离职的已提交阶段、初始工作项数量及已记录的最近失败阶段。未跟踪的请求没有回执。首个完成检查点在初始记录持久化之后写入。`OffboardingFailed` 保留操作错误作为原始原因，并另行报告检查点保存失败。重试从第一个未完成的清理阶段继续，每次都重新确认准入冻结并检查会话完整性。最终完整性检查通过后才记录归档阶段。
 
 **角色组装。** `RoleAssembler` 在第一次尝试时把模板版本固定在 `role_template.assembly_progress` 中，因此之后注册新版本不会改变重试。随后按序执行以下步骤，每一步在行动前先查找自己早先的产出：校验批准、确保注册表角色存在、创建人设页面、以模板的职责、自主度和预算在 `probation` 状态开通常驻成员、指派角色席位、开通预算账户（`budget-<residentId>`，每日上限、月度上限和熔断阈值以 micros 计）。失败时原因被包装为 `AssemblyStepFailed`；服务保留意图，因此 `assemble` 从失败的步骤继续。
 

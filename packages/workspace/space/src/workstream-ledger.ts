@@ -45,6 +45,8 @@ interface WorkstreamHost {
     title: string
     initialProject: Omit<ProjectRecord, 'pageId' | 'createdAt' | 'updatedAt'>
   }, authorize?: () => void): Promise<Page>
+  createPlannedTask(project: Page, actorId: string, version: number, blueprint: StructuredPlan['taskBlueprints'][number],
+    authorize: () => void): Promise<string>
   changed(spaceId: string, reason: string): void
   exclusive<T>(key: string, operation: () => Promise<T>): Promise<T>
   fail(code: FailureCode, message: string): never
@@ -374,6 +376,49 @@ export class WorkstreamLedger {
           const version = (current.versions.at(-1)?.version ?? 0) + 1
           next = { ...next, draftVersion: version,
             versions: [...current.versions, { version, plan, createdAt: now, createdBy: input.actorId }] }
+          break
+        }
+        case 'adopt_draft': {
+          const selection = input.selection
+          const draft = current.versions.find(item => item.version === current.draftVersion)
+          if (!selection || !draft || selection.draftVersion !== draft.version || page.organizationRole !== 'project') {
+            this.host.fail('page/revision-conflict', 'Select the current project planning draft.')
+          }
+          const selected = (all: readonly { id: string }[], ids: readonly string[]): boolean =>
+            new Set(ids).size === ids.length && ids.every(id => all.some(item => item.id === id))
+          if (!selected(draft.plan.milestones, selection.milestoneIds)
+            || !selected(draft.plan.taskBlueprints, selection.taskBlueprintIds)) {
+            this.host.fail('page/forbidden', 'The selection contains an unknown planning item.')
+          }
+          const plan = structuredClone(draft.plan)
+          plan.milestones = plan.milestones.filter(item => selection.milestoneIds.includes(item.id))
+          plan.taskBlueprints = plan.taskBlueprints.filter(item => selection.taskBlueprintIds.includes(item.id))
+          if (plan.taskBlueprints.some(item => item.milestoneId !== undefined && !selection.milestoneIds.includes(item.milestoneId))) {
+            this.host.fail('page/forbidden', 'Select the milestone of each linked task.')
+          }
+          const authorizeTask = (): void => {
+            authorize?.()
+            this.host.assert(page.id, input.actorId, 'write')
+            if (this.host.page(page.id).lifecycle !== 'active' || this.project(this.host.page(page.id)).status !== 'active') {
+              this.host.fail('page/forbidden', 'The project is no longer active.')
+            }
+          }
+          authorizeTask()
+          this.validatePlan(plan, page, input.actorId)
+          for (const blueprint of plan.taskBlueprints) {
+            const taskId = await this.host.createPlannedTask(page, input.actorId, draft.version, blueprint, authorizeTask)
+            const milestone = plan.milestones.find(item => item.id === blueprint.milestoneId)
+            if (milestone && !milestone.taskIds.includes(taskId)) milestone.taskIds.push(taskId)
+          }
+          this.validatePlan(plan, page, input.actorId)
+          const version = (current.versions.at(-1)?.version ?? 0) + 1
+          next = {
+            ...next,
+            versions: [...current.versions, { version, plan, createdAt: now, createdBy: input.actorId }],
+            draftVersion: null,
+            activeVersion: version,
+            activations: [...current.activations, { version, at: now, actorId: input.actorId }],
+          }
           break
         }
         case 'activate': {

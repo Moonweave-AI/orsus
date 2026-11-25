@@ -6,7 +6,7 @@
   line-height: 1.5;
   min-width: 0;
   min-height: 0;
-  background: var(--dsw-alias-bg-base);
+  background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -51,13 +51,6 @@
   flex: 1;
   place-items: center;
   padding: 48px 24px;
-}
-
-.welcome form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(420px, 100%);
 }
 
 .agent {
@@ -151,7 +144,7 @@
 .row {
   border: 0;
   border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-bg-base);
+  background: var(--dsw-alias-bg-layer-1);
   padding: 10px 12px;
   text-align: start;
   cursor: pointer;
@@ -1367,11 +1360,159 @@
 .homeTaskRuns h4 { margin: 16px 0 8px; font-size: 13px; font-weight: 500; }
 .homeTaskRuns > div { flex-wrap: wrap; }
 
-.homeWorkspace { width: min(1040px, 100%); }
-
 .viewport[data-project='true'] { display: flex; flex-direction: column; overflow: hidden; }
 
 .sessionIdentity { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: none; color: var(--dsw-alias-label-secondary); font-size: 12px; }
 .sessionIdentity > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sessionIdentity .avatar { width: 18px; height: 18px; flex: 0 0 18px; font-size: 13px; }
 .viewNotice { margin: 0; padding: 16px; font-size: 13px; line-height: 1.6; color: var(--dsw-alias-label-secondary); }
+
+.spaceSettingForm {
+  display: grid;
+  gap: 8px;
+  max-inline-size: 100%;
+}
+
+.spaceDanger,
+.spaceDanger:hover {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.spaceRowActions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+@media (max-width: 640px) {
+  .homeHeading,
+  .trashRow,
+  .memberRow {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .spaceRowActions {
+    justify-content: flex-start;
+  }
+
+}
+
+.homeHeading h1,
+.trashRow > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.spaceRowActions {
+  max-inline-size: 100%;
+}
+
+.spaceRowActions > button {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+:is(.spaceIdentityTile, .spaceAccentChoice)[data-accent='indigo'] { --space-identity-color: var(--dsx-cat-indigo-text); --space-identity-fill: var(--dsx-cat-indigo-tint); }
+:is(.spaceIdentityTile, .spaceAccentChoice)[data-accent='violet'] { --space-identity-color: var(--dsx-cat-violet-text); --space-identity-fill: var(--dsx-cat-violet-tint); }
+:is(.spaceIdentityTile, .spaceAccentChoice)[data-accent='teal'] { --space-identity-color: var(--dsx-cat-teal-text); --space-identity-fill: var(--dsx-cat-teal-tint); }
+:is(.spaceIdentityTile, .spaceAccentChoice)[data-accent='green'] { --space-identity-color: var(--dsx-cat-emerald-text); --space-identity-fill: var(--dsx-cat-emerald-tint); }
+:is(.spaceIdentityTile, .spaceAccentChoice)[data-accent='amber'] { --space-identity-color: var(--dsx-cat-amber-text); --space-identity-fill: var(--dsx-cat-amber-tint); }
+:is(.spaceIdentityTile, .spaceAccentChoice)[data-accent='rose'] { --space-identity-color: var(--dsx-cat-rose-text); --space-identity-fill: var(--dsx-cat-rose-tint); }
+
+.spaceIdentityTile,
+.spaceAccentChoice {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  flex: none;
+  border-radius: var(--dsw-radius-md);
+  background: var(--space-identity-fill);
+  color: var(--space-identity-color);
+}
+
+.spaceSettingActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spaceAccentPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.spaceAccentPicker > legend {
+  margin-block-end: 8px;
+}
+
+.spaceAccentChoice {
+  position: relative;
+}
+
+.spaceAccentChoice > input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.spaceAccentChoice:has(:focus-visible) {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.spacePurpose {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+}
+
+.toolbar[data-record] { box-sizing: border-box; border: 0; background: transparent; margin-inline: auto; justify-content: space-between; }
+.toolbar[data-record='page'] { width: min(100%, 720px); min-height: 56px; }
+.toolbar[data-record='database'] { width: 100%; padding: 20px 28px 0; }
+.toolbar[data-record] .breadcrumb { gap: 6px; }
+.toolbar[data-record] .breadcrumb button { padding: 0; }
+.sheet[data-record='database'] { width: 100%; max-width: none; padding: 4px 28px 44px; }
+.sheet[data-record='page'] { width: min(100%, 720px); padding: 8px 34px 44px; }
+.databaseCommands { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.databaseDescription { margin: 0 0 12px; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; }
+.databaseRowTitle { display: grid; gap: 6px; color: var(--dsw-alias-label-primary); font-size: 13px; }
+.databaseRowTitle input { box-sizing: border-box; width: 100%; }
+.databaseRowTrash { color: var(--dsw-alias-state-danger); }
+.sheet[data-record='page'].full { width: 100%; max-width: none; }
+.sheet[data-record] .pageHeading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-end: 12px; }
+.sheet[data-record='database'] .pageHeading { gap: 6px; margin-block-end: 8px; }
+.sheet[data-record] .headingTools { margin: 0; gap: 4px; }
+.sheet[data-record] .pageHeading > :nth-child(2) { flex: 1 1 180px; }
+.sheet[data-record] .title {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.sheet[data-record] .pageIcon { min-height: 28px; width: 32px; height: 32px; }
+.sheet[data-record='database'] .pageIcon { width: 24px; }
+.sheet[data-record] .cover { height: 96px; min-height: 0; }
+.sheet[data-record='page'] .cover { margin-inline: -34px; border-radius: 0; }
+.sheet[data-record] .cover + .pageHeading { margin-top: -10px; }
+@media (max-width: 600px) {
+  .toolbar[data-record='database'], .sheet[data-record='page'], .sheet[data-record='database'] { padding-inline: 16px; }
+  .sheet[data-record='page'] .cover { margin-inline: -16px; }
+}

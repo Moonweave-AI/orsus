@@ -4,7 +4,7 @@ import { assertNever } from '@moonweaveai/dsh-util-values'
 import { resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
 import type { CantiluneCatalogModel } from '@moonweaveai/dsh-llm-cantilune'
 import type { ModelOverride } from './config.ts'
-import type { ListedFacts, ListingEntry } from './listing.ts'
+import type { ListedFacts, ListingEntry } from '@moonweaveai/dsh-llm-cantilune'
 
 /** Why this build refuses one listed model before network I/O. */
 export type CatalogRefusal =

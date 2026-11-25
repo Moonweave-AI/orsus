@@ -1,11 +1,12 @@
 /** The change summary route and the changed-file and common-folder native opens over the Host-served summaries. */
-import { mkdtemp, rm, writeFile, mkdir, realpath, unlink } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile, mkdir, realpath, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LocalFileSystem } from '@moonweaveai/dsh-fs-local'
 import { WorkspaceFiles } from '@moonweaveai/dsh-api-workspace-files'
 import { Context } from '@moonweaveai/cordis'
-import { HostConnectionService } from '@moonweaveai/dsh-client-connection'
+import { HostConnectionService, Peer } from '@moonweaveai/dsh-client-connection'
+import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import type { BrowserAuth } from '@moonweaveai/dsh-client-connection/src/browser-auth.ts'
 import { SessionId } from '@moonweaveai/dsh-session'
 import { SessionQueryError } from '@moonweaveai/dsh-session-query'
@@ -13,6 +14,8 @@ import type { SessionEventReadRequest } from '@moonweaveai/dsh-session-query'
 import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff } from '@moonweaveai/dsh-workspace-changes/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerPresentOpen } from '../src/present-open.ts'
+import { registerChangeReview } from '../src/change-review.ts'
+import { changesReviewUrl, type ChangeReviewMutation } from '../src/changes.ts'
 import {
   changedFileUrl, changesDiffUrl, changesSummaryUrl, CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGED_FILES_PATH, isChangedFile, isChangesDiff,
   isChangesEvent, isChangesSummary,
@@ -27,7 +30,7 @@ afterEach(async () => {
 
 const changed = (path: string, display = path): WorkspaceChangedFile => ({ path, display, added: 1, deleted: 0 })
 
-async function fixture() {
+async function fixture(media?: MemoryStorageMedia) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-changes-open-'))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const cwd = join(root, 'workspace')
@@ -48,7 +51,9 @@ async function fixture() {
     inject: ['fs', 'sandboxPolicy'],
     apply: (scope) => { new WorkspaceFiles(scope, { maxBytes: 1024, maxFileBytes: 1024, maxLines: 100, maxEntries: 100 }) },
   })
-  const readEvent = vi.fn(async (_request: SessionEventReadRequest) => {
+  const readEvent = vi.fn(async (request: SessionEventReadRequest) => {
+    if (request.sessionId === 'owner' && [7, 9].includes(request.seq)) return { target: { type: 'workspace/changes' } }
+    if (request.sessionId === 'owner' && request.seq === 6) return { target: { type: 'turn/start' } }
     throw new SessionQueryError('missing', 'SESSION_QUERY_EVENT_NOT_FOUND')
   })
   ctx.provide('sessionQuery', { readEvent } as never)
@@ -68,6 +73,13 @@ async function fixture() {
     inject: ['connection', 'sessionQuery', 'sessionController', 'workspaceFiles', 'fs', 'sandboxPolicy', 'workspaceChanges'],
     apply: registerPresentOpen,
   })
+  if (media !== undefined) {
+    await mountMemoryStorageDomain(ctx, { media })
+    await ctx.plugin({
+      inject: ['connection', 'sessionQuery', 'workspaceChanges', 'storageDomain'],
+      apply: registerChangeReview,
+    })
+  }
   const handler = connection.createSharedFetchHandler('/api')
   const open = (query = '?sessionId=owner&seq=9&index=0') => handler.fetch(new Request(`http://localhost${CHANGES_OPEN_PATH}${query}`, { method: 'POST' }), connection.browserPeer)
   const read = (query = '?sessionId=owner&seq=9') => handler.fetch(new Request(`http://localhost${CHANGED_FILES_PATH}${query}`), connection.browserPeer)
@@ -79,9 +91,9 @@ async function fixture() {
 }
 
 describe('change summary route', () => {
-  it('serves the Host-held summary without its working directory, and 404 once it is gone', async () => {
+  it('serves live summaries and distinguishes expired announcements from unknown coordinates', async () => {
     const { read, data, summary } = await fixture()
-    expect(changesSummaryUrl(SessionId('owner'), 9)).toBe('api/changes.summary?sessionId=owner&seq=9')
+    expect(changesSummaryUrl(SessionId('owner'), 9)).toBe('api/changes.summary?sessionId=owner&seq=9&onExpired=empty')
     const response = await read()
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
@@ -89,10 +101,42 @@ describe('change summary route', () => {
     expect(await response.json()).toEqual({ turn: 1, total: 3, added: 3, deleted: 0, files: data.files })
     expect((await read('?sessionId=owner&seq=8')).status).toBe(404)
     expect((await read('?sessionId=other&seq=9')).status).toBe(404)
+    expect((await read('?sessionId=owner&seq=6&onExpired=empty')).status).toBe(404)
+    expect((await read('?sessionId=owner&seq=7')).status).toBe(404)
+    expect((await read('?sessionId=other&seq=9&onExpired=empty')).status).toBe(404)
+    const expired = await read('?sessionId=owner&seq=7&onExpired=empty')
+    expect(expired.status).toBe(204)
+    expect(expired.headers.get('cache-control')).toBe('no-store')
+    expect(await expired.text()).toBe('')
     for (const bad of ['', '?seq=9', '?sessionId=owner', '?sessionId=owner&seq=x', '?sessionId=owner&seq=1.5']) {
       expect((await read(bad)).status).toBe(400)
     }
-    expect(summary).toHaveBeenCalledTimes(3)
+    expect(summary).toHaveBeenCalledTimes(7)
+  })
+})
+
+describe('workspace file review', () => {
+  it('retains exact marks across Host restart and accepts and clears only listed changes', async () => {
+    const media = new MemoryStorageMedia()
+    const initial = await fixture(media)
+    const send = (host: typeof initial, change?: ChangeReviewMutation, id = 'owner', seq = 9, peer = host.browserPeer) => host.handler.fetch(
+      new Request(`http://localhost/${changesReviewUrl(SessionId(id), seq)}`, change === undefined ? {} : {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change),
+      }), peer)
+    const scoped = new Peer(initial.ctx, { principal: { kind: 'owner' }, restrictedUnary: ['session/read'] })
+    expect((await send(initial, undefined, 'owner', 9, scoped)).status).toBe(403)
+    await expect((await send(initial)).json()).resolves.toEqual({ reviewed: [] })
+    expect((await send(initial, { action: 'all' }, 'other')).status).toBe(404)
+    expect((await send(initial, { action: 'all' }, 'owner', 7)).status).toBe(404)
+    expect((await send(initial, { action: 'mark', index: 3, reviewed: true })).status).toBe(404)
+    await Promise.all([0, 1].map(index => send(initial, { action: 'mark', index, reviewed: true })))
+    await initial.ctx.fiber.dispose()
+    const restarted = await fixture(media)
+    await expect((await send(restarted)).json()).resolves.toEqual({ reviewed: [0, 1] })
+    await expect((await send(restarted, { action: 'all' })).json()).resolves.toEqual({ reviewed: [0, 1, 2] })
+    await expect((await send(restarted, { action: 'mark', index: 1, reviewed: false })).json()).resolves.toEqual({ reviewed: [0, 2] })
+    await expect((await send(restarted, { action: 'clear' })).json()).resolves.toEqual({ reviewed: [] })
+    await expect(readFile(join(restarted.cwd, 'src', 'lib', 'a.ts'), 'utf8')).resolves.toBe('a')
   })
 })
 

@@ -7,18 +7,19 @@ import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type { PlanChipInjected } from './index.ts'
 import css from './PlanModeControl.module.css'
 
-/** Full plan-seat component props: runtime share (standard kit + locked owner prop) & injected share & the locale seat. */
+/** Plan projection, composer lock, command callback, and translated labels. */
 export type PlanChipProps =
-  PropsRuntime<'conversation.input.plan'> & InjectFace<PlanChipInjected> & PropsLocale<'plan'>
+  Pick<PropsRuntime<'conversation.input.plan'>, 'useProjection' | 'locked'> &
+  InjectFace<PlanChipInjected> & PropsLocale<'plan'>
 
 /**
- * Plan-mode status over the host-computed `plan` projection. The chip renders
- * only while the effective target is plan mode (`pending ? !active : active`
- * — a folded host value, not client optimism) and executes /plan off.
+ * Toggle the projected Plan mode when the Host declares the capability.
+ * @param props - Session projection, composer lock, command callback, and locale.
+ * @returns The Plan control and any command failure.
  */
-export function PlanChip({ useProjection, locked, exitPlanMode, t }: PlanChipProps) {
+export function PlanChip({ useProjection, locked, setPlanMode, t }: PlanChipProps) {
   const plan = useProjection('plan')
-  const [leaving, setLeaving] = useState(false)
+  const [switching, setSwitching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const aliveRef = useRef(true)
 
@@ -31,19 +32,16 @@ export function PlanChip({ useProjection, locked, exitPlanMode, t }: PlanChipPro
 
   if (plan === undefined) return null
   const target = plan.pending ? !plan.active : plan.active
-  if (!target) return null
-
-  const off = (): void => {
-    // No leaving/locked guard: both disable the button, so no click arrives.
-    setLeaving(true)
+  const toggle = (): void => {
+    setSwitching(true)
     setError(null)
-    void exitPlanMode().then((failure) => {
+    void setPlanMode(!target).then((failure) => {
       if (!aliveRef.current) return
-      setLeaving(false)
+      setSwitching(false)
       setError(failure)
     }, (reason: unknown) => {
       if (!aliveRef.current) return
-      setLeaving(false)
+      setSwitching(false)
       setError(reason instanceof Error ? reason.message : String(reason))
     })
   }
@@ -53,18 +51,19 @@ export function PlanChip({ useProjection, locked, exitPlanMode, t }: PlanChipPro
       <button
         type="button"
         className={css.chip}
-        aria-label={t('chip.on.aria')}
-        title={t('chip.on.title')}
-        disabled={locked || leaving}
-        onClick={off}
+        aria-label={t(target ? 'chip.on.aria' : 'chip.off.aria')}
+        title={t(target ? 'chip.on.title' : 'chip.off.aria')}
+        aria-pressed={target}
+        disabled={locked || switching}
+        onClick={toggle}
       >
         <span className={css.glyph} aria-hidden>
           <IconPlanOutlineRegular className={css.restGlyph} size={14} />
-          <IconCloseCircleFillRegular className={css.hoverGlyph} size={14} />
+          {target && <IconCloseCircleFillRegular className={css.hoverGlyph} size={14} />}
         </span>
         {t('chip.label')}
       </button>
-      {error !== null && <span className={css.error} role="status" title={error}>{t('chip.exitFailed')}</span>}
+      {error !== null && <span className={css.error} role="status" title={error}>{t(target ? 'chip.exitFailed' : 'chip.enterFailed')}</span>}
     </span>
   )
 }

@@ -27,6 +27,8 @@
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-space" },
     { "path": "../client-ui-resident" },
-    { "path": "../../typert/protocol" }
+    { "path": "../../typert/protocol" },
+    { "path": "../../client/ui-approval" },
+    { "path": "../../client/ui-conversation/tsconfig.client.json" }
   ]
 }

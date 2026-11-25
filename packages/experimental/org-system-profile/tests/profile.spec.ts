@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { entryListSchema } from '@moonweaveai/cordis-plugin-include'
 import * as yaml from 'js-yaml'
+import { Config as todoConfig } from '@moonweaveai/dsh-tool-todo'
 import { Config as a2aConfig } from '@moonweaveai/dsh-experimental-a2a'
 import { Config as agentBusConfig } from '@moonweaveai/dsh-experimental-agent-bus'
 import { Config as automationsConfig } from '@moonweaveai/dsh-experimental-automations'
@@ -50,13 +51,22 @@ describe('organization system profile bundle', () => {
     expect(manifest.private).toBeUndefined()
     expect(manifest.publishConfig?.access).toBe('public')
     expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
-    expect(Object.keys(manifest.dependencies!).sort()).toEqual(rows.map(entry => entry.name).sort())
+    const preset = row('preset-resident')
+    expect(preset.config).toMatchObject({ id: 'resident', plugins: [
+      { name: '@moonweaveai/dsh-skill-filesystem', config: { includeDefaultRoots: false } },
+      { name: '@moonweaveai/dsh-tool-skill' }, { name: '@moonweaveai/dsh-tool-todo' },
+    ] })
+    const presetRows = preset.config?.plugins as readonly Row[]
+    expect(todoConfig(presetRows.find(entry => entry.id === 'tool-todo')?.config as Parameters<typeof todoConfig>[0])).toEqual({ allowParallelInProgress: false })
+    const packages = new Set([...rows, ...presetRows].map(entry => entry.name))
+    expect(Object.keys(manifest.dependencies!).sort()).toEqual([...packages].sort())
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
   })
 
   it('repeats the org-profile rows unchanged so it can replace that bundle', () => {
     const residentStack = load('../../org-profile/cordis.patch.yml')
-    expect(rows.slice(0, residentStack.length)).toEqual(residentStack)
+    expect(rows.slice(0, residentStack.length).map(row => row.id === 'space-peer-auth' ? { id: row.id, name: row.name } : row)).toEqual(residentStack)
+    expect(evaluate(row('space-peer-auth').config, {})).toEqual({ localOwner: { spaceId: undefined, bindOrganization: true, waitForOrganizationPages: true } })
   })
 
   it('lists services after the services they inject and pages after the Host services they read', () => {
@@ -76,21 +86,21 @@ describe('organization system profile bundle', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  it('mounts every organization page, keeping Goals and Dashboards behind the Space id', () => {
+  it('mounts every organization page, binding Goals and Dashboards to the local or configured Space', () => {
     const pages = rows.filter(entry => entry.id.startsWith('client-ui-')).map(entry => entry.id)
     expect(pages).toEqual([
       'client-ui-knowledge', 'client-ui-home-inbox', 'client-ui-space-views', 'client-ui-org', 'client-ui-resident',
       'client-ui-space-chat', 'client-ui-goals-dashboards',
     ])
     expect(row('command-palette').name).toBe('@moonweaveai/dsh-experimental-client-ui-command-palette')
-    expect(evaluate(row('client-ui-goals-dashboards').disabled, {})).toBe(true)
-    expect(evaluate(row('client-ui-goals-dashboards').disabled, { DSH_ORG_SPACE_ID: 'space-1' })).toBe(false)
+    expect(evaluate(row('client-ui-goals-dashboards').config, {})).toMatchObject({ spaceId: '$local' })
+    expect(evaluate(row('client-ui-goals-dashboards').config, { DSH_ORG_SPACE_ID: 'space-1' })).toMatchObject({ spaceId: 'space-1' })
   })
 
   describe.each([
-    ['without overrides', {} as Env, 'owner', 'cantilune-official/deepseek-flash'],
+    ['without overrides', {} as Env, '$local', 'cantilune-official/deepseek-flash'],
     ['with both overrides', { DSH_ORG_OWNER_PRINCIPAL: 'alice', DSH_ORG_TRIAGE_MODEL: 'openai/gpt-mini' }, 'alice', 'openai/gpt-mini'],
-    ['with blank overrides', { DSH_ORG_OWNER_PRINCIPAL: '', DSH_ORG_TRIAGE_MODEL: '' }, 'owner', 'cantilune-official/deepseek-flash'],
+    ['with blank overrides', { DSH_ORG_OWNER_PRINCIPAL: '', DSH_ORG_TRIAGE_MODEL: '' }, '$local', 'cantilune-official/deepseek-flash'],
   ])('resolved configuration %s', (_label, env, owner, triage) => {
     /** Resolve a row's config and name the validator input type it must satisfy. */
     const resolved = <Input>(_validator: (input: Input) => unknown, id: string): Input => evaluate(row(id).config ?? {}, env) as Input
@@ -100,7 +110,9 @@ describe('organization system profile bundle', () => {
       expect(orgConfig(resolved(orgConfig, 'org'))).toEqual({ ownerPrincipal: owner })
       expect(workforceConfig(resolved(workforceConfig, 'workforce')))
         .toMatchObject({ ownerPrincipal: owner, maxHiresPerWeek: 2, maxHeadcountPerCircle: 12 })
-      expect(workforceConfig(resolved(workforceConfig, 'workforce')).assembly).toBeUndefined()
+      expect(workforceConfig(resolved(workforceConfig, 'workforce')).assembly).toMatchObject({ spaceId: '$local' })
+      expect(workforceConfig(resolved(workforceConfig, 'workforce')).offboarding)
+        .toEqual({ spaceId: '$local', factPageSize: 100 })
       expect(ritualsConfig(resolved(ritualsConfig, 'rituals'))).toMatchObject({ ownerPrincipal: owner, defaultTimeZone: 'UTC' })
       expect(dutyConfig(resolved(dutyConfig, 'duty'))).toMatchObject({ triageModel: triage })
       expect(budgetConfig(resolved(budgetConfig, 'budget'))).toEqual({ breakerWindowMinutes: 15 })

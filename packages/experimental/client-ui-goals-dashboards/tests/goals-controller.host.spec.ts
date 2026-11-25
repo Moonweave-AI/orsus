@@ -22,11 +22,20 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
   const recordValue = vi.fn(async () => ({ id: 'result-1' }))
   const createObjective = vi.fn(async () => ({ id: 'new-1' }))
   const createKeyResult = vi.fn(async () => ({ id: 'result-1' }))
-  ctx.provide('objectives', { tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult } as never)
+  const setNorthStar = vi.fn(async (input: { title: string; statement: string }) => input)
+  const updateObjective = vi.fn(async (id: string) => ({ id }))
+  const removeObjective = vi.fn(async () => undefined)
+  ctx.provide('objectives', {
+    tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult,
+    setNorthStar, updateObjective, removeObjective,
+  } as never)
   ctx.provide('spaceRegistry', { getPrincipal: () => ({ kind: 'account' }),
     listMembers: () => [{ principalId: 'ada', status: 'active', role: options.role ?? 'member' }] } as never)
   const controller = new GoalsController(ctx, Config({ spaceId: 'space' }))
-  return { ctx, controller, tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult }
+  return {
+    ctx, controller, tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult,
+    setNorthStar, updateObjective, removeObjective,
+  }
 }
 
 const signal = (): AbortSignal => new AbortController().signal
@@ -91,11 +100,12 @@ describe('Goals Host adapter', () => {
     expect(recordValue).not.toHaveBeenCalled()
     objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'ada' }, state: 'active' })
     await expect(controller.checkIn({ resultId: result.id, value: 75 }, signal())).resolves.toEqual({ id: 'result-1' })
-    expect(recordValue).toHaveBeenCalledWith(result.id, 75, { kind: 'human', principal: 'ada' })
+    expect(recordValue).toHaveBeenCalledWith(result.id, 75, { kind: 'human', principal: 'ada' },
+      { authorize: expect.any(Function) })
     await expect(controller.addKeyResult({ objectiveId: root.objective.id, title: 'Value', start: 0, goal: 5 }, signal()))
       .resolves.toEqual({ id: 'result-1' })
     expect(createKeyResult).toHaveBeenCalledWith({ objectiveId: root.objective.id, title: 'Value', target: { kind: 'number', start: 0, goal: 5 } },
-      { kind: 'human', principal: 'ada' })
+      { kind: 'human', principal: 'ada' }, expect.any(Function))
   })
 
   it('stops cancellation before reads, during projection, and after the last read', async () => {
@@ -134,5 +144,32 @@ describe('Goals Host adapter', () => {
     expect(ctx.objectives).toBe(objectives)
     await fiber.dispose()
     expect(ctx.get('goalsPage')).toBeUndefined()
+  })
+
+  it('sets north star, updates owned objectives, and removes owned objectives', async () => {
+    const { controller, objective, setNorthStar, updateObjective, removeObjective } = fixture()
+    const root = hostNode()
+    objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'ada' }, state: 'active' })
+
+    await expect(controller.setNorthStar({ title: '  North Star  ', statement: '  Build durable orgs  ' }, signal()))
+      .resolves.toEqual({ title: 'North Star', statement: 'Build durable orgs' })
+    expect(setNorthStar).toHaveBeenCalledWith(
+      { title: 'North Star', statement: 'Build durable orgs' },
+      { kind: 'human', principal: 'ada' },
+    )
+    await expect(controller.setNorthStar({ title: ' ', statement: 'x' }, signal()))
+      .rejects.toMatchObject({ code: 'goals/invalid' })
+
+    await expect(controller.updateObjective({ objectiveId: root.objective.id, title: '  Updated  ', state: 'achieved' }, signal()))
+      .resolves.toEqual({ id: root.objective.id })
+    expect(updateObjective).toHaveBeenCalledWith(root.objective.id, { title: 'Updated', state: 'achieved' }, expect.any(Function))
+    await expect(controller.updateObjective({ objectiveId: root.objective.id }, signal()))
+      .rejects.toMatchObject({ code: 'goals/invalid' })
+
+    await expect(controller.removeObjective({ objectiveId: root.objective.id }, signal()))
+      .resolves.toEqual({ id: root.objective.id })
+    expect(removeObjective).toHaveBeenCalledWith(root.objective.id, expect.any(Function))
+    await expect(controller.removeObjective({ objectiveId: ' ' }, signal()))
+      .rejects.toMatchObject({ code: 'goals/invalid' })
   })
 })

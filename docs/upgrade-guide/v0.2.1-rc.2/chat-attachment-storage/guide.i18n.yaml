@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/chat-attachment-storage/guide.md
+/:
+  en: 5f5e7f86f3156336
+  zh: 8bd6eac0b679d8bd
+/chat-message-storage-advances-to-version-2:
+  en: 42ed86b003c52fb6
+  zh: 69682d07799e809f
+/chat-message-storage-advances-to-version-2/change:
+  en: 4e459620326be56d
+  zh: 8fb5b6b8f2ef8285
+/chat-message-storage-advances-to-version-2/migration:
+  en: aa32e04e432aeb8a
+  zh: f4f6aa2f4ae35cdd

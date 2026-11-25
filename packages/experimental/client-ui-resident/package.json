@@ -31,7 +31,8 @@
       "inject": [
         "@moonweaveai/dsh-api-remotes",
         "@moonweaveai/dsh-client-locale",
-        "@moonweaveai/dsh-client-ui-renderer"
+        "@moonweaveai/dsh-client-ui-renderer",
+        "@moonweaveai/dsh-client-ui-primitives"
       ],
       "platform": "web"
     }
@@ -57,7 +58,8 @@
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "@moonweaveai/dsh-client-ui-primitives": "workspace:*"
   },
   "files": [
     "locale/*.json",

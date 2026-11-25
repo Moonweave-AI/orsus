@@ -4,7 +4,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { residentBindingForSession } from './binding.ts'
+import { residentBindingForSession, type ResidentBindingService } from './binding.ts'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
@@ -36,6 +36,8 @@ export interface ResidentControlsOptions {
   readonly ctx: Context
   /** The opened `resident` domain, closed by the caller after {@link ResidentControls.dispose}. */
   readonly domain: Domain<typeof residentDomainSpec>
+  /** Exact Resident bindings and prepared ancestor headers. */
+  readonly bindings: ResidentBindingService
   /** Time source for `frozenAt`. */
   readonly clock: Clock
   /** Reads the current view of a resident. */
@@ -105,9 +107,7 @@ export class ResidentControls implements ResidentControlService {
     const agents = this.options.ctx.get('agents')
     const pending: Promise<void>[] = []
     for (const agent of agents?.list() ?? []) {
-      const binding = residentBindingForSession({
-        boundResidentId: id => this.options.domain.table('resident_thread').get(id)?.residentId,
-      }, agent.session, id => this.options.ctx.get('sessions')?.get(id))
+      const binding = residentBindingForSession(this.options.bindings, agent.session, id => this.options.ctx.get('sessions')?.get(id))
       if (binding?.residentId !== residentId) continue
       agent.cancel({ kind: 'hook', reason: THREAD_FREEZE_CANCEL_REASON }, { keepInbox: true })
       pending.push(agent.whenIdle())

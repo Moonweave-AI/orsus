@@ -71,7 +71,7 @@ function newRoot(): Context {
   return ctx
 }
 
-async function boot(web = false) {
+async function boot(web = false, media = new MemoryMediaPool()) {
   const ctx = newRoot()
   const entered = Promise.withResolvers<AbortSignal>()
   const releaseRead = Promise.withResolvers<undefined>()
@@ -128,7 +128,7 @@ async function boot(web = false) {
   }
 
   await ctx.plugin(Storage)
-  ctx.storage.backend.register('memory', new MemoryStorageBackend(new MemoryMediaPool()))
+  ctx.storage.backend.register('memory', new MemoryStorageBackend(media))
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
@@ -287,6 +287,125 @@ function rawProfile(fetch: RpcFetch, proof?: string, endpoint = profileEndpoint)
 }
 
 describe('Space peer authentication', () => {
+  it('publishes only the confirmed text and revokes its bearer on privacy and trash changes', async () => {
+    const { ctx, member, login } = await boot(true)
+    const owner = await ctx.spaceRegistry.inviteMember(member.spaceId, null, 'Publishing owner', 'owner', 'owner-fixture-password')
+    const parent = await ctx.spaceRegistry.createPage({
+      spaceId: member.spaceId, title: 'Folder', kind: 'organization', bodyKind: 'prose', mediaType: 'text/plain',
+    })
+    const { page, revision } = await ctx.spaceRegistry.createPage({
+      spaceId: member.spaceId, title: '<Shared>', parentId: parent.page.id,
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: '<script>document.body.remove()</script> published text',
+    })
+    const fetch = await webFetch(ctx)
+    const memberProof = await exchange(fetch, login.token)
+    const rpc = async (method: string, request: object, proof?: string): Promise<object> => {
+      return await (await rawCall(fetch, `spacePublicLinks/${method}`, { request }, proof)).json()
+    }
+    const target = { pageId: page.id }
+    expect(await rpc('getPublicLink', target, memberProof)).toMatchObject({
+      result: { ok: false, error: { code: 'space-public-link/refused', details: { reason: 'forbidden' } } },
+    })
+    expect(await rpc('getPublicLink', target)).toMatchObject({
+      result: { ok: true, value: { available: true, enabled: false, reachability: 'local-only' } },
+    })
+    expect(await rpc('publishPageLink', { ...target, expectedRevisionId: 'stale' })).toMatchObject({
+      result: { ok: false, error: { details: { reason: 'stale-revision' } } },
+    })
+    expect(await rpc('publishPageLink', { ...target, expectedRevisionId: revision.id, expectedTitle: 'Old title' })).toMatchObject({
+      result: { ok: false, error: { details: { reason: 'stale-revision' } } },
+    })
+    const publish = async (expectedRevisionId: string): Promise<string> => {
+      const body = await rpc('publishPageLink', { ...target, expectedRevisionId }) as {
+        result: { ok: boolean; value?: { url: string } }
+      }
+      expect(body).toMatchObject({ result: { ok: true, value: { revisionId: expectedRevisionId, reachability: 'local-only' } } })
+      return body.result.value!.url
+    }
+    const issued = await publish(revision.id)
+    const bearer = issued.split('/').at(-1)!
+    const store = ctx.storageDomain.get(spaceDomainSpec.name)!
+    expect([...store.table('public_document_links').entries()]).toMatchObject([
+      [createHash('sha256').update(bearer).digest('hex'), { pageId: page.id, revisionId: revision.id }],
+    ])
+    expect(JSON.stringify(await rpc('getPublicLink', target))).not.toContain(bearer)
+    expect(JSON.stringify([...store.table('public_document_links').entries()])).not.toContain(bearer)
+    const response = await nativeFetch(issued)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(response.headers.get('content-security-policy')).toContain('sandbox')
+    expect(await response.text()).toContain('&lt;script&gt;document.body.remove()&lt;/script&gt; published text')
+    expect((await nativeFetch(issued, { method: 'POST' })).status).toBe(405)
+    const updated = await ctx.spaceRegistry.appendRevision(page.id, revision.id, { text: 'Unpublished edit' })
+    expect(await (await nativeFetch(issued)).text()).not.toContain('Unpublished edit')
+    const rotated = await publish(updated.id)
+    expect(rotated).not.toBe(issued)
+    const english = await nativeFetch(issued, { headers: { 'accept-language': 'zh-CN;q=0.4,en-US' } })
+    expect(english.status).toBe(404)
+    expect(english.headers.get('content-language')).toBe('en')
+    expect(await english.text()).toBe('Document unavailable.')
+    const chinese = await nativeFetch(issued, { headers: { 'accept-language': 'fr, zh-Hans-CN;q=0.8, en;q=0.5' } })
+    expect(chinese.status).toBe(404)
+    expect(chinese.headers.get('content-language')).toBe('zh-CN')
+    expect(chinese.headers.get('vary')).toBe('Accept-Language')
+    expect(chinese.headers.get('cache-control')).toContain('no-store')
+    expect(await chinese.text()).toBe('此文档不可用。')
+    const head = await nativeFetch(issued, { method: 'HEAD', headers: { 'accept-language': 'zh-CN' } })
+    expect(head.status).toBe(404)
+    expect(head.headers.get('content-language')).toBe('zh-CN')
+    expect(await head.text()).toBe('')
+    await ctx.spaceRegistry.setAudience(parent.page.id, 'private', owner.principalId)
+    expect((await nativeFetch(rotated)).status).toBe(404)
+    await ctx.spaceRegistry.setAudience(parent.page.id, 'space', owner.principalId)
+    expect((await nativeFetch(rotated)).status).toBe(404)
+    const trashed = await publish(updated.id)
+    await ctx.spaceRegistry.trashPage(page.id)
+    await ctx.spaceRegistry.untrashPage(page.id)
+    expect((await nativeFetch(trashed)).status).toBe(404)
+    const revoked = await publish(updated.id)
+    expect(await rpc('revokePageLink', target)).toMatchObject({ result: { ok: true, value: { revoked: true } } })
+    expect((await nativeFetch(revoked)).status).toBe(404)
+  })
+
+  it('reports public document links unavailable on an owner carrier without HTTP', async () => {
+    const { ctx, member } = await boot()
+    const owner = await ctx.spaceRegistry.inviteMember(member.spaceId, null, 'Local owner', 'owner', 'owner-fixture-password')
+    const ownerLogin = await ctx.spaceRegistry.login(member.spaceId, owner.name, 'owner-fixture-password')
+    const fetch = workerFetch(ctx)
+    const proof = await exchange(fetch, ownerLogin.token)
+    const { page, revision } = await ctx.spaceRegistry.createPage({
+      spaceId: member.spaceId, title: 'Native document', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'body',
+    })
+    const status = await rawCall(fetch, 'spacePublicLinks/getPublicLink', { request: { pageId: page.id } }, proof)
+    expect(await status.json()).toMatchObject({ result: { ok: true, value: { available: false, reason: 'no-http-server' } } })
+    const issue = await rawCall(fetch, 'spacePublicLinks/publishPageLink',
+      { request: { pageId: page.id, expectedRevisionId: revision.id } }, proof)
+    expect(await issue.json()).toMatchObject({
+      result: { ok: false, error: { code: 'space-public-link/refused', details: { reason: 'no-http-server' } } },
+    })
+  })
+
+  it('reads a saved publication after restart and keeps it revoked when its Space is restored', async () => {
+    const media = new MemoryMediaPool()
+    const { ctx, member } = await boot(true, media)
+    await ctx.spaceRegistry.inviteMember(member.spaceId, null, 'Publishing owner', 'owner', 'owner-fixture-password')
+    const { page, revision } = await ctx.spaceRegistry.createPage({
+      spaceId: member.spaceId, title: 'Durable document', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Durable body',
+    })
+    const fetch = await webFetch(ctx)
+    const result = await (await rawCall(fetch, 'spacePublicLinks/publishPageLink',
+      { request: { pageId: page.id, expectedRevisionId: revision.id } })).json() as { result: { value?: { url: string } } }
+    const path = new URL(result.result.value!.url).pathname
+    await ctx.fiber.dispose()
+    const restarted = (await boot(true, media)).ctx
+    const link = new URL(path, restarted.webServer.getOrigin())
+    expect(await (await nativeFetch(link)).text()).toContain('Durable body')
+    await restarted.spaceRegistry.setArchived(member.spaceId, true)
+    expect((await nativeFetch(link)).status).toBe(404)
+    await restarted.spaceRegistry.setArchived(member.spaceId, false)
+    expect((await nativeFetch(link)).status).toBe(404)
+  })
+
   it('binds the local owner without a proof while a signed-in member keeps its own identity', async () => {
     const { ctx, signIn, member } = await boot(true)
     const fetch = await webFetch(ctx)
@@ -421,7 +540,8 @@ describe('Space peer authentication', () => {
     const fetch = workerFetch(ctx)
     const proof = await exchange(fetch, login.token)
     expect(spacePeerUnaryEndpoints.filter(endpoint => endpoint.startsWith('goalsPage/'))).toEqual([
-      'goalsPage/getTree', 'goalsPage/createObjective', 'goalsPage/addKeyResult', 'goalsPage/checkIn',
+      'goalsPage/getTree', 'goalsPage/setNorthStar', 'goalsPage/updateObjective', 'goalsPage/removeObjective', 'goalsPage/setArchived',
+      'goalsPage/createObjective', 'goalsPage/addKeyResult', 'goalsPage/removeKeyResult', 'goalsPage/checkIn',
     ])
     const allowed = await rawCall(fetch, 'goalsPage/getTree', {}, proof)
     expect(allowed.status).toBe(200)

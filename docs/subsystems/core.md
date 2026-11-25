@@ -527,7 +527,7 @@ async resolve(id?: string): Promise<AgentPreset>
  * @param agentPreset Preset identity.
  * @returns The declared composition beside its published metadata.
  */
-@Remote('read') readDocument(agentPreset: string): Promise<AgentPresetDocument>
+@Remote('read') async readDocument(agentPreset: string): Promise<AgentPresetDocument>
 
 /** Bind an unpublished Agent to the current preset revision.
  * @param ctx Agent context from its setup callback.
@@ -535,6 +535,14 @@ async resolve(id?: string): Promise<AgentPreset>
  * @returns Bound preset identity.
  */
 async mount(ctx: Context, id?: string): Promise<AgentPreset>
+
+/** Bind an Agent to an isolated selection from a declared preset's plugin rows.
+ * @param ctx - Agent context that owns the selection.
+ * @param id - Preset supplying vetted module names and configuration.
+ * @param allowed - Enabled modules within the declared composition.
+ * @returns Bound preset identity.
+ */
+async mountSelection(ctx: Context, id: string, allowed: readonly string[]): Promise<AgentPreset>
 
 /** Join a child to the exact revision retained by its parent.
  * @param ctx Child Agent context.
@@ -581,7 +589,7 @@ async acquireScope(id?: string): Promise<{ key: ScopeKey } & AsyncDisposable>
 /** Read plugin rows without creating an Agent.
  * @returns Current declaration metadata and activation states.
  */
-compositionInventory(): Promise<AgentPresetComposition[]>
+async compositionInventory(): Promise<AgentPresetComposition[]>
 ```
 
 Types: [ScopeKey](scope.md)

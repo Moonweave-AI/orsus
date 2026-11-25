@@ -5,6 +5,7 @@ import {
   Button,
   Input,
   Menu,
+  Modal,
   Tooltip,
   IconDatabaseOutlineRegular,
   IconFlatListOutlineRegular,
@@ -63,6 +64,7 @@ type Filter = {
   filterPropertyId: string | null
   filterEquals: string | null
   sortPropertyId: string | null
+  sortDirection?: 'asc' | 'desc' | undefined
   groupPropertyId: string | null
 }
 type View = Filter & {
@@ -124,6 +126,9 @@ export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfigura
   readonly onSelectView: (id: string | null) => void
   readonly onCreateView?: (view: { name: string; kind: CreateViewKind }) => Promise<boolean>
   readonly onProperties?: () => void
+  /** Document databases can show persistent sort and filter controls above their records. */
+  readonly detailControls?: boolean
+  readonly onDeleteView?: (id: string) => Promise<boolean>
   readonly onAddRow: () => void
   readonly onCell: (
     pageId: string,
@@ -134,6 +139,10 @@ export type DatabaseProps<V extends ViewSummary = ViewSummary> = ButtonConfigura
   readonly onDiscardCell?: ((pageId: string, propertyId: string) => void) | undefined
   readonly onButton: (pageId: string, propertyId: string) => void
   readonly onOpen: (id: string) => void
+  /** Inspect a row in its collection while leaving related-page navigation intact. */
+  readonly onInspectRow?: ((id: string) => void) | undefined
+  readonly onTrashRow?: ((id: string) => Promise<void>) | undefined
+  readonly canTrashRow?: ((id: string) => boolean) | undefined
   readonly onRename: (pageId: string, title: string, expectedTitle: string) => Promise<boolean>
   readonly titleDrafts: Readonly<Record<string, SpaceTitleDraft>>
   readonly onTitleDraft: (pageId: string, title: string, expectedTitle: string) => void
@@ -193,6 +202,9 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
     ...(['form', 'activity'] as const).filter(value => props.viewRendererKinds?.includes(value) === true),
   ]
   const [creatingView, setCreatingView] = useState(false)
+  const [removing, setRemoving] = useState<{ id: string; name: string }>()
+  const [removeBusy, setRemoveBusy] = useState(false)
+  const [removeFailed, setRemoveFailed] = useState(false)
   const [search, setSearch] = useState('')
   const [queryKind, setQueryKind] = useState<Kind>('table')
   const [queryFilter, setQueryFilter] = useState<Filter>({ ...EMPTY_FILTER, showAssignee: true })
@@ -216,24 +228,28 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
         filter.filterEquals,
     )
   }
+  const direction = filter.sortDirection === 'desc' ? -1 : 1
   const sortProperty = properties.find(property => property.id === filter.sortPropertyId)
   if (filter.sortPropertyId === databaseSystemFields.assignee || filter.sortPropertyId === databaseSystemFields.status) {
     const key = (row: Row): string => (filter.sortPropertyId === databaseSystemFields.assignee ? row.assigneeAgentId : row.status) ?? ''
-    rows = [...rows].sort((left, right) => key(left).localeCompare(key(right)))
+    rows = [...rows].sort((left, right) => direction * key(left).localeCompare(key(right)))
   }
   if (sortProperty !== undefined) {
     rows = [...rows].sort((left, right) => {
       const first = cellText(left, sortProperty, props.values, props.pages, properties, props.members)
       const second = cellText(right, sortProperty, props.values, props.pages, properties, props.members)
-      return sortProperty.type === 'number' || sortProperty.type === 'formula'
+      return direction * (sortProperty.type === 'number' || sortProperty.type === 'formula'
         ? Number(first) - Number(second)
-        : first.localeCompare(second)
+        : first.localeCompare(second))
     })
+  }
+  if (props.detailControls && filter.sortPropertyId === null) {
+    rows = [...rows].sort((left, right) => direction * left.title.localeCompare(right.title))
   }
   if (props.rowLimit !== undefined) rows = rows.slice(0, props.rowLimit)
   const bodyProps = { ...props, onView, assignment: filter.showAssignee === true ? props.assignment : undefined, rows, filter }
   return (
-    <section className={css.database} aria-label={t('database.title')}>
+    <section className={css.database} data-detail={props.detailControls || undefined} aria-label={t('database.title')}>
       <div className={css.topbar}>
         <div className={css.tabs} role="tablist" aria-label={t('view.label')}>
           {props.queryRows === undefined ? null : KINDS.map(value => (
@@ -329,10 +345,45 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
           </form>
         </Menu>}
       </div>
+      {props.detailControls && <div className={css.detailControls}>
+        {selectedRouted === undefined && <>
+          <div>
+            <span>{t('space.sortBy')}</span>
+            <SpaceValuePicker label={t('space.sortBy')} value={filter.sortPropertyId ?? ''} locked={false} t={t}
+              options={[{ id: '', label: t('space.sortName'), icon: <IconDeliverDocRegular size={15} /> },
+                ...properties.map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
+              onSelect={(id) => { onView({ ...filter, sortPropertyId: id || null }) }} />
+          </div>
+          <div>
+            <span>{t('space.sortDirection')}</span>
+            <SpaceValuePicker label={t('space.sortDirection')} value={filter.sortDirection ?? 'asc'} locked={false} t={t}
+              options={[{ id: 'asc', label: t('space.sortAsc'), icon: null }, { id: 'desc', label: t('space.sortDesc'), icon: null }]}
+              onSelect={(value) => {
+                if (value === 'asc' || value === 'desc') onView({ ...filter, sortDirection: value })
+              }} />
+          </div>
+          <div>
+            <span>{t('database.filter')}</span>
+            <SpaceValuePicker label={t('database.filter')} value={filter.filterPropertyId ?? ''} locked={false} t={t}
+              options={[{ id: '', label: t('db.none'), icon: <IconSlidersTwoOutlineRegular size={15} /> },
+                ...properties.map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
+              onSelect={(id) => { onView({ ...filter, filterPropertyId: id || null, filterEquals: null }) }} />
+          </div>
+          {filter.filterPropertyId !== null && <label>
+            <span>{t('db.equals')}</span>
+            <Input key={`${selected?.id ?? ''}:${filter.filterPropertyId}`} aria-label={t('db.equals')} defaultValue={filter.filterEquals ?? ''}
+              onBlur={(event) => { if (event.target.value !== (filter.filterEquals ?? '')) onView({ ...filter, filterEquals: event.target.value }) }} />
+          </label>}
+        </>}
+        {selected !== undefined && props.onDeleteView !== undefined && <Button size="sm" variant="ghost" className={css.deleteView ?? ''}
+          icon={<IconTrashOutlineRegular size={15} />} onClick={() => {
+            setRemoveFailed(false); setRemoving({ id: selected.id, name: selected.name })
+          }}>{t('space.deleteView')}</Button>}
+      </div>}
       {selectedRouted !== undefined ? props.renderView?.(selectedRouted) : <>
         <div className={css.toolbar}>
           <div className={css.tools}>
-            {(['filter', 'sort', 'group'] as const).map((control) => {
+            {(props.detailControls ? ['group'] as const : ['filter', 'sort', 'group'] as const).map((control) => {
               const propertyId =
                 control === 'filter'
                   ? filter.filterPropertyId
@@ -417,7 +468,7 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                   ...properties.filter(property => property.type === 'number').map(property => ({ id: property.id, label: property.name, icon: <PropertyIcon type={property.type} /> }))]}
                 onSelect={(id) => { onView({ ...filter, chartPropertyId: id === '' ? null : id }) }} />
             </>}
-            {props.onProperties === undefined ? null : <button type="button" className={css.tool} onClick={props.onProperties}>
+            {props.onProperties === undefined || props.detailControls ? null : <button type="button" className={css.tool} onClick={props.onProperties}>
               {t('page.properties')}
             </button>}
           </div>
@@ -431,10 +482,10 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
                 setSearch(event.target.value)
               }}
             />
-            <Button size="sm" onClick={props.onAddRow}>
+            {!props.detailControls && <Button size="sm" onClick={props.onAddRow}>
               <IconPlusOutlineRegular />
               {t('database.row')}
-            </Button>
+            </Button>}
           </div>
         </div>
         {kind === 'dashboard' ? (
@@ -457,6 +508,19 @@ export function SpaceDatabaseView<V extends ViewSummary = ViewSummary>(props: Da
         )}
         <div className={css.footer}>{t('db.rows', { count: rows.length })}</div>
       </>}
+      {removing !== undefined && <Modal open title={t('space.deleteViewTitle', { name: removing.name })}
+        description={t('space.deleteViewHelp')} closeLabel={t('confirm.cancel')}
+        onClose={() => { if (!removeBusy) setRemoving(undefined) }}
+        footer={<><Button size="sm" variant="ghost" disabled={removeBusy} onClick={() => { setRemoving(undefined) }}>{t('confirm.cancel')}</Button>
+          <Button size="sm" variant="outline" disabled={removeBusy} onClick={() => {
+            const remove = props.onDeleteView
+            if (remove === undefined || removeBusy) return
+            setRemoveBusy(true)
+            void remove(removing.id).then((saved) => { if (saved) setRemoving(undefined); else setRemoveFailed(true) },
+              () => { setRemoveFailed(true) }).finally(() => { setRemoveBusy(false) })
+          }}>{t('space.deleteView')}</Button></>}>
+        {removeFailed && <p role="alert">{t('space.actionError')}</p>}
+      </Modal>}
     </section>
   )
 }
@@ -590,7 +654,8 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
       aria-description={props.rowPaths?.[row.id]}
       className={css.rowTitle}
       onClick={() => {
-        onOpen(row.id)
+        const inspect = props.onInspectRow ?? onOpen
+        inspect(row.id)
       }}
     >
       <IconDeliverDocRegular />
@@ -598,6 +663,8 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
         : <small className={css.rowPath}>{props.rowPaths[row.id]}</small>}</span>
     </button>
   )
+  const trash = (row: Row) => props.onTrashRow !== undefined && props.canTrashRow?.(row.id) !== false
+    ? <DatabaseRowTrash row={row} t={t} onTrash={props.onTrashRow} /> : null
   const status = (row: Row) => row.status === null ? null : <span className={css.recordStatus}>{t('database.status')}: {t(`status.${row.status}`)}</span>
   const assignment = (row: Row) => props.assignment === undefined ? null
     : <RecordAssignment row={row} assignment={props.assignment} t={t} />
@@ -671,6 +738,8 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
                 onTitleDraft={props.onTitleDraft}
                 onDiscardTitleDraft={props.onDiscardTitleDraft}
                 onOpen={onOpen}
+                onInspectRow={props.onInspectRow}
+                renderTrash={trash}
                 onCell={onCell}
                 onDiscardCell={props.onDiscardCell}
                 onButton={onButton}
@@ -708,7 +777,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
             <li key={row.id}>
               <time dateTime={day}>{day}</time>
               <div>
-                {title(row)}
+                {title(row)}{trash(row)}
                 {status(row)}{assignment(row)}
                 <div className={css.chips}>
                   {properties
@@ -767,7 +836,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
               <div key={key} className={css.day} data-outside={day.getMonth() !== month.getMonth()}>
                 <time dateTime={key}>{day.getDate()}</time>
                 {dated.filter(item => item.day === key).map(({ row }) => (
-                  <div key={row.id}>{title(row)}{status(row)}{assignment(row)}</div>
+                  <div key={row.id}>{title(row)}{trash(row)}{status(row)}{assignment(row)}</div>
                 ))}
               </div>
             )
@@ -799,7 +868,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
             )}
             {items.map(row => (
               <div key={row.id} className={css.listRow}>
-                {title(row)}
+                {title(row)}{trash(row)}
                 {status(row)}{assignment(row)}
                 <div className={css.listCells}>{properties.map(property => cell(row, property))}</div>
               </div>
@@ -820,7 +889,7 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
           <div className={kind === 'gallery' ? css.galleryCards : css.cards}>
             {items.map(row => (
               <article key={row.id} className={css.card}>
-                {title(row)}
+                {title(row)}{trash(row)}
                 {status(row)}{assignment(row)}
                 {properties.map(property => (
                   <div key={property.id} className={css.cardProperty}>
@@ -850,6 +919,31 @@ function DatabaseBody<V extends ViewSummary = ViewSummary>(
     </div>
   )
 }
+function DatabaseRowTrash({ row, t, onTrash }: {
+  row: Row
+  t: Translate
+  onTrash: (id: string) => Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const label = t('space.trashRow', { name: row.title })
+  return <>
+    <Tooltip label={label}><Button size="sm" aria-label={label} className={css.iconButton}
+      onClick={() => { setFailed(false); setOpen(true) }}><IconTrashOutlineRegular size={14} /></Button></Tooltip>
+    {open && <Modal open title={label} closeLabel={t('confirm.cancel')} onClose={() => { if (!busy) setOpen(false) }}
+      footer={<><Button disabled={busy} onClick={() => { setOpen(false) }}>{t('confirm.cancel')}</Button>
+        <Button disabled={busy} variant="primary" onClick={() => {
+          setBusy(true)
+          setFailed(false)
+          void onTrash(row.id).then(() => { setOpen(false) }, () => { setFailed(true) })
+            .finally(() => { setBusy(false) })
+        }}>{t('trash')}</Button></>}>
+      {failed && <p role="alert">{t('space.actionError')}</p>}
+    </Modal>}
+  </>
+}
+
 function RowGroup({
   assignment,
   buttonAgents,
@@ -861,6 +955,8 @@ function RowGroup({
   values,
   pages,
   onOpen,
+  onInspectRow,
+  renderTrash,
   onCell,
   onDiscardCell,
   onButton,
@@ -883,6 +979,8 @@ function RowGroup({
   values: readonly Value[]
   pages: readonly Row[]
   onOpen: DatabaseProps['onOpen']
+  onInspectRow?: DatabaseProps['onInspectRow']
+  renderTrash: (row: Row) => ReactNode
   onCell: DatabaseProps['onCell']
   onDiscardCell?: DatabaseProps['onDiscardCell']
   onButton: DatabaseProps['onButton']
@@ -917,7 +1015,8 @@ function RowGroup({
                 aria-label={row.title}
                 title={t('nav.open')}
                 onClick={() => {
-                  onOpen(row.id)
+                  const inspect = onInspectRow ?? onOpen
+                  inspect(row.id)
                 }}
               >
                 <IconRightUpOutlineRegular />
@@ -950,7 +1049,7 @@ function RowGroup({
           ))}
           <td><span className={css.recordStatus}>{row.status === null ? t('database.emptyValue') : t(`status.${row.status}`)}</span></td>
           {assignment === undefined ? null : <td><RecordAssignment row={row} assignment={assignment} t={t} /></td>}
-          <td />
+          <td>{renderTrash(row)}</td>
         </tr>
       ))}
     </>
@@ -1416,6 +1515,7 @@ export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigur
   readonly onOpen: DatabaseProps['onOpen']
   readonly onButton: DatabaseProps['onButton']
   readonly schemaRevision: number
+  readonly rowEditor?: boolean | undefined
   readonly onEditProperty: (propertyId: string, revision: number) => void
   readonly onRemoveProperty: (propertyId: string, revision: number) => void
 }) {
@@ -1424,7 +1524,7 @@ export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigur
   const page = pages.find(item => item.id === pageId)
   if (page === undefined || properties.length === 0) return null
   return (
-    <dl className={css.pageProperties}>
+    <dl className={css.pageProperties} data-row-editor={props.rowEditor || undefined}>
       {properties.map((property) => {
         const raw =
           values.find(value => value.pageId === pageId && value.propertyId === property.id)?.text ?? null
@@ -1437,7 +1537,7 @@ export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigur
             <dt>
               {property.icon == null ? <PropertyIcon type={property.type} /> : <SpaceIconValue value={property.icon} size={16} />}
               <span>{property.name}</span>
-              <Menu compact dense listClassName={css.popover}
+              {!props.rowEditor && <Menu compact dense listClassName={css.popover}
                 portal
                 open={menuProperty?.id === property.id}
                 onClose={() => {
@@ -1464,7 +1564,7 @@ export function SpacePageProperties(props: Omit<ButtonConfiguration, 'onConfigur
                   if (id === 'edit' && menuProperty !== null) props.onEditProperty(property.id, menuProperty.revision)
                   if (id === 'remove' && menuProperty !== null) props.onRemoveProperty(property.id, menuProperty.revision)
                 }}
-              />
+              />}
             </dt>
             <dd>
               <Cell

@@ -1,13 +1,14 @@
+import type { LoadCapabilityOptions } from './capability-options.ts'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
-  Button, IconRefreshOutlineRegular, SegmentedTabs, Tooltip,
+  Avatar, Button, EmptyState, IconPlusOutlineRegular, IconRefreshOutlineRegular, PageFrame, SegmentedTabs, Tooltip,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { RemoteFailure, RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { ArchivedTab } from './ArchivedTab.tsx'
 import { RequisitionsTab } from './RequisitionsTab.tsx'
 import { ResidentsTab } from './ResidentsTab.tsx'
 import { resolveLongListThreshold } from './long-list.ts'
-import { failureKey, transportFailureKey, type WorkforceTranslate } from './model.ts'
+import { failureKey, OFFBOARDABLE, transportFailureKey, type WorkforceTranslate } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 import type { WorkforcePort } from './port.ts'
 import type {
@@ -19,10 +20,25 @@ import css from './Workforce.module.css'
 export interface WorkforceInjected {
   /** The `workforcePage` Remote namespace. */
   readonly port: WorkforcePort
-  /**
-   * Tab shown first. `residents` also titles the page Residents, which is how the Residents entry of the Organization
-   * group opens the lifecycle list. Defaults to `requisitions`.
-   */
+  /** Reload the member's sidebar attention count after a Workforce change. */
+  readonly refreshAttention?: (() => void) | undefined
+  /** Host-backed choices for the requisition editor. */
+  readonly loadCapabilities?: LoadCapabilityOptions | undefined
+  /** Open a native Workspace Session with a hiring draft prompt. */
+  readonly openDraft?: ((prompt: string, presetId: string) => void) | undefined
+  /** Begin an offboarding draft in a native Creator conversation. */
+  readonly openOffboardingCreator?: ((resident?: WorkforceResidentView) => void) | undefined
+  /** Open a native conversation for one requisition's authorized review. */
+  readonly openRequisitionCreator?: ((row: WorkforceRequisitionView) => Promise<boolean>) | undefined
+  /** Requisition to restore when returning from a native review. */
+  readonly initialRequisitionId?: string | undefined
+  /** Open a native Session backing an authenticated Workforce approval. */
+  readonly openApprovalSession?: ((sessionId: string, residentId: string) => void) | undefined
+  /** Resident restored when the user returns from the approval Session. */
+  readonly initialResidentId?: string | undefined
+  /** Clear the pending navigation after this page has captured it. */
+  readonly onRestore?: (() => void) | undefined
+  /** Tab shown first. Defaults to `requisitions`. */
   readonly initialTab?: WorkforceTab
 }
 
@@ -47,7 +63,7 @@ type Load =
   | { readonly status: 'ready'; readonly data: Data; readonly refreshing: boolean; readonly failure?: WorkforceKey }
 
 /** Tabs of the Workforce page. */
-export type WorkforceTab = 'requisitions' | 'residents' | 'archived'
+export type WorkforceTab = 'requisitions' | 'probation' | 'offboarding' | 'archived'
 
 type Tab = WorkforceTab
 
@@ -70,17 +86,21 @@ async function fetchAll(port: WorkforcePort, signal: AbortSignal): Promise<Data 
 }
 
 /**
- * Show requisitions, residents with lifecycle details, and archived residents in three tabs. The first load centers
- * a spinner; a later failure keeps the page and offers a retry. Every successful change reloads all three lists.
+ * Show the hiring, probation, offboarding and archive pipeline. A failed refresh leaves the last page available.
  * @param props - the Remote port, translator, optional long-list threshold, and first tab.
  * @returns the page, a centered spinner, or a failure with a retry.
  */
-export function Workforce({ port, t, longListThreshold, initialTab = 'requisitions' }: WorkforceProps): ReactNode {
+export function Workforce({ port, t, longListThreshold, initialTab = 'requisitions', loadCapabilities, openDraft, initialResidentId, initialRequisitionId, openApprovalSession, openOffboardingCreator, openRequisitionCreator, onRestore, refreshAttention }: WorkforceProps): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [tab, setTab] = useState<Tab>(initialTab)
-  const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
+  const [creating, setCreating] = useState(false)
+  const [offboardingPicker, setOffboardingPicker] = useState(false)
+  const [openRequisition, setOpenRequisition] = useState(initialRequisitionId)
+  const [openResident, setOpenResident] = useState(initialResidentId)
+  useEffect(() => { onRestore?.() }, [onRestore])
+  const reload = useCallback(() => { setAttempt(value => value + 1); refreshAttention?.() }, [refreshAttention])
   useEffect(() => {
     const controller = new AbortController()
     setLoad(current => current.status === 'loading' ? current : { ...current, refreshing: true })
@@ -122,35 +142,111 @@ export function Workforce({ port, t, longListThreshold, initialTab = 'requisitio
     )
   }
   const { data } = load
+  const pending = data.requisitions.filter(row => row.state === 'requisition')
+  const assembling = data.requisitions.filter(row => row.state === 'assembly' && !row.assembled && row.cancellation === undefined)
+  const probation = data.residents.filter(row => row.state === 'probation' || row.state === 'improvement')
+  const offboarding = data.residents.filter(row => row.state === 'offboarding' || row.offboarding !== undefined)
+  const active = data.residents.filter(row => row.state === 'active')
+  const eligibleOffboarding = data.residents.filter(row => OFFBOARDABLE.includes(row.state) && row.offboarding === undefined)
+  const count = (label: string, value: number) => <>{label} {value > 0 && <span className={css.tabCount}>{value}</span>}</>
   const items = [
-    { value: 'requisitions', label: t('tab.requisitions'), id: 'wf-tab-requisitions', panelId: 'wf-panel-requisitions' },
-    { value: 'residents', label: t('tab.residents'), id: 'wf-tab-residents', panelId: 'wf-panel-residents' },
-    { value: 'archived', label: t('tab.archived'), id: 'wf-tab-archived', panelId: 'wf-panel-archived' },
+    { value: 'requisitions', label: count(t('tab.requisitions'), pending.length), id: 'wf-tab-requisitions', panelId: 'wf-panel-requisitions' },
+    { value: 'probation', label: count(t('tab.probation'), probation.length), id: 'wf-tab-probation', panelId: 'wf-panel-probation' },
+    { value: 'offboarding', label: count(t('tab.offboarding'), offboarding.length), id: 'wf-tab-offboarding', panelId: 'wf-panel-offboarding' },
+    { value: 'archived', label: count(t('tab.archived'), data.archived.length), id: 'wf-tab-archived', panelId: 'wf-panel-archived' },
   ] as const
+  const hire = (): void => {
+    if (creating) return
+    setOpenRequisition(undefined); setCreating(true); setTab('requisitions')
+  }
+  const review = (id: string): void => { setOpenRequisition(id); setTab('requisitions') }
+  const showOffboarding = (): void => {
+    if (openOffboardingCreator !== undefined) openOffboardingCreator()
+    else { setOpenResident(undefined); setOffboardingPicker(true); setTab('offboarding') }
+  }
+  const offboardingRows = offboardingPicker ? eligibleOffboarding : offboarding
+  const visible = tab === 'requisitions' ? data.requisitions : tab === 'probation' ? probation : tab === 'offboarding' ? offboardingRows : data.archived
+  const needsDecisions = pending.filter(row => row.canDecide)
+  const needsOffboardingDecision = offboarding.filter(row => row.offboarding?.canDecide === true)
+  const pipeline = [
+    { label: t('workforce.requested'), value: data.requisitions.length },
+    { label: t('workforce.approved'), value: data.requisitions.filter(row => row.decision?.decision === 'approved').length },
+    { label: t('tab.probation'), value: probation.length },
+    { label: t('workforce.active'), value: active.length },
+  ]
+  const pipelineMax = Math.max(...pipeline.map(stage => stage.value), 1)
   return (
-    <article className={css.column} aria-labelledby="workforce-title">
-      <header className={`${css.heading} ${css.inset}`}>
-        <h1 id="workforce-title" className={css.title}>{t(initialTab === 'residents' ? 'nav.residents' : 'panel')}</h1>
-        <Tooltip label={t('page.refresh')} side="bottom">
-          <Button variant="ghost" size="sm" className={css.iconButton} aria-label={t('page.refresh')} onClick={reload} disabled={load.refreshing}>
-            <IconRefreshOutlineRegular size={16} />
+    <article className={css.pageContainer} aria-label={t('panel')}>
+      <PageFrame title={t('panel')} subtitle={t('workforce.subtitle')} width="full"
+        actions={<>
+          <Tooltip label={t('page.refresh')}><Button size="sm" variant="ghost" className={css.iconButton} aria-label={t('page.refresh')}
+            disabled={load.refreshing} onClick={reload}><IconRefreshOutlineRegular size={16} /></Button></Tooltip>
+          {eligibleOffboarding.length > 0 && <Button variant="ghost" onClick={showOffboarding}>{t('workforce.startOffboarding')}</Button>}
+          <Button variant="accent" icon={<IconPlusOutlineRegular size={14} />} aria-disabled={creating} onClick={hire}>
+            {t('requisition.new')}
           </Button>
-        </Tooltip>
-      </header>
-      {load.failure === undefined ? null : (
-        <div className={css.notice}>
-          <p className={css.failure} role="alert">{t(load.failure)}</p>
-          <Button variant="outline" size="sm" onClick={reload} disabled={load.refreshing}>{t('page.retry')}</Button>
+        </>}
+        tabs={<SegmentedTabs items={items} value={tab} onChange={(next) => {
+          setTab(next); setOpenResident(undefined); setOffboardingPicker(false)
+        }} label={t('tab.label')} appearance="line" className={css.tabs} />}
+      >
+        {load.failure === undefined ? null : (
+          <div className={css.notice}>
+            <p className={css.failure} role="alert">{t(load.failure)}</p>
+            <Button variant="outline" size="sm" onClick={reload} disabled={load.refreshing}>{t('page.retry')}</Button>
+          </div>
+        )}
+        <div role="tabpanel" id={`wf-panel-${tab}`} aria-labelledby={`wf-tab-${tab}`} className={css.panel} data-long={visible.length > threshold ? 'true' : undefined}>
+          {tab === 'requisitions' && <>
+            {data.requisitions.length + data.residents.length > 0 && <>
+              <dl className={css.kpis}>
+                <div><dt>{t('workforce.awaiting')}</dt><dd>{pending.length}</dd></div>
+                <div><dt>{t('workforce.assembling')}</dt><dd>{assembling.length}</dd></div>
+                <div><dt>{t('tab.probation')}</dt><dd>{probation.length}</dd></div>
+                <div><dt>{t('tab.offboarding')}</dt><dd>{offboarding.length}</dd></div>
+              </dl>
+              <div className={css.workforceOverview}>
+                <section>
+                  <h2 className={css.subTitle}>{t('workforce.pipeline')}</h2>
+                  <ol className={css.funnel}>
+                    {pipeline.map(stage => <li key={stage.label}>
+                      <div className={css.funnelBar}><span style={{ height: `${100 * stage.value / pipelineMax}%` }} />
+                        <strong>{stage.value}</strong>
+                      </div>
+                      <span>{stage.label}</span>
+                    </li>)}
+                  </ol>
+                </section>
+                <section>
+                  <h2 className={css.subTitle}>{t('workforce.needs')}</h2>
+                  {needsDecisions.length + needsOffboardingDecision.length === 0
+                    ? <EmptyState compact illustration="inbox-zero" title={t('workforce.noDecisions')} />
+                    : <ul className={css.list}>{needsDecisions.map(row => <li key={row.id}>
+                      <Button variant="ghost" onClick={() => { review(row.id) }}><Avatar kind="agent" name={row.role} size={32} />{t('workforce.review', { role: row.role })}</Button>
+                    </li>)}{needsOffboardingDecision.map(row => <li key={row.residentId}>
+                      <Button variant="ghost" onClick={() => { setOpenResident(row.residentId); setTab('offboarding') }}>
+                        <Avatar kind="agent" name={row.name} size={32} />{t('workforce.reviewOffboarding', { name: row.name })}
+                      </Button>
+                    </li>)}</ul>}
+                </section>
+              </div>
+            </>}
+            <RequisitionsTab port={port} t={t} rows={data.requisitions} circles={data.circles} loadCapabilities={loadCapabilities}
+              openDraft={openDraft} openReview={openRequisitionCreator} onChanged={reload} creating={creating}
+              onCreate={setCreating} openId={openRequisition} onOpen={setOpenRequisition} />
+          </>}
+          {tab === 'probation' && (probation.length === 0
+            ? <EmptyState illustration="agents" title={t('probation.empty')} primary={<Button variant="primary" onClick={hire}>{t('requisition.new')}</Button>} />
+            : <ResidentsTab key="probation" port={port} t={t} rows={probation} openApprovalSession={openApprovalSession} openOffboardingCreator={openOffboardingCreator} onChanged={reload} />)}
+          {tab === 'offboarding' && (offboardingRows.length === 0
+            ? <EmptyState illustration="agents" title={t('workforce.noOffboarding')}
+              primary={eligibleOffboarding.length === 0 ? undefined : <Button variant="outline" onClick={showOffboarding}>{t('workforce.startOffboarding')}</Button>} />
+            : <ResidentsTab key={openResident ?? 'offboarding'} port={port} t={t} rows={offboardingRows}
+              initialResidentId={openResident} openApprovalSession={openApprovalSession}
+              openOffboardingCreator={openOffboardingCreator} onChanged={reload} />)}
+          {tab === 'archived' && <ArchivedTab port={port} t={t} rows={data.archived} onChanged={reload} />}
         </div>
-      )}
-      <SegmentedTabs items={items} value={tab} onChange={setTab} label={t('tab.label')} appearance="line" className={css.tabs} />
-      <div role="tabpanel" id={`wf-panel-${tab}`} aria-labelledby={`wf-tab-${tab}`} className={css.panel} data-long={data[tab].length > threshold ? 'true' : undefined}>
-        {tab === 'requisitions'
-          ? <RequisitionsTab port={port} t={t} rows={data.requisitions} circles={data.circles} onChanged={reload} />
-          : tab === 'residents'
-            ? <ResidentsTab port={port} t={t} rows={data.residents} onChanged={reload} />
-            : <ArchivedTab port={port} t={t} rows={data.archived} onChanged={reload} />}
-      </div>
+      </PageFrame>
     </article>
   )
 }

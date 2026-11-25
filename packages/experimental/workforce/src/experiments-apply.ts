@@ -12,7 +12,10 @@ import type { ExperimentKept, ExperimentSubject } from './experiments-types.ts'
 
 type MutablePatch = { -readonly [K in keyof CharterPatch]: CharterPatch[K] }
 
-const COPIERS: { [K in keyof CharterDraft]: (patch: MutablePatch, charter: Charter) => void } = {
+const COPIERS: { [K in keyof CharterDraft]-?: (patch: MutablePatch, charter: Charter) => void } = {
+  capabilities: (patch, charter) => {
+    if (charter.capabilities !== undefined) patch.capabilities = charter.capabilities
+  },
   role: (patch, charter) => { patch.role = charter.role },
   purpose: (patch, charter) => { patch.purpose = charter.purpose },
   domains: (patch, charter) => { patch.domains = charter.domains },

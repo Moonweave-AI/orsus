@@ -118,7 +118,7 @@ export class TeamController extends TypertRemoteService {
       this.assertLocalActor()
       const registry = this.ctx.spaceRegistry
       const snapshot = registry.snapshot(request.spaceId, request.actorId)
-      const tasks = this.taskProjection(snapshot, request.actorId)
+      const tasks = this.taskProjection(snapshot)
       const activity = registry.teamActivity({ ...request, limit: this.config.pageLimit, cursor: null })
       const groups: readonly TeamTaskGroup[] = ['needsAttention', 'inProgress', 'notStarted', 'recentComplete']
       return { attentionTaskIds: tasks.filter(task => task.group === 'needsAttention').map(task => task.id),
@@ -147,7 +147,7 @@ export class TeamController extends TypertRemoteService {
       const snapshot = this.ctx.spaceRegistry.snapshot(request.spaceId, request.actorId)
       this.ctx.spaceRegistry.teamActivity({ spaceId: request.spaceId, actorId: request.actorId, limit: 1, cursor: null })
       const query = request.query?.trim().toLocaleLowerCase() ?? ''
-      const tasks = this.taskProjection(snapshot, request.actorId).filter(task => (request.memberId === undefined
+      const tasks = this.taskProjection(snapshot).filter(task => (request.memberId === undefined
         || task.assigneeId === request.memberId) && task.title.toLocaleLowerCase().includes(query))
       return teamTaskPage(tasks, request.group, this.config.pageLimit, request.cursor ?? null)
     })
@@ -163,7 +163,7 @@ export class TeamController extends TypertRemoteService {
     return this.readAuthorized(() => {
       this.assertLocalActor()
       const snapshot = this.ctx.spaceRegistry.snapshot(request.spaceId, request.actorId)
-      return { task: this.taskProjection(snapshot, request.actorId, true).find(task => task.id === request.pageId) ?? null }
+      return { task: this.taskProjection(snapshot, true).find(task => task.id === request.pageId) ?? null }
     })
   }
 
@@ -369,9 +369,8 @@ export class TeamController extends TypertRemoteService {
     return pageIds
   }
 
-  private taskProjection(snapshot: SpaceSnapshot, actorId: string, includeHistory = false): TeamTask[] {
-    return this.nativeAttention(teamTasks(snapshot, new Date().toISOString(), includeHistory)).map(task => ({ ...task,
-      humanActions: task.human ? this.ctx.spaceRegistry.humanTaskActions(task.id, actorId) : [] }))
+  private taskProjection(snapshot: SpaceSnapshot, includeHistory = false): TeamTask[] {
+    return this.nativeAttention(teamTasks(snapshot, new Date().toISOString(), includeHistory))
   }
 
   private nativeAttention(tasks: readonly TeamTask[]): TeamTask[] {

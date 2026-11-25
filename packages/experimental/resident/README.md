@@ -25,6 +25,8 @@ Give an agent a durable identity that outlives Sessions: `ctx.residents` provisi
 <a id="use-this-package"></a>
 ## Use this package
 
+An approved charter can select a provider/model route, a system prompt, skills, MCP servers and a subset of the resident preset’s plugins. The ordinary thread applies the charter when opening its Agent.
+
 ### When to choose it
 
 Choose it when residents, their charters, and their lifecycle state must survive restarts and be shared by several packages. Use an Agent Team instead for short-lived teammates inside one activation; team members are not residents.
@@ -113,7 +115,7 @@ A thread is one Agent and Session that works one topic key for one resident. The
 
 `openThread` returns the live Agent of the thread for the key; otherwise it resumes the thread's stored Session; otherwise it stores a new open thread and creates its Agent with the charter's `presetId`, bound through `agentPresets`, and the `agentDefaultModel` selection. Calls for one key run one at a time, so concurrent callers receive the same Agent. Without `agents`, `agentPresets`, or `agentDefaultModel` the call rejects with `ResidentThreadsUnavailable`, whose `missing` names the absent services. The record is written before its Agent exists: when creation fails, the record stays open and the next call creates the Session under the same id.
 
-Duty opens each daily triage Session through a restricted Agent with no tools. Ordinary open, resume, and fork reject those Session IDs. Mutable access to managed resident IDs requires the Resident owner in the current profile. See the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.md) for existing callers.
+Duty opens each daily triage Session through a restricted Agent. Its tool mask covers inherited and locally registered tools, including later registrations. Ordinary open, resume, and fork reject those Session IDs. Mutable access to managed resident IDs requires the Resident owner in the current profile. See the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.2/resident-triage-access/guide.md) for existing callers.
 
 A work thread closes after `threadIdleCloseMinutes` without an `openThread` call while its Agent is idle; a running Agent counts as active, and becoming idle restarts the idle time. Closing disposes the Agent if this package created it, then marks the record `closed`. The next call for the key reopens the thread on the same Session. The work-thread timer applies only to work threads. Duty releases its triage Agent after a batch and keeps the Session for the next batch. A failed close is logged and retried after another idle period.
 
@@ -176,7 +178,7 @@ Validation runs before the transaction, because resolvers are asynchronous and a
 
 #### What the model sees
 
-A resident thread receives the required `resident:identity` runtime context. It renders the live charter, unless a queued or claimed user message carries experiment charter fields; that message renders those fields until the turn that claims it ends. The self-summary is still read at preparation. The loop records the rendered text in the Session. Human escalation names require a Host resolver scoped to the authorized persona Space. If it cannot resolve a name, the context uses the charter's member identifier. An ordinary fork has no active resident identity. Unloading the resident plugin detaches identity from Agents resumed outside the resident thread service.
+A resident thread receives the required `resident:identity` runtime context. It renders the live charter, unless a queued or claimed user message carries experiment charter fields; that message renders those fields until the turn that claims it ends. The self-summary is still read at preparation. The loop records the rendered text in the Session. Human escalation names require a Host resolver scoped to the authorized persona Space. If it cannot resolve a name, the context uses the charter's member identifier. An ordinary fork has no active resident identity. Resident authority still follows its immutable parent chain, even when a parent is stored and has no live Agent. Missing or cyclic ancestry and chains beyond 128 parents prevent publication. Unloading the resident plugin detaches identity from Agents resumed outside the resident thread service.
 
 #### Token effect
 

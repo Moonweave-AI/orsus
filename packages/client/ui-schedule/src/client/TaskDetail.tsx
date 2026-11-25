@@ -176,6 +176,8 @@ export interface TaskDetailInjected extends DeliveryHistoryInjected, TaskTimingI
    * @param id - Session bound to the shown task.
    */
   readonly onOpenSession: (id: SessionId) => void
+  /** Send one task to its original Session, returning a confirmed or unconfirmed outcome. */
+  readonly onRunNow?: (task: ScheduleCatalogEntry) => Promise<'delivered' | 'unconfirmed' | 'refused'>
 }
 
 /** One task's detail, as the Tasks page and the task tab both compose it. */
@@ -215,6 +217,8 @@ export type TaskDetailProps = TaskDetailInjected
     readonly onClose?: () => void
     /** Session whose Sidebar hosts this detail; a task linked to it omits the redundant original-Session entry. */
     readonly withinSession?: SessionId
+    /** Override the delete explanation when the caller retains tasks in Trash. */
+    readonly deleteDescription?: string
   }
 
 /** One task detail's editing state, as its Tasks page or task tab owns it. */
@@ -289,7 +293,7 @@ export function useTaskDetail(
  * @returns the detail region, its deletion confirmation dialog, and the linked Session entry.
  */
 export function TaskDetail({
-  task, authoritative, id, status, deleting, onDelete, onRetry, onUpdateTiming, loadHistory, onOpenSession,
+  onRunNow, deleteDescription, task, authoritative, id, status, deleting, onDelete, onRetry, onUpdateTiming, loadHistory, onOpenSession,
   onEditState, tab, onTabChange, confirmId, onConfirm, onDeleted, onClose, withinSession, useSessions, useWorkspaces, t,
 }: TaskDetailProps): ReactNode {
   const sessions = useSessions(snapshot => snapshot)
@@ -506,6 +510,15 @@ export function TaskDetail({
   useEffect(() => {
     if (deleted) onDeleted()
   }, [deleted, onDeleted])
+  const [manual, setManual] = useState<{ readonly taskId: ScheduleId; readonly state: 'pending' | 'delivered' | 'unconfirmed' | 'refused' }>()
+  const manualState = manual?.taskId === task.id ? manual.state : undefined
+  const runUnconfirmed = task.manualRun?.state === 'unconfirmed' || manualState === 'unconfirmed'
+  const runNow = (): void => {
+    if (onRunNow === undefined || manualState === 'pending' || runUnconfirmed || sessionLink !== 'available') return
+    setManual({ taskId: task.id, state: 'pending' })
+    void onRunNow(task).then((state) => { setManual({ taskId: task.id, state }) },
+      () => { setManual({ taskId: task.id, state: 'unconfirmed' }) })
+  }
   // One pair for the next-run line: both halves come from this one call.
   const nextRun = nextRunParts(task.scheduledAt, t('time.locale'), now, t)
 
@@ -824,7 +837,8 @@ export function TaskDetail({
               onChange={(event) => { editContent({ title: event.target.value }) }}
             />}
         </header>}
-        {tab === 'rule' && !deleted && <div className={css.nextRun}>
+        {tab === 'rule' && !deleted && task.paused === true && <p className={css.nextRun}>{t('catalog.paused')}</p>}
+        {tab === 'rule' && !deleted && task.paused !== true && <div className={css.nextRun}>
           {task.status === 'active'
             ? <p>
               {t('detail.nextRun')}{' '}
@@ -869,6 +883,13 @@ export function TaskDetail({
           {/* Deletion removed the saved records with the task, so a deleted
               task mounts no history in the frame before `onDeleted` closes
               this detail: no read is attempted against the removed row. */}
+          {tab === 'records' && !deleted && onRunNow !== undefined && <>
+            {task.status === 'inactive' ? null : <Button size="sm" variant="outline" disabled={status !== 'ready' || sessionLink !== 'available' || !authoritative
+              || manualState === 'pending' || runUnconfirmed} onClick={runNow}>{t('catalog.runNow')}</Button>}
+            {runUnconfirmed ? <p role="alert">{t('catalog.runUnconfirmed')}</p> :
+              manualState === 'delivered' ? <p role="status">{t('catalog.runDelivered')}</p> :
+                manualState === 'refused' ? <p role="alert">{t('catalog.runRefused')}</p> : null}
+          </>}
           {tab === 'records' && !deleted && <DeliveryHistory
             key={JSON.stringify([task.sessionId, task.id])}
             id={task.id}
@@ -906,7 +927,7 @@ export function TaskDetail({
       contentClassName={css.confirmContent as string}
       open={confirming}
       title={t('delete.title')}
-      description={t('delete.description')}
+      description={deleteDescription ?? t('delete.description')}
       closeLabel={t('delete.close')}
       onClose={closeConfirmation}
       footer={confirming && <div ref={footerRef} className={css.confirmActions}>

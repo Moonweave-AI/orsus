@@ -22,7 +22,6 @@ import { zoneDifferingFrom, zoneOffsetMinutes } from './zone-fixture.ts'
 import css from '../src/client/TaskManagerPage.module.css'
 import taskMenuCss from '../src/client/TaskMenu.module.css'
 import modalCss from '../../ui-primitives/src/Modal.module.css'
-import pluginsCss from '../../ui-plugin-manager/src/client/PluginManagerPage.module.css'
 
 /** The Modal layer's own padding, which the delete dialog's cap has to clear. */
 const MODAL_LAYER_PADDING = 24
@@ -3759,7 +3758,7 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(rule('emptyAction')).toMatch(/margin-top:\s*16px;/)
   })
 
-  it('states the Plugins-aligned list-page column, heading, search field, and row metrics', () => {
+  it('keeps the standalone task catalog column, title, search, and row metrics', () => {
     // jsdom computes no layout, so the values are read from the applied
     // stylesheet the way the detail-metric assertions above read it.
     expect(rule('pageScroll')).toMatch(/overflow:\s*auto;/)
@@ -3792,8 +3791,7 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(newButton).toMatch(/padding:\s*0 12px;/)
     expect(newButton).toMatch(/border-radius:\s*16px;/)
     const headingTitle = /\.pageHeading h1\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? ''
-    // The first-level title step is the Plugins page's `pageTitle`, not the
-    // mock's larger page heading; the equality case below pins that pair.
+    // The standalone catalog keeps its compact heading step.
     expect(headingTitle).toMatch(/font-size:\s*20px;/)
     expect(headingTitle).toMatch(/line-height:\s*28px;/)
     // The mock's `.list-tools` and `.tab`.
@@ -3849,46 +3847,21 @@ describe('Mock detail metrics shared with the task list', () => {
     expect(summary).toMatch(/font-size:\s*13px;/)
     expect(summary).toMatch(/line-height:\s*21px;/)
     expect(summary).toMatch(/color:\s*var\(--dsw-alias-label-tertiary\);/)
-    // The title keeps one step at every width, so no breakpoint raises it past
-    // the sibling first-level page's title.
+    // Compact standalone typography stays the same across breakpoints.
     const narrowStep = /@media \(max-width: 760px\)\s*\{([\s\S]*?)\n\}/.exec(stylesheet)?.[1] ?? ''
     expect(narrowStep).not.toContain('.pageHeading')
-    expect(stylesheet.match(/\.pageHeading h1\s*\{/g)).toHaveLength(1)
+    expect(stylesheet.match(/^\.pageHeading h1\s*\{/gm)).toHaveLength(1)
   })
 
-  it('sizes the page title exactly like the first-level Plugins page title', () => {
-    // Both pages are first-level sidebar entries, so their titles must resolve
-    // to one step. jsdom loads no CSS, so both sheets are installed under their
-    // Vite module names and the computed declarations are compared: the Plugins
-    // page owns `pageTitle`, and this page's heading has to keep matching it.
-    const ourSheet = readFileSync(resolve(import.meta.dirname, '../src/client/TaskManagerPage.module.css'), 'utf8')
-      .replaceAll('.pageHeading', `.${css.pageHeading}`)
+  it('uses the first-level title tokens in the combined Automations catalog', () => {
     const pluginsSheet = readFileSync(
       resolve(import.meta.dirname, '../../ui-plugin-manager/src/client/PluginManagerPage.module.css'), 'utf8',
-    ).replaceAll('.pageTitle', `.${pluginsCss.pageTitle}`)
-    const sheet = document.createElement('style')
-    sheet.textContent = `${ourSheet}\n${pluginsSheet}`
-    document.head.append(sheet)
-    const oursWrapper = document.createElement('div')
-    oursWrapper.className = css.pageHeading as string
-    const ours = document.createElement('h1')
-    oursWrapper.append(ours)
-    const theirs = document.createElement('h1')
-    theirs.className = pluginsCss.pageTitle as string
-    document.body.append(oursWrapper, theirs)
-    try {
-      const oursStyle = getComputedStyle(ours)
-      const theirsStyle = getComputedStyle(theirs)
-      expect(oursStyle.fontSize).toBe(theirsStyle.fontSize)
-      expect(oursStyle.lineHeight).toBe(theirsStyle.lineHeight)
-      expect(oursStyle.fontWeight).toBe(theirsStyle.fontWeight)
-      expect(oursStyle.fontSize).toBe('20px')
-      expect(oursStyle.lineHeight).toBe('28px')
-      expect(oursStyle.fontWeight).toBe('500')
-    } finally {
-      sheet.remove()
-      oursWrapper.remove()
-      theirs.remove()
+    )
+    const automationTitle = /\.automations \.pageHeading h1\s*\{([^}]*)\}/.exec(stylesheet)?.[1]
+    const pluginTitle = /\.pageTitle\s*\{([^}]*)\}/.exec(pluginsSheet)?.[1]
+    for (const title of [automationTitle, pluginTitle]) {
+      expect(title).toMatch(/font:\s*var\(--dsx-type-title\);/)
+      expect(title).toMatch(/letter-spacing:\s*var\(--dsx-track-title\);/)
     }
   })
 

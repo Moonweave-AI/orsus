@@ -24,6 +24,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+保存规则时会同时保留修订历史和最新内容。恢复旧版本会创建新版本，并校验操作人看到的当前版本。
+
 ### 何时使用
 
 当页面、数据库或项目需要携带规则时选用，例如“任务变为完成时通知负责人”或“每周一请分析师常驻成员写一份摘要”。其他包调用该服务。本包不注册模型工具。它注册 `a2a-call`、`mcp-call` 和 `http` 执行器。`a2a-call` 在 `ctx.a2aPeers` 存在时调用它。`mcp-call` 调用已为配置好的 MCP 服务器发布到 `ctx.tools` 的工具。`http` 调用 `httpAllowedHosts` 中的主机名；空名单拒绝所有主机。

@@ -41,6 +41,12 @@ export interface AccountLinks {
 /** Stored-account presence is not a claim that the server has validated its token. */
 export interface AccountView {
   readonly status: 'signed-out' | 'credential-stored'
+  /** This Host removed the stored Platform grant after the provider rejected it. */
+  readonly expired?: true
+  /** Whether the current credential can authorize this deployment’s configured inference endpoint. */
+  readonly hasPlatformGrant?: boolean
+  /** Retry delay returned only when password sign-in is temporarily limited. */
+  readonly passwordRetryAfterSeconds?: number
   readonly links: AccountLinks
   readonly attempt: SignInAttemptView | null
 }
@@ -63,7 +69,7 @@ export interface AccountWallet {
 /** Independent query outcomes allow profile and balance failures to render separately. */
 export interface AccountDetails {
   readonly profile: { readonly status: 'ready'; readonly value: AccountProfile } | { readonly status: 'failed' }
-  readonly balance: { readonly status: 'ready'; readonly value: readonly AccountWallet[]; readonly bonusWallets: readonly AccountWallet[] } | { readonly status: 'failed' }
+  readonly balance: { readonly status: 'ready'; readonly value: readonly AccountWallet[]; readonly bonusWallets: readonly AccountWallet[] } | { readonly status: 'failed' } | { readonly status: 'not-provided' }
 }
 
 /** Identity of one granted bonus order; stable across devices and sign-ins. */

@@ -1,13 +1,13 @@
 /** Fixed models exercise native project and review services through actual Sessions; this is not natural-language behavior evidence. */
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { LlmAdapter, ToolCallId } from '@moonweaveai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@moonweaveai/dsh-llm'
 import type { Context } from '@moonweaveai/cordis'
 import { brandString } from '@moonweaveai/dsh-brand'
 import type { SessionRequestId } from '@moonweaveai/dsh-api-session-controller'
-import type { Agent } from '@moonweaveai/dsh-agent'
+import { SessionId } from '@moonweaveai/dsh-session'
 import { structuredPlan } from '@moonweaveai/dsh-space/types'
 import type {} from '../../src/index.ts'
 import type {} from '../../src/native-review.ts'
@@ -16,7 +16,7 @@ import type {} from '../../src/project-run.ts'
 /** Fixture identity. */
 export const name = 'native-lifecycle-test'
 /** Production services own admission, Sessions, reviews, persistence, and advancement. */
-export const inject = ['spaceController', 'spaceRegistry', 'sessionController', 'agents', 'llm', 'permissionPresets', 'nativeReviews', 'nativeProjectRuns']
+export const inject = ['spaceController', 'spaceRegistry', 'sessionController', 'agents', 'llm', 'permissionPresets', 'nativeReviews', 'nativeProjectRuns', 'sessionPersistence']
 const PROVIDER = 'native-lifecycle-fixed'
 const MODEL = 'fixture'
 function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message) }
@@ -36,12 +36,25 @@ function reply(options: GenerateOptions): Record<string, unknown> {
 function words(options: GenerateOptions): string {
   return options.messages.flatMap(message => message.content.flatMap(block => block.type === 'text' ? [block.text] : [])).join('\n')
 }
+function hasNewChildNotice(options: GenerateOptions): boolean {
+  const sinceReply = options.messages.slice(options.messages.findLastIndex(message => message.role === 'assistant') + 1)
+  const messages = sinceReply.flatMap(message => message.role === 'user'
+    ? message.content.flatMap(block => block.type === 'text' ? [block.text] : []) : [])
+  const finished = /^Background subagent \S+ finished and will do no further work unless you send it more\.$/mu
+  const exhausted = /^Background subagent \S+ ran out of room before it finished\.$/mu
+  return messages.some(text => finished.test(text) || exhausted.test(text))
+    && !messages.some(text => /^Native project execution .+ is (completed|blocked)\./mu.test(text))
+}
+async function retainedEvents(ctx: Context, sessionId: string) {
+  const handle = await ctx.sessionPersistence.open(SessionId(sessionId), 'read')
+  try { return (await handle.read()).events } finally { await handle.close() }
+}
 
-type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan'
+type Scenario = 'explicit' | 'automatic' | 'malformed-review' | 'no-decision-review' | 'blocked-review' | 'partial-stage' | 'changed-input' | 'fresh-start' | 'producer-max-tokens' | 'unchanged-plan' | 'scoped-planning'
 function fixtureMode(): Scenario {
   const mode = process.env['CANTILUNE_NATIVE_LIFECYCLE_CASE'] ?? 'explicit'
   switch (mode) {
-    case 'explicit': case 'automatic': case 'malformed-review': case 'no-decision-review': case 'blocked-review': case 'partial-stage': case 'changed-input': case 'fresh-start': case 'producer-max-tokens': case 'unchanged-plan': return mode
+    case 'explicit': case 'automatic': case 'malformed-review': case 'no-decision-review': case 'blocked-review': case 'partial-stage': case 'changed-input': case 'fresh-start': case 'producer-max-tokens': case 'unchanged-plan': case 'scoped-planning': return mode
     default: throw new Error(`Unknown native lifecycle fixture: ${mode}`)
   }
 }
@@ -128,7 +141,9 @@ class LifecycleAdapter extends LlmAdapter {
         await waitForState(this.ctx, () => this.ctx.nativeProjectRuns.list(this.projectId, 'owner')[0]?.phase === 'blocked',
           'Sibling task did not exhaust its attempt budget while the independent review was admitted.')
       }
-      const next = sessionId === this.parentId ? this.parent(options) : this.child(options)
+      const next = options.tools?.some(tool => tool.name === 'canti_dispatch_decide')
+        ? this.dispatch(options)
+        : this.mode === 'scoped-planning' ? this.planning(options) : sessionId === this.parentId ? this.parent(options) : this.child(options)
       if (next.type === 'text' && next.text === 'Fixed malformed reviewer response.') {
         const call = { type: 'tool-call' as const, id: ToolCallId(`native-lifecycle-${++this.ordinal}`),
           name: 'canti_review_decide', arguments: '{"comment":"unterminated' }
@@ -149,10 +164,31 @@ class LifecycleAdapter extends LlmAdapter {
       yield { type: 'finish', reason: { kind: 'stop' } }
     }
   }
+  private dispatch(options: GenerateOptions) {
+    const content = options.messages.filter(message => message.role === 'user')
+      .map(message => message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n'))
+      .findLast(text => /^Request: .+$/mu.test(text)) ?? ''
+    const requestId = /^Request: (.+)$/mu.exec(content)?.[1]
+    check(requestId !== undefined && /Available new-child providers: [^.]*\bspawn\b/u.test(content), 'the project coordinator did not offer a scoped spawn decision')
+    return this.call('canti_dispatch_decide', { requestId, mode: 'spawn', reason: 'The fixed fixture uses independent fresh task context.' })
+  }
+  private planning(options: GenerateOptions) {
+    const tool = 'canti_project_plan_draft'
+    check(options.tools?.length === 1 && options.tools[0]?.name === tool, 'the planning request must expose exactly its native draft tool')
+    const stage = this.parentPhase++
+    if (stage === 0) return this.call(tool, {})
+    if (stage === 1) return this.call(tool, { plan: {
+      goal: 'Publish the research brief.', milestones: [{ title: 'Reviewed brief',
+        tasks: [{ title: 'Draft the brief', objective: 'Write the first version.' }] }],
+    } })
+    check(reply(options)['draftVersion'] === 1, 'the draft was not saved')
+    return { type: 'text' as const, text: 'The project plan is ready for review.' }
+  }
   private call(name: string, args: object) {
     return { type: 'tool-call' as const, id: ToolCallId(`native-lifecycle-${++this.ordinal}`), name, arguments: JSON.stringify(args) }
   }
   private parent(options: GenerateOptions) {
+    if (hasNewChildNotice(options)) return { type: 'text' as const, text: 'Observed the child Session settling.' }
     const phase = this.parentPhase++
     if (this.mode === 'unchanged-plan') {
       if (phase === 0 || phase === 2) {
@@ -217,6 +253,7 @@ class LifecycleAdapter extends LlmAdapter {
     if (script === undefined) {
       const review = this.ctx.nativeReviews.forSession(sessionId)
       const run = review === undefined ? this.ctx.spaceRegistry.getSessionRun(sessionId) : this.ctx.spaceRegistry.getRun(review.sourceRunId)
+      if (run === undefined && hasNewChildNotice(options)) return { type: 'text' as const, text: 'Observed the child Session settling.' }
       check(run !== undefined, 'the actual child has no native attempt or review')
       if (run.taskPageId === this.dependentId && this.mode !== 'blocked-review') {
         const state = this.ctx.spaceRegistry.snapshot(this.spaceId)
@@ -236,8 +273,9 @@ class LifecycleAdapter extends LlmAdapter {
         'the logged independent review admission omitted its evidence and read-only verification guidance')
       } else if (projectRun !== undefined && (projectRun.deliveryTaskId === run.taskPageId
         || Object.values(projectRun.milestoneTasks).includes(run.taskPageId))) {
-        check(content.includes('Evidence method: Independently check each criterion against the exact original sources and accepted outputs.'),
-          'the logged generated verification task omitted its bounded evidence guidance')
+        check(content.includes('"verificationCaseId"') && content.includes('Required original execution sources:')
+          && content.includes('Read each exact source revision and the accepted outputs before concluding.'),
+        'the logged generated verification task omitted its bounded evidence guidance')
       }
       if (review === undefined && run.taskPageId === this.analysisId && run.attempt === (this.mode === 'fresh-start' ? 5 : 2)) {
         check(content.includes('missing-units'), 'rework admission lost the actual independent review findings')
@@ -289,10 +327,11 @@ class LifecycleAdapter extends LlmAdapter {
         const result = reply(options), items = result['items']
         check(Array.isArray(items) && items.length === 1, 'the task body was not read')
         const item = object(items[0]), blocks = item['blocks']
-        check(Array.isArray(blocks) && blocks.length > 0, 'the task lacks its readable empty paragraph')
-        script.blockId = text(object(blocks[0])['id'])
+        check(item['nodeId'] === script.outputId, 'the read returned a different output page')
+        const first = Array.isArray(blocks) ? blocks[0] : undefined
+        script.blockId = first === undefined ? randomUUID() : text(object(first)['id'])
         return this.call('canti_content_edit', { action: 'patch', spaceId: this.spaceId, nodeId: script.outputId,
-          expectedRevision: text(item['expectedRevision']), requestId: `write-${script.attemptId}`, patches: [{ operation: 'replace',
+          expectedRevision: text(item['expectedRevision']), requestId: `write-${script.attemptId}`, patches: [{ operation: first === undefined ? 'insert' : 'replace',
             blockId: script.blockId, block: { id: script.blockId, type: 'paragraph',
               text: script.defective ? 'Fixed defective fixture candidate: median = 12; source units omitted.'
                 : 'Verified report: median = 12 ms. Source values are 8 ms, 12 ms, 16 ms; units and source references are retained.' } }] })
@@ -441,6 +480,38 @@ export async function apply(ctx: Context): Promise<void> {
       description: 'Compute a unit-bearing result, independently review it, and deliver a checked synthesis.',
       agentBindings: members.map(member => ({ agentId: member.id, role: member.name })) }, requestId: 'fixture-project' })).project
     adapter.projectId = project.projectId
+    if (mode === 'scoped-planning') {
+      const input = { projectId: project.projectId, agentId: members[0]!.id, requestId: 'scoped-planning' }
+      const kickoff = await api.startProjectPlanning(input)
+      const agent = ctx.agents.list().find(candidate => candidate.id === kickoff.sessionId)
+      check(agent !== undefined, 'the project planner Session is missing')
+      await waitForState(ctx, () => adapter.failure !== null || agent.session.snapshotEvents().some(event => event.type === 'turn/end'),
+        'the native planning turn did not settle')
+      await agent.whenIdle()
+      check(adapter.failure === null, adapter.failure ?? '')
+      const draft = registry.structuredPlan(project.projectId, 'owner')
+      check(draft.activeVersion === null && draft.revision === 1 && draft.draftVersion === 1, 'expected one unadopted draft')
+      check(registry.snapshot(space.id).taskMeta.length === 0, 'planning created a task without human adoption')
+      await ctx.sessionPersistence.flush()
+      await using reader = await ctx.sessionPersistence.open(agent.id, 'read')
+      const { events } = await reader.read()
+      const calls = events.filter(event => event.type === 'tool/call')
+      check(calls.length === 2 && calls.every(call => call.data.name === 'canti_project_plan_draft'
+        && events.some(event => event.type === 'tool/result' && event.data.message.toolCallId === call.data.callId
+          && !event.data.message.isError)), 'expected persisted successful draft read and write')
+      const proposed = draft.versions[0]?.plan
+      const milestone = proposed?.milestones[0]
+      const task = proposed?.taskBlueprints[0]
+      check(milestone !== undefined && task !== undefined && task.milestoneId === milestone.id,
+        'the draft must retain the generated milestone and its task association')
+      const adoption = { projectId: project.projectId, expectedRevision: draft.revision, draftVersion: 1,
+        milestoneIds: [milestone.id], taskBlueprintIds: [task.id], requestId: 'accept-scoped-draft' }
+      await api.adoptProjectPlan(adoption)
+      await api.adoptProjectPlan(adoption)
+      check(registry.snapshot(space.id).taskMeta.length === 1, 'retrying human adoption duplicated the task')
+      process.stdout.write('NATIVE_LIFECYCLE_RESULT ' + JSON.stringify('Native planning read and saved a draft. Human adoption created one task across two requests.\n') + '\n')
+      return
+    }
     if (mode === 'unchanged-plan') {
       const workspace = process.env['CANTILUNE_NATIVE_LIFECYCLE_WORKSPACE']
       check(workspace !== undefined, 'the formal plan fixture needs its isolated chat directory')
@@ -659,9 +730,8 @@ export async function apply(ctx: Context): Promise<void> {
         const recovered = reviews.find(review => review.taskId === adapter.analysisId)
         check(recovered !== undefined && recovered.continuationCount === 1 && recovered.phase === 'approved',
           'review recovery did not retain a single bounded continuation before its real decision')
-        const reviewer = ctx.agents.list().find(agent => String(agent.id) === recovered.reviewerSessionId)
-        check(reviewer !== undefined, 'the recovered reviewer Session was replaced')
-        const events = reviewer.session.snapshotEvents()
+        check(recovered.reviewerSessionId !== null, 'the recovered review lost its retained Session')
+        const events = await retainedEvents(ctx, recovered.reviewerSessionId)
         check(events.filter(event => event.type === 'turn/end').length === 2, 'review recovery opened an unbounded or replacement turn sequence')
         const decisions = events.filter(event => event.type === 'tool/call' && event.data.name === 'canti_review_decide')
         check(decisions.length === 1, 'failed reviewer output was interpreted as a decision or duplicated the real decision')
@@ -687,6 +757,8 @@ export async function apply(ctx: Context): Promise<void> {
       check(state.acceptances.length === 4 && registry.structuredPlan(project.projectId, 'owner').milestoneAcceptances.length === 1
         && run.phase === 'completed', 'fresh authorization did not establish independent milestone and final acceptance')
       const beforeRestart = state.runs.map(item => item.id)
+      const accepted = registry.deliveryBaselineState(project.projectId, 'owner').accepted
+      check(accepted !== null && accepted.deliveryTaskId === run.deliveryTaskId, 'the completed delivery lacks its independent acceptance')
       await api.controlNativeProject({ projectId: project.projectId, action: 'start', reviewerAgentId: adapter.reviewerId,
         deliveryAgentId: adapter.deliveryId, requestId: 'fresh-after-completed-verification' })
       const restarted = ctx.nativeProjectRuns.list(project.projectId, 'owner')[0]
@@ -696,12 +768,13 @@ export async function apply(ctx: Context): Promise<void> {
       await completion(ctx, adapter, project.projectId)
       await Promise.all(ctx.agents.list().map(agent => agent.whenIdle()))
       const final = ctx.nativeProjectRuns.get(restarted.id), afterRestart = registry.snapshot(space.id)
-      check(final.phase === 'completed' && final.deliveryTaskId !== null && final.deliveryTaskId !== run.deliveryTaskId,
-        'the new project authorization failed to independently verify its own delivery')
-      const newRuns = afterRestart.runs.filter(item => !beforeRestart.includes(item.id))
-      check(newRuns.length === 1 && newRuns[0]?.taskPageId === final.deliveryTaskId
-        && afterRestart.runs.filter(item => item.taskPageId === adapter.analysisId).length === 5,
-      'project restart duplicated accepted business work or historical generated verification attempts')
+      const retained = registry.deliveryBaselineState(project.projectId, 'owner').accepted
+      check(final.phase === 'completed' && final.deliveryTaskId === accepted.deliveryTaskId
+        && retained?.baselineId === accepted.baselineId && retained.deliveryDecisionId === accepted.deliveryDecisionId
+        && retained.deliveryRunId === accepted.deliveryRunId, 'the unchanged delivery lost its exact independently accepted baseline')
+      check(afterRestart.runs.length === beforeRestart.length && afterRestart.runs.every(item => beforeRestart.includes(item.id))
+        && afterRestart.acceptances.length === state.acceptances.length,
+      'project restart changed accepted work or admitted another verification attempt for the same delivery')
       const summary = ['Fixed-model shipped Web fresh authorization (keyless)',
         'Three cancelled historical business attempts remain retained',
         'Existing submitted fourth attempt is adopted as attempt one of a fresh two-attempt project budget',
@@ -709,7 +782,7 @@ export async function apply(ctx: Context): Promise<void> {
         'Second attempt in this authorization receives an independent durable approval',
         'Dependent synthesis, mapped milestone, and final delivery are independently accepted',
         'Original history remains intact; project completes without reviving cancelled work',
-        'A later explicit authorization excludes historical generated tasks and independently accepts only its new delivery report', ''].join('\n')
+        'A later explicit authorization excludes historical generated tasks and retains the independently accepted delivery baseline without another attempt', ''].join('\n')
       process.stdout.write(`NATIVE_LIFECYCLE_RESULT ${JSON.stringify(summary)}\n`); return
     }
     check(analysisRuns.length === 2 && analysisRuns[0]?.id !== analysisRuns[1]?.id, 'the fixed defect did not produce a new real attempt')
@@ -718,8 +791,11 @@ export async function apply(ctx: Context): Promise<void> {
     check(run.deliveryTaskId !== null && state.acceptances.length === 4, 'project closure lacks four independent acceptances')
     check(registry.structuredPlan(project.projectId, 'owner').milestoneAcceptances.length === 1, 'project completion lacks milestone evidence')
     for (const native of state.runs) {
-      const agent: Agent | undefined = ctx.agents.list().find(item => String(item.id) === native.sessionId)
-      check(agent?.session.header.cwd === workspace, 'native worker lost the initiating chat directory')
+      check(native.sessionId !== null, 'completed native work lacks a retained Session')
+      const retained = await ctx.sessionPersistence.stat(SessionId(native.sessionId))
+      const cwd = retained?.header.cwd
+      check(cwd !== undefined && await realpath(cwd) === await realpath(workspace),
+        'native worker lost the initiating chat directory')
     }
     const stageIds = Object.values(run.milestoneTasks)
     check(stageIds.length === 1, 'the linked milestone did not create a separate verification task')
@@ -741,13 +817,12 @@ export async function apply(ctx: Context): Promise<void> {
       const interrupted = adapter.truncatedProducer
       check(interrupted !== null && adapter.producerContinuationSeen, 'the verification producer never consumed its bounded continuation')
       const original = state.runs.find(item => item.id === interrupted.runId)
-      const producer = ctx.agents.list().find(agent => String(agent.id) === interrupted.sessionId)
-      check(original !== undefined && producer !== undefined && original.sessionId === interrupted.sessionId
+      check(original !== undefined && original.sessionId === interrupted.sessionId
         && original.taskPageId === interrupted.taskId && original.attempt === 1 && original.artifacts.length > 0
         && original.endedAt !== null && stageIds.includes(interrupted.taskId)
         && state.runs.filter(item => item.taskPageId === interrupted.taskId).length === 1,
       'truncated verification did not retain one exact accepted producer Session and attempt')
-      const events = producer.session.snapshotEvents(), marker = `cantilune:producer-continuation:${original.id}:1`
+      const events = await retainedEvents(ctx, interrupted.sessionId), marker = `cantilune:producer-continuation:${original.id}:1`
       const endings = events.filter(event => event.type === 'turn/end')
       const continuations = events.filter(event => event.type === 'user/message' && event.data.source.kind === 'native-context'
         && event.data.source.sections.some(section => section.name === marker))

@@ -1,5 +1,7 @@
 /** Shared fixtures and a scripted Remote port for the organization-chart specs. */
 import { vi } from 'vitest'
+import type { ReactNode } from 'react'
+import type { OrgChartProps } from '../src/chart/OrgChart.tsx'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type { OrgChartPort } from '../src/chart/port.ts'
 import type { OrgChartView, OrgCircleView, OrgMemberView } from '../src/chart/types.ts'
@@ -62,4 +64,8 @@ export function port(patch: Partial<OrgChartPort> = {}) {
   return { getChart: vi.fn<OrgChartPort['getChart']>(patch.getChart ?? (() => Promise.resolve(ok(view())))) }
 }
 
-export const renderSlot = vi.fn(() => 'resident profile')
+/** Records the props and options passed by the chart's profile slot. */
+export const renderSlotSpy = vi.fn<(name: 'resident.profile', owner: object, opts?: object) => ReactNode>(() => 'resident profile')
+
+/** Callable slot renderer preserving the generic dispatch signature. */
+export const renderSlot: OrgChartProps['renderSlot'] = (name, owner, opts) => renderSlotSpy(name, owner, opts)

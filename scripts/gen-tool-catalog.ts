@@ -775,7 +775,8 @@ const TOOL_PACKAGES: ToolPackage[] = [
     async mount(ctx) {
       const unavailable = (): never => { throw new Error('gen-tool-catalog: resident operations are unavailable during schema harvest') }
       ctx.provide('residentCharters', {
-        charterForSession: unavailable, proposeCharter: unavailable, draftCharter: unavailable, applyCharterProposal: unavailable,
+        charterForSession: unavailable, proposeCharter: unavailable, draftCharter: unavailable,
+        applyCharterProposal: unavailable, getCharterProposal: unavailable,
       } satisfies ResidentCharterService)
       await ctx.plugin(ToolResident)
     },
@@ -791,10 +792,13 @@ const TOOL_PACKAGES: ToolPackage[] = [
       const unavailable = (): never => { throw new Error('gen-tool-catalog: workforce operations are unavailable during schema harvest') }
       ctx.provide('workforce', {
         draftRequisition: unavailable, reviseRequisition: unavailable, decide: unavailable, assemble: unavailable,
-        startProbation: unavailable, completeProbation: unavailable, review: unavailable, startImprovement: unavailable,
+        startProbation: unavailable, extendProbation: unavailable, endProbation: unavailable, completeProbation: unavailable,
+        startProbationImprovement: unavailable, startImprovement: unavailable, finishImprovement: unavailable, review: unavailable,
         markDormant: unavailable, wake: unavailable, proposeOffboarding: unavailable, offboard: unavailable, rejectProposal: unavailable,
         resumeOffboarding: unavailable, proposeRehire: unavailable, rehire: unavailable, requisition: unavailable,
         requisitions: unavailable, record: unavailable, records: unavailable, proposal: unavailable, signals: unavailable,
+        proposalSession: unavailable, proposalForSession: unavailable,
+        requisitionReviewSession: unavailable, requisitionForReviewSession: unavailable,
         scanCapabilityGaps: unavailable, recordLoad: unavailable, onTransition: unavailable, registerAssembler: unavailable,
         registerOffboarder: unavailable,
       } satisfies WorkforceService)

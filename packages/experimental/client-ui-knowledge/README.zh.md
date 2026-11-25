@@ -25,9 +25,9 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-将 Host 插件与常驻智能体、Space 注册表、space-peer-auth、Session 查询、记忆和 StorageDomain 一起挂载。将 Client 入口与命令面板、locale、UI 原语和生成的 Remote 加载器一起挂载。在面板中以 `@` 开始提问并选择提问。`knowledgePage/ask` 需要已验证的 Space 成员 Peer。 Space 报告访问权限变化或当前成员连接租约结束时，面板会移除现有答案。
+将 Host 插件与常驻智能体、Space 注册表、space-peer-auth、Session 查询、记忆和 StorageDomain 一起挂载。将 Client 入口与命令面板、locale、UI 原语和生成的 Remote 加载器一起挂载。在命令面板选择「提问」或输入 `@`。可以选择示例，也可以输入问题并按 Enter。点击引用编号查看来源。打开页面或 Session 来源时，Host 会重新核对权限，并定位到引用的修订或事件。「新对话」会清空当前问答记录。关闭面板会保留记录，直到成员身份或权限变化，或者租约到期。
 
-回答使用提问者所在空间中唯一处于活动状态的 `knowledge-assistant` 常驻智能体，其范围只读，自主级别保持在 L0 或 L1。页面命中停留在该章程、普通导航和 `assertPageAction` 读取之内。Session 命中停留在提问者该空间的 `sessionBindings` 之内。事实须在当前有效、至少达到内部信任级别，且来源 Session 属于同一集合。
+回答需要提问者所在 Space 中恰好有一名活跃的知识助理。助理的权限范围为只读，自主级别为 L0 或 L1。在「编制」中申请 Knowledge Assistant 岗位，授予来源页面的读取权限，审批需求单并组建常驻智能体，然后记录通过试用期的结果。编制组建的常驻智能体以编制记录为准，独立创建的常驻智能体以其自身状态为准。页面命中停留在该章程、普通导航和 `assertPageAction` 读取之内。Session 命中停留在提问者该空间的 `sessionBindings` 之内。事实须在当前有效、至少达到内部信任级别，且来源 Session 属于同一集合。
 
 ### 配置
 
@@ -44,7 +44,7 @@ kind: "package-reference"
 
 ### 无障碍与响应式行为
 
-回答是名为「回答」的礼貌实时区域，引用是有名称的列表。长回答和引用会换行，宽度低于 520px 时操作按钮纵向排列。按钮显示 `:focus-visible` 焦点环。Esc 由承载本面板的命令面板对话框处理。未做真实浏览器验证；jsdom 测试覆盖角色、标签和 CSS 规则。
+回答在礼貌实时区域中更新。选择引用会展开有名称的来源列表，并将焦点移到对应的来源。长摘录会换行，问答记录在命令面板内滚动。按 Esc 关闭命令面板。
 
 -----
 
@@ -61,8 +61,8 @@ kind: "package-reference"
 | [`src/index.ts`](src/index.ts) | Host 插件 |
 | [`src/controller.ts`](src/controller.ts) | 成员身份和授权检索 |
 | [`src/types.ts`](src/types.ts) | 回答、引用和 Remote 请求类型 |
-| [`src/client/index.ts`](src/client/index.ts) | 词典和 `@` 面板模式 |
-| [`src/client/QuestionMode.tsx`](src/client/QuestionMode.tsx) | 提问、引用、保存和任务控件 |
+| [`src/client/index.ts`](src/client/index.ts) | 词典和提问模式 |
+| [`src/client/QuestionMode.tsx`](src/client/QuestionMode.tsx) | 问答记录、引用与写入控件 |
 
 </details>
 
@@ -92,10 +92,10 @@ kind: "package-reference"
 <a id="known-limitations-and-deferred-work"></a>
 
 - **摘录回答** — 回答拼接已授权的摘录。本包不调用模型。
-- **Session 访问** — 会话搜索没有按主体检查。本包只搜索提问者当前空间绑定中的 Session，并丢弃其他命中。它只读一页且不跟随游标，因此被拒绝的命中仍可能占住该页的一个位置。
+- **Session 访问** — 会话搜索没有按主体检查。本包只搜索提问者当前空间绑定中的 Session，并丢弃其他命中。它只读取一页结果，因此被拒绝的命中可能占用该页名额。档案关闭 Session 索引时，回答仍会使用有权限的页面和记忆摘录，并提示此来源不可用。
 - **事实** — 来源 Session 不在该绑定集合中的事实会被省略，包括其陈述、标题、标识和摘录。
 - **写入** — 保存页面和创建任务会发布私有文档或未分配的任务草稿，其中只保留当前所有有效 Space 成员都可读取的固定版本页面链接。Session 和事实引用保留在答案中。文档不会保存问题、来源正文或标题。若没有可分享的页面链接，操作会被拒绝。
-- **面板** — 提问模式使用 `@` 前缀。
+- **已保存的回答** — 写入成功后，可直接打开页面或任务。私有草稿任务会归入「项目与任务」中的 Space 专用「收集箱」项目。任务标题和新收集箱项目的初始名称沿用当前语言。切换语言后重试会返回同一任务。
 
 <a id="dev-note"></a>
 ### 开发备注

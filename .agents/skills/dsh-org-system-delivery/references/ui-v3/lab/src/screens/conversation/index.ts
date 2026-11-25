@@ -44,10 +44,10 @@ registerScreen({
 })
 registerScreen({
   id: 'conv.sessions', route: '/sessions', area: 'collab', title: 'conv.sess.title', component: SessionsScreen,
-  meta: { ...base, flows: ['D4'], package: 'ui-workspace', slot: 'sidebar.sessions, workspace browser', status: 'ui-gap',
-    files: { change: ['packages/client/ui-workspace/src/WorkspaceBrowser.tsx', 'packages/client/ui-workspace/src/Rows.tsx', 'packages/client/ui-workspace/src/RenameSession.tsx', 'packages/client/ui-workspace/src/ArchiveSession.tsx', 'packages/client/ui-workspace/src/PinSession.tsx'], add: ['packages/client/ui-workspace/src/SessionBrowser.tsx (search, pinned and archived views)', 'packages/client/ui-workspace/src/DeleteSession.tsx'] },
-    remotes: ['session.list', 'session.search', 'session.rename', 'session.fork', 'workspace.pinSession', 'workspace.unpinSession', 'workspace.archiveSession', 'workspace.unarchiveSession', 'workspace.deleteSession (proposed)'],
-    notes: 'Needs backend for delete: no Remote deletes a session, so delete is a hold-to-confirm soft delete with 8 second undo, proposed as workspace.deleteSession. Fork needs session.fork and is disabled with the Host missing it.' },
+  meta: { ...base, flows: ['D4'], package: 'ui-workspace', slot: 'sidebar.sessions, workspace browser', status: 'live',
+    files: { change: ['packages/api/workspace-controller/src/index.ts', 'packages/api/workspace-controller/src/commands.ts', 'packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx'], add: [] },
+    remotes: ['session.list', 'session.search', 'session.rename', 'session.fork', 'workspace.pinSession', 'workspace.unpinSession', 'workspace.archiveSession', 'workspace.unarchiveSession', 'workspace.deleteSession'],
+    notes: 'Backed by workspace.deleteSession alongside archive/unarchive/pin/unpin and session list/search/rename/fork Remotes.' },
 })
 
 const s = (route: string, en: string, zh: string) => ({ route, caption: { en, zh } })

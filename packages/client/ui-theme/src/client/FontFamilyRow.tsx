@@ -5,6 +5,7 @@
  * an empty field restores the built-in stack. The field shows the persisted
  * list and resets whenever that list changes.
  */
+import { useState } from 'react'
 import { Input } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
 import { normalizeFontFamily, type FontRole } from '../theme-settings.ts'
@@ -12,6 +13,12 @@ import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import type { createFontRowStore } from './settings-store.ts'
 import rowCss from './FontSizeRow.module.css'
 import css from './FontFamilyRow.module.css'
+
+const textFamilyPresets = [
+  { label: 'font.inter', value: '' },
+  { label: 'font.system', value: normalizeFontFamily('system-ui, PingFang SC, Noto Sans SC, sans-serif') },
+  { label: 'font.serif', value: normalizeFontFamily('Georgia, Songti SC, Noto Serif CJK SC, serif') },
+] as const
 
 /** Injected business face: the row's font role and its write. */
 export interface FontFamilyRowInjected {
@@ -31,25 +38,38 @@ export type FontFamilyRowComponentProps =
  * @param props - composed slot props.
  * @returns the row element tree.
  */
-export function FontFamilyRow({ t, role, setFontFamily, useStore }: FontFamilyRowComponentProps) {
+export function FontFamilyRow({ t, role, setFontFamily, useStore, fullPage }: FontFamilyRowComponentProps) {
   const value = useStore(s => s.fontFamilies[role])
-  const title = t(`fontFamily.${role}.title`)
+  const presetPicker = fullPage && role === 'text'
+  const title = t(presetPicker ? 'font.title' : `fontFamily.${role}.title`)
+  const [custom, setCustom] = useState(false)
+  const selected = textFamilyPresets.find(preset => preset.value === value)
+  const editCustom = custom || selected === undefined
   const commit = (input: HTMLInputElement): void => {
     input.value = normalizeFontFamily(input.value)
     setFontFamily(input.value)
   }
   return (
-    <div className={rowCss.row}>
+    <div className={rowCss.row} data-full-page={fullPage || undefined}>
       <div className={rowCss.rowText}>
         <div className={rowCss.title}>{title}</div>
-        <div className={rowCss.desc}>{t(`fontFamily.${role}.description`)}</div>
+        <div className={rowCss.desc}>{t(presetPicker ? 'font.description' : `fontFamily.${role}.description`)}</div>
       </div>
-      <Input
+      {presetPicker && <select className={rowCss.select} value={editCustom ? 'custom' : selected?.value ?? ''}
+        aria-label={title} onChange={(event) => {
+          const next = event.target.value
+          setCustom(next === 'custom')
+          if (next !== 'custom') setFontFamily(next)
+        }}>
+        {textFamilyPresets.map(preset => <option key={preset.label} value={preset.value}>{t(preset.label)}</option>)}
+        <option value="custom">{t('font.custom')}</option>
+      </select>}
+      {(!presetPicker || editCustom) && <Input
         key={value}
         className={css.field as string}
         defaultValue={value}
         placeholder={t('fontFamily.placeholder')}
-        aria-label={title}
+        aria-label={presetPicker ? t('font.custom') : title}
         spellCheck={false}
         autoComplete="off"
         onBlur={(event) => { commit(event.currentTarget) }}
@@ -59,7 +79,7 @@ export function FontFamilyRow({ t, role, setFontFamily, useStore }: FontFamilyRo
           if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
           if (event.key === 'Enter') event.currentTarget.blur()
         }}
-      />
+      />}
     </div>
   )
 }

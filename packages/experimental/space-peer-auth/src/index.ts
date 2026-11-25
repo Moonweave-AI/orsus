@@ -1,5 +1,7 @@
 /** Opt-in Host adapter for Space-authenticated resident profile calls. */
 
+import { mountLocalOrganizationSpace } from './organization.ts'
+import { SpacePublicLinksController } from './public-link-controller.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type { Branded } from '@moonweaveai/dsh-brand'
@@ -29,8 +31,9 @@ import {
 
 import type { SpaceLocalOwnerResult, SpaceMemberSearchPageId, SpaceMemberSearchRequest, SpaceMemberSearchResult } from './protocol.ts'
 
+export { LOCAL_SPACE, mountLocalOrganizationSpace, organizationOwner, organizationSpace } from './organization.ts'
 export { residentProfileEndpoints } from './protocol.ts'
-export { Config, resolveConfig, resolveLocalOwner } from './local-owner.ts'
+export { Config, isLoopbackOnlyHost, resolveConfig, resolveLocalOwner } from './local-owner.ts'
 export type { ConfigInput, LocalOwnerConfig } from './local-owner.ts'
 
 /** Verified human Space identity associated with a Host Peer. */
@@ -146,6 +149,11 @@ declare module '@moonweaveai/cordis' {
      * packages can read the binding without importing its module state.
      */
     verifiedSpaceMember(peer: PeerScope): VerifiedSpaceMember | undefined
+    /** Resolve a currently authorized local owner for a trusted Host feature.
+     * @param spaceId - Restrict to a previously pinned Space, when supplied.
+     * @returns Verified local owner if the deployment and current membership permit it.
+     */
+    resolveLocalSpaceOwner(spaceId?: string): VerifiedSpaceMember | undefined
   }
 }
 
@@ -186,17 +194,31 @@ function unauthorized(): Response {
 export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
   const owner = resolveConfig(input).localOwner
   let provisioning: Promise<void> = Promise.resolve()
-  const read: LocalOwnerReader = peer => owner.enabled && isLocalOwnerPeer(peer, peer.ctx.root === ctx.root)
-    && isLoopbackOnlyHost(ctx)
-    ? resolveLocalOwner(ctx.spaceRegistry, owner)
-    : undefined
+  const ownerFor = (spaceId?: string): VerifiedSpaceMember | undefined => {
+    if (!owner.enabled || !isLoopbackOnlyHost(ctx) || (spaceId && owner.spaceId && spaceId !== owner.spaceId)) return undefined
+    return resolveLocalOwner(ctx.spaceRegistry, spaceId === undefined ? owner : { ...owner, spaceId })
+  }
+  ctx.effect(() => ctx.provide('resolveLocalSpaceOwner', ownerFor))
+  const read: LocalOwnerReader = (peer) => {
+    if (!owner.enabled || !isLocalOwnerPeer(peer, peer.ctx.root === ctx.root) || !isLoopbackOnlyHost(ctx)) return
+    const identity = owner.bindOrganization ? ctx.get('localOrganizationSpace')?.readOwner() : resolveLocalOwner(ctx.spaceRegistry, owner)
+    if (owner.waitForOrganizationPages && ctx.get('organizationPagesSpace') !== identity?.spaceId) return
+    return identity
+  }
   if (owner.enabled) {
     ctx.effect(() => {
       localOwnerReaders.add(read)
       return () => { localOwnerReaders.delete(read) }
     }, 'space-peer-auth: local owner binding')
     if (owner.bootstrap && isLoopbackOnlyHost(ctx)) {
-      // One pass at load time; the registry write queue makes it single-flight and re-checks ownership inside the write.
+      ctx.on('space/changed', ({ reason }) => {
+        if ((!owner.bindOrganization && owner.spaceId === undefined) || reason !== 'space-created' || !isLoopbackOnlyHost(ctx)) return
+        provisioning = provisioning.then(async () => {
+          if (isLoopbackOnlyHost(ctx)) await bootstrapLocalOwner(ctx.spaceRegistry, owner, desktopUserName())
+        }).catch((error: unknown) => {
+          ctx.logger.error('The new Space could not provision its local owner.', error)
+        })
+      })
       provisioning = bootstrapLocalOwner(ctx.spaceRegistry, owner, desktopUserName()).then(() => undefined, (error: unknown) => {
         ctx.logger.error('The local owner member could not be provisioned; sign in as a Space member instead.', error)
       })
@@ -205,6 +227,7 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
   }
   ctx.provide('verifiedSpaceMember', verifiedSpaceMember)
   ctx.plugin(SpaceMemberSearchController)
+  ctx.plugin(SpacePublicLinksController)
   const bindings = new Map<string, Binding>()
   const remove = (key: string): Promise<void> => {
     const binding = bindings.get(key)
@@ -294,4 +317,5 @@ export async function apply(ctx: Context, input?: ConfigInput): Promise<void> {
     return isCurrent() ? { peer: binding.peer, isCurrent } : undefined
   })
   await provisioning
+  if (owner.bindOrganization) await ctx.inject(['storageDomain'], mountLocalOrganizationSpace).await()
 }

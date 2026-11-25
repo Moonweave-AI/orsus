@@ -8,7 +8,7 @@ import { SignInDialog } from './SignInDialog.tsx'
 /** @param props - onboarding completion, account state and actions. @returns account dialog while signed out. */
 export function AccountOnboarding({
   complete, useApiKey, useAccount, useTheme, setOnboarding, showLogin, clearLoginFailure, cancel,
-  registerAccount, signInWithPassword, startOAuth, t,
+  registerAccount, signInWithPassword, startOAuth, recovery, t,
 }:
   PropsRuntime<'settings.models.sign-in'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>) {
   const account = useAccount(value => value)
@@ -17,6 +17,6 @@ export function AccountOnboarding({
   useEffect(() => { if (account.view?.status === 'credential-stored') complete() }, [account.view?.status, complete])
   if (!account.view || account.view.status === 'credential-stored') return null
   return <SignInDialog account={account} colorScheme={colorScheme} cancel={cancel} clearLoginFailure={clearLoginFailure} t={t}
-    registerAccount={registerAccount} signInWithPassword={signInWithPassword} startOAuth={startOAuth}
+    registerAccount={registerAccount} signInWithPassword={signInWithPassword} startOAuth={startOAuth} recovery={recovery}
     close={() => { showLogin(false); complete() }} useApiKey={() => { showLogin(false); useApiKey() }} />
 }

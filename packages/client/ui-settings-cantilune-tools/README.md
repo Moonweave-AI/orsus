@@ -22,6 +22,8 @@ Open **Plugins** to inspect the native Cantilune space, content, task, and execu
 
 ## Use this package
 
+The Tools tab in Built-in plugins groups the active Host’s tool inventory by capability. Expand a group to inspect its concrete Loader entries.
+
 <a id="use-this-package"></a>
 
 The shipped Web profile serves four Official cards: **Cantilune spaces and projects**, **Cantilune content**, **Cantilune tasks and review**, and **Cantilune agent execution**. Select a card to read its capabilities and current Host entry state. **Refresh status** rereads the inventory without editing configuration. A failed refresh keeps previous entries visible and marks their current state unconfirmed.

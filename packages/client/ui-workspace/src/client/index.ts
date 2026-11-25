@@ -27,6 +27,7 @@ import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { writeClipboard } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HostObservable, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
+import type { MainPanelId, NavigationDestination } from '@moonweaveai/dsh-client-ui-layout/client'
 // Type-only: pulls the Controller service merges.
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
@@ -46,12 +47,18 @@ import {
 import { installWorkspaceShortcuts } from './shortcuts.ts'
 import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
+import { SessionManager, type SessionManagerInjected } from './manager/SessionManager.tsx'
 import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
 import { ArchiveSessionMenuItem, ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
+import { ConversationSessionMenu, ConversationSource, type ConversationSessionMenuInjected, type ConversationSourceInjected } from './session-actions/ConversationNavigation.tsx'
+import {
+  DeleteSessionDialog, DeleteSessionMenuItem, type DeleteSessionDialogInjected,
+  type DeleteSessionMenuInjected, type DeleteSessionRequest,
+} from './session-actions/DeleteSession.tsx'
 import { derive } from './session-actions/derived.ts'
 import { ForkSessionMenuItem } from './session-actions/ForkSession.tsx'
 import { PinSessionMenuItem, PinSessionRowButton } from './session-actions/PinSession.tsx'
-import { RenameSessionMenuItem, SessionRenameDialog } from './session-actions/RenameSession.tsx'
+import { RenameSessionMenuItem, SessionHeaderTitle, SessionRenameDialog } from './session-actions/RenameSession.tsx'
 import { RowActionToast } from './session-actions/RowActionToast.tsx'
 import { registerToasts } from './toast/register.ts'
 import { SessionIdMenuItem } from './session-actions/SessionId.tsx'
@@ -59,7 +66,7 @@ import { WorkspacePicker } from './WorkspacePicker.tsx'
 import { en, zh, type WorkspaceKey } from './locales.ts'
 
 export type { SessionHierarchyContribution, SessionHierarchyGroup, SessionHierarchyState } from './session-hierarchy.ts'
-export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
+export type { SessionNavigationOptions, StartSessionOptions, UiWorkspace } from './navigation.ts'
 export type {
   DirectoryFlowOwnerProps, DirectoryFlowSlotName, DirectoryPickingHooks, DirectoryPickingInjected,
   MenuOpenState, RowToast, SessionRenameTarget, SessionRowOwnerProps, UseMenuOpenState, WorkspaceBrowserInjected,
@@ -91,6 +98,7 @@ declare module '@moonweaveai/dsh-api-session-controller/client' {
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'workspace'
+const MANAGER_PANEL = 'sessions' as MainPanelId
 
 /**
  * Required services (cordis fiber inject). The target slots are declared by
@@ -135,6 +143,19 @@ export function apply(ctx: Context): void {
   })
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-workspace: dictionaries')
   const shortcutControls = uiWorkspace.shortcutControls
+  const managerFilter = createSnapshotStore<ReturnType<SessionManagerInjected['hooks']['managerFilter']['getSnapshot']>>({ scope: 'all', query: '' })
+  const managerDestination = (): NavigationDestination => ({
+    id: `panel:${MANAGER_PANEL}`,
+    label: ctx.locale.bind(NS)('section.sessions'),
+    restore: () => { ctx.layout.selectPanel(MANAGER_PANEL) },
+  })
+  const openSessionManager = (): void => {
+    if (ctx.layout.panelInfo.getSnapshot().activePanelId === MANAGER_PANEL) return
+    ctx.layout.selectPanel(MANAGER_PANEL)
+    const trail = ctx.get('navigationTrail')
+    trail?.clear()
+    trail?.visit(managerDestination())
+  }
 
   const searchSessions: WorkspaceBrowserInjected['searchSessions'] = async (query, signal) => {
     const result = await sessions.search(query, signal)
@@ -166,11 +187,33 @@ export function apply(ctx: Context): void {
   // its bound hook.
   const renameRequest = derive(shortcutControls.state, state => state.renameTarget)
   const archiveRequest = createSnapshotStore<SessionArchiveConfirmRequest | null>(null)
+  const deleteRequest = createSnapshotStore<DeleteSessionRequest | null>(null)
+  const requestDeleteSession = (row: Pick<DeleteSessionRequest, 'sessionId' | 'displayTitle'>): void => {
+    const running = sessions.list.getSnapshot().byId[row.sessionId]?.running === true
+    deleteRequest.set({ ...row, running })
+  }
+  const deleteDialogInjected = (): DeleteSessionDialogInjected => ({
+    hooks: { deleteSessionRequest: deleteRequest },
+    dismissDeleteSession: () => { deleteRequest.set(null) },
+    deleteSession: async (request, stopActivity) => {
+      const pinned = workspaces.list.getSnapshot().pinnedSessionIds.includes(request.sessionId)
+      try {
+        await uiWorkspace.deleteSession(request.sessionId, stopActivity ? { stopActivity } : {})
+      } catch (error: unknown) {
+        const activity = activeSessionRefusal(error)
+        if (activity !== undefined && !stopActivity) return activity
+        throw error
+      }
+      notify({
+        kind: 'deleted', sessionId: request.sessionId, pinned,
+        title: request.displayTitle || ctx.locale.bind(NS)('session.untitled'),
+      })
+      return undefined
+    },
+  })
   const requestSessionRename = shortcutControls.rename
   const unarchiveSession = (sessionId: SessionId): void => {
-    uiWorkspace.unarchiveSession(sessionId).catch((reason: unknown) => {
-      console.warn('session unarchive rejected:', reason)
-    })
+    void uiWorkspace.unarchiveSession(sessionId).catch(() => { notify({ kind: 'unarchiveFailed' }) })
   }
   const renameSession: SessionRenameDialogInjected['renameSession'] = async (sessionId, title) => {
     const result = await sessions.using(
@@ -203,7 +246,7 @@ export function apply(ctx: Context): void {
       }).catch((reason: unknown) => {
         const activity = activeSessionRefusal(reason)
         if (activity === undefined) {
-          console.warn('session archive rejected:', reason)
+          notify({ kind: 'archiveFailed' })
           return
         }
         const displayTitle = sessions.list.getSnapshot().byId[sessionId]?.displayTitle ?? sessionId
@@ -230,6 +273,8 @@ export function apply(ctx: Context): void {
         if (error instanceof Error && error.name === 'SessionForkError'
           && (error as SessionForkError).rpcError.code === 'session/migration-required') {
           notify({ kind: 'forkRequiresOpen', sessionId })
+        } else {
+          notify({ kind: 'shortcutForkFailed', reason: 'failed' })
         }
       })
     },
@@ -248,6 +293,11 @@ export function apply(ctx: Context): void {
   })
   const toastActions = {
     undoArchive: unarchiveSession,
+    undoDelete: (sessionId: SessionId, pinned: boolean) => {
+      void uiWorkspace.unarchiveSession(sessionId).then(() => {
+        if (pinned) void workspaces.pinSession(sessionId).catch(() => { notify({ kind: 'restorePinFailed' }) })
+      }, () => { notify({ kind: 'undoDeleteFailed' }) })
+    },
     showArchived: () => { viewInstance.actions.setArchivedFilter('show') },
     openForkSource: (sessionId: SessionId) => {
       if (workspaces.list.getSnapshot().archivedSessionIds.includes(sessionId)) {
@@ -267,6 +317,7 @@ export function apply(ctx: Context): void {
     // the current Session Workspace before the recent-Workspace fallback.
     startSession: (workspaceId, options) => { uiWorkspace.startSession(workspaceId, options) },
     open: openSession,
+    openSessionManager,
     searchSessions,
     searchResultLimit: sessions.searchResultLimit,
     requestSessionRename,
@@ -276,7 +327,14 @@ export function apply(ctx: Context): void {
     insertWorkspaceBefore: async (workspaceId, beforeWorkspaceId) => {
       await workspaces.insertBefore(workspaceId, beforeWorkspaceId)
     },
-    unarchiveSession: async (sessionId) => { await uiWorkspace.unarchiveSession(sessionId) },
+    unarchiveSession: async (sessionId) => {
+      try {
+        await uiWorkspace.unarchiveSession(sessionId)
+      } catch (error: unknown) {
+        notify({ kind: 'unarchiveFailed' })
+        throw error
+      }
+    },
     createWorkspace: input => workspaces.create(input),
     retrySessionHierarchy: () => { uiWorkspace.sessionHierarchy.retry() },
     requestSearch: shortcutControls.search,
@@ -290,6 +348,26 @@ export function apply(ctx: Context): void {
     createWorkspace: input => workspaces.create(input),
     hooks: { directoryFlow: pickerFlowSource },
   })
+  const sessionMenuInjected = (): ConversationSessionMenuInjected => ({
+    ...archiveInjected(), ...pinInjected(), ...forkInjected(), ...renameInjected(), ...sessionIdInjected(),
+    hooks: { pinned: pinnedSet, archived: archivedSet, shortcuts: ctx.shortcuts.catalog },
+    request: requestDeleteSession,
+  })
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main', key: MANAGER_PANEL, locale: NS,
+    inject: (): SessionManagerInjected => {
+      const actions = sessionMenuInjected()
+      return {
+        ...actions,
+        hooks: { ...actions.hooks, managerFilter, sessionHierarchy: uiWorkspace.sessionHierarchy },
+        setManagerScope: (scope) => { managerFilter.set({ ...managerFilter.getSnapshot(), scope }) },
+        setManagerQuery: (query) => { managerFilter.set({ ...managerFilter.getSnapshot(), query }) },
+        openManagedSession: (id) => { uiWorkspace.openSession(id, { source: managerDestination() }) },
+        createManagedSession: () => { uiWorkspace.startSession(undefined, { source: managerDestination() }) },
+        retrySessionHierarchy: () => { uiWorkspace.sessionHierarchy.retry() },
+      }
+    },
+  }, SessionManager))
   // Each registration declares its owned children in the same call; slot
   // injection follows both the owner and declaration HMR lifetimes.
   ctx.slots.inject('sidebar.workspaces', () => ctx.slots.register(
@@ -323,7 +401,37 @@ export function apply(ctx: Context): void {
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.menu.item', id: 'fork', order: 300, locale: NS, inject: forkInjected }, ForkSessionMenuItem)
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.menu.item', id: 'archive', order: 400, locale: NS, inject: archiveInjected }, ArchiveSessionMenuItem)
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.menu.item', id: 'session-id', order: 450, locale: NS, inject: sessionIdInjected }, SessionIdMenuItem)
+    yield ctx.slots.register({
+      name: 'sidebar.workspaces.session.menu.item', id: 'delete', order: 500, locale: NS,
+      inject: (): DeleteSessionMenuInjected => ({ hooks: { archived: archivedSet }, request: requestDeleteSession }),
+    }, DeleteSessionMenuItem)
   })
+  ctx.slots.inject('conversation.session.header.title', () => ctx.slots.register({
+    name: 'conversation.session.header.title', locale: NS,
+    inject: () => ({ renameSession }),
+  }, SessionHeaderTitle))
+  ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+    name: 'conversation.session.header.utilities', id: 'workspace.session-menu', order: 500, locale: NS,
+    inject: sessionMenuInjected,
+  }, ConversationSessionMenu))
+  ctx.slots.inject('conversation.header.leading', () => ctx.slots.register({
+    name: 'conversation.header.leading', locale: NS,
+    inject: (): ConversationSourceInjected => ({
+      hooks: { conversationSource: uiWorkspace.conversationSource },
+      returnToSource: async (id) => {
+        try {
+          const trail = ctx.get('navigationTrail')
+          const source = uiWorkspace.conversationSource.getSnapshot()
+          await trail?.returnTo(id)
+          if (trail?.getSnapshot().at(-1)?.id === id && uiWorkspace.conversationSource.getSnapshot() === source) {
+            uiWorkspace.conversationSource.set(undefined)
+          }
+        } catch {
+          notify({ kind: 'returnFailed' })
+        }
+      },
+    }),
+  }, ConversationSource))
   ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'pin', order: 200, locale: NS, inject: pinInjected }, PinSessionRowButton)
@@ -337,6 +445,9 @@ export function apply(ctx: Context): void {
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.session-archive', locale: NS, inject: archiveConfirmInjected,
     }, SessionArchiveConfirmDialog)
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'workspace.session-delete', locale: NS, inject: deleteDialogInjected,
+    }, DeleteSessionDialog)
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.row-toast', inject: rowToastInjected,
       children: { 'workspace.toast': { kind: 'keyed', scope: 'root' } },

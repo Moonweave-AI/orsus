@@ -31,6 +31,28 @@ describe('quit prompt selection', () => {
 })
 
 describe('DesktopQuitConfirmation', () => {
+  it('reports saved drafts and can keep the visible workspace running without remembering cancellation', async () => {
+    const background = vi.fn()
+    const skipNext = vi.fn()
+    const showWindow = vi.fn<NonNullable<ConstructorParameters<typeof DesktopQuitConfirmation>[0]['showWindow']>>()
+      .mockResolvedValue({ response: 1, checkboxChecked: true })
+    const confirmation = new DesktopQuitConfirmation({
+      locale: () => resolveDesktopLocale('zh-CN'), platform: 'win32', focus: vi.fn(), show: vi.fn(),
+      inspect: async () => ({ activeTasks: true, scheduledTasks: false, runningAgents: 2 }),
+      inspectDrafts: async () => 1, showWindow, background, skipNext,
+    })
+    expect(await confirmation.confirm()).toBe(false)
+    expect(showWindow).toHaveBeenCalledWith(expect.objectContaining({
+      detail: '仍有 2 个智能体在运行。退出会中断其任务。',
+      notice: '有 1 份未发送的草稿，已保存在这台设备上。',
+      buttons: ['退出', '保留在托盘中运行', '取消'],
+    }))
+    expect(background).toHaveBeenCalledOnce()
+    expect(skipNext).not.toHaveBeenCalled()
+    showWindow.mockResolvedValue({ response: 0, checkboxChecked: true })
+    expect(await confirmation.confirm()).toBe(true)
+    expect(skipNext).toHaveBeenCalledOnce()
+  })
   it('quits silently when nothing is running and no Host is ready', async () => {
     const idle = setup('darwin', async () => ({ activeTasks: false, scheduledTasks: false }))
     expect(await idle.confirmation.confirm()).toBe(true)

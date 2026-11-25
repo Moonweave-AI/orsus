@@ -8,20 +8,22 @@ import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-experimental-space-peer-auth'
+import type {} from '@moonweaveai/dsh-experimental-workforce'
 import { SessionId } from '@moonweaveai/dsh-session'
 import type {} from '@moonweaveai/dsh-session'
-import type { SessionSearchHit } from '@moonweaveai/dsh-session-query'
-import type {} from '@moonweaveai/dsh-session-query'
+import { SessionQueryError, type SessionSearchHit } from '@moonweaveai/dsh-session-query'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
 import type {} from '@moonweaveai/dsh-space'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
-import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService, type PeerScope, type RemoteErrorDetailsMap } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import { knowledgeDomain } from './storage.ts'
 import type {
-  KnowledgeAnswer, KnowledgeAskRequest, KnowledgeCitation, KnowledgeConfig, KnowledgeThreadRequest, KnowledgeWriteResult,
+  KnowledgeAnswer, KnowledgeAskRequest, KnowledgeCitation, KnowledgeConfig,
+  KnowledgeTaskRequest, KnowledgeThreadRequest, KnowledgeWriteResult,
 } from './types.ts'
+import { publicationTitles, type KnowledgePublicationLanguage } from './publication-locales.ts'
 
 /** Positive integer limits. Omitted fields use the defaults. */
 export const Config = z.object({
@@ -42,6 +44,8 @@ declare module '@moonweaveai/cordis' {
     knowledgePage: KnowledgeController
   }
 }
+
+type Asker = VerifiedSpaceMember & { readonly peer: PeerScope }
 
 type StoredCitation =
   | Extract<KnowledgeCitation, { kind: 'page' | 'session' }>
@@ -74,8 +78,10 @@ export class KnowledgeController extends TypertRemoteService {
     const asker = this.authenticate()
     const question = requireQuestion(request, this.config.maxQuestionChars)
     const resident = this.assistant(asker.spaceId)
+    let stage: RemoteErrorDetailsMap['knowledge/unavailable']['stage'] = 'session-search'
     try {
       const sessions = await this.sessionCitations(asker, question, signal)
+      stage = 'memory-search'
       const facts = await this.factCitations(asker, resident, question, signal)
       const currentFacts = await Promise.all(facts.map(async citation => ({
         citation,
@@ -85,18 +91,19 @@ export class KnowledgeController extends TypertRemoteService {
         signal.throwIfAborted()
         this.assertAsker(asker)
         const currentAssistant = this.assistant(asker.spaceId)
-        if (currentAssistant.id !== resident.id || currentAssistant.charter.revision !== resident.charter.revision) throw unavailable()
+        if (currentAssistant.id !== resident.id || currentAssistant.charter.revision !== resident.charter.revision) throw unavailable('evidence')
         const allowed = allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)
         return [
           ...this.pageCitations(asker, currentAssistant, question),
-          ...sessions.filter(citation => allowed.has(citation.sessionId)),
+          ...(sessions ?? []).filter(citation => allowed.has(citation.sessionId)),
           ...currentFacts.filter(item => item.current && allowed.has(item.citation.sourceSessionId)).map(item => item.citation),
         ]
       }
+      stage = 'evidence'
       const threadId = randomUUID()
       const stored = await this.domain.transaction((tx) => {
         const accepted = collect()
-        const sources = accepted.map(({ excerpt: _excerpt, ...source }) => source)
+        const sources = accepted.map(storeCitation)
         const threads = tx.table('threads')
         const ordered = [...threads.entries()].sort(([, left], [, right]) => left.createdAt - right.createdAt)
         const remove = threads.size - this.config.maxThreads + 1
@@ -110,11 +117,14 @@ export class KnowledgeController extends TypertRemoteService {
       }))
       const published = new Set(collect().map(citation => JSON.stringify(citation)))
       const citations = stored.filter(citation => published.has(JSON.stringify(citation))).map(present)
-      return { threadId, question, answer: citations.map(item => item.excerpt).join('\n\n'), citations }
+      return {
+        spaceId: asker.spaceId, threadId, question, answer: citations.map(item => item.excerpt).join('\n\n'), citations,
+        ...(sessions === null ? { sessionSearchDisabled: true as const } : {}),
+      }
     } catch (error) {
       if (signal.aborted) signal.throwIfAborted()
       if (isAbort(error) || error instanceof RemoteError) throw error
-      throw unavailable()
+      throw unavailable(stage)
     }
   }
 
@@ -131,18 +141,18 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * Create an unassigned private draft task with readable references from the retained thread.
-   * @param request - a single `threadId` field.
+   * Create an unassigned private Inbox draft with readable references from the retained thread.
+   * @param request - thread identity and optional publication language.
    * @param signal - cancellation for this call.
    * @returns the new page id.
    * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
    */
   @Remote
-  makeTask(request: KnowledgeThreadRequest, signal: AbortSignal): Promise<KnowledgeWriteResult> {
+  makeTask(request: KnowledgeTaskRequest, signal: AbortSignal): Promise<KnowledgeWriteResult> {
     return this.write(request, signal, 'task')
   }
 
-  private authenticate(): VerifiedSpaceMember {
+  private authenticate(): Asker {
     const invocation = this.ctx.invocation
     if (invocation === undefined || invocation.peer.signal.aborted) throw unauthenticated()
     const member = this.ctx.verifiedSpaceMember(invocation.peer)
@@ -155,17 +165,23 @@ export class KnowledgeController extends TypertRemoteService {
       throw unauthenticated()
     }
     if (!members.some(item => item.principalId === member.principalId && item.status === 'active')) throw unauthenticated()
-    return member
+    return { ...member, peer: invocation.peer }
   }
 
-  private assertAsker(expected: VerifiedSpaceMember): void {
+  private assertAsker(expected: Asker): void {
     const current = this.authenticate()
-    if (current !== expected) throw unauthenticated()
+    if (current.peer !== expected.peer || current.spaceId !== expected.spaceId || current.principalId !== expected.principalId) {
+      throw unauthenticated()
+    }
   }
 
   private assistant(spaceId: string): ResidentView {
-    const [match, another] = this.ctx.residents.list().filter(resident => safeAssistant(resident, spaceId))
-    if (match === undefined || another !== undefined) throw unavailable()
+    const workforce = this.ctx.get('workforce')
+    const [match, another] = this.ctx.residents.list().filter((resident) => {
+      if (!safeAssistant(resident, spaceId)) return false
+      return (workforce?.record(resident.id)?.state ?? resident.state) === 'active'
+    })
+    if (match === undefined || another !== undefined) throw unavailable('assistant')
     return match
   }
 
@@ -182,7 +198,7 @@ export class KnowledgeController extends TypertRemoteService {
       const revision = this.readablePage(hit.pageId, asker.principalId)
       if (revision === undefined) continue
       citations.push({
-        kind: 'page', pageId: hit.pageId, revisionId: revision.id,
+        kind: 'page', pageId: hit.pageId, revisionId: revision.id, title: hit.title,
         excerpt: revision.text.slice(0, this.config.excerptChars),
       })
     }
@@ -204,14 +220,22 @@ export class KnowledgeController extends TypertRemoteService {
     return { id: pinned.id, text: pinned.text }
   }
 
-  private async sessionCitations(asker: VerifiedSpaceMember, question: string, signal: AbortSignal): Promise<Extract<StoredCitation, { kind: 'session' }>[]> {
+  private async sessionCitations(asker: VerifiedSpaceMember, question: string, signal: AbortSignal):
+  Promise<Extract<StoredCitation, { kind: 'session' }>[] | null> {
     const allowed = allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)
     if (allowed.size === 0) return []
-    const page = await this.ctx.sessionQuery.searchSessions({
-      query: question,
-      sessionFilters: [{ kind: 'id', values: [...allowed].map(id => SessionId(id)) }],
-      limit: this.config.maxSessionHits,
-    }, { signal })
+    let page
+    try {
+      page = await this.ctx.sessionQuery.searchSessions({
+        query: question,
+        sessionFilters: [{ kind: 'id', values: [...allowed].map(id => SessionId(id)) }],
+        limit: this.config.maxSessionHits,
+      }, { signal })
+    } catch (error) {
+      signal.throwIfAborted()
+      if (error instanceof SessionQueryError && error.code === 'SESSION_QUERY_SEARCH_DISABLED') return null
+      throw error
+    }
     signal.throwIfAborted()
     const citations: Extract<StoredCitation, { kind: 'session' }>[] = []
     for (const hit of page.items) {
@@ -243,7 +267,8 @@ export class KnowledgeController extends TypertRemoteService {
   ): Promise<KnowledgeWriteResult> {
     signal.throwIfAborted()
     const asker = this.authenticate()
-    const threadId = requireThreadId(request)
+    const task = kind === 'task' ? requireTaskRequest(request) : undefined
+    const threadId = task?.threadId ?? requireThreadId(request)
     const thread = this.domain.table('threads').get(threadId)
     if (thread?.principalId !== asker.principalId || thread.spaceId !== asker.spaceId) throw notFound()
 
@@ -268,12 +293,16 @@ export class KnowledgeController extends TypertRemoteService {
         const link = contentReferenceLink({ type: 'page', spaceId: asker.spaceId, pageId: source.pageId, revisionId: source.revisionId })
         return `- [Source](${link})`
       }).join('\n')
-      const created = await space.createPage({
-        spaceId: asker.spaceId, actorId: asker.principalId, kind, bodyKind: 'prose', mediaType: 'text/markdown',
-        title: kind === 'content' ? 'Knowledge references' : 'Review knowledge references',
-        text, requestId: `knowledge:${kind}:${threadId}`, audience: 'private',
-        ...(kind === 'task' ? { status: 'draft' as const } : {}),
-      }, authorize)
+      const identity = { spaceId: asker.spaceId, actorId: asker.principalId, requestId: `knowledge:${kind}:${threadId}`, text }
+      const titles = task === undefined ? undefined : publicationTitles[task.language]
+      const created = titles !== undefined
+        ? await space.createInboxDraft({
+          ...identity, title: titles.taskTitle, inboxProjectTitle: titles.inboxTitle,
+          retryTitles: Object.values(publicationTitles).map(item => item.taskTitle),
+        }, authorize)
+        : await space.createPage({
+          ...identity, kind, title: 'Knowledge references', bodyKind: 'prose', mediaType: 'text/markdown', audience: 'private',
+        }, authorize)
       return { pageId: created.page.id }
     } catch (error) {
       if (signal.aborted) signal.throwIfAborted()
@@ -302,8 +331,9 @@ export class KnowledgeController extends TypertRemoteService {
 }
 
 function safeAssistant(resident: ResidentView, spaceId: string): boolean {
-  if (resident.state !== 'active') return false
-  if (resident.charter.role.title !== 'knowledge-assistant') return false
+  if (resident.state !== 'active' && resident.state !== 'probation') return false
+  const role = resident.charter.role.title.trim().toLowerCase()
+  if (role !== 'knowledge-assistant' && role !== 'knowledge assistant') return false
   if (resident.charter.personaPage.spaceId !== spaceId) return false
   if (resident.charter.scopes.some(grant => grant.access !== 'read')) return false
   return !Object.values(resident.charter.autonomy).some(level => level > 1)
@@ -346,6 +376,12 @@ function factCitation(item: MemoryItem, allowed: ReadonlySet<string>, excerptCha
   return { kind: 'fact', factId: item.id, sourceSessionId: session, excerpt: item.statement.slice(0, excerptChars) }
 }
 
+function storeCitation(citation: StoredCitation) {
+  if (citation.kind === 'page') return { kind: citation.kind, pageId: citation.pageId, revisionId: citation.revisionId }
+  const { excerpt: _excerpt, ...reference } = citation
+  return reference
+}
+
 function present(citation: StoredCitation): KnowledgeCitation {
   if (citation.kind === 'fact') return { kind: 'fact', factId: citation.factId, excerpt: citation.excerpt }
   return citation
@@ -379,6 +415,13 @@ function requireThreadId(value: unknown): string {
   return threadId
 }
 
+function requireTaskRequest(value: unknown): { threadId: string; language: KnowledgePublicationLanguage } {
+  if (!plain(value)) throw badRequest()
+  if (exactKeys(value, ['threadId'])) return { threadId: requireThreadId(value), language: 'en' }
+  if (!exactKeys(value, ['threadId', 'language']) || (value.language !== 'en' && value.language !== 'zh')) throw badRequest()
+  return { threadId: requireThreadId({ threadId: value.threadId }), language: value.language }
+}
+
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
 }
@@ -395,8 +438,8 @@ function badRequest(): RemoteError<'knowledge/bad-request'> {
   return new RemoteError('knowledge/bad-request', 'The request is not valid.', {})
 }
 
-function unavailable(): RemoteError<'knowledge/unavailable'> {
-  return new RemoteError('knowledge/unavailable', 'Knowledge answers are unavailable.', {})
+function unavailable(stage: RemoteErrorDetailsMap['knowledge/unavailable']['stage'] = 'publication'): RemoteError<'knowledge/unavailable'> {
+  return new RemoteError('knowledge/unavailable', 'Knowledge answers are unavailable.', { stage })
 }
 
 function forbidden(): RemoteError<'knowledge/forbidden'> {

@@ -1,13 +1,22 @@
 - region "你希望看到多少工作过程？":
+  - complementary:
+    - strong: Cantilune
+    - list:
+      - listitem: 欢迎
+      - listitem: 额度
+      - listitem: 用途
+      - listitem: 过程
+      - listitem: 完成
+    - heading "一分钟完成设置" [level=2]
+    - paragraph: 选择智能体如何与你协作，这些设置之后都可以更改。
   - progressbar "你希望看到多少工作过程？"
-  - strong: Cantilune
-  - text: 4 / 4
+  - text: 4 / 5
   - heading "你希望看到多少工作过程？" [level=1]
   - paragraph: 这只会影响工作过程的展示方式，不会影响 Cantilune 的工作能力。
   - radiogroup "你希望看到多少工作过程？":
     - radio "聚焦结果 只看结果，保持界面简洁明了"
     - radio "关键细节 结果优先，仅展示重要步骤和关键操作"
     - radio "完整过程 查看完整工作过程，方便调试和排查问题" [checked]
-  - button "进入应用"
+  - button "继续"
   - button "上一步"
   - button "跳过"

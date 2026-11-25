@@ -4,27 +4,17 @@
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  background: var(--dsw-alias-bg-base);
+  background: var(--dsx-surface);
 }
 
-/* 76px with its rule: the height of the Sidebar's tab strip and header row
-   (ui-dockkit `.tabStrip` 38px + the pane header's 38px), so the two rules
-   meet at the column edge. The rows add up to it — 10px top inset, the 30px
-   title row, the tab strip's 10px margin, a 16px tab line, and its 9px bottom
-   inset — so no row below may grow past its figure. */
 .header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   flex: none;
   box-sizing: border-box;
-  min-height: 76px;
-  padding: 10px 28px 0 20px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
-}
-
-.header:where(:not(:has(.tabs))) {
-  min-height: 0;
-  padding-bottom: 10px;
+  min-height: 56px;
+  padding: 0 14px 0 20px;
+  background: var(--dsx-surface);
 }
 
 /* Blank Sessions retain navigation controls without conversation title or tabs. */
@@ -39,6 +29,10 @@
 }
 
 /* Only the macOS titlebar needs reserved drag space before a Session exists. */
+:global(html[data-platform='darwin']) .headerSessionless .titleRow {
+  min-height: 40px;
+}
+
 :global(html:not([data-platform='darwin'])) .headerSessionless {
   padding-top: 0;
 }
@@ -47,13 +41,7 @@
   min-height: 0;
 }
 
-/* macOS hiddenInset titlebar: the header block owns the window drag over its
-   own box — title row plus the view tab strip, so the draggable geometry is the
-   header's geometry and no frame band has to match its height. The header marks
-   itself `data-window-drag` (ConversationHeader); below it the title-row clusters
-   subtract their whole boxes, and individual controls are covered by the base.css
-   interactive-element rule. A covering overlay lives beside #root
-   (ui-settings-general), which puts it after this row in document order. */
+/* Interactive controls are excluded from the macOS drag region. */
 :global([data-platform='darwin']) .headerLeading,
 :global([data-platform='darwin']) .headerActions,
 :global([data-platform='darwin']) .headerUtilities,
@@ -97,6 +85,15 @@
   flex: none;
   align-items: center;
   gap: 8px;
+}
+
+.headerLeading:not(:empty) {
+  padding-inline-start: max(0px, calc(var(--dsh-frame-leading-clearance, 0px) - 20px));
+  padding-inline-end: 4px;
+}
+
+.headerLeading:not(:empty) + .titleRow {
+  padding-inline-start: 0;
 }
 
 .crumbs {
@@ -153,6 +150,27 @@ button.crumb:hover {
   cursor: default;
 }
 
+.sessionState {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta);
+  white-space: nowrap;
+}
+
+.needsAttention {
+  padding: 2px 6px;
+  border-radius: calc(var(--dsw-radius-sm) - 3px);
+  background: var(--dsx-warn-soft);
+  color: var(--dsx-warn);
+}
+
+@container (width < 480px) {
+  .sessionState { display: none; }
+}
+
 .headerActions {
   display: flex;
   flex: none;
@@ -172,69 +190,55 @@ button.crumb:hover {
   display: none;
 }
 
-/* The far-right corner seat reaches 16px into the header's 28px right padding,
-   so its control sits past the utilities' edge; it is laid out only while its
-   occupant renders something. Its left margin equals the utilities' 8px gap so
-   the header's trailing controls space evenly. */
 .headerCorner {
   display: flex;
   flex: none;
   align-items: center;
   margin-left: 8px;
-  margin-right: -16px;
 }
 
 .headerCorner:empty {
   display: none;
 }
 
-/* figma Tab_Group 34:11441: 35px strip, gap 36, pad-left 8, tabs bottom-aligned.
-   Positioned above the header's own paint, so the active bar covers the rule. */
 .tabs {
-  grid-column: 1 / -1;
-  position: relative;
-  z-index: 1;
   display: flex;
-  gap: 36px;
-  margin-top: 10px;
-  padding-left: 8px;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: calc(var(--dsw-radius-md) - 1px);
+  background: var(--dsx-sunken);
+  box-shadow: inset 0 0 0 1px var(--dsx-hairline);
 }
 
-/* figma .Tab 34:11442: 13/16 text (figma wt510, rendered 500). The 2px bar
-   reaches 1px past the tab's box to end flush with the header's bottom edge,
-   sitting over the rule. */
 .tab {
-  position: relative;
-  padding: 0 0 9px;
-  border: none;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--dsw-radius-sm) - 1px);
   background: transparent;
-  font-size: 13px;
-  line-height: 16px;
-  font-weight: 500;
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-ui);
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.tab::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
-  border-radius: 2px;
-  background: transparent;
+.tab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
 }
 
-/* Selected tab is blue, not ink: brand-primary resolves to neutral black in
-   this token sheet, so the selected state rides the business blue — the
-   nearest semantic token that stays blue in both themes. */
 .tabActive {
-  color: var(--dsw-alias-state-business-primary);
+  background: var(--dsx-raised);
+  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-xs);
+  color: var(--dsx-text-1);
 }
 
-.tabActive::after {
-  background: var(--dsw-alias-state-business-primary);
+@container (width < 420px) {
+  .headerActions, .headerUtilities { gap: 2px; }
+  .headerUtilities { margin-left: 4px; }
+  .tab { padding-inline: 5px; }
 }
 
 .viewArea {
@@ -378,12 +382,10 @@ button.crumb:hover {
   flex-direction: column;
   min-height: 0;
 
-  /* Shared width axis for the transcript, dock cards, composer, and takeover
-     cards. Main width controls publish the live body width and optional user
-     preference; embedded occurrences override this adaptive axis below. */
+  /* Main width controls publish the default and any saved width within the available column. */
   --dsh-chat-content-width: var(
     --dsh-chat-user-width,
-    clamp(680px, calc(var(--dsh-conversation-column-width, 0px) * 0.64), 920px)
+    var(--dsh-chat-default-width, 688px)
   );
   --dsh-composer-card-max-width: calc(var(--dsh-chat-content-width) + 32px);
   --dsh-composer-side-clearance: 16px;
@@ -447,8 +449,8 @@ button.crumb:hover {
      fade from their own base. */
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--dsw-alias-bg-base) 0%, transparent) 0px,
-    var(--dsw-alias-bg-base) 36px
+    transparent 0px,
+    var(--dsx-surface) 36px
   );
 }
 
@@ -500,55 +502,52 @@ button.crumb:hover {
   left: 0;
 }
 
-/* Hero phase: the composer stack (hero chrome + workspace row + card) is
-   flex-centered in the column; composer phase docks it at the bottom. Flex,
-   NOT absolute+transform: a transform would make this box the containing
-   block for position:fixed descendants (pickers/modals), shrinking them. */
 .composerHero {
   align-self: center;
-  /* figma 75:8208 drew 12 between all three rows; the workspace row now sits
-     8 above the card (its margin-top restores 12 under the hero chrome). */
-  gap: 8px;
-  /* Foot inside the centered box floats the stack a bit above true center. */
-  padding-bottom: 32px;
-  /* Card cap + both clearances: the hero input card lands at exactly the same
-     width as the docked composer at every viewport. */
-  width: min(calc(var(--dsh-composer-card-max-width) + 2 * var(--dsh-composer-side-clearance)), 100%);
-  z-index: 1;
+  gap: 18px;
+  margin-inline: auto;
+  padding-block: 30px calc(48px + var(--dsh-hero-trail-inset, 0px));
+  width: min(100%, calc(720px + 2 * var(--dsh-composer-side-clearance)));
+  --dsh-composer-card-max-width: 720px;
 }
 
 .heroWorkspaceRow {
   display: flex;
   align-items: center;
-  gap: 2px;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
   min-width: 0;
-  margin-top: 4px;
-  /* figma drew px 8; left nudged +12 so the chip's folder glyph lines up
-     closer to the card's inner controls below; right keeps the trailing
-     preset seat off the card edge. */
-  padding: 0 16px 0 20px;
+  margin-bottom: 4px;
+  padding-inline: var(--dsh-composer-side-clearance);
 }
 
-/* Plugin options share the row, pushed to its right edge. */
 .heroOptions {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  min-width: 0;
-  margin-left: auto;
+  gap: 8px;
 }
 
 .heroOptions:empty {
   display: none;
 }
 
-/* Hero: the composer sits inside the session scroll body; center there so
-   the tree seat matches active (sticky footer) without a Root remount. */
-.root[data-phase='hero'] .scrollBody,
-.embeddedBody[data-content-phase='hero'] .scrollBody {
-  justify-content: center;
-  overflow-y: auto;
+/* The blank header keeps its controls above the upper hero margin. */
+.root[data-phase='hero'] .headerBlank {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+}
+
+.root[data-phase='hero'] .scrollBody {
+  margin-inline-end: 0;
+  scrollbar-gutter: stable both-edges;
+}
+
+.root[data-phase='hero'] .composerSeat,
+.embeddedBody[data-content-phase='hero'] .composerSeat {
+  margin-block: auto;
 }
 
 /* Settling (session replaying, hero/docked unknown): keep the composer seat

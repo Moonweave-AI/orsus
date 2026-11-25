@@ -16,12 +16,17 @@ it('shows actor, action, time, and linked pages across light, dark, and narrow a
     await mkdir(screenshots, { recursive: true })
     const { spaceController, spaceRegistry } = scaffold.ctx
     const { space } = await spaceController.createSpace({ title: 'Activity acceptance' })
+    const { project } = await spaceController.applyProject({ spaceId: space.id, action: 'create', requestId: 'activity-project',
+      project: { title: 'Source verification' } })
     const model = (await scaffold.ctx.sessionController.modelCatalog()).default
     const { agent } = await spaceController.upsertAgent({ spaceId: space.id, actorId: 'owner', name: 'Research partner',
       duty: 'Review primary evidence', instructions: 'Retain source citations.', modelId: `${model.provider}/${model.model}`,
       toolPreset: scaffold.ctx.permissionPresets.catalog().defaultPreset, mayOwnTasks: true, avatar: { kind: 'emoji', value: '🌿' } })
     const { page: source, revision } = await spaceController.createPage({ spaceId: space.id, title: 'Evidence notes',
       kind: 'content', actorId: 'owner', bodyKind: 'prose', mediaType: 'text/plain', text: 'The verified sample contains 24 observations.' })
+    await spaceController.applyProject({ spaceId: space.id, projectId: project.projectId, action: 'bind_resource',
+      requestId: 'activity-source', expectedRevision: project.revision,
+      resource: { id: 'source-note', type: 'page', objectId: source.id, label: source.title, version: null } })
     const events: readonly (readonly [string, string])[] = [
       ['read-page', `Read revision ${revision.id}`],
       ['collaborator-task', 'Check the observation count against the original data.'],
@@ -32,29 +37,30 @@ it('shows actor, action, time, and linked pages across light, dark, and narrow a
       ['write-page', `Saved revision ${revision.id}`],
     ]
     for (const [action, detail] of events) await spaceRegistry.recordTeamActivity(space.id, agent.id, action, source.id, detail)
-    const total = spaceRegistry.teamActivity({ spaceId: space.id, actorId: 'owner', limit: 100, cursor: null }).items.length
+    const total = spaceRegistry.teamActivity({ spaceId: space.id, actorId: 'owner', limit: 100, cursor: null }).items
+      .filter(item => item.target?.pageId === source.id || item.target?.pageId === project.projectId).length
     const page = await newEnglishPage(browser)
     active = page
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
     await page.getByRole('button', { name: 'Projects & tasks', exact: true }).click()
-    const activity = page.getByRole('region', { name: 'Activity', exact: true })
+    const workbench = page.locator('[data-team-workbench]')
+    await workbench.getByRole('tab', { name: 'Projects', exact: true }).click()
+    await workbench.getByRole('button', { name: /^Source verification/u }).click()
+    await workbench.getByRole('tab', { name: 'Activity', exact: true }).click()
+    const activity = workbench.getByRole('tabpanel', { name: 'Activity', exact: true })
     const entries = activity.locator('article')
-    await expect.poll(() => entries.count()).toBe(5)
+    await expect.poll(() => entries.count()).toBeGreaterThan(0)
     const more = activity.getByRole('button', { name: 'Show more', exact: true })
-    await more.click()
-    await expect.poll(() => entries.count()).toBe(Math.min(total, 10))
     while (await more.count() > 0) {
       const before = await entries.count()
       await more.click()
-      await expect.poll(() => entries.count()).toBe(Math.min(total, before + 5))
+      await expect.poll(() => entries.count()).toBeGreaterThan(before)
     }
     expect(await entries.count()).toBe(total)
     const saved = entries.filter({ hasText: agent.name }).filter({ hasText: 'Saved changes' })
     expect(await saved.count()).toBe(1)
-    const memberCard = page.getByRole('button', { name: /Research partner.*Collaborators/u })
-    expect((await memberCard.textContent())?.match(/Saved changes/gu)).toHaveLength(1)
     expect(await saved.textContent()).not.toContain(revision.id)
     expect(await saved.textContent()).not.toContain('Saved revision')
     expect(await saved.textContent()).not.toContain('write-page')

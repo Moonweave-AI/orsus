@@ -35,7 +35,10 @@ export interface ManagementError {
 export type RestartReason = 'no-hmr' | 'package-moved' | 'host-module' | 'unmanaged-plugin' | 'module-comparison'
 
 /** One running-profile entry and its persistent control availability. */
-export type PluginInfo = PluginInventoryEntry & (
+export type PluginInfo = PluginInventoryEntry & {
+  /** Services declared by the active Host entry. Omitted when its code is not active. */
+  readonly serviceAccess?: readonly string[]
+} & (
   | { patchId: string; readOnlyReason?: never }
   | { patchId?: never; readOnlyReason: ReadOnlyReason }
 )

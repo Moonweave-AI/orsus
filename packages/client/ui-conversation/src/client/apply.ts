@@ -24,7 +24,7 @@ import type {
 } from './contract/slots.ts'
 import type { InputNotice } from './contract/input.ts'
 import type { ReferenceInsert } from './contract/draft-editor.ts'
-import { createConversationStore, readConversationViewPreference } from './stores.ts'
+import { countSavedConversationDrafts, createConversationStore, readConversationViewPreference } from './stores.ts'
 import { formatFileMention } from '@moonweaveai/dsh-file-reference/grammar'
 import { relativizeToCwd, workspaceTitleOf } from '@moonweaveai/dsh-util-workspace-path'
 import { ConversationController, UnsupportedImageMediaTypeError, isImageMediaType } from './service.ts'
@@ -185,6 +185,15 @@ export function apply(ctx: Context, config: Config = Config({})): void {
   })
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-conversation: dictionaries')
+  if (typeof window !== 'undefined' && window.location.origin === 'dsh-app://app') {
+    const documentWindow = window as Window & { dshConversationDraftCount?: () => number }
+    ctx.effect(() => {
+      documentWindow.dshConversationDraftCount = countSavedConversationDrafts
+      return () => {
+        if (documentWindow.dshConversationDraftCount === countSavedConversationDrafts) delete documentWindow.dshConversationDraftCount
+      }
+    }, 'ui-conversation: Desktop saved draft count')
+  }
   const t = ctx.locale.bind(NS)
   const conversationStore = createConversationStore()
   const submissionPolicy = new ComposerSubmissionPolicy(
@@ -359,6 +368,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
       widthControls: { scope: 'root' },
     },
     inject: (sessionId: SessionId | undefined): ConversationInjected => ({
+      openRecent: (id) => { workspaceNavigation.openSession(id) },
       hooks: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
       },
@@ -422,6 +432,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
         },
         acknowledgeExternalViewRequest: (request) => { uiConversation.acknowledgeViewRequest(sessionId, request) },
         bindDraftPersistence: write => inputHub.shell(sessionId).bindDraftPersistence(write),
+        activateEmbeddedView: (view) => { activateView(sessionId, view) },
         openView,
       }
     },
@@ -440,6 +451,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     locale: NS,
     children: {
       'conversation.session.header.lineage': { kind: 'single', scope: 'session' },
+      'conversation.session.header.title': { kind: 'single', scope: 'session' },
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
       'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
       'conversation.session.header.corner': { kind: 'single', scope: 'session' },

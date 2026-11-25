@@ -28,6 +28,35 @@ export type AgentPresetSettingsKey =
   | 'standardUnavailable'
   | 'close'
   | 'creatorDraft'
+  | 'presetActions'
+  | 'duplicatePreset'
+  | 'editPreset'
+  | 'deletePreset'
+  | 'reviewDeletion'
+  | 'reviewDeletionDescription'
+  | 'presetPrompt.duplicate'
+  | 'presetPrompt.edit'
+  | 'presetPrompt.override'
+  | 'presetPrompt.delete'
+  | 'presetPrompt.create'
+  | 'newPreset'
+  | 'presetName'
+  | 'presetDescription'
+  | 'presetInstructions'
+  | 'reviewPreset'
+  | 'reviewPresetDescription'
+  | 'savePreset'
+  | 'savePresetFailed'
+  | 'editManaged'
+  | 'copyName'
+  | 'deleteManagedDescription'
+  | 'instructionsDescription'
+  | 'presetTools'
+  | 'presetDefaults'
+  | 'presetTool.read'
+  | 'presetTool.edit'
+  | 'presetTool.search'
+  | 'cancel'
   | 'createPlugin'
   | 'createPluginDescription'
   | 'createPluginChecking'
@@ -71,6 +100,35 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   close: 'Close',
 
   creatorDraft: 'Let the agent help me create a preset',
+  presetActions: 'Actions for {name}',
+  duplicatePreset: 'Duplicate',
+  editPreset: 'Edit with Creator',
+  deletePreset: 'Delete preset',
+  reviewDeletion: 'Open in Creator',
+  reviewDeletionDescription: 'Open a Creator draft to review removing {name} from the profile.',
+  'presetPrompt.duplicate': 'Help me duplicate the agent preset with ID {id}. Inspect its loaded declaration and ask for a new unique ID and name before editing the profile. Keep the original preset and the current default unchanged.',
+  'presetPrompt.edit': 'Help me edit the custom agent preset with ID {id}. Inspect its loaded declaration and ask what I want to change before editing the profile.',
+  'presetPrompt.override': 'Help me customize the built-in agent preset with ID {id} in this profile. Inspect its loaded declaration and ask what I want to change. Prepare a profile-local override that leaves the shipped preset declaration intact, and ask before applying it.',
+  'presetPrompt.delete': 'Help me remove the custom agent preset with ID {id} from this profile. First confirm that the ID is custom and is not the default, then check for references. Describe the exact changes and ask before applying them.',
+  'presetPrompt.create': 'Help me author a custom agent preset for this profile from the following requirements. Check the tools, model, and permission options in this profile and ask before applying the configuration.\n\n{spec}',
+  newPreset: 'New preset',
+  presetName: 'Name',
+  presetDescription: 'Description',
+  presetInstructions: 'Instructions',
+  reviewPreset: 'Open in Creator',
+  reviewPresetDescription: 'Creator uses these fields to draft a preset and checks which models, permissions, and tools this profile supports.',
+  savePreset: 'Save preset',
+  savePresetFailed: 'Could not save. Copy your edits before reopening the form to load the latest settings.',
+  editManaged: 'Edit preset',
+  copyName: 'Copy of {name}',
+  deleteManagedDescription: 'Remove {name} from this profile?',
+  instructionsDescription: 'These instructions are added to the system prompt in sessions that use this preset.',
+  presetTools: 'Tools',
+  presetDefaults: 'The session uses its usual model and permission settings.',
+  'presetTool.read': 'Read files',
+  'presetTool.edit': 'Edit files',
+  'presetTool.search': 'Search files',
+  cancel: 'Cancel',
   createPlugin: 'Let the agent create a plugin',
   createPluginDescription: 'Enter Creator mode and make your own DSH plugin',
   createPluginChecking: 'Checking whether Creator mode is available',
@@ -112,6 +170,35 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   close: '关闭',
 
   creatorDraft: '让 Agent 帮我创建预设模式',
+  presetActions: '{name}的操作',
+  duplicatePreset: '复制',
+  editPreset: '用 Creator 编辑',
+  deletePreset: '删除预设',
+  reviewDeletion: '在 Creator 中打开',
+  reviewDeletionDescription: '打开 Creator 草稿，确认如何从配置中移除「{name}」。',
+  'presetPrompt.duplicate': '请帮我复制 ID 为 {id} 的 Agent 预设。先查看当前载入的声明，询问新的唯一 ID 和名称，再修改配置。保留原预设和当前默认值。',
+  'presetPrompt.edit': '请帮我编辑 ID 为 {id} 的自定义 Agent 预设。先查看当前载入的声明，询问我要修改哪些内容，再修改配置。',
+  'presetPrompt.override': '请帮我在当前配置中自定义 ID 为 {id} 的内置 Agent 预设。先查看当前载入的声明，并询问我要修改哪些内容。准备仅影响当前配置的覆盖项，保留产品随附的预设声明，并在应用前征求确认。',
+  'presetPrompt.delete': '请帮我从当前配置中移除 ID 为 {id} 的自定义 Agent 预设。先核实它是自定义预设且并非默认预设，再检查是否有其他引用。说明具体修改内容，并在应用前征求确认。',
+  'presetPrompt.create': '请根据以下要求帮我为当前配置编写自定义 Agent 预设。核实当前配置可用的工具、模型和权限选项，并在应用配置前征求确认。\n\n{spec}',
+  newPreset: '新建预设',
+  presetName: '名称',
+  presetDescription: '描述',
+  presetInstructions: '指令',
+  reviewPreset: '在 Creator 中打开',
+  reviewPresetDescription: 'Creator 会用这些内容起草预设，并核实当前配置支持的模型、权限和工具。',
+  savePreset: '保存预设',
+  savePresetFailed: '无法保存。请先复制已输入的内容，再重新打开表单以加载最新设置。',
+  editManaged: '编辑预设',
+  copyName: '{name}的副本',
+  deleteManagedDescription: '从当前配置删除「{name}」？',
+  instructionsDescription: '会追加到使用此预设的会话的系统提示词中。',
+  presetTools: '工具',
+  presetDefaults: '会话沿用当前模型和权限设置。',
+  'presetTool.read': '读取文件',
+  'presetTool.edit': '编辑文件',
+  'presetTool.search': '搜索',
+  cancel: '取消',
   createPlugin: '让 Agent 创建插件',
   createPluginDescription: '进入创造模式，制作属于你的 DSH 插件',
   createPluginChecking: '正在确认创造模式是否可用',

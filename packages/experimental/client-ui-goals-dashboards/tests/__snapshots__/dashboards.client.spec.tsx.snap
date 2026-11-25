@@ -2,100 +2,75 @@
 
 exports[`dashboard reading > records the card layout 1`] = `
 <DocumentFragment>
-  <article
-    class="page"
+  <div
+    class="page wide page"
   >
     <header
-      class="heading"
+      class="header"
     >
-      <h1>
-        Dashboards
-      </h1>
-      <div
-        class="headerActions"
+      <button
+        class="back"
+        type="button"
       >
-        <button
-          aria-label="Refresh"
-          class="button ghost sm"
-          type="button"
+        Dashboards
+      </button>
+      <div
+        class="titleRow"
+      >
+        <div
+          class="titles"
         >
-          <svg
-            aria-hidden="true"
-            data-content="adb68519"
-            fill="none"
-            height="16"
-            stroke-width="1"
-            viewBox="0 0 16 16"
-            width="16"
-            xmlns="http://www.w3.org/2000/svg"
-          />
-        </button>
+          <h1
+            class="title"
+          >
+            Operations
+          </h1>
+          <div
+            class="subtitle"
+          >
+            Private
+          </div>
+        </div>
+        <div
+          class="actions"
+        >
+          <div
+            class="headerActions"
+          >
+            <button
+              aria-label="Refresh"
+              class="button ghost sm"
+              type="button"
+            >
+              <svg
+                aria-hidden="true"
+                data-content="adb68519"
+                fill="none"
+                height="16"
+                stroke-width="1"
+                viewBox="0 0 16 16"
+                width="16"
+                xmlns="http://www.w3.org/2000/svg"
+              />
+            </button>
+          </div>
+        </div>
       </div>
     </header>
     <div
-      aria-label="Choose a dashboard"
-      class="tabs tabs"
-      data-appearance="line"
-      role="tablist"
-      style="grid-template-columns: repeat(1, minmax(0, 1fr));"
+      class="body"
     >
-      <span
-        aria-hidden="true"
-        class="indicator"
-        style="width: calc(1 * (100% - 8px)); transform: translateX(0%);"
-      />
-      <button
-        aria-controls=":r12:-panel"
-        aria-selected="true"
-        class="pill interactive tab"
-        id=":r12:-dash"
-        role="tab"
-        tabindex="0"
-        type="button"
+      <section
+        aria-label="Summary"
+        class="summary"
       >
-        Operations
-      </button>
-    </div>
-    <form
-      class="create"
-    >
-      <span
-        class="wrap"
-      >
-        <input
-          aria-label="Dashboard title"
-          class="input"
-          placeholder="Dashboard title"
-          value=""
-        />
-      </span>
-      <button
-        class="button primary sm"
-        disabled=""
-        type="submit"
-      >
-        <svg
-          aria-hidden="true"
-          data-content="b713fe59"
-          fill="none"
-          height="14"
-          stroke-width="1"
-          viewBox="0 0 16 16"
-          width="14"
-          xmlns="http://www.w3.org/2000/svg"
-        />
-        Create dashboard
-      </button>
-    </form>
-    <section
-      aria-labelledby=":r12:-dash"
-      id=":r12:-panel"
-      role="tabpanel"
-    >
-      <div
+        <p>
+          Shipped the work.
+        </p>
+      </section>
+      <section
         aria-label="Dashboard cards"
         class="cards"
-        role="group"
       >
         <section
           aria-labelledby="dashboard-card-metric"
@@ -107,7 +82,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Open tasks
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Metric
           </p>
           <p>
@@ -124,7 +101,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Zero
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Metric
           </p>
           <p>
@@ -141,7 +120,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Blank metric
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Metric
           </p>
           <p>
@@ -158,7 +139,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Missing metric
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Metric
           </p>
           <p>
@@ -175,7 +158,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Down metric
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Metric
           </p>
           <p>
@@ -192,16 +177,39 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Trend
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Line
           </p>
-          <svg
-            aria-label="Trend line for Trend"
-            class="line"
-            data-content="a29c0666"
-            role="img"
-            viewBox="0 0 100 40"
-          />
+          <figure
+            class="figure"
+          >
+            <svg
+              aria-label="Trend line for Trend"
+              class="line"
+              data-content="26fc37e6"
+              preserveAspectRatio="none"
+              role="img"
+              viewBox="0 0 100 40"
+            />
+            <figcaption
+              class="chartLabels"
+            >
+              <span>
+                A
+                <b>
+                  1
+                </b>
+              </span>
+              <span>
+                B
+                <b>
+                  2
+                </b>
+              </span>
+            </figcaption>
+          </figure>
         </section>
         <section
           aria-labelledby="dashboard-card-flat"
@@ -213,16 +221,33 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Flat
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Line
           </p>
-          <svg
-            aria-label="Trend line for Flat"
-            class="line"
-            data-content="e7a1f874"
-            role="img"
-            viewBox="0 0 100 40"
-          />
+          <figure
+            class="figure"
+          >
+            <svg
+              aria-label="Trend line for Flat"
+              class="line"
+              data-content="47332e6a"
+              preserveAspectRatio="none"
+              role="img"
+              viewBox="0 0 100 40"
+            />
+            <figcaption
+              class="chartLabels"
+            >
+              <span>
+                A
+                <b>
+                  0
+                </b>
+              </span>
+            </figcaption>
+          </figure>
           <p>
             The sample is capped.
           </p>
@@ -237,7 +262,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Empty line
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Line
           </p>
         </section>
@@ -251,7 +278,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Line down
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Line
           </p>
           <p>
@@ -268,16 +297,17 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Bars
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Bar
           </p>
           <ul
             class="series"
           >
-            <li>
-              <span>
-                Run
-              </span>
+            <li
+              class="barRow"
+            >
               <span
                 class="track"
               >
@@ -287,13 +317,15 @@ exports[`dashboard reading > records the card layout 1`] = `
                 />
               </span>
               <span>
+                Run
+              </span>
+              <span>
                 2
               </span>
             </li>
-            <li>
-              <span>
-                Wait
-              </span>
+            <li
+              class="barRow"
+            >
               <span
                 class="track"
               >
@@ -301,6 +333,9 @@ exports[`dashboard reading > records the card layout 1`] = `
                   class="bar"
                   style="width: 0%;"
                 />
+              </span>
+              <span>
+                Wait
               </span>
               <span>
                 0
@@ -321,16 +356,17 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Bars open
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Bar
           </p>
           <ul
             class="series"
           >
-            <li>
-              <span>
-                Run
-              </span>
+            <li
+              class="barRow"
+            >
               <span
                 class="track"
               >
@@ -338,6 +374,9 @@ exports[`dashboard reading > records the card layout 1`] = `
                   class="bar"
                   style="width: 100%;"
                 />
+              </span>
+              <span>
+                Run
               </span>
               <span>
                 1
@@ -355,7 +394,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Bars down
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Bar
           </p>
           <p>
@@ -372,32 +413,49 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Shares
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Pie
           </p>
-          <ul
-            class="series"
+          <div
+            class="distribution"
           >
-            <li>
-              <span>
-                Run
-              </span>
-              <span>
-                50%
-              </span>
-            </li>
-            <li>
-              <span>
-                Wait
-              </span>
-              <span>
-                50%
-              </span>
-            </li>
-            <li>
-              The sample is capped.
-            </li>
-          </ul>
+            <span
+              class="donut"
+              role="presentation"
+              style="--card-distribution: conic-gradient(var(--dsx-accent-fill) 0% 50%, var(--dsx-info-dot) 50% 100%);"
+            />
+            <ul
+              class="series"
+            >
+              <li>
+                <span
+                  class="pieLegend"
+                  style="--dot-color: var(--dsx-accent-fill);"
+                >
+                  Run
+                </span>
+                <span>
+                  50%
+                </span>
+              </li>
+              <li>
+                <span
+                  class="pieLegend"
+                  style="--dot-color: var(--dsx-info-dot);"
+                >
+                  Wait
+                </span>
+                <span>
+                  50%
+                </span>
+              </li>
+              <li>
+                The sample is capped.
+              </li>
+            </ul>
+          </div>
         </section>
         <section
           aria-labelledby="dashboard-card-pie-zero"
@@ -409,21 +467,30 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Empty pie
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Pie
           </p>
-          <ul
-            class="series"
+          <div
+            class="distribution"
           >
-            <li>
-              <span>
-                None
-              </span>
-              <span>
-                0%
-              </span>
-            </li>
-          </ul>
+            <ul
+              class="series"
+            >
+              <li>
+                <span
+                  class="pieLegend"
+                  style="--dot-color: var(--dsx-accent-fill);"
+                >
+                  None
+                </span>
+                <span>
+                  0%
+                </span>
+              </li>
+            </ul>
+          </div>
         </section>
         <section
           aria-labelledby="dashboard-card-pie-down"
@@ -435,7 +502,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Pie down
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Pie
           </p>
           <p>
@@ -452,7 +521,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Tasks
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Tasks
           </p>
           <ul
@@ -495,7 +566,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Open list
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Tasks
           </p>
           <ul
@@ -512,7 +585,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Burn
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Burndown
           </p>
           <ul
@@ -549,7 +624,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Burn open
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Burndown
           </p>
           <ul
@@ -583,7 +660,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Load
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Workload
           </p>
           <ul
@@ -623,7 +702,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Load cap
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Workload
           </p>
           <ul
@@ -655,7 +736,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Staff
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Workforce
           </p>
           <ul
@@ -689,7 +772,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Staff down
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Workforce
           </p>
           <p>
@@ -706,7 +791,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Radar
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Signals
           </p>
           <ul
@@ -747,7 +834,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Radar open
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Signals
           </p>
           <ul
@@ -764,7 +853,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Radar down
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Signals
           </p>
           <p>
@@ -781,17 +872,30 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Summary
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Agent summary
           </p>
           <p>
             Shipped the work.
           </p>
-          <p>
-            Author ada
-          </p>
-          <p>
-            2026-01-02T03:04:05.006Z
+          <p
+            class="summaryByline"
+          >
+            <span>
+              Author Ada
+            </span>
+            <span
+              aria-hidden="true"
+            >
+              ·
+            </span>
+            <time
+              datetime="2026-01-02T03:04:05.006Z"
+            >
+              Jan 2, 2026, 3:04 AM UTC
+            </time>
           </p>
           <ul
             class="series"
@@ -840,7 +944,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Embed
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Page
           </p>
           <p>
@@ -857,7 +963,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Embed blank
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Page
           </p>
           <p>
@@ -874,7 +982,9 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Embed hide
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Page
           </p>
           <p>
@@ -891,15 +1001,17 @@ exports[`dashboard reading > records the card layout 1`] = `
           >
             Embed miss
           </h2>
-          <p>
+          <p
+            class="cardKind"
+          >
             Page
           </p>
           <p>
             Missing
           </p>
         </section>
-      </div>
-    </section>
-  </article>
+      </section>
+    </div>
+  </div>
 </DocumentFragment>
 `;

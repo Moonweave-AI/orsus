@@ -123,7 +123,7 @@ function LaterMenu({ onPick, onDone, disabled, size = 'md', side = 'top' }: { on
     <Button size={size} variant="ghost" icon={<IconClock size={14} />} disabled={disabled} aria-label={t('inbox.action.later')} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen((o) => !o) }} />
   )
   return (
-    <Menu open={open} anchor={<Tooltip label={disabled ? t('inbox.detail.laterMissing') : t('inbox.action.later')}>{disabled ? <span>{trigger}</span> : trigger}</Tooltip>} onClose={() => { setOpen(false) }} side={side} align="end"
+    <Menu open={open} anchor={<Tooltip label={disabled ? t('inbox.detail.laterMissing') : t('inbox.action.later')} shortcutKeys={disabled ? undefined : ['H']}>{disabled ? <span>{trigger}</span> : trigger}</Tooltip>} onClose={() => { setOpen(false) }} side={side} align="end"
       items={[{ type: 'label', id: 'l', text: t('inbox.later.label') }, ...presets.map((p) => ({ id: p.id, label: t(`inbox.later.${p.id}`), icon: <IconClock size={14} /> })), ...(onDone ? [{ type: 'separator' as const, id: 'sep' }, { id: 'done', label: t('inbox.action.done'), icon: <IconCheck size={14} /> }] : [])]}
       onSelect={(id) => { if (id === 'done') { setOpen(false); onDone?.(); return } const p = presets.find((x) => x.id === id); setOpen(false); if (p) onPick(p.hours, t(`inbox.later.${p.id}`)) }} />
   )
@@ -165,7 +165,7 @@ function Detail({ item, onAct, onLater, onReopen, onBack }: { item: InboxItem; o
       </header>
       <p className={css.summary}>{loc(item.summary, lang)}</p>
       <Evidence item={item} />
-      {ref && REF_ROUTE[ref.type] && refType && <section className={css.section}><Button variant="ghost" icon={<IconArrowRight size={14} />} onClick={() => { navigate(REF_ROUTE[refType]?.(ref.id) ?? ROUTES.home) }}>{t(`inbox.ref.${refType}`)}</Button></section>}
+      {ref && REF_ROUTE[ref.type] && refType && <section className={css.section}><Button variant="ghost" icon={<IconArrowRight size={14} />} onClick={() => { const dest = REF_ROUTE[refType]?.(ref.id) ?? ROUTES.home; const sep = dest.includes('?') ? '&' : '?'; navigate(`${dest}${sep}from=${encodeURIComponent('/inbox/' + item.id)}`) }}>{t(`inbox.ref.${refType}`)}</Button></section>}
       <section className={css.section}>
         <h3 className={css.h3}>{t('inbox.detail.replies')}</h3>
         {item.replies.length === 0 ? <p className={css.muted}>{t('inbox.detail.replyEmpty')}</p> : (

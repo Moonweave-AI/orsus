@@ -34,6 +34,7 @@ export type FontSettingsGroupProps =
 export function FontSettingsGroup({ setFontFamily, setFontSize, ...shared }: FontSettingsGroupProps) {
   const [open, setOpen] = useState(false)
   const regionId = useId()
+  const textSize = shared.useStore(state => state.fontSizes.text)
   const family = (role: FontRole) => (
     <FontFamilyRow {...shared} role={role} setFontFamily={(value) => { setFontFamily(role, value) }} />
   )
@@ -41,11 +42,15 @@ export function FontSettingsGroup({ setFontFamily, setFontSize, ...shared }: Fon
     <FontSizeRow {...shared} role={role} expander={expander} setFontSize={(px) => { setFontSize(role, px) }} />
   )
   return (
-    <div className={css.group}>
+    <div className={css.group} data-full-page={shared.fullPage || undefined}>
       {size('text', { open, controls: regionId, onToggle: () => { setOpen(value => !value) } })}
+      {shared.fullPage && <>
+        {family('text')}
+        <p className={css.preview} style={{ fontSize: textSize }}>{shared.t('font.preview')}</p>
+      </>}
       {open && (
         <div id={regionId}>
-          {family('text')}
+          {!shared.fullPage && family('text')}
           {family('code')}
           {size('code')}
           {family('terminal')}

@@ -13,6 +13,17 @@ afterEach(async () => {
 const aggregate = (patch: Record<string, unknown> = {}): KeyResultBinding =>
   ({ kind: 'record-aggregate', source: BindingSourceId('deals'), op: 'sum', property: 'amount', ...patch })
 
+it('stores a note at the same value and rechecks the current objective before writing', async () => {
+  const h = await boot()
+  const objectiveRow = await objective(h)
+  const result = await keyResult(h, objectiveRow.id)
+  await expect(h.objectives.recordValue(result.id, result.current, ada, { authorize() { throw new Error('Permission changed') } }))
+    .rejects.toThrow('Permission changed')
+  expect(h.objectives.keyResult(result.id)?.history).toEqual([])
+  const saved = await h.objectives.recordValue(result.id, result.current, ada, { note: 'Verified the count' })
+  expect(saved.history).toMatchObject([{ value: result.current, note: 'Verified the count' }])
+})
+
 describe('creating key results', () => {
   it('defaults to a manual key result at the target start with weight 1', async () => {
     const h = await boot()

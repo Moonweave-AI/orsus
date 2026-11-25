@@ -134,7 +134,8 @@
     "react-dom": "^18.2.0",
     "shiki": "^4.4.3",
     "yaml": "^2.9.1",
-    "@moonweaveai/dsh-project-graph": "workspace:*"
+    "@moonweaveai/dsh-project-graph": "workspace:*",
+    "@moonweaveai/dsh-client-ui-sidebar-files": "workspace:*"
   },
   "files": [
     "locale/*.json",

@@ -19,20 +19,30 @@ import type { ComposerBlock, ComposerBlocks } from '../contract/composer-blocks.
 /** The per-session composer-block registry (one instance per plugin fiber). */
 export class ComposerBlockRegistry implements ComposerBlocks {
   private readonly stores = new Map<SessionId, SnapshotStore<ComposerBlock | undefined>>()
+  private readonly sessionBlocks = new Map<SessionId, ComposerBlock>()
+  private readonly sharedBlocks = new Set<ComposerBlock>()
+
+  /** @inheritdoc */
+  guard(block: ComposerBlock): () => void {
+    const owned = { ...block }
+    this.sharedBlocks.add(owned)
+    this.refresh()
+    return () => { if (this.sharedBlocks.delete(owned)) this.refresh() }
+  }
 
   /** @inheritdoc */
   set(sessionId: SessionId, block: ComposerBlock | undefined): void {
-    const store = this.storeFor(sessionId)
-    const current = store.getSnapshot()
-    if (current?.reason === block?.reason) return
-    store.set(block)
+    if (this.sessionBlocks.get(sessionId)?.reason === block?.reason) return
+    if (block === undefined) this.sessionBlocks.delete(sessionId)
+    else this.sessionBlocks.set(sessionId, block)
+    this.storeFor(sessionId).set(this.resolve(sessionId))
   }
 
   /** @inheritdoc */
   storeFor(sessionId: SessionId): SnapshotStore<ComposerBlock | undefined> {
     const existing = this.stores.get(sessionId)
     if (existing !== undefined) return existing
-    const created = createSnapshotStore<ComposerBlock | undefined>(undefined)
+    const created = createSnapshotStore(this.resolve(sessionId))
     this.stores.set(sessionId, created)
     return created
   }
@@ -40,5 +50,14 @@ export class ComposerBlockRegistry implements ComposerBlocks {
   /** @inheritdoc */
   forget(sessionId: SessionId): void {
     this.stores.delete(sessionId)
+    this.sessionBlocks.delete(sessionId)
+  }
+
+  private resolve(sessionId: SessionId): ComposerBlock | undefined {
+    return this.sharedBlocks.values().next().value ?? this.sessionBlocks.get(sessionId)
+  }
+
+  private refresh(): void {
+    for (const [id, store] of this.stores) store.set(this.resolve(id))
   }
 }

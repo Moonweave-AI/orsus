@@ -4,7 +4,7 @@ import z from '@moonweaveai/schemastery'
 import { isVolatile } from '@moonweaveai/cosmokit'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/dsh-timeout'
 import type { LaunchEnvironmentSnapshot } from '@moonweaveai/dsh-launch-environment'
-import { catalogModelFields, cantiluneConfigFields, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
+import { catalogModelFields, cantiluneConfigFields, modelListingEndpoint, resolveAdapterOptions } from '@moonweaveai/dsh-llm-cantilune'
 import type { Config as ProtocolConfig, CantiluneCatalogModel, Options as ProtocolOptions, ResolvedCantiluneOptions } from '@moonweaveai/dsh-llm-cantilune'
 
 /** Default deadline of one model-listing request and of a first-use wait. */
@@ -79,11 +79,6 @@ export function plainAccountOptions(config: Config): AccountOptions {
   return Object.fromEntries(Object.entries(config).map(([key, value]) => [key, isVolatile(value) ? value.get() : value]))
 }
 
-/** The listing endpoint: `/models` at the Messages origin, the only origin that receives the account token. */
-function listingEndpoint(baseURL: string): string {
-  return new URL('/models', new URL(baseURL).origin).href
-}
-
 /** Keep an override's declared fields: parsed configuration carries unset fields as `undefined` and unset arrays as `[]`. */
 function resolveOverride(id: string, override: Readonly<Record<string, unknown>>): ModelOverride {
   if (id.length === 0) throw new Error('llm-cantilune-account: modelOverrides keys must be non-empty model ids')
@@ -128,7 +123,7 @@ export function resolveAccountOptions(options: AccountOptions, environment?: Lau
   const protocol = resolveAdapterOptions(protocolOptions, environment)
   return {
     protocol,
-    catalog: { url: listingEndpoint(protocol.baseURL), timeoutMs: modelsTimeoutMs, maxAgeMs: modelsMaxAgeMs },
+    catalog: { url: modelListingEndpoint(protocol.baseURL), timeoutMs: modelsTimeoutMs, maxAgeMs: modelsMaxAgeMs },
     modelOverrides: Object.fromEntries(Object.entries(modelOverrides).map(([id, override]) => [id, resolveOverride(id, override)])),
   }
 }

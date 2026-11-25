@@ -1,6 +1,6 @@
 /** Authenticated Remote operations for account UI consumers. */
 import { Context } from '@moonweaveai/cordis'
-import { Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import { isRunningAccountTask } from '@moonweaveai/dsh-cantilune-account'
 import type {} from '@moonweaveai/dsh-agent'
 import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId } from '@moonweaveai/dsh-cantilune-account/types'
@@ -101,6 +101,32 @@ export class AccountController extends TypertRemoteService {
   @Remote
   signInWithPassword(client: AccountClientMetadata, callbackOrigin: string, loginSource: 'web' | 'desktop', email: string, password: string): Promise<AccountView> {
     return this.ctx.cantiluneAccount.signInWithPassword(client, callbackOrigin, loginSource, email, password)
+  }
+  /**
+   * Request a password reset challenge for an email address.
+   * @param email - account email address to send reset instructions to.
+   * @returns confirmation timestamp and retry cooldown seconds.
+   */
+  @Remote
+  async requestPasswordReset(email: string): Promise<{ readonly sent: true; readonly cooldownSeconds: number }> {
+    const trimmed = email.trim().toLowerCase()
+    if (!trimmed.includes('@') || trimmed.length < 5) {
+      throw new RemoteError('gateway/bad-request', 'A valid email address is required.', {})
+    }
+    return this.ctx.cantiluneAccount.requestPasswordReset(trimmed)
+  }
+  /**
+   * Complete a password reset using a reset token and a new password.
+   * @param token - reset token received by the account holder.
+   * @param newPassword - replacement password (minimum 8 characters).
+   * @returns confirmation that the password was updated.
+   */
+  @Remote
+  async resetPassword(token: string, newPassword: string): Promise<{ readonly reset: true }> {
+    if (token.trim().length === 0 || newPassword.length < 8) {
+      throw new RemoteError('gateway/bad-request', 'A valid reset token and a password of at least 8 characters are required.', {})
+    }
+    return this.ctx.cantiluneAccount.resetPassword(token, newPassword)
   }
   /**
    * Start Google, GitHub, or Apple proof, then the same service-grant authorization.

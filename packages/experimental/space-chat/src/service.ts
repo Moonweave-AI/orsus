@@ -15,9 +15,9 @@ import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { SpaceChatError } from './errors.ts'
 import { chatSource, frameChatMessage } from './frame.ts'
-import type { chatChannelDomainSpec, chatMessageDomainSpec } from './schema.ts'
+import type { chatChannelDomainSpec, chatMessageDomainSpec, chatReadDomainSpec } from './schema.ts'
 import {
-  ChannelId, ChatMessageId,
+  ChannelId, ChatAttachmentId, ChatMessageId,
   type ChatChannel, type ChatDelivery, type ChatMessage, type ChatRef, type ChatTaskStore,
   type ChatDeliveryMode, type ChatFailurePhase, type ConvertToTaskResult, type CreateChannelRequest, type PostedChat,
   type PostMessageRequest,
@@ -27,6 +27,7 @@ import type { BusThread, SendReceipt } from '@moonweaveai/dsh-experimental-agent
 
 type ChannelDomain = Domain<typeof chatChannelDomainSpec>
 type MessageDomain = Domain<typeof chatMessageDomainSpec>
+type ReadDomain = Domain<typeof chatReadDomainSpec>
 
 const MENTION = /@(agent|human):(\S+)/g
 
@@ -40,6 +41,7 @@ export class SpaceChat implements SpaceChatService {
   /**
    * @param channelDomain - open `chat_channel` domain.
    * @param messageDomain - open `chat_message` domain.
+   * @param readDomain - open `chat_read` domain.
    * @param residents - resident threads that receive chat deliveries.
    * @param bus - agent bus for projection and card actions.
    * @param clock - clock for timestamps.
@@ -51,6 +53,7 @@ export class SpaceChat implements SpaceChatService {
   constructor(
     private readonly channelDomain: ChannelDomain,
     private readonly messageDomain: MessageDomain,
+    private readonly readDomain: ReadDomain,
     private readonly residents: ResidentService,
     private readonly bus: AgentBusService,
     private readonly clock: Clock,
@@ -77,6 +80,7 @@ export class SpaceChat implements SpaceChatService {
     const channel: ChatChannel = {
       id: ChannelId(`channel-${this.createId()}`),
       scope: request.scope,
+      ...(request.topic?.trim() ? { topic: request.topic.trim() } : {}),
       members,
       ...(request.projectionOf === undefined ? {} : { projectionOf: request.projectionOf }),
     }
@@ -98,7 +102,9 @@ export class SpaceChat implements SpaceChatService {
     this.assertRunning()
     const channel = this.requireChannel(request.channelId)
     this.assertMember(channel, author)
-    const content = requireText(request.content, 'content-invalid', 'content must not be empty.')
+    const attachments = request.attachments?.map((file, index) => ({ ...file, id: ChatAttachmentId(String(index + 1)) }))
+    const referenceUrls = request.referenceUrls
+    const content = attachments?.length || referenceUrls?.length ? request.content : requireText(request.content, 'content-invalid', 'content must not be empty.')
     const refs = this.refsOf(request.refs)
     const message: ChatMessage = {
       id: ChatMessageId(`msg-${this.createId()}`),
@@ -106,6 +112,8 @@ export class SpaceChat implements SpaceChatService {
       author,
       content,
       refs,
+      ...(referenceUrls?.length ? { referenceUrls } : {}),
+      ...(attachments?.length ? { attachments } : {}),
       createdAt: this.clock.now().getTime(),
     }
     const known = new Set(this.residents.list().filter(resident => resident.state !== 'archived').map(resident => resident.id))
@@ -118,9 +126,16 @@ export class SpaceChat implements SpaceChatService {
     await this.messageDomain.table('message').put(message.id, message)
     const deliveries: ChatDelivery[] = []
     for (const resident of targets) {
-      deliveries.push(await this.deliverResident(message, channel, resident, mentionedSet.has(resident)))
+      const delivery = await this.deliverResident(message, channel, resident, mentionedSet.has(resident))
+      deliveries.push(delivery)
+      if (delivery.status === 'delivered') {
+        const { sessionId, via } = delivery
+        await this.messageDomain.table('message').update(message.id, current => ({
+          ...current, runs: [...(current.runs ?? []), { resident, sessionId, via }],
+        }))
+      }
     }
-    return { message, trigger, deliveries }
+    return { message: this.requireMessage(message.id), trigger, deliveries }
   }
 
   messages(channelId: ChannelId, actor: MemberRef): readonly ChatMessage[] {
@@ -129,7 +144,46 @@ export class SpaceChat implements SpaceChatService {
     return [...this.messageDomain.table('message').entries()]
       .map(([, message]) => message)
       .filter(message => message.channelId === channelId)
-      .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id))
+      .sort(compareMessages)
+  }
+
+  unreadCounts(actor: Extract<MemberRef, { kind: 'human' }>): ReadonlyMap<ChannelId, number> {
+    const counts = new Map<ChannelId, number>()
+    const positions = new Map<ChannelId, ChatMessage | undefined>()
+    const reads = this.readDomain.table('cursor')
+    const messages = this.messageDomain.table('message')
+    for (const channel of this.channels(actor)) {
+      counts.set(channel.id, 0)
+      const cursor = reads.get(readPositionKey(channel.id, actor.principal))
+      positions.set(channel.id, cursor === undefined ? undefined : messages.get(cursor))
+    }
+    for (const [, message] of messages.entries()) {
+      const count = counts.get(message.channelId)
+      if (count === undefined || memberKey(message.author) === memberKey(actor)) continue
+      const position = positions.get(message.channelId)
+      if (position === undefined || compareMessages(message, position) > 0) counts.set(message.channelId, count + 1)
+    }
+    return counts
+  }
+
+  async markRead(
+    channelId: ChannelId, through: ChatMessageId, actor: Extract<MemberRef, { kind: 'human' }>, authorize?: () => void,
+  ): Promise<number> {
+    this.assertRunning()
+    this.assertMember(this.requireChannel(channelId), actor)
+    const message = this.requireMessage(through)
+    if (message.channelId !== channelId) throw new SpaceChatError('message-not-found', 'The read position is not in this channel.')
+    const key = readPositionKey(channelId, actor.principal)
+    await this.readDomain.transaction((tx) => {
+      this.assertRunning()
+      authorize?.()
+      this.assertMember(this.requireChannel(channelId), actor)
+      const cursors = tx.table('cursor')
+      const position = cursors.get(key)
+      const previous = position === undefined ? undefined : this.messageDomain.table('message').get(position)
+      if (previous === undefined || compareMessages(message, previous) > 0) cursors.put(key, through)
+    })
+    return this.unreadCounts(actor).get(channelId) ?? 0
   }
 
   async convertToTask(messageId: ChatMessageId, actor: MemberRef, spaceId: string, title?: string): Promise<ConvertToTaskResult> {
@@ -437,6 +491,14 @@ export class SpaceChat implements SpaceChatService {
     return [...this.messageDomain.table('message').entries()]
       .some(([, message]) => message.channelId === channelId && message.envelopeId === envelopeId)
   }
+}
+
+function compareMessages(left: ChatMessage, right: ChatMessage): number {
+  return left.createdAt - right.createdAt || left.id.localeCompare(right.id)
+}
+
+function readPositionKey(channelId: ChannelId, principal: string): string {
+  return JSON.stringify([channelId, principal])
 }
 
 function isMember(channel: ChatChannel, member: MemberRef): boolean {

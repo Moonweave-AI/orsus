@@ -22,6 +22,10 @@ afterEach(cleanup)
 const COPY: Record<string, string> = {
   'fontSize.more': 'More font settings',
   'fontSize.text.title': 'Font size',
+  'font.title': 'Font',
+  'font.inter': 'Inter',
+  'font.system': 'System UI',
+  'font.custom': 'Custom font',
   'fontFamily.code.title': 'Code font',
   'fontFamily.terminal.title': 'Terminal font',
   'fontSize.code.increase': 'Increase code font size',
@@ -45,7 +49,7 @@ type AttentionSnapshot = Parameters<Parameters<FontSettingsGroupProps['useSessio
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: FontSettingsGroupProps['useSessionStatus'] = selector => selector(noAttention)
 
-function mount() {
+function mount(fullPage = false) {
   const store = createFontRowStore().create()
   store.actions.sync({ text: 14, code: 11, terminal: 13 }, { text: '', code: '"Iosevka"', terminal: '' }, 0)
   const setFontFamily = vi.fn()
@@ -61,12 +65,25 @@ function mount() {
     t: (key: string) => COPY[key] ?? key,
     setFontFamily,
     setFontSize,
+    fullPage,
   }
   render(<FontSettingsGroup {...props} />)
   return { setFontFamily, setFontSize, header: screen.getByRole('button', { name: 'More font settings' }) }
 }
 
 describe('FontSettingsGroup', () => {
+  it('uses a text font preset on the page and exposes a custom family editor', () => {
+    const g = mount(true)
+    const selector = screen.getByRole<HTMLSelectElement>('combobox', { name: /^Font$/u })
+    expect(selector.selectedOptions[0]?.textContent).toBe('Inter')
+    fireEvent.change(selector, { target: { value: screen.getByRole<HTMLOptionElement>('option', { name: 'System UI' }).value } })
+    expect(g.setFontFamily).toHaveBeenCalledWith('text', 'system-ui, "PingFang SC", "Noto Sans SC", sans-serif')
+    fireEvent.change(selector, { target: { value: 'custom' } })
+    const field = screen.getByRole('textbox', { name: 'Custom font' })
+    fireEvent.change(field, { target: { value: 'Fira Sans' } })
+    fireEvent.blur(field)
+    expect(g.setFontFamily).toHaveBeenLastCalledWith('text', '"Fira Sans"')
+  })
   it('starts collapsed and toggles the font rows from the font-size row', () => {
     const g = mount()
     expect(screen.getByText('Font size')).toBeDefined()

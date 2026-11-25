@@ -10,12 +10,14 @@ export type { ResidentProfileOwnerProps } from './slots.ts'
 export type { ResidentProfileKey } from './locales.ts'
 export { ResidentProfile, type ResidentProfileInjected, type ResidentProfileProps } from '../profile/ResidentProfile.tsx'
 
+export type { LoadCapabilityOptions } from './capability-options.ts'
+
 /** Services used to mount the generated methods and register the slot occupant. */
 export const inject = ['remote', 'slots', 'locale']
 
 /**
  * Mount the generated `residentProfile` Remote contribution, then register the dictionaries and the
- * `resident.profile` slot occupant on the Client Context.
+ * resident profile slot occupants on the Client Context.
  * @param ctx - Client Context with the declared `inject` services available.
  */
 export async function apply(ctx: ClientContext): Promise<void> {

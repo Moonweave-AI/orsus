@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Verification records and project execution feedback in the mounted Teams panel. */
 import { expect, onTestFinished, vi } from 'vitest'
-import { fireEvent, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { RemoteError, usePinnedBrowserLanguages } from '@moonweaveai/dsh-client-test-runtime'
 import { createClientTest, webApp } from '@moonweaveai/dsh-client-test-runtime/src/assembly/index.ts'
 import PermissionPresets from '@moonweaveai/dsh-permission-presets'
@@ -67,6 +67,8 @@ test('opens retained verification history on demand while showing a refused proj
   if (container === undefined) throw new Error('The Teams panel requires the mounted Web shell')
   const web = within(container)
   fireEvent.click(await web.findByRole('button', { name: en['teams.panel'] }, { timeout: 5000 }))
+  fireEvent.click(await web.findByRole('tab', { name: en['workbench.projects'] }, { timeout: 5000 }))
+  fireEvent.click(await web.findByRole('button', { name: /^Instrument checks/u }, { timeout: 5000 }))
   const section = await web.findByRole('region', { name: en['verification.history'] }, { timeout: 5000 })
   const verification = within(section)
   const milestone = await verification.findByText('calibration · Calibration checks', {}, { timeout: 5000 })
@@ -128,7 +130,9 @@ test('shows independent review for a persisted submission without starting a rev
   const web = within(container)
   fireEvent.click(await web.findByRole('button', { name: en['teams.panel'] }, { timeout: 5000 }))
   fireEvent.click(await web.findByRole('tab', { name: en['teams.tasks'] }, { timeout: 5000 }))
-  const panel = await web.findByRole('region', { name: en['native.review'] }, { timeout: 5000 })
+  fireEvent.click(await web.findByRole('button', { name: task.page.title }, { timeout: 5000 }))
+  const drawer = within(await screen.findByRole('dialog', { name: task.page.title }, { timeout: 5000 }))
+  const panel = await drawer.findByRole('region', { name: en['native.review'] }, { timeout: 5000 })
   const state = await within(panel).findByRole('status', {}, { timeout: 5000 })
   expect(state.textContent).toContain(en['native.review.waiting'])
   expect(review).toHaveBeenCalledWith({ taskId: task.page.id })
@@ -174,8 +178,10 @@ test('accepts a submitted human task as the Space owner from Teams', async ({ mo
   const web = within(container)
   fireEvent.click(await web.findByRole('button', { name: en['teams.panel'] }, { timeout: 5000 }))
   fireEvent.click(await web.findByRole('tab', { name: en['teams.tasks'] }, { timeout: 5000 }))
-  const basis = await web.findByRole('textbox', { name: en['run.basis'] }, { timeout: 5000 })
-  const accept = web.getByRole('button', { name: en['run.accept'] })
+  fireEvent.click(await web.findByRole('button', { name: title }, { timeout: 5000 }))
+  const drawer = within(await screen.findByRole('dialog', { name: title }, { timeout: 5000 }))
+  const basis = await drawer.findByRole('textbox', { name: en['run.basis'] }, { timeout: 5000 })
+  const accept = drawer.getByRole('button', { name: en['run.accept'] })
   expect(accept).toHaveProperty('disabled', true)
   const note = 'Checked the source measurement independently.'
   fireEvent.change(basis, { target: { value: note } })

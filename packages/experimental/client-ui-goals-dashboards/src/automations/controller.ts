@@ -7,7 +7,7 @@
 
 import { Context } from '@moonweaveai/cordis'
 import { AutomationRevisionConflict } from '@moonweaveai/dsh-experimental-automations'
-import type { AutomationAction, AutomationEditor, AutomationId, AutomationTrigger } from '@moonweaveai/dsh-experimental-automations/types'
+import type { AutomationAction, AutomationEditor, AutomationId, AutomationRule, AutomationTrigger } from '@moonweaveai/dsh-experimental-automations/types'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
@@ -20,9 +20,10 @@ import { engineAction, engineCondition, engineTrigger } from './engine.ts'
 import { conflict, forbidden, invalid, mapEngine, notFound } from './failures.ts'
 import { asNative, toCard, toRun } from './project.ts'
 import { sampleEvent } from './sample-event.ts'
+import { canServeLocalSpace, type LocalPageScope } from '../local-space.ts'
 import type {
-  AutomationCard, AutomationList, CompiledDraft, EditorLimits, HistoryRequest, HistoryView, RemoveRequest, SaveRequest,
-  TestRequest, TestView,
+  AutomationCard, AutomationList, AutomationRevisionView, CompiledDraft, EditorLimits, HistoryRequest, HistoryView,
+  RemoveRequest, RestoreRevisionRequest, RevisionsRequest, SaveRequest, TestRequest, TestView,
 } from './types.ts'
 
 /** Required Host services. */
@@ -41,15 +42,17 @@ export class AutomationsController extends TypertRemoteService {
   static readonly inject = inject
   private readonly spaceId: string
   private readonly settings: AutomationsConfig
+  private readonly scope: LocalPageScope & { readonly spaceId: string }
 
   /**
    * @param ctx - Host with automations, verified Space membership, and the Space registry.
    * @param config - validated plugin configuration. `editorSpaceId` chooses the Space.
    */
-  constructor(ctx: Context, config: AutomationsHostConfig) {
+  constructor(ctx: Context, config: AutomationsHostConfig & LocalPageScope) {
     super(ctx, 'automationsPage')
     this.spaceId = editorSpaceId(config)
     this.settings = config.automations
+    this.scope = { spaceId: this.spaceId, ...(config.localSpaceOnly === true ? { localSpaceOnly: true } : {}) }
   }
 
   /**
@@ -178,6 +181,64 @@ export class AutomationsController extends TypertRemoteService {
     })
   }
 
+  /**
+   * List recorded revision snapshots for a rule the caller can read, newest first.
+   * @param request - the rule id.
+   * @param signal - cancels the read.
+   * @returns recorded revision views.
+   */
+  @Remote
+  async listRevisions(request: RevisionsRequest, signal: AbortSignal): Promise<readonly AutomationRevisionView[]> {
+    return this.guard(signal, () => {
+      const member = requireMember(this.ctx, this.spaceId)
+      const id = readId(request.id)
+      if (id === undefined) throw invalid('request')
+      const current = this.visible(member, id)
+      if (current.origin.kind !== 'native') return []
+      const snapshots = this.ctx.automations.revisions(current.id)
+      return snapshots.length === 0 ? [revisionView(current, current.authorizer)]
+        : snapshots.map(({ rule, savedBy }) => revisionView(rule, savedBy))
+    })
+  }
+
+  /**
+   * Restore a native rule owned by the caller to a previously recorded revision.
+   * @param request - rule id, target revision number, and expected current revision.
+   * @param signal - cancels the request.
+   * @returns the updated rule card at the new revision.
+   */
+  @Remote
+  async restoreRevision(request: RestoreRevisionRequest, signal: AbortSignal): Promise<AutomationCard> {
+    return this.guard(signal, async () => {
+      const member = requireMember(this.ctx, this.spaceId)
+      const id = readId(request.id)
+      const targetRev = readRevision(request.revision)
+      const expected = readRevision(request.expectedRevision)
+      if (id === undefined || targetRev === undefined || expected === undefined) throw invalid('request')
+      if (request.approveExternal !== undefined && typeof request.approveExternal !== 'boolean') throw invalid('request')
+      const current = this.owned(member, id, expected)
+      const entry = this.ctx.automations.revisions(current.id).find(item => item.rule.revision === targetRev)?.rule
+      if (entry === undefined) throw notFound('revision')
+      let rule
+      try {
+        rule = await this.ctx.automations.update(asRuleId(id), {
+          name: entry.name,
+          trigger: entry.trigger,
+          conditions: entry.conditions,
+          actions: [...entry.actions],
+          enabled: entry.enabled,
+        }, { principal: member.principalId, approveExternal: request.approveExternal === true }, expected)
+      } catch (error) {
+        if (error instanceof AutomationRevisionConflict) throw conflict('revision')
+        throw error
+      }
+      const native = asNative(rule)
+      const access = pageAccess(this.ctx, this.spaceId, member.principalId, current.scopePage)
+      const title = access.access === 'visible' ? access.title : current.scopePage
+      return toCard(native, title, canWrite(this.ctx, current.scopePage, current.authorizer))
+    })
+  }
+
   private async created(
     member: VerifiedSpaceMember, compiled: CompiledDraft, editor: AutomationEditor, trigger: AutomationTrigger,
     actions: AutomationAction[],
@@ -189,7 +250,8 @@ export class AutomationsController extends TypertRemoteService {
       scopePage: compiled.scopePage, authorizer: member.principalId, name: compiled.name, trigger,
       conditions: engineCondition(compiled.conditions), actions, enabled: compiled.enabled,
     }, editor)
-    return toCard(asNative(rule), scope.title, canWrite(this.ctx, compiled.scopePage, member.principalId))
+    const native = asNative(rule)
+    return toCard(native, scope.title, canWrite(this.ctx, compiled.scopePage, member.principalId))
   }
 
   private async updated(
@@ -210,9 +272,10 @@ export class AutomationsController extends TypertRemoteService {
       if (error instanceof AutomationRevisionConflict) throw conflict('revision')
       throw error
     }
+    const native = asNative(rule)
     const access = pageAccess(this.ctx, this.spaceId, member.principalId, current.scopePage)
     const title = access.access === 'visible' ? access.title : current.scopePage
-    return toCard(asNative(rule), title, canWrite(this.ctx, current.scopePage, current.authorizer))
+    return toCard(native, title, canWrite(this.ctx, current.scopePage, current.authorizer))
   }
 
   private visible(member: VerifiedSpaceMember, id: string) {
@@ -252,6 +315,7 @@ export class AutomationsController extends TypertRemoteService {
   private async guard<T>(signal: AbortSignal, run: () => T | Promise<T>): Promise<T> {
     try {
       signal.throwIfAborted()
+      if (!canServeLocalSpace(this.ctx, this.scope)) throw forbidden('space')
       const value = await run()
       signal.throwIfAborted()
       return value
@@ -262,6 +326,10 @@ export class AutomationsController extends TypertRemoteService {
 }
 
 export default AutomationsController
+
+function revisionView(rule: AutomationRule, savedBy: string): AutomationRevisionView {
+  return { revision: rule.revision, savedAt: rule.updatedAt, savedBy, name: rule.name, enabled: rule.enabled }
+}
 
 function asRuleId(value: string): AutomationId {
   return value as AutomationId

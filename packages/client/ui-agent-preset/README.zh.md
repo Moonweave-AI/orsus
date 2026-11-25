@@ -1,5 +1,5 @@
 ---
-description: "在 Web 中选择 Agent preset 和新任务默认值，查看各模式的说明与声明的配置。创建与修改引导至创造模式。"
+description: "在 Web 中选择 Agent preset 和新任务默认值，查看各模式的说明与声明的配置。设置可保存当前配置的预设，创造模式处理 bundle 组合。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-在 Web 中选择 Agent preset 和新任务默认值，查看各模式的说明与声明的配置。创建与修改引导至创造模式。
+在 Web 中选择 Agent preset 和新任务默认值，查看各模式的说明与声明的配置。设置可保存当前配置的预设，创造模式处理 bundle 组合。
 
 ## 目录
 
@@ -25,7 +25,11 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-设置页显示内置与自定义卡片分组、默认项高亮和点击卡片选择；没有 preset 的分组不显示，但自定义分组会保留其创造入口。每张卡片都提供「查看配置」，以只读 YAML 打开该 preset 声明的插件列表，使用 Loader 自己的方言（含 `!!js` 条件）；加载失败的 preset 同样可读，因为其诊断信息正指向这份 YAML。Escape 只关闭查看器并将焦点还给卡片；离开设置页会清空查看器，迟到的读取结果不会重新打开它。本页不编辑任何内容：创造入口启动一个创造模式任务，以 bundle 形式创建或覆盖 preset；当 `cordis` preset 在列表中且存在会话流程时提供。
+主设置页以列表显示预设、当前默认值及可用的查看或帮助操作。
+
+设置页按内置和自定义预设分组，并标记当前默认值。**新建预设**会将名称、描述、原样追加的系统指令以及选择的文件读取、编辑和搜索工具保存到当前可写配置。会话沿用常规的模型与权限设置。可以编辑、复制表单创建的预设，或从选择器中移除它。移除须经确认，当前默认项不可移除，已使用该预设的会话仍可读取保存的定义。
+
+**查看配置**用只读 YAML 显示预设声明的插件列表，保留 Loader 方言中的 `!!js` 条件。按 Escape 可关闭查看器并还原焦点。如果部署提供 `cordis` 预设和会话流程，Creator 会在新会话中准备未发送的请求，用来编写或修改 bundle 预设。
 
 关闭通用设置中的代码工作工具后，新会话选择器和设置页列表提供标准、创造和自定义预设；开启后还提供 PTC 和极简模式。两种状态下均保留默认值选择和创造入口。选择健康定义作为默认值也会同步当前新任务页面的空白会话。Creator 入口开启一个使用 `cordis` preset 的新任务。
 
@@ -43,7 +47,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-`agentPresets/list` 提供列表并标记当前默认值，`agentPresets/read` 为查看器提供一条声明的 YAML；默认值的修改写入 `agent-preset-registry` settings 命名空间。选择器、空白会话同步和只读会话标签使用记录的 preset 标识。连接重置和设置更新会刷新列表。
+`agentPresets/list` 提供列表并标记当前默认值，`agentPresets/read` 为查看器提供一条声明的 YAML；默认值和表单预设的修改写入 `agent-preset-registry` settings 命名空间。表单使用打开时读取的配置修订，遇到并发写入时会拒绝保存。选择器、空白会话同步和只读会话标签使用记录的 preset 标识。连接重置和设置更新会刷新列表。
 
 `CreatePluginMenuItem` 使用共享的预设列表 store，向 `plugins.add.actions` 贡献菜单项。选择时先调用页面传入的 `onDismiss()`，再调用与设置页 `creatorDraft` 相同的 `startCreatorDraft` 回调。该回调通过 `AgentPresetSeatController` 暂存 `cordis`，再通过显式保留草稿并传入 `agentPreset: 'cordis'` 的 `uiWorkspace.startSession` 调用打开任务，由 Host 以创造模式组合被复用的空白 Session 或新 Session；没有目标工作区时，暂存选择在 Session 绑定可用时应用。暂存选择应用后即清除。代码工作工具开启或关闭时均使用同一个选择器和选择 store，`AgentPresetSeat` 通过共享的 `Toast` 组件显示拒绝原因。
 
@@ -69,7 +73,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Web 不创建也不编辑 preset：配置查看器是只读的；通过创造模式安装的 bundle 声明新 preset，或按行 id 覆盖内置 preset，覆盖会替换整个子插件列表。
+- 创造模式处理第三方工具和 bundle 声明。直存表单使用当前配置安装的文件工具，并沿用会话的模型和权限设置。
 
 <a id="dev-note"></a>
 ### 开发备注

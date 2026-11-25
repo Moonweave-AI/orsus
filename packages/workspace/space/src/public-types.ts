@@ -194,10 +194,14 @@ export interface SpaceSnapshot {
   readonly views: (ViewRecord & { readonly id: string })[]
   readonly propertyValues: (PropertyValueRecord & { readonly id: string })[]
   readonly planItems: (PlanItemRecord & { readonly id: string })[]
-  readonly credentials: Pick<CredentialRecord, 'principalId' | 'name' | 'role' | 'spaceId'>[]
+  readonly credentials: (Pick<CredentialRecord, 'principalId' | 'name' | 'role' | 'spaceId' | 'email'> & {
+    readonly pendingInvitation?: boolean
+  })[]
   readonly pageMeta: (PageMetaRecord & { readonly pageId: string })[]
   readonly taskMeta: (TaskMetaRecord & {
     readonly pageId: string
+    /** Manual lifecycle actions allowed for this reader and task stage. */
+    readonly humanActions?: import('./teams.ts').TeamTask['humanActions']
     readonly currentAcceptance?: TaskAcceptanceState
     readonly historicalAcceptance?: TaskHistoricalAcceptanceState
     readonly workingCopy?: TaskWorkingCopyDrift | null

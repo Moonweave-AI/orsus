@@ -1,7 +1,7 @@
 Cantilune
 Cantilune
 Welcome to Cantilune
-Turn ideas into finished work on this computer.
-Sign in
-Create account
-Add API Key
+Choose how you want to start. You can change this later in Settings.
+Sign inUse your Cantilune account to access credit and sync your profile.
+Create accountCreate a Cantilune account to get started.
+Use my own API keyConnect a provider with a key you already have.

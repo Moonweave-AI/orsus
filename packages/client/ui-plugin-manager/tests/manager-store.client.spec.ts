@@ -135,6 +135,12 @@ it('hands a custom page the shared configuration form of its entry', () => {
 })
 
 describe('packageView', () => {
+  it('carries loaded service dependencies into the matching package row', () => {
+    const plugins = PLUGINS.map(plugin => plugin.entryId === ROW_ENTRY ? { ...plugin, serviceAccess: ['slots'] } : plugin)
+    const { rows } = packageView(BUNDLE, plugins)
+    expect(rows.map(row => row.serviceAccess)).toEqual([['slots'], undefined])
+  })
+
   it('joins a bundle with the entries its rows run as', () => {
     expect(packageView(BUNDLE, PLUGINS)).toEqual({
       name: 'dsh-better-sidebar', version: '0.16.0', description: 'A sidebar.', source: 'dsh-better-sidebar@^0.16.0',
@@ -559,7 +565,9 @@ describe('PluginManagerController', () => {
     expect(state().notice).toBeNull()
   })
 
-  it('always asks before uninstalling, and cancelling runs nothing', async () => {
+  it('asks before uninstalling and allows an eight-second undo before any Host write', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
     const { plugins, face, state, controller, track } = bench()
     await controller.load()
     face.uninstall(BUNDLE.name)
@@ -572,14 +580,24 @@ describe('PluginManagerController', () => {
     face.uninstall(BUNDLE.name)
     face.confirm()
     expect(state().confirm).toBeNull()
+    await vi.advanceTimersByTimeAsync(7_999)
+    expect(plugins.removeBundle).not.toHaveBeenCalled()
+    face.undoUninstall()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(plugins.removeBundle).not.toHaveBeenCalled()
+    face.uninstall(BUNDLE.name)
+    face.confirm()
+    await vi.advanceTimersByTimeAsync(8_000)
     await vi.waitFor(() => { expect(plugins.removeBundle).toHaveBeenCalledExactlyOnceWith(BUNDLE.name) })
     expect(track).toHaveBeenCalledExactlyOnceWith('confirm_uninstall_plugin', { plugin_name: BUNDLE.name })
     await vi.waitFor(() => { expect(state().busy).toEqual([]) })
+    expect(state().notice).toMatchObject({ kind: 'uninstalled', packageName: BUNDLE.name })
     // A refused removal names the action it was.
     plugins.removeBundle.mockResolvedValueOnce(ok({ ...failed(), stage: 'remove', error: { code: 'not-removable' } }) as never)
     face.uninstall(BUNDLE.name)
     face.confirm()
-    await vi.waitFor(() => { expect(state().notice).toEqual({ kind: 'failed', action: 'uninstall', code: 'not-removable', reason: '', packageName: BUNDLE.name, seq: 1 }) })
+    await vi.advanceTimersByTimeAsync(8_000)
+    await vi.waitFor(() => { expect(state().notice).toEqual({ kind: 'failed', action: 'uninstall', code: 'not-removable', reason: '', packageName: BUNDLE.name, seq: 2 }) })
   })
 
   it('switches rows under their own busy keys and reports what the Host said', async () => {

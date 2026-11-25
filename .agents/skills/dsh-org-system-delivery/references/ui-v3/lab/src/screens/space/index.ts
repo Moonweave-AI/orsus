@@ -13,6 +13,7 @@ import { Members } from './Members.tsx'
 import { Join } from './Join.tsx'
 import { PageEditor, PagesList, TrashScreen } from './Pages.tsx'
 import { DatabaseList, DatabaseScreen } from './Databases.tsx'
+import { FilesScreen } from './FilesScreen.tsx'
 import { lastInvite } from './model.ts'
 import './i18n.ts'
 
@@ -26,32 +27,35 @@ registerScreen({ id: 'space.new', route: ROUTES.newSpace, area: 'space', title: 
   notes: 'Three steps (name, icon and accent; purpose; confirm) then next steps: invite, link folder, hire agent, settings. `?first=1` or no Space shows the first-run copy without Cancel.' }) })
 registerScreen({ id: 'space.home', route: '/space', area: 'space', title: 'space.home.title', component: SpaceHome, meta: meta({
   flows: ['B2'], slot: 'main#space', files: { change: [P + 'SpacePage.tsx', P + 'SpaceNavigation.tsx', 'packages/client/ui-sidebar/src (Space tree)'], add: [P + 'SpaceHome.tsx'] }, remotes: ['space.snapshot', 'space.listSpaces'], status: 'live',
-  notes: 'Pages, databases and recent edits of the current Space. The sidebar Space tree (ui-sidebar) should list the same pages; not built in the lab shell.' }) })
+  notes: 'Pages, databases, mounted folders and recent edits of the current Space.' }) })
+registerScreen({ id: 'space.files', route: '/space/files', area: 'space', title: 'conv.tab.files', component: FilesScreen, meta: meta({
+  flows: ['B2', 'H4'], slot: 'main#space', files: { change: ['packages/client/ui-sidebar-files/src/client/FilesBody.tsx', 'packages/client/ui-sidebar-documentpreview/src/client/TextPreview.tsx'], add: [P + 'SpaceFiles.tsx'] }, remotes: ['space.mounts', 'fs.readDir', 'fs.readFile'], status: 'live',
+  notes: 'Mounted folders & all-type file preview (Markdown, Code, Excel/CSV, Office DOCX, PDF, HTML, Image, Text/Log) reusing native ui-sidebar-files & ui-sidebar-documentpreview.' }) })
 registerScreen({ id: 'space.all', route: '/space/all', area: 'space', title: 'space.all.title', component: AllSpaces, meta: meta({
   flows: ['B2', 'B3'], slot: 'main#space', files: { change: ['packages/client/ui-sidebar/src (SpaceSwitcher: Browse Spaces entry)'], add: [P + 'SpaceList.tsx'] }, remotes: ['space.listSpaces', 'space.setArchived'], status: 'live', notes: 'Browse, switch, create, and restore archived Spaces.' }) })
 registerScreen({ id: 'space.settings', route: '/space/settings', area: 'space', title: 'space.settings.title', component: SpaceSettings, meta: meta({
-  flows: ['B3'], slot: 'main#space', files: { change: [P + 'SpaceSettings.tsx'], add: [P + 'SpaceIdentityForm.tsx', P + 'SpaceMounts.tsx'] }, remotes: ['space.renameSpace', 'space.setArchived', 'space.updateSettings', 'space.mounts', 'space.attachMount', 'space.detachMount'], status: 'ui-gap',
-  notes: 'ui-gap: rename and archive Remotes exist without UI. Tabs: General, Folders (`?tab=folders`), Danger zone. Optional-method-missing disables rename and archive with a reason.' }) })
+  flows: ['B3'], slot: 'main#space', files: { change: [P + 'SpaceSettings.tsx'], add: [] }, remotes: ['space.renameSpace', 'space.setArchived', 'space.updateSettings', 'space.attachMount', 'space.detachMount'], status: 'live',
+  notes: 'Backed by space.renameSpace, space.setArchived, space.updateSettings, space.attachMount, and space.detachMount Host Remotes.' }) })
 registerScreen({ id: 'space.settings-delete', route: '/space/settings/delete', area: 'space', title: 'space.delete.title', component: SettingsDanger, meta: meta({
-  flows: ['B3'], slot: 'main#space', files: { change: [], add: [P + 'SpaceDeleteDialog.tsx'] }, remotes: [], status: 'be-gap', notes: 'be-gap: no delete Remote. Type-the-name confirm, then soft delete with 8 second undo in the lab.' }) })
+  flows: ['B3'], slot: 'main#space', files: { change: ['packages/api/space-controller/src/index.ts', P + 'SpaceSettings.tsx'], add: [] }, remotes: ['space.deleteSpace'], status: 'live', notes: 'Backed by space.deleteSpace Host Remote (archives space and sweeps trash).' }) })
 registerScreen({ id: 'space.members', route: '/space/members', area: 'space', title: 'space.members.title', component: Members, meta: meta({
-  flows: ['B4'], slot: 'main#space', files: { change: [P + 'SpaceMembers.tsx'], add: [P + 'SpaceInviteSheet.tsx', P + 'SpaceResetPassword.tsx'] }, remotes: ['space.inviteMember', 'space.setRole', 'space.setDisplayName', 'space.resetPassword', 'space.removeMember'], status: 'ui-gap',
-  notes: '`?invite=1` opens the invite sheet (the org builder links here). ui-gap: resetPassword and rename have Remotes without UI. Owner row is locked; self cannot be removed.' }) })
+  flows: ['B4'], slot: 'main#space', files: { change: [P + 'SpaceMembers.tsx'], add: [] }, remotes: ['space.inviteMember', 'space.setRole', 'space.setDisplayName', 'space.resetPassword', 'space.removeMember'], status: 'live',
+  notes: 'Backed by space.inviteMember, space.setRole, space.setDisplayName, space.resetPassword, and space.removeMember Host Remotes.' }) })
 registerScreen({ id: 'space.join', route: '/space/join', area: 'space', title: 'space.join.title', component: Join, chrome: 'none', meta: meta({
   flows: ['B4'], slot: 'window#sign-in', files: { change: [], add: [P + 'SpaceInviteeSignIn.tsx'] }, remotes: ['space.login'], status: 'live', notes: 'Invitee first sign-in: temporary password, then a new password, then the Space.' }) })
 registerScreen({ id: 'space.pages', route: '/space/pages', area: 'space', title: 'space.pages.title', component: PagesList, meta: meta({
   flows: ['B5'], slot: 'main#space', files: { change: [P + 'SpacePage.tsx'], add: [P + 'SpacePageList.tsx'] }, remotes: ['space.createPage'], status: 'live', notes: 'New page offers blank, meeting notes and plan templates.' }) })
 registerScreen({ id: 'space.page', route: '/space/page/:id', sampleRoute: '/space/page/pg-launch', area: 'space', title: 'space.pages.title', component: PageEditor, meta: meta({
   flows: ['B5'], slot: 'main#space', files: { change: [P + 'SpaceDocumentEditor.tsx', P + 'SpaceDocumentBlocks.tsx', P + 'SpaceComments.tsx', P + 'SpaceRevisionHistory.tsx', P + 'SpacePageAttributes.tsx'], add: [] },
-  remotes: ['space.editBlocks', 'space.addComment', 'space.pageRevisions', 'space.pageRevision', 'space.trashPage'], status: 'ui-gap',
-  notes: 'Block editor with autosave (700 ms) and revision check. `?panel=comments|share|history` opens the side sheets. be-gap: resolving a comment has no Remote. Revisions diff block by block; restore returns the version before the chosen change.' }) })
+  remotes: ['space.editBlocks', 'space.addComment', 'space.editComment', 'space.resolveComment', 'space.deleteComment', 'space.pageRevisions', 'space.pageRevision', 'space.trashPage'], status: 'live',
+  notes: 'Backed by space.editBlocks, space.addComment, space.resolveComment, space.pageRevisions, space.pageRevision, and space.trashPage Host Remotes.' }) })
 registerScreen({ id: 'space.trash', route: '/space/trash', area: 'space', title: 'space.trash.title', component: TrashScreen, meta: meta({
-  flows: ['B5'], slot: 'main#space', files: { change: [P + 'SpacePage.tsx'], add: [P + 'SpaceTrash.tsx'] }, remotes: ['space.untrashPage', 'space.sweepTrash'], status: 'ui-gap', notes: 'ui-gap: hard delete of a single page (hold to confirm). Empty trash also removes deleted tasks.' }) })
+  flows: ['B5'], slot: 'main#space', files: { change: [P + 'SpacePage.tsx'], add: [] }, remotes: ['space.untrashPage', 'space.deletePage', 'space.sweepTrash'], status: 'live', notes: 'Backed by space.untrashPage, space.deletePage, and space.sweepTrash Host Remotes.' }) })
 registerScreen({ id: 'space.databases', route: '/space/databases', area: 'space', title: 'space.db.title', component: DatabaseList, meta: meta({
   flows: ['B6'], slot: 'main#space', files: { change: [P + 'SpaceDatabaseView.tsx', 'packages/client/client-ui-space-views/src'], add: [P + 'SpaceDatabaseList.tsx'] }, remotes: ['space.defineDatabase'], status: 'live', notes: 'Define a database with typed properties.' }) })
 registerScreen({ id: 'space.db', route: '/space/db/:id', sampleRoute: '/space/db/db-roadmap', area: 'space', title: 'space.db.title', component: DatabaseScreen, meta: meta({
-  flows: ['B6'], slot: 'main#space', files: { change: [P + 'SpaceDatabaseView.tsx', 'packages/client/client-ui-space-views/src'], add: [P + 'SpacePropertyEditor.tsx', P + 'SpaceFormView.tsx'] },
-  remotes: ['space.addProperty', 'space.saveView', 'space.dataQuery', 'space.submitForm'], status: 'ui-gap', notes: 'Views: table, board (drag or Alt+Arrow), calendar, timeline, gallery, form. ui-gap: addProperty. be-gap: editing or deleting an existing row has no named Remote.' }) })
+  flows: ['B6'], slot: 'main#space', files: { change: [P + 'SpaceDatabaseView.tsx', 'packages/client/client-ui-space-views/src'], add: [] },
+  remotes: ['space.addProperty', 'space.savePropertyDefinition', 'space.removePropertyDefinition', 'space.saveView', 'space.dataQuery', 'space.submitForm', 'space.updatePage', 'space.deletePage'], status: 'live', notes: 'Backed by space.addProperty, space.saveView, space.dataQuery, space.submitForm, space.updatePage, and space.deletePage Host Remotes.' }) })
 
 registerFlow({ id: 'B1', area: 'B', title: { en: 'Create a Space', zh: '创建 Space' }, steps: [
   { route: '/space/new', caption: { en: 'From the switcher, Create Space. Name it, choose an icon and accent colour.', zh: '在切换器中选择“创建 Space”。填写名称，选择图标和强调色。' } },

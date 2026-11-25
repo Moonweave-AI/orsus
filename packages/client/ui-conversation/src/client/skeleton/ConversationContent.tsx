@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import type { WorkspaceId } from '@moonweaveai/dsh-workspace/types'
 import { workspaceDisplayTitle } from '@moonweaveai/dsh-api-workspace-controller/default-workspace'
 import type { ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
-import { HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
+import { HeroActions, HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
 import css from './ConversationRoot.module.css'
 
 function ConversationSessionView({ renderSlot }: ConversationViewsProps) {
@@ -20,10 +20,40 @@ function NoConversationWidthControls() {
  * @returns the Conversation view, Composer, and optional width controls.
  */
 export function ConversationContent(props: ConversationContentProps) {
+  if (props.region === 'composer') return <EmbeddedComposer {...props} />
+  if (props.region === 'transcript') return <EmbeddedTranscript {...props} />
+  return <FullConversationContent {...props} />
+}
+
+function EmbeddedComposer({
+  sessionId, useSession, useSessionStatus, renderSlotChain, composerFallback, allowPendingInteraction,
+}: ConversationContentProps) {
+  const session = useSession(snapshot => snapshot)
+  const pendingInteraction = useSessionStatus(snapshot =>
+    sessionId === undefined ? undefined : snapshot.get(sessionId)?.pendingInteraction)
+  return <div data-conversation-region="composer">
+    {renderSlotChain('conversation.composer', {
+      sessionId, session, pendingInteraction,
+      ...(allowPendingInteraction === undefined ? {} : { allowPendingInteraction }),
+    }, { fallback: composerFallback, fallbackOnly: sessionId === undefined })}
+  </div>
+}
+
+function EmbeddedTranscript({ sessionId, phase, chatOrigin, renderSlot }: ConversationContentProps) {
+  return <div className={clsx(css.body, css.embeddedBody)} data-conversation-content=""
+    data-conversation-session={sessionId} data-conversation-region="chat" data-content-phase={phase}>
+    {sessionId === undefined ? null : renderSlot('conversation.session', {
+      view: 'chat',
+      ...(chatOrigin === undefined ? {} : { chatOrigin }),
+    })}
+  </div>
+}
+
+function FullConversationContent(props: ConversationContentProps) {
   const {
     sessionId, phase, hero, useSession, useSessions, useSessionStatus,
     useWorkspaces, useInput, useComposerBlock, renderSlot, renderSlotChain,
-    selectWorkspace, openWorkspace, t, useFactorySlot,
+    selectWorkspace, openWorkspace, openRecent, inputActions, t, useFactorySlot,
   } = props
   const session = useSession(snapshot => snapshot)
   const Views = useFactorySlot('views', ConversationSessionView)
@@ -158,7 +188,7 @@ export function ConversationContent(props: ConversationContentProps) {
         // block keeps the model seat live because choosing a model is how the
         // user clears it.
         ? { blocked: composerBlock, placeholder: composerBlock.reason }
-        : hero ? { placeholder: t('placeholder.hero') } : {}),
+        : {}),
   })
 
   const composerBar = (
@@ -167,6 +197,9 @@ export function ConversationContent(props: ConversationContentProps) {
       {hero && heroWorkspaceRow}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}
+      {hero && <HeroActions t={t} useSessions={useSessions} useSessionStatus={useSessionStatus}
+        useWorkspaces={useWorkspaces} openRecent={openRecent}
+        {...(!inert && inputActions !== undefined ? { setDraft: inputActions.setDraft } : {})} />}
     </div>
   )
 

@@ -11,11 +11,12 @@ import type { ApprovalRef, CharterResolver } from '@moonweaveai/dsh-experimental
 import * as residentPlugin from '@moonweaveai/dsh-experimental-resident'
 import { knowledgeAssistantCharter } from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
+import type { WorkforceState } from '@moonweaveai/dsh-experimental-workforce'
 import { SessionId } from '@moonweaveai/dsh-session'
-import type { SessionSearchHit } from '@moonweaveai/dsh-session-query'
+import { SessionQueryError, type SessionSearchHit } from '@moonweaveai/dsh-session-query'
 import Space, { SpaceStateError } from '@moonweaveai/dsh-space'
 import type { SessionBinding } from '@moonweaveai/dsh-space'
-import { contentReferences } from '@moonweaveai/dsh-space/references'
+import { contentReferenceLink, contentReferences } from '@moonweaveai/dsh-space/references'
 import { RemoteError, type PeerScope, type RemoteInvocation } from '@moonweaveai/dsh-typert-protocol'
 import Storage from '@moonweaveai/dsh-storage'
 import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
@@ -172,8 +173,9 @@ describe('knowledge questions', () => {
     const f = await fixture({ excerptChars: 9 })
     const answer = await f.ask({ question: ' knowledge ' })
     expect(answer.question).toBe('knowledge')
+    expect(answer.spaceId).toBe(f.spaceId)
     expect(answer.citations).toEqual([{
-      kind: 'page', pageId: f.visible.page.id, revisionId: f.visible.revision.id, excerpt: 'knowledge',
+      kind: 'page', pageId: f.visible.page.id, revisionId: f.visible.revision.id, title: 'Visible', excerpt: 'knowledge',
     }])
     expect(answer.answer).toBe('knowledge')
     expect(JSON.stringify(answer)).not.toContain('secret evidence')
@@ -184,13 +186,41 @@ describe('knowledge questions', () => {
     expect((await f.ask({ question: 'absent' })).citations).toEqual([])
   })
 
+  it('uses the committed workforce lifecycle for an assembled resident', async () => {
+    const f = await fixture()
+    const assembled = { ...f.resident, state: 'probation' as const }
+    vi.spyOn(f.ctx.residents, 'list').mockReturnValue([assembled])
+    let state: WorkforceState = 'probation'
+    const record = vi.fn(() => ({ state }))
+    f.ctx.provide('workforce', { record } as never)
+    await expect(f.ask()).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+    state = 'active'
+    expect((await f.ask()).citations.map(citation => citation.kind)).toEqual(['page'])
+    expect(record).toHaveBeenCalledWith(assembled.id)
+    state = 'offboarding'
+    await expect(f.ask()).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+  })
+
+  it('cites authorized pages when the profile opts out of Session indexing', async () => {
+    const f = await fixture()
+    vi.spyOn(f.space, 'sessionBindings').mockReturnValue([binding('owned', f.spaceId)])
+    f.searchSessions.mockRejectedValue(new SessionQueryError('index disabled', 'SESSION_QUERY_SEARCH_DISABLED'))
+    const answer = await f.ask()
+    expect(answer.sessionSearchDisabled).toBe(true)
+    expect(answer.citations.map(citation => citation.kind)).toEqual(['page'])
+    f.searchSessions.mockRejectedValue(new Error('unexpected index failure'))
+    await expect(f.ask()).rejects.toMatchObject({
+      code: 'knowledge/unavailable', details: { stage: 'session-search' },
+    })
+  })
+
   it('keeps a pinned revision when a newer head is unreadable', async () => {
     const f = await fixture()
     await f.shareSecret(f.secret.revision.id)
     const newer = await f.space.appendRevision(f.secret.page.id, f.secret.revision.id, { text: 'knowledge newer secret' })
     const answer = await f.ask()
     expect(answer.citations).toContainEqual({
-      kind: 'page', pageId: f.secret.page.id, revisionId: f.secret.revision.id, excerpt: 'knowledge secret evidence',
+      kind: 'page', pageId: f.secret.page.id, revisionId: f.secret.revision.id, title: 'Secret', excerpt: 'knowledge secret evidence',
     })
     expect(JSON.stringify(answer)).not.toContain(newer.id)
     expect(JSON.stringify(answer)).not.toContain('newer secret')
@@ -488,6 +518,23 @@ describe('knowledge questions', () => {
     expect(answer.answer).toBe('knowledge public evidence')
   })
 
+  it('accepts the same verified principal on the exact Peer when the local owner reader returns a fresh identity', async () => {
+    const f = await fixture()
+    const lookup = f.identities.get.bind(f.identities)
+    vi.spyOn(f.identities, 'get').mockImplementation((peer) => {
+      const identity = lookup(peer)
+      return identity === undefined ? undefined : { ...identity }
+    })
+    expect((await f.ask()).citations.map(citation => citation.kind)).toEqual(['page'])
+    const read = f.space.search.bind(f.space)
+    f.identities.set(f.bobPeer, f.identity(f.alice.principalId))
+    vi.spyOn(f.space, 'search').mockImplementationOnce((...args) => {
+      f.use(f.bobPeer)
+      return read(...args)
+    })
+    await expect(f.ask()).rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
+  })
+
   it('rejects an identity or charter replacement during a pending read', async () => {
     const f = await fixture()
     vi.spyOn(f.space, 'sessionBindings').mockReturnValue([binding('owned', f.spaceId)])
@@ -529,11 +576,16 @@ describe('knowledge questions', () => {
     const { threadId, citations } = await f.ask()
     expect(citations).toHaveLength(4)
     const page = await f.controller.saveAsPage({ threadId }, f.signal())
-    const task = await f.controller.makeTask({ threadId }, f.signal())
+    const task = await f.controller.makeTask({ threadId, language: 'zh' }, f.signal())
     await expect(f.controller.saveAsPage({ threadId }, f.signal())).resolves.toEqual(page)
     await expect(f.controller.makeTask({ threadId }, f.signal())).resolves.toEqual(task)
     expect(page.pageId).not.toBe(task.pageId)
-    expect(f.space.getPage(task.pageId)).toMatchObject({ kind: 'task', status: 'draft', assigneeAgentId: null })
+    expect(f.space.getPage(task.pageId)).toMatchObject({
+      kind: 'task', status: 'draft', assigneeAgentId: null, title: '核对知识引用',
+    })
+    const projectId = f.space.taskRelations(task.pageId, f.alice.principalId).primaryProjectId
+    expect(projectId).not.toBeNull()
+    expect(f.space.getPage(projectId ?? '')).toMatchObject({ title: '收集箱', project: { purpose: 'inbox' } })
     for (const { pageId } of [page, task]) {
       const text = f.space.resolveReadableRevision(pageId, f.alice.principalId)?.text ?? ''
       expect(contentReferences(text)).toEqual([{
@@ -545,6 +597,31 @@ describe('knowledge questions', () => {
       expect(text).not.toContain('owned')
       expect(f.space.resolveReadableRevision(pageId, f.bob.principalId)).toBeUndefined()
     }
+  })
+
+  it('recognizes a previously created unfiled draft on retry', async () => {
+    const f = await fixture()
+    const { threadId } = await f.ask()
+    const link = contentReferenceLink({
+      type: 'page', spaceId: f.spaceId, pageId: f.visible.page.id, revisionId: f.visible.revision.id,
+    })
+    const legacy = await f.space.createPage({
+      spaceId: f.spaceId, actorId: f.alice.principalId, kind: 'task', bodyKind: 'prose',
+      mediaType: 'text/markdown', title: 'Review knowledge references', text: `- [Source](${link})`,
+      requestId: `knowledge:task:${threadId}`, audience: 'private', status: 'draft',
+    })
+    await expect(f.controller.makeTask({ threadId, language: 'zh' }, f.signal())).resolves.toEqual({ pageId: legacy.page.id })
+    expect(f.space.taskRelations(legacy.page.id, f.alice.principalId).primaryProjectId).toBeNull()
+    expect(f.space.resolveReadableRevision(legacy.page.id, f.bob.principalId)).toBeUndefined()
+  })
+
+  it('refuses unknown publication languages and skips Inbox creation', async () => {
+    const f = await fixture()
+    const { threadId } = await f.ask()
+    const request: KnowledgeThreadRequest = { threadId }
+    const invalidRequest = { ...request, language: 'ja' }
+    await expect(f.controller.makeTask(invalidRequest as typeof request, f.signal())).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    expect(f.space.listPages(f.spaceId).some(page => page.project?.purpose === 'inbox')).toBe(false)
   })
 
   it('rejects saving when all retained page links are private', async () => {
@@ -560,15 +637,16 @@ describe('knowledge questions', () => {
     const f = await fixture()
     const { threadId } = await f.ask()
     const create = f.space.createPage.bind(f.space)
-    const duringWrite = vi.spyOn(f.space, 'createPage').mockImplementationOnce(async (input, authorize) => {
+    vi.spyOn(f.space, 'createPage').mockImplementationOnce(async (input, authorize) => {
       await f.space.setAudience(f.visible.page.id, 'private', 'owner')
       return create(input, authorize)
     })
     await expect(f.controller.saveAsPage({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/forbidden' })
     await f.space.setAudience(f.visible.page.id, 'space', 'owner')
-    duringWrite.mockImplementationOnce(async (input, authorize) => {
+    const createDraft = f.space.createInboxDraft.bind(f.space)
+    vi.spyOn(f.space, 'createInboxDraft').mockImplementationOnce(async (input, authorize) => {
       f.identities.delete(f.alicePeer)
-      return create(input, authorize)
+      return createDraft(input, authorize)
     })
     await expect(f.controller.makeTask({ threadId }, f.signal())).rejects.toMatchObject({ code: 'knowledge/unauthenticated' })
     expect(f.space.snapshot(f.spaceId).pages.map(page => page.title)).not.toContain('Knowledge references')

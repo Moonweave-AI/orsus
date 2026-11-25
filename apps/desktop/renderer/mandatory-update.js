@@ -26,7 +26,7 @@ function render(view) {
   let title = policy.title ?? messages.mandatoryTitle
   let detail = policy.detail ?? messages.mandatoryDetail
   let primary = '', action = '', status = ''
-  if (downloadable) { primary = failed ? messages.updateRetry : messages.updateDownload; action = 'download' }
+  if (downloadable) { primary = failed ? messages.updateRetry : messages.mandatoryInstall; action = 'download' }
   if (ready) { primary = view.deferred ? messages.mandatoryContinue : messages.updateRetry; action = 'install' }
   if (view.deferred) { title = messages.mandatoryReady; detail = messages.mandatoryDeferred }
   if (update.phase === 'downloading') status = format(messages.updateDownloading, { percent: String(Math.floor(update.percent ?? 0)) })
@@ -53,10 +53,22 @@ function render(view) {
   const technicalDetails = failed ? update.technicalDetails ?? update.message ?? '' : ''
   document.documentElement.lang = id
   document.title = messages.mandatoryTitle
+  element('badge-label').textContent = messages.mandatoryBadge
   element('title').textContent = title
   element('detail').textContent = detail
   element('status').textContent = status
-  element('version').textContent = update.version === undefined ? '' : format(messages.mandatoryVersion, { version: update.version })
+  element('version').textContent = update.version === undefined || (policy.detail?.includes(update.version) ?? false)
+    ? '' : format(messages.mandatoryVersion, { version: update.version })
+  const notes = element('release-notes')
+  const lines = confirming || view.restart !== undefined ? [] : update.notes ?? []
+  if (notes.children.length !== lines.length || lines.some((note, i) => notes.children[i].textContent !== note)) {
+    notes.replaceChildren(...lines.map(note => {
+      const item = document.createElement('li')
+      item.textContent = note
+      return item
+    }))
+  }
+  notes.hidden = lines.length === 0
   element('progress').hidden = update.phase !== 'downloading'
   element('progress').value = update.percent ?? 0
   element('progress').setAttribute('aria-label', status)
@@ -70,6 +82,8 @@ function render(view) {
   element('update').textContent = primary
   element('update').dataset.action = action
   element('update').disabled = busy && !confirming
+  element('quit').textContent = messages.quit
+  element('quit').hidden = view.restart !== undefined
   element('later').textContent = messages.updateLater
   element('later').hidden = !confirmation?.active
   element('refresh').textContent = authenticationRequired ? messages.policyLogin : messages.mandatoryRefresh
@@ -90,18 +104,18 @@ function render(view) {
 }
 
 async function act(action) {
-  const navigation = ['page', 'copy'].includes(action)
+  const independent = ['page', 'copy', 'quit'].includes(action)
   const confirmation = current?.confirmation !== undefined && ['install', 'later'].includes(action)
-  if (current === undefined || (busy && !navigation && !confirmation)) return
-  if (!navigation) busy = true
+  if (current === undefined || (busy && !independent && !confirmation)) return
+  if (!independent) busy = true
   localError = undefined
   render(current)
   try { await api.action(action, current.confirmation?.version ?? current.update.version, current.confirmation?.revision) }
   catch { localError = current.locale.messages.mandatoryActionFailed }
-  finally { if (!navigation) busy = false; render(current) }
+  finally { if (!independent) busy = false; render(current) }
 }
 
-for (const action of ['refresh', 'page', 'copy', 'later']) element(action).addEventListener('click', () => { void act(action) })
+for (const action of ['refresh', 'page', 'copy', 'later', 'quit']) element(action).addEventListener('click', () => { void act(action) })
 element('update').addEventListener('click', event => {
   if (event.detail <= 1) void act(element('update').dataset.action)
 })

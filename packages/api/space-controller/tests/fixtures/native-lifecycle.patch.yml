@@ -1,3 +1,7 @@
+- id: agent-default-model
+  config:
+    provider: native-lifecycle-fixed
+    model: fixture
 - id: session-log-cantilune
   config:
     enabled: false

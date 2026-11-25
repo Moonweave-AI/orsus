@@ -58,7 +58,11 @@ export function GoalCard({ objective: o, owner, onCheckIn, canCheckIn = true, ch
               <li key={k.id}>
                 <div className={css.krTop}>
                   <span className={css.krTitle}>{loc(k.title, lang)}</span>
-                  <span className={css.krNums}><b>{f.num(k.current)}{k.unit}</b><span>/ {f.num(k.target)}{k.unit}</span></span>
+                  <span className={css.krNums}>
+                    {k.start !== 0 && <span>{f.num(k.start)} → </span>}
+                    <b>{f.num(k.current)}{k.unit}</b>
+                    <span>/ {f.num(k.target)}{k.unit}</span>
+                  </span>
                 </div>
                 <div className={css.krBottom}>
                   <span className={css.bar}><ProgressBar value={kp} color={kp >= 100 ? 'emerald' : color} to={kp >= 100 ? 'teal' : undefined} size="sm" ariaLabel={loc(k.title, lang)} /></span>

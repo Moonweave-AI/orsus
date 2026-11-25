@@ -47,7 +47,14 @@ export function apply(ctx: ClientContext): void {
   const bash = new ShellCardController(ctx.configForms.get(BASH_NS))
   const pwsh = new ShellCardController(ctx.configForms.get(PWSH_NS))
   ctx.effect(() => () => { bash.dispose(); pwsh.dispose() }, 'ui-settings-shell: form subscriptions')
-  ctx.effect(() => ctx.configForms.whileServed([BASH_NS, PWSH_NS], served => ctx.slots.inject('plugins.item', () => ctx.slots.register({
-    name: 'plugins.item', id: 'shell', order: 40, label: () => t('title'), locale: NS, inject: () => (served.has(PWSH_NS) ? pwsh : bash).inject(),
-  }, ShellCard))), 'ui-settings-shell: page')
+  ctx.effect(() => ctx.configForms.whileServed([BASH_NS, PWSH_NS], (served) => {
+    const options = { id: 'shell', label: () => t('title'), locale: NS, inject: () => (served.has(PWSH_NS) ? pwsh : bash).inject() } as const
+    const removePage = ctx.slots.inject('plugins.item', () => ctx.slots.register({
+      name: 'plugins.item', ...options, order: 40,
+    }, ShellCard))
+    const removeTab = ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
+      name: 'settings.plugins.tab', ...options, order: 0,
+    }, ShellCard))
+    return () => { removeTab(); removePage() }
+  }), 'ui-settings-shell: pages')
 }

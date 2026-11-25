@@ -36,6 +36,20 @@ export function MarkdownBody({ content, resourceAddress, useResource, t }: Markd
   const pathImages = useMemo<MarkdownPathImages>(() => ({
     resolve: value => markdownImageUrl(document.baseURI, absolutePath, value),
   }), [absolutePath])
+  if (content.kind !== 'text') return null
+  return <MarkdownContent text={content.text} streaming={!content.eof} pathImages={pathImages} t={t} />
+}
+
+/**
+ * Render loaded Markdown with the caller's optional local image resolver.
+ * @param props - source, streaming status, localized copy, and optional image resolver.
+ * @returns Markdown and its YAML frontmatter.
+ */
+export function MarkdownContent({ text, streaming = false, pathImages, t }: PropsLocale<'documentMarkdown'> & {
+  readonly text: string
+  readonly streaming?: boolean
+  readonly pathImages?: MarkdownPathImages
+}): ReactNode {
   const copyLabel = t('code.copy')
   const copiedLabel = t('code.copied')
   const footnotes = t('footnotes')
@@ -45,13 +59,12 @@ export function MarkdownBody({ content, resourceAddress, useResource, t }: Markd
   const labels = useMemo<MarkdownLabels>(() => ({
     code: { copyLabel, copiedLabel, toolbarLabels: { codeLabel, wrapLabel, unwrapLabel } }, footnotes,
   }), [copyLabel, copiedLabel, footnotes, codeLabel, wrapLabel, unwrapLabel])
-  const text = content.kind === 'text' ? content.text : ''
   const split = useMemo(() => splitFrontmatter(text), [text])
-  if (content.kind !== 'text') return null
   return (
     <div className={css.document} data-document-markdown>
       {split === undefined ? null : <FrontmatterBox source={split.source} />}
-      <MarkdownText text={split?.body ?? text} streaming={!content.eof} labels={labels} pathImages={pathImages} />
+      <MarkdownText text={split?.body ?? text} streaming={streaming} labels={labels}
+        {...pathImages === undefined ? {} : { pathImages }} />
     </div>
   )
 }

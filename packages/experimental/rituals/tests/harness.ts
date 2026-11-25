@@ -76,6 +76,8 @@ export async function boot(options: {
     },
     decide: () => Promise.reject(new Error('unused')),
     setLater: () => Promise.reject(new Error('unused')),
+    snooze: () => Promise.reject(new Error('unused')),
+    reopen: () => Promise.reject(new Error('unused')),
     reply: () => Promise.reject(new Error('unused')),
     postSystemAlert: () => Promise.reject(new Error('unused')),
     get: () => undefined,

@@ -10,6 +10,12 @@ export interface ComposerBlock {
 /** The registry face other plugins reach through `ctx.conversation.blocks`. */
 export interface ComposerBlocks {
   /**
+   * Disable every composer until a shared prerequisite is restored.
+   * @param block - Localized reason for the disabled composers.
+   * @returns Disposer for this block.
+   */
+  guard(block: ComposerBlock): () => void
+  /**
    * Raise or clear this session's block.
    * @param sessionId - Session whose composer is affected.
    * @param block - Block to raise, or undefined to clear it.

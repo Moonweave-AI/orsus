@@ -23,6 +23,17 @@ export function createBuiltinItems(host: PaletteHost, t: PaletteTranslate): read
   const items: PaletteItem[] = []
   const { selectPanel, startSession, toggleSidebar } = host
   if (selectPanel !== undefined) {
+    for (const panel of host.panels?.() ?? []) {
+      items.push({
+        id: `navigate:${panel.id}`,
+        title: panel.label,
+        section: 'navigate',
+        keywords: [panel.id],
+        shortcutId: `sidebar.jump.${panel.id}` as ShortcutCommandId,
+        ...(panel.renderIcon === undefined ? {} : { renderIcon: panel.renderIcon }),
+        onSelect: () => { selectPanel(panel.id) },
+      })
+    }
     items.push({
       id: 'navigate:conversation',
       title: t('item.navigate.conversation'),
@@ -31,16 +42,6 @@ export function createBuiltinItems(host: PaletteHost, t: PaletteTranslate): read
       keywords: ['conversation', 'chat'],
       onSelect: () => { selectPanel(null) },
     })
-    for (const panel of host.panels?.() ?? []) {
-      items.push({
-        id: `navigate:${panel.id}`,
-        title: panel.label,
-        description: t('item.navigate.panel.desc'),
-        section: 'navigate',
-        keywords: [panel.id],
-        onSelect: () => { selectPanel(panel.id) },
-      })
-    }
   }
   if (startSession !== undefined) {
     items.push({

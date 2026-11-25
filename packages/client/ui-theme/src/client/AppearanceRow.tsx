@@ -7,13 +7,10 @@
  */
 import clsx from 'clsx'
 import type { CSSProperties } from 'react'
-import {
-  IconDarkOutlineMedium, IconFollowsystemOutlineMedium, IconLightOutlineMedium,
-} from '@moonweaveai/dsh-client-ui-primitives'
+import { IconCheckOutlineRegular } from '@moonweaveai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
-import { THEME_ACCENTS, THEME_DENSITIES, type ThemeAccent, type ThemeDensity, type ThemePreference } from '../theme-settings.ts'
+import { DEFAULT_ACCENT, THEME_ACCENTS, THEME_DENSITIES, type ThemeAccent, type ThemeDensity, type ThemePreference } from '../theme-settings.ts'
 import { accentSwatch } from '../appearance-tokens.ts'
-import type { ThemeKey } from './locales.ts'
 import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import type { createAppearanceRowStore } from './settings-store.ts'
 import css from './AppearanceRow.module.css'
@@ -33,27 +30,25 @@ export type AppearanceRowComponentProps =
   PropsRuntime<'settings.general.item'> & PropsStore<ReturnType<typeof createAppearanceRowStore>>
   & PropsLocale<'settings.theme'> & AppearanceRowInjected
 
-/** Cube order and icons (figma 501:30015-30017: Light, Dark, System). */
-const CUBES: readonly { id: ThemePreference; labelKey: ThemeKey; Icon: typeof IconLightOutlineMedium }[] = [
-  { id: 'light', labelKey: 'appearance.light', Icon: IconLightOutlineMedium },
-  { id: 'dark', labelKey: 'appearance.dark', Icon: IconDarkOutlineMedium },
-  { id: 'system', labelKey: 'appearance.system', Icon: IconFollowsystemOutlineMedium },
-]
+const THEME_CHOICES = ['light', 'dark', 'system'] as const
 
 /**
  * Render the Appearance row.
  * @param props - composed slot props.
  * @returns the row element tree.
  */
-export function AppearanceRow({ t, setTheme, setDensity, setAccent, useStore }: AppearanceRowComponentProps) {
+export function AppearanceRow({ t, setTheme, setDensity, setAccent, useStore, fullPage }: AppearanceRowComponentProps) {
   const preference = useStore(s => s.preference)
   const appearance = useStore(s => s.appearance)
   return (
     <>
-      <div className={css.group}>
-        <div className={css.title}>{t('appearance.title')}</div>
-        <div className={css.cubeRow} role="group" aria-label={t('appearance.title')}>
-          {CUBES.map(({ id, labelKey, Icon }) => (
+      <div className={css.group} data-full-page={fullPage || undefined}>
+        <div className={css.rowText}>
+          <div className={css.title}>{t('appearance.title')}</div>
+          <div className={css.description}>{t('appearance.description')}</div>
+        </div>
+        <div className={clsx(css.cubeRow, fullPage && css.themeChoices)} role="group" aria-label={t('appearance.title')}>
+          {THEME_CHOICES.map(id => (
             <button
               key={id}
               type="button"
@@ -61,38 +56,44 @@ export function AppearanceRow({ t, setTheme, setDensity, setAccent, useStore }: 
               aria-pressed={preference === id}
               onClick={() => { setTheme(id) }}
             >
-              <Icon />
-              {t(labelKey)}
+              {t(`appearance.${id}`)}
             </button>
           ))}
         </div>
       </div>
       {appearance !== undefined && <>
-        <div className={css.group}>
-          <div className={css.title}>{t('density.title')}</div>
-          <div className={css.cubeRow} role="group" aria-label={t('density.title')}>
-            {THEME_DENSITIES.map(density => (
-              <button key={density} type="button" className={clsx(css.themeCube, appearance.density === density && css.selected)}
-                aria-pressed={appearance.density === density} disabled={!appearance.writable} onClick={() => { setDensity(density) }}>
-                {t(`density.${density}`)}
-              </button>
-            ))}
+        <div className={css.group} data-full-page={fullPage || undefined}>
+          <div className={css.rowText}>
+            <div className={css.title}>{t('accent.title')}</div>
+            <div className={css.description}>{t('accent.description')}</div>
           </div>
-        </div>
-        <div className={css.group}>
-          <div className={css.title}>{t('accent.title')}</div>
           <div className={css.accentControls}>
             <div className={css.swatches} role="group" aria-label={t('accent.title')}>
               {THEME_ACCENTS.map(accent => (
                 <button key={accent} type="button" className={css.swatch} style={{ '--swatch-fill': accentSwatch(accent) } as CSSProperties}
                   aria-label={t(`accent.${accent}`)} title={t(`accent.${accent}`)} aria-pressed={appearance.accent === accent}
                   disabled={!appearance.writable} onClick={() => { setAccent(accent) }}>
-                  {appearance.accent === accent && <span aria-hidden="true">✓</span>}
+                  {appearance.accent === accent && <IconCheckOutlineRegular size={12} aria-hidden="true" />}
                 </button>
               ))}
             </div>
-            <button type="button" className={css.reset} disabled={!appearance.writable || appearance.accent === 'violet'}
-              onClick={() => { setAccent('violet') }}>{t('accent.reset')}</button>
+            {(!fullPage || appearance.accent !== DEFAULT_ACCENT) &&
+              <button type="button" className={css.reset} disabled={!appearance.writable || appearance.accent === DEFAULT_ACCENT}
+                onClick={() => { setAccent(DEFAULT_ACCENT) }}>{t('accent.reset')}</button>}
+          </div>
+        </div>
+        <div className={css.group} data-full-page={fullPage || undefined}>
+          <div className={css.rowText}>
+            <div className={css.title}>{t('density.title')}</div>
+            <div className={css.description}>{t('density.description')}</div>
+          </div>
+          <div className={clsx(css.cubeRow, fullPage && css.densityChoices)} role="group" aria-label={t('density.title')}>
+            {THEME_DENSITIES.map(density => (
+              <button key={density} type="button" className={clsx(css.themeCube, appearance.density === density && css.selected)}
+                aria-pressed={appearance.density === density} disabled={!appearance.writable} onClick={() => { setDensity(density) }}>
+                {t(`density.${density}`)}
+              </button>
+            ))}
           </div>
         </div>
       </>}

@@ -1,9 +1,10 @@
 /** Serialized preference transactions; storage owners publish only accepted writes or read diagnostics. */
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import type { Branded } from '@moonweaveai/dsh-brand'
-import { editShortcutDocument, effectiveShortcuts, parseShortcutDocument } from './configuration.ts'
+import { editShortcutDocument, effectiveShortcuts, overlappingBindings, parseShortcutDocument } from './configuration.ts'
 import type { BindingIssue, ShortcutDefinition, ShortcutDocument, ShortcutEdit } from './configuration.ts'
 import type { ShortcutCommandId, ShortcutPlatform, ShortcutRuntime } from './binding.ts'
+import { normalizeBinding } from './binding.ts'
 
 /** Opaque accepted-state identity, invalidated by configuration and catalog changes. */
 export type ShortcutRevision = Branded<'ShortcutRevision'>
@@ -91,13 +92,24 @@ export class ShortcutPersistence {
       if (!this.active || this.definitions === null || this.snapshot.status === 'loading') return result('not-ready')
       if (revision !== this.snapshot.revision) return result('stale')
       if (this.snapshot.status === 'unreadable') return result('unreadable')
-      if ((edit.type === 'set' || edit.type === 'reset') && !this.definitions.some(row => row.id === edit.id && row.fixed === undefined)) return result('not-ready')
+      if (edit.type !== 'reset-all' && !this.definitions.some(row => row.id === edit.id && row.fixed === undefined)) return result('not-ready')
+      if (edit.type === 'replace') {
+        const candidate = normalizeBinding(edit.binding, this.platform)
+        const conflicting = effectiveShortcuts(this.definitions, this.snapshot.document, this.runtime, this.platform)
+          .filter(row => row.id !== edit.id && row.binding !== null && overlappingBindings(row.binding, candidate))
+          .map(row => row.id)
+        const fixed = this.definitions.filter(row => row.fixed?.some(binding =>
+          overlappingBindings(normalizeBinding(binding, this.platform), candidate))).map(row => row.id)
+        if (fixed.length > 0 || edit.conflicts.length !== conflicting.length || conflicting.some(id => !edit.conflicts.includes(id))) {
+          return { ...result('conflict'), conflicts: [...conflicting, ...fixed] }
+        }
+      }
       const document = editShortcutDocument(this.snapshot.document, edit, this.runtime, this.platform)
       const rows = effectiveShortcuts(this.definitions, document, this.runtime, this.platform)
       const invalid = rows.find(row => (edit.type === 'reset-all' || row.id === edit.id)
         && (row.issue !== null || row.conflicts.length > 0))
       // An explicit edit must not silently disable another command's default binding.
-      const displaced = edit.type === 'set' ? rows.find(row => row.conflicts.includes(edit.id)) : undefined
+      const displaced = edit.type === 'set' || edit.type === 'replace' ? rows.find(row => row.conflicts.includes(edit.id)) : undefined
       if (invalid !== undefined || displaced !== undefined) return { ...result('conflict'),
         ...(invalid?.issue ? { issue: invalid.issue } : {}),
         conflicts: invalid?.conflicts.length ? invalid.conflicts : displaced === undefined ? [] : [displaced.id] }

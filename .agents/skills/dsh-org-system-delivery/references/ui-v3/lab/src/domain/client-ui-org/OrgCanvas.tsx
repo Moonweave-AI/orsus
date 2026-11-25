@@ -73,7 +73,7 @@ function layoutTree(tree: readonly CircleView[], folded: ReadonlySet<string>): L
     const dy = (y2 - y1) * 0.55
     edges.push({ id: `root>${node.id}`, d: `M${x1} ${y1} C${x1} ${y1 + dy} ${x2} ${y2 - dy} ${x2} ${y2}`, color })
   })
-  return { nodes, edges, width: PAD * 2 + totalW, height: maxY + PAD }
+  return { nodes, edges, width: PAD * 2 + totalW, height: maxY + PAD + 112 }
 }
 
 function RoleNode({ n }: { n: LNode }) {
@@ -180,8 +180,8 @@ export function OrgCanvas({ data, spaceName }: { data: OrgData; spaceName: strin
     return { z, tx: Math.max(12, (w - layout.width * z) / 2), ty: Math.max(12, (h - layout.height * z) / 2) }
   }, [layout.width, layout.height])
   const startView = useCallback((w: number, h: number): View => {
-    const z = clampZ(Math.max(0.72, Math.min(1, (w - 24) / layout.width)))
-    return { z, tx: Math.max(12, (w - layout.width * z) / 2), ty: h > layout.height * z ? Math.max(12, (h - layout.height * z) / 2) : 12 }
+    const z = clampZ(Math.min(1, (w - 32) / layout.width, (h - 32) / layout.height))
+    return { z, tx: Math.max(16, (w - layout.width * z) / 2), ty: Math.max(16, (h - layout.height * z) / 2) }
   }, [layout.width, layout.height])
   const animate = (v: View): void => { setSmooth(true); setView(v) }
 

@@ -16,8 +16,8 @@
 @media (max-width: 560px) { .nameText { max-width: 190px; } }
 
 .filterMenu { display: inline-block; width: auto; min-width: 0; }
-.filterMenu select { width: auto; height: 28px; padding: 0 26px 0 8px; background: transparent; color: var(--dsx-text-2); font: var(--dsx-type-meta-strong); }
-.filterMenu select:hover { background: var(--dsx-hover); color: var(--dsx-text-1); }
+.filterMenu button { width: auto; height: 28px; padding: 0 8px; background: transparent; color: var(--dsx-text-2); font: var(--dsx-type-meta-strong); }
+.filterMenu button:hover { background: var(--dsx-hover); color: var(--dsx-text-1); }
 .filterMenu svg { right: 8px; }
 
 /* Fixed layout: the name column takes the width left by the sized columns and truncates instead of widening the table. */

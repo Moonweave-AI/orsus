@@ -40,7 +40,7 @@ export const DECISION_KINDS: readonly InboxItemKind[] = ['approval', 'draft', 'r
 /** Every item state. */
 export const INBOX_ITEM_STATES = ['open', 'approved', 'rejected', 'done', 'expired'] as const
 
-/** Lifecycle state of an item. Only `open` changes; every other state is final. */
+/** Lifecycle state. Only a personal `done` acknowledgement can return to `open`. */
 export type InboxItemState = (typeof INBOX_ITEM_STATES)[number]
 
 /** What a human can decide on an item. */
@@ -75,11 +75,50 @@ export interface HumanInboxItem {
   readonly section: string
   /** Recipients who put this open item in their own Later queue. */
   readonly deferredFor?: readonly PrincipalId[] | undefined
+  /** Timed Later entries. Each applies only to its named recipient and ends at `until`. */
+  readonly snoozedFor?: readonly { readonly principal: PrincipalId; readonly until: number }[] | undefined
+  /** Audit sequence of the current acknowledgement, when the item is done. */
+  readonly completion?: number | undefined
   readonly state: InboxItemState
   /** Epoch milliseconds. */
   readonly createdAt: number
   /** Epoch milliseconds after which an open item becomes `expired`. */
   readonly expiresAt?: number | undefined
+}
+
+/**
+ * Read the current recipient's timed Later deadline, if it is still active.
+ * @param item - a stored inbox item.
+ * @param principal - recipient whose deferral is being projected.
+ * @param now - current Host time in epoch milliseconds.
+ * @returns the active deadline or undefined.
+ */
+export function inboxSnoozedUntil(item: HumanInboxItem, principal: PrincipalId, now: number): number | undefined {
+  return item.state === 'open' ? item.snoozedFor?.find(entry => entry.principal === principal && entry.until > now)?.until : undefined
+}
+
+/**
+ * Determine whether an item is currently in the recipient's personal Later queue.
+ * @param item - a stored inbox item.
+ * @param principal - recipient whose deferral is being projected.
+ * @param now - current Host time in epoch milliseconds.
+ * @returns whether a manual or timed deferral currently applies.
+ */
+export function isInboxDeferred(item: HumanInboxItem, principal: PrincipalId, now: number): boolean {
+  return item.state === 'open' && (item.deferredFor?.includes(principal) === true || inboxSnoozedUntil(item, principal, now) !== undefined)
+}
+
+/**
+ * Check the item conditions for restoring a personal acknowledgement.
+ * @param item - a stored inbox item.
+ * @param principal - recipient attempting to restore it.
+ * @param now - current Host time in epoch milliseconds.
+ * @returns whether the sole recipient may restore the current acknowledgement before expiry.
+ */
+export function isPersonalAcknowledgement(item: HumanInboxItem, principal: PrincipalId, now: number): boolean {
+  return item.state === 'done' && !DECISION_KINDS.includes(item.kind)
+    && item.to.every(recipient => recipient === principal)
+    && (item.expiresAt === undefined || item.expiresAt > now)
 }
 
 /** Fields the poster supplies; the inbox assigns `id`, `state`, and `createdAt`. */
@@ -120,6 +159,8 @@ export interface InboxAuditEntry {
   readonly at: number
   /** The decider's note, or the reason the inbox expired the item. */
   readonly note?: string | undefined
+  /** Original acknowledgement sequence when a restore reopens a done item. */
+  readonly restoredCompletion?: number | undefined
 }
 
 /** Fields of a system alert; the inbox assigns the item id from `source` and `incidentId`. */
@@ -164,7 +205,7 @@ export interface InboxPageResult {
 
 /** A change that {@link HumanInboxService.onChange} listeners observe. */
 export interface InboxChange {
-  readonly type: 'posted' | 'decided' | 'expired'
+  readonly type: 'posted' | 'decided' | 'expired' | 'reopened'
   /** The item after the change. */
   readonly item: HumanInboxItem
 }
@@ -236,6 +277,29 @@ export interface HumanInboxService {
   setLater(id: InboxItemId, later: boolean, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>
 
   /**
+   * Place an open item in a human recipient's Later queue until a future host time.
+   * Repeating the same deadline adds no audit entry. An item's expiry still applies.
+   * @param id - existing inbox item.
+   * @param until - epoch milliseconds when the item returns to its ordinary section.
+   * @param actor - human recipient.
+   * @param authorize - current recipient authority check at transaction admission.
+   * @returns the item after the change.
+   * @throws InboxItemInvalid when the deadline is out of range or has passed at admission.
+   */
+  snooze(id: InboxItemId, until: number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>
+
+  /**
+   * Reopen an unexpired personal acknowledgement, appending a restore audit entry.
+   * @param id - existing inbox item.
+   * @param completion - acknowledgement sequence observed by the caller.
+   * @param actor - the sole human recipient who acknowledged the item.
+   * @param authorize - current recipient authority check at transaction admission.
+   * @returns the reopened item.
+   * @throws InboxReopenInvalid when the acknowledgement is final, stale, or has passed its expiry.
+   */
+  reopen(id: InboxItemId, completion: number, actor: MemberRef, authorize?: () => boolean): Promise<HumanInboxItem>
+
+  /**
    * Deliver a reply to the original human sender and link it to the original item.
    * The actor must be a recipient. The caller verifies both humans belong to the same active Space.
    * @param id - existing inbox item.
@@ -270,7 +334,7 @@ export interface HumanInboxService {
   audit(id: InboxItemId): readonly InboxAuditEntry[]
 
   /**
-   * Observe all committed changes for trusted Host code. Verify recipient access before forwarding a change.
+   * Observe committed posts, decisions, reopens, and expirations. Verify recipient access before forwarding a change.
    * A listener that throws is logged and skipped.
    * @param listener - receives each change after it is stored.
    * @returns disposer that removes the listener.

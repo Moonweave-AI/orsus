@@ -9,6 +9,7 @@
     "src/index.ts",
     "src/controller.ts",
     "src/storage.ts",
+    "src/publication-locales.ts",
     "src/types.ts"
   ],
   "references": [
@@ -38,6 +39,9 @@
     },
     {
       "path": "../space-peer-auth/tsconfig.host.json"
+    },
+    {
+      "path": "../workforce"
     },
     {
       "path": "../../storage/storage-domain"

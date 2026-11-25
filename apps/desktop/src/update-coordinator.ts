@@ -15,6 +15,7 @@ const { autoUpdater } = electronUpdater
 export class DesktopUpdateCoordinator {
   private current: DesktopUpdateState = { phase: 'idle' }
   private candidate: string | undefined
+  private release: Pick<DesktopUpdateState, 'notes' | 'size'> = {}
   private downloaded = false
   private disposed = false
   private checkOperation: Promise<DesktopUpdateState> | undefined
@@ -108,12 +109,12 @@ export class DesktopUpdateCoordinator {
       this.assertLive()
       if (this.candidate === undefined) throw new Error('desktop update: no checked update is available')
       if (version !== this.candidate) throw new Error('desktop update: download confirmation is stale')
-      this.setState({ phase: 'downloading', version, percent: 0 })
+      this.setState({ phase: 'downloading', ...this.target(), percent: 0 })
       try {
         await this.updater.downloadUpdate()
         if (!this.downloaded) throw new Error('desktop update: platform preparation did not report readiness')
         this.downloadResult?.(true)
-        return this.setState({ phase: 'ready', version })
+        return this.setState({ phase: 'ready', ...this.target() })
       } catch (error) {
         this.downloaded = false
         this.downloadResult?.(false, error instanceof DesktopUpdatePreparationError ? error.kind : 'download_failed')
@@ -177,8 +178,8 @@ export class DesktopUpdateCoordinator {
       } : {}) }
   }
 
-  private target(): { version?: string } {
-    return this.candidate === undefined ? {} : { version: this.candidate }
+  private target(): Pick<DesktopUpdateState, 'version' | 'notes' | 'size'> {
+    return this.candidate === undefined ? {} : { version: this.candidate, ...this.release }
   }
 
   private async doCheck(): Promise<DesktopUpdateState> {
@@ -191,7 +192,21 @@ export class DesktopUpdateCoordinator {
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
       if (this.channel === 'latest' && version.includes('-')) throw new Error('desktop update: latest feed contains a prerelease')
       this.candidate = result.isUpdateAvailable && gt(version, this.currentVersion()) ? version : undefined
-      return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
+      if (this.candidate === undefined) {
+        this.release = {}
+        return this.setState({ phase: 'idle' })
+      }
+      const { releaseNotes, files } = result.updateInfo
+      const note = typeof releaseNotes === 'string' ? releaseNotes : Array.isArray(releaseNotes)
+        ? releaseNotes.find(entry => entry?.version === version)?.note : undefined
+      const notes = typeof note === 'string' ? note.slice(0, 12_000).split(/\r?\n/u)
+        .map(line => line.trim().replace(/^[-*•]\s+/u, '')).filter(Boolean) : undefined
+      const size = Array.isArray(files) && files.length === 1 ? files[0]?.size : undefined
+      this.release = {
+        ...(notes?.length ? { notes } : {}),
+        ...(size !== undefined && Number.isSafeInteger(size) && size > 0 ? { size } : {}),
+      }
+      return this.setState({ phase: 'available', ...this.target() })
     } catch (error) {
       return this.failure(error, 'check')
     }

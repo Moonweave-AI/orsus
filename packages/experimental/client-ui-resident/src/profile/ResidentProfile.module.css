@@ -1,70 +1,4 @@
-.profile {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  max-width: 960px;
-  margin-inline: auto;
-  padding: 16px 24px 48px;
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  line-height: 22px;
-}
-
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.message { margin-inline-start: auto; }
-
-.avatar {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-primary);
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.avatar[data-kind='agent'] {
-  border-radius: var(--dsw-radius-md);
-}
-
-.identity {
-  min-width: 0;
-}
-
-.name {
-  margin: 0;
-  overflow: hidden;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 2px 0 0;
-  color: var(--dsw-alias-label-secondary);
-}
-
 .section {
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
-  padding-top: 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -287,10 +221,6 @@
 }
 
 @media (max-width: 520px) {
-  .profile {
-    padding: 12px;
-  }
-
   .failureRow,
   .actions {
     flex-direction: column;
@@ -314,15 +244,13 @@
 .summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
   margin: 0;
   padding: 12px 0;
-  border-block: 0.5px solid var(--dsw-alias-border-l2);
 }
-.summary > div { min-width: 0; padding-inline: 12px; }
-.summary > div:first-child { padding-inline-start: 0; }
-.summary > div + div { border-inline-start: 0.5px solid var(--dsw-alias-border-l2); }
+.summary > div { min-width: 0; }
 .summary dt, .summary small, .sourceEvent { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
-.summary dd { margin: 4px 0 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.summary dd { margin: 4px 0 0; overflow-wrap: anywhere; font-size: 24px; line-height: 30px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .summary small { display: block; }
 .sectionHead > button, .sectionHead > input { margin-inline-start: auto; }
 .sourceEvent { margin: 0; overflow-wrap: anywhere; }
@@ -342,5 +270,54 @@
 .primaryButton:focus-visible, .ghost:focus-visible, .search:focus-visible { outline: 2px solid var(--dsw-alias-brand-accent); outline-offset: 1px; }
 @media (max-width: 640px) {
   .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
-  .summary > div:nth-child(odd) { border-inline-start: 0; padding-inline-start: 0; }
+
+}
+
+.prompt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.breadcrumb, .heroFacts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.breadcrumb { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.breadcrumb > button { margin-inline-start: -8px; }
+.hero { overflow: hidden; border-radius: var(--dsw-radius-lg); }
+.heroBand { height: 24px; }
+.heroBody { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; min-height: 130px; }
+.heroContent { display: grid; gap: 8px; min-width: 0; }
+.heroFacts { align-items: flex-start; gap: 8px 24px; margin: 0; }
+.heroFacts dt { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.heroFacts dd { margin: 0; overflow-wrap: anywhere; }
+.tabCard { min-width: 0; }
+.tabs { display: flex; overflow-x: auto; border-block-end: 0.5px solid var(--dsw-alias-border-l2); }
+.tabs > button { flex: none; }
+.tabPanels { padding-block: 16px; }
+
+.gauge { display: grid; justify-items: center; margin-inline-start: auto; gap: 6px; color: var(--dsw-alias-label-secondary); }
+.gaugeArc { display: grid; place-items: center; width: 154px; aspect-ratio: 1; border-radius: 50%; corner-shape: round; }
+.gaugeArc span { display: grid; place-content: center; width: 90%; aspect-ratio: 1; border-radius: 50%; corner-shape: round; text-align: center; background: var(--dsx-surface); color: var(--dsw-alias-label-primary); font-size: 24px; }
+.gaugeArc small { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.runSection { min-width: 0; }
+.runTracker { display: grid; grid-template-columns: repeat(auto-fit, minmax(6px, 1fr)); gap: 4px; padding: 0; list-style: none; }
+.runTracker li { height: 34px; border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-2); }
+.runTracker [data-phase='submitted'] { background: var(--dsw-alias-state-success-primary); }
+.runTracker [data-phase='failed'] { background: var(--dsw-alias-state-error-primary); }
+.runTracker [data-phase='running'], .runTracker [data-phase='starting'] { background: var(--dsw-alias-brand-accent); }
+
+.activityGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.activityGrid > section { min-width: 0; }
+.heatmap { display: grid; grid-template: repeat(5, 15px) / repeat(7, minmax(15px, 25px)); gap: 4px; padding: 0; list-style: none; }
+.heatmap li { border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-2); }
+.heatmap [data-level='1'] { background: color-mix(in srgb, var(--dsw-alias-brand-accent) 30%, var(--dsw-alias-bg-layer-2)); }
+.heatmap [data-level='2'] { background: color-mix(in srgb, var(--dsw-alias-brand-accent) 50%, var(--dsw-alias-bg-layer-2)); }
+.heatmap [data-level='3'] { background: color-mix(in srgb, var(--dsw-alias-brand-accent) 70%, var(--dsw-alias-bg-layer-2)); }
+.heatmap [data-level='4'] { background: var(--dsw-alias-brand-accent); }
+.costChart { display: block; width: 100%; height: 154px; overflow: visible; }
+.costArea { fill: var(--dsw-alias-brand-accent); fill-opacity: .14; }
+.costLine { fill: none; stroke: var(--dsw-alias-brand-accent); stroke-width: 1.5px; }
+.chartReadings summary { cursor: pointer; }
+.chartReadings dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 8px; }
+.chartReadings dd { margin: 0; }
+@media (max-width: 640px) {
+  .activityGrid { grid-template-columns: minmax(0, 1fr); }
 }

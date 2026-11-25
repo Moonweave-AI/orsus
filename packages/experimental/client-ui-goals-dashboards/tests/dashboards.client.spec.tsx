@@ -13,6 +13,16 @@ import { port, summary, view } from './support.client.ts'
 registerDomSnapshotSerializer()
 afterEach(cleanup)
 
+async function openDashboard(name = 'Operations'): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name }))
+}
+
+function openCreate(): void {
+  const back = screen.queryByRole('button', { name: en.panel })
+  if (back !== null) fireEvent.click(back)
+  fireEvent.click(screen.getByRole('button', { name: en.new }))
+}
+
 const failure = () => ({ ok: false as const, error: new RemoteError('gateway/internal', 'private stack', {}) })
 
 describe('dashboard reading', () => {
@@ -20,7 +30,8 @@ describe('dashboard reading', () => {
     const scripted = port()
     render(<Dashboards port={scripted} t={makeTranslate(dictionary)} />)
     await screen.findByRole('heading', { level: 1, name: dictionary.panel })
-    expect(screen.getByText('Open tasks')).toBeDefined()
+    await openDashboard()
+    expect(await screen.findByText('Open tasks')).toBeDefined()
     expect(screen.getAllByText(dictionary.metricMissing).length).toBeGreaterThan(1)
     expect(screen.getAllByText(dictionary.unavailable).length).toBeGreaterThan(0)
     expect(screen.getAllByText(dictionary.unassigned).length).toBeGreaterThan(1)
@@ -44,11 +55,30 @@ describe('dashboard reading', () => {
     expect(rendered.container.querySelector('img, svg, a, [onerror], [onload]')).toBeNull()
   })
 
+  it('formats a Chinese summary byline and omits the name of a former member', () => {
+    const generatedAt = '2026-01-02T03:04:05.006Z'
+    const summary = { kind: 'agent-summary' as const, id: 'summary', title: 'Summary', body: 'Body',
+      authorId: 'opaque-author', generatedAt, sources: [] }
+    const t = makeTranslate(zh)
+    const rendered = render(<DashboardCard card={{ ...summary, authorName: 'Ada' }} t={t} />)
+    expect(screen.getByText('作者 Ada')).toBeDefined()
+    const timestamp = rendered.container.querySelector('time')
+    expect(timestamp?.dateTime).toBe(generatedAt)
+    expect(timestamp?.textContent).toBe(new Intl.DateTimeFormat('zh-CN', {
+      year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      timeZone: 'UTC', timeZoneName: 'short',
+    }).format(new Date(generatedAt)))
+    rendered.rerender(<DashboardCard card={summary} t={t} />)
+    expect(screen.queryByText('作者 Ada')).toBeNull()
+    expect(screen.queryByText(/opaque-author/)).toBeNull()
+  })
+
   it('shows an empty list and creates a dashboard from a trimmed title', async () => {
     const scripted = port()
     scripted.list.mockResolvedValueOnce({ ok: true, value: [] })
     render(<Dashboards port={scripted} t={makeTranslate(en)} />)
     await screen.findByText(en.empty)
+    openCreate()
     const create = screen.getByRole('button', { name: en.create })
     expect(create.hasAttribute('disabled')).toBe(true)
     fireEvent.change(screen.getByLabelText(en.newTitle), { target: { value: '  Ops  ' } })
@@ -71,15 +101,18 @@ describe('dashboard reading', () => {
       ok: true, value: view(summary(request.pageId, request.pageId === 'two' ? 'Two' : 'One')),
     }))
     render(<Dashboards port={scripted} t={makeTranslate(en)} />)
-    await screen.findByRole('tab', { name: 'One' })
-    fireEvent.click(screen.getByRole('tab', { name: 'Two' }))
-    await screen.findByRole('tab', { name: 'Two' })
+    await openDashboard('One')
+    await screen.findByRole('heading', { level: 1, name: 'One' })
+    fireEvent.click(screen.getByRole('button', { name: en.panel }))
+    await openDashboard('Two')
+    await screen.findByRole('heading', { level: 1, name: 'Two' })
     await waitFor(() => { expect(scripted.get).toHaveBeenCalledWith({ pageId: 'two' }, expect.any(AbortSignal)) })
   })
 
   it('keeps loaded content on a generic failure and recovers through retry', async () => {
     const scripted = port()
     render(<Dashboards port={scripted} t={makeTranslate(en)} />)
+    await openDashboard()
     await screen.findByText('Open tasks')
     scripted.list.mockResolvedValueOnce(failure())
     fireEvent.click(screen.getByRole('button', { name: en.refresh }))
@@ -96,6 +129,7 @@ describe('dashboard reading', () => {
   it.each(['dashboard/unauthenticated', 'dashboard/forbidden'] as const)('withdraws the page after %s', async (code) => {
     const scripted = port()
     render(<Dashboards port={scripted} t={makeTranslate(en)} />)
+    await openDashboard()
     await screen.findByText('Open tasks')
     scripted.list.mockResolvedValueOnce({ ok: false, error: new RemoteError(code, 'private text', { reason: 'x' }) })
     fireEvent.click(screen.getByRole('button', { name: en.refresh }))
@@ -117,6 +151,7 @@ describe('dashboard reading', () => {
     fireEvent.click(screen.getByRole('button', { name: en.retry }))
     expect(screen.getByRole('button', { name: en.retry }).hasAttribute('disabled')).toBe(true)
     await act(async () => { retry.resolve({ ok: true, value: [summary()] }) })
+    await openDashboard()
     expect(await screen.findByText('Open tasks')).toBeDefined()
   })
 
@@ -136,6 +171,7 @@ describe('dashboard reading', () => {
     const active = old.list.mock.calls[0]![0]!
     const current = port()
     rendered.rerender(<Dashboards port={current} t={makeTranslate(en)} />)
+    await openDashboard()
     await screen.findByText('Open tasks')
     expect(active.aborted).toBe(true)
     await act(async () => {
@@ -152,6 +188,7 @@ describe('dashboard reading', () => {
   it('preserves the existing view while a reload is pending', async () => {
     const scripted = port()
     render(<Dashboards port={scripted} t={makeTranslate(en)} />)
+    await openDashboard()
     await screen.findByText('Open tasks')
     const pending = Promise.withResolvers<RemoteResult<readonly ReturnType<typeof summary>[]>>()
     scripted.list.mockReturnValueOnce(pending.promise)
@@ -165,7 +202,9 @@ describe('dashboard reading', () => {
   it('ignores an empty title and a submit while a reload is busy', async () => {
     const scripted = port()
     render(<Dashboards port={scripted} t={makeTranslate(en)} />)
-    await screen.findByText('Open tasks')
+    await screen.findByRole('button', { name: 'Operations' })
+    const refresh = screen.getByRole('button', { name: en.refresh })
+    openCreate()
     const form = screen.getByLabelText(en.newTitle).closest('form')
     if (form === null) throw new Error('missing create form')
     fireEvent.submit(form)
@@ -175,43 +214,43 @@ describe('dashboard reading', () => {
     fireEvent.change(screen.getByLabelText(en.newTitle), { target: { value: 'Ops' } })
     const pending = Promise.withResolvers<RemoteResult<readonly ReturnType<typeof summary>[]>>()
     scripted.list.mockReturnValueOnce(pending.promise)
-    fireEvent.click(screen.getByRole('button', { name: en.refresh }))
-    await waitFor(() => { expect(screen.getByRole('button', { name: en.refresh }).hasAttribute('disabled')).toBe(true) })
+    fireEvent.click(refresh)
+    await waitFor(() => { expect(refresh.hasAttribute('disabled')).toBe(true) })
     fireEvent.submit(form)
     expect(scripted.create).not.toHaveBeenCalled()
     await act(async () => { pending.resolve({ ok: true, value: [summary()] }) })
   })
 
-  it('keeps the page when creation or the selected read fails', async () => {
+  it('keeps the list when either creation or a dashboard read fails', async () => {
     const scripted = port()
     render(<Dashboards port={scripted} t={makeTranslate(en)} />)
-    await screen.findByText('Open tasks')
+    await screen.findByRole('button', { name: 'Operations' })
+    openCreate()
     fireEvent.change(screen.getByLabelText(en.newTitle), { target: { value: 'Ops' } })
     scripted.create.mockResolvedValueOnce({ ok: false, error: new RemoteError('dashboard/refused', 'private', { reason: 'write' }) })
     fireEvent.click(screen.getByRole('button', { name: en.create }))
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.refused'])
-    expect(screen.getByText('Open tasks')).toBeDefined()
-    expect(screen.queryByText('private')).toBeNull()
+    fireEvent.click((await screen.findAllByRole('button', { name: en.cancel }))[0]!)
     scripted.get.mockResolvedValueOnce({ ok: false, error: new RemoteError('dashboard/not-found', 'private', { reason: 'read' }) })
-    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    await openDashboard()
     expect((await screen.findByRole('alert')).textContent).toBe(en['error.notFound'])
-    expect(screen.getByText('Open tasks')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Operations' })).toBeDefined()
+    expect(screen.queryByText('private')).toBeNull()
   })
 
-  it('falls back when the selected dashboard leaves the list', async () => {
+  it('returns to the list when the selected dashboard disappears', async () => {
     const scripted = port()
     const first = summary('one', 'One')
     const second = summary('two', 'Two')
     scripted.list.mockResolvedValue({ ok: true, value: [first, second] })
-    scripted.get.mockImplementation(async request => ({ ok: true, value: view(summary(request.pageId, request.pageId)) }))
+    scripted.get.mockImplementation(async request => ({ ok: true, value: view(request.pageId === 'one' ? first : second) }))
     render(<Dashboards port={scripted} t={makeTranslate(en)} />)
-    await screen.findByRole('tab', { name: 'One' })
-    fireEvent.click(screen.getByRole('tab', { name: 'Two' }))
-    await waitFor(() => { expect(scripted.get).toHaveBeenCalledWith({ pageId: 'two' }, expect.any(AbortSignal)) })
+    await openDashboard('Two')
+    await screen.findByRole('heading', { level: 1, name: 'Two' })
     scripted.list.mockResolvedValue({ ok: true, value: [first] })
     fireEvent.click(screen.getByRole('button', { name: en.refresh }))
-    await waitFor(() => { expect(scripted.get).toHaveBeenCalledWith({ pageId: 'one' }, expect.any(AbortSignal)) })
-    expect(screen.queryByRole('tab', { name: 'Two' })).toBeNull()
+    await screen.findByRole('button', { name: 'One' })
+    expect(screen.queryByRole('button', { name: 'Two' })).toBeNull()
   })
 
   it('drops a create and a read that finish after the port changes', async () => {
@@ -219,12 +258,16 @@ describe('dashboard reading', () => {
     const reading = Promise.withResolvers<RemoteResult<ReturnType<typeof view>>>()
     old.get.mockReturnValueOnce(reading.promise)
     const rendered = render(<Dashboards port={old} t={makeTranslate(en)} />)
+    await openDashboard()
     await waitFor(() => { expect(old.get).toHaveBeenCalled() })
     const current = port()
     rendered.rerender(<Dashboards port={current} t={makeTranslate(en)} />)
     await screen.findByText('Open tasks')
     await act(async () => { reading.resolve({ ok: true, value: view(summary('stale', 'Stale read')) }) })
-    expect(screen.queryByRole('tab', { name: 'Stale read' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Stale read' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.panel }))
+    await screen.findByRole('button', { name: 'Operations' })
+    openCreate()
     fireEvent.change(screen.getByLabelText(en.newTitle), { target: { value: 'Ops' } })
     const creating = Promise.withResolvers<RemoteResult<ReturnType<typeof summary>>>()
     current.create.mockReturnValueOnce(creating.promise)
@@ -232,15 +275,16 @@ describe('dashboard reading', () => {
     await waitFor(() => { expect(current.create).toHaveBeenCalled() })
     const replacement = port()
     rendered.rerender(<Dashboards port={replacement} t={makeTranslate(en)} />)
-    await screen.findByRole('tab', { name: 'Operations' })
+    await screen.findByRole('button', { name: 'Operations' })
     await act(async () => { creating.resolve({ ok: true, value: summary('stale', 'Stale created') }) })
-    expect(screen.queryByRole('tab', { name: 'Stale created' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Stale created' })).toBeNull()
     expect(replacement.get).not.toHaveBeenCalledWith({ pageId: 'stale' }, expect.any(AbortSignal))
   })
 
   it('records the card layout', async () => {
     const scripted = port()
     const rendered = render(<Dashboards port={scripted} t={makeTranslate(en)} />)
+    await openDashboard()
     await screen.findByText('Open tasks')
     expect(rendered.asFragment()).toMatchSnapshot()
   })
@@ -252,8 +296,8 @@ describe('dashboard reading', () => {
   it('keeps wrapping, focus, hover, grid, and platform inset rules', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../src/dashboards/Dashboards.module.css'), 'utf8')
     expect(css).toContain('overflow-wrap: anywhere')
-    expect(css).toContain('minmax(min(100%, 280px), 1fr)')
-    expect(css).toContain('.select:focus-visible')
+    expect(css).toContain('minmax(min(100%, 285px), 1fr)')
+    expect(css).toContain('.dashboardTile:focus-visible')
     expect(css).toContain('@media (hover: hover)')
     expect(css).toContain("[data-platform='darwin']")
     expect(css).toContain('var(--dsh-frame-top-clearance, 0px)')

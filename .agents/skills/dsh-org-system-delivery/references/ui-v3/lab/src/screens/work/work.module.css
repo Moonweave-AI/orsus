@@ -122,8 +122,8 @@
 
 .filterMenu { display: inline-block; min-width: 0; width: auto; }
 .scopeRow > .filterMenu { min-width: 0; }
-.filterMenu select { width: auto; height: 28px; padding: 0 26px 0 8px; background: transparent; color: var(--dsx-text-2); font: var(--dsx-type-meta-strong); }
-.filterMenu select:hover { background: var(--dsx-hover); color: var(--dsx-text-1); }
+.filterMenu button { width: auto; height: 28px; padding: 0 8px; background: transparent; color: var(--dsx-text-2); font: var(--dsx-type-meta-strong); }
+.filterMenu button:hover { background: var(--dsx-hover); color: var(--dsx-text-1); }
 .filterMenu svg { right: 8px; }
 .viewSwitch { display: inline-flex; align-items: center; gap: 2px; }
 .viewSwitch button { all: unset; box-sizing: border-box; position: relative; height: 28px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: var(--dsw-radius-sm); color: var(--dsx-text-3); font: var(--dsx-type-meta-strong); cursor: pointer; transition: color var(--dsx-dur-instant) var(--dsx-ease-out), background var(--dsx-dur-instant) var(--dsx-ease-out); }

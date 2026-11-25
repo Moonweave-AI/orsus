@@ -134,8 +134,8 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       value: (element as HTMLProgressElement).value,
       max: (element as HTMLProgressElement).max,
       height: element.getBoundingClientRect().height,
-    }))).toEqual({ value, max: 4, height: 2 })
-    expect(await region.getByText(`${value} / 4`, { exact: true }).count()).toBe(1)
+    }))).toEqual({ value, max: 5, height: 2 })
+    expect(await region.getByText(`${value} / 5`, { exact: true }).count()).toBe(1)
     const aria = await captureStableAria(page, '[data-desktop-onboarding]', scaffold.workspaceCwd)
     await mkdir(EXPECTED, { recursive: true })
     await compareOrRefreshGolden(join(EXPECTED, `${name}.expected.md`), aria, MODE)
@@ -165,8 +165,16 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       const column = region.locator('[class*="content"]')
       const bounds = await column.boundingBox()
       expect(bounds).not.toBeNull()
-      expect(bounds!.width).toBeCloseTo(Math.min(viewport.width, 520), 0)
-      expect(bounds!.x + bounds!.width / 2).toBeCloseTo(viewport.width / 2, 0)
+      const main = await region.locator('[class*="stepContent"]').boundingBox()
+      const rail = await region.getByRole('complementary').boundingBox()
+      expect(main).not.toBeNull()
+      expect(rail).not.toBeNull()
+      expect(rail!.x + rail!.width).toBeCloseTo(main!.x, 0)
+      expect(bounds!.x + bounds!.width / 2).toBeCloseTo(main!.x + main!.width / 2, 0)
+      const insets = await column.evaluate(element => ({
+        left: Number.parseFloat(getComputedStyle(element).paddingLeft),
+        right: Number.parseFloat(getComputedStyle(element).paddingRight),
+      }))
       const primary = column.locator('button[class*="action"]').first()
       if (await primary.count()) {
         expect(await primary.evaluate((button) => {
@@ -183,8 +191,8 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
         }))
         expect(rows).toHaveLength(step === 'purpose' ? 2 : 3)
         for (const [index, row] of rows.entries()) {
-          expect(row.left).toBeCloseTo(bounds!.x + 20, 0)
-          expect(row.width).toBeCloseTo(bounds!.width - 40, 0)
+          expect(row.left).toBeCloseTo(bounds!.x + insets.left, 0)
+          expect(row.width).toBeCloseTo(bounds!.width - insets.left - insets.right, 0)
           if (index > 0) expect(row.top).toBeGreaterThanOrEqual(rows[index - 1]!.bottom)
         }
       }
@@ -215,8 +223,8 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       expect(await page.locator('[data-desktop-onboarding]').evaluate(element => getComputedStyle(element).getPropertyValue('-webkit-app-region'))).toBe('none')
       expect(await page.getByRole('button', { name: '开始设置', exact: true }).evaluate(element => getComputedStyle(element).getPropertyValue('-webkit-app-region'))).toBe(platform === 'darwin' ? 'no-drag' : 'none')
       if (platform === 'darwin') {
-        const header = page.locator('[data-desktop-onboarding] header strong')
-        expect(await header.evaluate(element => element.getBoundingClientRect().left)).toBeGreaterThanOrEqual(84)
+        const mark = page.locator('[data-desktop-onboarding] aside strong')
+        expect(await mark.evaluate(element => element.getBoundingClientRect().top)).toBeGreaterThanOrEqual(50)
         expect(await page.locator('[data-window-drag][class*="dragBand"]').evaluate(element => getComputedStyle(element).getPropertyValue('-webkit-app-region'))).toBe('drag')
       }
     }
@@ -321,11 +329,11 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       await saved.finished()
       const selected = page.getByRole('radio', { name: new RegExp(name) })
       await expect.poll(() => selected.getAttribute('aria-checked')).toBe('true')
-      await expect.poll(() => page.getByRole('button', { name: '进入应用', exact: true }).isEnabled()).toBe(true)
+      await expect.poll(() => page.getByRole('button', { name: '继续', exact: true }).isEnabled()).toBe(true)
       expect(scaffold.ctx.settings.describe().find(row => row.ns === NS)?.value).toMatchObject({ process })
       expect(await selected.evaluate(element => document.activeElement === element)).toBe(true)
     }
-    await page.getByRole('button', { name: '进入应用', exact: true }).waitFor()
+    await page.getByRole('button', { name: '继续', exact: true }).waitFor()
     const programChoices = await page.getByRole('radio').evaluateAll(rows => rows.map(row => ({
       checked: row.getAttribute('aria-checked'),
       tabIndex: (row as HTMLElement).tabIndex,
@@ -337,6 +345,8 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
       { checked: 'true', tabIndex: 0, selectedMark: true },
     ])
     await snapshot('process')
+    await page.getByRole('button', { name: '继续', exact: true }).click()
+    await page.locator('[data-desktop-onboarding=review]').waitFor()
     await page.getByRole('button', { name: '进入应用', exact: true }).click()
     await page.locator('[data-desktop-onboarding]').waitFor({ state: 'detached' })
     expect(scaffold.ctx.settings.describe().find(row => row.ns === NS)?.value).toMatchObject({ step: 'done', process: 'detailed', usage: 'detailed', developerTools: true })

@@ -1,8 +1,5 @@
-/* Full-viewport layer (figma Mask + Dialog 451:18655): mask + centered card.
-   24px of air on every side; the top/bottom widen to the frame's published
-   overlay inset so a tall card stays clear of it.
-   Cards size against this padding box: consumers cap growth with
-   `max-height: 100%`, never their own viewport calc. */
+/* v3 Modal: centered r16 card at L4 over a scrim (no blur). Header 15/22 600 + close, 24px body, right-aligned
+ * footer. Entry: 220ms rise + scale from 98%. Cards size against the root's padding box (max-height: 100%). */
 .root {
   pointer-events: auto;
   position: fixed;
@@ -14,11 +11,79 @@
   padding: max(24px, var(--dsh-frame-overlay-top, 24px)) 24px;
 }
 
-/* Only paint excludes the native caption; the root still blocks background clicks. */
 .mask {
   position: absolute;
   inset: var(--dsh-frame-chrome-top, 0px) 0 0;
-  backdrop-filter: var(--dsw-mask-blur);
+  backdrop-filter: blur(2px);
+}
+
+.root[data-placement='end'] {
+  padding: var(--dsh-frame-chrome-top, 0px) 0 0;
+  justify-content: flex-end;
+}
+
+.root[data-placement='end'] .dialog {
+  height: 100%;
+  width: min(100%, var(--ds-sheet-w, 440px));
+  border-radius: var(--dsw-radius-xl) 0 0 var(--dsw-radius-xl);
+}
+
+.root[data-placement='end'] .content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.root[data-placement='end'] .header {
+  gap: 12px;
+  padding: 20px 14px 16px 24px;
+}
+
+.root[data-placement='end'] .description {
+  margin: 0;
+  padding: 0 24px 12px;
+  font: var(--dsx-type-meta);
+}
+
+.root[data-placement='end'] .body {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 20px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 0.5px solid var(--dsx-hairline);
+}
+
+.root[data-placement='end'] .footer {
+  padding: 14px 24px max(16px, env(safe-area-inset-bottom));
+  border-top: 0.5px solid var(--dsx-hairline);
+  background: color-mix(in srgb, var(--dsx-sunken) 50%, transparent);
+}
+
+@media (max-width: 639px) {
+  .root[data-placement='end'] {
+    align-items: flex-end;
+  }
+
+  .root[data-placement='end'] .dialog {
+    width: 100%;
+    height: auto;
+    max-height: 88dvh;
+    border-radius: var(--dsw-radius-xl) var(--dsw-radius-xl) 0 0;
+  }
+}
+
+.root[data-placement='palette'] {
+  align-items: flex-start;
+  padding: max(var(--dsh-frame-overlay-top, 0px), min(14vh, 120px)) 16px 24px;
+}
+
+@media (max-width: 760px) {
+  .root[data-placement='palette'] {
+    padding-top: max(var(--dsh-frame-overlay-top, 0px), 8vh);
+  }
 }
 
 .mask::after {
@@ -26,34 +91,44 @@
   position: absolute;
   inset: 0;
   background: var(--dsw-alias-bg-mask-1);
-  animation: modalEnter var(--ds-transition-duration) var(--ds-ease-in-out);
+  animation: maskIn var(--dsx-dur-std) var(--dsx-ease-standard);
 }
 
-/* Dialogs use the prominent elevation on the secondary layer. */
 .dialog {
   box-sizing: border-box;
   position: relative;
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  width: min(380px, 100%);
-  padding: 0 0 24px;
+  gap: 0;
+  width: min(480px, 100%);
+  max-height: 100%;
+  padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: var(--dsw-radius-panel);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-prominent);
-  animation: modalEnter var(--ds-transition-duration) var(--ds-ease-in-out);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsx-raised);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsx-elevation-dialog), var(--dsx-sh-inset);
+  animation: dialogIn var(--dsx-dur-std) var(--dsx-ease-out);
 }
 
-@keyframes modalEnter {
+@keyframes maskIn {
   from { opacity: 0; }
-  to { opacity: 1; }
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mask::after, .dialog { animation: none; }
+  .mask::after,
+  .dialog {
+    animation: maskIn 80ms linear;
+  }
 }
 
 .dialog:focus {
@@ -63,24 +138,23 @@
 .content {
   display: flex;
   flex-direction: column;
+  min-height: 0;
   width: 100%;
+  overflow-y: auto;
 }
 
-/* Header row (figma Title row): pad l24/t22/r14/b12, SPACE_BETWEEN —
- * title left, close button right. */
 .header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding: 22px 14px 12px 24px;
+  padding: 24px 16px 0 28px;
 }
 
 .title {
-  margin: 0;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500; /* figma wt510, rendered 500 */
+  margin: 2px 0 0;
+  font: var(--dsx-type-section);
+  letter-spacing: var(--dsx-track-section);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -89,27 +163,32 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--dsx-h-md);
+  height: var(--dsx-h-md);
+  margin-top: -3px;
   border: none;
-  border-radius: var(--dsw-radius-sm);
+  border-radius: var(--dsw-radius-md);
   background: transparent;
   cursor: pointer;
   color: var(--dsw-alias-label-secondary);
+  transition: background-color var(--dsx-dur-instant) var(--dsx-ease-standard), color var(--dsx-dur-instant) var(--dsx-ease-standard);
 }
 
 .close:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
-/* Description and body share the 332px content column (24px side pads). */
+.close:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
 .description {
-  margin: 0;
-  padding: 0 24px;
-  font-size: 14px;
-  line-height: 22px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-primary);
+  margin: 4px 0 0;
+  padding: 0 28px;
+  font: var(--dsx-type-ui-regular);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .body {
@@ -117,13 +196,18 @@
   flex-direction: column;
   min-width: 0;
   margin-top: 20px;
-  padding: 0 24px;
+  padding: 0 28px;
 }
 
 .footer {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 0 24px;
+  padding: 24px 28px 24px;
+}
+
+.content:not(:has(.body)) + .footer {
+  padding-top: 16px;
 }

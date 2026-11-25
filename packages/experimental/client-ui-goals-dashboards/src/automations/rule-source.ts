@@ -85,7 +85,7 @@ export function createRuleSource(deps: RuleSourceDeps): AutomationRuleSource {
           const latest = card.latest
           return {
             ...row,
-            ...(latest === undefined ? {} : { latest: () =>
+            ...(latest === undefined ? {} : { latestRun: { at: latest.startedAt, outcome: latest.outcome }, latest: () =>
               `${t(outcomeKey(latest.outcome))} · ${new Date(latest.startedAt).toLocaleString()}` }),
             ...(card.editable !== true || compileDraft(card.draft, result.value.limits) === undefined ? {} : {
               setEnabled: (enabled: boolean) => setEnabled(card, enabled, result.value.limits),

@@ -5,13 +5,15 @@ import type { AccountSnapshot } from './AccountSection.tsx'
 import type { AccountOAuthProvider, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import type { AccountKey } from './locales.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
+import { PasswordRecovery, type PasswordRecoveryActions } from './PasswordRecovery.tsx'
 import css from './SignInDialog.module.css'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** @param props - safe account state, localized copy, and user actions. @returns login dialog. */
 export function SignInDialog({
-  account, colorScheme, cancel, close, useApiKey, clearLoginFailure, registerAccount, signInWithPassword, startOAuth, t,
+  account, colorScheme, cancel, close, useApiKey, clearLoginFailure, registerAccount,
+  signInWithPassword, startOAuth, recovery, reauthenticating = false, t,
 }: {
   account: AccountSnapshot
   /** Resolved scheme of the active application theme; the copied link carries it. */
@@ -24,15 +26,28 @@ export function SignInDialog({
   /** @param email - new account address. @param password - chosen secret. */
   registerAccount: (email: string, password: string) => Promise<void>
   /** @param email - existing account address. @param password - account secret. */
-  signInWithPassword: (email: string, password: string) => Promise<void>
+  signInWithPassword: (email: string, password: string) => Promise<number | void>
   /** @param provider - external account provider. @param intent - create an account or enter one. */
   startOAuth: (provider: AccountOAuthProvider, intent: 'login' | 'register') => Promise<void>
+  recovery: PasswordRecoveryActions
+  /** Prompt for account proof after the Host invalidates the previous credential. */
+  reauthenticating?: boolean
   t: (key: AccountKey) => string
 }) {
+  const [recovering, setRecovering] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [intent, setIntent] = useState<'login' | 'register'>('login')
   const [email, setEmail] = useState('')
+  const [passwordLimit, setPasswordLimit] = useState<{ email: string; until: number } | null>(null)
+  const [passwordClock, setPasswordClock] = useState(Date.now)
+  const passwordRetry = intent === 'login' && passwordLimit?.email === email.trim().toLowerCase()
+    ? Math.max(0, Math.ceil((passwordLimit.until - passwordClock) / 1000)) : 0
+  useEffect(() => {
+    if (passwordRetry === 0) return
+    const timer = setTimeout(() => { setPasswordClock(Date.now()) }, 1000)
+    return () => { clearTimeout(timer) }
+  }, [passwordClock, passwordRetry])
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [formError, setFormError] = useState<AccountKey | null>(null)
@@ -94,15 +109,30 @@ export function SignInDialog({
     } catch { setCopyResult({ messageKey: 'copyFailed' }) }
   }
   const formMode = !waiting && !error && !timedOut
-  const title = error ? t('failureTitle') : active ? t('browserTitle') : timedOut ? t('timeoutTitle') : t(intent === 'register' ? 'register' : 'loginTitle')
+  const title = error ? t('failureTitle') : active ? t('browserTitle') : timedOut ? t('timeoutTitle') : t(intent === 'register' ? 'register' : reauthenticating ? 'reauthTitle' : 'loginTitle')
   const submitAccount = () => {
+    if (passwordRetry > 0) return
     const address = email.trim()
     if (!EMAIL.test(address) || address.length > 320) { setFormError('emailInvalid'); return }
     if (password.length < 8 || password.length > 128) { setFormError('passwordShort'); return }
     if (intent === 'register' && password !== confirm) { setFormError('passwordMismatch'); return }
     setFormError(null)
-    void run(intent === 'register' ? () => registerAccount(address, password) : () => signInWithPassword(address, password))
+    void run(async () => {
+      if (intent === 'register') await registerAccount(address, password)
+      else {
+        const retry = await signInWithPassword(address, password)
+        if (retry !== undefined) {
+          const now = Date.now()
+          setPasswordClock(now)
+          setPasswordLimit({ email: address.toLowerCase(), until: now + retry * 1000 })
+          setPassword('')
+        }
+      }
+    })
   }
+  if (recovering) return <Modal open title={t('forgotPassword')} onClose={dismiss} closeLabel={t('close')}>
+    <PasswordRecovery initialEmail={email} actions={recovery} t={t} onBack={() => { setRecovering(false) }} />
+  </Modal>
   return <Modal open headless title={title} onClose={dismiss} className={css.dialog as string}>
     <div className={css.content}>
       <div className={css.header}>
@@ -126,9 +156,12 @@ export function SignInDialog({
           <input type="password" autoComplete={intent === 'register' ? 'new-password' : 'current-password'} value={password} disabled={busy}
             onChange={(event) => { setPassword(event.target.value); setFormError(null) }} />
         </label>
+        {intent === 'login' && <button type="button" className={css.switchAction} disabled={busy}
+          onClick={() => { setPassword(''); setFormError(null); setRecovering(true) }}>{t('forgotPassword')}</button>}
         {intent === 'register' && <label className={css.field}>{t('confirmPassword')}
           <input type="password" autoComplete="new-password" value={confirm} disabled={busy} onChange={(event) => { setConfirm(event.target.value); setFormError(null) }} />
         </label>}
+        {passwordRetry > 0 && <p className={css.description} role="status">{t('passwordLimited').replace('{seconds}', String(passwordRetry))}</p>}
         {formError !== null && <p className={css.description} role="alert">{t(formError)}</p>}
         <div className={css.providers}>
           {(['google', 'github', 'apple'] as const).map(provider => <Button key={provider} variant="outline" className={`${css.secondaryButton} ${css.providerButton}`}
@@ -150,7 +183,7 @@ export function SignInDialog({
     <div className={css.actions}>
       <Button variant="outline" className={css.secondaryButton} disabled={committing || busy}
         onClick={active ? dismiss : useApiKey}>{t(active ? 'cancel' : 'addApiKey')}</Button>
-      <Button variant="primary" className={css.primaryButton} disabled={busy || committing || waiting || account.view === undefined}
+      <Button variant="primary" className={css.primaryButton} disabled={busy || committing || waiting || account.view === undefined || passwordRetry > 0}
         aria-label={waiting ? t('waiting') : undefined}
         onClick={formMode ? submitAccount : returnToForm}>
         {waiting ? <IconLoadingOutlineRegular className={css.spinner} /> : t(expired || error ? 'retry' : intent === 'register' ? 'register' : 'signIn')}

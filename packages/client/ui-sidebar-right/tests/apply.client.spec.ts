@@ -156,8 +156,10 @@ describe('ui-sidebar-right apply', () => {
     onTestFinished(async () => { ready.resolve(undefined); await h.ctx.fiber.dispose() })
     h.layout.panelInfo.set({ activePanelId: 'teams' })
     await h.ctx.sidebarRight.openAssistant(SESSION)
-    const handle = h.seat('rightbar.session').store as ReturnType<typeof createSidebarRightStore>
+    const seat = h.seat('rightbar.session')
+    const handle = seat.store as ReturnType<typeof createSidebarRightStore>
     handle.create(SESSION)
+    ;(h.injectedOf(seat) as SidebarRightInjected).commitAssistantOpen?.()
     const target = 'workspace-assistant' as SessionId
     Object.assign(h.ctx.sessions, { create: vi.fn(async () => target) })
     const entry = h.registered.find(item => item.component === AssistantConversation)!
@@ -177,18 +179,23 @@ describe('ui-sidebar-right apply', () => {
     expect(prepare).toHaveBeenCalledExactlyOnceWith(target)
   })
 
-  it('reveals the assistant once and preserves a user tab selection through later store adoptions', async () => {
+  it('reveals a pending assistant on seat commit and preserves a user tab selection through later adoptions', async () => {
     const h = await boot()
     onTestFinished(async () => { await h.ctx.fiber.dispose() })
     h.layout.panelInfo.set({ activePanelId: 'teams' })
     await h.ctx.sidebarRight.openAssistant(SESSION)
-    const handle = h.seat('rightbar.session').store as ReturnType<typeof createSidebarRightStore>
+    const seat = h.seat('rightbar.session')
+    const handle = seat.store as ReturnType<typeof createSidebarRightStore>
+    const { commitAssistantOpen } = h.injectedOf(seat) as SidebarRightInjected
     handle.create(SESSION)
+    expect(h.ctx.sidebarRight.active()).toBeUndefined()
+    commitAssistantOpen?.()
     expect(h.ctx.sidebarRight.active()?.kind).toBe('assistant')
     h.ctx.sidebarRight.openTab('guide')
     expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
     const remounted = handle.create(SESSION)
     remounted.actions.setExpanded(SESSION, true)
+    commitAssistantOpen?.()
     expect(h.ctx.sidebarRight.active()?.kind).toBe('guide')
     await h.ctx.sidebarRight.openAssistant(SESSION)
     expect(h.ctx.sidebarRight.active()?.kind).toBe('assistant')

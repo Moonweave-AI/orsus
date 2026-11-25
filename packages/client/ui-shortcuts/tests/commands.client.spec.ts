@@ -51,7 +51,7 @@ describe('assembled shortcut command owners', () => {
     expect(shortcuts.fixedCatalog.getSnapshot().some(row => row.id.startsWith('fixed.'))).toBe(false)
   }, 60_000)
 
-  it('toggles foreground dialogs, permits shortcuts above settings, and blocks settings behind shortcuts', async ({ start }) => {
+  it('toggles the Settings page and allows the Shortcuts overlay to take focus', async ({ start }) => {
     const previous = document.documentElement.dataset.platform
     const previousBridge = Object.getOwnPropertyDescriptor(window, 'dshDesktop')
     const listeners = new Set<(input: DesktopShortcutInput) => void>()
@@ -77,12 +77,11 @@ describe('assembled shortcut command owners', () => {
     const settings = (client.ctx.slots.entries('sidebar.settings')[0]!.store as ReturnType<typeof createSettingsShellStore>).create()
     const reference = (client.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'shortcuts')!.store as ReturnType<typeof createShortcutsStore>).create()
     const layout = (client.ctx.slots.entries('root')[0]!.store as ReturnType<typeof createLayoutStore>).create()
+    const activePanel = () => client.ctx.layout.panelInfo.getSnapshot().activePanelId
+    const previousPanel = activePanel()
     function Dialogs() {
-      const settingsState = useSyncExternalStore(listener => settings.subscribe(listener), () => settings.getSnapshot())
       const referenceState = useSyncExternalStore(listener => reference.subscribe(listener), () => reference.getSnapshot())
       return createElement(Fragment, null,
-        createElement(Modal, { open: settingsState.open, title: 'Settings', closeLabel: 'Close settings',
-          shortcutModal: 'settings', onClose: settings.actions.close }),
         createElement(Modal, { open: referenceState.open, title: 'Shortcuts', closeLabel: 'Close shortcuts',
           shortcutModal: 'shortcuts', onClose: reference.actions.close }))
     }
@@ -94,12 +93,14 @@ describe('assembled shortcut command owners', () => {
       })
     }
     press('Comma')
-    expect(settings.getSnapshot().open).toBe(true)
+    expect(activePanel()).toBe('settings')
+    expect(settings.getSnapshot().activeId).toBe('account')
     const opened = settings.getSnapshot()
     press('Comma', true)
     expect(settings.getSnapshot()).toBe(opened)
+    expect(activePanel()).toBe('settings')
     press('Comma')
-    expect(settings.getSnapshot().open).toBe(false)
+    expect(activePanel()).toBe(previousPanel)
     press('Comma')
     act(() => { settings.actions.select('general') })
     const selected = settings.getSnapshot()
@@ -110,6 +111,7 @@ describe('assembled shortcut command owners', () => {
     press('Slash', true)
     press('Comma')
     expect(settings.getSnapshot()).toBe(selected)
+    expect(activePanel()).toBe('settings')
     expect(reference.getSnapshot()).toBe(searched)
 
     document.body.append(modal)
@@ -123,11 +125,11 @@ describe('assembled shortcut command owners', () => {
     expect(reference.getSnapshot()).toMatchObject({ open: false, query: '' })
     expect(settings.getSnapshot()).toBe(selected)
     press('Comma')
-    expect(settings.getSnapshot()).toEqual({ open: false, activeId: undefined })
+    expect(activePanel()).toBe(previousPanel)
     press('Slash')
     expect(reference.getSnapshot().open).toBe(true)
     press('Comma')
-    expect(settings.getSnapshot().open).toBe(false)
+    expect(activePanel()).toBe(previousPanel)
     const sidebar = layout.getSnapshot().layoutInfo.sidebar
     press('KeyB')
     expect(layout.getSnapshot().layoutInfo.sidebar).not.toBe(sidebar)
@@ -143,13 +145,13 @@ describe('assembled shortcut command owners', () => {
       })
     }
     menu('settings.open' as ShortcutCommandId)
-    expect(settings.getSnapshot().open).toBe(true)
+    expect(activePanel()).toBe('settings')
     menu('settings.open' as ShortcutCommandId)
-    expect(settings.getSnapshot().open).toBe(false)
+    expect(activePanel()).toBe(previousPanel)
     menu('shortcuts.open' as ShortcutCommandId)
     expect(reference.getSnapshot().open).toBe(true)
     menu('settings.open' as ShortcutCommandId)
-    expect(settings.getSnapshot().open).toBe(false)
+    expect(activePanel()).toBe(previousPanel)
     menu('shortcuts.open' as ShortcutCommandId)
     expect(reference.getSnapshot().open).toBe(false)
   })

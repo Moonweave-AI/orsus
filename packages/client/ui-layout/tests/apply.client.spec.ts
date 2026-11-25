@@ -57,6 +57,7 @@ async function bench(sessionServices = true) {
   if (ctx === undefined) throw new Error('the fixture owner did not activate')
   const slotsFiber = ctx.plugin(SlotRegistry)
   ctx.provide('locale', new LocaleRuntime(ctx))
+  ctx.provide('connection', { state: createSnapshotStore('connected'), reconnect: vi.fn() })
   // The registration consumes the providers' lifetime; these tests never render Session hooks.
   if (sessionServices) {
     ctx.provide('sessions', {} as never)
@@ -100,7 +101,7 @@ describe('ui-layout client apply', () => {
   })
 
   it('declares its service dependencies', () => {
-    expect(inject).toEqual(['slots', 'theme', 'locale', 'shortcuts', 'sessions', 'uiSession'])
+    expect(inject).toEqual(['slots', 'theme', 'locale', 'shortcuts', 'sessions', 'uiSession', 'connection'])
   })
 
   it('provides ctx.layout and declares the root-scoped frame slots', async () => {
@@ -122,7 +123,7 @@ describe('ui-layout client apply', () => {
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
     const entry = slots.entries('root')[0]!
-    expect(entry.inject).toBeUndefined()
+    expect(entry.inject).toBeDefined()
     const handle = entry.store as ReturnType<typeof createLayoutStore>
     const instance = handle.create()
     expect(handle.create()).toBe(instance)
@@ -139,8 +140,12 @@ describe('ui-layout client apply', () => {
     const disposePanel = slots.register({ name: 'main', key: panelId }, () => null)
     layout.selectPanel(panelId)
     expect(panelInfo.getSnapshot()).toEqual({ activePanelId: panelId })
+    const trail = ctx.get('navigationTrail')
+    if (trail === undefined) throw new Error('the layout did not provide navigation history')
+    trail.visit({ id: 'panel-a', label: 'Panel A', restore: () => { layout.selectPanel(panelId) } })
     disposePanel()
     await vi.waitFor(() => { expect(panelInfo.getSnapshot()).toEqual({ activePanelId: null }) })
+    expect(trail.getSnapshot()).toEqual([])
     expect(() => { layout.selectPanel(panelId) }).toThrow('main panel "panel-a" is not registered')
     expect(instance.getSnapshot().layoutInfo.sidebar).toBe(0)
     const pending = layout.beginNavigation()

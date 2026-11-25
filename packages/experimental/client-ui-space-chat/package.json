@@ -42,10 +42,13 @@
     "client": {
       "inject": [
         "@moonweaveai/dsh-api-remotes",
+        "@moonweaveai/dsh-api-session-controller",
         "@moonweaveai/dsh-client-locale",
+        "@moonweaveai/dsh-client-ui-conversation",
         "@moonweaveai/dsh-client-ui-layout",
         "@moonweaveai/dsh-client-ui-primitives",
         "@moonweaveai/dsh-client-ui-renderer",
+        "@moonweaveai/dsh-client-ui-session",
         "@moonweaveai/dsh-client-ui-sidebar"
       ],
       "platform": "web"
@@ -57,6 +60,7 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@moonweaveai/dsh-util-crypto": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~"
   },
   "peerDependencies": {
@@ -73,18 +77,24 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-api-remotes": "workspace:*",
+    "@moonweaveai/dsh-api-session-controller": "workspace:*",
+    "@moonweaveai/dsh-api-space-controller": "workspace:*",
     "@moonweaveai/dsh-client-locale": "workspace:*",
     "@moonweaveai/dsh-client-test-runtime": "workspace:*",
+    "@moonweaveai/dsh-client-ui-conversation": "workspace:*",
     "@moonweaveai/dsh-client-ui-layout": "workspace:*",
     "@moonweaveai/dsh-client-ui-primitives": "workspace:*",
     "@moonweaveai/dsh-client-ui-renderer": "workspace:*",
+    "@moonweaveai/dsh-client-ui-session": "workspace:*",
     "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
+    "@moonweaveai/dsh-client-ui-space": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@testing-library/react": "^16.3.3",

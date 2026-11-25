@@ -167,14 +167,13 @@ export function OrgScreen({ path, params }: { path: string; params: Record<strin
   const empty = data.tree.length === 0
   const spaceName = useSpaceName()
   const drawer = path === '/org' ? null : path === '/org/circle/new' ? { kind: 'circle-new' as const } : path === '/org/role/new' ? { kind: 'role-new' as const } : path.startsWith('/org/circle/') ? { kind: 'circle' as const, id: params['id'] ?? '' } : { kind: 'role' as const, id: params['id'] ?? '' }
-  const baseQ = view === 'list' ? '?view=list' : ''
-  const close = (): void => { navigate(ROUTES.org + baseQ) }
+  const close = (): void => { navigate(ROUTES.org + (view === 'list' ? '?view=list' : '')) }
   return (
     <>
       <ScreenIdContext.Provider value="org.chart">
         <Page width="full" title={t('org.chart.title')} subtitle={t('org.chart.subtitle')}
           actions={<>
-            <Segmented value={view} onChange={(v) => { setQuery('view', v === 'list' ? 'list' : null, { replace: true }) }} label={t('org.view')} options={[{ value: 'tree', label: t('org.view.tree') }, { value: 'list', label: t('org.view.list') }]} />
+            <Segmented value={view} onChange={(v) => { setQuery('view', v === 'tree' ? null : v, { replace: true }) }} label={t('org.view')} options={[{ value: 'tree', label: t('org.view.tree') }, { value: 'list', label: t('org.view.list') }]} />
             <Button icon={<IconPlus size={14} />} onClick={() => { navigate('/org/role/new') }} disabled={empty}>{t('org.addRole')}</Button>
             <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate('/org/circle/new') }}>{t('org.newCircle')}</Button>
           </>}>
@@ -182,7 +181,8 @@ export function OrgScreen({ path, params }: { path: string; params: Record<strin
           <StateGate isEmpty={empty} skeleton={<BandSkeleton label={t('common.loading')} height={460} />}
             empty={<EmptyState icon={<IconOrg size={20} />} title={t('org.empty.title')} body={t('org.empty.body')} primary={<Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate('/org/circle/new') }}>{t('org.newCircle')}</Button>} />}
             onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState} whoCanGrant={t('org.who')}>
-            {view === 'list' ? <><Distribution data={data} /><RoleList data={data} /></> : narrow ? <StackedTree data={data} /> : <><Legend /><OrgCanvas data={data} spaceName={spaceName} /></>}
+            {view === 'list' ? <><Distribution data={data} /><RoleList data={data} /></>
+              : narrow ? <StackedTree data={data} /> : <><Legend /><OrgCanvas data={data} spaceName={spaceName} /></>}
           </StateGate>
         </Page>
       </ScreenIdContext.Provider>

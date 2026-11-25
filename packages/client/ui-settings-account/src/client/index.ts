@@ -9,8 +9,10 @@ import type {} from '@moonweaveai/dsh-client-ui-theme/client'
 import type {} from '@moonweaveai/dsh-client-ui-chat/client'
 import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
-import type { AccountView, AccountDetails } from '@moonweaveai/dsh-cantilune-account/types'
+import type { AccountView, AccountDetails, SignInAttemptId } from '@moonweaveai/dsh-cantilune-account/types'
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import type { HostObservable } from '@moonweaveai/dsh-client-ui-slots'
 import type { OnboardingChange } from './onboarding-contract.ts'
 import type { PlatformBridge } from './PlatformOverlay.tsx'
 import { ContactConfig, CONTACT_CONFIG_GLOBAL } from '../contact-config.ts'
@@ -20,6 +22,7 @@ import { BrowserLogin } from './browser-login.ts'
 import { AccountOnboarding } from './AccountOnboarding.tsx'
 import { AccountPlatformHost, type AccountPlatformHostInjected } from './AccountPlatformHost.tsx'
 import { AccountMenu } from './AccountMenu.tsx'
+import { AccountExpiryNotice } from './AccountExpiryNotice.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
 import { AccountSection, type AccountSnapshot, type AccountSectionInjected } from './AccountSection.tsx'
 import { createBonusNoticeController } from './bonus-notices.ts'
@@ -48,6 +51,14 @@ export function apply(ctx: Context): void {
   const desktop = 'dshDesktop' in globalThis
   ctx.effect(() => ctx.locale.register('settings.account', { en, zh }), 'account: dictionaries')
   const t = ctx.locale.bind('settings.account')
+  const spaceName = createSnapshotStore<string | null>(null)
+  ctx.inject(['uiSpaceAccountName'], (scope) => {
+    const source = scope.get('uiSpaceAccountName') as HostObservable<string | null>
+    const sync = () => { spaceName.set(source.getSnapshot()) }
+    const stop = source.subscribe(sync)
+    sync()
+    return () => { stop(); spaceName.set(null) }
+  })
   const page = globalThis as Partial<Record<typeof CONTACT_CONFIG_GLOBAL, unknown>>
   const config = ContactConfig(page[CONTACT_CONFIG_GLOBAL] ?? {})
   let snapshot: AccountSnapshot = {
@@ -58,6 +69,20 @@ export function apply(ctx: Context): void {
   ctx.effect(() => () => { browser.dispose() }, 'account: pending browser window')
   const listeners = new Set<() => void>()
   const publish = (value: AccountSnapshot) => { snapshot = value; for (const listener of listeners) listener() }
+  ctx.inject(['conversation'], (scope) => {
+    let release: (() => void) | undefined
+    const sync = () => {
+      if (snapshot.view?.expired === true) {
+        release ??= scope.conversation.blocks.guard({ reason: t('sessionExpired') })
+      } else {
+        release?.()
+        release = undefined
+      }
+    }
+    listeners.add(sync)
+    sync()
+    return () => { listeners.delete(sync); release?.() }
+  })
   const avatar = new AccountAvatarLoader((value) => { publish({ ...snapshot, avatar: value }) })
   ctx.effect(() => () => { avatar.dispose() }, 'account: profile picture lifetime')
   /** @returns the client identity for one account call, read at call time so it carries the language and zone in effect then. */
@@ -121,19 +146,23 @@ export function apply(ctx: Context): void {
     name: 'account', open: signal => ctx.remote.account.watch(signal), ended: () => new Error('account stream ended'),
   })
   let disposed = false
-  let accountStatus: AccountView['status'] | undefined
+  let accountStatus: AccountView['status'] | 'expired' | undefined
+  let modelInitializationAttempt: SignInAttemptId | undefined
   ctx.effect(() => () => { disposed = true; return stream.dispose() }, 'account: state stream')
   void (async () => {
     for await (const frame of stream) {
       revision++
       refreshing = undefined
       avatar.reset()
-      if (frame.value.status !== accountStatus) {
-        accountStatus = frame.value.status
-        void ctx.sessions.refresh()
+      const status = frame.value.expired === true ? 'expired' : frame.value.status
+      if (status !== accountStatus) {
+        accountStatus = status
+        if (status !== 'expired') void ctx.sessions.refresh()
       }
-      const initialize = frame.value.status === 'credential-stored' && frame.value.attempt?.phase === 'succeeded'
-        && snapshot.view?.attempt?.phase !== 'succeeded'
+      const attempt = frame.value.attempt
+      const initialize = frame.value.status === 'credential-stored' && frame.value.hasPlatformGrant === true
+        && attempt?.phase === 'succeeded' && attempt.id !== modelInitializationAttempt
+      if (initialize) modelInitializationAttempt = attempt.id
       const { notices: previousNotices, ...previous } = snapshot
       publish({ ...previous, view: frame.value, details: undefined, avatar: undefined, failed: false,
         ...(frame.value.status === 'credential-stored' && previousNotices ? { notices: previousNotices } : {}) })
@@ -263,11 +292,25 @@ export function apply(ctx: Context): void {
       })
     },
     async signInWithPassword(email, password) {
+      let retry: number | undefined
       await begin(async (origin, source) => {
         const result = await ctx.remote.account.signInWithPassword(client(), origin, source, email, password)
         if (!result.ok) throw new Error('account sign-in failed')
+        retry = result.value.passwordRetryAfterSeconds
         return result.value
       })
+      return retry
+    },
+    recovery: {
+      async requestPasswordReset(email) {
+        const result = await ctx.remote.account.requestPasswordReset(email)
+        if (!result.ok) throw new Error('account reset request failed')
+        return result.value.cooldownSeconds
+      },
+      async resetPassword(token, newPassword) {
+        const result = await ctx.remote.account.resetPassword(token, newPassword)
+        if (!result.ok) throw new Error('account password reset failed')
+      },
     },
     async startOAuth(provider, intent) {
       await begin(async (origin, source) => {
@@ -356,23 +399,13 @@ export function apply(ctx: Context): void {
     }, AccountPlatformHost))
   }
   ctx.slots.inject('settings.launcher', () => ctx.slots.register({
-    name: 'settings.launcher', locale: 'settings.account', inject: () => operations,
+    name: 'settings.launcher', locale: 'settings.account', inject: () => ({ ...operations, spaceName }),
   }, AccountMenu))
-  ctx.slots.inject('settings.section', () => {
-    let unregister: (() => void) | undefined
-    const update = () => {
-      if (snapshot.view?.status === 'credential-stored') {
-        unregister ??= ctx.slots.register({
-          name: 'settings.section', id: 'account', order: -10, label: () => t('nav'),
-          locale: 'settings.account', inject: () => operations,
-        }, AccountSection)
-      } else {
-        unregister?.()
-        unregister = undefined
-      }
-    }
-    listeners.add(update)
-    update()
-    return () => { listeners.delete(update); unregister?.() }
-  })
+  ctx.slots.inject('shell.notice', () => ctx.slots.register({
+    name: 'shell.notice', id: 'account.expiry', locale: 'settings.account', inject: () => operations,
+  }, AccountExpiryNotice))
+  ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: 'account', order: -10, label: () => t('nav'),
+    locale: 'settings.account', inject: () => operations,
+  }, AccountSection))
 }

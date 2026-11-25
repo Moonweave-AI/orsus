@@ -122,7 +122,7 @@ export function teamTasks(snapshot: Pick<SpaceSnapshot, 'pages' | 'taskMeta' | '
       : current?.stageLabel ?? (page.status === 'review' ? meta?.humanTask?.submission?.note : null)
         ?? (typeof meta?.blockedReason === 'string' ? meta.blockedReason : meta?.blockedReason?.message) ?? null
     return [{ id: page.id, title: page.title, human, humanSubmission: meta?.humanTask?.submission ?? null,
-      humanActions: [], assigneeId: page.assigneeAgentId ?? meta?.ownerPrincipalId ?? null,
+      humanActions: meta?.humanActions ?? [], assigneeId: page.assigneeAgentId ?? meta?.ownerPrincipalId ?? null,
       group, status, stage, acceptanceReason,
       ...(meta?.historicalAcceptance === undefined ? {} : { historicalAcceptance: meta.historicalAcceptance }),
       ...(meta?.workingCopy == null ? {} : { workingCopy: meta.workingCopy }),

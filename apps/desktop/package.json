@@ -87,6 +87,7 @@
     "react-dom": "^18.2.0",
     "sharp": "0.35.5",
     "typescript": "^6.0.3",
-    "vite": "^6.4.3"
+    "vite": "^6.4.3",
+    "@moonweaveai/dsh-client-ui-settings-account": "workspace:*"
   }
 }

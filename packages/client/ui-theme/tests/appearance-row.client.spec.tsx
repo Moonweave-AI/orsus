@@ -98,6 +98,6 @@ describe('AppearanceRow', () => {
     fireEvent.click(screen.getByRole('button', { name: /^accent\.rose$/u }))
     fireEvent.click(screen.getByRole('button', { name: /^accent\.reset$/u }))
     expect(setDensity).toHaveBeenCalledWith('comfortable')
-    expect(setAccent.mock.calls).toEqual([['rose'], ['violet']])
+    expect(setAccent.mock.calls).toEqual([['rose'], ['indigo']])
   })
 })

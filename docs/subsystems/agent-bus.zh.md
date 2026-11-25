@@ -111,7 +111,7 @@ handoff(key: string, sender: MemberRef, draft: BusDraft): Promise<BusEnvelope>
  * Open a thread. Circles in `participants` expand to their current members.
  * @param sender - member opening the thread. Stored as the starter and included in `participants`.
  * @param request - topic, participants, and budget account.
- * @returns the stored open thread.
+ * @returns the stored thread. Reusing a key returns the same id and rejects a different request.
  * @throws BusError `topic-invalid` when the topic is blank.
  * @throws BusError `budget-invalid` when `budgetRef` is blank.
  * @throws BusError `directory-required` when a circle is named and no directory is registered.

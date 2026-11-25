@@ -1,7 +1,16 @@
 - region "你希望 Cantilune 帮你做什么？":
+  - complementary:
+    - strong: Cantilune
+    - list:
+      - listitem: 欢迎
+      - listitem: 额度
+      - listitem: 用途
+      - listitem: 过程
+      - listitem: 完成
+    - heading "一分钟完成设置" [level=2]
+    - paragraph: 选择智能体如何与你协作，这些设置之后都可以更改。
   - progressbar "你希望 Cantilune 帮你做什么？"
-  - strong: Cantilune
-  - text: 3 / 4
+  - text: 3 / 5
   - heading "你希望 Cantilune 帮你做什么？" [level=1]:
     - text: 你希望
     - emphasis: Cantilune

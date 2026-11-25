@@ -85,6 +85,7 @@
     { "path": "./packages/experimental/session-inspector" },
     { "path": "./packages/client/hmr" },
     { "path": "./packages/client/connection/tsconfig.client.json" },
+    { "path": "./packages/experimental/space-chat/tsconfig.client.json" },
     { "path": "./packages/experimental/space-peer-auth/tsconfig.client.json" },
     { "path": "./packages/client/file-upload/tsconfig.client.json" },
     { "path": "./packages/typert/registry" },

@@ -53,6 +53,10 @@ export interface InboxRow {
   readonly storedSection: string
   /** Whether the viewer can return this item from their Later queue. */
   readonly deferred?: boolean
+  /** Epoch milliseconds when the viewer's timed Later entry ends. */
+  readonly snoozedUntil?: number
+  /** Current acknowledgement sequence when the viewer can reopen it. */
+  readonly completion?: number
   /** Whether the original sender can receive the viewer's reply in this Space. */
   readonly canReply?: boolean
   /** Lifecycle state. */
@@ -95,6 +99,18 @@ export interface InboxLaterRequest {
   readonly later: boolean
 }
 
+/** Snooze open items until the requested Host timestamp. */
+export interface InboxSnoozeRequest {
+  readonly ids: readonly string[]
+  readonly until: number
+}
+
+/** Restore the same personal acknowledgement the viewer saw. */
+export interface InboxReopenRequest {
+  readonly id: string
+  readonly completion: number
+}
+
 /** Reply to the active human sender of an item. */
 export interface InboxReplyRequest {
   readonly id: string
@@ -115,9 +131,9 @@ export interface InboxDecisionFailure {
   readonly code: InboxDecisionFailureCode
 }
 
-/** Result of settling one batch. The service writes an audit row for each settled id. */
+/** Result of applying an operation to one or more Inbox items. */
 export interface InboxDecisionReport {
-  /** Ids whose decision was stored. */
+  /** Ids for which the operation succeeded, including idempotent requests. */
   readonly settled: readonly string[]
   /** Ids the service refused. Settled ids are not listed here. */
   readonly failed: readonly InboxDecisionFailure[]

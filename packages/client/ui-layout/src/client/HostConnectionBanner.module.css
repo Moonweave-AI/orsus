@@ -1,0 +1,32 @@
+.banner {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 10px;
+  padding: 4px 12px;
+  background: var(--dsx-warn-soft);
+  color: var(--dsx-warn);
+  font: var(--dsx-type-meta-strong);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status svg { flex: none; }
+
+.retry {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

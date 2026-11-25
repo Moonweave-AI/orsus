@@ -65,6 +65,8 @@ function recordingInbox(): Recording {
       },
       decide: () => Promise.reject(new Error('unused')),
       setLater: () => Promise.reject(new Error('unused')),
+      snooze: () => Promise.reject(new Error('unused')),
+      reopen: () => Promise.reject(new Error('unused')),
       reply: () => Promise.reject(new Error('unused')),
       postSystemAlert: () => Promise.reject(new Error('unused')),
       get: () => undefined,
@@ -595,4 +597,53 @@ it('assigns only vacant seats and preserves an earlier queued assignment', async
   expect(org.assignments(role.id).at(-1)).toEqual(seated)
   await expect(org.assignVacant(role.id, human)).rejects.toBeInstanceOf(OrgAssignmentInvalid)
   await expect(org.assignVacant(RoleId('missing'), human)).rejects.toBeInstanceOf(OrgRoleNotFound)
+})
+
+it('updates circle fields, reparents, clears parent to root, and rejects cycles or unknown ids', async () => {
+  const { org } = await boot()
+  const root = await org.createCircle({ name: 'Root', purpose: 'Top', domains: ['ops'] })
+  const child = await org.createCircle({ name: 'Child', purpose: 'Sub', domains: ['eng'], parent: root.id })
+  const updated = await org.updateCircle(child.id, { name: 'Platform', purpose: 'Infra', domains: ['infra', 'ops'] })
+  expect(updated).toMatchObject({ id: child.id, name: 'Platform', purpose: 'Infra', domains: ['infra', 'ops'], parent: root.id })
+  const promoted = await org.updateCircle(child.id, { parent: null })
+  expect(promoted.parent).toBeUndefined()
+  await org.updateCircle(child.id, { parent: root.id })
+  await expect(org.updateCircle(root.id, { parent: child.id })).rejects.toBeInstanceOf(OrgInvalid)
+  await expect(org.updateCircle(child.id, { parent: child.id })).rejects.toBeInstanceOf(OrgInvalid)
+  await expect(org.updateCircle(CircleId('missing'), { name: 'X' })).rejects.toBeInstanceOf(OrgCircleNotFound)
+  await expect(org.updateCircle(child.id, { parent: CircleId('missing') })).rejects.toBeInstanceOf(OrgCircleNotFound)
+})
+
+it('keeps circle revisions across archive, restoration, restart, and stale edits', async () => {
+  const { org, clock, ctx, media } = await boot()
+  const root = await org.createCircle({ name: 'Root', purpose: 'Parent', domains: [] }, undefined, { actorId: 'owner' })
+  const child = await org.createCircle({ name: 'Child', purpose: 'Leaf', domains: [], parent: root.id })
+  await expect(org.setCircleArchived(root.id, true, { expectedRevision: 1 })).rejects.toMatchObject({ reason: 'active-children' })
+  const role = await org.createRole({ circleId: child.id, name: 'Seat', purpose: 'Work', accountabilities: [] })
+  await org.assign(role.id, human)
+  await expect(org.setCircleArchived(child.id, true, { expectedRevision: 1 })).rejects.toMatchObject({ reason: 'held-roles' })
+  await clock.advance(1)
+  await org.endAssignment(role.id)
+  const decision = await org.openDecision({ circleIds: [child.id], proposal: 'Open decision' })
+  await expect(org.setCircleArchived(child.id, true, { expectedRevision: 1 })).rejects.toMatchObject({ reason: 'open-decisions' })
+  await org.resolve(decision.id, 'accepted')
+  await expect(org.updateCircle(child.id, { name: 'Edited' }, undefined, { expectedRevision: 1, actorId: 'owner' }))
+    .resolves.toMatchObject({ name: 'Edited', revision: 2 })
+  await expect(org.setCircleArchived(child.id, true, { expectedRevision: 1 })).rejects.toMatchObject({ reason: 'stale' })
+  await org.setCircleArchived(child.id, true, { expectedRevision: 2, actorId: 'owner' })
+  expect(org.circle(child.id)).toBeUndefined()
+  expect(org.circle(child.id, true)).toMatchObject({ archivedAt: clock.now().getTime(), revision: 3 })
+  await expect(org.assignVacant(role.id, human)).rejects.toMatchObject({ reason: 'parent-unavailable' })
+  await org.setCircleArchived(root.id, true, { expectedRevision: 1 })
+  await expect(org.setCircleArchived(child.id, false, { expectedRevision: 3 })).rejects.toMatchObject({ reason: 'parent-unavailable' })
+  await org.setCircleArchived(root.id, false, { expectedRevision: 2 })
+  await ctx.fiber.dispose()
+  contexts.splice(contexts.indexOf(ctx), 1)
+  const restored = (await boot({ media })).org
+  await restored.setCircleArchived(child.id, false, { expectedRevision: 3 })
+  expect(await restored.restoreCircleRevision(child.id, 1, { expectedRevision: 4 })).toMatchObject({ name: 'Child', revision: 5 })
+  expect(restored.circleHistory(child.id, 3).map(entry => [entry.revision, entry.action])).toEqual([
+    [5, 'restored-revision'], [4, 'restored'], [3, 'archived'],
+  ])
+  expect(restored.circleHistory(child.id, 3, 3)[0]).toMatchObject({ revision: 2, actorId: 'owner', before: { name: 'Child' }, after: { name: 'Edited' } })
 })

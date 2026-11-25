@@ -10,6 +10,7 @@ import { taskEvidenceCandidateRecord, taskEvidenceInputPin, taskEvidenceInputBin
   type TaskEvidenceCandidateRecord } from './task-candidate.ts'
 import { taskEvidenceReadRecord, type TaskEvidenceReadId, type TaskEvidenceReadRecord } from './task-evidence-read.ts'
 import { nativeCommandRecord } from './native-command-spec.ts'
+import { publicDocumentLinkDigest, publicDocumentLinkRecord } from './public-document-link-record.ts'
 import { acceptanceEventRecord, acceptanceEventAckRecord,
   type AcceptanceEventId, type AcceptanceEventRecord, type AcceptanceEventAckId, type AcceptanceEventAckRecord } from './acceptance-outbox-records.ts'
 import { projectRecord, structuredPlanRecord, taskRelationsRecord } from './workstreams.ts'
@@ -55,8 +56,15 @@ export function defaultConfirm(): z.infer<typeof confirmPolicy> {
   return { purge: 'confirm', share: 'confirm', publish: 'confirm', crossSpace: 'confirm', edit: 'auto', move: 'auto', restore: 'auto' }
 }
 
+const boardWipLimit = z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable()
+
 /** Space access defaults, directory integration, billing, and confirmation settings. */
 export const spaceSettings = z.object({
+  icon: z.string().max(100).nullable().optional(),
+  accent: z.enum(['indigo', 'violet', 'teal', 'green', 'amber', 'rose']).optional(),
+  purpose: z.string().max(200).optional(),
+  /** Display-only Work board capacity by lane. Null leaves that lane unrestricted. */
+  boardWipLimits: z.object({ todo: boardWipLimit, active: boardWipLimit, review: boardWipLimit, done: boardWipLimit }).optional(),
   revision: z.number().int().positive(),
   memberCanReadInherited: z.boolean(),
   memberCanWriteOwn: z.boolean(),
@@ -119,6 +127,7 @@ export const spaceRecord = z.object({
   /** Directory workspace this space mounts. Null when the space has no project. */
   mountWorkspaceId: z.string().nullable(),
   /** Archived spaces stay stored and leave the ordinary list. */
+  deleted: z.object({ at: z.string(), wasArchived: z.boolean() }).nullable().optional(),
   archived: z.boolean(),
   lifecycle: z.enum(['active', 'archived']).default('active'),
   archivedAt: z.string().nullable().default(null),
@@ -327,6 +336,8 @@ export const credentialRecord = z.object({
   principalId: id,
   name: z.string().min(1).max(40),
   role: memberRole,
+  /** Login address for email invitations. Older accounts continue to use their credential name. */
+  email: z.string().min(1).max(254).optional(),
   salt: z.string().min(1),
   passwordHash: z.string().min(1),
 })
@@ -507,6 +518,8 @@ export const viewRecord = z.object({
   filterPropertyId: z.string().nullable(),
   filterEquals: z.string().nullable(),
   sortPropertyId: z.string().nullable(),
+  /** Omitted for views that use ascending order. */
+  sortDirection: z.enum(['asc', 'desc']).optional(),
   groupPropertyId: z.string().nullable().default(null),
 })
 
@@ -822,6 +835,8 @@ export const spaceDomainSpec = defineDomain({
     spaces: domainTable(spaceRecord),
     pages: domainTable(pageRecord),
     revisions: domainTable(revisionRecord),
+    public_document_links: domainTable(publicDocumentLinkRecord),
+    public_document_links_by_page: domainTable(publicDocumentLinkDigest),
     agents: domainTable(agentRecord),
     comments: domainTable(commentRecord),
     references: domainTable(referenceRecord),

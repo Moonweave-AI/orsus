@@ -34,7 +34,6 @@ import type { SessionHandle, SessionPersistence } from '@moonweaveai/dsh-session
 import { ReactLoopAgent } from './agent.ts'
 import { inboxProjectionDefinition } from './inbox.ts'
 import { DEFAULT_MAX_PARALLEL_TOOL_CALLS } from './constants.ts'
-import type {} from './runtime-context.ts'
 
 /** Fiber states that cannot own or serve a new lifecycle. */
 const INACTIVE_STATES: ReadonlySet<FiberState> = new Set([
@@ -696,6 +695,7 @@ export class AgentLoop extends Service implements AgentFactory {
       throw error
     }
     return (await this.initializeAgent(prepared, async () => {
+      await prepared.agent.ctx.sessions.prepareAgentUse(preparation.session, prepared.signal)
       await this.appendUnstoredSuffix(stored, preparation.session)
       return await prepared.publish('startup')
     })).agent
@@ -810,6 +810,7 @@ export class AgentLoop extends Service implements AgentFactory {
     return await this.initializeAgent(prepared, async () => {
       const setupCommit = await raceAbort(setup?.(prepared.agent.ctx, prepared.agent), prepared.signal, id)
       setupCommit?.commit()
+      await prepared.agent.ctx.sessions.prepareAgentUse(session, prepared.signal)
       await this.appendUnstoredSuffix(stored, session)
       return await prepared.publish(source)
     })

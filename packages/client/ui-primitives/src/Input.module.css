@@ -1,39 +1,76 @@
+/* v4 Input: 36px (density-scaled), raised fill, 1px ring + sh-xs; hover darkens the ring; focus = accent ring + 3px halo. */
 .wrap {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 8px;
-  border: 0.5px solid var(--dsw-alias-border-l4);
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-1);
+  gap: 8px;
+  height: var(--dsx-h-input);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: color-mix(in srgb, var(--dsx-ink) 5%, transparent);
+  box-shadow: none;
+  transition: box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard), background-color var(--dsx-dur-instant) var(--dsx-ease-standard);
+}
+
+.wrap:hover {
+  background: color-mix(in srgb, var(--dsx-ink) 8%, transparent);
 }
 
 .wrap:focus-within {
-  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsx-raised);
+  box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
 }
 
 .icon {
   display: inline-flex;
+  flex: none;
   width: 16px;
   height: 16px;
   align-items: center;
   justify-content: center;
   color: var(--dsw-alias-label-tertiary);
+  transition: color var(--dsx-dur-instant) var(--dsx-ease-standard);
+}
+
+.wrap:focus-within .icon {
+  color: var(--dsw-alias-accent-text);
+}
+
+.icon svg {
+  width: 16px;
+  height: 16px;
 }
 
 .input {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  padding: 0;
   border: none;
   outline: none;
   background: transparent;
-  font-size: 14px;
-  line-height: 22px;
+  font: var(--dsx-type-ui-regular);
   color: var(--dsw-alias-label-primary);
 }
 
 .input::placeholder {
   color: var(--dsw-alias-label-tertiary);
   opacity: 1;
+}
+
+.input:disabled {
+  cursor: not-allowed;
+}
+
+.wrap:has(.input:disabled) {
+  opacity: 0.55;
+  background: var(--dsw-alias-bg-sunken);
+  box-shadow: none;
+}
+
+@media (pointer: coarse) {
+  .input {
+    font-size: 16px;
+  }
 }

@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { defineDomain, domainTable } from '@moonweaveai/dsh-storage-domain'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { CircleId, DecisionRecordId, DECISION_OUTCOMES, RoleId } from './types.ts'
-import type { Assignment, Circle, DecisionRecord, Role } from './types.ts'
+import type { Assignment, Circle, CircleHistoryEntry, DecisionRecord, Role } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
 const circleId = z.string().min(1).transform(value => CircleId(value))
@@ -45,6 +45,17 @@ export const circleSchema: z.ZodType<Circle> = z.object({
   domains: z.array(z.string().min(1)),
   parent: circleId.optional(),
   coordinatorRole: roleId,
+  revision: z.number().int().positive().optional(),
+  archivedAt: epochMs.optional(),
+})
+
+const circleHistorySchema: z.ZodType<CircleHistoryEntry> = z.object({
+  revision: z.number().int().positive(),
+  action: z.enum(['created', 'updated', 'archived', 'restored', 'restored-revision']),
+  at: epochMs,
+  actorId: z.string().min(1).optional(),
+  before: circleSchema.optional(),
+  after: circleSchema,
 })
 
 /** Schema of a stored {@link Role}. */
@@ -75,13 +86,14 @@ export const decisionRecordSchema: z.ZodType<DecisionRecord> = z.object({
   escalatedTo: memberRef.optional(),
 })
 
-/** Circle domain. Its only table is `records`, keyed by circle id. */
+/** Circle records and their append-only revision history. */
 export const circleDomainSpec = defineDomain({
   name: 'circle',
   version: 1,
   layout: 'single',
   tables: {
     records: domainTable<CircleId, Circle>(circleSchema),
+    history: domainTable(circleHistorySchema),
   },
 })
 

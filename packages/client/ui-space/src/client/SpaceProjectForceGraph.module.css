@@ -13,3 +13,20 @@
 .state { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center; gap: 8px; background: var(--dsw-alias-bg-base); }
 .state p { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .root *, .root *::before, .root *::after { animation: none; transition: none; } }
+
+.root {
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-base);
+}
+.viewport {
+  height: clamp(320px, 53vh, 560px);
+  border-radius: 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--dsw-alias-label-secondary) 20%, transparent) 1px, transparent 1px) 0 0 / 22px 22px;
+  cursor: grab;
+}
+.viewport:active { cursor: grabbing; }
+.viewport:focus-visible { outline-offset: -2px; }
+.toolbar { margin: 0; padding: 6px 8px; border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.legend { margin: 8px 10px; }

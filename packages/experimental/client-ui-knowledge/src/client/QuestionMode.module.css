@@ -1,67 +1,251 @@
 .panel {
-  box-sizing: border-box;
-  max-width: 100%;
-  min-width: 0;
   display: flex;
+  min-width: 0;
+  min-height: 220px;
+  max-height: min(460px, 60dvh);
   flex-direction: column;
-  gap: 12px;
-  color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  line-height: 18px;
+  color: var(--dsx-text-1);
+  overflow: auto;
 }
 
-.status,
-.actions {
+.intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px 24px 16px;
+  text-align: center;
+}
+
+.intro h3 {
+  margin: 8px 0 0;
+  font: var(--dsx-type-card);
+}
+
+.intro p {
+  margin: 0;
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-ui-regular);
+}
+
+.intro .try {
+  margin-top: 12px;
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-meta);
+}
+
+.examples {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.examples button,
+.sourceRow {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: var(--dsx-type-ui-regular);
+  text-align: start;
 }
 
-.actions {
-  flex-wrap: wrap;
+.examples button {
+  justify-content: space-between;
 }
 
-.notice,
-.answer,
-.status {
-  min-width: 0;
+.examples button,
+button.sourceRow,
+.sources summary,
+button.number {
+  cursor: pointer;
+}
+
+.examples button:hover,
+button.sourceRow:hover {
+  background: var(--dsx-hover);
+}
+
+.thread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px;
+  overflow: auto;
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.question {
+  align-self: end;
+  max-width: 85%;
   margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.answer {
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--dsx-sunken);
+  font: var(--dsx-type-ui-regular);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.notice {
-  color: var(--dsw-alias-label-secondary);
+.assistant {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
-.citations {
+.response {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.response > strong,
+.sourceRow strong {
+  font: var(--dsx-type-ui);
+}
+
+.answer {
+  font: var(--dsx-type-body);
+  overflow-wrap: anywhere;
+}
+
+.answer p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.answer p + p {
+  margin-top: 4px;
+}
+
+.number {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--dsx-accent-text);
+  background: var(--dsx-accent-soft);
+  font: var(--dsx-type-micro);
+  vertical-align: 1px;
+}
+
+.sources summary {
+  padding-block: 5px;
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-meta);
+}
+
+.sources ol {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 10px;
   list-style: none;
-  min-width: 0;
+}
+
+.sourceRow {
+  align-items: start;
+  padding: 8px 10px;
   overflow-wrap: anywhere;
-  color: var(--dsw-alias-label-secondary);
 }
 
-.citations li {
+.sourceRow > span:last-child {
   min-width: 0;
 }
 
-.panel button:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-accent);
+.sourceRow small,
+.snippet {
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-meta);
+}
+
+.snippet {
+  display: block;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.failure,
+.notice,
+.footer,
+.sheen span {
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-meta);
+}
+
+.failure,
+.notice {
+  margin: 0;
+}
+
+.failure[role='alert'],
+.notice[role='alert'] {
+  color: var(--dsx-danger-text);
+}
+
+.notice {
+  padding-inline: 12px;
+}
+
+.sheen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sheen i {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--dsx-sunken);
+}
+
+.sheen i:nth-child(1) { width: 92%; }
+.sheen i:nth-child(2) { width: 78%; }
+.sheen i:nth-child(3) { width: 55%; }
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+}
+
+.panel :is(button, summary, li):focus-visible {
+  outline: 2px solid var(--dsx-ring);
   outline-offset: 2px;
 }
 
 @media (max-width: 520px) {
-  .actions {
-    flex-direction: column;
-    align-items: stretch;
+  .intro {
+    padding-inline: 12px;
+  }
+
+  .thread {
+    padding-inline: 12px;
   }
 }

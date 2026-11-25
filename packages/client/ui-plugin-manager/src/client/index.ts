@@ -106,6 +106,8 @@ export function apply(ctx: ClientContext): void {
     inject: (): PluginRefreshToastFace => ({
       hooks: { pluginManager: face.hooks.pluginManager },
       dismissNotice: face.dismissNotice,
+      undoUninstall: face.undoUninstall,
+      resolveText: face.resolveText,
     }),
   }, PluginRefreshToast))
   ctx.slots.inject('main', function* () {
@@ -116,7 +118,14 @@ export function apply(ctx: ClientContext): void {
       key: PANEL_ID,
       locale: NS,
       store,
-      inject: () => face,
+      inject: () => ({
+        ...face,
+        recordNavigation: (id: string, label: string, restore: () => void) => {
+          ctx.get('navigationTrail')?.visit({
+            id, label, restore: () => { ctx.layout.selectPanel(PANEL_ID); restore() },
+          })
+        },
+      }),
       children: {
         'plugins.add.actions': { kind: 'list', scope: 'root' },
         'plugins.tab': { kind: 'list', scope: 'root' },

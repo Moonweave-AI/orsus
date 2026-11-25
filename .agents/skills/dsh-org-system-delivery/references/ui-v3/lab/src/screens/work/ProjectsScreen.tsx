@@ -65,7 +65,7 @@ export function ProjectsScreen({ params, query }: ScreenProps) {
           <BentoCell bare><KpiCard icon={<IconFlag size={16} />} label={t('work.stat.active')} value={active.length} comparison={t('work.kpi.archivedN', { n: archived.length })} chart={<Sparkline data={smoothen(burn.scope)} height={32} />} /></BentoCell>
           <BentoCell bare><KpiCard label={t('work.stat.open')} value={totals.open} delta={{ text: t('work.kpi.inReview', { n: totals.review }), tone: 'neutral' }} chart={<Sparkline data={smoothen(burn.scope.map((s, i) => s - (burn.done[i] ?? 0)))} height={32} color="sky" />} /></BentoCell>
           <BentoCell bare><KpiCard label={t('work.stat.done')} value={totals.done} delta={{ text: `${pct}%`, tone: 'good', direction: 'up' }} comparison={t('work.kpi.ofScope')} chart={<Sparkline data={smoothen(burn.done)} height={32} tone="good" />} /></BentoCell>
-          <BentoCell bare><KpiCard icon={<IconAlertCircle size={16} />} label={t('work.stat.risk')} value={totals.risk} {...(totals.overdue > 0 ? { delta: { text: t('work.stat.overdue', { n: totals.overdue }), tone: 'bad' as const } } : { comparison: t('work.kpi.allClear') })}
+          <BentoCell bare><KpiCard icon={<IconAlertCircle size={16} />} label={t('work.stat.risk')} value={totals.risk} {...(totals.overdue > 0 ? { delta: { text: t('work.stat.overdue', { n: totals.overdue }), tone: 'bad' as const } } : totals.risk === 0 ? { comparison: t('work.kpi.allClear') } : {})}
             chart={<ProgressBar value={totals.risk} max={Math.max(1, active.length)} color="amber" to="rose" size="sm" ariaLabel={t('work.stat.risk')} />} /></BentoCell>
           <BentoCell bare span={3}>
             <Card>

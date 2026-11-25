@@ -4,7 +4,7 @@ import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-api-remotes/client'
 import type {} from '@moonweaveai/dsh-client-ui-plugin-manager/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
-import { NativeToolCard } from './NativeToolCard.tsx'
+import { NativeToolCard, NativeToolsTab } from './NativeToolCard.tsx'
 import type { NativeToolCardFace } from './NativeToolCard.tsx'
 import { GROUPS, NativePluginInventoryController } from './inventory.ts'
 import { en, zh } from './locales.ts'
@@ -50,4 +50,8 @@ export function apply(ctx: Context): void {
       inject: (): NativeToolCardFace => ({ group, hooks: { nativePlugins: controller.state }, reload }),
     }, NativeToolCard)
   })
+  ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
+    name: 'settings.plugins.tab', id: 'tools', order: 4, label: () => t('tools'), locale: NS,
+    inject: () => ({ hooks: { nativePlugins: controller.state }, reload }),
+  }, NativeToolsTab))
 }

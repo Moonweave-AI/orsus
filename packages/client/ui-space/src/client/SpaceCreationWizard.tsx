@@ -1,112 +1,159 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
-  Button, Input, Modal, IconCheckOutlineRegular, IconChevronLeftOutlineRegular,
-  IconChevronRightOutlineRegular, IconFolderOpenOutlineRegular, IconAgentPresetOutlineRegular, IconUsersOutlineRegular,
+  Button, Input, Modal, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
+  IconFolderOpenOutlineRegular, IconAgentPresetOutlineRegular, IconSettingsOutlineRegular, IconUsersOutlineRegular,
 } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceTranslate } from './SpacePage.tsx'
+import type { SpaceActions } from './store.ts'
+import { SpaceIdentityTile } from './SpaceSettings.tsx'
+import { SpaceIdentityInputs, type SpaceAccent } from './SpaceIdentityInputs.tsx'
 import css from './SpaceCreationWizard.module.css'
 
 /** Existing workspace destinations available after space creation. */
-export type SpaceCreationDestination = 'home' | 'members' | 'agent' | 'mounts' | 'settings'
+export type SpaceCreationDestination = 'home' | 'members-invite' | 'agent' | 'settings-folders' | 'settings'
 
 interface WizardProps {
   readonly t: SpaceTranslate
-  readonly createSpace: (name: string) => Promise<boolean>
+  readonly createSpace: (title: string) => Promise<{ readonly id: string } | null>
+  readonly saveIdentity: SpaceActions['saveSpaceIdentity']
   readonly onFinish: (destination: SpaceCreationDestination) => void
   readonly onCancel?: () => void
   readonly onBusyChange?: (busy: boolean) => void
 }
 
+const stages = ['name', 'purpose', 'confirm'] as const
+const suggestions = ['team', 'solo', 'client'] as const
+
 /**
- * Name and create a workspace, then open one of its existing setup screens.
- * @param props - translation, creation command, and navigation.
- * @returns the current creation step.
+ * Create a Space before saving its identity, and retry that save against the same Space if needed.
+ * @param props - commands, locale, and navigation after setup.
+ * @returns the identity form, purpose, confirmation, or setup actions.
  */
-export function SpaceCreationWizard({ t, createSpace, onFinish, onCancel, onBusyChange }: WizardProps): ReactNode {
-  const heading = useId()
-  const stepHeading = useRef<HTMLHeadingElement>(null)
-  const [step, setStep] = useState<'name' | 'confirm' | 'done'>('name')
+export function SpaceCreationWizard({ t, createSpace, saveIdentity, onFinish, onCancel, onBusyChange }: WizardProps): ReactNode {
+  const id = useId()
+  const stageHeading = useRef<HTMLHeadingElement>(null)
+  const [step, setStep] = useState(0)
   const [name, setName] = useState('')
+  const [icon, setIcon] = useState<string | null>('🌙')
+  const [accent, setAccent] = useState<SpaceAccent>('indigo')
+  const [purpose, setPurpose] = useState('')
+  const [created, setCreated] = useState<{ readonly id: string }>()
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const [failed, setFailed] = useState(false)
   const [touched, setTouched] = useState(false)
   const nameLength = Array.from(name.trim()).length
   const valid = nameLength >= 2 && nameLength <= 24
-  const currentStep = step === 'name' ? 1 : step === 'confirm' ? 2 : 3
-  useEffect(() => { if (step !== 'name') stepHeading.current?.focus() }, [step])
+  useEffect(() => { if (step !== 0) stageHeading.current?.focus() }, [step])
 
   async function advance(): Promise<void> {
     if (pending.current) return
-    if (step === 'done') { onFinish('home'); return }
+    if (step === 3) { onFinish('home'); return }
     if (!valid) { setTouched(true); return }
-    if (step === 'name') { setStep('confirm'); return }
+    if (step < 2) { setStep(step + 1); return }
     pending.current = true
     setBusy(true)
     setFailed(false)
     onBusyChange?.(true)
     try {
-      if (await createSpace(name.trim())) setStep('done')
+      const space = created ?? await createSpace(name.trim())
+      if (space === null) { setFailed(true); return }
+      setCreated(space)
+      if (await saveIdentity(space.id, { icon, accent, purpose: purpose.trim() })) setStep(3)
       else setFailed(true)
     } catch {
       setFailed(true)
     } finally {
-      setBusy(false)
       pending.current = false
+      setBusy(false)
       onBusyChange?.(false)
     }
   }
 
-  return (
-    <form className={css.wizard} onSubmit={(event) => { event.preventDefault(); void advance() }} aria-labelledby={heading}>
-      <div className={css.progress}>
-        <span>{t('create.wizard.progress', { current: currentStep, total: 3 })}</span>
-        <progress max={3} value={currentStep} aria-label={t('create.wizard.progressLabel')} />
-      </div>
-      <section className={css.body}>
-        <div>
-          <h2 id={heading} ref={stepHeading} tabIndex={-1}>{t(step === 'name' ? 'create.wizard.name' : step === 'confirm' ? 'create.wizard.confirm' : 'create.wizard.ready')}</h2>
-          <p className={css.lead}>{t(step === 'name' ? 'create.wizard.lead' : step === 'confirm' ? 'create.wizard.confirmLead' : 'create.wizard.readyLead')}</p>
-        </div>
-        {step === 'name' && <label className={css.field}>
-          <span>{t('create.placeholder')}</span>
-          <Input data-modal-autofocus aria-label={t('create.placeholder')} placeholder={t('create.wizard.example')} value={name} aria-invalid={touched && !valid}
-            onChange={(event) => { setName(event.target.value) }} />
+  const setup = [
+    { destination: 'members-invite', icon: <IconUsersOutlineRegular size={16} />, title: 'create.wizard.members', detail: 'space.wizardInviteDetail' },
+    { destination: 'settings-folders', icon: <IconFolderOpenOutlineRegular size={16} />, title: 'create.wizard.link', detail: 'space.wizardFolderDetail' },
+    { destination: 'agent', icon: <IconAgentPresetOutlineRegular size={16} />, title: 'create.wizard.agent', detail: 'space.wizardAgentDetail' },
+    { destination: 'settings', icon: <IconSettingsOutlineRegular size={16} />, title: 'settings.heading', detail: 'space.wizardSettingsDetail' },
+  ] as const
+  return <form className={css.wizard} onSubmit={(event) => { event.preventDefault(); void advance() }} aria-labelledby={`${id}-heading`}>
+    <header>
+      {step === 3 && <span className={css.doneMark} aria-hidden="true"><IconCheckOutlineRegular size={20} /></span>}
+      <h1 id={`${id}-heading`} ref={stageHeading} tabIndex={-1}>{step === 3
+        ? t('space.wizardCreated', { name: name.trim() }) : t(onCancel === undefined ? 'space.wizardFirst' : 'create.title')}</h1>
+      <p className={css.lead}>{t(step === 3 ? 'create.wizard.readyLead'
+        : onCancel === undefined ? 'space.wizardFirstLead' : 'create.wizard.lead')}</p>
+    </header>
+    {step < 3 && <ol className={css.steps} aria-label={t('create.wizard.progressLabel')}>
+      {stages.map((stage, index) => <li key={stage} aria-current={step === index ? 'step' : undefined} data-complete={step > index || undefined}>
+        <span aria-hidden="true">{step > index ? <IconCheckOutlineRegular size={14} /> : index + 1}</span>{t(`space.wizardStep.${stage}`)}
+      </li>)}
+    </ol>}
+    <section className={css.body}>
+      {step === 0 && <>
+        <label className={css.field}>
+          <span>{t('space.name')}</span>
+          <Input data-modal-autofocus aria-label={t('space.name')} placeholder={t('create.wizard.example')} value={name}
+            aria-invalid={touched && !valid} maxLength={48}
+            onChange={(event) => { setName(event.target.value) }} onBlur={() => { setTouched(true) }} />
           <span className={touched && !valid ? css.error : css.hint}>{t('create.wizard.nameHint')}</span>
-        </label>}
-        {step === 'confirm' && <p className={css.confirmedName}><IconFolderOpenOutlineRegular size={18} /><strong>{name.trim()}</strong></p>}
-        {step === 'done' && <>
-          <p className={css.confirmedName}><IconCheckOutlineRegular size={18} /><strong>{name.trim()}</strong></p>
-          <div className={css.setup}>
-            <Button variant="ghost" icon={<IconUsersOutlineRegular size={16} />} onClick={() => { onFinish('members') }}>{t('create.wizard.members')}</Button>
-            <Button variant="ghost" icon={<IconFolderOpenOutlineRegular size={16} />} onClick={() => { onFinish('mounts') }}>{t('create.wizard.link')}</Button>
-            <Button variant="ghost" icon={<IconAgentPresetOutlineRegular size={16} />} onClick={() => { onFinish('agent') }}>{t('create.wizard.agent')}</Button>
-            <Button variant="ghost" onClick={() => { onFinish('settings') }}>{t('settings.heading')}</Button>
-          </div>
-        </>}
-        {failed && <p className={css.error} role="alert">{t('create.wizard.failed')}</p>}
-      </section>
-      <footer className={css.footer}>
-        <div>
-          {step === 'confirm' && <Button variant="ghost" size="sm" disabled={busy} icon={<IconChevronLeftOutlineRegular size={14} />}
-            onClick={() => { setFailed(false); setStep('name') }}>{t('create.wizard.back')}</Button>}
-          {step === 'name' && onCancel !== undefined && <Button variant="ghost" size="sm" onClick={onCancel}>{t('confirm.cancel')}</Button>}
+        </label>
+        <SpaceIdentityInputs icon={icon} accent={accent} setIcon={setIcon} setAccent={setAccent} disabled={false} t={t} />
+        <div className={css.preview}><SpaceIdentityTile icon={icon} accent={accent} />
+          <span><strong>{name.trim() || t('create.wizard.example')}</strong><span className={css.hint}>{t('space.memberCount', { count: 1 })}</span></span>
         </div>
-        <Button type="submit" variant="primary" size="sm" disabled={busy}>
-          {t(step === 'name' ? 'create.wizard.next' : step === 'confirm' ? 'create.action' : 'create.wizard.finish')}
-          {step === 'confirm' ? null : <IconChevronRightOutlineRegular size={14} />}
-        </Button>
-      </footer>
-    </form>
-  )
+      </>}
+      {step === 1 && <>
+        <label className={css.field}>
+          <span>{t('space.purpose')}</span>
+          <textarea rows={4} maxLength={200} value={purpose} placeholder={t('space.wizardPurposePlaceholder')}
+            onChange={(event) => { setPurpose(event.target.value) }} />
+          <span className={css.hint}>{t('space.wizardPurposeHelp')}</span>
+        </label>
+        <div className={css.suggestions} aria-label={t('space.wizardSuggested')}>
+          <span>{t('space.wizardSuggested')}</span>
+          {suggestions.map(value => <Button key={value} size="sm" onClick={() => {
+            setPurpose(t(`space.wizardPurpose.${value}`))
+          }}>{t(`space.wizardSuggestion.${value}`)}</Button>)}
+        </div>
+      </>}
+      {step === 2 && <>
+        <dl className={css.summary}>
+          <div><dt>{t('space.name')}</dt><dd><SpaceIdentityTile icon={icon} accent={accent} /><strong>{name.trim()}</strong></dd></div>
+          <div><dt>{t('space.accent')}</dt><dd>{t(`space.accent.${accent}`)}</dd></div>
+          <div><dt>{t('space.purpose')}</dt><dd>{purpose.trim() || t('space.noPurpose')}</dd></div>
+          <div><dt>{t('space.wizardYou')}</dt><dd><IconUsersOutlineRegular size={15} />{t('role.owner')}</dd></div>
+        </dl>
+        <p className={css.notice}>{t('space.wizardConfirmNote')}</p>
+      </>}
+      {step === 3 && <div className={css.setup}>
+        {setup.map(item => <button type="button" className={css.setupRow} key={item.destination} aria-label={t(item.title)}
+          onClick={() => { onFinish(item.destination) }}>
+          {item.icon}<span><strong>{t(item.title)}</strong><span className={css.hint}>{t(item.detail)}</span></span>
+          <IconChevronRightOutlineRegular size={14} />
+        </button>)}
+      </div>}
+      {failed && <p className={css.error} role="alert">{t(created === undefined ? 'create.wizard.failed' : 'space.wizardIdentityFailed')}</p>}
+    </section>
+    <footer className={css.footer}>
+      <div>
+        {(step === 1 || step === 2) && created === undefined && <Button variant="ghost" disabled={busy}
+          onClick={() => { setFailed(false); setStep(step - 1) }}>{t('create.wizard.back')}</Button>}
+        {step === 0 && onCancel !== undefined && <Button variant="ghost" onClick={onCancel}>{t('confirm.cancel')}</Button>}
+      </div>
+      <Button type="submit" variant={step < 2 ? 'primary' : 'accent'} disabled={busy}>
+        {t(step < 2 ? 'create.wizard.next' : step === 2 ? 'create.action' : 'create.wizard.finish')}
+      </Button>
+    </footer>
+  </form>
 }
 
 /**
- * Open the workspace wizard from navigation and prevent closing during a write.
- * @param props - wizard props and the close callback.
- * @returns a token-styled workspace creation dialog.
+ * Open the Space creation wizard from older navigation surfaces.
+ * @param props - wizard commands and the close callback.
+ * @returns the creation dialog.
  */
-export function SpaceCreationDialog({ onCancel, ...props }: Pick<WizardProps, 't' | 'createSpace' | 'onFinish'> & { readonly onCancel: () => void }): ReactNode {
+export function SpaceCreationDialog({ onCancel, ...props }: Omit<WizardProps, 'onCancel' | 'onBusyChange'> & { readonly onCancel: () => void }): ReactNode {
   const busy = useRef(false)
   return <Modal open title={props.t('create.title')} closeLabel={props.t('confirm.cancel')}
     onClose={() => { if (!busy.current) onCancel() }}>

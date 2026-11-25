@@ -82,12 +82,16 @@ export function apply(ctx: ClientContext): void {
     'ui-settings-subagent: connection generation',
   )
   ctx.effect(() => () => { models.dispose() }, 'ui-settings-subagent: model preference')
-  ctx.effect(() => ctx.configForms.whileServed([SUBAGENT_NS, SUBAGENT_MODEL_SELECTION_NS], () => ctx.slots.inject('plugins.item', () => ctx.slots.register({
-    name: 'plugins.item',
-    id: 'subagent',
-    order: 10,
-    label: () => t('subagentTitle'),
-    locale: NS,
-    inject: () => subagentCardFace(limitsFace, modelsFace),
-  }, SubagentCard))), 'ui-settings-subagent: page')
+  ctx.effect(() => ctx.configForms.whileServed([SUBAGENT_NS, SUBAGENT_MODEL_SELECTION_NS], () => {
+    const options = {
+      id: 'subagent', label: () => t('subagentTitle'), locale: NS, inject: () => subagentCardFace(limitsFace, modelsFace),
+    } as const
+    const removePage = ctx.slots.inject('plugins.item', () => ctx.slots.register({
+      name: 'plugins.item', ...options, order: 10,
+    }, SubagentCard))
+    const removeTab = ctx.slots.inject('settings.plugins.tab', () => ctx.slots.register({
+      name: 'settings.plugins.tab', ...options, order: 2,
+    }, SubagentCard))
+    return () => { removeTab(); removePage() }
+  }), 'ui-settings-subagent: pages')
 }

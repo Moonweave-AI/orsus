@@ -15,10 +15,11 @@
     { "path": "../../../vendor/schemastery" },
     { "path": "../../typert/protocol" },
     { "path": "../../workspace/space" },
+    { "path": "../../api/space-controller" },
     { "path": "../agent-bus" },
     { "path": "../org" },
     { "path": "../resident" },
-    { "path": "../space-chat" },
+    { "path": "../space-chat/tsconfig.host.json" },
     { "path": "../space-peer-auth/tsconfig.host.json" }
   ]
 }

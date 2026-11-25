@@ -16,30 +16,57 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { DialogTrailContext, useModalLayer, type DialogTrail } from '@moonweaveai/dsh-client-ui-primitives'
 import type {
   PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@moonweaveai/dsh-client-ui-slots'
-import { CENTER_MIN, clampWidth, computeColumns, RIGHTBAR_DEFAULT_RATIO, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT } from './columns.ts'
+import { CENTER_MIN, clampWidth, computeColumns, defaultRightbarWidth, MOBILE_NAVIGATION_MAX, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
+import { HostConnectionBanner, type HostConnectionBannerProps } from './HostConnectionBanner.tsx'
+import { ContextTrailBar, DialogContextTrail, type ContextTrailBarProps, type DialogContextTrailProps } from './ContextTrailBar.tsx'
 import type { createLayoutStore } from './stores.ts'
 import css from './AppFrame.module.css'
 
 /** Full composed props: runtime share + child-slot render share + store share. */
 export type AppFrameProps =
   & PropsRuntime<'root'>
-  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.overlay' | 'shell.leading'>
+  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.overlay' | 'shell.leading'>
   & PropsStore<ReturnType<typeof createLayoutStore>>
   & PropsLocale<'common'>
+  & ContextTrailBarProps
+  & HostConnectionBannerProps
+  & Pick<DialogContextTrailProps, 'useDialogTrail' | 'getPanelTrailLabel' | 'returnFromDialog'>
+  & { readonly dialogCommands: Pick<DialogTrail, 'register' | 'rename'> }
 
 /** Center column grid item (session-body building block). */
 function CenterColumn(props: { children?: ReactNode }) {
-  return <div className={css.centerCol}>{props.children}</div>
+  return <div id="main" className={css.centerCol}>{props.children}</div>
 }
 
 /** Subscribe to the main key without subscribing the column frame to each panel id. */
 function MainPanel({ usePanelInfo, renderSlot }: Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'main'>) {
   const panelId = usePanelInfo(info => info.activePanelId)
-  return renderSlot('main', {}, { entryKey: panelId ?? 'conversation' })
+  const previous = useRef(panelId)
+  const changed = previous.current !== panelId
+  useLayoutEffect(() => { previous.current = panelId }, [panelId])
+  return (
+    <div key={panelId ?? 'conversation'} className={css.mainPanel} data-panel-entering={changed || undefined}>
+      {renderSlot('main', {}, { entryKey: panelId ?? 'conversation' })}
+    </div>
+  )
+}
+
+function CloseDrawerOnNavigation({ open, close, usePanelInfo, useSessions }:
+  Pick<PropsRuntime<'root'>, 'usePanelInfo' | 'useSessions'> & { open: boolean; close: () => void }) {
+  const panel = usePanelInfo(info => info.activePanelId)
+  const session = useSessions(state => state.ids.find(id => (state.byId[id]?.retainedBy.mainView ?? 0) !== 0))
+  const previous = useRef({ panel, session })
+  useLayoutEffect(() => {
+    const changed = previous.current.panel !== panel || previous.current.session !== session
+    previous.current = { panel, session }
+    if (open && changed) close()
+  }, [close, open, panel, session])
+  return null
 }
 
 /**
@@ -125,6 +152,15 @@ export function AppFrame({
   actions,
   renderSlot,
   t,
+  useTrail,
+  returnTo,
+  trailText,
+  useDialogTrail,
+  getPanelTrailLabel,
+  returnFromDialog,
+  dialogCommands,
+  useConnectionState,
+  reconnectHost,
 }: AppFrameProps) {
   const layoutInfo = useStore(state => state.layoutInfo)
   const frameRef = useRef<HTMLDivElement | null>(null)
@@ -162,16 +198,35 @@ export function AppFrame({
   const sidebarPreference = sidebarCollapsed
     ? 0
     : layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : layoutInfo.sidebar
-  const rightbarPreference = layoutInfo.rightbar ?? viewport * RIGHTBAR_DEFAULT_RATIO
   // Desktop reopen controls occupy the frame's shell.leading seat (macOS) or
   // the Windows caption row; neither platform keeps an icon rail.
   const darwin = document.documentElement.dataset.platform === 'darwin'
-  const collapsedWidth = darwin
-    || document.documentElement.hasAttribute('data-windows-titlebar') ? 0 : SIDEBAR_COLLAPSED
+  const windowsTitlebar = document.documentElement.hasAttribute('data-windows-titlebar')
+  const drawer = narrow
+  const drawerOpen = drawer && !sidebarCollapsed
+  const mobile = drawer && viewport <= MOBILE_NAVIGATION_MAX
+  const collapsedWidth = darwin || windowsTitlebar || drawer ? 0 : SIDEBAR_COLLAPSED
+  const leftTrack = drawer ? 0 : sidebarCollapsed ? collapsedWidth : sidebarPreference
+  const leadingInset = drawer || (sidebarCollapsed && collapsedWidth === 0)
+  const contentInsets = mobile ? 0 : leadingInset ? 16 : 8
+  const rightbarPreference = layoutInfo.rightbar ?? defaultRightbarWidth(viewport - leftTrack - contentInsets)
+  const sidebarColRef = useRef<HTMLDivElement>(null)
+  const [navigationSeat, setNavigationSeat] = useState<HTMLDivElement | null>(null)
+  const closeDrawer = useCallback(() => {
+    actions.setNarrowExpanded(false)
+  }, [actions])
+  useLayoutEffect(() => {
+    if (sidebarColRef.current !== null) sidebarColRef.current.inert = drawer && !drawerOpen
+  }, [drawer, drawerOpen])
+  useModalLayer(sidebarColRef, drawerOpen, closeDrawer)
+  const openDrawer = useCallback(() => {
+    actions.setNarrowExpanded(true)
+  }, [actions])
   // Opening on a narrow frame collapses the left sidebar. Eligibility must
   // include that space before the occupant's first shown report arrives.
-  const normal = computeColumns(viewport, !layoutInfo.rightbarShown && narrow ? 0 : sidebarPreference, rightbarPreference, collapsedWidth)
-  const cols = computeColumns(viewport, sidebarPreference, layoutInfo.rightbarTrack ? rightbarPreference : 0, collapsedWidth)
+  const normalSidebar = drawer || (!layoutInfo.rightbarShown && narrow) ? 0 : sidebarPreference
+  const normal = computeColumns(viewport, normalSidebar, rightbarPreference, collapsedWidth)
+  const cols = computeColumns(viewport, drawer ? 0 : sidebarPreference, layoutInfo.rightbarTrack ? rightbarPreference : 0, collapsedWidth)
   const colsRef = useRef(cols)
   colsRef.current = cols
   const rightbarWidth = useRef(normal.rightbar)
@@ -239,10 +294,15 @@ export function AppFrame({
   // whole and was corrected two frames later — visible jitter. cols keeps only
   // the discrete decisions (track present, collapse state) and the drag base.
   const rightbarMax = cols.rightbar === 0 ? 0 : clampWidth(rightbarPreference, RIGHTBAR_MIN, viewport * RIGHTBAR_MAX_RATIO)
+  const sidebarWidth = drawer ? Math.min(288, Math.floor(viewport * 0.86)) : cols.sidebar
   const sidebar = useMemo(() => renderSlot('sidebar', {
-    collapsed: sidebarCollapsed,
-    width: cols.sidebar,
-  }), [renderSlot, sidebarCollapsed, cols.sidebar])
+    collapsed: !drawer && sidebarCollapsed,
+    width: sidebarWidth,
+    ...(drawer ? {
+      onNavigate: closeDrawer,
+      responsiveNavigation: { element: navigationSeat, mobile, open: drawerOpen, openDrawer },
+    } : {}),
+  }), [renderSlot, drawer, sidebarCollapsed, sidebarWidth, closeDrawer, navigationSeat, mobile, drawerOpen, openDrawer])
   const main = useMemo(() => (
     <MainPanel usePanelInfo={usePanelInfo} renderSlot={renderSlot} />
   ), [usePanelInfo, renderSlot])
@@ -253,19 +313,28 @@ export function AppFrame({
   // row (ui-sidebar). AppFrame.module.css publishes the matching
   // --dsh-frame-leading-clearance under the same collapsed condition.
   const leading = useMemo(() => renderSlot('shell.leading', {}), [renderSlot])
-  const leadingMounted = darwin && sidebarCollapsed
+  const leadingMounted = darwin && sidebarCollapsed && !drawer
+  const dialogTrail = useMemo<DialogTrail>(() => ({
+    ...dialogCommands,
+    renderTrail: id => <DialogContextTrail dialogId={id} useTrail={useTrail} useDialogTrail={useDialogTrail}
+      usePanelInfo={usePanelInfo} useSessions={useSessions} getPanelTrailLabel={getPanelTrailLabel}
+      returnFromDialog={returnFromDialog} trailText={trailText} />,
+  }), [dialogCommands, useTrail, useDialogTrail, usePanelInfo, useSessions, getPanelTrailLabel, returnFromDialog, trailText])
 
-  return (
+  const frame = (
     <div
       ref={frameRef}
       className={css.frame}
       style={{
-        ...(document.documentElement.hasAttribute('data-windows-titlebar')
+        ...(windowsTitlebar
           ? { '--dsh-windows-sidebar-width': `${cols.sidebar}px` } : {}),
         gridTemplateColumns:
           `${cols.sidebar}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${rightbarMax}px)`,
       }}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
+      data-drawer={drawer || undefined}
+      data-drawer-open={drawerOpen || undefined}
+      data-mobile={mobile || undefined}
       data-rightbar-collapsed={cols.rightbar === 0 || undefined}
       data-rightbar-fullscreen={layoutInfo.rightbarFullscreen || undefined}
       data-rightbar-instant={layoutInfo.rightbarInstant || undefined}
@@ -277,15 +346,26 @@ export function AppFrame({
         useSessions={useSessions}
         usePanelInfo={usePanelInfo}
       />
-      <div className={css.sidebarCol}>
+      {drawer && <CloseDrawerOnNavigation open={drawerOpen} close={closeDrawer} usePanelInfo={usePanelInfo} useSessions={useSessions} />}
+      <div ref={sidebarColRef} className={css.sidebarCol} tabIndex={drawer ? -1 : undefined}
+        role={drawerOpen ? 'dialog' : undefined} aria-modal={drawerOpen || undefined}
+        aria-label={drawerOpen ? trailText('drawer.label') : undefined}
+        data-shortcut-modal={drawerOpen ? 'sidebar-drawer' : undefined}>
         {sidebar}
       </div>
-      <>
-        <CenterColumn>{main}</CenterColumn>
-        <RightbarColumn>
-          {renderSlot('rightbar', { width: normal.rightbar, viewportWidth: viewport, canShow: normal.rightbar > 0 })}
-        </RightbarColumn>
-      </>
+      {drawerOpen && <button type="button" className={css.scrim} tabIndex={-1} aria-label={trailText('drawer.close')}
+        onClick={closeDrawer} />}
+      {mobile && darwin && <div className={css.mobileChrome} aria-hidden="true" data-window-drag />}
+      {drawer && <div ref={setNavigationSeat} className={css.responsiveNavigation} />}
+      <CenterColumn>
+        <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
+        {renderSlot('shell.notice', {})}
+        <ContextTrailBar useTrail={useTrail} returnTo={returnTo} trailText={trailText} useDialogTrail={useDialogTrail} />
+        {main}
+      </CenterColumn>
+      <RightbarColumn>
+        {renderSlot('rightbar', { width: normal.rightbar, viewportWidth: viewport, canShow: normal.rightbar > 0 })}
+      </RightbarColumn>
       <div className={css.bottomRow} data-shell-bottom>
         {renderSlot('shell.bottom', {})}
       </div>
@@ -298,10 +378,11 @@ export function AppFrame({
         </div>
       )}
       {/* The collapsed rail is fixed-width: no resize handle while closed. */}
-      {!sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd} />}
+      {!drawer && !sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd} />}
       {layoutInfo.rightbarShown && !layoutInfo.rightbarFullscreen && normal.rightbar > 0 && (
         <DragHandle side="rightbar" left={viewport - normal.rightbar} onStart={onRightbarStart} onDrag={onRightbarDrag} onEnd={onDragEnd} />
       )}
     </div>
   )
+  return <DialogTrailContext.Provider value={dialogTrail}>{frame}</DialogTrailContext.Provider>
 }

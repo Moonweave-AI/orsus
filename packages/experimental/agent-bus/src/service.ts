@@ -139,13 +139,17 @@ export class AgentBus implements AgentBusService {
     this.assertNotRevoked(sender)
     if (request.topic.trim().length === 0) throw new BusError('topic-invalid', 'A thread topic must not be empty.')
     if (request.budgetRef.trim().length === 0) throw new BusError('budget-invalid', 'budgetRef must not be empty.')
+    if (request.requestKey !== undefined && request.requestKey.trim().length === 0) {
+      throw new BusError('content-invalid', 'Thread request key must not be empty.')
+    }
     const expanded: MemberRef[] = []
     for (const participant of request.participants) expanded.push(...await this.expand(participant))
     expanded.push(sender)
     const participants = dedupe(expanded)
     for (const member of participants) this.assertNotRevoked(member)
     const thread: BusThread = {
-      id: ThreadId(`thread-${this.createId()}`),
+      id: ThreadId(request.requestKey === undefined ? `thread-${this.createId()}`
+        : `thread-key-${createHash('sha256').update(JSON.stringify([memberKey(sender), request.requestKey])).digest('hex')}`),
       topic: request.topic,
       participants,
       starter: sender,
@@ -154,11 +158,22 @@ export class AgentBus implements AgentBusService {
       tokensUsed: 0,
       createdAt: this.clock.now().getTime(),
     }
-    await this.threadDomain.transaction((tx) => {
+    return this.threadDomain.transaction((tx) => {
       for (const member of participants) this.assertNotRevoked(member)
-      tx.table('thread').put(thread.id, thread)
+      const table = tx.table('thread')
+      if (request.requestKey !== undefined) {
+        const existing = table.get(thread.id)
+        if (existing !== undefined) {
+          if (existing.topic !== thread.topic || existing.budgetRef !== thread.budgetRef
+            || !isDeepStrictEqual(existing.participants, thread.participants)) {
+            throw new BusError('content-invalid', 'The thread replay differs from its original request.')
+          }
+          return existing
+        }
+      }
+      table.put(thread.id, thread)
+      return thread
     })
-    return thread
   }
 
   async send(sender: MemberRef, draft: BusDraft, origin?: SessionId): Promise<SendReceipt> {

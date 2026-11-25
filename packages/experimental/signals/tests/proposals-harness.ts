@@ -42,6 +42,8 @@ export function fakeInbox(): FakeInbox {
     revokeResident: () => Promise.resolve(),
     decide: () => Promise.reject(new Error('unused')),
     setLater: () => Promise.reject(new Error('unused')),
+    snooze: () => Promise.reject(new Error('unused')),
+    reopen: () => Promise.reject(new Error('unused')),
     reply: () => Promise.reject(new Error('unused')),
     list: () => ({ items: [], total: 0 }),
     post: (item) => {

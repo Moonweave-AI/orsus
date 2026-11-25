@@ -15,14 +15,14 @@
   en: 05fd227f99ee535a
   zh: 60d7d62bc0026973
 /cantilune-desktop/application-overview:
-  en: d00782fe4a0530d6
-  zh: fac5868ce4a94193
+  en: 451078def85336e5
+  zh: 099f736ed4708bd8
 /cantilune-desktop/terminal-command:
   en: 5f2d25a1d8472647
   zh: 2acb5c5d7d1917e2
 /cantilune-desktop/closing-the-window-and-quitting:
-  en: 481906fd31d926b2
-  zh: 5cb7ab4e29a45de0
+  en: a64ba90363b66c1c
+  zh: 367aed23c54592f0
 /cantilune-desktop/key-technical-decisions:
   en: 3724c53da4f7647b
   zh: 76ae549d43c99bb4
@@ -36,8 +36,8 @@
   en: 22153a298a6662e1
   zh: 3600803c8c9d0274
 /cantilune-desktop/installation-ownership/runtime-and-plugin-activation:
-  en: 58e62d99408c8bd3
-  zh: a6b0a05cfbc96038
+  en: ef722f55c6c6bed7
+  zh: d8473a7306e997db
 /cantilune-desktop/installation-ownership/host-environment:
   en: 98cf848762482d48
   zh: 74f9100a39ec8c2f
@@ -45,11 +45,11 @@
   en: 18604256300ceaae
   zh: 125bf265538ea6a6
 /cantilune-desktop/develop/startup-onboarding:
-  en: ffe598be4561172f
-  zh: ac631407f00203e5
+  en: a57efbf5f085e999
+  zh: ded1a0fece2dc560
 /cantilune-desktop/develop/welcome-window-appearance:
-  en: 617a89aeb28131b9
-  zh: 4d84bd5d86501c86
+  en: e31fec9beda6946f
+  zh: 5897e0ffeeabb409
 /cantilune-desktop/package:
   en: ac31ebdd9de54f34
   zh: 921e534d5c4b3a16
@@ -57,23 +57,23 @@
   en: 8cb4b7babbd8714d
   zh: b4aebc1d2d152e01
 /cantilune-desktop/updates:
-  en: 4788b6b60489ef92
-  zh: 6312c5590efa27f1
+  en: bb12ffed1f765feb
+  zh: 2c31b2b7c4f06e32
 /cantilune-desktop/updates/local-desktop-settings:
   en: 05532cf73651e04f
   zh: 22f356db58e329f3
 /cantilune-desktop/updates/mandatory-update-policy:
-  en: 54596bef0706d305
-  zh: 48737302dcf3c939
+  en: 79f5eedb1b04b537
+  zh: e311988026f4a7ae
 /cantilune-desktop/updates/local-updater-qualification:
-  en: 68ec2f8bd5763ea6
-  zh: 23b932dfe8503602
+  en: cdba8168270beca6
+  zh: 8f11c416fc7b9591
 /cantilune-desktop/low-level-development-overrides:
   en: d049d8582cc6e088
   zh: 72c2539da3a646b2
 /cantilune-desktop/known-limitations:
-  en: a058ad7c3dee4c27
-  zh: 4242fab722f7aa3c
+  en: 4f59cab354b690a6
+  zh: b6ed9dc857876b53
 /cantilune-desktop/dev-note:
   en: 5832161c06e26439
   zh: bf43b0d3aa196027

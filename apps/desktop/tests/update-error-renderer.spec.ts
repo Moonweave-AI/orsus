@@ -28,6 +28,7 @@ it.each(['en', 'zh-CN'])('keeps ordinary diagnostics folded, text-only, and keyb
   const state: UpdateDialogView = { revision: 1, locale: locale.id, title: locale.messages.updateFailedTitle,
     message: locale.messages.updateStopFailed, detail: '', buttons: [locale.messages.updateAcknowledge], cancelId: 0,
     closeLabel: locale.messages.updateClose, technicalDetailsLabel: locale.messages.updateTechnicalDetails,
+    kind: 'update', notesLabel: locale.messages.updateNotes, notes: [], checkboxLabel: '', notice: '',
     technicalDetails: '<img src=x onerror="window.compromised=true">\nexit 0; shutdown acknowledged false' }
   const respond = vi.fn(async () => {})
   let publish!: (view: UpdateDialogView | null) => void
@@ -43,7 +44,6 @@ it.each(['en', 'zh-CN'])('keeps ordinary diagnostics folded, text-only, and keyb
   expect(p.element('technical-details-content').childElementCount).toBe(0)
   expect(p.element('technical-details-content').textContent).toBe(state.technicalDetails)
   const tab = () => p.document.dispatchEvent(new p.dom.window.KeyboardEvent('keydown', { key: 'Tab', cancelable: true }))
-  tab()
   expect(p.document.activeElement?.id).toBe('close')
   tab()
   expect(p.document.activeElement?.id).toBe('technical-details-label')
@@ -55,7 +55,7 @@ it.each(['en', 'zh-CN'])('keeps ordinary diagnostics folded, text-only, and keyb
   expect(disclosure.open).toBe(false)
   expect(respond).not.toHaveBeenCalled()
   p.document.dispatchEvent(new p.dom.window.KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
-  expect(respond).toHaveBeenCalledWith(1, 0)
+  expect(respond).toHaveBeenCalledWith(1, 0, false)
   const backdrop = p.document.body
   const dialog = p.element('dialog')
   dialog.scrollTop = 170
@@ -66,7 +66,7 @@ it.each(['en', 'zh-CN'])('keeps ordinary diagnostics folded, text-only, and keyb
   expect(backdrop.classList.contains('visible')).toBe(true)
   expect(p.element('actions').childElementCount).toBe(1)
   expect(disclosure.open).toBe(false)
-  expect(p.document.activeElement).toBe(dialog)
+  expect(p.document.activeElement).toBe(p.element('close'))
   dialog.scrollTop = 80
   publish(state)
   expect(dialog.scrollTop).toBe(80)
@@ -117,7 +117,8 @@ it('keeps mandatory diagnostics expandable without clearing the block or authori
   publish({ ...initial, update: { phase: 'ready', version: '0.1.6-nightly.1' } })
   expect(disclosure.hidden).toBe(true)
   expect(p.element('error').hidden).toBe(true)
-  expect(p.document.getElementById('quit')).toBeNull()
+  expect(p.element('quit').textContent).toBe(locale.messages.quit)
+  expect(p.element('quit').hidden).toBe(false)
   expect(p.document.body.classList.contains('visible')).toBe(true)
   publish({ ...initial, policy: { blocking: false, checking: false } })
   expect(p.document.body.classList.contains('visible')).toBe(false)
@@ -153,7 +154,7 @@ it('uses client copy and retry when optional policy fields are absent', async ()
 
 it('uses the same modal for download, verification, inspected confirmation and task-aware restart', async () => {
   const p = mandatoryPage({ phase: 'available', version: '1.0.1-nightly.1' })
-  await expect.poll(() => p.element('update').textContent).toBe('下载更新')
+  await expect.poll(() => p.element('update').textContent).toBe(p.initial.locale.messages.mandatoryInstall)
   const modal = p.document.querySelector('main')
   const pending = Promise.withResolvers<undefined>()
   p.action.mockReturnValueOnce(pending.promise)
@@ -209,7 +210,7 @@ it('reveals the complete selectable address only after copy failure, without rep
 
 it('renders server markup literally in a dedicated safety case', async () => {
   const p = mandatoryPage({ phase: 'available', version: '1.0.1-nightly.1' })
-  await expect.poll(() => p.element('update').textContent).toBe('下载更新')
+  await expect.poll(() => p.element('update').textContent).toBe(p.initial.locale.messages.mandatoryInstall)
   p.publish({ ...p.initial, policy: { ...p.initial.policy, title: '<b>请更新</b>', detail: '<img src=x onerror=alert(1)>' } })
   expect(p.element('title').textContent).toBe('<b>请更新</b>')
   expect(p.element('title').childElementCount).toBe(0)
@@ -237,7 +238,7 @@ it.each(['en', 'zh-CN'])('records mandatory update guidance and actions across i
   ]
   const snapshots = states.map((state) => {
     publish(state)
-    return Object.fromEntries(['title', 'detail', 'version', 'error', 'update', 'later', 'page', 'browser-message', 'copy-message']
+    return Object.fromEntries(['title', 'detail', 'version', 'error', 'update', 'later', 'quit', 'page', 'browser-message', 'copy-message']
       .filter(id => !p.element(id).hidden && !p.element(id).closest('[hidden]'))
       .map(id => [id, p.element(id).textContent]))
   })

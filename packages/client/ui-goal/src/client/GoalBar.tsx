@@ -3,8 +3,7 @@
  * strip). A present goal shows a goal glyph, a phase label, the truncated
  * objective, and icon actions — resume when active-disarmed or paused, edit
  * (inline form in the same strip), and clear. Goal creation lives on the
- * `/goal` command, not here: loading (undefined), no goal (null), and complete
- * goals render nothing. Durable state arrives as the projected whole snapshot;
+ * `/goal` command. Loading (undefined) and absent goals (null) render nothing. Durable state arrives as the projected whole snapshot;
  * process-local activation arrives through the injected activation hook.
  */
 
@@ -24,13 +23,16 @@ export interface GoalBarProps extends GoalBarActions {
   goal: GoalSnapshot | null | undefined
   /** Process-local continuation activation; absent while the live read is pending. */
   activation?: GoalActivation
+  /** Admitted goal rounds from the durable Session projection. */
+  roundsStarted?: number
 }
 
-/** Strip label keys per visible phase; complete goals render nothing. */
+/** Strip label keys per visible phase. */
 const PHASE_LABELS = {
   active: 'phase.active',
   paused: 'phase.paused',
   blocked: 'phase.blocked',
+  complete: 'phase.complete',
 } as const satisfies Record<string, GoalKey>
 
 /** Strip label for an active goal using its process-local activation. */
@@ -39,7 +41,11 @@ function activeLabel(activation: GoalActivation | undefined, t: TranslateNS<'goa
   return t(PHASE_LABELS.active)
 }
 
-export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, t }: GoalBarProps & PropsLocale<'goal'>) {
+/** Render the current editable Session objective and its round budget.
+ * @param props - projected goal, live activation, and exact mutation callbacks.
+ * @returns the goal dock card while a goal is current.
+ */
+export function GoalBar({ goal, activation, roundsStarted, onEdit, onPause, onResume, onComplete, onClear, t }: GoalBarProps & PropsLocale<'goal'>) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
@@ -63,12 +69,18 @@ export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, 
     pendingRef.current = true
     setPending(true)
     setActionError(null)
-    const result = await action()
-    pendingRef.current = false
-    setPending(false)
-    if (!result.ok) setActionError(`${result.error.message} (${result.error.code})`)
-    return result
-  }, [])
+    try {
+      const result = await action()
+      if (!result.ok) setActionError(`${result.error.message} (${result.error.code})`)
+      return result
+    } catch {
+      setActionError(t('action.error'))
+      return undefined
+    } finally {
+      pendingRef.current = false
+      setPending(false)
+    }
+  }, [t])
 
   const handleEdit = useCallback(async () => {
     const trimmed = draft.trim()
@@ -82,10 +94,10 @@ export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, 
     if (result?.ok) setClearedGoalId(clearedId)
   }, [onClear, runAction])
 
-  // Loading, absent, and complete goals have no strip at all.
-  if (goal === undefined || goal === null || goal.phase === 'complete' || goal.id === clearedGoalId) return null
+  if (goal === undefined || goal === null || goal.id === clearedGoalId) return null
+  const complete = goal.phase === 'complete'
 
-  if (editing) {
+  if (editing && !complete) {
     return (
       <div className={css.dock} data-goal-bar>
         <div className={`${css.bar} ${css.editBar}`}>
@@ -132,10 +144,18 @@ export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, 
     || (goal.phase === 'active' && activation === 'disarmed')
   return (
     <div className={css.dock} data-goal-bar>
-      <div className={css.bar} title={title}>
-        <span className={css.goalGlyph}><IconGoalOutlineRegular size={14} /></span>
-        <span className={css.label}>{label}</span>
-        <span className={css.objective}>{goal.objective}</span>
+      <div className={css.bar} data-state={goal.phase} data-activation={activation} title={title}>
+        <span className={css.goalGlyph}><IconGoalOutlineRegular size={16} /></span>
+        <div className={css.main}>
+          <span className={css.objective} title={goal.objective}>{goal.objective}</span>
+          <div className={css.rounds}>
+            <span className={css.label}>{label}</span>
+            {roundsStarted === undefined ? null : <>
+              <span>{t('rounds.count', { started: roundsStarted, total: goal.maxGoalRounds })}</span>
+              <progress value={roundsStarted} max={goal.maxGoalRounds} aria-label={t('rounds.progress')} />
+            </>}
+          </div>
+        </div>
         {actionError !== null && <span className={css.error} role="alert">{actionError}</span>}
         <div className={css.actions}>
           {goal.phase === 'active' && activation === 'armed' && (
@@ -152,7 +172,7 @@ export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, 
               </button>
             </Tooltip>
           )}
-          <Tooltip portal label={t('action.edit')} side="bottom" delayMs={500}>
+          {complete ? null : <Tooltip portal label={t('action.edit')} side="bottom" delayMs={500}>
             <button
               type="button"
               className={css.iconBtn}
@@ -162,7 +182,13 @@ export function GoalBar({ goal, activation, onEdit, onPause, onResume, onClear, 
             >
               <IconEditOutlineRegular size={14} />
             </button>
-          </Tooltip>
+          </Tooltip>}
+          {complete || onComplete === undefined ? null : <Tooltip portal label={t('action.complete')} side="bottom" delayMs={500}>
+            <button type="button" className={css.iconBtn} disabled={pending}
+              onClick={() => { void runAction(onComplete) }} aria-label={t('action.complete')}>
+              <IconCheckOutlineRegular size={14} />
+            </button>
+          </Tooltip>}
           <Tooltip portal label={t('action.clear')} side="bottom" delayMs={500}>
             <button type="button" className={css.iconBtn} disabled={pending} onClick={() => { void handleClear(goal.id) }} aria-label={t('action.clear')}>
               <IconTrashOutlineRegular size={14} />
@@ -180,9 +206,12 @@ export type GoalDockProps =
   & InjectFace<GoalBarInjected>
   & PropsLocale<'goal'>
 
-/** Dock adapter: overlays process-local activation on the durable goal projection. */
+/** Overlay process-local activation on the durable goal projection.
+ * @param props - Session projection, mutation callbacks, and translated labels.
+ * @returns the current Session's goal dock.
+ */
 export function GoalDock({
-  useProjection, useGoalActivation, onEdit, onPause, onResume, onClear, t,
+  useProjection, useGoalActivation, onEdit, onPause, onResume, onComplete, onClear, t,
 }: GoalDockProps) {
   const projection = useProjection('goal')
   const goal = projection === undefined || projection === null ? projection : projection.goal
@@ -196,6 +225,8 @@ export function GoalDock({
     <GoalBar
       goal={goal}
       {...activation === undefined ? {} : { activation }}
+      {...projection == null ? {} : { roundsStarted: projection.roundsStarted }}
+      {...onComplete === undefined ? {} : { onComplete }}
       onEdit={onEdit}
       onPause={onPause}
       onResume={onResume}

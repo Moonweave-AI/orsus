@@ -1,5 +1,5 @@
-.launcher { position: fixed; right: 24px; bottom: 24px; display: none; align-items: flex-end; gap: 12px; pointer-events: auto; }
-:global([data-rightbar-collapsed]:not([data-rightbar-fullscreen])) .launcher { display: flex; }
+.launcher { --launcher-edge: 24px; position: fixed; right: var(--launcher-edge); bottom: calc(var(--launcher-edge) + var(--dsh-frame-navigation-inset, 0px)); display: none; align-items: flex-end; gap: 12px; pointer-events: auto; }
+:global([data-rightbar-collapsed]:not([data-rightbar-fullscreen], [data-drawer-open])) .launcher { display: flex; }
 .button { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; flex: none; padding: 0; border: 0; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-brand-accent); --dsw-elevation-stroke-color: var(--dsw-alias-border-l2); box-shadow: var(--dsw-elevation-prominent); cursor: pointer; }
 .button:disabled { cursor: wait; }
 .button:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: 3px; }
@@ -15,4 +15,4 @@
 .sessionSearch .searchField:focus-within { border-bottom-color: var(--dsw-focus-ring-color); }
 .sessionEmpty { margin: 4px 12px 12px; color: var(--dsw-alias-label-secondary); font-size: 12px; }
 @media (hover: hover) { .button:hover { background: var(--dsw-alias-interactive-bg-hover); } }
-@media (max-width: 520px) { .launcher { right: 16px; bottom: 16px; } }
+@media (max-width: 520px) { .launcher { --launcher-edge: 16px; } }

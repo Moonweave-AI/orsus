@@ -25,6 +25,8 @@ Open **Plugins** in the sidebar and select **Web search** in the Official group 
 <a id="use-this-package"></a>
 ## Use this package
 
+The Web search tab in Built-in plugins displays the same Host configuration form as the Web search card on Plugins.
+
 The **Web search** card in the Official group opens the page. **SearXNG base URL** renders the effective value, carries an **Overridden** badge with **Reset to default** once overridden, and saves as a reset when emptied. A blank value restores `http://127.0.0.1:8080`. Nothing is written until **Save**. See [web-search-searxng](../../web/web-search-searxng/README.md#use-this-package) for how that address is called.
 
 -----

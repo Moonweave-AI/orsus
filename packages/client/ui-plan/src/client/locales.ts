@@ -17,6 +17,9 @@ export const zh = {
   'preview.unavailable': '计划预览不可用',
   'preview.expired': '临时计划预览已失效，请从仍在等待审批的卡片重新打开。',
   'chip.on.aria': '计划模式已开启，按下关闭',
+  'chip.off.aria': '开启计划模式',
+  'chip.off.title': '点击开启计划模式（/plan）',
+  'chip.enterFailed': '开启计划模式失败',
   'chip.on.title': '计划模式已开启 — 点击关闭（/plan off）',
   'chip.exitFailed': '退出计划模式失败',
 } satisfies Record<string, string>
@@ -41,6 +44,9 @@ export const en = {
   'preview.unavailable': 'Plan preview is unavailable',
   'preview.expired': 'This temporary plan preview has expired. Reopen it from the pending review card.',
   'chip.on.aria': 'Plan mode on, press to turn off',
+  'chip.off.aria': 'Turn on plan mode',
+  'chip.off.title': 'Click to enter plan mode (/plan)',
+  'chip.enterFailed': 'Failed to enter plan mode',
   'chip.on.title': 'Plan mode on — click to turn off (/plan off)',
   'chip.exitFailed': 'Failed to exit plan mode',
 } satisfies Record<PlanKey, string>

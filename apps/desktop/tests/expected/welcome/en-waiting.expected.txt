@@ -1,6 +1,7 @@
 Cantilune
 Cantilune
-Browser didn’t open automatically?
+Complete sign-in in your browser
+Reopen browser
 Copy sign-in link
 Completing sign in… [disabled]
 Cancel

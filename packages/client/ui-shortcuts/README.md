@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Browse the commands available in the current window and find them by action, English alias, or key. Choose Shortcuts in Settings to search and edit bindings on the page. General Settings and Mod+/ also open the shortcut reference in a dialog. Record, clear, or restore application bindings; fixed input actions remain read-only.
+Browse the commands available in the current window and find them by action, English alias, or key. Choose Shortcuts in Settings to search and edit bindings on the page. General Settings and Mod+/ also open the shortcut reference in a dialog. Record, clear, or restore application bindings. When a recorded key is assigned to another editable command, review which bindings will be cleared before choosing Replace. Fixed input actions remain read-only.
 
 ## Table of Contents
 

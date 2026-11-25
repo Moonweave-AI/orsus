@@ -20,9 +20,10 @@ export class DesktopUpdateOverlays {
    * @param preload - Isolated shell-only preload.
    * @param title - Localized window title.
    * @param nativeModal - Use a native modal; false keeps overlays out of macOS sheets.
+   * @param blurParent - Soften the underlying product document until the transparent dialog closes.
    * @returns A transparent child that follows its parent's bounds and visibility after loading and releases its listeners on close.
    */
-  create(parent: BrowserWindow, preload: string, title: string, nativeModal = true): BrowserWindow {
+  create(parent: BrowserWindow, preload: string, title: string, nativeModal = true, blurParent = false): BrowserWindow {
     const window = new BrowserWindow({
       parent, modal: nativeModal || process.platform !== 'darwin', show: false, frame: false, transparent: true,
       ...parent.getContentBounds(), resizable: false, minimizable: false, maximizable: false,
@@ -55,7 +56,22 @@ export class DesktopUpdateOverlays {
     }
     parent.on('show', show)
     window.once('closed', () => { parent.off('show', show) })
-    window.once('ready-to-show', () => { ready = true; show() })
+    const contents = parent.webContents
+    let blur: Promise<string | undefined> | undefined
+    window.once('ready-to-show', () => {
+      if (!blurParent) { ready = true; show(); return }
+      blur = contents.insertCSS('body { filter: blur(2.5px); }').catch((error: unknown) => {
+        console.warn('desktop overlay: could not blur parent document', error)
+        return undefined
+      })
+      void blur.then(() => { ready = true; show() })
+    })
+    window.once('closed', () => {
+      void blur?.then((key) => {
+        if (key !== undefined && !parent.isDestroyed()) return contents.removeInsertedCSS(key)
+        return undefined
+      }).catch((error: unknown) => { console.warn('desktop overlay: could not restore parent document', error) })
+    })
     window.setMenu(null)
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     return window

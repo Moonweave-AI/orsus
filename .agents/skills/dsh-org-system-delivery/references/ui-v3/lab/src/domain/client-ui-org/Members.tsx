@@ -8,6 +8,8 @@ import { StateGate } from '../../app/StateGate.tsx'
 import { ScreenIdContext, clearForcedState, useScreenId } from '../../app/screenState.tsx'
 import { navigate } from '../../app/router.ts'
 import { INVITE_ROUTE, RES_CHIP, circleColors, useOrgData } from './model.ts'
+import { residentCapabilitiesOf } from '../../store/domains/org.ts'
+import { AgentCapabilitySummary } from './agentConfigEditor.tsx'
 import { BandSkeleton } from './skeletons.tsx'
 import './i18n.ts'
 import './i18nV4.ts'
@@ -15,7 +17,7 @@ import css from './org.module.css'
 
 type Kind = 'all' | 'human' | 'agent'
 type Status = 'all' | 'active' | 'probation' | 'attention' | 'offboarding' | 'archived'
-interface Entry { id: string; kind: 'human' | 'agent'; name: string; title: string; circles: string[]; circleIds: string[]; status: Status; rank: number; lastAt: number; cost?: number; budget?: number; model?: string; resState?: keyof typeof RES_CHIP; spaceRole?: string; online: boolean }
+interface Entry { id: string; kind: 'human' | 'agent'; name: string; title: string; circles: string[]; circleIds: string[]; status: Status; rank: number; lastAt: number; cost?: number; budget?: number; model?: string; resState?: keyof typeof RES_CHIP; spaceRole?: string; online: boolean; skills?: string[]; mcpServers?: string[]; plugins?: string[] }
 
 function MemberPeek({ id, onClose }: { id: string | undefined; onClose: () => void }) {
   const t = useT()
@@ -65,6 +67,7 @@ function PersonCard({ e, colors, onOpen }: { e: Entry; colors: Map<string, strin
       <div className={css.personFoot}>
         {isAgent ? (
           <>
+            {e.skills && e.mcpServers && e.plugins && <AgentCapabilitySummary skills={e.skills} mcpServers={e.mcpServers} plugins={e.plugins} />}
             <span className={css.footRow}><span className={css.muted}>{e.model}</span><span className={css.num}>{f.money(Math.round(e.cost ?? 0))}</span></span>
             <ProgressBar value={e.budget ? ((e.cost ?? 0) / e.budget) * 100 : 0} color="violet" to="indigo" size="sm" ariaLabel={t('org.col.cost')} />
           </>
@@ -98,8 +101,9 @@ export function MembersScreen({ params }: { params: Record<string, string> }) {
     })
     const agents = data.residents.map((r): Entry => {
       const rv = data.roleViews.find((x) => x.role.id === r.roleId)
+      const caps = residentCapabilitiesOf(r)
       const st: Status = r.state === 'archived' ? 'archived' : r.state === 'probation' ? 'probation' : r.state === 'offboarding' ? 'offboarding' : r.state === 'improvement' || r.state === 'assembly' || r.state === 'dormant' ? 'attention' : 'active'
-      return { id: r.id, kind: 'agent', name: loc(r.name, lang), title: rv ? loc(rv.role.name, lang) : '', circles: [data.circleName(r.circleId)], circleIds: [r.circleId], status: st, rank: 2, lastAt: r.heartbeatAt, cost: r.stats.cost, budget: r.budget, model: r.model, resState: r.state, online: Date.now() - r.heartbeatAt < 3600_000 && !r.paused }
+      return { id: r.id, kind: 'agent', name: loc(r.name, lang), title: rv ? loc(rv.role.name, lang) : '', circles: [data.circleName(r.circleId)], circleIds: [r.circleId], status: st, rank: 2, lastAt: r.heartbeatAt, cost: r.stats.cost, budget: r.budget, model: caps.model, resState: r.state, online: Date.now() - r.heartbeatAt < 3600_000 && !r.paused, skills: caps.skills, mcpServers: caps.mcpServers, plugins: caps.plugins }
     })
     return [...people, ...agents]
   }, [data, lang, t])

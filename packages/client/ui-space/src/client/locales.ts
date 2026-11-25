@@ -1,6 +1,12 @@
 /** Copy for the space page and the conversation agent badge. */
 
+import { en as spaceSettingsEn, zh as spaceSettingsZh } from './space-settings-locales.ts'
+import { en as workProjectEn, zh as workProjectZh } from './work-project-locales.ts'
+
+/** Simplified Chinese labels for Space pages and actions. */
 export const zh = {
+  ...spaceSettingsZh,
+  ...workProjectZh,
   'verification.history': '核验记录',
   'verification.delivery': '项目交付',
   'verification.loadFailed': '无法加载核验记录，请重试',
@@ -877,7 +883,7 @@ export const zh = {
   'confirm.cancel': '取消',
 
   panel: '工作空间',
-  'create.title': '新建工作空间',
+  'create.title': '创建 Space',
   'create.placeholder': '空间名称',
   'create.wizard.name': '先给你的工作空间起个名字',
   'create.wizard.lead': '空间是团队、项目、对话与智能体共同工作的地方。空间名称可随时修改。',
@@ -1014,6 +1020,7 @@ export const zh = {
   'execution.chooseSession': '选择新会话或已有话题',
   'execution.loadingSessions': '正在读取可接续的话题…',
   'execution.noSessions': '这个代理暂无空闲的已有话题。你仍可明确选择新会话。',
+  'execution.sessionDirectoryMismatch': '已有的部分会话位于其他目录。请在当前目录中选择会话，或新建会话。',
   'execution.untitledSession': '未命名话题 {id}',
   'home.taskInstructions': '任务说明与验收',
   'home.openRecord': '打开正文',
@@ -1027,6 +1034,7 @@ export const zh = {
   'execution.addInput': '添加输入',
   'execution.sourceChanged': '原文已更新，请关闭此窗口并重新选择需要修改的文字。',
 
+  'files.discuss': '请和我一起查看这个文件：{path}',
   'mount.unavailable': '目录列表尚未就绪，请重试',
   'mount.description': '关联项目文件夹，在此空间中浏览、编辑和引用原始文件',
   'mount.existing': '已有项目',
@@ -1081,7 +1089,7 @@ export const zh = {
   acl: '访问',
   'acl.inherit': '跟随上级',
   'acl.restrict': '仅授权',
-  revisions: '版本',
+  revisions: '版本历史',
   'restore.revision': '恢复版本 {sequence}',
   grant: '授权 {name}',
   revoke: '取消授权 {name}',
@@ -1206,7 +1214,7 @@ export const zh = {
   'entry.enterprise': '企业搜索',
   'member.role': '邀请角色',
   'member.remove': '移除',
-  'settings.heading': '空间设置',
+  'settings.heading': 'Space 设置',
   'settings.read': '成员默认可读',
   'settings.own': '谁可改自己的页',
   'settings.org': '组织页所需角色',
@@ -1315,6 +1323,8 @@ export type SpaceKey = keyof typeof zh
 
 /** English workspace interface copy. */
 export const en: Record<SpaceKey, string> = {
+  ...spaceSettingsEn,
+  ...workProjectEn,
   'verification.history': 'Verification history',
   'verification.delivery': 'Project delivery',
   'verification.loadFailed': 'Could not load verification history. Try again.',
@@ -2191,7 +2201,7 @@ export const en: Record<SpaceKey, string> = {
   'confirm.cancel': 'Cancel',
 
   panel: 'Workspace',
-  'create.title': 'New workspace',
+  'create.title': 'Create Space',
   'create.placeholder': 'Workspace name',
   'create.wizard.name': 'Name your workspace',
   'create.wizard.lead': 'A Space is where teams, projects, chats and agents work together. You can rename it at any time.',
@@ -2328,6 +2338,7 @@ export const en: Record<SpaceKey, string> = {
   'execution.chooseSession': 'Choose a new or existing conversation',
   'execution.loadingSessions': 'Loading available conversations…',
   'execution.noSessions': 'This agent has no idle conversation to continue. You can explicitly choose a new conversation.',
+  'execution.sessionDirectoryMismatch': 'Some idle conversations use another directory. Choose a session in this directory or start a new one.',
   'execution.untitledSession': 'Untitled conversation {id}',
   'home.taskInstructions': 'Task instructions and acceptance',
   'home.openRecord': 'Open document',
@@ -2341,6 +2352,7 @@ export const en: Record<SpaceKey, string> = {
   'execution.addInput': 'Add input',
   'execution.sourceChanged': 'The source changed. Close this dialog and select the text again.',
 
+  'files.discuss': 'Discuss this file with me: {path}',
   'mount.unavailable': 'The folder list is not ready. Try again',
   'mount.description': 'Connect a project folder to browse, edit, and reference its files in this space',
   'mount.existing': 'Existing project',

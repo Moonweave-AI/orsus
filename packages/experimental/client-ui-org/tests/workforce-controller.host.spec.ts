@@ -7,7 +7,8 @@ import type { ResidentView } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import * as peerAuth from '@moonweaveai/dsh-experimental-space-peer-auth'
 import {
-  OffboardingIncomplete, RequisitionId, RequisitionNotFound, StaleApproval, WorkforceProposalId,
+  IllegalWorkforceTransition, OffboardingIncomplete, RequisitionAlreadyAssembled, RequisitionId, RequisitionNotFound,
+  StaleApproval, WorkforceProposalId,
   type Requisition, type WorkforceProposal, type WorkforceRecord,
 } from '@moonweaveai/dsh-experimental-workforce'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
@@ -114,10 +115,23 @@ function fixture(options: Options = {}) {
     requisitions: vi.fn((_filter?: object) => requisitions),
     requisition: vi.fn((id: string) => requisitions.find(row => row.id === id)),
     draftRequisition: vi.fn((_by: unknown, draft: { role: string }) => Promise.resolve(requisition('rq-new', { role: draft.role }))),
+    reviseRequisition: vi.fn((id: string, _by: unknown, draft: { role: string }) =>
+      Promise.resolve(requisition(id, { role: draft.role, revision: 2 }))),
+    completeProbation: vi.fn((residentId: string, result: { evaluated: number; passRate: number; safetyPassed: boolean }) => Promise.resolve(record(residentId, { state: 'active', probation: { ...result, passed: true, threshold: 0.8 } }))),
+    startImprovement: vi.fn((residentId: string, targets: readonly string[]) => Promise.resolve(record(residentId, { state: 'improvement', improvement: { targets, startedAt: 50 } }))),
+    startProbationImprovement: vi.fn((residentId: string, targets: readonly string[]) => Promise.resolve(record(residentId, { state: 'probation', improvement: { targets, startedAt: 50 } }))),
     decide: vi.fn((id: string, decision: 'approved' | 'rejected') => Promise.resolve(requisition(id, {
       state: decision === 'approved' ? 'assembly' : 'rejected',
       approval: { decision, by: { kind: 'human', principal: ME }, at: 20, revision: 1 },
     }))),
+    assemble: vi.fn(async (id: string, authorize?: () => void) => {
+      authorize?.()
+      return record('new-resident', { requisitionId: RequisitionId(id), state: 'probation' })
+    }),
+    startProbation: vi.fn(async (id: string, authorize?: () => void) => {
+      authorize?.()
+      return record(id, { state: 'probation' })
+    }),
     records: vi.fn(() => records),
     record: vi.fn((id: string) => records.find(row => row.residentId === id)),
     proposal: vi.fn((id: string) => proposals.find(row => row.id === id)),
@@ -149,11 +163,11 @@ function fixture(options: Options = {}) {
     },
   } as never)
   const residents = options.residents ?? []
-  ctx.provide('residents', { get: (id: string) => residents.find(row => row.id === id) } as never)
+  ctx.provide('residents', { get: (id: string) => residents.find(row => row.id === id), list: () => residents, threads: () => [] } as never)
   ctx.provide('spaceRegistry', {
-    listMembers: () => options.inactive === true ? [] : [{ principalId: ME, status: 'active' }, { principalId: 'gone', status: 'removed' }],
+    listMembers: () => options.inactive === true ? [] : [{ principalId: ME, status: 'active', role: 'owner' }, { principalId: 'gone', status: 'removed', role: 'member' }],
     getPrincipal: (id: string) => {
-      if (id === ME) return options.principalKind === 'none' ? undefined : { kind: options.principalKind ?? 'local-user', displayName: 'Me' }
+      if (id === ME) return options.principalKind === 'none' ? undefined : { id, kind: options.principalKind ?? 'local-user', displayName: 'Me' }
       if (id === OWNER) return { kind: 'account', displayName: 'Owner' }
       return undefined
     },
@@ -164,7 +178,7 @@ function fixture(options: Options = {}) {
   } as never)
   ctx.provide('verifiedSpaceMember', peerAuth.verifiedSpaceMember)
   const controller = new WorkforceController(ctx, Config({ spaceId: SPACE, ...options.config }))
-  return { controller, workforce, inbox }
+  return { ctx, controller, workforce, inbox }
 }
 
 const signal = () => new AbortController().signal
@@ -213,6 +227,44 @@ describe('authorization', () => {
   it.each(['none', 'agent'])('refuses a missing or non-human principal (%s)', async (kind) => {
     const { controller } = fixture({ principalKind: kind })
     await expect(controller.listCircles(signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+  })
+
+  it.each([
+    { configured: null, bound: SPACE, allowed: true },
+    { configured: SPACE, bound: SPACE, allowed: true },
+    { configured: null, bound: undefined, allowed: false },
+    { configured: SPACE, bound: undefined, allowed: false },
+    { configured: SPACE, bound: 'second-space', allowed: false },
+    { configured: 'second-space', bound: SPACE, allowed: false },
+  ])('applies the same binding to reads and writes ($configured / $bound)', async ({ configured, bound, allowed }) => {
+    const { controller, workforce, ctx } = fixture({ config: { spaceId: configured } })
+    ctx.provide('localOrganizationSpace', {
+      readOwner: () => bound === undefined ? undefined : { kind: 'space-member', spaceId: bound, principalId: ME } as never,
+    })
+    if (allowed) {
+      await expect(controller.listCircles(signal())).resolves.toContainEqual({ id: 'c1', name: 'Circle One' })
+      await expect(controller.createRequisition(draft(), signal())).resolves.toMatchObject({ id: 'rq-new' })
+    } else {
+      await expect(controller.listCircles(signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+      await expect(controller.createRequisition(draft(), signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+      expect(workforce.draftRequisition).not.toHaveBeenCalled()
+    }
+  })
+
+  it('refuses probation and improvement writes for a member allowed to read the circle', async () => {
+    const { controller, workforce } = fixture({
+      nonOwner: true, roles: { c1: ['operator'] },
+      assignments: { operator: [{ member: { kind: 'human', principal: ME } }] },
+      records: [record('r1')], residents: [resident('r1')],
+    })
+    await expect(controller.listResidents(signal())).resolves.toMatchObject([{ residentId: 'r1', canManageLifecycle: false }])
+    await expect(controller.completeProbation({
+      residentId: 'r1', result: { evaluated: 1, passRate: 1, safetyPassed: true },
+    }, signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+    await expect(controller.startImprovement({ residentId: 'r1', targets: ['Improve accuracy'] }, signal()))
+      .rejects.toMatchObject({ code: 'workforce/forbidden' })
+    expect(workforce.completeProbation).not.toHaveBeenCalled()
+    expect(workforce.startImprovement).not.toHaveBeenCalled()
   })
 
   it('stops an aborted call before any work', async () => {
@@ -320,6 +372,19 @@ describe('creating and deciding requisitions', () => {
     })
   })
 
+  it('saves and projects model, multi-line prompt, and capabilities through requisition calls', async () => {
+    const capabilities = {
+      model: 'provider/model', systemPrompt: 'Handle incoming briefs.\n\nCite the source.',
+      skills: ['review'], mcpServers: ['docs'], plugins: ['notes'],
+    }
+    const { controller, workforce } = fixture({ requisitions: [requisition('rq-caps', { capabilities })] })
+    await controller.createRequisition(draft({ capabilities }), signal())
+    expect(workforce.draftRequisition.mock.calls[0]?.[1]).toMatchObject({ capabilities })
+    expect(await controller.listRequisitions({}, signal())).toEqual([expect.objectContaining({ capabilities })])
+    await expect(controller.createRequisition(draft({ capabilities: { ...capabilities, mcpServers: [0] } }), signal()))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+
   it('omits unset optional fields from the draft', async () => {
     const { controller, workforce } = fixture({ items: [item('inbox-rq-new')] })
     await controller.createRequisition({
@@ -398,6 +463,87 @@ describe('creating and deciding requisitions', () => {
   ])('rejects the malformed decision %j', async (request) => {
     const { controller } = fixture()
     await expect(controller.decideRequisition(request as never, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+})
+
+describe('assembling a requisition', () => {
+  const approval = { decision: 'approved', by: { kind: 'human', principal: ME }, at: 20, revision: 1 }
+  const approved = requisition('rq-approved', { state: 'assembly', approval })
+  const request = { requisitionId: approved.id, revision: 1 }
+  const assembling = record('new-resident', {
+    requisitionId: approved.id, state: 'assembly', history: [{
+      kind: 'transition', seq: 1, from: 'requisition', to: 'assembly', at: 25, by: { kind: 'human', principal: ME },
+    }],
+  })
+  const assembled: WorkforceRecord = { ...assembling, state: 'probation' }
+
+  it('starts probation under the approved requisition and treats a repeat assembly request as complete', async () => {
+    const { controller, workforce, inbox } = fixture({ requisitions: [approved], residents: [resident(assembling.residentId)] })
+    expect(await controller.listRequisitions({}, signal())).toMatchObject([{ canAssemble: true, assembled: false }])
+    workforce.assemble.mockImplementationOnce(async (_id, authorize) => {
+      authorize?.()
+      workforce.record.mockReturnValue(assembling)
+      workforce.records.mockReturnValue([assembling])
+      return assembling
+    })
+    workforce.startProbation.mockImplementationOnce(async (_id, authorize) => {
+      authorize?.()
+      workforce.record.mockReturnValue(assembled)
+      workforce.records.mockReturnValue([assembled])
+      return assembled
+    })
+    expect(await controller.assembleRequisition(request, signal())).toMatchObject({ canAssemble: false, assembled: true })
+    workforce.assemble.mockRejectedValueOnce(new RequisitionAlreadyAssembled(approved.id, assembled.residentId))
+    expect(await controller.assembleRequisition(request, signal())).toMatchObject({ canAssemble: false, assembled: true })
+    expect(workforce.assemble).toHaveBeenCalledWith(approved.id, expect.any(Function))
+    expect(workforce.startProbation).toHaveBeenCalledExactlyOnceWith(assembling.residentId, expect.any(Function))
+    expect(inbox.decide).not.toHaveBeenCalled()
+  })
+
+  it('can retry failed probation admission and treats a concurrent completed transition as success', async () => {
+    const { controller, workforce } = fixture({
+      requisitions: [approved], records: [assembling], residents: [resident(assembling.residentId)],
+    })
+    workforce.assemble.mockImplementation(async (_id, authorize) => {
+      authorize?.()
+      throw new RequisitionAlreadyAssembled(approved.id, assembling.residentId)
+    })
+    workforce.startProbation.mockRejectedValueOnce(new Error('temporarily unavailable'))
+    await expect(controller.assembleRequisition(request, signal())).rejects.toThrow('temporarily unavailable')
+    expect(await controller.listRequisitions({}, signal())).toMatchObject([{ canAssemble: true, assembled: false }])
+    workforce.startProbation.mockImplementationOnce(async (_id, authorize) => {
+      authorize?.()
+      workforce.record.mockReturnValue(assembled)
+      workforce.records.mockReturnValue([assembled])
+      throw new IllegalWorkforceTransition('probation', 'probation')
+    })
+    expect(await controller.assembleRequisition(request, signal())).toMatchObject({ canAssemble: false, assembled: true })
+  })
+
+  it('refuses pending, stale, and non-owner requests before starting assembly', async () => {
+    const pending = requisition('rq-pending')
+    const { controller, workforce } = fixture({ requisitions: [pending, approved] })
+    await expect(controller.assembleRequisition({ requisitionId: pending.id, revision: 1 }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'requisition-not-approved' } })
+    await expect(controller.assembleRequisition({ ...request, revision: 2 }, signal()))
+      .rejects.toMatchObject({ details: { reason: 'stale-approval' } })
+    expect(workforce.assemble).not.toHaveBeenCalled()
+    const nonOwner = fixture({ nonOwner: true, requisitions: [approved] })
+    await expect(nonOwner.controller.assembleRequisition(request, signal())).rejects.toMatchObject({ code: 'workforce/forbidden' })
+    expect(nonOwner.workforce.assemble).not.toHaveBeenCalled()
+  })
+
+  it('rechecks the active owner when the assembly service admits the write', async () => {
+    const { controller, workforce } = fixture({ requisitions: [approved] })
+    const mutate = vi.fn()
+    workforce.assemble.mockImplementationOnce(async (_id, authorize) => {
+      vi.mocked(peerAuth.verifiedSpaceMember).mockReturnValue(undefined)
+      authorize?.()
+      mutate()
+      return record('new-resident')
+    })
+    await expect(controller.assembleRequisition(request, signal())).rejects.toMatchObject({ code: 'workforce/unauthenticated' })
+    expect(mutate).not.toHaveBeenCalled()
   })
 })
 
@@ -772,5 +918,111 @@ describe('rehire and proposal decisions', () => {
   ])('rejects the malformed proposal decision %j', async (request) => {
     const { controller } = fixture()
     await expect(controller.decideProposal(request as never, signal())).rejects.toMatchObject({ code: 'gateway/bad-request' })
+  })
+})
+
+describe('native offboarding approval', () => {
+  it('opens the bound Session once and projects only the recipient’s current proposal', async () => {
+    const approval = proposal('offboard', 'r1')
+    const inboxItem = item(approval.inboxItemId)
+    const { ctx, controller, workforce, inbox } = fixture({
+      proposals: [approval], items: [inboxItem], records: [record('r1')], residents: [resident('r1')],
+    })
+    const sessionId = 'd1ea1d14-a17f-4ed3-bf27-471f7cfee3c3'
+    let created = false
+    const create = vi.fn(async () => { created = true; return { sessionId } })
+    ctx.provide('sessionController', { create } as never)
+    ctx.provide('sessionPersistence', { stat: async () => created ? {} : undefined } as never)
+    ctx.provide('agents', { get: () => undefined } as never)
+    let bound = approval
+    Object.assign(workforce, {
+      proposalSession: vi.fn(async () => sessionId),
+      proposalForSession: vi.fn((session: string, principal: string) =>
+        session === sessionId && principal === ME ? bound : undefined),
+    })
+    const expected = { sessionId }
+    await expect(Promise.all([
+      controller.openOffboardingApproval({ proposalId: approval.id }, signal()),
+      controller.openOffboardingApproval({ proposalId: approval.id }, signal()),
+    ])).resolves.toEqual([expected, expected])
+    expect(create).toHaveBeenCalledTimes(1)
+    await expect(controller.getOffboardingApproval({ sessionId }, signal())).resolves.toMatchObject({
+      proposalId: approval.id, state: 'open', pending: true,
+    })
+    bound = proposal('offboard', 'r1', { state: 'executed' })
+    inbox.get.mockReturnValue(item(approval.inboxItemId, { state: 'approved' }))
+    workforce.record.mockReturnValue(record('r1', { state: 'offboarding', history: [{
+      kind: 'transition', seq: 1, from: 'active', to: 'offboarding', at: 3,
+      by: { kind: 'human', principal: ME }, approvalRequestId: approval.inboxItemId,
+    }] }))
+    await expect(controller.getOffboardingApproval({ sessionId }, signal())).resolves.toMatchObject({ state: 'approved', pending: true })
+    workforce.record.mockReturnValue(record('r1', { state: 'archived' }))
+    await expect(controller.getOffboardingApproval({ sessionId }, signal())).resolves.toMatchObject({ state: 'approved', pending: false })
+    await expect(controller.getOffboardingApproval({ sessionId: 'unbound' }, signal())).resolves.toBeNull()
+    inbox.get.mockReturnValue(undefined)
+    await expect(controller.getOffboardingApproval({ sessionId }, signal())).resolves.toBeNull()
+    await expect(controller.openOffboardingApproval({ proposalId: approval.id }, signal()))
+      .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'proposal-not-found' } })
+  })
+})
+
+describe('Members & Agents directory', () => {
+  it('projects active people and visible agents with circle membership and capability counts', async () => {
+    const agent = resident('r1')
+    const capabilities = { model: 'provider/model', systemPrompt: 'private prompt', skills: ['one'], mcpServers: [], plugins: ['p'] }
+    const { controller } = fixture({
+      records: [record('r1'), record('hidden'), record('retired', { state: 'archived' })],
+      residents: [{ ...agent, charter: { ...agent.charter, capabilities } }, resident('hidden'), resident('retired')],
+      deniedPersona: ['hidden'],
+      roles: { c1: ['operator'] },
+      assignments: { operator: [{ member: { kind: 'human', principal: ME } }] },
+    })
+    expect(await controller.listMembers(signal())).toEqual([
+      expect.objectContaining({ id: ME, kind: 'human', circles: [{ id: 'c1', name: 'Circle One' }] }),
+      expect.objectContaining({
+        id: 'r1', kind: 'resident', circles: [{ id: 'c1', name: 'Circle One' }],
+        capabilities: { model: 'provider/model', skills: 1, mcpServers: 0, plugins: 1 },
+      }),
+    ])
+  })
+})
+
+describe('reviseRequisition, completeProbation, and startImprovement', () => {
+  it('revises a visible requisition and rejects hidden or missing circles', async () => {
+    const { controller, workforce } = fixture({ requisitions: [requisition('rq-1')], items: [item('inbox-rq-1')] })
+    const revised = await controller.reviseRequisition({ requisitionId: 'rq-1', draft: draft({ role: 'Senior Analyst' }) }, signal())
+    expect(revised).toMatchObject({ id: 'rq-1', role: 'Senior Analyst', revision: 2 })
+    expect(workforce.reviseRequisition).toHaveBeenCalled()
+    await expect(controller.reviseRequisition({ requisitionId: 'missing', draft: draft() }, signal()))
+      .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'requisition-not-found' } })
+    await expect(controller.reviseRequisition({ requisitionId: 'rq-1', draft: draft({ circleId: 'missing-circle' }) }, signal()))
+      .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'circle-not-found' } })
+  })
+
+  it('settles probation and starts improvement for visible residents', async () => {
+    const { controller, workforce } = fixture({
+      records: [record('r1', { state: 'probation' })],
+      residents: [resident('r1')],
+    })
+    const passed = await controller.completeProbation({
+      residentId: 'r1', result: { evaluated: 10, passRate: 0.9, safetyPassed: true },
+    }, signal())
+    expect(passed).toMatchObject({ residentId: 'r1', state: 'active' })
+    await expect(controller.completeProbation({
+      residentId: 'missing', result: { evaluated: 10, passRate: 0.9, safetyPassed: true },
+    }, signal())).rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'record-not-found' } })
+
+    const request = { residentId: 'r1', targets: ['Raise accuracy'] }
+    await expect(controller.startImprovement(request, signal())).resolves.toMatchObject({
+      residentId: 'r1', state: 'probation', improvement: { targets: request.targets },
+    })
+    expect(workforce.startProbationImprovement).toHaveBeenCalled()
+    workforce.record.mockReturnValue(record('r1', { state: 'active' }))
+    await expect(controller.startImprovement(request, signal())).resolves.toMatchObject({ residentId: 'r1', state: 'improvement' })
+    expect(workforce.startImprovement).toHaveBeenCalled()
+    await expect(controller.startImprovement({ residentId: 'r1', targets: ['  '] }, signal()))
+      .rejects.toMatchObject({ code: 'gateway/bad-request' })
+    await expect(controller.startImprovement({ residentId: 'missing', targets: ['Raise accuracy'] }, signal()))
+      .rejects.toMatchObject({ code: 'workforce/refused', details: { reason: 'record-not-found' } })
   })
 })

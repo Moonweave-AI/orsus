@@ -57,3 +57,13 @@ export function percent(value: number): number {
 export function formatTime(epochMs: number): string {
   return new Date(epochMs).toLocaleString()
 }
+
+/** Map the stored relevance to the radar's severity bands.
+ * @param relevance - stored relevance in [0, 1].
+ * @returns the severity tag tone and label.
+ */
+export function severity(relevance: number): { readonly key: SignalsKey; readonly tone: TagTone } {
+  if (relevance >= 0.75) return { key: 'severity.urgent', tone: 'danger' }
+  if (relevance >= 0.5) return { key: 'severity.watch', tone: 'warning' }
+  return { key: 'severity.info', tone: 'info' }
+}

@@ -332,6 +332,10 @@ type ScheduleCatalogEntry = ScheduleRecord & {
   readonly sessionId: SessionId
   /** Inactive reminders remain visible but never schedule another delivery. */
   readonly status: 'active' | 'inactive'
+  /** Paused tasks retain their rule and history, with their timer disabled. */
+  readonly paused?: true
+  /** Latest explicit Run now request and its recorded delivery state. */
+  readonly manualRun?: ScheduleManualRun
   /** Most recent durably acknowledged inbox delivery, when available. */
   readonly lastDelivery?: ScheduleDeliveryReceipt
 }
@@ -517,6 +521,32 @@ async create(sessionId: SessionId, request: ScheduleCreateRequest, signal?: Abor
  * @returns Whether that Session owned a deleted task. Cancellation does not roll back an in-flight write.
  */
 @Remote('delete') async delete(request: ScheduleDeleteRequest, signal?: AbortSignal): Promise<ScheduleDeleteResult>
+
+/**
+ * Pause a retained active task, or resume it at its next future recurrence.
+ * A past-due one-shot reminder becomes ready immediately after a resume.
+ * @param request - original Session, task id, and desired pause state.
+ * @param signal - cancels before the serialized write begins.
+ * @returns the stored pause state, or a refusal that did not change the task.
+ */
+@Remote({ resources: { session: request => request.sessionId } }) async setPaused(request: SchedulePauseRequest, signal?: AbortSignal): Promise<SchedulePauseResult>
+
+/**
+ * Trash or restore a task and its retained records. A restored overdue one-shot becomes due immediately.
+ * @param request - original Session, task id, and desired trash state.
+ * @param signal - cancels before the serialized write.
+ * @returns whether the requested state is stored.
+ */
+@Remote({ resources: { session: request => request.sessionId } }) async setTrashed(request: ScheduleTrashRequest, signal?: AbortSignal): Promise<{ readonly stored: boolean }>
+
+/**
+ * Deliver one reminder immediately. A recorder crash or failed inbox flush leaves an unconfirmed admission
+ * so another request cannot send it again by accident.
+ * @param request - original Session, task, new request id, and last observed request id.
+ * @param signal - cancels before admission. An accepted delivery settles independently of the caller.
+ * @returns a persisted receipt outcome, an unconfirmed admission, or a refusal before admission.
+ */
+@Remote({ resources: { session: request => request.sessionId } }) async runNow(request: ScheduleRunNowRequest, signal?: AbortSignal): Promise<ScheduleRunNowResult>
 
 /**
  * Update the name, instruction, and timing of an active task within the original Session

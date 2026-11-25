@@ -8,18 +8,20 @@ import type { DesktopLocale } from './locale.ts'
 import { WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
 
 /**
- * Resolve the fixed-size welcome window's native material and controls.
+ * Resolve the welcome window's initial size, native material, and controls.
  * @param platform - operating system hosting Electron.
  * @param locale - shell-owned localized copy.
  * @returns sandboxed window options with a locale-only preload.
  */
 export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopLocale): BrowserWindowConstructorOptions {
   return {
-    width: 600,
-    height: 700,
+    width: 1120,
+    height: 760,
+    minWidth: 480,
+    minHeight: 560,
     useContentSize: true,
     center: true,
-    resizable: false,
+    resizable: true,
     maximizable: false,
     fullscreenable: false,
     show: false,
@@ -68,7 +70,8 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
       WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.saveApiKey,
       WELCOME_IPC.providers, WELCOME_IPC.models,
       WELCOME_IPC.skip, WELCOME_IPC.start, WELCOME_IPC.register, WELCOME_IPC.password, WELCOME_IPC.oauth,
-      WELCOME_IPC.cancel, WELCOME_IPC.copyLink,
+      WELCOME_IPC.cancel, WELCOME_IPC.copyLink, WELCOME_IPC.requestReset, WELCOME_IPC.resetPassword,
+      WELCOME_IPC.reopenLink, WELCOME_IPC.readProfile, WELCOME_IPC.finishProfile,
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -104,10 +107,11 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     if (typeof providerId !== 'string' || typeof apiKey !== 'string') return []
     return operations.listModels(providerId, apiKey)
   })
-  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, providerId: unknown, value: unknown) => {
+  ipcMain.handle(WELCOME_IPC.saveApiKey, async (event, providerId: unknown, value: unknown, modelId: unknown) => {
     assertSender(event)
     if (typeof providerId !== 'string' || providerId.length === 0 || typeof value !== 'string' || !/^[\x21-\x7e]+$/.test(value)) return { ok: false }
-    return operations.saveApiKey(providerId, value)
+    if (modelId !== undefined && (typeof modelId !== 'string' || modelId.length === 0)) return { ok: false }
+    return modelId === undefined ? operations.saveApiKey(providerId, value) : operations.saveApiKey(providerId, value, modelId)
   })
   ipcMain.handle(WELCOME_IPC.skip, async (event) => {
     assertSender(event)
@@ -123,6 +127,16 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     assertSender(event)
     if (typeof email !== 'string' || typeof password !== 'string') throw new Error('desktop welcome: invalid sign-in')
     return operations.signInWithPassword(email, password)
+  })
+  ipcMain.handle(WELCOME_IPC.requestReset, async (event, email: unknown) => {
+    assertSender(event)
+    if (typeof email !== 'string') throw new Error('desktop welcome: invalid recovery email')
+    return operations.requestPasswordReset(email)
+  })
+  ipcMain.handle(WELCOME_IPC.resetPassword, async (event, token: unknown, password: unknown) => {
+    assertSender(event)
+    if (typeof token !== 'string' || typeof password !== 'string') throw new Error('desktop welcome: invalid password reset')
+    await operations.resetPassword(token, password)
   })
   ipcMain.handle(WELCOME_IPC.oauth, async (event, provider: unknown, intent: unknown) => {
     assertSender(event)
@@ -140,6 +154,27 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     assertSender(event)
     if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
     return operations.copySignInLink(id as SignInAttemptId)
+  })
+  ipcMain.handle(WELCOME_IPC.reopenLink, (event, id: unknown) => {
+    assertSender(event)
+    if (typeof id !== 'string') throw new Error('desktop welcome: invalid attempt')
+    return operations.reopenSignInLink(id as SignInAttemptId)
+  })
+  ipcMain.handle(WELCOME_IPC.readProfile, (event) => {
+    assertSender(event)
+    return operations.readProfile()
+  })
+  ipcMain.handle(WELCOME_IPC.finishProfile, (event, change: unknown) => {
+    assertSender(event)
+    if (change === null) return operations.finishProfile(null)
+    if (typeof change !== 'object' || !('name' in change) || typeof change.name !== 'string'
+      || change.name.trim() === '' || change.name.length > 200) throw new Error('desktop welcome: invalid profile name')
+    const avatar = 'avatar' in change ? change.avatar : undefined
+    if (avatar !== undefined && (typeof avatar !== 'string' || avatar.length > 200_000
+      || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/u.test(avatar))) {
+      throw new Error('desktop welcome: invalid profile avatar')
+    }
+    return operations.finishProfile({ name: change.name, ...(avatar === undefined ? {} : { avatar }) })
   })
   window.once('closed', disposeHandlers)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

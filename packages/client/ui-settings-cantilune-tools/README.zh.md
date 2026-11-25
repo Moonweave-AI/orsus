@@ -22,6 +22,8 @@ kind: "package-reference"
 
 ## 使用本包
 
+“内置插件”的工具标签按能力分组显示当前 Host 的工具清单。展开分组可查看实际 Loader 条目。
+
 <a id="use-this-package"></a>
 
 随附 Web 配置提供四张官方卡片：**Cantilune 空间与项目**、**Cantilune 内容**、**Cantilune 任务与审核**及 **Cantilune 代理执行**。选择卡片可查看其能力和当前 Host 条目状态。**刷新状态**重新读取清单，不修改配置。刷新失败会保留之前的条目，并标明当前状态尚未确认。

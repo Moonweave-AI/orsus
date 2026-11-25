@@ -1,8 +1,18 @@
 /**
- * Wire types of the Planner Remote namespace. The file imports no other package, so the browser bundle and the
- * Host controller share it. The package root re-exports them.
+ * Planner Remote request and response types shared by the browser and Host.
  * @module @moonweaveai/dsh-experimental-client-ui-home-inbox/planner/types
  */
+
+import { brandString, type Branded } from '@moonweaveai/dsh-brand'
+
+/** Identifier of a persisted planner block. */
+export type PlannerBlockId = Branded<'PlannerBlockId'>
+
+/** Brand a validated Planner block identifier.
+ * @param id - validated identifier.
+ * @returns the Planner block identifier.
+ */
+export const PlannerBlockId = brandString<PlannerBlockId>
 
 /** One task the member may place on the planner. */
 export interface PlannerTask {
@@ -62,6 +72,8 @@ export interface PlannerView {
   readonly lanes: readonly PlannerLane[]
   /** Whether the two configured property ids are non-empty and distinct. */
   readonly propertiesConfigured: boolean
+  /** Tasks use member-owned calendar blocks when neither date property is configured. */
+  readonly personalTaskBlocks?: boolean
 }
 
 /** One drag onto a time block. The texts are the values the page displayed. */
@@ -86,6 +98,63 @@ export interface PlannerPlacement {
   readonly start: string
   /** Canonical ISO-8601 end written to the end property. */
   readonly end: string
+}
+
+/** Kind of a member-owned planner time block. */
+export type PlannerBlockKind = 'task' | 'event' | 'focus' | 'proposal'
+
+/** One hour-level time block on the planner grid. */
+export interface PlannerBlock {
+  /** Stable identifier of the time block. */
+  readonly id: PlannerBlockId
+  /** Display title of the block. */
+  readonly title: string
+  /** Block category. */
+  readonly kind: PlannerBlockKind
+  /** Canonical ISO-8601 start instant. */
+  readonly start: string
+  /** Canonical ISO-8601 end instant. */
+  readonly end: string
+  /** Linked task page id, when this block schedules a task. */
+  readonly taskId?: string | undefined
+  /** Native Space Agent identifier when an authorized work set produced the proposal. */
+  readonly proposedBy?: string | undefined
+  /** Display name of the proposing Agent when its persona is visible. */
+  readonly proposedByName?: string
+}
+
+/** Input to create a planner time block. */
+export interface PlannerCreateBlockRequest {
+  /** Display title of the block. */
+  readonly title: string
+  /** Block category. */
+  readonly kind: Exclude<PlannerBlockKind, 'proposal'>
+  /** ISO-8601 start instant. */
+  readonly start: string
+  /** ISO-8601 end instant. */
+  readonly end: string
+  /** Optional linked task page id. */
+  readonly taskId?: string | undefined
+}
+
+/** Input to update an existing planner time block. */
+export interface PlannerUpdateBlockRequest {
+  /** Identifier of the block to update. */
+  readonly id: PlannerBlockId
+  /** Updated display title. */
+  readonly title?: string
+  /** Updated ISO-8601 start instant. */
+  readonly start?: string
+  /** Updated ISO-8601 end instant. */
+  readonly end?: string
+  /** Updated block category (for example promoting `proposal` to `task` or `focus`). */
+  readonly kind?: Exclude<PlannerBlockKind, 'proposal'>
+}
+
+/** Input to delete a planner time block. */
+export interface PlannerDeleteBlockRequest {
+  /** Identifier of the block to remove. */
+  readonly id: PlannerBlockId
 }
 
 declare module '@moonweaveai/dsh-typert-protocol' {

@@ -65,6 +65,31 @@ export interface SignalsStoryView {
   readonly proposal: SignalsProposal
   /** The first stored signals, at most the configured preview size. */
   readonly signals: readonly SignalsSignalView[]
+  /** Current page identity of a converted task the viewer can still read. */
+  readonly task?: SignalsTaskReference
+  /** Dispatch receipts owned by this viewer, with separately reported execution outcomes. */
+  readonly dispatches?: readonly SignalsDispatchView[]
+  /** Whether the viewer saved this story. */
+  readonly saved?: boolean
+}
+
+/** A current task page in its owning Space. */
+export interface SignalsTaskReference {
+  readonly spaceId: string
+  readonly pageId: string
+}
+
+/** A durable team dispatch and its independently changing execution. */
+export interface SignalsDispatchView {
+  readonly id: string
+  readonly agentId: string
+  readonly agentLabel?: string
+  readonly state: 'pending' | 'starting' | 'sent' | 'failed' | 'interrupted'
+  readonly task?: SignalsTaskReference
+  readonly execution?: {
+    readonly phase: 'starting' | 'running' | 'waiting' | 'paused' | 'failed' | 'cancelled' | 'submitted'
+    readonly failureCode?: string
+  }
 }
 
 /** Optional filter of the radar list. */
@@ -85,6 +110,60 @@ export interface SignalsRadarView {
   readonly truncated: boolean
   /** Epoch milliseconds at which the window opened. */
   readonly since: number
+  /** Whether the viewer can change shared source policy. */
+  readonly canManageSources?: boolean
+}
+
+/** One configured signal source and whether it is muted in this Space. */
+export interface SignalsSourceView {
+  readonly id: string
+  readonly muted: boolean
+  readonly custom: boolean
+}
+
+/** Toggle muted state for a signal source. */
+export interface SignalsSetSourceRequest {
+  readonly sourceId: string
+  readonly muted: boolean
+}
+
+/** Register a custom signal source. */
+export interface SignalsAddSourceRequest {
+  readonly sourceId: string
+}
+
+/** Remove a custom signal source. */
+export interface SignalsRemoveSourceRequest {
+  readonly sourceId: string
+}
+
+/** Current destinations for a member triaging a story. */
+export interface SignalsDestinations {
+  readonly projects: readonly SignalsDestination[]
+  readonly owners: readonly SignalsDestination[]
+  readonly agents: readonly SignalsDestination[]
+  readonly goals: readonly SignalsDestination[]
+}
+
+/** A display label for an authorized triage destination. */
+export interface SignalsDestination {
+  readonly id: string
+  readonly label: string
+}
+
+/** A user's chosen disposition for one visible story. */
+export type SignalsTriageRequest = { readonly storyId: string } & (
+  | { readonly kind: 'ignore' }
+  | { readonly kind: 'save'; readonly saved: boolean }
+  | { readonly kind: 'task'; readonly projectId: string; readonly ownerId: string }
+  | { readonly kind: 'agent'; readonly agentId: string }
+  | { readonly kind: 'risk'; readonly goalId: string }
+)
+
+/** Acknowledged triage, with the durable task or inbox item where applicable. */
+export interface SignalsTriageReceipt {
+  readonly taskId?: string
+  readonly inboxItemId?: string
 }
 
 declare module '@moonweaveai/dsh-typert-protocol' {

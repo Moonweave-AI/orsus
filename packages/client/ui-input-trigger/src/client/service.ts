@@ -78,9 +78,8 @@ export class InputTriggerService extends Service implements InputTriggerServiceC
 
   /**
    * Resolve the per-session controller for one session scope (lazy; the
-   * scope disposer removes and disposes it). Construction warms the source
-   * roster once — sessions are always agent-backed, so scope birth is the
-   * single prewarm moment.
+   * scope disposer removes and disposes it). Registered sources warm once
+   * after construction so their catalog notifications occur outside rendering.
    * @param actx - session-scope ctx.
    * @returns the resident controller.
    * @throws when the Context no longer belongs to a retained Session generation.

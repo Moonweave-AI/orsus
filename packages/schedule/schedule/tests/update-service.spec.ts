@@ -48,6 +48,62 @@ function gatePut(test: Awaited<ReturnType<typeof setup>>) {
   return { entered: entered.promise, release: () => { release.resolve(undefined) }, spy }
 }
 
+it('keeps a pause after restart and resumes a recurring task without delivering missed work', async () => {
+  const record = createEveryScheduleRecord(ScheduleId('paused'), 'Review schedule', 600, Date.now(), 'Review')
+  const initial = await setup({ beforeService: async (_ctx, facility) => {
+    const domain = await facility.open(scheduleDomain)
+    await domain.table('tasks').put(record.id, { sessionId, record, status: 'active' })
+    await domain.close()
+  } })
+  const pause = { sessionId, id: record.id, paused: true }
+  expect(await initial.service.setPaused(pause)).toEqual({ changed: true, paused: true })
+  expect(await initial.service.catalog()).toMatchObject([{ id: record.id, paused: true }])
+  expect(await initial.service.list({ sessionId })).toEqual([])
+  await initial.ctx.fiber.dispose()
+  await vi.advanceTimersByTimeAsync(1200_000)
+  const restarted = await setup({ pool: initial.pool })
+  expect(await restarted.service.catalog()).toMatchObject([{ id: record.id, paused: true }])
+  expect(await restarted.service.setPaused({ ...pause, paused: false })).toEqual({ changed: true, paused: false })
+  const [resumed] = await restarted.service.catalog()
+  expect(resumed).not.toHaveProperty('paused')
+  expect(Date.parse(resumed!.scheduledAt)).toBeGreaterThan(Date.now())
+  expect(restarted.resolve).not.toHaveBeenCalled()
+})
+
+it('delivers a manual recurring run once and restores its retained records after Trash', async () => {
+  const test = await setup()
+  const agent = agentFor(test.ctx, sessionId)
+  test.resolve.mockResolvedValue({ agent })
+  const record = createEveryScheduleRecord(ScheduleId('manual'), 'Check status', 600, Date.now(), 'Status')
+  await table(test).put(record.id, { sessionId, record, status: 'active' })
+  const request = { sessionId, id: record.id, requestId: 'manual-run' }
+  expect(await test.service.runNow(request)).toEqual({ state: 'delivered' })
+  expect(await test.service.runNow(request)).toEqual({ state: 'delivered' })
+  expect(agent.followup).toHaveBeenCalledTimes(1)
+  expect(table(test).get(record.id)?.record).toEqual(record)
+  expect(await test.service.setTrashed({ sessionId, id: record.id, trashed: true })).toEqual({ stored: true })
+  expect(await test.service.catalog()).toEqual([])
+  expect(await test.service.history({ sessionId, id: record.id, limit: 10 })).toMatchObject({ code: 'schedule_not_found' })
+  expect(await test.service.setTrashed({ sessionId, id: record.id, trashed: false })).toEqual({ stored: true })
+  expect(await test.service.history({ sessionId, id: record.id, limit: 10 })).toMatchObject({
+    records: [{ prompt: 'Check status' }],
+  })
+})
+
+it('retains an unconfirmed run and refuses another manual delivery after a failed flush', async () => {
+  const test = await setup()
+  const agent = agentFor(test.ctx, sessionId)
+  test.resolve.mockResolvedValue({ agent })
+  test.flush.mockRejectedValueOnce(new Error('unconfirmed flush'))
+  const record = createEveryScheduleRecord(ScheduleId('unknown'), 'Check status', 600, Date.now(), 'Status')
+  await table(test).put(record.id, { sessionId, record, status: 'active' })
+  const request = { sessionId, id: record.id, requestId: 'unknown-run' }
+  expect(await test.service.runNow(request)).toEqual({ state: 'unconfirmed' })
+  expect(await test.service.runNow({ ...request, requestId: 'another', expectedRunId: request.requestId })).toEqual({ state: 'unconfirmed' })
+  expect(agent.followup).toHaveBeenCalledTimes(1)
+  expect(await test.service.catalog()).toMatchObject([{ manualRun: { requestId: request.requestId, state: 'unconfirmed' } }])
+})
+
 it('updates daily timing in one task write while preserving Session, exact prompt, and all historical receipts', async () => {
   const record = createDailyScheduleRecord(ScheduleId('retained-daily'), 'Exact prompt\n"quoted"', {
     time: '09:00:00.125', time_zone: 'UTC',

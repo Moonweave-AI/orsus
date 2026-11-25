@@ -1,4 +1,5 @@
 /** Local account directory. Registration and password checks stay here; the platform grant still authorizes product features. */
+import { newResetCode, resetDigest, resetPolicy } from './password-recovery.ts'
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { credentialKey, type CredentialKey, type CredentialRecord } from '@moonweaveai/dsh-credentials'
 import { z } from 'zod'
@@ -20,6 +21,7 @@ const userRecord = z.object({
   displayName: z.string().optional(),
   /** Picture edited inside Cantilune, as a data URL. Absent means the provider picture is shown. */
   displayAvatar: z.string().optional(),
+  reset: z.object({ digest: z.string(), issued: z.number() }).optional(),
   password: z.object({ salt: z.string(), hash: z.string() }).optional(),
   providers: z.object({ google: providerLink, github: providerLink, apple: providerLink }),
 })
@@ -98,6 +100,50 @@ export class AccountDirectory {
       }
       directory.users.push(user)
       return publicUser(user)
+    })
+  }
+
+  /** Issue a recovery code for a password account after its cooldown.
+   * @param email - normalized delivery address.
+   * @returns the private code for the mail transport, if delivery is due.
+   */
+  async issueReset(email: string): Promise<string | undefined> {
+    const address = normalizeEmail(email), code = newResetCode(), digest = await resetDigest(code)
+    return this.update((directory) => {
+      const user = directory.users.find(person => person.email === address)
+      const now = Date.now()
+      if (!user?.password || (user.reset && user.reset.issued + resetPolicy.cooldown > now)) return undefined
+      user.reset = { digest, issued: now }
+      return code
+    })
+  }
+
+  /** Invalidate a code whose email could not be delivered.
+   * @param code - undelivered code.
+   */
+  async cancelReset(code: string): Promise<void> {
+    const digest = await resetDigest(code)
+    await this.update((directory) => {
+      const user = directory.users.find(person => person.reset?.digest === digest)
+      if (user) delete user.reset
+    })
+  }
+
+  /** Replace the password and consume its unexpired code in one credential write.
+   * @param code - code from the account mailbox.
+   * @param password - replacement password.
+   */
+  async resetPassword(code: string, password: string): Promise<void> {
+    assertPassword(password)
+    if (!/^[a-f0-9]{32}$/i.test(code.trim())) throw new DirectoryError('invalid')
+    const digest = await resetDigest(code)
+    if (!(await this.read()).users.some(person => person.reset?.digest === digest)) throw new DirectoryError('rejected')
+    const material = await passwordMaterial(password)
+    await this.update((directory) => {
+      const user = directory.users.find(person => person.reset?.digest === digest)
+      if (!user?.reset || user.reset.issued + resetPolicy.lifetime <= Date.now()) throw new DirectoryError('rejected')
+      user.password = material
+      delete user.reset
     })
   }
 
@@ -261,7 +307,7 @@ export class AccountDirectory {
     if (typeof avatar === 'string' && (avatar.length > 200_000 || !avatar.startsWith('data:image/'))) throw new DirectoryError('invalid')
     return this.update((directory) => {
       const user = directory.users.find(item => item.id === id)
-      if (user === undefined) throw new DirectoryError('rejected')
+      if (user === undefined || directory.activeUserId !== id) throw new DirectoryError('rejected')
       if (name === null) delete user.displayName
       else if (displayName !== undefined) user.displayName = displayName
       if (avatar === null) delete user.displayAvatar

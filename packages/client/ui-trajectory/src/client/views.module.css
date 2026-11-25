@@ -10,7 +10,7 @@
   width: 100%;
   box-sizing: border-box;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-1);
+  background: var(--dsx-surface);
 }
 
 .ledger {
@@ -25,4 +25,72 @@
 
   /* ConversationRoot publishes the floating composer's live height. */
   --dsh-trajectory-bottom-clearance: calc(var(--dsh-composer-height, 152px) + 16px);
+}
+
+.summary,
+.filters {
+  box-sizing: border-box;
+  width: min(100%, 1008px);
+  margin: 0 auto;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 20px 24px 12px;
+}
+
+.summary dt {
+  color: var(--dsx-text-3);
+  font: var(--dsx-type-meta);
+}
+
+.summary dd {
+  margin: 4px 0 0;
+  color: var(--dsx-text-1);
+  font: var(--dsx-type-display);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 12px;
+}
+
+.filters button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  corner-shape: round;
+  background: transparent;
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta-strong);
+  cursor: pointer;
+}
+
+.filters button[aria-pressed='true'] {
+  background: var(--dsx-accent-soft);
+  color: var(--dsx-accent-text);
+}
+
+.filters button:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
+.filters span {
+  color: var(--dsx-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .summary { gap: 8px; padding-inline: 16px; }
+  .summary dd { font: var(--dsx-type-section); }
 }

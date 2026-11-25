@@ -6,7 +6,7 @@ const accessReasons: ReadonlySet<string> = new Set([
   'space-archived', 'space-restored', 'page-trashed', 'page-restored', 'page-purged', 'page-deleted',
   // Page metadata includes inherited permission ancestry and aclMode.
   'page-updated', 'mount-attached', 'mount-detached', 'mount-changed',
-  'agent-saved', 'agent-deleted', 'agent-session', 'work-set', 'record-execution-prepared', 'run-session',
+  'agent-saved', 'agent-deleted', 'agent-session', 'work-set', 'run-work-set-created', 'record-execution-prepared', 'run-session',
 ])
 
 /**

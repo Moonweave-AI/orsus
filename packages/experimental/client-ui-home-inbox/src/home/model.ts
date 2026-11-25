@@ -27,37 +27,41 @@ function sameLocalDay(epochMs: number, dayEpochMs: number): boolean {
  * Format an epoch-millisecond instant for a list row.
  * @param epochMs - milliseconds since the Unix epoch.
  * @param dayEpochMs - the page's generated instant; times on that local day omit the date.
+ * @param locale - active UI locale when available.
  * @returns hour and minute when it is the same local day, otherwise month, day, hour, and minute. Seconds are omitted.
  */
-export function formatTime(epochMs: number, dayEpochMs: number): string {
-  return new Date(epochMs).toLocaleString(undefined, sameLocalDay(epochMs, dayEpochMs) ? CLOCK : DAY_CLOCK)
+export function formatTime(epochMs: number, dayEpochMs: number, locale?: string): string {
+  return new Date(epochMs).toLocaleString(locale, sameLocalDay(epochMs, dayEpochMs) ? CLOCK : DAY_CLOCK)
 }
 
 /**
  * Format a dollar amount as a short number for the budget row.
  * @param usd - amount in US dollars.
+ * @param locale - active UI locale when available.
  * @returns the number with cents only when the amount has them, and without a currency word.
  */
-export function formatAmount(usd: number): string {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: Number.isInteger(usd) ? 0 : 2 }).format(usd)
+export function formatAmount(usd: number, locale?: string): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: Number.isInteger(usd) ? 0 : 2 }).format(usd)
 }
 
 /**
  * Format the calendar day of an instant for the page title.
  * @param epochMs - milliseconds since the Unix epoch.
+ * @param locale - active UI locale when available.
  * @returns the weekday and date in the browser's locale and time zone, without a clock time.
  */
-export function formatDay(epochMs: number): string {
-  return new Date(epochMs).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+export function formatDay(epochMs: number, locale?: string): string {
+  return new Date(epochMs).toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' })
 }
 
 /**
  * Format a US dollar amount for the member's locale.
  * @param usd - amount in US dollars.
+ * @param locale - active UI locale when available.
  * @returns the amount with its currency symbol; cents appear only when the amount has them.
  */
-export function formatUsd(usd: number): string {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(usd) ? 0 : 2 }).format(usd)
+export function formatUsd(usd: number, locale?: string): string {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(usd) ? 0 : 2 }).format(usd)
 }
 
 /** How a resident's daily cost budget is drawn. */

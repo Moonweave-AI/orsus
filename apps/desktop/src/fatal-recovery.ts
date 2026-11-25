@@ -22,26 +22,53 @@ export const CRASH_REPORT_WAIT_MS = 1_000
 /** The dialog's `detail` budget in characters, within which the native message box stays readable. */
 const DETAIL_BUDGET = 1200
 
-/** Tail lines of the error kept in the dialog; the report file holds the rest. */
-const DETAIL_TAIL_LINES = 8
+const DETAIL_LINES = 8
+const DIAGNOSTIC_RESERVE = 512
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/gu
+const STACK_FRAME = /^\s+(?:at\s|\.{3} \d+ lines matching cause stack trace)/u
+const INSPECT_PLACEHOLDER = /^\s*(?:\[cause\]:\s*)?\[[\w.]+Error\][,}]?\s*$/u
+
+function middleEllipsis(text: string, budget: number): string {
+  if (text.length <= budget) return text
+  const head = Math.ceil((budget - 1) / 2)
+  const tail = budget - 1 - head
+  return `${text.slice(0, head).replace(/[\uD800-\uDBFF]$/u, '')}…${tail > 0 ? text.slice(-tail).replace(/^[\uDC00-\uDFFF]/u, '') : ''}`
+}
 
 /**
- * Compose the dialog detail: the error's last lines (prefixed by the
- * shortening notice when they are not the whole error), then the report path
- * when one was written, then the reinstall advice. The report line does not
- * depend on shortening: a short error that was persisted names its file too.
+ * Prefer the summary and closing causes when a stack or repeated diagnostic would crowd them out.
+ * The crash report still receives the original error and diagnostic data.
  */
 function dialogDetail(error: string, messages: DesktopMessages, reportPath: string | undefined): string {
   const advice = `\n\n${messages.startupReinstallAdvice}`
-  const report = reportLine(messages, reportPath)
-  const tail = error.split(/\r\n|[\n\r\u2028\u2029]/u).slice(-DETAIL_TAIL_LINES).join('\n')
-  const budget = DETAIL_BUDGET - advice.length - report.length - messages.diagnosticTruncated.length - 1
-  const shortened = tail.slice(-budget).replace(/^[\uDC00-\uDFFF]/u, '')
-  return `${shortened === error ? error : `${messages.diagnosticTruncated}\n${shortened}`}${report}${advice}`
+  const notice = `${messages.diagnosticTruncated}\n`
+  const detail = error.toWellFormed()
+  const report = reportLine(messages, reportPath,
+    DETAIL_BUDGET - advice.length - notice.length - Math.min(DIAGNOSTIC_RESERVE, detail.length))
+  const lines = detail.split(LINE_BREAK)
+  if (lines.length <= DETAIL_LINES && detail.length + report.length + advice.length <= DETAIL_BUDGET) {
+    return `${detail}${report}${advice}`
+  }
+
+  const distinct = [...new Set(lines.filter(line => line.trim() !== ''))]
+  const diagnostic = distinct.filter(line => !STACK_FRAME.test(line) && !INSPECT_PLACEHOLDER.test(line))
+  const candidates = diagnostic.length > 0 ? diagnostic : distinct
+  const selected = candidates.length <= DETAIL_LINES ? candidates
+    : [...candidates.slice(0, DETAIL_LINES / 2), ...candidates.slice(-DETAIL_LINES / 2)]
+  let remaining = DETAIL_BUDGET - report.length - advice.length - notice.length - Math.max(0, selected.length - 1)
+  const shortened = selected.map((line, index) => {
+    const fitted = middleEllipsis(line, Math.floor(remaining / (selected.length - index)))
+    remaining -= fitted.length
+    return fitted
+  }).join('\n')
+  return `${notice}${shortened}${report}${advice}`
 }
 
-function reportLine(messages: DesktopMessages, reportPath: string | undefined): string {
-  return reportPath === undefined ? '' : `\n${formatDesktopMessage(messages.reportWrittenTo, { path: reportPath })}`
+function reportLine(messages: DesktopMessages, reportPath: string | undefined, budget: number): string {
+  if (reportPath === undefined) return ''
+  const prefixLength = formatDesktopMessage(messages.reportWrittenTo, { path: '' }).length + 1
+  const path = middleEllipsis(reportPath.toWellFormed().replaceAll(LINE_BREAK, '\\n'), budget - prefixLength)
+  return `\n${formatDesktopMessage(messages.reportWrittenTo, { path })}`
 }
 
 /** Deduplicates fatal reports while keeping explicit recovery-operation failures actionable. */
@@ -76,7 +103,7 @@ export class DesktopFatalRecovery {
         title: messages.startupFailed,
         message,
         detail: addressInUse
-          ? `${messages.startupAddressInUse}${reportLine(messages, reportPath)}`
+          ? `${messages.startupAddressInUse}${reportLine(messages, reportPath, DETAIL_BUDGET - messages.startupAddressInUse.length)}`
           : dialogDetail(detail, messages, reportPath),
         buttons: addressInUse
           ? [messages.exitApplication, messages.restartApplication]

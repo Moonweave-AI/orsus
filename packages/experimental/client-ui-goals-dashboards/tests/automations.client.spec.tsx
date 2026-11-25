@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { Automations } from '../src/automations/Automations.tsx'
 import { en } from '../src/automations/locales.ts'
-import { card, draft, fail, history, list, matched, ok, page, port } from './automations.support.client.ts'
+import { confirmDeletion, card, draft, fail, history, list, matched, ok, page, port } from './automations.support.client.ts'
 import type { AutomationsPort } from '../src/automations/port.ts'
 import type { AutomationCard } from '../src/automations/types.ts'
 
@@ -242,13 +242,13 @@ describe('editing', () => {
     fireEvent.click(button(en.save))
     await screen.findByText(en['error.generic'])
     scripted.deleteRule.mockImplementationOnce(() => Promise.resolve(fail('automationsPage/forbidden')))
-    fireEvent.click(button(en.remove))
+    await confirmDeletion(button(en.remove))
     await screen.findByText(en['error.forbidden'])
     scripted.deleteRule.mockImplementationOnce(() => Promise.reject(new Error('down')))
-    fireEvent.click(button(en.remove))
+    await confirmDeletion(button(en.remove))
     await screen.findByText(en['error.generic'])
     scripted.deleteRule.mockImplementationOnce(() => Promise.resolve(ok({ removed: true })))
-    fireEvent.click(button(en.remove))
+    await confirmDeletion(button(en.remove))
     await screen.findByText(en.removed)
     expect(control(en.chooseRule)).toHaveProperty('value', 'new')
   })
@@ -270,7 +270,7 @@ describe('editing', () => {
     fireEvent.change(control(en.chooseRule), { target: { value: 'rule-1' } })
     const removed = pending<Awaited<ReturnType<AutomationsPort['deleteRule']>>>()
     again.deleteRule.mockImplementation(() => removed.promise)
-    fireEvent.click(button(en.remove))
+    await confirmDeletion(button(en.remove))
     cleanup()
     removed.resolve(ok({ removed: true }))
     await removed.promise
@@ -293,7 +293,7 @@ describe('editing', () => {
     fireEvent.change(control(en.chooseRule), { target: { value: 'rule-1' } })
     const removed = pending<Awaited<ReturnType<AutomationsPort['deleteRule']>>>()
     deleting.deleteRule.mockImplementation(() => removed.promise)
-    fireEvent.click(button(en.remove))
+    await confirmDeletion(button(en.remove))
     cleanup()
     removed.reject(new Error('late'))
     await removed.promise.catch(() => undefined)
@@ -325,7 +325,7 @@ describe('editing', () => {
     fireEvent.change(control(en.chooseRule), { target: { value: 'rule-1' } })
     fireEvent.change(control(en['field.op']), { target: { value: 'neq' } })
     scripted.deleteRule.mockImplementationOnce(() => Promise.resolve(ok({ removed: true })))
-    fireEvent.click(button(en.remove))
+    await confirmDeletion(button(en.remove))
     await screen.findByText(en.removed)
     expect(control(en.chooseScope)).toHaveProperty('value', '')
   })

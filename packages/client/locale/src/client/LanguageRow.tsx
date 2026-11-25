@@ -4,9 +4,9 @@
  * menu. Registered by this package — the locale feature owns its own
  * settings surface.
  */
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@moonweaveai/dsh-client-ui-slots'
-import { IconChevronDownOutlineRegular, Menu } from '@moonweaveai/dsh-client-ui-primitives'
+import { IconChevronDownOutlineRegular, Menu, SegmentedControl } from '@moonweaveai/dsh-client-ui-primitives'
 import type {} from '@moonweaveai/dsh-client-ui-settings/client'
 import type { createLanguageRowStore } from './settings-store.ts'
 import css from './LanguageRow.module.css'
@@ -27,18 +27,22 @@ export type LanguageRowComponentProps =
  * @param props - composed slot props.
  * @returns the row element tree.
  */
-export function LanguageRow({ t, setLocale, useStore }: LanguageRowComponentProps) {
+export function LanguageRow({ t, setLocale, useStore, fullPage }: LanguageRowComponentProps) {
   const active = useStore(s => s.active)
   const options = useStore(s => s.options)
   const [open, setOpen] = useState(false)
+  const id = useId()
   const activeLabel = options.find(o => o.id === active)?.label ?? active
+  const segmented = fullPage && options.length === 2 && options.some(option => option.id === active)
 
   return (
-    <div className={css.row}>
+    <div className={css.row} data-full-page={fullPage || undefined}>
       <div className={css.rowText}>
         <div className={css.title}>{t('language.title')}</div>
+        {fullPage && <p className={css.description}>{t('language.description')}</p>}
       </div>
-      <Menu
+      {segmented ? <SegmentedControl id={id} label={t('language.title')} value={active}
+        options={options.map(option => ({ value: option.id, label: option.label }))} onChange={setLocale} /> : <Menu
         open={open}
         onClose={() => { setOpen(false) }}
         items={options.map(o => ({ id: o.id, label: o.label }))}
@@ -61,7 +65,7 @@ export function LanguageRow({ t, setLocale, useStore }: LanguageRowComponentProp
             <IconChevronDownOutlineRegular className={css.chevron} />
           </button>
         )}
-      />
+      />}
     </div>
   )
 }

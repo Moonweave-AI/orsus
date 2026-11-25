@@ -42,10 +42,11 @@ const NS = 'plan'
 /** Injected business face of the composer plan seat. */
 export interface PlanChipInjected {
   /**
-   * Leave plan mode by executing /plan off.
+   * Choose plan mode through the Session command service.
+   * @param active - whether plan mode should be active.
    * @returns null on admitted execution; a user-visible failure line otherwise.
    */
-  exitPlanMode: () => Promise<string | null>
+  setPlanMode: (active: boolean) => Promise<string | null>
 }
 
 /** Services for plan controls, Conversation projection, and resource navigation. */
@@ -118,11 +119,12 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: (sessionId: SessionId): PlanChipInjected => ({
       // Failure strings stay English (error-surface policy: not localized).
-      exitPlanMode: async () => {
-        const result = await ctx.remote.commands.execute(sessionId, '/plan off', [])
+      setPlanMode: async (active) => {
+        const command = active ? '/plan' : '/plan off'
+        const result = await ctx.remote.commands.execute(sessionId, command, [])
         if (!result.ok) return `${result.error.message} (${result.error.code})`
-        if (result.value === undefined) return 'unknown command: /plan off'
-        return null
+        if (result.value === undefined) return `unknown command: ${command}`
+        return result.value.result.kind === 'error' ? result.value.result.text : null
       },
     }),
   }, PlanChip))

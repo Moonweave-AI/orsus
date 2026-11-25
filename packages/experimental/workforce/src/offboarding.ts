@@ -12,7 +12,7 @@ import {
   captureOffboardingGenerations, verifyOffboardingGenerations,
   type OffboardingSessionDirectory,
 } from './offboarding-integrity.ts'
-import { offboardingDomainSpec, type OffboardingJournal } from './offboarding-schema.ts'
+import { offboardingDomainSpec, type OffboardingCompletedStage, type OffboardingJournal, type OffboardingProgress } from './offboarding-schema.ts'
 import type { ApprovalRef, MemberRef, ResidentId, WorkforceRecord, WorkforceService } from './types.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -122,11 +122,16 @@ export class OffboardingFailed extends WorkforceError {
   /**
    * @param stage - failed operation.
    * @param cause - originating service or storage error.
+   * @param progressError - secondary failure writing the progress receipt, when it could not be recorded.
    */
-  constructor(readonly stage: string, cause?: unknown) {
+  constructor(readonly stage: string, cause?: unknown, readonly progressError?: unknown) {
     super(`Offboarding failed at '${stage}'; keep admissions frozen and resume after resolving the failure.`, { cause })
   }
 }
+
+type OffboardingCheckpoint =
+  | { readonly type: 'complete'; readonly stage: OffboardingCompletedStage }
+  | { readonly type: 'failed'; readonly stage: string }
 
 /** Lifecycle services and deployment adapters consumed by the offboarder. */
 export interface OffboardingOptions {
@@ -149,6 +154,10 @@ function approvalOf(record: WorkforceRecord): ResidentApprovalRef {
   return {
     kind: 'human', principal: transition.by.principal, requestId: transition.approvalRequestId, at: new Date(transition.at),
   }
+}
+
+function offboardingKey(resident: ResidentId, requestId: string): string {
+  return JSON.stringify([resident, requestId])
 }
 
 /** Runs one resident lifecycle at a time, with a durable baseline and replay keys retained across Host restarts. */
@@ -174,14 +183,18 @@ export class WorkforceOffboarding {
   run(record: WorkforceRecord): Promise<void> {
     return this.serial(async () => {
       let stage = 'approval'
+      let checkpoint: ((event: OffboardingCheckpoint) => Promise<void>) | undefined
       try {
         if (record.state !== 'offboarding' || !isDeepStrictEqual(this.options.workforce.record(record.residentId), record)) {
           throw new OffboardingFailed('state')
         }
         const approval = approvalOf(record)
-        const key = JSON.stringify([record.residentId, approval.requestId])
+        const key = offboardingKey(record.residentId, approval.requestId)
         const { host, residents } = this.options
         this.assertRunning()
+        const startedAt = Date.now()
+        const recordProgress = (event: OffboardingCheckpoint): Promise<void> => this.checkpoint(key, startedAt, event)
+        checkpoint = recordProgress
         stage = 'freeze'
         await this.options.duties.pause(record.residentId, 'approved workforce offboarding', {
           kind: 'human', principal: approval.principal,
@@ -201,29 +214,43 @@ export class WorkforceOffboarding {
           journal = { sessions: [...sessions], before, successor, work: [...await host.work(record.residentId)] }
           await this.domain.table('journals').put(key, journal)
         }
+        const completed = new Set(this.domain.table('progress').get(key)?.completed)
+        await recordProgress({ type: 'complete', stage: 'freeze' })
         this.assertRunning()
         stage = 'integrity'
         await this.verify(record.residentId, journal)
-        for (const work of journal.work) {
-          const handoffKey = JSON.stringify([key, work.kind, work.id])
-          this.assertRunning()
-          stage = 'handoff-notification'
-          await host.notifyHandoff(handoffKey, work, record.residentId, journal.successor)
-          this.assertRunning()
-          stage = 'handoff-cas'
-          await host.transfer(handoffKey, work, record.residentId, journal.successor)
+        if (!completed.has('handoff')) {
+          for (const work of journal.work) {
+            const handoffKey = JSON.stringify([key, work.kind, work.id])
+            this.assertRunning()
+            stage = 'handoff-notification'
+            await host.notifyHandoff(handoffKey, work, record.residentId, journal.successor)
+            this.assertRunning()
+            stage = 'handoff-cas'
+            await host.transfer(handoffKey, work, record.residentId, journal.successor)
+          }
+          await recordProgress({ type: 'complete', stage: 'handoff' })
         }
-        this.assertRunning()
-        stage = 'knowledge-draft'
-        await host.exportKnowledgeDraft(key, record)
-        this.assertRunning()
-        stage = 'revocation'
-        await host.revoke(key, record.residentId)
-        this.assertRunning()
-        stage = 'budget-close'
-        const account = this.options.budget.accountFor({ kind: 'resident', ref: record.residentId })
-        if (account === undefined) throw new OffboardingFailed('budget-account-missing')
-        await this.options.budget.closeAccount(account.id)
+        if (!completed.has('knowledge-draft')) {
+          this.assertRunning()
+          stage = 'knowledge-draft'
+          await host.exportKnowledgeDraft(key, record)
+          await recordProgress({ type: 'complete', stage: 'knowledge-draft' })
+        }
+        if (!completed.has('revocation')) {
+          this.assertRunning()
+          stage = 'revocation'
+          await host.revoke(key, record.residentId)
+          await recordProgress({ type: 'complete', stage: 'revocation' })
+        }
+        if (!completed.has('budget-close')) {
+          this.assertRunning()
+          stage = 'budget-close'
+          const account = this.options.budget.accountFor({ kind: 'resident', ref: record.residentId })
+          if (account === undefined) throw new OffboardingFailed('budget-account-missing')
+          await this.options.budget.closeAccount(account.id)
+          await recordProgress({ type: 'complete', stage: 'budget-close' })
+        }
         this.assertRunning()
         stage = 'integrity'
         await this.verify(record.residentId, journal)
@@ -233,9 +260,52 @@ export class WorkforceOffboarding {
         this.assertRunning()
         stage = 'integrity'
         await this.verify(record.residentId, journal)
+        await recordProgress({ type: 'complete', stage: 'archive' })
       } catch (cause) {
+        if (checkpoint !== undefined && !this.closed && this.available()) {
+          try {
+            await checkpoint({ type: 'failed', stage })
+          } catch (storageError: unknown) {
+            throw new OffboardingFailed(stage, cause, storageError)
+          }
+        }
         throw new OffboardingFailed(stage, cause)
       }
+    })
+  }
+
+  /**
+   * Read committed progress for one exact approved offboarding.
+   * @param resident - identity whose approved offboarding is being reviewed.
+   * @param requestId - approval request id for that offboarding.
+   * @returns completed phases and baseline work counts, when the provider has recorded them.
+   */
+  progress(resident: ResidentId, requestId: string): OffboardingProgress | undefined {
+    this.assertRunning()
+    const key = offboardingKey(resident, requestId)
+    const progress = this.domain.table('progress').get(key)
+    if (progress === undefined) return undefined
+    const journal = this.domain.table('journals').get(key)
+    if (journal === undefined) return structuredClone(progress)
+    const counts = { task: 0, commitment: 0, seat: 0 }
+    for (const item of journal.work) counts[item.kind]++
+    const work = { tasks: counts.task, commitments: counts.commitment, seats: counts.seat }
+    return structuredClone({ ...progress, work })
+  }
+
+  private async checkpoint(key: string, startedAt: number, event: OffboardingCheckpoint): Promise<void> {
+    await this.domain.transaction((tx) => {
+      this.assertRunning()
+      const table = tx.table('progress')
+      const previous = table.get(key)
+      const completed = previous?.completed ?? []
+      const next = event.type === 'complete' && !completed.includes(event.stage) ? [...completed, event.stage] : completed
+      table.put(key, {
+        startedAt: previous?.startedAt ?? startedAt,
+        updatedAt: Date.now(),
+        completed: next,
+        ...(event.type === 'failed' ? { failedAt: event.stage } : {}),
+      })
     })
   }
 

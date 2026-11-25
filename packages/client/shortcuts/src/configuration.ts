@@ -27,6 +27,7 @@ export interface EffectiveShortcut {
 }
 /** One revision-checked preference edit, limited to the current runtime and platform. */
 export type ShortcutEdit = { type: 'set'; id: ShortcutCommandId; binding: ShortcutBinding | null }
+  | { type: 'replace'; id: ShortcutCommandId; binding: ShortcutBinding; conflicts: readonly ShortcutCommandId[] }
   | { type: 'reset'; id: ShortcutCommandId } | { type: 'reset-all' }
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -178,6 +179,10 @@ export function editShortcutDocument(document: ShortcutDocument, edit: ShortcutE
   let overrides = { ...document.profiles[profile] }
   switch (edit.type) {
     case 'set': overrides[edit.id] = edit.binding; break
+    case 'replace':
+      for (const id of edit.conflicts) overrides[id] = null
+      overrides[edit.id] = edit.binding
+      break
     case 'reset': {
       const { [edit.id]: _removed, ...remaining } = overrides
       overrides = remaining
@@ -201,6 +206,12 @@ export function parseShortcutEdit(value: unknown): ShortcutEdit {
   if (typeof value.id !== 'string' || !commandPattern.test(value.id)) throw new Error('Invalid shortcut command')
   if (value.type === 'reset' && Object.keys(value).length === 2) return { type: 'reset', id: value.id as ShortcutCommandId }
   if (value.type === 'set' && Object.keys(value).length === 3) return { type: 'set', id: value.id as ShortcutCommandId, binding: parseBinding(value.binding) }
+  if (value.type === 'replace' && Object.keys(value).length === 4 && Array.isArray(value.conflicts)
+    && value.conflicts.length > 0 && new Set<unknown>(value.conflicts).size === value.conflicts.length
+    && value.conflicts.every((id: unknown): id is ShortcutCommandId => typeof id === 'string' && id !== value.id && commandPattern.test(id))) {
+    const binding = parseBinding(value.binding)
+    if (binding !== null) return { type: 'replace', id: value.id as ShortcutCommandId, binding, conflicts: value.conflicts }
+  }
   throw new Error('Invalid shortcut edit')
 }
 

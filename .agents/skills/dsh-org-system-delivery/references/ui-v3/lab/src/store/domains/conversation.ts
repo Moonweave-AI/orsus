@@ -43,7 +43,7 @@ export interface Plan { title: Text; steps: Text[]; state: 'pending' | 'approved
 export interface ChangedFile { path: string; status: 'M' | 'A' | 'D'; add: number; del: number; oldText: string; newText: string; reviewed?: boolean }
 export interface Presented { name: string; kind: 'md' | 'pdf' | 'image' | 'code'; size: string; summary: Text }
 /** Charter / requisition draft reviewed in a Creator session (`SpecReviewPanel`). */
-export interface HireDraft { roleName: Text; circleId: Id; circleName: Text; purpose: Text; kind: 'standing' | 'temporary'; duties: Text[]; autonomy: 'ask' | 'notify' | 'auto'; budget: number; probationDays: number; roleId?: Id }
+export interface HireDraft { roleName: Text; circleId: Id; circleName: Text; purpose: Text; kind: 'standing' | 'temporary'; duties: Text[]; autonomy: 'ask' | 'notify' | 'auto'; budget: number; probationDays: number; roleId?: Id; model?: string | undefined; systemPrompt?: Text | undefined; skills?: string[] | undefined; mcpServers?: string[] | undefined; plugins?: string[] | undefined }
 export interface SpecRow { label: Text; value: Text }
 export interface Spec {
   title: Text; eyebrow: Text; rows: SpecRow[]; state: 'pending' | 'approved' | 'rejected'; note?: string
@@ -138,16 +138,40 @@ export const DEMO_FILES: ChangedFile[] = [
   { path: 'tests/export.test.ts', status: 'M', add: 2, del: 2, oldText: TEST_OLD, newText: TEST_NEW },
   { path: 'docs/export-ordering.md', status: 'A', add: 12, del: 0, oldText: '', newText: '# Export ordering\n\nFiles are sorted by name before writing.\n' },
 ]
-export const FS_TREE: { path: string; kind: 'dir' | 'file'; lang?: string }[] = [
-  { path: 'src', kind: 'dir' }, { path: 'src/export', kind: 'dir' }, { path: 'src/export/writer.ts', kind: 'file', lang: 'ts' }, { path: 'src/export/index.ts', kind: 'file', lang: 'ts' },
-  { path: 'tests', kind: 'dir' }, { path: 'tests/export.test.ts', kind: 'file', lang: 'ts' }, { path: 'docs', kind: 'dir' }, { path: 'docs/export-ordering.md', kind: 'file', lang: 'md' },
-  { path: 'docs/architecture.png', kind: 'file', lang: 'image' }, { path: 'docs/handbook.pdf', kind: 'file', lang: 'pdf' }, { path: 'package.json', kind: 'file', lang: 'json' }, { path: 'README.md', kind: 'file', lang: 'md' },
+export const FS_TREE: { path: string; kind: 'dir' | 'file'; lang?: string; size?: string }[] = [
+  { path: 'src', kind: 'dir' },
+  { path: 'src/export', kind: 'dir' },
+  { path: 'src/export/writer.ts', kind: 'file', lang: 'ts', size: '1.4 KB' },
+  { path: 'src/export/index.ts', kind: 'file', lang: 'ts', size: '128 B' },
+  { path: 'tests', kind: 'dir' },
+  { path: 'tests/export.test.ts', kind: 'file', lang: 'ts', size: '640 B' },
+  { path: 'docs', kind: 'dir' },
+  { path: 'docs/export-ordering.md', kind: 'file', lang: 'md', size: '2.1 KB' },
+  { path: 'docs/product-spec.docx', kind: 'file', lang: 'office', size: '48 KB' },
+  { path: 'docs/architecture.png', kind: 'file', lang: 'image', size: '186 KB' },
+  { path: 'docs/handbook.pdf', kind: 'file', lang: 'pdf', size: '1.2 MB' },
+  { path: 'data', kind: 'dir' },
+  { path: 'data/q4-metrics.xlsx', kind: 'file', lang: 'excel', size: '34 KB' },
+  { path: 'data/agent-budget.csv', kind: 'file', lang: 'csv', size: '4.2 KB' },
+  { path: 'design', kind: 'dir' },
+  { path: 'design/landing-preview.html', kind: 'file', lang: 'html', size: '3.6 KB' },
+  { path: 'logs', kind: 'dir' },
+  { path: 'logs/nightly-build.log', kind: 'file', lang: 'text', size: '8.9 KB' },
+  { path: 'cordis.yml', kind: 'file', lang: 'yaml', size: '820 B' },
+  { path: 'package.json', kind: 'file', lang: 'json', size: '412 B' },
+  { path: 'README.md', kind: 'file', lang: 'md', size: '1.1 KB' },
 ]
 export const FILE_BODY: Record<string, string> = {
   'src/export/writer.ts': DIFF_NEW + `\nexport async function flush() {\n  await Promise.all(out.map((o) => disk.write(o)))\n}\n`,
   'src/export/index.ts': `export { writeAll, flush } from './writer.ts'\n`,
   'tests/export.test.ts': TEST_NEW,
   'docs/export-ordering.md': '# Export ordering\n\nFiles are **sorted by name** before writing, so two files created in the same millisecond keep a stable order.\n\n- Sort key: `name` (locale compare)\n- Tie-break: sequence number\n\n| Case | Result |\n|---|---|\n| same millisecond | stable |\n| renamed file | re-sorted |\n',
+  'docs/product-spec.docx': 'Atlas 2.0 Launch Specification\n\n1. Executive Summary\nAtlas 2.0 unifies deterministic export pipelines, multi-agent milestone planning, and real-time billing reconciliation across every Space.\n\n2. Key Deliverables\n- Deterministic export writer with stable locale ordering\n- Live Stripe payout ledger verification\n- Workspace file preview across Markdown, Code, Excel/CSV, Office, PDF, HTML, Image and Logs\n\n3. Sign-off & Rollout\nTarget release window: Q4 Week 48. Staging sign-off required from Engineering and Product leads.',
+  'data/q4-metrics.xlsx': 'Metric,Oct,Nov,Dec Target,Delta\nQualified Signups,142,175,210,+23.2%\nActivation (24h),61%,68%,75%,+7.0%\nAgent Tasks Completed,88,124,150,+40.9%\nAvg Turn Cost ($),0.42,0.36,0.32,-14.3%\nP95 Export Latency (ms),480,310,250,-35.4%',
+  'data/agent-budget.csv': 'Agent,Circle,Model,Spent ($),Budget ($),Status\nWarp,Engineering,DeepSeek-V4.1,164,200,Active\nWeft,Product,DeepSeek-V4.1,118,160,Active\nBobbin,Operations,DeepSeek-V4.1,92,140,Active\nShuttle,Support,DeepSeek-V4.1,74,120,Active\nHeddle,Product,DeepSeek-V4.1,45,110,Probation',
+  'design/landing-preview.html': '<div style="font-family:system-ui,sans-serif;padding:24px;border-radius:12px;background:linear-gradient(135deg,#eef2ff,#f5f3ff);color:#1e1b4b">\n  <span style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4f46e5">Atlas 2.0 Release</span>\n  <h2 style="margin:8px 0 6px;font-size:22px">Deterministic exports, verified by agents.</h2>\n  <p style="margin:0 0 16px;font-size:13px;color:#4338ca;line-height:1.5">Ship faster with linked workspaces, live document previews, and full audit trajectories.</p>\n  <span style="display:inline-block;padding:8px 14px;border-radius:8px;background:#4f46e5;color:#fff;font-size:12px;font-weight:600">Preview Release Notes →</span>\n</div>',
+  'logs/nightly-build.log': '[02:00:01] INFO  Starting nightly build 2.0.0-rc.4\n[02:00:04] INFO  pnpm run typecheck — 0 errors (2.8s)\n[02:00:12] INFO  vitest run tests/export.test.ts — 20 passed\n[02:00:15] WARN  staging-eu-1 latency 340ms (>300ms threshold)\n[02:00:19] INFO  artifacts emitted: dist/atlas-2.0.0-rc.4.tgz (1.8 MB)\n[02:00:20] OK    Release candidate verified and ready for review',
+  'cordis.yml': 'plugins:\n  dsh-core: {}\n  dsh-fs:\n    roots:\n      - /Users/you/code/atlas\n  dsh-shell:\n    sandbox: strict\n  dsh-sidebar-documentpreview:\n    formats: [code, markdown, excel, office, pdf, html, image, text]\n',
   'README.md': '# Atlas\n\nExport, billing and reporting services.\n\n## Develop\n\n```sh\npnpm install\npnpm test\n```\n',
   'package.json': '{\n  "name": "atlas",\n  "version": "2.0.0-rc.1",\n  "scripts": { "test": "vitest" }\n}\n',
 }

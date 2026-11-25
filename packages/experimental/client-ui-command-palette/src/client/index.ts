@@ -9,6 +9,7 @@ import type {} from '@moonweaveai/dsh-client-ui-sidebar/client'
 import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import type {} from '@moonweaveai/dsh-client-ui-commands/client'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
+import type {} from '@moonweaveai/dsh-client-ui-theme/client'
 import { SidebarCommand } from './SidebarCommand.tsx'
 import { CommandPalette } from './CommandPalette.tsx'
 import { en, NS, zh, type CommandPaletteKey } from './locales.ts'
@@ -46,6 +47,9 @@ const SESSION_CONTENT_RESULT_LIMIT = 8
 /** Whether a query fits the Host content-search limits shared by Session and Space body search. */
 const searchable = (query: string): boolean => query.length <= SESSION_SEARCH_QUERY_LIMIT && !query.includes('\0')
 
+type CreationCapability = 'uiSpaceNewTask' | 'uiSpaceNewProject' | 'uiNewAutomation' | 'uiHireAgent'
+type OpenCreation = () => boolean | Promise<boolean>
+
 /**
  * Register dictionaries, the palette service, the open shortcut, the shell overlay and the `/palette` command.
  * @param ctx - plugin-owned client context.
@@ -67,15 +71,25 @@ export function apply(ctx: ClientContext): void {
     return ids.includes(id) ? row : undefined
   }
   const host: PaletteHost = {
-    panels: () => ctx.slots.entriesOfSlot(PANEL_LIST_SLOT)
-      .map(({ options }) => ({
+    panels: () => {
+      const sidebar = ctx.get('sidebarNavigation')
+      if (sidebar !== undefined) return sidebar.panels.getSnapshot().map(panel => ({
+        ...panel, renderIcon: (size, active) => sidebar.renderIcon(panel.id, size, active),
+      }))
+      return ctx.slots.entriesOfSlot(PANEL_LIST_SLOT).map(({ options }) => ({
         id: String(options.id),
         label: resolveSlotLabel(options.label) ?? String(options.id),
         order: options.order ?? 0,
-      }))
-      .sort((a, b) => a.order - b.order),
-    selectPanel: (id) => { ctx.layout.selectPanel(id === null ? null : id as Parameters<typeof ctx.layout.selectPanel>[0]) },
+      })).sort((a, b) => a.order - b.order)
+    },
+    selectPanel: (id) => {
+      const panelId = id as Parameters<typeof ctx.layout.selectPanel>[0]
+      const sidebar = ctx.get('sidebarNavigation')
+      if (panelId === null || sidebar === undefined) ctx.layout.selectPanel(panelId)
+      else sidebar.selectPanel(panelId)
+    },
     startSession: () => { ctx.uiWorkspace.startSession() },
+    get captureTask() { return ctx.get('uiHomeCaptureTask') },
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
     sessions: () => {
       const { byId, ids } = list.getSnapshot()
@@ -86,7 +100,8 @@ export function apply(ctx: ClientContext): void {
       })
     },
     openSession: (id) => { ctx.uiWorkspace.openSession(id as Parameters<typeof ctx.uiWorkspace.openSession>[0]) },
-    shortcutKeys: id => ctx.shortcuts.catalog.getSnapshot().find(row => row.id === id)?.keys ?? [],
+    shortcutKeys: id => ctx.shortcuts.catalog.getSnapshot().find(row => row.id === id)?.keys
+      ?? ctx.shortcuts.fixedCatalog.getSnapshot().find(row => row.id === id)?.keys ?? [],
   }
   const service = new CommandPaletteService(ctx, host)
   const overlay = paletteOverlay(service)
@@ -96,6 +111,19 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => list.subscribe(refresh), 'command-palette: Session list')
   ctx.effect(() => hierarchy.subscribe(refresh), 'command-palette: Session access')
   ctx.effect(() => ctx.shortcuts.catalog.subscribe(refresh), 'command-palette: shortcut catalog')
+  ctx.effect(() => ctx.shortcuts.fixedCatalog.subscribe(refresh), 'command-palette: fixed shortcut catalog')
+  ctx.inject(['sidebarNavigation'], (scope) => {
+    scope.effect(() => {
+      refresh()
+      return scope.sidebarNavigation.panels.subscribe(refresh)
+    }, 'command-palette: sidebar order')
+  })
+  ctx.inject(['uiHomeCaptureTask'], (scope) => {
+    scope.effect(() => {
+      refresh()
+      return () => { refresh() }
+    }, 'command-palette: Inbox task capture')
+  })
   ctx.on('connection/reset', () => { service.close() })
 
   ctx.effect(() => service.registerSearchSource({
@@ -136,13 +164,31 @@ export function apply(ctx: ClientContext): void {
     name: 'shell.overlay', id: 'command-palette', locale: NS, inject: () => overlay,
   }, CommandPalette))
 
-  ctx.inject(['uiSpaceNewTask'], (scope: ClientContext) => {
+  const registerCreation = (capability: CreationCapability, id: string, title: CommandPaletteKey): void => {
+    ctx.inject([capability], (scope) => {
+      const openCreation = scope.get(capability) as OpenCreation
+      scope.effect(() => service.registerProvider(() => [{
+        id, title: t(title), section: 'create',
+        onSelect: async () => {
+          if (!await openCreation()) throw new Error('Creation form is unavailable')
+        },
+      }]), `command-palette: ${id}`)
+    })
+  }
+  registerCreation('uiSpaceNewTask', 'create:task', 'item.create.task')
+  registerCreation('uiSpaceNewProject', 'create:project', 'item.create.project')
+  registerCreation('uiNewAutomation', 'create:automation', 'item.create.automation')
+  registerCreation('uiHireAgent', 'create:agent', 'item.create.agent')
+
+  ctx.inject(['theme'], (scope) => {
     scope.effect(() => service.registerProvider(() => [{
-      id: 'create:task', title: t('item.create.task'), section: 'create',
-      onSelect: async () => {
-        if (!await scope.uiSpaceNewTask()) throw new Error('Task creation failed')
+      id: 'command:theme', title: t('item.command.theme'), section: 'commands',
+      keywords: ['theme', 'dark', 'light'],
+      onSelect: () => {
+        const theme = scope.theme
+        theme.setTheme(theme.getTheme().active.colorScheme === 'dark' ? 'light' : 'dark')
       },
-    }]), 'command-palette: create a Space task')
+    }]), 'command-palette: appearance action')
   })
 
   ctx.inject(['uiSpaceSearch'], (scope: ClientContext) => {

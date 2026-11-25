@@ -111,7 +111,7 @@ it('cancels installation, retries and highlights the enabled plugin at 40% alpha
       if (await page.getByRole('dialog', { name: '设置' }).count() > 0) await page.keyboard.press('Escape')
       await page.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
       const panel = page.locator('[data-plugin-panel]')
-      await panel.getByRole('button', { name: '添加插件', exact: true }).click()
+      await panel.getByRole('button', { name: '从来源安装', exact: true }).click()
       // The dialog is named after its current screen, so it is found by role alone.
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('textbox').fill('slow-package')
@@ -174,7 +174,7 @@ it('cancels installation, retries and highlights the enabled plugin at 40% alpha
           activeReplySettled.resolve(undefined)
         }
       }
-      await panel.getByRole('button', { name: '添加插件', exact: true }).click()
+      await panel.getByRole('button', { name: '从来源安装', exact: true }).click()
       await dialog.getByRole('textbox').fill('slow-package')
       await dialog.getByRole('button', { name: '安装', exact: true }).click()
       // The check passed: the running screen names the package and folds pnpm's output behind the details.
@@ -260,7 +260,7 @@ it('cancels installation, retries and highlights the enabled plugin at 40% alpha
         await page.emulateMedia({ colorScheme: null, reducedMotion: null })
         await page.clock.resume()
       }
-      await panel.getByRole('button', { name: '添加插件', exact: true }).click()
+      await panel.getByRole('button', { name: '从来源安装', exact: true }).click()
       await dialog.getByRole('textbox').fill('recovered-package')
       installBundleRoute = async (route) => {
         await route.fetch()

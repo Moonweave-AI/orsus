@@ -4,11 +4,11 @@ import type { SpaceLocalOwnerBinding } from '../src/client/member-peer.ts'
 
 function fakeStore() {
   const listeners = new Set<() => void>()
-  const state = { version: 0, member: undefined as AbortSignal | undefined }
+  const state = { version: 0, spaceId: 'space-1', explicit: false, member: undefined as AbortSignal | undefined }
   return {
     state,
     store: {
-      getSnapshot: () => ({ referenceAccessVersion: state.version }) as never,
+      getSnapshot: () => ({ memberAccessVersion: state.version, spaceId: state.spaceId, actorId: state.explicit ? 'member' : null }) as never,
       subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
       memberPeerSignal: () => state.member,
     },
@@ -21,7 +21,7 @@ function fakeOwner(initial?: AbortSignal) {
   const listeners = new Set<() => void>()
   const state = { signal: initial }
   const binding: SpaceLocalOwnerBinding = {
-    getSnapshot: () => state.signal,
+    getSnapshot: spaceId => spaceId === 'space-1' ? state.signal : undefined,
     subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
   }
   return { binding, state, notify: () => { for (const listener of [...listeners]) listener() }, listeners }
@@ -38,6 +38,7 @@ describe('member access with a local owner binding', () => {
   it('follows only the member lease when no local owner source exists', () => {
     const fixture = fakeStore()
     const access = createSpaceMemberAccess(fixture.store)
+    fixture.state.explicit = true
     fixture.state.member = new AbortController().signal
     fixture.notify()
     expect(access.getSnapshot().signal?.aborted).toBe(false)
@@ -83,6 +84,7 @@ describe('member access with a local owner binding', () => {
     const access = createSpaceMemberAccess(fixture.store, owner.binding)
     const asOwner = access.getSnapshot()
     const member = new AbortController()
+    fixture.state.explicit = true
     fixture.state.member = member.signal
     fixture.notify()
     const asMember = access.getSnapshot()
@@ -92,11 +94,51 @@ describe('member access with a local owner binding', () => {
     owner.state.signal = new AbortController().signal
     owner.notify()
     expect(access.getSnapshot()).toBe(asMember)
+    fixture.state.explicit = false
     fixture.state.member = undefined
     fixture.notify()
     expect(asMember.signal?.aborted).toBe(true)
     expect(access.getSnapshot().signal?.aborted).toBe(false)
     expect(access.getSnapshot().revision).toBe(asMember.revision + 1)
+    access.dispose()
+  })
+
+
+  it('aborts the old owner projection on a Space switch and waits for the new Space member', () => {
+    const fixture = fakeStore()
+    const owner = fakeOwner(new AbortController().signal)
+    const access = createSpaceMemberAccess(fixture.store, owner.binding)
+    const first = access.getSnapshot()
+    expect(first.signal?.aborted).toBe(false)
+    fixture.state.spaceId = 'space-2'
+    fixture.notify()
+    expect(first.signal?.aborted).toBe(true)
+    expect(access.getSnapshot()).toEqual({ signal: undefined, revision: first.revision + 1 })
+    fixture.state.spaceId = 'space-3'
+    fixture.notify()
+    expect(access.getSnapshot()).toEqual({ signal: undefined, revision: first.revision + 2 })
+    fixture.state.explicit = true
+    fixture.state.member = new AbortController().signal
+    fixture.notify()
+    const explicit = access.getSnapshot()
+    expect(explicit.signal?.aborted).toBe(false)
+    fixture.state.explicit = false
+    fixture.state.member = undefined
+    fixture.state.spaceId = 'space-1'
+    fixture.notify()
+    expect(explicit.signal?.aborted).toBe(true)
+    expect(access.getSnapshot().signal?.aborted).toBe(false)
+    access.dispose()
+  })
+
+  it('does not project local owner access while an explicit member is waiting for their lease', () => {
+    const fixture = fakeStore()
+    const access = createSpaceMemberAccess(fixture.store, fakeOwner(new AbortController().signal).binding)
+    const owner = access.getSnapshot()
+    fixture.state.explicit = true
+    fixture.notify()
+    expect(owner.signal?.aborted).toBe(true)
+    expect(access.getSnapshot().signal).toBeUndefined()
     access.dispose()
   })
 
@@ -132,15 +174,15 @@ describe('local owner switch', () => {
     const holder = createLocalOwnerSwitch()
     const listener = vi.fn()
     holder.subscribe(listener)
-    expect(holder.getSnapshot()).toBeUndefined()
+    expect(holder.getSnapshot('space-1')).toBeUndefined()
     const detach = holder.attach(owner.binding)
     expect(listener).toHaveBeenCalledTimes(1)
-    expect(holder.getSnapshot()).toBe(owner.state.signal)
+    expect(holder.getSnapshot('space-1')).toBe(owner.state.signal)
     owner.notify()
     expect(listener).toHaveBeenCalledTimes(2)
     detach()
     expect(listener).toHaveBeenCalledTimes(3)
-    expect(holder.getSnapshot()).toBeUndefined()
+    expect(holder.getSnapshot('space-1')).toBeUndefined()
     expect(owner.listeners.size).toBe(0)
     owner.notify()
     expect(listener).toHaveBeenCalledTimes(3)
@@ -155,7 +197,7 @@ describe('local owner switch', () => {
     const detachFirst = holder.attach(first.binding)
     holder.attach(second.binding)
     detachFirst()
-    expect(holder.getSnapshot()).toBe(second.state.signal)
+    expect(holder.getSnapshot('space-1')).toBe(second.state.signal)
     stop()
     second.notify()
     expect(listener).toHaveBeenCalledTimes(2)

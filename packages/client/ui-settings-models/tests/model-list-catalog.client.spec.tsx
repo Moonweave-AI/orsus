@@ -39,6 +39,33 @@ it('ignores a late catalog response after the provider changes', async () => {
   expect(onChange).not.toHaveBeenCalled()
 })
 
+it('tests the draft endpoint and reports a refusal without writing preferences', async () => {
+  const discover = vi.fn<ModelsOperations['discoverModels']>()
+    .mockResolvedValueOnce({ kind: 'refused', message: 'The endpoint rejected this key' })
+    .mockResolvedValueOnce({ kind: 'found', models: [{ id: 'found-live' }] })
+  const actions = operations(discover)
+  const onChange = vi.fn()
+  render(<ModelListEditor
+    models={[]} onChange={onChange} disabled={false} testConnection t={key => en[key]} onBusyChange={() => {}}
+    probe={{ settingsNs: 'llm-pi-ai', provider: 'openai', baseURL: 'http://localhost:10123/v1', apiKey: 'draft-key' }}
+    operations={actions}
+  />)
+
+  const test = screen.getByRole('button', { name: en.testConnection })
+  fireEvent.click(test)
+  await screen.findByText('The endpoint rejected this key')
+  expect(discover).toHaveBeenCalledExactlyOnceWith('llm-pi-ai', {
+    provider: 'openai', baseURL: 'http://localhost:10123/v1', apiKey: 'draft-key', networkOnly: true,
+  })
+  fireEvent.click(test)
+  const picker = await screen.findByRole('dialog', { name: en.fetchTitle })
+  fireEvent.click(within(picker).getByRole('button', { name: en.cancel }))
+  expect(screen.getByRole('status').textContent).toBe(en.connectionPassed)
+  expect(onChange).not.toHaveBeenCalled()
+  expect(actions.writeSettings).not.toHaveBeenCalled()
+  expect(actions.storeCredential).not.toHaveBeenCalled()
+})
+
 it('uses provider input defaults for a model absent from the installed catalog', async () => {
   const onChange = vi.fn()
   render(<ModelListEditor

@@ -23,8 +23,7 @@ function Workspace({ host, store }: { host: Awaited<ReturnType<typeof api>>; sto
   const useSpace: Parameters<typeof SpacePage>[0]['useSpace'] = selector => selector(useSyncExternalStore(
     listener => store.subscribe(listener), () => store.getSnapshot()))
   const actions = createSpaceActions(store)
-  return <><SpaceSidebar wide expandSidebar={() => { throw new Error('Wide sidebar does not expand') }}
-    renderSlot={() => null} useSpace={useSpace} actions={actions} t={t} navigate={(destination) =>{  actions.navigate(destination === 'tasks' ? 'home' : destination) }}
+  return <><SpaceSidebar wide renderSlot={() => null} useSpace={useSpace} actions={actions} t={t} navigate={actions.navigate}
     openPage={(id) => { actions.navigate('page'); void actions.selectPage(id) }} /><SpacePage
     useResource={() => ({ status: 'loading', value: undefined, failure: undefined })}
     requestNativeReview={async () => { throw new Error('No independent reviewer requested') }}
@@ -44,7 +43,7 @@ function Workspace({ host, store }: { host: Awaited<ReturnType<typeof api>>; sto
     startChat={() => { throw new Error('No chat requested') }} /></>
 }
 
-it('shows the latest five home tasks with relative paths and creates new rows under the selected parent', async () => {
+it('shows the latest five task records with relative paths and creates rows under the selected parent', async () => {
   const host = await api(); resources.push(host)
   const store = new SpaceScreenStore(host.api)
   await store.createSpace('Hierarchy')
@@ -56,7 +55,7 @@ it('shows the latest five home tasks with relative paths and creates new rows un
   const tasks = store.getSnapshot().snapshot!.pages.filter(page => page.kind === 'task')
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id))
   render(<Workspace host={host} store={store} />)
-  act(() => { store.navigate('home') })
+  act(() => { store.navigate('tasks') })
   const home = screen.getByRole('region', { name: en['home.assigned'] })
   const table = within(home).getByRole('table')
   expect(within(table).getAllByRole('button', { name: /^Task \d$/ })).toHaveLength(5)
@@ -88,9 +87,7 @@ it('creates a task from an arbitrary nested page menu with the current actor', a
   await store.createPage('content', 'Nested parent', store.getSnapshot().pageId)
   const parentId = store.getSnapshot().pageId!
   render(<Workspace host={host} store={store} />)
-  const navigation = screen.getByRole('navigation', { name: en['nav.label'] })
-  const link = within(navigation).getAllByRole('button', { name: 'Nested parent' }).at(-1)!
-  fireEvent.click(within(link.parentElement!).getByRole('button', { name: en['page.menu'] }))
+  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: en['page.menu'] }))
   fireEvent.click(await screen.findByRole('menuitem', { name: en['task.child'] }))
   await waitFor(() => {
     const current = store.getSnapshot()

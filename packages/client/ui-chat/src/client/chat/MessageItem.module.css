@@ -24,8 +24,8 @@
      the bubble widens with a user-dragged or adaptive column; percentage
      keeps narrow windows sane. */
   max-width: 100%;
-  background: var(--dsw-specific-bubble);
-  border-radius: var(--dsw-radius-xl);
+  background: var(--dsx-sunken);
+  border-radius: var(--dsw-radius-xl) var(--dsw-radius-xl) calc(var(--dsw-radius-sm) - 3px) var(--dsw-radius-xl);
   /* 42px single-line bubble at the default size: 22 line + 10 vertical
      padding each side; the Settings font-size preference moves size and line
      height together through the body-published axis. */

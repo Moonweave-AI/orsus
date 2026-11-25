@@ -36,6 +36,7 @@
     }
   },
   "dependencies": {
+    "@moonweaveai/dsh-agent-preset": "workspace:*",
     "@moonweaveai/dsh-experimental-a2a": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-automations": "workspace:*",
@@ -66,7 +67,10 @@
     "@moonweaveai/dsh-experimental-tool-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-tool-workforce": "workspace:*",
     "@moonweaveai/dsh-experimental-watchdog": "workspace:*",
-    "@moonweaveai/dsh-experimental-workforce": "workspace:*"
+    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
+    "@moonweaveai/dsh-skill-filesystem": "workspace:*",
+    "@moonweaveai/dsh-tool-skill": "workspace:*",
+    "@moonweaveai/dsh-tool-todo": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

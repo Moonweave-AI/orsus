@@ -14,6 +14,7 @@ import { Config as appCenterConfig } from './app-center/schema.ts'
 import type { AppCenterControllerConfig } from './app-center/schema.ts'
 import { Config as signalsConfig, SignalsController, inject as signalsInject } from './signals/controller.ts'
 import type { SignalsControllerConfig } from './signals/controller.ts'
+import { bindLocalSpace, LOCAL_SPACE } from './local-space.ts'
 
 export type * from './types.ts'
 export { AutomationsController } from './automations/controller.ts'
@@ -75,11 +76,41 @@ export const inject = [...new Set([...goalsInject, ...dashboardsInject, ...signa
  * Mount the Goals, dashboard, signal radar, automation editor, and app center controllers.
  * @param ctx - Host context.
  * @param config - validated plugin configuration.
+ * @returns once the current Space and radar preferences have opened, or the local profile awaits its first Space.
  */
-export function apply(ctx: Context, config: PluginConfig): void {
-  ctx.plugin(GoalsController, config)
-  ctx.plugin(DashboardsController, config)
-  ctx.plugin(SignalsController, config)
-  ctx.plugin(AutomationsController, config)
+export async function apply(ctx: Context, config: PluginConfig): Promise<void> {
+  const automatic = config.spaceId === LOCAL_SPACE
+  const automationSpace = config.automations.spaceId
+  if (automatic !== (config.signals.spaceId === LOCAL_SPACE)
+    || (automationSpace !== null && automatic !== (automationSpace === LOCAL_SPACE))) {
+    throw new TypeError('Local organization pages require $local in both spaceId and signals.spaceId, with automations.spaceId omitted or also $local.')
+  }
   ctx.plugin(AppCenterController, config)
+  if (automatic) {
+    await bindLocalSpace(ctx, (scope, spaceId) => mountSpacePages(scope, {
+      ...config, spaceId, signals: { ...config.signals, spaceId }, automations: { ...config.automations, spaceId },
+    }, true))
+    return
+  }
+  await mountSpacePages(ctx, config, false)
+}
+
+async function mountSpacePages(ctx: Context, config: PluginConfig, local: boolean): Promise<void> {
+  const scoped = local ? { ...config, localSpaceOnly: true as const } : config
+  const goals = ctx.plugin(GoalsController, scoped)
+  const dashboards = ctx.plugin(DashboardsController, scoped)
+  const signals = ctx.plugin(SignalsController, scoped)
+  const automations = ctx.plugin(AutomationsController, scoped)
+  if (!local) {
+    await signals.await()
+    return
+  }
+  await Promise.all([goals.await(), dashboards.await(), signals.await(), automations.await()])
+  if (!(ctx.get('goalsPage') instanceof GoalsController)
+    || !(ctx.get('dashboardPage') instanceof DashboardsController)
+    || !(ctx.get('signalsPage') instanceof SignalsController)
+    || !(ctx.get('automationsPage') instanceof AutomationsController)) {
+    throw new Error('The bound organization page controllers are unavailable.')
+  }
+  ctx.effect(() => ctx.provide('organizationPagesSpace', config.spaceId), 'organization pages: binding readiness')
 }

@@ -5,6 +5,20 @@ import { ComposerBlockRegistry } from '../src/client/input/blocks.ts'
 const SESSION = 'blocked-session' as SessionId
 
 describe('ComposerBlockRegistry', () => {
+  it('keeps current and new composers blocked until the shared prerequisite returns', () => {
+    const registry = new ComposerBlockRegistry()
+    const existing = registry.storeFor(SESSION)
+    const local = { reason: 'select a model first' }
+    registry.set(SESSION, local)
+    const release = registry.guard({ reason: 'sign in again' })
+    const opened = registry.storeFor('opened-while-blocked' as SessionId)
+    expect(existing.getSnapshot()?.reason).toBe('sign in again')
+    expect(opened.getSnapshot()?.reason).toBe('sign in again')
+    release()
+    expect(existing.getSnapshot()).toBe(local)
+    expect(opened.getSnapshot()).toBeUndefined()
+  })
+
   it('republishes only when the copy changes', () => {
     const registry = new ComposerBlockRegistry()
     const listener = vi.fn()

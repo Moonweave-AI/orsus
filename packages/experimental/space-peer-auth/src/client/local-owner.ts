@@ -2,6 +2,7 @@
 
 import type { SpaceLocalOwnerBinding } from '@moonweaveai/dsh-client-ui-space/src/client/member-peer.ts'
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
+import type { ConnectionHandle } from '@moonweaveai/dsh-client-connection/client'
 import type { SpaceLocalOwnerResult } from '../protocol.ts'
 
 /** The `spaceMemberSearch.localOwner` Remote call. */
@@ -27,31 +28,42 @@ export interface LocalOwnerGeneration {
 }
 
 /**
- * Follow the Host's local owner binding: ask once per Connection generation and hold a lease while the Host answers
- * with an owner. A generation change, a refused or failed lookup, or the end of `lifetime` ends the lease; a failed
- * lookup is logged with its Remote code and leaves the user signed out.
+ * Verify the Host's local owner binding per Connection generation. A dropped generation ends the callable lease.
+ * During recovery, only the presentation token remains. A fresh generation or an earlier failed ownership check
+ * withdraws that token before a new owner can be shown.
  * @param generation - the Client Connection's generation state.
  * @param remote - the generated Space owner lookup.
  * @param lifetime - ends the binding and every pending lookup.
+ * @param watch - Observe changes to Space membership or the locally bound organization.
+ * @param availability - Connection lifecycle used to revoke retained presentation when the transport stops.
  * @returns the binding for the Space client's member access.
  */
 export function createLocalOwnerBinding(
-  generation: LocalOwnerGeneration, remote: LocalOwnerRemote, lifetime: AbortSignal,
+  generation: LocalOwnerGeneration, remote: LocalOwnerRemote, lifetime: AbortSignal, watch?: (refresh: () => void) => () => void,
+  availability?: ConnectionHandle['state'],
 ): SpaceLocalOwnerBinding {
   const listeners = new Set<() => void>()
   let lookup: AbortController | undefined
-  let lease: AbortSignal | undefined
+  let presentationCheck: AbortController | undefined
+  let lease: { owner: NonNullable<SpaceLocalOwnerResult['owner']>; signal: AbortSignal } | undefined
+  let presentation: { owner: NonNullable<SpaceLocalOwnerResult['owner']>; token: object } | undefined
   const notify = (): void => { for (const listener of [...listeners]) listener() }
-  const end = (): void => {
+  const end = (retainPresentation = false): void => {
     const held = lease
+    const withdrawnPresentation = !retainPresentation && presentation !== undefined
     lookup?.abort()
     lookup = undefined
+    presentationCheck?.abort()
+    presentationCheck = undefined
     lease = undefined
-    if (held !== undefined) notify()
+    if (!retainPresentation) presentation = undefined
+    if (held !== undefined || withdrawnPresentation) notify()
   }
-  const resolve = (): void => {
-    end()
-    if (lifetime.aborted || generation.getSnapshot() === undefined) return
+  const resolve = (retainPresentation = false): void => {
+    const active = generation.getSnapshot() !== undefined
+    // Neither an authorization refresh nor a new generation can reuse the previous render.
+    end(!active && retainPresentation)
+    if (lifetime.aborted || !active) return
     const own = new AbortController()
     lookup = own
     void remote.localOwner(AbortSignal.any([own.signal, lifetime])).then((result) => {
@@ -61,20 +73,47 @@ export function createLocalOwnerBinding(
         return
       }
       if (result.value.owner === null) return
-      lease = own.signal
+      lease = { owner: result.value.owner, signal: own.signal }
+      presentation = { owner: result.value.owner, token: {} }
       notify()
     }, (error: unknown) => {
       if (own.signal.aborted || lifetime.aborted) return
       console.error('[space-peer-auth] local owner lookup failed', error)
     })
   }
+  const observeAvailability = (): void => {
+    const state = availability?.getSnapshot()
+    if (state === undefined) { end(); return }
+    if (state !== 'connecting') {
+      presentationCheck?.abort()
+      presentationCheck = undefined
+      return
+    }
+    const retained = presentation
+    if (retained === undefined || generation.getSnapshot() !== undefined) return
+    presentationCheck?.abort()
+    const check = new AbortController()
+    presentationCheck = check
+    const forget = (): void => {
+      if (!check.signal.aborted && presentation === retained) end()
+    }
+    // Reconnection can fail before the event stream establishes a new generation.
+    void remote.localOwner(check.signal).then((result) => {
+      if (!result.ok || result.value.owner?.spaceId !== retained.owner.spaceId
+        || result.value.owner.principalId !== retained.owner.principalId) forget()
+    }, forget).finally(() => { if (presentationCheck === check) presentationCheck = undefined })
+  }
   if (!lifetime.aborted) {
-    const stop = generation.subscribe(resolve)
-    lifetime.addEventListener('abort', () => { stop(); end() }, { once: true })
+    const stop = generation.subscribe(() => { resolve(true) })
+    const stopAvailability = availability?.subscribe(observeAvailability)
+    const unwatch = watch?.(() => { resolve() })
+    lifetime.addEventListener('abort', () => { unwatch?.(); stop(); stopAvailability?.(); end() }, { once: true })
     resolve()
   }
   return {
-    getSnapshot: () => lease,
+    getSnapshot: spaceId => lease?.owner.spaceId === spaceId ? lease.signal : undefined,
+    getPrincipalId: spaceId => lease?.owner.spaceId === spaceId ? lease.owner.principalId : undefined,
+    getPresentation: spaceId => presentation?.owner.spaceId === spaceId ? presentation.token : undefined,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

@@ -9,6 +9,7 @@ import { navigate, settingsReturn, useRoute } from '../../app/router.ts'
 import type { ScreenProps } from '../../app/registry.ts'
 import { Button, IconBot, IconClose, IconPuzzle, IconSettings, IconShield, IconSparkle, IconUser, IconZap, IconEye, Tooltip, cx } from '../../ds/index.ts'
 import { IconKeyboard } from '../../app/_pending/icons.tsx'
+import { chrome } from '../../app/chrome.ts'
 import { store } from '../../store/index.ts'
 import { AppearanceSection, AutonomySection, GeneralSection, PrivacySection } from './General.tsx'
 import { AccountSection } from './Account.tsx'
@@ -33,6 +34,7 @@ export function SettingsScreen({ query }: ScreenProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const el = e.target as HTMLElement | null
+      if (e.defaultPrevented || chrome.state.drawer) return
       if (e.key === 'Escape' && !(el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) && document.querySelector('[role="dialog"]') === null) close()
     }
     window.addEventListener('keydown', onKey)

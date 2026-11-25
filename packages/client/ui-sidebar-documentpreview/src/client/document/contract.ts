@@ -1,10 +1,14 @@
 /** Document renderer slot: the owner supplies shared file state, renderers own their presentation. */
-import type { PropsRuntime, SlotHookFactory } from '@moonweaveai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime, SlotHookFactory } from '@moonweaveai/dsh-client-ui-slots'
 import type { UseSidebarRightTabInfo } from '@moonweaveai/dsh-client-ui-sidebar-right/client'
 import type { RefCallback } from 'react'
 import type { ExcelFormat } from '../excel/format.ts'
 import type { ExcelLimits } from '../excel/model.ts'
 import type {} from '../excel/locales.ts'
+import type {} from '../markdown/locales.ts'
+import type {} from '../html/locales.ts'
+import type {} from '../pdf/locales.ts'
+import type {} from '../code/locales.ts'
 
 /** One loaded text window, retaining source line positions. */
 export interface DocumentTextPage {
@@ -32,6 +36,25 @@ export type DocumentContent =
     readonly reload: () => void
   }
 
+/** Authorized original file contents and an optional converted preview. */
+export type LoadedDocumentContent =
+  | { readonly kind: 'text'; readonly mediaType: string; readonly text: string }
+  | {
+    readonly kind: 'bytes'
+    readonly mediaType: string
+    readonly data: string
+    readonly preview?: { readonly mediaType: string; readonly data: string }
+    readonly previewError?: string
+  }
+  | { readonly kind: 'unavailable'; readonly reason: string }
+
+interface LoadedViewerLabels {
+  readonly markdown: PropsLocale<'documentMarkdown'>['t']
+  readonly html: PropsLocale<'documentHtml'>['t']
+  readonly pdf: PropsLocale<'sidebarPdf'>['t']
+  readonly code: PropsLocale<'sidebarCodePreview'>['t']
+}
+
 /** Content and viewing inputs shared by document bodies and nested PDF presentation. */
 export interface DocumentBodyOwner {
   /** Observe a file read by this renderer. @param address - complete file resource address. */
@@ -50,6 +73,13 @@ export interface DocumentBodyOwner {
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotFactoryMap {
+    /** Document presentation for content already loaded through an authorized read. */
+    'document.loaded': {
+      scope: 'root'
+      props: { readonly path: string; readonly file: LoadedDocumentContent; readonly signal: AbortSignal }
+      inject: LoadedViewerLabels
+      locale: 'sidebarDocumentPreview'
+    }
     /** Shared workbook presentation for authorized bytes, independent of a Session or Sidebar tab. */
     'document.spreadsheet': {
       scope: 'root'

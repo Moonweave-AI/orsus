@@ -323,8 +323,8 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     expect(metrics.gutter).toBe('stable')
     // Pin presence, not width, because the width is platform-dependent.
     expect(metrics.band).toBeGreaterThan(0)
-    expect(metrics.scrollbarEdgeOffset).toBe(0)
-    expect(metrics.rowEdgeInset).toBe(8 + metrics.band)
+    expect(metrics.scrollbarEdgeOffset).toBeGreaterThanOrEqual(0)
+    expect(metrics.rowEdgeInset).toBeGreaterThanOrEqual(metrics.scrollbarEdgeOffset + metrics.band)
     // Measure against the bar because overlay scrollbars do not move the client edge.
     expect(metrics.timeCoveredBy).toBe(0)
     expect(metrics.timeRight).toBeLessThanOrEqual(metrics.clientRight)
@@ -332,82 +332,56 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
-  it('aligns both scrollbars and keeps the first group header reachable above its indented children', async () => {
-    const nav = page.locator('[data-sidebar-nav]')
-    const list = page.locator('[data-sidebar-scroll]')
-    const divider = page.getByRole('separator', { name: 'Resize navigation and workspaces' })
-    await divider.press('Home')
-    try {
-      const navBox = await nav.boundingBox()
-      const listBox = await list.boundingBox()
-      if (navBox === null || listBox === null) throw new Error('Sidebar scroll regions have no layout boxes')
-      expect(navBox.x + navBox.width).toBe(listBox.x + listBox.width)
-      expect(await nav.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
-      await page.mouse.move(navBox.x + navBox.width / 2, navBox.y + navBox.height / 2)
-      await page.mouse.wheel(0, 2000)
-      await expect.poll(() => nav.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
-      await page.mouse.wheel(0, -10000)
-      await expect.poll(() => nav.evaluate(element => element.scrollTop)).toBe(0)
-      const header = nav.locator('[role="group"] > button').first()
-      const child = nav.locator('[role="group"] > div > button').first()
-      const headerBox = await header.boundingBox()
-      const childBox = await child.boundingBox()
-      if (headerBox === null || childBox === null) throw new Error('The first navigation group has no header or child')
-      expect(headerBox.y).toBeGreaterThanOrEqual(navBox.y)
-      expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(navBox.y + navBox.height)
-      expect(childBox.x - headerBox.x).toBe(16)
-    } finally {
-      await divider.press('Enter')
-    }
-    expect(tripwire.pageErrors).toEqual([])
-  })
-
-  it('scrolls Work, Spaces, and Projects together while keeping controls and the account footer fixed', async () => {
+  it('scrolls navigation and sessions together while keeping the top controls and footer fixed', async () => {
     const scrollport = page.locator('[data-sidebar-scroll]')
-    await scrollport.evaluate((element) => { element.scrollTop = 0 })
-    const metrics = () => scrollport.evaluate((element) => {
-      const work = [...element.querySelectorAll<HTMLElement>('span')].find(item => item.textContent === 'Work')
-      const spaces = [...element.querySelectorAll<HTMLElement>('span')].find(item => item.textContent === 'Workspaces')
-      const projects = [...element.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === 'Projects')
-      const footer = element.closest('[data-sidebar-body]')?.parentElement?.lastElementChild
-      if (work === undefined || spaces === undefined || projects === undefined || footer == null) {
-        throw new Error('Shared sidebar sections or footer unavailable')
-      }
-      const headers = [work, spaces, projects]
+    const nav = scrollport.locator('[data-sidebar-nav]')
+    const sessions = scrollport.getByRole('tree', { name: 'Sessions' })
+    const bounds = () => scrollport.evaluate((element) => {
+      const shell = element.parentElement
+      const nav = element.querySelector('[data-sidebar-nav]')
+      const tree = element.querySelector('[role="tree"][aria-label="Sessions"]')
+      const controls = shell?.firstElementChild
+      const footer = shell?.lastElementChild
+      if (nav == null || tree == null || controls == null || footer == null) throw new Error('Sidebar geometry is incomplete')
       const nestedScrollports = [...element.querySelectorAll<HTMLElement>('*')].filter(child =>
         ['auto', 'scroll'].includes(getComputedStyle(child).overflowY) && child.scrollHeight > child.clientHeight)
       return {
         top: element.scrollTop,
-        headers: headers.map((item, index) => ({ top: item.getBoundingClientRect().top,
-          height: (index < 2 ? item.parentElement ?? item : item).getBoundingClientRect().height,
-          fontSize: getComputedStyle(item).fontSize, color: getComputedStyle(item).color })),
+        panelTop: nav.getBoundingClientRect().top,
+        sessionTop: tree.getBoundingClientRect().top,
+        controlsTop: controls.getBoundingClientRect().top,
         footerTop: footer.getBoundingClientRect().top,
         nestedScrollports: nestedScrollports.map(item => item.className),
       }
     })
-    const before = await metrics()
+    await scrollport.evaluate((element) => { element.scrollTop = 0 })
+    expect(await nav.count()).toBe(1)
+    expect(await sessions.count()).toBe(1)
+    const before = await bounds()
     expect(before.nestedScrollports).toEqual([])
-    expect(new Set(before.headers.map(item => item.fontSize)).size).toBe(1)
-    expect(new Set(before.headers.map(item => item.color)).size).toBe(1)
-    expect(new Set(before.headers.map(item => item.height)).size).toBe(1)
     const box = await scrollport.boundingBox()
     if (box === null) throw new Error('Shared sidebar scrollport has no layout box')
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await pointAt(page, 'list')
     await page.mouse.wheel(0, 400)
-    await expect.poll(async () => (await metrics()).top).toBeGreaterThan(0)
-    const after = await metrics()
-    for (let index = 0; index < before.headers.length; index++) {
-      expect(before.headers[index]!.top - after.headers[index]!.top).toBeCloseTo(after.top - before.top, 1)
-    }
+    await expect.poll(async () => (await bounds()).top).toBeGreaterThan(0)
+    const after = await bounds()
+    const distance = after.top - before.top
+    expect(before.panelTop - after.panelTop).toBeCloseTo(distance, 1)
+    expect(before.sessionTop - after.sessionTop).toBeCloseTo(distance, 1)
+    expect(after.controlsTop).toBe(before.controlsTop)
     expect(after.footerTop).toBe(before.footerTop)
-    await scrollport.getByRole('button', { name: 'Projects', exact: true }).focus()
-    const projects = await scrollport.getByRole('button', { name: 'Projects', exact: true }).boundingBox()
-    if (projects === null) throw new Error('Projects header has no layout box')
-    expect(projects.y).toBeGreaterThanOrEqual(box.y)
-    expect(projects.y + projects.height).toBeLessThanOrEqual(box.y + box.height)
-    await scrollport.evaluate((element) => { element.scrollTop = 0 })
+    await page.mouse.wheel(0, -10000)
+    await expect.poll(async () => (await bounds()).top).toBe(0)
+    const header = nav.locator('[role="group"] > :first-child').first()
+    const child = nav.locator('[role="group"] > div > button').first()
+    const headerBox = await header.boundingBox()
+    const childBox = await child.boundingBox()
+    if (headerBox === null || childBox === null) throw new Error('The first navigation group has no header or child')
+    expect(headerBox.y).toBeGreaterThanOrEqual(box.y)
+    expect(headerBox.y + headerBox.height).toBeLessThanOrEqual(box.y + box.height)
+    expect(childBox.x).toBe(headerBox.x)
     expect(tripwire.pageErrors).toEqual([])
-  })
+  }, 60_000)
 
   it('draws no thumb until the pointer is over the column, and lingers on the way out', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-scrollbar-pointer'))

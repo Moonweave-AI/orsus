@@ -45,27 +45,61 @@
   "license": "MIT",
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
     "@moonweaveai/dsh-brand": "workspace:*",
+    "@moonweaveai/dsh-experimental-budget": "workspace:*",
+    "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
-    "@moonweaveai/dsh-typert-protocol": "workspace:*"
+    "@moonweaveai/dsh-typert-protocol": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/dsh-agent-preset-registry": "workspace:*",
     "@moonweaveai/dsh-api-gateway": "workspace:*",
     "@moonweaveai/dsh-api-remote-access": "workspace:*",
     "@moonweaveai/dsh-brand": "workspace:*",
     "@moonweaveai/dsh-client-connection": "workspace:*",
+    "@moonweaveai/dsh-experimental-budget": "workspace:*",
+    "@moonweaveai/dsh-experimental-duty": "workspace:*",
     "@moonweaveai/dsh-experimental-memory": "workspace:*",
     "@moonweaveai/dsh-experimental-memory-sqlite": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-typert-registry": "workspace:*"
+    "@moonweaveai/dsh-typert-registry": "workspace:*",
+    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/cordis-plugin-loader": "workspace:~"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/dsh-experimental-budget": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-duty": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-agent-preset-registry": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-workforce": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-skill": {
+      "optional": true
+    },
+    "@moonweaveai/cordis-plugin-loader": {
+      "optional": true
+    }
   }
 }

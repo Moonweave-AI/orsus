@@ -1,6 +1,7 @@
 Cantilune
 Cantilune
-没有自动打开浏览器？
+请在浏览器中完成
+重新打开浏览器
 复制登录链接
 正在完成登录… [disabled]
 取消
