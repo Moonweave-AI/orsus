@@ -7,6 +7,13 @@ export interface ProcessActivitySummary {
   readonly counts: readonly { readonly kind: ProcessActivity; readonly count: number }[]
   readonly running: ProcessActivity | undefined
   readonly runningDetail: string
+  /** Measured tool activity within this group, when it includes calls. */
+  readonly tools?: {
+    readonly calls: number
+    readonly errors: number
+    readonly changedFiles: number
+    readonly elapsedMs?: number
+  }
   /** Present only while the selected live activity has not reached tool/call. */
   readonly preparing?: true
 }

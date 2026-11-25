@@ -98,6 +98,24 @@
   white-space: nowrap;
 }
 
+.measures {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 0.86em;
+  font-variant-numeric: tabular-nums;
+}
+
+.measures > span {
+  white-space: nowrap;
+}
+
+.error {
+  color: var(--dsw-alias-state-error-primary);
+}
+
 .fadeTop {
   mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 100%);
 }

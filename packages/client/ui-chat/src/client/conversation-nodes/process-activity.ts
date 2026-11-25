@@ -126,14 +126,46 @@ function liveToolDetail(name: string, args: ToolArgs): string {
   return args.closed() ? normalizeLiveToolDetail(name) : ''
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function recordChangedFiles(tool: Extract<ToolCallBlock, { kind: 'tool-result' }>, paths: Set<string>): void {
+  if (tool.isError || !isRecord(tool.meta) || !Array.isArray(tool.meta.diffs)) return
+  for (const diff of tool.meta.diffs) {
+    if (isRecord(diff) && typeof diff.path === 'string' && diff.path !== ''
+      && (diff.oldText === null || typeof diff.oldText === 'string') && typeof diff.newText === 'string'
+      && diff.oldText !== diff.newText) paths.add(diff.path)
+  }
+  if (tool.meta.operation === 'create' && typeof tool.meta.path === 'string' && tool.meta.path !== '') {
+    paths.add(tool.meta.path)
+  }
+}
+
+/** Count overlapping calls once, including a parent call that encloses PTC dispatches. */
+function elapsedTime(intervals: { start: number; end: number }[]): number | undefined {
+  if (intervals.length === 0) return undefined
+  intervals.sort((a, b) => a.start - b.start)
+  let elapsed = 0
+  let end = -Infinity
+  for (const interval of intervals) {
+    elapsed += Math.max(0, interval.end - Math.max(end, interval.start))
+    end = Math.max(end, interval.end)
+  }
+  return elapsed
+}
+
 /**
  * Rank categories by distinct call count, breaking ties by first appearance.
  * @param nodes - process members, including recursive tools.
- * @returns all ranked categories and the latest running tool category and bounded task detail.
+ * @returns ranked categories, settled tool facts, and the latest live detail.
  */
 export function processActivity(nodes: readonly ChatNode[]): ProcessActivitySummary {
   const counts = new Map<ProcessActivity, number>()
   const seen = new Set<string>()
+  const changedFiles = new Set<string>()
+  const intervals: { start: number; end: number }[] = []
+  let errors = 0
   let running: ProcessActivity | undefined
   let runningDetail = ''
   let runningTime = -Infinity
@@ -141,6 +173,13 @@ export function processActivity(nodes: readonly ChatNode[]): ProcessActivitySumm
   const visit = (tool: ToolCallBlock): void => {
     if (seen.has(tool.callId)) return
     seen.add(tool.callId)
+    if (!isRunningTool(tool)) {
+      if (tool.isError) errors++
+      recordChangedFiles(tool, changedFiles)
+      if (tool.callTime !== null && tool.error?.code !== 'interrupted' && tool.time >= tool.callTime) {
+        intervals.push({ start: tool.callTime, end: tool.time })
+      }
+    }
     const call = isRunningTool(tool) ? tool : tool.call
     if (call !== null) {
       const kind = activity(call.name)
@@ -158,10 +197,15 @@ export function processActivity(nodes: readonly ChatNode[]): ProcessActivitySumm
     if (node.kind === 'tool-call') visit(node.data.root)
   }
   if (running === undefined) runningDetail = liveReasoningDetail(nodes)
+  const elapsedMs = elapsedTime(intervals)
   return {
     counts: [...counts].map(([kind, count]) => ({ kind, count })).sort((a, b) => b.count - a.count),
     running,
     runningDetail,
+    ...seen.size > 0 ? { tools: {
+      calls: seen.size, errors, changedFiles: changedFiles.size,
+      ...elapsedMs === undefined ? {} : { elapsedMs },
+    } } : {},
     ...preparing ? { preparing: true } : {},
   }
 }

@@ -14,6 +14,7 @@ import { turnProcessOpen } from '../stores.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { chatRenderKey } from './render-entry.ts'
+import { formatRunDuration } from './message-chrome.ts'
 import { processTitle } from './step-process.ts'
 import { useDisclosure } from './use-disclosure.ts'
 import { useProcessScroll } from './use-process-scroll.ts'
@@ -112,6 +113,11 @@ const ProcessGroupHeader = memo(function ProcessGroupHeader({ groupKey, useChatG
   const detail = detailed && !data.closed ? live.detail : ''
   const title = detail === '' ? label : `${label}${t('message.turnProcess.separator')}${detail}`
   const activity = data.closed ? data.summary.counts[0]?.kind ?? 'thinking' : live.activity
+  const tools = data.summary.tools
+  const elapsed = tools?.elapsedMs
+  const duration = elapsed === undefined ? undefined
+    : elapsed < 1000 ? t('message.stepProcess.measure.milliseconds', { count: elapsed })
+      : formatRunDuration(elapsed, t).map(part => part.text).join('').trim()
   return (
     <button type="button" className={css.title} aria-expanded={open} aria-controls={bodyId}
       data-process-activity={activity} onClick={(event) => { event.currentTarget.focus(); toggle() }}>
@@ -124,6 +130,21 @@ const ProcessGroupHeader = memo(function ProcessGroupHeader({ groupKey, useChatG
       <TextShimmer active={!data.closed}>
         <TextShimmer className={css.label}>{title}</TextShimmer>
       </TextShimmer>
+      {tools !== undefined && (
+        <span className={css.measures}>
+          <span>{tools.calls === 1 ? t('message.stepProcess.measure.oneCall')
+            : t('message.stepProcess.measure.calls', { count: tools.calls })}</span>
+          {tools.errors > 0 && <span className={css.error}>
+            {tools.errors === 1 ? t('message.stepProcess.measure.oneError')
+              : t('message.stepProcess.measure.errors', { count: tools.errors })}
+          </span>}
+          {tools.changedFiles > 0 && <span>
+            {tools.changedFiles === 1 ? t('message.stepProcess.measure.oneFile')
+              : t('message.stepProcess.measure.files', { count: tools.changedFiles })}
+          </span>}
+          {duration !== undefined && <span>{duration}</span>}
+        </span>
+      )}
     </button>
   )
 })
