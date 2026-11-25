@@ -1578,7 +1578,7 @@ function ConfirmDialog({ name, t, onConfirm, onCancel }: {
       title={t('confirmUninstallTitle', { name })}
       closeLabel={t('close')}
       description={t('confirmUninstallDescription')}
-      className={css.uninstallDialog}
+      {...(css.uninstallDialog !== undefined ? { className: css.uninstallDialog } : {})}
       footer={(
         <>
           <Button variant="outline" onClick={onCancel}>{t('cancel')}</Button>

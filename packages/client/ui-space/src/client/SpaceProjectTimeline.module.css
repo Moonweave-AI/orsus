@@ -18,11 +18,11 @@
 .dated { position: relative; isolation: isolate; }
 .calendarGrid { position: absolute; z-index: -1; inset: 0; background: repeating-linear-gradient(to right, transparent 0 calc(var(--day-width) - 0.5px), color-mix(in srgb, var(--dsw-alias-border-l1) 55%, transparent) calc(var(--day-width) - 0.5px) var(--day-width)); pointer-events: none; }
 .calendarGrid > i { position: absolute; inset-block: 0; background: color-mix(in srgb, var(--dsw-alias-label-primary) 2%, transparent); }
-.todayLine { position: absolute; z-index: 1; inset-block: 0; width: 1px; background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 55%, transparent); pointer-events: none; }
+.todayLine { position: absolute; z-index: 5; inset-block: 0; width: 1px; background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 70%, transparent); pointer-events: none; }
 .todayLine::before { position: absolute; top: -3px; left: -2px; width: 5px; height: 5px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-state-error-primary); content: ''; }
 .groupHeader { position: absolute; z-index: 4; inset-inline: 0; height: 34px; }
 .groupHeader > button { position: sticky; left: 10px; display: inline-flex; align-items: center; gap: 7px; height: 28px; max-width: min(480px, 80vw); box-sizing: border-box; padding: 0 5px; border: 0; border-radius: var(--dsw-radius-xs); background: var(--dsw-alias-bg-base); color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.groupHeader > button > span { padding: 0 5px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--phase-color) 8%, transparent); text-overflow: ellipsis; white-space: nowrap; }
+.groupHeader > button > span { padding: 0 5px; overflow: hidden; border-inline-start: 2px solid var(--phase-color); border-radius: 2px; background: color-mix(in srgb, var(--phase-color) 12%, transparent); text-overflow: ellipsis; white-space: nowrap; }
 .groupHeader > button > small { color: var(--dsw-alias-label-secondary); font-size: 11px; }
 .groupHeader [aria-expanded='false'] > svg { transform: rotate(-90deg); }
 .root [data-tone] { --phase-color: var(--dsw-alias-label-secondary); }
@@ -38,7 +38,9 @@
 .bar > small { flex: none; max-width: 42%; overflow: hidden; color: var(--dsw-alias-label-secondary); text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .bar[data-short='true'] { justify-content: center; padding-inline: 0; }
 .bar[data-short='true'] > .itemTitle { position: absolute; top: 0; left: calc(100% + 8px); width: max-content; max-width: min(380px, 85vw); padding-inline: 3px; border-radius: 2px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 92%, transparent); color: var(--dsw-alias-label-primary); line-height: 28px; }
-.bar[data-complete='true'] { background: color-mix(in srgb, var(--phase-color) 10%, var(--dsw-alias-bg-base)); }
+.bar[data-complete='true'] { background: color-mix(in srgb, var(--phase-color) 18%, var(--dsw-alias-bg-base)); }
+.bar[data-point='false'][data-undated='false'] { border-inline-start: 3px solid var(--phase-color); }
+.itemRow[data-kind='milestone'] .bar[data-point='true'] { border-color: var(--phase-color); background: color-mix(in srgb, var(--phase-color) 16%, var(--dsw-alias-bg-base)); }
 .bar[data-point='true'] { border-inline-start: 2px solid var(--phase-color); }
 .bar[data-undated='true'] { border-style: dashed; box-shadow: none; background: color-mix(in srgb, var(--phase-color) 3%, var(--dsw-alias-bg-base)); }
 .bar[data-attention='true'] { border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 65%, transparent); }

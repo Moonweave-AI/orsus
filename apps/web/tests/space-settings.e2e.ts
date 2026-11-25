@@ -19,8 +19,8 @@ it('reviews a new Space and restores a deleted Space without restoring its publi
     const { page: retainedPage } = await spaceController.createPage({ spaceId: space.id, actorId: 'owner', title: '交付记录',
       kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text })
     const registryArtifact = new URL('../../../packages/workspace/space/lib/index.js', import.meta.url).href
-    const { spacePublicDocuments }: typeof import('@moonweaveai/dsh-space') = await import(registryArtifact)
-    const links = spaceRegistry[spacePublicDocuments]()
+    const registryModule: typeof import('@moonweaveai/dsh-space') = await import(registryArtifact)
+    const links = spaceRegistry[registryModule.spacePublicDocuments]()
     const publication = await links.publish(retainedPage.id, retainedPage.headRevisionId, retainedPage.title,
       { spaceId: space.id, principalId: owner.principalId }, () => {})
     expect(links.read(publication.token)?.text).toBe(text)

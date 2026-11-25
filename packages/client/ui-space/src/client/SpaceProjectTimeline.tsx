@@ -147,8 +147,10 @@ function TimelineRows({ rows, model, calendar, selected, t, onSelect, onToggle, 
       const status = projectNodeStatus(node, t), label = `${node.title} · ${status}`
       const dueAt = node.dueAt
       const due = dueAt === null ? null : projectTimelineDay(dueAt) - calendar.start
-      const recorded = dates === null ? null : node.dueAt !== null && node.startedAt === null && node.finishedAt === null
-        ? t('workbench.projectMap.due', { date: date(node.dueAt) }) : t('workbench.projectMap.recordedDate', { date: date(dates.at) })
+      const recorded = dates === null ? null : node.startedAt !== null && node.finishedAt !== null && dates.start !== dates.end
+        ? t('work.timeline.recordedRange', { start: date(node.startedAt), end: date(node.finishedAt) })
+        : node.dueAt !== null && node.startedAt === null && node.finishedAt === null
+          ? t('workbench.projectMap.due', { date: date(node.dueAt) }) : t('workbench.projectMap.recordedDate', { date: date(dates.at) })
       if (position.outside && dates !== null) return <div key={node.id} className={css.outsideRow} style={{ top: y }}>
         <Tooltip label={t('workbench.projectMap.goToDate', { date: date(dates.at) })}>
           <button type="button" className={css.outside} aria-label={label} data-tone={node.tone}
@@ -156,7 +158,7 @@ function TimelineRows({ rows, model, calendar, selected, t, onSelect, onToggle, 
             <span className={css.outsideTitle}>{node.title}</span><small>{recorded}</small>
             <span className={css.outsideNote}>{t('workbench.projectMap.outsidePeriod')}</span><IconChevronRightOutlineRegular size={12} />
           </button></Tooltip></div>
-      return <div key={node.id} className={css.itemRow} style={{ top: y }} data-tone={node.tone}>
+      return <div key={node.id} className={css.itemRow} style={{ top: y }} data-tone={node.tone} data-kind={node.kind}>
         {position.point === null ? null : <span className={css.datePin} style={{ left: position.point }}
           role="img" aria-label={recorded ?? label} />}
         <Tooltip label={recorded === null ? label : `${label} · ${recorded}`}>

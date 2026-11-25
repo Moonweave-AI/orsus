@@ -72,9 +72,14 @@ function Workbench(props: WorkbenchProps) {
   const [executionTaskId, setExecutionTaskId] = useState<string | null>(null)
   const [kickoffs, setKickoffs] = useState<Readonly<Record<string, ProjectKickoffState>>>({})
   const [dismissedPlans, setDismissedPlans] = useState<readonly string[]>([])
-  const [feedback, setFeedback] = useState<{ text: string; undo?: () => Promise<void> } | null>(null)
+  const [feedback, setFeedback] = useState<{ text: string; bottom?: true; undo?: () => Promise<void> } | null>(null)
   const [lifecycleError, setLifecycleError] = useState<string | null>(null)
   const undoInFlight = useRef(false)
+  useEffect(() => {
+    if (feedback?.bottom !== true) return
+    const timer = setTimeout(() => { setFeedback(current => current === feedback ? null : current) }, 8000)
+    return () => { clearTimeout(timer) }
+  }, [feedback])
   const planningRequests = useRef(new Set<string>())
   const [taskView, setTaskView] = useState<TaskView>('list')
   const [taskFilter, setTaskFilter] = useState<TaskFilter>('all')
@@ -189,8 +194,15 @@ function Workbench(props: WorkbenchProps) {
     const item = tasks.find(candidate => candidate.id === id)
     await trashTask(id)
     if (item === undefined) return
-    setFeedback({ text: t('work.task.trashed', { title: item.title }),
+    setFeedback({ text: t('work.task.trashed', { title: item.title }), bottom: true,
       ...(restoreTask === undefined ? {} : { undo: async () => { await restoreTask(id); selectTask(id) } }) })
+  }
+  const undoFeedback = (): void => {
+    if (feedback?.undo === undefined || undoInFlight.current) return
+    undoInFlight.current = true
+    void feedback.undo().then(() => { setFeedback(current => current === feedback ? null : current) }, (cause: unknown) => {
+      setLifecycleError(cause instanceof Error ? cause.message : String(cause))
+    }).finally(() => { undoInFlight.current = false })
   }
   const viewTasks = (id: string, assigneeId = ''): void => {
     setTaskView('list')
@@ -414,15 +426,12 @@ function Workbench(props: WorkbenchProps) {
         </Fragment>)}
         {...(trash === undefined ? {} : { onTrash: trash, onTrashed: closeTask })} />
     </Sheet>}
-    {feedback === null ? null : <Toast key={feedback.text} text={feedback.text} tone="success" holdMs={8000}
+    {feedback === null ? null : feedback.bottom ? <div className={pageCss.taskUndo}>
+      <span role="status">{feedback.text}</span>
+      {feedback.undo === undefined ? null : <Button size="sm" variant="ghost" onClick={undoFeedback}>{t('work.project.undo')}</Button>}
+    </div> : <Toast key={feedback.text} text={feedback.text} tone="success" holdMs={8000}
       onDone={() => { setFeedback(current => current === feedback ? null : current) }}
-      {...(feedback.undo === undefined ? {} : { actions: [{ label: t('work.project.undo'), onClick: () => {
-        if (feedback.undo === undefined || undoInFlight.current) return
-        undoInFlight.current = true
-        void feedback.undo().then(() => { setFeedback(current => current === feedback ? null : current) }, (cause: unknown) => {
-          setLifecycleError(cause instanceof Error ? cause.message : String(cause))
-        }).finally(() => { undoInFlight.current = false })
-      } }] })} />}
+      {...(feedback.undo === undefined ? {} : { actions: [{ label: t('work.project.undo'), onClick: undoFeedback }] })} />}
     {denied ? null : <SpaceExecutionOverlays {...props} screen={screen} />}
   </div>
 }
@@ -567,6 +576,7 @@ function ProjectOverviewPanel({ project, tasks, screen, selection, onTasks, onTa
             <Button size="sm" key={task.id} variant="ghost" onClick={() => { onTask(task.id) }}><StateDot state={task.status === 'done' ? 'done' : 'idle'} />{task.title}</Button>)}
           {projectTasks.every(task => project.milestones.some(item => item.taskIds.includes(task.id))) ? <p>{t('work.page.emptyBoard')}</p> : null}
         </section>
+        <WorkDependencyGroups snapshot={snapshot} taskIds={project.taskIds} t={t} onTask={onTask} />
       </div> : tab === 'timeline' || tab === 'graph' ? <ProjectMapPanel key={tab} {...props} screen={screen} project={project} tasks={projectTasks}
         initialView={tab === 'timeline' ? 'gantt' : 'graph'} onTasks={onTasks} onTask={onTask} />
         : tab === 'activity' ? <SpaceTeamActivity {...props} spaceId={project.spaceId}
@@ -882,6 +892,7 @@ function TaskAssociations({ task, screen, actions, t }: Pick<WorkbenchProps, 't'
       <h2>{t('workbench.relatedTasks')}</h2>
       <Button size="sm" variant="ghost" onClick={() => { setEditing(value => !value) }}>{t('workbench.projectSettings')}</Button></div>
     <p className={css.secondary}>{projectIds.map(id => snapshot.projects.find(project => project.projectId === id)?.title).filter(Boolean).join(' · ') || t('workbench.noPrimary')}</p>
+    <WorkDependencyGroups snapshot={snapshot} taskIds={[task.id]} t={t} />
     {!editing ? null : <div className={css.form}><p className={css.secondary}>{t('workbench.associationsHint')}</p>
       <fieldset disabled={!editable || pending}>
         <legend>{t('workbench.taskProjects')}</legend>{snapshot.projects.filter(project => project.status === 'active').map(project => <label className={css.checkbox} key={project.projectId}>
@@ -900,5 +911,37 @@ function TaskAssociations({ task, screen, actions, t }: Pick<WorkbenchProps, 't'
                 : relations?.dependencyTaskIds.filter(id => id !== page.id) ?? [] })
             }} />{page.title}</label>)}</fieldset></div>}
     {error === null ? null : <p className={css.notice} role="alert">{error}</p>}
+  </section>
+}
+
+function WorkDependencyGroups({ snapshot, taskIds, t, onTask }: Pick<WorkbenchProps, 't'> & {
+  snapshot: NonNullable<SpaceScreen['snapshot']>
+  taskIds: readonly string[]
+  onTask?: (id: string) => void
+}) {
+  const targets = new Set(taskIds)
+  const dependencies = new Set(snapshot.taskRelations.filter(relation => targets.has(relation.taskPageId))
+    .flatMap(relation => relation.dependencies.map(dependency => dependency.taskId)))
+  if (dependencies.size === 0) return null
+  const visible = teamTasks(snapshot, new Date().toISOString(), true).filter(task => dependencies.has(task.id))
+  const groups = new Map<TeamTask['status'], TeamTask[]>()
+  for (const task of visible) {
+    const group = groups.get(task.status)
+    if (group === undefined) groups.set(task.status, [task])
+    else group.push(task)
+  }
+  return <section className={pageCss.dependencyGroups} aria-label={t('workbench.dependencies')}>
+    <h2>{t('workbench.dependencies')}</h2>
+    {Array.from(groups, ([status, items]) => {
+      const state = status === 'done' ? 'done' : status === 'failed' ? 'error' : status === 'running' ? 'ongoing'
+        : status === 'review' || status === 'waiting' || status === 'paused' ? 'warning' : 'idle'
+      return <div key={status}>
+        <h3><StateDot state={state} />{t(`status.${status}`)}<small>{items.length}</small></h3>
+        <ul>{items.map(item => <li key={item.id}>{onTask === undefined ? item.title
+          : <Button size="sm" variant="ghost" onClick={() => { onTask(item.id) }}>{item.title}</Button>}</li>)}</ul>
+      </div>
+    })}
+    {visible.length === dependencies.size ? null
+      : <p>{t('workbench.projectMap.unavailable', { count: dependencies.size - visible.length })}</p>}
   </section>
 }

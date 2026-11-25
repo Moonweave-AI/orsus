@@ -74,6 +74,7 @@ describe('web e2e: full-height Trajectory', () => {
     const draft = 'Keep this draft while inspecting the trace.'
     await input.fill(draft)
     const existingEditor = await input.elementHandle()
+    if (existingEditor === null) throw new Error('Conversation editor did not mount')
     const sessionId = await page.locator('[data-conversation-content]').first().getAttribute('data-conversation-session')
     expect(sessionId).toBe(SEED_ID)
     const snapshots = ['# Composer visibility across view tabs']

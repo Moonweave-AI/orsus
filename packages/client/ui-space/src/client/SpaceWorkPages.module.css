@@ -284,3 +284,22 @@
 .taskTimeline button i[data-state='done']::after { background: var(--dsw-alias-state-success-primary); }
 .peekAssociations { display: grid; gap: 4px; min-width: 0; }
 .peekAssociations > p { margin: 0; overflow-wrap: anywhere; }
+.dependencyGroups { display: grid; gap: 8px; min-width: 0; }
+.projectMap .dependencyGroups { padding-block-end: 0; }
+.dependencyGroups h2, .dependencyGroups h3 { margin: 0; font-size: 13px; font-weight: 500; }
+.dependencyGroups h3 { display: flex; align-items: center; gap: 8px; }
+.dependencyGroups h3 > small {
+  min-width: 24px; border-radius: var(--dsw-radius-xs); background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary); text-align: center;
+}
+.dependencyGroups ul { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+.dependencyGroups li, .dependencyGroups li > button { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+.taskUndo {
+  position: absolute; z-index: 10; inset-block-end: max(12px, env(safe-area-inset-bottom)); inset-inline: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: fit-content;
+  max-width: calc(100% - 24px); box-sizing: border-box; margin-inline: auto; padding: 5px 8px 5px 14px;
+  border-radius: var(--dsw-radius-md); background: var(--dsw-alias-toast-bg); color: var(--dsw-alias-toast-label);
+  box-shadow: var(--dsx-elevation-dialog);
+}
+.taskUndo > span { min-width: 0; overflow-wrap: anywhere; }
+.taskUndo > button { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
