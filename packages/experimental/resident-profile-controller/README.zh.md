@@ -36,6 +36,8 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 了解实现
 
+Host 使用 TypeScript 已编译的 JavaScript 打包，使 Node 能在 profile 启动时加载 Remote 装饰器。
+
 <details>
 <summary>实现细节</summary>
 

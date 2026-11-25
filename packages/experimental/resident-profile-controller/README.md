@@ -36,6 +36,8 @@ Call the endpoints through Typert Remote RPC using a client connection bound to 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+The Host bundle reads the JavaScript emitted by TypeScript so Node can load the Remote decorators during profile startup.
+
 <details>
 <summary>Implementation internals</summary>
 
