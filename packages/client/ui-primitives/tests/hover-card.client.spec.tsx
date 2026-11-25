@@ -218,6 +218,24 @@ describe('HoverCard', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('does not reopen an activated preview until a repositioned pointer actually moves', () => {
+    const { wrapper, anchor } = mount({ variant: 'preview' })
+    const activated = { clientX: 120, clientY: 45 }
+    fireEvent.pointerEnter(wrapper, activated)
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(screen.getByText('card body')).toBeTruthy()
+    fireEvent.pointerDown(anchor, activated)
+    fireEvent.click(anchor)
+    fireEvent.pointerLeave(wrapper, activated)
+    fireEvent.pointerEnter(wrapper, activated)
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(screen.queryByText('card body')).toBeNull()
+
+    fireEvent.pointerMove(wrapper, { ...activated, clientX: 121 })
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(screen.getByText('card body')).toBeTruthy()
+  })
+
   it('keeps previews below the desktop frame clearance', () => {
     const prior = document.documentElement.style.getPropertyValue('--dsh-frame-top-clearance')
     const priority = document.documentElement.style.getPropertyPriority('--dsh-frame-top-clearance')

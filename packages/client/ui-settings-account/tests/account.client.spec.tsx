@@ -282,22 +282,22 @@ it('reports a failed start in the login dialog, not as a sidebar alert', async (
   await expect(`${document.body.textContent}\n`).toMatchFileSnapshot('./expected/login-failed-en.txt')
 })
 
-it('prompts for reauthentication once the Host publishes signed-out state after expiry', async () => {
+it('keeps the work view open until the user chooses to reauthenticate', async () => {
   const operations = operationsOf({ status: 'credential-stored', attempt: null })
   let snapshot = operations.hooks.account.getSnapshot()
-  let expired: (() => void) | undefined
-  const subscribeSessionExpired = (listener: () => void) => { expired = listener; return () => { expired = undefined } }
-  const showLogin = vi.fn((visible: boolean) => { snapshot = { ...snapshot, loginVisible: visible } })
-  const form = { ...operations, subscribeSessionExpired, showLogin }
+  const showLogin = vi.fn()
+  const form = { ...operations, showLogin }
   const view = render(await accountMenu(form, () => snapshot, false))
-  act(() => { expired?.() })
+  snapshot = { ...snapshot, view: operationsOf({ status: 'signed-out', expired: true, attempt: null }).hooks.account.getSnapshot().view }
+  view.rerender(await accountMenu(form, () => snapshot, false))
   expect(showLogin).not.toHaveBeenCalled()
-  snapshot = { ...snapshot, view: { ...snapshot.view!, status: 'signed-out', expired: true } }
+  expect(screen.queryByRole('dialog')).toBeNull()
+  snapshot = { ...snapshot, loginVisible: true }
   view.rerender(await accountMenu(form, () => snapshot, false))
-  expect(showLogin).toHaveBeenCalledExactlyOnceWith(true)
-  view.rerender(await accountMenu(form, () => snapshot, false))
-  expect(screen.getByRole('dialog', { name: en.reauthTitle })).toBeTruthy()
-  expect(showLogin).toHaveBeenCalledOnce()
+  const dialog = screen.getByRole('dialog', { name: en.reauthTitle })
+  expect(dialog.textContent).toContain(en.sessionExpiredDescription)
+  fireEvent.click(within(dialog).getByRole('button', { name: en.later }))
+  expect(showLogin).toHaveBeenCalledExactlyOnceWith(false)
 })
 
 it('keeps a sign-in action visible until the expired account state changes', () => {

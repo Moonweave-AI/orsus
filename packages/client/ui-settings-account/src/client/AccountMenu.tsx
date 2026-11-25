@@ -22,7 +22,7 @@ const EMPTY_NAME = { getSnapshot: () => null, subscribe: () => () => {} }
  * @returns account menu launcher.
  */
 export function AccountMenu({
-  subscribeSessionExpired, subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
+  subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
   useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount, bonusNoticeShown, bonusNoticeDismissed,
   contactUs, showLogin, clearLoginFailure, cancel, registerAccount, signInWithPassword, startOAuth, recovery, avatarFailed,
   spaceName = EMPTY_NAME, t,
@@ -41,14 +41,6 @@ export function AccountMenu({
   const signedIn = account.view?.status === 'credential-stored'
   const [signInNotice, setSignInNotice] = useState(0)
   useEffect(() => subscribeModelSignInRequired?.(() => { setSignInNotice(value => value + 1) }), [subscribeModelSignInRequired])
-  const [reauthPending, setReauthPending] = useState(false)
-  useEffect(() => subscribeSessionExpired?.(() => { setReauthPending(true) }), [subscribeSessionExpired])
-  useEffect(() => {
-    if (reauthPending && account.view?.status === 'signed-out') {
-      setReauthPending(false)
-      showLogin(true)
-    }
-  }, [reauthPending, account.view?.status, showLogin])
   const profile = account.details?.profile
   const label = profile === undefined ? null : profile.status === 'ready'
     ? profile.value.name ?? profile.value.contact ?? t('signedIn') : t('signedIn')

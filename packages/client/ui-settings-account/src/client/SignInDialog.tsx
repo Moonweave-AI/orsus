@@ -130,10 +130,11 @@ export function SignInDialog({
       }
     })
   }
-  if (recovering) return <Modal open title={t('forgotPassword')} onClose={dismiss} closeLabel={t('close')}>
+  if (recovering) return <Modal open title={t('forgotPassword')} placement={reauthenticating ? 'end' : 'center'} onClose={dismiss} closeLabel={t('close')}>
     <PasswordRecovery initialEmail={email} actions={recovery} t={t} onBack={() => { setRecovering(false) }} />
   </Modal>
-  return <Modal open headless title={title} onClose={dismiss} className={css.dialog as string}>
+  return <Modal open headless title={title} onClose={dismiss} placement={reauthenticating ? 'end' : 'center'}
+    backdropBlur={!reauthenticating} className={(reauthenticating ? css.reauthSheet : css.dialog) as string}>
     <div className={css.content}>
       <div className={css.header}>
         <h2 className={css.title}>{title}</h2>
@@ -148,7 +149,7 @@ export function SignInDialog({
         </button>{t('browserDescription')}
         <span className={css.hint}>{t('browserReturnHint')}</span>
       </p> : formMode ? <form className={css.form} onSubmit={(event) => { event.preventDefault(); submitAccount() }}>
-        <p className={css.description}>{t('loginDescription')}</p>
+        <p className={css.description}>{t(reauthenticating && intent === 'login' ? 'sessionExpiredDescription' : 'loginDescription')}</p>
         <label className={css.field}>{t('email')}
           <input type="email" autoComplete="username" value={email} disabled={busy} onChange={(event) => { setEmail(event.target.value); setFormError(null) }} />
         </label>
@@ -182,7 +183,7 @@ export function SignInDialog({
     </div>
     <div className={css.actions}>
       <Button variant="outline" className={css.secondaryButton} disabled={committing || busy}
-        onClick={active ? dismiss : useApiKey}>{t(active ? 'cancel' : 'addApiKey')}</Button>
+        onClick={active || reauthenticating ? dismiss : useApiKey}>{t(active ? 'cancel' : reauthenticating ? 'later' : 'addApiKey')}</Button>
       <Button variant="primary" className={css.primaryButton} disabled={busy || committing || waiting || account.view === undefined || passwordRetry > 0}
         aria-label={waiting ? t('waiting') : undefined}
         onClick={formMode ? submitAccount : returnToForm}>

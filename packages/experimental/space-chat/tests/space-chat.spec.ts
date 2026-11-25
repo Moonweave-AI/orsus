@@ -406,13 +406,24 @@ describe('space-chat', () => {
     const harness = await setup()
     const channel = await harness.chat.createChannel({
       scope: { kind: 'group', ref: 'g-1' },
-      members: [harness.human, harness.agentA],
+      members: [harness.human, harness.agentA, harness.agentB],
     })
     harness.residents.set(harness.agentB.resident, view(harness.agentB.resident, 'Bea', [respondDuty('d-any', {})]))
     const posted = await harness.chat.postMessage(harness.human, { channelId: channel.id, content: '@agent:resident-a' })
     expect(posted.deliveries.map(item => item.status)).toEqual(['delivered', 'skipped'])
     expect(posted.deliveries[1]).toEqual({ status: 'skipped', resident: harness.agentB.resident, reason: 'duties-unavailable' })
     expect(harness.followups).toHaveLength(1)
+  })
+
+  it('keeps channel content from a nonmember even if their charter or a typed mention matches', async () => {
+    const harness = await setup({ duties: true })
+    const channel = await harness.chat.createChannel({
+      scope: { kind: 'group', ref: 'private' }, members: [harness.human, harness.agentA],
+    })
+    harness.residents.set(harness.agentB.resident, view(harness.agentB.resident, 'Bea', [respondDuty('d-any', {})]))
+    const posted = await harness.chat.postMessage(harness.human, { channelId: channel.id, content: 'Private @agent:resident-b' })
+    expect(posted.deliveries).toEqual([])
+    expect(harness.followups).toEqual([])
   })
 
   it('contains a failing target, reports it, and still delivers the others', async () => {
@@ -500,9 +511,9 @@ describe('space-chat', () => {
   it('does not store a message when discovering targets fails', async () => {
     const harness = await setup()
     const channel = await harness.chat.createChannel({
-      scope: { kind: 'group', ref: 'g' }, members: [harness.human],
+      scope: { kind: 'group', ref: 'g' }, members: [harness.human, harness.agentA],
     })
-    harness.ctx.residents.list = () => { throw new Error('roster unavailable') }
+    harness.ctx.residents.get = () => { throw new Error('roster unavailable') }
     await expect(harness.chat.postMessage(harness.human, { channelId: channel.id, content: 'hello' }))
       .rejects.toThrow('roster unavailable')
     expect(harness.chat.messages(channel.id, harness.human)).toEqual([])

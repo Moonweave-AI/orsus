@@ -138,7 +138,7 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
     options.clock,
     options.createId ?? randomUUID,
     taskStore,
-    ctx.get('duties'),
+    () => ctx.get('duties'),
     (error) => { ctx.logger.error(error) },
   )
   ctx.effect(function* () {

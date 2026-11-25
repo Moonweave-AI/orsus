@@ -4,10 +4,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ChatAttachmentId } from '@moonweaveai/dsh-experimental-space-chat/ids'
 import { makeTranslate } from '@moonweaveai/dsh-client-test-runtime'
 import { en } from '../src/chat/locales.ts'
+import { MessageAttachments } from '../src/chat/MessageAttachments.tsx'
 import { SpaceChat } from '../src/chat/SpaceChat.tsx'
 import { invalid, message, ok, port, timeline } from './support.client.ts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 it('keeps selected files and references on failure and posts their encoded bytes and canonical link', async () => {
   const reference = { url: '#cantilune-content=%7B%22type%22%3A%22session%22%2C%22sessionId%22%3A%22source%22%7D',
@@ -72,4 +76,35 @@ it('loads a stored attachment on demand and shows the reader’s authorization f
   }, expect.any(AbortSignal))
   expect(within(preview).getByRole('alert')).toBeTruthy()
   expect(within(preview).queryByRole('link')).toBeNull()
+})
+
+it('closes an open attachment and revokes its object URL once when access ends', async () => {
+  const access = new AbortController()
+  const url = 'blob:channel-attachment'
+  const create = vi.fn((_blob: Blob) => url)
+  const revoke = vi.fn((_url: string) => {})
+  vi.stubGlobal('URL', class extends URL {
+    static override createObjectURL = create
+    static override revokeObjectURL = revoke
+  })
+
+  const file = { id: ChatAttachmentId('image'), fileName: 'image.png', mediaType: 'image/png', byteSize: 8 }
+  const remote = port({ getAttachment: async () => ok({ ...file, data: 'iVBORw0KGgo=' }) })
+  const view = render(<MessageAttachments channelId="chan-1" messageId="stored" files={[file]}
+    port={remote} accessSignal={access.signal} t={makeTranslate(en)} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Open image.png' }))
+  const preview = screen.getByRole('dialog', { name: 'image.png' })
+  const image = await within(preview).findByRole('img', { name: 'image.png' })
+  expect(image.getAttribute('src')).toBe(url)
+  expect(within(preview).getByRole('link').getAttribute('href')).toBe(url)
+  expect(create).toHaveBeenCalledOnce()
+  expect(revoke).not.toHaveBeenCalled()
+
+  act(() => { access.abort() })
+
+  expect(screen.queryByRole('dialog', { name: 'image.png' })).toBeNull()
+  expect(screen.queryByRole('img', { name: 'image.png' })).toBeNull()
+  expect(revoke).toHaveBeenCalledExactlyOnceWith(url)
+  view.unmount()
+  expect(revoke).toHaveBeenCalledExactlyOnceWith(url)
 })

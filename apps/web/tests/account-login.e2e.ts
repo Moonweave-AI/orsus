@@ -1,16 +1,15 @@
-// Real-composition acceptance for Cantilune account sign-in from a plain browser. The
-// scaffold boots the shipped Web Loader tree, so the real account provider drives
-// auth_init, the loopback OAuth callback, and auth_exchange against a loopback Platform
-// double, while a real Chromium follows the tab the Web UI preopens.
+// The shipped Web Loader and a real Chromium exercise local account sign-in.
+// The loopback Platform fixture supplies profile images and an expired grant.
 import { createServer, type Server } from 'node:http'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { credentialKey } from '@moonweaveai/dsh-credentials'
 import { chromium, type Browser } from 'playwright'
-import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest'
 import { compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
-import { saveFailureShot } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
 
 const OVERLAY_TEMPLATE = fileURLToPath(new URL('./fixtures/account-login/cordis.patch.yml', import.meta.url))
 const MODE = webSnapshotMode()
@@ -106,7 +105,8 @@ describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plai
     platform = await mockPlatform()
     root = await mkdtemp(join(tmpdir(), 'dsh-web-account-login-'))
     const overlay = join(root, 'account-login.overlay.yml')
-    await writeFile(overlay, (await readFile(OVERLAY_TEMPLATE, 'utf8')).replaceAll('{{origin}}', platform.origin))
+    const config = (await readFile(OVERLAY_TEMPLATE, 'utf8')).replaceAll('{{origin}}', platform.origin)
+    await writeFile(overlay, config.replace('    allowLoopbackHttp: true', '    allowLoopbackHttp: true\n    authBrokerOrigin: ""\n    googleClientId: ""'))
     scaffold = await launchWebScaffold({ extraOverlayPath: overlay })
     browser = await chromium.launch()
   })
@@ -118,7 +118,22 @@ describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plai
     if (root !== undefined) await rm(root, { recursive: true, force: true })
   })
 
-  it('signs in through a themed tab and recovers both avatars on a later Settings entry', async () => {
+  it('signs in through a themed tab using local provider fallback and retries both avatars from Settings', async () => {
+    const service = scaffold.ctx.cantiluneAccount
+    const client = { version: '1.0.0', locale: 'en', timezoneOffsetSeconds: 0 }
+    const pageOrigin = new URL(scaffold.authenticatedUrl).origin
+    const email = 'web-user@example.test'
+    const password = 'isolated-themed-tab'
+    await service.register(client, pageOrigin, 'web', email, password)
+    await service.updateLocalProfile('Web User', undefined)
+    await service.signOut(client)
+    const getProfile = service.getProfile.bind(service)
+    const avatarSource = `${platform.origin}/avatar.svg`
+    const avatarFixture = vi.spyOn(service, 'getProfile').mockImplementation(async (metadata) => {
+      const profile = await getProfile(metadata)
+      return profile?.status === 'ready' ? { ...profile, value: { ...profile.value, avatarUrl: avatarSource } } : profile
+    })
+    onTestFinished(() => { avatarFixture.mockRestore() })
     const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, locale: 'en-US', colorScheme: 'dark' })
     onTestFinished(() => context.close())
     const page = await context.newPage()
@@ -127,38 +142,42 @@ describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plai
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     const menu = page.getByRole('button', { name: 'Account menu', exact: true })
     await menu.click()
-    const tab = context.waitForEvent('page')
     await page.getByRole('menuitem', { name: 'Sign in', exact: true }).click()
+    const tab = context.waitForEvent('page')
+    await page.getByRole('button', { name: 'Continue with Google', exact: true }).click()
     const authorization = await tab
-    await authorization.waitForURL(url => url.pathname === '/dsh/authorized', { timeout: 30_000 })
+    await authorization.waitForURL(url => url.pathname === '/oauth/local')
+    const authorize = new URL(authorization.url())
+    expect(authorize.origin).toBe(pageOrigin)
+    expect(authorize.searchParams.get('provider')).toBe('google')
+    expect(authorize.searchParams.get('theme')).toBe('dark')
     expect(await authorization.evaluate(() => window.opener === null)).toBe(true)
-    await expect.poll(() => menu.textContent(), { timeout: 30_000 }).toBe('Web User')
-
-    const pageOrigin = new URL(scaffold.authenticatedUrl).origin
-    expect(platform.inits).toHaveLength(1)
-    expect(platform.inits[0]).toMatchObject({ login_source: 'web', redirect_uri: `${pageOrigin}/oauth/callback` })
-    const [authorize, authorized] = platform.pages.map(href => new URL(href))
-    expect(authorize?.searchParams.get('theme')).toBe('dark')
-    expect(authorized?.searchParams.get('login_source')).toBe('web')
+    await authorization.getByLabel('Email', { exact: true }).fill(email)
+    await authorization.getByLabel('Password', { exact: true }).fill(password)
+    await authorization.getByRole('button', { name: 'Continue', exact: true }).click({ noWaitAfter: true })
+    await menu.getByText('Web User', { exact: true }).waitFor({ timeout: 10_000 })
+    const signedIn = await service.getState()
+    expect(signedIn.status).toBe('credential-stored')
+    expect(signedIn.hasPlatformGrant).not.toBe(true)
+    expect(platform.inits).toHaveLength(0)
     await expect.poll(platform.avatarRequests).toBe(1)
-    await menu.locator('[data-avatar-status="failed"]').waitFor()
     expect(await menu.locator('img').count()).toBe(0)
+    const settings = page.getByRole('region', { name: 'Settings', exact: true }).or(page.getByRole('dialog', { name: 'Settings', exact: true }))
+    const account = settings.getByRole('region', { name: 'Account and usage', exact: true })
     const states: string[] = []
     const capture = async (stage: string): Promise<void> => {
       const sidebar = menu.locator('[data-avatar-status]')
-      const account = page.getByRole('region', { name: 'Account', exact: true })
       const mounted = await account.count() > 0
       const settingsStatus = mounted
         ? await account.locator('[data-avatar-status]').getAttribute('data-avatar-status') : 'unmounted'
-      states.push(`${stage}: sidebar=${await sidebar.getAttribute('data-avatar-status')}, settings=${settingsStatus}, `
+      const sidebarStatus = await sidebar.count() === 0 ? 'fallback' : await sidebar.getAttribute('data-avatar-status')
+      states.push(`${stage}: sidebar=${sidebarStatus}, settings=${settingsStatus}, `
         + `sidebarImages=${await menu.locator('img').count()}, settingsImages=${mounted ? await account.locator('img').count() : 0}, `
         + `requests=${platform.avatarRequests()}`)
     }
     await capture('Initial load')
     await menu.click()
     await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
-    const account = settings.getByRole('region', { name: 'Account', exact: true })
     await expect.poll(platform.avatarRequests).toBe(2)
     await account.locator('[data-avatar-status="failed"]').waitFor()
     expect(await menu.locator('img').count()).toBe(0)
@@ -173,7 +192,7 @@ describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plai
     for (const image of [menu.locator('img'), account.locator('img')]) {
       await expect.poll(() => image.evaluate(element =>
         element instanceof HTMLImageElement && element.complete && element.naturalWidth > 0)).toBe(true)
-      expect(await image.getAttribute('src')).toBe(`${platform.origin}/avatar.svg`)
+      expect(await image.getAttribute('src')).toBe(avatarSource)
     }
     await capture('Second Settings entry')
     await settings.getByRole('button', { name: 'Close', exact: true }).click()
@@ -186,7 +205,7 @@ describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plai
     expect(platform.avatarRequests()).toBe(3)
     await capture('Third Settings entry')
     await menu.locator('img').dispatchEvent('error')
-    await menu.locator('[data-avatar-status="failed"]').waitFor()
+    await menu.locator('img').waitFor({ state: 'detached' })
     await account.locator('[data-avatar-status="failed"]').waitFor()
     expect(await menu.locator('img').count()).toBe(0)
     expect(await account.locator('img').count()).toBe(0)
@@ -203,3 +222,69 @@ describe.skipIf(MODE === 'record')('web e2e: Cantilune account sign-in in a plai
     await context.close()
   }, 90_000)
 })
+
+
+// The rejected grant is scoped to the loopback Platform fixture. Password sign-in uses
+// the real Host account directory, and both phases run against the same browser draft.
+it.skipIf(MODE === 'record')('keeps the draft visible through grant expiry, deferral and successful sign-in', async () => {
+  const platform = await mockPlatform()
+  onTestFinished(() => platform.close())
+  const root = await mkdtemp(join(tmpdir(), 'dsh-web-expiry-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const overlay = join(root, 'account.overlay.yml')
+  await writeFile(overlay, (await readFile(OVERLAY_TEMPLATE, 'utf8')).replaceAll('{{origin}}', platform.origin))
+  const scaffold = await launchWebScaffold({ extraOverlayPath: overlay })
+  onTestFinished(() => scaffold.close())
+  const account = scaffold.ctx.cantiluneAccount
+  const email = 'draft-owner@example.test'
+  const password = 'isolated-draft-recovery'
+  const client = { version: '1.0.0', locale: 'en', timezoneOffsetSeconds: 0 }
+  await account.register(client, new URL(scaffold.authenticatedUrl).origin, 'web', email, password)
+  await scaffold.ctx.credentials.modifyRecord(credentialKey('cantilune-account-platform', 'default'), () => Promise.resolve({
+    kind: 'grant', payload: { version: 1, token: TOKEN, issuer: platform.origin, kind: 'platform' },
+  }))
+  const browser = await chromium.launch()
+  onTestFinished(() => browser.close())
+  const page = await newEnglishPage(browser)
+  await page.setViewportSize({ width: 1280, height: 820 })
+  await page.goto(scaffold.authenticatedUrl)
+  await connectFreshWorkspace(page, scaffold.workspaceCwd, 'draft-recovery')
+  const editor = page.locator('[data-composer-input]').first()
+  const draft = 'Review the November release checklist before sending.'
+  await editor.fill(draft)
+  await account.rejectToken(TOKEN)
+  const notice = page.getByRole('status').filter({ hasText: 'Session expired' })
+  await notice.waitFor()
+  expect(await page.getByRole('dialog').count()).toBe(0)
+  await expect.poll(() => editor.getAttribute('contenteditable')).toBe('false')
+  expect(await editor.innerText()).toBe(draft)
+  const shots = process.env['DSH_ALIGNMENT_SCREENSHOTS']
+  if (shots) await page.screenshot({ path: join(shots, 'A5-01-draft-expired.png') })
+  const reopen = notice.getByRole('button', { name: 'Sign in again' })
+  await reopen.click()
+  const dialog = page.getByRole('dialog', { name: 'Sign in again' })
+  await expect.poll(async () => {
+    const sheet = await dialog.boundingBox()
+    return sheet && Math.round(sheet.x + sheet.width)
+  }).toBe(1280)
+  await dialog.getByRole('button', { name: 'Later' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  expect(await editor.innerText()).toBe(draft)
+  await reopen.click()
+  if (shots) await page.screenshot({ path: join(shots, 'A5-02-draft-sign-in.png'), animations: 'disabled' })
+  await dialog.getByLabel('Email', { exact: true }).fill(email)
+  await dialog.getByLabel('Password', { exact: true }).fill(password)
+  const [signedIn] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/account/signInWithPassword'), { timeout: 5000 }),
+    dialog.getByRole('button', { name: 'Sign in', exact: true }).click(),
+  ])
+  expect(await signedIn.json()).toMatchObject({ result: { ok: true, value: { status: 'credential-stored' } } })
+  await notice.waitFor({ state: 'detached' })
+  await dialog.waitFor({ state: 'detached' })
+  await expect.poll(() => editor.getAttribute('contenteditable')).toBe('true')
+  expect(await editor.innerText()).toBe(draft)
+  await editor.press('End')
+  await editor.pressSequentially(' Ready.')
+  expect(await editor.innerText()).toBe(draft + ' Ready.')
+  expect(page.context().pages()).toEqual([page])
+}, 90_000)

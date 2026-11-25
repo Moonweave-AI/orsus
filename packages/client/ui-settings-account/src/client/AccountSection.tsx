@@ -46,11 +46,6 @@ export interface AccountSnapshot {
 export interface AccountSectionInjected {
   /** @param snapshot - picture attempt whose rendered image failed; superseded attempts are ignored. */
   avatarFailed: (snapshot: AccountAvatarSnapshot) => void
-  /** Subscribe to live credential-expiry notifications.
-   * @param listener - callback after the current credential is removed.
-   * @returns listener cleanup.
-   */
-  subscribeSessionExpired?: (listener: () => void) => () => void
   /** Subscribe to live model sign-in guidance; the returned function removes the listener.
    * @param listener - callback for one rejected account-model request.
    * @returns listener cleanup.

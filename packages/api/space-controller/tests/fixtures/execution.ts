@@ -358,7 +358,53 @@ async function exercise(ctx: Context): Promise<void> {
     if (!(error instanceof Error && 'code' in error && error.code === 'self-accept')) throw error
   }
   if (selfAccepted) throw new Error('self acceptance was not rejected')
-  await api.acceptRun({ runId: started.run.id, acceptedBy: 'owner', basis: 'Verified the persisted output against the supplied measurements.' })
+  let reviewer = 'owner'
+  let independentMemberReview = false
+  const basis = 'Verified the persisted output against the supplied measurements.'
+  if (teamsMode) {
+    const signIn = async (name: string, role: 'member' | 'guest') => {
+      const password = randomUUID()
+      const { member: invitation } = await api.inviteMember({ spaceId: space.id, actorId: 'owner', name, role, password })
+      const result = await api.login({ spaceId: space.id, name, password })
+      const { member: verified } = api.whoami({ token: result.token })
+      if (verified?.principalId !== invitation.principalId || verified.role !== role) {
+        throw new Error('the isolated test member did not authenticate as the invited principal')
+      }
+      return verified.principalId
+    }
+    reviewer = await signIn('Independent evidence reviewer', 'member')
+    const guest = await signIn('Read-only evidence reader', 'guest')
+    const candidate = submitted.artifacts.find(item => item.pageId === outputId)
+    if (candidate === undefined) throw new Error('the submitted attempt has no fixed output to review')
+    const grant = async (granteePrincipalId: string, pageId: string, level: 'interact' | 'edit') => {
+      const input = { pageId, granteePrincipalId, level, actorId: 'owner', expiresAt: null, pinRevisionId: null, previewId: null }
+      const { previewId } = await api.sharePage(input)
+      if (previewId !== null) await api.sharePage({ ...input, previewId })
+    }
+    await grant(reviewer, task.page.id, 'edit')
+    await grant(reviewer, inputId, 'interact')
+    await grant(reviewer, outputId, 'interact')
+    await grant(guest, task.page.id, 'interact')
+    const evidence = await api.readCommentAttachment({ pageId: outputId, revisionId: candidate.revisionId, actorId: reviewer })
+    if (evidence.kind !== 'text' || evidence.text.trim() !== 'Total: 18') throw new Error('the reviewer could not read the submitted output')
+    let guestDenied = false
+    try { await api.acceptRun({ runId: started.run.id, acceptedBy: guest, basis }) } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'page/forbidden')) throw error
+      guestDenied = true
+    }
+    if (!guestDenied || ctx.spaceRegistry.getPage(task.page.id)?.status !== 'review'
+      || ctx.spaceRegistry.snapshot(space.id).acceptances.some(decision => decision.runId === started.run.id)) {
+      throw new Error('the rejected read-only action changed the review state')
+    }
+  }
+  const { acceptance } = await api.acceptRun({ runId: started.run.id, acceptedBy: reviewer, basis })
+  if (teamsMode) {
+    const retained = ctx.spaceRegistry.snapshot(space.id, reviewer).acceptances.find(item => item.runId === started.run.id)
+    independentMemberReview = retained?.acceptedBy === reviewer && acceptance.acceptedBy === reviewer
+      && retained.basis === basis && retained.artifacts?.some(artifact => artifact.pageId === outputId
+        && submitted.outputRevisionIds.includes(artifact.revisionId)) === true
+    if (!independentMemberReview) throw new Error('the exact candidate acceptance did not persist under the independent member identity')
+  }
   const sessionId = ctx.spaceRegistry.getRun(started.run.id).sessionId
   if (sessionId === null) throw new Error('the run lost its session')
   if (recordMode && (sessionId !== conversationId || !commandExecuted)) throw new Error('task execution replaced its selected conversation or skipped the command')
@@ -488,5 +534,6 @@ async function exercise(ctx: Context): Promise<void> {
     throw new Error('the model did not use the production page capabilities')
   }
   replay?.assertConsumed()
-  process.stdout.write(`SPACE_EXECUTION_RESULT ${JSON.stringify({ sessionId, tools, paused, resumed, record: recordMode, text: body.text, status: ctx.spaceRegistry.getPage(task.page.id)?.status, teams: teamsMode, native: nativeMode })}\n`)
+  process.stdout.write(`SPACE_EXECUTION_RESULT ${JSON.stringify({ sessionId, tools, paused, resumed, record: recordMode, text: body.text,
+    status: ctx.spaceRegistry.getPage(task.page.id)?.status, teams: teamsMode, native: nativeMode, independentMemberReview })}\n`)
 }

@@ -40,7 +40,7 @@ Mount the Host half on a Host that loads [`space-chat`](../space-chat/README.md)
 | Supplier | What it provides |
 |---|---|
 | Host | The Remote routes below, served by `SpaceChatController` under `chatPage`, each acting only for a verified Space member Peer. |
-| `space-peer-auth` | The member's proof. It lists exactly `chatPage/listChannels`, `chatPage/createChannel`, `chatPage/getTimeline`, `chatPage/post`, `chatPage/convertToTask`, `chatPage/reassign`, `chatPage/freeze`, and `chatPage/escalate` on its unary allowlist. A call to any other route does not carry the proof. |
+| `space-peer-auth` | The member's proof. It lists exactly `chatPage/listChannels`, `chatPage/createChannel`, `chatPage/getTimeline`, `chatPage/getRunReply`, `chatPage/getAttachment`, `chatPage/listReferences`, `chatPage/post`, `chatPage/convertToTask`, `chatPage/reassign`, `chatPage/freeze`, and `chatPage/escalate` on its unary allowlist. A call to any other route does not carry the proof. |
 | `space-chat` | Channels, membership checks, delivery results, card actions, and idempotent conversion. The Host controller verifies the requested creation scope and resolves invitees within the caller’s Space. |
 | `agent-bus` and `org` | Envelopes and threads behind cards, and circle names for channel and card target names. |
 | `resident` and the Space registry | Resident and principal display names. |
@@ -79,7 +79,7 @@ A refusal from `space-chat` or the bus becomes `space-chat/rejected` with the so
 
 ### What the page shows
 
-A local product session shows native Conversation turns for delivered messages in channel-scoped resident Sessions. Open Run displays the same conversation output in a sheet. A pending approval from a linked channel Session takes the composer seat. Answering it rechecks current channel access and the message’s recorded delivery.
+For a Duty delivery, the channel shows completed assistant Markdown from the resident Session for the original message. Open Run displays the same reply in a sheet. Replies with additional unassociated user or channel input are withheld. Conversation history, reasoning, and raw tool output stay in the Session. A pending approval from a linked channel Session takes the composer seat. Answering it rechecks current channel access and the message’s recorded delivery. The agent operations menu requires write access to that resident’s persona page. Reassign queues the original request through another channel resident’s Duty admission and preserves the original transcript. Escalate sends the original request to the inbox of an active channel member named by the charter. Freeze stores a restriction on that exact Session and retains queued input.
 
 The channel rail contains the creation and refresh actions. Create channel opens a side sheet with a channel name, topic, and a picker for active Space members. The selected thread groups messages by local date and has an independently scrolling timeline and a fixed composer below it. Select the avatars in the header to open the channel roster.
 

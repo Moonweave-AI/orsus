@@ -36,6 +36,7 @@ const REJECT_CODES = [
   'channel-not-found', 'message-not-found', 'not-member', 'actor-not-human', 'not-projection', 'task-store-required',
   'task-owner-seam', 'space-mismatch', 'content-invalid', 'thread-frozen', 'thread-closed', 'freeze-forbidden',
   'not-participant', 'recipient-empty', 'pair-rate', 'budget-frozen', 'loop-frozen', 'escalation-unavailable', 'circle-empty',
+  'run-unavailable', 'no-channel-supervisor',
 ] as const
 
 function rejectKey(code: string): SpaceChatKey | undefined {

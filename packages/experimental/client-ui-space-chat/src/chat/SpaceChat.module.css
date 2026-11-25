@@ -829,6 +829,15 @@ button.replyButton { margin-inline-start: auto; }
   margin-inline-start: auto;
 }
 
+.runActions {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-block-start: 6px;
+}
+
+.runReply { padding-block: 8px 4px; }
+
 .runLoading {
   display: grid;
   padding: 10px;

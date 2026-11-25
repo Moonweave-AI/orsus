@@ -8,6 +8,7 @@
   "files": [
     "src/index.ts",
     "src/chat/controller.ts",
+    "src/chat/run-reply.ts",
     "src/chat/types.ts"
   ],
   "references": [

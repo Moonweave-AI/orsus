@@ -119,6 +119,36 @@ async function acceptedOutput(value: Awaited<ReturnType<typeof fixture>>) {
   return output
 }
 
+it('keeps the active run conversation available to the member reviewing its submission', async () => {
+  const value = await fixture()
+  await value.host.space.transitionTask(value.task.id, 'queued', 'owner')
+  const { run } = await value.host.space.startRun({ taskPageId: value.task.id, ownerPrincipalId: 'owner',
+    readablePageIds: [], toolPreset: 'workspace-write', hold: true })
+  const sessionId = 'retained-evidence-execution'
+  await value.host.space.attachRunSession(run.id, sessionId)
+  await value.host.space.activateRun(run.id)
+  await value.host.space.setRunPhase(run.id, 'running', 'Checking measurements', null)
+  await value.store.refresh()
+  const accept = vi.spyOn(value.host.api, 'acceptRun')
+  expect(await value.store.accept('Checked evidence', value.task.id, run.id)).toBe(false)
+  expect(accept).not.toHaveBeenCalled()
+  render(<value.Workbench />)
+  fireEvent.click(within(taskPanel()).getByRole('button', { name: 'Shared task' }))
+  const peek = within(screen.getByRole('dialog', { name: 'Shared task' }))
+  expect(peek.getAllByRole('status').some(node => node.textContent === 'Checking measurements')).toBe(true)
+  fireEvent.click(peek.getByRole('button', { name: 'Open run' }))
+  expect(value.openSession).toHaveBeenLastCalledWith(sessionId)
+  await act(async () => {
+    await value.host.space.submitRun(run.id)
+    await value.store.refresh()
+  })
+  expect(peek.getAllByRole('status').some(node => node.textContent === en['agent.workspace.phase.submitted'])).toBe(true)
+  fireEvent.click(peek.getByRole('button', { name: 'Open run' }))
+  expect(value.openSession).toHaveBeenLastCalledWith(sessionId)
+  expect(await value.store.accept('Checked prior evidence', value.task.id, 'prior-attempt')).toBe(false)
+  expect(accept).not.toHaveBeenCalled()
+})
+
 it('opens a newly created task without leaving its project tab', async () => {
   const value = await fixture()
   render(<value.Workbench />)

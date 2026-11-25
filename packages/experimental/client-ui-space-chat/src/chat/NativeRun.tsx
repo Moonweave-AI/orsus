@@ -1,14 +1,14 @@
 /** Native conversation occurrences tied to an authorized channel delivery. */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { SessionReference } from '@moonweaveai/dsh-api-session-controller/client'
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-conversation/client'
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
-import { Button, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, MarkdownText, StateDot } from '@moonweaveai/dsh-client-ui-primitives'
 import type { SpaceChatPort } from './port.ts'
 import type { SpaceChatTranslate } from './model.ts'
-import type { ChatRunView } from './types.ts'
+import type { ChatRunReply, ChatRunView } from './types.ts'
 import css from './SpaceChat.module.css'
 
 /** A stored message and native Session linked by a successful delivery. */
@@ -62,6 +62,8 @@ export interface NativeRunInjected {
   readonly t: SpaceChatTranslate
 }
 
+type NativeRunProps = PropsRuntime<'spaceChat.run'> & PropsRenderSlots<'spaceChat.run.session'> & InjectFace<NativeRunInjected>
+
 async function authorized(
   port: SpaceChatPort, channelId: string, messageId: string, sessionId: string, approval: boolean, signal?: AbortSignal,
 ): Promise<boolean> {
@@ -79,9 +81,55 @@ async function authorized(
  * @param props - authorized run seat, its renderer, and the native retention command.
  * @returns the shared native Conversation, a loading state, or a retryable refusal.
  */
-export function NativeRun({
+export function NativeRun(props: NativeRunProps): ReactNode {
+  return props.region !== 'composer' && props.run.scopedReply && props.port.getRunReply !== undefined
+    ? <ScopedReply {...props} getRunReply={props.port.getRunReply} />
+    : <NativeSessionRun {...props} />
+}
+
+function ScopedReply({ channelId, messageId, run, t, getRunReply }: ChatRunTarget & {
+  readonly t: SpaceChatTranslate
+  readonly getRunReply: NonNullable<SpaceChatPort['getRunReply']>
+}): ReactNode {
+  const [reply, setReply] = useState<ChatRunReply>({ status: 'pending' })
+  const [attempt, setAttempt] = useState(0)
+  const { sessionId } = run
+  const labels = useMemo(() => ({
+    code: { copyLabel: t('run.copy'), copiedLabel: t('run.copied') }, footnotes: t('run.footnotes'),
+  }), [t])
+  useEffect(() => {
+    const abort = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let delay = 1_000
+    setReply({ status: 'pending' })
+    async function read(): Promise<void> {
+      try {
+        const outcome = await getRunReply({ channelId, messageId, sessionId }, abort.signal)
+        if (abort.signal.aborted) return
+        if (!outcome.ok) { setReply({ status: 'unavailable' }); return }
+        setReply(outcome.value)
+        if (outcome.value.status === 'pending') {
+          timer = setTimeout(() => { void read() }, delay)
+          delay = Math.min(delay * 2, 5_000)
+        }
+      } catch {
+        if (!abort.signal.aborted) setReply({ status: 'unavailable' })
+      }
+    }
+    void read()
+    return () => { abort.abort(); clearTimeout(timer) }
+  }, [attempt, channelId, getRunReply, messageId, sessionId])
+  if (reply.status === 'ready') return <div className={css.runReply}><MarkdownText text={reply.markdown} labels={labels} /></div>
+  if (reply.status === 'pending') return <div className={css.runLoading} role="status" aria-label={t('run.loading')}><StateDot state="ongoing" /></div>
+  return <div className={css.notice} role="status">
+    <p className={css.problem}>{t('run.replyUnavailable')}</p>
+    <Button variant="outline" size="sm" onClick={() => { setAttempt(value => value + 1) }}>{t('page.retry')}</Button>
+  </div>
+}
+
+function NativeSessionRun({
   run, channelId, messageId, region, composerFallback, retainRun, port, t, SessionProvider, useSessionAccess, renderSlot,
-}: PropsRuntime<'spaceChat.run'> & PropsRenderSlots<'spaceChat.run.session'> & InjectFace<NativeRunInjected>) {
+}: NativeRunProps) {
   const { sessionId } = run
   const readable = useSessionAccess(sessionId as SessionId, 'session/page')
   const [attempt, setAttempt] = useState(0)

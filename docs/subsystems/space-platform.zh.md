@@ -154,6 +154,15 @@ Space-chat Service Definition.
 
 ```ts cordis-catalog
 /**
+ * Queue the original channel request for another channel resident through its matching duty.
+ * @param messageId - stored channel request.
+ * @param resident - recipient of the handoff.
+ * @param actor - human channel member operating the run.
+ * @returns the actual admission result for the recipient.
+ */
+handoffRun(messageId: ChatMessageId, resident: ResidentId, actor: MemberRef): Promise<ChatDelivery>
+
+/**
  * Store a channel.
  * @param request - scope, members, and optional circle projection.
  * @returns the stored channel.
@@ -293,7 +302,7 @@ projectEnvelope(envelope: BusEnvelope): Promise<void>
 stop(): void
 ```
 
-Types: [BusEnvelope](agent-bus.zh.md) · [BusThread](agent-bus.zh.md) · [MemberRef](resident.zh.md) · [SendReceipt](agent-bus.zh.md)
+Types: [BusEnvelope](agent-bus.zh.md) · [BusThread](agent-bus.zh.md) · [MemberRef](resident.zh.md) · [ResidentId](resident.zh.md) · [SendReceipt](agent-bus.zh.md)
 
 Source: [`packages/experimental/space-chat/src/types.ts`](../../packages/experimental/space-chat/src/types.ts)
 <!-- END GENERATED cordis-surface -->

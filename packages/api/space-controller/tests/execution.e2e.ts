@@ -162,6 +162,7 @@ async function execute(replay: boolean, pause = false, record = false, teams = f
       await expect(dataOutput).toMatchFileSnapshot('./fixtures/recorded-execution/data-results.expected.json')
       expect(result).toMatchObject({ native: true })
     }
+    if (teams) expect(result).toMatchObject({ independentMemberReview: true })
   } finally {
     child.kill('SIGTERM')
     const force = setTimeout(() => child.kill('SIGKILL'), 5_000)
@@ -187,4 +188,5 @@ it.skipIf(!available)('pauses and resumes a live model task without creating ano
 it('executes the confirmed database record with its real body, properties, and independent acceptance', () => execute(true, false, true), 165_000)
 it.skipIf(!available)('executes a freely edited database record with a live model after explicit confirmation', () => execute(false, false, true), 165_000)
 
-it('replays a committed Teams Send through native execution and independent acceptance without duplicate runs', () => execute(true, false, false, true), 150_000)
+it('replays a committed Teams Send through production execution and separate member acceptance without duplicate runs',
+  () => execute(true, false, false, true), 150_000)

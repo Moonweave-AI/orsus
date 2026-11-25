@@ -14,18 +14,19 @@ import {
   type ChatChannel, type ChatDelivery, type ChatMessage,
 } from '@moonweaveai/dsh-experimental-space-chat'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
-import type {} from '@moonweaveai/dsh-space'
+import { SpaceStateError } from '@moonweaveai/dsh-space'
 import { contentReferenceLink, parseContentReferenceLink } from '@moonweaveai/dsh-space/references'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import { CHAT_MAX_ATTACHMENTS, CHAT_MAX_ATTACHMENT_BYTES } from './types.ts'
+import { channelReply } from './run-reply.ts'
 import type {
   ChatAttachmentRequest, ChatFileInput, ChatReferencesRequest, ChatReferencesResult, ChatRefView, ChatCardView, ChatChannelList,
   ChatChannelView, ChatConvertRequest, ChatConvertResult, ChatCreateChannelRequest,
   ChatDeliveryView, ChatEscalateRequest, ChatFreezeRequest, ChatMarkReadRequest, ChatMarkReadResult, ChatMemberView,
   ChatMessageView, ChatPostRequest,
   ChatPostResult, ChatReassignRequest, ChatReassignResult, ChatFreezeResult, ChatEscalateResult, ChatTimeline,
-  ChatTimelineRequest, ChatRunView,
+  ChatTimelineRequest, ChatRunIdentity, ChatRunReply, ChatRunReplyRequest, ChatRunView,
 } from './types.ts'
 
 /** Tunables of the chat page, set under `spaceChat` in the plugin configuration. */
@@ -206,6 +207,30 @@ export class SpaceChatController extends TypertRemoteService {
   }
 
   /**
+   * Read the reply belonging to one delivered channel message and named resident Session.
+   * @param request - channel, message, and Session.
+   * @param signal - cancels the read.
+   * @returns only the completed assistant output authorized for this channel message.
+   */
+  @Remote
+  async getRunReply(request: ChatRunReplyRequest, signal: AbortSignal): Promise<ChatRunReply> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const messageId = requireText(request, 'messageId', undefined)
+    const { sessionId, run: admitted } = this.runTarget(request, messageId, member)
+    if (admitted.scopedReply !== true) return { status: 'unavailable' }
+    const persistence = this.ctx.get('sessionPersistence')
+    if (persistence === undefined) return { status: 'unavailable' }
+    await using handle = await persistence.open(sessionId, 'read', { signal })
+    const { events } = await handle.read(0, undefined, { signal })
+    signal.throwIfAborted()
+    this.assertCurrentMember(member)
+    const { run } = this.runTarget(request, messageId, member)
+    const reply = channelReply(events, request, run.resident.id)
+    return reply.status === 'pending' && run.frozenReason !== undefined ? { status: 'unavailable' } : reply
+  }
+
+  /**
    * Advance the verified member's read position through an existing message in their channel.
    * @param request - channel and most recent delivered message.
    * @param signal - cancels the call before the position is stored.
@@ -346,6 +371,16 @@ export class SpaceChatController extends TypertRemoteService {
     const residentId = requireText(request, 'residentId', undefined)
     if (this.ctx.residents.get(ResidentId(residentId)) === undefined) throw invalidRequest('residentId')
     const owner: MemberRef = { kind: 'agent', resident: ResidentId(residentId) }
+    if (request.run !== undefined) {
+      const { channel, run } = this.operableRun(request.run, messageId, member)
+      if (run.frozenReason !== undefined || run.resident.id === residentId) throw invalidRequest('residentId')
+      const target = this.ctx.residents.get(owner.resident)
+      if (target?.charter.personaPage.spaceId !== member.spaceId
+        || !channel.members.some(item => item.kind === 'agent' && item.resident === target.id)) throw invalidRequest('residentId')
+      this.ctx.spaceRegistry.assertPageAction(target.charter.personaPage.pageId, member.principalId, 'write')
+      const delivery = await this.guard(() => this.ctx.spaceChat.handoffRun(ChatMessageId(messageId), target.id, actorOf(member)))
+      return { taskWrite: 'channel', delivery: this.deliveryView(delivery) }
+    }
     const result = await this.guard(() => this.ctx.spaceChat.reassign(ChatMessageId(messageId), owner, actorOf(member)))
     if (result.taskWrite === 'not-linked') return { taskWrite: 'not-linked' }
     if (result.taskId === undefined) throw new Error(`Space chat reported ${result.taskWrite} without a task id.`)
@@ -366,6 +401,13 @@ export class SpaceChatController extends TypertRemoteService {
     const member = this.authenticate()
     const messageId = requireText(request, 'messageId', undefined)
     const reason = requireText(request, 'reason', this.config.spaceChat.contentMaxChars)
+    if (request.run !== undefined) {
+      const { run, sessionId } = this.operableRun(request.run, messageId, member)
+      const controls = this.ctx.get('residentControls')
+      if (controls === undefined) throw invalidRequest('run')
+      await controls.freezeThread({ sessionId, residentId: ResidentId(run.resident.id), reason })
+      return { threadId: sessionId, threadState: 'frozen' }
+    }
     const thread = await this.guard(() => this.ctx.spaceChat.freeze(ChatMessageId(messageId), reason, actorOf(member)))
     return { threadId: thread.id, threadState: thread.state }
   }
@@ -381,6 +423,30 @@ export class SpaceChatController extends TypertRemoteService {
     signal.throwIfAborted()
     const member = this.authenticate()
     const messageId = requireText(request, 'messageId', undefined)
+    if (request.run !== undefined) {
+      const { channel, run, sessionId, message } = this.operableRun(request.run, messageId, member)
+      const controls = this.ctx.get('residentControls')
+      const inbox = this.ctx.get('humanInbox')
+      if (controls === undefined || inbox === undefined || run.frozenReason !== undefined) throw invalidRequest('run')
+      const approved = await controls.escalationRecipients(ResidentId(run.resident.id))
+      signal.throwIfAborted()
+      this.assertCurrentMember(member)
+      this.operableRun(request.run, messageId, member)
+      const active = this.ctx.spaceRegistry.listMembers(member.spaceId)
+      const target = approved.find(id => id !== member.principalId
+        && active.some(row => row.principalId === id && row.status === 'active')
+        && channel.members.some(row => row.kind === 'human' && row.principal === id))
+      if (target === undefined) throw new RemoteError('space-chat/rejected', 'No eligible channel supervisor.', {
+        source: 'chat', code: 'no-channel-supervisor',
+      })
+      const receipt = await inbox.postSystemAlert({
+        source: 'space-chat', incidentId: JSON.stringify([messageId, sessionId]), to: [target],
+        title: `Channel review requested: ${channel.scope.ref}`,
+        body: `Review the channel request sent to ${run.resident.name}.\n\n${message.content}`,
+        basis: { trigger: `chat:${messageId}` },
+      })
+      return { threadId: sessionId, threadState: 'open', target: receipt.item.to.map(id => this.memberView({ kind: 'human', principal: id }).name).join(', ') }
+    }
     const receipt = await this.guard(() => this.ctx.spaceChat.escalate(ChatMessageId(messageId), actorOf(member)))
     const target = receipt.disposition === 'escalated' ? this.memberView(receipt.target).name : this.targetName(receipt.envelope.to)
     return { threadId: receipt.thread.id, threadState: receipt.thread.state, target }
@@ -472,9 +538,47 @@ export class SpaceChatController extends TypertRemoteService {
       const thread = this.ctx.residents.threads(run.resident)
         .find(candidate => candidate.sessionId === run.sessionId && candidate.topicKey === `chat:${message.channelId}`)
       if (thread === undefined) return []
+      const controls = this.ctx.get('residentControls')
+      const frozen = controls?.frozenThreads(run.resident).find(row => row.sessionId === run.sessionId)
       return [{ sessionId: thread.sessionId, resident: this.memberView({ kind: 'agent', resident: run.resident }),
-        canApprove: run.via === 'direct' }]
+        canApprove: run.via === 'direct' && frozen === undefined,
+        ...(run.via === 'duty' && this.ctx.get('sessionPersistence') !== undefined ? { scopedReply: true } : {}),
+        ...(controls !== undefined && resident.state !== 'archived'
+          && this.canEditPersona(resident.charter.personaPage.pageId, viewer) ? { canManage: true } : {}),
+        ...(frozen === undefined ? {} : { frozenReason: frozen.reason }) }]
     })
+  }
+
+  private operableRun(identity: ChatRunIdentity, messageId: string, viewer: VerifiedSpaceMember) {
+    const target = this.runTarget(identity, messageId, viewer)
+    if (target.run.canManage !== true) {
+      throw new RemoteError('space-chat/rejected', 'The channel Session cannot be managed by this member.', { source: 'chat', code: 'run-unavailable' })
+    }
+    return target
+  }
+
+  private runTarget(identity: ChatRunIdentity, messageId: string, viewer: VerifiedSpaceMember) {
+    const channelId = ChannelId(requireText(identity, 'channelId', undefined))
+    const sessionId = requireText(identity, 'sessionId', undefined)
+    const channel = this.readableChannel(channelId, viewer)
+    const message = this.ctx.spaceChat.messages(channelId, actorOf(viewer)).find(row => row.id === messageId)
+    const run = message === undefined ? undefined : this.visibleRuns(message, viewer).find(row => row.sessionId === sessionId)
+    const thread = run === undefined ? undefined : this.ctx.residents.threads(ResidentId(run.resident.id))
+      .find(row => row.sessionId === sessionId && row.topicKey === `chat:${channelId}`)
+    if (run === undefined || message === undefined || thread === undefined) {
+      throw new RemoteError('space-chat/rejected', 'The channel Session is unavailable.', { source: 'chat', code: 'run-unavailable' })
+    }
+    return { channel, message, run, sessionId: thread.sessionId }
+  }
+
+  private canEditPersona(pageId: string, viewer: VerifiedSpaceMember): boolean {
+    try {
+      this.ctx.spaceRegistry.assertPageAction(pageId, viewer.principalId, 'write')
+      return true
+    } catch (error) {
+      if (error instanceof SpaceStateError) return false
+      throw error
+    }
   }
 
   private messageView(

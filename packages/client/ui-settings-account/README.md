@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 Desktop product events use the optional [product analytics service](../product-analytics/README.md); ordinary Web interactions are excluded. Workspace login dialogs emit no authentication events; native welcome owns authentication analytics.
 
-When the server rejects the stored account credential, the client clears the displayed account details and keeps the open work view. A persistent inline notice offers sign-in again after the initial dialog closes. The conversation composer keeps existing drafts visible and read-only until sign-in.
+When the server rejects the stored account credential, the client clears the displayed account details and keeps the open work view. An inline notice lets the user open sign-in when ready. The conversation composer keeps existing drafts visible and read-only until sign-in.
 
 ## Summary
 
@@ -28,9 +28,9 @@ A new account-model sign-in-required event displays “Model unavailable. Please
 <a id="use-this-package"></a>
 ## Use this package
 
-A server-rejected account credential opens a reauthentication dialog from the mounted workspace after the signed-out state arrives. The account flow reuses the current workspace and its draft.
+Choose Sign in again in the expiry notice to open the sign-in sheet at the right edge of the workspace. Later returns to the visible draft. Successful sign-in restores editing in the same workspace.
 
-Desktop and plain Web clients both mount the sidebar account launcher, Account settings, the sign-in step of model onboarding, and the account-state subscription. Desktop main opens the authorization page in the system browser. A plain Web client, identified by the absent Desktop preload bridge, sends `login_source` web with its own origin as the callback origin, preopens a tab during the sign-in click, navigates it to the authorization URL with the same `theme` parameter once its attempt receives one, and closes it on failure, expiry, or cancellation; a blocked popup leaves the copy-link route. Embedded Platform pages, Desktop onboarding, and the native device reader stay Desktop-only, so Web Platform links open new tabs.
+Desktop and plain Web clients both mount the sidebar account launcher, Account settings, the sign-in step of model onboarding, and the account-state subscription. Desktop main opens the authorization page in the system browser. A plain Web client, identified by the absent Desktop preload bridge, sends `login_source` web with its own origin as the callback origin, preopens a tab when the user chooses browser authorization, navigates it to the authorization URL with the same `theme` parameter once its attempt receives one, and closes it on failure, expiry, or cancellation; a blocked popup leaves the copy-link route. Email and password sign-in completes in the workspace. Embedded Platform pages, Desktop onboarding, and the native device reader stay Desktop-only, so Web Platform links open new tabs.
 
 The sidebar and Account settings display circular profile images with diameters of 24px and 32px respectively. Profile images, crop previews, and usage dots retain circular geometry under the shared corner smoothing theme. Both observe one browser image load and show the account icon while no URL is available, loading is pending, or loading failed. A rendered image failure updates the shared result, so both surfaces return to the icon and remain eligible for retry; reports from a superseded picture attempt are ignored. Each Settings entry, or return from a Settings or quota-notice top-up page, retries a failed image once even when its URL is unchanged; pending and successful loads are reused, and success updates both surfaces. A changed picture URL starts a new load; account-state replacement, sign-out, and plugin unload discard the previous picture and its callbacks. The collapsed sidebar centers the avatar in a 36 × 36 px button. Before sign-in the sidebar launcher shows a More row instead, leading with the ellipsis glyph.
 

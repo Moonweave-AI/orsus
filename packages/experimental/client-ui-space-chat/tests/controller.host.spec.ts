@@ -490,6 +490,22 @@ describe('card actions', () => {
     await expect(controller.freeze({ messageId: 'msg-1', reason: 'loop' }, signal())).rejects.toEqual(rejectedWith('bus', 'thread-frozen'))
   })
 
+  it('rejects native actions for a Session absent from the selected channel message', async () => {
+    const { controller, spaceChat } = fixture({
+      messages: [stored('m-1', { runs: [{ resident: 'r1', sessionId: 'session-bound', via: 'duty' }] })],
+      residentThreads: [{ residentId: 'r1', sessionId: 'session-bound', topicKey: 'chat:chan-1' }],
+    })
+    const request = { messageId: 'm-1', run: { channelId: 'chan-1', sessionId: 'session-from-another-channel' } }
+    await expect(controller.getRunReply({ messageId: request.messageId, ...request.run }, signal()))
+      .rejects.toEqual(rejectedWith('chat', 'run-unavailable'))
+    await expect(controller.freeze({ ...request, reason: 'release closed' }, signal())).rejects.toEqual(rejectedWith('chat', 'run-unavailable'))
+    await expect(controller.escalate(request, signal())).rejects.toEqual(rejectedWith('chat', 'run-unavailable'))
+    await expect(controller.reassign({ ...request, residentId: 'r2' }, signal())).rejects.toEqual(rejectedWith('chat', 'run-unavailable'))
+    expect(spaceChat.freeze).not.toHaveBeenCalled()
+    expect(spaceChat.escalate).not.toHaveBeenCalled()
+    expect(spaceChat.reassign).not.toHaveBeenCalled()
+  })
+
   it('names who received an escalation, whether the bus delivered or escalated it', async () => {
     const { controller, spaceChat } = fixture()
     spaceChat.escalate.mockResolvedValue({ disposition: 'delivered', envelope: { to: { kind: 'circle', id: 'circ-1' } }, thread: { id: 'thread-1', state: 'open' } })

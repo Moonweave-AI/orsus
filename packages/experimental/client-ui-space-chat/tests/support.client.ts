@@ -70,7 +70,7 @@ export const rejected = (code: string, source: 'chat' | 'bus' = 'chat'): RemoteR
   fail(new RemoteError('space-chat/rejected', 'refused', { source, code }))
 export const internal = (): RemoteResult<never> => fail(new RemoteError('gateway/internal', 'boom', {}))
 
-type Port = { [K in keyof SpaceChatPort]: ReturnType<typeof vi.fn<SpaceChatPort[K]>> }
+type Port = { [K in keyof SpaceChatPort]-?: ReturnType<typeof vi.fn<NonNullable<SpaceChatPort[K]>>> }
 
 /** A port whose methods are spies; an override replaces the default answer and stays a spy. */
 export function port(patch: Partial<SpaceChatPort> = {}): Port {
@@ -81,6 +81,8 @@ export function port(patch: Partial<SpaceChatPort> = {}): Port {
     listReferences: vi.fn<SpaceChatPort['listReferences']>(patch.listReferences ?? (() => Promise.resolve(ok({ items: [] })))),
     getAttachment: vi.fn<SpaceChatPort['getAttachment']>(patch.getAttachment ?? (() => Promise.resolve(invalid()))),
     getTimeline: vi.fn<SpaceChatPort['getTimeline']>(patch.getTimeline ?? (() => Promise.resolve(ok(timeline())))),
+    getRunReply: vi.fn<NonNullable<SpaceChatPort['getRunReply']>>(patch.getRunReply
+      ?? (() => Promise.resolve(ok({ status: 'unavailable' as const })))),
     post: vi.fn<SpaceChatPort['post']>(patch.post ?? (() => Promise.resolve(ok({ message: message({ id: 'msg-new', author: ME, content: 'hi' }), deliveries: [] })))),
     convertToTask: vi.fn<SpaceChatPort['convertToTask']>(patch.convertToTask ?? (() => Promise.resolve(ok({ taskId: 'task-1', backlink: 'written' as const })))),
     reassign: vi.fn<SpaceChatPort['reassign']>(patch.reassign ?? (() => Promise.resolve(ok({ taskWrite: 'not-linked' as const })))),

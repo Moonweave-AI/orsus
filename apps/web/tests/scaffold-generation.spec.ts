@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@moonweaveai/dsh-llm-replay'
 import {
   assertFixtureInventory,
+  normalizeWebSessionVolatiles,
   parseSeedFixture,
   recordedReplayInitialModel,
   recordedSessionFixturePath,
@@ -51,6 +52,29 @@ describe('Web snapshot generation filenames', () => {
       selection: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },
       contextWindow: 128_000,
     })
+  })
+
+  it('accepts the former product name only in recorded runtime context', () => {
+    const lines = [
+      'Current DeepSeek Harness implementation checkout: "{{sourceRoot}}".',
+      'Current DeepSeek Harness Web GUI URL: "{{webUrl}}".',
+      'Current DSH file policy: workspace-write.',
+    ] as const
+    const currentLines = [
+      'Current Cantilune implementation checkout: "{{sourceRoot}}".',
+      'Current Cantilune Web GUI URL: "{{webUrl}}".',
+      lines[2],
+    ]
+    const message = (kind: string, values: readonly string[]) => ({
+      type: 'user/message', data: {
+        source: { kind, sections: values.map(text => ({ text })) },
+        content: [{ type: 'text', text: values.join('\n\n') }],
+      },
+    })
+    const logs = [message('runtime-context', lines), message('user', lines)]
+    expect(normalizeWebSessionVolatiles(logs.map(row => JSON.stringify(row)).join('\n'))).toEqual([
+      message('runtime-context', currentLines), logs[1],
+    ].map(row => JSON.stringify(row)).join('\n'))
   })
 
   it('selects the highest parent and child generations without counting retained inputs twice', async () => {

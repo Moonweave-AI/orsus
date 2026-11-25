@@ -3,10 +3,10 @@ import { Button, Input, Tag, type TagTone } from '@moonweaveai/dsh-client-ui-pri
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { MessageAttachments } from './MessageAttachments.tsx'
 import { DeliveryResults } from './DeliveryResults.tsx'
-import { failureNotice, formatTime, mentionRuns, type Notice, type SpaceChatTranslate } from './model.ts'
+import { failureNotice, formatTime, mentionRuns, skipKey, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import type {
-  ChatCardAct, ChatCardView, ChatChannelView, ChatDeliveryView, ChatMessageView, ChatReassignResult,
+  ChatCardAct, ChatCardView, ChatChannelView, ChatDeliveryView, ChatMessageView, ChatReassignResult, ChatRunView,
 } from './types.ts'
 import css from './SpaceChat.module.css'
 import { ChatAvatar } from './ChatPlaceholders.tsx'
@@ -124,7 +124,7 @@ export function Message({
     })
   }
   const reassign = (owner: { readonly id: string; readonly name: string }): void => {
-    run(() => port.reassign({ messageId: message.id, residentId: owner.id }), value => reassignOutcome(value, owner.name))
+    run(() => port.reassign({ messageId: message.id, residentId: owner.id }), value => reassignOutcome(value, owner.name, t))
   }
   const freeze = (reason: string): void => {
     run(() => port.freeze({ messageId: message.id, reason }), (): Outcome => ({ tone: 'info', notice: { key: 'result.freeze' } }))
@@ -210,8 +210,16 @@ export function Message({
   )
 }
 
-function reassignOutcome(value: ChatReassignResult, name: string): Outcome {
+function reassignOutcome(value: ChatReassignResult, name: string, t: SpaceChatTranslate): Outcome {
   switch (value.taskWrite) {
+    case 'channel': {
+      const { delivery } = value
+      if (delivery.status === 'skipped') return {
+        tone: 'warning', notice: { key: 'run.handoffSkipped', params: { name, reason: t(skipKey(delivery.reason)) } },
+      }
+      if (delivery.status === 'failed') return { tone: 'error', notice: { key: 'run.handoffFailed', params: { name } } }
+      return { tone: 'info', notice: { key: 'run.handoff', params: { name } } }
+    }
     case 'failed':
       return {
         tone: 'warning',
@@ -222,6 +230,83 @@ function reassignOutcome(value: ChatReassignResult, name: string): Outcome {
     case 'not-linked':
       return { tone: 'info', notice: { key: 'result.reassign.notLinked', params: { name } } }
   }
+}
+
+/**
+ * Show operations available on a channel Session and its persistent freeze.
+ * @param props - the bound Session, channel, port and refresh.
+ * @returns the disclosure and action results.
+ */
+export function RunActions({ run, message, channel, port, t, onChanged, accessSignal }: {
+  readonly run: ChatRunView
+  readonly message: ChatMessageView
+  readonly channel: ChatChannelView
+  readonly port: SpaceChatPort
+  readonly t: SpaceChatTranslate
+  readonly onChanged: () => void
+  readonly accessSignal?: AbortSignal | undefined
+}): ReactNode {
+  const [expanded, setExpanded] = useState(false)
+  const [panel, setPanel] = useState<Panel>()
+  const [busy, setBusy] = useState(false)
+  const [outcome, setOutcome] = useState<Outcome>()
+  const inflight = useRef(false)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const owners = channel.members.filter(member => member.kind === 'agent'
+    && member.id !== run.resident.id && !message.runs?.some(delivery => delivery.resident.id === member.id))
+  const target = { messageId: message.id, run: { channelId: channel.id, sessionId: run.sessionId } }
+  function execute<T>(call: () => Promise<RemoteResult<T>>, success: (value: T) => Outcome): void {
+    if (inflight.current || accessSignal?.aborted === true) return
+    inflight.current = true
+    setBusy(true)
+    setOutcome(undefined)
+    void call().then((response) => {
+      if (accessSignal?.aborted === true) return
+      if (!response.ok) {
+        setOutcome({ tone: 'error', notice: failureNotice(response.error) })
+        return
+      }
+      setOutcome(success(response.value))
+      setPanel(undefined)
+      setExpanded(false)
+      toggle.current?.focus()
+      onChanged()
+    }, () => {
+      if (accessSignal?.aborted !== true) setOutcome({ tone: 'error', notice: { key: 'error.generic' } })
+    }).finally(() => {
+      inflight.current = false
+      if (accessSignal?.aborted !== true) setBusy(false)
+    })
+  }
+  return (
+    <div className={css.runActions}>
+      {run.frozenReason === undefined ? null : <p className={css.hint}>{t('card.frozen', { reason: run.frozenReason })}</p>}
+      {run.canManage !== true || run.frozenReason !== undefined ? null : (
+        <>
+          <Button ref={toggle} variant="ghost" size="sm" aria-expanded={expanded} disabled={busy}
+            onClick={() => { setExpanded(!expanded); setPanel(undefined) }}>{t('run.actions')}</Button>
+          {expanded && <div className={css.actions} role="group" aria-label={t('run.actions')}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => { setPanel('reassign') }}>{t('run.reassign')}</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => { setPanel('escalate') }}>{t('action.escalate')}</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => { setPanel('freeze') }}>{t('action.freeze')}</Button>
+          </div>}
+          {panel === undefined ? null : <ActionPanel key={panel} panel={panel} owners={owners} busy={busy} t={t} nativeRun
+            onCancel={() => { setPanel(undefined); toggle.current?.focus() }}
+            onReassign={owner => execute(() => port.reassign({ ...target, residentId: owner.id }, accessSignal),
+              value => reassignOutcome(value, owner.name, t))}
+            onFreeze={reason => execute(() => port.freeze({ ...target, reason }, accessSignal),
+              () => ({ tone: 'info', notice: { key: 'result.freeze' } }))}
+            onEscalate={() => execute(() => port.escalate(target, accessSignal), value => ({
+              tone: 'info', notice: { key: 'run.escalated', params: { name: value.target } },
+            }))} />}
+        </>
+      )}
+      {outcome !== undefined && <p className={outcome.tone === 'info' ? css.result : css.problem}
+        role={outcome.tone === 'info' ? 'status' : 'alert'}>
+        {t(outcome.notice.key, outcome.notice.params)}
+      </p>}
+    </div>
+  )
 }
 
 function CardHeader({ card, t }: { readonly card: ChatCardView; readonly t: SpaceChatTranslate }): ReactNode {
@@ -238,7 +323,7 @@ function CardHeader({ card, t }: { readonly card: ChatCardView; readonly t: Spac
 }
 
 function ActionPanel({
-  panel, owners, busy, t, onCancel, onReassign, onFreeze, onEscalate,
+  panel, owners, busy, t, onCancel, onReassign, onFreeze, onEscalate, nativeRun,
 }: {
   readonly panel: Panel
   readonly owners: readonly { readonly id: string; readonly name: string }[]
@@ -248,6 +333,7 @@ function ActionPanel({
   readonly onReassign: (owner: { readonly id: string; readonly name: string }) => void
   readonly onFreeze: (reason: string) => void
   readonly onEscalate: () => void
+  readonly nativeRun?: boolean
 }): ReactNode {
   const [ownerId, setOwnerId] = useState('')
   const [reason, setReason] = useState('')
@@ -287,7 +373,7 @@ function ActionPanel({
           <Input value={reason} onChange={(event) => { setReason(event.target.value) }} disabled={busy} required />
         </label>
       ) : null}
-      {panel === 'escalate' ? <p className={css.hint}>{t('action.escalate.help')}</p> : null}
+      {panel === 'escalate' ? <p className={css.hint}>{t(nativeRun ? 'run.escalateHelp' : 'action.escalate.help')}</p> : null}
       <div className={css.panelButtons}>
         <Button variant="primary" size="sm" type="submit" disabled={busy || !ready}>
           {busy ? t('action.busy') : t('action.confirm')}

@@ -96,7 +96,8 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
   const actions = operations(c)
-  expect(c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()).toBe(actions)
+  const signIn = c.ctx.slots.entries('settings.models.sign-in')[0]!.inject!()
+  expect(actions).toMatchObject(signIn)
   // The account UI follows the live theme service through the framework hook channel.
   const theme = c.ctx.get('theme') as ThemeRuntime
   const onTheme = vi.fn()
@@ -126,7 +127,7 @@ it('shares account actions across seats, publishes dialog ownership, and opens c
   c.mock.streams.push('account/watch', stored)
   await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().details?.profile).toEqual(profile) })
   const entry = c.ctx.slots.entries('settings.section').find(entry => entry.options.id === 'account')!
-  expect(entry.inject!()).toBe(actions)
+  expect(entry.inject!()).toBe(signIn)
   expect(resolveSlotLabel(entry.options.label)).toBe('Account and usage')
   actions.contactUs()
   const support = new URL(String(open.mock.calls.at(-1)![0]))
@@ -703,28 +704,19 @@ it('reads the account task impact and reports a refused query', async ({ start, 
 }, 60_000)
 
 
-it('forwards live account notices and removes their subscriptions', async ({ start }) => {
+it('forwards live model sign-in guidance until unsubscribed', async ({ start }) => {
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
-  const actions = operations(c)
-  const expired = vi.fn()
-  const unavailable = vi.fn()
-  const offExpired = actions.subscribeSessionExpired!(expired)
-  const offUnavailable = actions.subscribeModelSignInRequired!(unavailable)
-  for (const event of ['cantilune-account/session-expired', 'cantilune-account/model-sign-in-required']) {
-    c.mock.streams.push('$events', { type: 'emit', event, args: [] })
-  }
+  const listener = vi.fn()
+  const off = operations(c).subscribeModelSignInRequired!(listener)
+  const event = { type: 'emit', event: 'cantilune-account/model-sign-in-required', args: [] }
+  c.mock.streams.push('$events', event)
   await c.flush()
-  expect(expired).toHaveBeenCalledOnce()
-  expect(unavailable).toHaveBeenCalledOnce()
-  offExpired()
-  offUnavailable()
-  for (const event of ['cantilune-account/session-expired', 'cantilune-account/model-sign-in-required']) {
-    c.mock.streams.push('$events', { type: 'emit', event, args: [] })
-  }
+  expect(listener).toHaveBeenCalledOnce()
+  off()
+  c.mock.streams.push('$events', event)
   await c.flush()
-  expect(expired).toHaveBeenCalledOnce()
-  expect(unavailable).toHaveBeenCalledOnce()
+  expect(listener).toHaveBeenCalledOnce()
 })
 for (const native of [false, true]) it(`exposes desktop progress actions and disposes its subscriptions (native platform: ${native})`, async ({ start, mock }) => {
   vi.stubGlobal('dshDesktop', {})

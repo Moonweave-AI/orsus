@@ -71,7 +71,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const ownerName = owner?.name ?? person?.displayName ?? t('teams.none')
   const ownerAvatar = owner?.avatar ?? person?.avatar ?? { kind: 'monogram' as const }
   const agreement = snapshot?.taskMeta.find(item => item.pageId === taskId)
-  const agreementDraft = screen.agreementDrafts?.[taskId]
+  const agreementDraft = screen.agreementDrafts[taskId]
   const priority = agreementDraft?.request.priority !== undefined ? agreementDraft.request.priority : agreement?.priority ?? null
   const runs = snapshot?.runs.filter(run => run.taskPageId === taskId).toSorted((a, b) => b.startedAt.localeCompare(a.startedAt)) ?? []
   const outputs = snapshot?.taskOutputs?.filter(output => output.taskId === taskId) ?? []
@@ -80,11 +80,19 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   const comments = snapshot?.comments.filter(comment => comment.pageId === taskId) ?? []
   const projects = snapshot?.projects.filter(project => project.taskIds.includes(taskId)) ?? []
   const activeRun = runs.find(run => run.endedAt === null)
+  const activeSessionId = activeRun?.sessionId ?? null
+  const submittedRun = activeRun?.phase === 'submitted' ? activeRun : null
+  const [reviewDraft, setReviewDraft] = useState<{ runId: string; basis: string } | null>(null)
+  const reviewBasis = reviewDraft !== null && reviewDraft.runId === activeRun?.id ? reviewDraft.basis : ''
   const [now] = useState(() => Date.now())
   const canWrite = snapshot?.creatableParentPageIds.includes(taskId) === true && page?.locked !== true
   const canStart = page?.status === 'draft' || page?.status === 'queued' || page?.status === 'rework'
   const humanAction = task?.humanActions.includes('submit') === true ? 'submit'
     : task?.humanActions.includes('accept') === true ? 'accept' : task?.humanActions.includes('start') === true ? 'start' : null
+  const showHumanActions = task?.human === true && resource.status === 'live' && humanAction !== null
+  const canManageRun = task?.human === false && resource.status === 'live' && canWrite
+  const showStartRun = canManageRun && activeRun === undefined && canStart
+  const showManualReview = canManageRun && submittedRun !== null
   const advanceHuman = (): void => {
     if (humanAction === null) return
     setPending(true); setActionError(null)
@@ -104,28 +112,37 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
   }
   const focusPeek = useCallback((node: HTMLElement | null): void => { peekFocus.current = node; node?.focus() }, [])
   const lifecycleActions = <>
-    {task == null || resource.status !== 'live' ? null : task.human ? humanAction === null ? null : <form className={css.peekActions} onSubmit={(event) => {
+    {showHumanActions ? <form className={css.peekActions} onSubmit={(event) => {
       event.preventDefault(); advanceHuman()
     }}>{humanAction === 'start' ? null : <label><span>{t(humanAction === 'submit' ? 'teams.submission' : 'run.basis')}</span>
         <Input className={css.basisField ?? ''} aria-label={t(humanAction === 'submit' ? 'teams.submission' : 'run.basis')} value={basis} disabled={pending}
           onChange={(event) => { setBasis(event.target.value) }} /></label>}
       <Button size="sm" type="submit" variant="primary" disabled={pending || (humanAction !== 'start' && basis.trim() === '')}>
-        {t(humanAction === 'start' ? 'teams.startHuman' : humanAction === 'submit' ? 'teams.submitHuman' : 'run.accept')}</Button></form>
-      : activeRun?.phase === 'submitted' ? <details className={css.manualAcceptance}>
-        <summary><IconChevronDownOutlineRegular size={14} />{t('native.manualAcceptance')}</summary><form className={css.peekActions} onSubmit={(event) => {
-          event.preventDefault(); setPending(true)
-          void actions.accept(basis, taskId).then((accepted) => { if (accepted) peekFocus.current?.focus() })
-            .finally(() => { setPending(false) })
-        }}><label><span>{t('run.basis')}</span><Input className={css.basisField ?? ''} aria-label={t('run.basis')} value={basis}
-            onChange={(event) => { setBasis(event.target.value) }} /></label>
-          <Button size="sm" type="submit" disabled={!canWrite || pending || basis.trim() === ''}>{t('run.accept')}</Button></form></details>
-        : activeRun?.sessionId != null ? <div className={css.peekActions}><Button size="sm" variant="primary"
-          onClick={() => { if (activeRun.sessionId !== null) openSession(activeRun.sessionId) }}>{t('session.open')}</Button></div>
-          : !canStart ? null : <div className={css.peekActions}><Button size="sm" variant="primary" disabled={!canWrite || pending}
-            onClick={() => {
-              setPending(true)
-              void actions.prepareRecordRun(taskId).then((handled) => { setBlocked(!handled) }).finally(() => { setPending(false) })
-            }}>{t('run.start')}</Button></div>}
+        {t(humanAction === 'start' ? 'teams.startHuman' : humanAction === 'submit' ? 'teams.submitHuman' : 'run.accept')}</Button></form> : null}
+    {showManualReview ? <details className={css.manualAcceptance} key={submittedRun.id}>
+      <summary><IconChevronDownOutlineRegular size={14} />{t('native.manualAcceptance')}</summary>
+      <form className={css.peekActions} onSubmit={(event) => {
+        event.preventDefault()
+        if (pending || reviewBasis.trim() === '') return
+        setPending(true); setActionError(null)
+        void actions.accept(reviewBasis, taskId, submittedRun.id).then((accepted) => {
+          if (accepted) { setReviewDraft(null); peekFocus.current?.focus() }
+          else setActionError(t('teams.peek.acceptanceUnavailable'))
+        }, () => {
+          setActionError(t('teams.peek.acceptanceUnavailable'))
+        }).finally(() => { setPending(false) })
+      }}>
+        <label><span>{t('run.basis')}</span>
+          <Input className={css.basisField ?? ''} aria-label={t('run.basis')} value={reviewBasis} disabled={pending}
+            onChange={(event) => { setReviewDraft({ runId: submittedRun.id, basis: event.target.value }) }} />
+        </label>
+        <Button size="sm" type="submit" disabled={pending || reviewBasis.trim() === ''}>{t('run.accept')}</Button>
+      </form>
+    </details> : null}
+    {showStartRun ? <div className={css.peekActions}><Button size="sm" variant="primary" disabled={pending} onClick={() => {
+      setPending(true)
+      void actions.prepareRecordRun(taskId).then((handled) => { setBlocked(!handled) }).finally(() => { setPending(false) })
+    }}>{t('run.start')}</Button></div> : null}
     {blocked ? <p role="status" className={css.notice}>{t('record.unsaved')}</p> : null}
   </>
   const taskContext = <div className={css.taskContext}>
@@ -162,6 +179,12 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
             }
           }} />}</dd>
     </dl>}
+    {activeRun === undefined || resource.status !== 'live' ? null : <div className={css.liveRun}>
+      <span className={css.runState} role="status"><StateDot state={activeRun.phase === 'submitted' || activeRun.phase === 'waiting'
+        ? 'warning' : activeRun.phase === 'paused' ? 'idle' : 'ongoing'} />{spaceRunLabel(activeRun, snapshot?.acceptances ?? [], t)}</span>
+      {activeSessionId === null ? null : <Button size="sm" variant="ghost" onClick={() => { openSession(activeSessionId) }}>
+        {t('teams.peek.openRun')}<IconChevronRightOutlineRegular size={14} /></Button>}
+    </div>}
     {resource.status !== 'failed' ? null : <p className={css.notice} role="alert">{resource.failure?.message ?? t('teams.loadFailed')}
       <Button size="sm" variant="ghost" onClick={() => { void actions.refresh() }}>{t('editor.retry')}</Button></p>}
     {agreementDraft?.status !== 'error' ? null : <p className={css.notice} role="alert">
@@ -314,7 +337,7 @@ ResourceReader & Pick<SpaceInjected, 't' | 'openPage' | 'openSession' | 'openCon
           actorId={screen.actorId ?? 'owner'} outputs={outputs} t={t} openContentReference={openContentReference} useResource={useResource} /> : null}
       </>}
     </div>
-    {task != null && (humanAction !== null || activeRun !== undefined || canStart)
+    {showHumanActions || showManualReview || showStartRun || blocked
       ? <footer className={css.peekFooter}>{lifecycleActions}</footer> : null}
   </section>
 }

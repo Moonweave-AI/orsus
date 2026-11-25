@@ -12,13 +12,13 @@ import { deriveReplayScript, parseSessionLog } from '@moonweaveai/dsh-llm-replay
 import { PartialArguments } from '@moonweaveai/dsh-util-values'
 import {
   assertFinalWorkspaceSnapshot, captureExpandedTurnProcessAria, compareOrRefreshGolden,
-  fixtureUserPrompts, launchWebScaffold, recordFixture, watchConsole,
+  fixtureUserPrompts, launchWebScaffold, recordFixture, selectedSessionFixture, watchConsole,
   webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { openSettings, connectFreshWorkspaceZh, expandOwningTurnProcess, ZH_BROWSER_LOCALE } from './support.ts'
 
 const DIR = fileURLToPath(new URL('../../../snapshots/web/changed-files-turn', import.meta.url))
-const FIXTURE = join(DIR, 'session.v3.jsonl')
+const FIXTURE = join(DIR, 'session.jsonl')
 const MODE = webSnapshotMode()
 const PROMPT = '不用先查看目录，直接做四件事：把 intro.md 里的标题「示例项目」改成「项目说明」，新建 src/util.ts 导出一个两数相加的 add 函数，新建 app.local 写一行 mode=demo，最后用 bash 在 notes.txt 末尾追加一行 done。'
 
@@ -62,15 +62,17 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
   let page: Page
   let tripwire: ReturnType<typeof watchConsole>
   let cwd: string
+  let recordedFixture: string
   let replayRoot: string | undefined
   let releasePreparations: (() => void) | undefined
 
   beforeAll(async () => {
     let replayOverride: string | undefined
     if (MODE !== 'record') {
+      recordedFixture = await selectedSessionFixture(FIXTURE)
       replayRoot = await mkdtemp(join(tmpdir(), 'dsh-changed-files-turn-replay-'))
       replayOverride = join(replayRoot, 'replay.override.json')
-      const script = deriveReplayScript(parseSessionLog(await readFile(FIXTURE, 'utf8')))
+      const script = deriveReplayScript(parseSessionLog(await readFile(recordedFixture, 'utf8')))
       // Recorded absolute paths must follow each isolated Session's working directory.
       const cwdToken = '{{fromRequest:Current working directory: "([^"]+)"}}'
       await writeFile(replayOverride, JSON.stringify(script).replaceAll('{{cwd}}', JSON.stringify(cwdToken).slice(1, -1)))
@@ -107,7 +109,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
   })
 
   it('records the edited, created, and shell-appended files with their line counts', async () => {
-    if (MODE !== 'record') expect(fixtureUserPrompts(await readFile(FIXTURE, 'utf8'))).toEqual([PROMPT])
+    if (MODE !== 'record') expect(fixtureUserPrompts(await readFile(recordedFixture, 'utf8'))).toEqual([PROMPT])
     const settled = scaffold.whenTurnSettled()
     const preparations = ['edit', 'write'].map(name => ({
       name, callId: '', args: new PartialArguments(), ready: Promise.withResolvers<{ callId: string }>(),
@@ -203,17 +205,18 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     expect(await card.count()).toBe(0)
     const header = page.locator('header').filter({ has: page.locator('[data-conversation-header-leading]') })
     expect(await header.getByRole('tablist').count()).toBe(0)
-    const compactHeight = await header.evaluate(element => element.getBoundingClientRect().height)
-    expect(compactHeight).toBeLessThan(60)
+    const headerHeight = () => header.evaluate(element => element.getBoundingClientRect().height)
+    expect(await headerHeight()).toBe(56)
     await openSettings(page, 'zh')
     const settings = page.getByRole('region', { name: '设置', exact: true })
     await settings.getByRole('button', { name: '通用设置', exact: true }).click()
+    await settings.getByText('更多通用设置', { exact: true }).click()
     const codingView = settings.getByRole('switch', { name: '显示代码工作视图', exact: true })
     await codingView.click()
     await expect.poll(() => codingView.getAttribute('aria-checked')).toBe('true')
     await settings.getByRole('button', { name: '关闭', exact: true }).click()
     await header.getByRole('tablist').waitFor({ state: 'visible' })
-    expect(await header.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThan(compactHeight)
+    expect(await headerHeight()).toBe(56)
     await card.waitFor({ state: 'visible' })
     expect(await card.getByText('已编辑 4 个文件', { exact: true }).count()).toBe(1)
     expect(await card.getByRole('listitem').count()).toBe(4)
@@ -809,6 +812,49 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     expect((await metrics()).mask).toBe('none')
     expect(previewTripwire.pageErrors).toEqual([])
     expect(previewTripwire.warnings).toEqual([])
+  })
+
+  it('returns to the conversation and keeps individual and bulk review marks after reopening and refreshing', async () => {
+    const reviewPage = await page.context().newPage()
+    onTestFinished(async () => { await reviewPage.close() })
+    await reviewPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    const card = reviewPage.locator('[data-changed-files]')
+    const review = reviewPage.locator('[data-changes-review]')
+    const openReview = () => card.getByRole('button', { name: '在侧边栏查看本轮改动' }).click()
+    const marks = review.getByRole('checkbox')
+    const note = review.getByRole('checkbox', { name: '将 notes.txt 标为已审查' })
+    const bulk = review.getByRole('button', { name: '全部接受', exact: true })
+    const expectProgress = (reviewed: number) => review.getByRole('status').getByText(`已审查 ${reviewed}/4`, { exact: true }).waitFor()
+
+    await openReview()
+    await expectProgress(0)
+    expect(await marks.evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')))).toEqual([
+      '将 app.local 标为已审查', '将 intro.md 标为已审查', '将 notes.txt 标为已审查', '将 src/util.ts 标为已审查',
+    ])
+    await review.getByRole('button', { name: /^notes\.txt/ }).click()
+    await review.locator('[data-review-file="notes.txt"]').waitFor()
+    await note.click()
+    await expectProgress(1)
+    expect(await note.isChecked()).toBe(true)
+    await reviewPage.locator('[data-dockkit-tab]').filter({ hasText: '第 1 轮改动' }).locator('[data-dockkit-tab-close]').click()
+    await review.waitFor({ state: 'detached' })
+    await card.waitFor({ state: 'visible' })
+
+    await openReview()
+    await expectProgress(1)
+    expect(await note.isChecked()).toBe(true)
+    await bulk.click()
+    await expectProgress(4)
+    expect(await review.getByRole('checkbox', { checked: true }).count()).toBe(4)
+    expect(await bulk.isDisabled()).toBe(true)
+
+    await reviewPage.reload({ waitUntil: 'load' })
+    await openReview()
+    await expectProgress(4)
+    expect(await review.getByRole('checkbox', { checked: true }).count()).toBe(4)
+    await review.getByRole('button', { name: '清除标记', exact: true }).click()
+    await expectProgress(0)
+    expect(await review.getByRole('checkbox', { checked: true }).count()).toBe(0)
   })
 
 })

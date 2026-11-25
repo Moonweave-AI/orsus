@@ -240,6 +240,14 @@ export interface ReassignResult {
 /** Space-chat Service Definition. */
 export interface SpaceChatService {
   /**
+   * Queue the original channel request for another channel resident through its matching duty.
+   * @param messageId - stored channel request.
+   * @param resident - recipient of the handoff.
+   * @param actor - human channel member operating the run.
+   * @returns the actual admission result for the recipient.
+   */
+  handoffRun(messageId: ChatMessageId, resident: ResidentId, actor: MemberRef): Promise<ChatDelivery>
+  /**
    * Store a channel.
    * @param request - scope, members, and optional circle projection.
    * @returns the stored channel.

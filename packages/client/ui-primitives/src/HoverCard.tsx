@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode, RefObject, SyntheticEvent } from 'react'
+import type { CSSProperties, PointerEvent, ReactNode, RefObject, SyntheticEvent } from 'react'
 import clsx from 'clsx'
 import { createPortal } from 'react-dom'
 import { writeClipboard } from './clipboard.ts'
@@ -61,6 +61,7 @@ export function HoverCard({
   const copyEpochRef = useRef(0)
   const copyingRef = useRef(false)
   const mountedRef = useRef(true)
+  const activationPoint = useRef<{ x: number; y: number }>()
   const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed')
   const open = phase !== 'closed'
   const closing = phase === 'closing'
@@ -244,6 +245,17 @@ export function HoverCard({
     cancelClose()
     close()
   }
+  const openFromAnchor = (event: PointerEvent<HTMLSpanElement>): void => {
+    if (disabled || (inline && event.pointerType === 'touch')) return
+    const point = activationPoint.current
+    if (point !== undefined && point.x === event.clientX && point.y === event.clientY) return
+    activationPoint.current = undefined
+    cancelClose()
+    if (open) { setPhase('open'); return }
+    clearTimer()
+    if (group?.isWarm()) setPhase('open')
+    else timerRef.current = setTimeout(() => { setPhase('open') }, openDelayMs)
+  }
   const card = open && pos !== null && (
     <div
       ref={cardRef}
@@ -289,15 +301,9 @@ export function HoverCard({
       onBlur={inline ? (event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) { clearTimer(); cancelClose(); close() }
       } : undefined}
-      onPointerEnter={(event) => {
-        if (disabled || (inline && event.pointerType === 'touch')) return
-        // Coming back inside during the grace (the gap, or the card itself)
-        // keeps the current card rather than restarting the dwell.
-        cancelClose()
-        if (open) { setPhase('open'); return }
-        clearTimer()
-        if (group?.isWarm()) setPhase('open')
-        else timerRef.current = setTimeout(() => { setPhase('open') }, openDelayMs)
+      onPointerEnter={openFromAnchor}
+      onPointerMove={(event) => {
+        if (activationPoint.current !== undefined && !cardRef.current?.contains(event.target as Node)) openFromAnchor(event)
       }}
       onPointerLeave={() => {
         clearTimer()
@@ -305,7 +311,13 @@ export function HoverCard({
         // open, matching Menu's shape.
         if (open) armClose()
       }}
-      onPointerDownCapture={dismissFromAnchor}
+      onPointerDownCapture={(event) => {
+        if (variant === 'preview' && !cardRef.current?.contains(event.target as Node)) {
+          // Repositioning the clicked row can emit pointerenter under a stationary cursor.
+          activationPoint.current = { x: event.clientX, y: event.clientY }
+        }
+        dismissFromAnchor(event)
+      }}
       onClickCapture={dismissFromAnchor}
     >
       {anchor}

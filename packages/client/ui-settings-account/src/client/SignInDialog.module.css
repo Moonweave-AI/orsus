@@ -71,3 +71,6 @@
 
 .passwordGuidance ul { margin: 0; padding-inline-start: 18px; }
 .passwordGuidance [data-met] { color: var(--dsx-success); }
+
+.reauthSheet { overflow-y: auto; }
+.reauthSheet .actions { margin-top: auto; padding-block: 16px; }

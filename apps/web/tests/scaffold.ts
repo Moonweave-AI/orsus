@@ -1190,9 +1190,17 @@ export function normalizeWebSessionVolatiles(log: string, workspaceCwd?: string)
         .replace(/Current Cantilune Web GUI URL: "(?:[^"\\]|\\.)*"\./g, 'Current Cantilune Web GUI URL: "{{webUrl}}".')
       for (const cwd of cwdSpellings) normalized = replaceWebCwd(normalized, cwd)
       return normalized
-    })) as { type?: unknown; data?: { endpoint?: unknown } }
+    })) as { type?: unknown; data?: { endpoint?: unknown; source?: { kind?: unknown } } }
     if (record.type === 'web/cantilune-search-llm-request' && typeof record.data?.endpoint === 'string') {
       record.data.endpoint = '{{webSearchEndpoint}}'
+    }
+    if (record.type === 'user/message' && record.data?.source?.kind === 'runtime-context') {
+      // Retained Web sessions use the former product name in these two generated context sections.
+      record = mapJsonStringValues(record, value => value
+        .replaceAll('Current DeepSeek Harness implementation checkout: "{{sourceRoot}}".',
+          'Current Cantilune implementation checkout: "{{sourceRoot}}".')
+        .replaceAll('Current DeepSeek Harness Web GUI URL: "{{webUrl}}".',
+          'Current Cantilune Web GUI URL: "{{webUrl}}".')) as typeof record
     }
     if (isTimeContextReading(record)) {
       record = mapJsonStringValues(record, tokenizeTimeContextReading) as typeof record

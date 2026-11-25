@@ -5707,6 +5707,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Space-chat Service Definition.',
     methods: [
       {
+        signature: 'handoffRun(messageId: ChatMessageId, resident: ResidentId, actor: MemberRef): Promise<ChatDelivery>',
+        description: 'Queue the original channel request for another channel resident through its matching duty.',
+        parameters: [{ name: 'messageId', description: 'stored channel request.' }, { name: 'resident', description: 'recipient of the handoff.' }, { name: 'actor', description: 'human channel member operating the run.' }],
+        returns: 'the actual admission result for the recipient.',
+      },
+      {
         signature: 'createChannel(request: CreateChannelRequest): Promise<ChatChannel>',
         description: 'Store a channel.',
         parameters: [{ name: 'request', description: 'scope, members, and optional circle projection.' }],

@@ -11,7 +11,8 @@
     "src/css-modules.d.ts"
   ],
   "exclude": [
-    "src/chat/controller.ts"
+    "src/chat/controller.ts",
+    "src/chat/run-reply.ts"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },

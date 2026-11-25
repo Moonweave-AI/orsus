@@ -35,6 +35,20 @@
 3. **补齐同一版本的跨端和条件状态。** 对最终构建重跑频道附件选择与权限、过期后保留草稿的内联提示，以及由智能体执行任务后提交、独立成员验收的全链路。外部 OAuth 成功态、远端 Space SSO 与真实账单额度需要已配置的服务和获授权的测试身份。本地 Broker 和本地邮箱的结果只覆盖各自链路。
 4. **正式数据与 QA 数据分开。** 用户原开发版的活动项目、任务和页面在清理后均读为零，回收站保留可恢复记录。后续含删除、成员移除或设置修改的测试继续使用独立的 QA 数据目录。Chat 附件的存储版本变更见[迁移指南](../../../../../docs/upgrade-guide/v0.2.1-rc.2/chat-attachment-storage/guide.zh.md)。
 
+## 2026-11-25 分支复验
+
+以上清单记录 v5 合入时的状态。下列用例在独立本地数据目录运行，可从仓库根目录复验。
+
+| 流程 | 验证结果 | 复验入口 |
+| --- | --- | --- |
+| A5 登录过期 | 1280 × 820 的 Chromium 窗口里，过期提示出现后草稿仍可见且只读。右侧登录面板可以收起。本地邮箱密码登录成功后，可在当前窗口继续编辑同一草稿。 | `apps/web/tests/account-login.e2e.ts` 中的 `keeps the draft` 用例 |
+| C5/C6 项目任务 | 在团队发送任务后，智能体执行并提交产物。待验收面板保留原运行入口。系统拒绝执行者自验和访客验收，独立成员的验收回执绑定其身份和提交版本。模型输出使用录制数据。 | `packages/api/space-controller/tests/execution.e2e.ts`、`packages/client/ui-space/tests/team-workbench.client.spec.tsx` |
+| D3 文件变更 | 9 项浏览器用例通过，覆盖历史回放、打开文件、单项与批量接受及刷新读回。工作区预期包含录制任务生成的 `app.local`，回放只对运行时元数据中两处旧产品名进行兼容。 | `apps/web/tests/changed-files-turn.e2e.ts` |
+| 频道附件 | 从原生文件选择器上传 PNG 后可在频道打开预览。下载文件与上传字节一致。移除当前成员后预览关闭，原对象 URL 也无法继续读取。 | `apps/web/tests/channel-duty.e2e.ts`、`apps/web/tests/channel-attachment.ts` |
+| D5 频道职责 | Chromium 中从频道发送请求后可见常驻智能体回复。转交会保留原回合；升级写入指定成员收件箱；冻结保存到该智能体的原始 Session。测试使用隔离 Host、真实频道与常驻成员服务，以及可重复的本地模型适配器。 | `apps/web/tests/channel-duty.e2e.ts` |
+
+可用 `pnpm run test:web <用例文件>` 运行浏览器用例。将 `DSH_ALIGNMENT_SCREENSHOTS` 设为已有目录可保存登录恢复和频道附件截图，`DSH_DUTY_SCREENSHOTS` 用于保存职责菜单、转交、升级和冻结四种状态。外部 OAuth、远端 Space SSO 和真实账单仍需单独验收。
+
 ## 构建与复验
 
 从仓库根目录运行。Web 目录选择器 overlay 用于可重复的浏览器验收。真实 Desktop 启动命令沿用仓库脚本。

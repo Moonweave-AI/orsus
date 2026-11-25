@@ -2458,13 +2458,15 @@ export class SpaceScreenStore {
    * Submit and accept the open task's newest run.
    * @param basis - why it was accepted.
    * @param pageId - explicit managed task; omitted uses the open page.
+   * @param expectedRunId - when supplied, accept only this already submitted attempt.
    * @returns Whether acceptance was saved.
    */
-  async accept(basis: string, pageId?: string): Promise<boolean> {
+  async accept(basis: string, pageId?: string, expectedRunId?: string): Promise<boolean> {
     const page = pageId === undefined ? this.page() : this.screen.snapshot?.pages.find(item => item.id === pageId)
     const run = this.screen.snapshot?.runs.find(
       item => item.taskPageId === page?.id && item.endedAt === null,
     )
+    if (expectedRunId !== undefined && (run?.id !== expectedRunId || run.phase !== 'submitted')) return false
     if (run === undefined) return false
     if (run.phase !== 'submitted') {
       const submitted = await this.api.submitRun({ runId: run.id })

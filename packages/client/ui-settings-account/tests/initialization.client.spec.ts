@@ -32,6 +32,8 @@ it.each(['accepted', 'refused', 'disconnected', 'pending', 'identity-only', 'unk
   let operations: AccountSectionInjected | undefined
   const ctx = {
     effect: (install: () => (() => void) | undefined) => { const dispose = install(); if (dispose) disposers.push(dispose) },
+    // This composition does not provide the optional Space and conversation services.
+    inject: () => {},
     locale: { register: () => () => {}, bind: () => (key: string) => key, getSnapshot: () => ({ active: 'en' }) },
     configForms: {
       get: () => ({ subscribe: () => () => {}, getSnapshot: () => ({ status: 'loading', value: undefined }) }),

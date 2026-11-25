@@ -1,5 +1,9 @@
-# This transcript includes the no-desktop state on every test platform, so the
-# card header stays a label and rows preview in the Sidebar.
+# Exercise in-app review without depending on a native desktop.
 - id: session-controller
   config:
     nativeOpen: false
+
+# Replay the recorded filesystem-only conversation without the newer native
+# Space product context. Workspace review still runs through the shipped Host.
+- id: space-controller
+  disabled: true

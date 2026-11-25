@@ -12,6 +12,8 @@
 .properties dd { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .properties dd > [aria-hidden='true'] { width: 22px; height: 22px; font-size: 13px; }
 .peekFooter { flex: none; display: grid; gap: 8px; padding: 12px 20px; border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.liveRun { display: flex; min-width: 0; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; }
+.liveRun > button { flex: none; }
 .reviewArea, .manualAcceptance { flex-basis: 100%; min-width: 0; }
 .manualAcceptance > summary { display: flex; align-items: center; gap: 6px; width: fit-content; list-style: none; color: var(--dsw-alias-label-secondary); cursor: pointer; }
 .manualAcceptance > summary::-webkit-details-marker { display: none; }

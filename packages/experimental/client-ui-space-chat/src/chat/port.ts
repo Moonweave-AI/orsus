@@ -8,7 +8,8 @@ import type {
   ChatAttachmentRequest, ChatFileInput, ChatReferencesRequest, ChatReferencesResult, ChatChannelList, ChatChannelView,
   ChatConvertRequest, ChatConvertResult, ChatCreateChannelRequest,
   ChatEscalateRequest, ChatEscalateResult, ChatFreezeRequest, ChatFreezeResult, ChatPostRequest, ChatPostResult,
-  ChatMarkReadRequest, ChatMarkReadResult, ChatReassignRequest, ChatReassignResult, ChatTimeline, ChatTimelineRequest,
+  ChatMarkReadRequest, ChatMarkReadResult, ChatReassignRequest, ChatReassignResult, ChatRunReply, ChatRunReplyRequest,
+  ChatTimeline, ChatTimelineRequest,
 } from './types.ts'
 
 /** Client-side view of the `chatPage` Remote namespace. */
@@ -35,6 +36,14 @@ export interface SpaceChatPort {
    * @returns the timeline, or the failure the controller reported.
    */
   getTimeline(request: ChatTimelineRequest, signal?: AbortSignal): Promise<RemoteResult<ChatTimeline>>
+
+  /**
+   * Read assistant output attributed to one authorized channel message.
+   * @param request - channel, message, and delivered Session.
+   * @param signal - cancels the storage read.
+   * @returns completed text or its current availability.
+   */
+  getRunReply?(request: ChatRunReplyRequest, signal?: AbortSignal): Promise<RemoteResult<ChatRunReply>>
 
   /**
    * Advance the member's read position through a delivered channel message.

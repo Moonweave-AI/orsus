@@ -11,7 +11,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { Clock, TimerHandle } from '@moonweaveai/dsh-util-time'
 import { classifyTopicKey, type ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
-import type { AutonomyLevel, Charter, DutyId, MemberRef, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import { TopicKey, type AutonomyLevel, type Charter, type DutyId, type MemberRef, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { DutyError } from './errors.ts'
 import { routeTriggerEvent, type CandidateDuty } from './routing.ts'
 import { evaluateRuleFilter, type DutyRuleState, type RuleFilterResult } from './rule-filter.ts'
@@ -443,7 +443,10 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       await this.recordLedgerEntry(event, residentId, duty.id, stageOutcomes, startTimeMs, decision, triageRef)
       return decision
     }
-    const topicKey = triageTopicKey ?? deriveTopicKey(currentDuty.topicKey.template, event, duty.id)
+    const channel = event.kind === 'chat' && event.origin.source === 'space-chat' ? event.origin.ref : undefined
+    const topicKey = channel === undefined
+      ? triageTopicKey ?? deriveTopicKey(currentDuty.topicKey.template, event, duty.id)
+      : TopicKey(`chat:${channel}`)
     const topic = classifyTopicKey(topicKey)
     if (!topic.valid || topic.kind !== 'work') {
       const message = 'Duty admission requires a work thread topic.'

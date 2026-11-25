@@ -34,6 +34,17 @@ export function MessageAttachments({ channelId, messageId, files, port, accessSi
     const signal = accessSignal === undefined ? request.signal : AbortSignal.any([request.signal, accessSignal])
     if (signal.aborted) return
     let url: string | undefined
+    const revoke = () => {
+      if (url === undefined) return
+      URL.revokeObjectURL(url)
+      url = undefined
+    }
+    const closeOnRevocation = () => {
+      revoke()
+      setSelected(undefined)
+      setView(undefined)
+    }
+    accessSignal?.addEventListener('abort', closeOnRevocation, { once: true })
     const fail = (problem: Notice): void => { if (!signal.aborted) setView({ id: selected.id, problem }) }
     void port.getAttachment({ channelId, messageId, attachmentId: selected.id }, signal).then((response) => {
       if (signal.aborted) return
@@ -45,15 +56,16 @@ export function MessageAttachments({ channelId, messageId, files, port, accessSi
       setView({ id: selected.id, url, name: fileName, image })
     }).catch(() => { fail({ key: 'composer.filesFailed' }) })
     return () => {
+      accessSignal?.removeEventListener('abort', closeOnRevocation)
       request.abort()
-      if (url !== undefined) URL.revokeObjectURL(url)
+      revoke()
     }
   }, [accessSignal, channelId, messageId, port, selected])
 
   return <>
     <ul className={css.messageAttachments} aria-label={t('composer.attachments')}>
       {files.map(file => <li key={file.id}>
-        <Button variant="outline" size="sm" icon={<IconPaperclipOutlineRegular size={14} />}
+        <Button variant="ghost" size="sm" icon={<IconPaperclipOutlineRegular size={14} />}
           aria-label={t('composer.openAttachment', { name: file.fileName })}
           onClick={() => { setView(undefined); setSelected(file) }}>{file.fileName}</Button>
       </li>)}

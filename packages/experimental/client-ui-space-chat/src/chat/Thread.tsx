@@ -5,7 +5,7 @@ import type { ChatRunTarget, RunOwner } from './NativeRun.tsx'
 import { Composer } from './Composer.tsx'
 import { ChatAvatar, ChatSkeleton } from './ChatPlaceholders.tsx'
 import { ReferencePicker, type ChatDraftReference } from './ReferencePicker.tsx'
-import { Message } from './Message.tsx'
+import { Message, RunActions } from './Message.tsx'
 import { failureNotice, mentionRuns, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
 import { CHAT_MAX_ATTACHMENTS, CHAT_MAX_ATTACHMENT_BYTES } from './types.ts'
@@ -317,6 +317,9 @@ export function Thread({
                             <Button size="sm" onClick={() => { setOpenedRun(target) }}>{t('run.open')}</Button>
                           </div>
                           {renderRun({ ...target, region: 'transcript' })}
+                          {run.canManage || run.frozenReason !== undefined
+                            ? <RunActions run={run} message={message} channel={channel} port={port} t={t}
+                              onChanged={reload} accessSignal={accessSignal} /> : null}
                         </section>
                       })}
                     />

@@ -24,6 +24,8 @@
     "apps/web/tests/space-document-editing.e2e.ts",
     "apps/web/tests/team-navigation.e2e.ts",
     "apps/web/tests/org-remotes.e2e.ts",
+    "apps/web/tests/channel-duty.e2e.ts",
+    "apps/web/tests/channel-attachment.ts",
     "apps/web/tests/organization-chart.e2e.ts",
     "apps/web/tests/native-project-chat.e2e.ts",
     "apps/web/tests/feed.e2e.ts",

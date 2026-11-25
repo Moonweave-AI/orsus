@@ -215,12 +215,12 @@ export function apply(ctx: Context): void {
       source: desktop ? 'desktop' : 'web',
     }
   }
-  const begin = async (request: (origin: string, source: 'web' | 'desktop') => Promise<AccountView>): Promise<void> => {
+  const begin = async (browserHandoff: boolean, request: (origin: string, source: 'web' | 'desktop') => Promise<AccountView>): Promise<void> => {
     publish({ ...snapshot, loginVisible: true, loginFailed: false })
     const { origin, source } = callbackOrigin()
     const call = () => request(origin, source)
     try {
-      if (desktop) await call()
+      if (desktop || !browserHandoff) await call()
       else await browser.start(call, () => snapshot.view)
     } catch (error) {
       publish({ ...snapshot, loginFailed: true })
@@ -229,7 +229,6 @@ export function apply(ctx: Context): void {
   }
   const operations: AccountSectionInjected = {
     avatarFailed: (value) => { avatar.failed(value) },
-    subscribeSessionExpired: listener => ctx.remote.$on('cantilune-account/session-expired', listener),
     subscribeModelSignInRequired: listener => ctx.remote.$on('cantilune-account/model-sign-in-required', listener),
     ...nativePlatform === undefined ? {} : { openPlatformPage: platformPageOpener(refreshAccount) },
     refreshAccount,
@@ -278,14 +277,14 @@ export function apply(ctx: Context): void {
       },
     },
     async start() {
-      await begin(async (origin, source) => {
+      await begin(true, async (origin, source) => {
         const result = await ctx.remote.account.startSignIn(client(), origin, source)
         if (!result.ok) throw new Error('account start failed')
         return result.value
       })
     },
     async registerAccount(email, password) {
-      await begin(async (origin, source) => {
+      await begin(false, async (origin, source) => {
         const result = await ctx.remote.account.register(client(), origin, source, email, password)
         if (!result.ok) throw new Error('account register failed')
         return result.value
@@ -293,7 +292,7 @@ export function apply(ctx: Context): void {
     },
     async signInWithPassword(email, password) {
       let retry: number | undefined
-      await begin(async (origin, source) => {
+      await begin(false, async (origin, source) => {
         const result = await ctx.remote.account.signInWithPassword(client(), origin, source, email, password)
         if (!result.ok) throw new Error('account sign-in failed')
         retry = result.value.passwordRetryAfterSeconds
@@ -313,7 +312,7 @@ export function apply(ctx: Context): void {
       },
     },
     async startOAuth(provider, intent) {
-      await begin(async (origin, source) => {
+      await begin(true, async (origin, source) => {
         const result = await ctx.remote.account.startOAuth(client(), origin, source, provider, intent)
         if (!result.ok) throw new Error('account provider sign-in failed')
         return result.value

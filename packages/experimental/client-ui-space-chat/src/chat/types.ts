@@ -14,7 +14,29 @@ export interface ChatRunView {
   readonly resident: ChatMemberView
   /** The direct channel Session may take the approval seat. */
   readonly canApprove: boolean
+  /** True for a viewer who can operate this resident's channel Session. */
+  readonly canManage?: boolean
+  /** Persistent reason when the resident Session is frozen. */
+  readonly frozenReason?: string
+  /** This Host serves a channel-scoped reply without exposing the full resident history. */
+  readonly scopedReply?: true
 }
+
+/** Identifies the exact native Session delivered for a message in its channel. */
+export interface ChatRunIdentity {
+  readonly channelId: string
+  readonly sessionId: string
+}
+
+/** Exact stored channel message and associated resident Session. */
+export interface ChatRunReplyRequest extends ChatRunIdentity {
+  readonly messageId: string
+}
+
+/** Completed assistant text from a turn opened by this message, or its current availability. */
+export type ChatRunReply =
+  | { readonly status: 'pending' | 'unavailable' }
+  | { readonly status: 'ready'; readonly markdown: string }
 
 /** A human or a resident, named for display. */
 export interface ChatMemberView {
@@ -283,6 +305,8 @@ export interface ChatReassignRequest {
   readonly messageId: string
   /** Resident who becomes the owner. */
   readonly residentId: string
+  /** Act on a native Session instead of the message's projected envelope. */
+  readonly run?: ChatRunIdentity
 }
 
 /** Failure of the linked task write after the handoff was sent. */
@@ -301,6 +325,7 @@ export type ChatReassignResult =
   | { readonly taskWrite: 'not-linked' }
   | { readonly taskWrite: 'assigned'; readonly taskId: string }
   | { readonly taskWrite: 'failed'; readonly taskId: string; readonly taskError: ChatTaskWriteFailure }
+  | { readonly taskWrite: 'channel'; readonly delivery: ChatDeliveryView }
 
 /** Request to freeze a card's bus thread. */
 export interface ChatFreezeRequest {
@@ -308,12 +333,16 @@ export interface ChatFreezeRequest {
   readonly messageId: string
   /** Why the thread is frozen. */
   readonly reason: string
+  /** Act on a native Session instead of the message's projected envelope. */
+  readonly run?: ChatRunIdentity
 }
 
 /** Request to escalate a card. */
 export interface ChatEscalateRequest {
   /** Projected message to act on. */
   readonly messageId: string
+  /** Act on a native Session instead of the message's projected envelope. */
+  readonly run?: ChatRunIdentity
 }
 
 /** Result of freezing: the thread state after the action. */

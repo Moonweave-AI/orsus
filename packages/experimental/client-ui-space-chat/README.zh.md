@@ -40,7 +40,7 @@ kind: "package-reference"
 | 提供方 | 提供内容 |
 |---|---|
 | Host | 下列 Remote 路由，由 `chatPage` 下的 `SpaceChatController` 提供，每条只为已核验的空间成员 Peer 执行。 |
-| `space-peer-auth` | 成员的证明。它的一元允许列表恰好列出 `chatPage/listChannels`、`chatPage/createChannel`、`chatPage/getTimeline`、`chatPage/post`、`chatPage/convertToTask`、`chatPage/reassign`、`chatPage/freeze` 和 `chatPage/escalate`。调用其他路由不会携带证明。 |
+| `space-peer-auth` | 成员的证明。它的一元允许列表恰好列出 `chatPage/listChannels`、`chatPage/createChannel`、`chatPage/getTimeline`、`chatPage/getRunReply`、`chatPage/getAttachment`、`chatPage/listReferences`、`chatPage/post`、`chatPage/convertToTask`、`chatPage/reassign`、`chatPage/freeze` 和 `chatPage/escalate`。调用其他路由不会携带证明。 |
 | `space-chat` | 频道、成员校验、送达结果、卡片操作和幂等转换。Host 控制器检查新频道的范围，并在调用者所在空间查找受邀成员。 |
 | `agent-bus` 与 `org` | 卡片背后的信封和线程，以及频道和卡片目标显示用的圈子名称。 |
 | `resident` 与空间注册表 | 常驻智能体和 principal 的显示名。 |
@@ -79,7 +79,7 @@ kind: "package-reference"
 
 ### 页面显示内容
 
-在本地产品会话中，已投递的消息可以显示频道专属常驻智能体会话中的原生对话轮次。「打开运行」在侧边面板显示同一对话的输出。频道关联会话中的待审批事项会占用输入区，作出决定前重新验证当前频道访问权限及该消息的投递记录。
+职责投递后，频道显示常驻智能体会话中对应原消息已经完成的 Markdown 回复。「打开运行」在侧边面板显示该回复。混有其他用户或频道输入的轮次不会显示。完整历史、推理和工具原始输出保留在会话中。频道关联会话中的待审批事项会占用输入区，作出决定前重新验证当前频道访问权限及该消息的投递记录。「智能体操作」要求操作者可编辑该常驻成员的人设页面。「重新分配」让另一个频道智能体经职责准入接收原请求，并保留原有记录。「升级」把原请求送到章程指定的有效频道成员的收件箱。「冻结」限制当前会话继续运行，并保留已排队的输入。
 
 频道栏提供新建和刷新操作。通过侧边面板填写频道名称和主题，并选择 Space 中的活跃成员。选中频道后，消息按本地日期分组，时间线独立滚动，编辑框固定在其下方。点击标题栏中的头像打开成员名单。
 

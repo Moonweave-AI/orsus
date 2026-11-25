@@ -47,7 +47,7 @@ export class SpaceChat implements SpaceChatService {
    * @param clock - clock for timestamps.
    * @param createId - id source. The service prefixes channel and message ids.
    * @param taskStore - Space task create and owner change, when mounted.
-   * @param duties - optional duty admission. When mounted, it gates every resident delivery.
+   * @param duties - duty admission or a resolver for the currently mounted service. It gates every resident delivery when present.
    * @param report - receives each contained failure (delivery, task write, backlink write) that is also in the result.
    */
   constructor(
@@ -59,7 +59,7 @@ export class SpaceChat implements SpaceChatService {
     private readonly clock: Clock,
     private readonly createId: () => string,
     private readonly taskStore: ChatTaskStore | undefined,
-    private readonly duties: DutyService | undefined,
+    private readonly duties: DutyService | (() => DutyService | undefined) | undefined,
     private readonly report: (error: unknown) => void,
   ) {}
 
@@ -116,7 +116,11 @@ export class SpaceChat implements SpaceChatService {
       ...(attachments?.length ? { attachments } : {}),
       createdAt: this.clock.now().getTime(),
     }
-    const known = new Set(this.residents.list().filter(resident => resident.state !== 'archived').map(resident => resident.id))
+    const known = new Set(channel.members.flatMap((member) => {
+      if (member.kind !== 'agent') return []
+      const resident = this.residents.get(member.resident)
+      return resident !== undefined && resident.state !== 'archived' ? [member.resident] : []
+    }))
     const mentioned = mentionedResidents(content, known)
     const covered = respondResidents(this.residents, channel)
     const notAuthor = (id: ResidentId): boolean => author.kind !== 'agent' || author.resident !== id
@@ -245,6 +249,30 @@ export class SpaceChat implements SpaceChatService {
       return { receipt, thread: receipt.thread, taskId, taskWrite: 'failed', taskError }
     }
     return { receipt, thread: receipt.thread, taskId, taskWrite: 'assigned' }
+  }
+
+  async handoffRun(messageId: ChatMessageId, resident: ResidentId, actor: MemberRef): Promise<ChatDelivery> {
+    this.assertRunning()
+    this.assertHuman(actor)
+    const message = this.requireMessage(messageId)
+    const channel = this.requireChannel(message.channelId)
+    this.assertMember(channel, actor)
+    const recipient = this.residents.get(resident)
+    const duty = recipient?.state === 'archived' ? undefined : recipient?.charter.duties.find(spec => dutyCoversChannel(spec, channel))
+    if (duty === undefined || !isMember(channel, { kind: 'agent', resident })) {
+      return { status: 'skipped', resident, reason: 'no-route' }
+    }
+    if (message.runs?.some(run => run.resident === resident)) {
+      return { status: 'skipped', resident, reason: 'duplicate' }
+    }
+    const delivery = await this.deliverResident(message, channel, resident, false, duty.id)
+    if (delivery.status === 'delivered') {
+      const { sessionId, via } = delivery
+      await this.messageDomain.table('message').update(message.id, current => current.runs?.some(run => run.resident === resident)
+        ? current
+        : { ...current, runs: [...(current.runs ?? []), { resident, sessionId, via }] })
+    }
+    return delivery
   }
 
   async freeze(messageId: ChatMessageId, reason: string, actor: MemberRef): Promise<BusThread> {
@@ -424,8 +452,9 @@ export class SpaceChat implements SpaceChatService {
     channel: ChatChannel,
     resident: ResidentId,
     mentioned: boolean,
+    targetDutyId?: DutySpec['id'],
   ): Promise<ChatDelivery> {
-    const duties = this.duties
+    const duties = typeof this.duties === 'function' ? this.duties() : this.duties
     if (duties === undefined) {
       return mentioned
         ? this.deliverDirect(message, resident)
@@ -433,7 +462,8 @@ export class SpaceChat implements SpaceChatService {
     }
     let decision: AdmissionDecision
     try {
-      decision = await duties.deliver(this.triggerForResident(message, channel, resident))
+      const event = this.triggerForResident(message, channel, resident)
+      decision = await duties.deliver(targetDutyId === undefined ? event : { ...event, targetDutyId })
     } catch (error: unknown) {
       return this.failed(resident, 'admission', 'unknown', error)
     }
@@ -563,8 +593,10 @@ function mentionedResidents(content: string, known: ReadonlySet<string>): Reside
 
 function respondResidents(residents: ResidentService, channel: ChatChannel): ResidentId[] {
   const ids: ResidentId[] = []
-  for (const resident of residents.list()) {
-    if (resident.state === 'archived') continue
+  for (const member of channel.members) {
+    if (member.kind !== 'agent') continue
+    const resident = residents.get(member.resident)
+    if (resident === undefined || resident.state === 'archived') continue
     if (resident.charter.duties.some(duty => dutyCoversChannel(duty, channel))) ids.push(resident.id)
   }
   return ids
