@@ -4,7 +4,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-resident/client'
 import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
-import { Avatar, AvatarStack, Button, EmptyState, IconPlusOutlineRegular, Input, PageFrame, Pill, SegmentedControl, Sheet, Tag } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, AvatarStack, Button, EmptyState, IconChevronDownOutlineRegular, IconPlusOutlineRegular, Input, PageFrame, Pill, SegmentedControl, Sheet, Tag } from '@moonweaveai/dsh-client-ui-primitives'
 import { failureKey, formatDate, STATE_TONE, transportFailureKey, type WorkforceTranslate } from './model.ts'
 import type { WorkforceKey } from './locales.ts'
 import type { WorkforcePort } from './port.ts'
@@ -133,14 +133,22 @@ function Directory({
           <div className={css.directoryFilterTail}>
             <SegmentedControl<Layout> id="org-directory-layout" value={layout} label={t('directory.view')} onChange={setLayout}
               options={[{ value: 'cards', label: t('directory.cards') }, { value: 'table', label: t('directory.table') }]} />
-            <select className={css.select} aria-label={t('field.circle')} value={circleId} onChange={(event) => { setCircleId(event.target.value) }}>
-              <option value="">{t('directory.allCircles')}</option>
-              {circles.map(circle => <option key={circle.id} value={circle.id}>{circle.name}</option>)}
-            </select>
-            <select className={css.select} aria-label={t('directory.status')} value={status} onChange={(event) => { setStatus(event.target.value) }}>
-              <option value="">{t('directory.allStates')}</option>
-              {states.map(state => <option key={state} value={state}>{t(`state.${state}`)}</option>)}
-            </select>
+            <div className={css.directorySelects}>
+              <span className={css.directorySelect}>
+                <select className={css.select} aria-label={t('field.circle')} value={circleId} onChange={(event) => { setCircleId(event.target.value) }}>
+                  <option value="">{t('directory.allCircles')}</option>
+                  {circles.map(circle => <option key={circle.id} value={circle.id}>{circle.name}</option>)}
+                </select>
+                <IconChevronDownOutlineRegular size={12} aria-hidden="true" />
+              </span>
+              <span className={css.directorySelect}>
+                <select className={css.select} aria-label={t('directory.status')} value={status} onChange={(event) => { setStatus(event.target.value) }}>
+                  <option value="">{t('directory.allStates')}</option>
+                  {states.map(state => <option key={state} value={state}>{t(`state.${state}`)}</option>)}
+                </select>
+                <IconChevronDownOutlineRegular size={12} aria-hidden="true" />
+              </span>
+            </div>
           </div>
         </div>
         {filtered.length === 0 ? <EmptyState illustration={rows.length === 0 ? 'people' : 'search-none'}

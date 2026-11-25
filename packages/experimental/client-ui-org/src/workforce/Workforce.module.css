@@ -416,7 +416,27 @@ button.row[aria-current='true'], button.row[aria-expanded='true'] { background: 
 .directoryFilters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px 12px; }
 .directoryFilters > span { flex: 0 1 210px; }
 .directoryFilters input { width: 100%; }
-.directoryFilters .select { width: auto; max-width: 180px; }
+.directorySelects { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.directorySelect { position: relative; display: inline-flex; min-width: 0; max-width: 180px; }
+.directorySelect .select {
+  appearance: none;
+  height: var(--dsx-h-md);
+  padding-block: 0;
+  padding-inline: 10px 28px;
+  font: var(--dsx-type-meta);
+  color: var(--dsw-alias-label-secondary);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.directorySelect .select:hover,
+.directorySelect .select:focus-visible { color: var(--dsw-alias-label-primary); }
+.directorySelect > svg {
+  position: absolute;
+  inset-inline-end: 9px;
+  align-self: center;
+  color: var(--dsw-alias-label-secondary);
+  pointer-events: none;
+}
 .directoryFilterTail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
 .filterCount { color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
 .personTop { display: flex; align-items: flex-start; justify-content: space-between; width: 100%; gap: 8px; }
