@@ -43,7 +43,7 @@ function openRunAction(action: string, scripted = port()) {
     onChanged={vi.fn()} onOpen={vi.fn()}>Reply</ChannelRun>)
   const trigger = button(en['run.actions'])
   fireEvent.click(trigger)
-  fireEvent.click(screen.getByRole('menuitem', { name: action, exact: true }))
+  fireEvent.click(screen.getByRole('menuitem', { name: action }))
   return { trigger, scripted }
 }
 
