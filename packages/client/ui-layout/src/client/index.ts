@@ -4,7 +4,8 @@
  * child slots (declaration = exclusive render authority), seats the
  * layout store (panel geometry), and wires the panel-action service face.
  * ctx.layout selects the main panel and controls column geometry; Session
- * selection belongs to the Session Controller. A second effect seats the theme
+ * selection belongs to the Session Controller. ctx.breadcrumbs, ctx.sidePeek and
+ * ctx.rightPanel share that lifetime. A second effect seats the theme
  * presenter, which projects ctx.theme snapshots onto document.body.
  */
 import type { Context as ClientContext } from '@moonweaveai/cordis'
@@ -13,10 +14,14 @@ import type {} from '@moonweaveai/dsh-client-locale/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
 import type {} from '@moonweaveai/dsh-client-ui-session/client'
 import type {} from '@moonweaveai/dsh-client-ui-theme/client'
-import { resolveSlotLabel, type HostObservable, type SlotMap, type SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
+import { resolveSlotLabel, type HostObservable, type SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { MainPanelId, PanelInfo } from './service.ts'
 import type { DialogTrail } from '@moonweaveai/dsh-client-ui-primitives'
 import { AppFrame } from './AppFrame.tsx'
+import { BreadcrumbRegistry, type IBreadcrumbs } from './breadcrumbs.ts'
+import { RightPanelCoordinator, type IRightPanel } from './right-panel.ts'
+import { SidePeekController, type ISidePeek, type PeekId } from './side-peek.ts'
+import type { RightPanelHost } from '@moonweaveai/dsh-client-ui-primitives'
 import { createLayoutStore } from './stores.ts'
 import { LayoutController } from './service.ts'
 import { NavigationTrail, type DialogTrailTarget } from './navigation-trail.ts'
@@ -32,6 +37,15 @@ import { ThemePresenter } from './theme-presenter.ts'
 export { LayoutController } from './service.ts'
 export type { ILayout, MainPanelId, PanelInfo } from './service.ts'
 export type { NavigationTrail, NavigationDestination } from './navigation-trail.ts'
+export type { Crumb, IBreadcrumbs } from './breadcrumbs.ts'
+export type { IRightPanel, RightPanelKind } from './right-panel.ts'
+export type { ISidePeek, PeekDefinition, PeekId, PeekKind, PeekTarget } from './side-peek.ts'
+
+/** Owner share of one `shell.peek` body. */
+export interface PeekOwnerProps {
+  /** The previewed entity within the entry's kind. */
+  id: PeekId
+}
 
 /** Selector hook over root-scoped panel selection. */
 export type UsePanelInfo = SnapshotSelectorHook<PanelInfo>
@@ -42,6 +56,12 @@ declare module '@moonweaveai/cordis' {
     layout: import('./service.ts').ILayout
     /** Contextual navigation history shared by page and drawer owners. */
     navigationTrail: NavigationTrail
+    /** Per-panel hierarchical breadcrumb sources. */
+    breadcrumbs: IBreadcrumbs
+    /** The single side-peek stack. */
+    sidePeek: ISidePeek
+    /** Admission of at most one right-side panel. */
+    rightPanel: IRightPanel
   }
 }
 
@@ -98,6 +118,12 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
      * Session binding and remains mounted across main-panel navigation.
      */
     'shell.bottom': { kind: 'single'; scope: 'root' }
+    /**
+     * Side-peek bodies, one entry per kind; the key is the `PeekKind` its owner
+     * also registers on `ctx.sidePeek`. The frame renders only the top entry,
+     * over the current panel; no main panel mounts a second time.
+     */
+    'shell.peek': { kind: 'keyed'; scope: 'root'; owner: PeekOwnerProps }
     /** Account or workspace notices in the center column above the active panel. */
     'shell.notice': { kind: 'list'; scope: 'root' }
     /**
@@ -198,8 +224,27 @@ export function apply(ctx: ClientContext): void {
       getSnapshot: () => instance.getSnapshot().panelInfo,
       subscribe: listener => instance.subscribe(listener),
     }
+    const rightPanel = new RightPanelCoordinator()
+    const sidePeek = new SidePeekController(rightPanel, kind =>
+      ctx.slots.entries('shell.peek').some(entry => entry.options.key === kind))
     const layout = new LayoutController(instance.actions, id =>
-      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo)
+      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, () => { sidePeek.navigated() })
+    const breadcrumbs = new BreadcrumbRegistry(panelInfo)
+    const disposeBreadcrumbs = ctx.reflect.provide('breadcrumbs', breadcrumbs)
+    const disposeRightPanel = ctx.reflect.provide('rightPanel', rightPanel)
+    const disposeSidePeek = ctx.reflect.provide('sidePeek', sidePeek)
+    // The peek has no 'connection/reset' listener: that event also follows a
+    // reconnect as the same identity, and discarding would lose drafts.
+    const rightPanelHost: RightPanelHost = {
+      occupied: () => rightPanel.holder() !== undefined,
+      claim: requestClose => rightPanel.claim('sheet', requestClose),
+    }
+    const peekCommands = {
+      backPeek: () => sidePeek.back(),
+      closePeek: () => sidePeek.close(),
+      expandPeek: () => sidePeek.expand(),
+      guardPeek: (requestClose: () => boolean) => sidePeek.guard(requestClose),
+    }
     const dialogCommands: Pick<DialogTrail, 'register' | 'rename'> = {
       register: trail.registerDialog.bind(trail),
       rename: trail.renameDialog.bind(trail),
@@ -207,7 +252,7 @@ export function apply(ctx: ClientContext): void {
     const returnFromDialog = (target: DialogTrailTarget): Promise<void> => trail.returnFromDialog(target)
     // The optional sidebar occupant declares this leaf slot. The frame can
     // inspect its winning rows without requiring the occupant to load.
-    const panelListSlot = 'sidebar.panellist' as keyof SlotMap & string
+    const panelListSlot = 'sidebar.panellist' as Parameters<typeof ctx.slots.entriesOfSlot>[0]
     const getPanelTrailLabel = (id: MainPanelId): string | undefined =>
       resolveSlotLabel(ctx.slots.entriesOfSlot(panelListSlot).find(entry => entry.options.id === id)?.options.label)
     const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
@@ -218,6 +263,7 @@ export function apply(ctx: ClientContext): void {
       children: {
         'sidebar': { kind: 'single', scope: 'root' },
         'main': { kind: 'keyed', scope: 'root' },
+        'shell.peek': { kind: 'keyed', scope: 'root' },
         'rightbar': { kind: 'single', scope: 'root' },
         'shell.bottom': { kind: 'single', scope: 'root' },
         'shell.notice': { kind: 'list', scope: 'root' },
@@ -226,7 +272,12 @@ export function apply(ctx: ClientContext): void {
       },
       store,
       inject: () => ({
-        hooks: { trail, dialogTrail: trail.dialogTrail, connectionState: connection.state },
+        hooks: {
+          trail, dialogTrail: trail.dialogTrail, connectionState: connection.state,
+          breadcrumbs: breadcrumbs.current, sidePeek: sidePeek.view,
+        },
+        rightPanelHost,
+        ...peekCommands,
         reconnectHost: () => { connection.reconnect() },
         returnTo: (id: string) => trail.returnTo(id),
         trailText: t,
@@ -248,9 +299,16 @@ export function apply(ctx: ClientContext): void {
       resolve: () => ({ status: 'handled', run: () => { layout.toggleSidebar() } }),
     })
     const disposePanels = ctx.slots.subscribe('main', retainMainPanels)
+    const disposePeekBodies = ctx.slots.subscribe('shell.peek', () => { sidePeek.retain() })
     retainMainPanels()
     return () => {
       stopReset()
+      disposePeekBodies()
+      sidePeek.reset()
+      breadcrumbs.dispose()
+      void disposeSidePeek()
+      void disposeRightPanel()
+      void disposeBreadcrumbs()
       trail.clear()
       void disposeTrail()
       disposeShortcut()

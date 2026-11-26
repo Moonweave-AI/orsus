@@ -1,13 +1,15 @@
-import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react'
+import { useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEventHandler, ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import clsx from 'clsx'
-import { IconCloseOutlineRegular } from './icons/index.tsx'
+import { IconChevronLeftOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import { useModalLayer } from './useModalLayer.ts'
 import { DialogTrailContext } from './DialogTrailContext.ts'
+import { RightPanelContext } from './RightPanelContext.ts'
+import { SidePeekContext } from './SidePeekContext.ts'
+import { useRightPanelClaim } from './useRightPanelClaim.ts'
+import { DialogScopeContext, dismissNested, lendShortcutScope, refreshShortcutScope } from './dialog-nesting.ts'
 import css from './Modal.module.css'
-
-const ParentDialog = createContext<string | undefined>(undefined)
 
 interface ModalBaseProps {
   open: boolean
@@ -31,6 +33,18 @@ type ModalProps = ModalBaseProps & (
 
 /**
  * Render a centered, body-portaled modal over a blurred page mask.
+ *
+ * `placement="end"` renders a trailing-edge sheet. Under a {@link RightPanelContext}
+ * a top-level sheet holds the single right panel: it asks the current holder to
+ * close first and calls its own `onClose` without rendering when the holder
+ * refuses. Inside a {@link SidePeekContext} the sheet instead renders as a
+ * region covering the peek body, with a back button named by `closeLabel`.
+ *
+ * A dialog rendered inside another one stacks above it, also when both mount
+ * together. A dismissal requested by the right panel, the peek or the navigation
+ * trail asks nested dialogs first, deepest and newest first; if one stays open,
+ * the enclosing `onClose` is not called. An owner that clears `open` itself is
+ * not asked.
  * @param props.open - whether the dialog is showing.
  * @param props.onClose - application close command, Escape, or mask click; while a menu is open inside the
  * dialog, Escape belongs to that menu first.
@@ -54,27 +68,101 @@ export function Modal({
   onKeyDownCapture, headless = false, backdropBlur = true, shortcutModal, placement = 'center',
 }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null)
-  useModalLayer(dialog, open, onClose)
-  const trail = useContext(DialogTrailContext)
-  const parent = useContext(ParentDialog)
+  const rightPanel = useContext(RightPanelContext)
+  const peek = useContext(SidePeekContext)
+  const trailHost = useContext(DialogTrailContext)
+  const enclosing = useContext(DialogScopeContext)
   const id = `dialog:${useId()}`
+  const inline = placement === 'end' && peek !== undefined
+  const trail = inline ? undefined : trailHost
   const current = useRef({ title, onClose })
   useLayoutEffect(() => { current.current = { title, onClose } }, [title, onClose])
+  const nested = useRef(new Set<() => boolean>()).current
+  const requestClose = useCallback((): boolean => {
+    if (!dismissNested(nested)) return false
+    flushSync(() => { current.current.onClose() })
+    return dialog.current === null || !dialog.current.isConnected
+  }, [nested])
+  const admitted = useRightPanelClaim(
+    placement === 'end' && !inline && enclosing === undefined ? rightPanel : undefined,
+    open, requestClose, () => { current.current.onClose() },
+  )
+  const target = inline ? peek.body : document.body
+  const visible = admitted && target !== null && enclosing?.attached !== false
+  useModalLayer(dialog, visible, onClose)
+  const [attached, setAttached] = useState(false)
   useLayoutEffect(() => {
-    if (!open || trail === undefined) return
-    return trail.register(id, current.current.title, () => {
-      flushSync(() => current.current.onClose())
-      return dialog.current === null || !dialog.current.isConnected
-    }, parent)
-  }, [id, open, parent, trail])
+    if (!visible) return
+    setAttached(true)
+    return () => { setAttached(false) }
+  }, [visible])
+  // The enclosing dialog asks its nested ones; the peek asks only the outermost.
+  const enclosingNested = enclosing?.nested
+  const guard = enclosingNested === undefined ? peek?.guard : undefined
   useLayoutEffect(() => {
-    if (open) trail?.rename(id, title)
-  }, [id, open, title, trail])
+    if (!visible) return
+    if (enclosingNested === undefined) return guard?.(requestClose)
+    enclosingNested.add(requestClose)
+    return () => { enclosingNested.delete(requestClose) }
+  }, [visible, enclosingNested, guard, requestClose])
+  useLayoutEffect(() => {
+    if (visible && inline && dialog.current !== null) return lendShortcutScope(dialog.current)
+  }, [visible, inline])
+  useLayoutEffect(() => {
+    if (visible && inline && dialog.current !== null) refreshShortcutScope(dialog.current)
+  }, [visible, inline, shortcutModal])
+  const parentTrailId = enclosing?.trailId
+  useLayoutEffect(() => {
+    if (!visible || trail === undefined) return
+    return trail.register(id, current.current.title, requestClose, parentTrailId)
+  }, [id, visible, parentTrailId, trail, requestClose])
+  const trailId = trail === undefined ? parentTrailId : id
+  const scope = useMemo(() => ({ trailId, attached, nested }), [trailId, attached, nested])
+  useLayoutEffect(() => {
+    if (visible) trail?.rename(id, title)
+  }, [id, visible, title, trail])
 
-  if (!open) return null
+  if (!visible) return null
   const heading = <h2 className={css.title}>{title}</h2>
+  const detail = description !== undefined && description !== '' && <p className={css.description}>{description}</p>
+  const bodyContent = children !== undefined && <div className={css.body}>{children}</div>
+  const actions = footer !== undefined && <div className={css.footer}>{footer}</div>
 
-  return createPortal((
+  if (inline) {
+    return createPortal((
+      <div
+        ref={dialog}
+        tabIndex={-1}
+        data-shortcut-modal={shortcutModal}
+        className={clsx(css.inline, className)}
+        role="region"
+        aria-label={title}
+        onKeyDownCapture={onKeyDownCapture}
+      >
+        <DialogScopeContext.Provider value={scope}>
+          {headless
+            ? children
+            : (
+              <>
+                <div className={clsx(css.content, contentClassName)}>
+                  <div className={css.header}>
+                    <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}>
+                      <IconChevronLeftOutlineRegular size={14} />
+                    </button>
+                    {heading}
+                  </div>
+                  {detail}
+                  {bodyContent}
+                </div>
+                {actions}
+              </>
+            )}
+        </DialogScopeContext.Provider>
+      </div>
+    ), target)
+  }
+
+  const overlay = (
     <div className={css.root} data-placement={placement} role="presentation" onKeyDownCapture={onKeyDownCapture}>
       <div className={css.mask} style={backdropBlur ? undefined : { backdropFilter: 'none' }} aria-hidden="true" onClick={onClose} />
       <div
@@ -86,7 +174,7 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
       >
-        <ParentDialog.Provider value={id}>
+        <DialogScopeContext.Provider value={scope}>
           {headless
             ? <>{placement !== 'palette' && trail?.renderTrail(id)}{children}</>
             : (
@@ -98,16 +186,16 @@ export function Modal({
                       <IconCloseOutlineRegular size={14} />
                     </button>
                   </div>
-                  {description !== undefined && description !== '' && (
-                    <p className={css.description}>{description}</p>
-                  )}
-                  {children !== undefined && <div className={css.body}>{children}</div>}
+                  {detail}
+                  {bodyContent}
                 </div>
-                {footer !== undefined && <div className={css.footer}>{footer}</div>}
+                {actions}
               </>
             )}
-        </ParentDialog.Provider>
+        </DialogScopeContext.Provider>
       </div>
     </div>
-  ), document.body)
+  )
+  // A sheet opened above this overlay must not render beneath it, inside the peek.
+  return createPortal(<SidePeekContext.Provider value={undefined}>{overlay}</SidePeekContext.Provider>, target)
 }

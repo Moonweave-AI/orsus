@@ -1,0 +1,76 @@
+/** Hierarchical breadcrumb sources that panel owners derive from their current selection. */
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/dsh-client-store'
+import type { MainPanelId, PanelInfo } from './service.ts'
+
+/** One level of a hierarchy, from the navigation group down to the shown entity. */
+export interface Crumb {
+  /** Identity unique within its path. */
+  readonly id: string
+  /** Localized label, or the entity's own name. */
+  readonly label: string
+  /**
+   * Open this ancestor through its owner. A crumb without it is plain text, as
+   * a navigation group is. The bar never invokes it on the last crumb.
+   */
+  readonly select?: () => void | Promise<void>
+}
+
+/** Registration of the breadcrumb path for each main panel. */
+export interface IBreadcrumbs {
+  /**
+   * Supply the path shown while a main panel is selected.
+   * @param panelId - registered main key, or null for the Conversation.
+   * @param source - the owner's current path; its snapshot is stable between changes, and an empty path hides the bar.
+   * @returns the disposer that withdraws the source.
+   * @throws if the panel already has a source.
+   */
+  register(panelId: MainPanelId | null, source: ObservableSnapshot<readonly Crumb[]>): () => void
+}
+
+const NO_CRUMBS: readonly Crumb[] = []
+
+/** Projects the selected panel's registered path into one observable. */
+export class BreadcrumbRegistry implements IBreadcrumbs {
+  private readonly sources = new Map<MainPanelId | null, ObservableSnapshot<readonly Crumb[]>>()
+  private readonly path = createSnapshotStore<readonly Crumb[]>(NO_CRUMBS)
+  private followed: ObservableSnapshot<readonly Crumb[]> | undefined
+  private unfollow: (() => void) | undefined
+  private readonly unwatch: () => void
+  /** The selected panel's path; empty when it has no source. */
+  readonly current: ObservableSnapshot<readonly Crumb[]> = this.path
+
+  /** @param panelInfo - the layout's main-panel selection. */
+  constructor(private readonly panelInfo: ObservableSnapshot<PanelInfo>) {
+    this.unwatch = panelInfo.subscribe(() => { this.follow() })
+  }
+
+  /** Register one panel's source. */
+  register(panelId: MainPanelId | null, source: ObservableSnapshot<readonly Crumb[]>): () => void {
+    if (this.sources.has(panelId)) {
+      throw new Error(`breadcrumbs.register: panel "${panelId ?? 'conversation'}" already has a source`)
+    }
+    this.sources.set(panelId, source)
+    this.follow()
+    return () => {
+      if (this.sources.get(panelId) !== source) return
+      this.sources.delete(panelId)
+      this.follow()
+    }
+  }
+
+  /** Release subscriptions when the layout owner is unloaded. */
+  dispose(): void {
+    this.unwatch()
+    this.sources.clear()
+    this.follow()
+  }
+
+  private follow(): void {
+    const next = this.sources.get(this.panelInfo.getSnapshot().activePanelId)
+    if (next === this.followed) return
+    this.unfollow?.()
+    this.followed = next
+    this.unfollow = next?.subscribe(() => { this.path.set(next.getSnapshot()) })
+    this.path.set(next?.getSnapshot() ?? NO_CRUMBS)
+  }
+}

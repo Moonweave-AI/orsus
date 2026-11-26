@@ -12,6 +12,7 @@ import { apply as themeApply, inject as themeInject, ThemeRuntime } from '@moonw
 import { apply, inject, LayoutController } from '@moonweaveai/dsh-client-ui-layout/client'
 import { apply as nodeApply } from '@moonweaveai/dsh-client-ui-layout'
 import type { MainPanelId } from '../src/client/service.ts'
+import type { PeekId, PeekKind } from '../src/client/side-peek.ts'
 import type { createLayoutStore } from '../src/client/stores.ts'
 
 const owners = new Set<Fiber>()
@@ -153,6 +154,94 @@ describe('ui-layout client apply', () => {
     expect(pending.aborted).toBe(true)
   })
 
+  it('provides the shell services and closes the peek on navigation and body removal, not on reconnect', async () => {
+    const { ctx, slots, rendererHost } = await bench()
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    const layout = ctx.get('layout') as LayoutController
+    const sidePeek = ctx.get('sidePeek')!
+    const rightPanel = ctx.get('rightPanel')!
+    const breadcrumbs = ctx.get('breadcrumbs')!
+    expect(slots.spec('shell.peek')).toEqual({ kind: 'keyed', scope: 'root' })
+    const entry = slots.entries('root')[0]!
+    const injected = (entry.inject as () => {
+      hooks: { breadcrumbs: { getSnapshot(): unknown }; sidePeek: { getSnapshot(): { depth: number } } }
+      rightPanelHost: { occupied(): boolean; claim(close: () => boolean): (() => void) | undefined }
+      backPeek(): boolean
+      closePeek(): boolean
+      expandPeek(): Promise<void>
+      guardPeek(close: () => boolean): () => void
+    })()
+    expect(rendererHost().storeOf(entry, undefined)).toBeDefined()
+    const depth = (): number => injected.hooks.sidePeek.getSnapshot().depth
+
+    const crumbs = createSnapshotStore([{ id: 'sessions', label: 'Work sessions' }])
+    const disposeCrumbs = breadcrumbs.register(null, crumbs)
+    expect(injected.hooks.breadcrumbs.getSnapshot()).toBe(crumbs.getSnapshot())
+    disposeCrumbs()
+
+    expect(injected.rightPanelHost.occupied()).toBe(false)
+    const release = injected.rightPanelHost.claim(() => true)!
+    expect(rightPanel.holder()).toBe('sheet')
+    expect(injected.rightPanelHost.occupied()).toBe(true)
+    release()
+
+    const kind = 'task' as PeekKind
+    const target = { kind, id: 'one' as PeekId }
+    const other = { kind, id: 'two' as PeekId }
+    sidePeek.register(kind, { crumbs: () => createSnapshotStore([]), expand: () => {} })
+    expect(() => sidePeek.open(target)).toThrow('needs a definition and a shell.peek body')
+    const disposeBody = slots.register({ name: 'shell.peek', key: kind }, () => null)
+    sidePeek.open(target)
+    sidePeek.open(other)
+    expect(injected.backPeek()).toBe(true)
+    expect(depth()).toBe(1)
+    const unguard = injected.guardPeek(() => false)
+    expect(injected.closePeek()).toBe(false)
+    unguard()
+    await injected.expandPeek()
+    expect(depth()).toBe(0)
+
+    sidePeek.register('page' as PeekKind, {
+      crumbs: () => createSnapshotStore([]),
+      expand: async () => {
+        layout.selectPanel(null)
+        throw new Error('no page')
+      },
+    })
+    const disposePage = slots.register({ name: 'shell.peek', key: 'page' as PeekKind }, () => null)
+    sidePeek.open({ kind: 'page' as PeekKind, id: 'one' as PeekId })
+    await expect(injected.expandPeek()).rejects.toThrow('no page')
+    expect(depth()).toBe(1)
+    injected.closePeek()
+    disposePage()
+
+    sidePeek.open(target)
+    layout.selectPanel(null)
+    expect(depth()).toBe(0)
+    sidePeek.open(target)
+    layout.beginNavigation()
+    expect(depth()).toBe(0)
+    sidePeek.open(target)
+    // Every established generation resets, also a reconnect as the same identity; drafts stay.
+    ctx.emit('connection/reset')
+    expect(depth()).toBe(1)
+    const keepDraft = injected.guardPeek(() => false)
+    ctx.emit('connection/reset')
+    expect(depth()).toBe(1)
+    keepDraft()
+    disposeBody()
+    await vi.waitFor(() => { expect(depth()).toBe(0) })
+
+    slots.register({ name: 'shell.peek', key: kind }, () => null)
+    sidePeek.open(target)
+    await fiber.dispose()
+    expect(depth()).toBe(0)
+    expect(ctx.get('sidePeek')).toBeUndefined()
+    expect(ctx.get('rightPanel')).toBeUndefined()
+    expect(ctx.get('breadcrumbs')).toBeUndefined()
+  })
+
   it('theme presenter applies the initial snapshot, follows theme/change, and unwinds on dispose', async () => {
     const { ctx } = await bench()
     const fiber = ctx.plugin({ inject: [...inject], apply })
@@ -193,6 +282,7 @@ describe('ui-layout client apply', () => {
     expect(slots.spec('shell.bottom')).toBeUndefined()
     expect(slots.spec('shell.overlay')).toBeUndefined()
     expect(slots.spec('shell.leading')).toBeUndefined()
+    expect(slots.spec('shell.peek')).toBeUndefined()
     expect(host.root.getSnapshot().hooks.panelInfo).toBeUndefined()
     // The built-in root declaration survives entry teardown (renderer-owned).
     expect(slots.spec('root')).toEqual({ kind: 'single', scope: 'root' })

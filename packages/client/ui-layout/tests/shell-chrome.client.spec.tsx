@@ -1,0 +1,181 @@
+// @vitest-environment jsdom
+/** The hierarchy bar and the side-peek panel over real registries and real sheets. */
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { bindSnapshotSelector } from '@moonweaveai/dsh-client-test-runtime'
+import { RightPanelContext, Sheet, type RightPanelHost } from '@moonweaveai/dsh-client-ui-primitives'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Crumb } from '../src/client/breadcrumbs.ts'
+import { HierarchyBar } from '../src/client/HierarchyBar.tsx'
+import { RightPanelCoordinator } from '../src/client/right-panel.ts'
+import { SidePeekController, type PeekDefinition, type PeekId, type PeekKind, type PeekTarget } from '../src/client/side-peek.ts'
+import { SidePeekHost } from '../src/client/SidePeekHost.tsx'
+
+afterEach(cleanup)
+
+const task = 'task' as PeekKind
+const target = (id: string) => ({ kind: task, id: id as PeekId })
+
+it('links ancestors with a command and leaves groups and the current crumb inert', async () => {
+  const back = vi.fn()
+  const ignored = vi.fn()
+  const path = createSnapshotStore<readonly Crumb[]>([
+    { id: 'group', label: 'Team features' },
+    { id: 'work', label: 'Projects', select: back },
+    { id: 'task', label: 'Review', select: ignored },
+  ])
+  render(<HierarchyBar useBreadcrumbs={bindSnapshotSelector(path)} trailText={key => key} />)
+  const nav = screen.getByRole('navigation', { name: 'breadcrumbs.label' })
+  expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['Projects'])
+  expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe('Review')
+  await act(async () => { fireEvent.click(within(nav).getByRole('button', { name: 'Projects' })) })
+  expect(back).toHaveBeenCalledOnce()
+  expect(ignored).not.toHaveBeenCalled()
+})
+
+it('disables ancestors while pending and reports a failure until the path changes', async () => {
+  let fail: ((reason: Error) => void) | undefined
+  const select = () => new Promise<void>((_resolve, reject) => { fail = reject })
+  const path = createSnapshotStore<readonly Crumb[]>([
+    { id: 'work', label: 'Projects', select }, { id: 'task', label: 'Review' },
+  ])
+  render(<HierarchyBar useBreadcrumbs={bindSnapshotSelector(path)} trailText={key => key} />)
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Projects' })
+  fireEvent.click(button)
+  expect(button.disabled).toBe(true)
+  await act(async () => { fail!(new Error('gone')) })
+  expect(button.disabled).toBe(false)
+  expect(screen.getByRole('alert').textContent).toBe('trail.unavailable')
+  act(() => { path.set([{ id: 'work', label: 'Projects', select }]) })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+function EditSheet({ locked }: { readonly locked: boolean }) {
+  const [open, setOpen] = useState(false)
+  return <>
+    <button type="button" onClick={() => { setOpen(true) }}>Edit</button>
+    <Sheet open={open} title="Edit task" closeLabel="Close editor" onClose={() => { if (!locked) setOpen(false) }}>
+      <input data-modal-autofocus aria-label="Draft" />
+    </Sheet>
+  </>
+}
+
+function mountPeek(options: { locked?: boolean; expand?: PeekDefinition['expand'] } = {}) {
+  const rightPanel = new RightPanelCoordinator()
+  const peek = new SidePeekController(rightPanel, () => true)
+  peek.register(task, {
+    crumbs: id => createSnapshotStore<readonly Crumb[]>(id === ('untitled' as PeekId)
+      ? []
+      : [{ id: 'group', label: 'Team features' }, { id, label: `Task ${id}` }]),
+    expand: options.expand ?? (() => {}),
+  })
+  const host: RightPanelHost = {
+    occupied: () => rightPanel.holder() !== undefined,
+    claim: requestClose => rightPanel.claim('sheet', requestClose),
+  }
+  const useSidePeek = bindSnapshotSelector(peek.view)
+  render(<RightPanelContext.Provider value={host}>
+    <button type="button" onClick={() => { peek.open(target('a')) }}>Opener</button>
+    <SidePeekHost useSidePeek={useSidePeek} backPeek={() => peek.back()} closePeek={() => peek.close()}
+      expandPeek={() => peek.expand()} guardPeek={requestClose => peek.guard(requestClose)} trailText={key => key}
+      renderPeek={(shownTarget: PeekTarget) => <>
+        <p>Body {shownTarget.id}</p>
+        <EditSheet locked={options.locked ?? false} />
+      </>} />
+  </RightPanelContext.Provider>)
+  const opener = screen.getByRole('button', { name: 'Opener' })
+  opener.focus()
+  fireEvent.click(opener)
+  return { peek, rightPanel, opener }
+}
+
+const escape = () => { fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' }) }
+
+it('shows the stack with inert crumbs, offers Back above one entry, and restores focus on close', () => {
+  const { peek, opener } = mountPeek()
+  const dialog = screen.getByRole('dialog', { name: 'Task a' })
+  expect(dialog.parentElement?.parentElement).toBe(document.body)
+  const crumbs = within(dialog).getByRole('list', { name: 'breadcrumbs.label' })
+  expect(within(crumbs).queryByRole('button')).toBeNull()
+  expect(crumbs.querySelector('[aria-current="page"]')?.textContent).toBe('Task a')
+  expect(within(dialog).queryByRole('button', { name: 'trail.back' })).toBeNull()
+  act(() => { peek.open(target('b')) })
+  expect(screen.getByText('Body b')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'trail.back' }))
+  expect(screen.getByText('Body a')).toBeTruthy()
+  act(() => { peek.open(target('untitled')) })
+  expect(screen.getByRole('dialog', { name: 'peek.label' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'peek.close' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(opener)
+})
+
+it('closes from the scrim', () => {
+  mountPeek()
+  const dialog = screen.getByRole('dialog')
+  fireEvent.click(dialog.previousElementSibling!)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('renders a sheet inside the peek in place and gives Escape to it first', () => {
+  const { rightPanel } = mountPeek()
+  const edit = screen.getByRole('button', { name: 'Edit' })
+  edit.focus()
+  fireEvent.click(edit)
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  const region = within(screen.getByRole('dialog')).getByRole('region', { name: 'Edit task' })
+  expect(document.activeElement).toBe(within(region).getByRole('textbox', { name: 'Draft' }))
+  expect(rightPanel.holder()).toBe('peek')
+  escape()
+  expect(screen.queryByRole('region', { name: 'Edit task' })).toBeNull()
+  expect(screen.getByRole('dialog')).toBeTruthy()
+  expect(document.activeElement).toBe(edit)
+  escape()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('keeps the peek and its sheet while the sheet refuses to close', () => {
+  const { peek } = mountPeek({ locked: true })
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  fireEvent.click(screen.getByRole('button', { name: 'peek.close' }))
+  let opened: boolean | undefined
+  act(() => { opened = peek.open(target('b')) })
+  expect(opened).toBe(false)
+  expect(screen.getByRole('region', { name: 'Edit task' })).toBeTruthy()
+  expect(screen.getByText('Body a')).toBeTruthy()
+})
+
+it('reports a failed full-page command and keeps the peek until it succeeds', async () => {
+  const expand = vi.fn<PeekDefinition['expand']>().mockRejectedValueOnce(new Error('no page'))
+  const { peek } = mountPeek({ expand })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'peek.expand' })) })
+  expect(screen.getByRole('alert').textContent).toBe('peek.expandFailed')
+  act(() => { peek.open(target('b')) })
+  expect(screen.queryByRole('alert')).toBeNull()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'peek.expand' })) })
+  expect(expand).toHaveBeenLastCalledWith('b')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('reports a full-page command that navigates and then fails', async () => {
+  const bench = mountPeek({ expand: () => {
+    bench.peek.navigated()
+    return Promise.reject(new Error('no page'))
+  } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'peek.expand' })) })
+  expect(screen.getByRole('alert').textContent).toBe('peek.expandFailed')
+  expect(screen.getByText('Body a')).toBeTruthy()
+})
+
+it('keeps the shown body mounted when an entry below it is dropped', () => {
+  const { peek } = mountPeek()
+  const other = 'other' as PeekKind
+  const dispose = peek.register(other, { crumbs: () => createSnapshotStore<readonly Crumb[]>([]), expand: () => {} })
+  act(() => { peek.close() })
+  act(() => { peek.open({ kind: other, id: 'below' as PeekId }) })
+  act(() => { peek.open(target('a')) })
+  const body = screen.getByText('Body a')
+  act(() => { dispose() })
+  expect(screen.getByText('Body a')).toBe(body)
+})
