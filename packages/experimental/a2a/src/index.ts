@@ -13,6 +13,7 @@ import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-experimental-agent-bus'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
 import type {} from '@moonweaveai/dsh-experimental-resident'
+import type {} from '@moonweaveai/dsh-experimental-workforce'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type { CardSigner } from './card.ts'
@@ -158,7 +159,11 @@ async function start(ctx: Context, config: Config, options: A2aPluginOptions): P
   }
   const server = config.server
   for (const exposed of config.residents) {
-    if (ctx.residents.get(ResidentId(exposed.id))?.state !== 'active') {
+    const id = ResidentId(exposed.id)
+    // Reconciliation is transient, so it refuses requests below without failing the configuration.
+    const workforce = ctx.get('workforceAdmission')
+    if (ctx.residents.get(id)?.state !== 'active'
+      || (workforce?.reconciling() === false && workforce.refusal(id, 'assignment') !== undefined)) {
       throw new A2aError('config-invalid', `residents entry ${exposed.id} is not an active resident.`)
     }
   }
@@ -169,6 +174,8 @@ async function start(ctx: Context, config: Config, options: A2aPluginOptions): P
     tasks,
     bus: ctx.agentBus,
     residents: ctx.residents,
+    // Read per request: Workforce is optional and may load or reconcile after this plugin starts.
+    admissionRefusal: id => ctx.get('workforceAdmission')?.refusal(id, 'assignment'),
     clock: options.clock,
     createId: options.createId ?? randomUUID,
     config,

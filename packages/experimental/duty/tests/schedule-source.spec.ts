@@ -283,6 +283,7 @@ describe('schedule event routing', () => {
     onChange: unused,
     registerAdmissionPrecondition: unused,
     registerThreadAdmissionPrecondition: unused,
+    roleTitles: () => undefined,
     registerRoleTitles: unused,
     rename: unused,
   }

@@ -48,6 +48,8 @@ export interface ExperimentProviderOptions {
   readonly workforce: { record(residentId: ResidentId): WorkforceRecord | undefined }
   readonly residents: {
     get(id: ResidentId): ResidentView | undefined
+    /** Role titles the identity context renders, or undefined when the charter's `role` applies. */
+    roleTitles(id: ResidentId): readonly string[] | undefined
     /**
      * Amend the charter. `signal` aborts when the trial service is closing.
      * Resolve after a commit. Reject without committing when stopping because `signal` aborted.
@@ -261,7 +263,9 @@ export class ExperimentProvider implements ExperimentService {
       if (error instanceof ExperimentClosed) throw error
       throw new ExperimentCharterRejected(trial.id, error)
     }
-    const identity = residentIdentityFields(this.resident(trial.residentId))
+    const identity = residentIdentityFields(
+      this.resident(trial.residentId), this.options.residents.roleTitles(trial.residentId),
+    )
     const appliedAt = explicitAt ?? this.wholeMillis(this.now())
     const assignment: ExperimentAssignment = { triggerId, variant, at: sourceAt ?? appliedAt, appliedAt, identity }
     const current = this.must(trial.id)

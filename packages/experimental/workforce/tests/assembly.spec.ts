@@ -227,6 +227,19 @@ describe('resuming an interrupted assembly', () => {
     expect(record.residentId).toBe(h.views[0]?.id)
   })
 
+  it('reports a resident from an unfinished assembly as still assembling', async () => {
+    const h = await boot()
+    const requisition = await approvedRequisition(h)
+    h.failOnce.add('account')
+    await expect(h.workforce.assemble(requisition.id)).rejects.toBeInstanceOf(AssemblyStepFailed)
+    const provisioned = h.views[0]!.id
+    expect(h.workforce.record(provisioned)).toBeUndefined()
+    expect(h.workforce.assembling(provisioned)).toBe(true)
+    expect(h.workforce.assembling(ResidentId('unrelated'))).toBe(false)
+    await h.workforce.assemble(requisition.id)
+    expect(h.workforce.assembling(provisioned)).toBe(false)
+  })
+
   it('skips the approval check once the resident exists', async () => {
     const h = await boot()
     const requisition = await approvedRequisition(h)

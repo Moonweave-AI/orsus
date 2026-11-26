@@ -41,7 +41,16 @@ describe('provision, get, and list', () => {
     await ctx.residentControls.freezeResident(resident.id, 'Operator froze this enrollment')
     await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('ineligible')
     await ctx.residentControls.releaseResident(resident.id, { ...approval, requestId: 'release-after-probation' })
-    await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('activated')
+    // The release itself activates the retained enrollment.
+    await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('already-active')
+    expect(ctx.residents.get(resident.id)?.state).toBe('active')
+    expect(changes.at(-1)).toEqual({ kind: 'activated', resident: ctx.residents.get(resident.id) })
+    expect(ctx.residents.roleTitles(resident.id)).toBeUndefined()
+    const remove = ctx.residents.registerRoleTitles(() => ['Editor'])
+    expect(ctx.residents.roleTitles(resident.id)).toEqual(['Editor'])
+    remove()
+    await ctx.residentControls.freezeResident(resident.id, 'Operator froze an active agent')
+    await expect(ctx.residents.activateProbation(resident.id, settledAt + 2000)).resolves.toBe('ineligible')
   })
 
   it('stores revision 1 with the approval and serves the resident with its charter', async () => {
@@ -333,9 +342,11 @@ describe('onChange', () => {
       threads: () => [],
       registerIdentityMessage: () => () => {},
       registerRoleTitles: () => () => {},
+      roleTitles: () => undefined,
     })
     const seen: ResidentChange[] = []
     registry.onChange((change) => { seen.push(change) })
+    registry.announceActivation(ResidentId('missing'))
     registry.dispose()
     registry.registerCharterResolver(acceptAllResolver)
     await registry.provision(provisionRequest('Ada'), approval)

@@ -59,9 +59,16 @@ async function fixture() {
     what: 'Future work', due: 9999999999999, sourceSession: SessionId('session'), sourceSeq: SessionSeq(1) })
   const view: ResidentView = { id: resident, name: 'Resident', state: 'active', charterRevision: 1, createdAt: 0,
     charter: { ...charterDraft(), residentId: resident, revision: 1 } }
+  const workforce = {
+    record: vi.fn((id: ResidentId): WorkforceRecord | undefined =>
+      id === resident ? record : { ...record, residentId: id, state: 'active' }),
+    records: vi.fn(() => [record]),
+    assembling: vi.fn(() => false),
+  }
+  const admission = new WorkforceAdmission(workforce)
   const services: OffboardingHostServices = {
-    workforce: { record: vi.fn(() => record), records: vi.fn(() => [record]) },
-    duties: { pause: vi.fn(async () => undefined) },
+    workforce, admission,
+    duties: { pause: vi.fn(async () => undefined), isPaused: vi.fn(() => false) },
     credentials,
     residents: { get: vi.fn(() => view), threads: vi.fn(() => []), amendCharter: vi.fn(async () => view) },
     controls: { fenceOffboarding: vi.fn(async () => undefined), releaseOffboardingFence: vi.fn(async () => undefined),
@@ -82,7 +89,7 @@ async function fixture() {
     freshGrants: vi.fn(async () => ({ scopes: [], memberships: [], bus: false, pages: [], credentials: [] as readonly string[] })),
   }
   const host = new ServiceOffboardingHost(services)
-  return { ctx, host, services, commitments, commitment, domain, grants, credentials, space, root, task, view }
+  return { ctx, host, services, admission, commitments, commitment, domain, grants, credentials, space, root, task, view }
 }
 
 describe('service offboarding Host', () => {
@@ -361,6 +368,49 @@ it('excludes facts that are invalidated, unreadable to a circle member, or not c
   await expect(h.host.exportKnowledgeDraft('unknown-copy-rights', record)).rejects.toThrow('ACL storage failed')
 })
 
+it.each(['assembly', 'probation', 'offboarding', 'archived'] as const)(
+  'rejects an agent successor whose workforce record is %s', async (state) => {
+    const h = await fixture()
+    const next = ResidentId('next')
+    vi.mocked(h.services.org.coordinatorOf).mockReturnValue({ kind: 'agent', resident: next })
+    vi.mocked(h.services.workforce.record).mockImplementation(id => id === next ? { ...record, residentId: next, state } : record)
+    await expect(h.host.successor(record)).rejects.toMatchObject({ stage: 'successor-inactive' })
+  })
+
+it('rejects an agent successor still being assembled or checked during reconciliation', async () => {
+  const h = await fixture()
+  const next = ResidentId('next')
+  vi.mocked(h.services.org.coordinatorOf).mockReturnValue({ kind: 'agent', resident: next })
+  vi.mocked(h.services.workforce.record).mockImplementation(id => id === resident ? record : undefined)
+  expect(await h.host.successor(record)).toEqual({ kind: 'agent', resident: next })
+  vi.mocked(h.services.workforce.assembling).mockReturnValue(true)
+  await expect(h.host.successor(record)).rejects.toMatchObject({ stage: 'successor-inactive' })
+  vi.mocked(h.services.workforce.assembling).mockReturnValue(false)
+  h.admission.beginReconciliation()
+  await expect(h.host.successor(record)).rejects.toMatchObject({ stage: 'successor-inactive' })
+  h.admission.endReconciliation()
+  expect(await h.host.successor(record)).toEqual({ kind: 'agent', resident: next })
+})
+
+it('moves on with an owner alert when a paused successor cannot receive the handoff notice', async () => {
+  const h = await fixture()
+  const task = (await h.host.work(resident))[0]!
+  const to = { kind: 'agent' as const, resident: ResidentId('next') }
+  const undelivered = Object.assign(new Error('Resident admission is paused.'), { code: 'delivery-failed' })
+  vi.mocked(h.services.bus.handoff).mockRejectedValue(undelivered)
+  await expect(h.host.notifyHandoff('key', task, resident, to)).rejects.toBe(undelivered)
+  vi.mocked(h.services.duties.isPaused).mockReturnValue(true)
+  vi.mocked(h.services.inbox.postSystemAlert).mockResolvedValue({ created: true } as Awaited<ReturnType<
+    OffboardingHostServices['inbox']['postSystemAlert']>>)
+  await h.host.notifyHandoff('key', task, resident, to)
+  expect(h.services.inbox.postSystemAlert).toHaveBeenCalledWith(expect.objectContaining({
+    source: 'workforce-handoff-undelivered', incidentId: 'key', to: ['owner'],
+  }))
+  const refused = Object.assign(new Error('Pair limit reached.'), { code: 'rate-limited' })
+  vi.mocked(h.services.bus.handoff).mockRejectedValue(refused)
+  await expect(h.host.notifyHandoff('key', task, resident, to)).rejects.toBe(refused)
+})
+
 it('accepts a named active successor and rejects removed human successors', async () => {
   const h = await fixture()
   const destination = h.services.destination(record.circleId, record.residentId)
@@ -521,7 +571,7 @@ it('refuses resident credential reads while startup reconciliation is pending an
   const h = await fixture()
   await h.domain.close()
   await h.grants.close()
-  const admission = new WorkforceAdmission({ record: () => undefined })
+  const admission = new WorkforceAdmission({ record: () => undefined, assembling: () => false })
   h.ctx.provide('workforceAdmission', admission)
   const credentials = new MemoryCredentials(h.ctx, { VAULT_API: 'secret' })
   h.ctx.provide('agents', { currentInitiator: () => ({ id: 'session' }) } as never)

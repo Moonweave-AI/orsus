@@ -46,6 +46,8 @@ export interface ResidentControlsOptions {
   readonly verifyEditor: (id: ResidentId, approval: ApprovalRef) => Promise<void>
   /** Keeps the principals that resolvers confirm as human members. */
   readonly authorizedHumans: (principals: readonly PrincipalId[]) => Promise<readonly PrincipalId[]>
+  /** Called after a release moved a legacy resident to `active`. */
+  readonly activated: (residentId: ResidentId) => void
 }
 
 /**
@@ -96,11 +98,35 @@ export class ResidentControls implements ResidentControlService {
     this.assertOpen()
     await this.serialized(this.residentQueues, residentId, async () => {
       this.assertOpen()
-      await this.options.domain.transaction((tx) => {
+      await this.release(residentId, (tx) => {
         const fences = tx.table('offboarding_admission_fences')
-        if (fences.get(residentId) === owner) fences.delete(residentId)
+        if (fences.get(residentId) !== owner) return false
+        fences.delete(residentId)
+        return true
       })
     })
+  }
+
+  /**
+   * Remove one admission denial. When none remains, a resident the v4 migration left in `probation` or `dormant`
+   * because of it becomes `active` in the same transaction.
+   * @param residentId - resident being released.
+   * @param remove - deletes the denial and reports whether one was removed.
+   */
+  private async release(
+    residentId: ResidentId,
+    remove: (tx: Parameters<Parameters<Domain<typeof residentDomainSpec>['transaction']>[0]>[0]) => boolean,
+  ): Promise<void> {
+    const activated = await this.options.domain.transaction((tx) => {
+      if (!remove(tx) || tx.table('admission_freezes').get(residentId) !== undefined
+        || tx.table('offboarding_admission_fences').get(residentId) !== undefined) return false
+      const residents = tx.table('residents')
+      const record = residents.get(residentId)
+      if (record?.state !== 'probation' && record?.state !== 'dormant') return false
+      residents.put(residentId, { ...record, state: 'active' })
+      return true
+    })
+    if (activated) this.options.activated(residentId)
   }
 
   private async drainResident(residentId: ResidentId): Promise<void> {
@@ -120,7 +146,12 @@ export class ResidentControls implements ResidentControlService {
     this.assertOpen()
     await this.options.verifyEditor(residentId, approval)
     this.assertOpen()
-    await this.options.domain.table('admission_freezes').delete(residentId)
+    await this.release(residentId, (tx) => {
+      const freezes = tx.table('admission_freezes')
+      if (freezes.get(residentId) === undefined) return false
+      freezes.delete(residentId)
+      return true
+    })
   }
 
   /** @inheritdoc */

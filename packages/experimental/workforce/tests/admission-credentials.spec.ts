@@ -7,14 +7,14 @@ import { Context } from '@moonweaveai/cordis'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { Config as DutyConfig, createDutyPlugin, TriggerEventId } from '@moonweaveai/dsh-experimental-duty'
 import { ResidentAdmissionDenied, TopicKey } from '@moonweaveai/dsh-experimental-resident'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { MemoryCredentials } from '../../../credentials/credentials/tests/memory.ts'
 import { approval, charterDraft, provisionRequest } from '../../resident/tests/harness.ts'
 import { bootHost, makeDisk } from '../../resident/tests/threads-fixtures.ts'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { WorkforceAdmission } from '../src/admission.ts'
 import { installCredentialAccess } from '../src/credential-access.ts'
 import { credentialGrantDomainSpec, ResidentCredentialGrantLedger } from '../src/credential-grants.ts'
-import type { ApprovalRef, WorkforceRecord } from '../src/types.ts'
+import type { ApprovalRef, WorkforceRecord, WorkforceState } from '../src/types.ts'
 
 const API = credentialRef('VAULT_API')
 const hire: ApprovalRef = { kind: 'human', principal: 'owner', requestId: 'hire', at: new Date(1000) }
@@ -30,7 +30,7 @@ async function composed() {
   const admission = new WorkforceAdmission({ record: (resident) => {
     const state = states.get(resident)
     return state === undefined ? undefined : { state } as WorkforceRecord
-  } })
+  }, assembling: () => false })
   ctx.residents.registerAdmissionPrecondition(admission)
   await ctx.plugin(createDutyPlugin({ clock: host.clock }), DutyConfig({ triageModel: 'mock-triage' }))
   ctx.duties.registerLifecycleAdmission(admission)
@@ -47,6 +47,41 @@ async function composed() {
   const resolveAs = (name = API) => ctx.agents.withInitiator(agent, () => credentials.resolve(name))
   return { ctx, id, states, admission, ledger, credentials, agent, deliver, resolveAs }
 }
+
+describe('workforce eligibility', () => {
+  const subject = ResidentId('subject')
+  const admissionOver = (state: WorkforceState | undefined, assembling = false) => new WorkforceAdmission({
+    record: () => state === undefined ? undefined : { state } as WorkforceRecord,
+    assembling: () => assembling,
+  })
+
+  it.each([
+    ['requisition', true, false], ['rejected', false, false], ['assembly', true, false], ['probation', true, false],
+    ['active', true, true], ['improvement', true, true], ['dormant', true, true],
+    ['offboarding', false, false], ['archived', false, false],
+  ] as const)('for a %s record allows threads %s and outside work %s', (state, thread, assignment) => {
+    const admission = admissionOver(state)
+    const refused = `Resident workforce state is ${state}.`
+    expect(admission.deny(subject)).toBe(thread ? undefined : refused)
+    expect(admission.refusal(subject, 'assignment')).toBe(assignment ? undefined : refused)
+  })
+
+  it('refuses only outside work for a resident a pending assembly may have provisioned', () => {
+    expect(admissionOver(undefined).refusal(subject, 'assignment')).toBeUndefined()
+    const pending = admissionOver(undefined, true)
+    expect(pending.refusal(subject, 'assignment')).toBe('Resident workforce assembly has not finished.')
+    expect(pending.deny(subject)).toBeUndefined()
+  })
+
+  it('refuses every use while reconciling', () => {
+    const admission = admissionOver('active')
+    admission.beginReconciliation()
+    expect(admission.refusal(subject, 'assignment')).toMatch(/reconciliation/)
+    expect(admission.deny(subject)).toMatch(/reconciliation/)
+    admission.endReconciliation()
+    expect(admission.refusal(subject, 'assignment')).toBeUndefined()
+  })
+})
 
 describe('startup reconciliation gates admission through the real services', () => {
   it('refuses thread opens, duty delivery, and resident credential reads until reconciliation ends', async () => {

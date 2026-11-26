@@ -98,7 +98,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     private readonly domain: Domain<typeof residentDomainSpec>,
     private readonly maxResidents: number,
     private readonly logger: ResidentLogger,
-    private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads' | 'registerIdentityMessage' | 'registerRoleTitles'>,
+    private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads' | 'registerIdentityMessage' | 'registerRoleTitles' | 'roleTitles'>,
   ) {}
 
   /** @inheritDoc */
@@ -348,9 +348,10 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
         if (record === undefined || (record.reactivation !== undefined && record.reactivation.approvedBy.at >= settledAt)) {
           return 'ineligible'
         }
-        if (record.state === 'active') return 'already-active'
-        if (record.state !== 'probation' || tx.table('admission_freezes').get(id) !== undefined
+        if (tx.table('admission_freezes').get(id) !== undefined
           || tx.table('offboarding_admission_fences').get(id) !== undefined) return 'ineligible'
+        if (record.state === 'active') return 'already-active'
+        if (record.state !== 'probation') return 'ineligible'
         const activated = { ...record, state: 'active' as const }
         const charter = requireRevision(
           tx.table('charter_revisions').get(charterRevisionKey(id, record.charterRevision)), id, record.charterRevision,
@@ -478,6 +479,20 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   /** @inheritDoc */
   registerRoleTitles(source: Parameters<ResidentService['registerRoleTitles']>[0]): ReturnType<ResidentService['registerRoleTitles']> {
     return this.threadOps.registerRoleTitles(source)
+  }
+
+  /** @inheritDoc */
+  roleTitles(id: ResidentId): readonly string[] | undefined {
+    return this.threadOps.roleTitles(id)
+  }
+
+  /**
+   * Publish the activation of a legacy resident that a freeze release moved to `active`.
+   * @param id - resident that became active.
+   */
+  announceActivation(id: ResidentId): void {
+    const resident = this.get(id)
+    if (resident !== undefined) this.notify({ kind: 'activated', resident })
   }
 
   /**

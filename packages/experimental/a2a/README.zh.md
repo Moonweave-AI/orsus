@@ -54,7 +54,7 @@ kind: "package-reference"
 | 字段 | 默认值 | 含义 |
 |---|---|---|
 | `budgetRef` | `a2a` | 外部消息所开线程计入的总线预算账户。 |
-| `residents` | `[]` | 通过 A2A 提供服务的常驻智能体。插件加载时每个都必须是活跃的常驻智能体。`description` 替换卡片上的章程目的。在这里标记常驻智能体代替章程标志；章程模式属于 resident 包。 |
+| `residents` | `[]` | 通过 A2A 提供服务的常驻智能体。插件加载时每个都必须是活跃且 Workforce 允许承接外部工作的常驻智能体。`description` 替换卡片上的章程目的。在这里标记常驻智能体代替章程标志；章程模式属于 resident 包。 |
 | `callers` | `[]` | 被授权的外部智能体。`id` 匹配 `^[A-Za-z0-9._-]{1,64}$`。`tokenSha256` 是 bearer token 的 SHA-256；配置中不保存 token 本身。设置了 `server` 时必填。 |
 | `maxTextChars` | `20000` | 接受的消息文本最大长度。 |
 | `maxMessagesPerTask` | `100` | 一个任务最多保留的消息数。已满的任务拒绝新消息。超出后的智能体回复会丢弃第一条之后最早的一条。 |
@@ -69,7 +69,9 @@ kind: "package-reference"
 | `peers` | `[]` | 客户端可以调用的外部智能体：`name`、JSON-RPC `url`，以及 `bearerTokenEnv`（保存 token 的环境变量名）。 |
 | `peerTimeoutMs`、`peerMaxResponseBytes` | `30000`、`1048576` | 一次对端调用的时间和大小限制。 |
 
-配置错误在插件加载时失败：重复的 id、两个调用者使用相同的 token 摘要、没有 `server` 却设置了 `residents` 或 `callers`、不活跃的常驻智能体、`defaultPageSize` 大于 `maxPageSize`、不是 `https:`（或回环 `http:`）的 `publicUrl` 或对端 URL，以及缺失或不是 P-256 的签名密钥。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-a2a)列出这些字段。
+配置错误在插件加载时失败：重复的 id、两个调用者使用相同的 token 摘要、没有 `server` 却设置了 `residents` 或 `callers`、不活跃或被 Workforce 拒绝承接外部工作的常驻智能体、`defaultPageSize` 大于 `maxPageSize`、不是 `https:`（或回环 `http:`）的 `publicUrl` 或对端 URL，以及缺失或不是 P-256 的签名密钥。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-a2a)列出这些字段。
+
+挂载 Workforce 时，每个请求都会询问 `ctx.workforceAdmission.refusal(id, 'assignment')`。被拒绝的常驻智能体没有 Agent Card，也不接受任何请求：它处于招募中、试用中、离职中或已归档，包括试用失败或被终止之后（其常驻记录可能仍为 `active`）。对账期间拒绝所有常驻智能体，但不会使配置失败。未挂载 Workforce 时只检查常驻状态。挂载 Workforce 的组合应像组织系统 profile 那样为 A2A 条目设置 `inject: [workforceAdmission]`；否则在 Workforce 加载前到达的请求只检查常驻状态。
 
 ### 端点
 

@@ -54,7 +54,7 @@ Mount this package with `ctx.storageDomain`, `ctx.residents`, and `ctx.agentBus`
 | Field | Default | Meaning |
 |---|---|---|
 | `budgetRef` | `a2a` | Bus budget account charged for threads that outside messages open. |
-| `residents` | `[]` | Residents served over A2A. Each must be an active resident when the plugin loads. `description` replaces the charter purpose on the card. Marking a resident here replaces a charter flag; the charter schema belongs to the resident package. |
+| `residents` | `[]` | Residents served over A2A. Each must be an active resident that Workforce allows outside work when the plugin loads. `description` replaces the charter purpose on the card. Marking a resident here replaces a charter flag; the charter schema belongs to the resident package. |
 | `callers` | `[]` | Authorized outside agents. `id` matches `^[A-Za-z0-9._-]{1,64}$`. `tokenSha256` is the SHA-256 of the bearer token; the token is never configured. Required when `server` is set. |
 | `maxTextChars` | `20000` | Longest accepted message text. |
 | `maxMessagesPerTask` | `100` | Most messages one task keeps. A new message on a full task is refused. Agent replies beyond it drop the oldest message after the first. |
@@ -69,7 +69,9 @@ Mount this package with `ctx.storageDomain`, `ctx.residents`, and `ctx.agentBus`
 | `peers` | `[]` | Outside agents the client may call: `name`, JSON-RPC `url`, and `bearerTokenEnv`, the name of the environment variable that holds the token. |
 | `peerTimeoutMs`, `peerMaxResponseBytes` | `30000`, `1048576` | Time and size limits of one peer call. |
 
-Misconfiguration fails when the plugin loads: repeated ids, two callers with the same token digest, `residents` or `callers` without `server`, a resident that is not active, `defaultPageSize` above `maxPageSize`, a `publicUrl` or peer URL that is not `https:` (or loopback `http:`), and a signing key that is missing or not P-256. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-a2a) lists the fields.
+Misconfiguration fails when the plugin loads: repeated ids, two callers with the same token digest, `residents` or `callers` without `server`, a resident that is not active or that Workforce refuses outside work, `defaultPageSize` above `maxPageSize`, a `publicUrl` or peer URL that is not `https:` (or loopback `http:`), and a signing key that is missing or not P-256. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaidsh-experimental-a2a) lists the fields.
+
+Each request asks `ctx.workforceAdmission.refusal(id, 'assignment')` when Workforce is mounted. A refused resident has no Agent Card and accepts no request: it is being hired, on probation, offboarding, or archived, including after a failed or ended probation, whose resident record can stay `active`. Reconciliation refuses every resident without failing configuration. Without Workforce only the resident state applies. A composition that mounts Workforce should give the A2A entry `inject: [workforceAdmission]`, as the organization system profile does; otherwise requests that arrive before Workforce loads check only the resident state.
 
 ### Endpoint
 

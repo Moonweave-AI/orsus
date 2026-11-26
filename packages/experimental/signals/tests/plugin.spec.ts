@@ -43,6 +43,7 @@ function ports(ctx: Context): void {
     onChange: () => () => undefined,
     registerAdmissionPrecondition: () => () => undefined,
     registerThreadAdmissionPrecondition: () => () => undefined,
+    roleTitles: () => undefined,
     registerRoleTitles: () => () => undefined,
     rename: () => Promise.reject(new Error('Unexpected rename')),
   }

@@ -157,6 +157,8 @@
 
     - id: a2a
       name: '@moonweaveai/dsh-experimental-a2a'
+      # Exposed residents are served only after Workforce can decide their eligibility.
+      inject: [workforceAdmission]
       config:
         residents: []
         callers: []

@@ -149,6 +149,17 @@ describe('Duty Admission Subsystem', () => {
     ctx.provide('residents', residentServiceMock as ResidentService)
   })
 
+  it('refuses threads until the stored pause state is loaded', async () => {
+    const early: (string | undefined)[] = []
+    const register = ctx.residents.registerThreadAdmissionPrecondition.bind(ctx.residents)
+    vi.spyOn(ctx.residents, 'registerThreadAdmissionPrecondition').mockImplementation((precondition) => {
+      early.push(precondition.deny(residentA))
+      return register(precondition)
+    })
+    await ctx.plugin(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
+    expect(early).toEqual(['Duty pause state is not available.'])
+  })
+
   it('refuses new thread admission for a paused resident until resume or unload', async () => {
     const plugin = await ctx.plugin(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage' }))
     const reasons = () => [...threadPreconditions].map(precondition => precondition.deny(residentA))

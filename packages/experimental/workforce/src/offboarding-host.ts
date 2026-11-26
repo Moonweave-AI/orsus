@@ -21,6 +21,7 @@ import { z } from 'zod'
 import schema from '@moonweaveai/schemastery'
 import { installCredentialAccess } from './credential-access.ts'
 import { credentialGrantDomainSpec, ResidentCredentialGrantLedger, type ResidentCredentialGrants } from './credential-grants.ts'
+import { WorkforceAdmission } from './admission.ts'
 import { OffboardingSeatHandoffs } from './offboarding-handoffs.ts'
 import { OffboardingFailed, type OffboardingHost, type OffboardingWork,
   type OffboardingWorkId, type OffboardingWorkRevision } from './offboarding.ts'
@@ -75,8 +76,10 @@ export const OffboardingHostConfig: schema<OffboardingHostConfig> = schema.objec
 
 /** Owning services and deployment identities; no cleanup operation may be omitted. */
 export interface OffboardingHostServices extends OffboardingHostConfig {
-  readonly workforce: Pick<WorkforceService, 'record' | 'records'>
-  readonly duties: Pick<DutyService, 'pause'>
+  readonly workforce: Pick<WorkforceService, 'record' | 'records' | 'assembling'>
+  /** Workforce eligibility, asked before an agent receives handed-off work. */
+  readonly admission: Pick<WorkforceAdmission, 'refusal'>
+  readonly duties: Pick<DutyService, 'pause' | 'isPaused'>
   readonly credentials: ResidentCredentialGrants
   readonly residents: Pick<ResidentService, 'get' | 'threads' | 'amendCharter'>
   readonly controls: Pick<ResidentControlService, 'fenceOffboarding' | 'releaseOffboardingFence' | 'isResidentFrozen' | 'verifyEditor'>
@@ -107,6 +110,11 @@ export interface OffboardingHostServices extends OffboardingHostConfig {
    * @returns explicitly approved grants, or throws when the approval does not cover the requested access.
    */
   freshGrants(resident: ResidentId, approval: ApprovalRef): Promise<OffboardingFreshGrants>
+}
+
+/** The bus stored the envelope but could not deliver it to a recipient. */
+function isUndelivered(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'delivery-failed'
 }
 
 const taskRevision = z.strictObject({
@@ -291,10 +299,21 @@ export class ServiceOffboardingHost implements OffboardingHost {
     const threadId = typeof destination.handoffThread === 'function'
       ? await destination.handoffThread(from, to) : destination.handoffThread
     this.assertAvailable()
-    await this.services.bus.handoff(key, { kind: 'human', principal: destination.actor }, {
-      threadId, to, act: 'handoff',
-      content: JSON.stringify({ kind: work.kind, id: work.id, from, to }),
-    })
+    try {
+      await this.services.bus.handoff(key, { kind: 'human', principal: destination.actor }, {
+        threadId, to, act: 'handoff',
+        content: JSON.stringify({ kind: work.kind, id: work.id, from, to }),
+      })
+    } catch (error) {
+      // A pause refuses the successor's thread. The work still moves, and the owner is told to forward the notice.
+      if (!isUndelivered(error) || to.kind !== 'agent' || !this.services.duties.isPaused(to.resident)) throw error
+      this.assertAvailable()
+      await this.services.inbox.postSystemAlert({
+        source: 'workforce-handoff-undelivered', incidentId: key, to: [destination.actor],
+        title: 'Handoff notice not delivered to a paused agent',
+        body: `Work ${work.kind} ${work.id} moves from ${from} to ${to.resident}. Resume the successor and tell it about this work.`,
+      })
+    }
   }
 
   private async transferImpl(key: string, work: OffboardingWork, from: ResidentId, to: MemberRef): Promise<void> {
@@ -455,7 +474,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
   private assertActiveSuccessor(member: MemberRef, destination: OffboardingCircleDestination): void {
     if (member.kind === 'agent') {
       const target = this.services.residents.get(member.resident)
-      if (target?.state !== 'active' || this.services.controls.isResidentFrozen(member.resident)) {
+      if (target?.state !== 'active' || this.services.controls.isResidentFrozen(member.resident)
+        || this.services.admission.refusal(member.resident, 'assignment') !== undefined) {
         throw new OffboardingFailed('successor-inactive')
       }
     } else if (member.principal !== 'owner') {
@@ -520,7 +540,7 @@ export class ServiceOffboardingHost implements OffboardingHost {
  * @returns the installed adapter; no fake cleanup defaults are provided.
  */
 export async function registerOffboardingHost(ctx: Context,
-  services: Omit<OffboardingHostServices, 'commitments' | 'credentials'>): Promise<ServiceOffboardingHost> {
+  services: Omit<OffboardingHostServices, 'commitments' | 'credentials' | 'admission'>): Promise<ServiceOffboardingHost> {
   const admission = ctx.get('workforceAdmission')
   admission?.beginReconciliation()
   const commitments = await ctx.storageDomain.open(commitmentDomainSpec)
@@ -533,6 +553,7 @@ export async function registerOffboardingHost(ctx: Context,
     const credentials = new ResidentCredentialGrantLedger(opened, () => Date.now())
     const host = new ServiceOffboardingHost({
       ...services,
+      admission: admission ?? new WorkforceAdmission(services.workforce),
       commitments: new CommitmentLedger(commitments),
       credentials,
     }, () => ctx.fiber.state === FiberState.ACTIVE || ctx.fiber.state === FiberState.LOADING)

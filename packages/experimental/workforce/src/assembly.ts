@@ -163,6 +163,11 @@ export class RoleAssembler implements WorkforceAssembler {
   }
 
   /** @inheritDoc */
+  provisioned(requisition: Requisition): ResidentId | undefined {
+    return this.residentOn(this.options.domain.table('assembly_progress').get(requisition.id)?.personaPage)?.id
+  }
+
+  /** @inheritDoc */
   reassemble(record: WorkforceRecord, approval: ApprovalRef): Promise<void> {
     const restore = this.options.restore
     if (restore === undefined) return Promise.reject(new ReassemblyUnavailable())

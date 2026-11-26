@@ -25,7 +25,9 @@ function restart(h: Harness): WorkforceProvider {
   const workforce = new WorkforceProvider(h.domains, {
     clock: h.clock, ids: () => 'restart', limits: LIMITS, org: h.org, inbox: h.inbox,
     residents: { get: () => undefined, activateProbation: async () => 'ineligible' },
-    getResidentControls: () => ({ fenceOffboarding: async () => undefined, releaseOffboardingFence: async () => undefined }),
+    getResidentControls: () => ({
+      fenceOffboarding: async () => undefined, releaseOffboardingFence: async () => undefined, isResidentFrozen: () => false,
+    }),
     logger: { warn: () => undefined },
   })
   h.ctx.effect(() => () => workforce.close())
@@ -218,7 +220,9 @@ it('keeps the default pressure guard with an inbox that does not expose configur
     inbox: { post: h.inbox.post.bind(h.inbox), get: h.inbox.get.bind(h.inbox),
       decide: h.inbox.decide.bind(h.inbox), audit: h.inbox.audit.bind(h.inbox) },
     residents: { get: () => undefined, activateProbation: async () => 'ineligible' },
-    getResidentControls: () => ({ fenceOffboarding: async () => undefined, releaseOffboardingFence: async () => undefined }),
+    getResidentControls: () => ({
+      fenceOffboarding: async () => undefined, releaseOffboardingFence: async () => undefined, isResidentFrozen: () => false,
+    }),
     logger: { warn: () => undefined },
   })
   h.ctx.effect(() => () => workforce.close())

@@ -73,7 +73,7 @@ This package does not answer questions, search Sessions, recall memory, or creat
 | `get(id)` / `list()` | Read residents with their current charter; `list` includes archived residents, ordered by creation time and then id. |
 | `validateCharter(draft)` | Checks references and autonomy rules before a role or persona page is allocated, without writing or granting approval. `provision` checks again, including approval. |
 | `amendCharter(id, patch, expectedRevision, approval?)` | Replaces the patched charter fields after validating the result. It succeeds only when `expectedRevision` is the current revision, and then appends revision `expectedRevision + 1`. |
-| `activateProbation(id, settledAt)` | Apply a persisted Workforce pass to a resident still stored as `probation`. An archived, frozen, or newer reactivated enrollment cannot use that result. An `active` resident reports `already-active`. |
+| `activateProbation(id, settledAt)` | Apply a persisted Workforce pass to a resident still stored as `probation`. An archived, frozen, or newer reactivated enrollment cannot use that result; a frozen or fenced resident reports `ineligible` even when stored as `active`. Otherwise an `active` resident reports `already-active`. |
 | `archive(id, approval)` | Validates `approval`, marks the resident `archived`, and records `approval` as `archivedBy` with `archivedAt`; its charter and revisions stay readable. |
 | `reactivate(id, { approvedBy, reason })` | Restore an archived identity to `active` at its latest applied charter, keeping memory and Session associations. Repeat the same approval and reason safely; external grants require new approvals. Failure throws `ResidentReactivationFailed` and leaves archival intact. |
 | `registerCharterResolver(resolver)` | Adds a provider's answers about the objects charters name and about who may approve; returns a function that removes it. |
@@ -81,6 +81,7 @@ This package does not answer questions, search Sessions, recall memory, or creat
 | `openThread(id, topic)` | Returns the Agent of the resident's open thread for `topic`, as described in [Work threads](#work-threads). Rejects with `ResidentAdmissionDenied` when a registered admission precondition refuses the resident. |
 | `registerThreadAdmissionPrecondition(precondition)` | Registers a `deny(residentId)` check consulted only when `openThread` or daily triage opens or resumes a thread. It leaves Session use, running turns, and host maintenance unaffected; Duty registers its pause here. |
 | `registerRoleTitles(source)` | Registers the source of the role titles `resident:identity` renders; returns a function that removes it. |
+| `roleTitles(id)` | Returns the titles from the registered source, or `undefined` when the charter's `role` applies. |
 | `registerAdmissionPrecondition(precondition)` | Registers a `deny(residentId)` check consulted before a thread opens, before a bound Session is used, and when a turn starts on a live thread. The first denial wins, an empty reason is still a denial, and no registration leaves admission unchanged. Returns a function that removes the check; it throws after the plugin unloads. |
 
 `ctx.residentBindings.boundResidentId(session)` reads the exact stored thread binding. It returns the recorded id even if the resident has been archived, so Host callers can verify current authority separately. `residentBindingForSession` follows live `parentSession` links to the nearest binding for tool authorization; missing parents and cycles refuse authorization. Exact binding reads and cap writes do not follow parents.
@@ -138,7 +139,7 @@ A Host or test that needs another time source loads `createResidentPlugin({ cloc
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
-`residentControls.freezeResident` durably excludes new threads, cancels and drains live bound Agents including descendants, and blocks Session reuse and tool execution until editor-approved `releaseResident`. Workforce offboarding holds a separate durable admission fence tied to its approval request. Releasing an editor freeze leaves that fence in force. Thread bindings, memory and Session files remain intact. `CommitmentLedger.open` includes every deadline; `handoff` transfers the responsible member with an atomic replay receipt while retaining the counterparty and Session evidence.
+`residentControls.freezeResident` durably excludes new threads, cancels and drains live bound Agents including descendants, and blocks Session reuse and tool execution until editor-approved `releaseResident`. Workforce offboarding holds a separate durable admission fence tied to its approval request. Releasing an editor freeze leaves that fence in force. The release that removes a resident's last freeze or fence also moves a stored `probation` or `dormant` state to `active` and reports `activated`. Thread bindings, memory and Session files remain intact. `CommitmentLedger.open` includes every deadline; `handoff` transfers the responsible member with an atomic replay receipt while retaining the counterparty and Session evidence.
 
 <details>
 <summary>Implementation internals — click to expand</summary>

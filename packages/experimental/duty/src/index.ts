@@ -11,6 +11,7 @@ import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import type {} from '@moonweaveai/dsh-storage-domain'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { readDutyTriggerIdentity } from './execution.ts'
 import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@moonweaveai/dsh-schedule'
 import { dutyDomainMigration, dutyDomainSpec } from './schema.ts'
@@ -150,6 +151,14 @@ function bindTriggerLimits(ctx: Context, session: Agent['session'], limits: Trig
 }
 
 async function start(ctx: Context, config: Config, options: DutyPluginOptions): Promise<void> {
+  // Registered before the first await: until the stored pauses are readable, no thread opens.
+  let pauses: ((id: ResidentId) => boolean) | undefined
+  ctx.effect(() => ctx.residents.registerThreadAdmissionPrecondition({
+    deny: (id) => {
+      if (pauses === undefined) return 'Duty pause state is not available.'
+      return pauses(id) ? 'Resident admission is paused.' : undefined
+    },
+  }), 'duty.threadAdmission')
   const slash = config.triageModel.indexOf('/')
   const model = await ctx.residentTriage.resolveModel(slash === -1 ? { model: config.triageModel } : {
     provider: config.triageModel.slice(0, slash), model: config.triageModel.slice(slash + 1),
@@ -176,9 +185,8 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       ledgerRetentionDays: config.ledgerRetentionDays,
       triggerLimits: options.triggerLimits ?? ((session, limits) => bindTriggerLimits(ctx, session, limits)),
     }, memory, triage.handle)
-    yield residents.registerThreadAdmissionPrecondition({
-      deny: id => service.isPaused(id) ? 'Resident admission is paused.' : undefined,
-    })
+    pauses = id => service.isPaused(id)
+    yield () => { pauses = undefined }
     yield ctx.provide('duties', service)
     yield async () => {
       service.dispose()

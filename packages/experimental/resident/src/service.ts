@@ -203,6 +203,13 @@ export interface ResidentService {
   registerRoleTitles(source: ResidentRoleTitleSource): () => void
 
   /**
+   * Read the role titles the registered sources report for a resident.
+   * @param residentId - resident to read.
+   * @returns the first source's answer, or `undefined` when the charter's `role` applies.
+   */
+  roleTitles(residentId: ResidentId): readonly string[] | undefined
+
+  /**
    * Read every stored thread record of one resident without opening or resuming an Agent.
    * @param id - resident whose threads to read.
    * @returns stored thread records, ordered by activity descending, then topic key.

@@ -480,7 +480,7 @@ export class ResidentThreads {
       this.options.humanDisplayName,
       () => this.options.domain.table('residents').get(residentId)?.selfSummary ?? '',
       message => this.readIdentityMessage(message),
-      id => this.readRoleTitles(id),
+      id => this.roleTitles(id),
     ))
   }
 
@@ -510,7 +510,12 @@ export class ResidentThreads {
     }
   }
 
-  private readRoleTitles(residentId: ResidentId): readonly string[] | undefined {
+  /**
+   * Read the role titles the registered sources report for a resident.
+   * @param residentId - resident to read.
+   * @returns the first source's answer, or `undefined` when no source answers.
+   */
+  roleTitles(residentId: ResidentId): readonly string[] | undefined {
     for (const source of this.roleTitleSources) {
       const titles = source(residentId)
       if (titles !== undefined) return titles

@@ -117,6 +117,7 @@ function card(kind: 'low' | 'high'): MetricResult[] {
 }
 
 class Lab {
+  readonly roleTitles = new Map<ResidentId, readonly string[]>()
   readonly views = new Map<ResidentId, ResidentView>()
   readonly records = new Map<ResidentId, WorkforceRecord>()
   readonly amends: { patch: CharterPatch; approval: ApprovalRef | undefined }[] = []
@@ -289,6 +290,7 @@ async function boot(options?: { clock?: Clock; limits?: Partial<ExperimentLimits
     workforce: { record: id => lab.records.get(id) },
     residents: {
       get: id => lab.views.get(id),
+      roleTitles: id => lab.roleTitles.get(id),
       amendCharter: (id, patch, revision, approval, signal) => lab.amend(id, patch, revision, approval, signal),
     },
     org: {
@@ -364,7 +366,7 @@ describe('experiment limits', () => {
     expect(() => new ExperimentProvider(domain, {
       clock, ids: () => 'exp-1', limits: { ...LIMITS, ...limits }, logger: { warn() {} },
       workforce: { record: () => undefined },
-      residents: { get: () => undefined, amendCharter: () => Promise.reject(new Error('unused')) },
+      residents: { get: () => undefined, roleTitles: () => undefined, amendCharter: () => Promise.reject(new Error('unused')) },
       org: {
         openDecision: () => Promise.reject(new Error('unused')),
         resolve: () => Promise.reject(new Error('unused')),
@@ -648,6 +650,14 @@ describe('assigning triggers', () => {
     const kept = await settle(opened, started)
     expect(opened.lab.reads.map(read => read.from)).toEqual([started.startedAt + 100, started.startedAt + 200])
     expect(kept.outcome?.kept).toBe('b')
+  })
+
+  it('stores the assigned role titles in the identity, as other identity sites do', async () => {
+    const { provider, lab } = await boot()
+    lab.roleTitles.set(residentId, ['Editor', 'Reviewer'])
+    const started = await provider.start(charterRequest())
+    const admitted = await provider.noteTrigger({ residentId, dutyId, triggerId: 't-roles', at: started.startedAt })
+    expect(admitted?.identity).toMatchObject({ roleTitles: ['Editor', 'Reviewer'] })
   })
 
   it('fails closed when a stored assignment has no identity', async () => {

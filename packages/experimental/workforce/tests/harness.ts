@@ -121,6 +121,7 @@ export async function setup(options: SetupOptions = {}): Promise<Harness> {
     residents,
     getResidentControls: options.getResidentControls ?? (() => ({
       fenceOffboarding: async () => undefined, releaseOffboardingFence: async () => undefined,
+      isResidentFrozen: () => false,
     })),
     logger: { warn: message => warnings.push(message) },
     ...options.withGapSource === true ? { gapSource: { capabilityGaps: () => gaps.current } } : {},

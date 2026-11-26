@@ -84,6 +84,7 @@ async function boot(
     onChange: vi.fn<ResidentService['onChange']>(),
     registerAdmissionPrecondition: () => () => undefined,
     registerThreadAdmissionPrecondition: () => () => undefined,
+    roleTitles: () => undefined,
     registerRoleTitles: () => () => undefined,
     rename: () => Promise.reject(new Error('Unexpected rename')),
   }

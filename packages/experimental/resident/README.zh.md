@@ -73,7 +73,7 @@ kind: "package-reference"
 | `get(id)` / `list()` | 读取常驻 agent 及其当前章程；`list` 包含已归档的，按创建时间再按 id 排序。 |
 | `validateCharter(draft)` | 在分配角色或人设页之前检查引用与自主级别规则，不写入数据或授予审批。`provision` 会再次检查，包括审批。 |
 | `amendCharter(id, patch, expectedRevision, approval?)` | 校验结果后替换补丁中的章程字段。仅当 `expectedRevision` 是当前修订时才成功，成功后追加修订 `expectedRevision + 1`。 |
-| `activateProbation(id, settledAt)` | 将已持久化的编制试用通过结果应用于仍存为 `probation` 的常驻 agent。归档、冻结或之后复聘的成员不能使用这项结果。`active` 的常驻 agent 返回 `already-active`。 |
+| `activateProbation(id, settledAt)` | 将已持久化的编制试用通过结果应用于仍存为 `probation` 的常驻 agent。归档、冻结或之后复聘的成员不能使用这项结果；被冻结或离职冻结的常驻 agent 即使存为 `active` 也返回 `ineligible`。其他 `active` 的常驻 agent 返回 `already-active`。 |
 | `archive(id, approval)` | 校验 `approval`，把常驻 agent 标记为 `archived`，并把 `approval` 连同 `archivedAt` 记为 `archivedBy`；其章程与各修订仍可读取。 |
 | `reactivate(id, { approvedBy, reason })` | 以最新已应用章程将归档身份恢复为 `active`，保留记忆及 Session 关联。相同审批和理由可安全重试；外部授权需要新审批。失败抛出 `ResidentReactivationFailed`，保留归档状态。 |
 | `registerCharterResolver(resolver)` | 加入某个提供方对章程所指对象以及谁可以审批的回答；返回移除它的函数。 |
@@ -81,6 +81,7 @@ kind: "package-reference"
 | `openThread(id, topic)` | 返回该常驻 agent 在 `topic` 上打开的线程的 Agent，见[工作线程](#work-threads)。已注册的准入前置检查拒绝该常驻 agent 时，以 `ResidentAdmissionDenied` 拒绝。 |
 | `registerThreadAdmissionPrecondition(precondition)` | 注册仅在 `openThread` 或每日分流打开或恢复线程时调用的 `deny(residentId)` 检查。它不影响 Session 使用、运行中的轮次和 Host 维护；Duty 在此注册其暂停。 |
 | `registerRoleTitles(source)` | 注册 `resident:identity` 所渲染角色名的来源；返回移除它的函数。 |
+| `roleTitles(id)` | 返回已注册来源提供的角色名；适用章程 `role` 时返回 `undefined`。 |
 | `registerAdmissionPrecondition(precondition)` | 注册 `deny(residentId)` 检查，在线程打开前、已绑定 Session 被使用前以及在线线程开始一轮前调用。第一个拒绝生效，空原因同样是拒绝，未注册时准入不变。返回移除该检查的函数；插件卸载后调用会抛出错误。 |
 
 `ctx.residentBindings.boundResidentId(session)` 读取指定 Session 的已存储线程绑定。即使常驻 agent 已归档，它也会返回绑定中的 ID，供 Host 调用方另行核验当前权限。 `residentBindingForSession` 沿在线 `parentSession` 链查找最近绑定，用于工具授权；父 Session 缺失或父链成环时拒绝授权。精确绑定读取与上限写入不会沿父链查找。
@@ -138,7 +139,7 @@ Duty 通过受限 Agent 打开每日分流 Session。其工具掩码覆盖继承
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`residentControls.freezeResident` 持久阻止新线程，取消并等待包括后代在内的已绑定活跃 Agent 停止，在编辑者批准 `releaseResident` 前阻止 Session 复用和工具执行。劳动力离职另有一项与审批请求绑定的持久准入冻结。解除编辑者的冻结不会解除这项离职冻结。线程关联、记忆及 Session 文件保持完整。`CommitmentLedger.open` 包含所有截止时间，`handoff` 以原子重放回执转移责任成员，同时保留相对方和 Session 证据。
+`residentControls.freezeResident` 持久阻止新线程，取消并等待包括后代在内的已绑定活跃 Agent 停止，在编辑者批准 `releaseResident` 前阻止 Session 复用和工具执行。劳动力离职另有一项与审批请求绑定的持久准入冻结。解除编辑者的冻结不会解除这项离职冻结。解除某个常驻 agent 最后一项冻结时，还会把已存的 `probation` 或 `dormant` 状态改为 `active` 并报告 `activated`。线程关联、记忆及 Session 文件保持完整。`CommitmentLedger.open` 包含所有截止时间，`handoff` 以原子重放回执转移责任成员，同时保留相对方和 Session 证据。
 
 <details>
 <summary>实现细节——点击展开</summary>

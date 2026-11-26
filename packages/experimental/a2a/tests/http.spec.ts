@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { describe, expect, it } from 'vitest'
+import type { Context } from '@moonweaveai/cordis'
 import { authenticate, createRequestHandler, verifyAgentCard, type AgentCard, type JsonRpcResponse } from '../src/index.ts'
 import { CALLERS, rpc, setup, TOKENS, userMessage, writeKeyFile, type A2aHarness } from './harness.ts'
 import { createPublicKey } from 'node:crypto'
@@ -160,6 +161,26 @@ describe('plugin lifecycle', () => {
   it('fails at load for an exposed resident that is not active or does not exist', async () => {
     await expect(setup({ a2a: { residents: [{ id: 'dormant' }], callers: CALLERS, server: { port: 0, publicUrl: 'https://agents.example.com' } } })).rejects.toThrow(/not an active resident/)
     await expect(setup({ a2a: { residents: [{ id: 'ghost' }], callers: CALLERS, server: { port: 0, publicUrl: 'https://agents.example.com' } } })).rejects.toThrow(/ghost/)
+  })
+
+  it('refuses configuration and requests for a resident Workforce does not allow outside work', async () => {
+    const refusal = { reason: 'Resident workforce state is probation.' as string | undefined, reconciling: false }
+    const provide = (h: A2aHarness) => {
+      h.ctx.provide('workforceAdmission', {
+        refusal: () => refusal.reason, reconciling: () => refusal.reconciling,
+      } as Partial<Context['workforceAdmission']> as Context['workforceAdmission'])
+    }
+    await expect(setup({ before: provide })).rejects.toThrow(/not an active resident/)
+    refusal.reconciling = true
+    const h = await setup({ before: provide })
+    const gateway = h.runtime!.gateway!
+    const send = () => gateway.dispatch({ id: 'alice' }, 'ada', rpc('SendMessage', { message: userMessage('m1', 'hello') }))
+    expect(gateway.agentCard('ada')).toBeUndefined()
+    expect(await send()).toHaveProperty('error')
+    expect(h.followups).toEqual([])
+    refusal.reason = undefined
+    expect(gateway.agentCard('ada')).toBeDefined()
+    expect(await send()).toHaveProperty('result')
   })
 
   it('fails at load for an unusable signing key', async () => {

@@ -221,6 +221,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     threads: id => threads.threads(id),
     registerIdentityMessage: reader => threads.registerIdentityMessage(reader),
     registerRoleTitles: source => threads.registerRoleTitles(source),
+    roleTitles: id => threads.roleTitles(id),
   })
   const threads: ResidentThreads = new ResidentThreads({
     ctx,
@@ -248,6 +249,7 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
     resident: id => registry.get(id),
     verifyEditor: (id, approval) => registry.verifyEditor(id, approval),
     authorizedHumans: principals => registry.authorizedHumans(principals),
+    activated: (id) => { registry.announceActivation(id) },
   })
   lifecycle.controls = controls
   ctx.inject(['sessions'], accessCtx => accessCtx.sessions.registerUsePolicy((request) => {

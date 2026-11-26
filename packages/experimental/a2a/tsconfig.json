@@ -9,6 +9,7 @@
   ],
   "references": [
     { "path": "../resident" },
+    { "path": "../workforce" },
     { "path": "../agent-bus" },
     { "path": "../autonomy" },
     { "path": "../../../vendor/cosmokit" },

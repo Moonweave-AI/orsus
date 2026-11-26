@@ -229,9 +229,11 @@ describe('Gate G4: requisition to activation, offboarding to archive, rehire', (
     const duties = {
       pause: (resident: ResidentId) => { paused.add(resident); calls.push('pause'); return Promise.resolve() },
       resume: (resident: ResidentId) => { paused.delete(resident); calls.push('resume'); return Promise.resolve() },
+      isPaused: (resident: ResidentId) => paused.has(resident),
     }
     const services: OffboardingHostServices = {
-      workforce: h.workforce, duties, credentials, residents, factPageSize: 2, space, commitments,
+      workforce: h.workforce, admission: new WorkforceAdmission(h.workforce),
+      duties, credentials, residents, factPageSize: 2, space, commitments,
       controls: {
         fenceOffboarding: (resident) => { frozen.add(resident); calls.push('freeze'); observe('freeze'); return Promise.resolve() },
         releaseOffboardingFence: (resident) => { frozen.delete(resident); calls.push('release'); return Promise.resolve() },
