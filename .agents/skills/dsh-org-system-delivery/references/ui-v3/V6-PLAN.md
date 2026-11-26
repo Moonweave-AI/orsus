@@ -23,7 +23,21 @@ The owner's v6 revision of the design lab is the design source of truth. The goa
 - `a2a`, `rituals`, `task-market` and `org-profile` are removed from compositions first; package deletion follows only when nothing imports them.
 - Conversational rule creation loses its entry point; its review code stays while stored Sessions may hold pending proposals.
 - Autonomy caps and untrusted-input limits still apply to `write`. No per-assignment autonomy and no standing or temporary role kind.
-- Not built from the lab: "Discuss in Channel" (carries no context) and the mock plugin bundle list.
+- Not built from the lab: the task "Discuss in Channel" link (carries no context) and the mock plugin bundle list.
+
+## Owner's acceptance requirements
+These come from the owner's orchestration brief and add to or override the sections above. No mocks, stubs or placeholder markers ship.
+
+- Shell: the main panel, top bar, sidebars and right panels meet the viewport edges with no outer margin and no corner radius, separated by hairlines. Scrims are light and unblurred. No team-scope bar or content-source banner appears on any page.
+- Messages: channels and direct messages are one page with `channel` and `dm` kinds and a deterministic get-or-create for a direct message. A message or header action escalates a channel or direct message into a work session that carries a context reference. Work sessions stay separate in the sidebar; Space shows no channel, agent or member entry.
+- Organization: one page owns teams, roles, members and agents. Both tabs share the header, tab and filter rows with no vertical shift, and every action opens in place without navigation. The force graph draws every object and distinguishes filled and vacant roles and assigned and unassigned agents and members; neither graph has its own inspector column. Teams are name, responsibility and parent; roles are name, responsibility, team and optional holder. Purpose, charter-version approval, domains, requisition, assembly, probation and offboarding leave the UI and the active model; stored history stays readable.
+- Agents: configuration is exactly model, system prompt and plugin permissions, saved from the Host's real plugin registry shared with the plugin page. `read` blocks writes, `ask` raises an approval in the Inbox, `write` allows; unselected plugins are unavailable.
+- Planner: month, week and day views show task due dates, project milestones and blocks, open items in the side peek and persist drag scheduling.
+- Files: the sidebar section is the directory tree; the workbench has per-pane tab bars, moves the active file to the other pane, and offers edit, preview and live modes with `Cmd+S` or `Ctrl+S`. Writes go through the mount-authorized Space file Remotes, because `workspace-files` is Session-scoped and read-only by design.
+- Data: projects belong to a team and link objectives; the Inbox aggregates tool approvals, mentions, assignments, escalations and automation failures and resolves them in place; dashboards report task progress, goal progress, automation health and agent load; automations bind a team or channel and an executor.
+- Coordination: only the lead edits `org-system-profile/cordis.patch.yml`, `scripts/product-package-policy.ts` and dictionaries shared across packages during parallel work; a package agent reports the change it needs.
+- Final gates: `typecheck`, `lint`, `duplication`, `test:coverage`, `build`, `hygiene` and `doc-sync` pass, including failures that predate this refactor.
+- Live acceptance on a real `dsh web` with the organization profile: edges have zero radius and gap; at most one right panel is ever visible; the two organization tabs do not shift; a standalone agent, a vacant role and a teamless member appear in the graph and open in place; agent configuration survives reload; channel and direct messages persist, agents answer, and escalation works; month, week and day views and goal participants persist; no Signals or north star remains; the Space tree, Files tree, split view and save work; zero console and page errors.
 
 ## Batches
 Work packages in one batch have non-overlapping paths. Generated catalogs, shared docs, snapshots, `apps/web` end-to-end tests and the upgrade guide are reconciled when a batch merges.
