@@ -48,7 +48,8 @@ import type { PropertyDefinitionResult, RemovePropertyDefinitionResult, Property
   PageRevisionsPage, AgentRecord, DatabaseRecord, PageRecord, ProseBlock, RevisionRecord, RunRecord,
   ViewRecord, WorkSetRecord, ProjectApplyRequest, ProjectOverview, PlanApplyRequest, StructuredPlanState,
   TaskRelationsRequest, TaskRelations, RunWritePreconditions, ViewConfig, SpaceSettings } from '@moonweaveai/dsh-space/types'
-import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile, resolveInside, writeProjectText } from './mount.ts'
+import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, listProjectFiles, mediaTypeFor, readProjectFile,
+  resolveInside, writeProjectText, createProjectText, isProjectText, projectCreateTarget, ProjectCreateError } from './mount.ts'
 import { intersectPreset } from './gates.ts'
 import { installSpaceTools } from './execution.ts'
 import type { DataAccess, DataTarget, DataReference, DataChangeRequest, DataSnapshotRequest, DataObject, DataResult, DataPage, DataContent, DataVersion, DataSnapshot, DataChangeReceipt } from '@moonweaveai/dsh-data-tree/types'
@@ -80,6 +81,7 @@ import { renderWebBody } from '@moonweaveai/dsh-tool-web'
 import { refreshExternalPage } from './external.ts'
 import { previewOfficeFile } from './office.ts'
 import { downloadProjectFile } from './project-download.ts'
+import { assertNever } from '@moonweaveai/dsh-util-values'
 import type { SpaceProjectDownloadFrame } from './types.ts'
 import type { SpaceProjectOpenRequest, SpaceProjectOpenValue } from './types.ts'
 import { documentInputText, embeddedInputResources, proseSelectionText } from './input.ts'
@@ -120,6 +122,7 @@ import type {
   SpaceProjectDirectoryValue,
   SpaceProjectFileValue,
   SpaceProjectSaveRequest,
+  SpaceProjectCreateRequest,
   SpaceProjectSavedValue,
   SpaceProjectRequest,
   SpaceProjectValue,
@@ -1573,6 +1576,69 @@ export class SpaceController extends TypertRemoteService {
       const digest = await writeProjectText(absolute, request.text)
       return { digest, byteSize }
     })
+  }
+
+  /**
+   * Create a new UTF-8 project file without replacing any existing entry. Authorization and the byte
+   * limit match `saveProject`. The text rules are stricter: besides NUL, creation refuses unpaired
+   * surrogates and control characters that would make the file unreadable as text. The parent
+   * directory must exist, and symbolic links in the parent path and `.git` entries are refused.
+   * Authorization is checked again immediately before the file is published. A concurrent writer in
+   * the project can change the staged file before publication, so the returned digest can differ from
+   * the file on disk; the next save with that digest then reports a conflict.
+   * @param request - authorized mount, new relative file path, and complete text.
+   * @returns the committed bytes' digest and size, usable as the next save precondition; no page is created.
+   */
+  @Remote('createProjectFile')
+  async createProjectFile(request: SpaceProjectCreateRequest): Promise<SpaceProjectSavedValue> {
+    const root = this.authorizedProjectRoot(request)
+    const details = { relativePath: request.relativePath }
+    try {
+      const target = await projectCreateTarget(root, request.relativePath)
+      return await this.withProjectWrite(target.absolute, async () => {
+        const bytes = Buffer.from(request.text)
+        if (bytes.length > this.config.maxInlineBytes) throw new RemoteError('space-project/too-large',
+          'The text exceeds the project editing limit.', { ...details, limit: this.config.maxInlineBytes })
+        if (!isProjectText(request.text, mediaTypeFor(request.relativePath))) throw new RemoteError('space-project/not-text',
+          'The new file cannot be edited as UTF-8 text.', details)
+        const digest = await createProjectText(target, bytes, {
+          authorize: () => {
+            if (this.authorizedProjectRoot(request) !== root) {
+              throw new RemoteError('space-project/invalid-path', 'The linked project changed while creating.', details)
+            }
+          },
+          leftover: (staged) => {
+            this.ctx.logger.warn(`space could not remove the staged project file '${staged}'; inspect the project and delete it`)
+          },
+        })
+        return { digest, byteSize: bytes.length }
+      })
+    } catch (error) {
+      if (error instanceof ProjectCreateError) throw this.projectCreateFailure(error, request.relativePath)
+      throw error
+    }
+  }
+
+  private projectCreateFailure(cause: ProjectCreateError, relativePath: string): Error {
+    const details = { relativePath }
+    switch (cause.reason) {
+      case 'exists': return new RemoteError('space-project/exists',
+        'A file or directory already exists at this path.', details, { cause })
+      case 'missing-parent': return new RemoteError('space-project/missing-parent',
+        'The parent directory does not exist.', details, { cause })
+      case 'invalid-path': return new RemoteError('space-project/invalid-path',
+        'The new file path is not allowed in this linked project.', details, { cause })
+      case 'failed': return new RemoteError('space-project/create-failed',
+        'The project file was not created. Check directory permissions and free space before retrying.',
+        { ...details, outcome: 'absent' }, { cause })
+      case 'unknown':
+        this.ctx.logger.error(`space could not confirm where '${relativePath}' was created; inspect the linked project`, cause)
+        return new RemoteError('space-project/create-failed',
+          'The project changed during creation. Inspect the project before retrying.',
+          { ...details, outcome: 'unknown' }, { cause })
+      /* v8 ignore next -- exhaustive over ProjectCreateFailure */
+      default: return assertNever(cause.reason)
+    }
   }
 
   private authorizedProjectRoot(request: SpaceProjectPathRequest): string {

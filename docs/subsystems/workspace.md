@@ -34,7 +34,7 @@ Logical projects share their organization page identity and retain independent r
 
 `SpaceRecordRunRequest` identifies a record, authorizing actor, displayed revision, and optional selected ranges; its preview ID approves the previously displayed request. `SpaceRecordRunValue` returns either a review preview or the started run. The ledger's `RecordRunPreparation` also supplies the held attempt's `RecordExecutionSnapshot`: immutable body, properties, objective, acceptance criteria, agent instructions, model, and permission preset. That snapshot survives session restoration. Rework closes a submitted attempt without accepting its output, while another attempt receives a new confirmation.
 
-`SpaceProjectPathRequest` identifies a linked project mount and a relative file or directory path. `SpaceProjectDirectoryValue` returns its immediate children; browsing does not recursively enumerate the project. `SpaceProjectFileValue` returns the original file for its matching editor or preview. `SpaceProjectSaveRequest` carries the edited text and expected file digest, and `SpaceProjectSavedValue` returns the committed file identity. These operations retain mount containment and actor authorization; selecting a project reference does not import the file into the page ledger.
+`SpaceProjectPathRequest` identifies a linked project mount and a relative file or directory path. `SpaceProjectDirectoryValue` returns its immediate children; browsing does not recursively enumerate the project. `SpaceProjectFileValue` returns the original file for its matching editor or preview. `SpaceProjectSaveRequest` carries the edited text and expected file digest, `SpaceProjectCreateRequest` carries the text of a new file that must not replace an existing entry, and `SpaceProjectSavedValue` returns the committed file identity. These operations retain mount containment and actor authorization; selecting a project reference does not import the file into the page ledger.
 
 ### Logical work requests and views
 
@@ -1866,6 +1866,19 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @returns the committed bytes' digest and size; no page is created.
  */
 @Remote('saveProject') async saveProject(request: SpaceProjectSaveRequest): Promise<SpaceProjectSavedValue>
+
+/**
+ * Create a new UTF-8 project file without replacing any existing entry. Authorization and the byte
+ * limit match `saveProject`. The text rules are stricter: besides NUL, creation refuses unpaired
+ * surrogates and control characters that would make the file unreadable as text. The parent
+ * directory must exist, and symbolic links in the parent path and `.git` entries are refused.
+ * Authorization is checked again immediately before the file is published. A concurrent writer in
+ * the project can change the staged file before publication, so the returned digest can differ from
+ * the file on disk; the next save with that digest then reports a conflict.
+ * @param request - authorized mount, new relative file path, and complete text.
+ * @returns the committed bytes' digest and size, usable as the next save precondition; no page is created.
+ */
+@Remote('createProjectFile') async createProjectFile(request: SpaceProjectCreateRequest): Promise<SpaceProjectSavedValue>
 
 /**
  * Resolve an authorized page, source file, or conversation without materializing a copied page.

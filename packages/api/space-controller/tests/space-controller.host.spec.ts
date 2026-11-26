@@ -2,7 +2,8 @@ import ProjectGraph from '@moonweaveai/dsh-project-graph'
 import DataTree from '@moonweaveai/dsh-data-tree'
 import { spaceAdapter } from '@moonweaveai/dsh-data-sources/src/space.ts'
 /** Space commands against production SQLite, JSONL persistence, and host files. */
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { renameSync, symlinkSync } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -49,8 +50,21 @@ declare module '@moonweaveai/dsh-typert-protocol' {
   }
 }
 
+const publication = vi.hoisted((): { afterLink?: () => void } => ({}))
+
+// Publication reaches the real filesystem; one case rearranges the tree immediately after it.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  const link: typeof actual.link = async (from, to) => {
+    await actual.link(from, to)
+    publication.afterLink?.()
+  }
+  return { ...actual, link }
+})
+
 const resources: { ctx: Context; root: string }[] = []
 afterEach(async () => {
+  delete publication.afterLink
   for (const { ctx, root } of resources.splice(0)) {
     await ctx.fiber.dispose()
     await rm(root, { recursive: true, force: true })
@@ -1978,4 +1992,154 @@ it('returns the stored activity origin through the activity remote only after a 
   expect(read()?.origin).toEqual(origin)
   dispose()
   expect(read()).not.toHaveProperty('origin')
+})
+
+it('creates linked-project files without overwriting, adopting, or leaving the root', async () => {
+  const { ctx, root, controller, space } = await boot({ maxInlineBytes: 32 })
+  const folder = join(root, 'creatable')
+  await mkdir(join(folder, 'area'), { recursive: true })
+  await writeFile(join(folder, 'existing.md'), 'Existing source')
+  await mkdir(join(root, 'private'))
+  await symlink(join(root, 'private'), join(folder, 'escape'))
+  const workspace = await ctx.workspaceRegistry.create(folder, 'Creatable project')
+  const created = await controller.createSpace({ title: 'Project creation', mountWorkspaceId: workspace.id })
+  const request = { spaceId: created.space.id, mountId: null, actorId: 'owner' }
+  const saved = await controller.createProjectFile({ ...request, relativePath: 'area/new.md', text: 'Created 源' })
+  const loaded = await controller.readProject({ ...request, relativePath: 'area/new.md' })
+  expect(saved).toEqual({ digest: loaded.digest, byteSize: Buffer.byteLength('Created 源') })
+  expect(loaded).toMatchObject({ writable: true, body: { kind: 'text', text: 'Created 源' } })
+  await expect(controller.saveProject({ ...request, relativePath: 'area/new.md', expectedDigest: saved.digest, text: 'Edited' }))
+    .resolves.toMatchObject({ byteSize: 6 })
+  await expect(controller.createProjectFile({ ...request, relativePath: 'empty.md', text: '' })).resolves.toMatchObject({ byteSize: 0 })
+  const rejections = [
+    ['existing.md', 'Overwrite', 'space-project/exists'],
+    ['../outside.md', 'Escape', 'space-project/invalid-path'],
+    [join(root, 'absolute.md'), 'Escape', 'space-project/invalid-path'],
+    ['escape/leak.md', 'Escape', 'space-project/invalid-path'],
+    ['.git/hooks/pre-commit', 'hook', 'space-project/invalid-path'],
+    ['absent/new.md', 'Orphan', 'space-project/missing-parent'],
+    ['large.md', 'x'.repeat(33), 'space-project/too-large'],
+    ['binary.md', 'a\0b', 'space-project/not-text'],
+    ['picture.png', 'text', 'space-project/not-text'],
+    ['escape.md', 'a\u001bb', 'space-project/not-text'],
+    ['surrogate.md', 'a\ud800b', 'space-project/not-text'],
+    ['surrogate\ud800.md', 'text', 'space-project/invalid-path'],
+    ['.g\u200cit/commondir', 'text', 'space-project/invalid-path'],
+  ] as const
+  for (const [relativePath, text, code] of rejections) {
+    await expect(controller.createProjectFile({ ...request, relativePath, text })).rejects.toMatchObject({ code,
+      details: code === 'space-project/too-large' ? { relativePath, limit: 32 } : { relativePath } })
+  }
+  await expect(controller.createProjectFile({ ...request, relativePath: 'limit.md', text: 'x'.repeat(32) }))
+    .resolves.toMatchObject({ byteSize: 32 })
+  const texts = ['First', 'Second', 'Third']
+  const raced = await Promise.allSettled(texts.map(text => controller.createProjectFile({ ...request, relativePath: 'race.md', text })))
+  const winners = raced.flatMap((result, index) => result.status === 'fulfilled' ? [index] : [])
+  expect(winners).toHaveLength(1)
+  expect(await readFile(join(folder, 'race.md'), 'utf8')).toBe(texts[winners[0]!])
+  expect(raced.filter(result => result.status === 'rejected').map(result => (result.reason as { code: string }).code))
+    .toEqual(['space-project/exists', 'space-project/exists'])
+  expect(await readFile(join(folder, 'existing.md'), 'utf8')).toBe('Existing source')
+  expect(await readdir(join(root, 'private'))).toEqual([])
+  expect((await readdir(folder)).sort()).toEqual(['area', 'empty.md', 'escape', 'existing.md', 'limit.md', 'race.md'])
+  expect(space.snapshot(created.space.id).pages).toHaveLength(0)
+  expect(space.snapshot(created.space.id).revisions).toHaveLength(0)
+})
+
+it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)('reports a refused file creation as a typed failure', async () => {
+  const { ctx, root, controller } = await boot()
+  const folder = join(root, 'read-only')
+  await mkdir(join(folder, 'locked'), { recursive: true })
+  const workspace = await ctx.workspaceRegistry.create(folder, 'Read-only project')
+  const created = await controller.createSpace({ title: 'Read-only creation', mountWorkspaceId: workspace.id })
+  await chmod(join(folder, 'locked'), 0o500)
+  try {
+    await expect(controller.createProjectFile({ spaceId: created.space.id, mountId: null, actorId: 'owner',
+      relativePath: 'locked/new.md', text: 'Denied' }))
+      .rejects.toMatchObject({ code: 'space-project/create-failed', details: { relativePath: 'locked/new.md', outcome: 'absent' } })
+  } finally { await chmod(join(folder, 'locked'), 0o700) }
+})
+
+it('authorizes file creation like a save, including a mount that changes while the creation is queued', async () => {
+  const { ctx, root, controller, space } = await boot()
+  const folder = join(root, 'guarded')
+  await mkdir(folder)
+  const workspace = await ctx.workspaceRegistry.create(folder, 'Guarded project')
+  const created = await controller.createSpace({ title: 'Creation permissions', mountWorkspaceId: workspace.id })
+  const member = await space.inviteMember(created.space.id, 'owner', 'Member', 'member', 'project-password')
+  const admin = await space.inviteMember(created.space.id, 'owner', 'Admin', 'admin', 'project-password')
+  const request = { spaceId: created.space.id, mountId: null, text: 'Denied' }
+  for (const actorId of [member.principalId, 'outsider']) {
+    await expect(controller.createProjectFile({ ...request, actorId, relativePath: 'denied.md' }))
+      .rejects.toMatchObject({ code: 'space-project/forbidden', details: { spaceId: created.space.id, mountId: null } })
+  }
+  // Revoke after the admission check, so only the recheck immediately before publication can refuse.
+  const assertWriter = space.assertMountWriter.bind(space)
+  const writer = vi.spyOn(space, 'assertMountWriter')
+    .mockImplementationOnce(assertWriter)
+    .mockImplementationOnce(() => { throw new Error('writer lease moved') })
+  await expect(controller.createProjectFile({ ...request, actorId: admin.principalId, relativePath: 'revoked.md' }))
+    .rejects.toMatchObject({ code: 'space-project/forbidden' })
+  expect(writer).toHaveBeenCalledTimes(2)
+  writer.mockRestore()
+  await space.removeMember(created.space.id, 'owner', admin.principalId)
+  await expect(controller.createProjectFile({ ...request, actorId: admin.principalId, relativePath: 'removed.md' }))
+    .rejects.toMatchObject({ code: 'space-project/forbidden' })
+  const mount = space.snapshot(created.space.id).mounts[0]!
+  await space.detachMount(mount.id)
+  await expect(controller.createProjectFile({ ...request, actorId: 'owner', relativePath: 'detached.md' }))
+    .rejects.toMatchObject({ code: 'space-project/forbidden' })
+  await space.attachMount(created.space.id, workspace.id, null, null, `${hostname()}-other`)
+  await expect(controller.createProjectFile({ ...request, actorId: 'owner', relativePath: 'remote.md' }))
+    .rejects.toMatchObject({ code: 'space-project/forbidden' })
+  expect(await readdir(folder)).toEqual([])
+})
+
+it('refuses a creation whose linked directory changes before publication', async () => {
+  const { ctx, root, controller } = await boot()
+  const first = join(root, 'first'), second = join(root, 'second')
+  await mkdir(first)
+  await mkdir(second)
+  const one = await ctx.workspaceRegistry.create(first, 'First')
+  const two = await ctx.workspaceRegistry.create(second, 'Second')
+  const created = await controller.createSpace({ title: 'Switched project', mountWorkspaceId: one.id })
+  const lookup = vi.spyOn(ctx.workspaceRegistry, 'get').mockReturnValueOnce(one).mockReturnValueOnce(two)
+  await expect(controller.createProjectFile({ spaceId: created.space.id, mountId: null, actorId: 'owner',
+    relativePath: 'switched.md', text: 'Misdirected' }))
+    .rejects.toMatchObject({ code: 'space-project/invalid-path', details: { relativePath: 'switched.md' } })
+  expect(lookup).toHaveBeenCalledTimes(2)
+  lookup.mockRestore()
+  expect(await readdir(first)).toEqual([])
+  expect(await readdir(second)).toEqual([])
+})
+
+it('reports a leftover staged file and an unconfirmed creation when a directory moves during it', async () => {
+  const { ctx, root, controller, space } = await boot()
+  const folder = join(root, 'moving'), outside = join(root, 'outside')
+  await mkdir(join(folder, 'area'), { recursive: true })
+  await mkdir(join(folder, 'notes'))
+  await mkdir(outside)
+  const workspace = await ctx.workspaceRegistry.create(folder, 'Moving project')
+  const created = await controller.createSpace({ title: 'Moving directories', mountWorkspaceId: workspace.id })
+  const request = { spaceId: created.space.id, mountId: null, actorId: 'owner', text: 'Moving' }
+  const warn = vi.spyOn(controller['ctx'].logger, 'warn'), report = vi.spyOn(controller['ctx'].logger, 'error')
+  const swap = (name: string) => {
+    renameSync(join(folder, name), join(root, `moved-${name}`))
+    symlinkSync(outside, join(folder, name))
+  }
+  const assertWriter = space.assertMountWriter.bind(space)
+  const writer = vi.spyOn(space, 'assertMountWriter')
+    .mockImplementationOnce(assertWriter)
+    .mockImplementationOnce((mountId, hostId) => { assertWriter(mountId, hostId); swap('area') })
+  await expect(controller.createProjectFile({ ...request, relativePath: 'area/a.md' }))
+    .rejects.toMatchObject({ code: 'space-project/missing-parent', details: { relativePath: 'area/a.md' } })
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('.cantilune-create-'))
+  expect(report).not.toHaveBeenCalled()
+  writer.mockRestore()
+  publication.afterLink = () => { swap('notes') }
+  await expect(controller.createProjectFile({ ...request, relativePath: 'notes/a.md' }))
+    .rejects.toMatchObject({ code: 'space-project/create-failed', details: { relativePath: 'notes/a.md', outcome: 'unknown' } })
+  expect(report).toHaveBeenCalledWith(expect.stringContaining('notes/a.md'), expect.anything())
+  expect(await readFile(join(root, 'moved-notes', 'a.md'), 'utf8')).toBe('Moving')
+  expect(await readdir(outside)).toEqual([])
 })

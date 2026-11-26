@@ -34,7 +34,7 @@ Host 提供最新的 `DataAccess` 范围及授权回调。读取、历史查询�
 
 `SpaceRecordRunRequest` 标识记录、授权主体、显示的修订及可选的选中范围；其预览 ID 用于批准此前显示的请求。`SpaceRecordRunValue` 返回审阅预览或已启动的运行。账本的 `RecordRunPreparation` 还提供待启动尝试的 `RecordExecutionSnapshot`：不可变的正文、属性、目标、验收标准、代理指令、模型和权限预设。该快照在恢复会话后仍然保留。返工会关闭已提交的尝试而不验收其输出，下一次尝试需要重新确认。
 
-`SpaceProjectPathRequest` 标识关联项目挂载及相对文件或目录路径。`SpaceProjectDirectoryValue` 返回其直接子项；浏览不会递归遍历项目。`SpaceProjectFileValue` 将原始文件返回给相应编辑器或预览。`SpaceProjectSaveRequest` 携带编辑后的文本及预期文件摘要，`SpaceProjectSavedValue` 返回已提交文件的标识。这些操作保留挂载路径限制及主体授权；选择项目引用不会将文件导入页面账本。
+`SpaceProjectPathRequest` 标识关联项目挂载及相对文件或目录路径。`SpaceProjectDirectoryValue` 返回其直接子项；浏览不会递归遍历项目。`SpaceProjectFileValue` 将原始文件返回给相应编辑器或预览。`SpaceProjectSaveRequest` 携带编辑后的文本及预期文件摘要，`SpaceProjectCreateRequest` 携带新文件的文本且不得替换现有条目，`SpaceProjectSavedValue` 返回已提交文件的标识。这些操作保留挂载路径限制及主体授权；选择项目引用不会将文件导入页面账本。
 
 ### 逻辑工作请求与视图
 
@@ -1866,6 +1866,19 @@ Remote namespace `space`. Disk writes happen on this host, which owns the mounte
  * @returns the committed bytes' digest and size; no page is created.
  */
 @Remote('saveProject') async saveProject(request: SpaceProjectSaveRequest): Promise<SpaceProjectSavedValue>
+
+/**
+ * Create a new UTF-8 project file without replacing any existing entry. Authorization and the byte
+ * limit match `saveProject`. The text rules are stricter: besides NUL, creation refuses unpaired
+ * surrogates and control characters that would make the file unreadable as text. The parent
+ * directory must exist, and symbolic links in the parent path and `.git` entries are refused.
+ * Authorization is checked again immediately before the file is published. A concurrent writer in
+ * the project can change the staged file before publication, so the returned digest can differ from
+ * the file on disk; the next save with that digest then reports a conflict.
+ * @param request - authorized mount, new relative file path, and complete text.
+ * @returns the committed bytes' digest and size, usable as the next save precondition; no page is created.
+ */
+@Remote('createProjectFile') async createProjectFile(request: SpaceProjectCreateRequest): Promise<SpaceProjectSavedValue>
 
 /**
  * Resolve an authorized page, source file, or conversation without materializing a copied page.

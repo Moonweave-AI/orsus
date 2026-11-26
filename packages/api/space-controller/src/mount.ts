@@ -4,9 +4,9 @@
  * @module @moonweaveai/dsh-api-space-controller/src/mount
  */
 
-import { createHash } from 'node:crypto'
-import { open, readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { createHash, randomBytes } from 'node:crypto'
+import { link, lstat, open, readdir, readFile, realpath, stat, unlink } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { lookup } from 'mime-types'
 import type { SpaceProjectDirectoryValue } from './types.ts'
 import { writeFileAtomic } from '@moonweaveai/dsh-atomic-write'
@@ -216,4 +216,189 @@ Promise<{ body: ProjectBody; digest: string; byteSize: number }> {
       : { kind: 'text', mediaType, text }
     return { body, digest, byteSize }
   } finally { await file.close() }
+}
+
+/**
+ * Why a project file was not reported as created. `unknown` means the file may exist, possibly outside
+ * the linked root; every other reason means no file was published at the requested path.
+ */
+export type ProjectCreateFailure = 'invalid-path' | 'missing-parent' | 'exists' | 'failed' | 'unknown'
+
+/** A creation refusal with a stable reason; `cause` retains the filesystem error. */
+export class ProjectCreateError extends Error {
+  /** Stable refusal discriminant. */
+  readonly reason: ProjectCreateFailure
+
+  constructor(reason: ProjectCreateFailure, options?: ErrorOptions) {
+    super(`project file creation was refused: ${reason}`, options)
+    this.name = 'ProjectCreateError'
+    this.reason = reason
+  }
+}
+
+/** A lexically admitted new-file path under the canonical project root. */
+export interface ProjectCreateTarget {
+  readonly root: string
+  /** Parent directory names from the root, outermost first. */
+  readonly parents: readonly string[]
+  readonly absolute: string
+}
+
+/** Caller decisions taken while a file is being created. */
+export interface ProjectCreateHooks {
+  /**
+   * Recheck the caller's grant. It runs synchronously immediately before publication;
+   * a thrown value propagates unchanged and publishes nothing.
+   */
+  readonly authorize: () => void
+  /** Report a staged sibling that could not be removed from its original location. */
+  readonly leftover: (stagedPath: string) => void
+}
+
+// Encoding replaces an unpaired surrogate with U+FFFD, which would change the requested name or content.
+const unpairedSurrogate = /\p{Surrogate}/u
+
+// HFS+ ignores these format characters anywhere in a name.
+const hfsIgnorable = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu
+
+// Besides HFS+, Windows resolves trailing dots, trailing spaces, stream suffixes, and the short name to `.git`.
+function isRepositoryMetadata(name: string): boolean {
+  const base = name.replace(hfsIgnorable, '').replace(/:.*$/su, '').replace(/[. ]+$/u, '').toLowerCase()
+  return base === '.git' || base === 'git~1'
+}
+
+/**
+ * Admit a relative path for a new file. Every segment must name an entry literally, so `.`, `..`,
+ * empty segments, backslashes, absolute paths, NUL, unpaired surrogates, and `.git` entries, including
+ * their Windows and HFS+ aliases, are refused.
+ * @param root - project directory.
+ * @param relativePath - `/`-separated path from the project root.
+ * @returns the canonical root and the unresolved target below it.
+ */
+export async function projectCreateTarget(root: string, relativePath: string): Promise<ProjectCreateTarget> {
+  const names = relativePath.split('/')
+  if (isAbsolute(relativePath) || relativePath.includes('\0') || relativePath.includes('\\') || unpairedSurrogate.test(relativePath)
+    || names.some(name => name === '' || name === '.' || name === '..' || isRepositoryMetadata(name))) {
+    throw new ProjectCreateError('invalid-path')
+  }
+  let rootReal: string
+  try { rootReal = await realpath(root) }
+  catch (cause) { throw new ProjectCreateError('invalid-path', { cause }) }
+  return { root: rootReal, parents: names.slice(0, -1), absolute: join(rootReal, ...names) }
+}
+
+/**
+ * Whether new content is stored unchanged and read back as editable project text.
+ * @param text - requested file content.
+ * @param mediaType - type selected from the new file name.
+ * @returns false for unpaired surrogates, for control characters below U+0020 other than tab, line
+ * feed, form feed, and carriage return, and for media types rendered from original bytes.
+ */
+export function isProjectText(text: string, mediaType: string): boolean {
+  return !unpairedSurrogate.test(text) && projectText(Buffer.from(text), mediaType) !== null
+}
+
+function creationError(cause: unknown): unknown {
+  // Only system errors are classified; refusals and defects, which may also carry a code, pass through.
+  if (!(cause instanceof Error && 'code' in cause && 'syscall' in cause)) return cause
+  switch (cause.code) {
+    case 'EEXIST': return new ProjectCreateError('exists', { cause })
+    case 'ENOENT': return new ProjectCreateError('missing-parent', { cause })
+    case 'ENOTDIR': case 'ELOOP': case 'ENAMETOOLONG': case 'EINVAL': case 'EILSEQ':
+      return new ProjectCreateError('invalid-path', { cause })
+    default: return new ProjectCreateError('failed', { cause })
+  }
+}
+
+async function entryIdentity(path: string): Promise<{ id: string; directory: boolean }> {
+  const info = await lstat(path, { bigint: true })
+  return { id: `${info.dev}:${info.ino}`, directory: info.isDirectory() }
+}
+
+// lstat reports a link as a non-directory, so a linked root or parent is refused even when it stays inside.
+async function parentChain(target: ProjectCreateTarget): Promise<string> {
+  const identities: string[] = []
+  let path = target.root
+  for (const name of ['', ...target.parents]) {
+    path = join(path, name)
+    const entry = await entryIdentity(path)
+    if (!entry.directory) throw new ProjectCreateError('invalid-path')
+    identities.push(entry.id)
+  }
+  return identities.join('/')
+}
+
+async function requireUnchanged(target: ProjectCreateTarget, chain: string, path: string, identity: string): Promise<void> {
+  if (await parentChain(target) !== chain || (await entryIdentity(path)).id !== identity) {
+    throw new ProjectCreateError('invalid-path')
+  }
+}
+
+// Remove a path only while it still names the file this call created.
+async function removeOwned(path: string, identity: string): Promise<boolean> {
+  try {
+    if ((await entryIdentity(path)).id !== identity) return false
+    await unlink(path)
+    return true
+  } catch (error) {
+    // The entry moved or cannot be removed; the caller reports the result.
+    void error
+    return false
+  }
+}
+
+/**
+ * Create one new file without replacing any existing entry. Complete bytes are staged in a sibling
+ * opened with exclusive create and published with `link`, which fails if the target name exists in
+ * any form, so concurrent writers in any process cannot replace each other and readers never see
+ * partial content. Parent directories must already exist and none may be a symbolic link.
+ *
+ * Node exposes no directory-relative system calls, so directory identities are rechecked around the
+ * staging open, before content is written, before publication, and after it. A process that can
+ * rewrite the project tree can still swap a directory between a recheck and the following call: an
+ * empty or complete staged sibling can then remain in a moved directory, and a publication that is
+ * detected but cannot be located reports `unknown`. Such a process can also change the staged file
+ * in place before publication; the returned digest describes the requested bytes, so the file on disk
+ * can then differ from it.
+ * @param target - admitted target from {@link projectCreateTarget}.
+ * @param bytes - complete content.
+ * @param hooks - final authorization and leftover reporting.
+ * @returns sha256 hex of the published bytes.
+ * @throws {ProjectCreateError} when the file is refused or its outcome is unknown.
+ */
+export async function createProjectText(target: ProjectCreateTarget, bytes: Buffer, hooks: ProjectCreateHooks): Promise<string> {
+  const directory = dirname(target.absolute)
+  // The staged name does not extend the target name, which may already be at the filesystem limit.
+  const staged = join(directory, `.cantilune-create-${randomBytes(12).toString('hex')}.tmp`)
+  let chain: string
+  let file: Awaited<ReturnType<typeof open>>
+  try {
+    chain = await parentChain(target)
+    // The default mode leaves permissions to the host umask.
+    file = await open(staged, 'wx')
+  } catch (error) { throw creationError(error) }
+  let identity: string | undefined
+  try {
+    const info = await file.stat({ bigint: true })
+    identity = `${info.dev}:${info.ino}`
+    await requireUnchanged(target, chain, staged, identity)
+    await file.writeFile(bytes)
+    // Closing surfaces delayed write failures while nothing is published.
+    await file.close()
+    await requireUnchanged(target, chain, staged, identity)
+    hooks.authorize()
+    await link(staged, target.absolute)
+    try { await requireUnchanged(target, chain, target.absolute, identity) }
+    catch (cause) {
+      throw new ProjectCreateError(await removeOwned(target.absolute, identity) ? 'invalid-path' : 'unknown', { cause })
+    }
+    return digestOf(bytes)
+  } catch (error) {
+    throw creationError(error)
+  } finally {
+    // Success has already closed the handle. On a failure path a close error is ignored because the
+    // primary failure is propagating, and the staged file must still be removed or reported.
+    await file.close().catch((error: unknown) => { void error })
+    if (identity === undefined || !await removeOwned(staged, identity)) hooks.leftover(staged)
+  }
 }
