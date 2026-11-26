@@ -11616,6 +11616,15 @@ importers:
       '@moonweaveai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/dsh-session-reference':
+        specifier: workspace:*
+        version: link:../../context/session-reference
+      '@moonweaveai/dsh-skill':
+        specifier: workspace:*
+        version: link:../../skill/skill
+      '@moonweaveai/dsh-skill-filesystem':
+        specifier: workspace:*
+        version: link:../../skill/skill-filesystem
       '@moonweaveai/dsh-space':
         specifier: workspace:*
         version: link:../../workspace/space
@@ -11628,6 +11637,15 @@ importers:
       '@moonweaveai/dsh-storage-json':
         specifier: workspace:*
         version: link:../../storage/storage-json
+      '@moonweaveai/dsh-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
+      '@moonweaveai/dsh-tool-skill':
+        specifier: workspace:*
+        version: link:../../skill/tool-skill
+      '@moonweaveai/dsh-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

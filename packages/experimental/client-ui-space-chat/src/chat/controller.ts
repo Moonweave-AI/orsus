@@ -731,7 +731,11 @@ export class SpaceChatController extends TypertRemoteService {
     const resident = this.memberView({ kind: 'agent', resident: delivery.resident })
     switch (delivery.status) {
       case 'delivered': return { status: 'delivered', resident, mode: delivery.mode }
-      case 'skipped': return { status: 'skipped', resident, reason: delivery.reason, ...delivery.detail === undefined ? {} : { detail: delivery.detail } }
+      case 'skipped': return {
+        status: 'skipped', resident, reason: delivery.reason,
+        ...delivery.detail === undefined ? {} : { detail: delivery.detail },
+        ...delivery.until === undefined ? {} : { until: delivery.until },
+      }
       case 'failed': return { status: 'failed', resident, phase: delivery.phase, outcome: delivery.outcome, message: delivery.message }
     }
   }

@@ -174,7 +174,7 @@ describe('a direct message to an agent', () => {
     })
     const held = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'night' })
     expect(held.deliveries).toEqual([
-      { status: 'skipped', resident: h.agentA.resident, reason: 'deferred', detail: '2026-11-11T06:00:00.000Z' },
+      { status: 'skipped', resident: h.agentA.resident, reason: 'deferred', until: Date.UTC(2026, 10, 11, 6) },
     ])
     h.admitDirect.current = () => Promise.reject(new Error('thread refused'))
     const failed = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'broken' })

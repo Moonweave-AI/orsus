@@ -430,7 +430,7 @@ describe('post', () => {
       deliveries: [
         { status: 'delivered', resident: 'r1', mode: 'steer', via: 'direct', sessionId: 's' },
         { status: 'skipped', resident: 'r2', reason: 'paused', detail: 'duty paused' },
-        { status: 'skipped', resident: 'r3', reason: 'deferred' },
+        { status: 'skipped', resident: 'r3', reason: 'deferred', until: 20 },
         { status: 'failed', resident: 'r4', phase: 'deliver', outcome: 'unknown', message: 'steer threw', error: new SpaceChatError('delivery-failed', 'x') },
       ],
     })
@@ -440,7 +440,7 @@ describe('post', () => {
     expect(result.deliveries).toEqual([
       { status: 'delivered', resident: { kind: 'agent', id: 'r1', name: 'Analyst' }, mode: 'steer' },
       { status: 'skipped', resident: { kind: 'agent', id: 'r2', name: 'r2' }, reason: 'paused', detail: 'duty paused' },
-      { status: 'skipped', resident: { kind: 'agent', id: 'r3', name: 'r3' }, reason: 'deferred' },
+      { status: 'skipped', resident: { kind: 'agent', id: 'r3', name: 'r3' }, reason: 'deferred', until: 20 },
       { status: 'failed', resident: { kind: 'agent', id: 'r4', name: 'r4' }, phase: 'deliver', outcome: 'unknown', message: 'steer threw' },
     ])
   })

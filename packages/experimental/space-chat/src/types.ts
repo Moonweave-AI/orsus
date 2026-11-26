@@ -169,6 +169,11 @@ export interface ChatSkipped {
   readonly reason: ChatSkipReason
   /** Duty admission explanation, when it gave one. */
   readonly detail?: string | undefined
+  /**
+   * Epoch milliseconds when quiet hours end. Set when a direct message was deferred: nothing was
+   * delivered and nothing retries.
+   */
+  readonly until?: number | undefined
 }
 
 /**

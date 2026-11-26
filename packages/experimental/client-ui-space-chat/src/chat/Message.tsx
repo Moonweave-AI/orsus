@@ -208,7 +208,7 @@ export function Message({
           {t(outcome.notice.key, outcome.notice.params)}
         </p>
       )}
-      {deliveries === undefined ? null : <DeliveryResults deliveries={deliveries} direct={channel.kind === 'dm'} t={t} onDismiss={onDismissDeliveries} />}
+      {deliveries === undefined ? null : <DeliveryResults deliveries={deliveries} t={t} onDismiss={onDismissDeliveries} />}
       {nativeRuns}
     </li>
   )

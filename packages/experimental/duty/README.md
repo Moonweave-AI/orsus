@@ -85,12 +85,14 @@ The duty plugin owns a Host `ScheduleDispatchService` child when no `scheduleDis
 | Check | Direct-message route |
 |---|---|
 | Shutdown, resident state, workforce admission (`registerLifecycleAdmission`), resident pause, deployment pause, thread freeze, thread binding | Same as duties. |
-| Open work-thread limit and the daily token check | Same as duties. |
+| Open work-thread limit and the daily token check | Same as duties. The daily token check is currently inert: nothing records token use, so `dailyTokenLimit` refuses nothing. |
 | Autonomy | No trigger limits are installed. The turn is unverified input, so the autonomy service applies its untrusted-input and persistent caps. |
 | Repeats | One message id reaches one resident once per process. |
 | Rate | `directMessagesPerDay` per resident, and each message counts toward `globalDailyActivationCap`. |
 | Duty cooldown, duty daily cap, triage, `beforeDelivery` hooks | Not applied. They belong to a duty, and a person addressed the resident. No experiment version is assigned. |
 | Quiet hours | The decision is `deferred` with the end time. Nothing is queued and no timer retries it; the caller tells the sender to send again. |
+
+The repeat window and the `directMessagesPerDay` count are held per process: a restart clears both, so one message id can be accepted again and the day's count starts at zero.
 
 The checks run before the thread opens and again after memory recall, immediately before the message is queued. Each decision is written to the ledger with `route: 'direct-message'` and no duty id. `ledger` leaves these records out unless the range sets `directMessages`, so duty reports and trials count duties only. The version 3 store opens version 1 and version 2 stores and keeps their rows.
 

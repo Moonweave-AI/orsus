@@ -11514,7 +11514,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ChatSkipped',
-    declaration: 'export interface ChatSkipped {\n    readonly status: \'skipped\';\n    readonly resident: ResidentId;\n    readonly reason: ChatSkipReason;\n    readonly detail?: string | undefined;\n}',
+    declaration: 'export interface ChatSkipped {\n    readonly status: \'skipped\';\n    readonly resident: ResidentId;\n    readonly reason: ChatSkipReason;\n    readonly detail?: string | undefined;\n    readonly until?: number | undefined;\n}',
   },
   {
     name: 'ChatSkipReason',

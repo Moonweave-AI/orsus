@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button } from '@moonweaveai/dsh-client-ui-primitives'
-import { skipKey, tally, type SpaceChatTranslate } from './model.ts'
+import { formatDayTime, skipKey, tally, type SpaceChatTranslate } from './model.ts'
 import type { ChatDeliveryView } from './types.ts'
 import css from './SpaceChat.module.css'
 
@@ -10,10 +10,8 @@ import css from './SpaceChat.module.css'
  * @param props - one result per target resident (at least one), the translator, and the dismiss callback.
  * @returns the delivery results, announced as an alert when any delivery failed.
  */
-export function DeliveryResults({ deliveries, direct, t, onDismiss }: {
+export function DeliveryResults({ deliveries, t, onDismiss }: {
   readonly deliveries: readonly ChatDeliveryView[]
-  /** Whether the message was posted in a direct message, where quiet hours mean nothing was sent. */
-  readonly direct: boolean
   readonly t: SpaceChatTranslate
   readonly onDismiss: () => void
 }): ReactNode {
@@ -32,7 +30,12 @@ export function DeliveryResults({ deliveries, direct, t, onDismiss }: {
             case 'skipped':
               return (
                 <li key={delivery.resident.id}>
-                  {t('delivery.skipped', { name, reason: t(direct && delivery.reason === 'deferred' ? 'skip.dm-quiet-hours' : skipKey(delivery.reason)) })}
+                  {t('delivery.skipped', {
+                    name,
+                    reason: delivery.until === undefined
+                      ? t(skipKey(delivery.reason))
+                      : t('skip.dm-quiet-hours', { time: formatDayTime(delivery.until) }),
+                  })}
                   {delivery.detail === undefined ? null : ` ${delivery.detail}`}
                 </li>
               )

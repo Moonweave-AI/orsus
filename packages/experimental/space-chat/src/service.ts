@@ -536,7 +536,7 @@ export class SpaceChat implements SpaceChatService {
       // The direct-message route does not retry, so its sender is told when to send again.
       return {
         status: 'skipped', resident, reason: 'deferred',
-        ...('route' in decision ? { detail: decision.until.toISOString() } : {}),
+        ...('route' in decision ? { until: decision.until.getTime() } : {}),
       }
     }
     return { status: 'skipped', resident, reason: decision.reason, detail: decision.message }

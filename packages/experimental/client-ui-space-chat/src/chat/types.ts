@@ -263,6 +263,8 @@ export interface ChatSkippedView {
   readonly reason: string
   /** Duty admission explanation, when it gave one. */
   readonly detail?: string
+  /** Epoch milliseconds when quiet hours end, for a direct message that was not delivered because of them. */
+  readonly until?: number
 }
 
 /** Delivery to a resident failed. */

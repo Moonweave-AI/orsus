@@ -91,8 +91,8 @@ The monitor is a separate process launched by the [watchdog profile](../watchdog
 |---|---|
 | `heartbeat()` | Liveness and the Host clock. |
 | `queryActiveTurns()` | Running turns with exact last-event sequence and time, tool names with SHA-256 digests of their arguments, and external-send counts. |
-| `queryDutyLedger({ residentId, windowMinutes, limit })` | Read one resident’s admission outcomes and measured costs for the last 1–1440 minutes, with at most 100 rows. Unknown costs and an unavailable Duty service use `null`. The result marks truncation. |
-| `queryBudgetRates({ windowMinutes })` | Compare the measured subtotal against the daily budget for each resident. The result counts unmeasured records and flags truncation. If all returned records are unmeasured, the subtotal is `null`. |
+| `queryDutyLedger({ residentId, windowMinutes, limit })` | Read one resident’s admission outcomes and measured costs, duty and direct-message admissions alike, for the last 1–1440 minutes, with at most 100 rows. Unknown costs and an unavailable Duty service use `null`. The result marks truncation. |
+| `queryBudgetRates({ windowMinutes })` | Compare the measured subtotal against the daily budget for each resident. The records include direct-message admissions. The result counts unmeasured records and flags truncation. If all returned records are unmeasured, the subtotal is `null`. |
 | `cancelTurn({ sessionId, turnId, lastEventSeq })` | Cancel the exact observed Session, turn, and event sequence while keeping the Agent inbox. A later event or replaced turn returns `accepted: false`. Use `0` as the first sequence. |
 | `freezeThread({ threadId })` | Store the request and emit `watchdog/thread-frozen`. Returns `{ recorded: true, enforced: false }`; use `enforceFreezeThread` for enforcement. |
 | `pauseAdmissions({ target })` | Call `ctx.duties.pause` as the `watchdog` actor. `target` is one resident id; `'all'` and circle targets are refused. |

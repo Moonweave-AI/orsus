@@ -9,6 +9,7 @@ import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import { SpaceChat, type SpaceChatProps } from '../src/chat/SpaceChat.tsx'
 import { en, zh } from '../src/chat/locales.ts'
 import { formatTime } from '../src/chat/model.ts'
+import { formatDayTime } from '../src/chat/model.ts'
 import type { ChatDeliveryView, ChatTimeline } from '../src/chat/types.ts'
 import {
   ANALYST, BUILDER, GENERATED_AT, ME, card, channel, internal, list, message, ok, port, rejected, timeline, unauthenticated,
@@ -205,11 +206,12 @@ describe('direct messages', () => {
   })
 
   it('says that quiet hours left a direct message undelivered, and when to send it again', async () => {
+    const until = Date.UTC(2026, 10, 11, 6)
     const scripted = port({
       listChannels: () => Promise.resolve(ok(list({ channels: [agentDm], contacts: [{ member: ANALYST, channelId: 'chan-dm' }] }))),
       getTimeline: () => Promise.resolve(ok(timeline({ channel: agentDm }))),
       post: () => Promise.resolve(ok({ message: message({ id: 'msg-1' }), deliveries: [
-        { status: 'skipped', resident: ANALYST, reason: 'deferred', detail: '2026-11-11T06:00:00.000Z' },
+        { status: 'skipped', resident: ANALYST, reason: 'deferred', until },
       ] })),
     })
     await open(scripted)
@@ -218,8 +220,8 @@ describe('direct messages', () => {
     fireEvent.change(text, { target: { value: 'hello' } })
     fireEvent.keyDown(text, { key: 'Enter' })
     expect(await screen.findByText(en['delivery.skipped'].replace('{name}', 'Analyst')
-      .replace('{reason}', en['skip.dm-quiet-hours']), { exact: false })).toBeTruthy()
-    expect(document.body.textContent).toContain('send it again after 2026-11-11T06:00:00.000Z')
+      .replace('{reason}', en['skip.dm-quiet-hours'].replace('{time}', formatDayTime(until))), { exact: false })).toBeTruthy()
+    expect(document.body.textContent).not.toContain('2026-11-11T')
   })
 })
 
