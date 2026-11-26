@@ -16,8 +16,8 @@
         - button "修改展开／收起左侧栏快捷键"
         - text: 展开／收起左侧栏 ⌥ ⌘ B
       - listitem:
-        - button "修改搜索会话快捷键"
-        - text: 搜索会话 ⌥ ⌘ K
+        - button "修改搜索工作会话快捷键"
+        - text: 搜索工作会话 ⌥ ⌘ K
       - listitem:
         - button "修改添加工作区快捷键"
         - text: 添加工作区 ⌥ ⌘ O

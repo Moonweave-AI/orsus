@@ -16,8 +16,8 @@
         - button "Edit shortcut for Toggle left sidebar"
         - text: Toggle left sidebar ⌥ ⌘ B
       - listitem:
-        - button "Edit shortcut for Search sessions"
-        - text: Search sessions ⌥ ⌘ K
+        - button "Edit shortcut for Search work sessions"
+        - text: Search work sessions ⌥ ⌘ K
       - listitem:
         - button "Edit shortcut for Add workspace"
         - text: Add workspace ⌥ ⌘ O
