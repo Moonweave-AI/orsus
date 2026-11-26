@@ -72,18 +72,28 @@ export interface SidePeekView {
   readonly target: PeekTarget | undefined
   /** Stack size; Back is offered above one. */
   readonly depth: number
+  /** Identifies the shown stack entry; it stays while entries below it are dropped. */
+  readonly occurrence: number
   /** The shown entity's hierarchy. */
   readonly crumbs: readonly Crumb[]
 }
 
-const CLOSED: SidePeekView = { target: undefined, depth: 0, crumbs: [] }
+const CLOSED: SidePeekView = { target: undefined, depth: 0, occurrence: 0, crumbs: [] }
+
+/** One stacked target and the identity of this visit to it. */
+interface PeekEntry {
+  readonly target: PeekTarget
+  readonly occurrence: number
+}
 
 /** Frame-owned peek stack. */
 export class SidePeekController implements ISidePeek {
   private readonly definitions = new Map<PeekKind, PeekDefinition>()
   private readonly guards = new Set<() => boolean>()
   private readonly state = createSnapshotStore<SidePeekView>(CLOSED)
-  private stack: readonly PeekTarget[] = []
+  private stack: readonly PeekEntry[] = []
+  private visits = 0
+  private expanding = 0
   private release: (() => void) | undefined
   private unfollow: (() => void) | undefined
   private dismissing = false
@@ -115,7 +125,7 @@ export class SidePeekController implements ISidePeek {
     if (!this.definitions.has(target.kind) || !this.hasBody(target.kind)) {
       throw new Error(`sidePeek.open: kind "${target.kind}" needs a definition and a shell.peek body`)
     }
-    const top = this.stack.at(-1)
+    const top = this.stack.at(-1)?.target
     if (top === undefined) {
       const release = this.rightPanel.claim('peek', () => this.close())
       if (release === undefined) return false
@@ -125,7 +135,8 @@ export class SidePeekController implements ISidePeek {
     } else if (!this.dismissSheets()) {
       return false
     }
-    this.show([...this.stack, target])
+    this.visits += 1
+    this.show([...this.stack, { target, occurrence: this.visits }])
     return true
   }
 
@@ -139,13 +150,26 @@ export class SidePeekController implements ISidePeek {
 
   /** Hand the shown entity to its owner's full page. */
   async expand(): Promise<void> {
-    const target = this.stack.at(-1)
+    const target = this.stack.at(-1)?.target
     if (target === undefined || !this.dismissSheets()) return
     const stack = this.stack
-    // Every stacked kind has a definition: retain() drops entries that lose it.
-    await this.definitions.get(target.kind)?.expand(target.id)
-    // The owner's navigation may already have closed or replaced this stack.
+    this.expanding += 1
+    try {
+      // Every stacked kind has a definition: retain() drops entries that lose it.
+      await this.definitions.get(target.kind)?.expand(target.id)
+    } finally {
+      this.expanding -= 1
+    }
+    // The owner may have replaced this stack while its page opened.
     if (this.stack === stack) this.close()
+  }
+
+  /**
+   * Close for a main-panel navigation. A full-page command still running keeps
+   * the peek, which closes when that command succeeds and reports it otherwise.
+   */
+  navigated(): void {
+    if (this.expanding === 0) this.close()
   }
 
   /** Close after every inner sheet agrees. */
@@ -156,14 +180,14 @@ export class SidePeekController implements ISidePeek {
     return true
   }
 
-  /** Discard the stack without asking inner sheets, for connection resets and teardown. */
+  /** Discard the stack without asking inner sheets, for teardown. */
   reset(): void {
     this.show([])
   }
 
   /** Drop entries whose definition or body is gone. */
   retain(): void {
-    const kept = this.stack.filter(({ kind }) => this.definitions.has(kind) && this.hasBody(kind))
+    const kept = this.stack.filter(({ target: { kind } }) => this.definitions.has(kind) && this.hasBody(kind))
     if (kept.length !== this.stack.length) this.show(kept)
   }
 
@@ -182,7 +206,7 @@ export class SidePeekController implements ISidePeek {
     if (this.dismissing) return false
     this.dismissing = true
     try {
-      // Newest first, so a sheet stacked over another is asked before it.
+      // Outermost sheets only, newest first; each asks the dialogs nested in it before itself.
       for (const guard of [...this.guards].reverse()) {
         if (this.guards.has(guard) && !guard()) return false
       }
@@ -192,23 +216,23 @@ export class SidePeekController implements ISidePeek {
     }
   }
 
-  private show(stack: readonly PeekTarget[]): void {
+  private show(stack: readonly PeekEntry[]): void {
     this.stack = stack
     if (stack.length === 0) {
       this.release?.()
       this.release = undefined
     }
     this.unfollow?.()
-    const target = stack.at(-1)
+    const target = stack.at(-1)?.target
     const source = target === undefined ? undefined : this.definitions.get(target.kind)?.crumbs(target.id)
     this.unfollow = source?.subscribe(() => { this.publish(source) })
     this.publish(source)
   }
 
   private publish(source: ObservableSnapshot<readonly Crumb[]> | undefined): void {
-    const target = this.stack.at(-1)
-    this.state.set(target === undefined || source === undefined
+    const top = this.stack.at(-1)
+    this.state.set(top === undefined || source === undefined
       ? CLOSED
-      : { target, depth: this.stack.length, crumbs: source.getSnapshot() })
+      : { target: top.target, depth: this.stack.length, occurrence: top.occurrence, crumbs: source.getSnapshot() })
   }
 }

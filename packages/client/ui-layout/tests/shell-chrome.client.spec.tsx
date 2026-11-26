@@ -157,3 +157,25 @@ it('reports a failed full-page command and keeps the peek until it succeeds', as
   expect(expand).toHaveBeenLastCalledWith('b')
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+it('reports a full-page command that navigates and then fails', async () => {
+  const bench = mountPeek({ expand: () => {
+    bench.peek.navigated()
+    return Promise.reject(new Error('no page'))
+  } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'peek.expand' })) })
+  expect(screen.getByRole('alert').textContent).toBe('peek.expandFailed')
+  expect(screen.getByText('Body a')).toBeTruthy()
+})
+
+it('keeps the shown body mounted when an entry below it is dropped', () => {
+  const { peek } = mountPeek()
+  const other = 'other' as PeekKind
+  const dispose = peek.register(other, { crumbs: () => createSnapshotStore<readonly Crumb[]>([]), expand: () => {} })
+  act(() => { peek.close() })
+  act(() => { peek.open({ kind: other, id: 'below' as PeekId }) })
+  act(() => { peek.open(target('a')) })
+  const body = screen.getByText('Body a')
+  act(() => { dispose() })
+  expect(screen.getByText('Body a')).toBe(body)
+})

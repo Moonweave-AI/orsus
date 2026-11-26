@@ -167,3 +167,32 @@ it('expands through the owner, then closes only the stack it expanded', async ()
   await expect(peek.expand()).rejects.toThrow('no page')
   expect(shown(peek)).toEqual([2, 'later', ['later']])
 })
+
+it('keeps the peek when the owner navigates during a full-page command that fails', async () => {
+  const { peek, expand } = bench()
+  peek.open(target(task, 'a'))
+  expand.mockImplementationOnce(async () => {
+    peek.navigated()
+    throw new Error('no page')
+  })
+  await expect(peek.expand()).rejects.toThrow('no page')
+  expect(shown(peek)).toEqual([1, 'a', ['a']])
+  expand.mockImplementationOnce(() => { peek.navigated() })
+  await peek.expand()
+  expect(shown(peek)).toEqual([0, undefined, []])
+  peek.open(target(task, 'a'))
+  peek.navigated()
+  expect(shown(peek)).toEqual([0, undefined, []])
+})
+
+it('keeps the shown entry\'s occurrence when an entry below it is dropped', () => {
+  const { peek, disposeTask } = bench()
+  peek.open(target(task, 'below'))
+  peek.open(target(goal, 'top'))
+  const before = peek.view.getSnapshot().occurrence
+  disposeTask()
+  expect(peek.view.getSnapshot()).toMatchObject({ depth: 1, occurrence: before })
+  peek.close()
+  peek.open(target(goal, 'top'))
+  expect(peek.view.getSnapshot().occurrence).not.toBe(before)
+})

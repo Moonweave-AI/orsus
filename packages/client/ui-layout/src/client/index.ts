@@ -228,14 +228,13 @@ export function apply(ctx: ClientContext): void {
     const sidePeek = new SidePeekController(rightPanel, kind =>
       ctx.slots.entries('shell.peek').some(entry => entry.options.key === kind))
     const layout = new LayoutController(instance.actions, id =>
-      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, () => { sidePeek.close() })
+      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo, () => { sidePeek.navigated() })
     const breadcrumbs = new BreadcrumbRegistry(panelInfo)
     const disposeBreadcrumbs = ctx.reflect.provide('breadcrumbs', breadcrumbs)
     const disposeRightPanel = ctx.reflect.provide('rightPanel', rightPanel)
     const disposeSidePeek = ctx.reflect.provide('sidePeek', sidePeek)
-    // A new connection generation may belong to another identity, so even an
-    // unsaved sheet inside the peek is discarded with it.
-    const stopPeekReset = ctx.on('connection/reset', () => { sidePeek.reset() })
+    // The peek has no 'connection/reset' listener: that event also follows a
+    // reconnect as the same identity, and discarding would lose drafts.
     const rightPanelHost: RightPanelHost = {
       occupied: () => rightPanel.holder() !== undefined,
       claim: requestClose => rightPanel.claim('sheet', requestClose),
@@ -304,7 +303,6 @@ export function apply(ctx: ClientContext): void {
     retainMainPanels()
     return () => {
       stopReset()
-      stopPeekReset()
       disposePeekBodies()
       sidePeek.reset()
       breadcrumbs.dispose()

@@ -154,7 +154,7 @@ describe('ui-layout client apply', () => {
     expect(pending.aborted).toBe(true)
   })
 
-  it('provides the shell services and closes the peek on navigation, reset and body removal', async () => {
+  it('provides the shell services and closes the peek on navigation and body removal, not on reconnect', async () => {
     const { ctx, slots, rendererHost } = await bench()
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
@@ -202,6 +202,20 @@ describe('ui-layout client apply', () => {
     await injected.expandPeek()
     expect(depth()).toBe(0)
 
+    sidePeek.register('page' as PeekKind, {
+      crumbs: () => createSnapshotStore([]),
+      expand: async () => {
+        layout.selectPanel(null)
+        throw new Error('no page')
+      },
+    })
+    const disposePage = slots.register({ name: 'shell.peek', key: 'page' as PeekKind }, () => null)
+    sidePeek.open({ kind: 'page' as PeekKind, id: 'one' as PeekId })
+    await expect(injected.expandPeek()).rejects.toThrow('no page')
+    expect(depth()).toBe(1)
+    injected.closePeek()
+    disposePage()
+
     sidePeek.open(target)
     layout.selectPanel(null)
     expect(depth()).toBe(0)
@@ -209,10 +223,13 @@ describe('ui-layout client apply', () => {
     layout.beginNavigation()
     expect(depth()).toBe(0)
     sidePeek.open(target)
-    injected.guardPeek(() => false)
+    // Every established generation resets, also a reconnect as the same identity; drafts stay.
     ctx.emit('connection/reset')
-    expect(depth()).toBe(0)
-    sidePeek.open(target)
+    expect(depth()).toBe(1)
+    const keepDraft = injected.guardPeek(() => false)
+    ctx.emit('connection/reset')
+    expect(depth()).toBe(1)
+    keepDraft()
     disposeBody()
     await vi.waitFor(() => { expect(depth()).toBe(0) })
 

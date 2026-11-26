@@ -82,7 +82,7 @@ function PeekPanel({ view, target, backPeek, closePeek, expandPeek, guardPeek, r
         <div className={css.stage}>
           <SidePeekContext.Provider value={environment}>
             <div ref={setBody} className={css.cover} />
-            <div key={`${view.depth}:${target.kind}:${target.id}`} className={css.body}>
+            <div key={view.occurrence} className={css.body}>
               {body !== null && renderPeek(target)}
             </div>
           </SidePeekContext.Provider>

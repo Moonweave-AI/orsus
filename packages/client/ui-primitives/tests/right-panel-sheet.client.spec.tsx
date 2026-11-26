@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 /** Trailing-edge sheets under the one-right-panel coordinator and inside a side peek. */
-import { StrictMode, useState, type ReactNode } from 'react'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { Modal } from '../src/Modal.tsx'
@@ -146,9 +148,185 @@ it('lets close commands reach a sheet covering the peek, and renders headless re
   expect(screen.getByRole('region', { name: 'Bare' }).textContent).toBe('Own chrome')
 })
 
+it('lends no scope when no dialog encloses the sheet', () => {
+  function Loose() {
+    const [body, setBody] = useState<HTMLDivElement | null>(null)
+    return <>
+      <div ref={setBody} />
+      <SidePeekContext.Provider value={{ body, guard: () => () => {} }}>
+        <Sheet open title="Loose" closeLabel="Back" shortcutModal="loose" onClose={() => {}} />
+      </SidePeekContext.Provider>
+    </>
+  }
+  render(<Loose />)
+  expect(screen.getByRole('region', { name: 'Loose' }).getAttribute('data-shortcut-modal')).toBe('loose')
+})
+
 it('waits for the peek body before mounting its sheet', () => {
   render(<SidePeekContext.Provider value={{ body: null, guard: () => () => {} }}>
     <Sheet open title="Early" closeLabel="Back" onClose={() => {}} />
   </SidePeekContext.Provider>)
   expect(screen.queryByRole('region')).toBeNull()
+})
+
+const escape = () => { fireEvent.keyDown(document.activeElement ?? document, { key: 'Escape' }) }
+
+/** An initially open sheet whose close command records itself and may refuse. */
+function Draft({ name, log, locked, children }: {
+  name: string
+  log: string[]
+  locked?: () => boolean
+  children?: ReactNode
+}) {
+  const [shown, setShown] = useState(true)
+  return <Sheet open={shown} title={name} closeLabel={`Close ${name}`}
+    onClose={() => { log.push(name); if (locked?.() !== true) setShown(false) }}>{children}</Sheet>
+}
+
+it('asks a nested sheet before replacing its parent, and keeps both when it refuses', async () => {
+  const { host } = slot()
+  render(<RightPanelContext.Provider value={host}>
+    <Owned name="parent"><Owned name="child" locked /></Owned>
+    <Owned name="other" />
+  </RightPanelContext.Provider>)
+  await open('parent')
+  await open('child')
+  await open('other')
+  expect(names()).toEqual(['parent', 'child'])
+})
+
+it('asks descendants deepest first, also when all of them mount in one commit', async () => {
+  const { host } = slot()
+  const log: string[] = []
+  let locked = true
+  render(<StrictMode><RightPanelContext.Provider value={host}>
+    <Draft name="parent" log={log}>
+      <Draft name="child" log={log} locked={() => locked}><Draft name="grandchild" log={log} /></Draft>
+    </Draft>
+    <Owned name="other" />
+  </RightPanelContext.Provider></StrictMode>)
+  expect(names()).toEqual(['parent', 'child', 'grandchild'])
+  await open('other')
+  expect(log).toEqual(['grandchild', 'child'])
+  expect(names()).toEqual(['parent', 'child'])
+  log.length = 0
+  locked = false
+  await open('other')
+  expect(log).toEqual(['child', 'parent'])
+  expect(names()).toEqual(['other'])
+})
+
+it('gives Escape and the foreground to a child mounted in the same commit as its parent', () => {
+  const log: string[] = []
+  render(<Draft name="parent" log={log}><Draft name="child" log={log} /></Draft>)
+  expect(names()).toEqual(['parent', 'child'])
+  escape()
+  expect(log).toEqual(['child'])
+  escape()
+  expect(log).toEqual(['child', 'parent'])
+})
+
+it('guards a peek through its outermost dialogs only, whatever order effects run in', () => {
+  const log: string[] = []
+  const guards = new Set<() => boolean>()
+  const guard = (close: () => boolean) => { guards.add(close); return () => { guards.delete(close) } }
+  render(<Peek guard={guard}><Draft name="parent" log={log}><Draft name="child" log={log} locked={() => true} /></Draft></Peek>)
+  expect(guards.size).toBe(1)
+  expect(screen.getAllByRole('region').map(region => region.getAttribute('aria-label'))).toEqual(['parent', 'child'])
+  let closed: boolean | undefined
+  act(() => { closed = [...guards][0]!() })
+  expect(closed).toBe(false)
+  expect(log).toEqual(['child'])
+  escape()
+  expect(log).toEqual(['child', 'child'])
+})
+
+it('guards a centred dialog opened in a peek and keeps its own sheets out of the peek', () => {
+  const guards: (() => boolean)[] = []
+  const { unmount } = render(<Peek guard={(close) => { guards.push(close); return () => {} }}>
+    <Modal open title="Confirm" closeLabel="Close" onClose={() => {}}>
+      <Sheet open title="Detail" closeLabel="Close detail" onClose={() => {}} />
+    </Modal>
+  </Peek>)
+  expect(screen.queryByRole('region')).toBeNull()
+  expect(names()).toEqual(['Peek', 'Confirm', 'Detail'])
+  let closed: boolean | undefined
+  act(() => { closed = guards.at(-1)!() })
+  expect(closed).toBe(false)
+  unmount()
+})
+
+it('names only dialogs the trail saw as a parent', () => {
+  const register = vi.fn<DialogTrail['register']>(() => () => {})
+  const trail: DialogTrail = { register, rename: vi.fn(), renderTrail: (_id, heading) => heading ?? null }
+  render(<DialogTrailContext.Provider value={trail}><Peek guard={() => () => {}}>
+    <Sheet open title="Inline" closeLabel="Back" onClose={() => {}}>
+      <Modal open title="Confirm" closeLabel="Close" onClose={() => {}} />
+    </Sheet>
+  </Peek></DialogTrailContext.Provider>)
+  expect(register).toHaveBeenCalledOnce()
+  expect(register.mock.calls[0]![3]).toBeUndefined()
+})
+
+it('lends the topmost inline sheet\'s shortcut scope to the peek dialog', () => {
+  const tree = (outer: string | undefined, inner: boolean, shown = true) => <Peek guard={() => () => {}}>
+    {shown && <Sheet open title="Outer" closeLabel="Back" {...(outer === undefined ? {} : { shortcutModal: outer })} onClose={() => {}}>
+      {inner && <Sheet open title="Inner" closeLabel="Back" shortcutModal="inner" onClose={() => {}} />}
+    </Sheet>}
+  </Peek>
+  const view = render(tree('outer', false))
+  const scope = () => screen.getByRole('dialog', { name: 'Peek' }).getAttribute('data-shortcut-modal')
+  expect(scope()).toBe('outer')
+  view.rerender(tree('outer', true))
+  expect(scope()).toBe('inner')
+  view.rerender(tree('renamed', true))
+  expect(scope()).toBe('inner')
+  view.rerender(tree('renamed', false))
+  expect(scope()).toBe('renamed')
+  view.rerender(tree(undefined, false))
+  expect(scope()).toBeNull()
+  view.rerender(tree('outer', true))
+  view.rerender(tree('outer', true, false))
+  expect(scope()).toBeNull()
+})
+
+it('has its content mounted when the opener\'s effect for the same commit runs', async () => {
+  const { host } = slot()
+  const seen: boolean[] = []
+  function Opener() {
+    const [shown, setShown] = useState(false)
+    const field = useRef<HTMLInputElement>(null)
+    useEffect(() => { if (shown) seen.push(field.current !== null) }, [shown])
+    return <>
+      <button type="button" onClick={() => { setShown(true) }}>Open field</button>
+      <Sheet open={shown} title="Field" closeLabel="Close" onClose={() => { setShown(false) }}><input ref={field} /></Sheet>
+    </>
+  }
+  render(<RightPanelContext.Provider value={host}><Opener /></RightPanelContext.Provider>)
+  await open('field')
+  expect(seen).toEqual([true])
+})
+
+it('keeps sheets mounted together exclusive', async () => {
+  const { host } = slot()
+  const log: string[] = []
+  render(<RightPanelContext.Provider value={host}><Draft name="first" log={log} /><Draft name="second" log={log} /></RightPanelContext.Provider>)
+  await act(async () => {})
+  expect(names()).toEqual(['second'])
+  expect(log).toEqual(['first'])
+})
+
+it('stays hidden when the host refuses although it looked free', () => {
+  const onClose = vi.fn()
+  render(<RightPanelContext.Provider value={{ occupied: () => false, claim: () => undefined }}>
+    <Sheet open title="Refused" closeLabel="Close" onClose={onClose} />
+  </RightPanelContext.Provider>)
+  expect(names()).toEqual([])
+  expect(onClose).toHaveBeenCalled()
+})
+
+it('declares the in-peek sheet rules once, outside the narrow-window query', () => {
+  const sheet = readFileSync(join(import.meta.dirname, '../src/Modal.module.css'), 'utf8')
+  expect(sheet.match(/^\.inline \{/gm)).toHaveLength(1)
+  expect(sheet.match(/\[data-placement='end'\] \.mask::after/g)).toHaveLength(1)
 })

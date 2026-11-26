@@ -120,35 +120,7 @@
 }
 
 @media (max-width: 760px) {
-  .root[data-placement='end'] .mask {
-  backdrop-filter: none;
-}
-
-.root[data-placement='end'] .mask::after {
-  background: var(--dsw-alias-bg-mask-2);
-}
-
-/* A sheet inside a side peek covers the peek body in place. */
-.inline {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--dsx-surface);
-  color: var(--dsw-alias-label-primary);
-}
-
-.inline:focus {
-  outline: none;
-}
-
-.inline .header {
-  justify-content: flex-start;
-}
-
-.root[data-placement='palette'] {
+  .root[data-placement='palette'] {
     padding-top: max(var(--dsh-frame-overlay-top, 0px), 8vh);
   }
 }
