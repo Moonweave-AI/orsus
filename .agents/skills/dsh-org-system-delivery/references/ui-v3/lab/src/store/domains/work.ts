@@ -198,46 +198,6 @@ export const workDomain = {
     setOwner: (oid: Id, ownerId: Id) => W('goalsPage.updateObjective', () => store.update('objectives', oid, { ownerId }, 'objective', L('Changed the owner', '更换了负责人'))),
   },
 
-  // ---------------- signals (G1) ----------------
-  signalsExt: {
-    /** Turn a story into a task linked to an optional project and assignee; the story keeps a link to it. */
-    makeTask: (id: Id, opts?: { projectId?: Id | undefined; assigneeId?: Id | undefined }) => W('space.saveTask', () => {
-      const st = store.get('stories', id)
-      if (!st) throw new RemoteError('error', 'Story not found')
-      const sp = spaceId()
-      const proj = opts?.projectId ? s().c.projects.find((p) => p.id === opts.projectId) : undefined
-      const prefix = proj?.key ?? 'SIG'
-      const n = s().c.tasks.filter((x) => x.key.startsWith(`${prefix}-`)).length + 1
-      const t: Task = {
-        ...base('t'),
-        spaceId: sp,
-        key: `${prefix}-${n}`,
-        title: st.title,
-        description: st.summary,
-        projectId: proj?.id ?? '',
-        ...(opts?.assigneeId ? { assigneeId: opts.assigneeId } : {}),
-        creatorId: me(),
-        status: 'todo',
-        priority: st.severity === 'urgent' ? 'urgent' : st.severity === 'watch' ? 'high' : 'medium',
-        labels: [L('Signal', '信号')],
-        plan: [],
-        comments: [],
-      }
-      store.insert('tasks', t, 'task', L('Created from a signal', '由信号创建'))
-      store.update('stories', id, { taskId: t.id }, 'story', L('Made a task', '转成了任务'), { quiet: true })
-      return t
-    }),
-    /** Soft-dismiss a noisy signal so it leaves the active feed (returns undo token). */
-    dismiss: (id: Id) => W('signalsPage.dismiss', () => store.softDelete('stories', id, 'story')),
-    /** Flag an active objective as at-risk based on a signal. */
-    flagGoalRisk: (storyId: Id, objectiveId: Id) => W('goalsPage.updateObjective', () => {
-      const st = store.get('stories', storyId)
-      const obj = store.get('objectives', objectiveId)
-      if (!st || !obj) throw new RemoteError('error', 'Signal or objective not found')
-      return store.update('objectives', objectiveId, { confidence: 'at-risk' }, 'objective', L('Flagged at risk from signal', '由信号标记为存在风险'))
-    }),
-  },
-
   // ---------------- dashboards (G2) ----------------
   dashboardExt: {
     remove: (id: Id) => W('dashboardPage.remove', () => store.softDelete('dashboards', id, 'dashboard')),

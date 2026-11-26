@@ -1,71 +1,63 @@
 /**
- * Shared full Agent configuration editor & summary badges: Model, multi-line System Prompt,
- * Skills, MCP servers, and Plugins. Used in both ResidentProfile (Agent Config tab) and
- * WorkforceSheets (Hire / Revise Requisition form & detail view).
+ * Everything-is-a-Plugin Agent Editor (`AgentConfigEditor`) & Summary (`AgentCapabilitySummary`).
+ * An agent's capability surface consists strictly of:
+ *   1. Base Model + System Prompt
+ *   2. Unified Plugins & Plugin Permissions (`read` | `ask` | `write`)
+ * Separate Skills and MCP Server configuration panels are intentionally eliminated — all built-in tools,
+ * external integrations, and installed Space plugins are managed uniformly as Plugins.
  */
 import { useMemo } from 'react'
 import { Button, Field, IconCheck, IconSparkle, Select, TextArea } from '../../ds/index.ts'
 import { loc, useLang } from '../../i18n/index.ts'
 import { useStore } from '../../store/index.ts'
-import { AGENT_MCP_SERVERS, AGENT_MODELS, AGENT_PLUGINS, AGENT_SKILLS, type CapabilityItem } from '../../store/domains/org.ts'
+import { AGENT_MCP_SERVERS, AGENT_MODELS, AGENT_PLUGINS, type CapabilityItem } from '../../store/domains/org.ts'
 import css from './agentConfig.module.css'
+
+export type PluginPermission = 'read' | 'ask' | 'write'
 
 export interface AgentConfigDraft {
   model: string
   systemPrompt: string
-  skills: string[]
-  mcpServers: string[]
   plugins: string[]
+  pluginPermissions?: Record<string, PluginPermission> | undefined
+  /** Retained optional arrays for legacy seed/store compatibility; not shown as separate UI sections. */
+  skills?: string[] | undefined
+  mcpServers?: string[] | undefined
 }
 
-function toggleId(list: string[], id: string): string[] {
-  return list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
+export interface UnifiedPluginItem extends CapabilityItem {
+  category: 'core' | 'integration' | 'installed'
+  defaultPerm: PluginPermission
 }
 
-function CapabilityGrid({
-  items,
-  selected,
-  onToggle,
-  lang,
-  compact,
-}: {
-  items: CapabilityItem[]
-  selected: string[]
-  onToggle: (id: string) => void
-  lang: 'zh' | 'en'
-  compact?: boolean | undefined
-}) {
-  return (
-    <div className={compact ? `${css.grid} ${css.gridCompact}` : css.grid}>
-      {items.map((item) => {
-        const on = selected.includes(item.id)
-        return (
-          <button
-            key={item.id}
-            type="button"
-            className={css.capItem}
-            data-on={on || undefined}
-            aria-pressed={on}
-            onClick={() => { onToggle(item.id) }}
-          >
-            <span className={css.capTop}>
-              <span className={css.capCheck} aria-hidden="true">{on && <IconCheck size={11} />}</span>
-              <span className={css.capName}>{loc(item.name, lang)}</span>
-              {item.scope && (
-                <span className={css.scopeTag} data-scope={item.scope}>
-                  {item.scope === 'write' ? (lang === 'zh' ? '读写' : 'Write') : (lang === 'zh' ? '只读' : 'Read')}
-                </span>
-              )}
-              {item.badge && !item.scope && (
-                <span className={css.badgeTag}>{loc(item.badge, lang)}</span>
-              )}
-            </span>
-            <span className={css.capDesc}>{loc(item.desc, lang)}</span>
-          </button>
-        )
-      })}
-    </div>
-  )
+const BASE_UNIFIED_PLUGINS: UnifiedPluginItem[] = [
+  ...AGENT_PLUGINS.map((p): UnifiedPluginItem => ({
+    ...p,
+    category: 'core',
+    defaultPerm: p.scope === 'write' ? 'ask' : 'read',
+  })),
+  ...AGENT_MCP_SERVERS.map((m): UnifiedPluginItem => ({
+    ...m,
+    category: 'integration',
+    defaultPerm: m.scope === 'write' ? 'ask' : 'read',
+  })),
+]
+
+/** Merge legacy `plugins` + `mcpServers` arrays from seed data into a single deduplicated plugin list. */
+export function unifiedPluginIdsOf(
+  first: { plugins?: readonly string[] | undefined; mcpServers?: readonly string[] | undefined } | readonly string[] | undefined,
+  second?: readonly string[] | undefined,
+): string[] {
+  const set = new Set<string>()
+  if (Array.isArray(first) || first === undefined) {
+    for (const id of (first as readonly string[] | undefined) ?? []) set.add(id)
+    for (const id of second ?? []) set.add(id)
+  } else {
+    const obj = first as { plugins?: readonly string[] | undefined; mcpServers?: readonly string[] | undefined }
+    for (const id of obj.plugins ?? []) set.add(id)
+    for (const id of obj.mcpServers ?? []) set.add(id)
+  }
+  return [...set]
 }
 
 export function AgentConfigEditor({
@@ -76,26 +68,52 @@ export function AgentConfigEditor({
 }: {
   value: AgentConfigDraft
   onChange: (next: AgentConfigDraft) => void
-  /** Compact 2-column layout for drawers/sheets (e.g. Workforce Requisition). */
   compact?: boolean | undefined
-  /** Optional helper to synthesize a structured system prompt from role name/purpose/duties. */
   onGeneratePrompt?: (() => string) | undefined
 }) {
   const lang = useLang()
-  const storePlugins = useStore((s) => s.c.plugins)
   const zh = lang === 'zh'
+  const storePlugins = useStore((s) => s.c.plugins)
 
-  const allPlugins = useMemo<CapabilityItem[]>(() => {
-    const extra: CapabilityItem[] = storePlugins
-      .filter((p) => p.enabled && !AGENT_PLUGINS.some((b) => b.id === p.id))
+  const catalog = useMemo<UnifiedPluginItem[]>(() => {
+    const known = new Set(BASE_UNIFIED_PLUGINS.map((x) => x.id))
+    const extra: UnifiedPluginItem[] = storePlugins
+      .filter((p) => p.enabled && !known.has(p.id))
       .map((p) => ({
         id: p.id,
         name: p.name,
         desc: p.desc,
+        category: 'installed',
+        defaultPerm: 'ask',
         badge: { en: 'Installed', zh: '已安装' },
       }))
-    return [...AGENT_PLUGINS, ...extra]
+    return [...BASE_UNIFIED_PLUGINS, ...extra]
   }, [storePlugins])
+
+  const selectedIds = useMemo(() => unifiedPluginIdsOf(value), [value])
+  const perms = value.pluginPermissions ?? {}
+
+  const togglePlugin = (item: UnifiedPluginItem): void => {
+    const on = selectedIds.includes(item.id)
+    const nextPlugins = on ? selectedIds.filter((x) => x !== item.id) : [...selectedIds, item.id]
+    const nextPerms: Record<string, PluginPermission> = { ...perms }
+    if (!on && !nextPerms[item.id]) nextPerms[item.id] = item.defaultPerm
+    onChange({
+      ...value,
+      plugins: nextPlugins,
+      pluginPermissions: nextPerms,
+      skills: [],
+      mcpServers: [],
+    })
+  }
+
+  const setPerm = (id: string, perm: PluginPermission): void => {
+    onChange({
+      ...value,
+      plugins: selectedIds,
+      pluginPermissions: { ...perms, [id]: perm },
+    })
+  }
 
   const charCount = value.systemPrompt.length
   const estTokens = Math.max(0, Math.round(charCount / (zh ? 1.8 : 4)))
@@ -106,7 +124,7 @@ export function AgentConfigEditor({
         <div className={css.secHead}>
           <div>
             <h4 className={css.secTitle}>{zh ? '模型与系统提示词' : 'Model & System Prompt'}</h4>
-            <p className={css.secSub}>{zh ? '决定智能体的推理底座、行为边界与输出规范。' : 'Define the reasoning model, behavioral boundaries and output standard.'}</p>
+            <p className={css.secSub}>{zh ? '定义智能体的推理模型、工作原则与输出要求。' : 'Define the reasoning model, working principles, and output format.'}</p>
           </div>
           {onGeneratePrompt && (
             <Button
@@ -115,11 +133,11 @@ export function AgentConfigEditor({
               icon={<IconSparkle size={13} />}
               onClick={() => { onChange({ ...value, systemPrompt: onGeneratePrompt() }) }}
             >
-              {zh ? '从岗位职责生成' : 'Generate from role'}
+              {zh ? '一键生成提示词' : 'Generate prompt'}
             </Button>
           )}
         </div>
-        <Field label={zh ? '基础模型' : 'Base model'}>
+        <Field label={zh ? '基础模型' : 'Model'}>
           <Select
             value={value.model}
             onChange={(m) => { onChange({ ...value, model: m }) }}
@@ -131,17 +149,15 @@ export function AgentConfigEditor({
         </Field>
         <Field
           label={zh ? '系统提示词（System Prompt）' : 'System Prompt'}
-          help={zh
-            ? `已输入 ${charCount} 字符（约 ${estTokens} tokens）。支持多段落角色定义、约束条件与输出格式。`
-            : `${charCount} chars (~${estTokens} tokens). Supports multi-paragraph role definition, guardrails and output format.`}
+          help={zh ? `${charCount} 字符（约 ${estTokens} tokens）` : `${charCount} chars (~${estTokens} tokens)`}
         >
           <TextArea
-            rows={compact ? 6 : 9}
+            rows={compact ? 5 : 8}
             className={css.promptArea}
             value={value.systemPrompt}
             placeholder={zh
-              ? '定义智能体的身份、核心职责、工具使用原则、绝不允许越界的红线以及输出格式……'
-              : 'Define identity, core responsibilities, tool usage guidelines, hard boundaries and output format…'}
+              ? '输入智能体的职责说明、处理规则与输出格式……'
+              : 'Describe responsibilities, working rules, and expected output format…'}
             onChange={(e) => { onChange({ ...value, systemPrompt: e.target.value }) }}
           />
         </Field>
@@ -151,97 +167,110 @@ export function AgentConfigEditor({
         <div className={css.secHead}>
           <div>
             <h4 className={css.secTitle}>
-              {zh ? '技能（Skills）' : 'Skills'}
-              <span className={css.countPill}>{value.skills.length} / {AGENT_SKILLS.length}</span>
+              {zh ? '插件权限（万物皆插件）' : 'Plugin Permissions'}
+              <span className={css.countPill}>{selectedIds.length} / {catalog.length}</span>
             </h4>
-            <p className={css.secSub}>{zh ? '按需注入领域工作流与检查清单，执行任务时自动加载。' : 'Domain workflows and checklists loaded automatically when relevant.'}</p>
+            <p className={css.secSub}>
+              {zh
+                ? '所有内置能力、外部服务集成与空间扩展均统一作为插件管理，并按插件配置权限（只读 / 每次询问 / 读写执行）。'
+                : 'All built-in tools, external integrations, and extensions are unified as Plugins with per-plugin permissions.'}
+            </p>
           </div>
         </div>
-        <CapabilityGrid
-          items={AGENT_SKILLS}
-          selected={value.skills}
-          onToggle={(id) => { onChange({ ...value, skills: toggleId(value.skills, id) }) }}
-          lang={lang}
-          compact={compact}
-        />
-      </section>
 
-      <section className={css.section}>
-        <div className={css.secHead}>
-          <div>
-            <h4 className={css.secTitle}>
-              {zh ? 'MCP 工具服务（MCP Servers）' : 'MCP Tools & Servers'}
-              <span className={css.countPill}>{value.mcpServers.length} / {AGENT_MCP_SERVERS.length}</span>
-            </h4>
-            <p className={css.secSub}>{zh ? '控制智能体可访问的外部系统与只读/读写权限范围。' : 'External systems this agent may call, with explicit read/write scope.'}</p>
-          </div>
-        </div>
-        <CapabilityGrid
-          items={AGENT_MCP_SERVERS}
-          selected={value.mcpServers}
-          onToggle={(id) => { onChange({ ...value, mcpServers: toggleId(value.mcpServers, id) }) }}
-          lang={lang}
-          compact={compact}
-        />
-      </section>
+        <div className={compact ? `${css.grid} ${css.gridCompact}` : css.grid}>
+          {catalog.map((item) => {
+            const on = selectedIds.includes(item.id)
+            const perm: PluginPermission = perms[item.id] ?? item.defaultPerm
+            const catLabel = item.category === 'core'
+              ? (zh ? '原生插件' : 'Core')
+              : item.category === 'integration'
+                ? (zh ? '集成插件' : 'Integration')
+                : (zh ? '已安装' : 'Installed')
+            return (
+              <div
+                key={item.id}
+                className={css.capItem}
+                data-on={on || undefined}
+                style={{ cursor: 'default', display: 'flex', flexDirection: 'column', gap: 6 }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => { togglePlugin(item) }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit', font: 'inherit', textAlign: 'left', flex: 1 }}
+                  >
+                    <span className={css.capCheck} aria-hidden="true">{on && <IconCheck size={11} />}</span>
+                    <span className={css.capName}>{loc(item.name, lang)}</span>
+                    <span className={css.badgeTag}>{catLabel}</span>
+                  </button>
 
-      <section className={css.section}>
-        <div className={css.secHead}>
-          <div>
-            <h4 className={css.secTitle}>
-              {zh ? '插件能力（Plugins）' : 'Plugins'}
-              <span className={css.countPill}>{value.plugins.length} / {allPlugins.length}</span>
-            </h4>
-            <p className={css.secSub}>{zh ? '挂载到智能体运行时的 DSH 原生能力插件与空间已安装插件。' : 'DSH runtime capability plugins and installed space plugins wired to this agent.'}</p>
-          </div>
+                  {on && (
+                    <div role="group" aria-label={zh ? '插件权限' : 'Plugin permission'} style={{ display: 'inline-flex', borderRadius: 6, border: '1px solid var(--ds-border)', overflow: 'hidden', flexShrink: 0 }}>
+                      {([
+                        { id: 'read' as const, zh: '只读', en: 'Read' },
+                        { id: 'ask' as const, zh: '每次询问', en: 'Ask' },
+                        { id: 'write' as const, zh: '读写', en: 'Write' },
+                      ]).map((opt) => {
+                        const active = perm === opt.id
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => { setPerm(item.id, opt.id) }}
+                            style={{
+                              border: 0,
+                              padding: '2px 7px',
+                              fontSize: 11,
+                              cursor: 'pointer',
+                              fontWeight: active ? 600 : 400,
+                              background: active ? 'var(--ds-accent, #6366f1)' : 'transparent',
+                              color: active ? '#fff' : 'var(--ds-text-2)',
+                            }}
+                          >
+                            {zh ? opt.zh : opt.en}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+                <span className={css.capDesc}>{loc(item.desc, lang)}</span>
+              </div>
+            )
+          })}
         </div>
-        <CapabilityGrid
-          items={allPlugins}
-          selected={value.plugins}
-          onToggle={(id) => { onChange({ ...value, plugins: toggleId(value.plugins, id) }) }}
-          lang={lang}
-          compact={compact}
-        />
       </section>
     </div>
   )
 }
 
-/** Read-only summary chips of an agent's Skills, MCP servers, and Plugins. */
+/** Read-only summary of an agent's unified Plugins (no separate Skills/MCP labels). */
 export function AgentCapabilitySummary({
-  skills,
-  mcpServers,
   plugins,
+  mcpServers,
   showNames,
 }: {
-  skills: string[]
-  mcpServers: string[]
-  plugins: string[]
+  skills?: readonly string[] | undefined
+  mcpServers?: readonly string[] | undefined
+  plugins?: readonly string[] | undefined
   showNames?: boolean | undefined
 }) {
   const lang = useLang()
   const zh = lang === 'zh'
-  const skillLabel = (id: string): string => {
-    const f = AGENT_SKILLS.find((x) => x.id === id)
-    return f ? loc(f.name, lang) : id
-  }
-  const mcpLabel = (id: string): string => {
-    const f = AGENT_MCP_SERVERS.find((x) => x.id === id)
-    return f ? loc(f.name, lang) : id
-  }
+  const ids = unifiedPluginIdsOf({ plugins, mcpServers })
+
   const pluginLabel = (id: string): string => {
-    const f = AGENT_PLUGINS.find((x) => x.id === id)
+    const f = BASE_UNIFIED_PLUGINS.find((x) => x.id === id)
     return f ? loc(f.name, lang) : id
   }
 
   if (!showNames) {
     return (
       <span className={css.summaryLine}>
-        <span>{skills.length} {zh ? '技能' : 'Skills'}</span>
-        <span aria-hidden="true">·</span>
-        <span>{mcpServers.length} MCP</span>
-        <span aria-hidden="true">·</span>
-        <span>{plugins.length} {zh ? '插件' : 'Plugins'}</span>
+        <span>{zh ? `${ids.length} 个已授权插件` : `${ids.length} plugins enabled`}</span>
       </span>
     )
   }
@@ -249,21 +278,11 @@ export function AgentCapabilitySummary({
   return (
     <div className={css.summaryGroups}>
       <div className={css.summaryRow}>
-        <span className={css.summaryKey}>{zh ? '技能' : 'Skills'}</span>
+        <span className={css.summaryKey}>{zh ? '已启用插件' : 'Plugins'}</span>
         <span className={css.chipList}>
-          {skills.length === 0 ? <span className={css.emptyChip}>—</span> : skills.map((id) => <span key={id} className={css.chip}>{skillLabel(id)}</span>)}
-        </span>
-      </div>
-      <div className={css.summaryRow}>
-        <span className={css.summaryKey}>MCP</span>
-        <span className={css.chipList}>
-          {mcpServers.length === 0 ? <span className={css.emptyChip}>—</span> : mcpServers.map((id) => <span key={id} className={css.chip} data-kind="mcp">{mcpLabel(id)}</span>)}
-        </span>
-      </div>
-      <div className={css.summaryRow}>
-        <span className={css.summaryKey}>{zh ? '插件' : 'Plugins'}</span>
-        <span className={css.chipList}>
-          {plugins.length === 0 ? <span className={css.emptyChip}>—</span> : plugins.map((id) => <span key={id} className={css.chip} data-kind="plugin">{pluginLabel(id)}</span>)}
+          {ids.length === 0
+            ? <span className={css.emptyChip}>{zh ? '暂未启用插件' : 'None'}</span>
+            : ids.map((id) => <span key={id} className={css.chip} data-kind="plugin">{pluginLabel(id)}</span>)}
         </span>
       </div>
     </div>

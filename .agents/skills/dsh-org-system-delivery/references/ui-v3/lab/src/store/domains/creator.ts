@@ -218,7 +218,7 @@ async function runOffboard(id: Id, p: Params): Promise<void> {
     const ended = store.get('offboardings', ob.id)
     if (ended?.state !== 'done') { pushItem(id, { id: uid('n'), kind: 'notice', tone: 'danger', at: now(), text: L('Offboarding stopped part-way. Resume it from Workforce; completed steps are kept.', '下线中途停止。请在编制中继续，已完成的步骤会保留。') }); finish(id); return }
     await say(id, L(`**${n.en}** is archived and ${heirName.en} holds its duties. You can rehire it from the archive.`, `**${n.zh}** 已归档，职责由${heirName.zh}接手。之后可以从归档中重新聘用。`))
-    entity(id, { type: 'offboarding', id: ob.id, title: L(`${n.en} offboarded`, `${n.zh} 已下线`), body: L('4 steps done · memory and charter archived', '4 步已完成 · 记忆与章程已归档'), href: `/workforce/offboarding/${ob.id}`, action: L('Open receipt', '打开回执') })
+    entity(id, { type: 'offboarding', id: ob.id, title: L(`${n.en} offboarded`, `${n.zh} 已下线`), body: L('4 steps done · memory and charter archived', '4 步已完成 · 记忆与章程已归档'), href: '/org?tab=roster', action: L('Open roster', '查看成员与智能体') })
     finish(id)
   } catch (e) { fail(id, e) }
 }

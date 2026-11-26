@@ -4,8 +4,9 @@ import { createPortal } from 'react-dom'
 import { Modal } from '@prim/Modal.tsx'
 import { useModalLayer } from '@prim/useModalLayer.ts'
 import { cx } from './cx.ts'
+import { sidePanelCoordinator, useSidePeekEnv } from '../app/sidePanelCoordinator.ts'
 import { Button } from './Button.tsx'
-import { IconAlert, IconCheckCircle, IconClose, IconAlertCircle, IconInfo } from './icons.tsx'
+import { IconAlert, IconCheckCircle, IconChevronLeft, IconClose, IconAlertCircle, IconInfo } from './icons.tsx'
 import { useDsLabels } from './labels.tsx'
 import css from './Overlay.module.css'
 
@@ -113,12 +114,46 @@ export function Sheet({ open, onClose, title, width = 440, children, footer, clo
   closeLabel?: string
 }) {
   const labels = useDsLabels()
+  const peekEnv = useSidePeekEnv()
+  const inPeek = peekEnv.inPeek && peekEnv.bodyRef.current !== null
   const ref = useRef<HTMLDivElement>(null)
-  const { mounted, shown } = usePresence(open, 210)
-  useReturnFocus(open)
-  useModalLayer(ref, open && mounted, onClose)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    if (!open || inPeek) return
+    sidePanelCoordinator.onSheetOpening()
+    return sidePanelCoordinator.registerSheetCloser(() => { onCloseRef.current() })
+  }, [open, inPeek])
+
+  const { mounted, shown } = usePresence(open, inPeek ? 0 : 210)
+  useReturnFocus(open && !inPeek)
+  useModalLayer(ref, open && mounted && !inPeek, onClose)
   const titleId = useId()
   if (!mounted) return null
+
+  if (inPeek && peekEnv.bodyRef.current) {
+    return createPortal(
+      <div ref={ref} tabIndex={-1} role="region" aria-labelledby={titleId} className={css.inPeekSheet}>
+        <header className={css.sheetHeader}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <Button variant="ghost" size="sm" icon={<IconChevronLeft size={15} />} onClick={onClose}>
+              {closeLabel ?? labels.close}
+            </Button>
+            <div className={css.sheetTitles}>
+              <h2 className={css.sheetTitle} id={titleId}>{title}</h2>
+              {subtitle !== undefined && <p className={css.sheetSub}>{subtitle}</p>}
+            </div>
+          </div>
+          <Button variant="ghost" iconOnly icon={<IconClose size={16} />} aria-label={closeLabel ?? labels.close} onClick={onClose} />
+        </header>
+        <div className={css.sheetBody}>{children}</div>
+        {footer !== undefined && <footer className={css.sheetFooter}>{footer}</footer>}
+      </div>,
+      peekEnv.bodyRef.current,
+    )
+  }
+
   return createPortal(
     <div className={css.sheetRoot} data-shown={shown || undefined} role="presentation">
       <div className={css.scrim} aria-hidden="true" onClick={onClose} />

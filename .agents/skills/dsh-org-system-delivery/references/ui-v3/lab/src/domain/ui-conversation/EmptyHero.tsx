@@ -31,7 +31,7 @@ export function EmptyHero({ workspaceId, onWorkspace, preset, onPreset, onSugges
       <div className={css.heroCol}>
         {creator && (
           <div style={{ alignSelf: 'flex-start', marginBottom: 4 }}>
-            <Button variant="ghost" size="sm" icon={<IconChevronLeft size={14} />} onClick={() => { navigate(creator === 'hire' ? ROUTES.workforce : ROUTES.automations) }}>
+            <Button variant="ghost" size="sm" icon={<IconChevronLeft size={14} />} onClick={() => { navigate(creator === 'hire' ? ROUTES.org : ROUTES.automations) }}>
               {t('common.back')}
             </Button>
           </div>

@@ -26,10 +26,10 @@ defineDict('common', {
 
 defineDict('shell', {
   brand: 'Cantilune', search: 'Search or jump to…', searchHint: 'Search', collapse: 'Collapse sidebar', expand: 'Expand sidebar', openMenu: 'Open navigation', closeMenu: 'Close navigation', mainContent: 'Main content',
-  'group.personal': 'Personal', 'group.organization': 'Organization', 'group.work': 'Work', 'group.automation': 'Automation', 'group.insights': 'Insights',
-  'nav.home': 'Home', 'nav.inbox': 'Inbox', 'nav.planner': 'Planner', 'nav.chat': 'Chat', 'nav.org': 'Org chart', 'nav.members': 'Members & agents', 'nav.workforce': 'Workforce', 'nav.work': 'Projects & tasks',
-  'nav.goals': 'Goals', 'nav.automations': 'Automations', 'nav.signals': 'Signals', 'nav.dashboards': 'Dashboards', 'nav.plugins': 'Plugins', 'nav.settings': 'Settings', 'nav.more': 'More',
-  'nav.needsYou': '{n} need you', recent: 'Recent sessions & workspaces', recentEmpty: 'No sessions yet', newSession: 'New session', pinned: 'Pinned', workspaces: 'Workspaces', sessions: 'Sessions', running: 'Running', needsYou: 'Needs you',
+  'group.personal': 'Workspace', 'group.organization': 'Organization', 'group.work': 'Team features', 'group.automation': 'Automation', 'group.insights': 'Insights',
+  'nav.home': 'Home', 'nav.inbox': 'Inbox', 'nav.planner': 'Calendar & plan', 'nav.chat': 'Messages', 'nav.org': 'Org & agents', 'nav.members': 'Members & agents', 'nav.workforce': 'Workforce', 'nav.work': 'Projects & tasks',
+  'nav.goals': 'Goals', 'nav.automations': 'Automations', 'nav.signals': 'Signals & insights', 'nav.dashboards': 'Dashboards', 'nav.plugins': 'Plugins', 'nav.settings': 'Settings', 'nav.more': 'More',
+  'nav.needsYou': '{n} need you', recent: 'Recent work sessions & workspaces', recentEmpty: 'No work sessions yet', newSession: 'New work session', pinned: 'Pinned', workspaces: 'Workspaces', sessions: 'Work sessions', running: 'Running', needsYou: 'Needs you',
   spaces: 'Spaces', switchSpace: 'Switch Space', createSpace: 'Create Space', spaceSettings: 'Space settings', spaceMeta: '{plan} · {n} members',
   usage: 'Agent credit', usageValue: '{used} / {limit} tokens', usageReset: 'Resets in {n} days', balance: 'Balance {v}',
   account: 'Account', signedOut: 'Not signed in', signIn: 'Sign in', signOut: 'Sign out', profile: 'Profile & usage', language: 'Language', theme: 'Theme', shortcuts: 'Keyboard shortcuts', help: 'Help',
@@ -41,13 +41,13 @@ defineDict('shell', {
   toastUndone: 'Undone', undoFailed: 'Too late to undo. You can still restore it from the trash.',
   notBuilt: 'This screen is not built yet', notBuiltBody: 'The lab has no screen registered for {route}. Domain builders add it with registerScreen.', goHome: 'Go to Home',
   notFound: 'Page not found',
-  work: 'Sessions', searchWork: 'Search sessions', filterWork: 'Show running and waiting only', defaultWorkspace: 'Default workspace', workNoMatch: 'No matching sessions', moreSessions: '{n} more', more: 'More', feedback: 'Feedback', feedbackBody: 'The full app opens the feedback form here.', usageShort: 'Credit {pct}% used',
+  work: 'Work sessions', searchWork: 'Search work sessions', filterWork: 'Show running and waiting only', defaultWorkspace: 'Default workspace', workNoMatch: 'No matching work sessions', moreSessions: '{n} more', more: 'More', feedback: 'Feedback', feedbackBody: 'The full app opens the feedback form here.', usageShort: 'Credit {pct}% used',
 }, {
   brand: 'Cantilune', search: '搜索或跳转…', searchHint: '搜索', collapse: '收起侧边栏', expand: '展开侧边栏', openMenu: '打开导航', closeMenu: '关闭导航', mainContent: '主内容',
-  'group.personal': '个人', 'group.organization': '组织', 'group.work': '工作', 'group.automation': '自动化', 'group.insights': '洞察',
-  'nav.home': '首页', 'nav.inbox': '收件箱', 'nav.planner': '规划', 'nav.chat': '聊天', 'nav.org': '组织架构', 'nav.members': '成员与智能体', 'nav.workforce': '编制', 'nav.work': '项目与任务',
-  'nav.goals': '目标', 'nav.automations': '自动化', 'nav.signals': '信号', 'nav.dashboards': '仪表盘', 'nav.plugins': '插件', 'nav.settings': '设置', 'nav.more': '更多',
-  'nav.needsYou': '{n} 项待你处理', recent: '最近会话与工作区', recentEmpty: '还没有会话', newSession: '新会话', pinned: '已置顶', workspaces: '工作区', sessions: '会话', running: '运行中', needsYou: '待你处理',
+  'group.personal': '协作与组织', 'group.organization': '组织', 'group.work': '团队功能', 'group.automation': '自动化', 'group.insights': '洞察',
+  'nav.home': '首页', 'nav.inbox': '收件箱', 'nav.planner': '日历与排期', 'nav.chat': '消息（频道与私聊）', 'nav.org': '组织与智能体', 'nav.members': '成员与智能体', 'nav.workforce': '编制', 'nav.work': '项目与任务',
+  'nav.goals': '目标', 'nav.automations': '自动化', 'nav.signals': '信号与洞察', 'nav.dashboards': '仪表盘', 'nav.plugins': '插件中心', 'nav.settings': '设置', 'nav.more': '更多',
+  'nav.needsYou': '{n} 项待你处理', recent: '最近工作会话与工作区', recentEmpty: '还没有工作会话', newSession: '新建工作会话', pinned: '已置顶', workspaces: '工作区', sessions: '工作会话', running: '运行中', needsYou: '待你处理',
   spaces: 'Space', switchSpace: '切换 Space', createSpace: '创建 Space', spaceSettings: 'Space 设置', spaceMeta: '{plan} · {n} 位成员',
   usage: '智能体额度', usageValue: '{used} / {limit} tokens', usageReset: '{n} 天后重置', balance: '余额 {v}',
   account: '账号', signedOut: '未登录', signIn: '登录', signOut: '退出登录', profile: '个人资料与用量', language: '语言', theme: '主题', shortcuts: '键盘快捷键', help: '帮助',
@@ -59,7 +59,7 @@ defineDict('shell', {
   toastUndone: '已撤销', undoFailed: '已超过撤销时间。你仍可从回收站恢复。',
   notBuilt: '此页面尚未构建', notBuiltBody: '实验室里没有为 {route} 注册页面。领域构建者用 registerScreen 添加。', goHome: '回到首页',
   notFound: '页面不存在',
-  work: '会话', searchWork: '搜索会话', filterWork: '只看运行中和待处理', defaultWorkspace: '默认工作区', workNoMatch: '没有匹配的会话', moreSessions: '还有 {n} 个', more: '更多', feedback: '意见反馈', feedbackBody: '完整应用会在这里打开反馈表单。', usageShort: '额度已用 {pct}%',
+  work: '工作会话', searchWork: '搜索工作会话', filterWork: '只看运行中和待处理', defaultWorkspace: '默认工作区', workNoMatch: '没有匹配的工作会话', moreSessions: '还有 {n} 个', more: '更多', feedback: '意见反馈', feedbackBody: '完整应用会在这里打开反馈表单。', usageShort: '额度已用 {pct}%',
 })
 
 defineDict('lab', {

@@ -13,7 +13,7 @@ registerAskMode(AskMode)
 registerCapture((title) => actions.homePage.capture(title))
 
 registerScreen({
-  id: 'knowledge.ask', route: '/ask', area: 'collab', title: 'ask.title', component: AskRoute,
+  id: 'knowledge.ask', route: '/ask', area: 'collab', title: 'ask.title', component: AskRoute, hidden: true,
   meta: { package: 'experimental/client-ui-knowledge', slot: 'palette#ask', i18nNs: 'client-ui-knowledge (client/locales.ts: ask.*)', status: 'live', flows: ['D7', 'C3'],
     files: { change: ['packages/experimental/client-ui-knowledge/src/client/QuestionMode.tsx', 'packages/experimental/client-ui-knowledge/src/client/QuestionMode.module.css', 'packages/experimental/client-ui-knowledge/src/client/locales.ts'], add: ['packages/experimental/client-ui-knowledge/src/client/Sources.tsx'] },
     remotes: ['knowledgePage.ask', 'knowledgePage.saveAsPage', 'knowledgePage.makeTask'],

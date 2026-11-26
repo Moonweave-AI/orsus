@@ -1,0 +1,106 @@
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 84;
+  background: rgba(15, 23, 42, 0.16);
+  animation: peekFade 140ms ease-out;
+}
+
+.panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 85;
+  width: min(760px, 100vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--dsx-surface);
+  color: var(--dsx-text-1);
+  border-radius: 0;
+  border-left: 1px solid var(--dsx-hairline);
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  animation: peekSlide 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--dsx-hairline);
+  background: var(--dsx-surface);
+  flex: none;
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: var(--dsx-type-meta);
+  color: var(--dsx-text-3);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.crumbText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumbCurrent {
+  color: var(--dsx-text-1);
+  font-weight: 600;
+}
+
+.controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.iconBtn {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--dsx-border-subtle);
+  background: var(--dsx-surface-subtle);
+  color: var(--dsx-text-2);
+  font: var(--dsx-type-meta);
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.iconBtn:hover {
+  background: var(--dsx-hover);
+  color: var(--dsx-text-1);
+  border-color: var(--dsx-border-strong);
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+@keyframes peekFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes peekSlide {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}

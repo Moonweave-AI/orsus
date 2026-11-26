@@ -1,7 +1,7 @@
 /** B5 pages: list with templates, the page editor (autosave, comments, share, history, trash) and the trash with restore, hard delete and sweep. */
 import { useEffect, useRef, useState } from 'react'
-import { Breadcrumb, Button, ConflictNotice, EmptyState, FilterBar, IconClock, IconHistory, IconMore, IconPlus, IconRestore, IconTrash, ListRow, Menu, Notice, confirm, toast } from '../../ds/index.ts'
-import { PageTile, pageHue } from '../../domain/ui-space/PageTile.tsx'
+import { Breadcrumb, Button, ConflictNotice, EmptyState, IconClock, IconHistory, IconMore, IconRestore, IconTrash, ListRow, Menu, Notice, confirm, toast } from '../../ds/index.ts'
+import { pageHue } from '../../domain/ui-space/PageTile.tsx'
 import { IconComment, IconFile, IconShare } from '../../domain/ui-space/icons.tsx'
 import { SpaceDocumentBlocks } from '../../domain/ui-space/SpaceDocumentBlocks.tsx'
 import { SpaceComments } from '../../domain/ui-space/SpaceComments.tsx'
@@ -15,43 +15,10 @@ import { clearForcedState, useScreenState } from '../../app/screenState.tsx'
 import { navigate, setQuery } from '../../app/router.ts'
 import { toastUndo } from '../../app/undo.ts'
 import type { ScreenProps } from '../../app/registry.ts'
-import { ROUTES_SPACE, createPageAndOpen, pageSnippet, reportError, useMe, useSpacePages } from './model.ts'
+import { ROUTES_SPACE, reportError, useMe, useSpacePages } from './model.ts'
 import './i18n.ts'
 import './i18nV4.ts'
 import css from './pages.module.css'
-
-export function PagesList() {
-  const t = useT()
-  const loc = useLoc()
-  const lang = useLang()
-  const { live, trashed } = useSpacePages()
-  const [q, setQ] = useState('')
-  const [menu, setMenu] = useState(false)
-  const [layout, setLayout] = useState<'grid' | 'list'>('grid')
-  const rows = live.filter((p) => !q.trim() || loc(p.title).toLowerCase().includes(q.trim().toLowerCase()))
-  const parentName = (id?: string): string => (id ? loc(live.find((x) => x.id === id)?.title) : '')
-  return (
-    <Page width="content" title={t('space.pages.title')} subtitle={t('space.pages.subtitle', { n: live.length })}
-      actions={<>
-        <Button icon={<IconTrash size={16} />} onClick={() => { navigate(ROUTES_SPACE.trash) }}>{t('space.pages.trash', { n: trashed.length })}</Button>
-        <Menu open={menu} onClose={() => { setMenu(false) }} portal align="end"
-          items={[{ id: 'blank', label: t('space.tpl.blank') }, { id: 'meeting', label: t('space.tpl.meeting') }, { id: 'plan', label: t('space.tpl.plan') }]}
-          onSelect={(id) => { setMenu(false); void createPageAndOpen(id as 'blank' | 'meeting' | 'plan') }}
-          anchor={<Button variant="accent" icon={<IconPlus size={16} />} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(!menu) }}>{t('space.pages.new')}</Button>} />
-      </>}>
-      <FilterBar search={{ value: q, onChange: setQ, placeholder: t('space.pages.search') }} views={{ options: [{ value: 'grid', label: t('space.pages.gallery') }, { value: 'list', label: t('space.pages.list') }], value: layout, onChange: (v) => { setLayout(v as 'grid' | 'list') }, label: t('space.pages.layout') }} />
-      <StateGate empty={<EmptyState icon={<IconFile size={20} />} title={t('space.pages.empty')} body={t('space.pages.emptyBody')} primary={<Button variant="accent" onClick={() => { void createPageAndOpen() }}>{t('space.pages.new')}</Button>} />} isEmpty={live.length === 0}>
-        {rows.length === 0
-          ? <EmptyState icon={<IconFile size={20} />} title={t('space.pages.noMatch')} body={t('space.pages.noMatchBody')} secondary={<Button onClick={() => { setQ('') }}>{t('space.pages.clear')}</Button>} />
-          : layout === 'grid' ? <div className={css.pageGrid}>{rows.map((p) => <PageTile key={p.id} page={p} snippet={pageSnippet(p, loc)} onOpen={() => { navigate(ROUTES_SPACE.page(p.id)) }} />)}</div> : <div className={css.rows}>{rows.map((p) => (
-            <ListRow key={p.id} leading={<span className={css.icon}>{p.icon}</span>} title={loc(p.title) || t('space.page.untitled')}
-              subtitle={[parentName(p.parentId), pageSnippet(p, loc)].filter(Boolean).join(' · ') || undefined}
-              trailing={<span className={css.meta}>{p.audience !== 'space' && <span className={css.aud}>{t(`space.aud.${p.audience}`)}</span>}{relativeTime(p.updatedAt, lang)}</span>}
-              onClick={() => { navigate(ROUTES_SPACE.page(p.id)) }} />))}</div>}
-      </StateGate>
-    </Page>
-  )
-}
 
 export function TrashScreen() {
   const t = useT()
@@ -65,11 +32,11 @@ export function TrashScreen() {
     if (ok) void act(() => actions.space.sweepTrash(), t('space.trash.swept'))
   }
   return (
-    <Page width="content" title={t('space.trash.title')} subtitle={t('space.trash.subtitle')} breadcrumb={[{ label: t('space.pages.title'), onClick: () => { navigate(ROUTES_SPACE.pages) } }, { label: t('space.trash.title') }]}
+    <Page width="content" title={t('space.trash.title')} subtitle={t('space.trash.subtitle')}
       actions={<Button variant="danger-soft" icon={<IconTrash size={16} />} disabled={trashed.length === 0} onClick={() => { void sweep() }}>{t('space.trash.sweep')}</Button>}>
       <StateGate empty={null} isEmpty={false}>
         {trashed.length === 0
-          ? <EmptyState icon={<IconTrash size={20} />} title={t('space.trash.empty')} body={t('space.trash.emptyBody')} primary={<Button onClick={() => { navigate(ROUTES_SPACE.pages) }}>{t('space.trash.back')}</Button>} />
+          ? <EmptyState icon={<IconTrash size={20} />} title={t('space.trash.empty')} body={t('space.trash.emptyBody')} primary={<Button onClick={() => { navigate(ROUTES_SPACE.home) }}>{t('space.trash.back')}</Button>} />
           : <div className={css.rows}>{trashed.map((p) => (
             <ListRow key={p.id} leading={<span className={css.icon}>{p.icon}</span>} title={loc(p.title) || t('space.page.untitled')} subtitle={t('space.trash.deleted', { when: relativeTime(p.deletedAt ?? 0, lang) })}
               trailing={<span className={css.actions}>
@@ -134,19 +101,18 @@ export function PageEditor({ params, query }: ScreenProps) {
     try { await actions.space.updatePage(id, { title: title.trim() }) } catch (e) { reportError(e) }
   }
   const trash = async (): Promise<void> => {
-    try { const res = await actions.space.trashPage(id); toastUndo(t('space.page.trashed'), res.undoToken); navigate(ROUTES_SPACE.pages) } catch (e) { reportError(e) }
+    try { const res = await actions.space.trashPage(id); toastUndo(t('space.page.trashed'), res.undoToken); navigate(ROUTES_SPACE.home) } catch (e) { reportError(e) }
   }
   if (!page) {
-    return <Page width="content" title={t('space.page.notFound')}><EmptyState icon={<IconFile size={20} />} title={t('space.page.notFound')} body={t('space.page.notFoundBody')} primary={<Button onClick={() => { navigate(ROUTES_SPACE.pages) }}>{t('space.pages.title')}</Button>} /></Page>
+    return <Page width="content" title={t('space.page.notFound')}><EmptyState icon={<IconFile size={20} />} title={t('space.page.notFound')} body={t('space.page.notFoundBody')} primary={<Button onClick={() => { navigate(ROUTES_SPACE.home) }}>{t('space.home.title')}</Button>} /></Page>
   }
   const openComments = page.comments.filter((c) => !c.resolved).length
   const status = save === 'saving' ? t('space.page.saving') : save === 'saved' ? t('space.page.saved') : save === 'failed' ? t('space.page.saveFailed') : dirty.current ? t('space.page.unsaved') : t('space.page.edited', { when: relativeTime(page.updatedAt, lang) })
   return (
     <div className={css.shell}>
       <div className={css.topbar}>
-        <Breadcrumb items={[{ label: t('space.pages.title'), onClick: () => { navigate(ROUTES_SPACE.pages) } }, { label: loc(page.title) || t('space.page.untitled') }]} />
-        <div className={css.topActions}>
         <span className={css.status} role="status" aria-live="polite" data-state={save}><IconClock size={12} />{status}</span>
+        <div className={css.topActions}>
         <Button icon={<IconComment size={16} />} aria-label={t('space.comments.title')} onClick={() => { setPanel('comments') }}><span className={css.lbl}>{openComments > 0 ? t('space.comments.btn', { n: openComments }) : t('space.comments.title')}</span></Button>
         <Button icon={<IconShare size={16} />} aria-label={t('space.share.title')} onClick={() => { setPanel('share') }}><span className={css.lbl}>{t('space.share.title')}</span></Button>
         <Menu open={menu} onClose={() => { setMenu(false) }} portal align="end" items={[{ id: 'history', label: t('space.history.title'), icon: <IconHistory size={14} /> }, { type: 'separator', id: 's' }, { id: 'trash', label: t('space.page.toTrash'), icon: <IconTrash size={14} />, danger: true, disabled: readOnly }]}

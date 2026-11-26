@@ -55,9 +55,7 @@ export function SpaceNew({ query }: ScreenProps) {
 
   if (created) {
     const todo = [
-      { id: 'invite', icon: <IconMail size={16} />, title: t('space.done.invite'), body: t('space.done.inviteBody'), go: () => { navigate(ROUTES_SPACE.members + '?invite=1') } },
       { id: 'folder', icon: <IconFolder size={16} />, title: t('space.done.folder'), body: t('space.done.folderBody'), go: () => { navigate(ROUTES_SPACE.settings + '?tab=folders') } },
-      { id: 'agent', icon: <IconBot size={16} />, title: t('space.done.agent'), body: t('space.done.agentBody'), go: () => { navigate(ROUTES.workforce) } },
       { id: 'settings', icon: <IconSettings size={16} />, title: t('space.done.settings'), body: t('space.done.settingsBody'), go: () => { navigate(ROUTES_SPACE.settings) } },
     ]
     return (

@@ -12,6 +12,7 @@ import { Page } from '../../app/Page.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
 import { navigate, setQuery } from '../../app/router.ts'
 import { clearForcedState } from '../../app/screenState.tsx'
+import { useInSidePeek } from '../../app/sidePanelCoordinator.ts'
 import type { ScreenProps } from '../../app/registry.ts'
 import { ROUTES } from '../../app/routes.ts'
 import { effStatus, reportError, useWorkTasks, workHref } from './model.ts'
@@ -21,7 +22,7 @@ import { ListView, type GroupBy } from './ListView.tsx'
 import { TimelineView } from './TimelineView.tsx'
 import { WorkloadView } from './WorkloadView.tsx'
 import { TaskComposer } from './TaskComposer.tsx'
-import { TaskPeek } from './TaskPeek.tsx'
+import { TaskPeek, TaskPeekInline } from './TaskPeek.tsx'
 import './i18n.ts'
 import './i18n2.ts'
 import './i18n3.ts'
@@ -61,7 +62,11 @@ const VIEWS: View[] = ['list', 'board', 'timeline', 'workload', 'calendar']
 export function WorkScreen({ params, query }: ScreenProps) {
   const t = useT()
   const lang = useLang()
+  const inPeek = useInSidePeek()
   const mode: 'list' | 'new' | 'peek' | 'trash' = params['id'] ? 'peek' : location.hash.includes('/work/new') ? 'new' : location.hash.includes('/work/trash') ? 'trash' : 'list'
+  if (inPeek && params['id']) {
+    return <TaskPeekInline taskId={params['id']} />
+  }
   const { live, trashed } = useWorkTasks()
   const meId = useStore((s) => s.meId)
   const people = usePeople()
@@ -74,7 +79,15 @@ export function WorkScreen({ params, query }: ScreenProps) {
   const groupBy = (query.get('group') ?? 'status') as GroupBy
   const projectId = query.get('project') ?? ''
   const assignee = query.get('assignee') ?? ''
-  const base = useMemo(() => live.filter((x) => (!projectId || x.projectId === projectId) && (!assignee || (assignee === 'none' ? !x.assigneeId : x.assigneeId === assignee))), [live, projectId, assignee])
+  const base = useMemo(
+    () =>
+      live.filter(
+        (x) =>
+          (!projectId || x.projectId === projectId) &&
+          (!assignee || (assignee === 'none' ? !x.assigneeId : x.assigneeId === assignee)),
+      ),
+    [live, projectId, assignee],
+  )
   const counts: Record<FilterId, number> = useMemo(() => ({ all: base.length, mine: base.filter((x) => x.assigneeId === meId).length, review: base.filter((x) => effStatus(x) === 'review').length, active: base.filter((x) => effStatus(x) === 'doing').length, done: base.filter((x) => effStatus(x) === 'done').length }), [base, meId])
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()

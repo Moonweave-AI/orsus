@@ -1,14 +1,16 @@
-/** Sidebar (native ui-sidebar): space row, ⌘K row, panel navigation, work tree (Spaces, workspaces with nested Sessions), account launcher. */
+/** Sidebar: Space switcher, ⌘K search, Workspace & Team Features navigation, Notion-style unified Space tree, inline Directory Tree for Files, Work Sessions tree, and Account launcher. */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Menu } from '../ds/index.ts'
-import { Avatar, IconChevronDown, IconChevronRight, IconFilter, IconMore, IconPlus, IconSearch, IconSend, IconSettings, IconSidebar, cx, toast } from '../ds/index.ts'
-import { IconFolder } from './_pending/icons.tsx'
+import { Avatar, IconChevronDown, IconChevronRight, IconFilter, IconMore, IconPlus, IconSearch, IconSend, IconSettings, IconSidebar, IconTrash, cx, toast } from '../ds/index.ts'
+import { IconFolder, IconFile } from './_pending/icons.tsx'
 import { getSp } from '../store/domains/space.ts'
+import { filesWorkbench, useFilesWorkbench } from '../store/domains/filesWorkbench.ts'
+import { createPageAndOpen } from '../screens/space/model.ts'
 import { shared } from '../shared.ts'
 import { actions, useCurrentSpace, useStore } from '../store/index.ts'
-import { useFormat, useLoc, useT } from '../i18n/index.ts'
+import { useFormat, useLang, useLoc, useT } from '../i18n/index.ts'
 import { NAV_FOOTER, NAV_GROUPS, isActive, type NavItem } from './nav.ts'
-import { navigate, resetTrail, useRoute } from './router.ts'
+import { navigate, useRoute } from './router.ts'
 import { ROUTES } from './routes.ts'
 import { openPalette, setDrawer } from './chrome.ts'
 import { SpaceSwitcher } from './SpaceSwitcher.tsx'
@@ -25,8 +27,7 @@ function useNarrow(): boolean {
 function useBadges(): Record<string, number> {
   const needs = useStore((s) => s.c.inbox.filter((i) => !i.deletedAt && i.state === 'open' && i.needsYou).length)
   const chat = useStore((s) => s.c.channels.reduce((n, c) => n + c.unread, 0))
-  const workforce = useStore((s) => s.c.requisitions.filter((r) => r.state === 'pending' && !r.deletedAt).length + s.c.offboardings.filter((o) => o.state === 'proposal').length)
-  return { needs, chat, workforce }
+  return { needs, chat }
 }
 
 function NavRow({ item, collapsed, badges, path, onGo }: { item: NavItem; collapsed: boolean; badges: Record<string, number>; path: string; onGo: () => void }) {
@@ -38,7 +39,7 @@ function NavRow({ item, collapsed, badges, path, onGo }: { item: NavItem; collap
   return (
     <a className={cx(css.item, active && css.active)} href={'#' + item.route} aria-current={active ? 'page' : undefined} title={collapsed ? label : undefined}
       aria-label={n > 0 && collapsed ? `${label}, ${n}` : undefined}
-      onClick={() => { resetTrail(); onGo() }}>
+      onClick={onGo}>
       <span className={css.itemIcon}><Icon size={16} /></span>
       <span className={css.itemLabel}>{label}</span>
       {n > 0 && <span className={cx(css.count, item.badge === 'needs' && css.countNeeds)} aria-hidden={collapsed ? undefined : true}>{n}</span>}
@@ -46,81 +47,234 @@ function NavRow({ item, collapsed, badges, path, onGo }: { item: NavItem; collap
   )
 }
 
-const TREE_KEY = 'cl-v3-spacetree'
-const TREE_LIMIT = 6
+const TREE_KEY = 'cl-v5-spacetree'
 
-/** Space tree (`sidebar.workspaces`, Space on top): current Space's pages (one nesting level) and databases. */
+/** Notion-style unified Space tree: documents (with nested child pages) and databases directly under Space without separate "Pages"/"Databases" sub-labels. */
 function SpaceTree({ onGo }: { onGo: () => void }) {
   const t = useT()
+  const lang = useLang()
+  const zh = lang === 'zh'
   const loc = useLoc()
   const route = useRoute()
   const space = useCurrentSpace()
   const sid = useStore((s) => s.currentSpaceId)
   const allPages = useStore((s) => s.c.pages)
   const sp = useStore((s) => s.sp)
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem(TREE_KEY) === 'open' } catch { return false } })
-  useEffect(() => { try { localStorage.setItem(TREE_KEY, open ? 'open' : 'closed') } catch (e) { void e /* storage unavailable: state is per-session */ } }, [open])
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(TREE_KEY) !== 'closed' } catch { return true } })
+  const [closedPages, setClosedPages] = useState<Set<string>>(new Set())
+  useEffect(() => { try { localStorage.setItem(TREE_KEY, open ? 'open' : 'closed') } catch { /* ignore */ } }, [open])
+
   if (!space) return null
   const pages = allPages.filter((p) => p.spaceId === sid && !p.deletedAt)
+  const trashedCount = allPages.filter((p) => p.spaceId === sid && Boolean(p.deletedAt)).length
   const roots = pages.filter((p) => !p.parentId || !pages.some((q) => q.id === p.parentId)).sort((a, b) => b.updatedAt - a.updatedAt)
-  const rows = roots.flatMap((p) => [{ page: p, depth: 0 }, ...pages.filter((c) => c.parentId === p.id).map((c) => ({ page: c, depth: 1 }))]).slice(0, TREE_LIMIT)
   const dbs = getSp(sp).databases.filter((d) => d.spaceId === sid)
-  const row = (key: string, href: string, icon: string, label: string, depth: number) => (
-    <a key={key} className={cx(css.sessionRow, route.path === href && css.active)} href={'#' + href} data-depth={depth} onClick={onGo}>
-      <span className={css.treeIcon} aria-hidden="true">{icon}</span><span className={css.sessionTitle}>{label}</span>
-    </a>
-  )
+
   return (
     <section className={css.recent} aria-label={loc(space.name)}>
-      <div className={css.recentLabel}>{t('shell.spaces')}</div>
-      <div className={css.recentHead}>
-        <button type="button" className={css.recentToggle} aria-expanded={open} onClick={() => { setOpen(!open) }}>
+      <div className={css.workHead}>
+        <button
+          type="button"
+          className={css.recentToggle}
+          aria-expanded={open}
+          onClick={() => { setOpen(!open) }}
+          style={{ flex: 1, minWidth: 0 }}
+        >
           {open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
-          <span>{loc(space.name)}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Space · {loc(space.name)}</span>
         </button>
-        <a className={css.iconBtn} href={'#/space'} aria-label={t('space.home.title')} title={t('space.home.title')} onClick={() => { resetTrail(); onGo() }}><IconFolder size={14} /></a>
+        <button
+          type="button"
+          className={css.iconBtn}
+          aria-label={zh ? '打开 Space 概览' : 'Open Space overview'}
+          title={zh ? 'Space 概览' : 'Space overview'}
+          onClick={() => { navigate('/space'); onGo() }}
+        >
+          <IconFolder size={13} />
+        </button>
+        <button
+          type="button"
+          className={css.iconBtn}
+          aria-label={t('space.pages.new')}
+          title={t('space.pages.new')}
+          onClick={() => { void createPageAndOpen(); onGo() }}
+        >
+          <IconPlus size={14} />
+        </button>
       </div>
       {open && (
         <div className={css.recentBody}>
-          <div className={css.recentLabel}>{t('space.home.pages')}</div>
-          {rows.map(({ page, depth }) => row(page.id, `/space/page/${page.id}`, page.icon, loc(page.title), depth))}
-          {pages.length > TREE_LIMIT && <a className={css.treeMore} href={'#/space/pages'} onClick={onGo}>{t('space.home.all', { n: pages.length })}</a>}
-          {dbs.length > 0 && <div className={css.recentLabel}>{t('space.home.databases')}</div>}
-          {dbs.map((d) => row(d.id, `/space/db/${d.id}`, d.icon, loc(d.name), 0))}
+          {roots.map((p) => {
+            const kids = pages.filter((c) => c.parentId === p.id)
+            const kidsOpen = !closedPages.has(p.id)
+            const href = `/space/page/${p.id}`
+            return (
+              <div key={p.id}>
+                <div style={{ display: 'flex', alignItems: 'center' }}>
+                  {kids.length > 0 && (
+                    <button
+                      type="button"
+                      className={css.iconBtn}
+                      style={{ width: 18, height: 18 }}
+                      aria-label={kidsOpen ? 'Collapse' : 'Expand'}
+                      onClick={() => {
+                        setClosedPages((prev) => {
+                          const next = new Set(prev)
+                          if (next.has(p.id)) next.delete(p.id)
+                          else next.add(p.id)
+                          return next
+                        })
+                      }}
+                    >
+                      {kidsOpen ? <IconChevronDown size={11} /> : <IconChevronRight size={11} />}
+                    </button>
+                  )}
+                  <a
+                    className={cx(css.sessionRow, route.path === href && css.active)}
+                    style={{ flex: 1, minWidth: 0 }}
+                    href={'#' + href}
+                    onClick={onGo}
+                  >
+                    <span className={css.treeIcon} aria-hidden="true">{p.icon || '📄'}</span>
+                    <span className={css.sessionTitle}>{loc(p.title) || t('space.page.untitled')}</span>
+                  </a>
+                </div>
+                {kids.length > 0 && kidsOpen && kids.map((ch) => {
+                  const chHref = `/space/page/${ch.id}`
+                  return (
+                    <a
+                      key={ch.id}
+                      className={cx(css.sessionRow, css.nested, route.path === chHref && css.active)}
+                      href={'#' + chHref}
+                      onClick={onGo}
+                    >
+                      <span className={css.treeIcon} aria-hidden="true">{ch.icon || '📄'}</span>
+                      <span className={css.sessionTitle}>{loc(ch.title) || t('space.page.untitled')}</span>
+                    </a>
+                  )
+                })}
+              </div>
+            )
+          })}
+
+          {dbs.map((d) => {
+            const href = `/space/db/${d.id}`
+            return (
+              <a key={d.id} className={cx(css.sessionRow, route.path === href && css.active)} href={'#' + href} onClick={onGo}>
+                <span className={css.treeIcon} aria-hidden="true">{d.icon || '🗂️'}</span>
+                <span className={css.sessionTitle}>{loc(d.name)}</span>
+              </a>
+            )
+          })}
+
+          {trashedCount > 0 && (
+            <a className={cx(css.sessionRow, route.path === '/space/trash' && css.active)} href="#/space/trash" onClick={onGo}>
+              <IconTrash size={13} />
+              <span className={css.sessionTitle}>{t('space.trash.title')}</span>
+              <span className={css.wsCount}>{trashedCount}</span>
+            </a>
+          )}
         </div>
       )}
     </section>
   )
 }
 
-/** Peer top-level Files & Folders section alongside Space and Sessions (matching native DSH workspace folders + all-type preview). */
+const FILES_OPEN_KEY = 'cl-v5-filestree'
+
+/** Direct Sidebar Directory Tree for `文件`: expands folders inline and opens any clicked file directly in the right-side multi-window editor/preview workbench (`#/files`). */
 function FilesSection({ onGo }: { onGo: () => void }) {
   const t = useT()
+  const lang = useLang()
+  const zh = lang === 'zh'
   const route = useRoute()
   const space = useCurrentSpace()
-  const mounts = space?.mounts ?? []
+  const wb = useFilesWorkbench()
+  const [rootOpen, setRootOpen] = useState(() => { try { return localStorage.getItem(FILES_OPEN_KEY) !== 'closed' } catch { return true } })
+  useEffect(() => { try { localStorage.setItem(FILES_OPEN_KEY, rootOpen ? 'open' : 'closed') } catch { /* ignore */ } }, [rootOpen])
+
+  const closedSet = new Set(wb.closedDirs)
+  const visibleNodes = wb.tree.filter((n) => {
+    const parts = n.path.split('/')
+    return parts.slice(0, -1).every((_seg: string, i: number) => !closedSet.has(parts.slice(0, i + 1).join('/')))
+  })
+
+  const mountLabel = space?.mounts[0]?.path.split('/').filter(Boolean).pop() ?? (zh ? '工作区文件' : 'Workspace files')
+
   return (
     <section className={css.recent} aria-label={t('conv.tab.files')}>
-      <div className={css.recentLabel}>{t('conv.tab.files')}</div>
-      <div className={css.recentBody}>
-        {mounts.length === 0 ? (
-          <a className={cx(css.sessionRow, route.path === '/space/files' && css.active)} href="#/space/files" onClick={() => { resetTrail(); onGo() }}>
-            <IconFolder size={14} />
-            <span className={css.sessionTitle}>{t('conv.tab.files')}</span>
-          </a>
-        ) : (
-          mounts.map((m) => {
-            const folderName = m.path.split('/').filter(Boolean).pop() ?? m.path
-            return (
-              <a key={m.id} className={cx(css.sessionRow, route.path === '/space/files' && css.active)} href="#/space/files" title={m.path} onClick={() => { resetTrail(); onGo() }}>
-                <IconFolder size={14} />
-                <span className={css.sessionTitle}>{folderName}</span>
-                <span className={css.wsCount}>{m.synced ? '✓' : '…'}</span>
-              </a>
-            )
-          })
-        )}
+      <div className={css.workHead}>
+        <button
+          type="button"
+          className={css.recentToggle}
+          aria-expanded={rootOpen}
+          onClick={() => { setRootOpen(!rootOpen) }}
+          style={{ flex: 1, minWidth: 0 }}
+        >
+          {rootOpen ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t('conv.tab.files')} · {mountLabel}</span>
+        </button>
+        <button
+          type="button"
+          className={css.iconBtn}
+          aria-label={zh ? '打开文件工作台' : 'Open Files workbench'}
+          title={zh ? '打开文件工作台' : 'Open Files workbench'}
+          onClick={() => { navigate(ROUTES.files); onGo() }}
+        >
+          <IconFolder size={13} />
+        </button>
       </div>
+
+      {rootOpen && (
+        <div className={css.recentBody} role="tree" aria-label={t('conv.tab.files')}>
+          {visibleNodes.map((n) => {
+            const depth = n.path.split('/').length - 1
+            const shortName = n.path.split('/').pop() ?? n.path
+            const isDir = n.kind === 'dir'
+            const dirOpen = !closedSet.has(n.path)
+            const isActive = !isDir && route.path === '/files' && wb.activeTab === n.path
+            const isDirty = !isDir && wb.drafts[n.path] !== undefined && wb.drafts[n.path] !== (wb.bodies[n.path] ?? '')
+
+            return (
+              <button
+                key={n.path}
+                type="button"
+                role="treeitem"
+                aria-expanded={isDir ? dirOpen : undefined}
+                className={cx(css.sessionRow, isActive && css.active)}
+                style={{
+                  width: '100%',
+                  border: 0,
+                  background: isActive ? undefined : 'transparent',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  paddingLeft: `${8 + depth * 12}px`,
+                }}
+                onClick={() => {
+                  if (isDir) {
+                    filesWorkbench.toggleDir(n.path)
+                  } else {
+                    filesWorkbench.openFile(n.path)
+                    navigate(`/files?open=${encodeURIComponent(n.path)}`)
+                    onGo()
+                  }
+                }}
+              >
+                {isDir ? (
+                  <>
+                    {dirOpen ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
+                    <IconFolder size={13} />
+                  </>
+                ) : (
+                  <IconFile size={13} />
+                )}
+                <span className={css.sessionTitle}>{shortName}</span>
+                {isDirty && <span style={{ width: 6, height: 6, borderRadius: 99, background: 'var(--dsx-accent-fill, #6366f1)', flexShrink: 0 }} />}
+              </button>
+            )
+          })}
+        </div>
+      )}
     </section>
   )
 }
@@ -129,7 +283,7 @@ const WS_KEY = 'cl-v5-wstree'
 const WS_LIMIT = 4
 function readWs(): Record<string, boolean> { try { return JSON.parse(localStorage.getItem(WS_KEY) ?? '{}') as Record<string, boolean> } catch { return {} } }
 
-/** Work tree (`sidebar.workspaces`): header with search / filter / new-session icons, then workspaces with their Sessions nested. */
+/** Native Work Sessions tree (`#/session/*`). */
 function WorkTree({ onGo }: { onGo: () => void }) {
   const t = useT()
   const loc = useLoc()
@@ -140,7 +294,7 @@ function WorkTree({ onGo }: { onGo: () => void }) {
   const [busyOnly, setBusyOnly] = useState(false)
   const [open, setOpen] = useState<Record<string, boolean>>(readWs)
   const [more, setMore] = useState<Record<string, boolean>>({})
-  useEffect(() => { try { localStorage.setItem(WS_KEY, JSON.stringify(open)) } catch (e) { void e /* storage unavailable: state is per-session */ } }, [open])
+  useEffect(() => { try { localStorage.setItem(WS_KEY, JSON.stringify(open)) } catch { /* ignore */ } }, [open])
   const match = (title: string): boolean => q === null || q === '' || title.toLowerCase().includes(q.toLowerCase())
   const visible = (s: (typeof sessions)[number]): boolean => match(loc(s.title)) && (!busyOnly || s.status !== 'idle')
   const rank = (a: (typeof sessions)[number], b: (typeof sessions)[number]): number => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt
@@ -185,7 +339,6 @@ function WorkTree({ onGo }: { onGo: () => void }) {
   )
 }
 
-/** Account launcher (`sidebar.settings` seat): the avatar row opens the account menu (Settings, Feedback, Sign out). "More" before sign-in. */
 function Identity({ collapsed }: { collapsed: boolean }) {
   const t = useT()
   const f = useFormat()
@@ -220,20 +373,17 @@ function Identity({ collapsed }: { collapsed: boolean }) {
   )
 }
 
-/** The app sidebar. `drawer` = rendered as the off-canvas drawer (below 1024px). */
 export function Sidebar() {
   const t = useT()
   const route = useRoute()
   const prefs = usePrefs()
   const badges = useBadges()
-  const space = useCurrentSpace()
   const [closed, setClosed] = useState<string[]>(readClosed)
-  useEffect(() => { try { localStorage.setItem(GROUP_KEY, JSON.stringify(closed)) } catch (e) { void e /* storage unavailable: group state is per-session */ } }, [closed])
+  useEffect(() => { try { localStorage.setItem(GROUP_KEY, JSON.stringify(closed)) } catch { /* ignore */ } }, [closed])
   const narrow = useNarrow()
   const collapsed = prefs.sidebarCollapsed && !narrow
   const onGo = () => { setDrawer(false) }
   const toggle = (id: string) => { setClosed((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id])) }
-  void space
   return (
     <aside className={css.sidebar} data-collapsed={collapsed ? '' : undefined} aria-label={t('shell.brand')}>
       <div className={css.top}>

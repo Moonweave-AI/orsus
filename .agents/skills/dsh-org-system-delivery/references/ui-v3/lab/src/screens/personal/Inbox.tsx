@@ -13,6 +13,8 @@ import { navigate, setQuery } from '../../app/router.ts'
 import { clearForcedState, useScreenState } from '../../app/screenState.tsx'
 import type { ScreenProps } from '../../app/registry.ts'
 import { ROUTES } from '../../app/routes.ts'
+import { openPeek } from '../../app/SidePeek.tsx'
+import { useInSidePeek } from '../../app/sidePanelCoordinator.ts'
 import { chrome } from '../../app/chrome.ts'
 import { DECISION_KINDS, KIND_HUE, KIND_ICON, KIND_ORDER, STATIC_EVIDENCE, effectiveState, isDecision, laterPresets, reportError, useHasMethod, useInboxItems } from './model.ts'
 import './i18n.ts'
@@ -23,7 +25,7 @@ type Decision = 'approve' | 'reject' | 'done'
 type Prev = Pick<InboxItem, 'state' | 'needsYou' | 'laterUntil'>
 
 const snap = (i: InboxItem): Prev => ({ state: i.state, needsYou: i.needsYou, ...(i.laterUntil != null ? { laterUntil: i.laterUntil } : {}) })
-const REF_ROUTE: Record<string, (id: string) => string> = { task: (id) => `/work/task/${id}`, requisition: (id) => `/session/new?creator=hire&requisition=${id}`, offboarding: () => ROUTES.workforce, resident: () => ROUTES.members }
+const REF_ROUTE: Record<string, (id: string) => string> = { task: (id) => `/work/task/${id}`, requisition: () => ROUTES.org, offboarding: () => ROUTES.org, resident: (id) => `/resident/${id}` }
 
 function useWho(): (id: string) => Person | undefined {
   const people = usePeople()
@@ -165,7 +167,21 @@ function Detail({ item, onAct, onLater, onReopen, onBack }: { item: InboxItem; o
       </header>
       <p className={css.summary}>{loc(item.summary, lang)}</p>
       <Evidence item={item} />
-      {ref && REF_ROUTE[ref.type] && refType && <section className={css.section}><Button variant="ghost" icon={<IconArrowRight size={14} />} onClick={() => { const dest = REF_ROUTE[refType]?.(ref.id) ?? ROUTES.home; const sep = dest.includes('?') ? '&' : '?'; navigate(`${dest}${sep}from=${encodeURIComponent('/inbox/' + item.id)}`) }}>{t(`inbox.ref.${refType}`)}</Button></section>}
+      {ref && REF_ROUTE[ref.type] && refType && (
+        <section className={css.section}>
+          <Button
+            variant="ghost"
+            icon={<IconArrowRight size={14} />}
+            onClick={() => {
+              const dest = REF_ROUTE[refType]?.(ref.id) ?? ROUTES.home
+              onBack()
+              openPeek(dest)
+            }}
+          >
+            {t(`inbox.ref.${refType}`)}
+          </Button>
+        </section>
+      )}
       <section className={css.section}>
         <h3 className={css.h3}>{t('inbox.detail.replies')}</h3>
         {item.replies.length === 0 ? <p className={css.muted}>{t('inbox.detail.replyEmpty')}</p> : (
@@ -195,6 +211,7 @@ function Detail({ item, onAct, onLater, onReopen, onBack }: { item: InboxItem; o
 export function InboxScreen({ params, query }: ScreenProps) {
   const t = useT()
   const lang = useLang()
+  const inPeek = useInSidePeek()
   const state = useScreenState()
   const items = useInboxItems()
   const meSpace = useStore((s) => s.currentSpaceId)
@@ -305,6 +322,19 @@ export function InboxScreen({ params, query }: ScreenProps) {
     return <EmptyState compact icon={<IconInbox size={20} />} title={t(`inbox.empty.${tab}`)} body={t(`inbox.empty.${tab}Body`)} />
   }
   const mode = selectedId ? 'detail' : 'list'
+  if (inPeek && selected) {
+    return (
+      <div style={{ padding: '16px 20px 24px' }}>
+        <Detail
+          item={selected}
+          onAct={(i, d) => { void act(i, d) }}
+          onLater={(i, h) => { void later(i, h) }}
+          onReopen={(i) => { void reopen(i) }}
+          onBack={() => { if (!inPeek) go(undefined) }}
+        />
+      </div>
+    )
+  }
   return (
     <Page title={t('inbox.title')} width="wide" subtitle={counts.needs > 0 ? t('inbox.subtitle', { n: counts.needs }) : t('inbox.subtitleClear')}
       tabs={<Tabs items={tabs} value={tab} onChange={(v) => { setQuery('tab', v === 'needs' ? null : v); if (selectedId) navigate(`/inbox${v === 'needs' ? '' : `?tab=${v}`}`) }} label={t('inbox.tabs')} />}>

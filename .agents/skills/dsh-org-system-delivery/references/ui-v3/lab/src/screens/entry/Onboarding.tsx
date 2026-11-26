@@ -90,7 +90,7 @@ export function OnboardingScreen({ query }: ScreenProps) {
 }
 
 const ITEMS: { id: string; route: string; auto?: (s: { spaces: number; members: number; residents: number; sessions: number }) => boolean }[] = [
-  { id: 'space', route: '/space/new', auto: (s) => s.spaces > 0 }, { id: 'invite', route: '/members', auto: (s) => s.members > 1 }, { id: 'agent', route: '/workforce', auto: (s) => s.residents > 0 },
+  { id: 'space', route: '/space/new', auto: (s) => s.spaces > 0 }, { id: 'invite', route: '/org?invite=1', auto: (s) => s.members > 1 }, { id: 'agent', route: '/org?newAgent=1', auto: (s) => s.residents > 0 },
   { id: 'session', route: '/session/new', auto: (s) => s.sessions > 0 }, { id: 'model', route: '/settings/models' },
 ]
 

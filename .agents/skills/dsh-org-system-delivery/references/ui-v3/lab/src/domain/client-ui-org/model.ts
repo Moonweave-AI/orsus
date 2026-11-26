@@ -5,11 +5,8 @@ import { loc, t, useLang, useT } from '../../i18n/index.ts'
 import { isRemoteError, useStore, type Assignment, type Circle, type Id, type Member, type Resident, type ResidentState, type Revision, type Role, type Text } from '../../store/index.ts'
 import { getOrg, type OrgState } from '../../store/domains/org.ts'
 
-/** Route of the Space member invite flow (B4, owned by the space area). */
-export const INVITE_ROUTE = '/space/members?invite=1'
-
-/** Hire-form route prefilled for a vacant role. */
-export const hireRoute = (roleId: string, circleId: string): string => `/workforce/hire?role=${roleId}&circle=${circleId}`
+/** Direct agent creation route prefilled for a vacant role. */
+export const hireRoute = (roleId: string, _circleId?: string): string => `/org?newAgent=1&role=${roleId}`
 
 export const RES_CHIP: Record<ResidentState, Status> = { requisition: 'draft', rejected: 'failed', assembly: 'running', probation: 'probation', active: 'done', improvement: 'needs-you', dormant: 'paused', offboarding: 'offboarding', archived: 'archived' }
 

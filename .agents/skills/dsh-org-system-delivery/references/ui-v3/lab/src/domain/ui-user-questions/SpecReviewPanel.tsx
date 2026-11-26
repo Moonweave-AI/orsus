@@ -4,13 +4,69 @@
  * {@link SpecRecord} is the resolved record in the transcript. Lands in `ui-user-questions` (card in `ui-plan`).
  */
 import { useState } from 'react'
-import { Button, IconCheck } from '../../ds/index.ts'
+import { Button, Field, IconCheck, Sheet, TextInput } from '../../ds/index.ts'
 import { Tile } from '../ui-conversation/Tile.tsx'
 import { IconChecklist } from '../ui-conversation/icons.tsx'
 import { loc, useLang, useT } from '../../i18n/index.ts'
-import type { Spec } from '../../store/domains/conversation.ts'
+import type { HireDraft, Spec } from '../../store/domains/conversation.ts'
 import '../../screens/conversation/i18nV5.ts'
 import css from './questions.module.css'
+
+/** Compact in-place sheet to edit a Creator session agent draft (`HireDraft`) without legacy Workforce pages. */
+export function HireDraftSheet({
+  open,
+  initial,
+  onClose,
+  onSave,
+}: {
+  open: boolean
+  initial: HireDraft
+  onClose: () => void
+  onSave: (draft: HireDraft) => void
+}) {
+  const lang = useLang()
+  const zh = lang === 'zh'
+  const [roleName, setRoleName] = useState(() => loc(initial.roleName, lang))
+  const [systemPrompt, setSystemPrompt] = useState(() => loc(initial.systemPrompt ?? initial.purpose, lang))
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={zh ? '调整智能体草案' : 'Edit agent draft'}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>{zh ? '取消' : 'Cancel'}</Button>
+          <Button
+            variant="accent"
+            onClick={() => {
+              onSave({
+                ...initial,
+                roleName: { en: roleName, zh: roleName },
+                systemPrompt: { en: systemPrompt, zh: systemPrompt },
+              })
+            }}
+          >
+            {zh ? '保存' : 'Save'}
+          </Button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <Field label={zh ? '名称 / 岗位' : 'Name / Role'}>
+          <TextInput value={roleName} onChange={(e) => { setRoleName(e.target.value) }} />
+        </Field>
+        <Field label={zh ? '系统提示词' : 'System prompt'}>
+          <textarea
+            className={css.note}
+            rows={5}
+            value={systemPrompt}
+            onChange={(e) => { setSystemPrompt(e.target.value) }}
+          />
+        </Field>
+      </div>
+    </Sheet>
+  )
+}
 
 function Rows({ spec }: { spec: Spec }) {
   const lang = useLang(); const t = useT()

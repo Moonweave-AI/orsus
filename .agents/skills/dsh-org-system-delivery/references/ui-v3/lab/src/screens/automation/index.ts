@@ -15,8 +15,7 @@ registerScreen({
   meta: { ...sched, flows: ['F1', 'F2'], slot: 'main#automations', files: { change: ['packages/client/ui-schedule/src/client/TaskManagerPage.tsx', 'packages/client/ui-schedule/src/client/automation-rules.tsx', 'packages/client/client-ui-goals-dashboards/src/AutomationsPage.tsx'], add: ['packages/client/client-ui-goals-dashboards/src/AutomationBuilder.tsx'] }, remotes: ['schedule.list', 'schedule.update', 'schedule.delete', 'schedule.history', 'automationsPage.save', 'automationsPage.test', 'automationsPage.deleteRule'], status: 'live',
     notes: 'One merged list: a single type filter (All / Scheduled / Rules) and a status select replace the two rows of “All” chips. One New menu. Switch enables or pauses in place; row opens the editor.' },
 })
-registerScreen({
-  id: 'automation.new', route: ROUTES.automations + '/new', area: 'automation', title: 'auto.new', component: Automations,
+registerScreen({ id: 'automation.new', route: ROUTES.automations + '/new', area: 'automation', title: 'auto.new', component: Automations, hidden: true,
   meta: { ...sched, flows: ['F1', 'F2'], slot: 'main#automations', files: { change: ['packages/client/client-ui-goals-dashboards/src/AutomationsPage.tsx'], add: ['packages/client/client-ui-goals-dashboards/src/AutomationBuilder.tsx'] }, remotes: ['automationsPage.save', 'automationsPage.test', 'schedule.create'], status: 'live',
     notes: 'Sentence builder (P25): when · only if · do what · which agent · needs approval. Live sentence preview, validation, dry run before save.' },
 })
@@ -27,13 +26,13 @@ registerScreen({
 })
 registerScreen({
   id: 'goals.list', route: ROUTES.goals, area: 'automation', title: 'goals.title', component: Goals,
-  meta: { ...goals, flows: ['F3'], slot: 'main#goals', files: { change: ['packages/experimental/client-ui-goals-dashboards/src/goals/Goals.tsx'], add: [] }, remotes: ['goalsPage.getTree', 'goalsPage.createObjective', 'goalsPage.addKeyResult', 'goalsPage.checkIn', 'goalsPage.setNorthStar', 'goalsPage.updateObjective', 'goalsPage.removeObjective'], status: 'live',
-    notes: 'getTree, createObjective, addKeyResult, checkIn, setNorthStar, updateObjective, and removeObjective Remotes are live.' },
+  meta: { ...goals, flows: ['F3'], slot: 'main#goals', files: { change: ['packages/experimental/client-ui-goals-dashboards/src/goals/Goals.tsx'], add: [] }, remotes: ['goalsPage.getTree', 'goalsPage.createObjective', 'goalsPage.addKeyResult', 'goalsPage.checkIn', 'goalsPage.updateObjective', 'goalsPage.removeObjective'], status: 'live',
+    notes: 'Objectives with owner, multi-select participants, and measurable key results (getTree, createObjective, addKeyResult, checkIn, updateObjective, removeObjective).' },
 })
-registerScreen({ id: 'goals.new', route: ROUTES.goals + '/new', area: 'automation', title: 'goals.new', component: Goals, meta: { ...goals, flows: ['F3'], slot: 'main#goals', files: { change: ['packages/experimental/client-ui-goals-dashboards/src/goals/Goals.tsx'], add: [] }, remotes: ['goalsPage.createObjective'], status: 'live', notes: 'Create objective in a sheet, then add key results.' } })
+registerScreen({ id: 'goals.new', route: ROUTES.goals + '/new', area: 'automation', title: 'goals.new', component: Goals, hidden: true, meta: { ...goals, flows: ['F3'], slot: 'main#goals', files: { change: ['packages/experimental/client-ui-goals-dashboards/src/goals/Goals.tsx'], add: [] }, remotes: ['goalsPage.createObjective'], status: 'live', notes: 'Create objective in a sheet, then add key results.' } })
 registerScreen({ id: 'goals.edit', route: ROUTES.goals + '/:id', sampleRoute: ROUTES.goals + '/o-1', area: 'automation', title: 'goals.edit', component: Goals, meta: { ...goals, flows: ['F3'], slot: 'main#goals', files: { change: ['packages/experimental/client-ui-goals-dashboards/src/goals/Goals.tsx'], add: [] }, remotes: ['goalsPage.updateObjective', 'goalsPage.addKeyResult', 'goalsPage.removeObjective', 'goalsPage.checkIn'], status: 'live', notes: 'updateObjective, addKeyResult, removeObjective, and checkIn Remotes are live.' } })
 registerScreen({
-  id: 'goals.session-bar', route: ROUTES.goals + '/session-bar', area: 'automation', title: 'goalDemo.title', component: GoalBarDemo,
+  id: 'goals.session-bar', route: ROUTES.goals + '/session-bar', area: 'automation', title: 'goalDemo.title', component: GoalBarDemo, hidden: true,
   meta: { package: 'ui-goal', slot: 'above composer', files: { change: ['packages/client/ui-goal/src/client/GoalBar.tsx'], add: [] }, remotes: ['goals.set', 'goals.pause', 'goals.resume', 'goals.complete', 'goals.clear'], status: 'live', i18nNs: 'ui-goal (goalBar.*)', flows: ['F4'], notes: 'Component demo: the bar above the composer. Local state stands in for the goals Remote.' },
 })
 
@@ -49,9 +48,9 @@ registerFlow({ id: 'F2', area: 'F', title: { en: 'Rule automation', zh: '规则�
   { route: ROUTES.automations + '/au-7', caption: { en: 'Existing rule with its history and revisions.', zh: '已有规则及其历史与修订。' } },
 ] })
 registerFlow({ id: 'F3', area: 'F', title: { en: 'Goals', zh: '目标' }, steps: [
-  { route: ROUTES.goals, caption: { en: 'North star on top, then objectives with key results. Edit the north star, check in manual key results.', zh: '顶部是北极星，下面是带关键结果的目标。可编辑北极星，并更新手动关键结果。' } },
+  { route: ROUTES.goals, caption: { en: 'Objectives with owner, participants, and measurable key results.', zh: '每个目标均配备负责人、参与者与可衡量关键结果。' } },
   { route: ROUTES.goals + '/new', caption: { en: 'Create an objective.', zh: '创建目标。' } },
-  { route: ROUTES.goals + '/o-2', caption: { en: 'Edit the objective, add or remove key results and see check-in history. Delete has Undo.', zh: '编辑目标，添加或移除关键结果，查看更新历史。删除可撤销。' } },
+  { route: ROUTES.goals + '/o-2', caption: { en: 'Edit the objective, participants, add or remove key results and see check-in history.', zh: '编辑目标与参与者，添加或移除关键结果，查看更新历史。' } },
 ] })
 registerFlow({ id: 'F4', area: 'F', title: { en: 'Session goal', zh: '会话目标' }, steps: [
   { route: ROUTES.goals + '/session-bar', caption: { en: 'The goal bar above the composer: pause, resume, complete or clear.', zh: '输入框上方的目标栏：暂停、继续、完成或清除。' } },

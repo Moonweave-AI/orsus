@@ -1,15 +1,17 @@
 /**
- * Space chat (D5): a channel is a multi-participant conversation. People's messages are conversation user messages; each
- * agent reply is a full assistant turn (identity row, collapsed tool rows, reply, deliverables) with "Open run", which shows
- * that agent's session as a child transcript with lineage. The composer is the conversation InputBar with an @-target picker;
- * an agent that needs approval takes the composer over with the ApprovalPanel. Create channel is a sheet (be-gap).
- * On phones the channel list and the conversation are separate pages.
+ * Unified Messages Screen (`#/chat` & `#/chat/:id`):
+ * Unifies two conversation modes in one clean surface (separate from native `#/session/*` Work Sessions):
+ *   1. Group Channels (`#general`, `#releases`, etc.): multi-user + multi-agent rooms with `@mention` routing.
+ *   2. Direct Messages (`#/chat/dm-<targetId>`): 1:1 persistent chats with any Agent or Human member;
+ *      messages to an Agent DM partner automatically trigger an agent reply without needing `@mention`,
+ *      and can escalate in one click to a native Work Session when code/tool execution is needed.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { AvatarStack, Button, Dialog, EmptyState, Field, IconCheckCircle, IconMore, IconPlus, MemberPicker, Menu, Notice, Sheet, SkeletonRows, TextArea, TextInput, Tooltip, cx, toast, type MemberOption } from '../../ds/index.ts'
+import { Avatar, AvatarStack, Button, Dialog, EmptyState, Field, IconCheckCircle, IconMore, IconPlus, MemberPicker, Menu, Notice, Sheet, SkeletonRows, TextArea, TextInput, Tooltip, cx, toast, type MemberOption } from '../../ds/index.ts'
 import { actions, isRemoteError, usePeople, useStore, type Channel, type ChannelMessage, type Person } from '../../store/index.ts'
 import { loc, t as tr, useLang, useT } from '../../i18n/index.ts'
 import { StateGate } from '../../app/StateGate.tsx'
+import { openPeek } from '../../app/SidePeek.tsx'
 import { navigate } from '../../app/router.ts'
 import { clearForcedState, useScreenState } from '../../app/screenState.tsx'
 import type { ScreenProps } from '../../app/registry.ts'
@@ -20,6 +22,7 @@ import { ApprovalPanel } from '../../domain/ui-approval/ApprovalPanel.tsx'
 import { ChildTranscript } from '../../domain/ui-subagent/ChildTranscript.tsx'
 import { convActions, convCore, type Conv, type Item } from '../../store/domains/conversation.ts'
 import { openRuns, runConvOf, runIdOf, startAgentRun } from '../../store/domains/channelRuns.ts'
+import { dmPartnerIdOf, ensureDirectMessage, isDmChannel, openDirectMessage } from './dmHelper.ts'
 import './i18n.ts'
 import '../conversation/i18nV5.ts'
 import css from './chat.module.css'
@@ -76,6 +79,7 @@ type Bus = { kind: 'reassign' | 'freeze' | 'escalate'; agentId: string; messageI
 export function SpaceChatScreen({ params, query }: ScreenProps) {
   const t = useT()
   const lang = useLang()
+  const zh = lang === 'zh'
   const state = useScreenState()
   const narrow = useNarrow()
   const people = usePeople()
@@ -88,8 +92,25 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
   const liveSnap = useSyncExternalStore(convCore.subscribe, () => convCore.liveSnap)
   const creating = location.hash.includes('/chat/new')
   const channels = useMemo(() => (state === 'empty' ? [] : allChannels.filter((c) => c.spaceId === spaceId && !c.deletedAt)), [allChannels, spaceId, state])
+  const groupChannels = useMemo(() => channels.filter((c) => !isDmChannel(c)), [channels])
+  const dmChannels = useMemo(() => channels.filter((c) => isDmChannel(c)), [channels])
+  const dmContacts = useMemo(() => {
+    const others = people.filter((p) => p.id !== meId)
+    return [...others].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'agent' ? -1 : 1))
+  }, [people, meId])
+
   const id = params['id']
+  useEffect(() => {
+    if (id && id.startsWith('dm-') && !channels.some((c) => c.id === id) && state !== 'empty') {
+      ensureDirectMessage(id.slice(3))
+    }
+  }, [id, channels, state])
+
   const channel = channels.find((c) => c.id === id)
+  const isDm = channel ? isDmChannel(channel) : Boolean(id?.startsWith('dm-'))
+  const dmPartnerId = channel && isDm ? dmPartnerIdOf(channel, meId) : id?.startsWith('dm-') ? id.slice(3) : undefined
+  const dmPartner = dmPartnerId ? people.find((p) => p.id === dmPartnerId) : undefined
+
   const runId = query.get('run')
   const [target, setTarget] = useState<string | null>(null)
   const [bus, setBus] = useState<Bus>(null)
@@ -97,16 +118,21 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
   const [toId, setToId] = useState('')
   const [busBusy, setBusBusy] = useState(false)
 
-  useEffect(() => { if (!id && !narrow && !creating && channels[0] && state !== 'loading') navigate(`/chat/${channels[0].id}`, { replace: true }) }, [id, narrow, creating, channels, state])
+  useEffect(() => { if (!id && !narrow && !creating && groupChannels[0] && state !== 'loading') navigate(`/chat/${groupChannels[0].id}`, { replace: true }) }, [id, narrow, creating, groupChannels, state])
   useEffect(() => { if (channel && channel.unread > 0) void actions.chatExt.markRead(channel.id) }, [channel?.id, channel?.unread])
   useEffect(() => { setTarget(null) }, [id])
 
-  const title: { en: string; zh: string } = channel ? { en: '#' + chName(channel, 'en'), zh: '#' + chName(channel, 'zh') } : { en: '', zh: '' }
+  const title: { en: string; zh: string } = useMemo(() => {
+    if (isDm && dmPartner) {
+      return { en: loc(dmPartner.name, 'en'), zh: loc(dmPartner.name, 'zh') }
+    }
+    return channel ? { en: '#' + chName(channel, 'en'), zh: '#' + chName(channel, 'zh') } : { en: '', zh: '' }
+  }, [isDm, dmPartner, channel])
+
   const messages = useMemo(() => allMessages.filter((m) => m.channelId === id && !m.deletedAt).sort((a, b) => a.at - b.at), [allMessages, id])
   const speakers = useMemo(() => Object.fromEntries(people.map((p): [string, Speaker] => [p.id, { id: p.id, name: loc(p.name, lang), kind: p.kind }])), [people, lang])
   const taskKeys = useMemo(() => Object.fromEntries(tasks.map((x) => [x.id, x.key])), [tasks])
 
-  // The channel transcript: people's messages as user items, agent replies as their run's items, runs still open at the end.
   const timeline = useMemo(() => {
     const items: Item[] = []
     const runByItem: Record<string, string> = {}
@@ -124,7 +150,6 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
       items.push({ id: m.id, kind: 'user', text: m.body, at: m.at, authorId: m.authorId })
     }
     if (id) {
-      // A run opened before later messages sits where it started, not at the end.
       for (const r of openRuns(id)) {
         const start = items.length
         add(r.id, r.conv, r.conv.extra.flow?.params['agent'] ?? '')
@@ -136,15 +161,24 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
       }
     }
     return { items, runByItem, byId }
-    // convs and liveSnap re-run the memo when a live run changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, people, id, convs, liveSnap, lang])
+  }, [messages, people, id, convs, liveSnap, lang, title])
+
   const pendingRun = useMemo(() => (id ? openRuns(id).flatMap((r) => { const a = r.conv.items.find((i): i is Extract<Item, { kind: 'approval' }> => i.kind === 'approval' && i.req.state === 'pending'); return a ? [{ runId: r.id, item: a, agent: r.conv.extra.flow?.params['agent'] ?? '' }] : [] })[0] : undefined), [id, convs])
   const live = liveSnap !== '' && openRuns(id ?? '').some((r) => convCore.live.has(r.id))
   const channelPeople: ChannelPerson[] = (channel ? people.filter((p) => channel.memberIds.includes(p.id) && p.id !== meId) : []).map((p) => ({ id: p.id, name: loc(p.name, lang), kind: p.kind, ...(p.kind === 'agent' ? { role: t('chat.agent') } : p.title ? { role: loc(p.title, lang) } : {}) }))
 
   const send = async (text: string): Promise<void> => {
     if (!channel) return
+    if (isDm && dmPartner) {
+      try {
+        await actions.chatPage.post(channel.id, text)
+        if (dmPartner.kind === 'agent') {
+          void startAgentRun(channel.id, dmPartner.id, text, { en: title.en, zh: title.zh })
+        }
+      } catch (e) { reportSend(e, () => { void send(text) }) }
+      return
+    }
     const explicit = channelPeople.find((p) => p.id === target)
     const inline = !explicit ? channelPeople.find((p) => p.kind === 'agent' && (text.includes(`@${p.name}`) || text.toLowerCase().includes(`@${p.name.toLowerCase()}`))) : undefined
     const to = explicit ?? inline
@@ -155,6 +189,7 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
       if (to?.kind === 'agent') void startAgentRun(channel.id, to.id, text, { en: title.en, zh: title.zh })
     } catch (e) { reportSend(e, () => { void send(text) }) }
   }
+
   const toTask = async (m: ChannelMessage): Promise<void> => {
     try { const task = await actions.chatExt.toTask(m.id); toast({ title: t('chat.taskMade', { key: task.key }), tone: 'success', action: { label: t('chat.openTask'), onClick: () => { navigate(`/work/task/${task.id}`) } } }) } catch (e) { reportSend(e) }
   }
@@ -173,36 +208,110 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
   const busAgent = bus ? people.find((p) => p.id === bus.agentId) : undefined
 
   const list = (
-    <nav className={css.channels} aria-label={t('chat.channels')}>
-      <div className={css.chHead}><h2>{t('chat.channels')}</h2><Tooltip label={t('chat.newChannel')}><Button size="sm" variant="ghost" iconOnly icon={<IconPlus size={14} />} aria-label={t('chat.newChannel')} onClick={() => { navigate(ROUTES.chat + '/new') }} /></Tooltip></div>
-      {channels.length === 0 ? <p className={css.noMatch}>{t('chat.empty.title')}</p> : channels.map((c) => (
+    <nav className={css.channels} aria-label={zh ? '群组频道与私聊' : 'Channels & Direct Messages'}>
+      <div className={css.chHead}>
+        <h2>{zh ? '群组频道' : 'Channels'}</h2>
+        <Tooltip label={t('chat.newChannel')}>
+          <Button size="sm" variant="ghost" iconOnly icon={<IconPlus size={14} />} aria-label={t('chat.newChannel')} onClick={() => { navigate(ROUTES.chat + '/new') }} />
+        </Tooltip>
+      </div>
+      {groupChannels.length === 0 ? <p className={css.noMatch}>{t('chat.empty.title')}</p> : groupChannels.map((c) => (
         <a key={c.id} href={`#/chat/${c.id}`} className={cx(css.chRow, c.id === id && css.chOn)} aria-current={c.id === id ? 'page' : undefined}>
-          <span className={css.hash} aria-hidden="true" style={{ '--hue': `var(--dsx-cat-${CH_HUES[[...c.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % CH_HUES.length] ?? 'indigo'})` } as React.CSSProperties}>#</span><span className={css.chName}>{chName(c, lang)}</span>
+          <span className={css.hash} aria-hidden="true" style={{ '--hue': `var(--dsx-cat-${CH_HUES[[...c.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % CH_HUES.length] ?? 'indigo'})` } as React.CSSProperties}>#</span>
+          <span className={css.chName}>{chName(c, lang)}</span>
           {c.unread > 0 && <span className={css.unread} aria-label={t('chat.unread', { n: c.unread })}>{c.unread}</span>}
         </a>
       ))}
+
+      <div className={css.chHead} style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--dsx-border-subtle)' }}>
+        <h2>{zh ? '私聊（智能体与成员）' : 'Direct messages'}</h2>
+      </div>
+      {dmContacts.map((p) => {
+        const dmId = `dm-${p.id}`
+        const dmCh = dmChannels.find((c) => c.id === dmId)
+        const active = id === dmId
+        const pName = loc(p.name, lang)
+        return (
+          <button
+            key={p.id}
+            type="button"
+            className={cx(css.chRow, active && css.chOn)}
+            style={{ width: '100%', border: 0, background: active ? undefined : 'transparent', cursor: 'pointer', textAlign: 'left' }}
+            aria-current={active ? 'page' : undefined}
+            onClick={() => { openDirectMessage(p.id) }}
+          >
+            <Avatar kind={p.kind} name={pName} size={20} />
+            <span className={css.chName}>{pName}</span>
+            <span style={{ fontSize: 10, color: 'var(--dsx-text-3)', flexShrink: 0 }}>
+              {p.kind === 'agent' ? (zh ? '智能体' : 'Agent') : ''}
+            </span>
+            {(dmCh?.unread ?? 0) > 0 && <span className={css.unread}>{dmCh!.unread}</span>}
+          </button>
+        )
+      })}
     </nav>
   )
 
   const members = channel ? people.filter((p) => channel.memberIds.includes(p.id)) : []
   const runConv: Conv | undefined = runId ? (convs[runId] ?? (timeline.byId && Object.values(timeline.byId).map((m) => (runIdOf(m) === runId ? runConvOf(m, title) : undefined)).find(Boolean))) : undefined
   const runAgent = runConv ? speakers[runConv.extra.flow?.params['agent'] ?? ''] : undefined
+  const partnerName = dmPartner ? loc(dmPartner.name, lang) : ''
 
   const thread = channel ? (
     runId && runConv && runAgent ? (
-      <section className={css.thread} aria-label={`#${chName(channel, lang)}`}>
+      <section className={css.thread} aria-label={loc(title, lang)}>
         <ChildTranscript conv={runConv} live={convCore.live.has(runId)} speaker={runAgent} parentTitle={loc(title, lang)} onBack={() => { navigate(`/chat/${channel.id}`) }} onOpenSession={`/session/new?creator=agent&resident=${runAgent.id}`} />
       </section>
     ) : (
-      <section className={css.thread} aria-label={`#${chName(channel, lang)}`}>
+      <section className={css.thread} aria-label={loc(title, lang)}>
         <header className={css.tHead}>
           {narrow && <Button size="sm" variant="ghost" onClick={() => { navigate(ROUTES.chat) }}>{t('chat.back')}</Button>}
-          <div className={css.tTitle}><h2><span aria-hidden="true">#</span>{chName(channel, lang)}</h2><p>{loc(channel.topic, lang) || t('chat.noTopic')}</p></div>
-          <AvatarStack people={members.map((p) => ({ kind: p.kind, name: loc(p.name, lang) }))} max={4} size={24} />
-          <span className={css.memberCount}>{t('chat.members', { n: members.length })}</span>
+          {isDm && dmPartner ? (
+            <>
+              <Avatar kind={dmPartner.kind} name={partnerName} size={28} />
+              <div className={css.tTitle}>
+                <h2>{partnerName}</h2>
+                <p>
+                  {dmPartner.kind === 'agent'
+                    ? (zh ? '一对一智能体私聊 · 直接发送消息即可对话' : '1:1 Agent direct message · replies automatically')
+                    : (loc(dmPartner.title, lang) || (zh ? '成员私聊' : 'Direct message'))}
+                </p>
+              </div>
+              {dmPartner.kind === 'agent' ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Button size="sm" variant="ghost" onClick={() => { openPeek(`/resident/${dmPartner.id}`) }}>
+                    {zh ? '智能体配置' : 'Agent config'}
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => { navigate(`/session/new?creator=agent&resident=${dmPartner.id}`) }}>
+                    {zh ? '发起工作会话' : 'Start Work Session'}
+                  </Button>
+                </div>
+              ) : (
+                <Button size="sm" variant="ghost" onClick={() => { openPeek(`/org?tab=roster&member=${dmPartner.id}`) }}>
+                  {zh ? '成员详情' : 'Member details'}
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              <div className={css.tTitle}><h2><span aria-hidden="true">#</span>{chName(channel, lang)}</h2><p>{loc(channel.topic, lang) || t('chat.noTopic')}</p></div>
+              <AvatarStack people={members.map((p) => ({ kind: p.kind, name: loc(p.name, lang) }))} max={4} size={24} />
+              <span className={css.memberCount}>{t('chat.members', { n: members.length })}</span>
+            </>
+          )}
         </header>
-        {messages.length === 0 && timeline.items.length === 0 ? <div className={css.emptyThread}><EmptyState illustration="people" title={t('chat.empty.thread')} body={t('chat.empty.threadBody')} /></div> : (
-          <ChatView items={timeline.items} live={live} runStart={Date.now()} agent={{ id: channel.id, name: chName(channel, lang), kind: 'agent' }} speakers={speakers} meId={meId}
+        {messages.length === 0 && timeline.items.length === 0 ? (
+          <div className={css.emptyThread}>
+            <EmptyState
+              illustration="people"
+              title={isDm && dmPartner ? (zh ? `与 ${partnerName} 开始私聊` : `Message ${partnerName}`) : t('chat.empty.thread')}
+              body={isDm && dmPartner?.kind === 'agent'
+                ? (zh ? '直接输入问题或指令即可一对一交流；若需读写代码仓库与终端审批，可点击右上角「发起工作会话」。' : 'Send a message directly to chat 1:1, or start a native Work Session for repo & tool execution.')
+                : t('chat.empty.threadBody')}
+            />
+          </div>
+        ) : (
+          <ChatView items={timeline.items} live={live} runStart={Date.now()} agent={{ id: dmPartner?.id ?? channel.id, name: isDm && partnerName ? partnerName : chName(channel, lang), kind: 'agent' }} speakers={speakers} meId={meId}
             handlers={{ onOpenFile: () => undefined, onOpenReview: () => undefined, onOpenPlan: () => undefined, onFork: () => undefined, onRetryTool: () => undefined, onOpenHref: (h) => { navigate(h) }, onOpenRun: (sp, itemId) => { const rid = timeline.runByItem[itemId]; if (rid) navigate(`/chat/${channel.id}?run=${rid}`); void sp } }}
             turnTrailing={(sp, itemId) => {
               const m = Object.values(timeline.byId).find((x) => runIdOf(x) === timeline.runByItem[itemId])
@@ -219,7 +328,7 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
               const m = timeline.byId[it.id]
               if (!m) return null
               return m.taskId
-                ? <Button size="sm" variant="ghost" icon={<IconCheckCircle size={14} />} onClick={() => { navigate(`/work/task/${m.taskId ?? ''}`) }}>{t('chat.taskChip', { key: taskKeys[m.taskId] ?? '' })}</Button>
+                ? <Button size="sm" variant="ghost" icon={<IconCheckCircle size={14} />} onClick={() => { openPeek(`/work/task/${m.taskId ?? ''}`) }}>{t('chat.taskChip', { key: taskKeys[m.taskId] ?? '' })}</Button>
                 : <Tooltip label={t('chat.makeTask')}><Button size="sm" variant="ghost" iconOnly icon={<IconCheckCircle size={14} />} aria-label={t('chat.makeTask')} onClick={() => { void toTask(m) }} /></Tooltip>
             }} />
         )}
@@ -227,9 +336,27 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
           {state === 'offline' && <Notice tone="warn">{t('chat.offline.composer')}</Notice>}
           {pendingRun
             ? <ApprovalPanel req={pendingRun.item.req} agent={speakers[pendingRun.agent]?.name ?? ''} onDecide={(ok, scope) => { convActions.decideApproval(pendingRun.runId, pendingRun.item.id, ok, scope) }} />
-            : <InputBar variant="dock" live={false} planMode={false} permission="workspace-write" model="" effort="medium" onPlanMode={() => undefined} onPermission={() => undefined} onModel={() => undefined} onEffort={() => undefined} onStop={() => undefined} onCommand={() => undefined}
-                onSend={(text) => { void send(text) }} channel={{ name: chName(channel, lang), people: channelPeople, target, onTarget: setTarget }} />}
-          <p className={css.hintLine}>{t('chat.hint')}</p>
+            : <InputBar
+                variant="dock"
+                live={false}
+                planMode={false}
+                permission="workspace-write"
+                model=""
+                effort="medium"
+                onPlanMode={() => undefined}
+                onPermission={() => undefined}
+                onModel={() => undefined}
+                onEffort={() => undefined}
+                onStop={() => undefined}
+                onCommand={() => undefined}
+                onSend={(text) => { void send(text) }}
+                {...(!isDm ? { channel: { name: chName(channel, lang), people: channelPeople, target, onTarget: setTarget } } : {})}
+              />}
+          <p className={css.hintLine}>
+            {isDm && dmPartner
+              ? (zh ? `正在与 ${partnerName} 一对一私聊 · 按 Enter 发送` : `Direct message with ${partnerName} · Press Enter to send`)
+              : t('chat.hint')}
+          </p>
         </div>
       </section>
     )
@@ -241,7 +368,7 @@ export function SpaceChatScreen({ params, query }: ScreenProps) {
   const showThread = !narrow || !!id
   return (
     <div className={css.page}>
-      <StateGate isEmpty={channels.length === 0} skeleton={<SkeletonRows rows={8} avatar label={t('common.loading')} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState} whoCanGrant={t('chat.perm.who')}
+      <StateGate isEmpty={groupChannels.length === 0 && dmContacts.length === 0} skeleton={<SkeletonRows rows={8} avatar label={t('common.loading')} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState} whoCanGrant={t('chat.perm.who')}
         empty={<EmptyState illustration="people" title={t('chat.empty.title')} body={t('chat.empty.body')} primary={<Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(ROUTES.chat + '/new') }}>{t('chat.newChannel')}</Button>} />}>
         <div className={css.shell}>
           {showList && list}

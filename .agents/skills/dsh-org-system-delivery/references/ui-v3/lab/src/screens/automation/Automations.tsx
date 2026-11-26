@@ -1,22 +1,22 @@
 /**
- * Automations (F1 scheduled + F2 rule) in one page: merged list with a type filter, one "New" menu, sentence builder in a
- * sheet, dry run, enable/pause, run history, revisions and delete with undo. Routes: /automations, /automations/new, /automations/:id.
+ * Native DSH Automations (`ui-schedule/TaskManagerPage` style):
+ * Unified catalog of Scheduled Tasks (`schedule.*`) and Trigger Rules (`automationsPage.*`) with native `<dl>` metrics strip,
+ * segmented type tabs (`All | Scheduled | Rules`), search + status select, RunHistory tick bars, execution subject,
+ * and in-place Detail/Editor Sheet (zero route jumps on create/edit).
  */
 import { LayoutSkeleton } from '../../domain/client-ui-goals-dashboards/LayoutSkeleton.tsx'
-import kpiBand from '../../domain/client-ui-goals-dashboards/KpiBand.module.css'
 import { useEffect, useMemo, useState } from 'react'
-import { Avatar, BentoCell, BentoGrid, Button, ConflictNotice, DataTable, EmptyState, KpiCard, FilterBar, IconAlertCircle, IconChevronDown, IconHistory, IconPlay, IconPlus, IconRestore, IconTrash, IconZap, Menu, Select, Sheet, StatusChip, Switch, Tabs, Timeline, toast, type Column, type FilterChip } from '../../ds/index.ts'
+import { Avatar, Button, ConflictNotice, EmptyState, IconAlertCircle, IconChevronDown, IconClock, IconClose, IconHistory, IconPlay, IconPlus, IconRestore, IconSearch, IconTrash, IconZap, Menu, Select, Sheet, StatusChip, Switch, Tabs, Timeline, cx, toast } from '../../ds/index.ts'
 import { actions, isRemoteError, useStore, usePeople, type Automation, type AutomationRun, type Revision } from '../../store/index.ts'
 import type { AutomationSpec, DryRunResult } from '../../store/domains/work.ts'
 import { loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
-import { navigate, setQuery } from '../../app/router.ts'
+import { navigate } from '../../app/router.ts'
 import { clearForcedState } from '../../app/screenState.tsx'
 import { toastUndo } from '../../app/undo.ts'
 import type { ScreenProps } from '../../app/registry.ts'
 import { ROUTES } from '../../app/routes.ts'
-import { ProgressBar, RadialProgress, Sparkline, Tracker, type TrackerItem } from '../../ds/charts/index.ts'
 import { AutomationBuilder, emptyBuilder, validateBuilder, type BuilderValue } from '../../domain/client-ui-goals-dashboards/AutomationBuilder.tsx'
 import { reportError, SheetStates } from './parts.tsx'
 import './i18n.ts'
@@ -25,7 +25,6 @@ import css from './automation.module.css'
 
 const RUN_CHIP = { ok: 'done', failed: 'failed', skipped: 'paused', 'needs-approval': 'needs-you' } as const
 
-/** Initial builder value for an existing automation; seed automations without a spec are parsed from their sentence. */
 function fromAutomation(a: Automation, lang: 'en' | 'zh'): BuilderValue {
   const when = loc(a.when, lang)
   const at = /(\d{1,2}:\d{2})/.exec(when)?.[1]
@@ -63,10 +62,22 @@ function RevisionsTab({ a }: { a: Automation }) {
     body: i === 0 ? <span className={css.muted}>{t('auto.rev.current')}</span> : <Button size="sm" variant="ghost" icon={<IconRestore size={14} />} onClick={() => { void restore(r) }}>{t('auto.rev.restore')}</Button> }))} />
 }
 
-function Editor({ id, kind, open }: { id: string | undefined; kind: 'schedule' | 'rule'; open: boolean }) {
+type SheetState = { mode: 'new'; kind: 'schedule' | 'rule' } | { mode: 'edit'; id: string } | null
+
+function Editor({
+  sheet,
+  onClose,
+  onSavedNew,
+}: {
+  sheet: SheetState
+  onClose: () => void
+  onSavedNew: (id: string) => void
+}) {
   const t = useT()
   const lang = useLang()
   const people = usePeople()
+  const id = sheet?.mode === 'edit' ? sheet.id : undefined
+  const kind = sheet?.mode === 'new' ? sheet.kind : 'schedule'
   const existing = useStore((s) => (id ? s.c.automations.find((x) => x.id === id) : undefined))
   const firstAgent = people.find((p) => p.kind === 'agent')?.id ?? ''
   const [value, setValue] = useState<BuilderValue>(() => existing ? fromAutomation(existing, lang) : emptyBuilder(kind, firstAgent))
@@ -78,8 +89,20 @@ function Editor({ id, kind, open }: { id: string | undefined; kind: 'schedule' |
   const [conflict, setConflict] = useState(false)
   const [tab, setTab] = useState<'edit' | 'runs' | 'history'>('edit')
   const lastExisting = existing
-  useEffect(() => { setTab('edit'); setTouched(false); setDry(null); setConflict(false); if (existing) { setValue(fromAutomation(existing, lang)); setBaseRev(existing.revision) } else setValue(emptyBuilder(kind, firstAgent)) }, [id, kind, open])
-  const close = (): void => { navigate(ROUTES.automations) }
+
+  useEffect(() => {
+    setTab('edit')
+    setTouched(false)
+    setDry(null)
+    setConflict(false)
+    if (existing) {
+      setValue(fromAutomation(existing, lang))
+      setBaseRev(existing.revision)
+    } else {
+      setValue(emptyBuilder(kind, firstAgent))
+    }
+  }, [id, kind, sheet !== null, existing?.revision, lang, firstAgent])
+
   const errors = validateBuilder(value, t)
   const invalid = Object.keys(errors).length > 0
   const doDry = async (): Promise<void> => { setDryBusy(true); try { setDry(await actions.automationsPage.test({ spec: value.spec, whoId: value.whoId, needsApproval: value.needsApproval })) } catch (e) { reportError(e, () => { void doDry() }) } finally { setDryBusy(false) } }
@@ -90,19 +113,20 @@ function Editor({ id, kind, open }: { id: string | undefined; kind: 'schedule' |
     try {
       const saved = await actions.automationsPage.save({ ...(id ? { id } : {}), name: value.name.trim(), spec: value.spec, whoId: value.whoId, needsApproval: value.needsApproval }, id && !force ? baseRev : undefined)
       toast({ title: t(id ? 'auto.saved' : 'auto.created', { name: value.name.trim() }), tone: 'success' })
-      if (!id) navigate(`${ROUTES.automations}/${saved.id}`); else { setBaseRev(saved.revision); setConflict(false) }
+      if (!id) onSavedNew(saved.id)
+      else { setBaseRev(saved.revision); setConflict(false) }
     } catch (e) { if (isRemoteError(e) && e.kind === 'conflict') setConflict(true); else reportError(e, () => { void save() }) } finally { setBusy(false) }
   }
   const remove = async (): Promise<void> => {
     if (!id || !lastExisting) return
-    try { const { undoToken } = await actions.automationsPage.deleteRule(id); close(); toastUndo(t('auto.deleted', { name: loc(lastExisting.name, lang) }), undoToken) } catch (e) { reportError(e, () => { void remove() }) }
+    try { const { undoToken } = await actions.automationsPage.deleteRule(id); onClose(); toastUndo(t('auto.deleted', { name: loc(lastExisting.name, lang) }), undoToken) } catch (e) { reportError(e, () => { void remove() }) }
   }
   const title = existing ? loc(existing.name, lang) : t(kind === 'rule' ? 'auto.new.rule' : 'auto.new.schedule')
   return (
-    <Sheet open={open} onClose={close} title={title} subtitle={existing ? t('auto.kind.' + existing.kind) : t('auto.new.sub')} width={560}
-      footer={tab === 'edit' ? <>{existing && <Button variant="ghost" iconOnly icon={<IconTrash size={14} />} aria-label={t('common.delete')} onClick={() => { void remove() }} />}<span className={css.grow} /><Button variant="ghost" onClick={close}>{t('common.cancel')}</Button><Button variant="primary" loading={busy} onClick={() => { void save() }}>{existing ? t('auto.save') : t('auto.create')}</Button></> : undefined}>
+    <Sheet open={sheet !== null} onClose={onClose} title={title} subtitle={existing ? t('auto.kind.' + existing.kind) : t('auto.new.sub')} width={560}
+      footer={tab === 'edit' ? <>{existing && <Button variant="ghost" iconOnly icon={<IconTrash size={14} />} aria-label={t('common.delete')} onClick={() => { void remove() }} />}<span className={css.grow} /><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" loading={busy} onClick={() => { void save() }}>{existing ? t('auto.save') : t('auto.create')}</Button></> : undefined}>
       <SheetStates>
-        {id && !existing ? <EmptyState icon={<IconAlertCircle size={20} />} title={t('auto.missing')} body={t('auto.missingBody')} primary={<Button onClick={close}>{t('auto.back')}</Button>} /> : (
+        {id && !existing ? <EmptyState icon={<IconAlertCircle size={20} />} title={t('auto.missing')} body={t('auto.missingBody')} primary={<Button onClick={onClose}>{t('auto.back')}</Button>} /> : (
           <div className={css.stack}>
             {existing && <Tabs value={tab} onChange={setTab} label={title} items={[{ value: 'edit', label: t('auto.tab.edit') }, { value: 'runs', label: t('auto.tab.runs') }, { value: 'history', label: t('auto.tab.history') }]} />}
             {conflict && <ConflictNotice title={t('common.conflictTitle')} body={t('auto.conflictBody')} reloadLabel={t('common.reload')} keepLabel={t('common.keepMine')} onReload={() => { clearForcedState(); setConflict(false); if (existing) { setValue(fromAutomation(existing, lang)); setBaseRev(existing.revision) } }} onKeepMine={() => { clearForcedState(); void save(true) }} />}
@@ -116,81 +140,222 @@ function Editor({ id, kind, open }: { id: string | undefined; kind: 'schedule' |
   )
 }
 
-type Type = 'all' | 'schedule' | 'rule'
+type TypeFilter = 'all' | 'schedule' | 'rule'
 
 export function Automations({ params, query }: ScreenProps) {
   const t = useT()
   const lang = useLang()
+  const zh = lang === 'zh'
   const f = useFormat()
   const people = usePeople()
   const all = useStore((s) => s.c.automations)
   const allRuns = useStore((s) => s.c.automationRuns)
   const spaceId = useStore((s) => s.currentSpaceId)
   const list = useMemo(() => all.filter((a) => a.spaceId === spaceId && !a.deletedAt), [all, spaceId])
+
   const [search, setSearch] = useState('')
   const [menu, setMenu] = useState(false)
-  const type = (query.get('type') ?? 'all') as Type
-  const status = query.get('status') ?? 'all'
-  const isNew = location.hash.includes('/automations/new')
-  const editId = params['id'] && !isNew ? params['id'] : undefined
-  const newKind = query.get('kind') === 'rule' ? 'rule' : 'schedule'
-  const counts = { all: list.length, schedule: list.filter((a) => a.kind === 'schedule').length, rule: list.filter((a) => a.kind === 'rule').length }
-  const chips: FilterChip[] = [{ id: 'all', label: t('auto.type.all'), count: counts.all }, { id: 'schedule', label: t('auto.type.schedule'), count: counts.schedule }, { id: 'rule', label: t('auto.type.rule'), count: counts.rule }]
-  const rows = list.filter((a) => (type === 'all' || a.kind === type) && (status === 'all' || (status === 'on' ? a.enabled : !a.enabled)) && (!search.trim() || (loc(a.name, lang) + loc(a.when, lang) + loc(a.what, lang)).toLowerCase().includes(search.trim().toLowerCase())))
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>(() => (query.get('type') === 'schedule' || query.get('type') === 'rule' ? (query.get('type') as TypeFilter) : 'all'))
+  const [statusFilter, setStatusFilter] = useState<'all' | 'on' | 'off'>('all')
+
+  const routeSheet: SheetState = location.hash.includes('/automations/new')
+    ? { mode: 'new', kind: query.get('kind') === 'rule' ? 'rule' : 'schedule' }
+    : params['id']
+      ? { mode: 'edit', id: params['id'] }
+      : null
+  const [localSheet, setLocalSheet] = useState<SheetState>(null)
+  const activeSheet = localSheet ?? routeSheet
+  const closeSheet = (): void => {
+    setLocalSheet(null)
+    if (routeSheet !== null) navigate(ROUTES.automations, { replace: true })
+  }
+
+  const counts = {
+    all: list.length,
+    schedule: list.filter((a) => a.kind === 'schedule').length,
+    rule: list.filter((a) => a.kind === 'rule').length,
+  }
+  const rows = list.filter((a) => (typeFilter === 'all' || a.kind === typeFilter) && (statusFilter === 'all' || (statusFilter === 'on' ? a.enabled : !a.enabled)) && (!search.trim() || (loc(a.name, lang) + loc(a.when, lang) + loc(a.what, lang)).toLowerCase().includes(search.trim().toLowerCase())))
   const who = (id: string) => people.find((p) => p.id === id)
   const toggle = async (a: Automation, on: boolean): Promise<void> => { try { await actions.automationsPage.setEnabled(a.id, on); toast({ title: t(on ? 'auto.enabledToast' : 'auto.pausedToast', { name: loc(a.name, lang) }), tone: 'info' }) } catch (e) { reportError(e, () => { void toggle(a, on) }) } }
+
   const newMenu = (
-    <Menu open={menu} onClose={() => { setMenu(false) }} align="end"
-      anchor={<Button variant="accent" icon={<IconPlus size={14} />} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu((m) => !m) }}>{t('auto.new')}<IconChevronDown size={14} /></Button>}
-      items={[{ id: 'schedule', label: t('auto.new.schedule'), icon: <IconPlay size={14} /> }, { id: 'rule', label: t('auto.new.rule'), icon: <IconZap size={14} /> }]}
-      onSelect={(id) => { setMenu(false); navigate(`/session/new?creator=automation&kind=${id}`) }} />
+    <Menu
+      open={menu}
+      onClose={() => { setMenu(false) }}
+      align="end"
+      anchor={
+        <Button variant="accent" icon={<IconPlus size={14} />} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu((m) => !m) }}>
+          {t('auto.new')}<IconChevronDown size={14} />
+        </Button>
+      }
+      items={[
+        { id: 'schedule', label: zh ? '新建定时任务（编辑器）' : 'New scheduled task', icon: <IconClock size={14} /> },
+        { id: 'rule', label: zh ? '新建触发规则（编辑器）' : 'New event rule', icon: <IconZap size={14} /> },
+        { type: 'separator', id: 'sep' },
+        { id: 'conv-schedule', label: zh ? '在工作会话中对话创建' : 'Create in Work Session', icon: <IconPlay size={14} /> },
+      ]}
+      onSelect={(id) => {
+        setMenu(false)
+        if (id === 'schedule') setLocalSheet({ mode: 'new', kind: 'schedule' })
+        else if (id === 'rule') setLocalSheet({ mode: 'new', kind: 'rule' })
+        else navigate('/session/new?creator=automation&kind=schedule')
+      }}
+    />
   )
+
   const runsBy = useMemo(() => {
     const m = new Map<string, AutomationRun[]>()
     for (const r of allRuns) if (!r.deletedAt) m.set(r.automationId, [...(m.get(r.automationId) ?? []), r])
     for (const v of m.values()) v.sort((x, y) => x.at - y.at)
     return m
   }, [allRuns])
+
   const kpi = useMemo(() => {
     const runs = allRuns.filter((r) => !r.deletedAt && list.some((a) => a.id === r.automationId))
     const week = runs.filter((r) => r.at > Date.now() - 7 * 864e5)
     const done = runs.filter((r) => r.status === 'ok' || r.status === 'failed')
-    const rate = done.length === 0 ? 100 : (done.filter((r) => r.status === 'ok').length / done.length) * 100
-    const perDay = Array.from({ length: 14 }, (_, i) => runs.filter((r) => Math.floor((Date.now() - r.at) / 864e5) === 13 - i).length)
-    const rateSeries = Array.from({ length: 10 }, (_, i) => { const upto = runs.filter((r) => r.at <= Date.now() - (9 - i) * 864e5 * 1.5 && (r.status === 'ok' || r.status === 'failed')); return upto.length === 0 ? 100 : (upto.filter((r) => r.status === 'ok').length / upto.length) * 100 })
-    return { rate, week: week.length, perDay, rateSeries, approvals: list.filter((a) => a.lastStatus === 'needs-approval').length, failed: week.filter((r) => r.status === 'failed').length }
+    const rate = done.length === 0 ? 100 : Math.round((done.filter((r) => r.status === 'ok').length / done.length) * 100)
+    return { rate, week: week.length, approvals: list.filter((a) => a.lastStatus === 'needs-approval').length }
   }, [allRuns, list])
-  const tracker = (a: Automation): TrackerItem[] => {
-    const runs = (runsBy.get(a.id) ?? []).slice(-14)
-    const items: TrackerItem[] = runs.map((r) => ({ status: r.status === 'ok' ? 'ok' : r.status === 'failed' ? 'down' : r.status === 'needs-approval' ? 'warn' : 'none', label: f.date(r.at, 'datetime'), detail: t('auto.runStatus.' + r.status) }))
-    return [...Array.from({ length: 14 - items.length }, () => ({ status: 'none' as const, label: t('auto.tracker.norun') })), ...items]
-  }
-  const allColumns: Column<Automation>[] = [
-    { key: 'name', header: t('auto.col.name'), strong: true, render: (a) => <span className={css.nameCell}><span className={css.kindTile} data-k={a.kind} aria-hidden="true">{a.kind === 'schedule' ? <IconPlay size={14} /> : <IconZap size={14} />}</span><span className={css.nameText}><span className={css.nameMain}>{loc(a.name, lang)}</span><span className={css.sentence}>{loc(a.when, lang)} → {loc(a.what, lang)}</span></span></span> },
-    { key: 'type', header: t('auto.col.type'), width: 104, hideBelow: 860, render: (a) => <span className={css.kind} data-k={a.kind}>{t('auto.kind.' + a.kind)}</span> },
-    { key: 'who', header: t('auto.col.agent'), width: 150, hideBelow: 700, render: (a) => { const p = who(a.whoId); return p ? <span className={css.who}><Avatar kind={p.kind} name={loc(p.name, lang)} size={24} />{loc(p.name, lang)}</span> : '—' } },
-    { key: 'runs', header: t('auto.col.runs'), width: 176, hideBelow: 780, render: (a) => <span className={css.tracker}><Tracker items={tracker(a)} height={22} ariaLabel={t('auto.tracker.label', { name: loc(a.name, lang) })} /></span> },
-    { key: 'last', header: t('auto.col.last'), width: 140, hideBelow: 620, render: (a) => a.lastStatus ? <StatusChip status={RUN_CHIP[a.lastStatus === 'needs-approval' ? 'needs-approval' : a.lastStatus]} label={t('auto.runStatus.' + a.lastStatus)} /> : '—' },
-    { key: 'next', header: t('auto.col.next'), width: 120, hideBelow: 960, render: (a) => a.enabled && a.nextRunAt ? <span className={css.muted}>{relativeTime(a.nextRunAt, f.lang)}</span> : <span className={css.muted}>{a.kind === 'rule' && a.enabled ? t('auto.onEvent') : '—'}</span> },
-    { key: 'on', header: t('auto.col.on'), width: 72, align: 'end', render: (a) => <span onClick={(e) => { e.stopPropagation() }}><Switch hideLabel checked={a.enabled} label={t('auto.toggle', { name: loc(a.name, lang) })} onChange={(v) => { void toggle(a, v) }} /></span> },
-  ]
-  const columns = allColumns
-  const noMatch = <EmptyState compact illustration="search-none" title={t('auto.empty.filtered')} body={t('auto.empty.filteredBody')} primary={<Button onClick={() => { setSearch(''); navigate(ROUTES.automations) }}>{t('work.clearFilters')}</Button>} />
+
+  const activeCount = list.filter((a) => a.enabled).length
+
   return (
-    <Page title={t('auto.title')} subtitle={t('auto.subtitle', { on: list.filter((a) => a.enabled).length, n: list.length })} actions={newMenu}>
+    <Page title={t('auto.title')} subtitle={t('auto.subtitle', { on: activeCount, n: list.length })} actions={newMenu}>
       <StateGate isEmpty={list.length === 0} skeleton={<LayoutSkeleton kpis={4} blocks={[]} rows={6} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
         empty={<EmptyState illustration="automations" title={t('auto.empty.title')} body={t('auto.empty.body')} primary={newMenu} />}>
-        <BentoGrid className={kpiBand.band ?? ''}>
-          <BentoCell bare><KpiCard label={t('auto.kpi.success')} value={kpi.rate} decimals={1} unit="%" delta={kpi.failed > 0 ? { text: t('auto.kpi.failedN', { n: kpi.failed }), tone: 'bad' } : { text: t('auto.kpi.noFail'), tone: 'good' }} chartPlacement="end" chart={<RadialProgress value={kpi.rate} size={72} thickness={8} from={kpi.rate >= 90 ? 'emerald' : 'amber'} to={kpi.rate >= 90 ? 'teal' : 'orange'} ariaLabel={t('auto.kpi.success')} />} /></BentoCell>
-          <BentoCell bare><KpiCard label={t('auto.kpi.runs')} value={kpi.week} comparison={t('auto.kpi.last7')} chart={<Sparkline data={kpi.perDay} height={32} />} /></BentoCell>
-          <BentoCell bare><KpiCard label={t('auto.kpi.active')} value={list.filter((a) => a.enabled).length} unit={`/ ${list.length}`} chart={<ProgressBar value={list.filter((a) => a.enabled).length} max={Math.max(1, list.length)} color="indigo" to="violet" size="sm" ariaLabel={t('auto.kpi.active')} />} /></BentoCell>
-          <BentoCell bare><KpiCard label={t('auto.kpi.approvals')} value={kpi.approvals} comparison={kpi.approvals > 0 ? t('auto.kpi.approvalsBody') : t('auto.kpi.approvalsNone')} /></BentoCell>
-        </BentoGrid>
-        <FilterBar filters={chips} value={type} onChange={(id) => { setQuery('type', id === 'all' ? null : id, { replace: true }) }} search={{ value: search, onChange: setSearch, placeholder: t('auto.search') }}
-          primary={<Select className={css.filterMenu} aria-label={t('auto.col.on')} value={status} onChange={(v) => { setQuery('status', v === 'all' ? null : v, { replace: true }) }} options={[{ value: 'all', label: t('auto.status.all') }, { value: 'on', label: t('auto.status.on') }, { value: 'off', label: t('auto.status.off') }]} />} />
-        {rows.length === 0 ? noMatch : <DataTable className={css.autoTable ?? ''} columns={columns} rows={rows} caption={t('auto.title')} onRowClick={(a) => { navigate(`${ROUTES.automations}/${a.id}`) }} />}
+        <dl className={css.metrics}>
+          <div className={css.metricItem}>
+            <dt>{t('auto.kpi.success')}</dt>
+            <dd>{kpi.rate}<small>%</small></dd>
+            <span>{zh ? '最近观测结果' : 'Recent observed runs'}</span>
+          </div>
+          <div className={css.metricItem}>
+            <dt>{t('auto.kpi.runs')}</dt>
+            <dd>{kpi.week}</dd>
+            <span>{t('auto.kpi.last7')}</span>
+          </div>
+          <div className={css.metricItem}>
+            <dt>{t('auto.kpi.active')}</dt>
+            <dd>{activeCount}<small>/ {list.length}</small></dd>
+            <span>{zh ? '当前生效的定时与规则' : 'Active schedules & rules'}</span>
+          </div>
+          <div className={css.metricItem}>
+            <dt>{t('auto.kpi.approvals')}</dt>
+            <dd>{kpi.approvals}</dd>
+            <span>{kpi.approvals > 0 ? t('auto.kpi.approvalsBody') : t('auto.kpi.approvalsNone')}</span>
+          </div>
+        </dl>
+
+        <div className={css.catalogTools}>
+          <div className={css.filterTabs} role="group" aria-label={zh ? '类型筛选' : 'Filter by type'}>
+            {([
+              ['all', t('auto.type.all'), counts.all],
+              ['schedule', t('auto.type.schedule'), counts.schedule],
+              ['rule', t('auto.type.rule'), counts.rule],
+            ] as const).map(([val, label, cnt]) => (
+              <button
+                key={val}
+                type="button"
+                className={cx(css.filterTab, typeFilter === val && css.filterTabActive)}
+                aria-pressed={typeFilter === val}
+                onClick={() => { setTypeFilter(val) }}
+              >
+                <span>{label}</span>
+                <span className={css.filterCount}>{cnt}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className={css.rightTools}>
+            <div className={css.searchBox}>
+              <IconSearch size={14} />
+              <input
+                type="search"
+                value={search}
+                placeholder={t('auto.search')}
+                aria-label={t('auto.search')}
+                onChange={(e) => { setSearch(e.target.value) }}
+              />
+              {search && (
+                <button type="button" onClick={() => { setSearch('') }} style={{ all: 'unset', cursor: 'pointer', display: 'grid', placeItems: 'center' }} aria-label={t('common.clear')}>
+                  <IconClose size={13} />
+                </button>
+              )}
+            </div>
+            <Select
+              className={css.filterMenu}
+              aria-label={t('auto.col.on')}
+              value={statusFilter}
+              onChange={(v) => { setStatusFilter(v as 'all' | 'on' | 'off') }}
+              options={[
+                { value: 'all', label: t('auto.status.all') },
+                { value: 'on', label: t('auto.status.on') },
+                { value: 'off', label: t('auto.status.off') },
+              ]}
+            />
+          </div>
+        </div>
+
+        {rows.length === 0 ? (
+          <EmptyState compact illustration="search-none" title={t('auto.empty.filtered')} body={t('auto.empty.filteredBody')} primary={<Button onClick={() => { setSearch(''); setTypeFilter('all'); setStatusFilter('all') }}>{t('work.clearFilters')}</Button>} />
+        ) : (
+          <div className={css.list}>
+            <div className={css.listHeader} aria-hidden="true">
+              <span>{t('auto.col.name')}</span>
+              <span>{t('auto.col.type')}</span>
+              <span>{t('auto.col.agent')}</span>
+              <span>{t('auto.col.runs')}</span>
+              <span>{t('auto.col.next')}</span>
+              <span>{t('auto.col.last')}</span>
+              <span style={{ textAlign: 'right' }}>{t('auto.col.on')}</span>
+            </div>
+            <ul className={css.listRows} aria-label={t('auto.title')}>
+              {rows.map((a) => {
+                const p = who(a.whoId)
+                const recent = (runsBy.get(a.id) ?? []).slice(-12)
+                const padded = [...Array.from({ length: Math.max(0, 12 - recent.length) }, () => 'none' as const), ...recent.map((r) => (r.status === 'ok' ? 'ok' as const : r.status === 'failed' ? 'failed' as const : 'warn' as const))]
+                return (
+                  <li
+                    key={a.id}
+                    className={css.listEntry}
+                    data-paused={!a.enabled || undefined}
+                    onClick={() => { setLocalSheet({ mode: 'edit', id: a.id }) }}
+                  >
+                    <span className={css.rowPrimary}>
+                      <span className={css.rowGlyph} data-kind={a.kind}>
+                        {a.kind === 'schedule' ? <IconClock size={15} /> : <IconZap size={15} />}
+                      </span>
+                      <span className={css.rowText}>
+                        <span className={css.rowTitle}>{loc(a.name, lang)}</span>
+                        <span className={css.rowSummary}>{loc(a.when, lang)} → {loc(a.what, lang)}</span>
+                      </span>
+                    </span>
+                    <span className={cx(css.kindTag, css.hideMid)} data-kind={a.kind}>{t('auto.kind.' + a.kind)}</span>
+                    <span className={cx(css.subjectCell, css.hideMid)}>
+                      {p ? <><Avatar kind={p.kind} name={loc(p.name, lang)} size={20} /><span>{loc(p.name, lang)}</span></> : '—'}
+                    </span>
+                    <span className={cx(css.historyTicks, css.hideMid)} aria-label={t('auto.col.runs')}>
+                      {padded.map((st, idx) => <i key={idx} className={css.runTick} data-outcome={st} />)}
+                    </span>
+                    <span className={cx(css.muted, css.hideMid)}>
+                      {a.enabled && a.nextRunAt ? relativeTime(a.nextRunAt, f.lang) : a.kind === 'rule' && a.enabled ? t('auto.onEvent') : '—'}
+                    </span>
+                    <span>
+                      {a.lastStatus ? <StatusChip status={RUN_CHIP[a.lastStatus]} label={t('auto.runStatus.' + a.lastStatus)} /> : '—'}
+                    </span>
+                    <span style={{ justifySelf: 'end' }} onClick={(e) => { e.stopPropagation() }}>
+                      <Switch hideLabel checked={a.enabled} label={t('auto.toggle', { name: loc(a.name, lang) })} onChange={(v) => { void toggle(a, v) }} />
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
       </StateGate>
-      <Editor id={editId} kind={newKind} open={isNew || editId !== undefined} />
+      <Editor sheet={activeSheet} onClose={closeSheet} onSavedNew={(nid) => { setLocalSheet({ mode: 'edit', id: nid }) }} />
     </Page>
   )
 }

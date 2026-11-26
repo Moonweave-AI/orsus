@@ -6,7 +6,7 @@ import { extendOrgSeed } from './domains/org.ts'
 const L = (en: string, zh: string): T.Loc => ({ en, zh })
 const H = 3600_000
 const D = 24 * H
-export const SEED_VERSION = 9
+export const SEED_VERSION = 11
 const SPACE = 'sp-moonloom'
 
 function day(now: number, off: number): string { return new Date(now + off * D).toISOString().slice(0, 10) }
@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: T.Settings = { defaultPermission: 'workspace-writ
 
 /** State for the first-run flows: no account, no Space. */
 export function firstRunState(): T.State {
-  return { v: SEED_VERSION, account: null, currentSpaceId: null, meId: 'm-lin', northStar: { text: '', metric: '' }, settings: DEFAULT_SETTINGS, c: { ...emptyCollections(), plugins: seedPlugins(Date.now()) }, revisions: {}, activity: [], seq: 1000 }
+  return { v: SEED_VERSION, account: null, currentSpaceId: null, meId: 'm-lin', settings: DEFAULT_SETTINGS, c: { ...emptyCollections(), plugins: seedPlugins(Date.now()) }, revisions: {}, activity: [], seq: 1000 }
 }
 
 function base(id: string, now: number, ageH = 24 * 30): T.Base { return { id, createdAt: now - ageH * H, updatedAt: now - ageH * H, revision: 1 } }
@@ -127,6 +127,9 @@ export function seedState(now = Date.now()): T.State {
       duties: [duty('d1', 'Draft release notes', '起草发布说明', 'Per release', '每次发布'), duty('d2', 'Weekly blog draft', '每周博客草稿', 'Thursdays', '每周四')],
       facts: [fact('f1', 'Use “Atlas” not “the platform”.', '用 “Atlas”，不要说 “该平台”。', 'Style guide', '风格指南', 24 * 20)],
       stats: { tasksDone: 88, cost: 143.9, uptime: 96.2, accept: 71 }, budget: 160,
+    }),
+    res('a-loom', 'Loom', '织机', '', '', 'active', 260, 'Standalone research & code-prototyping agent available for ad-hoc work sessions, channels, and DMs without being bound to a fixed role.', '不绑定固定岗位的独立通用智能体，可随时参与临时编码原型、频道讨论与私聊协作。', {
+      stats: { tasksDone: 19, cost: 28.4, uptime: 99.8, accept: 94 }, budget: 150,
     }),
   ]
 
@@ -301,11 +304,11 @@ export function seedState(now = Date.now()): T.State {
 
   // ---------- goals ----------
   const kr = (id: string, en: string, zh: string, kind: 'manual' | 'metric', start: number, target: number, cur: number, unit: string): T.KeyResult => ({ id, title: L(en, zh), kind, start, target, current: cur, unit, checkIns: cur > start ? [{ at: now - 6 * D, value: (start + cur) / 2, note: L('Mid-point check-in', '中期更新') }, { at: now - D, value: cur }] : [] })
-  const obj = (id: string, en: string, zh: string, owner: string, health: T.Health, krs: T.KeyResult[]): T.Objective => ({ ...b(id, 24 * 40), spaceId: SPACE, title: L(en, zh), ownerId: owner, start: day(now, -40), end: day(now, 50), krs, confidence: health })
+  const obj = (id: string, en: string, zh: string, owner: string, participants: string[], health: T.Health, krs: T.KeyResult[]): T.Objective => ({ ...b(id, 24 * 40), spaceId: SPACE, title: L(en, zh), ownerId: owner, participantIds: participants, start: day(now, -40), end: day(now, 50), krs, confidence: health })
   c.objectives = [
-    obj('o-1', 'Launch Atlas 2.0 without incidents', '无事故发布 Atlas 2.0', 'm-alex', 'at-risk', [kr('k1', 'Release candidate passes all checks', '发布候选版通过全部检查', 'manual', 0, 100, 60, '%'), kr('k2', 'Customers upgraded in week one', '首周完成升级的客户', 'metric', 0, 400, 130, ''), kr('k3', 'P1 incidents in launch week', '发布周 P1 事故数', 'metric', 3, 0, 1, '')]),
-    obj('o-2', 'Double qualified signups', '把合格注册翻倍', 'm-priya', 'on-track', [kr('k4', 'Qualified signups per week', '每周合格注册数', 'metric', 120, 240, 175, ''), kr('k5', 'Partner newsletters published', '发布的合作简报数', 'manual', 0, 4, 1, '')]),
-    obj('o-3', 'Pass SOC 2 Type I', '通过 SOC 2 Type I', 'm-tomas', 'off-track', [kr('k6', 'Controls with evidence', '已有证据的控制项', 'manual', 0, 14, 11, ''), kr('k7', 'Open audit findings', '未关闭的审计发现', 'metric', 9, 0, 6, '')]),
+    obj('o-1', 'Launch Atlas 2.0 without incidents', '无事故发布 Atlas 2.0', 'm-alex', ['m-lin', 'm-mei', 'a-warp', 'a-spindle'], 'at-risk', [kr('k1', 'Release candidate passes all checks', '发布候选版通过全部检查', 'manual', 0, 100, 60, '%'), kr('k2', 'Customers upgraded in week one', '首周完成升级的客户', 'metric', 0, 400, 130, ''), kr('k3', 'P1 incidents in launch week', '发布周 P1 事故数', 'metric', 3, 0, 1, '')]),
+    obj('o-2', 'Double qualified signups', '把合格注册翻倍', 'm-priya', ['m-mei', 'a-spindle', 'a-weft'], 'on-track', [kr('k4', 'Qualified signups per week', '每周合格注册数', 'metric', 120, 240, 175, ''), kr('k5', 'Partner newsletters published', '发布的合作简报数', 'manual', 0, 4, 1, '')]),
+    obj('o-3', 'Pass SOC 2 Type I', '通过 SOC 2 Type I', 'm-tomas', ['m-lin', 'a-bobbin', 'a-shuttle'], 'off-track', [kr('k6', 'Controls with evidence', '已有证据的控制项', 'manual', 0, 14, 11, ''), kr('k7', 'Open audit findings', '未关闭的审计发现', 'metric', 9, 0, 6, '')]),
   ]
 
   // ---------- automations ----------
@@ -411,5 +414,5 @@ export function seedState(now = Date.now()): T.State {
     { id: 'ac-p8', at: now - 9 * 24 * H, actorId: 'm-mei', verb: 'updated', entityType: 'page', entityId: 'pg-policy', spaceId: SPACE, title: L('Expense policy', '报销政策') },
     { id: 'ac-p9', at: now - 11 * 24 * H, actorId: 'm-lin', verb: 'updated', entityType: 'page', entityId: 'pg-ret', spaceId: SPACE, title: L('Retro: Beta week', '复盘：内测周') },
   ]
-  return { v: SEED_VERSION, account, currentSpaceId: SPACE, meId: 'm-lin', northStar: { text: L('Make every small team feel like a large one.', '让每个小团队都拥有大团队的实力。'), metric: L('Weekly active teams', '每周活跃团队') }, settings: DEFAULT_SETTINGS, c, revisions: revs, activity, seq: 1000 }
+  return { v: SEED_VERSION, account, currentSpaceId: SPACE, meId: 'm-lin', settings: DEFAULT_SETTINGS, c, revisions: revs, activity, seq: 1000 }
 }

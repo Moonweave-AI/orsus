@@ -1,6 +1,6 @@
-/** Objective card (P22): radial progress, confidence chip, key results with current/target, trend sparkline and check-in. Lands in `client-ui-goals-dashboards` (Goals). */
+/** Objective card: radial progress, confidence chip, Owner + Participants avatars, key results with current/target, trend sparkline and check-in. */
 import type { ReactNode } from 'react'
-import { Avatar, Button, Card, IconCheck, StatusChip, Tooltip } from '../../ds/index.ts'
+import { Avatar, AvatarStack, Button, Card, IconCheck, StatusChip, Tooltip } from '../../ds/index.ts'
 import { ProgressBar, RadialProgress, Sparkline } from '../../ds/charts/index.ts'
 import { loc, useFormat, useLang, useT } from '../../i18n/index.ts'
 import type { KeyResult, Objective } from '../../store/index.ts'
@@ -13,7 +13,6 @@ export const CONF_CHIP = { 'on-track': 'done', 'at-risk': 'needs-you', 'off-trac
 export const CONF_KEY = { 'on-track': 'common.health_on_track', 'at-risk': 'common.health_at_risk', 'off-track': 'common.health_off_track' } as const
 export const CONF_COLOR = { 'on-track': 'emerald', 'at-risk': 'amber', 'off-track': 'rose' } as const
 
-/** Trend values for a key result: start, each check-in, current; padded with an eased ramp when there are fewer than four points. */
 export function krSeries(k: KeyResult): number[] {
   const pts = [k.start, ...[...k.checkIns].sort((a, b) => a.at - b.at).map((c) => c.value), k.current]
   if (pts.length >= 4) return pts
@@ -21,12 +20,21 @@ export function krSeries(k: KeyResult): number[] {
   return Array.from({ length: n }, (_, i) => { const x = i / (n - 1); return k.start + (k.current - k.start) * (1 - (1 - x) ** 2) })
 }
 
-/** Whole days from today to an ISO date; negative when past. */
 export const daysLeft = (end: string): number => Math.ceil((new Date(end + 'T23:59:59').getTime() - Date.now()) / 864e5)
 
-export function GoalCard({ objective: o, owner, onCheckIn, canCheckIn = true, checkInReason, menu, onOpen }: {
+export function GoalCard({
+  objective: o,
+  owner,
+  participants = [],
+  onCheckIn,
+  canCheckIn = true,
+  checkInReason,
+  menu,
+  onOpen,
+}: {
   objective: Objective
   owner: { kind: 'human' | 'agent'; name: string } | undefined
+  participants?: readonly { kind: 'human' | 'agent'; name: string }[] | undefined
   onCheckIn: (kr: KeyResult) => void
   canCheckIn?: boolean
   checkInReason?: string
@@ -35,6 +43,7 @@ export function GoalCard({ objective: o, owner, onCheckIn, canCheckIn = true, ch
 }) {
   const t = useT()
   const lang = useLang()
+  const zh = lang === 'zh'
   const f = useFormat()
   const p = objectiveProgress(o)
   const left = daysLeft(o.end)
@@ -45,7 +54,29 @@ export function GoalCard({ objective: o, owner, onCheckIn, canCheckIn = true, ch
         <RadialProgress value={p} size={68} thickness={7} from={color} to={color} ariaLabel={t('goalCard.progress')} />
         <div className={css.titles}>
           <button type="button" className={css.title} onClick={onOpen}>{loc(o.title, lang)}</button>
-          <div className={css.meta}>{owner && <Avatar kind={owner.kind} name={owner.name} size={20} />}<span>{owner?.name}</span><span aria-hidden="true">·</span><span>{f.date(o.start, 'monthDay')} – {f.date(o.end, 'monthDay')}</span><span aria-hidden="true">·</span><span className={css.left} data-late={left < 0 || undefined}>{left < 0 ? t('goalCard.ended') : t('goalCard.days', { n: left })}</span></div>
+          <div className={css.meta} style={{ flexWrap: 'wrap', rowGap: 4 }}>
+            {owner && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ color: 'var(--dsx-text-3)', fontSize: 11.5 }}>{zh ? '负责人' : 'Owner'}:</span>
+                <Avatar kind={owner.kind} name={owner.name} size={20} />
+                <span>{owner.name}</span>
+              </span>
+            )}
+            {participants.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ color: 'var(--dsx-text-3)', fontSize: 11.5 }}>{zh ? '参与者' : 'Contributors'}:</span>
+                  <AvatarStack people={participants} size={20} max={5} />
+                  <span>{participants.length}</span>
+                </span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>{f.date(o.start, 'monthDay')} – {f.date(o.end, 'monthDay')}</span>
+            <span aria-hidden="true">·</span>
+            <span className={css.left} data-late={left < 0 || undefined}>{left < 0 ? t('goalCard.ended') : t('goalCard.days', { n: left })}</span>
+          </div>
         </div>
         <StatusChip status={CONF_CHIP[o.confidence]} label={t(CONF_KEY[o.confidence])} />
         {menu}

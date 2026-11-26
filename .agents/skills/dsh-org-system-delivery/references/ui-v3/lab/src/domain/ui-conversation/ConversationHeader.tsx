@@ -41,11 +41,11 @@ export function ConversationHeader({ session, extra, live, needsYou, view, onVie
     : linkedTaskId
       ? `/work/task/${linkedTaskId}`
       : extra.flow?.kind === 'hire' || extra.flow?.kind === 'offboard'
-        ? ROUTES.workforce
+        ? ROUTES.org
         : extra.flow?.kind === 'automation'
           ? ROUTES.automations
           : extra.flow?.kind === 'charter'
-            ? ROUTES.members
+            ? ROUTES.org
             : undefined
   const backLabel = extra.lineage.parent
     ? t('conv.lineage.parent')

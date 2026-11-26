@@ -55,11 +55,6 @@ function retrieve(q: string): AskSource[] {
     const sc = score(plain(t.title)) * 2 + score(plain(t.description))
     if (sc > 1) scored.push({ score: sc - 0.5, src: { id: t.id, type: 'task', title: t.title, snippet: L(clip(pick(t.title, 'en')), clip(pick(t.title, 'zh'))), route: `/work/task/${t.id}` } })
   }
-  for (const st of s().c.stories) {
-    if (st.spaceId !== sid || st.deletedAt) continue
-    const sc = score(plain(st.title)) * 2 + score(plain(st.summary))
-    if (sc > 0) scored.push({ score: sc - 0.25, src: { id: st.id, type: 'story', title: st.title, snippet: L(clip(pick(st.summary, 'en')), clip(pick(st.summary, 'zh'))), route: '/signals' } })
-  }
   return scored.sort((a, b) => b.score - a.score).slice(0, 3).map((x) => x.src)
 }
 

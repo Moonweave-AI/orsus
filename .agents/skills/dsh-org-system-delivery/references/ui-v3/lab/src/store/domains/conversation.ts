@@ -138,7 +138,13 @@ export const DEMO_FILES: ChangedFile[] = [
   { path: 'tests/export.test.ts', status: 'M', add: 2, del: 2, oldText: TEST_OLD, newText: TEST_NEW },
   { path: 'docs/export-ordering.md', status: 'A', add: 12, del: 0, oldText: '', newText: '# Export ordering\n\nFiles are sorted by name before writing.\n' },
 ]
-export const FS_TREE: { path: string; kind: 'dir' | 'file'; lang?: string; size?: string }[] = [
+export interface FsNode {
+  path: string
+  kind: 'dir' | 'file'
+  lang?: string | undefined
+  size?: string | undefined
+}
+export const FS_TREE: FsNode[] = [
   { path: 'src', kind: 'dir' },
   { path: 'src/export', kind: 'dir' },
   { path: 'src/export/writer.ts', kind: 'file', lang: 'ts', size: '1.4 KB' },

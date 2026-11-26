@@ -60,3 +60,27 @@
 .trayAct { opacity: 0; }
 .tray li:hover .trayAct, .tray li:focus-within .trayAct { opacity: 1; }
 @media (hover: none) { .trayAct { opacity: 1; } }
+
+/* Month View Grid */
+.monthHeads { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background: var(--dsx-raised); border-bottom: 1px solid var(--dsx-hairline); }
+.monthHead { padding: 9px 10px; text-align: center; font: var(--dsx-type-meta); color: var(--dsx-text-3); text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
+.monthGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(112px, auto); }
+.monthCell { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 8px; border-right: 1px solid var(--dsx-hairline); border-bottom: 1px solid var(--dsx-hairline); min-width: 0; transition: background 120ms ease; }
+.monthCell:nth-child(7n) { border-right: 0; }
+.monthCell:hover { background: color-mix(in srgb, var(--dsx-hover) 55%, transparent); }
+.monthCell[data-outside] { background: color-mix(in srgb, var(--dsx-surface-subtle) 60%, transparent); opacity: 0.62; }
+.monthCell[data-today] { background: color-mix(in srgb, var(--dsx-accent-soft) 45%, transparent); }
+.monthCellTop { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.monthDayBtn { all: unset; display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 999px; font: 600 12.5px/1 var(--dsw-font-family); font-variant-numeric: tabular-nums; color: var(--dsx-text-1); cursor: pointer; }
+.monthDayBtn:hover { background: var(--dsx-hover); }
+.monthCell[data-today] .monthDayBtn { background: var(--dsx-accent-fill); color: var(--dsx-on-accent); }
+.monthAddBtn { all: unset; opacity: 0; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; color: var(--dsx-text-3); cursor: pointer; font-size: 14px; }
+.monthCell:hover .monthAddBtn, .monthAddBtn:focus-visible { opacity: 1; }
+.monthAddBtn:hover { background: var(--dsx-hover); color: var(--dsx-text-1); }
+.monthItems { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.monthPill { --hue: var(--dsx-cat-indigo); all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 5px; width: 100%; padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--hue) 14%, var(--dsx-raised)); box-shadow: inset 2.5px 0 0 var(--hue); font-size: 11.5px; line-height: 1.35; color: var(--dsx-text-1); cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.monthPill:hover { background: color-mix(in srgb, var(--hue) 22%, var(--dsx-raised)); }
+.monthPillTime { font-size: 10.5px; color: var(--dsx-text-3); font-variant-numeric: tabular-nums; flex: none; }
+.monthPillText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.monthMore { all: unset; font-size: 11px; color: var(--dsx-text-3); cursor: pointer; padding: 1px 4px; }
+.monthMore:hover { color: var(--dsx-text-1); }

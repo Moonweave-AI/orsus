@@ -8,7 +8,7 @@ import { getSp, type Database } from '../../store/domains/space.ts'
 
 export const ACCENTS: Accent[] = ['indigo', 'violet', 'teal', 'green', 'amber', 'rose']
 export const ICON_PRESETS = ['🌙', '🪐', '🧭', '🧶', '🔭', '🌱', '⚙️', '📚', '🚀', '🎨']
-export const ROUTES_SPACE = { home: '/space', all: '/space/all', settings: '/space/settings', members: '/space/members', pages: '/space/pages', trash: '/space/trash', databases: '/space/databases', join: '/space/join', page: (id: string) => `/space/page/${id}`, db: (id: string) => `/space/db/${id}` } as const
+export const ROUTES_SPACE = { home: '/space', all: '/space/all', settings: '/space/settings', trash: '/space/trash', join: '/space/join', page: (id: string) => `/space/page/${id}`, db: (id: string) => `/space/db/${id}` } as const
 
 /** Toast for a failed write; the retry action is hidden for forbidden errors. */
 export function reportError(e: unknown, retry?: () => void): void {

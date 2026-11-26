@@ -112,7 +112,7 @@ export function DatabaseScreen({ params, query }: ScreenProps) {
   const view = draft ?? saved
   const rows = useMemo(() => (db && view ? applyView(db, view) : []), [db, view])
   if (!db || !saved || !view) {
-    return <Page width="content" title={t('space.db.notFound')}><EmptyState icon={<IconDatabase size={20} />} title={t('space.db.notFound')} primary={<Button onClick={() => { navigate(ROUTES_SPACE.databases) }}>{t('space.db.title')}</Button>} /></Page>
+    return <Page width="content" title={t('space.db.notFound')}><EmptyState icon={<IconDatabase size={20} />} title={t('space.db.notFound')} primary={<Button onClick={() => { navigate(ROUTES_SPACE.home) }}>{t('space.home.title')}</Button>} /></Page>
   }
   const activeOpts = (view.filterProp ? 1 : 0) + (view.sortBy ? 1 : 0)
   const dirty = JSON.stringify(view) !== JSON.stringify(saved)
@@ -147,7 +147,7 @@ export function DatabaseScreen({ params, query }: ScreenProps) {
   const vp = { db, view, rows, onOpen: (r: DbRow) => { openRow(r) }, onPatch: patchRow }
   const hasAddProp = store.hasMethod('space.addProperty')
   return (
-    <Page width="wide" title={`${db.icon} ${loc(db.name)}`} subtitle={loc(db.description)} breadcrumb={[{ label: t('space.db.title'), onClick: () => { navigate(ROUTES_SPACE.databases) } }, { label: loc(db.name) }]}
+    <Page width="wide" title={`${db.icon} ${loc(db.name)}`} subtitle={loc(db.description)}
       actions={<>
         <Button icon={<IconSettings size={16} />} onClick={() => { setSchema(true) }}>{t('space.db.properties', { n: db.props.length })}</Button>
         <Button variant={view.kind === 'form' ? 'ghost' : 'accent'} icon={<IconPlus size={16} />} disabled={!canManage} onClick={() => { openRow(null) }}>{t('space.db.newRow')}</Button>

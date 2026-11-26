@@ -1,18 +1,21 @@
-/** App frame (P1): paper canvas, inset content panel, 248 sidebar / 56 rail, drawer < 1024, tab bar ≤ 760. */
-import { useEffect } from 'react'
-import { IconChevronLeft, IconChevronRight, cx } from '../ds/index.ts'
+/** App frame (P1): sidebar, strictly hierarchical TopBar breadcrumb (`HierarchyBar`), main outlet, and Notion-style `SidePeekHost`. */
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { IconChevronRight, cx } from '../ds/index.ts'
 import { IconWifiOff, IconMenu } from './_pending/icons.tsx'
-import { useSyncExternalStore } from 'react'
 import { shared } from '../shared.ts'
-import { useLang, useT } from '../i18n/index.ts'
+import { loc, useLang, useT } from '../i18n/index.ts'
+import { getSp } from '../store/domains/space.ts'
+import { dmPartnerIdOf, isDmChannel } from '../screens/channels/dmHelper.ts'
+import { usePeople, useStore } from '../store/index.ts'
 import { Sidebar } from './Sidebar.tsx'
 import { CommandPalette } from './CommandPalette.tsx'
 import { NotBuilt } from './NotBuilt.tsx'
 import { ALL_NAV, TAB_BAR, isActive } from './nav.ts'
 import { setDrawer, useChrome } from './chrome.ts'
 import { matchScreen } from './registry.ts'
-import { jumpTrail, popTrail, routeAreaKey, useRoute, useTrail } from './router.ts'
+import { navigate, useRoute } from './router.ts'
 import { ScreenIdContext } from './screenState.tsx'
+import { SidePeekHost, buildHierarchyCrumbs, type HierarchyCrumb } from './SidePeek.tsx'
 import { usePrefs } from './usePrefs.ts'
 import css from './AppFrame.module.css'
 
@@ -30,7 +33,6 @@ function Outlet() {
   useEffect(() => { shared.lab.patch({ route: route.raw, screenId: hit?.screen.id ?? '' }) }, [route.raw, hit?.screen.id])
   if (!hit) return <NotBuilt route={route.path} />
   const C = hit.screen.component
-  // Screens that share one component (list + peek + composer) keep a single mounted instance across their routes.
   return <ScreenIdContext.Provider value={hit.screen.id}><C key={componentKey(C)} params={hit.params} query={route.query} /></ScreenIdContext.Provider>
 }
 
@@ -57,55 +59,68 @@ function OfflineBar() {
   return <div className={css.offline} role="status"><IconWifiOff size={14} />{t('shell.offline')}</div>
 }
 
-function detailLabelForPath(path: string, lang: 'zh' | 'en', fallback: string): string {
-  const zh = lang === 'zh'
-  if (path.startsWith('/work/project/')) return zh ? '项目详情' : 'Project'
-  if (path.startsWith('/work/task/')) return zh ? '任务详情' : 'Task'
-  if (path === '/work/projects/new') return zh ? '新建项目' : 'New project'
-  if (path.startsWith('/resident/')) return zh ? '智能体档案' : 'Agent profile'
-  if (path.startsWith('/members/person/')) return zh ? '成员详情' : 'Member'
-  if (path === '/workforce/hire') return zh ? '招聘智能体' : 'Hire agent'
-  if (path.startsWith('/workforce/requisition/')) return zh ? '招聘需求单' : 'Requisition'
-  if (path.startsWith('/workforce/probation/')) return zh ? '试用期评审' : 'Probation review'
-  if (path.startsWith('/org/role/')) return zh ? '岗位详情' : 'Role'
-  if (path.startsWith('/org/circle/')) return zh ? '部门详情' : 'Circle'
-  if (path.startsWith('/signals/story/')) return zh ? '信号详情' : 'Signal'
-  if (path.startsWith('/dashboards/') && path !== '/dashboards/new') return zh ? '仪表盘详情' : 'Dashboard'
-  if (path === '/space/files') return zh ? '文件夹与文件预览' : 'Folders & Files'
-  if (path.startsWith('/session/')) return zh ? '智能体会话' : 'Session'
-  return fallback
+function useCrumbsBuilder(): (path: string, fileParam?: string) => HierarchyCrumb[] {
+  const lang = useLang()
+  const state = useStore((s) => s)
+  const people = usePeople()
+
+  return useCallback((path: string, fileParam?: string): HierarchyCrumb[] => {
+    const sp = state.c.spaces.find((x) => x.id === state.currentSpaceId)
+    const dbs = getSp(state.sp).databases
+    return buildHierarchyCrumbs(path, lang, {
+      spaceName: sp ? loc(sp.name, lang) : '',
+      pageTitle: (id) => { const p = state.c.pages.find((x) => x.id === id); return p ? loc(p.title, lang) : undefined },
+      dbName: (id) => { const d = dbs.find((x) => x.id === id); return d ? loc(d.name, lang) : undefined },
+      projectName: (id) => { const p = state.c.projects.find((x) => x.id === id); return p ? loc(p.name, lang) : undefined },
+      taskKey: (id) => state.c.tasks.find((x) => x.id === id)?.key,
+      channelLabel: (id) => {
+        if (id.startsWith('dm-')) {
+          const pid = id.slice(3)
+          const person = people.find((p) => p.id === pid)
+          return person ? loc(person.name, lang) : id
+        }
+        const ch = state.c.channels.find((c) => c.id === id)
+        if (!ch) return undefined
+        if (isDmChannel(ch)) {
+          const pid = dmPartnerIdOf(ch, state.meId)
+          const person = people.find((p) => p.id === pid)
+          return person ? loc(person.name, lang) : id
+        }
+        return '#' + loc(ch.name, lang)
+      },
+      sessionTitle: (id) => { const s = state.c.sessions.find((x) => x.id === id); return s ? loc(s.title, lang) : undefined },
+      dashboardName: (id) => { const d = state.c.dashboards.find((x) => x.id === id); return d ? loc(d.name, lang) : undefined },
+      residentName: (id) => { const r = state.c.residents.find((x) => x.id === id); return r ? loc(r.name, lang) : undefined },
+      filePath: fileParam,
+    })
+  }, [state, people, lang])
 }
 
-function ContextTrailBar() {
-  const t = useT()
-  const lang = useLang()
-  const trail = useTrail()
+/** Strictly hierarchical top bar breadcrumb (e.g. `协作与组织 > 首页`, `协作与组织 > 组织与智能体`, `Space > 月织科技 > ...`). */
+function HierarchyBar({ crumbsFor }: { crumbsFor: (path: string, fileParam?: string) => HierarchyCrumb[] }) {
   const route = useRoute()
-  if (trail.length === 0 || route.path.startsWith('/settings') || route.path.startsWith('/entry')) return null
-  const prev = trail[trail.length - 1]
-  if (!prev) return null
-  const curKey = routeAreaKey(route.path)
-  const curLabel = detailLabelForPath(route.path, lang, t(curKey))
-  const prevLabel = detailLabelForPath(prev.path, lang, t(prev.areaKey))
-  const showCur = curLabel !== prevLabel
+  const lang = useLang()
+  if (route.path.startsWith('/settings') || route.path.startsWith('/entry')) return null
+  const fileParam = route.query.get('open') ?? undefined
+  const crumbs = crumbsFor(route.path, fileParam)
+  if (crumbs.length === 0) return null
+
   return (
-    <nav className={css.trailBar} aria-label={t('common.back')}>
-      <button type="button" className={css.trailBack} onClick={popTrail}>
-        <IconChevronLeft size={14} />
-        <span>{t('common.back')} {prevLabel}</span>
-      </button>
+    <nav className={css.trailBar} aria-label={lang === 'zh' ? '层级路径' : 'Breadcrumb'}>
       <div className={css.trailCrumbs}>
-        {trail.map((entry, idx) => {
-          const lbl = detailLabelForPath(entry.path, lang, t(entry.areaKey))
-          const isLast = idx === trail.length - 1
+        {crumbs.map((c, idx) => {
+          const isLast = idx === crumbs.length - 1
           return (
-            <span key={entry.raw + idx} className={css.trailSeg}>
-              <button type="button" className={css.trailLink} onClick={() => { jumpTrail(idx) }}>{lbl}</button>
-              {(showCur || !isLast) && <IconChevronRight size={12} className={css.trailSep} />}
+            <span key={idx} className={css.trailSeg}>
+              {!isLast && c.to ? (
+                <button type="button" className={css.trailLink} onClick={() => { navigate(c.to!) }}>{c.label}</button>
+              ) : (
+                <span className={isLast ? css.trailCur : undefined}>{c.label}</span>
+              )}
+              {!isLast && <IconChevronRight size={12} className={css.trailSep} />}
             </span>
           )
         })}
-        {showCur && <span className={css.trailCur}>{curLabel}</span>}
       </div>
     </nav>
   )
@@ -116,6 +131,7 @@ export function AppFrame() {
   const prefs = usePrefs()
   const t = useT()
   const route = useRoute()
+  const crumbsFor = useCrumbsBuilder()
   if (matchScreen(route.path)?.screen.chrome === 'none') return <div className={css.full}><Outlet /></div>
   return (
     <div className={css.frame} data-collapsed={prefs.sidebarCollapsed ? '' : undefined} data-drawer={drawer ? '' : undefined}>
@@ -124,9 +140,10 @@ export function AppFrame() {
       <div className={css.shellBar}><button type="button" className={css.menuBtn} aria-label={t('shell.openMenu')} onClick={() => { setDrawer(true) }}><IconMenu size={18} /></button><span>{t('shell.brand')}</span></div>
       <main className={css.panel} id="main" aria-label={t('shell.mainContent')}>
         <OfflineBar />
-        <ContextTrailBar />
+        <HierarchyBar crumbsFor={crumbsFor} />
         <Outlet />
       </main>
+      <SidePeekHost crumbsFor={(p) => crumbsFor(p)} />
       <TabBar />
       <CommandPalette />
     </div>

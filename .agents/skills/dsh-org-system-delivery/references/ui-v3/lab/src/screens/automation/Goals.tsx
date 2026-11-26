@@ -1,11 +1,11 @@
 /**
- * Goals (F3): north star (edit), objectives with key results, check-in for manual KRs, edit and delete with undo.
- * Routes: /goals, /goals/new, /goals/:id (edit sheet).
+ * Goals (F3): Objectives with Owner + Contributors/Participants, Key Results, manual check-in, in-place Sheet editing, and delete with undo.
+ * ("North Star" banner completely removed.)
  */
 import { LayoutSkeleton } from '../../domain/client-ui-goals-dashboards/LayoutSkeleton.tsx'
 import kpiBand from '../../domain/client-ui-goals-dashboards/KpiBand.module.css'
 import { useEffect, useState } from 'react'
-import { BentoCell, BentoGrid, Button, Dialog, EmptyState, Field, FilterBar, IconAlertCircle, IconEdit, IconPlus, IconTarget, IconTrash, KpiCard, MemberPicker, Segmented, Select, Sheet, TextInput, toast, type FilterChip } from '../../ds/index.ts'
+import { BentoCell, BentoGrid, Button, Dialog, EmptyState, Field, FilterBar, IconAlertCircle, IconEdit, IconPlus, IconTrash, KpiCard, MemberPicker, Segmented, Select, Sheet, TextInput, toast, type FilterChip } from '../../ds/index.ts'
 import { ProgressBar, RadialProgress } from '../../ds/charts/index.ts'
 import { actions, usePeople, useStore, store, type Health, type KeyResult, type Objective } from '../../store/index.ts'
 import { loc, useFormat, useLang, useT } from '../../i18n/index.ts'
@@ -24,41 +24,6 @@ import './i18n2.ts'
 import css from './goals.module.css'
 
 const iso = (n: number): string => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
-
-function NorthStar() {
-  const t = useT()
-  const lang = useLang()
-  const ns = useStore((s) => s.northStar)
-  const [open, setOpen] = useState(false)
-  const [text, setText] = useState('')
-  const [metric, setMetric] = useState('')
-  const [busy, setBusy] = useState(false)
-  const begin = (): void => { setText(loc(ns.text, lang)); setMetric(loc(ns.metric, lang)); setOpen(true) }
-  const save = async (): Promise<void> => {
-    if (!text.trim()) return
-    setBusy(true)
-    try { await actions.goalsPage.setNorthStar(text.trim(), metric.trim()); setOpen(false); toast({ title: t('goals.ns.saved'), tone: 'success' }) } catch (e) { reportError(e, () => { void save() }) } finally { setBusy(false) }
-  }
-  const empty = !loc(ns.text, lang)
-  return (
-    <section className={css.ns} aria-label={t('goals.ns.title')}>
-      <span className={css.nsIcon} aria-hidden="true"><IconTarget size={22} /></span>
-      <div className={css.nsText}>
-        <span className={css.eyebrow}>{t('goals.ns.title')}</span>
-        {empty ? <p className={css.nsEmpty}>{t('goals.ns.empty')}</p> : <p className={css.nsMain}>{loc(ns.text, lang)}</p>}
-        {!empty && loc(ns.metric, lang) && <span className={css.nsMetric}>{t('goals.ns.metric', { m: loc(ns.metric, lang) })}</span>}
-      </div>
-      <Button size="sm" variant="ghost" icon={<IconEdit size={14} />} onClick={begin}>{empty ? t('goals.ns.set') : t('common.edit')}</Button>
-      <Dialog open={open} onClose={() => { setOpen(false) }} title={t('goals.ns.edit')} description={t('goals.ns.help')}
-        footer={<><Button variant="ghost" onClick={() => { setOpen(false) }}>{t('common.cancel')}</Button><Button variant="primary" loading={busy} disabled={!text.trim()} onClick={() => { void save() }}>{t('common.save')}</Button></>}>
-        <div className={css.form}>
-          <Field label={t('goals.ns.statement')} required><TextInput autoFocus value={text} onChange={(e) => { setText(e.target.value) }} /></Field>
-          <Field label={t('goals.ns.metricLabel')} help={t('goals.ns.metricHelp')}><TextInput value={metric} onChange={(e) => { setMetric(e.target.value) }} /></Field>
-        </div>
-      </Dialog>
-    </section>
-  )
-}
 
 function CheckInDialog({ target, onClose }: { target: { o: Objective; k: KeyResult } | null; onClose: () => void }) {
   const t = useT()
@@ -134,40 +99,103 @@ function KrEditor({ o }: { o: Objective }) {
   )
 }
 
-function ObjectiveSheet({ id, open }: { id: string | undefined; open: boolean }) {
+function ObjectiveSheet({
+  target,
+  onClose,
+  onSelectId,
+}: {
+  target: 'new' | string | null
+  onClose: () => void
+  onSelectId: (id: string) => void
+}) {
   const t = useT()
   const lang = useLang()
+  const zh = lang === 'zh'
   const people = usePeople()
   const meId = useStore((s) => s.meId)
-  const o = useStore((s) => (id ? s.c.objectives.find((x) => x.id === id) : undefined))
+  const editId = target && target !== 'new' ? target : undefined
+  const o = useStore((s) => (editId ? s.c.objectives.find((x) => x.id === editId) : undefined))
   const [title, setTitle] = useState('')
   const [owner, setOwner] = useState('')
+  const [participants, setParticipants] = useState<string[]>([])
   const [end, setEnd] = useState(iso(90))
   const [conf, setConf] = useState<Health>('on-track')
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
-  useEffect(() => { setTouched(false); if (o) { setTitle(loc(o.title, lang)); setOwner(o.ownerId); setEnd(o.end); setConf(o.confidence) } else { setTitle(''); setOwner(meId); setEnd(iso(90)); setConf('on-track') } }, [id, open, o?.revision])
-  const close = (): void => { navigate(ROUTES.goals) }
+
+  useEffect(() => {
+    setTouched(false)
+    if (o) {
+      setTitle(loc(o.title, lang))
+      setOwner(o.ownerId)
+      setParticipants([...(o.participantIds ?? [])])
+      setEnd(o.end)
+      setConf(o.confidence)
+    } else {
+      setTitle('')
+      setOwner(meId)
+      setParticipants([])
+      setEnd(iso(90))
+      setConf('on-track')
+    }
+  }, [target, o?.revision, lang, meId])
+
   const ends = [30, 60, 90, 180].map((n) => ({ value: iso(n), label: t('goals.ends', { n }) }))
   if (o && !ends.some((x) => x.value === o.end)) ends.unshift({ value: o.end, label: o.end })
+
+  const personOptions = people.map((p) => ({
+    id: p.id,
+    kind: p.kind,
+    name: loc(p.name, lang),
+    role: p.kind === 'agent' ? (zh ? '智能体' : 'Agent') : loc(p.title, lang),
+  }))
+
   const submit = async (): Promise<void> => {
     setTouched(true)
     if (!title.trim() || busy) return
     setBusy(true)
     try {
-      if (o) { await actions.goalsPage.updateObjective(o.id, { title: title.trim(), confidence: conf, end }); if (owner !== o.ownerId) await actions.goalsExt.setOwner(o.id, owner); toast({ title: t('goals.saved'), tone: 'success' }); close() }
-      else { const c = await actions.goalsPage.createObjective({ title: title.trim(), ownerId: owner || meId, start: iso(0), end }); toast({ title: t('goals.created'), tone: 'success' }); navigate(`${ROUTES.goals}/${c.id}`) }
+      const cleanParticipants = participants.filter((pid) => pid !== owner)
+      if (o) {
+        await actions.goalsPage.updateObjective(o.id, { title: title.trim(), confidence: conf, end, participantIds: cleanParticipants })
+        if (owner !== o.ownerId) await actions.goalsExt.setOwner(o.id, owner)
+        toast({ title: t('goals.saved'), tone: 'success' })
+        onClose()
+      } else {
+        const c = await actions.goalsPage.createObjective({ title: title.trim(), ownerId: owner || meId, participantIds: cleanParticipants, start: iso(0), end })
+        toast({ title: t('goals.created'), tone: 'success' })
+        onSelectId(c.id)
+      }
     } catch (e) { reportError(e, () => { void submit() }) } finally { setBusy(false) }
   }
-  const remove = async (): Promise<void> => { if (!o) return; try { const { undoToken } = await actions.goalsPage.removeObjective(o.id); close(); toastUndo(t('goals.deleted', { title: loc(o.title, lang) }), undoToken) } catch (e) { reportError(e, () => { void remove() }) } }
+  const remove = async (): Promise<void> => {
+    if (!o) return
+    try {
+      const { undoToken } = await actions.goalsPage.removeObjective(o.id)
+      onClose()
+      toastUndo(t('goals.deleted', { title: loc(o.title, lang) }), undoToken)
+    } catch (e) { reportError(e, () => { void remove() }) }
+  }
   return (
-    <Sheet open={open} onClose={close} title={o ? t('goals.edit') : t('goals.new')} subtitle={o ? undefined : t('goals.newSub')} width={520}
-      footer={<>{o && <Button variant="ghost" iconOnly icon={<IconTrash size={14} />} aria-label={t('common.delete')} onClick={() => { void remove() }} />}<span className={css.grow} /><Button variant="ghost" onClick={close}>{o ? t('common.close') : t('common.cancel')}</Button><Button variant="primary" loading={busy} onClick={() => { void submit() }}>{o ? t('common.save') : t('goals.create')}</Button></>}>
+    <Sheet open={target !== null} onClose={onClose} title={o ? t('goals.edit') : t('goals.new')} subtitle={o ? undefined : t('goals.newSub')} width={520}
+      footer={<>{o && <Button variant="ghost" iconOnly icon={<IconTrash size={14} />} aria-label={t('common.delete')} onClick={() => { void remove() }} />}<span className={css.grow} /><Button variant="ghost" onClick={onClose}>{o ? t('common.close') : t('common.cancel')}</Button><Button variant="primary" loading={busy} onClick={() => { void submit() }}>{o ? t('common.save') : t('goals.create')}</Button></>}>
       <SheetStates>
-        {id && !o ? <EmptyState icon={<IconAlertCircle size={20} />} title={t('goals.missing')} body={t('goals.missingBody')} primary={<Button onClick={close}>{t('goals.back')}</Button>} /> : (
+        {editId && !o ? <EmptyState icon={<IconAlertCircle size={20} />} title={t('goals.missing')} body={t('goals.missingBody')} primary={<Button onClick={onClose}>{t('goals.back')}</Button>} /> : (
           <div className={css.form}>
             <Field label={t('goals.field.title')} required error={touched && !title.trim() ? t('goals.field.titleError') : undefined}><TextInput autoFocus value={title} placeholder={t('goals.field.titlePh')} onChange={(e) => { setTitle(e.target.value) }} /></Field>
-            <Field label={t('goals.field.owner')}><MemberPicker people={people.map((p) => ({ id: p.id, kind: p.kind, name: loc(p.name, lang) }))} value={owner} onChange={setOwner} aria-label={t('goals.field.owner')} /></Field>
+            <Field label={t('goals.field.owner')}>
+              <MemberPicker people={personOptions} value={owner} onChange={setOwner} aria-label={t('goals.field.owner')} />
+            </Field>
+            <Field label={zh ? '参与者（成员与智能体）' : 'Participants (members & agents)'} help={zh ? '选择共同推进该目标的团队成员或智能体（可多选）。' : 'Select members and agents collaborating on this objective.'}>
+              <MemberPicker
+                multiple
+                people={personOptions.filter((p) => p.id !== owner)}
+                value={participants}
+                onChange={setParticipants}
+                placeholder={zh ? '添加参与成员或智能体…' : 'Add contributors…'}
+                aria-label={zh ? '参与者' : 'Participants'}
+              />
+            </Field>
             <div className={css.twoCol}>
               <Field label={t('goals.field.end')}><Select value={end} onChange={setEnd} options={ends} /></Field>
               {o && <Field label={t('goals.field.confidence')}><Select value={conf} onChange={(v) => { setConf(v as Health) }} options={(['on-track', 'at-risk', 'off-track'] as const).map((h) => ({ value: h, label: t('common.health_' + h.replace('-', '_')) }))} /></Field>}
@@ -188,8 +216,14 @@ export function Goals({ params, query }: ScreenProps) {
   const spaceId = useStore((s) => s.currentSpaceId)
   const list = all.filter((o) => o.spaceId === spaceId && !o.deletedAt)
   const filter = (query.get('filter') ?? 'all') as 'all' | Health
-  const isNew = location.hash.includes('/goals/new')
-  const editId = params['id'] && !isNew ? params['id'] : undefined
+  const routeTarget = location.hash.includes('/goals/new') ? 'new' : params['id'] ? params['id'] : null
+  const [localSheet, setLocalSheet] = useState<'new' | string | null>(null)
+  const activeSheet = localSheet ?? routeTarget
+  const closeSheet = (): void => {
+    setLocalSheet(null)
+    if (routeTarget !== null) navigate(ROUTES.goals, { replace: true })
+  }
+
   const [check, setCheck] = useState<{ o: Objective; k: KeyResult } | null>(null)
   const canCheck = store.hasMethod('goalsPage.checkIn')
   const chips: FilterChip[] = [{ id: 'all', label: t('goals.f.all'), count: list.length }, ...(['on-track', 'at-risk', 'off-track'] as const).map((h) => ({ id: h, label: t('common.health_' + h.replace('-', '_')), count: list.filter((o) => o.confidence === h).length }))]
@@ -198,11 +232,10 @@ export function Goals({ params, query }: ScreenProps) {
   const krTotal = list.reduce((n, o) => n + o.krs.length, 0)
   const reached = list.reduce((n, o) => n + o.krs.filter((k) => krProgress(k) >= 100).length, 0)
   const soonest = list.length === 0 ? undefined : Math.max(0, Math.min(...list.map((o) => daysLeft(o.end))))
-  const newBtn = <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { navigate(ROUTES.goals + '/new') }}>{t('goals.new')}</Button>
+  const newBtn = <Button variant="accent" icon={<IconPlus size={14} />} onClick={() => { setLocalSheet('new') }}>{t('goals.new')}</Button>
   const del = async (o: Objective): Promise<void> => { try { const { undoToken } = await actions.goalsPage.removeObjective(o.id); toastUndo(t('goals.deleted', { title: loc(o.title, lang) }), undoToken) } catch (e) { reportError(e, () => { void del(o) }) } }
   return (
     <Page title={t('goals.title')} subtitle={t('goals.subtitle', { n: list.length })} actions={newBtn}>
-      <NorthStar />
       <StateGate isEmpty={list.length === 0} skeleton={<LayoutSkeleton kpis={4} blocks={[2, 2]} />} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState}
         empty={<EmptyState illustration="goals" title={t('goals.empty.title')} body={t('goals.empty.body')} primary={newBtn} />}>
         <BentoGrid className={kpiBand.band ?? ''}>
@@ -212,18 +245,33 @@ export function Goals({ params, query }: ScreenProps) {
           <BentoCell bare><KpiCard label={t('goals.kpi.next')} value={soonest === undefined ? '—' : soonest} {...(soonest === undefined ? {} : { unit: t('goals.kpi.days') })} comparison={t('goals.kpi.nextBody')} /></BentoCell>
         </BentoGrid>
         <FilterBar filters={chips} value={filter} onChange={(id) => { setQuery('filter', id === 'all' ? null : id, { replace: true }) }} />
-        {shown.length === 0 ? <EmptyState compact illustration="search-none" title={t('goals.empty.filtered')} primary={<Button onClick={() => { navigate(ROUTES.goals) }}>{t('work.clearFilters')}</Button>} /> : (
+        {shown.length === 0 ? <EmptyState compact illustration="search-none" title={t('goals.empty.filtered')} primary={<Button onClick={() => { setQuery('filter', null, { replace: true }) }}>{t('work.clearFilters')}</Button>} /> : (
           <div className={css.list}>
             {shown.map((o) => {
               const p = people.find((x) => x.id === o.ownerId)
-              return <GoalCard key={o.id} objective={o} owner={p ? { kind: p.kind, name: loc(p.name, lang) } : undefined} canCheckIn={canCheck} checkInReason={t('common.missingMethod')} onCheckIn={(k) => { setCheck({ o, k }) }} onOpen={() => { navigate(`${ROUTES.goals}/${o.id}`) }}
-                menu={<ActionMenu label={t('common.more')} items={[{ id: 'edit', label: t('common.edit'), icon: <IconEdit size={14} />, onSelect: () => { navigate(`${ROUTES.goals}/${o.id}`) } }, { id: 'del', label: t('common.delete'), icon: <IconTrash size={14} />, danger: true, separatorBefore: true, onSelect: () => { void del(o) } }]} />} />
+              const contribs = (o.participantIds ?? [])
+                .map((pid) => people.find((x) => x.id === pid))
+                .filter((x): x is NonNullable<typeof x> => Boolean(x))
+                .map((x) => ({ kind: x.kind, name: loc(x.name, lang) }))
+              return (
+                <GoalCard
+                  key={o.id}
+                  objective={o}
+                  owner={p ? { kind: p.kind, name: loc(p.name, lang) } : undefined}
+                  participants={contribs}
+                  canCheckIn={canCheck}
+                  checkInReason={t('common.missingMethod')}
+                  onCheckIn={(k) => { setCheck({ o, k }) }}
+                  onOpen={() => { setLocalSheet(o.id) }}
+                  menu={<ActionMenu label={t('common.more')} items={[{ id: 'edit', label: t('common.edit'), icon: <IconEdit size={14} />, onSelect: () => { setLocalSheet(o.id) } }, { id: 'del', label: t('common.delete'), icon: <IconTrash size={14} />, danger: true, separatorBefore: true, onSelect: () => { void del(o) } }]} />}
+                />
+              )
             })}
           </div>
         )}
       </StateGate>
       <CheckInDialog target={check} onClose={() => { setCheck(null) }} />
-      <ObjectiveSheet id={editId} open={isNew || editId !== undefined} />
+      <ObjectiveSheet target={activeSheet} onClose={closeSheet} onSelectId={(nid) => { setLocalSheet(nid) }} />
     </Page>
   )
 }

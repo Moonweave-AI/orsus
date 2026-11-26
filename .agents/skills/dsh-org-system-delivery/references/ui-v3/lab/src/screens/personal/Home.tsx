@@ -4,13 +4,14 @@
  * Zero-value stats are hidden; an empty Space shows helpful first-run content instead.
  */
 import { useMemo, useState } from 'react'
-import { Avatar, AvatarStack, BentoCell, BentoGrid, Button, Card, CardHeader, Checkbox, EmptyState, IconArrowRight, IconCheck, IconPlus, IconRadar, IconSparkle, Illustration, KpiCard, Kbd, ProgressBar, Skeleton, StatusChip, cx, toast } from '../../ds/index.ts'
+import { Avatar, AvatarStack, BentoCell, BentoGrid, Button, Card, CardHeader, Checkbox, EmptyState, IconArrowRight, IconCheck, IconPlus, IconSparkle, IconZap, Illustration, KpiCard, Kbd, ProgressBar, Skeleton, StatusChip, cx, toast } from '../../ds/index.ts'
 import { AreaChart, RadialProgress, Sparkline } from '../../ds/charts/index.ts'
 import { actions, useCurrentSpace, usePeople, useStore } from '../../store/index.ts'
 import { formatDate, loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
 import pageCss from '../../app/Page.module.css'
 import { StateGate } from '../../app/StateGate.tsx'
 import { navigate } from '../../app/router.ts'
+import { openPeek } from '../../app/SidePeek.tsx'
 import { clearForcedState, useScreenState } from '../../app/screenState.tsx'
 import { openPalette } from '../../app/chrome.ts'
 import { ROUTES } from '../../app/routes.ts'
@@ -42,8 +43,9 @@ function useHomeData(blank: boolean) {
     const dueTasks = tasks.filter((x) => x.assigneeId === meId && x.due != null && x.due <= today && x.status !== 'done' && x.status !== 'cancelled' && !blocked.has(x.id)).sort((a, b) => (a.due ?? '').localeCompare(b.due ?? ''))
     const agents = blank ? [] : c.residents.filter((r) => r.spaceId === spaceId && (r.state === 'active' || r.state === 'probation' || r.state === 'improvement'))
     const running = tasks.filter((x) => x.run?.status === 'running')
-    const stories = blank ? [] : c.stories.filter((x) => x.spaceId === spaceId && !x.deletedAt).sort((a, b) => b.relevance - a.relevance)
-    const newStories = stories.filter((x) => now - x.at < 3 * 86400_000).length
+    const automations = blank ? [] : c.automations.filter((a) => a.spaceId === spaceId && !a.deletedAt)
+    const activeAutos = automations.filter((a) => a.enabled).length
+    const autoRuns = blank ? [] : c.automationRuns.filter((r) => !r.deletedAt)
     const done = blank ? [] : activity.filter((a) => a.actorId.startsWith('a-') && (a.verb === 'updated' || a.verb === 'completed')).slice(0, 3)
     const space = c.spaces.find((x) => x.id === spaceId)
     const members = c.members.filter((m) => m.spaceId === spaceId && !m.deletedAt)
@@ -59,11 +61,11 @@ function useHomeData(blank: boolean) {
     const newToday = inbox.filter((i) => i.needsYou && effectiveState(i, now) === 'open' && i.createdAt >= start.getTime()).length
     const trend = {
       needs: smooth(perDay(inbox.filter((i) => i.needsYou).map((i) => i.createdAt), 12, now), 2),
-      signals: smooth(perDay(stories.map((x) => x.at), 12, now), 2),
+      autos: smooth(perDay(autoRuns.map((x) => x.at), 12, now), 2),
       activity: smooth(perDay(activity.filter((a) => a.actorId.startsWith('a-')).map((a) => a.at), 12, now), 2),
       due: smooth(Array.from({ length: 12 }, (_, i) => tasks.filter((x) => x.due != null && x.due === ymd(new Date(start.getTime() + (i - 4) * 86400_000))).length), 2),
     }
-    return { needs, brief, todayBlocks, proposals, dueTasks, agents, running, stories, newStories, done, checklist, tasks, today, objectives, spend, trend, now, newToday }
+    return { needs, brief, todayBlocks, proposals, dueTasks, agents, running, automations, activeAutos, done, checklist, tasks, today, objectives, spend, trend, now, newToday }
   }, [c, activity, meId, spaceId, blank])
 }
 
@@ -78,7 +80,7 @@ function HomeSkeleton() {
   )
 }
 
-const CHECK_ROUTES = { invite: ROUTES.members, folder: ROUTES.settings, project: ROUTES.work + '/project/new', agent: ROUTES.workforce } as const
+const CHECK_ROUTES = { invite: ROUTES.org, folder: ROUTES.files, project: ROUTES.work + '/project/new', agent: ROUTES.org } as const
 const HEALTH_TONE = { 'on-track': 'done', 'at-risk': 'needs-you', 'off-track': 'failed' } as const
 const KIND_HUE: Record<string, string> = { task: 'indigo', event: 'sky', focus: 'violet' }
 
@@ -98,7 +100,7 @@ function Checklist({ data, space, onDismiss, onCapture }: { data: ReturnType<typ
           <li key={s.id} data-done={s.done || undefined}>
             <span className={css.stepGlyph} aria-hidden="true">{s.done && <IconCheck size={10} />}</span>
             <span className={css.stepText}><strong>{t(`home.check.${s.id}`)}</strong><span>{t(`home.check.${s.id}Body`)}</span></span>
-            {!s.done && <Button size="sm" onClick={() => { if (s.id === 'task') onCapture(); else navigate(CHECK_ROUTES[s.id]) }}>{t('home.check.start')}</Button>}
+            {!s.done && <Button size="sm" onClick={() => { if (s.id === 'task') onCapture(); else openPeek(CHECK_ROUTES[s.id]) }}>{t('home.check.start')}</Button>}
           </li>
         ))}
       </ul>
@@ -136,7 +138,7 @@ export function HomeScreen() {
     try {
       const task = await actions.homePage.capture(title)
       setText(''); setHint(undefined)
-      toast({ title: t('home.captured', { key: task.key }), body: title, tone: 'success', durationMs: 8000, action: { label: t('home.captureOpen'), onClick: () => { navigate(`/work/task/${task.id}`) } } })
+      toast({ title: t('home.captured', { key: task.key }), body: title, tone: 'success', durationMs: 8000, action: { label: t('home.captureOpen'), onClick: () => { openPeek(`/work/task/${task.id}`) } } })
     } catch (e) {
       toast({ title: t('home.captureFailed'), tone: 'danger', action: { label: t('inbox.retry'), onClick: () => { void capture() } } })
       void e
@@ -198,17 +200,17 @@ export function HomeScreen() {
       <BentoGrid>
         {!blank && (
           <>
-            <KpiCard label={t('home.kpi.needs')} value={data.needs.length} icon={<IconCheck size={14} />} delta={{ text: needsDelta > 0 ? t('home.kpi.up', { n: needsDelta }) : t('home.kpi.flat'), tone: needsDelta > 0 ? 'bad' : 'neutral', ...(needsDelta > 0 ? { direction: 'up' as const } : {}) }} comparison={t('home.kpi.needsCmp')} chart={<Sparkline data={data.trend.needs} height={36} color="amber" />} onClick={() => { navigate(ROUTES.inbox) }} />
-            <KpiCard label={t('home.kpi.due')} value={dueSoon} comparison={t('home.kpi.dueCmp')} chart={<Sparkline data={data.trend.due} height={36} color="indigo" />} onClick={() => { navigate(ROUTES.planner) }} />
-            <KpiCard label={t('home.kpi.running')} value={data.running.length} comparison={t('home.kpi.runningCmp', { n: data.agents.length })} chart={<Sparkline data={data.trend.activity} height={36} color="violet" />} onClick={() => { navigate(ROUTES.workforce) }} />
-            <KpiCard label={t('home.kpi.signals')} value={data.newStories} comparison={t('home.kpi.signalsCmp')} chart={<Sparkline data={data.trend.signals} height={36} color="sky" />} onClick={() => { navigate(ROUTES.signals) }} />
+            <KpiCard label={t('home.kpi.needs')} value={data.needs.length} icon={<IconCheck size={14} />} delta={{ text: needsDelta > 0 ? t('home.kpi.up', { n: needsDelta }) : t('home.kpi.flat'), tone: needsDelta > 0 ? 'bad' : 'neutral', ...(needsDelta > 0 ? { direction: 'up' as const } : {}) }} comparison={t('home.kpi.needsCmp')} chart={<Sparkline data={data.trend.needs} height={36} color="amber" />} onClick={() => { openPeek(ROUTES.inbox) }} />
+            <KpiCard label={t('home.kpi.due')} value={dueSoon} comparison={t('home.kpi.dueCmp')} chart={<Sparkline data={data.trend.due} height={36} color="indigo" />} onClick={() => { openPeek(ROUTES.planner) }} />
+            <KpiCard label={t('home.kpi.running')} value={data.running.length} comparison={t('home.kpi.runningCmp', { n: data.agents.length })} chart={<Sparkline data={data.trend.activity} height={36} color="violet" />} onClick={() => { openPeek(ROUTES.org) }} />
+            <KpiCard label={lang === 'zh' ? '启用中自动化' : 'Active automations'} value={data.activeAutos} comparison={lang === 'zh' ? `共 ${data.automations.length} 条自动化` : `${data.automations.length} total`} chart={<Sparkline data={data.trend.autos} height={36} color="sky" />} onClick={() => { openPeek(ROUTES.automations) }} />
           </>
         )}
 
         <BentoCell span={2} bare>
           <Card className={css.fill ?? ''} padded={false}>
             <CardHeader title={t('home.needs.title')} subtitle={data.needs.length > 0 ? t('home.sub.summary', { needs: data.needs.length, running: data.running.length }) : undefined} leading={<IconCheck size={16} />}
-              actions={data.needs.length > 0 ? <Button variant="ghost" size="sm" onClick={() => { navigate(ROUTES.inbox) }}>{t('home.needs.all')}<IconArrowRight size={12} /></Button> : undefined} />
+              actions={data.needs.length > 0 ? <Button variant="ghost" size="sm" onClick={() => { openPeek(ROUTES.inbox) }}>{t('home.needs.all')}<IconArrowRight size={12} /></Button> : undefined} />
             {data.needs.length === 0 ? (
               <div className={css.cardPad}><EmptyState compact illustration="inbox-zero" title={t('home.needs.clear')} body={t('home.needs.clearBody')} /></div>
             ) : (
@@ -219,12 +221,12 @@ export function HomeScreen() {
                   const title = loc(i.title, lang)
                   return (
                     <li key={i.id} className={css.needRow}>
-                      <button type="button" className={css.needMainBtn} onClick={() => { navigate(`/inbox/${i.id}`) }}>
+                      <button type="button" className={css.needMainBtn} onClick={() => { openPeek(`/inbox/${i.id}`) }}>
                         <span className={css.needIcon}><Icon size={15} /></span>
                         <span className={css.needMain}><span className={css.needTitle}>{title}</span><span className={css.needSub}>{from ? `${loc(from.name, lang)} · ` : ''}{t('home.needs.waiting', { when: relativeTime(i.createdAt) })}</span></span>
                       </button>
                       {from && <Avatar kind={from.kind} name={loc(from.name, lang)} size={24} />}
-                      {DECISION_KINDS.has(i.kind) ? <Button className={css.needAct ?? ''} size="sm" variant="ghost" onClick={() => { void approve(i.id, title) }}>{t('home.needs.approve')}</Button> : <Button className={css.needAct ?? ''} size="sm" variant="ghost" onClick={() => { navigate(`/inbox/${i.id}`) }}>{t('home.needs.open')}</Button>}
+                      {DECISION_KINDS.has(i.kind) ? <Button className={css.needAct ?? ''} size="sm" variant="ghost" onClick={() => { void approve(i.id, title) }}>{t('home.needs.approve')}</Button> : <Button className={css.needAct ?? ''} size="sm" variant="ghost" onClick={() => { openPeek(`/inbox/${i.id}`) }}>{t('home.needs.open')}</Button>}
                     </li>
                   )
                 })}
@@ -236,8 +238,8 @@ export function HomeScreen() {
 
         <BentoCell span={2} bare>
           <Card className={css.fill ?? ''} padded={false}>
-            <CardHeader title={t('home.today.title')} subtitle={t('home.today.count', { n: planRows.length })} leading={<IconSparkle size={16} />} actions={<Button variant="ghost" size="sm" onClick={() => { navigate(ROUTES.planner) }}>{t('home.today.openPlanner')}<IconArrowRight size={12} /></Button>} />
-            {data.brief && <button type="button" className={css.brief} onClick={() => { navigate(`/inbox/${data.brief?.id ?? ''}`) }}><IconSparkle size={14} /><span><strong>{t('home.brief')}</strong> {loc(data.brief.summary, lang)}</span></button>}
+            <CardHeader title={t('home.today.title')} subtitle={t('home.today.count', { n: planRows.length })} leading={<IconSparkle size={16} />} actions={<Button variant="ghost" size="sm" onClick={() => { openPeek(ROUTES.planner) }}>{t('home.today.openPlanner')}<IconArrowRight size={12} /></Button>} />
+            {data.brief && <button type="button" className={css.brief} onClick={() => { openPeek(`/inbox/${data.brief?.id ?? ''}`) }}><IconSparkle size={14} /><span><strong>{t('home.brief')}</strong> {loc(data.brief.summary, lang)}</span></button>}
             {planRows.length === 0 ? <div className={css.cardPad}><EmptyState compact illustration="tasks" title={t('home.today.empty')} body={t('home.today.emptyBody')} /></div> : (
               <ol className={css.timeline}>
                 {planRows.map((r, idx) => (
@@ -247,13 +249,13 @@ export function HomeScreen() {
                     <span className={css.rail} aria-hidden="true" />
                     <span className={css.slot}>
                       {r.kind === 'task' && r.taskId ? <Checkbox checked={false} hideLabel label={t('home.today.markDone')} onChange={() => { void markDone(r.taskId ?? '', data.tasks.find((x) => x.id === r.taskId)?.key ?? '') }} /> : null}
-                      <button type="button" className={css.planTitle} onClick={() => { navigate(r.taskId ? `/work/task/${r.taskId}` : ROUTES.planner) }}>{r.title}<span>{r.range}</span></button>
+                      <button type="button" className={css.planTitle} onClick={() => { openPeek(r.taskId ? `/work/task/${r.taskId}` : ROUTES.planner) }}>{r.title}<span>{r.range}</span></button>
                     </span>
                   </li>
                 ))}
               </ol>
             )}
-            {data.proposals > 0 && <button type="button" className={css.proposal} onClick={() => { navigate(ROUTES.planner) }}><IconSparkle size={14} />{t('home.today.proposals', { n: data.proposals })}</button>}
+            {data.proposals > 0 && <button type="button" className={css.proposal} onClick={() => { openPeek(ROUTES.planner) }}><IconSparkle size={14} />{t('home.today.proposals', { n: data.proposals })}</button>}
           </Card>
         </BentoCell>
 
@@ -272,7 +274,7 @@ export function HomeScreen() {
                       <span className={css.agentMain}>
                         <span className={css.agentName}>{loc(a.name, lang)}{a.state === 'probation' && <StatusChip status="probation" label={t('home.agents.probation')} />}</span>
                         {task && task.run ? (
-                          <button type="button" className={css.agentTask} onClick={() => { navigate(`/work/task/${task.id}`) }}><span className={css.agentTaskText}>{loc(task.title, lang)}</span><span className={css.step}>{t('home.agents.step', { n: step, total })}</span></button>
+                          <button type="button" className={css.agentTask} onClick={() => { openPeek(`/work/task/${task.id}`) }}><span className={css.agentTaskText}>{loc(task.title, lang)}</span><span className={css.step}>{t('home.agents.step', { n: step, total })}</span></button>
                         ) : <span className={css.agentIdle}>{t('home.agents.idle')}</span>}
                         {task && task.run && <ProgressBar value={(step / Math.max(1, total)) * 100} label={t('home.agents.step', { n: step, total })} />}
                       </span>
@@ -292,7 +294,7 @@ export function HomeScreen() {
 
         <BentoCell bare>
           <Card className={css.fill ?? ''} padded={false}>
-            <CardHeader title={t('home.goals.title')} actions={<Button variant="ghost" size="sm" iconOnly aria-label={t('home.goals.all')} icon={<IconArrowRight size={14} />} onClick={() => { navigate(ROUTES.goals) }} />} />
+            <CardHeader title={t('home.goals.title')} actions={<Button variant="ghost" size="sm" iconOnly aria-label={t('home.goals.all')} icon={<IconArrowRight size={14} />} onClick={() => { openPeek(ROUTES.goals) }} />} />
             {data.objectives.length === 0 ? <div className={css.cardPad}><EmptyState compact illustration="goals" title={t('home.goals.empty')} body={t('home.goals.emptyBody')} /></div> : (
               <div className={css.goals}>
                 <RadialProgress value={goalPct} size={132} thickness={12} from="indigo" to="violet" caption={t('home.goals.avg')} ariaLabel={`${t('home.goals.title')}: ${goalPct}%`} />
@@ -306,10 +308,10 @@ export function HomeScreen() {
 
         <BentoCell bare>
           <Card className={css.fill ?? ''} padded={false}>
-            <CardHeader title={t('home.signals.title')} actions={<Button variant="ghost" size="sm" iconOnly aria-label={t('home.signals.all')} icon={<IconArrowRight size={14} />} onClick={() => { navigate(ROUTES.signals) }} />} />
-            {data.stories.length === 0 ? <div className={css.cardPad}><EmptyState compact illustration="signals" title={t('home.signals.empty')} body={t('home.signals.emptyBody')} /></div> : (
-              <ul className={css.signals}>{data.stories.slice(0, 3).map((s) => (
-                <li key={s.id}><button type="button" onClick={() => { navigate(ROUTES.signals) }}><span className={css.sigIcon} data-sev={s.severity}><IconRadar size={13} /></span><span className={css.sigMain}><span className={css.sigTitle}>{loc(s.title, lang)}</span><span className={css.sigMeta}>{s.source} · {t('home.signals.relevance', { n: s.relevance })}</span></span></button></li>
+            <CardHeader title={lang === 'zh' ? '自动化' : 'Automations'} actions={<Button variant="ghost" size="sm" iconOnly aria-label={lang === 'zh' ? '查看自动化' : 'Open automations'} icon={<IconArrowRight size={14} />} onClick={() => { openPeek(ROUTES.automations) }} />} />
+            {data.automations.length === 0 ? <div className={css.cardPad}><EmptyState compact illustration="automations" title={lang === 'zh' ? '暂无自动化' : 'No automations'} body={lang === 'zh' ? '创建定时任务或触发规则。' : 'Create scheduled or rule automations.'} /></div> : (
+              <ul className={css.signals}>{data.automations.slice(0, 4).map((a) => (
+                <li key={a.id}><button type="button" onClick={() => { openPeek(ROUTES.automations) }}><span className={css.sigIcon} data-sev={a.enabled ? 'info' : 'watch'}><IconZap size={13} /></span><span className={css.sigMain}><span className={css.sigTitle}>{loc(a.name, lang)}</span><span className={css.sigMeta}>{loc(a.when, lang)}</span></span></button></li>
               ))}</ul>
             )}
           </Card>
@@ -318,7 +320,7 @@ export function HomeScreen() {
         {!blank && (
           <BentoCell span={4} bare>
             <Card padded={false}>
-              <CardHeader title={t('home.cost.title')} subtitle={t('home.cost.sub')} actions={<><span className={css.costTotal}>{t('home.cost.total', { v: f.money(Math.round(costTotal)) })}</span><Button variant="ghost" size="sm" onClick={() => { navigate(ROUTES.dashboards) }}>{t('home.cost.open')}<IconArrowRight size={12} /></Button></>} />
+              <CardHeader title={t('home.cost.title')} subtitle={t('home.cost.sub')} actions={<><span className={css.costTotal}>{t('home.cost.total', { v: f.money(Math.round(costTotal)) })}</span><Button variant="ghost" size="sm" onClick={() => { openPeek(ROUTES.dashboards) }}>{t('home.cost.open')}<IconArrowRight size={12} /></Button></>} />
               <div className={css.chartPad}>
                 <AreaChart height={200} categories={days} series={[{ id: 'now', label: t('home.cost.this'), data: costNow, color: 'indigo' }, { id: 'prev', label: t('home.cost.prev'), data: costPrev, color: 'slate', dashed: true }]} format={(v) => f.money(Math.round(v))} axisFormat={(v) => f.money(Math.round(v))} legend="top" />
               </div>

@@ -4,9 +4,11 @@ import { Avatar, Button, ConflictNotice, EmptyState, Field, IconAlertCircle, Ico
 import { actions, isRemoteError, useStore, type Priority, type Revision, type Task, type TaskPatch, type TaskStatus } from '../../store/index.ts'
 import { formatCurrency, loc, relativeTime, useLang, useT } from '../../i18n/index.ts'
 import { clearForcedState, useScreenState } from '../../app/screenState.tsx'
+import { closePeek } from '../../app/SidePeek.tsx'
 import { navigate } from '../../app/router.ts'
 import { toastUndo } from '../../app/undo.ts'
 import { ROUTES } from '../../app/routes.ts'
+import { openDirectMessage } from '../channels/dmHelper.ts'
 import { ActionMenu } from './ActionMenu.tsx'
 import { RunPanel } from '../../domain/ui-space/RunPanel.tsx'
 import { CHIP, PRIORITIES, dueOptions, effStatus, reportError, usePersonName, usePersonOptions, workHref } from './model.ts'
@@ -78,6 +80,19 @@ function Details({ task, save }: { task: Task; save: (p: TaskPatch) => Promise<b
           <Select value={task.projectId} onChange={(v) => { void commit({ projectId: v }) }} options={[{ value: '', label: t('work.noProject') }, ...projects.map((p) => ({ value: p.id, label: `${p.key} · ${loc(p.name, lang)}` }))]} />
         </Field>
       </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--ds-border)' }}>
+        <Button size="sm" variant="secondary" icon={<IconPlay size={12} />} onClick={() => { navigate(`/session/new?task=${task.id}`) }}>
+          {lang === 'zh' ? '在工作会话中执行' : 'Run in Work Session'}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => { navigate(ROUTES.chat) }}>
+          {lang === 'zh' ? '去频道讨论' : 'Discuss in Channel'}
+        </Button>
+        {task.assigneeId && (
+          <Button size="sm" variant="ghost" onClick={() => { openDirectMessage(task.assigneeId!) }}>
+            {lang === 'zh' ? `私聊 ${name(task.assigneeId)}` : `Message ${name(task.assigneeId)}`}
+          </Button>
+        )}
+      </div>
       </section>
       <section className={css.secCard}>
       <Field label={t('work.peek.description')}>
@@ -140,6 +155,81 @@ function History({ task }: { task: Task }) {
     </div>
   )
 }
+/** Clean inline Task detail/run/history view used directly inside `SidePeek` (`openPeek('/work/task/:id')`) with zero nested `<Sheet>`. */
+export function TaskPeekInline({ taskId }: { taskId: string | undefined }) {
+  const t = useT()
+  const lang = useLang()
+  const state = useScreenState()
+  const task = useStore((s) => s.c.tasks.find((x) => x.id === taskId))
+  const project = useStore((s) => s.c.projects.find((p) => p.id === task?.projectId))
+  const [tab, setTab] = useState<Tab>('details')
+  const [conflict, setConflict] = useState<TaskPatch | null>(null)
+  const save = useTaskSave((task ?? ({} as Task)), (p) => { setConflict(p) })
+
+  if (!task) {
+    return (
+      <div style={{ padding: 24 }}>
+        <EmptyState icon={<IconAlertCircle size={20} />} title={t('work.taskNotFound')} body={t('work.taskNotFoundBody')} />
+      </div>
+    )
+  }
+
+  const complete = async (): Promise<void> => {
+    try {
+      if (effStatus(task) === 'done' || task.status === 'cancelled') await actions.taskExt.reopen(task.id)
+      else await actions.space.transitionTask(task.id, 'done', task.revision)
+    } catch (e) { reportError(e) }
+  }
+
+  return (
+    <div style={{ padding: '18px 24px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <strong style={{ fontSize: 16 }}>{task.key}</strong>
+            <StatusChip status={CHIP[effStatus(task)]} label={t(`common.status_${effStatus(task)}`)} />
+          </div>
+          <span className={css.muted}>{project ? loc(project.name, lang) : t('work.noProject')}</span>
+        </div>
+        {!task.deletedAt && (
+          <Button variant="primary" size="sm" icon={<IconCheck size={14} />} onClick={() => { void complete() }}>
+            {effStatus(task) === 'done' || task.status === 'cancelled' ? t('work.peek.reopen') : t('work.peek.complete')}
+          </Button>
+        )}
+      </div>
+
+      {state === 'error' && <Notice tone="danger" title={t('common.errorTitle')}>{t('common.errorBody')}</Notice>}
+      {(conflict || state === 'conflict') && (
+        <ConflictNotice
+          title={t('common.conflictTitle')}
+          body={t('common.conflictBody')}
+          reloadLabel={t('common.reload')}
+          keepLabel={t('common.keepMine')}
+          onReload={() => { clearForcedState(); setConflict(null) }}
+          onKeepMine={() => { clearForcedState(); const p = conflict; setConflict(null); if (p && Object.keys(p).length) void save(p, true) }}
+        />
+      )}
+
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        label={t('work.title.peek')}
+        items={[
+          { value: 'details', label: t('work.tab.details') },
+          { value: 'run', label: t('work.tab.run') },
+          { value: 'history', label: t('work.tab.history') },
+        ]}
+      />
+      <div role="tabpanel">
+        {tab === 'details' && <Details task={task} save={save} />}
+        {tab === 'run' && <RunPanel task={task} />}
+        {tab === 'history' && <History task={task} />}
+      </div>
+    </div>
+  )
+}
+void closePeek
+
 export function TaskPeek({ taskId }: { taskId: string | undefined }) {
   const t = useT()
   const lang = useLang()

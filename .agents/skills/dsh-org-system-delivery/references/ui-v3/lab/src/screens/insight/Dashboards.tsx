@@ -10,6 +10,7 @@ import { actions, useStore, store, type DashCard, type DashChartKind, type Dashb
 import { loc, relativeTime, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
+import { openPeek } from '../../app/SidePeek.tsx'
 import { navigate } from '../../app/router.ts'
 import { clearForcedState } from '../../app/screenState.tsx'
 import { toastUndo } from '../../app/undo.ts'
@@ -31,7 +32,6 @@ function useLiveMetrics() {
   const spaceId = useStore((s) => s.currentSpaceId)
   const tasks = useStore((s) => s.c.tasks)
   const residents = useStore((s) => s.c.residents)
-  const stories = useStore((s) => s.c.stories)
   const objectives = useStore((s) => s.c.objectives)
   const automations = useStore((s) => s.c.automations)
 
@@ -43,10 +43,6 @@ function useLiveMetrics() {
     const spRes = residents.filter((r) => r.spaceId === spaceId && !r.deletedAt && r.state !== 'archived')
     const agentSpend = Math.round(spRes.reduce((acc, r) => acc + r.stats.cost, 0))
     const agentBudget = Math.round(spRes.reduce((acc, r) => acc + r.budget, 0))
-
-    const spStories = stories.filter((st) => st.spaceId === spaceId && !st.deletedAt)
-    const urgentSignals = spStories.filter((st) => st.severity === 'urgent').length
-    const linkedSignals = spStories.filter((st) => Boolean(st.taskId)).length
 
     const spGoals = objectives.filter((o) => o.spaceId === spaceId && !o.deletedAt)
     const krPcts = spGoals.flatMap((o) => o.krs.map((k) => {
@@ -68,30 +64,28 @@ function useLiveMetrics() {
       agentCount: spRes.length,
       agentNamesEn: spRes.slice(0, 5).map((r) => (typeof r.name === 'string' ? r.name : r.name.en)),
       agentNamesZh: spRes.slice(0, 5).map((r) => (typeof r.name === 'string' ? r.name : r.name.zh)),
-      urgentSignals,
-      totalSignals: spStories.length,
-      linkedSignals,
       goalsAvg,
       goalsAtRisk,
       goalsTotal: spGoals.length,
       autoActive,
+      autoTotal: spAuto.length,
     }
-  }, [spaceId, tasks, residents, stories, objectives, automations])
+  }, [spaceId, tasks, residents, objectives, automations])
 }
 
 /** Metric sources a card can show; key workspace metrics pull live values from the store. */
 const SOURCES: { id: string; en: string; zh: string; unit: string; base: number; stat: string; partsEn: string[]; partsZh: string[] }[] = [
   { id: 'tasks', en: 'Tasks done', zh: '已完成任务', unit: '', base: 6, stat: '9', partsEn: ['Atlas 2.0', 'Billing', 'Research', 'Q4 close', 'Growth'], partsZh: ['Atlas 2.0', '计费', '客户研究', 'Q4 结账', '增长'] },
   { id: 'spend', en: 'Agent spend', zh: '智能体开销', unit: '$', base: 40, stat: '$440', partsEn: NAMES_EN, partsZh: NAMES_ZH },
-  { id: 'signals', en: 'Active signals', zh: '活跃信号', unit: '', base: 8, stat: '8', partsEn: ['Urgent', 'Watch', 'Info', 'Converted', 'Saved'], partsZh: ['紧急', '关注', '信息', '已转任务', '已收藏'] },
+  { id: 'automations', en: 'Active automations', zh: '启用中自动化', unit: '', base: 5, stat: '5', partsEn: ['Schedules', 'Rules', 'Approvals', 'Paused', 'Completed'], partsZh: ['定时任务', '触发规则', '待审批', '已暂停', '已完成'] },
   { id: 'goals', en: 'Goal completion', zh: '目标平均进度', unit: '%', base: 62, stat: '62%', partsEn: ['On track', 'At risk', 'Off track', 'Completed', 'New'], partsZh: ['正常推进', '存在风险', '已偏离', '已完成', '新建'] },
   { id: 'signups', en: 'Qualified signups', zh: '合格注册', unit: '', base: 150, stat: '175', partsEn: ['Content', 'Partners', 'Direct', 'Referral', 'Paid'], partsZh: ['内容', '合作伙伴', '直接访问', '推荐', '付费'] },
 ]
 
 function drillRouteForCard(title: string): string | undefined {
-  if (/spend|cost|budget|开销|成本|预算/i.test(title)) return ROUTES.members
+  if (/spend|cost|budget|开销|成本|预算/i.test(title)) return ROUTES.org
   if (/task|bug|build|任务|缺陷|构建/i.test(title)) return ROUTES.work
-  if (/signal|alert|信号|告警/i.test(title)) return ROUTES.signals
+  if (/auto|schedule|rule|自动化|定时/i.test(title)) return ROUTES.automations
   if (/goal|okr|target|目标/i.test(title)) return ROUTES.goals
   return undefined
 }
@@ -110,7 +104,7 @@ function AddCard({ open, onClose, onAdd }: { open: boolean; onClose: () => void;
   const source = useMemo(() => {
     if (baseSource.id === 'tasks') return { ...baseSource, stat: String(live.tasksDone), base: Math.max(2, live.tasksDone) }
     if (baseSource.id === 'spend') return { ...baseSource, stat: `$${live.agentSpend}`, base: Math.max(10, Math.round(live.agentSpend / 10)), partsEn: live.agentNamesEn.length ? live.agentNamesEn : NAMES_EN, partsZh: live.agentNamesZh.length ? live.agentNamesZh : NAMES_ZH }
-    if (baseSource.id === 'signals') return { ...baseSource, stat: String(live.totalSignals), base: Math.max(2, live.totalSignals) }
+    if (baseSource.id === 'automations') return { ...baseSource, stat: String(live.autoActive), base: Math.max(2, live.autoActive) }
     if (baseSource.id === 'goals') return { ...baseSource, stat: `${live.goalsAvg}%`, base: Math.max(10, live.goalsAvg) }
     return baseSource
   }, [baseSource, live])
@@ -194,7 +188,7 @@ function DashCell({ c, i, span, actions, arrange }: { c: DashCard; i: number; sp
           title={loc(c.title, lang)}
           actions={arrange ? actions : (
             <span className={css.cardHeadRight}>
-              {drillTo && <Button size="sm" variant="ghost" onClick={() => { navigate(drillTo) }}>{lang === 'zh' ? '下钻查看' : 'Drill down'}</Button>}
+              {drillTo && <Button size="sm" variant="ghost" onClick={() => { openPeek(drillTo) }}>{lang === 'zh' ? '侧栏查看' : 'Peek'}</Button>}
               <span className={css.kindChip}>{t('dash.type.' + kind)}</span>
             </span>
           )}
@@ -228,7 +222,7 @@ function Detail({ id }: { id: string }) {
       const label = loc(c.title, lang)
       if (/spend|cost|开销|成本/i.test(label)) return { ...c, value: `$${live.agentSpend}` }
       if (/task|任务/i.test(label)) return { ...c, value: String(live.tasksDone) }
-      if (/signal|信号/i.test(label)) return { ...c, value: String(live.totalSignals) }
+      if (/auto|自动化/i.test(label)) return { ...c, value: String(live.autoActive) }
       if (/goal|目标/i.test(label)) return { ...c, value: `${live.goalsAvg}%` }
       return c
     })
@@ -332,28 +326,28 @@ export function Dashboards({ params }: ScreenProps) {
         empty={<EmptyState illustration="dashboards" title={t('dash.empty.title')} body={t('dash.empty.body')} primary={newBtn} />}>
         <section className={css.liveSection} aria-label={zh ? '实时运营总览' : 'Live operations pulse'}>
           <div className={css.liveHead}>
-            <span className={css.liveTitle}>{zh ? '空间实时指标（点击下钻）' : 'Live workspace pulse (click to drill down)'}</span>
-            <span className={css.liveHint}>{zh ? '与工作、组织、目标和信号数据实时同步' : 'Synced live with Work, Org, Goals & Signals'}</span>
+            <span className={css.liveTitle}>{zh ? '空间实时指标（点击在侧栏预览）' : 'Live workspace pulse (click to peek)'}</span>
+            <span className={css.liveHint}>{zh ? '与项目、组织、目标和自动化数据实时同步' : 'Synced live with Work, Org, Goals & Automations'}</span>
           </div>
           <BentoGrid columns={4}>
             <BentoCell bare>
-              <button type="button" className={css.drillCard} onClick={() => { navigate(ROUTES.work) }}>
-                <KpiCard label={zh ? '任务完成进度' : 'Tasks completed'} value={live.tasksDone} unit={`/ ${live.tasksTotal}`} comparison={zh ? `${live.tasksOpen} 项进行中 · 点击查看工作` : `${live.tasksOpen} open · Open Work`} />
+              <button type="button" className={css.drillCard} onClick={() => { openPeek(ROUTES.work) }}>
+                <KpiCard label={zh ? '任务完成进度' : 'Tasks completed'} value={live.tasksDone} unit={`/ ${live.tasksTotal}`} comparison={zh ? `${live.tasksOpen} 项进行中 · 侧栏查看` : `${live.tasksOpen} open · Peek Work`} />
               </button>
             </BentoCell>
             <BentoCell bare>
-              <button type="button" className={css.drillCard} onClick={() => { navigate(ROUTES.members) }}>
+              <button type="button" className={css.drillCard} onClick={() => { openPeek(ROUTES.org) }}>
                 <KpiCard label={zh ? '智能体月度开销' : 'Agent monthly spend'} value={f.money(live.agentSpend)} comparison={zh ? `预算上限 ${f.money(live.agentBudget)} · ${live.agentCount} 名智能体` : `Budget ${f.money(live.agentBudget)} · ${live.agentCount} agents`} />
               </button>
             </BentoCell>
             <BentoCell bare>
-              <button type="button" className={css.drillCard} onClick={() => { navigate(ROUTES.goals) }}>
+              <button type="button" className={css.drillCard} onClick={() => { openPeek(ROUTES.goals) }}>
                 <KpiCard label={zh ? '目标平均进度' : 'Goal completion'} value={live.goalsAvg} unit="%" delta={live.goalsAtRisk > 0 ? { text: zh ? `${live.goalsAtRisk} 项有风险` : `${live.goalsAtRisk} at risk`, tone: 'bad' } : { text: zh ? '全部正常' : 'All on track', tone: 'good' }} comparison={zh ? `共 ${live.goalsTotal} 项季度目标` : `${live.goalsTotal} objectives`} />
               </button>
             </BentoCell>
             <BentoCell bare>
-              <button type="button" className={css.drillCard} onClick={() => { navigate(ROUTES.signals) }}>
-                <KpiCard label={zh ? '紧急信号待处理' : 'Urgent signals'} value={live.urgentSignals} unit={`/ ${live.totalSignals}`} delta={live.urgentSignals > 0 ? { text: zh ? '需关注' : 'Needs triage', tone: 'bad' } : { text: zh ? '平稳' : 'Calm', tone: 'good' }} comparison={zh ? `${live.linkedSignals} 条已转任务` : `${live.linkedSignals} converted to tasks`} />
+              <button type="button" className={css.drillCard} onClick={() => { openPeek(ROUTES.automations) }}>
+                <KpiCard label={zh ? '启用中自动化' : 'Active automations'} value={live.autoActive} unit={`/ ${live.autoTotal}`} comparison={zh ? '点击侧栏查看定时任务与规则' : 'Peek schedules & rules'} />
               </button>
             </BentoCell>
           </BentoGrid>

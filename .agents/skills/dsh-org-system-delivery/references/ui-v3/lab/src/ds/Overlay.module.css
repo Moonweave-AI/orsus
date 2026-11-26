@@ -24,8 +24,7 @@
 .scrim {
   position: absolute;
   inset: 0;
-  background: var(--dsw-alias-bg-mask-1);
-  backdrop-filter: blur(2px);
+  background: rgba(15, 23, 42, 0.16);
   opacity: 0;
   transition: opacity 210ms var(--dsx-ease-standard);
 }
@@ -41,11 +40,23 @@
   height: 100%;
   background: var(--dsx-raised);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsx-elevation-dialog), var(--dsx-sh-inset);
-  border-radius: var(--dsw-radius-xl) 0 0 var(--dsw-radius-xl);
+  border-left: 1px solid var(--dsx-hairline);
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.22);
+  border-radius: 0;
   transform: translateX(32px);
   opacity: 0;
   transition: transform 210ms var(--dsx-ease-standard), opacity 210ms var(--dsx-ease-standard);
+}
+
+.inPeekSheet {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--dsx-surface);
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
 }
 
 .sheetRoot[data-shown] .sheet {

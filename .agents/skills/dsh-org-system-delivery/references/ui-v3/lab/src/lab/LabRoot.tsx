@@ -23,7 +23,7 @@ export function LabRoot() {
   const lang = useLang()
   const prefs = usePrefs()
   const bus = useLabBus()
-  const [indexOpen, setIndexOpen] = useState(true)
+  const [indexOpen, setIndexOpen] = useState(false)
   useEffect(() => bindPrefs(document), [])
   const screen = getScreen(bus.screenId)
   const labels = { close: t('common.close'), search: t('common.search'), cancel: t('common.cancel'), confirm: t('common.confirm') }

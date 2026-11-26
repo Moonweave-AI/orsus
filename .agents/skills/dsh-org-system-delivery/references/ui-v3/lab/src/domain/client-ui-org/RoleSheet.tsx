@@ -1,21 +1,30 @@
-/** Role drawer (E3): add role, assign a holder (human or agent), hand off, end assignment (role becomes a vacancy, undoable). */
-import { useState } from 'react'
+/** In-place Role drawer: add role, assign a holder (human or agent), hand off, or unbind (zero route jumps). */
+import { useEffect, useState } from 'react'
 import { Avatar, Button, Dialog, EmptyState, Field, MemberPicker, Segmented, Select, Sheet, SkeletonRows, StatusChip, TextArea, TextInput, Timeline, toast } from '../../ds/index.ts'
 import { loc, relativeTime, useLang, useT } from '../../i18n/index.ts'
 import { actions, type Id } from '../../store/index.ts'
 import { StateGate } from '../../app/StateGate.tsx'
 import { clearForcedState } from '../../app/screenState.tsx'
-import { navigate } from '../../app/router.ts'
-import { RES_CHIP, hireRoute, reportError, useOrgData, usePersonOptions } from './model.ts'
+import { RES_CHIP, reportError, useOrgData, usePersonOptions } from './model.ts'
 import './i18n.ts'
 import css from './org.module.css'
 
-function RoleForm({ onDone, onCancel }: { onDone: (id: Id) => void; onCancel: () => void }) {
+function RoleForm({
+  defaultCircleId,
+  onDone,
+  onCancel,
+}: {
+  defaultCircleId?: string | undefined
+  onDone: (id: Id) => void
+  onCancel: () => void
+}) {
   const t = useT()
   const lang = useLang()
   const { circles } = useOrgData()
-  const q = new URLSearchParams(location.hash.split('?')[1] ?? '')
-  const [circleId, setCircleId] = useState(q.get('circle') ?? circles[0]?.id ?? '')
+  const [circleId, setCircleId] = useState(defaultCircleId ?? circles[0]?.id ?? '')
+  useEffect(() => {
+    if (defaultCircleId) setCircleId(defaultCircleId)
+  }, [defaultCircleId])
   const [name, setName] = useState('')
   const [purpose, setPurpose] = useState('')
   const [kind, setKind] = useState<'standing' | 'temporary'>('standing')
@@ -57,7 +66,19 @@ function PickDialog({ open, onClose, title, body, confirmLabel, exclude, onPick 
   )
 }
 
-function RoleDetail({ id, onClose }: { id: Id; onClose: () => void }) {
+function RoleDetail({
+  id,
+  onClose,
+  onNewAgentForRole,
+  onOpenAgent,
+  onOpenMember,
+}: {
+  id: Id
+  onClose: () => void
+  onNewAgentForRole: (roleId: Id) => void
+  onOpenAgent: (agentId: Id) => void
+  onOpenMember: (memberId: Id) => void
+}) {
   const t = useT()
   const lang = useLang()
   const data = useOrgData()
@@ -87,7 +108,7 @@ function RoleDetail({ id, onClose }: { id: Id; onClose: () => void }) {
             <strong>{t('org.vacant')}</strong>
             <span className={css.muted}>{t('org.role.vacantBody')}</span>
             <div className={css.btnRow}>
-              <Button variant="accent" onClick={() => { navigate(hireRoute(id, v.role.circleId)) }}>{t('org.hireAgent')}</Button>
+              <Button variant="accent" onClick={() => { onNewAgentForRole(id) }}>{t('org.hireAgent')}</Button>
               <Button onClick={() => { setDlg('assign') }}>{t('org.role.assign')}</Button>
             </div>
           </div>
@@ -95,7 +116,13 @@ function RoleDetail({ id, onClose }: { id: Id; onClose: () => void }) {
           <div key={h.assignment.id} className={css.holderCard}>
             <Avatar kind={h.kind} name={loc(h.name, lang)} size={40} />
             <div className={css.holderCardText}>
-              <button type="button" className={css.linkBtn} onClick={() => { if (h.kind === 'agent') navigate(`/resident/${h.id}`) }} disabled={h.kind === 'human'}>{loc(h.name, lang)}</button>
+              <button
+                type="button"
+                className={css.linkBtn}
+                onClick={() => { if (h.kind === 'agent') onOpenAgent(h.id); else onOpenMember(h.id) }}
+              >
+                {loc(h.name, lang)}
+              </button>
               <span className={css.muted}>{h.kind === 'agent' ? t('org.agent') : loc(h.member?.title ?? '', lang)} · {t('org.role.since', { when: relativeTime(h.assignment.since, lang) })}</span>
               {h.resident && <StatusChip status={RES_CHIP[h.resident.state]} label={t(`org.state.${h.resident.state}`)} />}
             </div>
@@ -114,8 +141,25 @@ function RoleDetail({ id, onClose }: { id: Id; onClose: () => void }) {
   )
 }
 
-/** @param props.mode - `new` form, `view` detail, or null when closed. */
-export function RoleSheet({ mode, id, onClose }: { mode: 'new' | 'view' | null; id: Id | undefined; onClose: () => void }) {
+export function RoleSheet({
+  mode,
+  id,
+  defaultCircleId,
+  onClose,
+  onSelectRole,
+  onNewAgentForRole,
+  onOpenAgent,
+  onOpenMember,
+}: {
+  mode: 'new' | 'view' | null
+  id: Id | undefined
+  defaultCircleId?: string | undefined
+  onClose: () => void
+  onSelectRole: (roleId: Id) => void
+  onNewAgentForRole: (roleId: Id) => void
+  onOpenAgent: (agentId: Id) => void
+  onOpenMember: (memberId: Id) => void
+}) {
   const t = useT()
   const lang = useLang()
   const data = useOrgData()
@@ -123,7 +167,11 @@ export function RoleSheet({ mode, id, onClose }: { mode: 'new' | 'view' | null; 
   return (
     <Sheet open={mode !== null} onClose={onClose} title={mode === 'new' ? t('org.role.newTitle') : v ? loc(v.role.name, lang) : t('org.role.title')} subtitle={mode === 'new' ? t('org.role.newSubtitle') : t('org.role.title')} width={480}>
       <StateGate skeleton={<SkeletonRows rows={5} label={t('common.loading')} />} empty={<EmptyState compact title={t('org.role.gone')} />} isEmpty={false} onRetry={clearForcedState} onReload={clearForcedState} onKeepMine={clearForcedState} whoCanGrant={t('org.who')}>
-        {mode === 'new' ? <RoleForm onDone={(rid) => { navigate(`/org/role/${rid}`) }} onCancel={onClose} /> : mode === 'view' && id ? <RoleDetail id={id} onClose={onClose} /> : null}
+        {mode === 'new'
+          ? <RoleForm defaultCircleId={defaultCircleId} onDone={(rid) => { onSelectRole(rid) }} onCancel={onClose} />
+          : mode === 'view' && id
+            ? <RoleDetail id={id} onClose={onClose} onNewAgentForRole={onNewAgentForRole} onOpenAgent={onOpenAgent} onOpenMember={onOpenMember} />
+            : null}
       </StateGate>
     </Sheet>
   )

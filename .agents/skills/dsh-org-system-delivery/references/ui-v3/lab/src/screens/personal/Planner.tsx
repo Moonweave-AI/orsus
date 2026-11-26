@@ -9,7 +9,7 @@ import { actions, isRemoteError, usePeople, useStore, type Task } from '../../st
 import { formatDate, loc, locale, useFormat, useLang, useT } from '../../i18n/index.ts'
 import { Page } from '../../app/Page.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
-import { navigate } from '../../app/router.ts'
+import { openPeek } from '../../app/SidePeek.tsx'
 import { clearForcedState } from '../../app/screenState.tsx'
 import { toastUndo } from '../../app/undo.ts'
 import type { ScreenProps } from '../../app/registry.ts'
@@ -105,7 +105,7 @@ function BlockSheet({ draft, days, onClose, onSave, onDelete }: { draft: Draft |
             <Field label={t('planner.block.start')}><Select value={String(d.start)} onChange={(v) => { const s = Number(v); setD({ ...d, start: s, end: d.end <= s ? Math.min(s + 60, 22 * 60) : d.end }) }} options={opts} /></Field>
             <Field label={t('planner.block.end')} error={endErr}><Select value={String(d.end)} invalid={endErr != null} onChange={(v) => { setD({ ...d, end: Number(v) }) }} options={opts} /></Field>
           </div>
-          {d.taskId && <Button variant="ghost" onClick={() => { navigate(`/work/task/${d.taskId ?? ''}`) }}>{t('planner.block.openTask')}</Button>}
+          {d.taskId && <Button variant="ghost" onClick={() => { onClose(); openPeek(`/work/task/${d.taskId ?? ''}`) }}>{t('planner.block.openTask')}</Button>}
           <button type="submit" hidden />
         </form>
       )}
@@ -126,18 +126,35 @@ export function PlannerScreen(_props: ScreenProps) {
   const allBlocks = useStore((s) => s.c.blocks)
   const allTasks = useStore((s) => s.c.tasks)
   const [anchor, setAnchor] = useState(() => dayStart(Date.now()))
-  const [viewPick, setViewPick] = useState<'week' | 'day'>('week')
+  const [viewPick, setViewPick] = useState<'month' | 'week' | 'day'>('week')
   const [drag, setDrag] = useState<{ id: string; start: number; end: number } | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [dropDay, setDropDay] = useState<number | null>(null)
   const daysRef = useRef<HTMLDivElement>(null)
-  const view = narrow ? 'day' : viewPick
+  const view = narrow && viewPick === 'week' ? 'day' : viewPick
   useEffect(() => { const i = setInterval(() => { setNow(Date.now()) }, 60_000); return () => { clearInterval(i) } }, [])
 
   const blocks = useMemo(() => (allBlocks ?? []).filter((b) => b.spaceId === spaceId && !b.deletedAt).map((b) => (drag && drag.id === b.id ? { ...b, start: drag.start, end: drag.end } : b)), [allBlocks, spaceId, drag])
+
+  const monthCells = useMemo(() => {
+    const ad = new Date(anchor)
+    const firstOfMonth = new Date(ad.getFullYear(), ad.getMonth(), 1).getTime()
+    const lastOfMonth = new Date(ad.getFullYear(), ad.getMonth() + 1, 0).getTime()
+    const gridStart = weekStart(firstOfMonth, weekStartsOn)
+    const out: { ts: number; inMonth: boolean; ymd: string }[] = []
+    for (let i = 0; i < 42; i++) {
+      const ts = addDays(gridStart, i)
+      if (i >= 35 && ts > lastOfMonth && i % 7 === 0) break
+      const dt = new Date(ts)
+      const ymd = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+      out.push({ ts, inMonth: dt.getMonth() === ad.getMonth(), ymd })
+    }
+    return out
+  }, [anchor, weekStartsOn])
+
   const first = view === 'week' ? weekStart(anchor, weekStartsOn) : anchor
-  const days = useMemo(() => Array.from({ length: view === 'week' ? 7 : 1 }, (_, i) => addDays(first, i)), [first, view])
+  const days = useMemo(() => (view === 'month' ? monthCells.map((c) => c.ts) : Array.from({ length: view === 'week' ? 7 : 1 }, (_, i) => addDays(first, i))), [first, view, monthCells])
   const today = dayStart(now)
   const inRange = blocks.filter((b) => b.start >= days[0]! && b.start < addDays(days[days.length - 1]!, 1))
   const scheduled = blocks.filter((b) => b.state === 'scheduled')
@@ -242,9 +259,122 @@ export function PlannerScreen(_props: ScreenProps) {
     return atMinutes(day, Math.min(Math.max(snap(((e.clientY - r.top) / ROW) * 60 + H0 * 60), H0 * 60), (H1 - 1) * 60))
   }
 
-  const step = (dir: -1 | 1): void => { setAnchor(addDays(anchor, dir * (view === 'week' ? 7 : 1))) }
-  const range = view === 'week' ? t('planner.range', { from: formatDate(days[0]!, 'monthDay'), to: formatDate(days[6]!, 'monthDay') }) : formatDate(days[0]!, 'long')
+  const step = (dir: -1 | 1): void => {
+    if (view === 'month') {
+      const d = new Date(anchor)
+      d.setDate(1)
+      d.setMonth(d.getMonth() + dir)
+      setAnchor(dayStart(d.getTime()))
+      return
+    }
+    setAnchor(addDays(anchor, dir * (view === 'week' ? 7 : 1)))
+  }
+  const monthFmt = new Intl.DateTimeFormat(locale(lang), { year: 'numeric', month: 'long' })
+  const range = view === 'month'
+    ? monthFmt.format(anchor)
+    : view === 'week'
+      ? t('planner.range', { from: formatDate(days[0]!, 'monthDay'), to: formatDate(days[6]!, 'monthDay') })
+      : formatDate(days[0]!, 'long')
   const wk = new Intl.DateTimeFormat(locale(lang), { weekday: 'short' })
+
+  const spaceTasks = useMemo(
+    () => allTasks.filter((x) => x.spaceId === spaceId && !x.deletedAt && x.status !== 'cancelled'),
+    [allTasks, spaceId],
+  )
+
+  const monthView = (
+    <Card className={css.gridWrap ?? ''} padded={false}>
+      <div className={css.monthHeads}>
+        {monthCells.slice(0, 7).map((c) => (
+          <div key={c.ts} className={css.monthHead}>{wk.format(c.ts)}</div>
+        ))}
+      </div>
+      <div className={css.monthGrid} role="grid" aria-label={range}>
+        {monthCells.map((cell) => {
+          const dayBlocks = blocks
+            .filter((b) => b.start >= cell.ts && b.start < addDays(cell.ts, 1))
+            .sort((a, b) => a.start - b.start)
+          const dueTasks = spaceTasks.filter((tk) => tk.due === cell.ymd)
+          const totalItems = dayBlocks.length + dueTasks.length
+          const shownBlocks = dayBlocks.slice(0, 3)
+          const remainSlots = Math.max(0, 3 - shownBlocks.length)
+          const shownDue = dueTasks.slice(0, remainSlots)
+          const hiddenCount = totalItems - shownBlocks.length - shownDue.length
+          return (
+            <div
+              key={cell.ts}
+              className={cx(css.monthCell, dropDay === cell.ts && css.colDrop)}
+              data-outside={!cell.inMonth || undefined}
+              data-today={cell.ts === today || undefined}
+              onDragOver={(e) => { if (e.dataTransfer.types.includes('text/plain')) { e.preventDefault(); setDropDay(cell.ts) } }}
+              onDragLeave={() => { setDropDay(null) }}
+              onDrop={(e) => {
+                e.preventDefault()
+                setDropDay(null)
+                const tid = e.dataTransfer.getData('text/plain')
+                const task = tray.find((x) => x.id === tid)
+                if (task) void scheduleFromTray(task, cell.ts)
+              }}
+            >
+              <div className={css.monthCellTop}>
+                <button
+                  type="button"
+                  className={css.monthDayBtn}
+                  onClick={() => { setAnchor(cell.ts); setViewPick('day') }}
+                  title={lang === 'zh' ? '切换到该日视图' : 'Open day view'}
+                >
+                  {new Date(cell.ts).getDate()}
+                </button>
+                <button
+                  type="button"
+                  className={css.monthAddBtn}
+                  aria-label={t('planner.block.new')}
+                  onClick={() => { openNew(cell.ts, 9 * 60) }}
+                >
+                  +
+                </button>
+              </div>
+              <div className={css.monthItems}>
+                {shownBlocks.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={css.monthPill}
+                    style={{ '--hue': `var(--dsx-cat-${hueOf(b)})` } as React.CSSProperties}
+                    onClick={() => { openEdit(b) }}
+                  >
+                    <span className={css.monthPillTime}>{formatDate(b.start, 'time')}</span>
+                    <span className={css.monthPillText}>{loc(b.title, lang)}</span>
+                  </button>
+                ))}
+                {shownDue.map((tk) => (
+                  <button
+                    key={tk.id}
+                    type="button"
+                    className={css.monthPill}
+                    style={{ '--hue': 'var(--dsx-cat-amber)' } as React.CSSProperties}
+                    onClick={() => { openPeek(`/work/task/${tk.id}`) }}
+                  >
+                    <span className={css.monthPillTime}>{tk.key}</span>
+                    <span className={css.monthPillText}>{loc(tk.title, lang)}</span>
+                  </button>
+                ))}
+                {hiddenCount > 0 && (
+                  <button
+                    type="button"
+                    className={css.monthMore}
+                    onClick={() => { setAnchor(cell.ts); setViewPick('day') }}
+                  >
+                    {lang === 'zh' ? `还有 ${hiddenCount} 项…` : `+${hiddenCount} more…`}
+                  </button>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </Card>
+  )
 
   const grid = (
     <Card className={css.gridWrap ?? ''} padded={false}>
@@ -331,7 +461,16 @@ export function PlannerScreen(_props: ScreenProps) {
   return (
     <Page title={t('planner.title')} subtitle={range} width="wide"
       actions={<>
-        {!narrow && <Segmented options={[{ value: 'week', label: t('planner.view.week') }, { value: 'day', label: t('planner.view.day') }]} value={view} onChange={(v) => { setViewPick(v) }} label={t('planner.view')} />}
+        <Segmented
+          options={[
+            { value: 'month', label: lang === 'zh' ? '月' : 'Month' },
+            { value: 'week', label: t('planner.view.week') },
+            { value: 'day', label: t('planner.view.day') },
+          ]}
+          value={view}
+          onChange={(v) => { setViewPick(v) }}
+          label={t('planner.view')}
+        />
         <Button iconOnly variant="ghost" icon={<IconChevronLeft size={16} />} aria-label={t('planner.prev')} onClick={() => { step(-1) }} />
         <Button onClick={() => { setAnchor(dayStart(Date.now())) }}>{t('planner.today')}</Button>
         <Button iconOnly variant="ghost" icon={<IconChevronRight size={16} />} aria-label={t('planner.next')} onClick={() => { step(1) }} />
@@ -341,8 +480,8 @@ export function PlannerScreen(_props: ScreenProps) {
         {firstPair && <Notice tone="warn" title={t('planner.conflict.title')} action={<Button size="sm" onClick={() => { void resolve(firstPair[1], firstPair[0]) }}>{t('planner.conflict.resolve', { b: loc(firstPair[1].title, lang) })}</Button>}>{t('planner.conflict.body', { a: loc(firstPair[0].title, lang), b: loc(firstPair[1].title, lang), day: formatDate(firstPair[0].start, 'long') })}</Notice>}
         <div className={css.layout}>
           <div className={css.main}>
-            {inRange.length === 0 && <p className={css.muted}>{t('planner.empty.week')}. {t('planner.empty.weekBody')}</p>}
-            {grid}
+            {view !== 'month' && inRange.length === 0 && <p className={css.muted}>{t('planner.empty.week')}. {t('planner.empty.weekBody')}</p>}
+            {view === 'month' ? monthView : grid}
           </div>
           {side}
         </div>

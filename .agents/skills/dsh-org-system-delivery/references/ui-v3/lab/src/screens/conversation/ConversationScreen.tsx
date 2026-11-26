@@ -14,13 +14,13 @@ import { ChatView, type Speaker } from '../../domain/ui-chat/ChatView.tsx'
 import { ApprovalPanel } from '../../domain/ui-approval/ApprovalPanel.tsx'
 import { QuestionComposer } from '../../domain/ui-user-questions/QuestionComposer.tsx'
 import { PlanReviewPanel } from '../../domain/ui-user-questions/PlanReviewPanel.tsx'
-import { SpecReviewPanel } from '../../domain/ui-user-questions/SpecReviewPanel.tsx'
-import { RequisitionDraftSheet } from '../../domain/client-ui-org/WorkforceSheets.tsx'
+import { HireDraftSheet, SpecReviewPanel } from '../../domain/ui-user-questions/SpecReviewPanel.tsx'
 import { GoalBar } from '../../domain/ui-goal/GoalBar.tsx'
 import { RightSidebar, SIDE_TABS, type SideTab } from '../../domain/ui-sidebar-right/RightSidebar.tsx'
 import { TrajectoryView } from '../../domain/ui-trajectory/TrajectoryView.tsx'
 import { StateGate } from '../../app/StateGate.tsx'
 import { clearForcedState } from '../../app/screenState.tsx'
+import { sidePanelCoordinator } from '../../app/sidePanelCoordinator.ts'
 import { navigate } from '../../app/router.ts'
 import { ROUTES } from '../../app/routes.ts'
 import type { ScreenProps } from '../../app/registry.ts'
@@ -116,6 +116,11 @@ export function ConversationScreen({ params, query }: ScreenProps) {
   const [reviewPath, setReviewPath] = useState<string | undefined>()
   const [runStart, setRunStart] = useState(Date.now())
   useEffect(() => { if (routeTab && SIDE_TABS.includes(routeTab)) { setTab(routeTab); setSideOpen(true) } else if (narrow) setSideOpen(false) }, [routeTab, id]) // narrow is read on route change only: the sheet toggle must not close itself
+  useEffect(() => {
+    if (!sideOpen) return
+    sidePanelCoordinator.onDockOpening()
+    return sidePanelCoordinator.registerDockCloser(() => { setSideOpen(false); setFull(false) })
+  }, [sideOpen])
   useEffect(() => { if (live) setRunStart(Date.now()) }, [live])
   useEffect(() => { if (id && !isNew) { convActions.resumeIfRunning(id); void flowHooks.resume?.(id) } }, [id, isNew])
   const [hireEdit, setHireEdit] = useState(false)
@@ -188,7 +193,7 @@ export function ConversationScreen({ params, query }: ScreenProps) {
           {session && !extra && <Notice tone="warn">{t('conv.notFoundBody')}</Notice>}
         </StateGate>
       </div>
-      {pend.spec?.spec.hire && <RequisitionDraftSheet open={hireEdit} initial={pend.spec.spec.hire} onClose={() => { setHireEdit(false) }} onSave={(d: HireDraft) => { setHireEdit(false); convActions.setSpecDraft(id, (pend.spec as { id: string }).id, d) }} />}
+      {pend.spec?.spec.hire && <HireDraftSheet open={hireEdit} initial={pend.spec.spec.hire} onClose={() => { setHireEdit(false) }} onSave={(d: HireDraft) => { setHireEdit(false); convActions.setSpecDraft(id, (pend.spec as { id: string }).id, d) }} />}
       {sideOpen && !narrow && <div className={css.side} data-full={full ? '' : undefined}>{side}</div>}
       {narrow && <Sheet open={sideOpen} onClose={() => { setSideOpen(false) }} title={t('conv.side.title')} width={460}>{side}</Sheet>}
     </div>

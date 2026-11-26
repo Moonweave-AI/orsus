@@ -230,7 +230,7 @@ export interface RehireProposal extends Base { residentId: Id; state: 'pending' 
 
 export interface CheckIn { at: number; value: number; note?: Text }
 export interface KeyResult { id: Id; title: Text; kind: 'manual' | 'metric'; start: number; target: number; current: number; unit: string; checkIns: CheckIn[] }
-export interface Objective extends Base { spaceId: Id; title: Text; ownerId: Id; start: string; end: string; krs: KeyResult[]; confidence: Health }
+export interface Objective extends Base { spaceId: Id; title: Text; ownerId: Id; participantIds?: Id[] | undefined; start: string; end: string; krs: KeyResult[]; confidence: Health }
 
 export interface Automation extends Base {
   spaceId: Id
@@ -283,7 +283,6 @@ export interface State {
   account: Account | null
   currentSpaceId: Id | null
   meId: Id
-  northStar: { text: Text; metric: Text }
   settings: Settings
   c: Collections
   revisions: Record<Id, Revision[]>

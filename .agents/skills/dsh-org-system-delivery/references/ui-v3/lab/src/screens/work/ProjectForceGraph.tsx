@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, IconClose, IconRefresh, StatusChip } from '../../ds/index.ts'
 import { loc, useFormat, useLang } from '../../i18n/index.ts'
-import { navigate } from '../../app/router.ts'
+import { openPeek } from '../../app/SidePeek.tsx'
 import { ROUTES } from '../../app/routes.ts'
 import { useStore, type Project, type Task } from '../../store/index.ts'
 import { effStatus, isOpen, usePersonOptions } from './model.ts'
@@ -187,7 +187,7 @@ export function ProjectForceGraph({ project, tasks }: { project: Project; tasks:
             kind: who.kind === 'agent' ? 'agent' : 'person',
             label: who.name,
             sub: who.role || (who.kind === 'agent' ? (zh ? '智能体' : 'Agent') : (zh ? '成员' : 'Member')),
-            href: who.kind === 'agent' ? `/resident/${who.id}` : `/members/person/${who.id}`,
+            href: who.kind === 'agent' ? `/resident/${who.id}` : `/org?tab=roster&member=${who.id}`,
             color: who.kind === 'agent' ? KIND_COLOR.agent : KIND_COLOR.person,
             r: 20,
             x: (parentNode?.x ?? 0) + Math.cos(angle + 0.5) * 235,
@@ -226,7 +226,7 @@ export function ProjectForceGraph({ project, tasks }: { project: Project; tasks:
         kind: owner.kind === 'agent' ? 'agent' : 'person',
         label: owner.name,
         sub: zh ? '项目负责人' : 'Project owner',
-        href: owner.kind === 'agent' ? `/resident/${owner.id}` : `/members/person/${owner.id}`,
+        href: owner.kind === 'agent' ? `/resident/${owner.id}` : `/org?tab=roster&member=${owner.id}`,
         color: owner.kind === 'agent' ? KIND_COLOR.agent : KIND_COLOR.person,
         r: 21,
         x: -170,
@@ -413,7 +413,11 @@ export function ProjectForceGraph({ project, tasks }: { project: Project; tasks:
     if (draggingRef.current) {
       const { id, moved } = draggingRef.current
       draggingRef.current = null
-      if (!moved) setSelectedId((cur) => (cur === id ? null : id))
+      if (!moved) {
+        const clicked = nodesRef.current.find((x) => x.id === id)
+        setSelectedId((cur) => (cur === id ? null : id))
+        if (clicked?.href) openPeek(clicked.href)
+      }
     }
     panningRef.current = null
   }
@@ -544,7 +548,7 @@ export function ProjectForceGraph({ project, tasks }: { project: Project; tasks:
         </svg>
 
         {/* Bottom-left hint & Bottom-right zoom controls */}
-        <div className={css.hint}>{zh ? '拖拽节点自由排布 · 点击节点查看详情与关联 · 滚轮平移 / ⌘+滚轮缩放' : 'Drag nodes freely · Click node to inspect · Scroll to pan / ⌘+scroll to zoom'}</div>
+        <div className={css.hint}>{zh ? '拖拽节点自由排布 · 点击节点直接在右侧抽屉预览详情 · 滚轮平移 / ⌘+滚轮缩放' : 'Drag nodes freely · Click node to peek detail · Scroll to pan / ⌘+scroll to zoom'}</div>
         <div className={css.controls}>
           <button type="button" onClick={relayout} title={zh ? '重新布局' : 'Re-layout'}><IconRefresh size={13} />{zh ? '重排' : 'Layout'}</button>
           <button type="button" onClick={fit}>{zh ? '适应' : 'Fit'}</button>
@@ -553,50 +557,6 @@ export function ProjectForceGraph({ project, tasks }: { project: Project; tasks:
           <button type="button" onClick={() => { setView((v) => ({ ...v, z: clampZ(v.z * 1.18) })) }}>+</button>
         </div>
       </div>
-
-      {/* Neo4j-style side inspector when a node is clicked */}
-      {selectedNode && (
-        <aside className={css.inspector} aria-label={zh ? '节点详情' : 'Node inspector'}>
-          <div className={css.inspHead}>
-            <span className={css.inspKind} style={{ background: selectedNode.color }}>
-              {zh ? KIND_LABEL[selectedNode.kind].zh : KIND_LABEL[selectedNode.kind].en}
-            </span>
-            <button type="button" className={css.inspClose} aria-label={zh ? '关闭' : 'Close'} onClick={() => { setSelectedId(null) }}>
-              <IconClose size={14} />
-            </button>
-          </div>
-          <h4 className={css.inspTitle}>{selectedNode.label}</h4>
-          {selectedNode.sub && <p className={css.inspSub}>{selectedNode.sub}</p>}
-          {selectedNode.status && <div className={css.inspRow}><StatusChip status={selectedNode.status === 'done' ? 'done' : selectedNode.status === 'doing' ? 'running' : 'draft'} label={selectedNode.status} /></div>}
-          {selectedNode.meta && <p className={css.inspMeta}>{selectedNode.meta}</p>}
-
-          <div className={css.inspRelSec}>
-            <h5>{zh ? `关联关系 (${selectedEdges.length})` : `Relationships (${selectedEdges.length})`}</h5>
-            <ul>
-              {selectedEdges.slice(0, 8).map((e) => {
-                const otherId = e.source === selectedNode.id ? e.target : e.source
-                const other = nodeById.get(otherId)
-                if (!other) return null
-                return (
-                  <li key={e.id}>
-                    <button type="button" className={css.relItem} onClick={() => { setSelectedId(other.id) }}>
-                      <span className={css.dot} style={{ background: other.color }} />
-                      <span className={css.relName}>{other.label}</span>
-                      <span className={css.relTag}>{zh ? REL_LABEL[e.rel].zh : REL_LABEL[e.rel].en}</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-
-          {selectedNode.href && (
-            <Button variant="primary" size="sm" onClick={() => { navigate(selectedNode.href!) }}>
-              {zh ? '打开详情页' : 'Open detail'}
-            </Button>
-          )}
-        </aside>
-      )}
     </div>
   )
 }

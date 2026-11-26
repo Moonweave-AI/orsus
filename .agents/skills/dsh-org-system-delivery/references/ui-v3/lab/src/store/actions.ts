@@ -245,10 +245,9 @@ export const actions = {
 
 
   goalsPage: {
-    getTree: () => R('goalsPage.getTree', () => ({ northStar: s().northStar, objectives: here(s().c.objectives) })),
-    setNorthStar: (text: Text, metric: Text) => W('goalsPage.setNorthStar', () => { store.patchRoot({ northStar: { text, metric } }) }),
-    createObjective: (a: { title: Text; ownerId?: Id; start: string; end: string }) => W('goalsPage.createObjective', () => { const o: Objective = { ...base('o'), spaceId: spaceId(), title: a.title, ownerId: a.ownerId ?? me(), start: a.start, end: a.end, krs: [], confidence: 'on-track' }; return store.insert('objectives', o, 'objective', L('Created an objective', '创建了目标')) }),
-    updateObjective: (id: Id, patch: Partial<Pick<Objective, 'title' | 'confidence' | 'end'>>) => W('goalsPage.updateObjective', () => store.update('objectives', id, patch, 'objective', L('Edited the objective', '编辑了目标'))),
+    getTree: () => R('goalsPage.getTree', () => ({ objectives: here(s().c.objectives) })),
+    createObjective: (a: { title: Text; ownerId?: Id; participantIds?: Id[]; start: string; end: string }) => W('goalsPage.createObjective', () => { const o: Objective = { ...base('o'), spaceId: spaceId(), title: a.title, ownerId: a.ownerId ?? me(), ...(a.participantIds ? { participantIds: a.participantIds } : {}), start: a.start, end: a.end, krs: [], confidence: 'on-track' }; return store.insert('objectives', o, 'objective', L('Created an objective', '创建了目标')) }),
+    updateObjective: (id: Id, patch: Partial<Pick<Objective, 'title' | 'confidence' | 'end' | 'participantIds'>>) => W('goalsPage.updateObjective', () => store.update('objectives', id, patch, 'objective', L('Edited the objective', '编辑了目标'))),
     removeObjective: (id: Id) => W('goalsPage.removeObjective', () => store.softDelete('objectives', id, 'objective')),
     addKeyResult: (id: Id, a: { title: Text; start: number; target: number; unit: string; kind: 'manual' | 'metric' }) => W('goalsPage.addKeyResult', () => { const o = store.get('objectives', id); if (!o) throw new RemoteError('error', 'Objective not found'); const k: KeyResult = { id: store.nextId('k'), title: a.title, kind: a.kind, start: a.start, target: a.target, current: a.start, unit: a.unit, checkIns: [] }; return store.update('objectives', id, { krs: [...o.krs, k] }, 'objective', L('Added a key result', '添加了关键结果')) }),
     checkIn: (id: Id, krId: Id, value: number, note?: Text) => W('goalsPage.checkIn', () => { const o = store.get('objectives', id); if (!o) throw new RemoteError('error', 'Objective not found'); return store.update('objectives', id, { krs: o.krs.map((k) => (k.id === krId ? { ...k, current: value, checkIns: [...k.checkIns, { at: now(), value, ...(note ? { note } : {}) }] } : k)) }, 'objective', L('Checked in', '已更新进度')) }),
@@ -263,10 +262,6 @@ export const actions = {
     test: (id: Id) => W('automationsPage.test', () => { const a = store.get('automations', id); if (!a) throw new RemoteError('error', 'Automation not found'); const r: AutomationRun = { ...base('ar'), automationId: id, at: now(), status: 'skipped', ms: 420, summary: L('Dry run: nothing was changed.', '试运行：未做任何改动。') }; return store.insert('automationRuns', r, 'automation-run', L('Dry run', '试运行')) }),
   },
 
-  signalsPage: {
-    listStories: () => R('signalsPage.listStories', () => here(s().c.stories)),
-    save: (id: Id, saved: boolean) => W('signalsPage.save', () => store.update('stories', id, { saved }, 'story', saved ? L('Saved a story', '收藏了信号') : L('Unsaved', '取消收藏'))),
-  },
   dashboardPage: {
     list: () => R('dashboardPage.list', () => here(s().c.dashboards)),
     get: (id: Id) => R('dashboardPage.get', () => { const d = store.get('dashboards', id); if (!d) throw new RemoteError('error', 'Dashboard not found'); return d }),
