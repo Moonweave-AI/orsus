@@ -14,6 +14,7 @@ The owner's v6 revision of the design lab is the design source of truth. The goa
 - Per-plugin read, ask and write are enforced by the tool providers. Never remove the read-lease check without a replacement that denies unattested tools. `read` must be proven unable to write; a stored agent with no permission map gets `read`.
 - Never lose stored data silently. Keep reading legacy values (dashboard `signal-radar` cards, `signal` automation triggers, chat refs and duty triggers, in-flight offboarding records). Keep the `north_stars` table declared and read-only so the JSON backend does not erase its rows.
 - Never drop drafts. Dirty sheets and editor tabs may refuse dismissal.
+- A connection reset keeps the side peek because the shell receives no identity-change signal. Every peek body must withdraw or refresh its own data when the identity or authority changes.
 - Remove a member-administration surface only after its replacement ships; member invite, role and sign-in setup stay reachable without the organization profile.
 
 ## Defaults chosen without the owner (reversible; override at any time)
