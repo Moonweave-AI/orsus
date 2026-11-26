@@ -588,6 +588,11 @@ export interface SpaceProjectSaveRequest extends SpaceProjectPathRequest {
   readonly text: string
 }
 
+/** Create one new UTF-8 project file; an existing entry at the path is never replaced. */
+export interface SpaceProjectCreateRequest extends SpaceProjectPathRequest {
+  readonly text: string
+}
+
 /** The committed source bytes; no workspace page is created. */
 export interface SpaceProjectSavedValue {
   readonly digest: string
@@ -623,6 +628,15 @@ declare module '@moonweaveai/dsh-typert-protocol' {
     'space-project/not-text': { readonly relativePath: string }
     /** The proposed text exceeds the inline editing limit. */
     'space-project/too-large': { readonly relativePath: string; readonly limit: number }
+    /** A file, directory, or link already occupies the new path; it was not changed. */
+    'space-project/exists': { readonly relativePath: string }
+    /** A parent directory of the new file does not exist; none is created. */
+    'space-project/missing-parent': { readonly relativePath: string }
+    /**
+     * The filesystem refused the creation. `absent` published no file; `unknown` means the file may
+     * exist, possibly outside the linked project, so inspect the project before retrying.
+     */
+    'space-project/create-failed': { readonly relativePath: string; readonly outcome: 'absent' | 'unknown' }
   }
 }
 

@@ -1,9 +1,11 @@
 /** Mounted-file behavior against real temporary directories and bytes. */
-import { chmod, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, mediaTypeFor, readProjectFile, resolveInside, writeProjectText } from '../src/mount.ts'
+import { browseProjectDirectory, readProjectSnapshot, digestProjectFile, mediaTypeFor, readProjectFile, resolveInside, writeProjectText,
+  createProjectText, isProjectText, projectCreateTarget, type ProjectCreateHooks } from '../src/mount.ts'
 
 const directories: string[] = []
 
@@ -106,4 +108,157 @@ it('opens textual source MIME types and keeps binary media and invalid text as o
       kind: 'bytes', data: content.toString('base64'), mediaType: mediaTypeFor(name),
     })
   }
+})
+
+const hooks = (overrides: Partial<ProjectCreateHooks> = {}): ProjectCreateHooks =>
+  ({ authorize: () => {}, leftover: () => {}, ...overrides })
+
+async function create(root: string, relativePath: string, text: string, overrides: Partial<ProjectCreateHooks> = {}): Promise<string> {
+  return createProjectText(await projectCreateTarget(root, relativePath), Buffer.from(text), hooks(overrides))
+}
+
+it('publishes a complete new file with ordinary permissions and leaves no staged sibling', async () => {
+  const root = await directory()
+  await mkdir(join(root, 'area'))
+  const digest = await create(root, 'area/new.md', '# New\n')
+  expect(await readFile(join(root, 'area/new.md'), 'utf8')).toBe('# New\n')
+  expect(digest).toBe(await digestProjectFile(join(root, 'area/new.md')))
+  expect((await stat(join(root, 'area/new.md'))).nlink).toBe(1)
+  await writeFile(join(root, 'reference'), '')
+  expect((await stat(join(root, 'area/new.md'))).mode).toBe((await stat(join(root, 'reference'))).mode)
+  expect(await readdir(join(root, 'area'))).toEqual(['new.md'])
+})
+
+it.each(['', '.', '..', '../escape.md', 'area/../../escape.md', '/absolute.md', 'area//twice.md', './dot.md',
+  'trailing/', 'nul\0.md', 'back\\slash.md', '.git/hooks/pre-commit', '.GIT/config', 'nested/.git./config',
+  '.git::$INDEX_ALLOCATION/config', 'git~1/config', '.git'])('refuses the path %j before touching the project', async (path) => {
+  const root = await directory()
+  await expect(projectCreateTarget(root, path)).rejects.toMatchObject({ reason: 'invalid-path' })
+  expect(await readdir(root)).toEqual([])
+})
+
+it('accepts names that only resemble repository metadata', async () => {
+  const root = await directory()
+  await create(root, '.gitignore', 'dist/\n')
+  await create(root, 'draft..md', 'draft')
+  expect((await readdir(root)).sort()).toEqual(['.gitignore', 'draft..md'])
+})
+
+it('reports an unavailable project root as an invalid path', async () => {
+  const root = await directory()
+  await expect(projectCreateTarget(join(root, 'gone'), 'a.md')).rejects.toMatchObject({ reason: 'invalid-path' })
+})
+
+it('never replaces an existing file, directory, link, dangling link, or differently-cased alias', async () => {
+  const root = await directory()
+  const outside = await directory()
+  await writeFile(join(root, 'file.md'), 'kept')
+  await mkdir(join(root, 'folder'))
+  await writeFile(join(outside, 'secret.md'), 'outside')
+  await symlink(join(outside, 'secret.md'), join(root, 'linked.md'))
+  await symlink(join(outside, 'absent.md'), join(root, 'dangling.md'))
+  for (const path of ['file.md', 'folder', 'linked.md', 'dangling.md']) {
+    await expect(create(root, path, 'overwrite')).rejects.toMatchObject({ reason: 'exists' })
+  }
+  expect(await readFile(join(root, 'file.md'), 'utf8')).toBe('kept')
+  expect(await readFile(join(outside, 'secret.md'), 'utf8')).toBe('outside')
+  expect(await readdir(outside)).toEqual(['secret.md'])
+  expect((await lstat(join(root, 'dangling.md'))).isSymbolicLink()).toBe(true)
+  expect((await readdir(root)).sort()).toEqual(['dangling.md', 'file.md', 'folder', 'linked.md'])
+})
+
+it('refuses symlinked, missing, non-directory, and overlong parents without creating anything', async () => {
+  const root = await directory()
+  const outside = await directory()
+  await mkdir(join(root, 'real'))
+  await writeFile(join(root, 'file.md'), 'kept')
+  await symlink(outside, join(root, 'escape'))
+  await symlink(join(root, 'real'), join(root, 'inside'))
+  await symlink(join(outside, 'absent'), join(root, 'dangling'))
+  for (const path of ['escape/a.md', 'inside/a.md', 'dangling/a.md', 'file.md/a.md', 'real/../escape/a.md']) {
+    await expect(create(root, path, 'x')).rejects.toMatchObject({ reason: 'invalid-path' })
+  }
+  await expect(create(root, 'absent/a.md', 'x')).rejects.toMatchObject({ reason: 'missing-parent' })
+  await expect(create(root, `${'d'.repeat(300)}/a.md`, 'x')).rejects.toMatchObject({ reason: 'invalid-path' })
+  await expect(create(root, 'n'.repeat(300), 'x')).rejects.toMatchObject({ reason: 'invalid-path' })
+  expect(await readdir(outside)).toEqual([])
+  expect(await readdir(join(root, 'real'))).toEqual([])
+  expect((await readdir(root)).sort()).toEqual(['dangling', 'escape', 'file.md', 'inside', 'real'])
+})
+
+it('lets exactly one of many unqueued concurrent creations publish its complete bytes', async () => {
+  const root = await directory()
+  const texts = Array.from({ length: 12 }, (_, index) => `${index}`.repeat(4096))
+  const results = await Promise.allSettled(texts.map(text => create(root, 'race.md', text)))
+  const winners = results.flatMap((result, index) => result.status === 'fulfilled' ? [index] : [])
+  expect(winners).toHaveLength(1)
+  expect(await readFile(join(root, 'race.md'), 'utf8')).toBe(texts[winners[0]!])
+  for (const result of results) if (result.status === 'rejected') expect(result.reason).toMatchObject({ reason: 'exists' })
+  expect(await readdir(root)).toEqual(['race.md'])
+})
+
+it('publishes nothing when the final authorization check refuses', async () => {
+  const root = await directory()
+  const refusal = Object.assign(new Error('revoked'), { code: 'space-project/forbidden' })
+  await expect(create(root, 'a.md', 'x', { authorize: () => { throw refusal } })).rejects.toBe(refusal)
+  expect(await readdir(root)).toEqual([])
+})
+
+it('does not publish through a parent swapped for a link after the staged bytes are verified', async () => {
+  const root = await directory()
+  const outside = await directory()
+  await mkdir(join(root, 'area'))
+  const leftovers: string[] = []
+  await expect(create(root, 'area/a.md', 'secret', {
+    authorize: () => {
+      renameSync(join(root, 'area'), join(root, 'moved'))
+      symlinkSync(outside, join(root, 'area'))
+    },
+    leftover: (path) => { leftovers.push(path) },
+  })).rejects.toMatchObject({ reason: 'missing-parent' })
+  expect(await readdir(outside)).toEqual([])
+  expect((await readdir(join(root, 'moved'))).filter(name => !name.endsWith('.tmp'))).toEqual([])
+  expect(leftovers).toHaveLength(1)
+})
+
+it('retracts its own publication when the parent changed during the publishing call', async () => {
+  const root = await directory()
+  const outside = await directory()
+  await mkdir(join(root, 'area'))
+  let staged = ''
+  await expect(create(root, 'area/a.md', 'secret', {
+    // The staged sibling moves with the swap, so the publish follows the new link outside the root.
+    authorize: () => {
+      renameSync(join(root, 'area'), join(outside, 'moved'))
+      symlinkSync(join(outside, 'moved'), join(root, 'area'))
+    },
+    leftover: (path) => { staged = path },
+  })).rejects.toMatchObject({ reason: 'invalid-path' })
+  expect(await readdir(join(outside, 'moved'))).toEqual([])
+  expect(staged).toBe('')
+})
+
+it('keeps an unrelated file that occupies the target during the final check', async () => {
+  const root = await directory()
+  await expect(create(root, 'a.md', 'mine', { authorize: () => { writeFileSync(join(root, 'a.md'), 'theirs') } }))
+    .rejects.toMatchObject({ reason: 'exists' })
+  expect(await readFile(join(root, 'a.md'), 'utf8')).toBe('theirs')
+  expect(await readdir(root)).toEqual(['a.md'])
+})
+
+it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)('reports an unwritable directory as a failure with no file', async () => {
+  const root = await directory()
+  await mkdir(join(root, 'locked'))
+  await chmod(join(root, 'locked'), 0o500)
+  try {
+    await expect(create(root, 'locked/a.md', 'x')).rejects.toMatchObject({ reason: 'failed', cause: { code: 'EACCES' } })
+    expect(await readdir(join(root, 'locked'))).toEqual([])
+  } finally { await chmod(join(root, 'locked'), 0o700) }
+})
+
+it('admits only content the editor can read back as text', () => {
+  expect(isProjectText(Buffer.from('plain\n\ttext'), 'text/plain')).toBe(true)
+  expect(isProjectText(Buffer.alloc(0), 'text/plain')).toBe(true)
+  expect(isProjectText(Buffer.from('nul\0'), 'text/plain')).toBe(false)
+  expect(isProjectText(Buffer.from('<svg/>'), 'image/svg+xml')).toBe(false)
 })

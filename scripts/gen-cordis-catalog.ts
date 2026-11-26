@@ -572,6 +572,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   SpaceProjectOpenValue: 'workspace.md',
   SpaceProjectDownloadFrame: 'workspace.md',
   SpaceProjectSaveRequest: 'workspace.md',
+  SpaceProjectCreateRequest: 'workspace.md',
   SpaceProjectSavedValue: 'workspace.md',
   SpaceProjectRequest: 'workspace.md',
   SpaceProjectValue: 'workspace.md',

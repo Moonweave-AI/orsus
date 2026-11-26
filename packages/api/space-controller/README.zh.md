@@ -178,6 +178,10 @@ AI 设置使用 `space.upsertAgent`，明确传入当前 `actorId`；Host 在保
 
 `saveProject` 要求 `expectedDigest`，仅接纳 `maxInlineBytes` 内已有 UTF-8 文本文件，原子替换保留可执行权限位。直接编辑、纳入页面后的编辑和修订恢复共用规范路径写入队列。摘要过期会拒绝且不改磁盘，调用方保留草稿并重新读取。队列协调本控制器写入方，不控制独立外部编辑器：替换前观察到的外部变更会拒绝，但操作系统没有按文件内容条件重命名的原语。`project` 和 `adopt` 也要求 `actorId`；纳入页面仍是针对单个文件的独立明确操作。项目链接仅使用挂载标识，不纳入其文件。资源标识与文件内容的分离参见 [VS Code 文件系统 API](https://code.visualstudio.com/api/extension-guides/virtual-documents)；有界预览不同于 [HTTP Range 媒体传输](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests)。
 
+`createProjectFile` 根据 `spaceId`、`mountId`、`actorId`、`relativePath` 和 `text` 创建一个新文件，返回与保存相同的 `digest` 和 `byteSize`，该摘要可直接作为下一次 `expectedDigest`。它沿用 `saveProject` 的授权、`maxInlineBytes` 限制和文本规则：含控制字节的内容，以及按原始字节展示的媒体类型名称（图片、音频、视频、字体、PDF 和 Office 文档）返回 `space-project/not-text`。`relativePath` 使用 `/` 分隔；绝对路径、反斜杠、NUL、空段、`.` 与 `..` 段、`.git` 条目及其 Windows 别名、父路径中的符号链接（包括读取和保存会跟随的挂载内链接）以及非目录父级返回 `space-project/invalid-path`。不会创建父目录：父目录缺失返回 `space-project/missing-parent`。目标处已有任何文件、目录或链接（包括悬空链接或文件系统视为同名的名称）时返回 `space-project/exists`，原条目保持不变。`space-project/create-failed` 在文件系统拒绝创建时报告 `outcome: 'absent'`，例如权限、剩余空间或硬链接支持不足；当文件可能存在（可能位于挂载之外）时报告 `outcome: 'unknown'`，重试前需要检查项目。不创建页面或修订。
+
+创建过程先将完整内容写入以独占方式打开的临时同级文件 `.cantilune-create-*.tmp`，再通过硬链接发布。发布无法替换任何条目（包括其他进程写入的条目），读取方也看不到不完整的文件。新文件采用主机 umask 决定的默认权限。暂存打开前后、写入内容前、发布前和发布后都会复查目录标识，发布前一刻还会复查授权。Node 没有相对目录的系统调用，因此能够改写项目树的进程仍可在某次复查与下一次调用之间替换目录：可能在挂载外创建空的临时文件，空的或完整的临时文件可能留在被移动的目录中；落在被移动目录中的发布结果若仍可访问会被删除，否则报告 `unknown`。删除本身分两次调用：先核对文件标识，再解除链接。无法删除的临时文件会记录到日志，供人工删除；创建期间主机崩溃也可能留下临时文件。
+
 Office 预览请求的默认超时为 90 秒，可通过配置调整。离开预览会取消尚未完成的读取和转换。
 
 文件响应保留原始字节及检测到的媒体类型。Office 转换还可以返回派生的 PDF 预览。转换失败时仍可下载原文件，并返回明确的预览错误。上传的文件正文和保留的历史修订使用相同读取路径。文件缺失或挂载不可访问时会显示失败。此主机拥有的所有活动挂载均受监视；扫描期间发生的变化会触发下一轮扫描，释放时会等待正在执行的扫描。

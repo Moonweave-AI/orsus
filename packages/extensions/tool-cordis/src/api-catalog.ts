@@ -6147,6 +6147,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the committed bytes\' digest and size; no page is created.',
       },
       {
+        signature: '@Remote(\'createProjectFile\') async createProjectFile(request: SpaceProjectCreateRequest): Promise<SpaceProjectSavedValue>',
+        description: 'Create a new UTF-8 project file without replacing any existing entry. Authorization, the text rules, and the byte limit match `saveProject`. The parent directory must exist, and symbolic links in the parent path and `.git` entries are refused. Authorization is checked again immediately before the file is published.',
+        parameters: [{ name: 'request', description: 'authorized mount, new relative file path, and complete text.' }],
+        returns: 'the committed bytes\' digest and size, usable as the next save precondition; no page is created.',
+      },
+      {
         signature: '@Remote(\'resolveContentReference\') async resolveContentReference(request: SpaceResolveContentReferenceRequest): Promise<SpaceResolvedContentReference>',
         description: 'Resolve an authorized page, source file, or conversation without materializing a copied page.',
         parameters: [{ name: 'request', description: 'caller and durable target, with a revision or digest for selected content.' }],
@@ -16340,6 +16346,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SpacePageValue',
     declaration: 'export interface SpacePageValue {\n    readonly page: PageRecord & {\n        readonly id: string;\n    };\n    readonly revision: RevisionRecord & {\n        readonly id: string;\n    };\n}',
+  },
+  {
+    name: 'SpaceProjectCreateRequest',
+    declaration: 'export interface SpaceProjectCreateRequest extends SpaceProjectPathRequest {\n    readonly text: string;\n}',
   },
   {
     name: 'SpaceProjectDirectoryValue',
