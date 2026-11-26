@@ -1044,7 +1044,7 @@ describe('Duty Admission Subsystem', () => {
     const schedule = vi.spyOn(nightClock, 'setTimeout')
     const domain = await ctx.storageDomain.open(dutyDomainSpec)
     const service = new DutyServiceImpl(ctx, domain, ctx.residents, {
-      clock: nightClock, globalDailyActivationCap: 3, maxConcurrentThreads: 2,
+      clock: nightClock, globalDailyActivationCap: 3, directMessagesPerDay: 200, maxConcurrentThreads: 2,
       memoryRecallLimit: 10, ledgerRetentionDays: 0, triggerLimits: () => false,
     })
     ctx.on('domain/changed', (change) => {
@@ -1556,6 +1556,7 @@ describe('Duty Admission Subsystem', () => {
       clock,
       triggerLimits: () => false,
       globalDailyActivationCap: 100,
+      directMessagesPerDay: 200,
       maxConcurrentThreads: 3,
       memoryRecallLimit: 5,
       ledgerRetentionDays: 0,
@@ -1685,7 +1686,8 @@ describe('Duty Admission Subsystem', () => {
     await mountMemoryStorageDomain(fresh, { media: new MemoryStorageMedia() })
     const domain = await fresh.storageDomain.open(dutyDomainSpec)
     const allowing = new DutyServiceImpl(fresh, domain, ctx.residents, {
-      clock, globalDailyActivationCap: 3, maxConcurrentThreads: 2, memoryRecallLimit: 0, ledgerRetentionDays: 1, triggerLimits: () => false,
+      clock, globalDailyActivationCap: 3, directMessagesPerDay: 200, maxConcurrentThreads: 2,
+      memoryRecallLimit: 0, ledgerRetentionDays: 1, triggerLimits: () => false,
     })
     const remove = allowing.registerLifecycleAdmission({ denyAll: () => undefined, deny: () => undefined })
     allowing.setTriageHandler(async (candidates) => {

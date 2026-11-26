@@ -73,7 +73,7 @@ On entry to a Space with no active project or task, Home opens the centered setu
 | Morning brief | The newest inbox item of kind brief addressed to the member, with an unread mark while it is open. |
 | Agent status | Every resident of the member's Space that is not archived and whose persona page the member may read. The row shows the name, role, heartbeat, and daily budget. |
 
-The seven-day activity trend counts duty admissions for residents the viewer can read. When resident payer accounts exist, it also includes recorded model charges for those accounts. The view carries last thread activity and today's admitted activations for each resident. The Host derives heartbeat state:
+The seven-day activity trend counts duty and direct-message admissions for residents the viewer can read. When resident payer accounts exist, it also includes recorded model charges for those accounts. The view carries last thread activity and today's admitted activations for each resident. The Host derives heartbeat state:
 
 | State | When |
 |---|---|

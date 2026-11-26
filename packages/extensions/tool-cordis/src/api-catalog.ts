@@ -1766,6 +1766,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'final admission decision.',
       },
       {
+        signature: 'deliverDirectMessage(message: DirectMessage): Promise<DirectMessageDecision>',
+        description: 'Admit and queue a person\'s direct message to one resident through the built-in route. It runs the duty pipeline\'s resident, workforce, pause, freeze, work-thread, concurrency and token checks and writes the ledger. It skips triage, duty cooldowns and `beforeDelivery` hooks, which need a duty. Quiet hours defer without a retry. A per-resident daily limit and the deployment daily activation cap apply. The Session\'s autonomy limits apply to the turn like any other unverified input.',
+        parameters: [{ name: 'message', description: 'the message and the exact user message to queue.' }],
+        returns: 'the decision the sender is told.',
+      },
+      {
         signature: 'ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedgerRecord[]>',
         description: 'Read duty ledger records for a resident within a date range.',
         parameters: [{ name: 'resident', description: 'resident whose ledger to query.' }, { name: 'range', description: 'optional time bounds and result limit.' }],
@@ -3237,22 +3243,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'objectives',
-    summary: 'Provides `ctx.objectives`: the north star, objective tree, and key results with bound values.',
-    description: 'Provides `ctx.objectives`: the north star, objective tree, and key results with bound values.',
+    summary: 'Provides `ctx.objectives`: the objective tree and key results with bound values.',
+    description: 'Provides `ctx.objectives`: the objective tree and key results with bound values.',
     methods: [
-      {
-        signature: 'northStar(): NorthStar | undefined',
-        description: 'Read the north star.',
-        parameters: [],
-        returns: 'the north star, or `undefined` before one is set.',
-      },
-      {
-        signature: 'setNorthStar(input: NewNorthStar, actor: MemberRef): Promise<NorthStar>',
-        description: 'Write the north star.',
-        parameters: [{ name: 'input', description: 'title and statement.' }, { name: 'actor', description: 'who writes. An agent cannot overwrite a north star a human set.' }],
-        returns: 'the stored north star.',
-        throws: ['ObjectivesInvalid for blank or oversized text, ObjectivesAuthorityDenied, ObjectivesClosed.'],
-      },
       {
         signature: 'objective(id: ObjectiveId): Objective | undefined',
         description: 'Read one objective.',
@@ -5729,6 +5722,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['SpaceChatError `scope-invalid` when `scope.ref` is blank.', 'SpaceChatError `members-invalid` when `members` is empty.', 'SpaceChatError `stopped` when the service has stopped.'],
       },
       {
+        signature: 'openDirect(caller: MemberRef, peer: MemberRef): Promise<ChatChannel>',
+        description: 'Find or create the direct message between two members. The pair is unordered, and concurrent calls for one pair share one result. When several direct messages already exist for the pair, the one with the newest message is returned (then the greatest channel id); none is deleted. A new channel has scope kind `dm`; its ref is the agent\'s resident id when exactly one side is an agent, and otherwise the first of the two ids in member-key order.',
+        parameters: [{ name: 'caller', description: 'verified caller. The service does not check who may message whom.' }, { name: 'peer', description: 'the other member.' }],
+        returns: 'the existing or new channel.',
+        throws: ['SpaceChatError `members-invalid` when both sides are the same member.', 'SpaceChatError `stopped` when the service has stopped.'],
+      },
+      {
+        signature: 'directs(actor: MemberRef): readonly ChatDirect[]',
+        description: 'List the channel openDirect returns for each peer `actor` already has a direct message with.',
+        parameters: [{ name: 'actor', description: 'verified caller.' }],
+        returns: 'one entry per peer, in no particular order.',
+        throws: ['SpaceChatError `stopped` when the service has stopped.'],
+      },
+      {
         signature: 'channel(channelId: ChannelId, actor: MemberRef): ChatChannel | undefined',
         description: 'Read one channel.',
         parameters: [{ name: 'channelId', description: 'channel to read.' }, { name: 'actor', description: 'verified caller. Only channel members can read.' }],
@@ -5742,7 +5749,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>',
-        description: 'Store a message, then deliver to mentioned residents and residents whose `respond` duty covers the channel. The message is stored before any delivery, and delivery never throws: each target\'s outcome is in `deliveries`.\n\nWith `ctx.duties` mounted, each target goes through duty admission as its own `chat` TriggerEvent and receives the message only when admitted (the duty pipeline writes that delivery; this package writes none). Every dropped or deferred target is skipped, including mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message; duty-only targets are skipped with `duties-unavailable` because admission cannot run.',
+        description: 'Store a message, then deliver to mentioned residents and residents whose `respond` duty covers the channel. A human\'s message in a two-member `dm` channel also targets the agent on the other side as if it were mentioned; each resident is targeted once, through the same admission. The message is stored before any delivery, and delivery never throws: each target\'s outcome is in `deliveries`.\n\nWith `ctx.duties` mounted, each target goes through duty admission as its own `chat` TriggerEvent and receives the message only when admitted (the duty pipeline writes that delivery; this package writes none). Every dropped or deferred target is skipped, including mentions with no route. Without `ctx.duties`, direct mentions receive a `chat` message; duty-only targets are skipped with `duties-unavailable` because admission cannot run.',
         parameters: [{ name: 'author', description: 'verified caller. Stored as the author and the only identity trusted: nothing in `request` can set or override it. Must be a channel member.' }, { name: 'request', description: 'channel, optional references and files, and text. At least one of text, file, or content reference is required.' }],
         returns: 'the stored message, the aggregate TriggerEvent, and per-resident results.',
         throws: ['SpaceChatError `channel-not-found` when the channel is unknown.', 'SpaceChatError `not-member` when the author is not in the channel.', 'SpaceChatError `content-invalid` when text, files, and content references are all absent.', 'SpaceChatError `refs-invalid` when a reference id is blank or a `task` or `signal` ref is supplied.'],
@@ -11514,6 +11521,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ChatDeliveryMode = \'steer\' | \'followup\' | \'activated\' | \'coalesced\';',
   },
   {
+    name: 'ChatDirect',
+    declaration: 'export interface ChatDirect {\n    readonly peer: MemberRef;\n    readonly channel: ChatChannel;\n}',
+  },
+  {
     name: 'ChatFailed',
     declaration: 'export interface ChatFailed {\n    readonly status: \'failed\';\n    readonly resident: ResidentId;\n    readonly phase: ChatFailurePhase;\n    readonly outcome: \'not-delivered\' | \'unknown\';\n    readonly message: string;\n    readonly error: SpaceChatError;\n}',
   },
@@ -11539,11 +11550,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ChatSkipped',
-    declaration: 'export interface ChatSkipped {\n    readonly status: \'skipped\';\n    readonly resident: ResidentId;\n    readonly reason: ChatSkipReason;\n    readonly detail?: string | undefined;\n}',
+    declaration: 'export interface ChatSkipped {\n    readonly status: \'skipped\';\n    readonly resident: ResidentId;\n    readonly reason: ChatSkipReason;\n    readonly detail?: string | undefined;\n    readonly until?: number | undefined;\n}',
   },
   {
     name: 'ChatSkipReason',
-    declaration: 'export type ChatSkipReason = DropReason | \'deferred\' | \'duties-unavailable\';',
+    declaration: 'export type ChatSkipReason = DropReason | \'deferred\' | \'duties-unavailable\' | \'unavailable\';',
   },
   {
     name: 'ChatTask',
@@ -12186,6 +12197,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DiffResultView {\n    card: \'diff\';\n    title?: string;\n    diffs: FileDiff[];\n}',
   },
   {
+    name: 'DirectMessage',
+    declaration: 'export interface DirectMessage {\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly sender: Extract<MemberRef, {\n        readonly kind: \'human\';\n    }>;\n    readonly conversationId: string;\n    readonly messageId: string;\n    readonly occurredAt: Date;\n    readonly content: string;\n    readonly message: UserMessage;\n}',
+  },
+  {
+    name: 'DirectMessageActivated',
+    declaration: 'export interface DirectMessageActivated extends DirectMessageThread {\n    readonly decision: \'activated\';\n}',
+  },
+  {
+    name: 'DirectMessageCoalesced',
+    declaration: 'export interface DirectMessageCoalesced extends DirectMessageThread {\n    readonly decision: \'coalesced\';\n}',
+  },
+  {
+    name: 'DirectMessageDecision',
+    declaration: 'export type DirectMessageDecision = DirectMessageActivated | DirectMessageCoalesced | DirectMessageDeferred | DirectMessageDropped;',
+  },
+  {
+    name: 'DirectMessageDeferred',
+    declaration: 'export interface DirectMessageDeferred extends DirectMessageRoute {\n    readonly decision: \'deferred\';\n    readonly residentId: ResidentId;\n    readonly until: Date;\n    readonly reason: \'quiet-hours\';\n}',
+  },
+  {
+    name: 'DirectMessageDropped',
+    declaration: 'export interface DirectMessageDropped extends DirectMessageRoute {\n    readonly decision: \'dropped\';\n    readonly residentId: ResidentId;\n    readonly reason: DropReason;\n    readonly message?: string | undefined;\n}',
+  },
+  {
+    name: 'DirectMessageRoute',
+    declaration: 'export interface DirectMessageRoute {\n    readonly route: \'direct-message\';\n    readonly dutyId?: undefined;\n    readonly eventId: TriggerEventId;\n}',
+  },
+  {
+    name: 'DirectMessageThread',
+    declaration: 'export interface DirectMessageThread extends DirectMessageRoute {\n    readonly residentId: ResidentId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
+  },
+  {
     name: 'DirectoryEntry',
     declaration: 'export interface DirectoryEntry {\n    name: string;\n    path: string;\n    hidden: boolean;\n}',
   },
@@ -12323,11 +12366,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DutyLedgerRange',
-    declaration: 'export interface DutyLedgerRange {\n    readonly since?: Date | undefined;\n    readonly until?: Date | undefined;\n    readonly limit?: number | undefined;\n}',
+    declaration: 'export interface DutyLedgerRange {\n    readonly since?: Date | undefined;\n    readonly until?: Date | undefined;\n    readonly limit?: number | undefined;\n    readonly directMessages?: boolean | undefined;\n}',
   },
   {
     name: 'DutyLedgerRecord',
-    declaration: 'export interface DutyLedgerRecord {\n    readonly id: string;\n    readonly eventId: TriggerEventId;\n    readonly residentId?: ResidentId | undefined;\n    readonly dutyId?: DutyId | undefined;\n    readonly occurredAt: number;\n    readonly stageOutcomes: Readonly<Record<string, StageRecord>>;\n    readonly timings: {\n        readonly receivedAt: number;\n        readonly completedAt: number;\n        readonly durationMs: number;\n    };\n    readonly triageRef?: string | undefined;\n    readonly decision: AdmissionDecision;\n    readonly cost?: number | undefined;\n    readonly createdAt: number;\n}',
+    declaration: 'export interface DutyLedgerRecord {\n    readonly id: string;\n    readonly eventId: TriggerEventId;\n    readonly residentId?: ResidentId | undefined;\n    readonly dutyId?: DutyId | undefined;\n    readonly occurredAt: number;\n    readonly stageOutcomes: Readonly<Record<string, StageRecord>>;\n    readonly timings: {\n        readonly receivedAt: number;\n        readonly completedAt: number;\n        readonly durationMs: number;\n    };\n    readonly triageRef?: string | undefined;\n    readonly decision: AdmissionDecision | DirectMessageDecision;\n    readonly cost?: number | undefined;\n    readonly createdAt: number;\n}',
   },
   {
     name: 'DutyLifecycleAdmission',
@@ -13862,12 +13905,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NewKeyResult {\n    readonly objectiveId: ObjectiveId;\n    readonly title: string;\n    readonly target: KeyResultTarget;\n    readonly weight?: number;\n    readonly binding?: KeyResultBinding;\n    readonly current?: number;\n}',
   },
   {
-    name: 'NewNorthStar',
-    declaration: 'export interface NewNorthStar {\n    readonly title: string;\n    readonly statement: string;\n    readonly metric?: string | null;\n}',
-  },
-  {
     name: 'NewObjective',
-    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | undefined;\n}',
+    declaration: 'export interface NewObjective {\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | undefined;\n}',
   },
   {
     name: 'NewRitual',
@@ -13886,10 +13925,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface NewSystemAlert {\n    readonly source: string;\n    readonly incidentId: string;\n    readonly to: readonly PrincipalId[];\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n}',
   },
   {
-    name: 'NorthStar',
-    declaration: 'export interface NorthStar {\n    readonly title: string;\n    readonly statement: string;\n    readonly metric?: string | undefined;\n    readonly setBy: MemberRef;\n    readonly updatedAt: number;\n}',
-  },
-  {
     name: 'NotedAssignment',
     declaration: 'export interface NotedAssignment extends ExperimentAssignment {\n    readonly identity: ResidentIdentityFields;\n}',
   },
@@ -13903,7 +13938,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Objective',
-    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly confidence?: ObjectiveConfidence | undefined;\n    readonly archived?: true | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+    declaration: 'export interface Objective {\n    readonly id: ObjectiveId;\n    readonly parent?: ObjectiveId | undefined;\n    readonly title: string;\n    readonly owner: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[] | undefined;\n    readonly period: ObjectivePeriod;\n    readonly state: ObjectiveState;\n    readonly confidence?: ObjectiveConfidence | undefined;\n    readonly archived?: true | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'ObjectiveBindingResolver',
@@ -13927,7 +13962,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ObjectivePatch',
-    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly owner?: ObjectiveOwner;\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | null;\n    readonly archived?: boolean;\n}',
+    declaration: 'export interface ObjectivePatch {\n    readonly parent?: ObjectiveId | null;\n    readonly title?: string;\n    readonly owner?: ObjectiveOwner;\n    readonly participants?: readonly MemberRef[];\n    readonly period?: ObjectivePeriod;\n    readonly state?: ObjectiveState | undefined;\n    readonly confidence?: ObjectiveConfidence | null;\n    readonly archived?: boolean;\n}',
   },
   {
     name: 'ObjectivePeriod',

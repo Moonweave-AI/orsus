@@ -51,11 +51,19 @@ export interface ChatMemberView {
 /** Where a channel is attached. */
 export type ChatScopeKind = 'space' | 'list' | 'project' | 'dm' | 'group'
 
+/** `dm` is a two-member direct message; every other conversation is a `channel`. */
+export type ChatConversationKind = 'channel' | 'dm'
+
 /** One channel the signed-in member belongs to. */
 export interface ChatChannelView {
   /** Channel id. */
   readonly id: string
-  /** Circle name for a channel that projects a circle; otherwise the scope reference. */
+  /** Whether this is a channel or a direct message. */
+  readonly kind: ChatConversationKind
+  /**
+   * The other member's name for a direct message; otherwise the circle name of a channel that projects a circle,
+   * the Space title of the viewer's Space channel, or the scope reference.
+   */
   readonly name: string
   /** Topic shown to channel members when set. */
   readonly topic?: string
@@ -71,6 +79,13 @@ export interface ChatChannelView {
   readonly unreadCount: number
 }
 
+/** Someone the signed-in member can message directly. */
+export interface ChatContactView {
+  readonly member: ChatMemberView
+  /** The current direct message with this member, when one exists. */
+  readonly channelId?: string
+}
+
 /** Channels of the signed-in member. */
 export interface ChatChannelList {
   /** Epoch milliseconds when the Host assembled the list. */
@@ -79,6 +94,8 @@ export interface ChatChannelList {
   readonly viewerId: string
   /** Active members of the caller’s Space who can be added to a channel. */
   readonly candidates: readonly ChatMemberView[]
+  /** Everyone the member can message directly, agents first. */
+  readonly contacts: readonly ChatContactView[]
   /** Channels in channel id order. */
   readonly channels: readonly ChatChannelView[]
 }
@@ -242,10 +259,12 @@ export interface ChatDeliveredView {
 export interface ChatSkippedView {
   readonly status: 'skipped'
   readonly resident: ChatMemberView
-  /** Duty drop reason, `deferred`, or `duties-unavailable`. */
+  /** Duty drop reason, `deferred`, `duties-unavailable`, or `unavailable`. */
   readonly reason: string
   /** Duty admission explanation, when it gave one. */
   readonly detail?: string
+  /** Epoch milliseconds when quiet hours end, for a direct message that was not delivered because of them. */
+  readonly until?: number
 }
 
 /** Delivery to a resident failed. */
@@ -283,6 +302,25 @@ export interface ChatCreateChannelRequest {
   readonly residentIds?: readonly string[]
   /** Optional human principal ids to include alongside the caller. */
   readonly humanIds?: readonly string[]
+}
+
+/** The member to open a direct message with. */
+export interface ChatOpenDirectRequest {
+  readonly peerKind: ChatMemberView['kind']
+  /** Resident id or human principal id. */
+  readonly peerId: string
+}
+
+/** Conversation, and optionally one message of it, to quote into a work Session. */
+export interface ChatWorkContextRequest {
+  readonly channelId: string
+  /** Quote only this message. Omit it to quote the most recent messages. */
+  readonly messageId?: string
+}
+
+/** Draft text for a work Session. It reaches a model only when the member sends it as their own message. */
+export interface ChatWorkContext {
+  readonly prompt: string
 }
 
 /** Request to turn a message into a Space task. */

@@ -503,9 +503,10 @@ export class WatchdogHostServiceImpl implements WatchdogHostService {
     return { residentId, ...ancestor === session ? {} : { residentSessionId: ancestor.id } }
   }
 
-  private ledgerRange(windowMinutes: number, limit: number): { since: Date; until: Date; limit: number } {
+  private ledgerRange(windowMinutes: number, limit: number): { since: Date; until: Date; limit: number; directMessages: true } {
     const until = this.now()
-    return { since: new Date(until - windowMinutes * MINUTE_MS), until: new Date(until), limit: limit + 1 }
+    // Direct messages start resident work too, so an observation without them would report an active resident as idle.
+    return { since: new Date(until - windowMinutes * MINUTE_MS), until: new Date(until), limit: limit + 1, directMessages: true }
   }
 
   private now(): number {

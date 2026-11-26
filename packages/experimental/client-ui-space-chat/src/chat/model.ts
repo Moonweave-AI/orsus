@@ -24,6 +24,15 @@ export function formatTime(epochMs: number, dayEpochMs: number): string {
   return left.toLocaleString(undefined, sameDay ? CLOCK : DAY_CLOCK)
 }
 
+/**
+ * Format a later instant, such as the end of quiet hours.
+ * @param epochMs - milliseconds since the Unix epoch.
+ * @returns month, day, hour, and minute in the viewer's locale and time zone.
+ */
+export function formatDayTime(epochMs: number): string {
+  return new Date(epochMs).toLocaleString(undefined, DAY_CLOCK)
+}
+
 /** A translated notice: dictionary key and its placeholders. */
 export interface Notice {
   /** Dictionary key. */
@@ -61,7 +70,7 @@ export function failureNotice(error: RemoteFailure): Notice {
 
 const SKIP_REASONS = [
   'invalid-event', 'no-route', 'duplicate', 'cooldown', 'daily-cap', 'token-cap', 'concurrency-limit', 'paused',
-  'triage-noop', 'deferred', 'duties-unavailable',
+  'triage-noop', 'deferred', 'duties-unavailable', 'lifecycle', 'autonomy-cap', 'admission-hook', 'unavailable',
 ] as const
 
 /**

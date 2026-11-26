@@ -55,9 +55,11 @@ Duty 准入从决策输入取得 `eventId` 和已准入的 `dutyId`，从事件 
 
 `DropReason` 为 `invalid-event`、`no-route`、`duplicate`、`cooldown`、`daily-cap`、`token-cap`、`concurrency-limit`、`paused`、`triage-noop` 或 `admission-hook`。
 
+人发的私信不进入这些阶段。`deliverDirectMessage` 通过不需要已存职责的[私信路由](../../packages/experimental/duty/README.zh.md#direct-message-route)准入它；其账本决定带 `route: 'direct-message'` 且没有 `dutyId`，只有当范围设置 `directMessages` 时 `ledger` 才返回它们。
+
 ## 账本
 
-`duty_ledger` 领域（版本 1）有以记录 id 为键的 `ledger` 表和以目标为键的 `paused_targets` 表。返回准入决定的调用会追加一条 `DutyLedgerRecord`，其中包含事件 id、已路由时的常驻 agent 与 duty、`occurredAt`、各阶段结果、计时信息和决定。如果打开工作线程或将消息排入队列时抛出异常，`deliver` 会在写入记录前拒绝。消息排入队列后，存储故障也可能导致调用拒绝。可选字段 `triageRef` 和 `cost` 未设置。写入记录时也会按 `createdAt` 清理早于 `ledgerRetentionDays` 的条目。
+`duty_ledger` 领域（版本 3）有以记录 id 为键的 `ledger` 表和以目标为键的 `paused_targets` 表。返回准入决定的调用会追加一条 `DutyLedgerRecord`，其中包含事件 id、已路由时的常驻 agent 与 duty、`occurredAt`、各阶段结果、计时信息和决定。如果打开工作线程或将消息排入队列时抛出异常，`deliver` 会在写入记录前拒绝。消息排入队列后，存储故障也可能导致调用拒绝。可选字段 `triageRef` 和 `cost` 未设置。写入记录时也会按 `createdAt` 清理早于 `ledgerRetentionDays` 的条目。
 
 `ledger(resident, range)` 按从新到旧返回该常驻 agent 的记录，范围由可选的 `since`、`until` 与 `limit`（默认 100）限定。没有常驻 agent 的记录（例如 `invalid-event` 或 `no-route` 丢弃）不会被任何常驻 agent 查询返回。
 
@@ -123,6 +125,17 @@ registerSource(source: TriggerSource): () => void
  * @returns final admission decision.
  */
 deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>
+
+/**
+ * Admit and queue a person's direct message to one resident through the built-in route. It runs the
+ * duty pipeline's resident, workforce, pause, freeze, work-thread, concurrency and token checks and
+ * writes the ledger. It skips triage, duty cooldowns and `beforeDelivery` hooks, which need a duty.
+ * Quiet hours defer without a retry. A per-resident daily limit and the deployment daily activation
+ * cap apply. The Session's autonomy limits apply to the turn like any other unverified input.
+ * @param message - the message and the exact user message to queue.
+ * @returns the decision the sender is told.
+ */
+deliverDirectMessage(message: DirectMessage): Promise<DirectMessageDecision>
 
 /**
  * Read duty ledger records for a resident within a date range.

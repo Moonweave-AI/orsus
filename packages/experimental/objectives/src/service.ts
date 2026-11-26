@@ -1,5 +1,5 @@
 /**
- * Provider of `ctx.objectives`: stores the north star, objectives, and key results, enforces the tree
+ * Provider of `ctx.objectives`: stores objectives and key results, enforces the tree
  * and authority rules, and recomputes bound key results from registered resolvers.
  * @module @moonweaveai/dsh-experimental-objectives/service
  */
@@ -11,13 +11,13 @@ import {
   ObjectivesAuthorityDenied, ObjectivesClosed, ObjectivesError, ObjectivesInvalid, ObjectivesLimitExceeded, ObjectivesNoResolver,
 } from './errors.ts'
 import { appendHistory, applyReading, keyResultProgress, weightedProgress } from './progress.ts'
-import { bindingSchema, NORTH_STAR_KEY, targetSchema } from './schema.ts'
+import { bindingSchema, targetSchema } from './schema.ts'
 import type { objectiveDomainSpec } from './schema.ts'
-import { KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE, MAX_WEIGHT, MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, OBJECTIVE_CONFIDENCES, ObjectiveId } from './types.ts'
+import { KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE, MAX_WEIGHT, MAX_TITLE_CHARS, OBJECTIVE_CONFIDENCES, ObjectiveId } from './types.ts'
 import type {
   BindingChange, BindingReading, CheckInOptions, KeyResult, KeyResultBinding, KeyResultPatch, KeyResultTarget, KeyResultView, MemberRef,
-  NewKeyResult, NewNorthStar, NewObjective, NorthStar, Objective, ObjectiveBindingResolver, ObjectiveNode, ObjectivePatch,
-  ObjectivePeriod, ObjectivesService, ObjectiveWriteCheck, RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
+  NewKeyResult, NewObjective, Objective, ObjectiveBindingResolver, ObjectiveNode, ObjectivePatch,
+  ObjectiveOwner, ObjectivePeriod, ObjectivesService, ObjectiveWriteCheck, RefreshOutcome, ResolvableBinding, ResolvableBindingKind,
 } from './types.ts'
 
 /** Domain the service holds open. The caller closes it after {@link ObjectivesEngine.close}. */
@@ -42,6 +42,8 @@ export interface ObjectivesEngineOptions {
   readonly maxKeyResultsPerObjective: number
   /** Most history points kept per key result. */
   readonly maxHistory: number
+  /** Most participants one objective may list. */
+  readonly maxParticipantsPerObjective: number
   /**
    * Receives a failure that happens outside a caller's request, such as a timer refresh.
    * @param error - the failure.
@@ -118,6 +120,21 @@ function guard(setBy: MemberRef, actor: MemberRef, field: string, target: string
   if (setBy.kind === 'human' && actor.kind === 'agent') throw new ObjectivesAuthorityDenied(field, target)
 }
 
+function memberIdentity(member: MemberRef): string {
+  return member.kind === 'human' ? `human:${member.principal}` : `agent:${member.resident}`
+}
+
+/** Keeps the first mention of each member and drops the owner. A circle owner excludes nobody. */
+function contributors(members: readonly MemberRef[], owner: ObjectiveOwner): readonly MemberRef[] {
+  const seen = new Set(owner.kind === 'circle' ? [] : [memberIdentity(owner)])
+  return members.filter((member) => {
+    const key = memberIdentity(member)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 function byCreation<T extends { readonly createdAt: number; readonly id: string }>(a: T, b: T): number {
   return a.createdAt - b.createdAt || a.id.localeCompare(b.id)
 }
@@ -167,29 +184,6 @@ export class ObjectivesEngine implements ObjectivesService {
   }
 
   /** @inheritDoc */
-  northStar(): NorthStar | undefined {
-    this.assertOpen()
-    return this.domain.table('north_stars').get(NORTH_STAR_KEY)
-  }
-
-  /** @inheritDoc */
-  async setNorthStar(input: NewNorthStar, actor: MemberRef): Promise<NorthStar> {
-    this.assertOpen()
-    const title = text(input.title, 'title', MAX_TITLE_CHARS)
-    const statement = text(input.statement, 'statement', MAX_STATEMENT_CHARS)
-    const metric = input.metric == null ? input.metric : text(input.metric, 'metric', MAX_TITLE_CHARS)
-    return await this.domain.transaction((tx) => {
-      const existing = tx.table('north_stars').get(NORTH_STAR_KEY)
-      if (existing !== undefined) guard(existing.setBy, actor, 'north star', NORTH_STAR_KEY)
-      const nextMetric = metric === undefined ? existing?.metric : metric
-      const next: NorthStar = { title, statement, setBy: actor, updatedAt: this.now(),
-        ...(nextMetric == null ? {} : { metric: nextMetric }) }
-      tx.table('north_stars').put(NORTH_STAR_KEY, next)
-      return next
-    })
-  }
-
-  /** @inheritDoc */
   objective(id: ObjectiveId): Objective | undefined {
     this.assertOpen()
     return this.domain.table('objectives').get(id)
@@ -209,8 +203,10 @@ export class ObjectivesEngine implements ObjectivesService {
     if (input.confidence !== undefined && !OBJECTIVE_CONFIDENCES.includes(input.confidence)) throw new ObjectivesInvalid('unknown objective confidence')
     const id = this.mintObjective()
     const now = this.now()
+    const participants = this.checkParticipants(contributors(input.participants ?? [], input.owner))
     const next: Objective = {
       id, parent: input.parent, title, owner: input.owner, period, state: input.state ?? 'draft', createdAt: now, updatedAt: now,
+      ...(participants.length === 0 ? {} : { participants }),
       ...(input.confidence === undefined ? {} : { confidence: input.confidence }),
     }
     await this.domain.transaction((tx) => {
@@ -235,7 +231,11 @@ export class ObjectivesEngine implements ObjectivesService {
       const current = table.get(id)
       if (current === undefined) throw new ObjectiveNotFound(id)
       authorize?.(current)
-      const { confidence: previousConfidence, archived: wasArchived, ...existing } = current
+      const { confidence: previousConfidence, archived: wasArchived, participants: previousParticipants, ...existing } = current
+      const owner = patch.owner ?? current.owner
+      const participants = contributors(patch.participants ?? previousParticipants ?? [], owner)
+      // A lowered limit must not block unrelated edits of an objective that already exceeds it.
+      if (patch.participants !== undefined) this.checkParticipants(participants)
       const confidence = patch.confidence === undefined ? previousConfidence : patch.confidence
       const archived = patch.archived ?? wasArchived
       if (archived === true && [...table.entries()].some(([, row]) => row.parent === id && row.archived !== true)) {
@@ -247,7 +247,8 @@ export class ObjectivesEngine implements ObjectivesService {
       const parent = patch.parent === undefined ? current.parent : patch.parent ?? undefined
       if (patch.parent !== undefined) this.checkPlacement(table, id, parent)
       const next: Objective = {
-        ...existing, parent, title: title ?? current.title, owner: patch.owner ?? current.owner,
+        ...existing, parent, title: title ?? current.title, owner,
+        ...(participants.length === 0 ? {} : { participants }),
         period: period ?? current.period, state: patch.state ?? current.state, updatedAt: now,
         ...(confidence == null ? {} : { confidence }),
         ...(archived === true ? { archived: true as const } : {}),
@@ -495,6 +496,13 @@ export class ObjectivesEngine implements ObjectivesService {
 
   private mintObjective(): ObjectiveId {
     return ObjectiveId(this.mint())
+  }
+
+  private checkParticipants(participants: readonly MemberRef[]): readonly MemberRef[] {
+    if (participants.length > this.options.maxParticipantsPerObjective) {
+      throw new ObjectivesLimitExceeded('participants of one objective', this.options.maxParticipantsPerObjective)
+    }
+    return participants
   }
 
   private view(keyResult: KeyResult): KeyResultView {

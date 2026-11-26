@@ -14,12 +14,13 @@ import type { MemoryService } from '@moonweaveai/dsh-experimental-memory'
 import { TopicKey, type AutonomyLevel, type Charter, type DutyId, type MemberRef, type ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { DutyError } from './errors.ts'
 import { routeTriggerEvent, type CandidateDuty } from './routing.ts'
-import { evaluateRuleFilter, type DutyRuleState, type RuleFilterResult } from './rule-filter.ts'
+import { evaluateDirectMessageRule, evaluateRuleFilter, type DutyRuleState, type RuleFilterResult } from './rule-filter.ts'
 import { evaluateAdmissionCheck, type AdmissionCheckResult } from './admission.ts'
-import { deriveTopicKey, executeAdmission } from './execution.ts'
+import { deriveTopicKey, executeAdmission, queueOnThread, recallForThread } from './execution.ts'
 import { pauseTargetKey, type dutyDomainSpec } from './schema.ts'
 import type {
-  AdmissionDecision, AdmittedTrigger, DroppedDecision, DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord,
+  AdmissionDecision, AdmittedTrigger, DirectMessage, DirectMessageDecision, DirectMessageDropped, DropReason, DroppedDecision,
+  DutyAdmissionHook, DutyDeliveryOptions, DutyLedgerRange, DutyLedgerRecord,
   DutyLifecycleAdmission, DutyService, PauseTarget, StageRecord, StoredPauseRecord, TriageDecision, TriageHandler,
   TriggerEvent, TriggerLimitBinding, TriggerSource,
 } from './types.ts'
@@ -30,6 +31,8 @@ export interface DutyServiceOptions {
   readonly clock: Clock
   /** Maximum activations permitted globally per day. */
   readonly globalDailyActivationCap: number
+  /** Maximum direct messages one resident takes per UTC day. */
+  readonly directMessagesPerDay: number
   /** Maximum concurrent open work threads per resident. */
   readonly maxConcurrentThreads: number
   /** Maximum memory recall items injected into newly activated threads. */
@@ -48,14 +51,21 @@ export interface DutyServiceOptions {
 /** An activation charged provisionally until its trigger reaches the Agent. */
 interface PendingActivation {
   readonly residentId: ResidentId
-  readonly dutyId: DutyId
+  /** Absent for the direct-message route, so no duty rule counts it. */
+  readonly dutyId?: DutyId | undefined
   readonly dedupeKey: string
   readonly topicKey: TopicKey
   readonly dayKey: string
 }
 
+interface ExecutionRefused {
+  readonly stage: 'execute'
+  readonly reason: DroppedDecision['reason']
+  readonly message?: string | undefined
+}
+
 type ExecutionWithheld =
-  | { readonly stage: 'execute'; readonly reason: DroppedDecision['reason']; readonly message?: string | undefined }
+  | ExecutionRefused
   | { readonly stage: 'rule-filter'; readonly rule: Exclude<RuleFilterResult, { outcome: 'pass' }> }
 
 /** Implementation of the duty service and admission pipeline. */
@@ -71,7 +81,11 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   private readonly admissionTails = new Map<string, Promise<void>>()
   private readonly residentTokensUsed = new Map<string, number>()
   private readonly deferredTimers = new Map<string, TimerHandle>()
-  private readonly deliveries = new Set<Promise<AdmissionDecision>>()
+  private readonly deliveries = new Set<Promise<unknown>>()
+  /** Direct messages already queued, keyed by resident and message id. */
+  private readonly directDelivered = new Set<string>()
+  /** Direct messages queued per resident and UTC day. */
+  private readonly directDaily = new Map<string, number>()
   private closed = false
   private triageHandler?: TriageHandler | undefined
 
@@ -267,6 +281,7 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
 
     for (const [, record] of table.entries()) {
       if (record.residentId !== resident) continue
+      if (range?.directMessages !== true && 'route' in record.decision) continue
       if (sinceMs !== undefined && record.occurredAt < sinceMs) continue
       if (untilMs !== undefined && record.occurredAt > untilMs) continue
       results.push(record)
@@ -290,6 +305,120 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     } finally {
       this.deliveries.delete(delivery)
     }
+  }
+
+  async deliverDirectMessage(message: DirectMessage): Promise<DirectMessageDecision> {
+    if (this.closed) {
+      return this.directDrop(message, 'triage-noop', 'Duty admission is shutting down.')
+    }
+    const delivery = this.admitDirectMessage(message)
+    this.deliveries.add(delivery)
+    try {
+      return await delivery
+    } finally {
+      this.deliveries.delete(delivery)
+    }
+  }
+
+  private directDrop(message: DirectMessage, reason: DropReason, detail: string | undefined): DirectMessageDropped {
+    return {
+      decision: 'dropped', route: 'direct-message', eventId: message.eventId, residentId: message.residentId,
+      reason, message: detail,
+    }
+  }
+
+  private directRule(message: DirectMessage, charter: Charter, now: Date, pending?: PendingActivation): RuleFilterResult {
+    const { residentId, messageId } = message
+    const key = JSON.stringify([residentId, messageId])
+    const dayKey = pending?.dayKey ?? now.toISOString().slice(0, 10)
+    let duplicate = this.directDelivered.has(key)
+    let residentToday = this.directDaily.get(`${residentId}:${dayKey}`) ?? 0
+    for (const other of this.pendingActivations) {
+      if (other === pending || other.residentId !== residentId || other.dutyId !== undefined) continue
+      duplicate ||= other.dedupeKey === messageId
+      residentToday += Number(other.dayKey === dayKey)
+    }
+    return evaluateDirectMessageRule(charter, {
+      duplicate,
+      residentToday,
+      globalToday: this.globalDailyActivationsFor(dayKey, pending),
+      residentDailyCap: this.options.directMessagesPerDay,
+      globalDailyCap: this.options.globalDailyActivationCap,
+    }, now)
+  }
+
+  private async admitDirectMessage(message: DirectMessage): Promise<DirectMessageDecision> {
+    const startTimeMs = this.options.clock.now().getTime()
+    const { residentId, eventId, messageId } = message
+    const stageOutcomes: Record<string, StageRecord> = {
+      route: { status: 'pass', detail: 'Built-in direct-message route' },
+    }
+    const finish = async (decision: DirectMessageDecision): Promise<DirectMessageDecision> => {
+      await this.recordLedgerEntry(
+        { id: eventId, occurredAt: message.occurredAt }, residentId, undefined, stageOutcomes, startTimeMs, decision,
+      )
+      return decision
+    }
+    const refuse = (stage: string, reason: DropReason, detail: string | undefined): Promise<DirectMessageDecision> => {
+      stageOutcomes[stage] = { status: 'drop', detail }
+      return finish(this.directDrop(message, reason, detail))
+    }
+    const rejectRule = (rule: Exclude<RuleFilterResult, { outcome: 'pass' }>): Promise<DirectMessageDecision> => {
+      if (rule.outcome === 'drop') return refuse('rule-filter', rule.reason, rule.message)
+      stageOutcomes['rule-filter'] = { status: 'defer', detail: `Quiet hours until ${rule.until.toISOString()}; not retried` }
+      return finish({
+        decision: 'deferred', route: 'direct-message', eventId, residentId, until: rule.until, reason: 'quiet-hours',
+      })
+    }
+
+    const blocked = this.lifecycleReason() ?? this.lifecycleReason(residentId)
+    if (blocked !== undefined) return refuse('lifecycle', 'lifecycle', blocked)
+    const read = this.readResident(residentId)
+    const resident = read.resident
+    if (resident === undefined || resident.state === 'archived') {
+      return refuse('route', 'no-route', read.failure ?? 'The resident is archived or does not exist.')
+    }
+    const admissionTime = this.options.clock.now()
+    const rule = this.directRule(message, resident.charter, admissionTime)
+    if (rule.outcome !== 'pass') return rejectRule(rule)
+    stageOutcomes['rule-filter'] = { status: 'pass' }
+    stageOutcomes.triage = { status: 'skip', detail: 'A person addressed the resident directly' }
+
+    const topicKey = TopicKey(`chat:${message.conversationId}`)
+    const dayKey = admissionTime.toISOString().slice(0, 10)
+    const admission = this.checkAdmission(residentId, resident.charter, topicKey, dayKey)
+    if (admission.outcome === 'drop') return refuse('admission', admission.reason, admission.message)
+    stageOutcomes.admission = { status: 'pass' }
+
+    const pending: PendingActivation = { residentId, dedupeKey: messageId, topicKey, dayKey }
+    this.pendingActivations.add(pending)
+    let queued: { readonly decision: 'activated' | 'coalesced'; readonly sessionId: Agent['id'] } | { readonly withheld: ExecutionWithheld }
+    try {
+      const agent = await this.residents.openThread(residentId, topicKey)
+      const recalled = await recallForThread(agent, residentId, message.content, this.memory, this.options.memoryRecallLimit)
+      // The thread open and recall may take time, so every check runs again before the message is queued.
+      const result = queueOnThread(agent, message.message, recalled,
+        thread => this.checkDirectDelivery(message, resident.charterRevision, pending, thread))
+      queued = 'withheld' in result ? result : { decision: result.decision, sessionId: agent.id }
+      if (!('withheld' in queued)) {
+        // Charge the queued message even if the subsequent ledger write fails.
+        this.directDelivered.add(JSON.stringify([residentId, messageId]))
+        this.directDaily.set(`${residentId}:${dayKey}`, (this.directDaily.get(`${residentId}:${dayKey}`) ?? 0) + 1)
+        this.globalDailyActivations.set(dayKey, (this.globalDailyActivations.get(dayKey) ?? 0) + 1)
+      }
+    } finally {
+      this.pendingActivations.delete(pending)
+    }
+    if ('withheld' in queued) {
+      const { withheld } = queued
+      return withheld.stage === 'rule-filter' ? rejectRule(withheld.rule)
+        : refuse('execute', withheld.reason, withheld.message)
+    }
+    const { decision, sessionId } = queued
+    stageOutcomes.execute = {
+      status: decision === 'coalesced' ? 'coalesce' : 'pass', detail: `Topic ${topicKey} on session ${sessionId}`,
+    }
+    return finish({ decision, route: 'direct-message', eventId, residentId, topicKey, sessionId })
   }
 
   private async deliverEvent(event: TriggerEvent): Promise<AdmissionDecision> {
@@ -588,25 +717,12 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
     agent?: Agent,
   ): ExecutionWithheld | undefined {
     const { residentId, dutyId, topicKey } = pending
-    if (this.closed) return { stage: 'execute', reason: 'triage-noop', message: 'Duty admission is shutting down.' }
-    const blocked = this.lifecycleReason(residentId)
-    if (blocked !== undefined) return { stage: 'execute', reason: 'lifecycle', message: blocked }
-    const read = this.readResident(residentId)
-    if (read?.failure !== undefined) return { stage: 'execute', reason: 'no-route', message: read.failure }
-    const resident = read?.resident
-    const duty = resident?.charter.duties.find(spec => spec.id === dutyId)
-    if (resident === undefined || resident.state === 'archived' || resident.charterRevision !== charterRevision || duty === undefined) {
-      return { stage: 'execute', reason: 'no-route', message: 'The resident or duty is no longer available for this triage decision.' }
-    }
-    const bindings = agent === undefined ? undefined : this.ctx.get('residentBindings')
-    if (agent !== undefined && bindings !== undefined && (
-      bindings.boundResidentId(agent.id) !== residentId || this.ctx.get('agents')?.get(agent.id) !== agent
-    )) {
-      return { stage: 'execute', reason: 'no-route', message: 'The resident work thread is no longer available.' }
-    }
-    if (agent !== undefined && this.ctx.get('residentControls')?.isFrozen(agent.id)) {
-      return { stage: 'execute', reason: 'paused', message: 'The resident work thread is frozen.' }
-    }
+    const gone = 'The resident or duty is no longer available for this triage decision.'
+    const target = this.checkTarget(residentId, charterRevision, gone, agent)
+    if ('stage' in target) return target
+    const resident = target
+    const duty = resident.charter.duties.find(spec => spec.id === dutyId)
+    if (duty === undefined) return { stage: 'execute', reason: 'no-route', message: gone }
     const now = this.options.clock.now()
     const rule = evaluateRuleFilter(
       event, residentId, duty, resident.charter, this.ruleStateExcept(pending), now, this.options.globalDailyActivationCap,
@@ -620,6 +736,54 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
       return { stage: 'execute', reason: 'autonomy-cap', message: 'the autonomy cap could not be installed before the resident ran' }
     }
     return undefined
+  }
+
+  /** The final check of the direct-message route, immediately before the message is queued. */
+  private checkDirectDelivery(
+    message: DirectMessage,
+    charterRevision: number,
+    pending: PendingActivation,
+    agent: Agent,
+  ): ExecutionWithheld | undefined {
+    const target = this.checkTarget(
+      pending.residentId, charterRevision, 'The resident changed while the message was being admitted.', agent,
+    )
+    if ('stage' in target) return target
+    const now = this.options.clock.now()
+    const rule = this.directRule(message, target.charter, now, pending)
+    if (rule.outcome !== 'pass') return { stage: 'rule-filter', rule }
+    const admission = this.checkAdmission(
+      pending.residentId, target.charter, pending.topicKey, now.toISOString().slice(0, 10), pending,
+    )
+    return admission.outcome === 'drop' ? { stage: 'execute', reason: admission.reason, message: admission.message } : undefined
+  }
+
+  /** Shutdown, workforce, resident, binding and freeze checks shared by both routes. */
+  private checkTarget(
+    residentId: ResidentId,
+    charterRevision: number,
+    gone: string,
+    agent: Agent | undefined,
+  ): NonNullable<ReturnType<ResidentService['get']>> | ExecutionRefused {
+    if (this.closed) return { stage: 'execute', reason: 'triage-noop', message: 'Duty admission is shutting down.' }
+    const blocked = this.lifecycleReason(residentId)
+    if (blocked !== undefined) return { stage: 'execute', reason: 'lifecycle', message: blocked }
+    const read = this.readResident(residentId)
+    if (read.failure !== undefined) return { stage: 'execute', reason: 'no-route', message: read.failure }
+    const resident = read.resident
+    if (resident === undefined || resident.state === 'archived' || resident.charterRevision !== charterRevision) {
+      return { stage: 'execute', reason: 'no-route', message: gone }
+    }
+    const bindings = agent === undefined ? undefined : this.ctx.get('residentBindings')
+    if (agent !== undefined && bindings !== undefined && (
+      bindings.boundResidentId(agent.id) !== residentId || this.ctx.get('agents')?.get(agent.id) !== agent
+    )) {
+      return { stage: 'execute', reason: 'no-route', message: 'The resident work thread is no longer available.' }
+    }
+    if (agent !== undefined && this.ctx.get('residentControls')?.isFrozen(agent.id)) {
+      return { stage: 'execute', reason: 'paused', message: 'The resident work thread is frozen.' }
+    }
+    return resident
   }
 
   private async recordRuleRejection(
@@ -719,12 +883,12 @@ export class DutyServiceImpl implements DutyService, DutyRuleState {
   }
 
   private async recordLedgerEntry(
-    event: TriggerEvent,
+    event: Pick<TriggerEvent, 'id' | 'occurredAt'>,
     residentId: ResidentId | undefined,
     dutyId: DutyId | undefined,
     stageOutcomes: Record<string, StageRecord>,
     startTimeMs: number,
-    decision: AdmissionDecision,
+    decision: AdmissionDecision | DirectMessageDecision,
     triageRef?: string,
   ): Promise<void> {
     const completedAt = this.options.clock.now().getTime()

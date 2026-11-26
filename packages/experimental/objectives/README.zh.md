@@ -1,5 +1,5 @@
 ---
-description: "目标树：北极星、目标与关键结果，关键结果的取值跟随绑定的记录。"
+description: "目标树：带负责人和参与者的目标，以及取值跟随绑定记录的关键结果。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.objectives` 保存一个北极星、一棵目标树，以及衡量目标的关键结果。关键结果要么手工记录，要么绑定到记录：由解析器计算其取值，适配器报告变化时以及按定时器，服务都会刷新它。当常驻成员和人需要共享的、可衡量的目标，且数值无需有人重新录入就能更新时，选用本包。
+`ctx.objectives` 保存一棵目标树（每个目标有一位负责人和可选的参与者），以及衡量目标的关键结果。关键结果要么手工记录，要么绑定到记录：由解析器计算其取值，适配器报告变化时以及按定时器，服务都会刷新它。当常驻成员和人需要共享的、可衡量的目标，且数值无需有人重新录入就能更新时，选用本包。
 
 ## 目录
 
@@ -46,6 +46,7 @@ kind: "package-reference"
 | `maxDepth` | 6 | 目标树的最大层数，范围 1 到 32。 |
 | `maxObjectives` | 500 | 工作区最多可保存的目标数。 |
 | `maxKeyResultsPerObjective` | 20 | 一个目标最多可拥有的关键结果数。 |
+| `maxParticipantsPerObjective` | 50 | 一个目标最多可列出的参与者数，1 到 500。 |
 | `maxHistory` | 200 | 每个关键结果保留的历史点数上限，最旧的先丢弃。 |
 
 ### 使用服务
@@ -54,7 +55,6 @@ kind: "package-reference"
 
 | 成员 | 用途 |
 |---|---|
-| `northStar` / `setNorthStar` | 读取或写入唯一的北极星。 |
 | `createObjective` / `updateObjective` / `removeObjective` / `objective` / `objectives` | 管理目标树。删除只作用于没有子目标且没有关键结果的目标。 |
 | `createKeyResult` / `updateKeyResult` / `removeKeyResult` / `keyResult` / `keyResults` | 管理关键结果。读取结果包含计算出的 `progress`。 |
 | `recordValue` | 记录手工关键结果的取值。已绑定的关键结果会以 `key-result-bound` 拒绝。 |
@@ -66,7 +66,7 @@ kind: "package-reference"
 
 解析器返回 `{ value, sampledAt }`，来源已消失时返回 `{ missing: true }`，对空集合求比率时返回 `{ denominator: 0 }`。本包不依赖任何 Space 或 project-graph 包；由适配器提供解析器，并在匹配的记录变化时调用 `notifyChanged({ kind: 'source', source })` 或 `notifyChanged({ kind: 'scope', scope })`。
 
-北极星可选的衡量指标和负责人信心判断随各自记录保存。记录进展时，填写备注即可留下历史点，即使数值没有变化。归档叶子目标会从活动目标树中隐藏该目标并保留其关键结果。恢复会保留原状态和信心判断。写入方可在存储事务内对当前目标重新校验授权。
+`participants` 列出负责人之外的贡献者。服务会去掉重复项和负责人，不保存空列表，并拒绝超过 `maxParticipantsPerObjective` 的列表；更新会替换整个列表。服务不检查参与者是否仍是成员，成员资格规则由调用方执行。负责人信心判断随各自记录保存。记录进展时，填写备注即可留下历史点，即使数值没有变化。归档叶子目标会从活动目标树中隐藏该目标并保留其关键结果。恢复会保留原状态和信心判断。写入方可在存储事务内对当前目标重新校验授权。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -91,7 +91,7 @@ kind: "package-reference"
 
 ### 权限
 
-每个定义（`target`、`weight`、`binding`）都记录 `setBy`。智能体不能更改或删除人类设定的定义，会收到 `authority-denied`；人类可以覆盖智能体的定义，该定义随后变为人类设定。北极星遵循同一规则。只有服务写入已绑定关键结果的 `current`。
+每个定义（`target`、`weight`、`binding`）都记录 `setBy`。智能体不能更改或删除人类设定的定义，会收到 `authority-denied`；人类可以覆盖智能体的定义，该定义随后变为人类设定。只有服务写入已绑定关键结果的 `current`。
 
 ### 目录树
 
@@ -99,7 +99,7 @@ kind: "package-reference"
 
 ### 存储
 
-`objective` 域包含 `north_stars`（一行）、`objectives` 和 `key_results`。使用单个域可使删除与重新绑定保持原子性。
+`objective` 域包含 `objectives`、`key_results` 和 `north_stars`。使用单个域可使删除与重新绑定保持原子性。服务既不读取也不写入 `north_stars`；该表仍保留声明，因为 JSON 存储后端按已声明的表重写整个域，删除声明会抹掉早期版本保存的行。
 
 <a id="further-exploration"></a>
 ## 延伸阅读

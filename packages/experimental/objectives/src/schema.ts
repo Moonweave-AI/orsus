@@ -10,10 +10,13 @@ import { CircleId } from '@moonweaveai/dsh-experimental-org/types'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
   AGGREGATE_OPS, BindingSourceId, KEY_RESULT_STATES, KeyResultId, MAX_BINDING_TEXT_CHARS, MAX_FILTER_ENTRIES, MAX_MAGNITUDE,
-  MAX_CHECK_IN_NOTE_CHARS, MAX_STATEMENT_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT,
+  MAX_CHECK_IN_NOTE_CHARS, MAX_TITLE_CHARS, MAX_WEIGHT,
   MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId,
 } from './types.ts'
-import type { KeyResult, KeyResultBinding, KeyResultTarget, NorthStar, Objective } from './types.ts'
+import type { KeyResult, KeyResultBinding, KeyResultTarget, MemberRef, Objective } from './types.ts'
+
+/** Longest statement a retained row may hold, as the releases that wrote it allowed. */
+const RETAINED_STATEMENT_CHARS = 2000
 
 const epochMs = z.number().int().nonnegative()
 const magnitude = z.number().min(-MAX_MAGNITUDE).max(MAX_MAGNITUDE)
@@ -79,21 +82,13 @@ const historyPoint = z.object({
   note: z.string().min(1).max(MAX_CHECK_IN_NOTE_CHARS).optional(),
 })
 
-/** Schema of a stored {@link NorthStar}. */
-export const northStarSchema: z.ZodType<NorthStar> = z.object({
-  title,
-  statement: z.string().min(1).max(MAX_STATEMENT_CHARS),
-  metric: z.string().min(1).max(MAX_TITLE_CHARS).optional(),
-  setBy: memberRef,
-  updatedAt: epochMs,
-})
-
 /** Schema of a stored {@link Objective}. */
 export const objectiveSchema: z.ZodType<Objective> = z.object({
   id: z.string().min(1).transform(value => ObjectiveId(value)),
   parent: z.string().min(1).transform(value => ObjectiveId(value)).optional(),
   title,
   owner,
+  participants: z.array(memberRef).optional(),
   period: z.object({ startsAt: epochMs, endsAt: epochMs }),
   state: z.enum(OBJECTIVE_STATES),
   confidence: z.enum(OBJECTIVE_CONFIDENCES).optional(),
@@ -121,18 +116,34 @@ export const keyResultSchema: z.ZodType<KeyResult> = z.object({
   updatedAt: epochMs,
 })
 
-/** Key of the single north star row. */
-export type NorthStarKey = 'current'
+/** A purpose statement row that earlier releases wrote. No service operation reads or writes it. */
+export interface RetainedNorthStar {
+  readonly title: string
+  readonly statement: string
+  readonly metric?: string | undefined
+  readonly setBy: MemberRef
+  readonly updatedAt: number
+}
 
-/** The key of the north star row. */
-export const NORTH_STAR_KEY: NorthStarKey = 'current'
+/** Schema of a {@link RetainedNorthStar} row. */
+export const retainedNorthStarSchema: z.ZodType<RetainedNorthStar> = z.object({
+  title,
+  statement: z.string().min(1).max(RETAINED_STATEMENT_CHARS),
+  metric: title.optional(),
+  setBy: memberRef,
+  updatedAt: epochMs,
+})
 
-/** Objective domain. Tables: `north_stars` (one row), `objectives` keyed by objective id, `key_results` keyed by key result id. */
+/**
+ * Objective domain. Tables: `objectives` keyed by objective id, `key_results` keyed by key result id, and `north_stars`.
+ * `north_stars` stays declared although nothing writes it: a backend that rewrites a whole unit keeps only declared tables,
+ * so removing the declaration would erase rows that earlier releases stored.
+ */
 export const objectiveDomainSpec = defineDomain({
   name: 'objective',
   version: 1,
   tables: {
-    north_stars: domainTable<NorthStarKey, NorthStar>(northStarSchema),
+    north_stars: domainTable<'current', RetainedNorthStar>(retainedNorthStarSchema),
     objectives: domainTable<ObjectiveId, Objective>(objectiveSchema),
     key_results: domainTable<KeyResultId, KeyResult>(keyResultSchema),
   },

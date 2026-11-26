@@ -1,0 +1,269 @@
+/** The built-in route that admits a person's direct message to a resident without a stored duty. */
+
+import { afterEach, describe, expect, it } from 'vitest'
+import { Context } from '@moonweaveai/cordis'
+import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
+import SessionStore, { SessionId } from '@moonweaveai/dsh-session'
+import * as JsonlSessionPersistence from '@moonweaveai/dsh-session-persistence-jsonl'
+import AgentRegistry, { type Agent } from '@moonweaveai/dsh-agent'
+import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
+import { DutyId, ResidentId, type Charter, type CronWindow, type DutySpec, type TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
+import type { MemoryItem, MemoryService } from '@moonweaveai/dsh-experimental-memory'
+import type { ResidentControlService, ResidentService, ResidentThreadRecord } from '@moonweaveai/dsh-experimental-resident'
+import {
+  Config, createDutyPlugin, TriggerEventId, type DirectMessage, type DutyServiceImpl,
+} from '../src/index.ts'
+import { makeDisk } from '../../resident/tests/threads-fixtures.ts'
+
+const ada = ResidentId('res-ada')
+const mika = { kind: 'human', principal: 'mika' } as const
+const contexts: Context[] = []
+
+afterEach(async () => { await Promise.all(contexts.splice(0).map(context => context.fiber.dispose())) })
+
+interface Host {
+  ctx: Context
+  clock: ReturnType<typeof createFakeClock>
+  queued: UserMessage[]
+  topics: TopicKey[]
+  threads: ResidentThreadRecord[]
+  /** Runs while a work thread opens. */
+  opening: { run: () => Promise<void> | void }
+  status: { current: Agent['status'] }
+  injected: UserMessage[]
+  setResident(patch: { state?: 'active' | 'archived'; quietHours?: CronWindow[]; dailyTokenLimit?: number; chatDuty?: boolean } | undefined): void
+}
+
+function charter(quietHours: CronWindow[], dailyTokenLimit: number, duties: DutySpec[]): Charter {
+  return {
+    residentId: ada, revision: 1, role: { title: 'Analyst' }, purpose: 'Answer', domains: [], accountabilities: [], duties,
+    autonomy: { read: 4, 'write-domain': 1, task: 1, 'message-agent': 1, 'message-human': 1, 'external-send': 1, 'merge-deploy': 1, spend: 1, workforce: 0 },
+    budget: { dailyTokenLimit }, scopes: [], escalation: [mika], quietHours, presetId: 'default',
+    personaPage: { spaceId: 's', pageId: 'p' }, kpis: [],
+  }
+}
+
+const chatDuty: DutySpec = {
+  id: DutyId('reply'), kind: 'respond', triggers: [{ kind: 'chat', config: {} }], procedure: 'reply', output: 'memory-only',
+  autonomy: 1, topicKey: { template: 'duty:{dutyId}' }, cooldownMs: 0, maxActivationsPerDay: 0,
+}
+
+async function boot(config: Partial<Config> = {}, memory?: Pick<MemoryService, 'recall'>): Promise<Host> {
+  const ctx = new Context()
+  contexts.push(ctx)
+  if (memory !== undefined) ctx.provide('memory', memory as MemoryService)
+  const clock = createFakeClock(new Date('2026-11-10T10:00:00.000Z'))
+  await mountMemoryStorageDomain(ctx, { media: new MemoryStorageMedia() })
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(AgentRegistry)
+  await ctx.plugin(JsonlSessionPersistence, { root: (await makeDisk()).sessions, compression: 'none' })
+  ctx.provide('residentTriage', {
+    resolveModel: ({ provider = 'fixture', model }) => Promise.resolve({ provider, model }),
+    openThread: () => Promise.reject(new Error('A direct message must not start triage.')),
+  })
+  let view: ReturnType<ResidentService['get']>
+  const host: Host = {
+    ctx, clock, queued: [], topics: [], threads: [], injected: [], opening: { run: () => {} }, status: { current: 'idle' },
+    setResident: (patch) => {
+      view = patch === undefined ? undefined : {
+        id: ada, name: 'Ada', state: patch.state ?? 'active', charterRevision: 1, createdAt: 0,
+        charter: charter(patch.quietHours ?? [], patch.dailyTokenLimit ?? 100, patch.chatDuty === true ? [chatDuty] : []),
+      }
+    },
+  }
+  host.setResident({})
+  const residents: Partial<ResidentService> = {
+    onChange: () => () => {},
+    get: id => id === ada ? view : undefined,
+    list: () => view === undefined ? [] : [view],
+    threads: () => host.threads,
+    registerIdentityMessage: () => () => {},
+    registerThreadAdmissionPrecondition: () => () => {},
+    openThread: async (_id, topicKey) => {
+      host.topics.push(topicKey)
+      await host.opening.run()
+      const agent: Pick<Agent, 'id' | 'status' | 'inject' | 'followup'> = {
+        id: SessionId(`session-${topicKey}`), status: host.status.current,
+        inject: (message) => { host.injected.push(message) },
+        followup: (message) => { host.queued.push(message) },
+      }
+      return agent as Agent
+    },
+  }
+  ctx.provide('residents', residents as ResidentService)
+  await ctx.plugin(createDutyPlugin({ clock }), Config({ triageModel: 'mock-triage', ...config }))
+  return host
+}
+
+function direct(id: string): DirectMessage {
+  return {
+    eventId: TriggerEventId(`chat:${id}:${ada}`), residentId: ada, sender: mika, conversationId: 'c1', messageId: id,
+    occurredAt: new Date('2026-11-10T10:00:00.000Z'), content: 'Are you there?',
+    message: createUserMessage({ content: [{ type: 'text', text: `framed ${id}` }], source: { kind: 'user' } }),
+  }
+}
+
+describe('direct-message route', () => {
+  it('queues exactly the given message on the conversation thread of a resident without duties', async () => {
+    const h = await boot()
+    const message = direct('m1')
+    const decision = await h.ctx.duties.deliverDirectMessage(message)
+    expect(decision).toEqual({
+      decision: 'activated', route: 'direct-message', eventId: message.eventId, residentId: ada,
+      topicKey: 'chat:c1', sessionId: 'session-chat:c1',
+    })
+    expect(h.queued).toEqual([message.message])
+    const [row] = await h.ctx.duties.ledger(ada, { directMessages: true })
+    expect(row).toMatchObject({ decision: { route: 'direct-message', decision: 'activated' } })
+    expect(row?.dutyId).toBeUndefined()
+    expect(row?.stageOutcomes.triage).toMatchObject({ status: 'skip' })
+    await expect(h.ctx.duties.ledger(ada)).resolves.toEqual([])
+  })
+
+  it('is not reachable through a trigger event, whatever its source claims', async () => {
+    const h = await boot()
+    const decision = await h.ctx.duties.deliver({
+      id: TriggerEventId('forged'), kind: 'chat', origin: { source: 'space-chat', ref: 'c1' }, trust: 'verified',
+      dedupeKey: 'forged', occurredAt: h.clock.now(), payload: [], targets: [ada],
+    })
+    expect(decision).toMatchObject({ decision: 'dropped', reason: 'no-route' })
+    expect(h.queued).toEqual([])
+  })
+
+  it('delivers one message once, also when two calls race', async () => {
+    const h = await boot()
+    const first = direct('m1')
+    const [a, b] = await Promise.all([h.ctx.duties.deliverDirectMessage(first), h.ctx.duties.deliverDirectMessage(first)])
+    expect([a.decision, b.decision].sort()).toEqual(['activated', 'dropped'])
+    await expect(h.ctx.duties.deliverDirectMessage(first)).resolves.toMatchObject({ decision: 'dropped', reason: 'duplicate' })
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({ decision: 'activated' })
+    expect(h.queued).toHaveLength(2)
+  })
+
+  it('refuses a paused resident and a paused deployment', async () => {
+    const h = await boot()
+    await h.ctx.duties.pause(ada, 'owner', mika)
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ decision: 'dropped', reason: 'paused' })
+    await h.ctx.duties.resume(ada, mika)
+    await h.ctx.duties.pause('all', 'owner', mika)
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({ reason: 'paused' })
+    expect(h.queued).toEqual([])
+  })
+
+  it('refuses a frozen work thread', async () => {
+    const h = await boot()
+    const controls: Pick<ResidentControlService, 'isFrozen'> = { isFrozen: () => true }
+    h.ctx.provide('residentControls', controls as ResidentControlService)
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({
+      decision: 'dropped', reason: 'paused', message: 'The resident work thread is frozen.',
+    })
+    expect(h.queued).toEqual([])
+  })
+
+  it('refuses a resident whose daily token limit is used up', async () => {
+    const h = await boot()
+    // Nothing in this package reports token use yet, so the test writes the admission counter.
+    const service = h.ctx.duties as DutyServiceImpl
+    service['residentTokensUsed'].set(`${ada}:2026-11-10`, 100)
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ decision: 'dropped', reason: 'token-cap' })
+    expect(h.queued).toEqual([])
+  })
+
+  it('applies workforce admission, globally and per resident', async () => {
+    const h = await boot()
+    let global: string | undefined = 'Reconciling.'
+    const remove = h.ctx.duties.registerLifecycleAdmission({ denyAll: () => global, deny: () => 'Resident workforce state is suspended.' })
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ reason: 'lifecycle', message: 'Reconciling.' })
+    global = undefined
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({
+      reason: 'lifecycle', message: 'Resident workforce state is suspended.',
+    })
+    remove()
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m3'))).resolves.toMatchObject({ decision: 'activated' })
+  })
+
+  it('refuses a missing or archived resident', async () => {
+    const h = await boot()
+    h.setResident({ state: 'archived' })
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ decision: 'dropped', reason: 'no-route' })
+    h.setResident(undefined)
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({ reason: 'no-route' })
+  })
+
+  it('counts concurrent work threads', async () => {
+    const h = await boot({ maxConcurrentThreads: 1 })
+    h.threads.push({ residentId: ada, topicKey: 'chat:other' as TopicKey, kind: 'work', state: 'open' } as ResidentThreadRecord)
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ reason: 'concurrency-limit' })
+  })
+
+  it('reports quiet hours to the caller and never redelivers on its own', async () => {
+    const h = await boot()
+    h.setResident({ quietHours: [{ cron: '0 9 * * *', durationMinutes: 120 }] })
+    const decision = await h.ctx.duties.deliverDirectMessage(direct('m1'))
+    expect(decision).toMatchObject({ decision: 'deferred', reason: 'quiet-hours', until: new Date('2026-11-10T11:00:00.000Z') })
+    await h.clock.advance(7_200_000)
+    expect(h.queued).toEqual([])
+    await expect(h.ctx.duties.ledger(ada, { directMessages: true })).resolves.toHaveLength(1)
+  })
+
+  it('limits the direct messages one resident takes in a day, and the deployment total', async () => {
+    const h = await boot({ directMessagesPerDay: 1 })
+    await h.ctx.duties.deliverDirectMessage(direct('m1'))
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({ decision: 'dropped', reason: 'daily-cap' })
+    await h.clock.advance(86_400_000)
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m3'))).resolves.toMatchObject({ decision: 'activated' })
+    const total = await boot({ globalDailyActivationCap: 1 })
+    await total.ctx.duties.deliverDirectMessage(direct('m1'))
+    await expect(total.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({ reason: 'daily-cap' })
+  })
+
+  it('rechecks pause, quiet hours and shutdown after the thread opens', async () => {
+    const paused = await boot()
+    paused.opening.run = () => paused.ctx.duties.pause(ada, 'owner', mika)
+    await expect(paused.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ reason: 'paused' })
+    expect(paused.queued).toEqual([])
+
+    const night = await boot()
+    night.setResident({ quietHours: [{ cron: '30 10 * * *', durationMinutes: 60 }] })
+    night.opening.run = () => night.clock.advance(1_800_000)
+    await expect(night.ctx.duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({ decision: 'deferred' })
+    expect(night.queued).toEqual([])
+  })
+
+  it('joins a running thread and injects recalled memory only into an idle one', async () => {
+    const memory: Pick<MemoryService, 'recall'> = {
+      recall: () => {
+        const item: Pick<MemoryItem, 'statement' | 'untrustedMarker'> = { statement: 'Ada likes notes', untrustedMarker: false }
+        return Promise.resolve([item as MemoryItem])
+      },
+    }
+    const h = await boot({}, memory)
+    await h.ctx.duties.deliverDirectMessage(direct('m1'))
+    expect(h.injected[0]?.content).toEqual([{ type: 'text', text: '[resident:memory]\n- Ada likes notes' }])
+    h.status.current = 'running'
+    await expect(h.ctx.duties.deliverDirectMessage(direct('m2'))).resolves.toMatchObject({ decision: 'coalesced' })
+    expect(h.injected).toHaveLength(1)
+  })
+
+  it('refuses after the duty service stops', async () => {
+    const h = await boot()
+    const duties = h.ctx.duties
+    await h.ctx.fiber.dispose()
+    await expect(duties.deliverDirectMessage(direct('m1'))).resolves.toMatchObject({
+      decision: 'dropped', reason: 'triage-noop', message: 'Duty admission is shutting down.',
+    })
+  })
+
+  it('keeps a space-chat event of a respond duty on the conversation thread', async () => {
+    const h = await boot()
+    h.setResident({ chatDuty: true })
+    h.ctx.duties.setTriageHandler(candidates => Promise.resolve(candidates.map(({ event, dutyId }) => ({
+      eventId: event.id, dutyId, act: true,
+    }))))
+    await expect(h.ctx.duties.deliver({
+      id: TriggerEventId('chat:g1'), kind: 'chat', origin: { source: 'space-chat', ref: 'group-1' }, trust: 'verified',
+      dedupeKey: 'g1', occurredAt: h.clock.now(), payload: [], targets: [ada],
+    })).resolves.toMatchObject({ decision: 'activated', topicKey: 'chat:group-1' })
+    await expect(h.ctx.duties.ledger(ada)).resolves.toHaveLength(1)
+  })
+})

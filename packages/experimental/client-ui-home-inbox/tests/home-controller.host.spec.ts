@@ -144,7 +144,8 @@ async function fixture(options: Options = {}, media?: MemoryStorageMedia) {
     return { items: matching.slice(page.offset ?? 0, (page.offset ?? 0) + page.limit), total: matching.length }
   })
   ctx.provide('humanInbox', { list } as never)
-  const ledger = vi.fn((id: string, _range?: { readonly since: Date; readonly limit: number }) => Promise.resolve(
+  type Range = { readonly since: Date; readonly limit: number; readonly directMessages?: boolean }
+  const ledger = vi.fn((id: string, _range?: Range) => Promise.resolve(
     (options.ledger?.[id] ?? []).map(record => ({
       cost: record.cost, occurredAt: record.occurredAt ?? NOW.getTime(), decision: { decision: record.decision },
     })),
@@ -392,6 +393,7 @@ describe('residents', () => {
     expect(row).toMatchObject({ activationsToday: 2, budget: { limitUsd: 10, spentUsd: 2 }, heartbeat: 'idle' })
     const range = ledger.mock.calls[0]?.[1]
     expect(range?.limit).toBe(51)
+    expect(range).toMatchObject({ directMessages: true })
     expect(range?.since.getHours()).toBe(0)
     expect(NOW.getTime() - (range?.since.getTime() ?? 0)).toBeGreaterThanOrEqual(6 * 24 * hour)
     expect(NOW.getTime() - (range?.since.getTime() ?? 0)).toBeLessThan(7 * 24 * hour)

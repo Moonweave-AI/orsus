@@ -102,6 +102,7 @@
         heartbeatMinutes: 60
         heartbeatJitterMinutes: 5
         globalDailyActivationCap: 100
+        directMessagesPerDay: 50
         maxConcurrentThreads: 2
         digestOnlyDays: 14
         ledgerRetentionDays: 90

@@ -5,7 +5,7 @@ import { cleanup, render } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import { apply as mountClient, inject as clientInject } from '../src/client/index.ts'
-import { SpaceChat } from '../src/chat/SpaceChat.tsx'
+import { SpaceChat, type SpaceChatInjected } from '../src/chat/SpaceChat.tsx'
 import { SpaceChatIcon } from '../src/chat/SpaceChatIcon.tsx'
 import { en, zh } from '../src/chat/locales.ts'
 import { inject, PANEL_ID, registerSpaceChat as apply } from '../src/chat/mount.ts'
@@ -78,6 +78,16 @@ describe('chat browser plugin', () => {
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     await slot.view.findByRole('heading', { level: 1 })
     expect(scripted.listChannels).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers work sessions through Workspace navigation only where it is mounted', async () => {
+    const { runtime } = await setup()
+    const injected = () => runtime.slots.entries('main')[0]?.inject?.() as Partial<SpaceChatInjected>
+    expect(injected().startWorkSession).toBeUndefined()
+    const startSession = vi.fn()
+    runtime.ctx.provide('uiWorkspace', { startSession } as never)
+    injected().startWorkSession?.('quoted draft')
+    expect(startSession).toHaveBeenCalledExactlyOnceWith(undefined, { prompt: 'quoted draft', clearPreviousDraft: true, fresh: true })
   })
 
   it('draws the sidebar glyph at the size the sidebar asks for', () => {

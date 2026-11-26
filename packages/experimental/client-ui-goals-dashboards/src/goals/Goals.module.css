@@ -7,42 +7,6 @@
   padding-top: calc(20px + var(--dsh-frame-top-clearance, 0px));
 }
 
-.northStar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-block: 4px 24px;
-}
-
-.northStar > div {
-  flex: 1;
-  min-width: 0;
-}
-
-.northStarIcon {
-  color: var(--dsx-accent-text);
-  flex: none;
-}
-
-.northStar h2 {
-  margin: 3px 0 0;
-  font: var(--dsx-type-display);
-  font-size: 24px;
-  line-height: 32px;
-  letter-spacing: var(--dsx-track-display);
-}
-
-.northStar span {
-  color: var(--dsx-accent-text);
-  font: var(--dsx-type-meta-strong);
-}
-
-.northStar p {
-  margin: 4px 0 0;
-  color: var(--dsx-text-2);
-  font: var(--dsx-type-meta);
-}
-
 .notice,
 .owner,
 .filters,
@@ -153,16 +117,36 @@ details[open] > .summary .objectiveState > svg {
   font: var(--dsx-type-meta);
 }
 
-.avatar {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsx-accent-soft);
-  color: var(--dsx-accent-text);
+.metaGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.metaLabel {
+  color: var(--dsx-text-3);
+}
+
+.participants {
+  display: grid;
+  gap: 6px;
+  max-block-size: 220px;
+  overflow-y: auto;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.participants p {
+  margin: 0;
+}
+
+.editForm .participants label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .radial {
@@ -312,7 +296,6 @@ details[open] > .summary .objectiveState > svg {
 .editForm label { color: var(--dsx-text-2); font: var(--dsx-type-ui-regular); }
 
 @container (max-width: 560px) {
-  .northStar,
   .summary {
     flex-wrap: wrap;
   }

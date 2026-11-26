@@ -6,7 +6,7 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import { Config as BusConfig, createAgentBusPlugin } from '@moonweaveai/dsh-experimental-agent-bus'
 import type { AgentBusService } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { InboxItemId, type HumanInboxService, type NewInboxItem } from '@moonweaveai/dsh-experimental-human-inbox'
-import type { AdmissionDecision, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
+import type { AdmissionDecision, DirectMessage, DirectMessageDecision, DutyService, TriggerEvent } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import {
   DutyId, ResidentId, TopicKey, type Charter, type DutySpec, type MemberRef, type ResidentView,
@@ -31,6 +31,9 @@ export interface ChatHarness {
   running: Set<string>
   tasks: { id: string; title: string; body: string; owner?: MemberRef | undefined }[]
   dutyEvents: TriggerEvent[]
+  /** Calls to the duty direct-message route. */
+  directMessages: DirectMessage[]
+  admitDirect: { current: (message: DirectMessage) => Promise<DirectMessageDecision> }
   /** Duty admission stub. Defaults to a `no-route` drop. Replace `current` per test. */
   admit: { current: (event: TriggerEvent) => Promise<AdmissionDecision> }
   /** Resident ids the duty stub reports as paused. */
@@ -127,11 +130,21 @@ export async function setup(options: {
     current: event => Promise.resolve({ decision: 'dropped', eventId: event.id, reason: 'no-route' }),
   }
   const paused = new Set<string>()
+  const directMessages: DirectMessage[] = []
+  const admitDirect: ChatHarness['admitDirect'] = {
+    current: message => Promise.resolve({
+      decision: 'dropped', route: 'direct-message', eventId: message.eventId, residentId: message.residentId, reason: 'no-route',
+    }),
+  }
   if (options.duties === true) {
     ctx.provide('duties', {
       deliver: (event) => {
         dutyEvents.push(event)
         return admit.current(event)
+      },
+      deliverDirectMessage: (message) => {
+        directMessages.push(message)
+        return admitDirect.current(message)
       },
       isPaused: (id: ResidentId) => paused.has(id),
     } as Partial<DutyService> as DutyService)
@@ -147,7 +160,7 @@ export async function setup(options: {
       await fiber.await()
       return ctx.spaceChat
     },
-    agentA, agentB, human, steered, followups, running, tasks, dutyEvents, residents, admit, paused, failures,
+    agentA, agentB, human, steered, followups, running, tasks, dutyEvents, directMessages, residents, admit, admitDirect, paused, failures,
   }
 }
 

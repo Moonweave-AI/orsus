@@ -685,6 +685,7 @@ button.mentionItem { display: flex; align-items: center; gap: 8px; }
   .threadHead .back { grid-area: 1 / 1; justify-self: start; }
   .threadHead .memberToggle { grid-area: 1 / 2; }
   .threadIdentity { grid-area: 2 / 1 / auto / -1; }
+  .threadHead .startWork { grid-area: 3 / 1 / auto / -1; justify-self: start; }
 }
 
 .replyPreview {
@@ -770,6 +771,8 @@ button.mentionItem { display: flex; align-items: center; gap: 8px; }
 }
 .page .channelName .badge { flex: none; margin-inline-start: auto; }
 .page .channelName .unreadBadge + .badge { margin-inline-start: 0; }
+
+.startWork { flex: none; }
 
 .headerActions {
   display: flex;

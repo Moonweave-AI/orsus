@@ -1,5 +1,5 @@
 ---
-description: "Show Space chat channels, structured bus cards with reassign, freeze, and escalate actions, and message-to-task conversion."
+description: "Show Space chat channels and direct messages, work Sessions started from them, structured bus cards with actions, and message-to-task conversion."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds the Chat page. It is a Web main panel with a sidebar entry and a Host controller under `chatPage`, backed by [`space-chat`](../space-chat/README.md). The page lists the signed-in member's channels, creates group channels with active members of the same Space, shows each channel's messages with structured cards for projected bus envelopes, takes a composer with resident mentions, and turns a message into a Space task. Every failed or partial result is shown to the member in place.
+This package adds the Chat page. It is a Web main panel with a sidebar entry and a Host controller under `chatPage`, backed by [`space-chat`](../space-chat/README.md). One page lists the signed-in member's channels and direct messages, creates group channels with active members of the same Space, shows each conversation's messages with structured cards for projected bus envelopes, takes a composer with resident mentions in channels, starts a work Session from a conversation or message, and turns a message into a Space task. Every failed or partial result is shown to the member in place.
 
 ## Table of Contents
 
@@ -40,11 +40,11 @@ Mount the Host half on a Host that loads [`space-chat`](../space-chat/README.md)
 | Supplier | What it provides |
 |---|---|
 | Host | The Remote routes below, served by `SpaceChatController` under `chatPage`, each acting only for a verified Space member Peer. |
-| `space-peer-auth` | The member's proof. It lists exactly `chatPage/listChannels`, `chatPage/createChannel`, `chatPage/getTimeline`, `chatPage/getRunReply`, `chatPage/getAttachment`, `chatPage/listReferences`, `chatPage/post`, `chatPage/convertToTask`, `chatPage/reassign`, `chatPage/freeze`, and `chatPage/escalate` on its unary allowlist. A call to any other route does not carry the proof. |
+| `space-peer-auth` | The member's proof. It lists exactly `chatPage/listChannels`, `chatPage/createChannel`, `chatPage/openDirect`, `chatPage/workContext`, `chatPage/getTimeline`, `chatPage/getRunReply`, `chatPage/getAttachment`, `chatPage/listReferences`, `chatPage/post`, `chatPage/convertToTask`, `chatPage/reassign`, `chatPage/freeze`, and `chatPage/escalate` on its unary allowlist. A call to any other route does not carry the proof. |
 | `space-chat` | Channels, membership checks, delivery results, card actions, and idempotent conversion. The Host controller verifies the requested creation scope and resolves invitees within the caller’s Space. |
 | `agent-bus` and `org` | Envelopes and threads behind cards, and circle names for channel and card target names. |
 | `resident` and the Space registry | Resident and principal display names. |
-| Browser | `remote.chatPage`, `slots`, and `locale`. The page needs no profile, route, or Space id from its host panel: the Space is the verified member's own. |
+| Browser | `remote.chatPage`, `slots`, and `locale`; the optional `uiWorkspace` service adds the work Session actions. The page needs no profile, route, or Space id from its host panel: the Space is the verified member's own. |
 
 Every call needs a Space member who signed in through `space-peer-auth`. The Host rejects any other caller with `space-chat/unauthenticated`, and the page tells the member to sign in.
 
@@ -56,13 +56,17 @@ All fields are optional and live under `spaceChat`.
 |---|---|---|
 | `messageLimit` | 200 | Most recent messages returned with one timeline. The page says when older messages were left out. |
 | `contentMaxChars` | 4000 | Longest message text and longest freeze reason, in UTF-16 code units. Longer text is rejected before the service is called. |
+| `workContextMessages` | 20 | Most recent messages quoted into a work Session started from a whole conversation, from 1 to 200. |
+| `workContextMaxChars` | 16000 | Most quoted message text, in UTF-16 code units, up to 64000. The oldest messages are dropped first; a single message over the limit is cut and marked truncated. |
 
 ### Remote routes
 
 | Route | Effect |
 |---|---|
 | `chatPage/createChannel` | Store a channel scoped to the verified member’s Space, with the caller, any selected active Space members, and an optional topic. |
-| `chatPage/listChannels` | Channels where the member is a listed member, with member names. |
+| `chatPage/listChannels` | Conversations where the member is a listed member, each with kind `channel` or `dm` and member names, and the contacts: unarchived residents, then active people, of the member's Space, each with its current direct message when one exists. |
+| `chatPage/openDirect` | Finds or creates the direct message with one current contact. A `dm` request to `createChannel` takes the same path. |
+| `chatPage/workContext` | Checks current channel membership and returns draft text quoting one message, or the latest messages, with the channel and message ids. Attachments and content references are not quoted. |
 | `chatPage/getTimeline` | One channel with its latest messages. A projected message carries its card. |
 | `chatPage/listReferences` | Search sources the verified channel member can open in the current Space. |
 | `chatPage/getAttachment` | Fetch a file stored with one message after verifying current channel access. |
@@ -81,7 +85,9 @@ A refusal from `space-chat` or the bus becomes `space-chat/rejected` with the so
 
 For a Duty delivery, the channel shows completed assistant Markdown from the resident Session for the original message. Open Run displays the same reply in a sheet. Replies with additional unassociated user or channel input are withheld. Conversation history, reasoning, and raw tool output stay in the Session. A pending approval in a directly addressed channel Session takes the composer seat when the native Session approval handler owns the request. Answering it rechecks current channel access and the message’s recorded delivery. When the Human Inbox plugin routes a resident approval to its charter approvers, they answer it in their Inbox. The Agent actions menu in the run header requires write access to that resident’s persona page. Each operation opens a confirmation dialog that returns focus to the menu button on cancellation. Reassign queues the original request through another channel resident’s Duty admission and preserves the original transcript. Escalate sends the original request to the inbox of an active channel member named by the charter. Freeze requires a reason, restricts that exact Session, and retains queued input.
 
-The channel rail contains the creation and refresh actions. Create channel opens a side sheet with a channel name, topic, and a picker for active Space members. The selected thread groups messages by local date and has an independently scrolling timeline and a fixed composer below it. Select the avatars in the header to open the channel roster.
+The channel rail contains the creation and refresh actions and has two sections. Channels lists every conversation of kind `channel`. Direct messages lists every contact, residents first with an Agent tag and each with its unread count; choosing a contact without a conversation creates one, and older duplicate conversations stay listed below the contacts. Create channel opens a side sheet with a channel name, topic, and a picker for active Space members. The selected thread groups messages by local date and has an independently scrolling timeline and a fixed composer below it. Select the avatars in the header to open the channel roster. A direct message composer has no mention picker, because a person's message reaches the agent without one.
+
+Where the Client mounts Workspace navigation, the thread header and each message offer Start work session. The page reads the quotation through `chatPage/workContext`, then opens a fresh native Session whose unsent draft holds it. Nothing reaches a model until the member reviews and sends the draft, which the Session log then records as their message with the source channel and message ids.
 
 | Part | Behavior |
 |---|---|
@@ -91,7 +97,7 @@ The channel rail contains the creation and refresh actions. Create channel opens
 | Card actions | Reassign needs a resident of the channel. Freeze needs a reason. Escalate asks for confirmation. All three are disabled, with an explanation, once the thread is frozen or closed. |
 | Convert to task | In the message actions, available on hover, on keyboard focus, or on a touch screen, for a message without a linked task in the member's Space channel. |
 | Composer | Enter sends, Shift+Enter adds a line, and typing @ opens the resident picker. Arrow keys move the selection and Enter inserts the mention token. The Mention button also opens the picker at the caret. The plus menu attaches selected files or images and inserts authorized page or Session references. A failed post keeps the draft. Each channel keeps its own draft across channel switches. While a post is pending the text field is read-only, so focus stays in it. Add opens native file and image selection or searches for a readable Space page, file-backed page, or bound Session. The draft retains selected items until sent or removed. Posted files are available to the channel’s current members. Opening a source link checks the viewer’s current access. |
-| Delivery results | After a post, each target resident shows delivered, skipped with the reason, or failed with the step and whether the message may already have arrived. The page keeps results per channel until dismissed, so a result that arrives after the member switched channel is still shown on return. A channel with a failed delivery gets a Delivery failed marker in the list, and a page-level alert with a View button appears while another channel is open. Any failure is announced as an alert. |
+| Delivery results | After a post, each target resident shows delivered, skipped with the reason (a direct message held back by quiet hours says that nothing was delivered and when to send it again, as a date and time in the viewer’s locale), or failed with the step and whether the message may already have arrived. The page keeps results per channel until dismissed, so a result that arrives after the member switched channel is still shown on return. A channel with a failed delivery gets a Delivery failed marker in the list, and a page-level alert with a View button appears while another channel is open. Any failure is announced as an alert. |
 | Partial results | A reassignment whose handoff was sent but whose task owner write failed is shown as an alert that names the task and says the owner may or may not have changed. A conversion whose task was created without its message link is shown as an alert that says not to convert again. |
 
 Keyboard use: the message list is a focusable scroll area with an accessible name, and the Mention list closes on Escape, on an outside press, or when focus leaves it. Every control is a native button, select, text field, or form. Opening a card action moves focus to its first field, and Escape or Cancel returns focus to the button that opened it. After an action finishes, focus moves to its result. Results use `role="status"` for success and `role="alert"` for refusals and partial results.
@@ -147,7 +153,7 @@ The package keeps the Host and Client compiler faces apart. The wire types in `s
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as this plugin registers no model-facing input. A message posted here reaches a resident through `space-chat`, which owns that frame.
+None, as this plugin registers no model-facing input. A message posted here reaches a resident through `space-chat`, which owns that frame and the [chat context quotation](../space-chat/README.md#model-experience); the quotation reaches a model only as a message the member sends from the new Session.
 
 #### KV Cache effect
 

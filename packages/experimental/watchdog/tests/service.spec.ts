@@ -26,7 +26,7 @@ describe('WatchdogHostServiceImpl', () => {
       { occurredAt: START - 1, costUsd: 0, outcome: 'admitted' },
     ], truncated: true })
     expect(ledger).toHaveBeenCalledWith(request.residentId, {
-      since: new Date(START - 60_000), until: new Date(START), limit: 3,
+      since: new Date(START - 60_000), until: new Date(START), limit: 3, directMessages: true,
     })
     ledger.mockResolvedValueOnce([])
     expect(await service.queryDutyLedger(request)).toEqual({ records: [], truncated: false })
@@ -158,7 +158,7 @@ describe('WatchdogHostServiceImpl', () => {
     expect(await service.queryBudgetRates({ windowMinutes: 15 })).toEqual([
       { residentId: ResidentId('r1'), spendInWindow: 2, unmeasuredRecords: 1, truncated: false, dailyBudget: 96 },
     ])
-    expect(ledger).toHaveBeenCalledWith(ResidentId('r1'), { since: new Date(START - 15 * 60_000), until: new Date(START), limit: 101 })
+    expect(ledger).toHaveBeenCalledWith(ResidentId('r1'), { since: new Date(START - 15 * 60_000), until: new Date(START), limit: 101, directMessages: true })
   })
 
   it('distinguishes a fully unmeasured window, a complete empty window, and a truncated subtotal', async () => {

@@ -2,24 +2,17 @@
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
 import type {
   GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckInRequest, GoalsCreateRequest, GoalsMutationReceipt,
-  GoalsNorthStarRequest, GoalsNorthStarView, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
+  GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
 } from './types.ts'
 
 /** Browser port for the configured Space's objectives. */
 export interface GoalsPort {
   /**
-   * Read the north star and objectives without triggering binding refreshes.
+   * Read objectives without triggering binding refreshes.
    * @param signal - cancels an obsolete request.
    * @returns the view or an authentication, authorization, or query failure.
    */
   getTree(signal?: AbortSignal): Promise<RemoteResult<GoalsView>>
-  /**
-   * Set or update the Space's north star statement.
-   * @param request - Title and statement.
-   * @param signal - cancels an obsolete request.
-   * @returns The stored statement or a failure.
-   */
-  setNorthStar?(request: GoalsNorthStarRequest, signal?: AbortSignal): Promise<RemoteResult<GoalsNorthStarView>>
   /**
    * Create an objective for the active member.
    * @param request - Title and measurement period.

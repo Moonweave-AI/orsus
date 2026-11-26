@@ -49,7 +49,8 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 | `triagePendingLimit` | `100` | 所有常驻 agent 排队和处理中的候选总数上限。 |
 | `heartbeatMinutes` | `30` | 心跳间隔；由 Host 传给 `createDutyHeartbeatSource`。 |
 | `heartbeatJitterMinutes` | `5` | 心跳抖动；由 Host 传给 `createDutyHeartbeatSource`。 |
-| `globalDailyActivationCap` | `400` | 所有常驻 agent 每个 UTC 日的配置准入上限。并发准入可能在各自记录激活前读到相同的进程内计数。 |
+| `directMessagesPerDay` | `200` | 一个常驻智能体每个 UTC 日最多接收的[私信](#direct-message-route)数。 |
+| `globalDailyActivationCap` | `400` | 所有常驻智能体每个 UTC 日的配置准入上限，职责和私信都计入。并发准入可能在各自记录激活前读到相同的进程内计数。 |
 | `digestOnlyDays` | `14` | 创建后除审批外不立即发送任何条目的天数。经 `interruptionConfigForDuty` 传入；没有准入阶段读取它。 |
 | `maxConcurrentThreads` | `2` | 每个常驻智能体在丢弃触发前允许的最大同时打开工作线程数。 |
 | `ledgerRetentionDays` | `90` | 准入账本条目在清理前保留的天数。 |
@@ -63,10 +64,11 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 |---|---|
 | `registerSource(source)` | 注册外部或基于定时器的 `TriggerSource`，返回用于停止它的清理函数。 |
 | `deliver(event, options?)` | 运行准入。省略选项时由 Duty 管理静默时段定时器；`{ deferredRedelivery: 'caller' }` 返回延期而不设定时器，由调用方负责重试与恢复。 |
+| `deliverDirectMessage(message)` | 通过[私信路由](#direct-message-route)准入并排入人发的消息。 |
 | `pause(target, reason, actor)` | 代表 `actor` 为 `'all'`、某个常驻智能体或某个 circle 存储暂停记录。覆盖某个常驻智能体的暂停还会让 `ctx.residents.openThread` 与每日分流以 `ResidentAdmissionDenied` 拒绝它，直到恢复；已打开的轮次继续运行。从 Duty 开始加载到读出已存暂停记录之前，这些调用拒绝所有常驻智能体。Duty 插件开始加载之前没有注册任何暂停检查。 |
 | `resume(target, actor)` | 删除该目标已存储的暂停记录。 |
 | `isPaused(resident)` | 返回 `'all'` 或该常驻智能体是否处于暂停状态。 |
-| `ledger(resident, range?)` | 按从新到旧返回该常驻智能体的账本记录，范围由 `since`、`until` 或 `limit` 限定。 |
+| `ledger(resident, range?)` | 按从新到旧返回该常驻智能体的职责账本记录，范围由 `since`、`until` 或 `limit` 限定。`directMessages: true` 时同时返回私信记录。 |
 | `setTriageHandler(handler)` | 为 Host 集成覆盖生产分流处理器。省略处理器时恢复配置的分流任务。 |
 | `registerLifecycleAdmission(check)` | 注册一个检查，可在路由前拒绝所有投递（`denyAll`），并在规则过滤前拒绝已选中的单个常驻智能体（`deny`）。拒绝时返回原因为 `lifecycle` 的 `dropped`，并写入账本。第一个拒绝生效，空原因同样是拒绝。返回移除该检查的函数；服务销毁后调用会抛出 `DUTY_CLOSED` 的 `DutyError`。它不是逐次投递的钩子。 |
 | `beforeDelivery(hook)` | 注册一个钩子，在准入检查通过之后、触发投递之前运行，并返回清理函数。同一常驻成员和职责要等一次投递结束后，下一个钩子才开始。钩子返回后会再次检查暂停、token 预算、并发、安静时段、去重、冷却、激活上限，以及常驻成员和职责是否仍在。仅章程修订号变化不会丢弃该触发。钩子可以设置 `trigger.experiment`，入队消息的来源会保留这份身份。钩子拒绝时以 `admission-hook` 丢弃该事件，且不打开线程。复查失败时丢弃或推迟该事件，且不打开线程。线程打开并召回记忆之后、触发入队之前，会再运行一次相同检查；未通过的触发会被丢弃或推迟，且不入队。 |
@@ -74,6 +76,25 @@ Duty 在接受模型的分流结论前，会从 Session 存储核对回复和轮
 当没有可用的 `scheduleDispatch` 服务时，duty 插件拥有一个 Host `ScheduleDispatchService` 子插件，注册所有未归档常驻智能体的定时触发器，并通过 `residents.onChange` 刷新。定时配置必须在 `cron` 与正整数 `everyMinutes` 中选择一个，并可设置非负整数 `jitterMinutes`（默认 0）。Cron 接受 `timeZone`（默认 UTC）。无效定时配置会拒绝插件启动；无效的章程修订会停止调度并报告错误，直到配置得到修正。卸载 duty 时先取消订阅、停止调度并等待已接受的投递完成，再关闭准入存储。
 
 `registerDutySchedules(duties, host, { owner, entries, onError, flush })` 是底层适配器。`host` 包装 Host 服务的 `register`，并把 `ScheduleId` 与 `ScheduleDispatchOwnerId` 构造器分别作为 `ruleId` 与 `owner`。每次发生都转换为 `internal` 的 `schedule` 事件，`dedupeKey` 按 duty 触发器与名义发生时间保持稳定；规则引用只路由到声明该触发器的 duty。重启后，每个触发器只补发最近一次已具备投递条件的错过发生。投递抛出错误后会等待 `onError`，再抛出 `DutyScheduleDeliveryError`；记录回调失败时会同时保留准入错误。Host 持久保存失败元数据、报告错误，并保留待处理发生，直到刷新或重启。准入完成到计时确认之间的崩溃可能导致重复发生。 静默时段推迟会向 Host 返回持久的 `retryAt`，不创建 Duty 定时器；Host 跨重启保留同一名义发生。只有 activated、coalesced 和终止的 dropped 结果才确认该发生。适配器保留每次已准入的决策，直到 `flush(sessionId, eventId, signal)` 成功，因此刷盘失败后只重试持久化，不重新应用去重、冷却或每日上限。插件在准入后立即调用 `sessions.flush(session)`；false 或拒绝会保留待处理发生。注册卸载时，可以中止派发对准入、刷盘和错误报告的等待。Host 在投递前持久固定名义发生，因此即使已有更新发生到期，重启仍重投原发生。游标持久化前的崩溃可能导致重复触发。确认不等待 agent 循环记录排队消息。
+
+<a id="direct-message-route"></a>
+### 私信路由
+
+人直接向常驻智能体发的消息通过 `deliverDirectMessage` 到达该智能体。它不需要任何已存职责。请求类型是 `DirectMessage` 而不是 `TriggerEvent`：触发源和 webhook 无法表达它，`deliver` 从不选中它，且其 `sender` 类型只接受人。调用方负责认证该人，并提供要排入主题 `chat:<conversationId>` 的确切用户消息。
+
+| 检查 | 私信路由 |
+|---|---|
+| 关停、常驻智能体状态、员工准入（`registerLifecycleAdmission`）、常驻智能体暂停、部署暂停、线程冻结、线程绑定 | 与职责相同。 |
+| 打开的工作线程上限与每日 token 检查 | 与职责相同。每日 token 检查目前不起作用：没有任何环节记录 token 用量，因此 `dailyTokenLimit` 不会拒绝任何请求。 |
+| 自主级别 | 不安装触发上限。该轮次是未经验证的输入，因此自主服务施加其不可信输入上限和持久上限。 |
+| 重复 | 每个进程中，一个消息 id 只到达一个常驻智能体一次。 |
+| 速率 | 每个常驻智能体受 `directMessagesPerDay` 限制，每条消息还计入 `globalDailyActivationCap`。 |
+| 职责冷却、职责每日上限、分流、`beforeDelivery` 钩子 | 不适用。它们属于职责，而此处是人直接找该智能体。不分配实验版本。 |
+| 静默时段 | 决定为 `deferred` 并带结束时间。不排入任何内容，也没有定时器重试；调用方告知发送者稍后重发。 |
+
+重复判定窗口和 `directMessagesPerDay` 计数按进程保存：重启会清空两者，因此同一消息 id 可能再次被接受，当日计数从零开始。
+
+这些检查在打开线程之前运行，并在召回记忆之后、消息入队之前立即再运行一次。每个决定都以 `route: 'direct-message'`、不带职责 id 写入账本。除非范围设置 `directMessages`，`ledger` 不返回这些记录，因此职责报告和试验只统计职责。版本 3 存储可打开版本 1 和版本 2 的存储并保留其行。
 
 <a id="interruption-score-and-briefs"></a>
 ### 打扰分与简报
@@ -112,7 +133,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 
 <a id="trigger-framing"></a>
 
-模型以一个写入日志的文本块接收已准入的触发消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
+模型以一个写入日志的文本块接收已准入的职责触发消息；私信路由原样排入调用方的消息。前两行是 `[DUTY TRIGGER]` 和 `This message is a trigger delivered to your duty <dutyId> from <origin.source>`，随后是 `trust: <trust>`、`dedupe_key_json` 和 `payload_json`。图像和文件块以 JSON 数据呈现在 payload 中。原生附件需要通过单独的消息投递。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -123,7 +144,7 @@ Duty 还导出一道检查，决定常驻智能体的条目是否立即送达人
 <a id="model-experience"></a>
 ## 模型体验
 
-间接通过带有固定格式的触发消息，以及为常驻空闲线程召回的相关事实发挥作用。
+间接通过带有固定格式的触发消息、由调用方组帧的私信，以及为常驻空闲线程召回的相关事实发挥作用。
 
 #### KV Cache 影响
 

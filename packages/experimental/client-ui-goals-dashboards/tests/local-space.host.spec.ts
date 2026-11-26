@@ -39,9 +39,9 @@ async function fixture(media = new MemoryStorageMedia(), settings: { allowOwner?
   let member: VerifiedSpaceMember | undefined
   ctx.root.accessor('invocation', { get: () => ({ peer: {} }) })
   ctx.provide('verifiedSpaceMember', () => member)
-  ctx.provide('objectives', { northStar: () => ({ title: 'Pinned goal', statement: 'Keep the first Space' }), tree: () => [], registerResolver: () => () => {} } as never)
+  ctx.provide('objectives', { tree: () => [], registerResolver: () => () => {} } as never)
   ctx.provide('workforce', { records: () => [] } as never)
-  ctx.provide('residents', { get: () => undefined } as never)
+  ctx.provide('residents', { get: () => undefined, list: () => [] } as never)
   ctx.provide('automations', { list: () => [], get: () => undefined, runs: () => [] } as never)
   const create = async (title: string): Promise<string> => {
     const space = await ctx.spaceRegistry.createSpace(title)
@@ -111,7 +111,7 @@ describe('local organization pages', () => {
     host.as(home)
     await vi.waitFor(() => { expect(ready).toHaveBeenCalledExactlyOnceWith(home, home) })
 
-    await expect(goals(host.ctx).getTree(signal())).resolves.toMatchObject({ northStar: { title: 'Pinned goal' } })
+    await expect(goals(host.ctx).getTree(signal())).resolves.toMatchObject({ roots: [] })
     expect(host.ctx.get('dashboardPage')).toBeInstanceOf(Pages.DashboardsController)
     expect(host.ctx.get('automationsPage')).toBeInstanceOf(Pages.AutomationsController)
     await pages.dispose()
@@ -139,7 +139,7 @@ describe('local organization pages', () => {
     await expect(goals(second.ctx).getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
     await expect(dashboard(second.ctx).pulse(signal())).rejects.toMatchObject({ code: 'dashboard/forbidden' })
     second.as(home)
-    await expect(goals(second.ctx).getTree(signal())).resolves.toMatchObject({ northStar: { title: 'Pinned goal' } })
+    await expect(goals(second.ctx).getTree(signal())).resolves.toMatchObject({ roots: [] })
   })
 
   it('does not choose a Space from multiple active Spaces even when each has an owner', async () => {
@@ -162,7 +162,7 @@ describe('local organization pages', () => {
     if (!(automations instanceof Pages.AutomationsController)) {
       throw new Error('The local page services did not mount.')
     }
-    await expect(goals(host.ctx).getTree(signal())).resolves.toMatchObject({ northStar: { title: 'Pinned goal' } })
+    await expect(goals(host.ctx).getTree(signal())).resolves.toMatchObject({ roots: [] })
 
     host.allowRemote()
     await expect(goals(host.ctx).getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })

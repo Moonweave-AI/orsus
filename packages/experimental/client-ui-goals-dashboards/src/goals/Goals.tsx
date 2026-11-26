@@ -1,16 +1,17 @@
 /** Goals page with native disclosure navigation, typed progress, and accessible measurement history. */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconEditOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, HoldToConfirm, Input, Modal, PageFrame, Pill, Sheet, Tag, Toast, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Avatar, AvatarStack, Button, Checkbox, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, HoldToConfirm, Input, Modal, PageFrame, Pill, Sheet, Tag, Toast, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { longAttribute, resolveLongListThreshold } from '../client/long-list.ts'
 import { failureKey, ownerId, sparkline, targetValue, type GoalsTranslate } from './model.ts'
 import type { GoalsKey } from './locales.ts'
 import type { GoalsPort } from './port.ts'
-import type { GoalsKeyResult, GoalsNode, GoalsNorthStarView, GoalsUpdateRequest, GoalsView } from './types.ts'
+import type { GoalsKeyResult, GoalsMember, GoalsMemberRef, GoalsNode, GoalsUpdateRequest, GoalsView } from './types.ts'
 import css from './Goals.module.css'
 import insight from '../client/insight-page.module.css'
 
 const STATES = ['draft', 'active', 'achieved', 'dropped'] as const
 const CONFIDENCES = ['on-track', 'at-risk', 'off-track'] as const
+const DAY_MS = 86_400_000
 
 const FILTERS = ['all', ...CONFIDENCES, 'mine', 'agent', 'unavailable'] as const
 type GoalFilter = typeof FILTERS[number]
@@ -19,7 +20,6 @@ type Dialog =
   | { readonly kind: 'objective' }
   | { readonly kind: 'result'; readonly objectiveId: string }
   | { readonly kind: 'checkIn'; readonly result: GoalsKeyResult }
-  | { readonly kind: 'northStar'; readonly current: GoalsNorthStarView | undefined }
   | { readonly kind: 'edit'; readonly node: GoalsNode }
   | { readonly kind: 'remove'; readonly node: GoalsNode }
   | { readonly kind: 'removeResult'; readonly result: GoalsKeyResult }
@@ -77,10 +77,13 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
   const [addingResult, setAddingResult] = useState(false)
   const [resultError, setResultError] = useState<GoalsKey | null>(null)
   const [error, setError] = useState<GoalsKey | null>(null)
+  /** Owner picked in the open goal form; null until changed. */
+  const [pickedOwner, setPickedOwner] = useState<string | null>(null)
   const mutation = useRef<AbortController | null>(null)
   useEffect(() => () => mutation.current?.abort(), [port, accessSignal])
   const open = (next: Dialog): void => {
     setError(null)
+    setPickedOwner(null)
     setResultError(null)
     setAddingResult(next.kind === 'edit')
     setDialog(next)
@@ -88,6 +91,8 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
   const submit = async (data?: FormData, choice = dialog): Promise<void> => {
     if (choice === null || mutation.current !== null || accessSignal?.aborted === true) return
     const str = (field: string): string => String(data?.get(field) ?? '').trim()
+    const members = (): readonly GoalsMemberRef[] | undefined => data?.has(PARTICIPANTS_OFFERED) === true
+      ? data.getAll('participant').map(value => parseMemberKey(value as string)) : undefined
     const controller = new AbortController()
     mutation.current = controller
     const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([accessSignal, controller.signal])
@@ -98,7 +103,7 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
     const report = choice.kind === 'restore' ? setRestoreError : inlineResult ? setResultError : setError
     if (inlineResult) setResultError(null)
     try {
-      const result = await sendGoalMutation(port, choice, str, signal)
+      const result = await sendGoalMutation(port, choice, str, members(), signal)
       if (signal.aborted) return
       if (result === undefined || !result.ok) {
         report(result === undefined ? 'error.generic' : failureKey(result.error))
@@ -157,7 +162,7 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
     ? findObjective(load.view.roots, dialog.node.id) : undefined
   const roots = load.status === 'ready' ? filterTree(load.view.roots, filter, load.view.viewer) : []
   const canCreate = load.status === 'ready' && load.view.canCreate === true && port.createObjective !== undefined
-  const Overlay = dialog?.kind === 'checkIn' || dialog?.kind === 'northStar' || dialog?.kind === 'remove' || dialog?.kind === 'removeResult' ? Modal : Sheet
+  const Overlay = dialog?.kind === 'checkIn' || dialog?.kind === 'remove' || dialog?.kind === 'removeResult' ? Modal : Sheet
   const edit = load.status !== 'ready' || load.view.canCreate !== true ? undefined : {
     viewer: load.view.viewer,
     onEdit: port.updateObjective === undefined ? undefined : (node: GoalsNode) => { open({ kind: 'edit', node }) },
@@ -182,22 +187,6 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
       )}
       {load.status !== 'ready' ? null : (
         <>
-          {load.view.northStar === undefined && (load.view.canCreate !== true || port.setNorthStar === undefined) ? null : (
-            <section className={css.northStar} aria-label={t('northStar')}>
-              <IconGoalOutlineRegular size={24} className={css.northStarIcon} />
-              <div>
-                <span>{t('northStar')}</span>
-                {load.view.northStar === undefined ? <p>{t('northStar.empty')}</p> : <>
-                  <h2>{load.view.northStar.title}</h2>
-                  <p>{load.view.northStar.statement}</p>
-                  {load.view.northStar.metric === undefined ? null : <p>{t('northStar.metricValue', { metric: load.view.northStar.metric })}</p>}
-                </>}
-              </div>
-              {load.view.canCreate !== true || port.setNorthStar === undefined ? null : <Button size="sm"
-                icon={<IconEditOutlineRegular size={14} />}
-                onClick={() => { open({ kind: 'northStar', current: load.view.northStar }) }}>{t('editNorthStar')}</Button>}
-            </section>
-          )}
           {load.view.roots.length === 0 ? null : <GoalsMetrics nodes={load.view.roots} t={t} />}
           {load.view.roots.length > 0 ? <div className={css.filters} role="group" aria-label={t('filter.label')}>
             {FILTERS.filter(item => item !== 'mine' || load.view.viewer !== undefined).map(item => (
@@ -242,18 +231,19 @@ export function Goals({ port, t, longListThreshold, accessSignal }: GoalsProps):
             : dialog.kind === 'remove' ? <p>{t('removeObjectiveBody', { title: dialog.node.title })}</p>
               : dialog.kind === 'removeResult' ? <p>{t('removeResultBody', { title: dialog.result.title })}</p>
                 : <label>{t('titleField')}<Input name="title" maxLength={200} required data-modal-autofocus
-                  defaultValue={dialog.kind === 'edit' ? dialog.node.title : dialog.kind === 'northStar' ? dialog.current?.title : undefined} /></label>}
+                  defaultValue={dialog.kind === 'edit' ? dialog.node.title : undefined} /></label>}
           {dialog.kind === 'checkIn' ? <label>{t('checkInNote')}<Input name="note" maxLength={1000} /></label> : null}
-          {dialog.kind === 'northStar' ? <>
-            <label>{t('statementField')}<textarea name="statement" required defaultValue={dialog.current?.statement} /></label>
-            <label>{t('northStar.metric')}<Input name="metric" defaultValue={dialog.current?.metric} maxLength={200} /></label>
-          </> : null}
           {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
             && load.view.ownerChoices !== undefined && load.view.ownerChoices.length > 0 ? (
               <label>{t('ownerField')}<select name="ownerId" defaultValue={dialog.kind === 'edit' && dialog.node.owner.kind === 'human'
-                ? dialog.node.owner.principal : load.view.viewer}>
+                ? dialog.node.owner.principal : load.view.viewer} onChange={(event) => { setPickedOwner(event.target.value) }}>
                 {load.view.ownerChoices.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
               </select></label>
+            ) : null}
+          {(dialog.kind === 'objective' || dialog.kind === 'edit') && load.status === 'ready'
+            && load.view.participantChoices !== undefined ? (
+              <ParticipantFields choices={load.view.participantChoices} node={dialog.kind === 'edit' ? dialog.node : undefined}
+                owner={formOwner(pickedOwner, dialog.kind === 'edit' ? dialog.node : undefined, load.view.viewer)} t={t} />
             ) : null}
           {dialog.kind === 'objective' || dialog.kind === 'edit' ? <div className={css.objectiveMetadata}>
             <PeriodFields period={dialog.kind === 'edit' ? dialog.node.period : undefined} t={t} />
@@ -298,7 +288,6 @@ function dialogTitle(dialog: Dialog | null): GoalsKey {
   switch (dialog?.kind) {
     case 'result': return 'newResult'
     case 'checkIn': return 'checkIn'
-    case 'northStar': return 'editNorthStar'
     case 'edit': return 'editObjective'
     case 'remove': return 'removeObjective'
     case 'removeResult': return 'removeResult'
@@ -306,7 +295,8 @@ function dialogTitle(dialog: Dialog | null): GoalsKey {
   }
 }
 
-function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string) => string, signal: AbortSignal) {
+function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string) => string,
+  participants: readonly GoalsMemberRef[] | undefined, signal: AbortSignal) {
   const ownerId = field('ownerId')
   const confidence = CONFIDENCES.find(value => value === field('confidence'))
   switch (dialog.kind) {
@@ -316,6 +306,7 @@ function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string)
       endsAt: new Date(`${field('endDate')}T23:59:59.999`).getTime(),
       ...(ownerId === '' ? {} : { ownerId }),
       confidence: 'on-track',
+      ...(participants === undefined || participants.length === 0 ? {} : { participants }),
     }, signal)
     case 'result': {
       const result = { objectiveId: dialog.objectiveId, title: field('title') }
@@ -326,7 +317,6 @@ function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string)
       const note = field('note')
       return port.checkIn?.({ resultId: dialog.result.id, value: Number(field('value')), ...(note === '' ? {} : { note }) }, signal)
     }
-    case 'northStar': return port.setNorthStar?.({ title: field('title'), statement: field('statement'), metric: field('metric') || null }, signal)
     case 'edit': {
       const state = STATES.find(value => value === field('state'))
       const update: GoalsUpdateRequest = {
@@ -337,6 +327,7 @@ function sendGoalMutation(port: GoalsPort, dialog: Dialog, field: (name: string)
           : { endsAt: new Date(`${field('endDate')}T23:59:59.999`).getTime() }),
         ...(ownerId === '' || (dialog.node.owner.kind === 'human' && dialog.node.owner.principal === ownerId) ? {} : { ownerId }),
         confidence: confidence ?? null,
+        ...(participants === undefined || sameMembers(participants, dialog.node.participants ?? []) ? {} : { participants }),
       }
       return port.updateObjective?.(update, signal)
     }
@@ -377,11 +368,7 @@ function Objective({ node, t, expanded, edit }: {
           <Radial title={node.title} value={node.progress} t={t} />
           <span className={css.objectiveMain}>
             <span className={css.title}>{node.title}</span>
-            <span className={css.owner}><span className={css.avatar} aria-hidden="true">{owner.slice(0, 1).toUpperCase()}</span>{owner}
-              {node.period !== undefined && (
-                <span>· {new Date(node.period.startsAt).toLocaleDateString()} – {new Date(node.period.endsAt).toLocaleDateString()}</span>
-              )}
-            </span>
+            <CardMeta node={node} owner={owner} t={t} />
           </span>
           <span className={css.objectiveState}>
             {node.confidence === undefined ? <Tag tone={node.state === 'achieved' ? 'success' : node.state === 'active' ? 'info' : 'neutral'}>{t(`state.${node.state}`)}</Tag>
@@ -414,6 +401,88 @@ function Objective({ node, t, expanded, edit }: {
         </div>
       </details>
     </li>
+  )
+}
+
+const PARTICIPANTS_OFFERED = 'participantsOffered'
+/** Contributor avatars shown on a card before the overflow count. */
+const SHOWN_CONTRIBUTORS = 5
+
+function memberKey(member: GoalsMemberRef): string {
+  return `${member.kind}:${member.id}`
+}
+
+function parseMemberKey(key: string): GoalsMemberRef {
+  const split = key.indexOf(':')
+  return { kind: key.slice(0, split) === 'agent' ? 'agent' : 'human', id: key.slice(split + 1) }
+}
+
+function sameMembers(a: readonly GoalsMemberRef[], b: readonly GoalsMemberRef[]): boolean {
+  const keys = new Set(b.map(memberKey))
+  return a.length === b.length && a.every(member => keys.has(memberKey(member)))
+}
+
+function CardMeta({ node, owner, t }: { readonly node: GoalsNode; readonly owner: string; readonly t: GoalsTranslate }): ReactNode {
+  const contributors = (node.participants ?? []).map(member => ({
+    kind: member.kind, name: member.former === true ? t('participants.former', { name: member.name }) : member.name,
+  }))
+  const days = node.period === undefined ? 0 : Math.ceil((node.period.endsAt - Date.now()) / DAY_MS)
+  return (
+    <span className={css.owner}>
+      <span className={css.metaGroup}><span className={css.metaLabel}>{t('card.owner')}</span>
+        <Avatar kind={node.owner.kind === 'agent' ? 'agent' : 'human'} name={owner} size={20} /><span>{owner}</span></span>
+      {contributors.length === 0 ? null : <span className={css.metaGroup}><span className={css.metaLabel}>{t('card.contributors')}</span>
+        <AvatarStack people={contributors} size={20} max={SHOWN_CONTRIBUTORS} /><span className={css.count}>{contributors.length}</span>
+      </span>}
+      {node.period === undefined ? null : <>
+        <span>{new Date(node.period.startsAt).toLocaleDateString()} – {new Date(node.period.endsAt).toLocaleDateString()}</span>
+        <span className={days <= 0 ? css.warning : undefined}>{days <= 0 ? t('card.ended') : t('card.daysLeft', { days })}</span>
+      </>}
+    </span>
+  )
+}
+
+/** Member who owns the goal if the open form is saved now. */
+function formOwner(picked: string | null, node: GoalsNode | undefined, viewer: string | undefined): GoalsMemberRef {
+  // Only a goal the viewing person owns opens for editing, so the owner is always a person.
+  return { kind: 'human', id: picked ?? (node === undefined ? viewer ?? '' : ownerId(node.owner)) }
+}
+
+/** Contributor checkboxes. The owner is not offered, and the objective service drops it from a saved list. */
+function ParticipantFields({ choices, node, owner, t }: {
+  readonly choices: readonly GoalsMember[]
+  readonly node: GoalsNode | undefined
+  readonly owner: GoalsMemberRef
+  readonly t: GoalsTranslate
+}): ReactNode {
+  const listed = new Set(choices.map(memberKey))
+  const stored = node?.participants ?? []
+  const rows = [
+    ...choices.filter(choice => memberKey(choice) !== memberKey(owner)),
+    ...stored.filter(member => !listed.has(memberKey(member))),
+  ]
+  const [selected, setSelected] = useState(() => new Set(stored.map(memberKey)))
+  const label = (member: GoalsMember): string => {
+    const name = member.kind === 'agent' ? t('participants.agent', { name: member.name }) : member.name
+    return listed.has(memberKey(member)) ? name : t('participants.former', { name })
+  }
+  return (
+    <fieldset className={css.participants}>
+      <legend>{t('participantsField')}</legend>
+      <input type="hidden" name={PARTICIPANTS_OFFERED} value="yes" />
+      {[...selected].map(key => <input key={key} type="hidden" name="participant" value={key} />)}
+      {rows.length === 0 ? <p>{t('participants.none')}</p> : rows.map((member) => {
+        const key = memberKey(member)
+        return <Checkbox key={key} label={label(member)} checked={selected.has(key)} onChange={(checked) => {
+          setSelected((current) => {
+            const next = new Set(current)
+            if (checked) next.add(key)
+            else next.delete(key)
+            return next
+          })
+        }} />
+      })}
+    </fieldset>
   )
 }
 
@@ -565,7 +634,7 @@ function GoalsMetrics({ nodes, t }: { readonly nodes: readonly GoalsNode[]; read
   const now = Date.now()
   const futureDates = nodes.flatMap(node => node.period === undefined || node.state === 'dropped' || node.state === 'achieved'
     || node.period.endsAt < now ? [] : [node.period.endsAt])
-  const next = futureDates.length === 0 ? '—' : Math.ceil((Math.min(...futureDates) - now) / 86_400_000)
+  const next = futureDates.length === 0 ? '—' : Math.ceil((Math.min(...futureDates) - now) / DAY_MS)
   return (
     <dl className={insight.metrics}>
       <div className={`${insight.metric} ${css.metricRadial}`}><dt>{t('metrics.progress')}</dt><dd>{average}<small>%</small></dd>

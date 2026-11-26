@@ -67,3 +67,12 @@ These fail without the batch-2 changes, so final gates must fix them. The list c
 - Unit, 7 files: `document-preview-license-bundle` in `ui-sidebar-documentpreview`; `project-force-graph`, `project-workbench.host`, `sidebar-assembly`, `space-page`, `team-workbench` and `verification-assembly` in `ui-space`.
 - Unit, one case each: `registration.client` in `client-ui-home-inbox` and `plugin` in `tool-resident`.
 - Session snapshots: `cordis-inspect-resident` and `resident-identity`.
+
+## Follow-ups found in review
+Each item is open. The first two must be closed before release.
+
+- `auto-review` gives the quoted chat context of an escalated work session the human-instruction role, so quoted text can authorize a medium-risk call when a user enables that optional reviewer. Give the quoted segment the fact role, and cover a delegated child prompt that copies the quote.
+- `space.saveProject` has no repository-metadata filter, so a mount writer can rewrite `.git` content through it.
+- Budget: a failed limit write followed by an approved removal restores the older stored limit; a daily-limit change re-derives monthly and breaker limits from default ratios, which can loosen stricter ones; the upgrade guide must say an effective limit can rise on upgrade.
+- Budget: limits are charged at turn end, only providers that report a cost are counted, and compaction, title and review calls appear uncharged. Add per-step charging or keep documenting these as soft limits.
+- Duty rows record no cost or token use, so the daily token limit and the watchdog spending-rate breaker cannot trip.

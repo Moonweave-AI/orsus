@@ -333,7 +333,7 @@ export class HomeController extends TypertRemoteService {
     resident: ResidentView, state: HomeResidentState, since: Date, until: Date, dayStart: Date,
   ): Promise<ResidentActivity> {
     const limit = this.config.home.ledgerReadLimit
-    const listed = await this.ctx.duties.ledger(resident.id, { since, until, limit: limit + 1 })
+    const listed = await this.ctx.duties.ledger(resident.id, { since, until, limit: limit + 1, directMessages: true })
     const records = listed.slice(0, limit)
     const today = records.filter(record => record.occurredAt >= dayStart.getTime())
     const budgetService = this.ctx.get('budget')

@@ -1,5 +1,5 @@
 ---
-description: "Objective tree: north star, objectives, and key results whose values follow bound records."
+description: "Objective tree: objectives with an owner and participants, and key results whose values follow bound records."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.objectives` stores one north star, a tree of objectives, and the key results that measure them. A key result is either recorded by hand or bound to records: a resolver computes its value, and the service refreshes it when an adapter reports a change and on a timer. Choose it when residents and people need shared, measurable goals that update without anyone retyping numbers.
+`ctx.objectives` stores a tree of objectives, each with an owner and optional participants, and the key results that measure them. A key result is either recorded by hand or bound to records: a resolver computes its value, and the service refreshes it when an adapter reports a change and on a timer. Choose it when residents and people need shared, measurable goals that update without anyone retyping numbers.
 
 ## Table of Contents
 
@@ -46,6 +46,7 @@ The plugin needs `storageDomain`. Every field has a default.
 | `maxDepth` | 6 | Most levels of the objective tree, from 1 to 32. |
 | `maxObjectives` | 500 | Most objectives the workspace may hold. |
 | `maxKeyResultsPerObjective` | 20 | Most key results one objective may hold. |
+| `maxParticipantsPerObjective` | 50 | Most participants one objective may list, from 1 to 500. |
 | `maxHistory` | 200 | Most history points kept per key result; the oldest are dropped. |
 
 ### Using the service
@@ -54,7 +55,6 @@ The service is an in-process capability for trusted Host plugins. Operations tha
 
 | Member | Purpose |
 |---|---|
-| `northStar` / `setNorthStar` | Read or write the single north star. |
 | `createObjective` / `updateObjective` / `removeObjective` / `objective` / `objectives` | Manage the tree. Remove only deletes an objective that has no child objective and no key result. |
 | `createKeyResult` / `updateKeyResult` / `removeKeyResult` / `keyResult` / `keyResults` | Manage key results. Reads include the computed `progress`. |
 | `recordValue` | Record the value of a manual key result. A bound key result rejects it with `key-result-bound`. |
@@ -66,7 +66,7 @@ A key result target is `number` (`start`, `goal`, optional `unit`), `currency` (
 
 A resolver returns `{ value, sampledAt }`, `{ missing: true }` when the source is gone, or `{ denominator: 0 }` for a rate over nothing. The package depends on no Space or project-graph package; adapters supply resolvers and call `notifyChanged({ kind: 'source', source })` or `notifyChanged({ kind: 'scope', scope })` when matching records change.
 
-Optional North Star metrics and owner confidence assessments are stored with their records. A manual check-in note records a history point even when the value stays the same. Archiving a leaf removes it from the active tree and preserves its key results. Restore keeps its original status and confidence. Objective write callbacks may revalidate authorization against the row in the storage transaction.
+`participants` lists the members who contribute besides the owner. The service drops repeats and the owner, stores no empty list, and rejects a list longer than `maxParticipantsPerObjective`; an update replaces the whole list. It does not check that a participant is still a member, so the caller applies its own membership rule. Owner confidence assessments are stored with their records. A manual check-in note records a history point even when the value stays the same. Archiving a leaf removes it from the active tree and preserves its key results. Restore keeps its original status and confidence. Objective write callbacks may revalidate authorization against the row in the storage transaction.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -91,7 +91,7 @@ A reading must be exactly `{ value, sampledAt }`, `{ missing: true }`, or `{ den
 
 ### Authority
 
-Every definition (`target`, `weight`, `binding`) records `setBy`. An agent cannot change or delete a definition a human set and gets `authority-denied`; a human may overwrite an agent's, which then becomes human-set. The north star follows the same rule. Only the service writes `current` of a bound key result.
+Every definition (`target`, `weight`, `binding`) records `setBy`. An agent cannot change or delete a definition a human set and gets `authority-denied`; a human may overwrite an agent's, which then becomes human-set. Only the service writes `current` of a bound key result.
 
 ### Tree
 
@@ -99,7 +99,7 @@ An objective may have one parent. Placement checks that the parent exists, that 
 
 ### Storage
 
-The `objective` domain holds `north_stars` (one row), `objectives`, and `key_results`. One domain keeps removals and rebinding atomic.
+The `objective` domain holds `objectives`, `key_results`, and `north_stars`. One domain keeps removals and rebinding atomic. The service neither reads nor writes `north_stars`; the table stays declared because the JSON storage backend rewrites a domain from its declared tables, so removing the declaration would erase rows an earlier release stored.
 
 <a id="further-exploration"></a>
 ## Further Exploration

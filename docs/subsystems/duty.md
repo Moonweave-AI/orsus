@@ -55,9 +55,11 @@ By default, a deferred decision arms an in-memory timer that calls `deliver` aga
 
 `DropReason` is `invalid-event`, `no-route`, `duplicate`, `cooldown`, `daily-cap`, `token-cap`, `concurrency-limit`, `paused`, `triage-noop`, or `admission-hook`.
 
+A person's direct message does not enter these stages. `deliverDirectMessage` admits it through the [direct-message route](../../packages/experimental/duty/README.md#direct-message-route), which needs no stored duty; its ledger decisions carry `route: 'direct-message'` and no `dutyId`, and `ledger` returns them only when the range sets `directMessages`.
+
 ## Ledger
 
-The `duty_ledger` domain (version 1) has a `ledger` table keyed by record id and a `paused_targets` table keyed by target. A call that returns an admission decision appends one `DutyLedgerRecord` with the event id, the resident and duty when routed, `occurredAt`, stage outcomes, timings, and the decision. If opening the work thread or queuing its message throws, `deliver` rejects before writing a record. A storage failure can reject the call after the message is queued. The optional `triageRef` and `cost` fields are unset. A record write also prunes entries older than `ledgerRetentionDays` by `createdAt`.
+The `duty_ledger` domain (version 3) has a `ledger` table keyed by record id and a `paused_targets` table keyed by target. A call that returns an admission decision appends one `DutyLedgerRecord` with the event id, the resident and duty when routed, `occurredAt`, stage outcomes, timings, and the decision. If opening the work thread or queuing its message throws, `deliver` rejects before writing a record. A storage failure can reject the call after the message is queued. The optional `triageRef` and `cost` fields are unset. A record write also prunes entries older than `ledgerRetentionDays` by `createdAt`.
 
 `ledger(resident, range)` returns that resident's records newest first, bounded by optional `since`, `until`, and `limit` (default 100). A record without a resident, such as an `invalid-event` or `no-route` drop, is returned by no resident query.
 
@@ -123,6 +125,17 @@ registerSource(source: TriggerSource): () => void
  * @returns final admission decision.
  */
 deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>
+
+/**
+ * Admit and queue a person's direct message to one resident through the built-in route. It runs the
+ * duty pipeline's resident, workforce, pause, freeze, work-thread, concurrency and token checks and
+ * writes the ledger. It skips triage, duty cooldowns and `beforeDelivery` hooks, which need a duty.
+ * Quiet hours defer without a retry. A per-resident daily limit and the deployment daily activation
+ * cap apply. The Session's autonomy limits apply to the turn like any other unverified input.
+ * @param message - the message and the exact user message to queue.
+ * @returns the decision the sender is told.
+ */
+deliverDirectMessage(message: DirectMessage): Promise<DirectMessageDecision>
 
 /**
  * Read duty ledger records for a resident within a date range.

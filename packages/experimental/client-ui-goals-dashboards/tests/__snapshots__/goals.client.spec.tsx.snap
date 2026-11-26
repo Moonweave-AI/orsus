@@ -44,33 +44,6 @@ exports[`Goals reading > records the localized target tree output without browse
     <div
       class="body"
     >
-      <section
-        aria-label="North star"
-        class="northStar"
-      >
-        <svg
-          aria-hidden="true"
-          class="northStarIcon"
-          data-content="7d08fe62"
-          fill="none"
-          height="24"
-          stroke-width="1"
-          viewBox="0 0 16 16"
-          width="24"
-          xmlns="http://www.w3.org/2000/svg"
-        />
-        <div>
-          <span>
-            North star
-          </span>
-          <h2>
-            Useful work
-          </h2>
-          <p>
-            Help people ship.
-          </p>
-        </div>
-      </section>
       <dl
         class="metrics"
       >
@@ -280,12 +253,32 @@ exports[`Goals reading > records the localized target tree output without browse
                   class="owner"
                 >
                   <span
-                    aria-hidden="true"
-                    class="avatar"
+                    class="metaGroup"
                   >
-                    M
+                    <span
+                      class="metaLabel"
+                    >
+                      Owner
+                    </span>
+                    <span
+                      aria-label="Member owner"
+                      class="avatar human"
+                      data-kind="human"
+                      data-size="20"
+                      role="img"
+                      style="--ds-avatar: 20px; --ds-av-bg: var(--dsx-avatar-emerald); --ds-av-fg: var(--dsx-avatar-emerald-text);"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="initials"
+                      >
+                        MO
+                      </span>
+                    </span>
+                    <span>
+                      Member owner
+                    </span>
                   </span>
-                  Member owner
                 </span>
               </span>
               <span

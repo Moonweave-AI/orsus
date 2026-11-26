@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/dsh-client-ui-space/client'
-import { Button, IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
+import { Button, IconCloseOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, Tag, Tooltip } from '@moonweaveai/dsh-client-ui-primitives'
 import { channelTarget, resolveLongListThreshold } from './navigation.ts'
 import { failureNotice, type Notice, type SpaceChatTranslate } from './model.ts'
 import type { SpaceChatPort } from './port.ts'
@@ -9,7 +9,9 @@ import type { PropsRenderSlots } from '@moonweaveai/dsh-client-ui-slots'
 import { CreateChannel } from './CreateChannel.tsx'
 import { Thread, type ChatDraftItem } from './Thread.tsx'
 import { ChatAvatar, ChatSkeleton } from './ChatPlaceholders.tsx'
-import type { ChatChannelList, ChatChannelView, ChatDeliveryView, ChatMemberView, ChatMessageView } from './types.ts'
+import type {
+  ChatChannelList, ChatChannelView, ChatContactView, ChatDeliveryView, ChatMemberView, ChatMessageView,
+} from './types.ts'
 import css from './SpaceChat.module.css'
 
 /** Port supplied by the registration owner. */
@@ -22,6 +24,8 @@ export interface SpaceChatInjected {
   readonly openReference?: Context['uiSpaceOpenReference'] | undefined
   /** Invalidate the independently mounted sidebar badge after a confirmed receipt. */
   readonly onRead?: (() => void) | undefined
+  /** Open a new work Session with this unsent draft. Absent where the Client has no Workspace navigation. */
+  readonly startWorkSession?: ((prompt: string) => void) | undefined
 }
 
 /** Props of the chat page: the injected port and translator. */
@@ -38,13 +42,39 @@ interface KeptDeliveries {
   readonly deliveries: readonly ChatDeliveryView[]
 }
 
+/** One focusable row of the conversation list: a stored conversation, or a contact with none yet. */
+type Row =
+  | { readonly key: string; readonly channel: ChatChannelView; readonly peer?: ChatMemberView | undefined }
+  | { readonly key: string; readonly channel?: undefined; readonly contact: ChatContactView }
+
+/**
+ * The Direct messages rows: every contact in Host order, then conversations no contact points to, which are earlier
+ * duplicates or conversations with someone who left the Space.
+ * @param list - the Host's channel list.
+ * @returns one row per contact and per remaining direct message.
+ */
+function directRows(list: ChatChannelList): readonly Row[] {
+  const peerOf = (channel: ChatChannelView): ChatMemberView | undefined =>
+    channel.members.find(member => member.id !== list.viewerId)
+  const listed = new Set<string>()
+  const contacts = list.contacts.map((contact): Row => {
+    const channel = list.channels.find(entry => entry.id === contact.channelId)
+    if (channel === undefined) return { key: `contact:${contact.member.kind}:${contact.member.id}`, contact }
+    listed.add(channel.id)
+    return { key: channel.id, channel, peer: contact.member }
+  })
+  const rest = list.channels.filter(channel => channel.kind === 'dm' && !listed.has(channel.id))
+  return [...contacts, ...rest.map((channel): Row => ({ key: channel.id, channel, peer: peerOf(channel) }))]
+}
+
 type Load =
   | { readonly status: 'loading' }
   | { readonly status: 'failed'; readonly notice: Notice; readonly refreshing: boolean }
   | { readonly status: 'ready'; readonly list: ChatChannelList; readonly refreshing: boolean; readonly failure?: Notice }
 
 /**
- * List the member's channels and show the selected channel's thread. Where the viewport is narrow only one of the two
+ * List the member's channels and direct messages on one page and show the selected conversation's thread.
+ * Where the viewport is narrow only one of the two
  * is visible and Back returns to the list. The first load centers a spinner; a later failure keeps the channels.
  * @param props - the Remote port and translator.
  * @returns the page, a centered spinner, or a failure with Retry.
@@ -62,7 +92,9 @@ function AuthorizedChatPanel(props: SpaceChatProps & { readonly memberAccess: Co
   return <ChatPanel {...props} accessSignal={signal} key={revision} />
 }
 
-function ChatPanel({ port, t, longListThreshold, renderSlot, onRead, openReference, accessSignal }: SpaceChatProps & {
+function ChatPanel({
+  port, t, longListThreshold, renderSlot, onRead, openReference, startWorkSession, accessSignal,
+}: SpaceChatProps & {
   readonly accessSignal?: AbortSignal
 }): ReactNode {
   const threshold = resolveLongListThreshold(longListThreshold)
@@ -79,6 +111,13 @@ function ChatPanel({ port, t, longListThreshold, renderSlot, onRead, openReferen
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
   const [kept, setKept] = useState<Readonly<Record<string, KeptDeliveries>>>({})
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
+  const [openProblem, setOpenProblem] = useState<Notice>()
+  const openingDirect = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const keep = useCallback((channelId: string, messageId: string, deliveries: readonly ChatDeliveryView[]) => {
     setKept(current => ({ ...current, [messageId]: { channelId, deliveries } }))
   }, [])
@@ -138,28 +177,63 @@ function ChatPanel({ port, t, longListThreshold, renderSlot, onRead, openReferen
     )
   }
   const { list } = load
-  const peer = (channel: ChatChannelView): ChatMemberView | undefined => channel.scopeKind === 'dm'
-    ? channel.members.find(member => member.id !== list.viewerId) : undefined
-  const groups = [
-    { label: t('page.channels'), channels: list.channels.filter(channel => peer(channel) === undefined) },
-    { label: t('page.agents'), channels: list.channels.filter(channel => peer(channel)?.kind === 'agent') },
-    { label: t('page.people'), channels: list.channels.filter(channel => peer(channel)?.kind === 'human') },
+  const groups: readonly { readonly label: string; readonly rows: readonly Row[] }[] = [
+    {
+      label: t('page.channels'),
+      rows: list.channels.filter(channel => channel.kind === 'channel').map(channel => ({ key: channel.id, channel })),
+    },
+    { label: t('page.direct'), rows: directRows(list) },
   ]
-  const ordered = groups.flatMap(group => group.channels)
+  const ordered = groups.flatMap(group => group.rows)
   const selected = list.channels.find(channel => channel.id === selectedId) ?? list.channels[0]
   const keptFor = (channelId: string): Readonly<Record<string, readonly ChatDeliveryView[]>> => Object.fromEntries(
     Object.entries(kept).filter(([, entry]) => entry.channelId === channelId).map(([messageId, entry]) => [messageId, entry.deliveries]),
   )
   const failedIn = (channelId: string): boolean => Object.values(keptFor(channelId)).some(rows => rows.some(row => row.status === 'failed'))
-  const tabbableId = (list.channels.some(channel => channel.id === cursor) ? cursor : undefined) ?? selected?.id
+  const tabbableId = (ordered.some(row => row.key === cursor) ? cursor : undefined) ?? selected?.id ?? ordered[0]?.key
+  const show = (channelId: string): void => {
+    setSelectedId(channelId)
+    setCursor(channelId)
+    setMembersOpen(false)
+    setPane('thread')
+  }
+  const updateList = (change: (current: ChatChannelList) => ChatChannelList): void => {
+    /* v8 ignore next -- Only a loaded list offers conversations to open or create. */
+    setLoad(current => current.status === 'ready' ? { ...current, list: change(current.list) } : current)
+  }
+  const addChannel = (channel: ChatChannelView): void => {
+    updateList(current => ({ ...current, channels: [...current.channels.filter(entry => entry.id !== channel.id), channel] }))
+    show(channel.id)
+  }
+  const openDirect = ({ member }: ChatContactView): void => {
+    if (openingDirect.current) return
+    openingDirect.current = true
+    setOpenProblem(undefined)
+    const request = { peerKind: member.kind, peerId: member.id }
+    void port.openDirect(request, accessSignal).then((result) => {
+      if (!mounted.current || accessSignal?.aborted === true) return
+      if (!result.ok) {
+        setOpenProblem(failureNotice(result.error))
+        return
+      }
+      const channel = result.value
+      updateList(current => ({
+        ...current, contacts: current.contacts.map(contact => contact.member.kind === member.kind && contact.member.id === member.id
+          ? { ...contact, channelId: channel.id } : contact),
+      }))
+      addChannel(channel)
+    }, () => {
+      if (mounted.current && accessSignal?.aborted !== true) setOpenProblem({ key: 'error.generic' })
+    }).finally(() => { openingDirect.current = false })
+  }
   const onChannelKeys = (event: ReactKeyboardEvent<HTMLUListElement>): void => {
     if (event.metaKey || event.ctrlKey || event.altKey) return
-    const target = channelTarget(event.key, ordered.findIndex(channel => channel.id === tabbableId), ordered.length)
+    const target = channelTarget(event.key, ordered.findIndex(row => row.key === tabbableId), ordered.length)
     const next = target === undefined ? undefined : ordered[target]
     if (next === undefined) return
     event.preventDefault()
-    setCursor(next.id)
-    channelButtons.current.get(next.id)?.focus()
+    setCursor(next.key)
+    channelButtons.current.get(next.key)?.focus()
   }
   const elsewhere = list.channels.filter(channel => channel.id !== selected?.id && failedIn(channel.id))
   return (
@@ -167,15 +241,14 @@ function ChatPanel({ port, t, longListThreshold, renderSlot, onRead, openReferen
       <h1 id="space-chat-title" className={css.accessibleTitle}>{t('panel')}</h1>
       {creating && <CreateChannel list={list} port={port} t={t} onClose={() => { setCreating(false) }}
         onCreated={(channel) => {
-          setLoad(current => current.status === 'ready' ? {
-            ...current, list: { ...current.list, channels: [...current.list.channels, channel] },
-          } : current)
-          setSelectedId(channel.id)
-          setCursor(channel.id)
-          setMembersOpen(false)
-          setPane('thread')
+          addChannel(channel)
           setCreating(false)
         }} />}
+      {openProblem === undefined ? null : (
+        <div className={css.notice}>
+          <p className={css.problem} role="alert">{t(openProblem.key, openProblem.params)}</p>
+        </div>
+      )}
       {load.failure === undefined ? null : (
         <div className={css.notice}>
           <p className={css.problem} role="alert">{t(load.failure.key, load.failure.params)}</p>
@@ -194,14 +267,17 @@ function ChatPanel({ port, t, longListThreshold, renderSlot, onRead, openReferen
         <nav className={css.channels} aria-label={t('page.channels')}>
           <ChannelListHeader t={t} onRefresh={reload} busy={load.refreshing} onCreate={() => { setCreating(true) }} />
           {selected === undefined && <p className={css.empty}>{t('page.empty')}</p>}
-          {groups.filter(group => group.channels.length > 0).map(group => (
+          {groups.filter(group => group.rows.length > 0).map(group => (
             <section key={group.label}>
               {group.label !== t('page.channels') && <h2>{group.label}</h2>}
               <ul className={css.channelList} onKeyDown={onChannelKeys}>
-                {group.channels.map(channel => <li key={channel.id}>
-                  <ChannelRow channel={channel} peer={peer(channel)} current={channel.id === selected?.id}
-                    tabbable={channel.id === tabbableId} buttons={channelButtons.current} failed={failedIn(channel.id)}
-                    t={t} onOpen={() => { setSelectedId(channel.id); setCursor(channel.id); setMembersOpen(false); setPane('thread') }} />
+                {group.rows.map(row => <li key={row.key}>
+                  {row.channel === undefined
+                    ? <ContactRow rowKey={row.key} contact={row.contact} tabbable={row.key === tabbableId}
+                      buttons={channelButtons.current} t={t} onOpen={() => { setCursor(row.key); openDirect(row.contact) }} />
+                    : <ChannelRow channel={row.channel} peer={row.peer} current={row.channel.id === selected?.id}
+                      tabbable={row.key === tabbableId} buttons={channelButtons.current} failed={failedIn(row.channel.id)}
+                      t={t} onOpen={() => { show(row.key) }} />}
                 </li>)}
               </ul>
             </section>
@@ -228,6 +304,7 @@ function ChatPanel({ port, t, longListThreshold, renderSlot, onRead, openReferen
                 setDraftItems(current => ({ ...current, [selected.id]: update(current[selected.id] ?? []) }))
               }}
               openReference={openReference}
+              startWorkSession={startWorkSession}
               replyTo={replies[selected.id]}
               onReply={update => setReplies(current => ({ ...current, [selected.id]: update(current[selected.id]) }))}
               onDraft={(update) => { setDrafts(current => ({ ...current, [selected.id]: update(current[selected.id] ?? '') })) }}
@@ -293,6 +370,7 @@ function ChannelRow({
       <span className={css.channelName}>
         {peer === undefined ? <span className={css.hash} aria-hidden="true">#</span> : <ChatAvatar member={peer} />}
         <span className={css.channelTitle}>{channel.name}</span>
+        {peer?.kind === 'agent' && <Tag tone="outline">{t('member.agent')}</Tag>}
         {channel.unreadCount > 0 && <span className={css.unreadBadge} aria-label={t('channel.unread', { count: channel.unreadCount })}>
           {new Intl.NumberFormat().format(channel.unreadCount)}
         </span>}
@@ -303,6 +381,34 @@ function ChannelRow({
         <span>{t('channel.members', { count: String(channel.members.length) })}</span>
         {channel.projection ? <span>{t('channel.projection')}</span> : null}
         {failed && <span>{t('channel.deliveryBadge')}</span>}
+      </span>
+    </button>
+  )
+}
+
+function ContactRow({
+  rowKey, contact, tabbable, buttons, t, onOpen,
+}: {
+  readonly rowKey: string
+  readonly contact: ChatContactView
+  readonly tabbable: boolean
+  readonly buttons: Map<string, HTMLButtonElement>
+  readonly t: SpaceChatTranslate
+  readonly onOpen: () => void
+}): ReactNode {
+  return (
+    <button
+      type="button"
+      className={css.channel}
+      tabIndex={tabbable ? 0 : -1}
+      ref={(node) => { if (node === null) buttons.delete(rowKey); else buttons.set(rowKey, node) }}
+      aria-label={t('contact.open', { name: contact.member.name })}
+      onClick={onOpen}
+    >
+      <span className={css.channelName}>
+        <ChatAvatar member={contact.member} />
+        <span className={css.channelTitle}>{contact.member.name}</span>
+        {contact.member.kind === 'agent' && <Tag tone="outline">{t('member.agent')}</Tag>}
       </span>
     </button>
   )

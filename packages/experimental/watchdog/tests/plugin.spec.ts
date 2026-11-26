@@ -256,17 +256,17 @@ describe('watchdog Host plugin', () => {
     const domain = await ctx.storageDomain.open(dutyDomainSpec)
     ctx.effect(() => () => domain.close())
     ctx.provide('duties', new DutyServiceImpl(ctx, domain, {} as never, {
-      clock, globalDailyActivationCap: 10, maxConcurrentThreads: 1, memoryRecallLimit: 1, ledgerRetentionDays: 1,
+      clock, globalDailyActivationCap: 10, directMessagesPerDay: 200, maxConcurrentThreads: 1, memoryRecallLimit: 1, ledgerRetentionDays: 1,
       triggerLimits: () => false,
     }))
     const residentId = ResidentId('ledger-resident')
-    const seed = async (id: string, owner: ResidentId, occurredAt: number, cost?: number): Promise<void> => {
+    const seed = async (id: string, owner: ResidentId, occurredAt: number, cost?: number, route?: 'direct-message'): Promise<void> => {
       const eventId = TriggerEventId(id)
       const record: DutyLedgerRecord = {
         id, eventId, residentId: owner, occurredAt, createdAt: occurredAt,
         stageOutcomes: { route: { status: 'drop', detail: 'private stage text' } },
         timings: { receivedAt: occurredAt, completedAt: occurredAt, durationMs: 0 },
-        decision: { decision: 'dropped', eventId, reason: 'triage-noop', message: 'private decision text' },
+        decision: { decision: 'dropped', eventId, reason: 'triage-noop', message: 'private decision text', ...route === undefined ? {} : { route } },
         triageRef: 'private-session-reference',
         cost,
       }
@@ -274,15 +274,17 @@ describe('watchdog Host plugin', () => {
     }
     await seed('latest', residentId, START - 1)
     await seed('measured', residentId, START - 2, 0)
+    await seed('direct', residentId, START - 3, undefined, 'direct-message')
     await seed('other-resident', ResidentId('other'), START - 1, 25)
     await seed('before-window', residentId, START - 60_001, 30)
     await seed('after-window', residentId, START + 1, 35)
     await ctx.plugin(watchdogPlugin(clock), Config({}))
     const client = createWatchdogHostClient({ url, token: TOKEN, timeoutMs: 2000 })
-    const request = { residentId, windowMinutes: 1, limit: 2 }
+    const request = { residentId, windowMinutes: 1, limit: 3 }
     const expectedRecords = [
       { occurredAt: START - 1, outcome: 'dropped', costUsd: null },
       { occurredAt: START - 2, outcome: 'dropped', costUsd: 0 },
+      { occurredAt: START - 3, outcome: 'dropped', costUsd: null },
     ]
     await expect(client.queryDutyLedger(request)).resolves.toEqual({ records: expectedRecords, truncated: false })
     await expect(client.queryDutyLedger({ ...request, limit: 1 }))

@@ -95,7 +95,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`workforce`](workforce/README.md) | Resident lifecycle state machine, requisitions, and owner approval guards | `ctx.workforce` |
 | [`tool-workforce`](tool-workforce/README.md) | Model tools to draft requisitions, propose offboarding, and read workforce state | registers tools on `ctx.tools`; consumes `ctx.workforce` |
 | [`rituals`](rituals/README.md) | Ritual templates and scheduling: stand-up, weekly and monthly review, sprint, war room, and retrospective | `ctx.rituals` |
-| [`objectives`](objectives/README.md) | Objective tree: north star, objectives, and key results whose values follow bound records | `ctx.objectives` |
+| [`objectives`](objectives/README.md) | Objective tree: objectives with participants, and key results whose values follow bound records | `ctx.objectives` |
 | [`automations`](automations/README.md) | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch | `ctx.automations` |
 | [`a2a`](a2a/README.md) | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a client for external agents | `ctx.a2aPeers` |
 | [`auto-review`](auto-review/README.md) | Explicit Web layer for same-model review before each native or PTC inner tool call | — |

@@ -6,6 +6,8 @@ import type {} from '@moonweaveai/dsh-client-locale/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 import type {} from '@moonweaveai/dsh-client-ui-renderer/client'
+// Type-only: pulls the optional `uiWorkspace` service into this program.
+import type {} from '@moonweaveai/dsh-client-ui-workspace/client'
 import { ChatBadge } from './ChatBadge.tsx'
 import { NativeApprovalSeat, NativeRun, NativeRunSession } from './NativeRun.tsx'
 import { SpaceChat, type SpaceChatInjected } from './SpaceChat.tsx'
@@ -34,8 +36,15 @@ export function registerSpaceChat(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-space-chat: dictionaries')
   const t = ctx.locale.bind(NS)
   const changes = new EventTarget()
+  // A fresh Session keeps the quoted conversation apart from any blank Session's existing draft.
+  const startWorkSession = (): SpaceChatInjected['startWorkSession'] => {
+    const workspace = ctx.get('uiWorkspace')
+    return workspace === undefined ? undefined
+      : (prompt) => { workspace.startSession(undefined, { prompt, clearPreviousDraft: true, fresh: true }) }
+  }
   const injected = (): SpaceChatInjected => ({
     port: ctx.remote.chatPage,
+    startWorkSession: startWorkSession(),
     memberAccess: ctx.get('uiSpaceMemberAccess'),
     openReference: ctx.get('uiSpaceOpenReference'),
     onRead: () => { changes.dispatchEvent(new Event('change')) },

@@ -49,7 +49,8 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 | `triagePendingLimit` | `100` | Maximum queued and active candidates across all residents. |
 | `heartbeatMinutes` | `30` | Heartbeat interval; the Host passes it to `createDutyHeartbeatSource`. |
 | `heartbeatJitterMinutes` | `5` | Heartbeat jitter; the Host passes it to `createDutyHeartbeatSource`. |
-| `globalDailyActivationCap` | `400` | Configured admission cap across residents per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
+| `directMessagesPerDay` | `200` | Maximum [direct messages](#direct-message-route) one resident takes per UTC day. |
+| `globalDailyActivationCap` | `400` | Configured admission cap across residents, duties, and direct messages per UTC day. Concurrent admissions can check the same process-local count before either records an activation. |
 | `digestOnlyDays` | `14` | Days after creation during which a resident sends no immediate item except an approval. Pass it through `interruptionConfigForDuty`; no admission stage reads it. |
 | `maxConcurrentThreads` | `2` | Maximum simultaneous open work threads per resident before triggers are dropped. |
 | `ledgerRetentionDays` | `90` | Number of days admission ledger entries are retained before pruning. |
@@ -63,10 +64,11 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 |---|---|
 | `registerSource(source)` | Registers an external or timer-based `TriggerSource`, returning a disposer to stop it. |
 | `deliver(event, options?)` | Runs admission. Omit options for Duty-owned quiet-hours timers; `{ deferredRedelivery: 'caller' }` returns the deferral without a timer, leaving retry and recovery to the caller. |
+| `deliverDirectMessage(message)` | Admits and queues a person's message through the [direct-message route](#direct-message-route). |
 | `pause(target, reason, actor)` | Stores a pause for `'all'`, a resident, or a circle on behalf of `actor`. A pause that covers a resident also makes `ctx.residents.openThread` and daily triage reject that resident with `ResidentAdmissionDenied` until it is resumed; open turns continue. From the start of Duty loading until the stored pauses are read, those calls reject every resident. Before the Duty plugin starts loading, no pause check is registered. |
 | `resume(target, actor)` | Deletes the stored pause for the target. |
 | `isPaused(resident)` | Returns whether `'all'` or the resident is paused. |
-| `ledger(resident, range?)` | Returns the resident's ledger records, newest first, bounded by `since`, `until`, or `limit`. |
+| `ledger(resident, range?)` | Returns the resident's duty ledger records, newest first, bounded by `since`, `until`, or `limit`. `directMessages: true` also returns direct-message records. |
 | `setTriageHandler(handler)` | Overrides the production triage handler for a Host integration. Omit the handler to restore the configured worker. |
 | `registerLifecycleAdmission(check)` | Registers a check that can refuse every delivery before routing (`denyAll`) and refuse one selected resident before the rule filter (`deny`). A refusal returns `dropped` with reason `lifecycle` and records it in the ledger. The first denial wins and an empty reason is still a denial. Returns a function that removes the check; it throws `DutyError` with `DUTY_CLOSED` after the service disposes. This is not a per-delivery hook. |
 | `beforeDelivery(hook)` | Registers a hook that runs after admission checks pass and before the trigger is delivered. Returns a disposer. Hooks for one resident and duty finish one delivery before the next hook starts. After the hooks return, pause, token budget, concurrency, quiet hours, dedupe, cooldown, activation caps, and the presence of the resident and duty are checked again. A charter revision change by itself does not drop the trigger. A hook may set `trigger.experiment`; the queued message source keeps that identity. A rejection drops the event with `admission-hook` and does not open a thread. A failed recheck drops or defers the event and does not open a thread. The same checks run once more after the thread is open and memory is recalled, immediately before the trigger is queued; a trigger that fails that last check is dropped or deferred and is not queued. |
@@ -74,6 +76,25 @@ Duty verifies the exact triage reply and the completed turn in Session storage b
 The duty plugin owns a Host `ScheduleDispatchService` child when no `scheduleDispatch` service is available, registers all non-archived residents' schedule triggers, and refreshes them on `residents.onChange`. A schedule config declares exactly one of `cron` or positive integer `everyMinutes`, plus nonnegative integer `jitterMinutes` (default 0). Cron accepts `timeZone` (default UTC). Invalid schedules reject plugin startup; an invalid amendment disarms dispatch and reports an error until corrected. Unloading duty unsubscribes, stops dispatch, and drains accepted delivery before closing admission storage.
 
 `registerDutySchedules(duties, host, { owner, entries, onError, flush })` is the underlying adapter. `host` wraps the Host service's `register` and supplies the `ScheduleId` and `ScheduleDispatchOwnerId` constructors as `ruleId` and `owner`. Each occurrence becomes an `internal` `schedule` event with a stable `dedupeKey` per duty trigger and nominal occurrence; its rule reference routes it only to the declaring duty. Restart delivers only the latest eligible missed occurrence per trigger. A thrown delivery awaits `onError`, then raises `DutyScheduleDeliveryError`; a failed sink is retained with the admission failure. The Host persists failure metadata, reports the error, and keeps the occurrence pending until refresh or restart. A crash between admission and timing acknowledgement can repeat an occurrence. Quiet-hours deferral returns a durable `retryAt` to Host without creating a Duty timer; Host retains the same nominal occurrence across restarts. Only activated, coalesced, and terminal dropped outcomes settle it. The adapter retains each admitted decision until `flush(sessionId, eventId, signal)` succeeds, so a failed flush retries persistence without reapplying dedupe, cooldown, or daily caps. The plugin calls `sessions.flush(session)` immediately after admission; false or rejection leaves the occurrence pending. Dispatch waits for admission, flush, and error reporting are abortable when the registration unloads. Host pins the nominal occurrence durably before delivery, so restart redelivers it even if newer occurrences are due. A crash before cursor persistence can repeat the trigger. Settlement does not wait for the agent loop to log the queued message.
+
+<a id="direct-message-route"></a>
+### Direct-message route
+
+`deliverDirectMessage` is how a person's message reaches a resident that they address directly. It needs no stored duty. The request is a `DirectMessage`, not a `TriggerEvent`: trigger sources and webhooks cannot express it, `deliver` never selects it, and its `sender` type admits only a person. The caller authenticates that person and supplies the exact user message to queue on topic `chat:<conversationId>`.
+
+| Check | Direct-message route |
+|---|---|
+| Shutdown, resident state, workforce admission (`registerLifecycleAdmission`), resident pause, deployment pause, thread freeze, thread binding | Same as duties. |
+| Open work-thread limit and the daily token check | Same as duties. The daily token check is currently inert: nothing records token use, so `dailyTokenLimit` refuses nothing. |
+| Autonomy | No trigger limits are installed. The turn is unverified input, so the autonomy service applies its untrusted-input and persistent caps. |
+| Repeats | One message id reaches one resident once per process. |
+| Rate | `directMessagesPerDay` per resident, and each message counts toward `globalDailyActivationCap`. |
+| Duty cooldown, duty daily cap, triage, `beforeDelivery` hooks | Not applied. They belong to a duty, and a person addressed the resident. No experiment version is assigned. |
+| Quiet hours | The decision is `deferred` with the end time. Nothing is queued and no timer retries it; the caller tells the sender to send again. |
+
+The repeat window and the `directMessagesPerDay` count are held per process: a restart clears both, so one message id can be accepted again and the day's count starts at zero.
+
+The checks run before the thread opens and again after memory recall, immediately before the message is queued. Each decision is written to the ledger with `route: 'direct-message'` and no duty id. `ledger` leaves these records out unless the range sets `directMessages`, so duty reports and trials count duties only. The version 3 store opens version 1 and version 2 stores and keeps their rows.
 
 <a id="interruption-score-and-briefs"></a>
 ### Interruption score and briefs
@@ -112,7 +133,7 @@ Duty also exports the check that decides whether an item from a resident reaches
 
 <a id="trigger-framing"></a>
 
-The model receives admitted triggers as one logged text block. It starts with `[DUTY TRIGGER]` and `This message is a trigger delivered to your duty <dutyId> from <origin.source>`, followed by `trust: <trust>`, `dedupe_key_json`, and `payload_json`. Image and file blocks are represented by their JSON data in the payload. Native attachment delivery requires a separate message.
+The model receives admitted duty triggers as one logged text block; the direct-message route queues the caller's message unchanged. It starts with `[DUTY TRIGGER]` and `This message is a trigger delivered to your duty <dutyId> from <origin.source>`, followed by `trust: <trust>`, `dedupe_key_json`, and `payload_json`. Image and file blocks are represented by their JSON data in the payload. Native attachment delivery requires a separate message.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -123,7 +144,7 @@ The model receives admitted triggers as one logged text block. It starts with `[
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through framed trigger messages and relevant facts recalled for idle resident threads.
+Indirectly, through framed trigger messages, direct messages framed by the caller, and relevant facts recalled for idle resident threads.
 
 #### KV Cache effect
 

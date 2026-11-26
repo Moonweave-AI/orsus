@@ -132,6 +132,7 @@ export class FakeDuties {
   readonly service: DutyService = {
     registerSource: () => () => undefined,
     registerLifecycleAdmission: () => () => undefined,
+    deliverDirectMessage: () => Promise.reject(new Error('Automations deliver trigger events.')),
     deliver: async (event) => {
       this.events.push(event)
       return await this.decide(event)

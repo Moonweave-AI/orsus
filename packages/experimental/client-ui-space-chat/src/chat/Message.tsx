@@ -31,6 +31,8 @@ export interface MessageProps {
   readonly onChanged: () => void
   /** Quote this message in the channel composer. */
   readonly onReply?: () => void
+  /** Open a new work Session with an unsent draft quoting this message. */
+  readonly onStartWork?: (() => void) | undefined
   /** Quoted message when it is loaded in this same timeline. */
   readonly quoted?: ChatMessageView | undefined
   /** Called when the member dismisses the delivery results. */
@@ -66,7 +68,7 @@ const STATE_TONE: Readonly<Record<ChatCardView['threadState'], TagTone>> = { ope
  */
 export function Message({
   message, channel, viewerId, generatedAt, port, t, deliveries, onChanged, onDismissDeliveries,
-  onReply, quoted, nativeRuns, openReference, accessSignal,
+  onReply, quoted, nativeRuns, openReference, accessSignal, onStartWork,
 }: MessageProps): ReactNode {
   const [referenceProblem, setReferenceProblem] = useState(false)
   const [panel, setPanel] = useState<Panel>()
@@ -143,8 +145,9 @@ export function Message({
         <span className={css.author}>{mine ? t('message.you') : message.author.name}</span>
         <time dateTime={new Date(message.createdAt).toISOString()}>{formatTime(message.createdAt, generatedAt)}</time>
         {message.editedAt === undefined ? null : <span>{t('message.edited')}</span>}
-        {(onReply !== undefined || canConvert) && <div className={css.messageActions}>
+        {(onReply !== undefined || onStartWork !== undefined || canConvert) && <div className={css.messageActions}>
           {onReply && <Button variant="ghost" size="sm" onClick={onReply}>{t('message.reply')}</Button>}
+          {onStartWork && <Button variant="ghost" size="sm" onClick={onStartWork}>{t('work.fromMessage')}</Button>}
           {canConvert && <Tooltip label={t('action.convert')}>
             <Button className={css.iconButton} variant="ghost" size="sm" disabled={busy} onClick={convert}
               aria-label={t('action.convert')} icon={<IconCheckCircleOutlineRegular size={16} />} />
