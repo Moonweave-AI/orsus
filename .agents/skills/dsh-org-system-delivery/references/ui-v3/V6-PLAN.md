@@ -11,6 +11,7 @@ The owner's v6 revision of the design lab is the design source of truth. The goa
 
 ## Rules that bind every work package
 - Security enforcement outlives the ceremony around it. Before deleting a hiring or offboarding path, move credential-grant enforcement, admission, revocation and its crash reconciliation, and budget checks somewhere every composition mounts. An agent without a budget account is not admitted when budget is mounted.
+- Workforce admission is the only thing that refuses agents whose probation failed or ended, because their resident record stays active. No composition may drop Workforce while it keeps A2A or handoff successors until that refusal moves into a mounted owner; A2A must require it explicitly and fail closed.
 - Per-plugin read, ask and write are enforced by the tool providers. Never remove the read-lease check without a replacement that denies unattested tools. `read` must be proven unable to write; a stored agent with no permission map gets `read`.
 - Never lose stored data silently. Keep reading legacy values (dashboard `signal-radar` cards, `signal` automation triggers, chat refs and duty triggers, in-flight offboarding records). Keep the `north_stars` table declared and read-only so the JSON backend does not erase its rows.
 - Never drop drafts. Dirty sheets and editor tabs may refuse dismissal.
