@@ -64,7 +64,8 @@ export const Config = z.object({
     messageLimit: z.number().step(1).min(1).default(200),
     contentMaxChars: z.number().step(1).min(1).default(4000),
     workContextMessages: z.number().step(1).min(1).max(200).default(20),
-    workContextMaxChars: z.number().step(1).min(1).default(16_000),
+    // The ceiling keeps one draft below what a single message to a model can reasonably carry.
+    workContextMaxChars: z.number().step(1).min(1).max(64_000).default(16_000),
   }).default({}),
 })
 

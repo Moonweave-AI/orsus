@@ -204,12 +204,12 @@ describe('direct messages', () => {
     }
   })
 
-  it('explains a direct message that no duty of the agent answers', async () => {
+  it('says that quiet hours left a direct message undelivered, and when to send it again', async () => {
     const scripted = port({
       listChannels: () => Promise.resolve(ok(list({ channels: [agentDm], contacts: [{ member: ANALYST, channelId: 'chan-dm' }] }))),
       getTimeline: () => Promise.resolve(ok(timeline({ channel: agentDm }))),
       post: () => Promise.resolve(ok({ message: message({ id: 'msg-1' }), deliveries: [
-        { status: 'skipped', resident: ANALYST, reason: 'no-route' },
+        { status: 'skipped', resident: ANALYST, reason: 'deferred', detail: '2026-11-11T06:00:00.000Z' },
       ] })),
     })
     await open(scripted)
@@ -218,7 +218,8 @@ describe('direct messages', () => {
     fireEvent.change(text, { target: { value: 'hello' } })
     fireEvent.keyDown(text, { key: 'Enter' })
     expect(await screen.findByText(en['delivery.skipped'].replace('{name}', 'Analyst')
-      .replace('{reason}', en['skip.dm-no-route']))).toBeTruthy()
+      .replace('{reason}', en['skip.dm-quiet-hours']), { exact: false })).toBeTruthy()
+    expect(document.body.textContent).toContain('send it again after 2026-11-11T06:00:00.000Z')
   })
 })
 

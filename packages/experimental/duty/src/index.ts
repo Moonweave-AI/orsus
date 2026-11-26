@@ -14,7 +14,7 @@ import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { readDutyTriggerIdentity } from './execution.ts'
 import { ScheduleDispatchService, ScheduleDispatchOwnerId, ScheduleId } from '@moonweaveai/dsh-schedule'
-import { dutyDomainMigration, dutyDomainSpec } from './schema.ts'
+import { openDutyDomain } from './schema.ts'
 import { DutyServiceImpl } from './service.ts'
 import { DutyTriage } from './triage.ts'
 import { flushScheduledTrigger } from './schedule-persistence.ts'
@@ -67,8 +67,10 @@ export interface Config {
   triageBatchSize: number
   /** Maximum queued and active triage candidates across residents. */
   triagePendingLimit: number
-  /** Maximum activations permitted globally per day across all duties. */
+  /** Maximum activations permitted globally per day across all duties and direct messages. */
   globalDailyActivationCap: number
+  /** Maximum direct messages one resident takes per UTC day. */
+  directMessagesPerDay: number
   /** Days after creation during which a new resident only posts digests. */
   digestOnlyDays: number
   /** Maximum concurrent open work threads per resident. */
@@ -92,6 +94,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   triageBatchSize: z.number().step(1).min(1).default(5),
   triagePendingLimit: z.number().step(1).min(1).default(100),
   globalDailyActivationCap: z.number().step(1).min(1).default(400),
+  directMessagesPerDay: z.number().step(1).min(1).default(200),
   digestOnlyDays: z.number().step(1).min(0).default(14),
   maxConcurrentThreads: z.number().step(1).min(1).default(2),
   ledgerRetentionDays: z.number().step(1).min(1).default(90),
@@ -163,7 +166,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
   const model = await ctx.residentTriage.resolveModel(slash === -1 ? { model: config.triageModel } : {
     provider: config.triageModel.slice(0, slash), model: config.triageModel.slice(slash + 1),
   })
-  const domain = await ctx.storageDomain.open(dutyDomainSpec, dutyDomainMigration)
+  const domain = await openDutyDomain(ctx.storageDomain)
   let schedulesReady = Promise.resolve()
   ctx.effect(function* () {
     yield () => domain.close()
@@ -180,6 +183,7 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
     const service = new DutyServiceImpl(ctx, domain, residents, {
       clock: options.clock,
       globalDailyActivationCap: config.globalDailyActivationCap,
+      directMessagesPerDay: config.directMessagesPerDay,
       maxConcurrentThreads: config.maxConcurrentThreads,
       memoryRecallLimit: config.memoryRecallLimit,
       ledgerRetentionDays: config.ledgerRetentionDays,

@@ -1753,6 +1753,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'final admission decision.',
       },
       {
+        signature: 'deliverDirectMessage(message: DirectMessage): Promise<DirectMessageDecision>',
+        description: 'Admit and queue a person\'s direct message to one resident through the built-in route. It runs the duty pipeline\'s resident, workforce, pause, freeze, work-thread, concurrency and token checks and writes the ledger. It skips triage, duty cooldowns and `beforeDelivery` hooks, which need a duty. Quiet hours defer without a retry. A per-resident daily limit and the deployment daily activation cap apply. The Session\'s autonomy limits apply to the turn like any other unverified input.',
+        parameters: [{ name: 'message', description: 'the message and the exact user message to queue.' }],
+        returns: 'the decision the sender is told.',
+      },
+      {
         signature: 'ledger(resident: ResidentId, range?: DutyLedgerRange): Promise<readonly DutyLedgerRecord[]>',
         description: 'Read duty ledger records for a resident within a date range.',
         parameters: [{ name: 'resident', description: 'resident whose ledger to query.' }, { name: 'range', description: 'optional time bounds and result limit.' }],
@@ -12155,6 +12161,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DiffResultView {\n    card: \'diff\';\n    title?: string;\n    diffs: FileDiff[];\n}',
   },
   {
+    name: 'DirectMessage',
+    declaration: 'export interface DirectMessage {\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly sender: Extract<MemberRef, {\n        readonly kind: \'human\';\n    }>;\n    readonly conversationId: string;\n    readonly messageId: string;\n    readonly occurredAt: Date;\n    readonly content: string;\n    readonly message: UserMessage;\n}',
+  },
+  {
+    name: 'DirectMessageActivated',
+    declaration: 'export interface DirectMessageActivated extends DirectMessageThread {\n    readonly decision: \'activated\';\n}',
+  },
+  {
+    name: 'DirectMessageCoalesced',
+    declaration: 'export interface DirectMessageCoalesced extends DirectMessageThread {\n    readonly decision: \'coalesced\';\n}',
+  },
+  {
+    name: 'DirectMessageDecision',
+    declaration: 'export type DirectMessageDecision = DirectMessageActivated | DirectMessageCoalesced | DirectMessageDeferred | DirectMessageDropped;',
+  },
+  {
+    name: 'DirectMessageDeferred',
+    declaration: 'export interface DirectMessageDeferred extends DirectMessageRoute {\n    readonly decision: \'deferred\';\n    readonly residentId: ResidentId;\n    readonly until: Date;\n    readonly reason: \'quiet-hours\';\n}',
+  },
+  {
+    name: 'DirectMessageDropped',
+    declaration: 'export interface DirectMessageDropped extends DirectMessageRoute {\n    readonly decision: \'dropped\';\n    readonly residentId: ResidentId;\n    readonly reason: DropReason;\n    readonly message?: string | undefined;\n}',
+  },
+  {
+    name: 'DirectMessageRoute',
+    declaration: 'export interface DirectMessageRoute {\n    readonly route: \'direct-message\';\n    readonly dutyId?: undefined;\n    readonly eventId: TriggerEventId;\n}',
+  },
+  {
+    name: 'DirectMessageThread',
+    declaration: 'export interface DirectMessageThread extends DirectMessageRoute {\n    readonly residentId: ResidentId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
+  },
+  {
     name: 'DirectoryEntry',
     declaration: 'export interface DirectoryEntry {\n    name: string;\n    path: string;\n    hidden: boolean;\n}',
   },
@@ -12292,11 +12330,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DutyLedgerRange',
-    declaration: 'export interface DutyLedgerRange {\n    readonly since?: Date | undefined;\n    readonly until?: Date | undefined;\n    readonly limit?: number | undefined;\n}',
+    declaration: 'export interface DutyLedgerRange {\n    readonly since?: Date | undefined;\n    readonly until?: Date | undefined;\n    readonly limit?: number | undefined;\n    readonly directMessages?: boolean | undefined;\n}',
   },
   {
     name: 'DutyLedgerRecord',
-    declaration: 'export interface DutyLedgerRecord {\n    readonly id: string;\n    readonly eventId: TriggerEventId;\n    readonly residentId?: ResidentId | undefined;\n    readonly dutyId?: DutyId | undefined;\n    readonly occurredAt: number;\n    readonly stageOutcomes: Readonly<Record<string, StageRecord>>;\n    readonly timings: {\n        readonly receivedAt: number;\n        readonly completedAt: number;\n        readonly durationMs: number;\n    };\n    readonly triageRef?: string | undefined;\n    readonly decision: AdmissionDecision;\n    readonly cost?: number | undefined;\n    readonly createdAt: number;\n}',
+    declaration: 'export interface DutyLedgerRecord {\n    readonly id: string;\n    readonly eventId: TriggerEventId;\n    readonly residentId?: ResidentId | undefined;\n    readonly dutyId?: DutyId | undefined;\n    readonly occurredAt: number;\n    readonly stageOutcomes: Readonly<Record<string, StageRecord>>;\n    readonly timings: {\n        readonly receivedAt: number;\n        readonly completedAt: number;\n        readonly durationMs: number;\n    };\n    readonly triageRef?: string | undefined;\n    readonly decision: AdmissionDecision | DirectMessageDecision;\n    readonly cost?: number | undefined;\n    readonly createdAt: number;\n}',
   },
   {
     name: 'DutyLifecycleAdmission',

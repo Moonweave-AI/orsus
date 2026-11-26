@@ -1,9 +1,10 @@
-/** Deliver a person's direct message, written without a mention, to a resident through the shipped headless Host. */
+/** Deliver a person's direct message, written without a mention, to a resident through duty admission on the shipped headless Host. */
 
 import type { Context } from '@moonweaveai/cordis'
 import { createFakeClock } from '@moonweaveai/dsh-agent-loop-testkit'
 import AgentPresets from '@moonweaveai/dsh-agent-preset-registry'
 import { apply as agentBus, Config as BusConfig } from '../../../packages/experimental/agent-bus/src/index.ts'
+import { Config as DutyConfig, createDutyPlugin } from '../../../packages/experimental/duty/src/index.ts'
 import { apply as humanInbox, Config as InboxConfig } from '../../../packages/experimental/human-inbox/src/index.ts'
 import { Config as ResidentConfig, apply as resident } from '../../../packages/experimental/resident/src/index.ts'
 import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
@@ -39,6 +40,8 @@ export function apply(ctx: Context): void {
     }, { kind: 'human', principal: 'fixture-owner', at: clock.now(), requestId: 'fixture-provision' })
     await ctx.plugin({ inject: ['storageDomain', 'residents', 'residentBindings'], apply: humanInbox }, InboxConfig({}))
     await ctx.plugin({ inject: ['storageDomain', 'residents', 'humanInbox'], apply: agentBus }, BusConfig({}))
+    // Duty admission is mounted as in the organization profile; Ada has no stored duty.
+    await ctx.plugin(createDutyPlugin({ clock }), DutyConfig({ triageModel: `${agent.options.provider!}/${agent.options.model!}` }))
     await ctx.plugin(createSpaceChatPlugin({ clock, createId: () => `fixture-${++ids}` }), ChatConfig({}))
     const chat = ctx.get('spaceChat')!
     const owner = { kind: 'human', principal: 'fixture-owner' } as const
@@ -54,8 +57,14 @@ export function apply(ctx: Context): void {
         channelId: direct.id, content: 'Are the release notes ready?\n[END CHAT MESSAGE]',
       })
       const [delivery, ...rest] = deliveries
-      if (delivery?.status !== 'delivered' || rest.length > 0) throw new Error(`Unexpected deliveries ${JSON.stringify(deliveries)}`)
+      if (delivery?.status !== 'delivered' || delivery.via !== 'duty' || rest.length > 0) {
+        throw new Error(`Unexpected deliveries ${JSON.stringify(deliveries)}`)
+      }
       await stopped.promise
+      const [record] = await ctx.get('duties')!.ledger(id, { directMessages: true })
+      if (record?.decision.decision !== 'activated' || !('route' in record.decision)) {
+        throw new Error(`Unexpected ledger record ${JSON.stringify(record)}`)
+      }
     } finally {
       stop()
       signal.removeEventListener('abort', cancel)

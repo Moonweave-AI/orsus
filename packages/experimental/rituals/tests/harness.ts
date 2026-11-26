@@ -87,6 +87,7 @@ export async function boot(options: {
   }
   const duties: DutyService = {
     registerSource: () => () => undefined,
+    deliverDirectMessage: () => Promise.reject(new Error('Rituals deliver trigger events.')),
     deliver: async (event) => {
       events.push(event)
       return harness.decide(event)

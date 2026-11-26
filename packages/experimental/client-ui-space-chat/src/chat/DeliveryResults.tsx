@@ -12,7 +12,7 @@ import css from './SpaceChat.module.css'
  */
 export function DeliveryResults({ deliveries, direct, t, onDismiss }: {
   readonly deliveries: readonly ChatDeliveryView[]
-  /** Whether the message was posted in a direct message, where a missing route has its own explanation. */
+  /** Whether the message was posted in a direct message, where quiet hours mean nothing was sent. */
   readonly direct: boolean
   readonly t: SpaceChatTranslate
   readonly onDismiss: () => void
@@ -32,7 +32,7 @@ export function DeliveryResults({ deliveries, direct, t, onDismiss }: {
             case 'skipped':
               return (
                 <li key={delivery.resident.id}>
-                  {t('delivery.skipped', { name, reason: t(direct && delivery.reason === 'no-route' ? 'skip.dm-no-route' : skipKey(delivery.reason)) })}
+                  {t('delivery.skipped', { name, reason: t(direct && delivery.reason === 'deferred' ? 'skip.dm-quiet-hours' : skipKey(delivery.reason)) })}
                   {delivery.detail === undefined ? null : ` ${delivery.detail}`}
                 </li>
               )

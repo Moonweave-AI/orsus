@@ -5,11 +5,12 @@
 
 import { z } from 'zod'
 import { SessionId } from '@moonweaveai/dsh-session'
-import { defineDomain, domainTable, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
+import { StorageError } from '@moonweaveai/dsh-storage'
+import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { DutyId, ResidentId, TopicKey } from '@moonweaveai/dsh-experimental-resident/types'
 import { TriggerEventId } from './types.ts'
 import type {
-  AdmissionDecision, DutyLedgerRecord, PauseTarget, StageRecord, StoredPauseRecord,
+  AdmissionDecision, DirectMessageDecision, DutyLedgerRecord, PauseTarget, StageRecord, StoredPauseRecord,
 } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
@@ -92,6 +93,41 @@ const admissionDecisionSchema: z.ZodType<AdmissionDecision> = z.discriminatedUni
   }),
 ])
 
+const directMessageDecisionSchema: z.ZodType<DirectMessageDecision> = z.discriminatedUnion('decision', [
+  z.object({
+    decision: z.literal('activated'),
+    route: z.literal('direct-message'),
+    eventId: triggerEventId,
+    residentId,
+    topicKey,
+    sessionId,
+  }),
+  z.object({
+    decision: z.literal('coalesced'),
+    route: z.literal('direct-message'),
+    eventId: triggerEventId,
+    residentId,
+    topicKey,
+    sessionId,
+  }),
+  z.object({
+    decision: z.literal('deferred'),
+    route: z.literal('direct-message'),
+    eventId: triggerEventId,
+    residentId,
+    until: z.union([z.date(), z.iso.datetime({ precision: 3 }).transform(value => new Date(value))]),
+    reason: z.literal('quiet-hours'),
+  }),
+  z.object({
+    decision: z.literal('dropped'),
+    route: z.literal('direct-message'),
+    eventId: triggerEventId,
+    residentId,
+    reason: dropReasonSchema,
+    message: z.string().optional(),
+  }),
+])
+
 const stageRecordSchema: z.ZodType<StageRecord> = z.object({
   status: z.enum(['pass', 'skip', 'drop', 'defer', 'coalesce']),
   detail: z.string().optional(),
@@ -114,7 +150,8 @@ export const dutyLedgerRecordSchema: z.ZodType<DutyLedgerRecord> = z.object({
     durationMs: z.number().int().nonnegative(),
   }),
   triageRef: z.string().optional(),
-  decision: admissionDecisionSchema,
+  // The direct-message schema comes first: the duty schema would strip `route` from a dropped record.
+  decision: z.union([directMessageDecisionSchema, admissionDecisionSchema]),
   cost: z.number().nonnegative().optional(),
   createdAt: epochMs,
 })
@@ -133,15 +170,34 @@ export function pauseTargetKey(target: PauseTarget): string {
 /** Storage domain specification for the duty ledger. */
 export const dutyDomainSpec = defineDomain({
   name: 'duty_ledger',
-  version: 2,
+  version: 3,
   tables: {
     ledger: domainTable<string, DutyLedgerRecord>(dutyLedgerRecordSchema),
     paused_targets: domainTable<string, StoredPauseRecord>(storedPauseRecordSchema),
   },
 })
 
-/** Version 2 only adds the `autonomy-cap` drop reason, so version 1 ledger rows carry over unchanged. */
-export const dutyDomainMigration = {
-  fromVersion: 1,
-  prepare: () => [],
-} satisfies NonNullable<Parameters<DomainFacility['open']>[1]>
+/**
+ * Version 2 added the `autonomy-cap` drop reason and version 3 added direct-message route decisions.
+ * Rows of both predecessors carry over unchanged.
+ */
+export const dutyDomainMigrations = [
+  { fromVersion: 2, prepare: () => [] },
+  { fromVersion: 1, prepare: () => [] },
+] as const satisfies readonly NonNullable<Parameters<DomainFacility['open']>[1]>[]
+
+/**
+ * Open the duty ledger store, upgrading either predecessor version.
+ * @param facility - the storage domain facility.
+ * @returns the open domain.
+ * @throws StorageError `version-mismatch` when the stored version is neither the current one nor a predecessor.
+ */
+export async function openDutyDomain(facility: DomainFacility): Promise<Domain<typeof dutyDomainSpec>> {
+  const [fromTwo, fromOne] = dutyDomainMigrations
+  try {
+    return await facility.open(dutyDomainSpec, fromTwo)
+  } catch (error: unknown) {
+    if (!(error instanceof StorageError) || error.code !== 'version-mismatch') throw error
+    return facility.open(dutyDomainSpec, fromOne)
+  }
+}

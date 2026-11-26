@@ -7,10 +7,10 @@ import type { Agent } from '@moonweaveai/dsh-agent'
 import type { AgentBusService, BusEnvelope } from '@moonweaveai/dsh-experimental-agent-bus/types'
 import { memberKey } from '@moonweaveai/dsh-experimental-agent-bus'
 import { TriggerEventId } from '@moonweaveai/dsh-experimental-duty/types'
-import type { AdmissionDecision, DutyService } from '@moonweaveai/dsh-experimental-duty/types'
+import type { AdmissionDecision, DirectMessageDecision, DutyService } from '@moonweaveai/dsh-experimental-duty/types'
 import type { ResidentService } from '@moonweaveai/dsh-experimental-resident'
 import { ResidentId, TopicKey, type DutySpec, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
-import { createUserMessage } from '@moonweaveai/dsh-llm'
+import { createUserMessage, type UserMessage } from '@moonweaveai/dsh-llm'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { SpaceChatError } from './errors.ts'
@@ -165,7 +165,7 @@ export class SpaceChat implements SpaceChatService {
     const mentioned = mentionedResidents(content, known)
     const covered = respondResidents(this.residents, channel)
     const notAuthor = (id: ResidentId): boolean => author.kind !== 'agent' || author.resident !== id
-    const direct = directAgent(channel, author)
+    const direct = directRecipient(channel, author)?.resident
     const addressed = direct !== undefined && known.has(direct) ? [direct, ...mentioned] : mentioned
     const targets = uniqueResidents([...addressed, ...covered].filter(notAuthor))
     const mentionedSet = new Set<ResidentId>(addressed)
@@ -508,17 +508,37 @@ export class SpaceChat implements SpaceChatService {
         ? this.deliverDirect(message, resident)
         : { status: 'skipped', resident, reason: 'duties-unavailable' }
     }
-    let decision: AdmissionDecision
+    let decision: AdmissionDecision | DirectMessageDecision
     try {
-      const event = this.triggerForResident(message, channel, resident)
-      decision = await duties.deliver(targetDutyId === undefined ? event : { ...event, targetDutyId })
+      const direct = targetDutyId === undefined ? directRecipient(channel, message.author) : undefined
+      if (direct?.resident === resident) {
+        decision = await duties.deliverDirectMessage({
+          eventId: TriggerEventId(`chat:${message.id}:${resident}`),
+          residentId: resident,
+          sender: direct.sender,
+          conversationId: channel.id,
+          messageId: message.id,
+          occurredAt: new Date(message.createdAt),
+          content: message.content,
+          message: chatUserMessage(message),
+        })
+      } else {
+        const event = this.triggerForResident(message, channel, resident)
+        decision = await duties.deliver(targetDutyId === undefined ? event : { ...event, targetDutyId })
+      }
     } catch (error: unknown) {
       return this.failed(resident, 'admission', 'unknown', error)
     }
     if (decision.decision === 'activated' || decision.decision === 'coalesced') {
       return { status: 'delivered', resident, mode: decision.decision, via: 'duty', sessionId: decision.sessionId }
     }
-    if (decision.decision === 'deferred') return { status: 'skipped', resident, reason: 'deferred' }
+    if (decision.decision === 'deferred') {
+      // The direct-message route does not retry, so its sender is told when to send again.
+      return {
+        status: 'skipped', resident, reason: 'deferred',
+        ...('route' in decision ? { detail: decision.until.toISOString() } : {}),
+      }
+    }
     return { status: 'skipped', resident, reason: decision.reason, detail: decision.message }
   }
 
@@ -535,10 +555,7 @@ export class SpaceChat implements SpaceChatService {
     }
     let mode: ChatDeliveryMode
     try {
-      mode = deliverToAgent(agent, createUserMessage({
-        content: [{ type: 'text', text: frameChatMessage(message) }],
-        source: chatSource(message),
-      }))
+      mode = deliverToAgent(agent, chatUserMessage(message))
     } catch (error: unknown) {
       return this.failed(resident, 'deliver', 'unknown', error)
     }
@@ -583,12 +600,18 @@ function isMember(channel: ChatChannel, member: MemberRef): boolean {
   return channel.members.some(item => memberKey(item) === memberKey(member))
 }
 
-/** The agent a human addresses by posting in a two-member direct message. */
-function directAgent(channel: ChatChannel, author: MemberRef): ResidentId | undefined {
+/** The person and the agent when a person posts in their two-member direct message with that agent. */
+function directRecipient(channel: ChatChannel, author: MemberRef):
+  { readonly resident: ResidentId; readonly sender: Extract<MemberRef, { kind: 'human' }> } | undefined {
   if (channel.scope.kind !== 'dm' || channel.projectionOf !== undefined || channel.members.length !== 2
     || author.kind !== 'human') return undefined
   const peer = channel.members.find(member => memberKey(member) !== memberKey(author))
-  return peer?.kind === 'agent' ? peer.resident : undefined
+  return peer?.kind === 'agent' ? { resident: peer.resident, sender: author } : undefined
+}
+
+/** The logged user message a resident thread receives for one chat message. */
+function chatUserMessage(message: ChatMessage): UserMessage {
+  return createUserMessage({ content: [{ type: 'text', text: frameChatMessage(message) }], source: chatSource(message) })
 }
 
 /** Scope ref of a new direct message, for a pair already in member-key order. */

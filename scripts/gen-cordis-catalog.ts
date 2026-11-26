@@ -1181,6 +1181,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   InboxPageResult: 'approval.md',
   NewInboxItem: 'approval.md',
   AdmissionDecision: 'duty.md',
+  DirectMessage: 'duty.md',
+  DirectMessageDecision: 'duty.md',
   DutyDeliveryOptions: 'duty.md',
   DutyLifecycleAdmission: 'duty.md',
   DutyLedgerRange: 'duty.md',

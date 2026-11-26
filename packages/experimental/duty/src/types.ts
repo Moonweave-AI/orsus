@@ -5,7 +5,7 @@
  */
 
 import type { Branded } from '@moonweaveai/dsh-brand'
-import type { ContentBlock } from '@moonweaveai/dsh-llm'
+import type { ContentBlock, UserMessage } from '@moonweaveai/dsh-llm'
 import type { SessionId } from '@moonweaveai/dsh-session'
 import type { ResidentIdentityFields } from '@moonweaveai/dsh-experimental-resident'
 import type {
@@ -175,6 +175,72 @@ export interface StageRecord {
   readonly detail?: string | undefined
 }
 
+/**
+ * A person's message to one resident in a direct conversation, admitted by the built-in direct-message
+ * route. It needs no stored duty. It is not a {@link TriggerEvent}, so trigger sources and webhooks cannot
+ * express it, and `sender` admits no agent.
+ */
+export interface DirectMessage {
+  /** Ledger id of this delivery. */
+  readonly eventId: TriggerEventId
+  readonly residentId: ResidentId
+  /** The person who wrote the message. The caller authenticates this person. */
+  readonly sender: Extract<MemberRef, { readonly kind: 'human' }>
+  /** Direct conversation. Its work thread topic is `chat:<conversationId>`. */
+  readonly conversationId: string
+  /** Stable message id. One id reaches one resident once per process. */
+  readonly messageId: string
+  readonly occurredAt: Date
+  /** Message text, used for memory recall. */
+  readonly content: string
+  /** The exact user message queued on the work thread; its `source` identifies the conversation. */
+  readonly message: UserMessage
+}
+
+/** Fields every decision of the built-in direct-message route carries instead of a duty id. */
+export interface DirectMessageRoute {
+  readonly route: 'direct-message'
+  readonly dutyId?: undefined
+  readonly eventId: TriggerEventId
+}
+
+/** Work thread that received a direct message. */
+export interface DirectMessageThread extends DirectMessageRoute {
+  readonly residentId: ResidentId
+  readonly topicKey: TopicKey
+  readonly sessionId: SessionId
+}
+
+/** The message started an idle work thread. */
+export interface DirectMessageActivated extends DirectMessageThread {
+  readonly decision: 'activated'
+}
+
+/** The message joined a work thread that was already running. */
+export interface DirectMessageCoalesced extends DirectMessageThread {
+  readonly decision: 'coalesced'
+}
+
+/** The resident is in quiet hours. Nothing is queued or retried; the sender sends again after `until`. */
+export interface DirectMessageDeferred extends DirectMessageRoute {
+  readonly decision: 'deferred'
+  readonly residentId: ResidentId
+  readonly until: Date
+  readonly reason: 'quiet-hours'
+}
+
+/** Admission refused the message. Nothing is queued. */
+export interface DirectMessageDropped extends DirectMessageRoute {
+  readonly decision: 'dropped'
+  readonly residentId: ResidentId
+  readonly reason: DropReason
+  readonly message?: string | undefined
+}
+
+/** Result of {@link DutyService.deliverDirectMessage}. */
+export type DirectMessageDecision =
+  | DirectMessageActivated | DirectMessageCoalesced | DirectMessageDeferred | DirectMessageDropped
+
 /** Stored duty admission record in the duty ledger. */
 export interface DutyLedgerRecord {
   /** Unique id for this ledger entry. */
@@ -197,8 +263,8 @@ export interface DutyLedgerRecord {
   }
   /** Reference or session id from triage, when evaluated. */
   readonly triageRef?: string | undefined
-  /** Final admission decision. */
-  readonly decision: AdmissionDecision
+  /** Final admission decision. A direct-message decision carries `route` and no duty id. */
+  readonly decision: AdmissionDecision | DirectMessageDecision
   /** Model or execution cost when known. */
   readonly cost?: number | undefined
   /** When this ledger record was written (epoch milliseconds). */
@@ -213,6 +279,8 @@ export interface DutyLedgerRange {
   readonly until?: Date | undefined
   /** Maximum number of records to return. */
   readonly limit?: number | undefined
+  /** Also return direct-message route records. Omit it to read duty records only. */
+  readonly directMessages?: boolean | undefined
 }
 
 /** Target scope that can be paused or resumed. */
@@ -318,6 +386,17 @@ export interface DutyService {
    * @returns final admission decision.
    */
   deliver(event: TriggerEvent, options?: DutyDeliveryOptions): Promise<AdmissionDecision>
+
+  /**
+   * Admit and queue a person's direct message to one resident through the built-in route. It runs the
+   * duty pipeline's resident, workforce, pause, freeze, work-thread, concurrency and token checks and
+   * writes the ledger. It skips triage, duty cooldowns and `beforeDelivery` hooks, which need a duty.
+   * Quiet hours defer without a retry. A per-resident daily limit and the deployment daily activation
+   * cap apply. The Session's autonomy limits apply to the turn like any other unverified input.
+   * @param message - the message and the exact user message to queue.
+   * @returns the decision the sender is told.
+   */
+  deliverDirectMessage(message: DirectMessage): Promise<DirectMessageDecision>
 
   /**
    * Read duty ledger records for a resident within a date range.

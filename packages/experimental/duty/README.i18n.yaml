@@ -21,11 +21,14 @@
   en: 0b2ce365e23e78d2
   zh: cc5b78aeafeab64b
 /moonweaveai-dsh-experimental-duty/use-this-package/minimal-configuration:
-  en: 8cf9cf5ed2db1dd7
-  zh: 01dcf797ea8129e7
+  en: bc45df7512f76710
+  zh: 60474c3a0d0c5e6e
 /moonweaveai-dsh-experimental-duty/use-this-package/using-the-service:
-  en: 78bc715726d93669
-  zh: d6c972fae527d5af
+  en: f8f2f2366608b90c
+  zh: 21cf8f798b4054e0
+/moonweaveai-dsh-experimental-duty/use-this-package/direct-message-route:
+  en: cb9a9bcd6e4ecd1a
+  zh: 7e11dca43e6d0b9b
 /moonweaveai-dsh-experimental-duty/use-this-package/interruption-score-and-briefs:
   en: 5656572879f32057
   zh: 36aeae6d98601b28
@@ -33,14 +36,14 @@
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
 /moonweaveai-dsh-experimental-duty/understand-the-implementation/admission-pipeline-stages:
-  en: 206549362a9e18b8
-  zh: 771f5eccc5674a8e
+  en: d31ca171b69786a2
+  zh: 5cdff23ef97de85a
 /moonweaveai-dsh-experimental-duty/further-exploration:
   en: ee9ccc21e1728e20
   zh: 0f415a547ada9d00
 /moonweaveai-dsh-experimental-duty/model-experience:
-  en: db8ab24112957a7a
-  zh: d20a97f1cedb1d52
+  en: 0baca745f80ee577
+  zh: 33dda94d1a0524e5
 /moonweaveai-dsh-experimental-duty/model-experience/kv-cache-effect:
   en: 98fe63ce016a1b87
   zh: 06181b51e007aec8

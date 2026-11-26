@@ -98,33 +98,13 @@ export async function executeAdmission<Withheld = never>(
 ): Promise<ActivatedDecision | CoalescedDecision | Withheld> {
   const topicKey = explicitTopicKey ?? deriveTopicKey(duty.topicKey.template, event, duty.id)
   const agent = await residents.openThread(residentId, topicKey)
-  let memoryMessage: UserMessage | undefined
-  if (agent.status === 'idle' && memory !== undefined) {
-    const textBlocks: string[] = []
-    for (const block of event.payload) {
-      if (block.type === 'text' && typeof (block as { text?: unknown }).text === 'string') {
-        textBlocks.push((block as { text: string }).text)
-      }
-    }
-    const queryText = textBlocks.join('\n').trim()
-    if (queryText.length > 0) {
-      try {
-        const recalled = await memory.recall({
-          resident: residentId,
-          text: queryText,
-          limit: memoryRecallLimit,
-        })
-        if (recalled.length > 0) {
-          memoryMessage = createUserMessage({
-            content: [{ type: 'text', text: formatMemoryBlock(recalled) }],
-            source: { kind: 'user' },
-          })
-        }
-      } catch (_error: unknown) {
-        // Recall failure does not block a trigger that still passes admission.
-      }
+  const textBlocks: string[] = []
+  for (const block of event.payload) {
+    if (block.type === 'text' && typeof (block as { text?: unknown }).text === 'string') {
+      textBlocks.push((block as { text: string }).text)
     }
   }
+  const memoryMessage = await recallForThread(agent, residentId, textBlocks.join('\n'), memory, memoryRecallLimit)
 
   const triggerMessage = createUserMessage({
     content: [{
@@ -147,30 +127,64 @@ export async function executeAdmission<Withheld = never>(
       ...(experiment === undefined ? {} : { experiment }),
     },
   })
-  const withheld = gate?.(agent)
-  if (withheld !== undefined) return withheld
-
-  const isRunning = agent.status === 'running'
-  if (!isRunning && memoryMessage !== undefined) agent.inject(memoryMessage)
-  agent.followup(triggerMessage)
-
-  if (isRunning) {
-    return {
-      decision: 'coalesced',
-      eventId: event.id,
-      residentId,
-      dutyId: duty.id,
-      topicKey,
-      sessionId: agent.id,
-    }
-  }
-
+  const queued = queueOnThread(agent, triggerMessage, memoryMessage, gate)
+  if ('withheld' in queued) return queued.withheld
   return {
-    decision: 'activated',
+    decision: queued.decision,
     eventId: event.id,
     residentId,
     dutyId: duty.id,
     topicKey,
     sessionId: agent.id,
+  }
+}
+
+/**
+ * Queue one admitted message on an open work thread. Recalled memory precedes it only on an idle thread.
+ * @param agent - the resident work thread.
+ * @param message - the message to queue.
+ * @param memoryMessage - recalled memory from {@link recallForThread}.
+ * @param gate - synchronous final admission check. A result withholds both messages.
+ * @returns how the message joined the thread, or the withholding result from the gate.
+ */
+export function queueOnThread<Withheld>(
+  agent: Agent,
+  message: UserMessage,
+  memoryMessage: UserMessage | undefined,
+  gate?: (agent: Agent) => Withheld | undefined,
+): { readonly decision: 'activated' | 'coalesced' } | { readonly withheld: Withheld } {
+  const withheld = gate?.(agent)
+  if (withheld !== undefined) return { withheld }
+
+  const isRunning = agent.status === 'running'
+  if (!isRunning && memoryMessage !== undefined) agent.inject(memoryMessage)
+  agent.followup(message)
+  return { decision: isRunning ? 'coalesced' : 'activated' }
+}
+
+/**
+ * Recall memory relevant to admitted input before it starts an idle thread. Recall failure yields nothing.
+ * @param agent - the resident work thread.
+ * @param residentId - resident whose memory to read.
+ * @param text - the query text; blank text recalls nothing.
+ * @param memory - optional memory service.
+ * @param limit - maximum memory items to inject.
+ * @returns the message to inject, or undefined.
+ */
+export async function recallForThread(
+  agent: Agent,
+  residentId: ResidentId,
+  text: string,
+  memory: MemoryService | undefined,
+  limit: number,
+): Promise<UserMessage | undefined> {
+  if (agent.status !== 'idle' || memory === undefined || text.trim().length === 0) return undefined
+  try {
+    const recalled = await memory.recall({ resident: residentId, text: text.trim(), limit })
+    if (recalled.length === 0) return undefined
+    return createUserMessage({ content: [{ type: 'text', text: formatMemoryBlock(recalled) }], source: { kind: 'user' } })
+  } catch (_error: unknown) {
+    // Recall failure does not block input that still passes admission.
+    return undefined
   }
 }

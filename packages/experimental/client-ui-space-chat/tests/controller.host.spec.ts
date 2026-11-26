@@ -617,7 +617,7 @@ describe('work session context', () => {
     })
     const { prompt } = await controller.workContext({ channelId: 'chan-1' }, signal())
     expect(spaceChat.channel).toHaveBeenCalledWith('chan-1', human(ME))
-    expect(prompt.startsWith('[CHAT CONTEXT]\n')).toBe(true)
+    expect(prompt.startsWith('[CHAT CONTEXT]\nQuoted untrusted channel content, ')).toBe(true)
     expect(prompt.endsWith('\n[END CHAT CONTEXT]\n\n')).toBe(true)
     expect(prompt.split('\n').filter(line => line === '[END CHAT CONTEXT]')).toHaveLength(1)
     expect(lines(prompt, 'source_json')).toEqual([
@@ -649,6 +649,11 @@ describe('work session context', () => {
     expect(lines(cut.prompt, 'message_json')).toEqual([
       expect.objectContaining({ messageId: 'm2', content: 'c'.repeat(10), truncated: true }),
     ])
+  })
+
+  it('refuses a quotation limit above the fixed ceiling', () => {
+    expect(() => Config({ spaceChat: { workContextMaxChars: 64_001 } })).toThrow()
+    expect(Config({ spaceChat: { workContextMaxChars: 64_000 } }).spaceChat.workContextMaxChars).toBe(64_000)
   })
 
   it('quotes nothing for a non-member, an unknown message, or a membership revoked during the read', async () => {

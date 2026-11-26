@@ -84,3 +84,38 @@ export function evaluateRuleFilter(
 
   return { outcome: 'pass' }
 }
+
+/** Admission history of the direct-message route for one evaluation. */
+export interface DirectMessageRuleState {
+  /** Whether this message was already queued, or is being queued, for the resident. */
+  readonly duplicate: boolean
+  /** Direct messages the resident took or is taking on the evaluation day. */
+  readonly residentToday: number
+  /** Activations of every route across the deployment on the evaluation day. */
+  readonly globalToday: number
+  /** Maximum direct messages one resident takes per UTC day. */
+  readonly residentDailyCap: number
+  /** Maximum activations permitted globally per day. */
+  readonly globalDailyCap: number
+}
+
+/**
+ * Rule filter of the direct-message route: one delivery per message, charter quiet hours, and daily limits.
+ * Duty cooldowns do not apply.
+ * @param charter - resident charter (for quiet hours).
+ * @param state - admission history.
+ * @param now - current evaluation instant.
+ * @returns rule filter result (pass, defer, or drop).
+ */
+export function evaluateDirectMessageRule(charter: Charter, state: DirectMessageRuleState, now: Date): RuleFilterResult {
+  if (state.duplicate) return { outcome: 'drop', reason: 'duplicate', message: 'This message already reached the resident.' }
+  const quiet = checkQuietHours(now, charter.quietHours)
+  if (quiet.inQuietHours && quiet.until !== undefined) return { outcome: 'defer', until: quiet.until, reason: 'quiet-hours' }
+  if (state.residentToday >= state.residentDailyCap) {
+    return { outcome: 'drop', reason: 'daily-cap', message: `The resident reached its daily limit of ${state.residentDailyCap} direct messages.` }
+  }
+  if (state.globalToday >= state.globalDailyCap) {
+    return { outcome: 'drop', reason: 'daily-cap', message: `Global daily activation cap (${state.globalDailyCap}) reached` }
+  }
+  return { outcome: 'pass' }
+}

@@ -1772,8 +1772,10 @@ export interface Config {
   triageBatchSize: number
   /** Maximum queued and active triage candidates across residents. */
   triagePendingLimit: number
-  /** Maximum activations permitted globally per day across all duties. */
+  /** Maximum activations permitted globally per day across all duties and direct messages. */
   globalDailyActivationCap: number
+  /** Maximum direct messages one resident takes per UTC day. */
+  directMessagesPerDay: number
   /** Days after creation during which a new resident only posts digests. */
   digestOnlyDays: number
   /** Maximum concurrent open work threads per resident. */

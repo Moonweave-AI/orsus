@@ -134,25 +134,62 @@ describe('a direct message to an agent', () => {
     expect(h.followups).toHaveLength(1)
   })
 
-  it('goes through the same duty admission and tells the sender why nothing replied', async () => {
+  it('uses the duty direct-message route with the same logged chat message, with or without a respond duty', async () => {
+    const h = await boot({ duties: true })
+    h.residents.set(h.agentA.resident, view(h.agentA.resident, 'Ada', [respondDuty('d', {})]))
+    const channel = await h.chat.openDirect(h.human, h.agentA)
+    h.admitDirect.current = message => Promise.resolve({
+      decision: 'activated', route: 'direct-message', eventId: message.eventId, residentId: message.residentId,
+      topicKey: TopicKey(`chat:${channel.id}`), sessionId: SessionId('direct-session'),
+    })
+    const posted = await h.chat.postMessage(h.human, { channelId: channel.id, content: `@agent:${h.agentA.resident} hello` })
+    expect(posted.deliveries).toEqual([
+      { status: 'delivered', resident: h.agentA.resident, mode: 'activated', via: 'duty', sessionId: 'direct-session' },
+    ])
+    expect(h.dutyEvents).toEqual([])
+    expect(h.directMessages).toEqual([expect.objectContaining({
+      eventId: `chat:${posted.message.id}:${h.agentA.resident}`, residentId: h.agentA.resident, sender: h.human,
+      conversationId: channel.id, messageId: posted.message.id, content: posted.message.content,
+    })])
+    expect(h.directMessages[0]?.message).toMatchObject({
+      content: [{ type: 'text', text: frameChatMessage(posted.message) }],
+      source: { kind: 'chat', messageId: posted.message.id, channelId: channel.id, author: `human:${h.human.principal}` },
+    })
+  })
+
+  it('tells the sender why admission refused or held back a direct message', async () => {
     const h = await boot({ duties: true })
     const channel = await h.chat.openDirect(h.human, h.agentA)
-    for (const reason of ['paused', 'lifecycle', 'token-cap', 'daily-cap', 'concurrency-limit', 'no-route'] as const) {
-      h.admit.current = event => Promise.resolve({ decision: 'dropped', eventId: event.id, reason, message: 'blocked' })
+    for (const reason of ['paused', 'lifecycle', 'token-cap', 'daily-cap', 'concurrency-limit', 'autonomy-cap'] as const) {
+      h.admitDirect.current = message => Promise.resolve({
+        decision: 'dropped', route: 'direct-message', eventId: message.eventId, residentId: message.residentId,
+        reason, message: 'blocked',
+      })
       const posted = await h.chat.postMessage(h.human, { channelId: channel.id, content: reason })
       expect(posted.deliveries).toEqual([{ status: 'skipped', resident: h.agentA.resident, reason, detail: 'blocked' }])
     }
-    expect(h.dutyEvents).toHaveLength(6)
+    h.admitDirect.current = message => Promise.resolve({
+      decision: 'deferred', route: 'direct-message', eventId: message.eventId, residentId: message.residentId,
+      until: new Date('2026-11-11T06:00:00.000Z'), reason: 'quiet-hours',
+    })
+    const held = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'night' })
+    expect(held.deliveries).toEqual([
+      { status: 'skipped', resident: h.agentA.resident, reason: 'deferred', detail: '2026-11-11T06:00:00.000Z' },
+    ])
+    h.admitDirect.current = () => Promise.reject(new Error('thread refused'))
+    const failed = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'broken' })
+    expect(failed.deliveries).toEqual([expect.objectContaining({ status: 'failed', phase: 'admission', outcome: 'unknown' })])
     expect(h.followups).toEqual([])
     expect(h.steered).toEqual([])
-    h.admit.current = event => Promise.resolve({
-      decision: 'activated', eventId: event.id, residentId: h.agentA.resident, dutyId: DutyId('d'),
-      topicKey: TopicKey(`chat:${channel.id}`), sessionId: SessionId('duty-session'),
-    })
-    const admitted = await h.chat.postMessage(h.human, { channelId: channel.id, content: 'admitted' })
-    expect(admitted.deliveries).toEqual([
-      { status: 'delivered', resident: h.agentA.resident, mode: 'activated', via: 'duty', sessionId: 'duty-session' },
-    ])
+  })
+
+  it('never gives an agent the direct-message route, so two agents cannot answer each other through it', async () => {
+    const h = await boot({ duties: true })
+    const agents = await h.chat.openDirect(h.agentA, h.agentB)
+    const own = await h.chat.openDirect(h.human, h.agentA)
+    await h.chat.postMessage(h.agentA, { channelId: agents.id, content: `@agent:${h.agentB.resident} ping` })
+    await h.chat.postMessage(h.agentA, { channelId: own.id, content: 'reply to the person' })
+    expect(h.directMessages).toEqual([])
   })
 
   it('reports an archived agent as unavailable', async () => {

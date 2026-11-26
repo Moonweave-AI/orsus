@@ -3,7 +3,7 @@ import { Context } from '@moonweaveai/cordis'
 import Storage from '@moonweaveai/dsh-storage'
 import { defineDomain, DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import { dutyDomainMigration, dutyDomainSpec } from '../src/index.ts'
+import { dutyDomainSpec, openDutyDomain, TriggerEventId } from '../src/index.ts'
 
 const contexts: Context[] = []
 
@@ -19,15 +19,31 @@ async function facility(pool: MemoryMediaPool): Promise<DomainFacility> {
   return new DomainFacility(ctx, { backend: 'memory', routes: {} })
 }
 
-it('reopens a version 1 duty ledger store through its migration and keeps its rows', async () => {
+it.each([1, 2])('reopens a version %i duty ledger store and keeps its rows', async (version) => {
   const pool = new MemoryMediaPool()
-  const legacy = await (await facility(pool)).open(defineDomain({ ...dutyDomainSpec, version: 1 }))
+  const legacy = await (await facility(pool)).open(defineDomain({ ...dutyDomainSpec, version }))
   await legacy.table('paused_targets').put('all', {
     targetKey: 'all', target: 'all', reason: 'maintenance', actor: { kind: 'human', principal: 'ada' }, pausedAt: 1,
+  })
+  await legacy.table('ledger').put('row', {
+    id: 'row', eventId: TriggerEventId('old'), occurredAt: 1, stageOutcomes: {},
+    timings: { receivedAt: 1, completedAt: 1, durationMs: 0 },
+    decision: { decision: 'dropped', eventId: TriggerEventId('old'), reason: 'no-route' }, createdAt: 1,
   })
   await legacy.close()
   const next = await facility(pool)
   await expect(next.open(dutyDomainSpec)).rejects.toMatchObject({ code: 'version-mismatch' })
-  const upgraded = await next.open(dutyDomainSpec, dutyDomainMigration)
+  const upgraded = await openDutyDomain(next)
   expect(upgraded.table('paused_targets').get('all')).toMatchObject({ reason: 'maintenance' })
+  expect(upgraded.table('ledger').get('row')?.decision).toEqual({ decision: 'dropped', eventId: 'old', reason: 'no-route' })
+})
+
+it('refuses a store of an unknown version and reports other open failures unchanged', async () => {
+  const pool = new MemoryMediaPool()
+  const newer = await (await facility(pool)).open(defineDomain({ ...dutyDomainSpec, version: 9 }))
+  await newer.close()
+  await expect(openDutyDomain(await facility(pool))).rejects.toMatchObject({ code: 'version-mismatch' })
+  const shared = await facility(new MemoryMediaPool())
+  await openDutyDomain(shared)
+  await expect(openDutyDomain(shared)).rejects.toMatchObject({ code: 'already-open' })
 })
