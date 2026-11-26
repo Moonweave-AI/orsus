@@ -28,6 +28,7 @@
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-space" },
+    { "path": "../../client/ui-workspace" },
     { "path": "../../core/session" },
     { "path": "../../typert/protocol" },
     { "path": "../../util/crypto" },

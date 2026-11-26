@@ -1,16 +1,18 @@
 /** Adapter from the Host's objectives service to one explicitly configured Space. */
 import { Context } from '@moonweaveai/cordis'
 import {
-  KeyResultBound, KeyResultNotFound, KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE, MAX_STATEMENT_CHARS,
+  KeyResultBound, KeyResultNotFound, KeyResultId, MAX_CHECK_IN_NOTE_CHARS, MAX_MAGNITUDE,
   MAX_TITLE_CHARS, MAX_UNIT_CHARS, OBJECTIVE_CONFIDENCES, OBJECTIVE_STATES, ObjectiveId, ObjectiveNotFound, ObjectivesInvalid,
-  ObjectivesLimitExceeded, type BindingReading, type Objective, type ObjectiveNode, type ObjectiveWriteCheck } from '@moonweaveai/dsh-experimental-objectives'
+  ObjectivesLimitExceeded, type BindingReading, type MemberRef, type Objective, type ObjectiveNode, type ObjectiveWriteCheck } from '@moonweaveai/dsh-experimental-objectives'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type {} from '@moonweaveai/dsh-experimental-resident'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import type {} from '@moonweaveai/dsh-space'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/dsh-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import type {
   GoalsAddResultRequest, GoalsArchiveRequest, GoalsCheckInRequest, GoalsCreateRequest, GoalsMutationReceipt, GoalsNode,
-  GoalsNorthStarRequest, GoalsNorthStarView, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
+  GoalsMember, GoalsMemberRef, GoalsParticipant, GoalsRemoveRequest, GoalsUpdateRequest, GoalsView,
 } from './types.ts'
 
 import { canInheritSpaceAccess } from '../dashboards/project.ts'
@@ -26,7 +28,7 @@ export interface GoalsConfig {
 export const Config = z.object({ spaceId: z.string().pattern(/^\S+$/).required() })
 
 /** Required Host services. */
-export const inject = ['objectives', 'verifiedSpaceMember', 'spaceRegistry']
+export const inject = ['objectives', 'verifiedSpaceMember', 'spaceRegistry', 'residents']
 
 /** A separate Remote namespace avoids replacing the objectives Service Provider. */
 export class GoalsController extends TypertRemoteService {
@@ -52,7 +54,7 @@ export class GoalsController extends TypertRemoteService {
    * Read goals only after rechecking the caller's current Space membership.
    * No bindings are refreshed and no records are changed by this call.
    * @param signal - cancels reads when the request ends.
-   * @returns the north star and tree without binding definitions or history actors.
+   * @returns the tree without binding definitions or history actors.
    * @throws RemoteError for missing authentication or a different Space.
    */
   @Remote
@@ -61,40 +63,15 @@ export class GoalsController extends TypertRemoteService {
     const member = this.member()
     const canCreate = this.canWrite(member)
     const viewer = canCreate ? member.principalId : undefined
-    const northStar = this.ctx.objectives.northStar()
-    const roots = this.ctx.objectives.tree().map(node => project(node, signal, viewer, principal =>
-      this.ctx.spaceRegistry.getPrincipal(principal)?.displayName))
+    const roster = this.roster()
+    const roots = this.ctx.objectives.tree().map(node => project(node, signal, viewer, {
+      owner: principal => this.ctx.spaceRegistry.getPrincipal(principal)?.displayName,
+      participant: ref => this.participant(ref, roster),
+    }))
     signal.throwIfAborted()
     return {
       roots, viewer: member.principalId, canCreate,
-      ...northStar === undefined ? {} : { northStar: this.northStarView(northStar) },
-      ...(canCreate ? { ownerChoices: this.owners(member) } : {}),
-    }
-  }
-
-  /**
-   * Set or update the Space's north star statement as the active human member.
-   * @param request - north star title and statement.
-   * @param signal - stops the operation before the write begins when canceled.
-   * @returns the stored north star title and statement.
-   */
-  @Remote
-  async setNorthStar(request: GoalsNorthStarRequest, signal: AbortSignal): Promise<GoalsNorthStarView> {
-    signal.throwIfAborted()
-    const member = this.editor()
-    const { title, statement, metric } = request ?? {}
-    if (!validTitle(title) || typeof statement !== 'string' || statement.trim().length === 0 || statement.trim().length > MAX_STATEMENT_CHARS) {
-      throw invalid()
-    }
-    if (metric !== undefined && metric !== null && !validTitle(metric)) throw invalid()
-    try {
-      const saved = await this.ctx.objectives.setNorthStar({
-        title: title.trim(), statement: statement.trim(), ...(metric === undefined ? {} : { metric }),
-      }, this.actor(member))
-      return this.northStarView(saved)
-    } catch (error) {
-      if (error instanceof ObjectivesInvalid) throw invalid()
-      throw error
+      ...(canCreate ? { ownerChoices: this.owners(member), participantChoices: roster } : {}),
     }
   }
 
@@ -108,7 +85,7 @@ export class GoalsController extends TypertRemoteService {
   async updateObjective(request: GoalsUpdateRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
-    const { objectiveId, title, state, startsAt, endsAt, ownerId, confidence } = request ?? {}
+    const { objectiveId, title, state, startsAt, endsAt, ownerId, confidence, participants } = request ?? {}
     if (!validId(objectiveId)) throw invalid()
     if (title !== undefined && !validTitle(title)) throw invalid()
     if (state !== undefined && !OBJECTIVE_STATES.includes(state)) throw invalid()
@@ -119,9 +96,9 @@ export class GoalsController extends TypertRemoteService {
       if (!validDate(startsAt) || !validDate(endsAt) || startsAt >= endsAt) throw invalid()
       period = { startsAt, endsAt }
     }
-    if (title === undefined && state === undefined && period === undefined && ownerId === undefined && confidence === undefined) {
-      throw invalid()
-    }
+    const contributors = participants === undefined ? undefined : memberRefs(participants)
+    if (title === undefined && state === undefined && period === undefined && ownerId === undefined && confidence === undefined
+      && contributors === undefined) throw invalid()
     const id = ObjectiveId(objectiveId)
     this.requireOwned(id, member)
     const owner = ownerId === undefined ? undefined : this.goalOwner(member, ownerId)
@@ -131,7 +108,8 @@ export class GoalsController extends TypertRemoteService {
       ...(period === undefined ? {} : { period }),
       ...(owner === undefined ? {} : { owner }),
       ...(confidence === undefined ? {} : { confidence }),
-    }, this.ownedWrite(member, signal, ownerId)))
+      ...(contributors === undefined ? {} : { participants: contributors }),
+    }, this.ownedWrite(member, signal, ownerId, contributors)))
   }
 
   /**
@@ -188,10 +166,13 @@ export class GoalsController extends TypertRemoteService {
   async createObjective(request: GoalsCreateRequest, signal: AbortSignal): Promise<GoalsMutationReceipt> {
     signal.throwIfAborted()
     const member = this.editor()
-    const { title, startsAt, endsAt, ownerId, confidence } = request ?? {}
+    const { title, startsAt, endsAt, ownerId, confidence, participants } = request ?? {}
     if (!validTitle(title) || !validDate(startsAt) || !validDate(endsAt) || startsAt >= endsAt) throw invalid()
     if (confidence !== undefined && !OBJECTIVE_CONFIDENCES.includes(confidence)) throw invalid()
+    const contributors = participants === undefined ? undefined : memberRefs(participants)
+    if (contributors !== undefined) this.assertListed(contributors, [])
     return this.mutate(() => this.ctx.objectives.createObjective({
+      ...(contributors === undefined ? {} : { participants: contributors }),
       title: title.trim(), period: { startsAt, endsAt }, state: 'active',
       owner: ownerId === undefined ? this.actor(member) : this.goalOwner(member, ownerId),
       ...(confidence === undefined ? {} : { confidence }),
@@ -279,12 +260,34 @@ export class GoalsController extends TypertRemoteService {
     }
   }
 
-  private northStarView(row: {
-    readonly title: string
-    readonly statement: string
-    readonly metric?: string | undefined
-  }): GoalsNorthStarView {
-    return { title: row.title, statement: row.statement, ...(row.metric === undefined ? {} : { metric: row.metric }) }
+  /** Everyone who can be added as a participant: active people of the Space, then its residents. */
+  private roster(): readonly GoalsMember[] {
+    const registry = this.ctx.spaceRegistry
+    const people = registry.listMembers(this.config.spaceId).flatMap((row): GoalsMember[] => {
+      if (row.status !== 'active') return []
+      const principal = registry.getPrincipal(row.principalId)
+      return principal?.kind === 'account' || principal?.kind === 'local-user'
+        ? [{ kind: 'human', id: row.principalId, name: principal.displayName }] : []
+    })
+    const residents = this.ctx.residents.list()
+      .filter(resident => resident.state !== 'archived' && resident.charter.personaPage.spaceId === this.config.spaceId)
+      .map((resident): GoalsMember => ({ kind: 'agent', id: resident.id, name: resident.name }))
+    return [...people, ...residents]
+  }
+
+  private participant(ref: MemberRef, roster: readonly GoalsMember[]): GoalsParticipant {
+    const { kind, id } = wireRef(ref)
+    const listed = roster.find(row => row.kind === kind && row.id === id)
+    if (listed !== undefined) return listed
+    const name = ref.kind === 'human' ? this.ctx.spaceRegistry.getPrincipal(ref.principal)?.displayName
+      : this.ctx.residents.list().find(resident => resident.id === ref.resident)?.name
+    return { kind, id, name: name ?? id, former: true }
+  }
+
+  /** Members already stored on an objective may stay after they leave; anyone newly added must be on the roster. */
+  private assertListed(requested: readonly MemberRef[], stored: readonly MemberRef[]): void {
+    const known = new Set([...this.roster(), ...stored.map(wireRef)].map(memberKey))
+    if (!requested.every(ref => known.has(memberKey(wireRef(ref))))) throw invalid()
   }
 
   private owners(viewer: VerifiedSpaceMember): NonNullable<GoalsView['ownerChoices']> {
@@ -364,13 +367,15 @@ export class GoalsController extends TypertRemoteService {
       || (objective.state !== 'active' && objective.state !== 'draft')) throw forbidden()
   }
 
-  private ownedWrite(member: VerifiedSpaceMember, signal: AbortSignal, nextOwner?: string): ObjectiveWriteCheck {
+  private ownedWrite(member: VerifiedSpaceMember, signal: AbortSignal, nextOwner?: string,
+    participants?: readonly MemberRef[]): ObjectiveWriteCheck {
     return (current) => {
       signal.throwIfAborted()
       const active = this.member()
       if (active.principalId !== member.principalId || !this.canWrite(active)) throw forbidden()
       this.assertOwned(current, active)
       if (nextOwner !== undefined) this.goalOwner(active, nextOwner)
+      if (participants !== undefined) this.assertListed(participants, current.participants ?? [])
     }
   }
 
@@ -411,18 +416,45 @@ function validValue(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_MAGNITUDE
 }
 
+/** Longest participant list one request may carry. The objective service applies the configured limit. */
+const MAX_REQUEST_PARTICIPANTS = 500
 
-function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | undefined,
-  humanName: (principal: string) => string | undefined): GoalsNode {
+function memberRefs(value: unknown): readonly MemberRef[] {
+  if (!Array.isArray(value) || value.length > MAX_REQUEST_PARTICIPANTS) throw invalid()
+  return value.map((entry: Partial<GoalsMemberRef> | null): MemberRef => {
+    const id = entry?.id
+    if (!validId(id)) throw invalid()
+    if (entry?.kind === 'human') return { kind: 'human', principal: id }
+    if (entry?.kind === 'agent') return { kind: 'agent', resident: ResidentId(id) }
+    throw invalid()
+  })
+}
+
+function wireRef(ref: MemberRef): GoalsMemberRef {
+  return ref.kind === 'human' ? { kind: 'human', id: ref.principal } : { kind: 'agent', id: ref.resident }
+}
+
+function memberKey(ref: GoalsMemberRef): string {
+  return `${ref.kind}:${ref.id}`
+}
+
+interface MemberNames {
+  owner(principal: string): string | undefined
+  participant(ref: MemberRef): GoalsParticipant
+}
+
+function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | undefined, names: MemberNames): GoalsNode {
   signal.throwIfAborted()
   const { objective, progress, keyResults, children } = node
   const owned = objective.owner.kind === 'human' && objective.owner.principal === viewer
     && (objective.state === 'active' || objective.state === 'draft')
-  const ownerName = objective.owner.kind === 'human' ? humanName(objective.owner.principal) : undefined
+  const ownerName = objective.owner.kind === 'human' ? names.owner(objective.owner.principal)
+    : objective.owner.kind === 'agent' ? names.participant(objective.owner).name : undefined
   return {
     id: objective.id,
     title: objective.title, owner: objective.owner, state: objective.state, period: objective.period, progress,
     ...(ownerName === undefined ? {} : { ownerName }),
+    ...(objective.participants === undefined ? {} : { participants: objective.participants.map(ref => names.participant(ref)) }),
     ...(objective.confidence === undefined ? {} : { confidence: objective.confidence }),
     keyResults: keyResults.map(row => ({
       id: row.id, title: row.title, target: row.target, current: row.current, state: row.state, progress: row.progress,
@@ -431,6 +463,6 @@ function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | unde
       ...(owned && row.setBy.kind === 'human' && row.setBy.principal === viewer ? { removable: true } : {}),
       history: row.history.map(({ at, value, state, note }) => ({ at, value, state, ...(note === undefined ? {} : { note }) })),
     })),
-    children: children.map(child => project(child, signal, viewer, humanName)),
+    children: children.map(child => project(child, signal, viewer, names)),
   }
 }

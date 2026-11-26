@@ -192,6 +192,28 @@ handoffRun(messageId: ChatMessageId, resident: ResidentId, actor: MemberRef): Pr
 createChannel(request: CreateChannelRequest): Promise<ChatChannel>
 
 /**
+ * Find or create the direct message between two members. The pair is unordered, and concurrent calls
+ * for one pair share one result. When several direct messages already exist for the pair, the one
+ * with the newest message is returned (then the greatest channel id); none is deleted. A new
+ * channel has scope kind `dm`; its ref is the agent's resident id when exactly one side is an
+ * agent, and otherwise the first of the two ids in member-key order.
+ * @param caller - verified caller. The service does not check who may message whom.
+ * @param peer - the other member.
+ * @returns the existing or new channel.
+ * @throws SpaceChatError `members-invalid` when both sides are the same member.
+ * @throws SpaceChatError `stopped` when the service has stopped.
+ */
+openDirect(caller: MemberRef, peer: MemberRef): Promise<ChatChannel>
+
+/**
+ * List the channel {@link openDirect} returns for each peer `actor` already has a direct message with.
+ * @param actor - verified caller.
+ * @returns one entry per peer, in no particular order.
+ * @throws SpaceChatError `stopped` when the service has stopped.
+ */
+directs(actor: MemberRef): readonly ChatDirect[]
+
+/**
  * Read one channel.
  * @param channelId - channel to read.
  * @param actor - verified caller. Only channel members can read.
@@ -208,7 +230,9 @@ channels(actor: MemberRef): readonly ChatChannel[]
 
 /**
  * Store a message, then deliver to mentioned residents and residents whose `respond` duty covers
- * the channel. The message is stored before any delivery, and delivery never throws: each target's
+ * the channel. A human's message in a two-member `dm` channel also targets the agent on the other
+ * side as if it were mentioned; each resident is targeted once, through the same admission.
+ * The message is stored before any delivery, and delivery never throws: each target's
  * outcome is in `deliveries`.
  *
  * With `ctx.duties` mounted, each target goes through duty admission as its own `chat`

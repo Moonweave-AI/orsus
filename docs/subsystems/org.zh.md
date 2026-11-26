@@ -24,24 +24,9 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.objectives` — `ObjectivesService`
 
-Provides `ctx.objectives`: the north star, objective tree, and key results with bound values.
+Provides `ctx.objectives`: the objective tree and key results with bound values.
 
 ```ts cordis-catalog
-/**
- * Read the north star.
- * @returns the north star, or `undefined` before one is set.
- */
-northStar(): NorthStar | undefined
-
-/**
- * Write the north star.
- * @param input - title and statement.
- * @param actor - who writes. An agent cannot overwrite a north star a human set.
- * @returns the stored north star.
- * @throws ObjectivesInvalid for blank or oversized text, ObjectivesAuthorityDenied, ObjectivesClosed.
- */
-setNorthStar(input: NewNorthStar, actor: MemberRef): Promise<NorthStar>
-
 /**
  * Read one objective.
  * @param id - objective id.

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This plugin serves two Web panels, an Automations page rule provider, and one owner-only settings card. Goals reads the north star, objective tree, and key results. Dashboards read cards on a Space content page. The automation editor writes a trigger, flat conditions, and actions, dry-runs a sample, and reads run history. The app center records MCP action classes, allowed residents, and which side owns each external field. Page reads recheck Space access. The app center rechecks the local Host owner. The Host serves `goalsPage`, `dashboardPage`, `automationsPage`, and `appCenterPage`.
+This plugin serves two Web panels, an Automations page rule provider, and one owner-only settings card. Goals reads the objective tree and key results, and shows each goal with its owner, contributors, dates, and days left. Dashboards read cards on a Space content page. The automation editor writes a trigger, flat conditions, and actions, dry-runs a sample, and reads run history. The app center records MCP action classes, allowed residents, and which side owns each external field. Page reads recheck Space access. The app center rechecks the local Host owner. The Host serves `goalsPage`, `dashboardPage`, `automationsPage`, and `appCenterPage`.
 
 ## Table of Contents
 
@@ -81,11 +81,11 @@ Mount the Host plugin beside `objectives` and `space-peer-auth`, and mount its `
 
 The page reads on opening and on Refresh. Numeric and currency targets show current and goal values, boolean targets show completion, and task rates show percentages. Objective progress is the Host's weighted mean of its own key results; child objectives do not contribute to their parent's progress. Missing sources retain the last value with a visible warning; no-data results display an explicit notice. Open a history disclosure to read every retained sample, including its local date, value, and measurement state.
 
-Active editors can set the North Star and create objectives with a preset duration or custom dates. Owners can change the title, status, and reporting period of their draft and active objectives. They can add key results in the objective editor, record check-ins, remove results they set, or delete an objective. Source tags identify manual measurements and results bound to a resolver.
+Active editors can create objectives with a preset duration or custom dates, and pick contributors from the active people and unarchived residents of the Space. The owner is not offered as a contributor. A contributor who has since left stays listed as a former member until removed, and cannot be added again. Owners can change the title, status, and reporting period of their draft and active objectives. They can add key results in the objective editor, record check-ins, remove results they set, or delete an objective. Source tags identify manual measurements and results bound to a resolver.
 
 An automatic key result measures the completion rate of active, non-cancelled tasks that inherit Space readership and whose current revision is readable by every active human member. The first measurement runs on creation. Later measurements follow the objective service's refresh schedule.
 
-Active editors can record the North Star's metric, owners can set confidence and add check-in notes, and Space owners or admins can assign their own goals to another active human member. Deleting a leaf moves it out of the visible tree. Undo restores its status and measurements.
+Owners can set confidence and add check-in notes, and Space owners or admins can assign their own goals to another active human member. Deleting a leaf moves it out of the visible tree. Undo restores its status and measurements.
 
 ### App center
 
@@ -118,7 +118,7 @@ The Client mounts this package’s generated Remote methods before registering i
 
 The Host entry `apply` mounts `AppCenterController` on `appCenterPage`. The app center namespace is separate from `ctx.settings` and from autonomy. `read` and `replace` are the browser methods. `replace` rechecks the local owner before `settings.mutate`. A conflict or a policy rejection writes nothing. The browser keeps the draft when a save fails.
 
-The `goalsPage` Remote namespace is separate from `ctx.objectives`. Every read rechecks verified membership and the configured Space before accessing the north star or tree. Responses omit binding definitions, history actors, and north star authors. These shared objectives are visible to all verified members of the configured Space. Active human members with write roles can create objectives for themselves and add manual numerical key results to their own active or draft objectives. Only the objective owner can check in a manual result. Each measurement stores the verified member as its author. Failed queries show localized retry notices, and ordinary reload failures retain the previous tree. Authentication or Space denial withdraws the previous tree. Unmounting or replacing the port aborts the previous request and ignores its late result.
+The `goalsPage` Remote namespace is separate from `ctx.objectives`. Every read rechecks verified membership and the configured Space before accessing the tree. Responses omit binding definitions and history actors. These shared objectives are visible to all verified members of the configured Space. Active human members with write roles can create objectives for themselves and add manual numerical key results to their own active or draft objectives. Only the objective owner can check in a manual result. Each measurement stores the verified member as its author. Failed queries show localized retry notices, and ordinary reload failures retain the previous tree. Authentication or Space denial withdraws the previous tree. Unmounting or replacing the port aborts the previous request and ignores its late result.
 
 Sparklines plot persisted values against their sample times, break at missing-source or no-data samples, and render single samples as dots. History is value history per key result, not reconstructed historical objective progress. Native disclosures retain keyboard access and narrow layouts wrap identity and title text. The macOS inset adds frame clearance to the page's 28px top padding.
 

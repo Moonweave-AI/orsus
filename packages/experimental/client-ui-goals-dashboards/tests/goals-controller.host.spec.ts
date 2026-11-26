@@ -17,26 +17,30 @@ function fixture(options: { invocation?: boolean; memberSpace?: string | null; r
   const registerResolver = vi.fn((_kind: string, _resolver: ObjectiveBindingResolver) => () => {})
   const refresh = vi.fn(async () => ({ id: 'result-1', status: 'changed' }))
   const tree = vi.fn(() => options.roots ?? [])
-  const northStar = vi.fn((): { title: string; statement: string; setBy: string } | undefined => undefined)
+  const residents = vi.fn(() => [
+    { id: 'scout', name: 'Scout', state: 'active', charter: { personaPage: { spaceId: 'space' } } },
+    { id: 'retired', name: 'Retired', state: 'archived', charter: { personaPage: { spaceId: 'space' } } },
+    { id: 'visitor', name: 'Visitor', state: 'active', charter: { personaPage: { spaceId: 'other' } } },
+  ])
+  ctx.provide('residents', { list: residents } as never)
   const root = hostNode()
   const objective = vi.fn(() => root.objective)
   const keyResult = vi.fn(() => root.keyResults[0])
   const recordValue = vi.fn(async () => ({ id: 'result-1' }))
   const createObjective = vi.fn(async () => ({ id: 'new-1' }))
   const createKeyResult = vi.fn(async () => ({ id: 'result-1' }))
-  const setNorthStar = vi.fn(async (input: { title: string; statement: string }) => input)
   const updateObjective = vi.fn(async (id: string) => ({ id }))
   const removeObjective = vi.fn(async () => undefined)
   ctx.provide('objectives', {
-    registerResolver, refresh, tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult,
-    setNorthStar, updateObjective, removeObjective,
+    registerResolver, refresh, tree, objective, keyResult, recordValue, createObjective, createKeyResult,
+    updateObjective, removeObjective,
   } as never)
   ctx.provide('spaceRegistry', { getPrincipal: () => ({ kind: 'account' }),
     listMembers: () => [{ principalId: 'ada', status: 'active', role: options.role ?? 'member' }] } as never)
   const controller = new GoalsController(ctx, Config({ spaceId: 'space' }))
   return {
-    ctx, controller, registerResolver, refresh, tree, northStar, objective, keyResult, recordValue, createObjective, createKeyResult,
-    setNorthStar, updateObjective, removeObjective,
+    ctx, controller, registerResolver, refresh, tree, objective, keyResult, recordValue, createObjective, createKeyResult,
+    updateObjective, removeObjective,
   }
 }
 
@@ -44,17 +48,15 @@ const signal = (): AbortSignal => new AbortController().signal
 
 describe('Goals Host adapter', () => {
   it.each([{ invocation: false }, { memberSpace: null }])('requires a verified invocation: %j', async (options) => {
-    const { controller, tree, northStar } = fixture(options)
+    const { controller, tree } = fixture(options)
     await expect(controller.getTree(signal())).rejects.toMatchObject({ code: 'goals/unauthenticated' })
     expect(tree).not.toHaveBeenCalled()
-    expect(northStar).not.toHaveBeenCalled()
   })
 
   it('rejects another Space before reading objectives', async () => {
-    const { controller, tree, northStar } = fixture({ memberSpace: 'other' })
+    const { controller, tree } = fixture({ memberSpace: 'other' })
     await expect(controller.getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
     expect(tree).not.toHaveBeenCalled()
-    expect(northStar).not.toHaveBeenCalled()
   })
 
   it('rechecks membership on every call', async () => {
@@ -65,13 +67,11 @@ describe('Goals Host adapter', () => {
     expect(tree).toHaveBeenCalledTimes(1)
   })
 
-  it('projects recursive trees without binding definitions, history actors, or north star actors', async () => {
+  it('projects recursive trees without binding definitions or history actors', async () => {
     const child = hostNode()
     const root = { ...hostNode(), children: [child] }
-    const { controller, northStar } = fixture({ roots: [root] })
-    northStar.mockReturnValue({ title: 'Aim', statement: 'Purpose', setBy: 'secret' })
+    const { controller } = fixture({ roots: [root] })
     const view = await controller.getTree(signal())
-    expect(view.northStar).toEqual({ title: 'Aim', statement: 'Purpose' })
     expect(view.roots[0]?.children[0]?.id).toBe(child.objective.id)
     const measurement = view.roots[0]?.keyResults[0]
     expect(measurement).toMatchObject({ current: 50, progress: 0.5 })
@@ -166,7 +166,8 @@ describe('Goals Host adapter', () => {
   it('mounts and removes the controller without replacing objectives', async () => {
     const ctx = new Context()
     roots.push(ctx)
-    ctx.provide('objectives', { tree: () => [], northStar: () => undefined, registerResolver: () => () => {} } as never)
+    ctx.provide('objectives', { tree: () => [], registerResolver: () => () => {} } as never)
+    ctx.provide('residents', {} as never)
     ctx.provide('verifiedSpaceMember', (() => undefined) as never)
     ctx.provide('spaceRegistry', {} as never)
     const objectives = ctx.objectives
@@ -178,19 +179,10 @@ describe('Goals Host adapter', () => {
     expect(ctx.get('goalsPage')).toBeUndefined()
   })
 
-  it('sets north star, updates owned objectives, and removes owned objectives', async () => {
-    const { controller, objective, setNorthStar, updateObjective, removeObjective } = fixture()
+  it('updates and removes owned objectives', async () => {
+    const { controller, objective, updateObjective, removeObjective } = fixture()
     const root = hostNode()
     objective.mockReturnValue({ ...root.objective, owner: { kind: 'human', principal: 'ada' }, state: 'active' })
-
-    await expect(controller.setNorthStar({ title: '  North Star  ', statement: '  Build durable orgs  ' }, signal()))
-      .resolves.toEqual({ title: 'North Star', statement: 'Build durable orgs' })
-    expect(setNorthStar).toHaveBeenCalledWith(
-      { title: 'North Star', statement: 'Build durable orgs' },
-      { kind: 'human', principal: 'ada' },
-    )
-    await expect(controller.setNorthStar({ title: ' ', statement: 'x' }, signal()))
-      .rejects.toMatchObject({ code: 'goals/invalid' })
 
     await expect(controller.updateObjective({ objectiveId: root.objective.id, title: '  Updated  ', state: 'achieved' }, signal()))
       .resolves.toEqual({ id: root.objective.id })
@@ -202,6 +194,110 @@ describe('Goals Host adapter', () => {
       .resolves.toEqual({ id: root.objective.id })
     expect(removeObjective).toHaveBeenCalledWith(root.objective.id, expect.any(Function))
     await expect(controller.removeObjective({ objectiveId: ' ' }, signal()))
+      .rejects.toMatchObject({ code: 'goals/invalid' })
+  })
+})
+
+describe('Goals participants', () => {
+  const ada = { kind: 'human', id: 'ada' } as const
+  const scout = { kind: 'agent', id: 'scout' } as const
+  const request = { title: 'Shared goal', startsAt: 1, endsAt: 10 }
+
+  it('offers people and residents of the Space and names former contributors', async () => {
+    const root = hostNode()
+    const participants = [
+      { kind: 'human', principal: 'ada' }, { kind: 'agent', resident: 'scout' }, { kind: 'agent', resident: 'retired' },
+      { kind: 'agent', resident: 'vanished' }, { kind: 'human', principal: 'left' }, { kind: 'human', principal: 'forgotten' },
+    ]
+    const { ctx, controller } = fixture({ roots: [
+      { ...root, objective: { ...root.objective, owner: { kind: 'agent', resident: 'scout' } as never, participants: participants as never } },
+    ] })
+    Object.assign(ctx.spaceRegistry, {
+      getPrincipal: (id: string) => id === 'forgotten' ? undefined : { kind: id === 'bot' ? 'service' : 'account', displayName: id.toUpperCase() },
+      listMembers: () => [
+        { principalId: 'ada', status: 'active', role: 'member' }, { principalId: 'bot', status: 'active', role: 'member' },
+        { principalId: 'left', status: 'removed', role: 'member' },
+      ],
+    })
+    const view = await controller.getTree(signal())
+    expect(view.participantChoices).toEqual([{ ...ada, name: 'ADA' }, { ...scout, name: 'Scout' }])
+    expect(view.roots[0]?.ownerName).toBe('Scout')
+    expect(view.roots[0]?.participants).toEqual([
+      { ...ada, name: 'ADA' }, { ...scout, name: 'Scout' },
+      { kind: 'agent', id: 'retired', name: 'Retired', former: true },
+      { kind: 'agent', id: 'vanished', name: 'vanished', former: true },
+      { kind: 'human', id: 'left', name: 'LEFT', former: true },
+      { kind: 'human', id: 'forgotten', name: 'forgotten', former: true },
+    ])
+  })
+
+  it('refuses a missing request and saves fields without a contributor list', async () => {
+    const { controller, objective, updateObjective } = fixture()
+    await expect(controller.createObjective(undefined as never, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+    await expect(controller.updateObjective(undefined as never, signal())).rejects.toMatchObject({ code: 'goals/invalid' })
+    const current = { ...hostNode().objective, owner: { kind: 'human' as const, principal: 'ada' }, state: 'active' as const }
+    objective.mockReturnValue(current)
+    updateObjective.mockImplementation((async (id: string, _patch: unknown, authorize: (row: unknown) => void) => {
+      authorize(current)
+      return { id }
+    }) as never)
+    await expect(controller.updateObjective({ objectiveId: current.id, title: 'Renamed' }, signal())).resolves.toEqual({ id: current.id })
+  })
+
+  it('names no owner for a goal a circle owns', async () => {
+    const root = hostNode()
+    const { controller } = fixture({ roots: [
+      { ...root, objective: { ...root.objective, owner: { kind: 'circle', circle: 'circle-1' } as never } },
+    ] })
+    expect((await controller.getTree(signal())).roots[0]).not.toHaveProperty('ownerName')
+  })
+
+  it('withholds the choices from a reader', async () => {
+    const { controller } = fixture({ role: 'guest' })
+    await expect(controller.getTree(signal())).resolves.not.toHaveProperty('participantChoices')
+  })
+
+  it('creates with members of the Space and refuses anyone else', async () => {
+    const { controller, createObjective } = fixture()
+    await controller.createObjective({ ...request, participants: [ada, scout] }, signal())
+    expect(createObjective).toHaveBeenCalledWith(expect.objectContaining({
+      participants: [{ kind: 'human', principal: 'ada' }, { kind: 'agent', resident: 'scout' }],
+    }))
+    createObjective.mockClear()
+    for (const participants of [
+      [{ kind: 'agent', id: 'retired' }], [{ kind: 'agent', id: 'visitor' }], [{ kind: 'human', id: 'stranger' }],
+      [{ kind: 'circle', id: 'ada' }], [{ kind: 'human', id: ' ' }], [null], 'ada',
+      Array.from({ length: 501 }, () => ada),
+    ]) {
+      await expect(controller.createObjective({ ...request, participants: participants as never }, signal()))
+        .rejects.toMatchObject({ code: 'goals/invalid' })
+    }
+    expect(createObjective).not.toHaveBeenCalled()
+  })
+
+  it('keeps stored former contributors but admits no new ones, judged against the stored objective', async () => {
+    const { controller, objective, updateObjective } = fixture()
+    const root = hostNode()
+    const current = { ...root.objective, owner: { kind: 'human' as const, principal: 'ada' }, state: 'active' as const,
+      participants: [{ kind: 'agent', resident: 'retired' }] }
+    objective.mockReturnValue(current as never)
+    updateObjective.mockImplementation((async (id: string, _patch: unknown, authorize: (row: unknown) => void) => {
+      authorize(current)
+      return { id }
+    }) as never)
+    const retired = { kind: 'agent', id: 'retired' } as const
+    await expect(controller.updateObjective({ objectiveId: root.objective.id, participants: [retired, scout] }, signal()))
+      .resolves.toEqual({ id: root.objective.id })
+    await expect(controller.updateObjective({ objectiveId: root.objective.id, participants: [] }, signal()))
+      .resolves.toEqual({ id: root.objective.id })
+    await expect(controller.updateObjective({ objectiveId: root.objective.id, participants: [{ kind: 'agent', id: 'visitor' }] }, signal()))
+      .rejects.toMatchObject({ code: 'goals/invalid' })
+    const unstored = { ...current, participants: undefined }
+    updateObjective.mockImplementationOnce((async (id: string, _patch: unknown, authorize: (row: unknown) => void) => {
+      authorize(unstored)
+      return { id }
+    }) as never)
+    await expect(controller.updateObjective({ objectiveId: root.objective.id, participants: [retired] }, signal()))
       .rejects.toMatchObject({ code: 'goals/invalid' })
   })
 })

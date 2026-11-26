@@ -1676,6 +1676,10 @@ export interface SpaceChatClientConfig {
   messageLimit: number
   /** Longest message text, and longest freeze reason, in UTF-16 code units. */
   contentMaxChars: number
+  /** Most recent messages quoted into a work Session started from a whole conversation. */
+  workContextMessages: number
+  /** Most quoted message text in one work Session draft, in UTF-16 code units. */
+  workContextMaxChars: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-client-ui-space-chat -->
@@ -2156,6 +2160,8 @@ export interface Config {
   maxKeyResultsPerObjective: number
   /** Most history points kept per key result. */
   maxHistory: number
+  /** Most participants one objective may list. */
+  maxParticipantsPerObjective: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-objectives -->
@@ -2334,7 +2340,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-space-chat`
 
 - `inject`: `storageDomain` · `residents` · `agentBus`
-- `source`: [`packages/experimental/space-chat/src/index.ts:43`](../packages/experimental/space-chat/src/index.ts)
+- `source`: [`packages/experimental/space-chat/src/index.ts:44`](../packages/experimental/space-chat/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of space-chat. The plugin has no deployment tunables. */

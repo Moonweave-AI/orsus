@@ -89,6 +89,7 @@
     "@moonweaveai/dsh-client-ui-sidebar": "workspace:*",
     "@moonweaveai/dsh-client-ui-slots": "workspace:*",
     "@moonweaveai/dsh-client-ui-space": "workspace:*",
+    "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-org": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",

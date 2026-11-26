@@ -9,7 +9,7 @@ import type {
   ChatConvertRequest, ChatConvertResult, ChatCreateChannelRequest,
   ChatEscalateRequest, ChatEscalateResult, ChatFreezeRequest, ChatFreezeResult, ChatPostRequest, ChatPostResult,
   ChatMarkReadRequest, ChatMarkReadResult, ChatReassignRequest, ChatReassignResult, ChatRunReply, ChatRunReplyRequest,
-  ChatTimeline, ChatTimelineRequest,
+  ChatTimeline, ChatTimelineRequest, ChatOpenDirectRequest, ChatWorkContext, ChatWorkContextRequest,
 } from './types.ts'
 
 /** Client-side view of the `chatPage` Remote namespace. */
@@ -28,6 +28,22 @@ export interface SpaceChatPort {
    * @returns the created channel view, or the failure the controller reported.
    */
   createChannel(request: ChatCreateChannelRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+
+  /**
+   * Find or create the direct message between the signed-in member and one contact.
+   * @param request - the contact.
+   * @param signal - cancels the call before a channel is stored.
+   * @returns the conversation, or the failure the controller reported.
+   */
+  openDirect(request: ChatOpenDirectRequest, signal?: AbortSignal): Promise<RemoteResult<ChatChannelView>>
+
+  /**
+   * Quote messages the signed-in member can read, for a new work Session.
+   * @param request - the conversation, and optionally one message.
+   * @param signal - cancels the read.
+   * @returns the draft text, or a refusal.
+   */
+  workContext(request: ChatWorkContextRequest, signal?: AbortSignal): Promise<RemoteResult<ChatWorkContext>>
 
   /**
    * Read one channel with its latest messages and bus cards.

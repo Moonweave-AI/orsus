@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import {
-  apply, Config, createObjectivesPlugin, inject, KeyResultId, keyResultSchema, name, northStarSchema, objectiveDomainSpec,
+  apply, Config, createObjectivesPlugin, inject, KeyResultId, keyResultSchema, name, retainedNorthStarSchema, objectiveDomainSpec,
   objectiveSchema, ObjectiveId, BindingSourceId, bindingSchema, targetSchema,
 } from '../src/index.ts'
 import { ada, alice, boot, contexts, keyResult, MINUTE, objective, PERIOD, START } from './harness.ts'
@@ -19,6 +19,7 @@ describe('plugin wiring', () => {
     expect(Config({})).toEqual({
       refreshMinutes: 15, refreshConcurrency: 4, resolveTimeoutSeconds: 30, maxDepth: 6, maxObjectives: 500,
       maxKeyResultsPerObjective: 20, maxHistory: 200,
+      maxParticipantsPerObjective: 50,
     })
   })
 
@@ -26,7 +27,8 @@ describe('plugin wiring', () => {
     for (const bad of [
       { refreshMinutes: 0 }, { refreshMinutes: 35792 }, { refreshMinutes: 1.5 }, { refreshConcurrency: 0 }, { refreshConcurrency: 33 },
       { resolveTimeoutSeconds: 0 }, { maxDepth: 0 }, { maxDepth: 33 }, { maxObjectives: 0 }, { maxObjectives: 10_001 },
-      { maxKeyResultsPerObjective: 0 }, { maxHistory: 0 }, { maxHistory: 2001 },
+      { maxKeyResultsPerObjective: 0 }, { maxHistory: 0 }, { maxHistory: 2001 }, { maxParticipantsPerObjective: 0 },
+      { maxParticipantsPerObjective: 501 },
     ]) {
       expect(() => Config(bad as never), JSON.stringify(bad)).toThrow()
     }
@@ -49,16 +51,15 @@ describe('plugin wiring', () => {
     expect(h.clock.pendingTimers).toBe(0)
   })
 
-  it('persists objectives, key results, and the north star across a restart', async () => {
+  it('persists objectives, participants, and key results across a restart', async () => {
     const first = await boot({ prefix: 'a' })
-    await first.objectives.setNorthStar({ title: 'T', statement: 'S' }, ada)
     const o = await objective(first)
     const k = await keyResult(first, o.id, { binding: { kind: 'record-aggregate', source: BindingSourceId('s'), op: 'count' } }, alice)
-    await first.objectives.updateObjective(o.id, { state: 'active' })
+    await first.objectives.updateObjective(o.id, { state: 'active', participants: [alice] })
     await first.ctx.fiber.dispose()
     contexts.splice(contexts.indexOf(first.ctx), 1)
     const second = await boot({ media: first.media, prefix: 'b' })
-    expect(second.objectives.northStar()?.setBy).toEqual(ada)
+    expect(second.objectives.objective(o.id)?.participants).toEqual([alice])
     expect(second.objectives.objective(o.id)?.state).toBe('active')
     expect(second.objectives.keyResult(k.id)).toMatchObject({ setBy: alice, binding: { kind: 'record-aggregate', op: 'count' } })
     await expect(second.objectives.updateKeyResult(k.id, { weight: 2 }, alice)).resolves.toBeDefined()
@@ -108,7 +109,7 @@ describe('stored schemas', () => {
       id: 'o', title: 't', owner: { kind: 'circle', circle: 'c' }, period: { startsAt: 1, endsAt: 2 }, state: 'draft',
       createdAt: 1, updatedAt: 1, parent: 'p',
     }).parent).toBe(ObjectiveId('p'))
-    expect(northStarSchema.parse({ title: 't', statement: 's', setBy: memberHuman, updatedAt: 1 }).setBy).toEqual(memberHuman)
+    expect(retainedNorthStarSchema.parse({ title: 't', statement: 's', setBy: memberHuman, updatedAt: 1 }).setBy).toEqual(memberHuman)
     expect(targetSchema.parse({ kind: 'currency', start: 0, goal: 1, currency: 'USD' })).toBeDefined()
     expect(bindingSchema.parse({ kind: 'record-aggregate', source: 's', op: 'avg', property: 'p' })).toBeDefined()
   })

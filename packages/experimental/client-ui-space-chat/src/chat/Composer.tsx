@@ -10,6 +10,8 @@ import { ChatAvatar } from './ChatPlaceholders.tsx'
 export interface ComposerProps {
   /** Resident members a mention can name. */
   readonly residents: readonly ChatMemberView[]
+  /** Whether the conversation offers a mention list. A direct message reaches its agent without one. */
+  readonly mentions?: boolean
   /** Channel-specific prompt when the enclosing thread has a display name. */
   readonly placeholder?: string | undefined
   /** Translate in the chat namespace. */
@@ -36,7 +38,7 @@ export interface ComposerProps {
  * @param props - the mentionable residents, translator, and send callback.
  * @returns the composer.
  */
-export function Composer({ residents, placeholder, t, draft, onDraft, onSend, add }: ComposerProps): ReactNode {
+export function Composer({ residents, mentions = true, placeholder, t, draft, onDraft, onSend, add }: ComposerProps): ReactNode {
   const [menu, setMenu] = useState(false)
   const [query, setQuery] = useState<string>()
   const [highlighted, setHighlighted] = useState(0)
@@ -57,7 +59,7 @@ export function Composer({ residents, placeholder, t, draft, onDraft, onSend, ad
   const readMention = (target: HTMLTextAreaElement): void => {
     const end = target.selectionStart
     const match = target.selectionStart === target.selectionEnd && /(?:^|\s)@([^@\s:]*)$/u.exec(target.value.slice(0, end))
-    if (!match) { closeMenu(); return }
+    if (!mentions || !match) { closeMenu(); return }
     const fragment = match[1] ?? ''
     selection.current = { start: end - fragment.length - 1, end }
     setQuery(fragment)
@@ -156,7 +158,7 @@ export function Composer({ residents, placeholder, t, draft, onDraft, onSend, ad
       <div className={css.composerBar}>
         <div className={css.composerActions}>
           {add !== undefined && <ComposerAdd t={t} busy={sending} onFiles={add.onFiles} onReference={add.onReference} />}
-          <div
+          {mentions && <div
             ref={wrap}
             className={css.mentionWrap}
             data-typing={query !== undefined || undefined}
@@ -186,7 +188,7 @@ export function Composer({ residents, placeholder, t, draft, onDraft, onSend, ad
                 ))}
               </ul>
             ) : null}
-          </div>
+          </div>}
         </div>
         <Tooltip label={t('composer.send')}>
           <Button variant="accent" size="sm" type="submit" className={css.sendButton}
@@ -194,6 +196,6 @@ export function Composer({ residents, placeholder, t, draft, onDraft, onSend, ad
         </Tooltip>
       </div>
     </form>
-    <p id={`${menuId}-hint`} className={css.composerHint}>{t('composer.hint')}</p>
+    <p id={`${menuId}-hint`} className={css.composerHint}>{t(mentions ? 'composer.hint' : 'composer.hintDirect')}</p>
   </>)
 }

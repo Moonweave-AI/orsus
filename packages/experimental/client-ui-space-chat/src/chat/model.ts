@@ -61,7 +61,7 @@ export function failureNotice(error: RemoteFailure): Notice {
 
 const SKIP_REASONS = [
   'invalid-event', 'no-route', 'duplicate', 'cooldown', 'daily-cap', 'token-cap', 'concurrency-limit', 'paused',
-  'triage-noop', 'deferred', 'duties-unavailable',
+  'triage-noop', 'deferred', 'duties-unavailable', 'lifecycle', 'autonomy-cap', 'admission-hook', 'unavailable',
 ] as const
 
 /**

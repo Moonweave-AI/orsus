@@ -38,6 +38,8 @@ export interface ThreadProps {
   readonly onDraftItems: (update: (current: readonly ChatDraftItem[]) => readonly ChatDraftItem[]) => void
   /** Navigate a retained reference using the viewer's current authorization. */
   readonly openReference?: ((url: string, signal?: AbortSignal) => Promise<void>) | undefined
+  /** Open a new work Session with an unsent draft quoting this conversation. */
+  readonly startWorkSession?: ((prompt: string) => void) | undefined
   /** Message selected for a reply in this channel. */
   readonly replyTo: ChatMessageView | undefined
   /** Apply a reply selection to the channel. */
@@ -91,6 +93,7 @@ type Load =
 export function Thread({
   channel, viewerId, port, t, onBack, refresh, membersOpen, onMembers, draft, draftItems, onDraftItems, openReference, replyTo,
   onReply, onDraft, deliveries, onDeliveries, onDismiss, onChannelRead, accessSignal, longListThreshold, renderRun, renderApproval,
+  startWorkSession,
 }: ThreadProps): ReactNode {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -102,6 +105,10 @@ export function Thread({
   const acknowledged = useRef<string>()
   const composer = useRef<HTMLDivElement>(null)
   const reload = useCallback(() => { setAttempt(value => value + 1) }, [])
+  const [preparing, setPreparing] = useState(false)
+  const [workProblem, setWorkProblem] = useState<Notice>()
+  const work = useRef<AbortController>()
+  useEffect(() => () => { work.current?.abort() }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -187,6 +194,25 @@ export function Thread({
     composer.current?.querySelector('textarea')?.focus()
   }
 
+  const startWork = startWorkSession === undefined ? undefined : (messageId?: string): void => {
+    if (work.current !== undefined) return
+    const controller = new AbortController()
+    work.current = controller
+    const signal = accessSignal === undefined ? controller.signal : AbortSignal.any([controller.signal, accessSignal])
+    setPreparing(true)
+    setWorkProblem(undefined)
+    void port.workContext({ channelId: channel.id, ...(messageId === undefined ? {} : { messageId }) }, signal).then((result) => {
+      if (signal.aborted) return
+      if (result.ok) startWorkSession(result.value.prompt)
+      else setWorkProblem(failureNotice(result.error))
+    }, () => {
+      if (!signal.aborted) setWorkProblem({ key: 'error.generic' })
+    }).finally(() => {
+      work.current = undefined
+      if (!signal.aborted) setPreparing(false)
+    })
+  }
+
   const residents = channel.members.filter(member => member.kind === 'agent')
   const timeline = load.status === 'ready' ? load.timeline.messages : []
   const throughMessageId = timeline.at(-1)?.id
@@ -222,7 +248,7 @@ export function Thread({
     return () => { observer.disconnect(); controller.abort() }
   }, [port, channel.id, hasUnread, throughMessageId, onChannelRead, attempt, refresh, accessSignal])
   const displayed = new Map(timeline.map(message => [message.id, message]))
-  const channelLabel = channel.scopeKind === 'dm' ? channel.name : `#${channel.name}`
+  const channelLabel = channel.kind === 'dm' ? channel.name : `#${channel.name}`
   const activeRuns: ChatRunTarget[] = timeline.toReversed().flatMap(message =>
     (message.runs ?? []).filter(run => run.canApprove).map(run => ({ channelId: channel.id, messageId: message.id, run })))
   const channelComposer = <>
@@ -234,7 +260,7 @@ export function Thread({
       <Button variant="ghost" size="sm" className={css.iconButton} title={t('message.replyCancel')}
         aria-label={t('message.replyCancel')} onClick={() => onReply(() => undefined)} icon={<IconCloseOutlineRegular size={16} />} />
     </div>}
-    <Composer residents={residents} t={t} draft={draft}
+    <Composer residents={residents} mentions={channel.kind !== 'dm'} t={t} draft={draft}
       placeholder={t('composer.channelPlaceholder', { name: channelLabel })}
       onDraft={(text) => { onDraft(() => text) }} onSend={send}
       add={{ items: draftItems, onFiles: selectFiles, onReference: () => { setPickingReference(true) },
@@ -248,9 +274,11 @@ export function Thread({
           {t('thread.back')}
         </Button>
         <div className={css.threadIdentity}>
-          <h2 className={css.threadTitle}>{channel.scopeKind !== 'dm' && <span aria-hidden="true">#</span>}{channel.name}</h2>
+          <h2 className={css.threadTitle}>{channel.kind !== 'dm' && <span aria-hidden="true">#</span>}{channel.name}</h2>
           <p className={css.channelTopic}>{channel.topic ?? t('thread.noTopic')}</p>
         </div>
+        {startWork !== undefined && <Button variant="outline" size="sm" className={css.startWork} disabled={preparing}
+          onClick={() => { startWork() }}>{t('work.start')}</Button>}
         <Button variant="ghost" size="sm" className={css.memberToggle}
           aria-label={t('channel.members', { count: channel.members.length })} aria-expanded={membersOpen}
           aria-controls="space-chat-members" onClick={onMembers}>
@@ -258,6 +286,11 @@ export function Thread({
           <span className={css.memberCount}>{t('channel.members', { count: channel.members.length })}</span>
         </Button>
       </header>
+      {workProblem === undefined ? null : (
+        <div className={css.notice}>
+          <p className={css.problem} role="alert">{t(workProblem.key, workProblem.params)}</p>
+        </div>
+      )}
       {load.status === 'loading' ? (
         <div className={css.center} role="status" aria-label={t('thread.loading')}><ChatSkeleton /></div>
       ) : null}
@@ -304,6 +337,7 @@ export function Thread({
                       onChanged={reload}
                       openReference={openReference}
                       accessSignal={accessSignal}
+                      onStartWork={startWork === undefined ? undefined : () => { startWork(message.id) }}
                       onReply={() => {
                         onReply(() => message)
                         composer.current?.querySelector('textarea')?.focus()

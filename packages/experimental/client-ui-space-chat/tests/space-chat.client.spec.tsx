@@ -128,6 +128,163 @@ describe('channels', () => {
   })
 })
 
+const agentDm = channel({ id: 'chan-dm', name: ANALYST.name, kind: 'dm', scopeKind: 'dm', projection: false, members: [ME, ANALYST] })
+const contacts = [{ member: ANALYST }, { member: { kind: 'human' as const, id: 'ada', name: 'Ada' } }]
+const named = (name: string) => ({ name: en['contact.open'].replace('{name}', name) })
+const rowOf = (name: string) => ({ name: en['channel.open'].replace('{name}', name) })
+
+describe('direct messages', () => {
+  it('lists channels and contacts in two sections, with an existing conversation, an earlier duplicate, and an agent tag', async () => {
+    const duplicate = { ...agentDm, id: 'chan-old', name: 'Analyst earlier' }
+    await open(port({ listChannels: () => Promise.resolve(ok(list({
+      channels: [channel(), agentDm, duplicate], contacts: [{ member: ANALYST, channelId: 'chan-dm' }, { member: BUILDER }],
+    }))) }))
+    const section = screen.getByRole('heading', { level: 2, name: en['page.direct'] }).closest('section') as HTMLElement
+    expect(within(section).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
+      rowOf('Analyst').name, named('Builder').name, rowOf('Analyst earlier').name,
+    ])
+    expect(within(section).getAllByText(en['member.agent'])).toHaveLength(3)
+    expect(within(section).queryByText('Product engineering')).toBeNull()
+  })
+
+  it('opens a contact once through the Host, selects the conversation, and offers no mention list in it', async () => {
+    const pending = deferred<RemoteResult<ReturnType<typeof channel>>>()
+    const scripted = port({
+      listChannels: () => Promise.resolve(ok(list({ channels: [], contacts }))),
+      openDirect: () => pending.promise,
+      getTimeline: () => Promise.resolve(ok(timeline({ channel: agentDm }))),
+    })
+    await open(scripted)
+    const contact = screen.getByRole('button', named('Analyst'))
+    expect(contact.getAttribute('tabindex')).toBe('0')
+    expect(screen.getByRole('button', named('Ada')).getAttribute('tabindex')).toBe('-1')
+    fireEvent.click(contact)
+    fireEvent.click(contact)
+    expect(scripted.openDirect).toHaveBeenCalledExactlyOnceWith({ peerKind: 'agent', peerId: ANALYST.id }, undefined)
+    pending.resolve(ok(agentDm))
+    const row = await screen.findByRole('button', rowOf('Analyst'))
+    expect(row.getAttribute('aria-current')).toBe('true')
+    expect(screen.queryByRole('button', named('Analyst'))).toBeNull()
+    expect(screen.getByRole('button', named('Ada'))).toBeTruthy()
+    await screen.findByText('Plain text')
+    expect(screen.queryByRole('button', { name: new RegExp(en['composer.mention']) })).toBeNull()
+    expect(screen.getByText(en['composer.hintDirect'])).toBeTruthy()
+    const text = screen.getByRole('textbox')
+    fireEvent.change(text, { target: { value: '@An', selectionStart: 3 } })
+    expect(text.getAttribute('aria-controls')).toBeNull()
+  })
+
+  it('shows why a contact could not be opened, and drops an answer that arrives after the page closed', async () => {
+    const answers = [
+      () => Promise.resolve(rejected('members-invalid')),
+      () => Promise.reject(new Error('offline')),
+    ]
+    const scripted = port({
+      listChannels: () => Promise.resolve(ok(list({ channels: [], contacts }))),
+      openDirect: () => answers.shift()?.() ?? Promise.resolve(ok(agentDm)),
+    })
+    await open(scripted)
+    fireEvent.click(screen.getByRole('button', named('Analyst')))
+    expect((await screen.findByRole('alert')).textContent).toBe(en['error.rejected'].replace('{code}', 'members-invalid'))
+    fireEvent.click(screen.getByRole('button', named('Analyst')))
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en['error.generic']) })
+    cleanup()
+    for (const settle of ['resolve', 'reject'] as const) {
+      const late = deferred<RemoteResult<ReturnType<typeof channel>>>()
+      const closing = port({
+        listChannels: () => Promise.resolve(ok(list({ channels: [], contacts }))), openDirect: () => late.promise,
+      })
+      const { unmount } = await open(closing)
+      fireEvent.click(screen.getByRole('button', named('Analyst')))
+      unmount()
+      if (settle === 'resolve') late.resolve(ok(agentDm))
+      else late.reject(new Error('offline'))
+      await Promise.resolve()
+      expect(closing.getTimeline).not.toHaveBeenCalled()
+    }
+  })
+
+  it('explains a direct message that no duty of the agent answers', async () => {
+    const scripted = port({
+      listChannels: () => Promise.resolve(ok(list({ channels: [agentDm], contacts: [{ member: ANALYST, channelId: 'chan-dm' }] }))),
+      getTimeline: () => Promise.resolve(ok(timeline({ channel: agentDm }))),
+      post: () => Promise.resolve(ok({ message: message({ id: 'msg-1' }), deliveries: [
+        { status: 'skipped', resident: ANALYST, reason: 'no-route' },
+      ] })),
+    })
+    await open(scripted)
+    await screen.findByText('Plain text')
+    const text = screen.getByRole('textbox')
+    fireEvent.change(text, { target: { value: 'hello' } })
+    fireEvent.keyDown(text, { key: 'Enter' })
+    expect(await screen.findByText(en['delivery.skipped'].replace('{name}', 'Analyst')
+      .replace('{reason}', en['skip.dm-no-route']))).toBeTruthy()
+  })
+})
+
+describe('work sessions', () => {
+  const start = (extra: Partial<SpaceChatProps>, scripted: Port) =>
+    render(<SpaceChat port={scripted} t={makeTranslate(en)} {...extra} />)
+
+  it('offers no work session where the Client cannot open one', async () => {
+    await open(port())
+    await screen.findByText('Plain text')
+    expect(screen.queryByRole('button', { name: en['work.start'] })).toBeNull()
+    expect(screen.queryByRole('button', { name: en['work.fromMessage'] })).toBeNull()
+  })
+
+  it('opens a draft quoting the conversation from the header or one message, once per pending read', async () => {
+    const pending = deferred<RemoteResult<{ prompt: string }>>()
+    const answers = [() => pending.promise]
+    const scripted = port({ workContext: () => answers.shift()?.() ?? Promise.resolve(ok({ prompt: 'from message' })) })
+    const startWorkSession = vi.fn()
+    const snapshot = { revision: 1, signal: new AbortController().signal }
+    start({ startWorkSession, memberAccess: { subscribe: () => () => {}, getSnapshot: () => snapshot } }, scripted)
+    await screen.findByText('Plain text')
+    const header = screen.getByRole<HTMLButtonElement>('button', { name: en['work.start'] })
+    fireEvent.click(header)
+    expect(header.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: en['work.fromMessage'] }))
+    expect(scripted.workContext).toHaveBeenCalledExactlyOnceWith({ channelId: 'chan-1' }, expect.any(AbortSignal))
+    pending.resolve(ok({ prompt: 'whole conversation' }))
+    await waitFor(() => { expect(startWorkSession).toHaveBeenCalledWith('whole conversation') })
+    await waitFor(() => { expect(header.disabled).toBe(false) })
+    fireEvent.click(screen.getByRole('button', { name: en['work.fromMessage'] }))
+    await waitFor(() => { expect(startWorkSession).toHaveBeenCalledWith('from message') })
+    expect(scripted.workContext).toHaveBeenLastCalledWith({ channelId: 'chan-1', messageId: 'msg-1' }, expect.any(AbortSignal))
+  })
+
+  it('shows a refused or failed quotation and starts nothing', async () => {
+    const answers = [() => Promise.resolve(rejected('channel-not-found')), () => Promise.reject(new Error('offline'))]
+    const startWorkSession = vi.fn()
+    start({ startWorkSession }, port({ workContext: () => answers.shift()?.() ?? Promise.resolve(internal()) }))
+    await screen.findByText('Plain text')
+    const header = screen.getByRole<HTMLButtonElement>('button', { name: en['work.start'] })
+    fireEvent.click(header)
+    expect((await screen.findByRole('alert')).textContent).toBe(en['reject.channel-not-found'])
+    await waitFor(() => { expect(header.disabled).toBe(false) })
+    fireEvent.click(header)
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en['error.generic']) })
+    expect(startWorkSession).not.toHaveBeenCalled()
+  })
+
+  it('starts nothing when the member leaves the conversation before the quotation arrives', async () => {
+    for (const settle of ['resolve', 'reject'] as const) {
+      const late = deferred<RemoteResult<{ prompt: string }>>()
+      const startWorkSession = vi.fn()
+      const { unmount } = start({ startWorkSession }, port({ workContext: () => late.promise }))
+      await screen.findByText('Plain text')
+      fireEvent.click(screen.getByRole('button', { name: en['work.start'] }))
+      unmount()
+      if (settle === 'resolve') late.resolve(ok({ prompt: 'late' }))
+      else late.reject(new Error('offline'))
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(startWorkSession).not.toHaveBeenCalled()
+    }
+  })
+})
+
 describe('loading failures', () => {
   it('asks an unauthenticated member to sign in and recovers on Retry', async () => {
     let attempts = 0

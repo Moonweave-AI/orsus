@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-objectives",
-  "description": "Objective tree: north star, objectives, and key results whose values follow bound records",
+  "description": "Objective tree: objectives, participants, and key results whose values follow bound records",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -50,6 +50,8 @@
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-storage": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
+    "@moonweaveai/dsh-storage-json": "workspace:*",
+    "@moonweaveai/dsh-storage-sqlite": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"
   }

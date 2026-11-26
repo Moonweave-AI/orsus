@@ -18,7 +18,7 @@ import { chatSource, frameChatMessage } from './frame.ts'
 import type { chatChannelDomainSpec, chatMessageDomainSpec, chatReadDomainSpec } from './schema.ts'
 import {
   ChannelId, ChatAttachmentId, ChatMessageId,
-  type ChatChannel, type ChatDelivery, type ChatMessage, type ChatRef, type ChatTaskStore,
+  type ChatChannel, type ChatDelivery, type ChatDirect, type ChatMessage, type ChatRef, type ChatTaskStore,
   type ChatDeliveryMode, type ChatFailurePhase, type ConvertToTaskResult, type CreateChannelRequest, type PostedChat,
   type PostMessageRequest,
   type ReassignResult, type SpaceChatService, type TriggerEvent,
@@ -37,6 +37,8 @@ const MENTION = /@(agent|human):(\S+)/g
 export class SpaceChat implements SpaceChatService {
   private stopped = false
   private readonly converting = new Map<ChatMessageId, Promise<ConvertToTaskResult>>()
+  /** One find-or-create in flight per member pair. */
+  private readonly opening = new Map<string, Promise<ChatChannel>>()
 
   /**
    * @param channelDomain - open `chat_channel` domain.
@@ -88,6 +90,45 @@ export class SpaceChat implements SpaceChatService {
     return channel
   }
 
+  async openDirect(caller: MemberRef, peer: MemberRef): Promise<ChatChannel> {
+    this.assertRunning()
+    if (memberKey(caller) === memberKey(peer)) {
+      throw new SpaceChatError('members-invalid', 'A direct message needs two different members.')
+    }
+    const pair = [caller, peer].sort((left, right) => memberKey(left).localeCompare(memberKey(right)))
+    const key = JSON.stringify(pair.map(memberKey))
+    const pending = this.opening.get(key)
+    if (pending !== undefined) return pending
+    const run = Promise.resolve(this.directs(caller).find(direct => memberKey(direct.peer) === memberKey(peer))?.channel
+      ?? this.createChannel({ scope: { kind: 'dm', ref: directRef(pair) }, members: [caller, peer] }))
+    this.opening.set(key, run)
+    try {
+      return await run
+    } finally {
+      this.opening.delete(key)
+    }
+  }
+
+  directs(actor: MemberRef): readonly ChatDirect[] {
+    const newest = new Map<ChannelId, ChatMessage>()
+    // Oldest first, so the last write for a channel is its newest message.
+    const ordered = [...this.messageDomain.table('message').entries()].map(([, message]) => message).sort(compareMessages)
+    for (const message of ordered) newest.set(message.channelId, message)
+    const activity = (channel: ChatChannel): number => newest.get(channel.id)?.createdAt ?? -1
+    const current = new Map<string, ChatDirect>()
+    for (const channel of this.allChannels()) {
+      if (channel.scope.kind !== 'dm' || channel.projectionOf !== undefined || channel.members.length !== 2
+        || !isMember(channel, actor)) continue
+      const peer = channel.members.find(member => memberKey(member) !== memberKey(actor))
+      /* v8 ignore next -- Stored members are deduplicated, so a two-member channel has one other member. */
+      if (peer === undefined) continue
+      const held = current.get(memberKey(peer))
+      // Channels arrive in id order, so an equally active later channel wins.
+      if (held === undefined || activity(channel) >= activity(held.channel)) current.set(memberKey(peer), { peer, channel })
+    }
+    return [...current.values()]
+  }
+
   channel(channelId: ChannelId, actor: MemberRef): ChatChannel | undefined {
     this.assertRunning()
     const channel = this.channelDomain.table('channel').get(channelId)
@@ -124,11 +165,14 @@ export class SpaceChat implements SpaceChatService {
     const mentioned = mentionedResidents(content, known)
     const covered = respondResidents(this.residents, channel)
     const notAuthor = (id: ResidentId): boolean => author.kind !== 'agent' || author.resident !== id
-    const targets = uniqueResidents([...mentioned, ...covered].filter(notAuthor))
-    const mentionedSet = new Set<ResidentId>(mentioned)
+    const direct = directAgent(channel, author)
+    const addressed = direct !== undefined && known.has(direct) ? [direct, ...mentioned] : mentioned
+    const targets = uniqueResidents([...addressed, ...covered].filter(notAuthor))
+    const mentionedSet = new Set<ResidentId>(addressed)
     const trigger = this.triggerFor(message, channel, targets)
     await this.messageDomain.table('message').put(message.id, message)
-    const deliveries: ChatDelivery[] = []
+    const deliveries: ChatDelivery[] = direct === undefined || known.has(direct) ? []
+      : [{ status: 'skipped', resident: direct, reason: 'unavailable' }]
     for (const resident of targets) {
       const delivery = await this.deliverResident(message, channel, resident, mentionedSet.has(resident))
       deliveries.push(delivery)
@@ -187,6 +231,7 @@ export class SpaceChat implements SpaceChatService {
       const previous = position === undefined ? undefined : this.messageDomain.table('message').get(position)
       if (previous === undefined || compareMessages(message, previous) > 0) cursors.put(key, through)
     })
+    /* v8 ignore next -- Membership was just verified, so the channel has a count. */
     return this.unreadCounts(actor).get(channelId) ?? 0
   }
 
@@ -536,6 +581,23 @@ function readPositionKey(channelId: ChannelId, principal: string): string {
 
 function isMember(channel: ChatChannel, member: MemberRef): boolean {
   return channel.members.some(item => memberKey(item) === memberKey(member))
+}
+
+/** The agent a human addresses by posting in a two-member direct message. */
+function directAgent(channel: ChatChannel, author: MemberRef): ResidentId | undefined {
+  if (channel.scope.kind !== 'dm' || channel.projectionOf !== undefined || channel.members.length !== 2
+    || author.kind !== 'human') return undefined
+  const peer = channel.members.find(member => memberKey(member) !== memberKey(author))
+  return peer?.kind === 'agent' ? peer.resident : undefined
+}
+
+/** Scope ref of a new direct message, for a pair already in member-key order. */
+function directRef(pair: readonly MemberRef[]): string {
+  const agents = pair.filter(member => member.kind === 'agent')
+  const named = agents.length === 1 ? agents[0] : pair[0]
+  /* v8 ignore next -- openDirect always passes two members. */
+  if (named === undefined) return ''
+  return named.kind === 'agent' ? named.resident : named.principal
 }
 
 function errorMessage(error: unknown): string {

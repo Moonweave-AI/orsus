@@ -1,5 +1,5 @@
 /**
- * Objective tree: a north star, objectives, and key results whose values follow bound records.
+ * Objective tree: objectives, their owners and participants, and key results whose values follow bound records.
  * Provided as `ctx.objectives`.
  * @module @moonweaveai/dsh-experimental-objectives
  */
@@ -22,7 +22,7 @@ export type { ObjectiveDomain, ObjectivesEngineOptions } from './service.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** North star, objective tree, and key results whose values follow bound records. */
+    /** Objective tree and key results whose values follow bound records. */
     objectives: ObjectivesService
   }
 }
@@ -49,6 +49,8 @@ export interface Config {
   maxKeyResultsPerObjective: number
   /** Most history points kept per key result. */
   maxHistory: number
+  /** Most participants one objective may list. */
+  maxParticipantsPerObjective: number
 }
 
 /** Config input as written in cordis.yml. Every field has a default. */
@@ -63,6 +65,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxObjectives: z.number().step(1).min(1).max(10_000).default(500),
   maxKeyResultsPerObjective: z.number().step(1).min(1).max(200).default(20),
   maxHistory: z.number().step(1).min(1).max(2000).default(200),
+  maxParticipantsPerObjective: z.number().step(1).min(1).max(500).default(50),
 })
 
 /** Same-process dependencies for creating an objectives plugin with a custom clock or id source. */
@@ -122,6 +125,7 @@ async function start(ctx: Context, config: Config, options: ObjectivesPluginOpti
     maxObjectives: config.maxObjectives,
     maxKeyResultsPerObjective: config.maxKeyResultsPerObjective,
     maxHistory: config.maxHistory,
+    maxParticipantsPerObjective: config.maxParticipantsPerObjective,
     clock: options.clock,
     ids: options.ids ?? randomUUID,
     report: (error) => { ctx.logger.error(error) },

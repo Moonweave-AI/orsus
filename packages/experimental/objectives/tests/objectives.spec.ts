@@ -1,4 +1,5 @@
 import { CircleId } from '@moonweaveai/dsh-experimental-org/types'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BindingSourceId, KeyResultId, ObjectiveCycle, ObjectiveDepthExceeded, ObjectiveId, ObjectiveNotFound, ObjectivesClosed,
@@ -11,43 +12,47 @@ afterEach(async () => {
   await Promise.all(contexts.splice(0).map(context => context.fiber.dispose()))
 })
 
-describe('north star', () => {
-  it('is absent until set, then stored with its author', async () => {
+describe('participants', () => {
+  const bob = { kind: 'human', principal: 'bob' } as const
+  const sameName = { kind: 'agent', resident: ResidentId('ada') } as const
+
+  it('keeps the first mention of each member and never lists the owner', async () => {
     const h = await boot()
-    expect(h.objectives.northStar()).toBeUndefined()
-    const stored = await h.objectives.setNorthStar({ title: 'Ship', statement: 'Ship useful software' }, ada)
-    expect(stored).toEqual({ title: 'Ship', statement: 'Ship useful software', setBy: ada, updatedAt: h.clock.now().getTime() })
-    expect(h.objectives.northStar()).toEqual(stored)
+    const created = await h.objectives.createObjective({
+      title: 'o', owner: ada, period: PERIOD, participants: [bob, ada, alice, bob, sameName, alice],
+    })
+    expect(created.participants).toEqual([bob, alice, sameName])
+    expect(h.objectives.objective(created.id)?.participants).toEqual([bob, alice, sameName])
   })
 
-  it('preserves a metric on ordinary updates and clears it explicitly', async () => {
+  it('stores no list when nobody besides the owner contributes', async () => {
     const h = await boot()
-    await h.objectives.setNorthStar({ title: 'A', statement: 'Original', metric: 'Weekly releases' }, ada)
-    await h.objectives.setNorthStar({ title: 'A', statement: 'Edited' }, ada)
-    expect(h.objectives.northStar()).toMatchObject({ statement: 'Edited', metric: 'Weekly releases' })
-    await h.objectives.setNorthStar({ title: 'A', statement: 'Edited', metric: null }, ada)
-    expect(h.objectives.northStar()).not.toHaveProperty('metric')
+    const created = await h.objectives.createObjective({ title: 'o', owner: ada, period: PERIOD, participants: [ada] })
+    expect(created).not.toHaveProperty('participants')
   })
 
-  it('lets an agent not overwrite a human north star, but a human may overwrite an agent one', async () => {
+  it('keeps the list on unrelated edits, drops a new owner from it, and clears it with an empty list', async () => {
     const h = await boot()
-    await h.objectives.setNorthStar({ title: 'A', statement: 'a' }, ada)
-    await expect(h.objectives.setNorthStar({ title: 'B', statement: 'b' }, alice)).rejects.toMatchObject({ code: 'authority-denied' })
-    expect(h.objectives.northStar()?.title).toBe('A')
-    await h.objectives.setNorthStar({ title: 'C', statement: 'c' }, ada)
-    const second = await boot()
-    await second.objectives.setNorthStar({ title: 'A', statement: 'a' }, alice)
-    await second.objectives.setNorthStar({ title: 'B', statement: 'b' }, alice)
-    await second.objectives.setNorthStar({ title: 'C', statement: 'c' }, ada)
-    expect(second.objectives.northStar()?.setBy).toEqual(ada)
+    const { id } = await h.objectives.createObjective({ title: 'o', owner: ada, period: PERIOD, participants: [bob, alice] })
+    await expect(h.objectives.updateObjective(id, { title: 'renamed' })).resolves.toMatchObject({ participants: [bob, alice] })
+    await expect(h.objectives.updateObjective(id, { owner: bob })).resolves.toMatchObject({ participants: [alice] })
+    await expect(h.objectives.updateObjective(id, { owner: { kind: 'circle', circle: CircleId('c') } }))
+      .resolves.toMatchObject({ participants: [alice] })
+    await expect(h.objectives.updateObjective(id, { participants: [ada, ada] })).resolves.toMatchObject({ participants: [ada] })
+    await expect(h.objectives.updateObjective(id, { participants: [] })).resolves.not.toHaveProperty('participants')
   })
 
-  it('rejects blank and oversized text', async () => {
-    const h = await boot()
-    await expect(h.objectives.setNorthStar({ title: ' ', statement: 's' }, ada)).rejects.toBeInstanceOf(ObjectivesInvalid)
-    await expect(h.objectives.setNorthStar({ title: 't', statement: 'x'.repeat(2001) }, ada)).rejects.toBeInstanceOf(ObjectivesInvalid)
-    await expect(h.objectives.setNorthStar({ title: 'x'.repeat(201), statement: 's' }, ada)).rejects.toBeInstanceOf(ObjectivesInvalid)
-    expect(h.objectives.northStar()).toBeUndefined()
+  it('limits a new list without blocking other edits of an objective above a lowered limit', async () => {
+    const first = await boot({ config: { maxParticipantsPerObjective: 2 } })
+    await expect(first.objectives.createObjective({ title: 'o', owner: ada, period: PERIOD, participants: [bob, alice, sameName] }))
+      .rejects.toBeInstanceOf(ObjectivesLimitExceeded)
+    const { id } = await first.objectives.createObjective({ title: 'o', owner: ada, period: PERIOD, participants: [bob, alice] })
+    await expect(first.objectives.updateObjective(id, { participants: [bob, alice, sameName] }))
+      .rejects.toBeInstanceOf(ObjectivesLimitExceeded)
+    await first.ctx.fiber.dispose()
+    contexts.splice(contexts.indexOf(first.ctx), 1)
+    const second = await boot({ media: first.media, config: { maxParticipantsPerObjective: 1 } })
+    await expect(second.objectives.updateObjective(id, { title: 'still editable' })).resolves.toMatchObject({ participants: [bob, alice] })
   })
 })
 
@@ -181,6 +186,40 @@ describe('objectives', () => {
       .rejects.toBeInstanceOf(ObjectiveCycle)
   })
 
+  it('rejects oversized titles and unknown confidence, and stores or clears a known one', async () => {
+    const h = await boot()
+    const base = { owner: ada, period: PERIOD }
+    await expect(h.objectives.createObjective({ ...base, title: 'x'.repeat(201) })).rejects.toBeInstanceOf(ObjectivesInvalid)
+    await expect(h.objectives.createObjective({ ...base, title: 'o', confidence: 'sure' as never }))
+      .rejects.toBeInstanceOf(ObjectivesInvalid)
+    const created = await h.objectives.createObjective({ ...base, title: 'o', confidence: 'at-risk' })
+    expect(created.confidence).toBe('at-risk')
+    await expect(h.objectives.updateObjective(created.id, { confidence: 'sure' as never })).rejects.toBeInstanceOf(ObjectivesInvalid)
+    await expect(h.objectives.updateObjective(created.id, { confidence: null })).resolves.not.toHaveProperty('confidence')
+  })
+
+  it('restores a child only after its parent', async () => {
+    const h = await boot()
+    const parent = await objective(h, 'parent')
+    const child = await objective(h, 'child', parent.id)
+    await h.objectives.updateObjective(child.id, { archived: true })
+    await h.objectives.updateObjective(parent.id, { archived: true })
+    await expect(h.objectives.updateObjective(child.id, { archived: false })).rejects.toBeInstanceOf(ObjectivesInvalid)
+    await h.objectives.updateObjective(parent.id, { archived: false })
+    await expect(h.objectives.updateObjective(child.id, { archived: false })).resolves.not.toHaveProperty('archived')
+  })
+
+  it('refuses writes to a stored key result whose objective is gone', async () => {
+    const { engine, domain } = await rawEngine()
+    const o = await engine.createObjective({ title: 'o', owner: ada, period: PERIOD })
+    const k = await engine.createKeyResult({ objectiveId: o.id, title: 'k', target: { kind: 'boolean' } }, ada)
+    await domain.transaction((tx) => { tx.table('objectives').delete(o.id) })
+    await expect(engine.recordValue(k.id, 1, ada)).rejects.toBeInstanceOf(ObjectiveNotFound)
+    await expect(engine.removeKeyResult(k.id, ada)).rejects.toBeInstanceOf(ObjectiveNotFound)
+    await engine.close()
+    await domain.close()
+  })
+
   it('removes only an empty leaf', async () => {
     const h = await boot()
     const a = await objective(h, 'A')
@@ -266,7 +305,7 @@ describe('closing', () => {
     engine.arm()
     await engine.close()
     const calls: (() => unknown)[] = [
-      () => engine.northStar(), () => engine.setNorthStar({ title: 't', statement: 's' }, ada), () => engine.objective(o.id),
+      () => engine.objective(o.id),
       () => engine.objectives(), () => engine.createObjective({ title: 'o', owner: ada, period: PERIOD }),
       () => engine.updateObjective(o.id, {}), () => engine.removeObjective(o.id), () => engine.keyResult(k.id),
       () => engine.keyResults(o.id), () => engine.createKeyResult({ objectiveId: o.id, title: 'k', target: { kind: 'boolean' } }, ada),

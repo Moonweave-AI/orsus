@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/objectives/README.md
 /:
-  en: ea8a429609f186c8
-  zh: c724e45bc41ae6e1
+  en: 912430917042f05d
+  zh: cc5f981884724309
 /moonweaveai-dsh-experimental-objectives:
   en: 45152c73fbb17ede
   zh: 73a3eca2e29c94d7
 /moonweaveai-dsh-experimental-objectives/summary:
-  en: 11a879f11bc69627
-  zh: 1bb73be6a52b1620
+  en: 037c1c1ce0a04625
+  zh: 90e1d0d05444d76a
 /moonweaveai-dsh-experimental-objectives/table-of-contents:
   en: b563e4ec4727d0de
   zh: f009bdd6b0122ac6
@@ -21,11 +21,11 @@
   en: 542057b5c21846ee
   zh: 7379224363ab9e0c
 /moonweaveai-dsh-experimental-objectives/use-this-package/minimal-configuration:
-  en: 6842a3407f018a04
-  zh: b4579633aa86512f
+  en: b61e7be11ea812bb
+  zh: 244393a44f664a46
 /moonweaveai-dsh-experimental-objectives/use-this-package/using-the-service:
-  en: 9f9631bc0019e670
-  zh: 7dfa093afa636d27
+  en: 75cd55f2a4640539
+  zh: 3fbd80c750144238
 /moonweaveai-dsh-experimental-objectives/understand-the-implementation:
   en: ee4615a04fa6503d
   zh: ee2c5fb2204a43cf
@@ -39,14 +39,14 @@
   en: 124db618af14df1e
   zh: 23f27775f5a15b65
 /moonweaveai-dsh-experimental-objectives/understand-the-implementation/authority:
-  en: 225d2a84ca97e5f2
-  zh: f89123a08efeca42
+  en: 08831fee2f78e57c
+  zh: b1ff06d87a09eae9
 /moonweaveai-dsh-experimental-objectives/understand-the-implementation/tree:
   en: 93d89728d0f4ef47
   zh: fd3ae77b9a61449c
 /moonweaveai-dsh-experimental-objectives/understand-the-implementation/storage:
-  en: c5d4600addd4d867
-  zh: 5ae6809d3ec0d331
+  en: 7abfe1423a5931e1
+  zh: cc1a5562ca1039b3
 /moonweaveai-dsh-experimental-objectives/further-exploration:
   en: a18823a79f34a007
   zh: c39d516fe4805ffa

@@ -57,8 +57,6 @@ export interface ScopeRef {
 
 /** Longest stored title, in characters. */
 export const MAX_TITLE_CHARS = 200
-/** Longest north star statement, in characters. */
-export const MAX_STATEMENT_CHARS = 2000
 /** Longest manual check-in note. */
 export const MAX_CHECK_IN_NOTE_CHARS = 1000
 /** Longest target unit, in characters. */
@@ -86,28 +84,6 @@ export type FilterValue = string | number | boolean
 /** Who may be accountable for an objective. */
 export type ObjectiveOwner = MemberRef | { readonly kind: 'circle'; readonly circle: CircleId }
 
-/** The single purpose statement the objective tree hangs from. */
-export interface NorthStar {
-  /** Short name of the north star. */
-  readonly title: string
-  /** What the workspace is aiming at and why. */
-  readonly statement: string
-  /** Optional measure used to judge the north star. */
-  readonly metric?: string | undefined
-  /** Who last wrote it. An agent cannot overwrite a human's. */
-  readonly setBy: MemberRef
-  /** Epoch milliseconds of the last write. */
-  readonly updatedAt: number
-}
-
-/** Text a caller supplies for the north star. */
-export interface NewNorthStar {
-  readonly title: string
-  readonly statement: string
-  /** Replace the metric, clear it with null, or keep it by leaving it absent. */
-  readonly metric?: string | null
-}
-
 /** Every objective state. */
 export const OBJECTIVE_STATES = ['draft', 'active', 'achieved', 'dropped'] as const
 
@@ -131,10 +107,12 @@ export interface ObjectivePeriod {
 /** One node of the objective tree. */
 export interface Objective {
   readonly id: ObjectiveId
-  /** Parent objective. Absent for a top-level objective under the north star. */
+  /** Parent objective. Absent for a top-level objective. */
   readonly parent?: ObjectiveId | undefined
   readonly title: string
   readonly owner: ObjectiveOwner
+  /** Members who contribute besides the owner, each listed once. Absent when there are none. */
+  readonly participants?: readonly MemberRef[] | undefined
   readonly period: ObjectivePeriod
   readonly state: ObjectiveState
   /** Owner confidence; absent on older objectives without an assessment. */
@@ -150,6 +128,8 @@ export interface NewObjective {
   readonly parent?: ObjectiveId | undefined
   readonly title: string
   readonly owner: ObjectiveOwner
+  /** Contributing members. The service drops repeats and the owner. */
+  readonly participants?: readonly MemberRef[] | undefined
   readonly period: ObjectivePeriod
   /** Defaults to `draft`. */
   readonly state?: ObjectiveState | undefined
@@ -161,6 +141,8 @@ export interface ObjectivePatch {
   readonly parent?: ObjectiveId | null
   readonly title?: string
   readonly owner?: ObjectiveOwner
+  /** Replaces the whole list; an empty list clears it. The service drops repeats and the owner. */
+  readonly participants?: readonly MemberRef[]
   readonly period?: ObjectivePeriod
   readonly state?: ObjectiveState | undefined
   /** Supply null to clear the stored assessment. */
@@ -318,21 +300,8 @@ export interface CheckInOptions {
   readonly authorize?: ObjectiveWriteCheck
 }
 
-/** Provides `ctx.objectives`: the north star, objective tree, and key results with bound values. */
+/** Provides `ctx.objectives`: the objective tree and key results with bound values. */
 export interface ObjectivesService {
-  /**
-   * Read the north star.
-   * @returns the north star, or `undefined` before one is set.
-   */
-  northStar(): NorthStar | undefined
-  /**
-   * Write the north star.
-   * @param input - title and statement.
-   * @param actor - who writes. An agent cannot overwrite a north star a human set.
-   * @returns the stored north star.
-   * @throws ObjectivesInvalid for blank or oversized text, ObjectivesAuthorityDenied, ObjectivesClosed.
-   */
-  setNorthStar(input: NewNorthStar, actor: MemberRef): Promise<NorthStar>
   /**
    * Read one objective.
    * @param id - objective id.

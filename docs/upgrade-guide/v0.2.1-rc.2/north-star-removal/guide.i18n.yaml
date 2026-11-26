@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/north-star-removal/guide.md
+/:
+  en: 5347f05b584bac38
+  zh: e191b17967c35228
+/goals-drop-the-north-star-and-record-participants:
+  en: 3da1da7eb00d56b3
+  zh: 2f7612614d2236d2
+/goals-drop-the-north-star-and-record-participants/change:
+  en: fdc77980808f100b
+  zh: 303596bf52561497
+/goals-drop-the-north-star-and-record-participants/migration:
+  en: 3be17d9c3cc05444
+  zh: abb547ba05798e45

@@ -10,8 +10,8 @@ import { BusError, type BusEnvelope, type BusTarget, type BusThread } from '@moo
 import type {} from '@moonweaveai/dsh-experimental-org'
 import { ResidentId, type MemberRef } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  SpaceChatError, ChannelId, ChatMessageId,
-  type ChatChannel, type ChatDelivery, type ChatMessage,
+  SpaceChatError, ChannelId, ChatMessageId, frameChatContext,
+  type ChatChannel, type ChatContextMessage, type ChatDelivery, type ChatDirect, type ChatMessage,
 } from '@moonweaveai/dsh-experimental-space-chat'
 import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import { SpaceStateError } from '@moonweaveai/dsh-space'
@@ -27,6 +27,7 @@ import type {
   ChatMessageView, ChatPostRequest,
   ChatPostResult, ChatReassignRequest, ChatReassignResult, ChatFreezeResult, ChatEscalateResult, ChatTimeline,
   ChatTimelineRequest, ChatRunIdentity, ChatRunReply, ChatRunReplyRequest, ChatRunView,
+  ChatContactView, ChatOpenDirectRequest, ChatWorkContext, ChatWorkContextRequest,
 } from './types.ts'
 
 /** Tunables of the chat page, set under `spaceChat` in the plugin configuration. */
@@ -35,6 +36,10 @@ export interface SpaceChatClientConfig {
   messageLimit: number
   /** Longest message text, and longest freeze reason, in UTF-16 code units. */
   contentMaxChars: number
+  /** Most recent messages quoted into a work Session started from a whole conversation. */
+  workContextMessages: number
+  /** Most quoted message text in one work Session draft, in UTF-16 code units. */
+  workContextMaxChars: number
 }
 
 /** Plugin configuration after defaults are applied. */
@@ -48,6 +53,8 @@ export interface SpaceChatControllerConfigInput {
   readonly spaceChat?: {
     readonly messageLimit?: number | null
     readonly contentMaxChars?: number | null
+    readonly workContextMessages?: number | null
+    readonly workContextMaxChars?: number | null
   } | null
 }
 
@@ -56,6 +63,8 @@ export const Config = z.object({
   spaceChat: z.object({
     messageLimit: z.number().step(1).min(1).default(200),
     contentMaxChars: z.number().step(1).min(1).default(4000),
+    workContextMessages: z.number().step(1).min(1).max(200).default(20),
+    workContextMaxChars: z.number().step(1).min(1).default(16_000),
   }).default({}),
 })
 
@@ -95,8 +104,10 @@ export class SpaceChatController extends TypertRemoteService {
     const [channels, unread] = await this.guard(() => [this.ctx.spaceChat.channels(actor), this.ctx.spaceChat.unreadCounts(actor)] as const)
     signal.throwIfAborted()
     this.assertCurrentMember(member)
+    const candidates = this.channelCandidates(member)
     return {
-      candidates: this.channelCandidates(member),
+      candidates,
+      contacts: this.contacts(candidates, await this.guard(() => this.ctx.spaceChat.directs(actor))),
       generatedAt: new Date().getTime(),
       viewerId: member.principalId,
       channels: channels.map(channel => this.channelView(channel, member, unread.get(channel.id) ?? 0)),
@@ -153,6 +164,7 @@ export class SpaceChatController extends TypertRemoteService {
       || scopeRef !== (peer.kind === 'agent' ? peer.resident : peer.principal))) {
       throw invalidRequest('scopeRef')
     }
+    if (scopeKind === 'dm' && peer !== undefined) return this.direct(member, peer)
     const members = [actorOf(member), ...peers]
     if (scopeKind === 'group' && this.ctx.spaceChat.channels(actorOf(member))
       .some(channel => channel.scope.kind === scopeKind && channel.scope.ref === scopeRef)) {
@@ -164,6 +176,51 @@ export class SpaceChatController extends TypertRemoteService {
       members,
     }))
     return this.channelView(created, member, 0)
+  }
+
+  /**
+   * Find or create the calling member's direct message with one contact of the same Space.
+   * @param request - the contact.
+   * @param signal - cancels the call before a channel is stored.
+   * @returns the conversation.
+   */
+  @Remote
+  async openDirect(request: ChatOpenDirectRequest, signal: AbortSignal): Promise<ChatChannelView> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const peerId = requireText(request, 'peerId', 256)
+    const contact = this.channelCandidates(member)
+      .find(candidate => candidate.id === peerId && candidate.kind === request.peerKind)
+    if (contact === undefined) throw invalidRequest('peerId')
+    return this.direct(member, contact.kind === 'agent'
+      ? { kind: 'agent', resident: ResidentId(contact.id) } : { kind: 'human', principal: contact.id })
+  }
+
+  /**
+   * Quote messages of a conversation the calling member belongs to, as draft text for a new work Session. Nothing is
+   * sent to a model here: the member reviews the draft and sends it, which logs it as their message in that Session.
+   * Attachments and content references are not quoted.
+   * @param request - the conversation, and optionally one message of it.
+   * @param signal - cancels the read.
+   * @returns the draft text, naming the source channel and message ids.
+   */
+  @Remote
+  async workContext(request: ChatWorkContextRequest, signal: AbortSignal): Promise<ChatWorkContext> {
+    signal.throwIfAborted()
+    const member = this.authenticate()
+    const channel = this.readableChannel(ChannelId(requireText(request, 'channelId', undefined)), member)
+    const messageId = request.messageId === undefined ? undefined : requireText(request, 'messageId', 256)
+    const stored = await this.guard(() => this.ctx.spaceChat.messages(channel.id, actorOf(member)))
+    signal.throwIfAborted()
+    this.assertCurrentMember(member)
+    const selected = messageId === undefined ? stored.slice(-this.config.spaceChat.workContextMessages)
+      : stored.filter(message => message.id === messageId)
+    if (messageId !== undefined && selected.length === 0) throw invalidRequest('messageId')
+    const quoted = this.quote(selected)
+    const view = this.channelView(channel, member, 0)
+    const first = quoted[0]
+    const omittedEarlier = first === undefined ? 0 : stored.findIndex(message => message.id === first.messageId)
+    return { prompt: `${frameChatContext({ channelId: channel.id, kind: view.kind, name: view.name, omittedEarlier }, quoted)}\n\n` }
   }
 
   /**
@@ -441,7 +498,7 @@ export class SpaceChatController extends TypertRemoteService {
       })
       const receipt = await inbox.postSystemAlert({
         source: 'space-chat', incidentId: JSON.stringify([messageId, sessionId]), to: [target],
-        title: `Channel review requested: ${channel.scope.ref}`,
+        title: `Channel review requested: ${this.channelView(channel, member, 0).name}`,
         body: `Review the channel request sent to ${run.resident.name}.\n\n${message.content}`,
         basis: { trigger: `chat:${messageId}` },
       })
@@ -454,7 +511,7 @@ export class SpaceChatController extends TypertRemoteService {
 
   private channelCandidates(viewer: VerifiedSpaceMember): ChatMemberView[] {
     const people = this.ctx.spaceRegistry.listMembers(viewer.spaceId).flatMap((member): ChatMemberView[] => {
-      if (member.principalId === viewer.principalId) return []
+      if (member.principalId === viewer.principalId || member.status !== 'active') return []
       const principal = this.ctx.spaceRegistry.getPrincipal(member.principalId)
       if (principal?.kind !== 'local-user' && principal?.kind !== 'account') return []
       return [{ kind: 'human', id: principal.id, name: principal.displayName }]
@@ -463,6 +520,40 @@ export class SpaceChatController extends TypertRemoteService {
       resident.state !== 'archived' && resident.charter.personaPage.spaceId === viewer.spaceId)
       .map(resident => this.memberView({ kind: 'agent', resident: resident.id }))
     return [...people, ...residents]
+  }
+
+  private contacts(candidates: readonly ChatMemberView[], directs: readonly ChatDirect[]): readonly ChatContactView[] {
+    const current = new Map(directs.map(direct => [
+      direct.peer.kind === 'agent' ? `agent:${direct.peer.resident}` : `human:${direct.peer.principal}`, direct.channel.id,
+    ]))
+    return [...candidates.filter(row => row.kind === 'agent'), ...candidates.filter(row => row.kind === 'human')].map((row) => {
+      const channelId = current.get(`${row.kind}:${row.id}`)
+      return channelId === undefined ? { member: row } : { member: row, channelId }
+    })
+  }
+
+  private async direct(member: VerifiedSpaceMember, peer: MemberRef): Promise<ChatChannelView> {
+    const actor = actorOf(member)
+    const channel = await this.guard(() => this.ctx.spaceChat.openDirect(actor, peer))
+    return this.channelView(channel, member, this.ctx.spaceChat.unreadCounts(actor).get(channel.id) ?? 0)
+  }
+
+  /** Keeps the newest messages that fit the quotation limit; a single oversized message is cut to it. */
+  private quote(messages: readonly ChatMessage[]): readonly ChatContextMessage[] {
+    const quoted: ChatContextMessage[] = []
+    let room = this.config.spaceChat.workContextMaxChars
+    for (const message of messages.toReversed()) {
+      const fits = message.content.length <= room
+      if (!fits && quoted.length > 0) break
+      const { kind, name } = this.memberView(message.author)
+      quoted.unshift({
+        messageId: message.id, author: { kind, name }, createdAt: message.createdAt,
+        content: fits ? message.content : message.content.slice(0, room), ...(fits ? {} : { truncated: true as const }),
+      })
+      room -= message.content.length
+      if (!fits) break
+    }
+    return quoted
   }
 
   private authenticate(): VerifiedSpaceMember {
@@ -520,12 +611,16 @@ export class SpaceChatController extends TypertRemoteService {
     const circle = channel.projectionOf === undefined ? undefined : this.ctx.org.circle(channel.projectionOf)
     const ownSpace = channel.scope.kind === 'space' && channel.scope.ref === viewer.spaceId
     const spaceTitle = ownSpace ? this.ctx.spaceRegistry.getSpace(viewer.spaceId)?.title : undefined
+    const members = channel.members.map(member => this.memberView(member))
+    const direct = channel.scope.kind === 'dm' && channel.projectionOf === undefined && members.length === 2
+    const peer = direct ? members.find(row => row.kind !== 'human' || row.id !== viewer.principalId) : undefined
     return {
       id: channel.id,
-      name: circle?.name ?? spaceTitle ?? channel.scope.ref,
+      kind: peer === undefined ? 'channel' : 'dm',
+      name: peer?.name ?? circle?.name ?? spaceTitle ?? channel.scope.ref,
       ...(channel.topic === undefined ? {} : { topic: channel.topic }),
       scopeKind: channel.scope.kind,
-      members: channel.members.map(member => this.memberView(member)),
+      members,
       projection: channel.projectionOf !== undefined,
       canConvert: ownSpace,
       unreadCount,

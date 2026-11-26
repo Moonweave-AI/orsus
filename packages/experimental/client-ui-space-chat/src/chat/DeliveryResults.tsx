@@ -10,8 +10,10 @@ import css from './SpaceChat.module.css'
  * @param props - one result per target resident (at least one), the translator, and the dismiss callback.
  * @returns the delivery results, announced as an alert when any delivery failed.
  */
-export function DeliveryResults({ deliveries, t, onDismiss }: {
+export function DeliveryResults({ deliveries, direct, t, onDismiss }: {
   readonly deliveries: readonly ChatDeliveryView[]
+  /** Whether the message was posted in a direct message, where a missing route has its own explanation. */
+  readonly direct: boolean
   readonly t: SpaceChatTranslate
   readonly onDismiss: () => void
 }): ReactNode {
@@ -30,7 +32,7 @@ export function DeliveryResults({ deliveries, t, onDismiss }: {
             case 'skipped':
               return (
                 <li key={delivery.resident.id}>
-                  {t('delivery.skipped', { name, reason: t(skipKey(delivery.reason)) })}
+                  {t('delivery.skipped', { name, reason: t(direct && delivery.reason === 'no-route' ? 'skip.dm-no-route' : skipKey(delivery.reason)) })}
                   {delivery.detail === undefined ? null : ` ${delivery.detail}`}
                 </li>
               )

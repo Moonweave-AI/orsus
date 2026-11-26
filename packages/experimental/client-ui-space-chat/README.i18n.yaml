@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/client-ui-space-chat/README.md
 /:
-  en: ee53d92d95330daa
-  zh: c18a96dab3e1a7b1
+  en: de67230290bd2997
+  zh: ce31e985a0ac3221
 /moonweaveai-dsh-experimental-client-ui-space-chat:
   en: aa5c4404465b0eb6
   zh: 0e7f408194331aa5
 /moonweaveai-dsh-experimental-client-ui-space-chat/summary:
-  en: 5b1f628b71aaf1ce
-  zh: d0b346eb397f8066
+  en: 18cd9649ad504c60
+  zh: ef860db1fd37ccd2
 /moonweaveai-dsh-experimental-client-ui-space-chat/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,17 +18,17 @@
   en: ecf6ff9d3c7759da
   zh: 21d49e279b3d3dc3
 /moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package/what-the-page-must-supply:
-  en: 2e480d26ec8977b0
-  zh: c4c2de2bcaea5868
+  en: 3c5c8682968b9401
+  zh: af6121c9897fd754
 /moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package/configuration:
-  en: 181871ed6681c65b
-  zh: b36832c56d21fbcc
+  en: a0ec96e33003f3fd
+  zh: f2189fdfb23e448a
 /moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package/remote-routes:
-  en: 55a732b16ba32490
-  zh: 2eb248d73f6cf20f
+  en: 22a524f627107e83
+  zh: 0928cca50cfe1607
 /moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package/what-the-page-shows:
-  en: 0f071281b5b11601
-  zh: 7f1f1aa9465e3899
+  en: 05aa3821a7b82483
+  zh: a32d9dea08699e35
 /moonweaveai-dsh-experimental-client-ui-space-chat/use-this-package/accessibility-and-responsive-behavior:
   en: 9d795595547fc821
   zh: e26e9562c5e3ecc6
@@ -39,8 +39,8 @@
   en: 3e0bd087741a3032
   zh: 7e79aba5e0ac471c
 /moonweaveai-dsh-experimental-client-ui-space-chat/model-experience:
-  en: a6e71064a8e95e6a
-  zh: 235f8059c035937b
+  en: 81266aaed4b17346
+  zh: 849c407f1788424a
 /moonweaveai-dsh-experimental-client-ui-space-chat/model-experience/kv-cache-effect:
   en: 4f0eadf94828e66e
   zh: 4f8a6ec170ebbfb6

@@ -40,20 +40,41 @@ export interface GoalsNode {
   readonly period?: { readonly startsAt: number; readonly endsAt: number }
   /** Display name of the human owner when provided by the Space registry. */
   readonly ownerName?: string
+  /** Contributors besides the owner. Absent when there are none. */
+  readonly participants?: readonly GoalsParticipant[]
   readonly progress: number
   readonly keyResults: readonly GoalsKeyResult[]
   readonly children: readonly GoalsNode[]
 }
 
-/** The north star and complete objective tree for the configured Space. */
+/** Names one person or resident in a request. */
+export interface GoalsMemberRef {
+  readonly kind: 'human' | 'agent'
+  /** Principal id of a person, or resident id of an agent. */
+  readonly id: string
+}
+
+/** A person or resident with their display name. */
+export interface GoalsMember extends GoalsMemberRef {
+  readonly name: string
+}
+
+/** A contributor of an objective. */
+export interface GoalsParticipant extends GoalsMember {
+  /** Set when the member left the Space or the resident was archived. */
+  readonly former?: true
+}
+
+/** The complete objective tree for the configured Space. */
 export interface GoalsView {
   /** Current viewer used to filter their own objectives. */
   readonly viewer?: string
   /** Whether the active member may create their own objectives. */
   readonly canCreate?: boolean
-  readonly northStar?: GoalsNorthStarView
   /** Eligible active human owners offered to the current member. */
   readonly ownerChoices?: readonly { readonly id: string; readonly name: string }[]
+  /** Active people and residents of the Space that a writer may add as contributors. */
+  readonly participantChoices?: readonly GoalsMember[]
   readonly roots: readonly GoalsNode[]
 }
 
@@ -64,6 +85,7 @@ export interface GoalsCreateRequest {
   readonly endsAt: number
   readonly ownerId?: string
   readonly confidence?: ObjectiveConfidence
+  readonly participants?: readonly GoalsMemberRef[]
 }
 
 /**
@@ -90,20 +112,6 @@ export interface GoalsMutationReceipt {
   readonly id: string
 }
 
-/** Fields to set or update the Space's north star statement. */
-export interface GoalsNorthStarRequest {
-  readonly title: string
-  readonly statement: string
-  readonly metric?: string | null
-}
-
-/** Stored north star title and statement. */
-export interface GoalsNorthStarView {
-  readonly title: string
-  readonly statement: string
-  readonly metric?: string
-}
-
 /** Fields to update an owned objective's title or lifecycle state. */
 export interface GoalsUpdateRequest {
   readonly objectiveId: string
@@ -113,6 +121,8 @@ export interface GoalsUpdateRequest {
   readonly endsAt?: number
   readonly ownerId?: string
   readonly confidence?: ObjectiveConfidence | null
+  /** Replaces the contributor list; an empty list clears it. */
+  readonly participants?: readonly GoalsMemberRef[]
 }
 
 /** Identifier of an owned objective to remove. */

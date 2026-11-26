@@ -1,0 +1,3 @@
+- insert:
+    - id: chat-direct-fixture
+      name: './chat-direct.fixture.ts'

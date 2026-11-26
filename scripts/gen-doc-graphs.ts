@@ -1234,7 +1234,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'experimental-objectives',
     title: 'Objective tree service',
     mode: 'core',
-    note: 'Stores the north star, objectives, and key results, and refreshes bound key results from registered resolvers.',
+    note: 'Stores objectives and key results, and refreshes bound key results from registered resolvers.',
   },
   {
     key: 'a2aPeers',
