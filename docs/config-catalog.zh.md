@@ -1358,7 +1358,7 @@ export interface StagehandModelConfig {
 ## `@moonweaveai/dsh-experimental-budget`
 
 - `inject`: `storageDomain` · `residentBindings` · `tokenMeter` · `sessionProjections`
-- `source`: [`packages/experimental/budget/src/index.ts:43`](../packages/experimental/budget/src/index.ts)
+- `source`: [`packages/experimental/budget/src/index.ts:45`](../packages/experimental/budget/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the budget ledger. */

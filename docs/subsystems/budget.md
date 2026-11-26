@@ -67,7 +67,9 @@ admissionRefusal(residentId: ResidentId): string | undefined
 
 /**
  * Return the resident's account, creating it from the configured backfill terms when it has none. An existing
- * account, open or closed, is returned unchanged. A charter daily cost limit overrides the configured daily cap.
+ * account, open or closed, is returned without being recreated. A charter daily cost limit overrides the
+ * configured daily limit, and while residents are mounted every resident account is read with the limits its
+ * current charter names.
  * @param resident - resident that needs an account.
  * @returns the account, or `undefined` when it has none and no backfill terms are configured.
  * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.

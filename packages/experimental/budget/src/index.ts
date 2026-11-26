@@ -9,10 +9,12 @@ import z from '@moonweaveai/schemastery'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
 import type {} from '@moonweaveai/dsh-experimental-duty'
 import type {} from '@moonweaveai/dsh-experimental-resident'
+import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-token-meter'
 import { systemClock, type Clock } from '@moonweaveai/dsh-util-time'
 import { budgetAccountDomainSpec, budgetEntryDomainSpec } from './schema.ts'
+import { DEFAULT_LIMIT_RATIOS } from './ledger.ts'
 import { BudgetServiceImpl } from './service.ts'
 import type { BudgetService, ResidentAccountTerms } from './types.ts'
 
@@ -57,8 +59,8 @@ export type ConfigInput = Partial<Omit<Config, 'residentBackfill'>> & {
 
 const ResidentBackfill: z<NonNullable<ConfigInput['residentBackfill']>, ResidentAccountTerms> = z.object({
   dailyCostLimitUsd: z.number().min(0.01).max(1_000_000).required(),
-  monthlyDays: z.number().step(1).min(1).max(366).default(30),
-  breakerDailyFraction: z.number().min(0.01).max(1).default(0.5),
+  monthlyDays: z.number().step(1).min(1).max(366).default(DEFAULT_LIMIT_RATIOS.monthlyDays),
+  breakerDailyFraction: z.number().min(0.01).max(1).default(DEFAULT_LIMIT_RATIOS.breakerDailyFraction),
 })
 
 /** Loader config. `breakerWindowMinutes` defaults to 15 and must be a positive safe integer minute count. */
@@ -166,7 +168,12 @@ async function start(ctx: Context, config: Config, options: BudgetPluginOptions)
     scope.effect(() => scope.duties.registerLifecycleAdmission(admission))
   })
   await ctx.inject(['residents'], async (scope) => {
-    scope.effect(() => scope.residents.registerAdmissionPrecondition(admission, 'budget'))
+    scope.effect(function* () {
+      // Charter budget changes need a human editor's approval in the registry; the ledger only follows them.
+      yield service.followCharterLimits(ref => scope.residents.get(ResidentId(ref))?.charter.budget.dailyCostLimitUsd)
+      yield scope.residents.onChange(change => service.storeCharterLimits(change.resident.id))
+      yield scope.residents.registerAdmissionPrecondition(admission, 'budget')
+    })
     const missing = await service.backfillResidents(scope.residents.list())
     if (missing.length > 0) {
       scope.logger.error(`budget: residents without an account are refused: ${missing.join(', ')}. `

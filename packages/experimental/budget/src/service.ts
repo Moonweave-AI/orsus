@@ -17,7 +17,7 @@ import { assertNever } from '@moonweaveai/dsh-util-values'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { BudgetAccountId } from './types.ts'
 import { BudgetError } from './errors.ts'
-import { limitState, ownerKey } from './ledger.ts'
+import { dailyMicros, DEFAULT_LIMIT_RATIOS, limitsFromDaily, limitState, ownerKey } from './ledger.ts'
 import { humanResetKey, modelUsageKey, type budgetAccountDomainSpec, type budgetEntryDomainSpec } from './schema.ts'
 import type {
   BudgetAccount, BudgetAccountInput, BudgetAttribution, BudgetEntry, BudgetLimitState,
@@ -70,6 +70,7 @@ export class BudgetServiceImpl implements BudgetService {
   private readonly sources: BudgetAttribution[] = []
   private readonly pending = new Set<Promise<void>>()
   private readonly backfill: ResidentAccountTerms | undefined
+  private charterDailyUsd: ((residentRef: string) => number | undefined) | undefined
   private closed = false
 
   /**
@@ -92,6 +93,37 @@ export class BudgetServiceImpl implements BudgetService {
       this.ctx.sessionProjections.snapshot(session, ['tokenUsage']).values.tokenUsage)
     this.log = deps.log ?? { error: (message) => { this.ctx.logger.error(message) } }
     this.backfill = deps.residentBackfill
+  }
+
+  /**
+   * Enforce the daily cost limit of each resident's current charter on that resident's account. Every read and
+   * admission applies it at once; {@link storeCharterLimits} makes the stored row match.
+   * @param dailyUsd - the charter daily cost limit in US dollars, or `undefined` when the charter names none, which
+   *   leaves the stored limits in force.
+   * @returns a disposer that returns to the stored limits.
+   */
+  followCharterLimits(dailyUsd: (residentRef: string) => number | undefined): () => void {
+    this.charterDailyUsd = dailyUsd
+    return () => { this.charterDailyUsd = undefined }
+  }
+
+  /**
+   * Store the limits a resident's current charter names on the resident account, keeping entries and reset markers.
+   * @param residentId - resident whose charter may have changed.
+   * @returns after the write settles. A failed write is logged; the charter limit stays enforced.
+   */
+  storeCharterLimits(residentId: ResidentId): Promise<void> {
+    if (this.closed) return Promise.resolve()
+    const key = ownerKey({ kind: 'resident', ref: residentId })
+    return this.track(this.accountDomain.transaction((tx) => {
+      const table = tx.table('accounts')
+      const row = [...table.entries()].find(([, account]) => ownerKey(account.owner) === key)?.[1]
+      if (row === undefined) return
+      const { account } = this.underCharter(row)
+      if (account !== row) table.put(account.id, account)
+    }).catch((error: unknown) => {
+      this.log.error(`budget: the charter limits of resident '${residentId}' could not be stored; they stay enforced: ${String(error)}`)
+    }))
   }
 
   /** Stop intake. In-flight writes stay the caller's to drain. */
@@ -210,7 +242,7 @@ export class BudgetServiceImpl implements BudgetService {
     if (account === undefined) {
       return 'Resident has no budget account. Create one, or configure budget `residentBackfill` and restart.'
     }
-    return account.closed === true ? `Resident budget account '${account.id}' is closed.` : this.limitRefusal(account.id)
+    return account.closed === true ? `Resident budget account '${account.id}' is closed.` : this.spendRefusal(account.id)?.message
   }
 
   /** @inheritdoc */
@@ -218,16 +250,13 @@ export class BudgetServiceImpl implements BudgetService {
     const owner = { kind: 'resident', ref: resident.id } as const
     const existing = this.accountFor(owner)
     if (existing !== undefined || this.backfill === undefined) return existing
-    const { dailyCostLimitUsd, monthlyDays, breakerDailyFraction } = this.backfill
-    const daily = Math.round((resident.charter.budget.dailyCostLimitUsd ?? dailyCostLimitUsd) * 1_000_000)
+    const limits = limitsFromDaily(
+      resident.charter.budget.dailyCostLimitUsd ?? this.backfill.dailyCostLimitUsd, this.backfill)
+    if (limits === undefined) {
+      throw new BudgetError('the daily cost limit does not fit an account', 'BUDGET_INPUT_INVALID')
+    }
     try {
-      return await this.createAccount({
-        id: BudgetAccountId(`budget-${resident.id}`),
-        owner,
-        daily,
-        monthly: daily * monthlyDays,
-        breakerRate: Math.max(1, Math.round(daily * breakerDailyFraction)),
-      })
+      return await this.createAccount({ id: BudgetAccountId(`budget-${resident.id}`), owner, ...limits })
     } catch (error) {
       // A concurrent call may have created the account after the check above.
       const created = this.accountFor(owner)
@@ -237,8 +266,9 @@ export class BudgetServiceImpl implements BudgetService {
   }
 
   /**
-   * Create the missing accounts of existing residents. Archived residents are skipped; repeating the pass changes
-   * nothing. A resident whose account cannot be created is logged and does not stop the pass.
+   * Create the missing accounts of existing residents and store charter limit changes on the existing ones. Archived
+   * residents are skipped; repeating the pass changes nothing. A resident whose account cannot be created is logged and
+   * does not stop the pass.
    * @param residents - stored residents.
    * @returns the ids still without an account.
    */
@@ -248,6 +278,7 @@ export class BudgetServiceImpl implements BudgetService {
       if (resident.state === 'archived') continue
       try {
         if (await this.ensureResidentAccount(resident) === undefined) missing.push(resident.id)
+        else await this.storeCharterLimits(resident.id)
       } catch (error) {
         this.log.error(`budget: the account of resident '${resident.id}' could not be created: ${String(error)}`)
         missing.push(resident.id)
@@ -273,16 +304,39 @@ export class BudgetServiceImpl implements BudgetService {
     if (account.closed === true) {
       throw new BudgetError(`budget account '${id}' is closed`, 'BUDGET_ACCOUNT_CLOSED')
     }
-    const refusal = this.limitRefusal(id)
-    if (refusal !== undefined) throw new BudgetError(refusal, 'BUDGET_LIMIT_EXCEEDED')
+    const refusal = this.spendRefusal(id)
+    if (refusal !== undefined) throw refusal
   }
 
-  /** The reason recorded spend refuses new spending now: over a daily or monthly limit, or a tripped breaker. */
-  private limitRefusal(id: BudgetAccountId): string | undefined {
+  /**
+   * Why an open account refuses new spending now: a charter limit that cannot be enforced, or recorded spend over a
+   * daily or monthly limit or past the breaker rate.
+   */
+  private spendRefusal(id: BudgetAccountId): BudgetError | undefined {
+    const row = this.accountDomain.table('accounts').get(id)
+    if (row !== undefined && this.underCharter(row).unusable) {
+      return new BudgetError(
+        `Budget account '${id}': the charter daily cost limit cannot be enforced; lower it.`, 'BUDGET_INPUT_INVALID')
+    }
     const { dailyExceeded, monthlyExceeded, tripped } = this.evaluate(id, this.clock.now())
-    if (dailyExceeded) return `Budget account '${id}' has spent more than its daily limit.`
-    if (monthlyExceeded) return `Budget account '${id}' has spent more than its monthly limit.`
-    return tripped ? `Budget account '${id}' has a tripped spending-rate breaker.` : undefined
+    const over = (what: string) => new BudgetError(`Budget account '${id}' ${what}.`, 'BUDGET_LIMIT_EXCEEDED')
+    if (dailyExceeded) return over('has spent more than its daily limit')
+    if (monthlyExceeded) return over('has spent more than its monthly limit')
+    return tripped ? over('has a tripped spending-rate breaker') : undefined
+  }
+
+  /**
+   * One stored account under its resident's charter. While the charter's daily limit equals the stored one, the
+   * stored monthly limit and breaker rate stand; otherwise all three derive from the charter. The same object is
+   * returned when nothing changes.
+   */
+  private underCharter(account: BudgetAccount): { readonly account: BudgetAccount; readonly unusable: boolean } {
+    const usd = account.owner.kind === 'resident' ? this.charterDailyUsd?.(account.owner.ref) : undefined
+    if (usd === undefined || dailyMicros(usd) === account.daily) return { account, unusable: false }
+    const limits = limitsFromDaily(usd, this.backfill ?? DEFAULT_LIMIT_RATIOS)
+    return limits === undefined
+      ? { account, unusable: true }
+      : { account: { ...account, ...limits }, unusable: false }
   }
 
   private async setAccountClosed(id: BudgetAccountId, closed: boolean): Promise<BudgetAccount> {
@@ -300,7 +354,8 @@ export class BudgetServiceImpl implements BudgetService {
   /** @inheritdoc */
   getAccount(id: BudgetAccountId): BudgetAccount | undefined {
     this.assertOpen()
-    return this.accountDomain.table('accounts').get(id)
+    const row = this.accountDomain.table('accounts').get(id)
+    return row === undefined ? undefined : this.underCharter(row).account
   }
 
   /** @inheritdoc */
@@ -308,7 +363,7 @@ export class BudgetServiceImpl implements BudgetService {
     this.assertOpen()
     const key = ownerKey(owner)
     for (const [, account] of this.accountDomain.table('accounts').entries()) {
-      if (ownerKey(account.owner) === key) return account
+      if (ownerKey(account.owner) === key) return this.underCharter(account).account
     }
     return undefined
   }
@@ -443,9 +498,13 @@ export class BudgetServiceImpl implements BudgetService {
       this.log.error(`budget: session '${session.id}' turn ${state.turn} has no usable event time and was not recorded`)
       return Promise.resolve()
     }
-    const task = this.finishTurn(session, residentId, event.time, state).catch((error: unknown) => {
+    return this.track(this.finishTurn(session, residentId, event.time, state).catch((error: unknown) => {
       this.log.error(`budget: recording session '${session.id}' turn ${state.turn} failed: ${String(error)}`)
-    })
+    }))
+  }
+
+  /** Keep a write that reports its own failure visible to {@link drain}. */
+  private track(task: Promise<void>): Promise<void> {
     this.pending.add(task)
     void task.finally(() => { this.pending.delete(task) })
     return task
