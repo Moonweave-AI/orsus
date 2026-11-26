@@ -9,17 +9,19 @@ import { lastAssistantStreamChunk, type TokenUsage } from '@moonweaveai/dsh-llm'
 import type {} from '@moonweaveai/dsh-llm-retry/types'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-token-meter'
-import type { ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type {} from '@moonweaveai/dsh-agent'
+import { residentBindingForSession, type ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import { BudgetAccountId } from './types.ts'
 import { BudgetError } from './errors.ts'
 import { limitState, ownerKey } from './ledger.ts'
 import { humanResetKey, modelUsageKey, type budgetAccountDomainSpec, type budgetEntryDomainSpec } from './schema.ts'
 import type {
-  BudgetAccount, BudgetAccountId, BudgetAccountInput, BudgetAttribution, BudgetEntry, BudgetLimitState,
-  BudgetOwner, BudgetService, BudgetUsage,
+  BudgetAccount, BudgetAccountInput, BudgetAttribution, BudgetEntry, BudgetLimitState,
+  BudgetOwner, BudgetService, BudgetUsage, ResidentAccountTerms,
 } from './types.ts'
 import { beginTurn, noteRetry, noteSample, turnCharge, type OpenTurn, type UsageTotals } from './usage.ts'
 
@@ -46,6 +48,8 @@ export interface BudgetServiceDeps {
   totalsOf?: ((session: Session) => UsageTotals | undefined) | undefined
   /** Failure log. Omitted, uses `ctx.logger`. */
   log?: BudgetLog | undefined
+  /** Terms for accounts created by {@link BudgetService.ensureResidentAccount}. Omitted, none is created. */
+  residentBackfill?: ResidentAccountTerms | undefined
 }
 
 /**
@@ -59,6 +63,7 @@ export class BudgetServiceImpl implements BudgetService {
   private readonly turns = new Map<string, OpenTurn>()
   private readonly sources: BudgetAttribution[] = []
   private readonly pending = new Set<Promise<void>>()
+  private readonly backfill: ResidentAccountTerms | undefined
   private closed = false
 
   /**
@@ -80,6 +85,7 @@ export class BudgetServiceImpl implements BudgetService {
     this.totalsOf = deps.totalsOf ?? (session =>
       this.ctx.sessionProjections.snapshot(session, ['tokenUsage']).values.tokenUsage)
     this.log = deps.log ?? { error: (message) => { this.ctx.logger.error(message) } }
+    this.backfill = deps.residentBackfill
   }
 
   /** Stop intake. In-flight writes stay the caller's to drain. */
@@ -155,19 +161,83 @@ export class BudgetServiceImpl implements BudgetService {
   }
 
   /**
-   * Check every attributed account before a resident's new model step; unrelated Sessions are unchanged.
-   * @param sessionId - exact Session of the Agent being admitted.
+   * Check a resident's paying accounts before its new model step. The Session or its nearest bound ancestor names the
+   * resident, so subagent and fork steps need the same account. Other Sessions are unchanged.
+   * @param session - exact Session of the Agent being admitted.
    * @param turn - turn whose project attribution is checked.
-   * @throws BudgetError when a paying account is closed or the service has stopped.
+   * @throws BudgetError when the resident has no account, a paying account is closed, or the service has stopped.
+   * @throws Error when a parent Session needed to name the resident cannot be read.
    */
-  admitSession(sessionId: SessionId, turn: number): void {
+  admitSession(session: Session, turn: number): void {
     this.assertOpen()
-    const residentId = this.bindings.boundResidentId(sessionId)
+    const residentId = this.residentOf(session)
     if (residentId === undefined) return
-    for (const owner of this.ownersFor({ residentId, sessionId, turn })) {
+    this.assertResidentAdmissible(residentId)
+    for (const owner of this.ownersFor({ residentId, sessionId: session.id, turn })) {
       const account = this.accountFor(owner)
       if (account !== undefined) this.assertAdmissible(account.id)
     }
+  }
+
+  /**
+   * Check a model request before it reaches a provider, including requests made outside an agent step. Both the
+   * initiating Agent and the Session stamped on the request must have open resident accounts when they name one.
+   * @param sessionId - Session stamped on the request, when the caller stamps one.
+   * @throws BudgetError when a named resident has no open account, or the service has stopped.
+   * @throws Error when a parent Session needed to name the resident cannot be read.
+   */
+  admitModelCall(sessionId: SessionId | undefined): void {
+    const initiator = this.ctx.get('agents')?.currentInitiator()?.session
+    const stamped = sessionId === undefined ? undefined : this.ctx.get('sessions')?.get(sessionId)
+    const residents = new Set([
+      initiator === undefined ? undefined : this.residentOf(initiator),
+      stamped === undefined ? undefined : this.residentOf(stamped),
+      sessionId === undefined ? undefined : this.bindings.boundResidentId(sessionId),
+    ])
+    for (const residentId of residents) {
+      if (residentId !== undefined) this.assertResidentAdmissible(residentId)
+    }
+  }
+
+  /** @inheritdoc */
+  admissionRefusal(residentId: ResidentId): string | undefined {
+    if (this.closed) return 'Budget service is closed.'
+    const account = this.accountFor({ kind: 'resident', ref: residentId })
+    if (account === undefined) {
+      return 'Resident has no budget account. Create one, or configure budget `residentBackfill` and restart.'
+    }
+    return account.closed === true ? `Resident budget account '${account.id}' is closed.` : undefined
+  }
+
+  /** @inheritdoc */
+  async ensureResidentAccount(resident: Pick<ResidentView, 'id' | 'charter'>): Promise<BudgetAccount | undefined> {
+    const owner = { kind: 'resident', ref: resident.id } as const
+    const existing = this.accountFor(owner)
+    if (existing !== undefined || this.backfill === undefined) return existing
+    const { dailyCostLimitUsd, monthlyDays, breakerDailyFraction } = this.backfill
+    const daily = Math.round((resident.charter.budget.dailyCostLimitUsd ?? dailyCostLimitUsd) * 1_000_000)
+    return this.createAccount({
+      id: BudgetAccountId(`budget-${resident.id}`),
+      owner,
+      daily,
+      monthly: daily * monthlyDays,
+      breakerRate: Math.max(1, Math.round(daily * breakerDailyFraction)),
+    })
+  }
+
+  /**
+   * Create the missing accounts of existing residents. Archived residents are skipped; repeating the pass changes
+   * nothing.
+   * @param residents - stored residents.
+   * @returns the ids still without an account because no backfill terms are configured.
+   */
+  async backfillResidents(residents: readonly ResidentView[]): Promise<readonly ResidentId[]> {
+    const missing: ResidentId[] = []
+    for (const resident of residents) {
+      if (resident.state === 'archived') continue
+      if (await this.ensureResidentAccount(resident) === undefined) missing.push(resident.id)
+    }
+    return missing
   }
 
   /** @inheritdoc */
@@ -304,6 +374,19 @@ export class BudgetServiceImpl implements BudgetService {
   entries(id: BudgetAccountId): readonly BudgetEntry[] {
     this.assertOpen()
     return this.entriesOf(id).sort((left, right) => left.at - right.at || left.reason.localeCompare(right.reason))
+  }
+
+  private residentOf(session: Session): ResidentId | undefined {
+    return residentBindingForSession(this.bindings, session, id => this.ctx.get('sessions')?.get(id))?.residentId
+  }
+
+  private assertResidentAdmissible(residentId: ResidentId): void {
+    this.assertOpen()
+    const account = this.accountFor({ kind: 'resident', ref: residentId })
+    if (account === undefined) {
+      throw new BudgetError(String(this.admissionRefusal(residentId)), 'BUDGET_ACCOUNT_REQUIRED')
+    }
+    this.assertAdmissible(account.id)
   }
 
   private openTurn(session: Session, turn: number): Promise<void> {

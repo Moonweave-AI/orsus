@@ -12,6 +12,12 @@
       "path": "../resident"
     },
     {
+      "path": "../duty"
+    },
+    {
+      "path": "../../core/agent"
+    },
+    {
       "path": "../../../vendor/cosmokit"
     },
     {

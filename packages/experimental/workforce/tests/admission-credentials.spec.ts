@@ -4,6 +4,8 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/dsh-agent'
+import { SessionId } from '@moonweaveai/dsh-session'
 import { credentialRef } from '@moonweaveai/dsh-credentials'
 import { Config as DutyConfig, createDutyPlugin, TriggerEventId } from '@moonweaveai/dsh-experimental-duty'
 import { ResidentAdmissionDenied, TopicKey } from '@moonweaveai/dsh-experimental-resident'
@@ -155,6 +157,27 @@ describe('credential issuance and authorization share the grant ledger', () => {
     await h.ledger.install(h.id, rehire, ['VAULT_API'])
     expect(await h.resolveAs()).toMatchObject({ value: 'secret' })
     expect(await bob()).toBeUndefined()
+  })
+
+  it('applies the resident grants to every Session descended from its thread', async () => {
+    const h = await composed()
+    const create = async (id: string, parentSession: SessionId) => (await h.ctx.agents.create({
+      sessionId: SessionId(id), meta: { parentSession }, agentOptions: { provider: 'mock', model: 'mock' },
+    })).agent
+    const child = await create('subagent', h.agent.id)
+    const grandchild = await create('nested-subagent', child.id)
+    await h.ledger.install(ResidentId('someone-else'), hire, ['VAULT_API'])
+    expect(await h.ctx.agents.withInitiator(child, () => h.credentials.resolve(API))).toBeUndefined()
+    expect(await h.ctx.agents.withInitiator(grandchild, () => h.credentials.resolve(API))).toBeUndefined()
+    await h.ledger.install(h.id, hire, ['VAULT_API'])
+    expect(await h.ctx.agents.withInitiator(grandchild, () => h.credentials.resolve(API)))
+      .toMatchObject({ value: 'secret' })
+  })
+
+  it('refuses a descendant whose parent Session cannot be read', async () => {
+    const h = await composed()
+    const orphan = { id: SessionId('orphan'), session: { header: { id: SessionId('orphan'), parentSession: SessionId('gone') } } }
+    expect(await h.ctx.agents.withInitiator(orphan as Agent, () => h.credentials.resolve(API))).toBeUndefined()
   })
 
   it('refuses when the resident binding service is unavailable', async () => {

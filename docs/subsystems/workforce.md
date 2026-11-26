@@ -184,6 +184,44 @@ Types: [ResidentId](resident.md)
 
 Source: [`packages/experimental/workforce/src/probation.ts`](../../packages/experimental/workforce/src/probation.ts)
 
+<a id="ctxresidentrevocation--residentrevocationservice"></a>
+
+### `ctx.residentRevocation` — `ResidentRevocationService`
+
+Access removal and its restart reconciliation.
+
+```ts cordis-catalog
+/**
+ * Freeze the resident's admissions durably, drain its writers, then flush Session logs.
+ * @param resident - identity to exclude.
+ * @param owner - approval request that owns the fence.
+ * @param proceed - rechecked between steps; throw to stop before the next one.
+ */
+freezeAndDrain(resident: ResidentId, owner: OffboardingFenceOwner, proceed?: () => void): Promise<void>
+
+/**
+ * Revoke credential grants, bus participation, pending inbox approvals, charter scopes, Space page grants, and
+ * Space membership, in that order. A failure leaves earlier removals in place.
+ * @param resident - identity whose access to remove.
+ * @param scopeApproval - read only while the charter still holds scopes; the human approval that clears them.
+ * @param proceed - rechecked between steps; throw to stop before the next one.
+ * @throws RevocationResidentMissing when the resident is not stored after the first three revocations.
+ */
+revoke(resident: ResidentId, scopeApproval: () => ApprovalRef, proceed?: () => void): Promise<void>
+
+/**
+ * Pause duties and freeze admissions again for each unfinished removal. Workforce admission, when present, refuses
+ * every resident until this settles. The first failure stops the pass and leaves later entries untouched.
+ * @param pending - unfinished removals, read lazily so that reading one may itself fail.
+ * @param proceed - rechecked between steps; throw to stop before the next one.
+ */
+reconcile(pending: Iterable<PendingRevocation>, proceed?: () => void): Promise<void>
+```
+
+Types: [ApprovalRef](resident.md) · [OffboardingFenceOwner](resident.md) · [ResidentId](resident.md)
+
+Source: [`packages/experimental/workforce/src/revocation.ts`](../../packages/experimental/workforce/src/revocation.ts)
+
 <a id="ctxroletemplates--roletemplateservice"></a>
 
 ### `ctx.roleTemplates` — `RoleTemplateService`

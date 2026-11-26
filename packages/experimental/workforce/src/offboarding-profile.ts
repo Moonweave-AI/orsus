@@ -27,7 +27,8 @@ export const OffboardingProfileConfig: schema<OffboardingProfileConfig> = schema
 export async function mountOffboardingProfile(ctx: Context, config: OffboardingProfileConfig,
   ownerPrincipal: string): Promise<void> {
   await ctx.inject(['storageDomain', 'workforce', 'workforceAdmission', 'residents', 'residentControls', 'org',
-    'spaceRegistry', 'agentBus', 'humanInbox', 'memory', 'sessionPersistence', 'duties', 'budget'], async (scope) => {
+    'spaceRegistry', 'agentBus', 'humanInbox', 'memory', 'sessionPersistence', 'duties', 'budget',
+    'workforceCredentialGrants'], async (scope) => {
     await registerOffboardingHost(scope, {
       factPageSize: config.factPageSize,
       logs: offboardingLogStore(scope.sessionPersistence),
@@ -40,6 +41,7 @@ export async function mountOffboardingProfile(ctx: Context, config: OffboardingP
       inbox: scope.humanInbox,
       memory: scope.memory,
       duties: scope.duties,
+      budget: scope.budget,
       spacePrincipal(resident) {
         if (scope.residents.get(resident) === undefined) throw new OffboardingFailed('resident-missing')
         return resident

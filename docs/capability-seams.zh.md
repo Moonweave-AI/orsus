@@ -361,6 +361,7 @@ flowchart LR
   svc_workforceOffboardingHost["ctx.workforceOffboardingHost<br/>Offboarding Host adapters"]
   svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
   svc_workforceCredentialGrants["ctx.workforceCredentialGrants<br/>Resident credential grants"]
+  svc_residentRevocation["ctx.residentRevocation<br/>Resident access removal"]
   svc_experiments["ctx.experiments<br/>Role experiments"]
   svc_probation["ctx.probation<br/>Probation runner"]
   svc_roleTemplates["ctx.roleTemplates<br/>Role templates"]
@@ -486,6 +487,7 @@ flowchart LR
   pkg_experimental_watchdog --> svc_watchdog
   pkg_experimental_workforce --> svc_experiments
   pkg_experimental_workforce --> svc_probation
+  pkg_experimental_workforce --> svc_residentRevocation
   pkg_experimental_workforce --> svc_roleTemplates
   pkg_experimental_workforce --> svc_scorecards
   pkg_experimental_workforce --> svc_skillPromotions
@@ -931,6 +933,7 @@ flowchart LR
 | `ctx.workforceOffboardingHost` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 由 Host 提供的端口，为离职执行生命周期、Space、记忆、总线和 Session 日志操作。 |
 | `ctx.workforceAdmission` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 离职对账期间，以及劳动力记录为离职中或已归档的常驻成员，拒绝其线程打开和职责投递。 |
 | `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 按常驻成员记录凭证名称的台账，凭证服务据此放行；离职会撤销这些行。 |
+| `ctx.residentRevocation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 封锁、排空并撤销常驻成员的各类访问权限，并在重启后重新封锁未完成的移除。 |
 | `ctx.experiments` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 在同一职责的已准入触发之间交替运行两份章程补丁或两个技能名，试验期结束后保留评分卡上的胜出版本；平局或样本无法比较时恢复开始时的章程。 |
 | `ctx.probation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 通过显式的执行提供方，在隔离尝试中让试用期常驻成员完成固定的岗位评测任务，对每次运行评分，并报告套件通过率。 |
 | `ctx.roleTemplates` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | 保存带版本的岗位模板并提供每个模板的最新版本；工作力组装器用一个模板和一张需求单组装常驻成员。 |

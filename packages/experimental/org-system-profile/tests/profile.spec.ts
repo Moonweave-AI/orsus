@@ -96,6 +96,7 @@ describe('organization system profile bundle', () => {
 
   it('holds A2A until Workforce can decide which residents it may serve', () => {
     expect(row('a2a').inject).toEqual(['workforceAdmission'])
+    expect(row('a2a').config).toMatchObject({ requireWorkforceAdmission: true })
   })
 
   it('mounts every organization page, binding Goals and Dashboards to the local or configured Space', () => {
@@ -127,7 +128,9 @@ describe('organization system profile bundle', () => {
         .toEqual({ spaceId: '$local', factPageSize: 100 })
       expect(ritualsConfig(resolved(ritualsConfig, 'rituals'))).toMatchObject({ ownerPrincipal: owner, defaultTimeZone: 'UTC' })
       expect(dutyConfig(resolved(dutyConfig, 'duty'))).toMatchObject({ triageModel: triage })
-      expect(budgetConfig(resolved(budgetConfig, 'budget'))).toEqual({ breakerWindowMinutes: 15 })
+      expect(budgetConfig(resolved(budgetConfig, 'budget'))).toEqual({
+        breakerWindowMinutes: 15, residentBackfill: { dailyCostLimitUsd: 5, monthlyDays: 30, breakerDailyFraction: 0.5 },
+      })
       expect(agentBusConfig(resolved(agentBusConfig, 'agent-bus')))
         .toEqual({ maxHop: 6, perThreadTokenBudget: 200_000, perPairMessagesPerHour: 30 })
     })

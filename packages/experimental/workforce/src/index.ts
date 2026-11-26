@@ -25,6 +25,9 @@ import { experimentDomainSpec } from './experiments-schema.ts'
 import { requisitionDomainSpec, workforceProbationMigration, workforceRecordDomainSpec, workforceReviewSessionDomainSpec } from './schema.ts'
 import { registerOffboarding } from './offboarding.ts'
 import { mountOffboardingProfile, OffboardingProfileConfig } from './offboarding-profile.ts'
+import { openCredentialGrants, type OpenedCredentialGrants } from './credential-access.ts'
+import { mountResidentRevocation } from './revocation-host.ts'
+import type { ResidentRevocationService } from './revocation.ts'
 import { ScorecardProvider } from './scorecard.ts'
 import { scorecardDomainSpec } from './scorecard-schema.ts'
 import type { ScorecardService } from './scorecard-types.ts'
@@ -62,6 +65,8 @@ export * from './offboarding-schema.ts'
 export * from './offboarding-handoffs.ts'
 export * from './offboarding-host.ts'
 export * from './credential-grants.ts'
+export * from './revocation.ts'
+export { pendingOffboardings } from './offboarding-pending.ts'
 export * from './schema.ts'
 export * from './scorecard-types.ts'
 export * from './scorecard-errors.ts'
@@ -69,7 +74,7 @@ export * from './scorecard-schema.ts'
 export { ScorecardProvider } from './scorecard.ts'
 export type { ScorecardLimits, ScorecardProviderOptions } from './scorecard.ts'
 export { WorkforceAdmission } from './admission.ts'
-export { installCredentialAccess } from './credential-access.ts'
+export { installCredentialAccess, openCredentialGrants, type OpenedCredentialGrants } from './credential-access.ts'
 export { WorkforceProvider } from './service.ts'
 export * from './assembly-types.ts'
 export * from './assembly-errors.ts'
@@ -98,8 +103,10 @@ declare module '@moonweaveai/cordis' {
     scorecards: ScorecardService
     /** Admission precondition for workforce reconciliation and offboarding or archived records. */
     workforceAdmission: WorkforceAdmission
-    /** Credential grants for residents. Present after the offboarding host publishes its ledger. */
+    /** Credential grants for residents. Workforce publishes the ledger and enforces it on every credential access. */
     workforceCredentialGrants: ResidentCredentialGrants
+    /** Access removal, present while duties, resident controls, the bus, the inbox, Space, and Session storage are. */
+    residentRevocation: ResidentRevocationService
     /** Charter and skill trials that alternate on one duty and keep the better scorecard. */
     experiments: ExperimentService
   }
@@ -294,6 +301,17 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     throw error
   }
   const admission = new WorkforceAdmission(workforce)
+  let grants: OpenedCredentialGrants
+  try {
+    grants = await openCredentialGrants(ctx, () => admission.reconciling())
+  } catch (error) {
+    await scorecardDomain.close()
+    await workforce.close()
+    await domains.reviewSessions.close()
+    await domains.record.close()
+    await domains.requisition.close()
+    throw error
+  }
   const dutiesAdmission = ctx.inject(['duties'], (scope) => {
     scope.effect(() => scope.duties.registerLifecycleAdmission(admission))
   })
@@ -322,6 +340,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
   } catch (error) {
     await scorecards.close()
     await workforce.close()
+    await grants.domain.close()
     await scorecardDomain.close()
     await domains.reviewSessions.close()
     await domains.record.close()
@@ -347,6 +366,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
         await workforce.close()
       } finally {
         await experimentDomain.close()
+        await grants.domain.close()
         await scorecardDomain.close()
         await domains.reviewSessions.close()
         await domains.record.close()
@@ -356,6 +376,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     yield ctx.provide('workforce', workforce)
     yield ctx.provide('scorecards', scorecards)
     yield ctx.provide('workforceAdmission', admission)
+    yield ctx.provide('workforceCredentialGrants', grants.ledger)
     yield ctx.residents.registerAdmissionPrecondition(admission)
     yield () => { void dutiesAdmission.dispose() }
     yield ctx.provide('experiments', experiments)
@@ -366,6 +387,7 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
       budget: scope.budget, duties: scope.duties, residents: scope.residents,
     })
   })
+  await mountResidentRevocation(ctx)
   if (config.offboarding !== undefined) await mountOffboardingProfile(ctx, config.offboarding, config.ownerPrincipal)
   await ctx.inject(['experiments', 'duties'], (scope) => {
     return scope.duties.beforeDelivery(experimentAdmissionHook(scope.experiments))

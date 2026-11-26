@@ -235,7 +235,7 @@ describe('durable offboarding orchestration', () => {
     vi.mocked(h.budget.closeAccount).mockRejectedValueOnce(new Error('budget storage unavailable'))
     await expect(h.provider.run(h.current.record)).rejects.toMatchObject({ stage: 'budget-close' })
     h.current.record = assembly(h.current.record, approval)
-    vi.mocked(h.budget.accountFor).mockReturnValueOnce(undefined)
+    vi.spyOn(h.budget, 'ensureResidentAccount').mockResolvedValueOnce(undefined)
     await expect(h.provider.reassemble(h.current.record, approval)).rejects.toMatchObject({ stage: 'budget-reopen' })
     vi.mocked(h.budget.reopenAccount).mockRejectedValueOnce(new Error('budget storage unavailable'))
     await expect(h.provider.reassemble(h.current.record, approval)).rejects.toMatchObject({ stage: 'budget-reopen' })

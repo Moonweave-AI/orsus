@@ -5,7 +5,7 @@
 
 import type { Branded } from '@moonweaveai/dsh-brand'
 import { brandString } from '@moonweaveai/dsh-brand'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type { ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import type { SessionId } from '@moonweaveai/dsh-session'
 
 /** Identifies one budget account across restarts. */
@@ -65,6 +65,16 @@ export interface BudgetAccountInput {
   readonly monthly: number
   /** Breaker threshold in micros. */
   readonly breakerRate: number
+}
+
+/** Terms of an account created for a resident that has none. */
+export interface ResidentAccountTerms {
+  /** Daily cap in US dollars for a resident whose charter names no daily cost limit. */
+  readonly dailyCostLimitUsd: number
+  /** The monthly cap is the daily cap times this many days. */
+  readonly monthlyDays: number
+  /** The breaker threshold is the daily cap times this fraction. */
+  readonly breakerDailyFraction: number
 }
 
 /** One ledger row. Amounts are non-negative safe integers. */
@@ -178,6 +188,24 @@ export interface BudgetService {
    * @throws BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_ACCOUNT_NOT_FOUND`, or `BUDGET_CLOSED`.
    */
   assertAdmissible(id: BudgetAccountId): void
+
+  /**
+   * Why a resident may not start work or spend on a model. A resident needs its own account, open to spending.
+   * Circle and project accounts are checked per turn and are not required to exist.
+   * @param residentId - resident that would be admitted.
+   * @returns the refusal reason, including when the service has stopped, or undefined when the account is open.
+   */
+  admissionRefusal(residentId: ResidentId): string | undefined
+
+  /**
+   * Return the resident's account, creating it from the configured backfill terms when it has none. An existing
+   * account, open or closed, is returned unchanged. A charter daily cost limit overrides the configured daily cap.
+   * @param resident - resident that needs an account.
+   * @returns the account, or `undefined` when it has none and no backfill terms are configured.
+   * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+   * @throws BudgetError `BUDGET_INPUT_INVALID` when the resulting amounts are unusable.
+   */
+  ensureResidentAccount(resident: Pick<ResidentView, 'id' | 'charter'>): Promise<BudgetAccount | undefined>
 
   /**
    * Read one account.

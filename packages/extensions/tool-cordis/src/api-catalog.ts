@@ -951,6 +951,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_ACCOUNT_NOT_FOUND`, or `BUDGET_CLOSED`.'],
       },
       {
+        signature: 'admissionRefusal(residentId: ResidentId): string | undefined',
+        description: 'Why a resident may not start work or spend on a model. A resident needs its own account, open to spending. Circle and project accounts are checked per turn and are not required to exist.',
+        parameters: [{ name: 'residentId', description: 'resident that would be admitted.' }],
+        returns: 'the refusal reason, including when the service has stopped, or undefined when the account is open.',
+      },
+      {
+        signature: 'ensureResidentAccount(resident: Pick<ResidentView, \'id\' | \'charter\'>): Promise<BudgetAccount | undefined>',
+        description: 'Return the resident\'s account, creating it from the configured backfill terms when it has none. An existing account, open or closed, is returned unchanged. A charter daily cost limit overrides the configured daily cap.',
+        parameters: [{ name: 'resident', description: 'resident that needs an account.' }],
+        returns: 'the account, or `undefined` when it has none and no backfill terms are configured.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.', 'BudgetError `BUDGET_INPUT_INVALID` when the resulting amounts are unusable.'],
+      },
+      {
         signature: 'getAccount(id: BudgetAccountId): BudgetAccount | undefined',
         description: 'Read one account.',
         parameters: [{ name: 'id', description: 'account to read.' }],
@@ -4240,6 +4253,29 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'the resident, fact, reason, and the Session and event that carried the request.' }],
         returns: 'the identity of the recorded or already pending request.',
         throws: ['{MemoryError} `MEMORY_FORBIDDEN` when the Session does not belong to the non-archived resident, `MEMORY_FACT_NOT_FOUND` when the fact is missing, foreign, or inactive, or `MEMORY_INVALID_REQUEST` when this provider is closing or there is no capable memory service.'],
+      },
+    ],
+  },
+  {
+    key: 'residentRevocation',
+    summary: 'Access removal and its restart reconciliation.',
+    description: 'Access removal and its restart reconciliation.',
+    methods: [
+      {
+        signature: 'freezeAndDrain(resident: ResidentId, owner: OffboardingFenceOwner, proceed?: () => void): Promise<void>',
+        description: 'Freeze the resident\'s admissions durably, drain its writers, then flush Session logs.',
+        parameters: [{ name: 'resident', description: 'identity to exclude.' }, { name: 'owner', description: 'approval request that owns the fence.' }, { name: 'proceed', description: 'rechecked between steps; throw to stop before the next one.' }],
+      },
+      {
+        signature: 'revoke(resident: ResidentId, scopeApproval: () => ApprovalRef, proceed?: () => void): Promise<void>',
+        description: 'Revoke credential grants, bus participation, pending inbox approvals, charter scopes, Space page grants, and Space membership, in that order. A failure leaves earlier removals in place.',
+        parameters: [{ name: 'resident', description: 'identity whose access to remove.' }, { name: 'scopeApproval', description: 'read only while the charter still holds scopes; the human approval that clears them.' }, { name: 'proceed', description: 'rechecked between steps; throw to stop before the next one.' }],
+        throws: ['RevocationResidentMissing when the resident is not stored after the first three revocations.'],
+      },
+      {
+        signature: 'reconcile(pending: Iterable<PendingRevocation>, proceed?: () => void): Promise<void>',
+        description: 'Pause duties and freeze admissions again for each unfinished removal. Workforce admission, when present, refuses every resident until this settles. The first failure stops the pass and leaves later entries untouched.',
+        parameters: [{ name: 'pending', description: 'unfinished removals, read lazily so that reading one may itself fail.' }, { name: 'proceed', description: 'rechecked between steps; throw to stop before the next one.' }],
       },
     ],
   },
@@ -14088,6 +14124,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PendingModule',
     declaration: 'export interface PendingModule {\n    url: string;\n    reason: \'host-module\' | \'unmanaged-plugin\' | \'module-comparison\';\n}',
+  },
+  {
+    name: 'PendingRevocation',
+    declaration: 'export interface PendingRevocation {\n    readonly residentId: ResidentId;\n    readonly owner: OffboardingFenceOwner;\n    readonly principal: string;\n    readonly reason: string;\n}',
   },
   {
     name: 'PermissionCatalog',

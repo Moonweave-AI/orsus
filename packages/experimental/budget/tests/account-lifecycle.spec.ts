@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { agentEvents } from '@moonweaveai/dsh-agent'
 import { mountAgentLoopTestHarness } from '@moonweaveai/dsh-agent-loop-testkit'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
-import { SessionId } from '@moonweaveai/dsh-session'
+import { Session, SessionId } from '@moonweaveai/dsh-session'
 import { BudgetAccountId, budgetAccountDomainSpec, BudgetServiceImpl, budgetEntryDomainSpec } from '../src/index.ts'
 import { mountBudget, openLedger, stop } from './harness.ts'
 
@@ -51,7 +51,7 @@ describe('budget account closure', () => {
       await expect(h.service.closeAccount(id)).rejects.toMatchObject({ code: 'BUDGET_CLOSED' })
       await expect(h.service.reopenAccount(id)).rejects.toMatchObject({ code: 'BUDGET_CLOSED' })
       expect(() => h.service.assertAdmissible(id)).toThrow(expect.objectContaining({ code: 'BUDGET_CLOSED' }))
-      expect(() => h.service.admitSession(SessionId('stopped'), 1))
+      expect(() => { h.service.admitSession(Session.create(SessionId('stopped')), 1) })
         .toThrow(expect.objectContaining({ code: 'BUDGET_CLOSED' }))
     } finally {
       await h.ctx.fiber.dispose()
@@ -67,7 +67,7 @@ describe('budget account closure', () => {
       }, async () => ({ kind: 'enter' as const, messages: [] }))
       await expect(enter()).resolves.toEqual({ kind: 'enter', messages: [] })
       h.bindings.set(agent.session.id, ResidentId('resident-1'))
-      await expect(enter()).resolves.toEqual({ kind: 'enter', messages: [] })
+      await expect(enter()).rejects.toMatchObject({ code: 'BUDGET_ACCOUNT_REQUIRED' })
       await h.ctx.budget.createAccount(input)
       await expect(enter()).resolves.toEqual({ kind: 'enter', messages: [] })
       await h.ctx.budget.closeAccount(id)

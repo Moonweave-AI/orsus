@@ -137,7 +137,7 @@ type OffboardingCheckpoint =
 export interface OffboardingOptions {
   readonly workforce: Pick<WorkforceService, 'registerOffboarder' | 'record'>
   readonly residents: Pick<ResidentService, 'archive' | 'get' | 'reactivate'>
-  readonly budget: Pick<BudgetService, 'accountFor' | 'closeAccount' | 'reopenAccount'>
+  readonly budget: Pick<BudgetService, 'accountFor' | 'closeAccount' | 'reopenAccount' | 'ensureResidentAccount'>
   readonly duties: Pick<DutyService, 'pause' | 'resume'>
   readonly host: OffboardingHost
 }
@@ -340,10 +340,11 @@ export class WorkforceOffboarding {
         await host.freezeAndDrain(record.residentId, fence)
         this.assertRunning()
         stage = 'reactivate'
-        await residents.reactivate(record.residentId, { approvedBy: residentApproval(approval), reason: 'approved workforce rehire' })
+        const restored = await residents.reactivate(record.residentId,
+          { approvedBy: residentApproval(approval), reason: 'approved workforce rehire' })
         this.assertRunning()
         stage = 'budget-reopen'
-        const account = this.options.budget.accountFor({ kind: 'resident', ref: record.residentId })
+        const account = await this.options.budget.ensureResidentAccount(restored)
         if (account === undefined) throw new OffboardingFailed('budget-account-missing')
         await this.options.budget.reopenAccount(account.id)
         this.assertRunning()

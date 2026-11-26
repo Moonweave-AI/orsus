@@ -260,6 +260,9 @@ it('notifies through a keyed handoff and rejects invalid persisted inventory or 
   await expect(h.host.notifyHandoff('key', task, resident, { kind: 'human', principal: 'owner' }))
     .rejects.toMatchObject({ stage: 'resident-missing' })
   await expect(h.host.revoke('key', resident)).rejects.toMatchObject({ stage: 'resident-missing' })
+  await expect(h.host.approveFreshGrants('key', resident, {
+    kind: 'human', principal: 'owner', requestId: 'rehire', at: new Date(0),
+  })).rejects.toMatchObject({ stage: 'resident-missing' })
 })
 
 it('requires the offboarding approval before removing charter scopes and explicit approval for new memberships', async () => {
@@ -567,6 +570,18 @@ it('freezes residents left in offboarding before the host is published', async (
   expect(h.services.duties.pause).toHaveBeenCalledTimes(1)
 })
 
+it('refuses an agent successor that budget does not admit', async () => {
+  const h = await fixture()
+  const successor: MemberRef = { kind: 'agent', resident: ResidentId('successor') }
+  vi.mocked(h.services.org.coordinatorOf).mockReturnValue(successor)
+  let refusal: string | undefined = 'Resident has no budget account.'
+  const host = new ServiceOffboardingHost({ ...h.services, budget: { admissionRefusal: () => refusal },
+    destination: vi.fn(() => ({ actor: 'owner', librarian: 'owner', spaceId: h.root.id, handoffThread: ThreadId('handoff') })) })
+  await expect(host.successor(record)).rejects.toMatchObject({ stage: 'successor-inactive' })
+  refusal = undefined
+  await expect(host.successor(record)).resolves.toEqual(successor)
+})
+
 it('refuses resident credential reads while startup reconciliation is pending and allows them after', async () => {
   const h = await fixture()
   await h.domain.close()
@@ -574,7 +589,7 @@ it('refuses resident credential reads while startup reconciliation is pending an
   const admission = new WorkforceAdmission({ record: () => undefined, assembling: () => false })
   h.ctx.provide('workforceAdmission', admission)
   const credentials = new MemoryCredentials(h.ctx, { VAULT_API: 'secret' })
-  h.ctx.provide('agents', { currentInitiator: () => ({ id: 'session' }) } as never)
+  h.ctx.provide('agents', { currentInitiator: () => ({ id: 'session', session: { header: { id: 'session' } } }) } as never)
   h.ctx.provide('residentBindings', { boundResidentId: () => resident } as never)
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()

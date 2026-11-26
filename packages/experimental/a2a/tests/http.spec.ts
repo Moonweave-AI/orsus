@@ -183,6 +183,38 @@ describe('plugin lifecycle', () => {
     expect(await send()).toHaveProperty('result')
   })
 
+  it('refuses every exposed resident while required Workforce admission is not mounted', async () => {
+    const h = await setup({ a2a: { requireWorkforceAdmission: true } })
+    const gateway = h.runtime!.gateway!
+    const send = () => gateway.dispatch({ id: 'alice' }, 'ada', rpc('SendMessage', { message: userMessage('m1', 'hello') }))
+    expect(gateway.agentCard('ada')).toBeUndefined()
+    expect(await send()).toHaveProperty('error')
+    expect(h.followups).toEqual([])
+    let refusal: string | undefined = 'Resident workforce state is probation.'
+    h.ctx.provide('workforceAdmission', {
+      refusal: () => refusal, reconciling: () => false,
+    } as Partial<Context['workforceAdmission']> as Context['workforceAdmission'])
+    expect(gateway.agentCard('ada')).toBeUndefined()
+    refusal = undefined
+    expect(await send()).toHaveProperty('result')
+  })
+
+  it('requires Workforce admission unless the deployment turns the requirement off', async () => {
+    const { Config } = await import('../src/index.ts')
+    expect(Config({}).requireWorkforceAdmission).toBe(true)
+  })
+
+  it('refuses a resident that budget does not admit', async () => {
+    let refusal: string | undefined = 'Resident has no budget account.'
+    const h = await setup({ before: (harness) => {
+      harness.ctx.provide('budget', { admissionRefusal: () => refusal } as Partial<Context['budget']> as Context['budget'])
+    }, a2a: { server: { port: 0, publicUrl: 'https://agents.example.com' } } })
+    const gateway = h.runtime!.gateway!
+    expect(gateway.agentCard('ada')).toBeUndefined()
+    refusal = undefined
+    expect(gateway.agentCard('ada')).toBeDefined()
+  })
+
   it('fails at load for an unusable signing key', async () => {
     await expect(setup({ a2a: { residents: [{ id: 'ada' }], callers: CALLERS, server: { port: 0, publicUrl: 'https://agents.example.com' }, cardSigning: { keyId: 'k', privateKeyFile: '/no/such/key.pem' } } })).rejects.toThrow(/cannot be read/)
   })
@@ -207,7 +239,9 @@ describe('module entry', () => {
     expect(typeof h.ctx.a2aPeers.getTask).toBe('function')
     expect(Context).toBeDefined()
     const served = await setup({ a2a: false })
-    await served.ctx.plugin({ name: module.name, inject: module.inject, Config: module.Config, apply: module.apply }, module.Config({ residents: [{ id: 'ada' }], callers: CALLERS, server: { port: 0, publicUrl: 'https://agents.example.com' } }))
+    await served.ctx.plugin({ name: module.name, inject: module.inject, Config: module.Config, apply: module.apply }, module.Config({
+      requireWorkforceAdmission: false, residents: [{ id: 'ada' }], callers: CALLERS, server: { port: 0, publicUrl: 'https://agents.example.com' },
+    }))
     expect(typeof served.ctx.a2aPeers.getTask).toBe('function')
     await served.ctx.fiber.dispose()
   })

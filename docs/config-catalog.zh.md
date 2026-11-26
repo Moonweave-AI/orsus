@@ -1050,6 +1050,11 @@ export interface Config {
 export interface Config {
   /** Bus budget account charged for tasks. */
   readonly budgetRef: string
+  /**
+   * Serve a resident only when Workforce admission is mounted and allows it. While required and unavailable, every
+   * exposed resident is refused. Workforce is the only refusal of a resident whose probation failed or ended.
+   */
+  readonly requireWorkforceAdmission: boolean
   /** Residents served over A2A. */
   readonly residents: ExposedResident[]
   /** Authorized callers. Required when `server` is set. */
@@ -1353,13 +1358,28 @@ export interface StagehandModelConfig {
 ## `@moonweaveai/dsh-experimental-budget`
 
 - `inject`: `storageDomain` · `residentBindings` · `tokenMeter` · `sessionProjections`
-- `source`: [`packages/experimental/budget/src/index.ts:42`](../packages/experimental/budget/src/index.ts)
+- `source`: [`packages/experimental/budget/src/index.ts:43`](../packages/experimental/budget/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the budget ledger. */
 export interface Config {
   /** Minutes of spend compared with each account's `breakerRate`. */
   breakerWindowMinutes: number
+  /**
+   * Terms of the accounts created at startup for unarchived residents that have none, and at rehire. Absent, no
+   * account is created and a resident without one is refused.
+   */
+  residentBackfill?: ResidentAccountTerms | undefined
+}
+
+/** Terms of an account created for a resident that has none. */
+export interface ResidentAccountTerms {
+  /** Daily cap in US dollars for a resident whose charter names no daily cost limit. */
+  readonly dailyCostLimitUsd: number
+  /** The monthly cap is the daily cap times this many days. */
+  readonly monthlyDays: number
+  /** The breaker threshold is the daily cap times this fraction. */
+  readonly breakerDailyFraction: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-budget -->
@@ -2600,7 +2620,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-workforce`
 
 - `inject`: `storageDomain` · `humanInbox` · `org` · `residents`
-- `source`: [`packages/experimental/workforce/src/index.ts:115`](../packages/experimental/workforce/src/index.ts)
+- `source`: [`packages/experimental/workforce/src/index.ts:122`](../packages/experimental/workforce/src/index.ts)
 
 ```ts config-catalog
 /** Configuration of the workforce plugin. */

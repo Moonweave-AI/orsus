@@ -55,6 +55,24 @@ reopenAccount(id: BudgetAccountId): Promise<BudgetAccount>
 assertAdmissible(id: BudgetAccountId): void
 
 /**
+ * Why a resident may not start work or spend on a model. A resident needs its own account, open to spending.
+ * Circle and project accounts are checked per turn and are not required to exist.
+ * @param residentId - resident that would be admitted.
+ * @returns the refusal reason, including when the service has stopped, or undefined when the account is open.
+ */
+admissionRefusal(residentId: ResidentId): string | undefined
+
+/**
+ * Return the resident's account, creating it from the configured backfill terms when it has none. An existing
+ * account, open or closed, is returned unchanged. A charter daily cost limit overrides the configured daily cap.
+ * @param resident - resident that needs an account.
+ * @returns the account, or `undefined` when it has none and no backfill terms are configured.
+ * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+ * @throws BudgetError `BUDGET_INPUT_INVALID` when the resulting amounts are unusable.
+ */
+ensureResidentAccount(resident: Pick<ResidentView, 'id' | 'charter'>): Promise<BudgetAccount | undefined>
+
+/**
  * Read one account.
  * @param id - account to read.
  * @returns the account, or `undefined` when none has that id.
@@ -142,7 +160,7 @@ registerAttribution(source: BudgetAttribution): () => void
 entries(id: BudgetAccountId): readonly BudgetEntry[]
 ```
 
-Types: [SessionId](core.md)
+Types: [ResidentId](resident.md) · [ResidentView](resident.md) · [SessionId](core.md)
 
 Source: [`packages/experimental/budget/src/types.ts`](../../packages/experimental/budget/src/types.ts)
 <!-- END GENERATED cordis-surface -->

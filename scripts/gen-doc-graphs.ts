@@ -1174,6 +1174,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Ledger of per-resident credential names that the credential service consults; offboarding revokes the rows.',
   },
   {
+    key: 'residentRevocation',
+    pkg: 'experimental-workforce',
+    title: 'Resident access removal',
+    mode: 'core',
+    note: 'Fences, drains, and revokes every kind of resident access, and fences unfinished removals again after a restart.',
+  },
+  {
     key: 'experiments',
     pkg: 'experimental-workforce',
     title: 'Role experiments',

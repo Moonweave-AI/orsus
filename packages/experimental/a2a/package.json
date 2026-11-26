@@ -40,6 +40,7 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-storage-domain": "workspace:*"
@@ -50,6 +51,7 @@
     "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
     "@moonweaveai/dsh-experimental-agent-bus": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
+    "@moonweaveai/dsh-experimental-budget": "workspace:*",
     "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-workforce": "workspace:*",
@@ -61,6 +63,9 @@
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-workforce": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-experimental-budget": {
       "optional": true
     }
   }
