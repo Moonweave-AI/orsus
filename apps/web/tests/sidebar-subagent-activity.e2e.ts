@@ -136,13 +136,13 @@ describe('web e2e: sidebar subagent activity', () => {
 
   it('pins a running descendant on its visible idle owner row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-subagent-activity'))
-    const sidebar = page.getByRole('tree', { name: 'Sessions' })
+    const sidebar = page.getByRole('tree', { name: 'Work sessions' })
     const ownerRow = sidebar.getByRole('treeitem', { name: /1 subagent running Delegate a background job/ })
     await ownerRow.waitFor({ timeout: 10_000 })
     expect(parentHandle.agent.status).toBe('idle')
     await compareOrRefreshGolden(
       RUNNING_OWNER_EXPECTED,
-      await captureStableAria(page, '[role="tree"][aria-label="Sessions"]', scaffold.workspaceCwd),
+      await captureStableAria(page, '[role="tree"][aria-label="Work sessions"]', scaffold.workspaceCwd),
       MODE,
     )
     expect(await ownerRow.locator('[data-state="ongoing"]').count()).toBe(1)

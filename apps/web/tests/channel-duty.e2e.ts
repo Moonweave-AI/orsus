@@ -145,7 +145,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
   await login.getByRole('button', { name: 'Sign in', exact: true }).click()
   await bound
   await login.waitFor({ state: 'detached' })
-  await page.getByRole('button', { name: 'Chat', exact: true }).click()
+  await page.getByRole('button', { name: 'Messages', exact: true }).click()
   const channels = page.getByRole('navigation', { name: 'Channels', exact: true })
   const openChannel = channels.getByRole('button', { name: `Open ${space.title}`, exact: true })
   await openChannel.click()
@@ -315,7 +315,7 @@ it.skipIf(webSnapshotMode() === 'record')('operates channel runs, rejects a tool
   await supervisorPage.goto(host.authenticatedUrl, { waitUntil: 'domcontentloaded', timeout: 45_000 })
   await signInSpaceMember(supervisorPage, { space: space.title, name: supervisorName, password, bindPeer: true })
   const panels = supervisorPage.getByRole('navigation', { name: 'Global panels', exact: true })
-  await panels.getByRole('button', { name: 'Chat', exact: true }).click()
+  await panels.getByRole('button', { name: 'Messages', exact: true }).click()
   await supervisorPage.getByRole('button', { name: `Open ${approvalChannelName}`, exact: true }).click()
   await expect.poll(() => watchingApprovals, { timeout: 15_000 }).toBe(true)
   await channels.getByRole('button', { name: 'Refresh', exact: true }).click()

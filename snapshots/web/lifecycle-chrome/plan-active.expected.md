@@ -5,11 +5,11 @@
   - button "Automations"
   - button "Plugins"
 - text: Workspaces
-- button "Search sessions"
-- textbox "Search session names"
+- button "Search work sessions"
+- textbox "Search work session names"
 - button "View options"
 - button "Add workspace"
-- tree "Sessions":
+- tree "Work sessions":
   - treeitem "workspace" [expanded]
   - treeitem "New Session" [selected]
 - button "Account menu": More

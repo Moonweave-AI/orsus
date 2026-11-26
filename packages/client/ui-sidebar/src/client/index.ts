@@ -16,6 +16,7 @@ import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
 import { installJumpShortcuts } from './jump-shortcuts.ts'
 import { arrangeNavigation } from './navigation.ts'
+import { createGroupFolds } from './fold-state.ts'
 import { en, zh, type SidebarKey } from './locales.ts'
 
 export type {
@@ -92,23 +93,10 @@ export function apply(ctx: ClientContext): void {
 
   const selectPanel: SidebarRootInjected['selectPanel'] = (id) => {
     if (id === 'plugins' || id === 'schedules') ctx.get('productAnalytics')?.track('sidebar_menu_click', { menu_name: id === 'plugins' ? 'plugin' : 'cron' })
-    const trail = ctx.get('navigationTrail')
-    const alreadyOpen = trail !== undefined && ctx.layout.panelInfo.getSnapshot().activePanelId === id
+    // Panels without a breadcrumb source still record a history trail; a destination
+    // chosen here starts that history over.
+    if (ctx.layout.panelInfo.getSnapshot().activePanelId !== id) ctx.get('navigationTrail')?.clear()
     ctx.layout.selectPanel(id)
-    if (trail === undefined || alreadyOpen) return
-    const owner = ctx.slots.entriesOfSlot('main').find(entry => entry.options.key === id)
-    const panel = panels.getSnapshot().find(panel => panel.id === id)
-    trail.clear()
-    trail.visit({
-      id: `panel:${id}`,
-      label: panel?.label ?? id,
-      restore: () => {
-        if (ctx.slots.entriesOfSlot('main').find(entry => entry.options.key === id) !== owner || owner === undefined) {
-          throw new Error(`Panel "${id}" is no longer available`)
-        }
-        ctx.layout.selectPanel(id)
-      },
-    })
   }
   let icons: Parameters<NonNullable<SidebarRootInjected['attachIconRenderer']>>[0] | undefined
   ctx.effect(() => ctx.provide('sidebarNavigation', {
@@ -116,6 +104,7 @@ export function apply(ctx: ClientContext): void {
     selectPanel,
     renderIcon: (id, size, active) => icons?.('sidebar.panellist', { size, active }, { only: id }),
   }), 'ui-sidebar: navigation catalog')
+  const folds = createGroupFolds()
   const injectProps = (): SidebarRootInjected => ({
     startSession: (workspaceId) => { workspaceNavigation.startSession(workspaceId) },
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
@@ -124,7 +113,8 @@ export function apply(ctx: ClientContext): void {
       icons = render
       return () => { if (icons === render) icons = undefined }
     },
-    hooks: { panels, shortcuts: ctx.shortcuts.catalog },
+    setGroupFolded: (id, folded) => { folds.setFolded(id, folded) },
+    hooks: { panels, shortcuts: ctx.shortcuts.catalog, foldedGroups: folds.folded },
   })
   ctx.effect(() => installJumpShortcuts(panels, ctx.shortcuts, selectPanel), 'ui-sidebar: jump shortcuts')
   ctx.slots.inject('sidebar', () => ctx.slots.register({

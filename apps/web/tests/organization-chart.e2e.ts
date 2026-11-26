@@ -58,9 +58,9 @@ it('shows the bound owner’s chart and withdraws a loaded chart when membership
       const shown = page.getByRole('button', { name: `View ${circle.name}`, exact: true })
       const openChart = async (page: Page): Promise<void> => {
         const panels = page.getByRole('navigation', { name: 'Global panels', exact: true })
-        const group = panels.getByRole('button', { name: 'Organization', exact: true })
+        const group = panels.getByRole('button', { name: 'Workspace', exact: true })
         if (await group.count() && await group.getAttribute('aria-expanded') === 'false') await group.click()
-        await panels.getByRole('button', { name: 'Org chart', exact: true }).click()
+        await panels.getByRole('button', { name: 'Org and agents', exact: true }).click()
       }
       await login(page, ownerName)
       await openChart(page)
@@ -70,8 +70,7 @@ it('shows the bound owner’s chart and withdraws a loaded chart when membership
       await page.getByRole('heading', { name: 'Which agent do you need?', exact: true }).waitFor()
       const draft = page.locator('[data-composer-input]').first()
       await expect.poll(() => draft.innerText()).toContain('Help me hire an agent for Release planner in Private engineering circle.')
-      await page.getByRole('navigation', { name: 'Navigation path', exact: true })
-        .getByRole('button', { name: 'Workforce', exact: true }).click()
+      await page.getByRole('button', { name: 'Return to Workforce', exact: true }).click()
       await page.getByRole('heading', { name: 'Workforce', exact: true }).waitFor()
       await page.getByRole('tab', { name: /^Hiring(?:\s*0)?$/u, selected: true }).waitFor()
       await openChart(page)

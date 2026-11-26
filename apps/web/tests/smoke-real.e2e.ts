@@ -786,7 +786,7 @@ describe.skipIf(!process.env.CANTILUNE_API_KEY || notReady.length > 0)('web smok
       { expected: durableTitle, product: productTitle },
       { timeout: 15_000 },
     )
-    const sessionTree = page.getByRole('tree', { name: 'Sessions' })
+    const sessionTree = page.getByRole('tree', { name: 'Work sessions' })
     const projectRow = sessionTree.getByRole('treeitem').first()
     if (await projectRow.getAttribute('aria-expanded') === 'false') await projectRow.click()
     await Promise.all([

@@ -56,7 +56,7 @@ interface ListMetrics {
  */
 function measureList(page: Page): Promise<ListMetrics> {
   return page.evaluate(() => {
-    const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Sessions"]')
+    const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Work sessions"]')
     if (list === null) throw new Error('sidebar session list not in the DOM')
     const scrollport = list.closest<HTMLElement>('[data-sidebar-scroll]')
     if (scrollport === null) throw new Error('sidebar navigation scrollport not in the DOM')
@@ -129,7 +129,7 @@ function measureList(page: Page): Promise<ListMetrics> {
  */
 function measureRowInset(page: Page): Promise<Pick<ListMetrics, 'overflows' | 'rowEdgeInset'>> {
   return page.evaluate(() => {
-    const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Sessions"]')
+    const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Work sessions"]')
     if (list === null) throw new Error('sidebar session list not in the DOM')
     const scrollport = list.closest<HTMLElement>('[data-sidebar-scroll]')
     if (scrollport === null) throw new Error('sidebar navigation scrollport not in the DOM')
@@ -216,7 +216,7 @@ function renderGeometry(light: PaletteMetrics, dark: PaletteMetrics): string {
  */
 function resolveThumb(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Sessions"]')
+    const list = document.querySelector<HTMLElement>('[role="tree"][aria-label="Work sessions"]')
     if (list === null) throw new Error('sidebar session list not in the DOM')
     const probe = document.createElement('span')
     probe.style.color = 'var(--dsh-scrollbar-thumb)'
@@ -260,7 +260,7 @@ async function pointAt(page: Page, where: 'list' | 'away'): Promise<void> {
 async function expandSeededSessions(page: Page): Promise<void> {
   const bucket = page.getByText('Ungrouped', { exact: true }).locator('..').locator('..')
   await bucket.waitFor({ timeout: 15_000 })
-  const rows = page.locator('[role="tree"][aria-label="Sessions"] [role="treeitem"]')
+  const rows = page.locator('[role="tree"][aria-label="Work sessions"] [role="treeitem"]')
   const deadline = Date.now() + 30_000
   for (;;) {
     if (await bucket.getAttribute('aria-expanded') !== 'true') {
@@ -335,11 +335,11 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
   it('scrolls navigation and sessions together while keeping the top controls and footer fixed', async () => {
     const scrollport = page.locator('[data-sidebar-scroll]')
     const nav = scrollport.locator('[data-sidebar-nav]')
-    const sessions = scrollport.getByRole('tree', { name: 'Sessions' })
+    const sessions = scrollport.getByRole('tree', { name: 'Work sessions' })
     const bounds = () => scrollport.evaluate((element) => {
       const shell = element.parentElement
       const nav = element.querySelector('[data-sidebar-nav]')
-      const tree = element.querySelector('[role="tree"][aria-label="Sessions"]')
+      const tree = element.querySelector('[role="tree"][aria-label="Work sessions"]')
       const controls = shell?.firstElementChild
       const footer = shell?.lastElementChild
       if (nav == null || tree == null || controls == null || footer == null) throw new Error('Sidebar geometry is incomplete')

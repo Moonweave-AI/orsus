@@ -27,7 +27,7 @@ import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { writeClipboard } from '@moonweaveai/dsh-client-ui-primitives'
 import type { HostObservable, SnapshotSelectorHook } from '@moonweaveai/dsh-client-ui-slots'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
-import type { MainPanelId, NavigationDestination } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
 // Type-only: pulls the Controller service merges.
 import type {} from '@moonweaveai/dsh-api-session-controller/client'
 import type {} from '@moonweaveai/dsh-api-workspace-controller/client'
@@ -44,6 +44,7 @@ import {
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
 } from './contract/slots.ts'
+import { workSessionBreadcrumbs } from './breadcrumbs.ts'
 import { installWorkspaceShortcuts } from './shortcuts.ts'
 import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
@@ -109,7 +110,8 @@ const MANAGER_PANEL = 'sessions' as MainPanelId
  * declaration through `slots.inject()` instead of assuming order.
  */
 export const inject = [
-  'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'layout', 'shortcuts', 'remoteAccess',
+  'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'layout', 'breadcrumbs', 'shortcuts',
+  'remoteAccess',
 ]
 
 /**
@@ -144,18 +146,22 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-workspace: dictionaries')
   const shortcutControls = uiWorkspace.shortcutControls
   const managerFilter = createSnapshotStore<ReturnType<SessionManagerInjected['hooks']['managerFilter']['getSnapshot']>>({ scope: 'all', query: '' })
-  const managerDestination = (): NavigationDestination => ({
-    id: `panel:${MANAGER_PANEL}`,
-    label: ctx.locale.bind(NS)('section.sessions'),
-    restore: () => { ctx.layout.selectPanel(MANAGER_PANEL) },
-  })
   const openSessionManager = (): void => {
-    if (ctx.layout.panelInfo.getSnapshot().activePanelId === MANAGER_PANEL) return
-    ctx.layout.selectPanel(MANAGER_PANEL)
-    const trail = ctx.get('navigationTrail')
-    trail?.clear()
-    trail?.visit(managerDestination())
+    if (ctx.layout.panelInfo.getSnapshot().activePanelId !== MANAGER_PANEL) ctx.layout.selectPanel(MANAGER_PANEL)
   }
+  ctx.effect(function* () {
+    const t = ctx.locale.bind(NS)
+    const paths = workSessionBreadcrumbs({
+      conversation: uiWorkspace.mainConversation,
+      sessions,
+      labels: () => ({ root: t('section.sessions'), newSession: t('crumbs.newSession'), untitled: t('session.untitled') }),
+      subscribeLocale: listener => ctx.locale.subscribe(listener),
+      openSessionManager,
+    })
+    yield paths.dispose
+    yield ctx.breadcrumbs.register(null, paths.conversation)
+    yield ctx.breadcrumbs.register(MANAGER_PANEL, paths.manager)
+  }, 'ui-workspace: work session paths')
 
   const searchSessions: WorkspaceBrowserInjected['searchSessions'] = async (query, signal) => {
     const result = await sessions.search(query, signal)
@@ -362,8 +368,8 @@ export function apply(ctx: Context): void {
         hooks: { ...actions.hooks, managerFilter, sessionHierarchy: uiWorkspace.sessionHierarchy },
         setManagerScope: (scope) => { managerFilter.set({ ...managerFilter.getSnapshot(), scope }) },
         setManagerQuery: (query) => { managerFilter.set({ ...managerFilter.getSnapshot(), query }) },
-        openManagedSession: (id) => { uiWorkspace.openSession(id, { source: managerDestination() }) },
-        createManagedSession: () => { uiWorkspace.startSession(undefined, { source: managerDestination() }) },
+        openManagedSession: (id) => { uiWorkspace.openSession(id) },
+        createManagedSession: () => { uiWorkspace.startSession() },
         retrySessionHierarchy: () => { uiWorkspace.sessionHierarchy.retry() },
       }
     },
@@ -418,14 +424,12 @@ export function apply(ctx: Context): void {
     name: 'conversation.header.leading', locale: NS,
     inject: (): ConversationSourceInjected => ({
       hooks: { conversationSource: uiWorkspace.conversationSource },
-      returnToSource: async (id) => {
+      returnToSource: async () => {
+        const source = uiWorkspace.conversationSource.getSnapshot()
+        if (source === undefined) return
         try {
-          const trail = ctx.get('navigationTrail')
-          const source = uiWorkspace.conversationSource.getSnapshot()
-          await trail?.returnTo(id)
-          if (trail?.getSnapshot().at(-1)?.id === id && uiWorkspace.conversationSource.getSnapshot() === source) {
-            uiWorkspace.conversationSource.set(undefined)
-          }
+          await source.restore()
+          if (uiWorkspace.conversationSource.getSnapshot() === source) uiWorkspace.conversationSource.set(undefined)
         } catch {
           notify({ kind: 'returnFailed' })
         }

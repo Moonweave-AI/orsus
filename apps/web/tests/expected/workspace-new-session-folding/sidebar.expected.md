@@ -1,4 +1,4 @@
-- tree "Sessions":
+- tree "Work sessions":
   - treeitem "{{workspace}} Workspace actions for {{workspace}} New session in {{workspace}}" [expanded]:
     - text: {{workspace}}
     - button "Workspace actions for {{workspace}}"

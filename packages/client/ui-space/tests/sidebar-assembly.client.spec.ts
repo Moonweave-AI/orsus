@@ -1448,7 +1448,6 @@ test('adds context once and reopens the retained assistant from Teams', async ({
   await expect.poll(() => web.queryAllByLabelText(en['workbench.scope'])
     .find(item => within(item).queryByRole('button', { name: en['workbench.addContext'] }) !== null)
     ?.textContent, { timeout: 5000 }).toContain('Measurement audit')
-  expect(client.ctx.navigationTrail.getSnapshot().some(entry => entry.id.startsWith(`sidebar-right:${sessionId}:`))).toBe(true)
   expect(input.state.getSnapshot()).toEqual(draft)
 
   const entry = client.ctx.slots.entries('conversation.input.dock').find(item => item.options.id === 'team-context')

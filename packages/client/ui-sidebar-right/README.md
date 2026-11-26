@@ -102,7 +102,7 @@ Two more seats extend what is already there: `sidebar.right.tab.guide` (chain) r
 
 `focusedTarget(element?)` resolves the current DOM pane and tab, including an embedding iframe; outside focus returns no page. `commandTarget(element?)` additionally allows an outside open to use the on-screen Session's active dock pane. Captures include the occurrence and navigation revision; `isTargetCurrent(target)` rejects changed Sessions, moved or reopened tabs, and intervening navigation. Focus and pointer activation remain separate from persisted layout selection.
 
-Opening or selecting a visible right-sidebar tab records its title in the app navigation trail. Explicitly closing the tab removes its crumb when the crumb is the current destination. An assistant awaiting its Session seat opens and records its tab after the seat mounts. Returning to a tab entry reveals its Session, focuses the tab or reopens it if closed, and restores its selected resource and parameters.
+While the column is drawn it holds the frame's single right side as the `dock` kind of [`ctx.rightPanel`](../ui-layout/README.md). It claims in a microtask after the column reports itself shown and releases when the column is hidden. When a side peek or sheet takes the right side, the on-screen Session's column collapses and stays collapsed until reopened; when the current holder refuses to close, the column collapses instead of opening over it. Tabs are not recorded in the app navigation trail.
 
 <a id="the-tab-domain"></a>
 ## The Tab domain

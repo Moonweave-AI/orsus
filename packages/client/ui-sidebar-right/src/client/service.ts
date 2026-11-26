@@ -138,10 +138,6 @@ export interface SidebarRightHost {
    * @param open - the synchronous operation; returns the selected pane, or `undefined` when unchanged.
    */
   readonly openWithFocus: (sessionId: SessionId, open: () => PaneId | undefined) => void
-  /** Record a visible page selection and its authorized restoration. */
-  readonly visitTab?: (sessionId: SessionId, tab: TabRecord, restore: () => void) => void
-  /** Withdraw the foreground destination for an explicitly closed tab. */
-  readonly closedTab?: (sessionId: SessionId, tabId: TabId) => void
   /**
    * Commit a keyboard/menu close and retain focus on a surviving visible pane.
    * @param sessionId - the Session whose page is closing.
@@ -409,7 +405,6 @@ export class SidebarRightController implements ISidebarRight {
     const tab = surface.layout.tabs[tabId]
     if (tab === undefined || !canCloseTab(surface, tabId)) return
     this.removeAfterCleanup(sessionId, tab, () => { actions.closeTab(sessionId, tabId) })
-    this.host.closedTab?.(sessionId, tabId)
   }
 
   private removeAfterCleanup(sessionId: SessionId, tab: TabRecord, commit: () => void): void {
@@ -466,7 +461,6 @@ export class SidebarRightController implements ISidebarRight {
       && this.mounted.getSnapshot() === sessionId
       && this.canSplitPane(sessionId, target.id)
     const commit = (): void => {
-      let settledTab: TabId | undefined
       actions.openContent(sessionId, {
         kind: claim.kind,
         contentId: claim.contentId,
@@ -477,9 +471,7 @@ export class SidebarRightController implements ISidebarRight {
         ...placement.revealIfOpened === undefined ? {} : { revealIfOpened: placement.revealIfOpened },
       }, (tabId) => {
         this.tabDomain.navigate(sessionId, tabId, { address, params })
-        settledTab = tabId
       })
-      if (settledTab !== undefined) this.visitTab(sessionId, settledTab)
     }
     const layout = surface?.layout
     const replaced = placement.replaceTab === undefined ? undefined : layout?.tabs[placement.replaceTab]
@@ -537,40 +529,13 @@ export class SidebarRightController implements ISidebarRight {
     this.focusIn(this.require().sessionId, tabId)
   }
 
-  /** Focus an adopted Session's tab and record a visible selection.
+  /** Focus an adopted Session's tab; a missing tab is left alone.
    * @param sessionId - Session owning the tab.
    * @param tabId - tab to focus.
    */
   focusIn(sessionId: SessionId, tabId: TabId): void {
     if (this.adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId]?.layout.tabs[tabId] === undefined) return
     this.actionsFor(sessionId)?.focusTab(sessionId, tabId)
-    this.visitTab(sessionId, tabId)
-  }
-
-  private visitTab(sessionId: SessionId, tabId: TabId): void {
-    if (this.host.visitTab === undefined || this.mounted.getSnapshot() !== sessionId) return
-    const tab = this.mountedSurface()?.layout.tabs[tabId]
-    if (tab === undefined) return
-    const { address, params } = this.tabDomain.occurrence(sessionId, tab).navigation.getSnapshot()
-    this.host.visitTab(sessionId, tab, () => {
-      const actions = this.actionsFor(sessionId)
-      if (actions === undefined) throw new Error(`sidebarRight: Session ${sessionId} has no active drawer`)
-      this.host.openWithFocus(sessionId, () => {
-        const layout = this.adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId]?.layout
-        if (layout?.tabs[tabId] !== undefined) {
-          actions.setExpanded(sessionId, true)
-          actions.focusTab(sessionId, tabId)
-          this.tabDomain.navigate(sessionId, tabId, { address, params })
-        } else if (address.startsWith(RESOURCE_SCHEME)) {
-          this.place(sessionId, actions, this.tabs.claim(address, tab.kind), address, {}, params)
-        } else {
-          const definition = this.tabs.get(tab.kind)
-          if (definition === undefined) throw new Error(`sidebarRight: no tab type is registered as "${tab.kind}"`)
-          this.place(sessionId, actions, tab, address, {}, params)
-        }
-        return this.mountedSurface()?.layout.activePaneId
-      })
-    })
   }
 
   /**

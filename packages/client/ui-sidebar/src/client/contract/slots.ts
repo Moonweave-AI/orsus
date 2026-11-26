@@ -12,6 +12,7 @@ import type { ObservableSnapshot } from '@moonweaveai/dsh-client-store'
 import type { WorkspaceId } from '@moonweaveai/dsh-api-workspace-controller/client'
 import type { ShortcutCatalogEntry } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import type { NavigationGroupId } from '../navigation.ts'
 
 declare module '@moonweaveai/dsh-client-ui-slots' {
   interface SlotMap {
@@ -154,8 +155,14 @@ export type SidebarRootInjected = {
    * @returns Disposer for the mounted renderer.
    */
   attachIconRenderer?: (render: PropsRenderSlots<'sidebar.panellist'>['renderSlot']) => () => void
+  /** Fold or unfold one navigation group; the choice survives a reload. */
+  setGroupFolded: (id: NavigationGroupId, folded: boolean) => void
   /** Private reactive sources bound to framework selector hooks. */
-  hooks: { panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>; shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]> }
+  hooks: {
+    panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
+    shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
+    foldedGroups: ObservableSnapshot<readonly NavigationGroupId[]>
+  }
 }
 
 /**

@@ -464,7 +464,7 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
     await hierarchy.getByRole('button', { name: `Switch subagent: ${LABEL}` }).waitFor()
     const sidebar = await captureStableAria(
       page,
-      '[role="tree"][aria-label="Sessions"]',
+      '[role="tree"][aria-label="Work sessions"]',
       scaffold.workspaceCwd,
     )
     await compareOrRefreshGolden(SIDEBAR_EXPECTED, sidebar, MODE)
@@ -594,7 +594,7 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
 
   it('opens a one-shot child as permanently read-only history', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-subagent-one-shot'))
-    const parentSession = page.getByRole('tree', { name: 'Sessions' })
+    const parentSession = page.getByRole('tree', { name: 'Work sessions' })
       .getByRole('treeitem', { name: /Ask a research subagent to/ })
     await parentSession.click()
     await page.getByRole('button', { name: '2 subagents' }).hover()
@@ -605,7 +605,7 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
 
   it('places an ordinary fork from a subagent beside its workspace-owning ancestor', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-subagent-fork'))
-    await page.getByRole('tree', { name: 'Sessions' })
+    await page.getByRole('tree', { name: 'Work sessions' })
       .getByRole('treeitem', { name: /Ask a research subagent to/ })
       .click()
     await page.getByRole('button', { name: '2 subagents' }).hover()
@@ -617,10 +617,10 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
     const forkReceipt = await (await forkResponse).json() as { result: { ok: boolean } }
     expect(forkReceipt.result).toMatchObject({ ok: true })
     await expect.poll(
-      () => page.getByRole('tree', { name: 'Sessions' }).getByRole('treeitem').count(),
+      () => page.getByRole('tree', { name: 'Work sessions' }).getByRole('treeitem').count(),
       { timeout: 15_000 },
     ).toBe(3)
-    expect(await page.getByRole('tree', { name: 'Sessions' })
+    expect(await page.getByRole('tree', { name: 'Work sessions' })
       .getByRole('treeitem', { name: 'Ungrouped', exact: true }).count()).toBe(0)
     const hierarchy = page.getByRole('navigation', { name: 'Session hierarchy' })
     // The current crumb is plain text; the fork sits at the root, so no ancestor crumb buttons remain.
@@ -628,14 +628,14 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
     expect(await hierarchy.getByRole('button').count()).toBe(0)
     await compareOrRefreshGolden(
       FORK_EXPECTED,
-      await captureStableAria(page, '[role="tree"][aria-label="Sessions"]', scaffold.workspaceCwd),
+      await captureStableAria(page, '[role="tree"][aria-label="Work sessions"]', scaffold.workspaceCwd),
       MODE,
     )
   })
 
   it('cold-resumes the original subagent while its ordinary fork stays active', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-subagent-post-fork-followup'))
-    const sessions = page.getByRole('tree', { name: 'Sessions' })
+    const sessions = page.getByRole('tree', { name: 'Work sessions' })
     await sessions.getByRole('treeitem', { name: /Ask a research subagent to/ }).click()
     await page.getByRole('button', { name: '2 subagents' }).hover()
     await page.getByRole('treeitem', { name: new RegExp(LABEL) }).click()
@@ -768,7 +768,7 @@ describe('web e2e: migration-required subagent catalog', () => {
     const model = vi.spyOn(scaffold.ctx.llm, 'stream')
     try {
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      const workspaceRow = page.getByRole('tree', { name: 'Sessions' }).getByRole('treeitem').first()
+      const workspaceRow = page.getByRole('tree', { name: 'Work sessions' }).getByRole('treeitem').first()
       await workspaceRow.click()
       await page.locator(`[data-row-key="session:${parentId}"]`).click()
       await page.getByRole('button', { name: '1 subagent', exact: true }).hover()

@@ -37,7 +37,7 @@ The command palette's New automation action opens the same Session creator as th
 
 In the combined catalog, use the switches to pause or resume active reminders. Records can send a task to its original Session immediately. A task moved to Trash can be restored from its confirmation notice.
 
-The page header keeps the title at its natural width and moves New to another line when the two no longer fit together. The action label stays on one line.
+The page header keeps the title at its natural width and moves New to another line when the two no longer fit together. The action label stays on one line. The page registers the breadcrumb **Team features > Automations** with [`ctx.breadcrumbs`](../ui-layout/README.md) and appends the open task or rule; the Automations level then returns to the list.
 
 Selecting a task from the list opens Rules; refreshing that task preserves the selected tab. Rules edits an active task's name, instruction, and run time; the edits stay in a local draft until saved, and inactive tasks remain read-only. Unmodified Left/Right arrows cycle the tabs, Home/End select the first/last tab, and keyboard focus follows the selection. The tabs do not consume these keys with Alt, Ctrl, Meta, or Shift. The linked-Session control in the detail tab strip stays available on the Rules tab, and confirmed deletion is available from either view.
 

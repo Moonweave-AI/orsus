@@ -25,8 +25,12 @@ import { SessionScheduleHover } from '../src/client/SessionScheduleHover.tsx'
 import { SessionScheduleMark } from '../src/client/SessionScheduleMark.tsx'
 import { ScheduleTurnCard, type ScheduleTurnCardInjected } from '../src/client/ScheduleTurnCard.tsx'
 import { en, NS, zh } from '../src/client/locales.ts'
+import { BreadcrumbRegistry } from '@moonweaveai/dsh-client-ui-layout/src/client/breadcrumbs.ts'
+import type { MainPanelId, PanelInfo } from '@moonweaveai/dsh-client-ui-layout/client'
 
 const Empty = () => null
+/** The frame selects the Automations page, so the registry projects this plugin's path. */
+const SCHEDULES_PANEL = 'schedules' as MainPanelId
 
 /** Raw inject face of an ambient row seat: the shared Host catalog observable. */
 interface SessionCatalogFace {
@@ -89,6 +93,7 @@ async function baseContext(
 ): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
+  ctx.provide('breadcrumbs', new BreadcrumbRegistry(createSnapshotStore<PanelInfo>({ activePanelId: SCHEDULES_PANEL })))
   new UiConversation(ctx, { binding: () => undefined } as never)
   ctx.provide('connection', { api: { settings: {} }, isLoopback: false } as never)
   ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(true) }, get: () => stubConfigForm().scope } as never)
@@ -140,7 +145,7 @@ describe('ui-schedule browser half', () => {
   it('declares only the services used by registration', () => {
     expect(inject).toEqual([
       'slots', 'locale', 'remote', 'remote.schedule', 'conversation', 'uiConversation', 'uiWorkspace', 'sessions',
-      'workspaces', 'sidebarRightTabs', 'sidebarRight',
+      'workspaces', 'sidebarRightTabs', 'sidebarRight', 'breadcrumbs',
     ])
   })
 
@@ -427,6 +432,14 @@ describe('ui-schedule browser half', () => {
     ctx.locale.setLocale('zh')
     expect(resolveSlotLabel(panel.options.label)).toBe('自动化')
     const face = injectedFace(entry, undefined as never) as TaskManagerInjected
+    const path = () => (ctx.breadcrumbs as BreadcrumbRegistry).current.getSnapshot().map(crumb => crumb.label)
+    expect(path()).toEqual(['团队功能', '自动化'])
+    const hideDetail = face.onShowDetail!({ id: 'detail', label: 'Review deployment', close: () => {} })
+    expect(path()).toEqual(['团队功能', '自动化', 'Review deployment'])
+    hideDetail()
+    ctx.locale.setLocale('en')
+    expect(path()).toEqual(['Team features', 'Automations'])
+    ctx.locale.setLocale('zh')
     expect(face.rules).toBeInstanceOf(AutomationRuleRegistry)
     expect(ctx.scheduleAutomationRules).toBe(face.rules)
     const dispose = face.hooks.catalog.subscribe(vi.fn())

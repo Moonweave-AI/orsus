@@ -23,7 +23,6 @@ import { DirectoryBrowseError, UiWorkspaceService } from '../src/client/navigati
 import { en, zh } from '../src/client/locales.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
-import { NavigationTrail } from '../../ui-layout/src/client/navigation-trail.ts'
 
 const sid = (id: string): SessionId => SessionId(id)
 const wid = (id: string): WorkspaceId => id as WorkspaceId
@@ -276,7 +275,6 @@ class FakeDirectoryPicker {
 }
 
 interface BenchOptions {
-  readonly trail?: NavigationTrail
   readonly conversation?: boolean
   readonly configureWorkspaces?: (workspaces: FakeWorkspaces) => void
   readonly workspaces?: WorkspaceSnapshot
@@ -287,7 +285,6 @@ interface BenchOptions {
 function bench(options: BenchOptions = {}) {
   const ctx = new Context()
   contexts.push(ctx)
-  if (options.trail !== undefined) ctx.provide('navigationTrail', options.trail)
   const locale = new LocaleRuntime(ctx)
   locale.setLocale('en')
   ctx.effect(() => locale.register('workspace', { en, zh }))
@@ -830,32 +827,76 @@ describe('UiWorkspaceService', () => {
     expect(b.selectPanel).toHaveBeenCalledWith(null)
   })
 
-  it('returns to the source of a contextual Conversation and drops its shortcut when another Session opens', async () => {
+  it('offers the source of a contextual Conversation and drops it when another Session opens', () => {
     const b = bench()
-    const trail = new NavigationTrail()
-    b.ctx.provide('navigationTrail', trail)
     const source = { id: 'project:17', label: 'Project', restore: vi.fn() }
     b.uiWorkspace.openSession(sid('from-project'), { source, label: 'Planning' })
-    expect(trail.getSnapshot().map(entry => entry.label)).toEqual(['Project', 'Planning'])
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ sessionId: sid('from-project'), label: 'Planning' })
     expect(b.uiWorkspace.conversationSource.getSnapshot()).toBe(source)
-    await trail.returnTo(source.id)
-    expect(source.restore).toHaveBeenCalledOnce()
-    expect(trail.getSnapshot().map(entry => entry.id)).toEqual([source.id])
     b.uiWorkspace.openSession(sid('other'))
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ sessionId: sid('other') })
     expect(b.uiWorkspace.conversationSource.getSnapshot()).toBeUndefined()
   })
 
-  it('records the startup Session and refuses to restore it once its archived state arrives', async () => {
-    const trail = new NavigationTrail()
-    const current = sid('restored')
-    persistSelection({ sessionId: current })
-    const b = bench({ trail, workspaces: workspaceState(), sessions: sessionState([summary('restored')]) })
-    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['session:restored'])
+  it('names the startup Session without revealing the Conversation or offering a return source', () => {
+    persistSelection({ sessionId: sid('restored') })
+    const b = bench({ workspaces: workspaceState(), sessions: sessionState([summary('restored')]) })
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ sessionId: sid('restored') })
+    expect(b.uiWorkspace.conversationSource.getSnapshot()).toBeUndefined()
     expect(b.selectPanel).not.toHaveBeenCalled()
-    b.workspaces.list.set(workspaceState([], [current]))
-    trail.visit({ id: 'page', label: 'Page', restore: vi.fn() })
-    await expect(trail.returnTo('session:restored')).rejects.toThrow('no longer available')
-    expect(trail.getSnapshot().at(-1)?.id).toBe('page')
+  })
+
+  it('keeps the Conversation name but leaves the return source alone while a panel covers a restored Session', () => {
+    persistSelection({ sessionId: sid('restored') })
+    const b = bench({ workspaces: workspaceState() })
+    vi.spyOn(b.layout.panelInfo, 'getSnapshot').mockReturnValue({ activePanelId: 'other-panel' as MainPanelId })
+    const source = { id: 'project:17', label: 'Project', restore: vi.fn() }
+    b.uiWorkspace.conversationSource.set(source)
+    b.sessions.list.set(sessionState([summary('restored')]))
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ sessionId: sid('restored') })
+    expect(b.uiWorkspace.conversationSource.getSnapshot()).toBe(source)
+  })
+
+  it('drops an opener source and heading when the Host connection is replaced', async () => {
+    const b = bench()
+    b.ctx.emit('connection/reset')
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({})
+    const source = { id: 'project:17', label: 'Project', restore: vi.fn() }
+    b.uiWorkspace.openSession(sid('held'), { source, label: 'Planning' })
+    b.ctx.emit('connection/reset')
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ sessionId: sid('held') })
+    expect(b.uiWorkspace.conversationSource.getSnapshot()).toBeUndefined()
+    b.workspaces.onArchive = async () => {}
+    await b.uiWorkspace.deleteSession(sid('held'))
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({})
+  })
+
+  it('stops excluding blank Sessions once the reuse guard is disposed', async () => {
+    const b = bench({
+      sessions: sessionState([summary('guarded', { blank: true, cwd: '/w/a' })], 'pending'),
+      workspaces: workspaceState([workspace('a', [sid('guarded')])]),
+    })
+    b.uiWorkspace.registerBlankReuseGuard(() => true)()
+    await expect(b.uiWorkspace.connectWorkspace(wid('a'))).resolves.toBe(sid('guarded'))
+  })
+
+  it('opens a started Session under the caller source and heading', async () => {
+    const b = bench({ workspaces: workspaceState([workspace('a')]), sessions: sessionState([], 'pending') })
+    const source = { id: 'project:17', label: 'Project', restore: vi.fn() }
+    b.uiWorkspace.startSession(wid('a'), { source, label: 'Planning' })
+    await vi.waitFor(() => {
+      expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({ sessionId: sid('created-a'), label: 'Planning' })
+    })
+    expect(b.uiWorkspace.conversationSource.getSnapshot()).toBe(source)
+  })
+
+  it('reports an empty-hero request that no Conversation service can prepare', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const b = bench({ conversation: false, workspaces: workspaceState([workspace('a')]), sessions: sessionState([], 'pending') })
+    const copy = { title: 'Creator', description: 'Create a task', suggestions: [] }
+    b.uiWorkspace.startSession(wid('a'), { emptyHero: { en: copy, zh: copy } })
+    await vi.waitFor(() => { expect(warning).toHaveBeenCalled() })
+    expect(b.uiWorkspace.mainConversation.getSnapshot()).toEqual({})
   })
 
   describe('startSession draft initialization', () => {

@@ -1,4 +1,4 @@
-- tree "Sessions":
+- tree "Work sessions":
   - treeitem "{{workspace}}" [expanded]
   - treeitem "Newest conversation now" [selected]
   - treeitem "Middle conversation 1min"

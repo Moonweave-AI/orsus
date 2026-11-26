@@ -67,7 +67,7 @@ export function SessionActionsMenu(props: ActionsMenuProps) {
 /** Dynamic source and its authorized restoration command. */
 export interface ConversationSourceInjected {
   hooks: { conversationSource: HostObservable<NavigationDestination | undefined> }
-  returnToSource: (id: string) => Promise<void>
+  returnToSource: () => Promise<void>
 }
 
 type SourceProps = PropsRuntime<'conversation.header.leading'> & PropsLocale<'workspace'>
@@ -83,6 +83,6 @@ export function ConversationSource({ useConversationSource, returnToSource, t }:
   const label = t('session.returnTo', { source: source.label })
   return <Tooltip label={label} portal>
     <Button variant="ghost" size="sm" aria-label={label} icon={<IconChevronLeftOutlineRegular size={16} />}
-      onClick={() => { void returnToSource(source.id) }} />
+      onClick={() => { void returnToSource() }} />
   </Tooltip>
 }

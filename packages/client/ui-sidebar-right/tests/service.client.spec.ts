@@ -13,7 +13,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { LayoutState, PaneId, TabId } from '@moonweaveai/dsh-client-ui-dockkit'
 import { dockPaneIds, findTabPane, getPane } from '@moonweaveai/dsh-client-ui-dockkit'
-import { createSidebarRightController, type SidebarRightHost } from '../src/client/service.ts'
+import { createSidebarRightController } from '../src/client/service.ts'
 import { SidebarRightTabRegistry } from '../src/client/tab-registry.ts'
 import { createSidebarRightStore } from '../src/client/stores.ts'
 import { guideDefinition } from '../src/client/tabs/guide/definition.ts'
@@ -32,7 +32,7 @@ const SESSION = 's-test' as SessionId
 const t = ((key: string) => key) as Parameters<typeof guideDefinition>[0]
 
 /** A controller over a real registry and a real store, adopted as the runtime mints it. */
-function harness(host: Pick<SidebarRightHost, 'visitTab' | 'closedTab'> = {}) {
+function harness() {
   const ctx = new Context()
   const tabs = new SidebarRightTabRegistry(ctx)
   tabs.register(guideDefinition(t))
@@ -51,7 +51,6 @@ function harness(host: Pick<SidebarRightHost, 'visitTab' | 'closedTab'> = {}) {
     autoFullscreen: () => false,
     openWithFocus: (_sessionId, open) => { open() },
     closeWithFocus: (_sessionId, _paneId, close) => { close() },
-    ...host,
   })
   const instance = createSidebarRightStore(() => ({ kind: 'guide', title: 'seed' })).create()
   // The runtime mints the Session's store before any seat renders, and the plugin adopts it.
@@ -85,39 +84,6 @@ function harness(host: Pick<SidebarRightHost, 'visitTab' | 'closedTab'> = {}) {
 }
 
 describe('SidebarRightController — opening', () => {
-  it('reports explicit close after removal and preserves focus-independent folding', () => {
-    const closedTab = vi.fn<NonNullable<SidebarRightHost['closedTab']>>()
-    const h = harness({ closedTab })
-    h.publish()
-    h.controller.openResource('dsh-resource://file/review')
-    const tabId = h.tabOf('review')
-    closedTab.mockImplementation(() => { expect(h.titles()).not.toContain('review') })
-
-    h.controller.toggleExpanded()
-    expect(closedTab).not.toHaveBeenCalled()
-    h.controller.close(tabId)
-    h.controller.close(tabId)
-
-    expect(closedTab).toHaveBeenCalledExactlyOnceWith(SESSION, tabId)
-  })
-
-  it('restores a closed drawer resource from its recorded address and navigation parameters', () => {
-    const visit = vi.fn<NonNullable<SidebarRightHost['visitTab']>>()
-    const h = harness({ visitTab: visit })
-    h.publish()
-    const address = 'dsh-resource://file/first'
-    const params = { line: 11 }
-    h.controller.openResource(address, { params })
-    const [, first, restore] = visit.mock.calls[0]!
-    h.controller.close(first.id)
-    h.controller.openResource('dsh-resource://file/second')
-
-    restore()
-    const active = h.controller.active()
-    if (active === undefined) throw new Error('Expected an active drawer resource')
-    expect(active.title).toBe('first')
-    expect(h.controller.tabDomain.occurrence(SESSION, active).navigation.getSnapshot()).toMatchObject({ address, params })
-  })
   it('keeps independently opened instances distinct when they return to the same pane', () => {
     const h = harness()
     h.tabs.register({ id: 'test/terminal', kind: 'terminal', multiple: true, title: () => 'terminal' })
@@ -755,8 +721,7 @@ describe('explicit tab resource cleanup', () => {
   })
 
   it.each(['close', 'replace'] as const)('preserves a tab when its synchronous %s handler throws', (operation) => {
-    const closedTab = vi.fn<NonNullable<SidebarRightHost['closedTab']>>()
-    const h = harness({ closedTab })
+    const h = harness()
     h.adopt(SESSION, h.instance)
     h.publish()
     h.controller.openResource('dsh-resource://file/session/s-test/terminal')
@@ -767,7 +732,6 @@ describe('explicit tab resource cleanup', () => {
       else h.controller.openTab('guide', { replaceTab: tabId, revealIfOpened: false })
     }
     expect(perform).toThrow('cannot retain cleanup')
-    expect(closedTab).not.toHaveBeenCalled()
     expect(h.layout().tabs[tabId]).toBeDefined()
     release()
     perform()

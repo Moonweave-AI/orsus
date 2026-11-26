@@ -1,4 +1,4 @@
-- tree "Sessions":
+- tree "Work sessions":
   - treeitem "{{workspace}}" [expanded]
   - treeitem "Review Moonweave-AI/cantilune#314 Session actions for Review Moonweave-AI/cantilune#314 Archive session Pin session" [selected]:
     - text: Review Moonweave-AI/cantilune#314

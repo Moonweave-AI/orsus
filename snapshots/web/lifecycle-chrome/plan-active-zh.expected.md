@@ -5,8 +5,8 @@
   - button "插件"
   - button "自动化"
 - text: 工作区
-- button "搜索会话"
-- textbox "搜索会话名称"
+- button "搜索工作会话"
+- textbox "搜索工作会话名称"
 - button "视图选项"
 - button "添加工作区"
 - tree "会话":
