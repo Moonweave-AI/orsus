@@ -67,7 +67,7 @@ export async function assemblySetup(config: AssemblySetup = {}): Promise<Assembl
       trip('provision')
       const id = ResidentId(`resident-${String(views.length + 1)}`)
       const view: ResidentView = {
-        id, name: request.name, state: request.state ?? 'active', charterRevision: 1,
+        id, name: request.name, state: 'active', charterRevision: 1,
         charter: { ...request.charter, residentId: id, revision: 1 }, createdAt: 0,
       }
       views.push(view)

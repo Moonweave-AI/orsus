@@ -32,7 +32,7 @@ it('deduplicates a portable entry, keeps its identity across revisions and provi
   await expect(h.workforce.assemble(first.id)).rejects.toMatchObject({ code: 'assembly-step-failed' })
   await expect(h.workforce.assemble(first.id)).resolves.toMatchObject({ requisitionId: first.id })
   expect(h.provisions).toHaveLength(1)
-  expect(h.provisions[0]?.request).toMatchObject({ name: 'Ledger', state: 'probation', charter: { duties: [] } })
+  expect(h.provisions[0]?.request).toMatchObject({ name: 'Ledger', charter: { duties: [] } })
   await expect(h.workforce.draftRequisition(owner, draft)).resolves.toMatchObject({ id: first.id, revision: revision.revision })
 })
 

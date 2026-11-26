@@ -282,6 +282,9 @@ describe('schedule event routing', () => {
     registerIdentityMessage: unused,
     onChange: unused,
     registerAdmissionPrecondition: unused,
+    registerThreadAdmissionPrecondition: unused,
+    registerRoleTitles: unused,
+    rename: unused,
   }
   const event = (ref: string, targets?: ResidentId[]): TriggerEvent => ({
     id: TriggerEventId('e'), kind: 'schedule', origin: { source: 'schedule', ref }, trust: 'internal', dedupeKey: 'k',

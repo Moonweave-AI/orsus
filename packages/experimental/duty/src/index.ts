@@ -176,6 +176,9 @@ async function start(ctx: Context, config: Config, options: DutyPluginOptions): 
       ledgerRetentionDays: config.ledgerRetentionDays,
       triggerLimits: options.triggerLimits ?? ((session, limits) => bindTriggerLimits(ctx, session, limits)),
     }, memory, triage.handle)
+    yield residents.registerThreadAdmissionPrecondition({
+      deny: id => service.isPaused(id) ? 'Resident admission is paused.' : undefined,
+    })
     yield ctx.provide('duties', service)
     yield async () => {
       service.dispose()

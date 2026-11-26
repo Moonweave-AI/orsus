@@ -10,7 +10,7 @@ import { DomainFacility } from '@moonweaveai/dsh-storage-domain'
 import { JsonStorageBackend } from '@moonweaveai/dsh-storage-json'
 import * as residentPlugin from '../src/index.ts'
 import { acceptAllResolver } from './charter-fixtures.ts'
-import type { ApprovalRef, CharterDraft, ProvisionRequest } from '../src/index.ts'
+import type { ApprovalRef, CharterDraft, ProvisionRequest, ResidentId } from '../src/index.ts'
 import { DutyId } from '../src/index.ts'
 
 const roots: string[] = []
@@ -70,6 +70,19 @@ export async function boot(root: string, config: Partial<residentPlugin.Config> 
   await booted.ctx.plugin(residentPlugin, residentPlugin.Config(config))
   booted.ctx.residents.registerCharterResolver(acceptAllResolver)
   return booted
+}
+
+/**
+ * Rewrite a stored resident as `probation`, a state that only rows upgraded under a pending denial keep.
+ * @param booted - Host whose open resident domain holds the record.
+ * @param id - resident to rewrite.
+ * @returns after the row is durable.
+ */
+export async function retainProbation(booted: Booted, id: ResidentId): Promise<void> {
+  const table = booted.facility.get('resident')?.table('residents')
+  const record = table?.get(id)
+  if (table === undefined || typeof record !== 'object' || record === null) throw new Error(`no stored resident '${id}'`)
+  await table.put(id, { ...record, state: 'probation' })
 }
 
 /** A human approval for tests. */

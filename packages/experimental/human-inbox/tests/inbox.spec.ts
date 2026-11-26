@@ -83,6 +83,9 @@ async function boot(
     registerIdentityMessage: vi.fn<ResidentService['registerIdentityMessage']>(),
     onChange: vi.fn<ResidentService['onChange']>(),
     registerAdmissionPrecondition: () => () => undefined,
+    registerThreadAdmissionPrecondition: () => () => undefined,
+    registerRoleTitles: () => () => undefined,
+    rename: () => Promise.reject(new Error('Unexpected rename')),
   }
   ctx.provide('residents', residents)
   ctx.provide('residentBindings', { boundResidentId: (session: SessionId) => owners.get(session) })

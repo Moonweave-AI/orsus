@@ -215,7 +215,7 @@ export class RoleAssembler implements WorkforceAssembler {
     personaPage: PageRef,
   ): ProvisionRequest {
     return {
-      name: requisition.portableImport?.residentName ?? requisition.role, state: 'probation',
+      name: requisition.portableImport?.residentName ?? requisition.role,
       charter: { ...this.charterContent(requisition, template), role: { title: requisition.role, roleId }, personaPage },
     }
   }

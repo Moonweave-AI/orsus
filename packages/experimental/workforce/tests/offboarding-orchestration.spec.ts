@@ -67,7 +67,7 @@ async function fixture(media = new MemoryStorageMedia()) {
     get: vi.fn(() => ({ id: resident, state }) as ResidentView),
     archive: vi.fn<ResidentService['archive']>(async () => { calls.push('archive'); state = 'archived'; return residents.get(resident)! }),
     reactivate: vi.fn<ResidentService['reactivate']>(async () => {
-      calls.push('reactivate'); state = 'probation'; return residents.get(resident)!
+      calls.push('reactivate'); state = 'active'; return residents.get(resident)!
     }),
   }
   const unregister = vi.fn()
@@ -299,7 +299,7 @@ describe('durable offboarding orchestration', () => {
 
     expect(ctx.residents.get(resident)?.state).toBe('archived')
     await provider.reassemble(h.current.record, rehire)
-    expect(ctx.residents.get(resident)?.state).toBe('probation')
+    expect(ctx.residents.get(resident)?.state).toBe('active')
     expect(controls.isResidentFrozen(resident)).toBe(true)
     await controls.releaseResident(resident, rehire)
     expect(controls.isResidentFrozen(resident)).toBe(false)

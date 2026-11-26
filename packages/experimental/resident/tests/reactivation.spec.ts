@@ -7,7 +7,7 @@ import { approval, boot, bootStorage, makeRoot, provisionRequest } from './harne
 const request = { approvedBy: { ...approval, requestId: 'rehire-1' }, reason: 'Resume research.' }
 
 describe('resident reactivation', () => {
-  it('restores the same identity at its latest applied charter and persists retry identity across restart', async () => {
+  it('returns the same identity to active at its latest applied charter and persists retry identity across restart', async () => {
     const root = await makeRoot()
     const { ctx } = await boot(root)
     const original = await ctx.residents.provision(provisionRequest(), approval)
@@ -16,7 +16,7 @@ describe('resident reactivation', () => {
     const changes = vi.fn()
     ctx.residents.onChange(changes)
     const restored = await ctx.residents.reactivate(original.id, request)
-    expect(restored).toMatchObject({ id: original.id, state: 'probation', charterRevision: 2, createdAt: original.createdAt })
+    expect(restored).toMatchObject({ id: original.id, state: 'active', charterRevision: 2, createdAt: original.createdAt })
     expect(restored.charter.purpose).toBe('Follow the new research plan.')
     expect(restored.archivedAt).toBeUndefined()
     expect(restored.archivedBy).toBeUndefined()
@@ -74,7 +74,7 @@ describe('resident reactivation', () => {
     expect(ctx.residents.get(resident.id)).toEqual(archived)
     await expect(ctx.residents.reactivate(resident.id, {
       ...request, approvedBy: { ...request.approvedBy, requestId: 'rehire-2' },
-    })).resolves.toMatchObject({ id: resident.id, state: 'probation' })
+    })).resolves.toMatchObject({ id: resident.id, state: 'active' })
   })
 
   it('checks capacity at the restoration transaction and leaves archived state intact on failure', async () => {

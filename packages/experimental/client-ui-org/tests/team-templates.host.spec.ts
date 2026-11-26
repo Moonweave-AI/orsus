@@ -73,7 +73,7 @@ function fixture(drafts: (RequisitionDraft & { id: ReturnType<typeof Requisition
   })
   ctx.provide('workforce', { requisitions: () => drafts, draftRequisition: draft } as never)
   const controller = new OrgTeamTemplatesController(ctx, { spaceId: SPACE })
-  return { controller, verify, draft, drafts, failures }
+  return { controller, verify, draft, drafts, failures, rows }
 }
 
 afterEach(async () => {
@@ -81,6 +81,15 @@ afterEach(async () => {
 })
 
 describe('portable templates', () => {
+  it('refuses to export a resident whose charter names no role', () => {
+    const { controller, rows } = fixture()
+    const [first] = rows
+    const { role: _role, ...charter } = first!.charter
+    rows[0] = { ...first!, charter }
+    expect(() => controller.exportTemplate({ kind: 'bot', residentId: AGENT }, SIGNAL))
+      .toThrow(expect.objectContaining({ details: { reason: 'invalid' } }))
+  })
+
   it('exports single and team Markdown with only authorized roster metadata and accepts both in the same version', () => {
     const { controller } = fixture()
     expect(controller.directory(SIGNAL)?.residents).toEqual([{ id: AGENT, name: 'Loom "Chief"' }])

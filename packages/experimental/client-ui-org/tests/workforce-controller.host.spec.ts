@@ -995,6 +995,15 @@ describe('Members & Agents directory', () => {
   })
 })
 
+describe('a charter without a role', () => {
+  it('lists the resident with an empty role', async () => {
+    const base = resident('r1')
+    const { role: _role, ...charter } = base.charter
+    const { controller } = fixture({ records: [record('r1')], residents: [{ ...base, charter }] })
+    expect(await controller.listMembers(signal())).toContainEqual(expect.objectContaining({ id: 'r1', role: '' }))
+  })
+})
+
 describe('reviseRequisition, completeProbation, and startImprovement', () => {
   it('revises a visible requisition and rejects hidden or missing circles', async () => {
     const { controller, workforce } = fixture({ requisitions: [requisition('rq-1')], items: [item('inbox-rq-1')] })

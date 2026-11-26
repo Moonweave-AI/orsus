@@ -18,7 +18,7 @@ import type { OffboardingFenceOwner, ThreadFreezeRecord } from './controls-types
 import type { ResidentThreadRecord } from './threads-types.ts'
 import { threadFreezeSchema } from './controls-schema.ts'
 import { residentThreadRecordSchema } from './threads-schema.ts'
-import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS, DutyId, ResidentId } from './types.ts'
+import { ACTION_CLASSES, DUTY_KINDS, DUTY_OUTPUTS, DutyId, PLUGIN_PERMISSIONS, ResidentId, selectedPluginIds } from './types.ts'
 import type {
   ActionClass, ApprovalRecord, AutonomyLevel, BudgetPolicy, Charter, CharterPatch, CronWindow, DutySpec, KpiBinding, MemberRef, PageRef,
   RoleRef, ScopeGrant, ScopeRef, SkillRef, TopicKeyRule, TriggerSpec,
@@ -97,11 +97,22 @@ export const agentCapabilityConfigSchema = z.strictObject({
   skills: z.array(z.string().min(1)),
   mcpServers: z.array(z.string().min(1)),
   plugins: z.array(z.string().min(1)),
+  pluginPermissions: z.record(z.string(), z.enum(PLUGIN_PERMISSIONS)).optional(),
+}).superRefine((config, refinement) => {
+  const selected = new Set(selectedPluginIds(config))
+  for (const id of Object.keys(config.pluginPermissions ?? {})) {
+    if (selected.has(id)) continue
+    refinement.addIssue({
+      code: 'custom',
+      path: ['pluginPermissions', id],
+      message: `'${id}' is not a selected plugin; add it to plugins or mcpServers, or remove its permission`,
+    })
+  }
 })
 
 const charterFields = z.strictObject({
   capabilities: agentCapabilityConfigSchema.optional(),
-  role: roleRef,
+  role: roleRef.optional(),
   purpose: z.string(),
   domains: z.array(scopeRef),
   accountabilities: z.array(z.string()),
@@ -227,7 +238,7 @@ export function charterRevisionKey(id: ResidentId, revision: number): string {
  */
 export const residentDomainSpec = defineDomain({
   name: 'resident',
-  version: 3,
+  version: 4,
   tables: {
     residents: domainTable<ResidentId, ResidentRecord>(residentRecordSchema),
     admission_freezes: domainTable<ResidentId, string>(z.string().min(1)),

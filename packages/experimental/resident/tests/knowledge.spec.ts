@@ -18,7 +18,7 @@ describe('knowledge assistant charter', () => {
       pages: [{ kind: 'space-page' as const, id: 'readable' }],
     }
     const draft = knowledgeAssistantCharter(input)
-    expect(draft.role.title).toBe('knowledge-assistant')
+    expect(draft.role?.title).toBe('knowledge-assistant')
     expect(draft.scopes).toEqual([{ scope: input.pages[0], access: 'read' }])
     expect(Object.values(draft.autonomy).every(level => level === 0 || level === 1)).toBe(true)
     input.pages[0]!.id = 'changed'

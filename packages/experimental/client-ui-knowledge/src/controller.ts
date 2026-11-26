@@ -332,7 +332,7 @@ export class KnowledgeController extends TypertRemoteService {
 
 function safeAssistant(resident: ResidentView, spaceId: string): boolean {
   if (resident.state !== 'active' && resident.state !== 'probation') return false
-  const role = resident.charter.role.title.trim().toLowerCase()
+  const role = resident.charter.role?.title.trim().toLowerCase()
   if (role !== 'knowledge-assistant' && role !== 'knowledge assistant') return false
   if (resident.charter.personaPage.spaceId !== spaceId) return false
   if (resident.charter.scopes.some(grant => grant.access !== 'read')) return false

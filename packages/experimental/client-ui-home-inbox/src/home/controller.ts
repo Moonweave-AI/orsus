@@ -359,7 +359,7 @@ export class HomeController extends TypertRemoteService {
     const row = {
       id: resident.id,
       name: resident.name,
-      role: resident.charter.role.title,
+      role: resident.charter.role?.title ?? '',
       state,
       heartbeat: warning !== undefined ? 'warning' as const : running ? 'running' as const : 'idle' as const,
       activationsToday: today.filter(record => record.decision.decision === 'activated').length,

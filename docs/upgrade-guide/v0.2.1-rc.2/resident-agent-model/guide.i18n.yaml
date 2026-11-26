@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/resident-agent-model/guide.md
+/:
+  en: f9798c99f6ecc023
+  zh: 9d6113daeaef6521
+/resident-agents-lose-the-probation-start-state-and-gain-plugin-permissions:
+  en: 22aae969774cdc0a
+  zh: c424f98020cf26a1
+/resident-agents-lose-the-probation-start-state-and-gain-plugin-permissions/change:
+  en: 930151d0a263ac27
+  zh: 5a9c1d03c399927a
+/resident-agents-lose-the-probation-start-state-and-gain-plugin-permissions/migration:
+  en: 9993051d0d9645c5
+  zh: 2fe75d28506ab7bc

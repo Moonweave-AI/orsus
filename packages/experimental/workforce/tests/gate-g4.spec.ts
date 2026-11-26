@@ -120,7 +120,7 @@ describe('Gate G4: requisition to activation, offboarding to archive, rehire', (
     const id = assembled.residentId
     expect(assembled).toMatchObject({ state: 'assembly', kind: 'standing', role: 'Analyst', residentId: id })
     expect(h.views).toHaveLength(1)
-    expect(h.provisions[0]?.request).toMatchObject({ name: 'Analyst', state: 'probation' })
+    expect(h.provisions[0]?.request).toMatchObject({ name: 'Analyst' })
     expect(h.provisions[0]?.approval).toMatchObject({ kind: 'human', principal: 'owner', requestId: draft.request.inboxItemId })
     const account = budget.accountFor({ kind: 'resident', ref: id })
     expect(account).toMatchObject({ daily: 20_000_000, monthly: 600_000_000 })
@@ -221,7 +221,7 @@ describe('Gate G4: requisition to activation, offboarding to archive, rehire', (
       reactivate: (resident, request) => {
         calls.push('reactivate')
         reactivatedBy.push(request.approvedBy)
-        residentState.set(resident, 'probation')
+        residentState.set(resident, 'active')
         return Promise.resolve(view(resident)!)
       },
     }
@@ -320,7 +320,7 @@ describe('Gate G4: requisition to activation, offboarding to archive, rehire', (
       'bus-restore', 'resume', 'release'])
     expect(reactivatedBy[0]).toMatchObject({ kind: 'human', principal: 'owner', requestId: rehireProposal.inboxItemId })
     expect(h.provisions).toHaveLength(1)
-    expect(residentState.get(id)).toBe('probation')
+    expect(residentState.get(id)).toBe('active')
     expect(admission.deny(id)).toBeUndefined()
     expect(frozen.has(id)).toBe(false)
     expect(paused.has(id)).toBe(false)

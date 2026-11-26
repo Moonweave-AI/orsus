@@ -90,7 +90,7 @@ async function host(): Promise<Host> {
       if (failures.provision) return Promise.reject(new Error('provision exploded'))
       const id = ResidentId(`resident-${String(views.length + 1)}`)
       const view: ResidentView = {
-        id, name: request.name, state: 'probation', charterRevision: 1,
+        id, name: request.name, state: 'active', charterRevision: 1,
         charter: { ...request.charter, residentId: id, revision: 1 }, createdAt: 0,
       }
       views.push(view)

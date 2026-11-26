@@ -496,6 +496,24 @@ describe('fact correction', () => {
   })
 })
 
+describe('a charter without a role', () => {
+  it('shows no role and starts both native drafts without one', async () => {
+    const base = profile()
+    const { role: _role, ...charter } = base.charter
+    const openDraft = vi.fn()
+    render(<ResidentProfile residentId={RESIDENT} t={makeTranslate(en)} openDraft={openDraft}
+      port={port({ getProfile: () => Promise.resolve(ok({ ...base, charter })) })} />)
+    await screen.findByRole('article')
+    expect(screen.queryByText('Data analyst')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en['draft.native'] }))
+    fireEvent.click(screen.getByRole('button', { name: en['charter.edit'] }))
+    const buttons = screen.getAllByRole('button', { name: en['draft.native'] })
+    fireEvent.click(buttons.at(-1)!)
+    expect(openDraft).toHaveBeenCalledTimes(2)
+    for (const [text] of openDraft.mock.calls) expect(text).toContain(`Role: ${en['charter.none']}\n`)
+  })
+})
+
 describe('charter draft', () => {
   async function edit(scripted: Port) {
     await open(scripted)

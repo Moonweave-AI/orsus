@@ -252,6 +252,13 @@ describe('the view', () => {
     expect((await same.controller.getView(signal())).tasks[0]).toMatchObject({ startText: null, endText: null })
   })
 
+  it('shows an empty role for a resident whose charter names none', async () => {
+    const base = resident('roleless')
+    const { role: _role, ...charter } = base.charter
+    const { controller } = await fixture({ residents: [{ ...base, charter }] })
+    expect((await controller.getView(signal())).lanes).toContainEqual(expect.objectContaining({ id: 'roleless', role: '' }))
+  })
+
   it('hides a resident the member cannot read and sums today\'s cost', async () => {
     const { controller, ledger } = await fixture({
       residents: [

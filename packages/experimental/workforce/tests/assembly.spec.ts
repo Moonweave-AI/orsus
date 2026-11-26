@@ -43,7 +43,7 @@ const provisioningItems = (h: AssemblyHarness): HumanInboxItem[] =>
   h.inbox.list('owner', undefined, { limit: 50 }).items.filter(item => item.basis.trigger?.startsWith('workforce:assembly-approval:') === true)
 
 describe('assembly from a human-approved requisition', () => {
-  it('provisions a resident in probation from the template and the requisition, with the requisition approval', async () => {
+  it('provisions a resident from the template and the requisition, with the requisition approval', async () => {
     const h = await boot()
     const capabilities = {
       model: 'provider/analyst', systemPrompt: 'Review the data.\nCite each source.',
@@ -56,7 +56,7 @@ describe('assembly from a human-approved requisition', () => {
     const record = await h.workforce.assemble(requisition.id)
     expect(h.provisions).toHaveLength(1)
     const { request, approval } = h.provisions[0] ?? (() => { throw new Error('no provision') })()
-    expect(request).toMatchObject({ name: 'Analyst', state: 'probation' })
+    expect(request).toMatchObject({ name: 'Analyst' })
     expect(request.charter).toMatchObject({
       role: { title: 'Analyst', roleId: 'analyst' },
       purpose: 'Analyze weekly metrics.',
@@ -148,11 +148,11 @@ describe('assembly from a human-approved requisition', () => {
     const a = await h.workforce.assemble(first.id)
     const b = await h.workforce.assemble(second.id)
     expect(a.roleId).toBe('analyst')
-    expect(b.roleId).toBe(h.provisions[1]?.request.charter.role.roleId)
+    expect(b.roleId).toBe(h.provisions[1]?.request.charter.role?.roleId)
     const created = [...h.roles.values()].filter(role => role.templateRef !== undefined)
     expect(created).toHaveLength(1)
     expect(created[0]).toMatchObject({ circleId: circle, name: 'Analyst', templateRef: 'analyst@1' })
-    expect(h.provisions[1]?.request.charter.role.roleId).toBe(created[0]?.id)
+    expect(h.provisions[1]?.request.charter.role?.roleId).toBe(created[0]?.id)
     expect(h.assignments.get(created[0]?.id ?? '')).toHaveLength(1)
   })
 

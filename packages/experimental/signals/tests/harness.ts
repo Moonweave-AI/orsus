@@ -171,6 +171,9 @@ function providePorts(ctx: Context, harness: Harness): void {
     registerIdentityMessage: () => () => undefined,
     onChange: () => () => undefined,
     registerAdmissionPrecondition: () => () => undefined,
+    registerThreadAdmissionPrecondition: () => () => undefined,
+    registerRoleTitles: () => () => undefined,
+    rename: () => Promise.reject(new Error('Unexpected rename')),
   }
   ctx.provide('duties', duties)
   ctx.provide('residents', residents)

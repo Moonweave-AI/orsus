@@ -15,7 +15,10 @@ export type ResidentDisplayNameResolver = (page: PageRef, principal: HumanPrinci
 /** Charter fields rendered as `resident:identity`, without the live self-summary. */
 export interface ResidentIdentityFields {
   readonly name: string
-  readonly roleTitle: string
+  /** The resident's only role title. Absent when it has no role or when `roleTitles` is present. */
+  readonly roleTitle?: string | undefined
+  /** Every role title, present only when the resident holds two or more roles. */
+  readonly roleTitles?: readonly string[] | undefined
   readonly purpose: string
   readonly accountabilities: readonly string[]
   readonly duties: readonly { readonly kind: string; readonly summary: string }[]
@@ -24,6 +27,9 @@ export interface ResidentIdentityFields {
   readonly escalation: readonly MemberRef[]
   readonly personaPage: PageRef
 }
+
+/** Returns a resident's current role titles, or `undefined` when the source cannot answer for it. */
+export type ResidentRoleTitleSource = (residentId: ResidentId) => readonly string[] | undefined
 
 /**
  * Reads experiment identity carried on one user message.
@@ -35,13 +41,14 @@ export type ResidentIdentityMessageReader = (message: UserMessage) => ResidentId
 /**
  * Charter fields of one resident view, in the form `resident:identity` renders.
  * @param view - the resident whose charter supplies the fields.
+ * @param roleTitles - the resident's current role titles. Omit it to use the charter's `role`.
  * @returns the fields. The self-summary is not included; preparation reads it separately.
  */
-export function residentIdentityFields(view: ResidentView): ResidentIdentityFields {
+export function residentIdentityFields(view: ResidentView, roleTitles?: readonly string[]): ResidentIdentityFields {
   const { name, charter } = view
   return {
     name,
-    roleTitle: charter.role.title,
+    ...roleFields(roleTitles ?? (charter.role === undefined ? [] : [charter.role.title])),
     purpose: charter.purpose,
     accountabilities: charter.accountabilities,
     duties: charter.duties.map((duty) => {
@@ -52,6 +59,17 @@ export function residentIdentityFields(view: ResidentView): ResidentIdentityFiel
     escalation: charter.escalation,
     personaPage: charter.personaPage,
   }
+}
+
+function roleFields(titles: readonly string[]): Pick<ResidentIdentityFields, 'roleTitle' | 'roleTitles'> {
+  const [first, ...others] = titles
+  if (first === undefined) return {}
+  return others.length === 0 ? { roleTitle: first } : { roleTitles: [...titles] }
+}
+
+function formatRoles({ roleTitle, roleTitles }: ResidentIdentityFields): string {
+  if (roleTitles !== undefined) return `Roles: ${JSON.stringify(roleTitles)}`
+  return roleTitle === undefined ? 'Roles: []' : `Role: ${JSON.stringify(roleTitle)}`
 }
 
 /**
@@ -65,6 +83,7 @@ export function residentIdentityFields(view: ResidentView): ResidentIdentityFiel
  * @param humanName - optional Host resolver for scoped human display names.
  * @param selfSummary - reads untrusted memory at preparation; controls are stripped and text is bounded to 8000 characters and 200 words.
  * @param readMessage - reads experiment fields from a user message. Omit it to render only the live charter.
+ * @param roleTitles - reads the resident's current role titles. Omit it to render the charter's `role`.
  * @returns the disposer of the Agent-scoped context.
  */
 export function registerResidentIdentity(
@@ -74,6 +93,7 @@ export function registerResidentIdentity(
   humanName: ResidentDisplayNameResolver | undefined,
   selfSummary: () => string = () => '',
   readMessage?: ResidentIdentityMessageReader,
+  roleTitles?: ResidentRoleTitleSource,
 ): () => void {
   const { systemPrompt } = agent.ctx
   let latest = ''
@@ -110,7 +130,7 @@ export function registerResidentIdentity(
       const view = current()
       // Request preparation may finish during teardown, after the resident store closes.
       if (view === undefined) return latest
-      latest = formatIdentity(residentIdentityFields(view), resident, humanName, selfSummary)
+      latest = formatIdentity(residentIdentityFields(view, roleTitles?.(view.id)), resident, humanName, selfSummary)
       return latest
     },
   })
@@ -145,7 +165,7 @@ function formatIdentity(
     : humanName?.(fields.personaPage, member.principal) ?? member.principal)
   return [
     `Resident name: ${JSON.stringify(fields.name)}`,
-    `Role: ${JSON.stringify(fields.roleTitle)}`,
+    formatRoles(fields),
     `Purpose: ${JSON.stringify(fields.purpose)}`,
     `Accountabilities: ${JSON.stringify(fields.accountabilities)}`,
     `Duties: ${JSON.stringify(fields.duties)}`,

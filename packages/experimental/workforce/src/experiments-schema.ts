@@ -55,7 +55,8 @@ const outcomeSchema = z.object({
 
 const identitySchema: z.ZodType<ResidentIdentityFields> = z.object({
   name: z.string(),
-  roleTitle: z.string(),
+  roleTitle: z.string().optional(),
+  roleTitles: z.array(z.string()).optional(),
   purpose: z.string(),
   accountabilities: z.array(z.string()),
   duties: z.array(z.object({ kind: z.string(), summary: z.string() }).strict()),

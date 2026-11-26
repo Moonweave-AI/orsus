@@ -82,7 +82,7 @@ export class OrgTeamTemplatesController extends TypertRemoteService {
       if (typeof request.residentId !== 'string') throw refusal('invalid')
       const resident = this.ctx.residents.get(request.residentId)
       if (!this.canExport(resident, owner)) throw refusal('target')
-      const member = exportedMember(resident, resident.charter.role.title)
+      const member = exportedMember(resident, resident.charter.role?.title ?? '')
       return this.exportDocument({ kind: 'bot', name: member.name, members: [member] })
     }
     if (request.kind !== 'team' || typeof request.circleId !== 'string') throw refusal('invalid')

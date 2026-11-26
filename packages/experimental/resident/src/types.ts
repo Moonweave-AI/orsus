@@ -184,13 +184,54 @@ export interface DutySpec {
   readonly responseDeadlineMs?: number | undefined
 }
 
+/** Every plugin permission level, from least to most access. */
+export const PLUGIN_PERMISSIONS = ['read', 'ask', 'write'] as const
+
+/** Access a resident has through one selected plugin: reads only, writes after a human approval, or writes. */
+export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number]
+
+/** Plugin id prefix of a selected MCP server. */
+export const MCP_PLUGIN_PREFIX = 'mcp:'
+
+/** Preset module that gives an agent the skill capability. */
+export const SKILL_PLUGIN_ID = '@moonweaveai/dsh-tool-skill'
+
 /** Model, instructions and capability selections approved for a resident. */
 export interface AgentCapabilityConfig {
   readonly model: string
   readonly systemPrompt: string
+  /**
+   * Skill names the resident may load. An empty list admits no skill, except when `pluginPermissions`
+   * names {@link SKILL_PLUGIN_ID}: then an empty list admits every skill the Agent can see.
+   */
   readonly skills: readonly string[]
   readonly mcpServers: readonly string[]
   readonly plugins: readonly string[]
+  /**
+   * Permission per selected plugin id: a module name in `plugins`, or {@link MCP_PLUGIN_PREFIX}
+   * followed by a name in `mcpServers`. A selected id without an entry has `read`.
+   * Read it through {@link resolvePluginPermissions}.
+   */
+  readonly pluginPermissions?: Readonly<Record<string, PluginPermission>> | undefined
+}
+
+/**
+ * List the plugin ids a capability selection enables.
+ * @param config - selected plugins and MCP servers.
+ * @returns each preset module name, then each MCP server under its prefixed id, without duplicates.
+ */
+export function selectedPluginIds(config: Pick<AgentCapabilityConfig, 'plugins' | 'mcpServers'>): readonly string[] {
+  return [...new Set([...config.plugins, ...config.mcpServers.map(server => `${MCP_PLUGIN_PREFIX}${server}`)])]
+}
+
+/**
+ * Give every selected plugin its permission.
+ * @param config - a stored or proposed capability selection.
+ * @returns one entry per selected plugin id; an id without a stored permission has `read`.
+ */
+export function resolvePluginPermissions(config: AgentCapabilityConfig): Readonly<Record<string, PluginPermission>> {
+  const stored = new Map(Object.entries(config.pluginPermissions ?? {}))
+  return Object.fromEntries(selectedPluginIds(config).map(id => [id, stored.get(id) ?? 'read']))
 }
 
 /** Definition of what a resident is, may do, and answers for. One revision of it is current at a time. */
@@ -199,7 +240,8 @@ export interface Charter {
   readonly residentId: ResidentId
   /** Starts at 1 and grows by exactly 1 per amendment. */
   readonly revision: number
-  readonly role: RoleRef
+  /** Role named when the charter was written. Absent for a resident whose charter names none. */
+  readonly role?: RoleRef | undefined
   readonly purpose: string
   readonly domains: readonly ScopeRef[]
   readonly accountabilities: readonly string[]
@@ -220,7 +262,11 @@ export type CharterDraft = Omit<Charter, 'residentId' | 'revision'>
 /** Fields of a charter to replace in an amendment; absent fields keep their current value. */
 export type CharterPatch = Partial<CharterDraft>
 
-/** Lifecycle state of a resident. */
+/**
+ * Lifecycle state of a resident. Provisioning and reactivation produce `active`, and archiving produces
+ * `archived`. `probation` and `dormant` occur only on rows written before storage domain version 4 that
+ * had an admission freeze or offboarding fence when they were upgraded.
+ */
 export type ResidentState = 'probation' | 'active' | 'dormant' | 'archived'
 
 /** A resident with its current charter, as served to Hosts and clients. */
