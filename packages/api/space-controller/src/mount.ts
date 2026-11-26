@@ -255,22 +255,29 @@ export interface ProjectCreateHooks {
   readonly leftover: (stagedPath: string) => void
 }
 
-// Windows resolves trailing dots, trailing spaces, stream suffixes, and the short name to `.git`.
+// Encoding replaces an unpaired surrogate with U+FFFD, which would change the requested name or content.
+const unpairedSurrogate = /\p{Surrogate}/u
+
+// HFS+ ignores these format characters anywhere in a name.
+const hfsIgnorable = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu
+
+// Besides HFS+, Windows resolves trailing dots, trailing spaces, stream suffixes, and the short name to `.git`.
 function isRepositoryMetadata(name: string): boolean {
-  const base = name.replace(/:.*$/su, '').replace(/[. ]+$/u, '').toLowerCase()
+  const base = name.replace(hfsIgnorable, '').replace(/:.*$/su, '').replace(/[. ]+$/u, '').toLowerCase()
   return base === '.git' || base === 'git~1'
 }
 
 /**
  * Admit a relative path for a new file. Every segment must name an entry literally, so `.`, `..`,
- * empty segments, backslashes, absolute paths, NUL, and `.git` entries are refused.
+ * empty segments, backslashes, absolute paths, NUL, unpaired surrogates, and `.git` entries, including
+ * their Windows and HFS+ aliases, are refused.
  * @param root - project directory.
  * @param relativePath - `/`-separated path from the project root.
  * @returns the canonical root and the unresolved target below it.
  */
 export async function projectCreateTarget(root: string, relativePath: string): Promise<ProjectCreateTarget> {
   const names = relativePath.split('/')
-  if (isAbsolute(relativePath) || relativePath.includes('\0') || relativePath.includes('\\')
+  if (isAbsolute(relativePath) || relativePath.includes('\0') || relativePath.includes('\\') || unpairedSurrogate.test(relativePath)
     || names.some(name => name === '' || name === '.' || name === '..' || isRepositoryMetadata(name))) {
     throw new ProjectCreateError('invalid-path')
   }
@@ -281,13 +288,14 @@ export async function projectCreateTarget(root: string, relativePath: string): P
 }
 
 /**
- * Whether new content can be read back and saved by the project text editor.
- * @param bytes - encoded file content.
+ * Whether new content is stored unchanged and read back as editable project text.
+ * @param text - requested file content.
  * @param mediaType - type selected from the new file name.
- * @returns false for control bytes and for names whose media type is rendered from original bytes.
+ * @returns false for unpaired surrogates, for control characters below U+0020 other than tab, line
+ * feed, form feed, and carriage return, and for media types rendered from original bytes.
  */
-export function isProjectText(bytes: Buffer, mediaType: string): boolean {
-  return projectText(bytes, mediaType) !== null
+export function isProjectText(text: string, mediaType: string): boolean {
+  return !unpairedSurrogate.test(text) && projectText(Buffer.from(text), mediaType) !== null
 }
 
 function creationError(cause: unknown): unknown {
@@ -349,7 +357,9 @@ async function removeOwned(path: string, identity: string): Promise<boolean> {
  * staging open, before content is written, before publication, and after it. A process that can
  * rewrite the project tree can still swap a directory between a recheck and the following call: an
  * empty or complete staged sibling can then remain in a moved directory, and a publication that is
- * detected but cannot be located reports `unknown`.
+ * detected but cannot be located reports `unknown`. Such a process can also change the staged file
+ * in place before publication; the returned digest describes the requested bytes, so the file on disk
+ * can then differ from it.
  * @param target - admitted target from {@link projectCreateTarget}.
  * @param bytes - complete content.
  * @param hooks - final authorization and leftover reporting.
@@ -386,7 +396,9 @@ export async function createProjectText(target: ProjectCreateTarget, bytes: Buff
   } catch (error) {
     throw creationError(error)
   } finally {
-    await file.close()
+    // Success has already closed the handle. On a failure path a close error is ignored because the
+    // primary failure is propagating, and the staged file must still be removed or reported.
+    await file.close().catch((error: unknown) => { void error })
     if (identity === undefined || !await removeOwned(staged, identity)) hooks.leftover(staged)
   }
 }

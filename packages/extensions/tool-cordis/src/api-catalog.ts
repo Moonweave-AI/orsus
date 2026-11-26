@@ -6148,7 +6148,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'createProjectFile\') async createProjectFile(request: SpaceProjectCreateRequest): Promise<SpaceProjectSavedValue>',
-        description: 'Create a new UTF-8 project file without replacing any existing entry. Authorization, the text rules, and the byte limit match `saveProject`. The parent directory must exist, and symbolic links in the parent path and `.git` entries are refused. Authorization is checked again immediately before the file is published.',
+        description: 'Create a new UTF-8 project file without replacing any existing entry. Authorization and the byte limit match `saveProject`. The text rules are stricter: besides NUL, creation refuses unpaired surrogates and control characters that would make the file unreadable as text. The parent directory must exist, and symbolic links in the parent path and `.git` entries are refused. Authorization is checked again immediately before the file is published. A concurrent writer in the project can change the staged file before publication, so the returned digest can differ from the file on disk; the next save with that digest then reports a conflict.',
         parameters: [{ name: 'request', description: 'authorized mount, new relative file path, and complete text.' }],
         returns: 'the committed bytes\' digest and size, usable as the next save precondition; no page is created.',
       },

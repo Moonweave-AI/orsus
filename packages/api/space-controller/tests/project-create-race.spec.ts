@@ -11,6 +11,7 @@ const interference = vi.hoisted((): {
   beforeWrite?: () => void
   afterLink?: () => void
   linkError?: Error
+  closeError?: Error
 } => ({}))
 
 // Every call still reaches the real filesystem; the hooks only mutate the tree between calls.
@@ -19,7 +20,15 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const open: typeof actual.open = async (path, flags, mode) => {
     if (flags === 'wx') interference.beforeOpen?.()
     const handle = await actual.open(path, flags, mode)
-    if (flags === 'wx') interference.beforeWrite?.()
+    if (flags === 'wx') {
+      interference.beforeWrite?.()
+      const close = handle.close.bind(handle)
+      // The descriptor is really released before the injected failure is reported.
+      handle.close = async () => {
+        await close()
+        if (interference.closeError !== undefined) throw interference.closeError
+      }
+    }
     return handle
   }
   const link: typeof actual.link = async (from, to) => {
@@ -37,6 +46,7 @@ afterEach(async () => {
   delete interference.beforeWrite
   delete interference.afterLink
   delete interference.linkError
+  delete interference.closeError
   await Promise.all(directories.splice(0).map(path => rm(path, { recursive: true, force: true })))
 })
 
@@ -111,4 +121,22 @@ it.each(['ENOTDIR', 'ELOOP', 'ENAMETOOLONG', 'EINVAL', 'EILSEQ'])('classifies %s
   interference.linkError = Object.assign(new Error(code), { code, syscall: 'link' })
   await expect(run()).rejects.toMatchObject({ reason: 'invalid-path' })
   expect(await readdir(join(root, 'area'))).toEqual([])
+})
+
+it('still removes the staged file and reports the write failure when closing fails', async () => {
+  const { root, run, leftovers } = await project()
+  const cause = Object.assign(new Error('delayed write failure'), { code: 'ENOSPC', syscall: 'close' })
+  interference.closeError = cause
+  await expect(run()).rejects.toMatchObject({ reason: 'failed', cause })
+  expect(await readdir(join(root, 'area'))).toEqual([])
+  expect(leftovers).toEqual([])
+})
+
+it('keeps the primary refusal and cleans up when closing fails on an earlier error path', async () => {
+  const { base, run, swap, leftovers } = await project()
+  interference.beforeWrite = swap
+  interference.closeError = Object.assign(new Error('close failed'), { code: 'EIO', syscall: 'close' })
+  await expect(run()).rejects.toMatchObject({ reason: 'invalid-path' })
+  expect(await readdir(join(base, 'moved'))).toHaveLength(1)
+  expect(leftovers).toHaveLength(1)
 })

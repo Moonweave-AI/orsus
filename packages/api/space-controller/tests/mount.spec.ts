@@ -137,6 +137,30 @@ it.each(['', '.', '..', '../escape.md', 'area/../../escape.md', '/absolute.md', 
   expect(await readdir(root)).toEqual([])
 })
 
+// HFS+ ignores these code points in names, so each spelling below opens the real `.git` there.
+const hfsIgnorable = [0x200c, 0x200d, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e,
+  0x206a, 0x206b, 0x206c, 0x206d, 0x206e, 0x206f, 0xfeff].map(point => String.fromCodePoint(point))
+
+it.each(hfsIgnorable)('refuses repository metadata spelled with the ignorable code point %j', async (ignored) => {
+  const root = await directory()
+  for (const path of [`.g${ignored}it/commondir`, `${ignored}.git/hooks/pre-commit`, `.git${ignored}`,
+    `nested/.${ignored}GI${ignored}T/config`, `.git${ignored}. /config`, `g${ignored}it~1/config`]) {
+    await expect(projectCreateTarget(root, path)).rejects.toMatchObject({ reason: 'invalid-path' })
+  }
+})
+
+it.each(['lone\ud800.md', 'folder\udc00/a.md', '\udc00\ud800.md'])('refuses the unpaired surrogate path %j', async (path) => {
+  const root = await directory()
+  await expect(projectCreateTarget(root, path)).rejects.toMatchObject({ reason: 'invalid-path' })
+})
+
+it('accepts paired surrogates and ignorable code points in names unrelated to repository metadata', async () => {
+  const root = await directory()
+  await create(root, 'plan \u{1f600}.md', 'x')
+  await create(root, 'family\u200d.md', 'x')
+  expect(await readdir(root)).toHaveLength(2)
+})
+
 it('accepts names that only resemble repository metadata', async () => {
   const root = await directory()
   await create(root, '.gitignore', 'dist/\n')
@@ -257,8 +281,10 @@ it.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)('reports an u
 })
 
 it('admits only content the editor can read back as text', () => {
-  expect(isProjectText(Buffer.from('plain\n\ttext'), 'text/plain')).toBe(true)
-  expect(isProjectText(Buffer.alloc(0), 'text/plain')).toBe(true)
-  expect(isProjectText(Buffer.from('nul\0'), 'text/plain')).toBe(false)
-  expect(isProjectText(Buffer.from('<svg/>'), 'image/svg+xml')).toBe(false)
+  expect(isProjectText('plain\n\t\f\r\u007ftext \u{1f600}', 'text/plain')).toBe(true)
+  expect(isProjectText('', 'text/plain')).toBe(true)
+  for (const text of ['nul\0', 'escape\u001b[0m', 'bell\u0007', 'high\ud800', 'low\udc00', '\udc00\ud800']) {
+    expect(isProjectText(text, 'text/plain')).toBe(false)
+  }
+  expect(isProjectText('<svg/>', 'image/svg+xml')).toBe(false)
 })

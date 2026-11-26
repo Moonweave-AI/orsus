@@ -1579,10 +1579,13 @@ export class SpaceController extends TypertRemoteService {
   }
 
   /**
-   * Create a new UTF-8 project file without replacing any existing entry. Authorization, the text
-   * rules, and the byte limit match `saveProject`. The parent directory must exist, and symbolic
-   * links in the parent path and `.git` entries are refused. Authorization is checked again
-   * immediately before the file is published.
+   * Create a new UTF-8 project file without replacing any existing entry. Authorization and the byte
+   * limit match `saveProject`. The text rules are stricter: besides NUL, creation refuses unpaired
+   * surrogates and control characters that would make the file unreadable as text. The parent
+   * directory must exist, and symbolic links in the parent path and `.git` entries are refused.
+   * Authorization is checked again immediately before the file is published. A concurrent writer in
+   * the project can change the staged file before publication, so the returned digest can differ from
+   * the file on disk; the next save with that digest then reports a conflict.
    * @param request - authorized mount, new relative file path, and complete text.
    * @returns the committed bytes' digest and size, usable as the next save precondition; no page is created.
    */
@@ -1596,7 +1599,7 @@ export class SpaceController extends TypertRemoteService {
         const bytes = Buffer.from(request.text)
         if (bytes.length > this.config.maxInlineBytes) throw new RemoteError('space-project/too-large',
           'The text exceeds the project editing limit.', { ...details, limit: this.config.maxInlineBytes })
-        if (!isProjectText(bytes, mediaTypeFor(request.relativePath))) throw new RemoteError('space-project/not-text',
+        if (!isProjectText(request.text, mediaTypeFor(request.relativePath))) throw new RemoteError('space-project/not-text',
           'The new file cannot be edited as UTF-8 text.', details)
         const digest = await createProjectText(target, bytes, {
           authorize: () => {

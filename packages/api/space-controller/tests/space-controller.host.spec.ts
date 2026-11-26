@@ -2021,6 +2021,10 @@ it('creates linked-project files without overwriting, adopting, or leaving the r
     ['large.md', 'x'.repeat(33), 'space-project/too-large'],
     ['binary.md', 'a\0b', 'space-project/not-text'],
     ['picture.png', 'text', 'space-project/not-text'],
+    ['escape.md', 'a\u001bb', 'space-project/not-text'],
+    ['surrogate.md', 'a\ud800b', 'space-project/not-text'],
+    ['surrogate\ud800.md', 'text', 'space-project/invalid-path'],
+    ['.g\u200cit/commondir', 'text', 'space-project/invalid-path'],
   ] as const
   for (const [relativePath, text, code] of rejections) {
     await expect(controller.createProjectFile({ ...request, relativePath, text })).rejects.toMatchObject({ code,
