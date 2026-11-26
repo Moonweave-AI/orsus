@@ -65,9 +65,9 @@ async function ensureSeedOpen(page: Page): Promise<void> {
   }
   const chat = page.getByRole('tab', { name: 'Chat', exact: true })
   // Search is a collapsed header action; expand it so the input is actionable.
-  const searchButton = page.getByRole('button', { name: 'Search sessions' })
+  const searchButton = page.getByRole('button', { name: 'Search work sessions' })
   if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-  const search = page.getByPlaceholder('Search session names', { exact: false })
+  const search = page.getByPlaceholder('Search work session names', { exact: false })
   if (await chat.count() === 0) {
     await search.fill('WATERFALL')
     const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
@@ -191,13 +191,13 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // editing search (the compact layout dropped group session counts).
     await page.getByText('Ungrouped', { exact: true }).waitFor({ timeout: 30_000 })
     // Search is a collapsed header action; expand it so the input is actionable.
-    const searchButton = page.getByRole('button', { name: 'Search sessions' })
+    const searchButton = page.getByRole('button', { name: 'Search work sessions' })
     if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-    const search = page.getByPlaceholder('Search session names', { exact: false })
+    const search = page.getByPlaceholder('Search work session names', { exact: false })
     // The cold row has not been opened, so only the persisted log can satisfy
     // this query. First search lazily reconciles the SQLite content index.
     await search.fill('zzzqx-no-such-session')
-    await page.getByText('No matching sessions').waitFor({ timeout: 30_000 })
+    await page.getByText('No matching work sessions').waitFor({ timeout: 30_000 })
     await expect.poll(
       () => page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem').count(),
       { timeout: 10_000 },
@@ -217,7 +217,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     await result.click()
     // Search navigation returns to the browser with the opened Session row exposed.
     await expect.poll(() => search.inputValue(), { timeout: 5_000 }).toBe('')
-    const selectedRow = page.locator('[role="tree"][aria-label="Sessions"] [role="treeitem"][aria-selected="true"]')
+    const selectedRow = page.locator('[role="tree"][aria-label="Work sessions"] [role="treeitem"][aria-selected="true"]')
     await expect.poll(() => selectedRow.count(), { timeout: 10_000 }).toBe(1)
     await expect.poll(() => page.getByText('FIRST_DONE', { exact: true }).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
     await expect.poll(() => page.getByRole('heading', { name: 'Navigation Summary' }).count(), { timeout: 15_000 }).toBe(1)

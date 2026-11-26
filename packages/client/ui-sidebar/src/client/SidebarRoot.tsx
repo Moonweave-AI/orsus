@@ -135,6 +135,8 @@ export function SidebarRoot({
   attachIconRenderer,
   usePanels,
   useShortcuts,
+  useFoldedGroups,
+  setGroupFolded,
   usePanelInfo,
   t,
   renderSlot,
@@ -153,15 +155,7 @@ export function SidebarRoot({
     startSession()
     onNavigate?.()
   }
-  const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<NavigationGroupId>>(() => new Set())
-  const toggleGroup = (id: NavigationGroupId, folded: boolean): void => {
-    setFoldedGroups((current) => {
-      const next = new Set(current)
-      if (folded) next.add(id)
-      else next.delete(id)
-      return next
-    })
-  }
+  const foldedGroups = useFoldedGroups(value => value)
   // Wide content stays mounted while the collapse animates (fading via
   // .collapsed .wide), unmounts at settle, and remounts right away on expand.
   const [settled, setSettled] = useState(collapsed)
@@ -346,8 +340,8 @@ export function SidebarRoot({
                   id={entry.id}
                   label={t(`group.${entry.id}`)}
                   panels={entry.panels}
-                  collapsed={foldedGroups.has(entry.id)}
-                  onToggle={toggleGroup}
+                  collapsed={foldedGroups.includes(entry.id)}
+                  onToggle={setGroupFolded}
                   wide={wide}
                   usePanelInfo={usePanelInfo}
                   selectPanel={openPanel}

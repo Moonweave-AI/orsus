@@ -49,10 +49,7 @@ export type PluginManagerPageProps =
     | 'plugins.add.actions' | 'plugins.tab'
     | 'plugins.detail.actions' | 'plugins.detail.badge' | 'plugins.detail.section'
   >
-  & InjectFace<PluginManagerFace & {
-    /** Remember a restorable detail selection in the app navigation trail. */
-    recordNavigation?: (id: string, label: string, restore: () => void) => void
-  }>
+  & InjectFace<PluginManagerFace>
   & PropsStore<ReturnType<typeof createNavigationStore>>
 
 /** The page's slot renderer, narrowed to the configuration slots. */
@@ -1674,19 +1671,11 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
     if (row.entryId !== undefined) props.setRowEnabled(row.entryId, enabled)
   }
   const openPackage = (pkg: PackageView, fromMore: boolean): void => {
-    const restoreList = (): void => { setView({ kind: fromMore ? 'more' : 'list' }) }
-    const openDetail = (): void => { setView({ kind: 'package', name: pkg.name, ...(fromMore ? { from: 'more' } : {}) }) }
-    props.recordNavigation?.('plugins', t('panel'), restoreList)
-    props.recordNavigation?.(`plugins:${pkg.name}`, packageText(pkg, resolveText).title, openDetail)
     restorePackageFocus.current = pkg.name
     setActivation(null)
-    openDetail()
+    setView({ kind: 'package', name: pkg.name, ...(fromMore ? { from: 'more' } : {}) })
   }
-  const closePackage = (): void => {
-    const restore = (): void => { setView({ kind: openPkgInMore ? 'more' : 'list' }) }
-    restore()
-    props.recordNavigation?.('plugins', t('panel'), restore)
-  }
+  const closePackage = (): void => { setView({ kind: openPkgInMore ? 'more' : 'list' }) }
   const configure = (pkg: PackageView): RowConfigure => ({
     has: row => ledger.rows.has(rowConfigKey(pkg.name, row.rowId)),
     open: (row) => { setView({ kind: 'row', name: pkg.name, rowId: row.rowId, ...openPkgInMore ? { from: 'more' } : {} }) },
@@ -1701,7 +1690,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
       resolveText={resolveText}
       busy={packageBusy(pkg)}
       highlighted={state.highlight === pkg.name}
-      onOpen={() => openPackage(pkg, showsMoreList)}
+      onOpen={() => { openPackage(pkg, showsMoreList) }}
       onSetEnabled={(enabled) => { setActivation(enabled ? pkg.name : null); props.setEnabled(pkg.name, enabled) }}
     />
   )

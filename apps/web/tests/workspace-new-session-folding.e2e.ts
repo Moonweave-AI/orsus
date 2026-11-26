@@ -57,7 +57,7 @@ describe('web e2e: blank New Session folding quota', () => {
     if (await workspaceRow.getAttribute('aria-expanded') !== 'true') await workspaceRow.click()
     await workspaceRow.hover()
     await page.getByRole('button', { name: `New session in ${workspaceTitle}` }).click()
-    await page.getByRole('tree', { name: 'Sessions' })
+    await page.getByRole('tree', { name: 'Work sessions' })
       .getByText('New Session', { exact: true }).waitFor({ timeout: 15_000 })
   }, 120_000)
 
@@ -68,7 +68,7 @@ describe('web e2e: blank New Session folding quota', () => {
 
   it('keeps five established sessions beside the provisional row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-workspace-new-session-folding'))
-    const sidebar = page.getByRole('tree', { name: 'Sessions' })
+    const sidebar = page.getByRole('tree', { name: 'Work sessions' })
     await expect.poll(() => sidebar.getByRole('treeitem').count(), { timeout: 15_000 }).toBe(7)
     expect(await sidebar.getByText('New Session', { exact: true }).count()).toBe(1)
     expect(await sidebar.getByText('Untitled', { exact: true }).count()).toBe(5)
@@ -82,7 +82,7 @@ describe('web e2e: blank New Session folding quota', () => {
     await sidebar.getByRole('treeitem').first().hover()
     await compareOrRefreshGolden(
       SIDEBAR_EXPECTED,
-      await captureStableAria(page, '[role="tree"][aria-label="Sessions"]', scaffold.workspaceCwd),
+      await captureStableAria(page, '[role="tree"][aria-label="Work sessions"]', scaffold.workspaceCwd),
       MODE,
     )
 
@@ -98,7 +98,7 @@ describe('web e2e: blank New Session folding quota', () => {
     await sidebar.getByRole('treeitem').nth(7).hover()
     await compareOrRefreshGolden(
       join(EXPECTED_DIR, 'first-batch.expected.md'),
-      await captureStableAria(page, '[role="tree"][aria-label="Sessions"]', scaffold.workspaceCwd),
+      await captureStableAria(page, '[role="tree"][aria-label="Work sessions"]', scaffold.workspaceCwd),
       MODE,
     )
     await sidebar.getByRole('button', { name: 'Show 6 more sessions' }).click()
@@ -113,7 +113,7 @@ describe('web e2e: blank New Session folding quota', () => {
 
   it('raises the watermark to the open session, keeps it after leaving, and resets it on fold', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-workspace-session-watermark'))
-    const sidebar = page.getByRole('tree', { name: 'Sessions' })
+    const sidebar = page.getByRole('tree', { name: 'Work sessions' })
     const workspaceTitle = basename(scaffold.workspaceCwd)
     const sessions = () => sidebar.getByText('Untitled', { exact: true }).count()
     await sidebar.getByRole('button', { name: 'Show 11 more sessions' }).click()
@@ -134,7 +134,7 @@ describe('web e2e: blank New Session folding quota', () => {
     await workspaceRow.hover()
     await compareOrRefreshGolden(
       join(EXPECTED_DIR, 'watermark-kept.expected.md'),
-      await captureStableAria(page, '[role="tree"][aria-label="Sessions"]', scaffold.workspaceCwd),
+      await captureStableAria(page, '[role="tree"][aria-label="Work sessions"]', scaffold.workspaceCwd),
       MODE,
     )
 

@@ -28,6 +28,7 @@ import { tabLedgerSource } from './tab-ledger.ts'
 import { PluginManagerController } from './manager-store.ts'
 import { en, zh, type PluginManagerLocaleKey } from './locales.ts'
 import { createNavigationStore } from './navigation-store.ts'
+import { pluginBreadcrumbs } from './breadcrumbs.ts'
 import type {} from './slot-contract.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -67,7 +68,7 @@ export const NS = 'pluginManager'
 export const PANEL_ID = 'plugins' as MainPanelId
 
 /** Services required by the sidebar registration and the Remote methods; the inventory says whether the Host manages a profile. */
-export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.pluginInventory', 'remote.pluginRegistryProbe', 'configForms', 'layout']
+export const inject = ['slots', 'locale', 'remote', 'remote.pluginManager', 'remote.pluginInventory', 'remote.pluginRegistryProbe', 'configForms', 'layout', 'breadcrumbs']
 
 /**
  * Contribute the Plugins entry to the sidebar with the management page it
@@ -118,14 +119,7 @@ export function apply(ctx: ClientContext): void {
       key: PANEL_ID,
       locale: NS,
       store,
-      inject: () => ({
-        ...face,
-        recordNavigation: (id: string, label: string, restore: () => void) => {
-          ctx.get('navigationTrail')?.visit({
-            id, label, restore: () => { ctx.layout.selectPanel(PANEL_ID); restore() },
-          })
-        },
-      }),
+      inject: () => face,
       children: {
         'plugins.add.actions': { kind: 'list', scope: 'root' },
         'plugins.tab': { kind: 'list', scope: 'root' },
@@ -138,6 +132,17 @@ export function apply(ctx: ClientContext): void {
         'plugins.detail.section': { kind: 'list', scope: 'root' },
       },
     }, PluginManagerPage)
+    const crumbs = pluginBreadcrumbs({
+      navigation: instance,
+      manager: face.hooks.pluginManager,
+      ledger: configLedger,
+      resolveText: face.resolveText,
+      labels: () => ({ panel: t('panel'), more: t('moreTitle') }),
+      subscribeLocale: listener => ctx.locale.subscribe(listener),
+      installedTab: 'installed',
+    })
+    yield crumbs.dispose
+    yield ctx.breadcrumbs.register(PANEL_ID, crumbs.source)
     yield ctx.layout.panelInfo.subscribe(() => {
       if (ctx.layout.panelInfo.getSnapshot().activePanelId !== PANEL_ID) instance.actions.setView({ kind: 'list' })
     })

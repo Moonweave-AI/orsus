@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/organization-navigation/guide.md
 /:
-  en: 9a3a4c7d80f2c3e3
-  zh: ae0b0d408f97e8a3
+  en: ee1951d0a8e26df7
+  zh: 64b493077c829748
 /organization-navigation-replaces-teams-people-management:
   en: 5e32bf23585c13a5
   zh: 44750a3ae4779b1a
 /organization-navigation-replaces-teams-people-management/change:
-  en: 2d9652081d268b01
-  zh: d306e7fa3d884d7a
+  en: 8d59903372376831
+  zh: 64da218115ff80d2
 /organization-navigation-replaces-teams-people-management/migration:
-  en: 190d72707006728d
-  zh: 21bb8a284d39d637
+  en: 060d82183f61dcc9
+  zh: a59e28d81eb58751

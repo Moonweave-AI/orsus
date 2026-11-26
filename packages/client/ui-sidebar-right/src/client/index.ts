@@ -21,7 +21,6 @@
  * from another package does — `ui-sidebar-documentpreview` is the live proof.
  */
 import type {} from '@moonweaveai/dsh-client-shortcuts/client'
-import { flushSync } from 'react-dom'
 import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import { AssistantLauncher, AssistantConversation, AssistantTitle } from './assistant.tsx'
 import { observeSidebarFocus } from './focus.ts'
@@ -46,6 +45,7 @@ import { SidebarSessionViews } from './session-views.ts'
 import { createSidebarRightController, type SidebarRightController } from './service.ts'
 import { SidebarRightTabRegistry } from './tab-registry.ts'
 import { createSidebarRightStore } from './stores.ts'
+import { createDockClaim } from './dock-claim.ts'
 import { en, zh } from './locales.ts'
 import { GUIDE_ID, guideDefinition } from './tabs/guide/definition.ts'
 import { guideTabInfoFactory, tabInfoFactory } from './tab-info.ts'
@@ -84,7 +84,7 @@ export type { SidebarRightOpenTab } from './tab-inventory.ts'
 const NS = 'sidebarRight'
 
 /** Required browser services: the slot registry, the frame's panel actions, copy, and the resource model. */
-export const inject = ['slots', 'layout', 'locale', 'resources', 'sessions', 'workspaces', 'uiSession', 'shortcuts',
+export const inject = ['slots', 'layout', 'rightPanel', 'locale', 'resources', 'sessions', 'workspaces', 'uiSession', 'shortcuts',
   'conversation', 'uiConversation', 'uiWorkspace']
 
 declare module '@moonweaveai/cordis' {
@@ -158,23 +158,6 @@ export function apply(ctx: ClientContext): void {
       autoFullscreen: () => autoFullscreen,
       openWithFocus: (sessionId, open) => { openWithPaneFocus(document, sessionId, open) },
       closeWithFocus: (sessionId, paneId, close) => { closeWithPaneFocus(document, sessionId, paneId, close) },
-      closedTab: (sessionId, tabId) => { ctx.get('navigationTrail')?.closeCurrent(`sidebar-right:${sessionId}:${tabId}`) },
-      visitTab: (sessionId, tab, restore) => {
-        ctx.get('navigationTrail')?.visit({
-          id: `sidebar-right:${sessionId}:${tab.id}`,
-          label: tab.title,
-          restore: () => {
-            const visible = views.source.getSnapshot().find(view => view.selected)
-            if (visible?.sessionId !== sessionId || layout.panelInfo.getSnapshot().activePanelId !== null) {
-              flushSync(() => {
-                ctx.uiWorkspace.openSession(sessionId)
-                if (assistant.getSnapshot().open) assistant.set({ open: false })
-              })
-            }
-            restore()
-          },
-        })
-      },
     },
   )
   // The Session on screen: the selected one while the Conversation fills the
@@ -220,6 +203,7 @@ export function apply(ctx: ClientContext): void {
     // Each Session Context generation owns one Store. Background tab actions
     // use the latest adoption for that Session.
     const adoptions = new Map<SessionId, () => void>()
+    const adoptedActions = new Map<SessionId, ReturnType<typeof handle.create>['actions']>()
     let pendingAssistantOpen: SessionId | undefined
     const commitAssistantOpen = (sessionId: SessionId): void => {
       if (pendingAssistantOpen !== sessionId) return
@@ -239,6 +223,7 @@ export function apply(ctx: ClientContext): void {
           const sessionId = scopeKey as SessionId
           adoptions.get(sessionId)?.()
           adoptions.set(sessionId, adopt(sessionId, instance))
+          adoptedActions.set(sessionId, instance.actions)
         }
         return { ...instance, clearPersisted() {
           instance.clearPersisted()
@@ -246,11 +231,9 @@ export function apply(ctx: ClientContext): void {
         } }
       },
     }
-    const injected: Omit<SidebarRightInjected, 'keyedHooks' | 'occurrence' | 'closeTab' | 'focusTab' | 'measureRoom' | 'commitAssistantOpen'> = {
-      syncPresentation({ shown, track, fullscreen }) {
-        if (shown) layout.openRightbar(track, fullscreen)
-        else layout.closeRightbar()
-      },
+    const dock = createDockClaim(ctx.rightPanel, sessionId => adoptedActions.get(sessionId)?.setExpanded(sessionId, false))
+    const injected: Omit<SidebarRightInjected,
+      'syncPresentation' | 'keyedHooks' | 'occurrence' | 'closeTab' | 'focusTab' | 'measureRoom' | 'commitAssistantOpen'> = {
       reportAutoFullscreen: (value) => { autoFullscreen = value },
       splitPane: (paneId) => { controller.split(paneId) },
       toggleFullscreen: () => { const target = controller.commandTarget(); if (target !== undefined) controller.toggleFullscreen(target) },
@@ -284,6 +267,11 @@ export function apply(ctx: ClientContext): void {
         store,
         inject: (sessionId): SidebarRightInjected => ({
           ...injected,
+          syncPresentation: ({ shown, track, fullscreen }) => {
+            if (shown) layout.openRightbar(track, fullscreen)
+            else layout.closeRightbar()
+            dock.report(shown ? sessionId : undefined)
+          },
           commitAssistantOpen: () => { commitAssistantOpen(sessionId) },
           measureRoom: (canSplitPane) => { measure(sessionId, canSplitPane) },
           closeTab: (tabId) => {
@@ -394,6 +382,7 @@ export function apply(ctx: ClientContext): void {
     ))
     return () => {
       lifetime.abort()
+      dock.dispose()
       disposeAssistantOpener()
       disposeLauncher()
       disposeAssistantTitle()

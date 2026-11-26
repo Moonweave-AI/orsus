@@ -16,26 +16,27 @@ function outline(panels: readonly SidebarPanelMetadata[]): string[] {
 describe('arrangeNavigation', () => {
   it('collapses the flat registrations into a small grouped list', () => {
     const ids = ['plugins', 'home', 'inbox', 'planner', 'org-chart', 'workforce', 'space-chat', 'goals', 'schedules',
-      'signals', 'dashboards', 'teams', 'org-residents']
+      'dashboards', 'teams', 'org-residents']
     const entries = outline(ids.map((id, order) => panel(id, order)))
     expect(entries).toEqual([
-      'personal[home,inbox,planner,space-chat]',
-      'organization[org-chart,org-residents,workforce]',
-      'work[teams]',
-      'automation[goals,schedules]',
-      'insights[signals,dashboards]',
+      'personal[home,inbox,space-chat,org-chart,org-residents,workforce]',
+      'work[teams,planner,goals,schedules,dashboards]',
       'plugins',
     ])
     expect(entries.length).toBeLessThan(ids.length)
   })
 
   it('keeps the member order of the layout, not the registration order', () => {
-    expect(outline([panel('workforce', 1), panel('org-chart', 9)])).toEqual(['organization[org-chart,workforce]'])
+    expect(outline([panel('workforce', 1), panel('org-chart', 9)])).toEqual(['personal[org-chart,workforce]'])
   })
 
   it('omits unregistered panels and groups without registered members', () => {
-    expect(outline([panel('home'), panel('signals')])).toEqual(['personal[home]', 'insights[signals]'])
+    expect(outline([panel('home'), panel('dashboards')])).toEqual(['personal[home]', 'work[dashboards]'])
     expect(outline([])).toEqual([])
+  })
+
+  it('renders only the plugins row when no team panel is registered', () => {
+    expect(outline([panel('plugins')])).toEqual(['plugins'])
   })
 
   it('appends panels the layout does not name after the layout entries in registration order', () => {

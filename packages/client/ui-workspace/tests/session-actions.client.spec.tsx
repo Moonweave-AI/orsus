@@ -35,6 +35,10 @@ import { PinSessionMenuItem, PinSessionRowButton } from '../src/client/session-a
 import { RenameSessionMenuItem, SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
 import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
 import { SessionIdMenuItem } from '../src/client/session-actions/SessionId.tsx'
+import {
+  ConversationSessionMenu, ConversationSource, type ConversationSessionMenuInjected,
+} from '../src/client/session-actions/ConversationNavigation.tsx'
+import type { NavigationDestination } from '@moonweaveai/dsh-client-ui-layout/client'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
@@ -846,4 +850,38 @@ it('shows effective Session shortcuts while menu clicks keep the row target', ()
   expect(requestSessionRename).toHaveBeenCalledWith(ROW.sessionId, ROW.displayTitle)
   expect(forkSession).toHaveBeenCalledWith(ROW.sessionId)
   expect(archiveSession).toHaveBeenCalledWith(ROW.sessionId)
+})
+
+describe('Conversation header controls', () => {
+  type SourceProps = Parameters<typeof ConversationSource>[0]
+  const sourceProps = (source: NavigationDestination | undefined, returnToSource = vi.fn(async () => undefined)) =>
+    ({ t, useConversationSource: hook(source), returnToSource }) as SourceProps
+
+  it('offers no return control for an ordinary Session', () => {
+    const { container } = render(<ConversationSource {...sourceProps(undefined)} />)
+    expect(container.childElementCount).toBe(0)
+  })
+
+  it('returns to the destination the Conversation was opened from', () => {
+    const returnToSource = vi.fn(async () => undefined)
+    render(<ConversationSource {...sourceProps({ id: 'project:17', label: '项目', restore: vi.fn() }, returnToSource)} />)
+    fireEvent.click(screen.getByRole('button', { name: /项目/ }))
+    expect(returnToSource).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it.each([
+    { sessionId: sid('one'), name: 'Session title' },
+    { sessionId: sid('missing'), name: '未命名' },
+  ])('opens and closes the Session actions of $name', ({ sessionId, name }) => {
+    const props = {
+      ...standard, t, sessionId, useShortcuts: hook([]),
+      usePinned: hook(idSet()), useArchived: hook(idSet()),
+    } as unknown as Parameters<typeof ConversationSessionMenu>[0] & ConversationSessionMenuInjected
+    render(<ConversationSessionMenu {...props} />)
+    const anchor = screen.getByRole('button', { name: `会话“${name}”的操作` })
+    fireEvent.click(anchor)
+    expect(screen.getByRole('menuitem', { name: '置顶会话' })).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menuitem', { name: '置顶会话' })).toBeNull()
+  })
 })

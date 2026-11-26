@@ -446,7 +446,7 @@ describe('web e2e: resident question composer round trip', () => {
       // Scope to the tree: the wide sidebar's New Session button carries the
       // same visible label, and an unscoped match would either settle on the
       // button before the row exists or trip strict mode once it does.
-      await page.getByRole('tree', { name: 'Sessions' })
+      await page.getByRole('tree', { name: 'Work sessions' })
         .getByText('New Session', { exact: true }).waitFor({ timeout: 15_000 })
       await expect.poll(() => composer.count(), { timeout: 10_000 }).toBe(0)
       await originalRow.click()

@@ -1,3 +1,3 @@
-- tree "Sessions":
+- tree "Work sessions":
   - treeitem "workspace" [expanded]
   - treeitem "Ask a research subagent to now"

@@ -70,6 +70,7 @@ function mount(options: {
   readonly onNewRule?: () => void
   readonly sessionState?: SessionListState
   readonly workspaceState?: WorkspaceSnapshot
+  readonly onShowDetail?: TaskManagerPageProps['onShowDetail']
 } = {}) {
   const snapshot: CatalogSnapshot<ScheduleCatalogEntry> = {
     records: options.records ?? [task], status: 'ready', deleting: [], settled: true, readRequest: 0, readSettled: 0,
@@ -96,6 +97,7 @@ function mount(options: {
     t: makeTranslate(options.dictionary ?? en),
     ...options.rules === undefined ? {} : { rules: options.rules },
     ...(options.onNewRule === undefined ? {} : { onNewRule: options.onNewRule }),
+    ...(options.onShowDetail === undefined ? {} : { onShowDetail: options.onShowDetail }),
   }
   const view = render(<TaskManagerPage {...props} />)
   return { props, view }
@@ -161,6 +163,51 @@ describe('Automation execution subjects', () => {
   it('labels an available conversation with no title', () => {
     mount({ rules: catalogWithSubjects(), sessionState: taskSession(true) })
     expect(screen.getByRole('button', { name: task.title, description: /Runs as · Untitled conversation/ })).toBeTruthy()
+  })
+})
+
+describe('open detail naming', () => {
+  /** The path owner's half: the shown detail and whether its disposer ran. */
+  function detailOwner() {
+    let shown: Parameters<NonNullable<TaskManagerPageProps['onShowDetail']>>[0] | undefined
+    const onShowDetail: NonNullable<TaskManagerPageProps['onShowDetail']> = (detail) => {
+      shown = detail
+      return () => { if (shown === detail) shown = undefined }
+    }
+    return { onShowDetail, shown: () => shown }
+  }
+
+  it('names the open task and the open rule, and closes either on request', () => {
+    const registry = new AutomationRuleRegistry()
+    const provider = fakeSource({ status: 'ready', rows: [active] })
+    registry.register(provider.source)
+    const owner = detailOwner()
+    mount({ rules: registry, onShowDetail: owner.onShowDetail })
+    expect(owner.shown()).toBeUndefined()
+
+    fireEvent.click(screen.getByRole('button', { name: task.title }))
+    expect(owner.shown()).toMatchObject({ id: task.id, label: task.title })
+    act(() => { owner.shown()!.close() })
+    expect(owner.shown()).toBeUndefined()
+
+    fireEvent.click(screen.getByRole('button', { name: active.title }))
+    expect(owner.shown()).toMatchObject({ id: `rule:${active.id}`, label: active.title })
+    // A rule the feed stops listing is named by its kind while its detail stays open.
+    provider.set({ status: 'ready', rows: [] })
+    expect(owner.shown()).toMatchObject({ id: `rule:${active.id}`, label: en['rule.detail'] })
+    act(() => { owner.shown()!.close() })
+    expect(owner.shown()).toBeUndefined()
+    expect(screen.queryByTestId('rule-detail')).toBeNull()
+  })
+
+  it('names an unsaved rule with the provider new-rule label', () => {
+    const registry = new AutomationRuleRegistry()
+    registry.register(fakeSource({ status: 'ready', rows: [] }).source)
+    const owner = detailOwner()
+    mount({ rules: registry, records: [], onShowDetail: owner.onShowDetail, onNewRule: () => {} })
+    fireEvent.click(screen.getAllByRole('button', { name: en['new.action'] })[0]!)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rule' }))
+    expect(owner.shown()).toMatchObject({ id: 'rule:new', label: 'Rule' })
   })
 })
 

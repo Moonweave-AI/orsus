@@ -6,7 +6,7 @@
 import type { SidebarPanelMetadata } from './contract/slots.ts'
 
 /** Group ids of the top navigation; each id keys a `group.<id>` dictionary entry. */
-export type NavigationGroupId = 'personal' | 'organization' | 'work' | 'automation' | 'insights'
+export type NavigationGroupId = 'personal' | 'work'
 
 /** One top-navigation entry: a single panel row or a labelled group of rows. */
 export type NavigationEntry =
@@ -18,13 +18,13 @@ interface GroupSpec {
   readonly members: readonly string[]
 }
 
-/** Grouped navigation order; only registered panels appear. */
+/**
+ * Grouped navigation order; only registered panels appear.
+ * `org-residents` and `workforce` stay listed while the organization page does not contain their content.
+ */
 export const NAVIGATION_LAYOUT: readonly (string | GroupSpec)[] = [
-  { group: 'personal', members: ['home', 'inbox', 'planner', 'space-chat'] },
-  { group: 'organization', members: ['org-chart', 'org-residents', 'workforce'] },
-  { group: 'work', members: ['teams'] },
-  { group: 'automation', members: ['goals', 'schedules'] },
-  { group: 'insights', members: ['signals', 'dashboards'] },
+  { group: 'personal', members: ['home', 'inbox', 'space-chat', 'org-chart', 'org-residents', 'workforce'] },
+  { group: 'work', members: ['teams', 'planner', 'goals', 'schedules', 'dashboards'] },
   'plugins',
 ]
 

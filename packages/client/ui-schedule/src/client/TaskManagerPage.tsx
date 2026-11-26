@@ -9,6 +9,7 @@ import {
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type {} from '@moonweaveai/dsh-client-ui-layout/client'
 import type { ScheduleCatalogEntry, ScheduleId } from '@moonweaveai/dsh-schedule/client'
+import type { ScheduleDetailCrumb } from './breadcrumbs.ts'
 import {
   AutomationRuleRegistry, type AutomationCatalogRun, type AutomationRuleFeed, type AutomationRuleRow, type AutomationRuleSource,
 } from './automation-rules.ts'
@@ -38,6 +39,8 @@ export interface TaskManagerInjected extends TaskDetailInjected {
   readonly onNewRule?: () => void
   /** Pause or resume one stored task and return a localized failure if its state could not be confirmed. */
   readonly onSetSchedulePaused?: (task: ScheduleCatalogEntry, paused: boolean) => Promise<string | null>
+  /** Name the open task or rule in the page's breadcrumb until the returned disposer runs. */
+  readonly onShowDetail?: (detail: ScheduleDetailCrumb) => () => void
   /** Store or restore one schedule and confirm its catalog change. */
   readonly onSetScheduleTrashed?: (task: ScheduleCatalogEntry, trashed: boolean) => Promise<boolean>
   /**
@@ -201,6 +204,18 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
       rowRef.current = null
     }
   }, [selectedId, ruleSelection])
+
+  const openRuleRow = feed.status === 'ready' ? feed.rows.find(row => row.id === ruleSelection?.id) : undefined
+  // A rule the feed does not list, such as an unsaved one, is named by its kind.
+  const ruleName = ruleSelection === null || source === undefined ? undefined
+    : ruleSelection.id === undefined ? source.newLabel() : openRuleRow?.title ?? t('rule.detail')
+  const shownId = selected !== undefined ? selected.id : ruleName === undefined ? undefined : `rule:${ruleSelection?.id ?? 'new'}`
+  const shownName = selected !== undefined ? taskName(selected) : ruleName
+  const { onShowDetail } = props
+  useEffect(() => {
+    if (onShowDetail === undefined || shownId === undefined || shownName === undefined) return
+    return onShowDetail({ id: shownId, label: shownName, close: () => { setSelectedId(null); setRuleSelection(null) } })
+  }, [onShowDetail, shownId, shownName])
 
   useEffect(() => {
     if (status !== 'ready') return

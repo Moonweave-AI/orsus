@@ -10,6 +10,7 @@ import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
 import type { ShortcutCatalogEntry, ShortcutCommandId } from '@moonweaveai/dsh-client-shortcuts/client'
 import type { PropsRuntime } from '@moonweaveai/dsh-client-ui-slots'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import { RightPanelCoordinator } from '@moonweaveai/dsh-client-ui-layout/src/client/right-panel.ts'
 import type { PaneId, SplitId, TabId } from '@moonweaveai/dsh-client-ui-dockkit'
 import { dockPaneIds, getPane } from '@moonweaveai/dsh-client-ui-dockkit'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
@@ -75,6 +76,7 @@ async function mountSeat(viewportWidth = 1440, canShow = true, entryCount = 0, o
   const frame = { openRightbar: vi.fn(), closeRightbar: vi.fn(), panelInfo: runtime.panelInfo }
   const pin = vi.fn<(address: string, signal: AbortSignal) => void>()
   runtime.ctx.provide('layout', frame as never)
+  runtime.ctx.provide('rightPanel', new RightPanelCoordinator())
   runtime.ctx.provide('resources', { pin } as never)
   const locale = new LocaleRuntime(runtime.ctx)
   runtime.ctx.provide('locale', locale)

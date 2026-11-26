@@ -44,6 +44,7 @@ import type { SessionId } from '@moonweaveai/dsh-session/types'
 import type { ScheduleCatalogEntry, ScheduleDeliveryHistoryRequest, ScheduleId, ScheduleUpdateRequest } from '@moonweaveai/dsh-schedule/client'
 import { randomUUID } from '@moonweaveai/dsh-util-crypto'
 import { AutomationRuleRegistry } from './automation-rules.ts'
+import { scheduleBreadcrumbs } from './breadcrumbs.ts'
 import { createCatalogSource, type CatalogDeleteOutcome, type CatalogInjected } from './catalog-source.ts'
 import { createDeleteToastSource, ScheduleDeleteToast } from './DeleteToast.tsx'
 import { SCHEDULE_TASK_ID, SCHEDULE_TASK_KIND, scheduleTaskDefinition } from './definition.ts'
@@ -113,7 +114,7 @@ declare module '@moonweaveai/dsh-client-ui-slots' {
 /** Required services for catalogs, ambient Session marks, the right Sidebar, Remote queries, and original-Session navigation. */
 export const inject = [
   'slots', 'locale', 'remote', 'remote.schedule', 'conversation', 'uiConversation', 'uiWorkspace', 'sessions',
-  'workspaces', 'sidebarRightTabs', 'sidebarRight',
+  'workspaces', 'sidebarRightTabs', 'sidebarRight', 'breadcrumbs',
 ]
 
 /**
@@ -250,6 +251,9 @@ export function apply(ctx: ClientContext): void {
     locale: MANAGER_NS,
     inject: (): ScheduleTaskCatalogInjected & ScheduleTaskBindingInjected => ({ hooks: detail.hooks, taskBindings }),
   }, ScheduleTaskTabTitle))
+  const path = scheduleBreadcrumbs(() => ({ group: t('crumbs.group'), panel: t('panel') }))
+  ctx.effect(() => ctx.locale.subscribe(path.refresh), 'ui-schedule: path copy')
+  ctx.effect(() => ctx.breadcrumbs.register(PANEL_ID, path.source), 'ui-schedule: page path')
   ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
@@ -258,6 +262,7 @@ export function apply(ctx: ClientContext): void {
       ...detail,
       rules,
       onCreateSchedule: createSchedule,
+      onShowDetail: path.showDetail,
       onSetScheduleTrashed: async (task, trashed) => {
         try {
           const result = await ctx.remote.schedule.setTrashed({ sessionId: task.sessionId, id: task.id, trashed })

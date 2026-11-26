@@ -30,6 +30,7 @@ import { GuideBody } from '../src/client/tabs/guide/GuideBody.tsx'
 import { GuideTitle } from '../src/client/tabs/guide/GuideTitle.tsx'
 import { GUIDE_ID } from '../src/client/tabs/guide/definition.ts'
 import { en, zh } from '../src/client/locales.ts'
+import { RightPanelCoordinator } from '@moonweaveai/dsh-client-ui-layout/src/client/right-panel.ts'
 
 const SHORTCUT_CATALOG: readonly never[] = []
 
@@ -76,6 +77,8 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
   ctx.provide('shortcuts', { runtime: 'web', register: () => () => {},
     catalog: { getSnapshot: () => SHORTCUT_CATALOG, subscribe: () => () => {} }, ...shortcuts } as never)
   ctx.provide('layout', layout as never)
+  const rightPanel = new RightPanelCoordinator()
+  ctx.provide('rightPanel', rightPanel)
   ctx.provide('resources', resources as never)
   ctx.provide('sessions', { retain: vi.fn(() => ({ ready: Promise.resolve(), release: vi.fn() })) } as never)
   ctx.provide('workspaces', { list: createSnapshotStore({ phase: 'ready', items: [] }) } as never)
@@ -97,7 +100,7 @@ async function boot(shortcuts: Partial<Shortcuts> = {}) {
     if (entry.inject === undefined) throw new Error(`expected ${entry.name} to inject`)
     return entry.inject(SESSION)
   }
-  return { ctx, registered, dictionaries, layout, current, resources, fiber, seat, injectedOf, conversationProvider }
+  return { ctx, registered, dictionaries, layout, rightPanel, current, resources, fiber, seat, injectedOf, conversationProvider }
 }
 
 describe('ui-sidebar-right apply', () => {
@@ -344,6 +347,32 @@ describe('ui-sidebar-right apply', () => {
     // A global panel takes the Conversation's place: no Session is on screen.
     layout.panelInfo.set({ activePanelId: 'plugins' })
     expect(() => { ctx.sidebarRight.toggleExpanded() }).toThrow('no session surface is mounted')
+  })
+
+  it('holds the frame right side while its column is drawn and collapses when another panel takes it', async () => {
+    const { ctx, rightPanel, seat, injectedOf, fiber } = await boot()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    const injected = injectedOf(seat('rightbar.session')) as SidebarRightInjected
+    const handle = seat('rightbar.session').store as ReturnType<typeof createSidebarRightStore>
+    handle.create().clearPersisted()
+    const instance = handle.create(SESSION)
+    instance.actions.open(SESSION)
+    instance.actions.setExpanded(SESSION, true)
+    const expanded = () => instance.getSnapshot().bySession[SESSION]?.layout.expanded
+    injected.syncPresentation({ shown: true, track: true, fullscreen: false })
+    await Promise.resolve()
+    expect(rightPanel.holder()).toBe('dock')
+    expect(rightPanel.claim('peek', () => true)).toBeDefined()
+    expect(expanded()).toBe(false)
+
+    rightPanel.claim('sheet', () => false)
+    instance.actions.setExpanded(SESSION, true)
+    injected.syncPresentation({ shown: true, track: true, fullscreen: false })
+    await Promise.resolve()
+    expect(rightPanel.holder()).toBe('sheet')
+    expect(expanded()).toBe(false)
+    await fiber.dispose()
+    expect(rightPanel.holder()).toBe('sheet')
   })
 
   it('adopts each session\'s store instance as the runtime mints it, so a tab\'s own actions land with no seat bound', async () => {

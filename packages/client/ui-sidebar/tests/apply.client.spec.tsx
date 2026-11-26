@@ -32,7 +32,8 @@ async function bench(declare = true) {
   await owner.await()
   if (ctx === undefined) throw new Error('the sidebar fixture owner did not activate')
   await ctx.plugin(SlotRegistry).await()
-  const layout = { toggleSidebar: vi.fn(), selectPanel: vi.fn() }
+  const panelInfo = createSnapshotStore<{ activePanelId: MainPanelId | null }>({ activePanelId: null })
+  const layout = { toggleSidebar: vi.fn(), selectPanel: vi.fn(), panelInfo }
   const uiWorkspace = { startSession: vi.fn() }
   ctx.provide('shortcuts', { catalog: createSnapshotStore([]), registerFixed: () => () => {}, observeFixedInput: () => () => {} } as never)
   ctx.provide('layout', layout)
@@ -81,7 +82,12 @@ describe('ui-sidebar apply', () => {
     expect(leading[0]!.locale).toBe('sidebar')
     expect(leading[0]!.inject).toBe(b.slots.entries('sidebar')[0]!.inject)
     const injected = (b.slots.entries('sidebar')[0]!.inject as () => SidebarRootInjected)()
-    expect(Object.keys(injected)).toEqual(['startSession', 'toggleSidebar', 'selectPanel', 'attachIconRenderer', 'hooks'])
+    expect(Object.keys(injected)).toEqual([
+      'startSession', 'toggleSidebar', 'selectPanel', 'attachIconRenderer', 'setGroupFolded', 'hooks',
+    ])
+    injected.setGroupFolded('work', true)
+    expect(injected.hooks.foldedGroups.getSnapshot()).toEqual(['work'])
+    injected.setGroupFolded('work', false)
     expect(injected.hooks.panels.getSnapshot()).toEqual([])
     expect(b.slots.entries('main')).toEqual([])
     // Both arms delegate to the Workspace UI's shared New Session action.
@@ -94,6 +100,14 @@ describe('ui-sidebar apply', () => {
     const panelId = 'custom-panel' as MainPanelId
     injected.selectPanel(panelId)
     expect(b.layout.selectPanel).toHaveBeenCalledExactlyOnceWith(panelId)
+    // A primary entry starts a new location, so a history recorded elsewhere ends here.
+    const trail = { clear: vi.fn() }
+    b.ctx.provide('navigationTrail', trail as never)
+    injected.selectPanel(panelId)
+    expect(trail.clear).toHaveBeenCalledOnce()
+    b.layout.panelInfo.set({ activePanelId: panelId })
+    injected.selectPanel(panelId)
+    expect(trail.clear).toHaveBeenCalledOnce()
     expectTypeOf<Parameters<SidebarRootInjected['selectPanel']>[0]>().toEqualTypeOf<MainPanelId>()
   })
 

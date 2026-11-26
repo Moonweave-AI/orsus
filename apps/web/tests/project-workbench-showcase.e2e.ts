@@ -35,7 +35,7 @@ it('renders the project overview, persists edits, and opens the same task from t
       const console = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       const projects = page.getByRole('button', { name: 'Projects & tasks', exact: true })
-      const work = page.getByRole('button', { name: 'Work', exact: true })
+      const work = page.getByRole('button', { name: 'Team features', exact: true })
       if (!await projects.isVisible() && await work.isVisible()) await work.click()
       await projects.click()
       const workbench = page.locator('[data-team-workbench]')

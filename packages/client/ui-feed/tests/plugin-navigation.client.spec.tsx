@@ -3,6 +3,7 @@ import { act, fireEvent, waitFor } from '@testing-library/react'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/dsh-client-test-runtime'
 import type { MainPanelId } from '@moonweaveai/dsh-client-ui-layout/client'
+import { BreadcrumbRegistry } from '@moonweaveai/dsh-client-ui-layout/src/client/breadcrumbs.ts'
 import * as plugins from '@moonweaveai/dsh-client-ui-plugin-manager/client'
 import * as settings from '@moonweaveai/dsh-client-ui-settings/client'
 import type { DesktopFeedBridge } from '@moonweaveai/dsh-feed-collector/desktop-types'
@@ -23,6 +24,7 @@ it('opens Feed from Plugins, keeps its old panel address, and withdraws both ent
     beginNavigation: () => new AbortController().signal,
     toggleSidebar: vi.fn(), openRightbar: vi.fn(), closeRightbar: vi.fn(),
   })
+  runtime.ctx.provide('breadcrumbs', new BreadcrumbRegistry(runtime.panelInfo))
   const source = 'navigation-private-source' as FeedSourceId
   let connected = false
   const open = vi.fn(async () => { connected = true })

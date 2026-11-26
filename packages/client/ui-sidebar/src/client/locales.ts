@@ -6,13 +6,10 @@ export const zh = {
   'toggle.open': '展开侧边栏',
   'toggle.collapse': '收起侧边栏',
   'panels.label': '全局面板',
-  'group.personal': '个人',
-  'group.automation': '自动化',
+  'group.personal': '协作与组织',
   'drawer.open': '打开导航',
   'drawer.more': '更多',
-  'group.organization': '组织',
-  'group.work': '工作',
-  'group.insights': '洞察',
+  'group.work': '团队功能',
 } satisfies Record<string, string>
 
 /** The sidebar namespace key union. */
@@ -24,11 +21,8 @@ export const en = {
   'toggle.open': 'Expand sidebar',
   'toggle.collapse': 'Collapse sidebar',
   'panels.label': 'Global panels',
-  'group.personal': 'Personal',
-  'group.automation': 'Automation',
+  'group.personal': 'Workspace',
   'drawer.open': 'Open navigation',
   'drawer.more': 'More',
-  'group.organization': 'Organization',
-  'group.work': 'Work',
-  'group.insights': 'Insights',
+  'group.work': 'Team features',
 } satisfies Record<SidebarKey, string>

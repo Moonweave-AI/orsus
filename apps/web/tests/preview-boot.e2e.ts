@@ -467,7 +467,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     expect(exercised.skillCount).toBeGreaterThan(0)
     expect(exercised.credentialConfigured).toBe(true)
 
-    const sessions = page.getByRole('tree', { name: 'Sessions' })
+    const sessions = page.getByRole('tree', { name: 'Work sessions' })
     const showcase = sessions.getByRole('treeitem').filter({ hasText: SHOWCASE_TITLE })
     await expect.poll(() => showcase.count(), { timeout: 15_000 }).toBe(1)
     // The packed deployment ships the Schedule rows, and the preview storage
@@ -743,7 +743,7 @@ async function setBundle(page: Page, bundle: string, enabled: boolean): Promise<
  */
 async function openSessionInspector(page: Page): Promise<void> {
   expect(await setBundle(page, INSPECTOR_BUNDLE, true)).toBe('applied')
-  await page.getByRole('tree', { name: 'Sessions' }).getByRole('treeitem').filter({ hasText: SHOWCASE_TITLE }).click()
+  await page.getByRole('tree', { name: 'Work sessions' }).getByRole('treeitem').filter({ hasText: SHOWCASE_TITLE }).click()
   await page.getByText(SHOWCASE_TAIL, { exact: true }).waitFor({ timeout: 30_000 })
   // The showcase opens with a file tab in the right sidebar; a new tab shows the guide entries.
   await page.getByRole('button', { name: 'New tab', exact: true }).click()

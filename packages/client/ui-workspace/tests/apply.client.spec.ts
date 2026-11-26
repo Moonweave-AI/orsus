@@ -13,7 +13,7 @@ import type { ShortcutCommand } from '@moonweaveai/dsh-client-shortcuts/client'
 import { RemoteError, TestRemote } from '@moonweaveai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@moonweaveai/dsh-client-locale/client'
 import type { PanelInfo } from '@moonweaveai/dsh-client-ui-layout/client'
-import { NavigationTrail } from '@moonweaveai/dsh-client-ui-layout/src/client/navigation-trail.ts'
+import { BreadcrumbRegistry } from '@moonweaveai/dsh-client-ui-layout/src/client/breadcrumbs.ts'
 import { apply, inject } from '@moonweaveai/dsh-client-ui-workspace/client'
 import type { WorkspaceBrowserInjected, WorkspacePickerInjected } from '@moonweaveai/dsh-client-ui-workspace/client'
 import {
@@ -83,6 +83,8 @@ async function bench() {
   const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null })
   const selectPanel = vi.fn((activePanelId: PanelInfo['activePanelId']) => { panelInfo.set({ activePanelId }) })
   ctx.provide('layout', { selectPanel, panelInfo, beginNavigation: () => new AbortController().signal })
+  const breadcrumbs = new BreadcrumbRegistry(panelInfo)
+  ctx.provide('breadcrumbs', breadcrumbs)
   const search = vi.fn(async () => ({
     ok: true as const,
     value: { items: [{ sessionId: 'session' as never, snippet: 'match' }], hasMore: false },
@@ -128,6 +130,7 @@ async function bench() {
   let workspaceSnapshot = workspaceState([])
   let sessionSnapshot = sessionState([])
   const subscribe = () => () => {}
+  const sessionListeners = new Set<() => void>()
   const workspacesSubscribe = vi.fn(subscribe)
   const initializeDefault = vi.fn(async (): Promise<WorkspaceView | undefined> => undefined)
   ctx.provide('workspaces', {
@@ -145,7 +148,13 @@ async function bench() {
     insertSessionBefore: vi.fn(async () => ({})),
   } as never)
   ctx.provide('sessions', {
-    list: { getSnapshot: () => sessionSnapshot, subscribe },
+    list: {
+      getSnapshot: () => sessionSnapshot,
+      subscribe: (listener: () => void) => {
+        sessionListeners.add(listener)
+        return () => { sessionListeners.delete(listener) }
+      },
+    },
     create: vi.fn(async () => 'created' as never),
     retain,
     using,
@@ -171,9 +180,13 @@ async function bench() {
   return {
     ctx, slots: ctx.get('slots') as SlotRegistry, locale, create, rename, commands, accessSource,
     retain, using, selectPanel, search, renameSession, binding, fork, pickDirectory, pinSession, unpinSession, deleteSession,
-    workspacesSubscribe, initializeDefault, history, scope, sessionOf,
+    workspacesSubscribe, initializeDefault, history, scope, sessionOf, panelInfo,
     setWorkspaces: (snapshot: WorkspaceSnapshot): void => { workspaceSnapshot = snapshot },
-    setSessions: (snapshot: SessionListState): void => { sessionSnapshot = snapshot },
+    setSessions: (snapshot: SessionListState): void => {
+      sessionSnapshot = snapshot
+      for (const listener of sessionListeners) listener()
+    },
+    breadcrumbs,
   }
 }
 
@@ -226,15 +239,14 @@ describe('ui-workspace apply', () => {
 
   it('declares the services it drives', () => {
     expect(inject).toEqual([
-      'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'layout', 'shortcuts', 'remoteAccess',
+      'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'layout', 'breadcrumbs', 'shortcuts',
+      'remoteAccess',
     ])
   })
 
-  it('opens the Sessions manager and restores the selected filter after a Conversation', async () => {
+  it('opens the work session manager and keeps the selected filter after a Conversation', async () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
-    const trail = new NavigationTrail()
-    b.ctx.provide('navigationTrail', trail)
     b.slots.register({ name: 'root', children: {
       main: { kind: 'keyed', scope: 'root' },
       'sidebar.workspaces': { kind: 'single', scope: 'root' },
@@ -246,40 +258,41 @@ describe('ui-workspace apply', () => {
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
     browser.openSessionManager()
+    browser.openSessionManager()
     const manager = b.slots.entriesOfSlot('main').find(entry => entry.options.key === 'sessions')!
     const face = faceOf(manager) as SessionManagerInjected
     face.setManagerQuery('known')
     face.openManagedSession(sid('known-session'))
     expect(b.selectPanel.mock.calls).toEqual([['sessions'], [null]])
-    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['panel:sessions', 'session:known-session'])
-    await trail.returnTo('panel:sessions')
-    expect(b.selectPanel).toHaveBeenLastCalledWith('sessions')
     expect(faceOf(manager)).toMatchObject({ hooks: { managerFilter: face.hooks.managerFilter } })
     expect(face.hooks.managerFilter.getSnapshot()).toEqual({ scope: 'all', query: 'known' })
   })
 
-  it('replaces the previous setup crumb for the same Workspace and keeps a distinct preset or draft', async () => {
+  it('names the Conversation and the work session manager under the Work sessions crumb', async () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
-    const trail = new NavigationTrail()
-    b.ctx.provide('navigationTrail', trail)
-    const blank = (id: string, agentPreset: string): SessionSummary => ({
-      ...summary(id, 1),
-      blank: true, cwd: '/projects/cantilune', displayTitle: 'cantilune', projectionValues: { agentPreset },
-    })
-    b.setSessions(sessionState([blank('first', 'default'), blank('second', 'default'), blank('third', 'review'), blank('fourth', 'review')]))
     await b.ctx.plugin({ inject: [...inject], apply }).await()
-    trail.visit({ id: 'panel:work', label: 'Work', restore: () => {} })
-    b.ctx.uiWorkspace.openSession(sid('first'))
-    b.ctx.uiWorkspace.openSession(sid('second'))
-    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['panel:work', 'session:second'])
-    b.ctx.uiWorkspace.openSession(sid('third'))
-    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['panel:work', 'session:second', 'session:third'])
-    b.ctx.provide('conversation', { input: { for: () => ({
-      state: createSnapshotStore({ draft: 'Unsaved prompt', phase: 'plain', attachmentIds: [], queue: [] }),
-    }) } })
-    b.ctx.uiWorkspace.openSession(sid('fourth'))
-    expect(trail.getSnapshot().map(entry => entry.id)).toEqual(['panel:work', 'session:second', 'session:third', 'session:fourth'])
+    const labels = () => b.breadcrumbs.current.getSnapshot().map(crumb => crumb.label)
+    expect(labels()).toEqual(['工作会话', '新建工作会话'])
+
+    b.setSessions(sessionState([summary('named', 1), { ...summary('draft', 2), blank: true }]))
+    b.ctx.uiWorkspace.openSession(sid('named'))
+    expect(labels()).toEqual(['工作会话', 'named'])
+    const shown = b.breadcrumbs.current.getSnapshot()
+    b.setSessions(sessionState([summary('named', 3), { ...summary('draft', 2), blank: true }]))
+    expect(b.breadcrumbs.current.getSnapshot()).toBe(shown)
+    b.setSessions(sessionState([{ ...summary('named', 3), displayTitle: '' }]))
+    expect(labels()).toEqual(['工作会话', '未命名'])
+    b.setSessions(sessionState([{ ...summary('named', 3), blank: true }]))
+    expect(labels()).toEqual(['工作会话', '新建工作会话'])
+    b.ctx.uiWorkspace.openSession(sid('named'), { label: '规划' })
+    expect(labels()).toEqual(['工作会话', '规划'])
+    b.locale.setLocale('en')
+    expect(labels()).toEqual(['Work sessions', '规划'])
+
+    await b.breadcrumbs.current.getSnapshot()[0]!.select!()
+    expect(b.selectPanel).toHaveBeenLastCalledWith('sessions')
+    expect(labels()).toEqual(['Work sessions'])
   })
 
   it('delegates the search key without handing off the workspace search button', async () => {

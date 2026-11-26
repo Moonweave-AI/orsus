@@ -60,3 +60,18 @@ it('publishes available sequences and navigates only when both page keys arrive 
   expect(disposeRow).toHaveBeenCalledTimes(2)
   now.mockRestore()
 })
+
+it('registers the prefix key as its own second key with one binding, and offers no Signals sequence', () => {
+  const panels = createSnapshotStore<readonly SidebarPanelMetadata[]>([
+    { id: 'goals' as MainPanelId, label: 'Goals', order: 1 }, { id: 'signals' as MainPanelId, label: 'Signals', order: 2 },
+  ])
+  const registerFixed = vi.fn((_command: ShortcutFixedCommand) => () => {})
+  const off = installJumpShortcuts(panels, { registerFixed, observeFixedInput: () => () => {} }, vi.fn())
+  expect(registerFixed.mock.calls.map(([command]) => [command.id, command.keys, command.bindings])).toEqual([
+    ['sidebar.jump.goals', ['g', 'g'], [{ code: 'KeyG', modifiers: [] }]],
+  ])
+  panels.set([])
+  // A catalog reader that still holds the row keeps its last name.
+  expect(registerFixed.mock.calls[0]?.[0].label()).toBe('Goals')
+  off()
+})

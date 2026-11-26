@@ -42,7 +42,7 @@ describe('web e2e: rail search click survives its own document-level bubble', ()
   it('expands the search and lands focus in the input from one rail click', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-rail-search-expand'))
     await page.getByRole('button', { name: 'Collapse sidebar' }).click()
-    const railSearch = page.getByRole('button', { name: 'Search sessions' })
+    const railSearch = page.getByRole('button', { name: 'Search work sessions' })
     // The wide chrome stays mounted through the 150ms collapse crossfade; the
     // rail control (no aria-expanded) replaces it at settle.
     await expect.poll(async () => railSearch.getAttribute('aria-expanded'), { timeout: 10_000 }).toBeNull()
@@ -51,9 +51,9 @@ describe('web e2e: rail search click survives its own document-level bubble', ()
     // search expanded after its own bubble reaches document.
     await railSearch.click()
 
-    const wideSearch = page.getByRole('button', { name: 'Search sessions' })
+    const wideSearch = page.getByRole('button', { name: 'Search work sessions' })
     await expect.poll(async () => wideSearch.getAttribute('aria-expanded'), { timeout: 10_000 }).toBe('true')
-    const input = page.getByPlaceholder('Search session names')
+    const input = page.getByPlaceholder('Search work session names')
     await expect.poll(
       async () => input.evaluate(el => document.activeElement === el),
       { timeout: FOCUS_SETTLE_MS + 10_000 },

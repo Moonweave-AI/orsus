@@ -175,7 +175,7 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       }
       await expect.poll(() => page.locator('[data-mode="week"] [data-hour="8"]').count()).toBe(7)
       await screenshot(page, 'planner')
-      await panels.getByRole('button', { name: 'Chat', exact: true }).click()
+      await panels.getByRole('button', { name: 'Messages', exact: true }).click()
       await page.getByText('The rollout checklist is ready for review.', { exact: false }).waitFor()
       await screenshot(page, 'chat')
       await page.getByRole('listitem').filter({ hasText: 'The rollout checklist is ready for review.' })

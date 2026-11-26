@@ -44,11 +44,19 @@ export interface StartSessionOptions extends DraftInitializationOptions, Session
   readonly emptyHero?: EmptyHeroPresentation
 }
 
+/** The Session the native Conversation shows. */
+export interface MainConversation {
+  /** Absent while no Session is selected. */
+  readonly sessionId?: SessionId
+  /** Heading the opener supplied instead of the Session's title. */
+  readonly label?: string
+}
+
 /** Source to return to from a native Conversation opened by a domain. */
 export interface SessionNavigationOptions {
-  /** Register this authorized destination only when opening the Conversation succeeds. */
+  /** Offer this authorized destination as the Conversation's return control once opening succeeds. */
   readonly source?: NavigationDestination
-  /** Localized breadcrumb title; defaults to the current Session's title. */
+  /** Localized name of the Conversation's breadcrumb; defaults to the Session's title. */
   readonly label?: string
 }
 
@@ -195,6 +203,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   readonly shortcutControls: ReturnType<typeof createWorkspaceShortcutControls> = createWorkspaceShortcutControls()
   /** In-memory source for the visible native Conversation. */
   readonly conversationSource = createSnapshotStore<NavigationDestination | undefined>(undefined)
+  /** The Session the native Conversation shows, which its breadcrumb names. */
+  readonly mainConversation = createSnapshotStore<MainConversation>({})
 
   registerSearchLauncher(launch: () => void): () => void {
     return this.shortcutControls.registerSearchLauncher(launch)
@@ -234,7 +244,12 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     super(ctx, 'uiWorkspace')
     ctx.effect(() => {
       const stop = this.watchNavigation()
-      const stopReset = ctx.on('connection/reset', () => { this.conversationSource.set(undefined) })
+      const stopReset = ctx.on('connection/reset', () => {
+        // An opener's destination and heading belong to the authority that supplied them.
+        this.conversationSource.set(undefined)
+        const { sessionId } = this.mainConversation.getSnapshot()
+        this.mainConversation.set(sessionId === undefined ? {} : { sessionId })
+      })
       return () => {
         stop()
         stopReset()
@@ -611,6 +626,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     this.mainReference = undefined
     this.selection.set({})
     this.conversationSource.set(undefined)
+    this.mainConversation.set({})
     previous?.release()
     this.ctx.layout.selectPanel(null)
   }
@@ -645,46 +661,12 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const previous = this.mainReference
     this.mainReference = reference
     try {
+      const label = options?.label
+      this.mainConversation.set({ sessionId: reference.sessionId, ...label === undefined ? {} : { label } })
       if (panel === 'reveal') this.ctx.layout.selectPanel(null)
-      const trail = this.ctx.get('navigationTrail')
-      if (panel === 'preserve' && (trail === undefined || trail.getSnapshot().length > 0
-        || this.ctx.layout.panelInfo.getSnapshot().activePanelId !== null)) return
-      const source = options?.source
-      if (trail !== undefined) {
-        const catalog = this.sessions.list.getSnapshot()
-        const sessionId = reference.sessionId
-        const summary = catalog.byId[sessionId]
-        const preceding = previous === undefined ? undefined : catalog.byId[previous.sessionId]
-        const label = options?.label ?? (summary?.displayTitle || this.ctx.locale.bind('workspace')('session.new'))
-        const lastCrumb = trail.getSnapshot().at(-1)
-        const replaceBlank = source === undefined && preceding?.blank === true && summary?.blank === true
-          && preceding.cwd !== undefined && preceding.cwd === summary.cwd
-          && lastCrumb?.id === `session:${preceding.id}` && lastCrumb.label === label
-          && preceding.projectionValues?.agentPreset === summary.projectionValues?.agentPreset
-        const priorInput = replaceBlank && previous !== undefined
-          ? this.ctx.get('conversation')?.input.for(previous.binding.ctx).state.getSnapshot()
-          : undefined
-        const emptySetup = priorInput === undefined || (priorInput.phase === 'plain' && priorInput.draft === ''
-          && priorInput.attachmentIds.length === 0 && priorInput.queue.length === 0)
-        const restoreTarget = this.selection.getSnapshot().subagentAddress ?? target
-        const anchor = typeof restoreTarget === 'string' ? restoreTarget : restoreTarget.parentSessionId
-        const known = catalog.ids.includes(anchor)
-        if (source !== undefined) trail.visit(source)
-        trail.visit({
-          id: `session:${sessionId}`,
-          label,
-          restore: () => {
-            const current = this.sessions.list.getSnapshot()
-            const archived = this.workspaces.list.getSnapshot().archivedSessionIds
-            if ((known && current.phase === 'ready' && !current.ids.includes(anchor))
-              || archived.includes(anchor) || archived.includes(sessionId)) {
-              throw new Error(`uiWorkspace: Session ${sessionId} is no longer available`)
-            }
-            this.openSession(restoreTarget, options)
-          },
-        }, replaceBlank && emptySetup ? lastCrumb.id : undefined)
-      }
-      this.conversationSource.set(trail === undefined ? undefined : source)
+      // A background selection changes the return control only while the Conversation is shown.
+      else if (this.ctx.layout.panelInfo.getSnapshot().activePanelId !== null) return
+      this.conversationSource.set(options?.source)
     } finally {
       previous?.release()
     }
