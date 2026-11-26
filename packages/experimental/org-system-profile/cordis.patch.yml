@@ -14,6 +14,9 @@
         maxResidents: 24
         threadIdleCloseMinutes: 120
         requireToolPolicy: true
+        # Refuse every resident while the budget or workforce entry is not mounted.
+        requireBudgetAdmission: true
+        requireWorkforceAdmission: true
 
     - id: autonomy
       name: '@moonweaveai/dsh-experimental-autonomy'
@@ -78,6 +81,12 @@
       name: '@moonweaveai/dsh-experimental-budget'
       config:
         breakerWindowMinutes: 15
+        # A resident without an open account is refused. This creates the missing accounts of existing residents at
+        # startup; a charter daily cost limit overrides dailyCostLimitUsd.
+        residentBackfill:
+          dailyCostLimitUsd: 5
+          monthlyDays: 30
+          breakerDailyFraction: 0.5
 
     - id: agent-bus
       name: '@moonweaveai/dsh-experimental-agent-bus'
@@ -157,6 +166,7 @@
       # Exposed residents are served only after Workforce can decide their eligibility.
       inject: [workforceAdmission]
       config:
+        requireWorkforceAdmission: true
         residents: []
         callers: []
         peers: []

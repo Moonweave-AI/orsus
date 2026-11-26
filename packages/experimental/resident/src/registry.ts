@@ -23,7 +23,7 @@ import { CharterValidator } from './charter-validation.ts'
 import { appliedCharterRevisionSchema, charterProposalRequestSchema, charterRevisionKey, charterSchema, draftCharterRevisionSchema, residentRecordSchema } from './schema.ts'
 import type { CharterRevisionRecord, residentDomainSpec, ResidentRecord } from './schema.ts'
 import { ResidentAdmissionChecks } from './admission.ts'
-import type { CharterProposalRequest, ProvisionRequest, ResidentAdmissionPrecondition, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentProbationActivation, ResidentService } from './service.ts'
+import type { CharterProposalRequest, ProvisionRequest, ResidentAdmissionPrecondition, ResidentAdmissionOwner, ResidentChange, ResidentChangeListener, ResidentCharterService, ResidentProbationActivation, ResidentService } from './service.ts'
 import { ResidentId } from './types.ts'
 import type { ApprovalRecord, ApprovalRef, Charter, CharterPatch, PrincipalId, ResidentView, TopicKey } from './types.ts'
 
@@ -84,7 +84,7 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   private readonly charterOperations = new Set<Promise<unknown>>()
   private chartersClosed = false
   private readonly resolvers = new CharterResolvers()
-  private readonly admission = new ResidentAdmissionChecks()
+  private readonly admission: ResidentAdmissionChecks
   private readonly threadAdmission = new ResidentAdmissionChecks()
   private readonly validator = new CharterValidator(this.resolvers, id => this.isLive(id))
 
@@ -99,7 +99,18 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     private readonly maxResidents: number,
     private readonly logger: ResidentLogger,
     private readonly threadOps: Pick<ResidentService, 'openThread' | 'threads' | 'registerIdentityMessage' | 'registerRoleTitles' | 'roleTitles'>,
-  ) {}
+    requiredOwners: readonly ResidentAdmissionOwner[] = [],
+  ) {
+    this.admission = new ResidentAdmissionChecks(requiredOwners)
+  }
+
+  /**
+   * The refusal that applies to every resident while a required admission owner is absent.
+   * @returns the reason, or undefined when every required owner is registered.
+   */
+  missingAdmissionOwner(): string | undefined {
+    return this.admission.missingOwner()
+  }
 
   /** @inheritDoc */
   async validateCharter(draft: Omit<CharterDraft, 'role' | 'personaPage'>): Promise<void> {
@@ -467,8 +478,8 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   }
 
   /** @inheritDoc */
-  registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void {
-    return this.admission.register(precondition)
+  registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition, owner?: ResidentAdmissionOwner): () => void {
+    return this.admission.register(precondition, owner)
   }
 
   /** @inheritDoc */

@@ -106,6 +106,8 @@ export async function setup(options: {
       onReady: (runtime) => { harness.runtime = runtime },
       ...options.plugin,
     }), Config({
+      // The fake registry has no Workforce; tests of the required admission set this back to true.
+      requireWorkforceAdmission: false,
       residents: [{ id: 'ada' }],
       callers: CALLERS,
       server: { port: 0, publicUrl: 'https://agents.example.com' },

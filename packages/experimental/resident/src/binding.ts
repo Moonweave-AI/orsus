@@ -55,6 +55,33 @@ export function residentBindingForSession(
   }
 }
 
+/**
+ * Resolve the resident of a Session that is not live, from its stored header and its ancestors' headers.
+ * @param bindings - durable exact binding reader.
+ * @param sessionId - Session to resolve.
+ * @param readHeader - live or stored Session header lookup.
+ * @returns the resident, or undefined when the Session is not stored or no Session in its chain is bound.
+ * @throws when a parent of a stored Session is unavailable or the chain is cyclic or exceeds the walk limit.
+ */
+export async function storedResidentOf(
+  bindings: ResidentBindingService,
+  sessionId: SessionId,
+  readHeader: (id: SessionId) => Promise<SessionHeader | undefined>,
+): Promise<ResidentId | undefined> {
+  const visited = new Set<SessionId>()
+  let header = await readHeader(sessionId)
+  while (header !== undefined) {
+    visit(visited, header.id)
+    const residentId = bindings.boundResidentId(header.id)
+    if (residentId !== undefined) return residentId
+    const parentId = header.parentSession
+    if (parentId === undefined) return undefined
+    checkParent(visited, parentId)
+    header = verifyParent(parentId, await readHeader(parentId))
+  }
+  return undefined
+}
+
 function visit(visited: Set<SessionId>, id: SessionId): void {
   checkParent(visited, id)
   visited.add(id)

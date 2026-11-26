@@ -65,13 +65,13 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 | `duty` | [`duty`](../duty/README.md) | Event admission for residents. Heartbeat every 60 minutes, at most 100 activations a day across residents, 2 open threads per resident, 14 digest-only days. |
 | `objectives`, `task-market` | [`objectives`](../objectives/README.md), [`task-market`](../task-market/README.md) | Shared objectives, and bids and awards. |
 | `rituals`, `automations` | [`rituals`](../rituals/README.md), [`automations`](../automations/README.md) | Standups and reviews; rules with no allowed HTTP host. |
-| `budget`, `agent-bus`, `space-chat`, `a2a` | [`budget`](../budget/README.md), [`agent-bus`](../agent-bus/README.md), [`space-chat`](../space-chat/README.md), [`a2a`](../a2a/README.md) | Spend ledger and breaker, bounded resident messaging (6 hops, 30 messages an hour per pair), Space channels, and an A2A client with no server, caller, or peer. |
+| `budget`, `agent-bus`, `space-chat`, `a2a` | [`budget`](../budget/README.md), [`agent-bus`](../agent-bus/README.md), [`space-chat`](../space-chat/README.md), [`a2a`](../a2a/README.md) | Spend ledger and breaker with account backfill for existing residents (5 USD a day unless the charter sets a limit), bounded resident messaging (6 hops, 30 messages an hour per pair), Space channels, and an A2A client that requires Workforce admission, with no server, caller, or peer. |
 | `watchdog` | [`watchdog`](../watchdog/README.md) | Host side of the independent monitor; off without `DSH_WATCHDOG_TOKEN`. |
 | `tool-workforce`, `tool-agent-bus` | [`tool-workforce`](../tool-workforce/README.md), [`tool-agent-bus`](../tool-agent-bus/README.md) | Model tools for workforce actions and bus messages. |
 | `client-ui-home-inbox` | [`client-ui-home-inbox`](../client-ui-home-inbox/README.md) | Sidebar pages Home, Inbox, and Planner. |
 | `client-ui-space-views`, `client-ui-command-palette` | [`client-ui-space-views`](../client-ui-space-views/README.md), [`client-ui-command-palette`](../client-ui-command-palette/README.md) | Space saved-view renderers and the command palette. |
 
-Override any value through a user patch targeting the row id. A value outside a package's validated `Config` fails when the row loads.
+Override any value through a user patch targeting the row id. A value outside a package's validated `Config` fails when the row loads. The `resident` row sets `requireBudgetAdmission` and `requireWorkforceAdmission`, so residents are refused while either owner is absent. Application startup fails when the composed `budget` or `workforce` entry does not load.
 
 ### Web pages
 

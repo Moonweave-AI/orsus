@@ -65,13 +65,13 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
 | `objectives`、`task-market` | [`objectives`](../objectives/README.zh.md)、[`task-market`](../task-market/README.zh.md) | 共享目标，以及投标与授予。 |
 | `rituals`、`automations` | [`rituals`](../rituals/README.zh.md)、[`automations`](../automations/README.zh.md) | 站会与回顾；不允许任何 HTTP 主机的规则。 |
-| `budget`、`agent-bus`、`space-chat`、`a2a` | [`budget`](../budget/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`space-chat`](../space-chat/README.zh.md)、[`a2a`](../a2a/README.zh.md) | 花费账本与熔断、有界的常驻 agent 消息（6 跳，每对每小时 30 条）、Space 频道，以及没有服务端、调用方或对端的 A2A 客户端。 |
+| `budget`、`agent-bus`、`space-chat`、`a2a` | [`budget`](../budget/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`space-chat`](../space-chat/README.zh.md)、[`a2a`](../a2a/README.zh.md) | 花费账本与熔断并为现有常驻 agent 补建账户（章程未设上限时每天 5 美元）、有界的常驻 agent 消息（6 跳，每对每小时 30 条）、Space 频道，以及要求 Workforce 准入且没有服务端、调用方或对端的 A2A 客户端。 |
 | `watchdog` | [`watchdog`](../watchdog/README.zh.md) | 独立监视器的 Host 侧；没有 `DSH_WATCHDOG_TOKEN` 时关闭。 |
 | `tool-workforce`、`tool-agent-bus` | [`tool-workforce`](../tool-workforce/README.zh.md)、[`tool-agent-bus`](../tool-agent-bus/README.zh.md) | 面向人力操作和总线消息的模型工具。 |
 | `client-ui-home-inbox` | [`client-ui-home-inbox`](../client-ui-home-inbox/README.zh.md) | 侧栏页面：主页、收件箱和计划页。 |
 | `client-ui-space-views`、`client-ui-command-palette` | [`client-ui-space-views`](../client-ui-space-views/README.zh.md)、[`client-ui-command-palette`](../client-ui-command-palette/README.zh.md) | Space 已存视图渲染器和命令面板。 |
 
-通过针对行 id 的用户补丁可覆盖任一值。超出包已验证 `Config` 的值会在该行加载时失败。
+通过针对行 id 的用户补丁可覆盖任一值。超出包已验证 `Config` 的值会在该行加载时失败。`resident` 行设置 `requireBudgetAdmission` 和 `requireWorkforceAdmission`，因此任一所有者缺席时常驻 agent 被拒绝。组合出的 `budget` 或 `workforce` 条目未能加载时，应用启动失败。
 
 ### Web 页面
 

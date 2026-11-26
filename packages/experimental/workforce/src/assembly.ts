@@ -53,7 +53,7 @@ export interface AssemblerOptions {
   readonly personas: PersonaPageWriter
   /**
    * Open credential-grant ledger. Absent, a requisition that names credentials fails the credential-grants step.
-   * @returns the ledger, or undefined when the offboarding host has not published it.
+   * @returns the ledger, or undefined when Workforce has not published it.
    */
   readonly credentialGrants?: () => ResidentCredentialGrants | undefined
   /**

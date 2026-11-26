@@ -946,9 +946,22 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'assertAdmissible(id: BudgetAccountId): void',
-        description: 'Refuse new spending on a closed or missing account. Accounting of admitted work uses `recordUsage` instead.',
+        description: 'Refuse new spending on an account that is missing, closed, over its daily or monthly limit, or has a tripped breaker, judged from recorded spend at the service clock. Accounting of admitted work uses `recordUsage` instead.',
         parameters: [{ name: 'id', description: 'account admitting work.' }],
-        throws: ['BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_ACCOUNT_NOT_FOUND`, or `BUDGET_CLOSED`.'],
+        throws: ['BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_LIMIT_EXCEEDED`, `BUDGET_ACCOUNT_NOT_FOUND`, `BUDGET_STORE_INVALID`, or `BUDGET_CLOSED`.'],
+      },
+      {
+        signature: 'admissionRefusal(residentId: ResidentId): string | undefined',
+        description: 'Why a resident may not start work or spend on a model. A resident needs its own account, open and within its limits. Circle and project accounts are checked per turn and are not required to exist.',
+        parameters: [{ name: 'residentId', description: 'resident that would be admitted.' }],
+        returns: 'the refusal reason, including when the service has stopped, or undefined when the account is admissible.',
+      },
+      {
+        signature: 'ensureResidentAccount(resident: Pick<ResidentView, \'id\' | \'charter\'>): Promise<BudgetAccount | undefined>',
+        description: 'Return the resident\'s account, creating it from the configured backfill terms when it has none. An existing account, open or closed, is returned without being recreated. A charter daily cost limit overrides the configured daily limit, and while residents are mounted every resident account is read with the limits its current charter names.',
+        parameters: [{ name: 'resident', description: 'resident that needs an account.' }],
+        returns: 'the account, or `undefined` when it has none and no backfill terms are configured.',
+        throws: ['BudgetError `BUDGET_CLOSED` when the service is stopped.', 'BudgetError `BUDGET_INPUT_INVALID` when the resulting amounts are unusable.'],
       },
       {
         signature: 'getAccount(id: BudgetAccountId): BudgetAccount | undefined',
@@ -4244,6 +4257,29 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'residentRevocation',
+    summary: 'Access removal and its restart reconciliation.',
+    description: 'Access removal and its restart reconciliation.',
+    methods: [
+      {
+        signature: 'freezeAndDrain(resident: ResidentId, owner: OffboardingFenceOwner, proceed?: () => void): Promise<void>',
+        description: 'Freeze the resident\'s admissions durably, drain its writers, then flush Session logs.',
+        parameters: [{ name: 'resident', description: 'identity to exclude.' }, { name: 'owner', description: 'approval request that owns the fence.' }, { name: 'proceed', description: 'rechecked between steps; throw to stop before the next one.' }],
+      },
+      {
+        signature: 'revoke(resident: ResidentId, scopeApproval: () => ApprovalRef, proceed?: () => void): Promise<void>',
+        description: 'Revoke credential grants, bus participation, pending inbox approvals, charter scopes, Space page grants, and Space membership, in that order. A failure leaves earlier removals in place.',
+        parameters: [{ name: 'resident', description: 'identity whose access to remove.' }, { name: 'scopeApproval', description: 'read only while the charter still holds scopes; the human approval that clears them.' }, { name: 'proceed', description: 'rechecked between steps; throw to stop before the next one.' }],
+        throws: ['RevocationResidentMissing when the resident is not stored after the first three revocations.'],
+      },
+      {
+        signature: 'reconcile(pending: Iterable<PendingRevocation>, proceed?: () => void): Promise<void>',
+        description: 'Pause duties and freeze admissions again for each unfinished removal. Workforce admission, when present, refuses every resident until the pass succeeds. The first failure stops the pass, leaves later entries untouched, and leaves that admission refusing.',
+        parameters: [{ name: 'pending', description: 'unfinished removals, read lazily so that reading one may itself fail.' }, { name: 'proceed', description: 'rechecked between steps; throw to stop before the next one.' }],
+      },
+    ],
+  },
+  {
     key: 'residents',
     summary: 'Registry of resident identities.',
     description: 'Registry of resident identities. Residents and their charters outlive any Session; a charter changes only through ResidentService.amendCharter.\n\nFailures are typed: see the `ResidentError` subclasses. Every failure that names a refused operation leaves storage unchanged.',
@@ -4295,9 +4331,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ThreadTopicInvalid when the topic key names no valid thread.', 'ResidentThreadsUnavailable when `agents`, `agentPresets`, or `agentDefaultModel` is not loaded.', 'ResidentThreadsClosed when the resident plugin unloads.', 'ResidentNotFound when no resident has that id.', 'ResidentArchived when the resident is archived.', 'ResidentAdmissionDenied when a registered admission or thread admission precondition refuses the resident.'],
       },
       {
-        signature: 'registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void',
+        signature: 'registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition, owner?: ResidentAdmissionOwner): () => void',
         description: 'Register a check consulted before a thread opens and before a bound Session is used. The first denial wins. No registration leaves admission unchanged.',
-        parameters: [{ name: 'precondition', description: 'the check. An empty denial string is still a denial.' }],
+        parameters: [{ name: 'precondition', description: 'the check. An empty denial string is still a denial.' }, { name: 'owner', description: 'the required owner this check stands for. Registering it satisfies the deployment\'s requirement until the registration is removed.' }],
         returns: 'a disposer that removes this registration.',
         throws: ['Error when the resident plugin has unloaded.'],
       },
@@ -14090,6 +14126,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PendingModule {\n    url: string;\n    reason: \'host-module\' | \'unmanaged-plugin\' | \'module-comparison\';\n}',
   },
   {
+    name: 'PendingRevocation',
+    declaration: 'export interface PendingRevocation {\n    readonly residentId: ResidentId;\n    readonly owner: OffboardingFenceOwner;\n    readonly principal: string;\n    readonly reason: string;\n}',
+  },
+  {
     name: 'PermissionCatalog',
     declaration: 'export interface PermissionCatalog {\n    options: PresetOption[];\n    defaultOptions: PresetOption[];\n    defaultPreset: string;\n}',
   },
@@ -14912,6 +14952,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RequisitionKind',
     declaration: 'export type RequisitionKind = (typeof REQUISITION_KINDS)[number];',
+  },
+  {
+    name: 'ResidentAdmissionOwner',
+    declaration: 'export type ResidentAdmissionOwner = \'budget\' | \'workforce\';',
   },
   {
     name: 'ResidentAdmissionPrecondition',

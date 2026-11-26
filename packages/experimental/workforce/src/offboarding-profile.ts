@@ -27,7 +27,8 @@ export const OffboardingProfileConfig: schema<OffboardingProfileConfig> = schema
 export async function mountOffboardingProfile(ctx: Context, config: OffboardingProfileConfig,
   ownerPrincipal: string): Promise<void> {
   await ctx.inject(['storageDomain', 'workforce', 'workforceAdmission', 'residents', 'residentControls', 'org',
-    'spaceRegistry', 'agentBus', 'humanInbox', 'memory', 'sessionPersistence', 'duties', 'budget'], async (scope) => {
+    'spaceRegistry', 'agentBus', 'humanInbox', 'memory', 'sessionPersistence', 'duties', 'budget',
+    'workforceCredentialGrants'], async (scope) => {
     await registerOffboardingHost(scope, {
       factPageSize: config.factPageSize,
       logs: offboardingLogStore(scope.sessionPersistence),
@@ -40,6 +41,7 @@ export async function mountOffboardingProfile(ctx: Context, config: OffboardingP
       inbox: scope.humanInbox,
       memory: scope.memory,
       duties: scope.duties,
+      budget: scope.budget,
       spacePrincipal(resident) {
         if (scope.residents.get(resident) === undefined) throw new OffboardingFailed('resident-missing')
         return resident
@@ -77,6 +79,10 @@ export async function mountOffboardingProfile(ctx: Context, config: OffboardingP
       },
       // A lifecycle approval carries no resource grants. Subsequent grants require their own approval.
       freshGrants: async () => ({ scopes: [], memberships: [], pages: [], credentials: [], bus: false }),
+    }).catch((error: unknown) => {
+      // Rejecting would unload Workforce, and with it resident admission and the credential gate.
+      scope.logger.error('workforce: the offboarding host did not start. Every resident stays refused and offboarding is '
+        + `unavailable until the cause is repaired and Workforce restarts: ${String(error)}`)
     })
   })
 }

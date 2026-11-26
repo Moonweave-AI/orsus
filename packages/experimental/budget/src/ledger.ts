@@ -6,7 +6,42 @@
 
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import { BudgetError } from './errors.ts'
-import type { BudgetEntry, BudgetEntryReason, BudgetLimitState, BudgetOwner } from './types.ts'
+import type {
+  BudgetAccount, BudgetEntry, BudgetEntryReason, BudgetLimitState, BudgetOwner, ResidentAccountTerms,
+} from './types.ts'
+
+/** Ratios that derive an account's monthly limit and breaker rate from its daily limit. */
+export type DailyLimitRatios = Pick<ResidentAccountTerms, 'monthlyDays' | 'breakerDailyFraction'>
+
+/** The ratios of `residentBackfill` when the deployment configures none. */
+export const DEFAULT_LIMIT_RATIOS: DailyLimitRatios = { monthlyDays: 30, breakerDailyFraction: 0.5 }
+
+/**
+ * Account limits that follow one daily cost limit: the monthly limit is the daily limit times `monthlyDays`, and the
+ * breaker rate is the daily limit times `breakerDailyFraction`, at least one micro.
+ * @param dailyUsd - daily limit in US dollars.
+ * @param ratios - monthly days and breaker fraction.
+ * @returns the limits in micros, or `undefined` when one is not a non-negative safe integer.
+ */
+export function limitsFromDaily(
+  dailyUsd: number, ratios: DailyLimitRatios,
+): Pick<BudgetAccount, 'daily' | 'monthly' | 'breakerRate'> | undefined {
+  const daily = dailyMicros(dailyUsd)
+  const monthly = daily * ratios.monthlyDays
+  const breakerRate = Math.max(1, Math.round(daily * ratios.breakerDailyFraction))
+  return [daily, monthly, breakerRate].every(value => Number.isSafeInteger(value) && value >= 0)
+    ? { daily, monthly, breakerRate }
+    : undefined
+}
+
+/**
+ * Convert a US dollar amount to micros.
+ * @param usd - amount in US dollars.
+ * @returns the rounded amount, which may exceed the safe integer range.
+ */
+export function dailyMicros(usd: number): number {
+  return Math.round(usd * 1_000_000)
+}
 
 /**
  * Identity of one payer, used to reject a second account for the same owner.

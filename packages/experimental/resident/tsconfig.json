@@ -70,6 +70,9 @@
     },
     {
       "path": "../../skill/skill"
+    },
+    {
+      "path": "../../credentials/credentials"
     }
   ]
 }

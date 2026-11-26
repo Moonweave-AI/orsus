@@ -15,17 +15,19 @@ import { ResidentEpisodes, type EpisodeExtractionConfig } from './episodes.ts'
 import { systemClock } from '@moonweaveai/dsh-util-time'
 import type { Clock } from '@moonweaveai/dsh-util-time'
 import { residentBindingForSession, ResidentSessionAncestry } from './binding.ts'
+import { installAdmissionOwnerGate } from './owner-gate.ts'
 import type { ResidentDisplayNameResolver } from './context.ts'
 import { openResidentDomain } from './charter-migration.ts'
 import { validateResidentStore } from './integrity.ts'
 import { ResidentMemoryProvider } from './memory-link.ts'
 import { ResidentRegistry } from './registry.ts'
-import type {} from './service.ts'
+import type { ResidentAdmissionOwner } from './service.ts'
 import { ResidentThreads } from './threads.ts'
 import { ResidentToolPolicySeat } from './tool-policy.ts'
 
 export { ResidentMaintenance, type MaintenanceRequest } from './maintenance.ts'
-export { residentBindingForSession, type ResidentBindingService } from './binding.ts'
+export { residentBindingForSession, storedResidentOf, type ResidentBindingService } from './binding.ts'
+export { admitResidentModelCall } from './model-gate.ts'
 export { ResidentToolPolicySeat, type ResidentToolGuard, type ResidentToolPolicy } from './tool-policy.ts'
 export * from './charter-errors.ts'
 export * from './controls-errors.ts'
@@ -68,6 +70,10 @@ export interface Config {
   threadIdleCloseMinutes: number
   /** Require a mounted tool policy before bound resident calls can run. */
   requireToolPolicy: boolean
+  /** Refuse resident admission, model requests, and credential access while no budget admission is registered. */
+  requireBudgetAdmission: boolean
+  /** Refuse resident admission, model requests, and credential access while no Workforce admission is registered. */
+  requireWorkforceAdmission: boolean
   /** Enable bounded automatic episode extraction with a dedicated model route. */
   episodeExtraction?: EpisodeExtractionConfig | undefined
 }
@@ -82,6 +88,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxResidents: z.number().step(1).min(1).default(24),
   threadIdleCloseMinutes: z.number().step(1).min(1).default(120),
   requireToolPolicy: z.boolean().default(false),
+  requireBudgetAdmission: z.boolean().default(false),
+  requireWorkforceAdmission: z.boolean().default(false),
   episodeExtraction: z.union([z.object({
     provider: z.string().min(1).required(),
     model: z.string().min(1).required(),
@@ -216,13 +224,17 @@ async function start(ctx: Context, config: Config, options: ResidentPluginOption
       ?? (await ctx.get('sessionPersistence')?.stat(id, { signal }))?.header,
   )
   ctx.on('session/prepare-agent-use', (session, signal) => bindings.prepare(session, signal))
+  const requiredOwners: ResidentAdmissionOwner[] = []
+  if (config.requireBudgetAdmission) requiredOwners.push('budget')
+  if (config.requireWorkforceAdmission) requiredOwners.push('workforce')
   const registry: ResidentRegistry = new ResidentRegistry(domain, config.maxResidents, ctx.logger, {
     openThread: (id, topic) => threads.openThread(id, topic),
     threads: id => threads.threads(id),
     registerIdentityMessage: reader => threads.registerIdentityMessage(reader),
     registerRoleTitles: source => threads.registerRoleTitles(source),
     roleTitles: id => threads.roleTitles(id),
-  })
+  }, requiredOwners)
+  if (requiredOwners.length > 0) installAdmissionOwnerGate(ctx, bindings, () => registry.missingAdmissionOwner())
   const threads: ResidentThreads = new ResidentThreads({
     ctx,
     domain,

@@ -74,7 +74,17 @@ describe('organization system profile bundle', () => {
 
   it('repeats the org-profile rows unchanged so it can replace that bundle', () => {
     const residentStack = load('../../org-profile/cordis.patch.yml')
-    expect(rows.slice(0, residentStack.length).map(row => row.id === 'space-peer-auth' ? { id: row.id, name: row.name } : row)).toEqual(residentStack)
+    const shared = rows.slice(0, residentStack.length).map((row) => {
+      if (row.id === 'space-peer-auth') return { id: row.id, name: row.name }
+      if (row.id !== 'resident') return row
+      // This bundle also requires the budget and Workforce gates that org-profile does not mount.
+      const { requireBudgetAdmission: _budget, requireWorkforceAdmission: _workforce, ...config } = row.config as object & {
+        requireBudgetAdmission?: unknown
+        requireWorkforceAdmission?: unknown
+      }
+      return { ...row, config }
+    })
+    expect(shared).toEqual(residentStack)
     expect(evaluate(row('space-peer-auth').config, {})).toEqual({ localOwner: { spaceId: undefined, bindOrganization: true, waitForOrganizationPages: true } })
   })
 
@@ -96,6 +106,7 @@ describe('organization system profile bundle', () => {
 
   it('holds A2A until Workforce can decide which residents it may serve', () => {
     expect(row('a2a').inject).toEqual(['workforceAdmission'])
+    expect(row('a2a').config).toMatchObject({ requireWorkforceAdmission: true })
   })
 
   it('mounts every organization page, binding Goals and Dashboards to the local or configured Space', () => {
@@ -118,7 +129,9 @@ describe('organization system profile bundle', () => {
     const resolved = <Input>(_validator: (input: Input) => unknown, id: string): Input => evaluate(row(id).config ?? {}, env) as Input
 
     it('validates every configured row against its package schema', () => {
-      expect(residentConfig(resolved(residentConfig, 'resident'))).toMatchObject({ maxResidents: 24, requireToolPolicy: true })
+      expect(residentConfig(resolved(residentConfig, 'resident'))).toMatchObject({
+        maxResidents: 24, requireToolPolicy: true, requireBudgetAdmission: true, requireWorkforceAdmission: true,
+      })
       expect(orgConfig(resolved(orgConfig, 'org'))).toEqual({ ownerPrincipal: owner })
       expect(workforceConfig(resolved(workforceConfig, 'workforce')))
         .toMatchObject({ ownerPrincipal: owner, maxHiresPerWeek: 2, maxHeadcountPerCircle: 12 })
@@ -127,7 +140,9 @@ describe('organization system profile bundle', () => {
         .toEqual({ spaceId: '$local', factPageSize: 100 })
       expect(ritualsConfig(resolved(ritualsConfig, 'rituals'))).toMatchObject({ ownerPrincipal: owner, defaultTimeZone: 'UTC' })
       expect(dutyConfig(resolved(dutyConfig, 'duty'))).toMatchObject({ triageModel: triage })
-      expect(budgetConfig(resolved(budgetConfig, 'budget'))).toEqual({ breakerWindowMinutes: 15 })
+      expect(budgetConfig(resolved(budgetConfig, 'budget'))).toEqual({
+        breakerWindowMinutes: 15, residentBackfill: { dailyCostLimitUsd: 5, monthlyDays: 30, breakerDailyFraction: 0.5 },
+      })
       expect(agentBusConfig(resolved(agentBusConfig, 'agent-bus')))
         .toEqual({ maxHop: 6, perThreadTokenBudget: 200_000, perPairMessagesPerHour: 30 })
     })

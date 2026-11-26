@@ -359,6 +359,7 @@ flowchart LR
   svc_workforceOffboardingHost["ctx.workforceOffboardingHost<br/>Offboarding Host adapters"]
   svc_workforceAdmission["ctx.workforceAdmission<br/>Workforce admission"]
   svc_workforceCredentialGrants["ctx.workforceCredentialGrants<br/>Resident credential grants"]
+  svc_residentRevocation["ctx.residentRevocation<br/>Resident access removal"]
   svc_experiments["ctx.experiments<br/>Role experiments"]
   svc_probation["ctx.probation<br/>Probation runner"]
   svc_roleTemplates["ctx.roleTemplates<br/>Role templates"]
@@ -484,6 +485,7 @@ flowchart LR
   pkg_experimental_watchdog --> svc_watchdog
   pkg_experimental_workforce --> svc_experiments
   pkg_experimental_workforce --> svc_probation
+  pkg_experimental_workforce --> svc_residentRevocation
   pkg_experimental_workforce --> svc_roleTemplates
   pkg_experimental_workforce --> svc_scorecards
   pkg_experimental_workforce --> svc_skillPromotions
@@ -929,6 +931,7 @@ flowchart LR
 | `ctx.workforceOffboardingHost` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Host-provided port that performs lifecycle, Space, memory, bus, and Session-log effects for offboarding. |
 | `ctx.workforceAdmission` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Refuses resident thread opens and duty delivery while offboarding reconciliation runs, and for residents whose workforce record is offboarding or archived. |
 | `ctx.workforceCredentialGrants` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Ledger of per-resident credential names that the credential service consults; offboarding revokes the rows. |
+| `ctx.residentRevocation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Fences, drains, and revokes every kind of resident access, and fences unfinished removals again after a restart. |
 | `ctx.experiments` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Alternates two charter patches or skill names across admitted triggers of one duty, keeps the scorecard winner after the trial window, and restores the starting charter on a tie or incomparable sample. |
 | `ctx.probation` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Runs a probationary resident through the pinned role-evaluation tasks in isolated attempts via an explicit execution provider, grades each run, and reports the suite pass rate. |
 | `ctx.roleTemplates` | `core` | [`experimental-workforce`](../packages/experimental/workforce) | - | - | - | Stores versioned role templates and serves the latest of each; the workforce assembler composes a resident from one template and its requisition. |

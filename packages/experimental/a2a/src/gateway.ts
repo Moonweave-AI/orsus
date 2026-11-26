@@ -37,9 +37,9 @@ export interface GatewayDeps {
   /** Resident registry. */
   readonly residents: Pick<ResidentService, 'get'>
   /**
-   * Workforce's refusal to give an active resident outside work.
+   * The mounted admission owners' refusal to give an active resident outside work.
    * @param resident - exposed resident.
-   * @returns the reason, or undefined when Workforce allows it or is not installed.
+   * @returns the reason, or undefined when the resident may be served.
    */
   readonly admissionRefusal: (resident: ResidentId) => string | undefined
   /** Time source. */

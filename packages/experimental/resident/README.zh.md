@@ -49,8 +49,10 @@ kind: "package-reference"
 |---|---|---|
 | `maxResidents` | `24` | 未归档常驻 agent 的数量上限；再创建一个会以 `ResidentLimitReached` 失败。已归档的不计入。 |
 | `threadIdleCloseMinutes` | `120` | 工作线程关闭前可空闲的分钟数。 |
+| `requireBudgetAdmission` | `false` | 在没有已加载插件注册 `budget` 准入前置条件时拒绝常驻 agent。 |
+| `requireWorkforceAdmission` | `false` | 对 `workforce` 准入前置条件同样如此。 |
 
-两个字段都必须是不小于 1 的整数。使用其他值的插件行在加载时失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-resident)是所有受支持字段的完整真源。
+两个数值字段都必须是不小于 1 的整数。使用其他值的插件行在加载时失败。当必需的所有者缺席（尚未加载、加载失败、已卸载或正在重载）时，线程打开、已绑定 Session 的使用、归属于常驻 agent 的模型请求，以及在常驻 agent 发起的 Agent 下进行的凭证访问，都会以 `ResidentAdmissionDenied` 或凭证拒绝被挡下。这些检查随常驻插件本身一起停止，也无法覆盖既没有发起 Agent、也没有标记 Session 的凭证或模型调用。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaidsh-experimental-resident)是所有受支持字段的完整真源。
 
 省略 `episodeExtraction` 时关闭提取。启用后需要模型路由和支持原子写入的记忆提供方。符合条件的工作区间由禁止工具执行的每日维护 Session 处理。输入日志包含工作消息和工具结果的限长 JSON 摘录。提取提示对单一主体事实请求可选的 `entity`（主体名称，也包含在 `entities` 中）和 `predicate`（稳定的属性名称，而非属性值）；不明确时省略两者，属性值变化时复用两者，以便整合解决冲突。无效回复不写入记忆。重启后可使用已完成并记录的回复，无需再次请求模型。 每个作业保留准入时的摘录限额。未完整持久化的实时来源等待刷新。作业完成后释放 Agent，并保留当天的维护 Session。 在触发记录能提供更高可信等级的证据前，自动提取的事实使用 `untrusted`。
 
@@ -82,7 +84,7 @@ kind: "package-reference"
 | `registerThreadAdmissionPrecondition(precondition)` | 注册仅在 `openThread` 或每日分流打开或恢复线程时调用的 `deny(residentId)` 检查。它不影响 Session 使用、运行中的轮次和 Host 维护；Duty 在此注册其暂停。 |
 | `registerRoleTitles(source)` | 注册 `resident:identity` 所渲染角色名的来源；返回移除它的函数。 |
 | `roleTitles(id)` | 返回已注册来源提供的角色名；适用章程 `role` 时返回 `undefined`。 |
-| `registerAdmissionPrecondition(precondition)` | 注册 `deny(residentId)` 检查，在线程打开前、已绑定 Session 被使用前以及在线线程开始一轮前调用。第一个拒绝生效，空原因同样是拒绝，未注册时准入不变。返回移除该检查的函数；插件卸载后调用会抛出错误。 |
+| `registerAdmissionPrecondition(precondition, owner?)` | 注册 `deny(residentId)` 检查，在线程打开前、已绑定 Session 被使用前以及在线线程开始一轮前调用。第一个拒绝生效，空原因同样是拒绝，未注册时准入不变。返回移除该检查的函数；插件卸载后调用会抛出错误。 `owner`（`budget` 或 `workforce`）在注册期间满足对应的必需所有者 Config 字段。 |
 
 `ctx.residentBindings.boundResidentId(session)` 读取指定 Session 的已存储线程绑定。即使常驻 agent 已归档，它也会返回绑定中的 ID，供 Host 调用方另行核验当前权限。 `residentBindingForSession` 沿在线 `parentSession` 链查找最近绑定，用于工具授权；父 Session 缺失或父链成环时拒绝授权。精确绑定读取与上限写入不会沿父链查找。
 

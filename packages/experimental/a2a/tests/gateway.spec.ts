@@ -645,6 +645,7 @@ describe('teardown', () => {
     const plugin = createA2aPlugin({ clock: h.clock, createId: h.ids, onReady: (runtime) => { h.runtime = runtime } })
     const fiber = await h.ctx.plugin(plugin, Config({
       residents: [{ id: 'ada' }], callers: CALLERS, server: { port: 0, publicUrl: 'https://agents.example.com' },
+      requireWorkforceAdmission: false,
     }))
     let release: () => void = () => {}
     const held = new Promise<void>((resolve) => { release = resolve })

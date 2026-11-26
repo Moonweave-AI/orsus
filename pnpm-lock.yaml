@@ -8278,6 +8278,9 @@ importers:
       '@moonweaveai/dsh-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
+      '@moonweaveai/dsh-experimental-budget':
+        specifier: workspace:*
+        version: link:../budget
       '@moonweaveai/dsh-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox
@@ -8955,6 +8958,9 @@ importers:
       '@moonweaveai/dsh-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/dsh-experimental-duty':
+        specifier: workspace:*
+        version: link:../duty
       '@moonweaveai/dsh-experimental-resident':
         specifier: workspace:*
         version: link:../resident
@@ -11269,6 +11275,9 @@ importers:
       '@moonweaveai/dsh-compaction':
         specifier: workspace:*
         version: link:../../compaction/compaction
+      '@moonweaveai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory

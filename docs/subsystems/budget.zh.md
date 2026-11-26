@@ -48,11 +48,34 @@ closeAccount(id: BudgetAccountId): Promise<BudgetAccount>
 reopenAccount(id: BudgetAccountId): Promise<BudgetAccount>
 
 /**
- * Refuse new spending on a closed or missing account. Accounting of admitted work uses `recordUsage` instead.
+ * Refuse new spending on an account that is missing, closed, over its daily or monthly limit, or has a tripped
+ * breaker, judged from recorded spend at the service clock. Accounting of admitted work uses `recordUsage` instead.
  * @param id - account admitting work.
- * @throws BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_ACCOUNT_NOT_FOUND`, or `BUDGET_CLOSED`.
+ * @throws BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_LIMIT_EXCEEDED`, `BUDGET_ACCOUNT_NOT_FOUND`,
+ *   `BUDGET_STORE_INVALID`, or `BUDGET_CLOSED`.
  */
 assertAdmissible(id: BudgetAccountId): void
+
+/**
+ * Why a resident may not start work or spend on a model. A resident needs its own account, open and within its
+ * limits.
+ * Circle and project accounts are checked per turn and are not required to exist.
+ * @param residentId - resident that would be admitted.
+ * @returns the refusal reason, including when the service has stopped, or undefined when the account is admissible.
+ */
+admissionRefusal(residentId: ResidentId): string | undefined
+
+/**
+ * Return the resident's account, creating it from the configured backfill terms when it has none. An existing
+ * account, open or closed, is returned without being recreated. A charter daily cost limit overrides the
+ * configured daily limit, and while residents are mounted every resident account is read with the limits its
+ * current charter names.
+ * @param resident - resident that needs an account.
+ * @returns the account, or `undefined` when it has none and no backfill terms are configured.
+ * @throws BudgetError `BUDGET_CLOSED` when the service is stopped.
+ * @throws BudgetError `BUDGET_INPUT_INVALID` when the resulting amounts are unusable.
+ */
+ensureResidentAccount(resident: Pick<ResidentView, 'id' | 'charter'>): Promise<BudgetAccount | undefined>
 
 /**
  * Read one account.
@@ -142,7 +165,7 @@ registerAttribution(source: BudgetAttribution): () => void
 entries(id: BudgetAccountId): readonly BudgetEntry[]
 ```
 
-Types: [SessionId](core.zh.md)
+Types: [ResidentId](resident.zh.md) · [ResidentView](resident.zh.md) · [SessionId](core.zh.md)
 
 Source: [`packages/experimental/budget/src/types.ts`](../../packages/experimental/budget/src/types.ts)
 <!-- END GENERATED cordis-surface -->

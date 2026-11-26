@@ -12,6 +12,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import type {} from '@moonweaveai/dsh-experimental-agent-bus'
 import type {} from '@moonweaveai/dsh-experimental-autonomy'
+import type {} from '@moonweaveai/dsh-experimental-budget'
 import type {} from '@moonweaveai/dsh-experimental-resident'
 import type {} from '@moonweaveai/dsh-experimental-workforce'
 import type {} from '@moonweaveai/dsh-storage-domain'
@@ -143,6 +144,15 @@ export function autonomyAuthorizer(ctx: Context): PeerAuthorizer {
   }
 }
 
+/** The reason a resident may not take outside work now; a required but unmounted Workforce admission refuses. */
+function outsideWorkRefusal(ctx: Context, config: Config, id: ResidentId): string | undefined {
+  const workforce = ctx.get('workforceAdmission')
+  if (workforce === undefined && config.requireWorkforceAdmission) {
+    return 'Workforce admission is required and is not available.'
+  }
+  return workforce?.refusal(id, 'assignment') ?? ctx.get('budget')?.admissionRefusal(id)
+}
+
 async function start(ctx: Context, config: Config, options: A2aPluginOptions): Promise<void> {
   assertA2aConfig(config)
   const peers = new A2aPeers(config, {
@@ -174,8 +184,8 @@ async function start(ctx: Context, config: Config, options: A2aPluginOptions): P
     tasks,
     bus: ctx.agentBus,
     residents: ctx.residents,
-    // Read per request: Workforce is optional and may load or reconcile after this plugin starts.
-    admissionRefusal: id => ctx.get('workforceAdmission')?.refusal(id, 'assignment'),
+    // Read per request: Workforce and budget may load, reconcile, or unload after this plugin starts.
+    admissionRefusal: id => outsideWorkRefusal(ctx, config, id),
     clock: options.clock,
     createId: options.createId ?? randomUUID,
     config,

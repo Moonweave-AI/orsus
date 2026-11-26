@@ -124,7 +124,10 @@ describe('limit', () => {
 
 describe('Config', () => {
   it('defaults to 24 residents and 120 idle minutes', () => {
-    expect(Config({})).toEqual({ maxResidents: 24, threadIdleCloseMinutes: 120, requireToolPolicy: false })
+    expect(Config({})).toEqual({
+      maxResidents: 24, threadIdleCloseMinutes: 120, requireToolPolicy: false,
+      requireBudgetAdmission: false, requireWorkforceAdmission: false,
+    })
   })
 
   it.each([{ maxResidents: 0 }, { maxResidents: 1.5 }, { threadIdleCloseMinutes: 0 }])('rejects %j at load', async (config) => {

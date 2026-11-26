@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '@moonweaveai/cordis'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context, FiberState } from '@moonweaveai/cordis'
 import { createFakeClock, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import type { HumanInboxService } from '@moonweaveai/dsh-experimental-human-inbox'
 import { RoleId, type Circle, type OrgService } from '@moonweaveai/dsh-experimental-org'
@@ -10,8 +10,9 @@ import type { DutyAdmissionHook, DutyService, TriggerEvent } from '@moonweaveai/
 import { TriggerEventId } from '@moonweaveai/dsh-experimental-duty'
 import { DutyId, ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
 import {
-  Config, apply, createWorkforcePlugin, experimentDomainSpec, inject, name, requisitionDomainSpec, scorecardDomainSpec,
-  workforceRecordDomainSpec,
+  Config, apply, createWorkforcePlugin, credentialGrantDomainSpec, experimentDomainSpec, inject, name,
+  requisitionDomainSpec, scorecardDomainSpec,
+  offboardingDomainSpec, workforceRecordDomainSpec, workforceReviewSessionDomainSpec,
 } from '../src/index.ts'
 
 const contexts: Context[] = []
@@ -193,30 +194,71 @@ describe('workforce plugin', () => {
   it('releases the scorecard and workforce domains when the experiment domain cannot be opened', async () => {
     const ctx = await host()
     const real = ctx.storageDomain.open.bind(ctx.storageDomain)
-    let opened = 0
     ctx.storageDomain.open = (spec, migration) => {
-      opened += 1
-      return opened === 4 ? Promise.reject(new Error('experiment open failed')) : real(spec, migration)
+      return spec.name === experimentDomainSpec.name ? Promise.reject(new Error('experiment open failed')) : real(spec, migration)
     }
     await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('experiment open failed')
     ctx.storageDomain.open = real
-    for (const spec of [requisitionDomainSpec, workforceRecordDomainSpec, scorecardDomainSpec, experimentDomainSpec]) {
+    for (const spec of [
+      requisitionDomainSpec, workforceRecordDomainSpec, scorecardDomainSpec, credentialGrantDomainSpec, experimentDomainSpec,
+    ]) {
       const domain = await real(spec)
       await domain.close()
     }
   })
 
+  it('releases the earlier domains when the credential grant domain cannot be opened', async () => {
+    const ctx = await host()
+    const real = ctx.storageDomain.open.bind(ctx.storageDomain)
+    const opened: Parameters<typeof real>[0][] = []
+    ctx.storageDomain.open = (spec, migration) => {
+      if (spec.name === credentialGrantDomainSpec.name) return Promise.reject(new Error('grant open failed'))
+      opened.push(spec)
+      return real(spec, migration)
+    }
+    await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('grant open failed')
+    ctx.storageDomain.open = real
+    expect(opened).toHaveLength(4)
+    for (const spec of opened) await (await real(spec)).close()
+  })
+
   it('releases both workforce domains when the scorecard domain cannot be opened', async () => {
     const ctx = await host()
     const real = ctx.storageDomain.open.bind(ctx.storageDomain)
-    let opened = 0
     ctx.storageDomain.open = (spec, migration) => {
-      opened += 1
-      return opened === 3 ? Promise.reject(new Error('scorecard open failed')) : real(spec, migration)
+      return spec.name === scorecardDomainSpec.name ? Promise.reject(new Error('scorecard open failed')) : real(spec, migration)
     }
     await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('scorecard open failed')
     ctx.storageDomain.open = real
     for (const spec of [requisitionDomainSpec, workforceRecordDomainSpec, scorecardDomainSpec]) {
+      const domain = await real(spec)
+      await domain.close()
+    }
+  })
+
+  it('stays mounted and reports when offboarding orchestration cannot start', async () => {
+    const ctx = await host()
+    const errors = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
+    for (const name of ['workforceOffboardingHost', 'budget', 'duties']) {
+      ctx.provide(name as never, { registerLifecycleAdmission: () => () => undefined, beforeDelivery: () => () => undefined } as never)
+    }
+    const real = ctx.storageDomain.open.bind(ctx.storageDomain)
+    ctx.storageDomain.open = (spec, migration) => spec.name === offboardingDomainSpec.name
+      ? Promise.reject(new Error('offboarding open failed')) : real(spec, migration)
+    const fiber = await ctx.plugin(createWorkforcePlugin({ clock: createFakeClock(new Date(0)) }), Config({ ownerPrincipal: 'owner' }))
+    expect(fiber.state).toBe(FiberState.ACTIVE)
+    expect(ctx.get('workforceAdmission')).toBeDefined()
+    expect(errors.mock.calls.flat().join(' ')).toContain('offboarding open failed')
+  })
+
+  it('releases both workforce domains when the review session domain cannot be opened', async () => {
+    const ctx = await host()
+    const real = ctx.storageDomain.open.bind(ctx.storageDomain)
+    ctx.storageDomain.open = (spec, migration) => spec.name === workforceReviewSessionDomainSpec.name
+      ? Promise.reject(new Error('review session open failed')) : real(spec, migration)
+    await expect(apply(ctx, Config({ ownerPrincipal: 'owner' }))).rejects.toThrow('review session open failed')
+    ctx.storageDomain.open = real
+    for (const spec of [requisitionDomainSpec, workforceRecordDomainSpec, workforceReviewSessionDomainSpec]) {
       const domain = await real(spec)
       await domain.close()
     }

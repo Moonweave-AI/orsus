@@ -9,6 +9,7 @@ import type { SessionHeader, SessionId } from '@moonweaveai/dsh-session'
 import type { SessionPersistence } from '@moonweaveai/dsh-session-persistence'
 import type SpaceRegistry from '@moonweaveai/dsh-space'
 import { SpaceStateError, pageMutationRevision } from '@moonweaveai/dsh-space'
+import type { BudgetService } from '@moonweaveai/dsh-experimental-budget'
 import type { DutyService } from '@moonweaveai/dsh-experimental-duty'
 import type { MemoryService, MemoryFact } from '@moonweaveai/dsh-experimental-memory'
 import type { AgentBusService, ThreadId } from '@moonweaveai/dsh-experimental-agent-bus'
@@ -19,9 +20,11 @@ import { CommitmentLedger, commitmentDomainSpec, commitmentRecordSchema,
 import type { ScopeGrant } from '@moonweaveai/dsh-experimental-resident/types'
 import { z } from 'zod'
 import schema from '@moonweaveai/schemastery'
-import { installCredentialAccess } from './credential-access.ts'
-import { credentialGrantDomainSpec, ResidentCredentialGrantLedger, type ResidentCredentialGrants } from './credential-grants.ts'
+import { openCredentialGrants } from './credential-access.ts'
+import type { credentialGrantDomainSpec, ResidentCredentialGrants } from './credential-grants.ts'
 import { WorkforceAdmission } from './admission.ts'
+import { pendingOffboardings } from './offboarding-pending.ts'
+import { ResidentRevocation, RevocationApprovalMissing, RevocationResidentMissing } from './revocation.ts'
 import { OffboardingSeatHandoffs } from './offboarding-handoffs.ts'
 import { OffboardingFailed, type OffboardingHost, type OffboardingWork,
   type OffboardingWorkId, type OffboardingWorkRevision } from './offboarding.ts'
@@ -90,6 +93,8 @@ export interface OffboardingHostServices extends OffboardingHostConfig {
   readonly memory: Pick<MemoryService, 'listCurrent' | 'hasCurrentFact'>
   readonly commitments: CommitmentLedger
   readonly logs: OffboardingLogStore
+  /** Budget admission of an agent successor. Present when budget is mounted. */
+  readonly budget?: Pick<BudgetService, 'admissionRefusal'> | undefined
   /**
    * Resolve the Space principal associated with the resident; identities need not share raw id text.
    * @param resident - stable resident identity.
@@ -126,6 +131,7 @@ const revision = (value: object): OffboardingWorkRevision => brandString<Offboar
 /** Concrete cleanup adapter. Failures preserve admission exclusion and completed owning-service receipts. */
 export class ServiceOffboardingHost implements OffboardingHost {
   private readonly seats: OffboardingSeatHandoffs
+  private readonly revocation: ResidentRevocation
   private readonly pending = new Set<Promise<unknown>>()
   private closed = false
   /**
@@ -135,6 +141,11 @@ export class ServiceOffboardingHost implements OffboardingHost {
   constructor(private readonly services: OffboardingHostServices, private readonly available: () => boolean = () => true) {
     if (!Number.isSafeInteger(services.factPageSize) || services.factPageSize < 1) throw new OffboardingFailed('fact-page-size')
     this.seats = new OffboardingSeatHandoffs(services.org)
+    this.revocation = new ResidentRevocation({
+      duties: services.duties, controls: services.controls, logs: services.logs, credentials: services.credentials,
+      bus: services.bus, inbox: services.inbox, residents: services.residents, space: services.space,
+      spacePrincipal: resident => services.spacePrincipal(resident),
+    })
   }
 
   /**
@@ -233,10 +244,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
     if (this.closed || !this.available()) throw new OffboardingFailed('host-closed')
   }
 
-  private async freezeAndDrainImpl(resident: ResidentId, owner: OffboardingFenceOwner): Promise<void> {
-    await this.services.controls.fenceOffboarding(resident, owner)
-    this.assertAvailable()
-    await this.services.logs.flush()
+  private freezeAndDrainImpl(resident: ResidentId, owner: OffboardingFenceOwner): Promise<void> {
+    return this.revocation.freezeAndDrain(resident, owner, () => { this.assertAvailable() })
   }
 
   private async sessionsImpl(resident: ResidentId) {
@@ -393,51 +402,31 @@ export class ServiceOffboardingHost implements OffboardingHost {
   }
 
   private async blockOffboardingAdmissionsImpl(): Promise<void> {
-    for (const record of this.services.workforce.records()) {
-      if (record.state !== 'offboarding') continue
-      const transition = record.history.findLast(entry => entry.kind === 'transition' && entry.to === 'offboarding')
-      if (transition?.kind !== 'transition' || transition.by.kind !== 'human' || transition.approvalRequestId === undefined) {
-        throw new OffboardingFailed('approval')
-      }
-      await this.services.duties.pause(record.residentId, 'approved workforce offboarding', {
-        kind: 'human', principal: transition.by.principal,
-      })
-      this.assertAvailable()
-      await this.freezeAndDrainImpl(record.residentId, brandString<OffboardingFenceOwner>(transition.approvalRequestId))
+    try {
+      await this.revocation.reconcile(pendingOffboardings(this.services.workforce.records()),
+        () => { this.assertAvailable() })
+    } catch (error) {
+      if (error instanceof RevocationApprovalMissing) throw new OffboardingFailed('approval', error)
+      throw error
     }
   }
 
   private async revokeImpl(_key: string, resident: ResidentId): Promise<void> {
-    await this.services.credentials.revokeResident(resident)
-    this.assertAvailable()
-    await this.services.bus.revokeResident(resident)
-    this.assertAvailable()
-    await this.services.inbox.revokeResident(resident)
-    this.assertAvailable()
-    const current = this.requireResident(resident)
-    if (current.charter.scopes.length > 0) {
-      const decision = this.services.workforce.record(resident)?.history.findLast(
-        entry => entry.kind === 'transition' && entry.to === 'offboarding')
-      if (decision?.kind !== 'transition' || decision.by.kind !== 'human' || decision.approvalRequestId === undefined) {
-        throw new OffboardingFailed('revocation-approval-missing')
-      }
-      await this.services.residents.amendCharter(resident, { scopes: [] }, current.charterRevision, {
-        kind: 'human', principal: decision.by.principal, requestId: decision.approvalRequestId, at: new Date(decision.at),
-      })
+    try {
+      await this.revocation.revoke(resident, () => this.scopeApproval(resident), () => { this.assertAvailable() })
+    } catch (error) {
+      if (error instanceof RevocationResidentMissing) throw new OffboardingFailed('resident-missing', error)
+      throw error
     }
-    this.assertAvailable()
-    const spacePrincipal = this.services.spacePrincipal(resident)
-    for (const space of this.services.space.listSpaces()) {
-      for (const page of this.services.space.listPages(space.id)) {
-        this.assertAvailable()
-        await this.services.space.revoke(page.id, spacePrincipal)
-      }
-      this.assertAvailable()
-      const member = this.services.space.snapshot(space.id).members.find(item => item.principalId === spacePrincipal)
-      if (member !== undefined && member.status === 'active') {
-        await this.services.space.removeMember(space.id, 'owner', spacePrincipal)
-      }
+  }
+
+  private scopeApproval(resident: ResidentId): ApprovalRef {
+    const decision = this.services.workforce.record(resident)?.history.findLast(
+      entry => entry.kind === 'transition' && entry.to === 'offboarding')
+    if (decision?.kind !== 'transition' || decision.by.kind !== 'human' || decision.approvalRequestId === undefined) {
+      throw new OffboardingFailed('revocation-approval-missing')
     }
+    return { kind: 'human', principal: decision.by.principal, requestId: decision.approvalRequestId, at: new Date(decision.at) }
   }
 
   private async approveFreshGrantsImpl(_key: string, resident: ResidentId, approval: ApprovalRef): Promise<void> {
@@ -475,7 +464,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
     if (member.kind === 'agent') {
       const target = this.services.residents.get(member.resident)
       if (target?.state !== 'active' || this.services.controls.isResidentFrozen(member.resident)
-        || this.services.admission.refusal(member.resident, 'assignment') !== undefined) {
+        || this.services.admission.refusal(member.resident, 'assignment') !== undefined
+        || this.services.budget?.admissionRefusal(member.resident) !== undefined) {
         throw new OffboardingFailed('successor-inactive')
       }
     } else if (member.principal !== 'owner') {
@@ -533,8 +523,10 @@ export class ServiceOffboardingHost implements OffboardingHost {
 }
 
 /**
- * Install a real Host adapter and its commitment and credential-grant domains as reversible Cordis effects.
- * Admissions for residents left in `offboarding` are frozen before the host is published.
+ * Install a real Host adapter and its commitment domain as reversible Cordis effects. It uses the mounted
+ * credential-grant ledger; a composition without one gets a ledger and its credential access check installed here.
+ * Admissions for residents left in `offboarding` are frozen before the host is published. A failure rejects and
+ * leaves Workforce admission refusing every resident.
  * @param ctx - plugin owner with storageDomain installed.
  * @param services - owning providers, excluding the commitment ledger and credential-grant ledger opened here.
  * @returns the installed adapter; no fake cleanup defaults are provided.
@@ -544,37 +536,39 @@ export async function registerOffboardingHost(ctx: Context,
   const admission = ctx.get('workforceAdmission')
   admission?.beginReconciliation()
   const commitments = await ctx.storageDomain.open(commitmentDomainSpec)
-  let grants: Domain<typeof credentialGrantDomainSpec> | undefined
+  let owned: Domain<typeof credentialGrantDomainSpec> | undefined
   try {
-    const opened = await ctx.storageDomain.open(credentialGrantDomainSpec)
-    grants = opened
+    const mounted = ctx.get('workforceCredentialGrants')
+    let credentials: ResidentCredentialGrants
+    if (mounted === undefined) {
+      const opened = await openCredentialGrants(ctx, () => admission?.reconciling() === true)
+      owned = opened.domain
+      credentials = opened.ledger
+    } else credentials = mounted
     await commitments.transaction(() => undefined)
-    await opened.transaction(() => undefined)
-    const credentials = new ResidentCredentialGrantLedger(opened, () => Date.now())
     const host = new ServiceOffboardingHost({
       ...services,
       admission: admission ?? new WorkforceAdmission(services.workforce),
       commitments: new CommitmentLedger(commitments),
       credentials,
     }, () => ctx.fiber.state === FiberState.ACTIVE || ctx.fiber.state === FiberState.LOADING)
-    installCredentialAccess(ctx, credentials, () => admission?.reconciling() === true)
     await host.blockOffboardingAdmissions()
     ctx.effect(function* () {
       yield async () => {
         await host.drain()
-        await opened.close()
+        await owned?.close()
         await commitments.close()
       }
       yield ctx.provide('workforceOffboardingHost', host)
-      yield ctx.provide('workforceCredentialGrants', credentials)
+      if (mounted === undefined) yield ctx.provide('workforceCredentialGrants', credentials)
     }, 'workforce.offboardingHost')
+    // Ending only on success keeps every resident refused when some offboarding may not be excluded.
+    admission?.endReconciliation()
     return host
   } catch (error) {
-    if (grants !== undefined) await grants.close()
+    if (owned !== undefined) await owned.close()
     await commitments.close()
     throw error
-  } finally {
-    admission?.endReconciliation()
   }
 }
 

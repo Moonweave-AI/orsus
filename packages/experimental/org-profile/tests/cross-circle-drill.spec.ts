@@ -80,6 +80,10 @@ async function seedCircle(host: Host, spaceId: string, config: typeof circles[nu
         escalation: [{ kind: 'human', principal: ownerPrincipal }], presetId: template.presetId,
       }),
     }, { kind: 'human', principal: ownerPrincipal, requestId: `provision-${name}`, at: clock.now() })
+    await ctx.budget.createAccount({
+      id: BudgetAccountId(`budget-${resident.id}`), owner: { kind: 'resident', ref: resident.id },
+      daily: 1_000, monthly: 1_000, breakerRate: 1_000,
+    })
     await ctx.spaceRegistry.upsertAgent({
       spaceId, agentId: resident.id, name, duty: '', instructions: template.persona,
       modelId: 'mock/mock', toolPreset: 'write', mayOwnTasks: true, avatar: { kind: 'monogram' },

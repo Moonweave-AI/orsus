@@ -217,9 +217,8 @@ describe('assembly plugin', () => {
 
   it('writes requisition credential names to the published grant ledger', async () => {
     const h = await host()
-    const install = vi.fn(async () => [])
-    h.ctx.provide('workforceCredentialGrants', { install } as never)
     await start(h)
+    const install = vi.spyOn(h.ctx.workforceCredentialGrants, 'install')
     await vi.waitFor(() => { expect(h.ctx.get('roleTemplates')).toBeDefined() })
     const drafted = await h.ctx.workforce.draftRequisition(owner, {
       ...draft(h), kind: 'standing', expiresAt: undefined, credentials: ['VAULT_API'],

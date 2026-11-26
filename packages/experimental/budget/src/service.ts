@@ -5,21 +5,23 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Domain } from '@moonweaveai/dsh-storage-domain'
-import { lastAssistantStreamChunk, type TokenUsage } from '@moonweaveai/dsh-llm'
+import { lastAssistantStreamChunk, type GenerateOptions, type StreamChunk, type TokenUsage } from '@moonweaveai/dsh-llm'
 import type {} from '@moonweaveai/dsh-llm-retry/types'
 import type {} from '@moonweaveai/dsh-session-projection'
 import type {} from '@moonweaveai/dsh-token-meter'
-import type { ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
-import type { ResidentId } from '@moonweaveai/dsh-experimental-resident/types'
+import type {} from '@moonweaveai/dsh-agent'
+import { admitResidentModelCall, residentBindingForSession, type ResidentBindingService } from '@moonweaveai/dsh-experimental-resident'
+import type { ResidentId, ResidentView } from '@moonweaveai/dsh-experimental-resident/types'
 import type { Session, SessionEvent, SessionId } from '@moonweaveai/dsh-session'
 import { assertNever } from '@moonweaveai/dsh-util-values'
 import type { Clock } from '@moonweaveai/dsh-util-time'
+import { BudgetAccountId } from './types.ts'
 import { BudgetError } from './errors.ts'
-import { limitState, ownerKey } from './ledger.ts'
+import { dailyMicros, DEFAULT_LIMIT_RATIOS, limitsFromDaily, limitState, ownerKey } from './ledger.ts'
 import { humanResetKey, modelUsageKey, type budgetAccountDomainSpec, type budgetEntryDomainSpec } from './schema.ts'
 import type {
-  BudgetAccount, BudgetAccountId, BudgetAccountInput, BudgetAttribution, BudgetEntry, BudgetLimitState,
-  BudgetOwner, BudgetService, BudgetUsage,
+  BudgetAccount, BudgetAccountInput, BudgetAttribution, BudgetEntry, BudgetLimitState,
+  BudgetOwner, BudgetService, BudgetUsage, ResidentAccountTerms,
 } from './types.ts'
 import { beginTurn, noteRetry, noteSample, turnCharge, type OpenTurn, type UsageTotals } from './usage.ts'
 
@@ -46,6 +48,14 @@ export interface BudgetServiceDeps {
   totalsOf?: ((session: Session) => UsageTotals | undefined) | undefined
   /** Failure log. Omitted, uses `ctx.logger`. */
   log?: BudgetLog | undefined
+  /** Terms for accounts created by {@link BudgetService.ensureResidentAccount}. Omitted, none is created. */
+  residentBackfill?: ResidentAccountTerms | undefined
+}
+
+/** One turn this process saw start, with the resident that pays for it. */
+interface TrackedTurn {
+  readonly residentId: ResidentId
+  readonly open: OpenTurn
 }
 
 /**
@@ -56,9 +66,11 @@ export class BudgetServiceImpl implements BudgetService {
   private readonly clock: Pick<Clock, 'now'>
   private readonly totalsOf: (session: Session) => UsageTotals | undefined
   private readonly log: BudgetLog
-  private readonly turns = new Map<string, OpenTurn>()
+  private readonly turns = new Map<string, TrackedTurn>()
   private readonly sources: BudgetAttribution[] = []
   private readonly pending = new Set<Promise<void>>()
+  private readonly backfill: ResidentAccountTerms | undefined
+  private charterDailyUsd: ((residentRef: string) => number | undefined) | undefined
   private closed = false
 
   /**
@@ -80,6 +92,38 @@ export class BudgetServiceImpl implements BudgetService {
     this.totalsOf = deps.totalsOf ?? (session =>
       this.ctx.sessionProjections.snapshot(session, ['tokenUsage']).values.tokenUsage)
     this.log = deps.log ?? { error: (message) => { this.ctx.logger.error(message) } }
+    this.backfill = deps.residentBackfill
+  }
+
+  /**
+   * Enforce the daily cost limit of each resident's current charter on that resident's account. Every read and
+   * admission applies it at once; {@link storeCharterLimits} makes the stored row match.
+   * @param dailyUsd - the charter daily cost limit in US dollars, or `undefined` when the charter names none, which
+   *   leaves the stored limits in force.
+   * @returns a disposer that returns to the stored limits.
+   */
+  followCharterLimits(dailyUsd: (residentRef: string) => number | undefined): () => void {
+    this.charterDailyUsd = dailyUsd
+    return () => { this.charterDailyUsd = undefined }
+  }
+
+  /**
+   * Store the limits a resident's current charter names on the resident account, keeping entries and reset markers.
+   * @param residentId - resident whose charter may have changed.
+   * @returns after the write settles. A failed write is logged; the charter limit stays enforced.
+   */
+  storeCharterLimits(residentId: ResidentId): Promise<void> {
+    if (this.closed) return Promise.resolve()
+    const key = ownerKey({ kind: 'resident', ref: residentId })
+    return this.track(this.accountDomain.transaction((tx) => {
+      const table = tx.table('accounts')
+      const row = [...table.entries()].find(([, account]) => ownerKey(account.owner) === key)?.[1]
+      if (row === undefined) return
+      const { account } = this.underCharter(row)
+      if (account !== row) table.put(account.id, account)
+    }).catch((error: unknown) => {
+      this.log.error(`budget: the charter limits of resident '${residentId}' could not be stored; they stay enforced: ${String(error)}`)
+    }))
   }
 
   /** Stop intake. In-flight writes stay the caller's to drain. */
@@ -96,8 +140,9 @@ export class BudgetServiceImpl implements BudgetService {
   }
 
   /**
-   * Fold one committed session event. Resident sessions charge on `turn/end`
-   * when this process saw that turn's `turn/start`. Other sessions are ignored.
+   * Fold one committed session event. A resident Session, and a subagent or fork Session descended from one,
+   * charges on `turn/end` when this process saw that turn's `turn/start`; the rows keep that Session's id. Other
+   * sessions are ignored.
    * A recording failure is logged and does not reject the caller.
    * @param session - session that committed the event.
    * @param event - committed event.
@@ -105,13 +150,11 @@ export class BudgetServiceImpl implements BudgetService {
    */
   observe(session: Session, event: SessionEvent): Promise<void> {
     if (this.closed) return Promise.resolve()
-    const residentId = this.bindings.boundResidentId(session.id)
-    if (residentId === undefined) return Promise.resolve()
     switch (event.type) {
       case 'turn/start':
         return this.openTurn(session, event.data.turn)
       case 'turn/end':
-        return this.closeTurn(session, residentId, event)
+        return this.closeTurn(session, event)
       case 'llm/retry-started':
         return this.retry(session.id, event.data.turn, event.data.step)
       case 'assistant/message':
@@ -131,18 +174,6 @@ export class BudgetServiceImpl implements BudgetService {
     requireCount(input.monthly, 'monthly')
     requireCount(input.breakerRate, 'breakerRate')
     const key = ownerKey(input.owner)
-    const table = this.accountDomain.table('accounts')
-    if (table.get(input.id) !== undefined) {
-      throw new BudgetError(`budget account '${input.id}' already exists`, 'BUDGET_ACCOUNT_EXISTS')
-    }
-    for (const account of table.entries()) {
-      if (ownerKey(account[1].owner) === key) {
-        throw new BudgetError(
-          `budget account for ${input.owner.kind} '${input.owner.ref}' already exists`,
-          'BUDGET_ACCOUNT_EXISTS',
-        )
-      }
-    }
     const stored: BudgetAccount = {
       id: input.id,
       owner: input.owner,
@@ -150,24 +181,110 @@ export class BudgetServiceImpl implements BudgetService {
       monthly: input.monthly,
       breakerRate: input.breakerRate,
     }
-    await table.put(input.id, stored)
-    return stored
+    return this.accountDomain.transaction((tx) => {
+      const table = tx.table('accounts')
+      if (table.get(input.id) !== undefined) {
+        throw new BudgetError(`budget account '${input.id}' already exists`, 'BUDGET_ACCOUNT_EXISTS')
+      }
+      for (const account of table.entries()) {
+        if (ownerKey(account[1].owner) === key) {
+          throw new BudgetError(
+            `budget account for ${input.owner.kind} '${input.owner.ref}' already exists`,
+            'BUDGET_ACCOUNT_EXISTS',
+          )
+        }
+      }
+      table.put(input.id, stored)
+      return stored
+    })
   }
 
   /**
-   * Check every attributed account before a resident's new model step; unrelated Sessions are unchanged.
-   * @param sessionId - exact Session of the Agent being admitted.
+   * Check a resident's paying accounts before its new model step. The Session or its nearest bound ancestor names the
+   * resident, so subagent and fork steps need the same account. Other Sessions are unchanged.
+   * @param session - exact Session of the Agent being admitted.
    * @param turn - turn whose project attribution is checked.
-   * @throws BudgetError when a paying account is closed or the service has stopped.
+   * @throws BudgetError when the resident has no account, a paying account refuses new spending, or the service
+   *   has stopped.
+   * @throws Error when a parent Session needed to name the resident cannot be read.
    */
-  admitSession(sessionId: SessionId, turn: number): void {
+  admitSession(session: Session, turn: number): void {
     this.assertOpen()
-    const residentId = this.bindings.boundResidentId(sessionId)
+    const residentId = this.residentOf(session)
     if (residentId === undefined) return
-    for (const owner of this.ownersFor({ residentId, sessionId, turn })) {
+    this.assertResidentAdmissible(residentId)
+    for (const owner of this.ownersFor({ residentId, sessionId: session.id, turn })) {
       const account = this.accountFor(owner)
       if (account !== undefined) this.assertAdmissible(account.id)
     }
+  }
+
+  /**
+   * Check a model request before it reaches a provider, including requests made outside an agent step. Both the
+   * initiating Agent and the Session stamped on the request must have admissible resident accounts when they name
+   * one, directly or through their parent chain. A stamped Session that is not live is resolved from stored headers.
+   * @param options - the model request.
+   * @param next - dispatches the request.
+   * @returns the dispatched stream. A refusal decided from stored headers is thrown when the stream is first read.
+   * @throws BudgetError when a named resident's account refuses new spending, or the service has stopped.
+   * @throws Error when a parent Session needed to name the resident cannot be read.
+   */
+  admitModelCall(options: GenerateOptions, next: () => AsyncIterable<StreamChunk>): AsyncIterable<StreamChunk> {
+    return admitResidentModelCall(this.ctx, this.bindings, options, (residentId) => {
+      this.assertResidentAdmissible(residentId)
+    }, next)
+  }
+
+  /** @inheritdoc */
+  admissionRefusal(residentId: ResidentId): string | undefined {
+    if (this.closed) return 'Budget service is closed.'
+    const account = this.accountFor({ kind: 'resident', ref: residentId })
+    if (account === undefined) {
+      return 'Resident has no budget account. Create one, or configure budget `residentBackfill` and restart.'
+    }
+    return account.closed === true ? `Resident budget account '${account.id}' is closed.` : this.spendRefusal(account.id)?.message
+  }
+
+  /** @inheritdoc */
+  async ensureResidentAccount(resident: Pick<ResidentView, 'id' | 'charter'>): Promise<BudgetAccount | undefined> {
+    const owner = { kind: 'resident', ref: resident.id } as const
+    const existing = this.accountFor(owner)
+    if (existing !== undefined || this.backfill === undefined) return existing
+    const limits = limitsFromDaily(
+      resident.charter.budget.dailyCostLimitUsd ?? this.backfill.dailyCostLimitUsd, this.backfill)
+    if (limits === undefined) {
+      throw new BudgetError('the daily cost limit does not fit an account', 'BUDGET_INPUT_INVALID')
+    }
+    try {
+      return await this.createAccount({ id: BudgetAccountId(`budget-${resident.id}`), owner, ...limits })
+    } catch (error) {
+      // A concurrent call may have created the account after the check above.
+      const created = this.accountFor(owner)
+      if (created === undefined) throw error
+      return created
+    }
+  }
+
+  /**
+   * Create the missing accounts of existing residents and store charter limit changes on the existing ones. Archived
+   * residents are skipped; repeating the pass changes nothing. A resident whose account cannot be created is logged and
+   * does not stop the pass.
+   * @param residents - stored residents.
+   * @returns the ids still without an account.
+   */
+  async backfillResidents(residents: readonly ResidentView[]): Promise<readonly ResidentId[]> {
+    const missing: ResidentId[] = []
+    for (const resident of residents) {
+      if (resident.state === 'archived') continue
+      try {
+        if (await this.ensureResidentAccount(resident) === undefined) missing.push(resident.id)
+        else await this.storeCharterLimits(resident.id)
+      } catch (error) {
+        this.log.error(`budget: the account of resident '${resident.id}' could not be created: ${String(error)}`)
+        missing.push(resident.id)
+      }
+    }
+    return missing
   }
 
   /** @inheritdoc */
@@ -187,6 +304,39 @@ export class BudgetServiceImpl implements BudgetService {
     if (account.closed === true) {
       throw new BudgetError(`budget account '${id}' is closed`, 'BUDGET_ACCOUNT_CLOSED')
     }
+    const refusal = this.spendRefusal(id)
+    if (refusal !== undefined) throw refusal
+  }
+
+  /**
+   * Why an open account refuses new spending now: a charter limit that cannot be enforced, or recorded spend over a
+   * daily or monthly limit or past the breaker rate.
+   */
+  private spendRefusal(id: BudgetAccountId): BudgetError | undefined {
+    const row = this.accountDomain.table('accounts').get(id)
+    if (row !== undefined && this.underCharter(row).unusable) {
+      return new BudgetError(
+        `Budget account '${id}': the charter daily cost limit cannot be enforced; lower it.`, 'BUDGET_INPUT_INVALID')
+    }
+    const { dailyExceeded, monthlyExceeded, tripped } = this.evaluate(id, this.clock.now())
+    const over = (what: string) => new BudgetError(`Budget account '${id}' ${what}.`, 'BUDGET_LIMIT_EXCEEDED')
+    if (dailyExceeded) return over('has spent more than its daily limit')
+    if (monthlyExceeded) return over('has spent more than its monthly limit')
+    return tripped ? over('has a tripped spending-rate breaker') : undefined
+  }
+
+  /**
+   * One stored account under its resident's charter. While the charter's daily limit equals the stored one, the
+   * stored monthly limit and breaker rate stand; otherwise all three derive from the charter. The same object is
+   * returned when nothing changes.
+   */
+  private underCharter(account: BudgetAccount): { readonly account: BudgetAccount; readonly unusable: boolean } {
+    const usd = account.owner.kind === 'resident' ? this.charterDailyUsd?.(account.owner.ref) : undefined
+    if (usd === undefined || dailyMicros(usd) === account.daily) return { account, unusable: false }
+    const limits = limitsFromDaily(usd, this.backfill ?? DEFAULT_LIMIT_RATIOS)
+    return limits === undefined
+      ? { account, unusable: true }
+      : { account: { ...account, ...limits }, unusable: false }
   }
 
   private async setAccountClosed(id: BudgetAccountId, closed: boolean): Promise<BudgetAccount> {
@@ -204,7 +354,8 @@ export class BudgetServiceImpl implements BudgetService {
   /** @inheritdoc */
   getAccount(id: BudgetAccountId): BudgetAccount | undefined {
     this.assertOpen()
-    return this.accountDomain.table('accounts').get(id)
+    const row = this.accountDomain.table('accounts').get(id)
+    return row === undefined ? undefined : this.underCharter(row).account
   }
 
   /** @inheritdoc */
@@ -212,7 +363,7 @@ export class BudgetServiceImpl implements BudgetService {
     this.assertOpen()
     const key = ownerKey(owner)
     for (const [, account] of this.accountDomain.table('accounts').entries()) {
-      if (ownerKey(account.owner) === key) return account
+      if (ownerKey(account.owner) === key) return this.underCharter(account).account
     }
     return undefined
   }
@@ -306,28 +457,54 @@ export class BudgetServiceImpl implements BudgetService {
     return this.entriesOf(id).sort((left, right) => left.at - right.at || left.reason.localeCompare(right.reason))
   }
 
+  private residentOf(session: Session): ResidentId | undefined {
+    return residentBindingForSession(this.bindings, session, id => this.ctx.get('sessions')?.get(id))?.residentId
+  }
+
+  private assertResidentAdmissible(residentId: ResidentId): void {
+    this.assertOpen()
+    const account = this.accountFor({ kind: 'resident', ref: residentId })
+    if (account === undefined) {
+      throw new BudgetError(String(this.admissionRefusal(residentId)), 'BUDGET_ACCOUNT_REQUIRED')
+    }
+    this.assertAdmissible(account.id)
+  }
+
   private openTurn(session: Session, turn: number): Promise<void> {
+    this.turns.delete(session.id)
+    let residentId: ResidentId | undefined
+    try {
+      residentId = this.residentOf(session)
+    } catch (error) {
+      this.log.error(`budget: session '${session.id}' turn ${turn} cannot be attributed and was not recorded: ${String(error)}`)
+      return Promise.resolve()
+    }
+    if (residentId === undefined) return Promise.resolve()
     const baseline = this.totalsOf(session)
     if (baseline === undefined) {
       this.log.error('budget: token usage projection is not registered; resident usage was not recorded')
-      this.turns.delete(session.id)
       return Promise.resolve()
     }
-    this.turns.set(session.id, beginTurn(turn, baseline))
+    this.turns.set(session.id, { residentId, open: beginTurn(turn, baseline) })
     return Promise.resolve()
   }
 
-  private closeTurn(session: Session, residentId: ResidentId, event: SessionEvent<'turn/end'>): Promise<void> {
-    const state = this.turns.get(session.id)
-    if (state === undefined || state.turn !== event.data.turn) return Promise.resolve()
+  private closeTurn(session: Session, event: SessionEvent<'turn/end'>): Promise<void> {
+    const tracked = this.turns.get(session.id)
+    if (tracked === undefined || tracked.open.turn !== event.data.turn) return Promise.resolve()
     this.turns.delete(session.id)
+    const { residentId, open: state } = tracked
     if (!Number.isSafeInteger(event.time) || event.time < 0) {
       this.log.error(`budget: session '${session.id}' turn ${state.turn} has no usable event time and was not recorded`)
       return Promise.resolve()
     }
-    const task = this.finishTurn(session, residentId, event.time, state).catch((error: unknown) => {
+    return this.track(this.finishTurn(session, residentId, event.time, state).catch((error: unknown) => {
       this.log.error(`budget: recording session '${session.id}' turn ${state.turn} failed: ${String(error)}`)
-    })
+    }))
+  }
+
+  /** Keep a write that reports its own failure visible to {@link drain}. */
+  private track(task: Promise<void>): Promise<void> {
     this.pending.add(task)
     void task.finally(() => { this.pending.delete(task) })
     return task
@@ -368,18 +545,18 @@ export class BudgetServiceImpl implements BudgetService {
   }
 
   private retry(sessionId: string, turn: number, step: number): Promise<void> {
-    const state = this.turns.get(sessionId)
-    if (state === undefined) return Promise.resolve()
-    this.turns.set(sessionId, noteRetry(state, turn, step))
+    const tracked = this.turns.get(sessionId)
+    if (tracked === undefined) return Promise.resolve()
+    this.turns.set(sessionId, { ...tracked, open: noteRetry(tracked.open, turn, step) })
     return Promise.resolve()
   }
 
   private sample(sessionId: string, event: SessionEvent<'assistant/message' | 'assistant/attempt'>): Promise<void> {
     const usage = usageOf(event)
     if (usage === undefined) return Promise.resolve()
-    const state = this.turns.get(sessionId)
-    if (state === undefined) return Promise.resolve()
-    this.turns.set(sessionId, noteSample(state, event.data.turn, event.data.step, usage))
+    const tracked = this.turns.get(sessionId)
+    if (tracked === undefined) return Promise.resolve()
+    this.turns.set(sessionId, { ...tracked, open: noteSample(tracked.open, event.data.turn, event.data.step, usage) })
     return Promise.resolve()
   }
 

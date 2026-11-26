@@ -65,6 +65,11 @@ export interface PeerConfig {
 export interface Config {
   /** Bus budget account charged for tasks. */
   readonly budgetRef: string
+  /**
+   * Serve a resident only when Workforce admission is mounted and allows it. While required and unavailable, every
+   * exposed resident is refused. Workforce is the only refusal of a resident whose probation failed or ended.
+   */
+  readonly requireWorkforceAdmission: boolean
   /** Residents served over A2A. */
   readonly residents: ExposedResident[]
   /** Authorized callers. Required when `server` is set. */
@@ -103,6 +108,7 @@ export type ConfigInput = Partial<Omit<Config, 'server' | 'cardSigning' | 'resid
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
   budgetRef: z.string().min(1).default('a2a'),
+  requireWorkforceAdmission: z.boolean().default(true),
   residents: z.array(z.object({
     id: z.string().min(1).required(),
     description: z.union([z.string().min(1), z.const(undefined)]),
