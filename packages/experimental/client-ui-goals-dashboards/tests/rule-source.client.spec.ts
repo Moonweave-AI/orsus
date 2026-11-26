@@ -68,6 +68,17 @@ describe('ruleRow', () => {
     expect(row.executionSubject?.()).toBe('规则引擎')
   })
 
+  it('renders a stored signal rule as inactive and offers no enable switch', async () => {
+    const stored = card({ editable: true, draft: draft({ triggerKind: 'signal', triggerFields: { entity: 'acme' } }) })
+    expect(ruleRow(stored, t)).toMatchObject({ title: 'Stored', inactive: true })
+    expect(ruleRow(stored, t).summary()).toBe(`${en['trigger.signal']} · Alpha`)
+    const { source, unsubscribe } = setup(new AbortController().signal, port(() => Promise.resolve(ok(list({ rules: [stored] })))))
+    const stop = unsubscribe()
+    const feed = await settled(source, 'ready')
+    expect(feed.status === 'ready' && feed.rows[0]?.setEnabled).toBeUndefined()
+    stop()
+  })
+
   it('marks disabled, legacy, and lapsed-authorizer rules inactive', () => {
     expect(ruleRow(card({ enabled: false }), t).inactive).toBe(true)
     expect(ruleRow(card({ origin: 'space-button' }), t).inactive).toBe(true)

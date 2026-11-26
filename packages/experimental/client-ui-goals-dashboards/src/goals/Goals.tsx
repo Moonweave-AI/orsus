@@ -384,7 +384,6 @@ function Objective({ node, t, expanded, edit }: {
             </span>
           </span>
           <span className={css.objectiveState}>
-            {(node.signalRiskCount ?? 0) > 0 ? <Tag tone="warning">{t('signalRisks', { count: node.signalRiskCount ?? 0 })}</Tag> : null}
             {node.confidence === undefined ? <Tag tone={node.state === 'achieved' ? 'success' : node.state === 'active' ? 'info' : 'neutral'}>{t(`state.${node.state}`)}</Tag>
               : <Tag tone={node.confidence === 'on-track' ? 'success' : node.confidence === 'at-risk' ? 'warning' : 'danger'}>{t(`filter.${node.confidence}`)}</Tag>}
             <IconChevronRightOutlineRegular size={14} />
@@ -562,7 +561,7 @@ function GoalsMetrics({ nodes, t }: { readonly nodes: readonly GoalsNode[]; read
   const results = nodes.flatMap(node => node.keyResults)
   const complete = results.filter(result => result.state === 'ok' && result.progress >= 1).length
   const risks = nodes.filter(node => (node.confidence !== undefined && node.confidence !== 'on-track')
-    || (node.signalRiskCount ?? 0) > 0 || node.keyResults.some(result => result.state === 'source-missing')).length
+    || node.keyResults.some(result => result.state === 'source-missing')).length
   const now = Date.now()
   const futureDates = nodes.flatMap(node => node.period === undefined || node.state === 'dropped' || node.state === 'achieved'
     || node.period.endsAt < now ? [] : [node.period.endsAt])

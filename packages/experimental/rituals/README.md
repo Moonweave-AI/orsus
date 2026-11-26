@@ -136,7 +136,7 @@ Each message is appended to the resident thread of the ritual's `topicHint`, so 
 ## Known Limitations and Deferred Work
 
 - The package renders the page text and tells residents to write into it. It does not create or read a Space page, so the stand-up lines and decision log live wherever the resident writes them.
-- Nothing registers an action sink or a pre-read provider yet. Items cannot be recorded, and the weekly pre-read holds only parked decisions, until key results, signals, and a task source provide them.
+- Nothing registers an action sink or a pre-read provider yet. Items cannot be recorded, and the weekly pre-read holds only parked decisions, until key results and a task source provide them.
 - A war room delivers once at start. Periodic status updates are not scheduled.
 - There is no holiday calendar. A stand-up runs on every weekday of its schedule.
 - A stop between delivery and the phase write can produce a duplicate human inbox post after restart. Resident deliveries use `dedupeKey`, so duty admission drops the second within its cooldown window.

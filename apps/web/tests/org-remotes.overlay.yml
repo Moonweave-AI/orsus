@@ -21,8 +21,6 @@
       config: { ownerPrincipal: owner }
     - id: org-test-objectives
       name: '@moonweaveai/dsh-experimental-objectives'
-    - id: org-test-signals
-      name: '@moonweaveai/dsh-experimental-signals'
     - id: org-test-automations
       name: '@moonweaveai/dsh-experimental-automations'
     - id: org-test-goals-pages

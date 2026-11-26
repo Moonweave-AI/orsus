@@ -13,7 +13,6 @@ import type { DashboardsPort } from '../src/dashboards/port.ts'
 import { port, result } from './support.client.ts'
 import type { DashboardPulse } from '../src/dashboards/types.ts'
 import { port as goalsPort } from './goals.support.client.ts'
-import { port as signalsPort } from './signals.support.client.ts'
 import { port as automationsPort } from './automations.support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
@@ -38,7 +37,7 @@ async function setup(authenticated = true, pulse?: DashboardPulse) {
   runtime.ctx.provide('uiSpaceMemberAccess', { getSnapshot: () => access, subscribe: () => () => {} })
   runtime.remote.provideNamespaces({
     goalsPage: goalsPort(), dashboardPage,
-    signalsPage: signalsPort(), automationsPage: automationsPort(),
+    automationsPage: automationsPort(),
     appCenterPage: { read: async () => ({ ok: true, value: {} }), replace: async () => ({ ok: true, value: {} }) },
   })
   const locale = new LocaleRuntime(runtime.ctx)
@@ -57,7 +56,7 @@ describe('dashboard browser plugin', () => {
   it('waits for the mounted Remote namespace and registers the page and its sidebar entry', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
-      'slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess', 'remote.dashboardPage', 'remote.signalsPage', 'remote.appCenterPage',
+      'slots', 'locale', 'remote.goalsPage', 'uiSpaceMemberAccess', 'remote.dashboardPage', 'remote.appCenterPage',
     ])
     const main = runtime.slots.entries('main').filter(entry => entry.options !== undefined && 'key' in entry.options && entry.options.key === PANEL_ID)
     expect(main).toHaveLength(1)
@@ -87,7 +86,7 @@ describe('dashboard browser plugin', () => {
   it('opens each pulse drill-down in the owning registered panel', async () => {
     const { runtime, loadPulse } = await setup(true, {
       tasks: { completed: 1, total: 1, open: 0, rows: [{ id: 'task-1', title: 'Completed task', status: 'done' }] },
-      spend: null, goals: null, signals: null,
+      spend: null, goals: null,
     })
     const selectPanel = vi.fn()
     runtime.ctx.provide('layout', {
@@ -101,7 +100,7 @@ describe('dashboard browser plugin', () => {
     } })
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     const cases = [
-      ['tasks', 'teams'], ['spend', 'workforce'], ['goals', 'goals'], ['signals', 'signals'],
+      ['tasks', 'teams'], ['spend', 'workforce'], ['goals', 'goals'],
     ] as const
     await slot.view.findByRole('region', { name: en['pulse.title'] })
     for (const [metric, target] of cases) {

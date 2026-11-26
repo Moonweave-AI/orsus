@@ -58,7 +58,6 @@
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",
     "@moonweaveai/dsh-experimental-rituals": "workspace:*",
-    "@moonweaveai/dsh-experimental-signals": "workspace:*",
     "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-experimental-task-market": "workspace:*",

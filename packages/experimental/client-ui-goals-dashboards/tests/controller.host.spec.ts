@@ -153,7 +153,6 @@ function fixture(options: {
   member?: { spaceId: string; principalId: string } | null
   kind?: string | undefined
   active?: boolean | undefined
-  signalsSpaceId?: string
   objectivesSpaceId?: string
   config?: Partial<DashboardsConfig>
 } = {}) {
@@ -166,15 +165,6 @@ function fixture(options: {
   ledger.principals.set(options.member?.principalId ?? 'human', { kind: options.kind ?? 'local-user', displayName: 'Ada' })
   const services = {
     tree: vi.fn(() => [] as { objective: { id: string; title: string }; progress: number; children: never[] }[]),
-    stories: vi.fn(() => [] as {
-      id: string
-      title: string
-      score: { relevance: number; cosine: number; credibility: number; novelty: number }
-      signals: string[]
-      routedDuties: string[]
-      embedding?: number[]
-    }[]),
-    signal: vi.fn((_id: string): { messageScope: object | undefined } | undefined => ({ messageScope: undefined })),
     records: vi.fn(() => [] as { residentId: string; state: string }[]),
     get: vi.fn((_id: string) => undefined as { charter: { personaPage: { spaceId: string; pageId: string } } } | undefined),
     member: vi.fn(() => options.member === null ? undefined : options.member ?? { spaceId: 'space', principalId: 'human' }),
@@ -183,13 +173,11 @@ function fixture(options: {
   ctx.provide('spaceRegistry', ledger as never)
   ctx.provide('verifiedSpaceMember', services.member as never)
   ctx.provide('objectives', { tree: services.tree } as never)
-  ctx.provide('signals', { stories: services.stories, signal: services.signal } as never)
   ctx.provide('workforce', { records: services.records } as never)
   ctx.provide('residents', { get: services.get } as never)
   const controller = new DashboardsController(ctx, {
     ...Config(options.config ?? {}),
     spaceId: options.objectivesSpaceId ?? 'space',
-    signals: { spaceId: options.signalsSpaceId ?? 'space', windowDays: 7, storyLimit: 100, signalPreviewLimit: 3, inboxScanLimit: 500 },
   })
   return { ctx, ledger, controller, services }
 }
@@ -279,10 +267,6 @@ describe('dashboard Host adapter', () => {
       if (id === 'blocked') return { charter: { personaPage: { spaceId: 'space', pageId: blockedPersona.id } } }
       return undefined
     })
-    services.stories.mockReturnValue([{
-      id: 'story', title: 'Story', signals: ['public'], embedding: [1], score: { relevance: 1, cosine: 2, credibility: 3, novelty: 4 },
-      routedDuties: ['kept\u001fduty', 'kept\u001fother', 'blocked\u001fduty', 'foreign\u001fduty', 'gone\u001fduty'],
-    }])
     const page = board(ledger, [
       { kind: 'metric', id: 'running', title: 'Running', source: { kind: 'tasks', status: 'running' } },
       { kind: 'metric', id: 'child', title: 'Child metric', source: { kind: 'objective', objectiveId: 'child' } },
@@ -293,7 +277,6 @@ describe('dashboard Host adapter', () => {
       { kind: 'burndown', id: 'burn', title: 'Burn' },
       { kind: 'workload', id: 'load', title: 'Load' },
       { kind: 'workforce', id: 'staff', title: 'Staff' },
-      { kind: 'signal-radar', id: 'radar', title: 'Radar' },
       {
         kind: 'agent-summary', id: 'sum', title: 'Sum', body: 'Body', authorId: 'old', generatedAt: at,
         sources: [shown.id, secret.id, other.id, trashed.id, 'absent'],
@@ -328,12 +311,6 @@ describe('dashboard Host adapter', () => {
     expect(view.cards.find(card => card.id === 'staff')).toMatchObject({
       counts: [{ state: 'active', count: 1 }, { state: 'probation', count: 1 }], status: 'ok',
     })
-    expect(view.cards.find(card => card.id === 'radar')).toEqual({
-      id: 'radar', title: 'Radar', kind: 'signal-radar', status: 'ok', truncated: false,
-      stories: [{
-        id: 'story', title: 'Story', relevance: 1, cosine: 2, credibility: 3, novelty: 4, routedResidents: ['kept'],
-      }],
-    })
     const summary = view.cards.find(card => card.id === 'sum')
     if (summary?.kind !== 'agent-summary') throw new Error('summary missing')
     expect(summary.sources).toEqual([
@@ -345,32 +322,6 @@ describe('dashboard Host adapter', () => {
     ])
     expect(view.cards.find(card => card.id === 'embed')).toMatchObject({ access: 'visible', pageTitle: 'Shown' })
     expect(JSON.stringify(view)).not.toContain('Secret')
-    expect(JSON.stringify(view)).not.toContain('embedding')
-  })
-
-  it('withholds message-derived and missing-signal stories before applying the sample limit', async () => {
-    const { controller, ledger, services } = fixture({ config: { storySampleLimit: 1 } })
-    const score = { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }
-    services.stories.mockReturnValue([
-      { id: 'message', title: 'Private message body', signals: ['public', 'message'], score, routedDuties: [] },
-      { id: 'missing', title: 'Deleted signal title', signals: ['missing'], score, routedDuties: [] },
-      { id: 'public', title: 'Public story', signals: ['public'], score, routedDuties: [] },
-    ])
-    services.signal.mockImplementation(id => id === 'missing' ? undefined : { messageScope: id === 'message' ? {} : undefined })
-    const page = board(ledger, [{ kind: 'signal-radar', id: 'radar', title: 'Radar' }])
-    const result = await controller.get({ pageId: page.id }, signal())
-    expect(result.cards).toMatchObject([{ status: 'ok', truncated: false, stories: [{ id: 'public' }] }])
-    expect(JSON.stringify(result)).not.toContain('Private message body')
-    expect(JSON.stringify(result)).not.toContain('Deleted signal title')
-  })
-
-  it.each([{ signalsSpaceId: 'other' }, { kind: 'agent' }])('withholds the signal store from an unauthorized dashboard viewer: %j', async (options) => {
-    const { controller, ledger, services } = fixture(options)
-    const page = board(ledger, [{ kind: 'signal-radar', id: 'radar', title: 'Radar' }])
-    expect((await controller.get({ pageId: page.id }, signal())).cards).toMatchObject([
-      { status: 'unavailable', stories: [] },
-    ])
-    expect(services.stories).not.toHaveBeenCalled()
   })
 
   it('withholds objectives bound to another Space from a dashboard viewer', async () => {
@@ -386,47 +337,39 @@ describe('dashboard Host adapter', () => {
     expect(services.tree).not.toHaveBeenCalled()
   })
 
-  it('turns objective, workforce, and signal failures into unavailable cards', async () => {
+  it('turns objective and workforce failures into unavailable cards', async () => {
     const { controller, ledger, services } = fixture()
     services.tree.mockImplementation(() => { throw new Error('objectives down') })
     services.records.mockImplementation(() => { throw new Error('workforce down') })
-    services.stories.mockImplementation(() => { throw new Error('signals down') })
     const page = board(ledger, [
       { kind: 'metric', id: 'obj', title: 'Obj', source: { kind: 'objective', objectiveId: 'root' } },
       { kind: 'pie', id: 'pie', title: 'Pie', source: 'objectives' },
       { kind: 'workforce', id: 'staff', title: 'Staff' },
-      { kind: 'signal-radar', id: 'radar', title: 'Radar' },
     ])
     const view = await controller.get({ pageId: page.id }, signal())
     const statusOf = (card: DashboardCardView): string => (
-      card.kind === 'metric' || card.kind === 'pie' || card.kind === 'workforce' || card.kind === 'signal-radar'
+      card.kind === 'metric' || card.kind === 'pie' || card.kind === 'workforce'
         ? card.status
         : ''
     )
     expect(view.cards.map(statusOf)).toEqual([
-      'unavailable', 'unavailable', 'unavailable', 'unavailable',
+      'unavailable', 'unavailable', 'unavailable',
     ])
   })
 
-  it('caps task and story samples', async () => {
-    const { controller, ledger, services } = fixture({ config: { taskSampleLimit: 1, storySampleLimit: 1 } })
+  it('caps the task sample', async () => {
+    const { controller, ledger } = fixture({ config: { taskSampleLimit: 1 } })
     ledger.add({ title: 'Hidden', kind: 'task', status: 'running' })
     ledger.denial.set(`${ledger.pages[0]!.id}:read`, named('SpaceStateError', 'page/forbidden'))
     ledger.add({ title: 'First', kind: 'task', status: 'running', assigneeAgentId: 'human' })
     ledger.add({ title: 'Second', kind: 'task', status: 'queued', assigneeAgentId: 'human' })
-    services.stories.mockReturnValue([
-      { id: 'one', title: 'One', signals: ['one'], score: { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }, routedDuties: [] },
-      { id: 'two', title: 'Two', signals: ['two'], score: { relevance: 1, cosine: 1, credibility: 1, novelty: 1 }, routedDuties: [] },
-    ])
     const page = board(ledger, [
       { kind: 'task-list', id: 'tasks', title: 'Tasks' },
-      { kind: 'signal-radar', id: 'radar', title: 'Radar' },
     ])
     const view = await controller.get({ pageId: page.id }, signal())
     expect(view.cards.find(card => card.id === 'tasks')).toMatchObject({
       truncated: true, tasks: [{ title: 'First' }],
     })
-    expect(view.cards.find(card => card.id === 'radar')).toMatchObject({ truncated: true, stories: [{ id: 'one' }] })
   })
 
   it.each(['missing', 'other', 'plain', 'trashed', 'denied'] as const)('hides an unreadable dashboard as not found: %s', async (kind) => {
@@ -690,9 +633,6 @@ describe('dashboard Host adapter', () => {
     await expect(controller.get({ pageId: page.id }, again.signal)).rejects.toMatchObject({ name: 'AbortError' })
     services.records.mockImplementation(() => { throw named('AbortError') })
     await expect(controller.get({ pageId: page.id }, signal())).rejects.toMatchObject({ name: 'AbortError' })
-    services.records.mockReturnValue([])
-    services.stories.mockImplementation(() => { throw named('AbortError') })
-    await expect(controller.get({ pageId: page.id }, signal())).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   it('aborts after a write and before the follow-up read', async () => {
@@ -711,10 +651,10 @@ describe('dashboard Host adapter', () => {
 
   it('rejects invalid limits and mounts without replacing the objective service', async () => {
     expect(Config({})).toMatchObject({
-      maxCards: 24, maxTitleLength: 80, maxSummaryLength: 4000, maxSources: 16, taskSampleLimit: 200, storySampleLimit: 20,
+      maxCards: 24, maxTitleLength: 80, maxSummaryLength: 4000, maxSources: 16, taskSampleLimit: 200,
     })
     const invalid = [
-      { maxCards: 0 }, { maxCards: 101 }, { maxCards: 1.5 }, { maxSources: -1 }, { taskSampleLimit: 0 }, { storySampleLimit: 201 },
+      { maxCards: 0 }, { maxCards: 101 }, { maxCards: 1.5 }, { maxSources: -1 }, { taskSampleLimit: 0 }, { taskSampleLimit: 2001 },
     ]
     for (const input of invalid) {
       expect(() => Config(input as never)).toThrow()
@@ -725,18 +665,15 @@ describe('dashboard Host adapter', () => {
     ctx.provide('spaceRegistry', new Ledger() as never)
     ctx.provide('verifiedSpaceMember', (() => undefined) as never)
     ctx.provide('objectives', { tree: () => [], registerResolver: () => () => {} } as never)
-    ctx.provide('signals', { stories: () => [] } as never)
     ctx.provide('workforce', { records: () => [] } as never)
     ctx.provide('residents', { get: () => undefined } as never)
     const objectives = ctx.objectives
-    ctx.provide('humanInbox', { list: () => [] } as never)
     const automations = { list: () => [], get: () => undefined, runs: () => [] }
     ctx.provide('automations', automations as never)
-    const fiber = ctx.plugin(plugin, { spaceId: 'space-1', signals: { spaceId: 'space-1' } })
+    const fiber = ctx.plugin(plugin, { spaceId: 'space-1' })
     await fiber.await()
     expect(ctx.get('goalsPage')).toBeInstanceOf(GoalsController)
     expect(ctx.get('dashboardPage')).toBeInstanceOf(DashboardsController)
-    expect(ctx.get('signalsPage')).toBeInstanceOf(plugin.SignalsController)
     expect(ctx.get('automationsPage')).toBeInstanceOf(plugin.AutomationsController)
     expect(ctx.get('appCenterPage')).toBeInstanceOf(plugin.AppCenterController)
     expect(ctx.objectives).toBe(objectives)
@@ -745,7 +682,6 @@ describe('dashboard Host adapter', () => {
     await fiber.dispose()
     expect(ctx.get('goalsPage')).toBeUndefined()
     expect(ctx.get('dashboardPage')).toBeUndefined()
-    expect(ctx.get('signalsPage')).toBeUndefined()
     expect(ctx.get('automationsPage')).toBeUndefined()
     expect(ctx.get('appCenterPage')).toBeUndefined()
   })
@@ -761,6 +697,19 @@ describe('live Space pulse', () => {
     expect(result.tasks).toMatchObject({ completed: 1, open: 1, total: 2, rows: [{ title: 'Completed' }] })
     expect(result.spend).toBeNull()
     expect(result.goals).toBeNull()
-    expect(result.signals).toBeNull()
+  })
+
+  it('averages objective progress and counts active objectives with a missing measurement', async () => {
+    const { controller, services } = fixture()
+    const node = (id: string, state: string, progress: number, measured: string, children: never[] = []) => ({
+      objective: { id, title: id, state }, keyResults: [{ state: measured }], progress, children,
+    })
+    services.tree.mockReturnValue([
+      node('stale', 'active', 0.2, 'no-data'), node('met', 'achieved', 1, 'no-data'), node('draft', 'draft', 0, 'ok'),
+    ] as never)
+    const result = await controller.pulse(signal())
+    expect(result.goals).toMatchObject({ total: 2, progress: 0.6, missingMeasurements: 1 })
+    services.tree.mockReturnValue([])
+    await expect(controller.pulse(signal())).resolves.toMatchObject({ goals: { total: 0, progress: null, rows: [] } })
   })
 })

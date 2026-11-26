@@ -27,7 +27,6 @@ function observedValues(card: DashboardCardView) {
     case 'burndown': return { done: card.done, remaining: card.remaining, truncated: card.truncated }
     case 'workload': return { counts: card.lanes.map(lane => lane.open), truncated: card.truncated }
     case 'workforce': return card.status === 'ok' ? card.counts : undefined
-    case 'signal-radar': return card.status === 'ok' ? { count: card.stories.length, truncated: card.truncated } : undefined
     case 'agent-summary':
     case 'embedded-page': return undefined
   }

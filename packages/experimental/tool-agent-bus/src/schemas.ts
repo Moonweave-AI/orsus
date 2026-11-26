@@ -1,6 +1,6 @@
 /** Parameter and result schemas for the agent-bus tools. */
 
-import { BUS_ACTS, BUS_PRIORITIES, BUS_REF_KINDS } from '@moonweaveai/dsh-experimental-agent-bus'
+import { BUS_ACTS, BUS_PRIORITIES } from '@moonweaveai/dsh-experimental-agent-bus'
 
 const member = {
   type: 'object',
@@ -32,12 +32,12 @@ export const SEND_PARAMETERS = {
   content: { type: 'string', required: true, description: 'Message text.' },
   refs: {
     type: 'array',
-    description: 'Tasks, pages, or signals this message cites.',
+    description: 'Tasks or pages this message cites.',
     items: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        kind: { type: 'string', required: true, enum: [...BUS_REF_KINDS] },
+        kind: { type: 'string', required: true, enum: ['task', 'page'] },
         id: { type: 'string', required: true },
       },
     },

@@ -22,7 +22,7 @@ export type DashboardCard =
   | { readonly kind: 'metric'; readonly id: string; readonly title: string; readonly source: DashboardMetricSource }
   | { readonly kind: 'line'; readonly id: string; readonly title: string; readonly source: DashboardChartSource | 'goal-history' }
   | { readonly kind: 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
-  | { readonly kind: 'task-list' | 'burndown' | 'workload' | 'workforce' | 'signal-radar'; readonly id: string; readonly title: string }
+  | { readonly kind: 'task-list' | 'burndown' | 'workload' | 'workforce'; readonly id: string; readonly title: string }
   | {
     readonly kind: 'agent-summary'
     readonly id: string
@@ -157,22 +157,6 @@ export type DashboardCardView =
   | {
     readonly id: string
     readonly title: string
-    readonly kind: 'signal-radar'
-    readonly stories: readonly {
-      readonly id: string
-      readonly title: string
-      readonly relevance: number
-      readonly cosine: number
-      readonly credibility: number
-      readonly novelty: number
-      readonly routedResidents: readonly string[]
-    }[]
-    readonly status: 'ok' | 'unavailable'
-    readonly truncated: boolean
-  }
-  | {
-    readonly id: string
-    readonly title: string
     readonly kind: 'agent-summary'
     readonly body: string
     readonly authorId: string
@@ -219,7 +203,7 @@ declare module '@moonweaveai/dsh-typert-protocol' {
   }
 }
 
-/** Four current metrics and their first authorized source records. */
+/** Three current metrics and their first authorized source records. */
 export interface DashboardPulse {
   readonly tasks: {
     readonly completed: number
@@ -237,13 +221,6 @@ export interface DashboardPulse {
     readonly progress: number | null
     readonly total: number
     readonly missingMeasurements: number
-    readonly signalRisks: number
     readonly rows: readonly { readonly id: string; readonly title: string; readonly progress: number }[]
-  } | null
-  readonly signals: {
-    readonly urgent: number
-    readonly total: number
-    readonly converted: number
-    readonly rows: readonly { readonly id: string; readonly title: string; readonly relevance: number }[]
   } | null
 }

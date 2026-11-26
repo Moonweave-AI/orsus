@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.automations` stores automation rules and runs them when something happens in a Space. A rule has an authorizing principal, one trigger, optional conditions, and a list of actions. Data actions change records through Space, agent actions ask a resident through duty admission, and external actions call MCP tools, HTTP endpoints, or an A2A peer only after the authorizer approves them. An `a2a-call` passes its resident into the A2A client as `actor`. Choose it when people want a Space to react to record, comment, schedule, signal, or webhook events without a model deciding to act.
+`ctx.automations` stores automation rules and runs them when something happens in a Space. A rule has an authorizing principal, one trigger, optional conditions, and a list of actions. Data actions change records through Space, agent actions ask a resident through duty admission, and external actions call MCP tools, HTTP endpoints, or an A2A peer only after the authorizer approves them. An `a2a-call` passes its resident into the A2A client as `actor`. Choose it when people want a Space to react to record, comment, schedule, or webhook events without a model deciding to act.
 
 ## Table of Contents
 
@@ -78,7 +78,7 @@ Pass the logged `AutomationProposalId` to `create` to record approval in the sam
 | `runs({ ruleId, limit })` / `onRun` | Read run history, newest first, or observe stored run changes. |
 | `registerExecutor(kind, executor)` | Register the provider of one external action kind. The plugin registers `a2a-call`, `mcp-call`, and `http`. One executor per kind. Returns the disposer. |
 
-The package forwards Space changes itself: `space/record-event` becomes `record.created`, `record.status.changed`, `record.property.changed`, `comment.created`, or `record.button`, and `space/comment-mentioned` becomes `mention`. Owners of other event sources call `ingest` with `chat.message`, `form.submitted`, `signal`, or `webhook` events.
+The package forwards Space changes itself: `space/record-event` becomes `record.created`, `record.status.changed`, `record.property.changed`, `comment.created`, or `record.button`, and `space/comment-mentioned` becomes `mention`. Owners of other event sources call `ingest` with `chat.message`, `form.submitted`, or `webhook` events. No shipped package sends `signal` events. A stored `signal` trigger stays readable, and the engine still matches an event that an `ingest` caller supplies; the Web editor does not create one.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -176,7 +176,7 @@ The trigger text is appended as a new user message and does not change an alread
 - Space property automations and buttons are listed but cannot be edited through this service.
 - A `notify` action sends an inbox reminder, not a Space page notice.
 - Text templating of action values is not supported; `set-property` and `notify` use the stored text as written.
-- Events for `chat.message`, `form.submitted`, `signal`, and `webhook` need their owners to call `ingest`.
+- Events for `chat.message`, `form.submitted`, and `webhook` need their owners to call `ingest`.
 
 ### Dev Note
 

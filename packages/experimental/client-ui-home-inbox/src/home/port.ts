@@ -4,19 +4,7 @@
  */
 
 import type { RemoteResult } from '@moonweaveai/dsh-typert-protocol'
-import type { HomeRadar } from './supplements.ts'
 import type { HomeCaptureRequest, HomeCaptureResult, HomeView } from './types.ts'
-
-/** Optional projection of the signal radar Remote used in Today’s summary. */
-export interface HomeSignalsPort {
-  /**
-   * Read the current member's radar summary.
-   * @param request - optional minimum story relevance.
-   * @param signal - cancels the call when the page reloads or unmounts.
-   * @returns readable stories, counts and truncation when available, or the remote failure.
-   */
-  listStories(request: { readonly minRelevance?: number }, signal?: AbortSignal): Promise<RemoteResult<HomeRadar>>
-}
 
 /** Client-side view of the `home` Remote namespace. */
 export interface HomePort {

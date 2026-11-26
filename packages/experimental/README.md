@@ -67,13 +67,13 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`space-peer-auth`](space-peer-auth/README.md) | Space sign-in binding for resident profile RPCs | — |
 | [`resident-profile-controller`](resident-profile-controller/README.md) | Space-authenticated Host controller for resident profiles, memory corrections, and charter drafts | `ctx.residentProfile` |
 | [`org-profile`](org-profile/README.md) | Resident agents, long-term memory, charter and memory tools, and the profile controller bundle | — |
-| [`org-system-profile`](org-system-profile/README.md) | Organization system bundle: residents, org, workforce, duties, objectives, task market, signals, rituals, automations, budgets, Space chat, and the Web pages that activate today | — |
+| [`org-system-profile`](org-system-profile/README.md) | Organization system bundle: residents, org, workforce, duties, objectives, task market, rituals, automations, budgets, Space chat, and the Web pages that activate today | — |
 | [`watchdog`](watchdog/README.md) | Independent monitor and restricted Host control interface for liveness, stuck turns, repeated calls, and spend | `ctx.watchdog` |
 | [`watchdog-profile`](watchdog-profile/README.md) | Profile layer that runs the watchdog monitor as a separate `dsh` process | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.md) | Team roster, task board, and teammate navigation for Web | — |
 | [`client-ui-resident`](client-ui-resident/README.md) | Profile and memory page of a resident agent: charter, duties, autonomy matrix, threads, facts, corrections, and charter drafts | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.md) | Home page: tasks due, decisions waiting, the latest brief, and resident status with daily budget | — |
-| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Dashboard pages whose cards recheck the viewer's access on every read, and the signal radar: this week's stories with relevance components, routed residents, and proposal state | `ctx.dashboardPage`, `ctx.signalsPage` |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Dashboard pages whose cards recheck the viewer's access on every read | `ctx.dashboardPage` |
 | [`client-ui-org`](client-ui-org/README.md) | Organization chart: circles with members, roles, heartbeat, autonomy, and a resident profile entry | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Objective tree, typed key result progress, owner identities, and value history | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.md) | Automation editor: a trigger, flat conditions, and actions, a dry run against one sample record, and run history | `ctx.automationsPage` |
@@ -95,7 +95,6 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`workforce`](workforce/README.md) | Resident lifecycle state machine, requisitions, and owner approval guards | `ctx.workforce` |
 | [`tool-workforce`](tool-workforce/README.md) | Model tools to draft requisitions, propose offboarding, and read workforce state | registers tools on `ctx.tools`; consumes `ctx.workforce` |
 | [`rituals`](rituals/README.md) | Ritual templates and scheduling: stand-up, weekly and monthly review, sprint, war room, and retrospective | `ctx.rituals` |
-| [`signals`](signals/README.md) | Signal pipeline: normalize feed, message, webhook, Space, and A2A inputs into clustered, scored stories | `ctx.signals` |
 | [`objectives`](objectives/README.md) | Objective tree: north star, objectives, and key results whose values follow bound records | `ctx.objectives` |
 | [`automations`](automations/README.md) | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch | `ctx.automations` |
 | [`a2a`](a2a/README.md) | A2A v1.0 adapter over the agent bus: Agent Cards, SendMessage, GetTask, CancelTask, ListTasks, and a client for external agents | `ctx.a2aPeers` |

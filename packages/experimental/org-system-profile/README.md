@@ -1,5 +1,5 @@
 ---
-description: "Experimental bundle that mounts the organization system on a Web or Desktop profile: residents, org, workforce, duties, objectives, task market, signals, rituals, automations, budgets, Space chat, and the Web pages that activate today."
+description: "Experimental bundle that mounts the organization system on a Web or Desktop profile: residents, org, workforce, duties, objectives, task market, rituals, automations, budgets, Space chat, and the Web pages that activate today."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce, duties, objectives, the task market, signals, rituals, automations, Space chat, A2A, and the workforce and bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and Goals, Dashboards, Signals, and Automations. Defaults are conservative: no resident is hired without a human, no HTTP host is reachable from an automation, and A2A opens no listener.
+`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce, duties, objectives, the task market, rituals, automations, Space chat, A2A, and the workforce and bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and Goals, Dashboards, and Automations. Defaults are conservative: no resident is hired without a human, no HTTP host is reachable from an automation, and A2A opens no listener.
 
 ## Table of Contents
 
@@ -63,7 +63,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 | `resident`, `autonomy`, `human-inbox`, `memory-sqlite`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`org-profile`](../org-profile/README.md) rows, unchanged | Residents, memory, human approvals, and the profile controller. |
 | `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; requisitions, probation, scorecards, and offboarding. The assembler provisions approved hires in the bound Space using the selected role template. Approved offboarding hands off open work, creates a private draft for owner review, revokes access, and archives the resident. Limits: 2 hires a week, 12 members per circle. |
 | `duty` | [`duty`](../duty/README.md) | Event admission for residents. Heartbeat every 60 minutes, at most 100 activations a day across residents, 2 open threads per resident, 14 digest-only days. |
-| `objectives`, `task-market`, `signals` | [`objectives`](../objectives/README.md), [`task-market`](../task-market/README.md), [`signals`](../signals/README.md) | Shared objectives, bids and awards, and story clustering with proposals. |
+| `objectives`, `task-market` | [`objectives`](../objectives/README.md), [`task-market`](../task-market/README.md) | Shared objectives, and bids and awards. |
 | `rituals`, `automations` | [`rituals`](../rituals/README.md), [`automations`](../automations/README.md) | Standups and reviews; rules with no allowed HTTP host. |
 | `budget`, `agent-bus`, `space-chat`, `a2a` | [`budget`](../budget/README.md), [`agent-bus`](../agent-bus/README.md), [`space-chat`](../space-chat/README.md), [`a2a`](../a2a/README.md) | Spend ledger and breaker, bounded resident messaging (6 hops, 30 messages an hour per pair), Space channels, and an A2A client with no server, caller, or peer. |
 | `watchdog` | [`watchdog`](../watchdog/README.md) | Host side of the independent monitor; off without `DSH_WATCHDOG_TOKEN`. |
@@ -75,7 +75,7 @@ Override any value through a user patch targeting the row id. A value outside a 
 
 ### Web pages
 
-On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows and an Organization group of Org chart, Residents, and Workforce. Goals, Signals, and Dashboards join an Insights group, and Automations and the App center appear, once the organization is bound to its Space. Projects & tasks and Scheduled tasks sit in a Work group. The navigation and the Workspace and Session list split the sidebar 7:13; see [`ui-sidebar`](../../client/ui-sidebar/README.md).
+On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows and an Organization group of Org chart, Residents, and Workforce. Goals and Dashboards join an Insights group, and Automations and the App center appear, once the organization is bound to its Space. Projects & tasks and Scheduled tasks sit in a Work group. The navigation and the Workspace and Session list split the sidebar 7:13; see [`ui-sidebar`](../../client/ui-sidebar/README.md).
 
 -----
 

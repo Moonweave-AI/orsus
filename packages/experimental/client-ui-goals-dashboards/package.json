@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-client-ui-goals-dashboards",
-  "description": "Web Goals page, dashboards, signal radar, an automation editor, and an owner-only app center for MCP policy and external field ownership",
+  "description": "Web Goals page, dashboards, an automation editor, and an owner-only app center for MCP policy and external field ownership",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -72,19 +72,15 @@
     "@moonweaveai/dsh-agent": "workspace:*",
     "@moonweaveai/dsh-experimental-automations": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-objectives": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-signals": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-settings": "workspace:*",
     "@moonweaveai/dsh-session": "workspace:*",
     "@moonweaveai/dsh-session-query": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
-    "@moonweaveai/dsh-storage-domain": "workspace:*",
-    "@moonweaveai/dsh-experimental-budget": "workspace:*",
-    "@moonweaveai/dsh-api-space-controller": "workspace:*"
+    "@moonweaveai/dsh-experimental-budget": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-experimental-autonomy": {
@@ -94,9 +90,6 @@
       "optional": true
     },
     "@moonweaveai/dsh-experimental-budget": {
-      "optional": true
-    },
-    "@moonweaveai/dsh-api-space-controller": {
       "optional": true
     },
     "@moonweaveai/dsh-session-query": {
@@ -122,10 +115,8 @@
     "@moonweaveai/dsh-client-ui-workspace": "workspace:*",
     "@moonweaveai/dsh-experimental-automations": "workspace:*",
     "@moonweaveai/dsh-experimental-autonomy": "workspace:*",
-    "@moonweaveai/dsh-experimental-human-inbox": "workspace:*",
     "@moonweaveai/dsh-experimental-objectives": "workspace:*",
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
-    "@moonweaveai/dsh-experimental-signals": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-experimental-workforce": "workspace:*",
     "@moonweaveai/dsh-settings": "workspace:*",
@@ -138,8 +129,7 @@
     "react-dom": "^18.2.0",
     "@moonweaveai/dsh-storage-domain": "workspace:*",
     "@moonweaveai/dsh-experimental-budget": "workspace:*",
-    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*",
-    "@moonweaveai/dsh-api-space-controller": "workspace:*"
+    "@moonweaveai/dsh-agent-loop-testkit": "workspace:*"
   },
   "files": [
     "locale/*.json",

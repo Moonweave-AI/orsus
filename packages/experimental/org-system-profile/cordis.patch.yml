@@ -115,9 +115,6 @@
     - id: task-market
       name: '@moonweaveai/dsh-experimental-task-market'
 
-    - id: signals
-      name: '@moonweaveai/dsh-experimental-signals'
-
     - id: rituals
       name: '@moonweaveai/dsh-experimental-rituals'
       config:
@@ -191,10 +188,8 @@
     - id: client-ui-space-chat
       name: '@moonweaveai/dsh-experimental-client-ui-space-chat'
 
-    # Goals, dashboards, signals, automations and the App Center need the Space they work in.
+    # Goals, dashboards, automations and the App Center need the Space they work in.
     - id: client-ui-goals-dashboards
       name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
       config:
         spaceId: !!js "process.env.DSH_ORG_SPACE_ID || '$local'"
-        signals:
-          spaceId: !!js "process.env.DSH_ORG_SPACE_ID || '$local'"

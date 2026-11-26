@@ -13,7 +13,6 @@ import { inject as automationsInject } from '../src/automations/mount.ts'
 import { confirmDeletion, card, list, ok, port } from './automations.support.client.ts'
 import { port as dashboardsPort } from './support.client.ts'
 import { port as goalsPort } from './goals.support.client.ts'
-import { port as signalsPort } from './signals.support.client.ts'
 
 const runtimes: SlotTestRuntime[] = []
 
@@ -40,7 +39,7 @@ async function setup(options: { readonly registry?: boolean } = {}) {
   const registry = new AutomationRuleRegistry()
   if (options.registry !== false) runtime.ctx.provide('scheduleAutomationRules', registry)
   runtime.remote.provideNamespaces({
-    automationsPage: scripted, dashboardPage: dashboardsPort(), goalsPage: goalsPort(), signalsPage: signalsPort(),
+    automationsPage: scripted, dashboardPage: dashboardsPort(), goalsPage: goalsPort(),
     appCenterPage: { read: async () => ({ ok: true, value: {} }), replace: async () => ({ ok: true, value: {} }) },
   })
   const locale = new LocaleRuntime(runtime.ctx)

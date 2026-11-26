@@ -14,7 +14,8 @@ import {
 import type { AutomationsPort } from './port.ts'
 import type { AutomationCard, AutomationList, AutomationRevisionView, EditorDraft, HistoryView, PageOption, TestView } from './types.ts'
 import {
-  ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, CONDITION_KINDS, TRIGGER_FIELDS, TRIGGER_KINDS, fieldsFor, type FieldSpec,
+  ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, CONDITION_KINDS, RETIRED_TRIGGER_KIND, TRIGGER_FIELDS, TRIGGER_KINDS, fieldsFor,
+  type FieldSpec,
 } from './vocabulary.ts'
 import css from './Automations.module.css'
 
@@ -454,10 +455,11 @@ export function Automations({ port, t, longListThreshold, accessSignal, detail }
               )}
             </select>
           </label>
+          {draft.triggerKind === RETIRED_TRIGGER_KIND ? <p role="note">{t('triggerRetired')}</p> : null}
           <Fields
             specs={fieldsFor(TRIGGER_FIELDS, draft.triggerKind)}
             values={draft.triggerFields}
-            disabled={readOnly || busy}
+            disabled={readOnly || busy || draft.triggerKind === RETIRED_TRIGGER_KIND}
             onChange={(key, value) => { changeDraft(editTriggerField(draft, key, value)) }}
             t={t}
           />

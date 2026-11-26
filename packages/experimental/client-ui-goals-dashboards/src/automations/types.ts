@@ -217,7 +217,6 @@ export type CompiledTrigger =
   | { readonly kind: 'mention' }
   | { readonly kind: 'chat.message'; readonly channel?: string }
   | { readonly kind: 'form.submitted'; readonly formPageId?: string }
-  | { readonly kind: 'signal'; readonly entity?: string }
   | { readonly kind: 'webhook'; readonly hook: string }
   | { readonly kind: 'schedule'; readonly everyMinutes: number }
 

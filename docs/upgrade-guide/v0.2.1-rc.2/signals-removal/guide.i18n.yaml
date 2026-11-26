@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.1-rc.2/signals-removal/guide.md
+/:
+  en: fd7610f77770d547
+  zh: 150a05b7da1193d5
+/signals-feature-removed:
+  en: 3b99399243a7faed
+  zh: ce176ee9ef9f5248
+/signals-feature-removed/change:
+  en: bd9c7a1fcf740a63
+  zh: 8adc23a53d242995
+/signals-feature-removed/migration:
+  en: 478de1c173c5be8f
+  zh: 287293ba5a548ef2

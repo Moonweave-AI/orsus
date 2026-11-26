@@ -231,6 +231,23 @@ describe('editing', () => {
     expect(screen.getByText(en.testEmpty)).toBeTruthy()
   })
 
+  it('shows a stored signal trigger as retired and cannot save it again', async () => {
+    const stored = saved({
+      id: 'retired', editable: true,
+      draft: draft({ name: 'Watch', triggerKind: 'signal', triggerFields: { entity: 'acme' } }),
+    })
+    const scripted = await open(port(() => Promise.resolve(ok(list({ rules: [stored] })))))
+    expect(screen.queryByRole('option', { name: en['trigger.signal'] })).toBeNull()
+    fireEvent.change(control(en.chooseRule), { target: { value: 'retired' } })
+    expect(screen.getByText(en.triggerRetired)).toBeTruthy()
+    expect(screen.getByRole('option', { name: en['trigger.signal'] })).toBeTruthy()
+    expect(control(en['field.entity'])).toHaveProperty('value', 'acme')
+    expect(control(en['field.entity'])).toHaveProperty('disabled', true)
+    fireEvent.click(button(en.save))
+    await screen.findByText(en['error.invalid'])
+    expect(scripted.save).not.toHaveBeenCalled()
+  })
+
   it('reports a failed, thrown, or abandoned save and delete', async () => {
     const current = saved()
     const scripted = await open(port(() => Promise.resolve(ok(list({ rules: [current] })))))

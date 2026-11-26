@@ -51,7 +51,7 @@ export type DashboardCard =
   | { readonly kind: 'metric'; readonly id: string; readonly title: string; readonly source: DashboardMetricSource }
   | { readonly kind: 'line'; readonly id: string; readonly title: string; readonly source: DashboardChartSource | 'goal-history' }
   | { readonly kind: 'bar' | 'pie'; readonly id: string; readonly title: string; readonly source: DashboardChartSource }
-  | { readonly kind: 'task-list' | 'burndown' | 'workload' | 'workforce' | 'signal-radar'; readonly id: string; readonly title: string }
+  | { readonly kind: 'task-list' | 'burndown' | 'workload' | 'workforce'; readonly id: string; readonly title: string }
   | {
     readonly kind: 'agent-summary'
     readonly id: string
@@ -80,7 +80,16 @@ export class DashboardDocumentError extends Error {
   }
 }
 
-const PLAIN_KINDS = ['task-list', 'burndown', 'workload', 'workforce', 'signal-radar'] as const
+const PLAIN_KINDS = ['task-list', 'burndown', 'workload', 'workforce'] as const
+
+/**
+ * Card of a removed kind that stored revisions may still hold. Reads drop it and writes refuse it;
+ * the stored revision text is never rewritten.
+ */
+function retiredCardSchema(limits: DashboardLimits) {
+  const name = z.string().min(1).max(limits.maxTitleLength)
+  return z.strictObject({ id: name, title: name, kind: z.literal('signal-radar') })
+}
 
 function cardSchema(limits: DashboardLimits): z.ZodType<DashboardCard> {
   const name = z.string().min(1).max(limits.maxTitleLength)
@@ -112,18 +121,31 @@ function cardSchema(limits: DashboardLimits): z.ZodType<DashboardCard> {
   ])
 }
 
-function documentSchema(limits: DashboardLimits): z.ZodType<DashboardDocument> {
-  return z.strictObject({ cards: z.array(cardSchema(limits)).max(limits.maxCards) })
-}
-
 /**
  * Parse a revision body into a dashboard document.
+ * A stored `signal-radar` card is validated, then left out of the result.
  * @param text - revision text.
  * @param limits - size bounds. Omitted bounds use {@link DEFAULT_DASHBOARD_LIMITS}.
- * @returns the document. Unknown fields are rejected.
+ * @returns the document without retired cards. Unknown fields are rejected.
  * @throws DashboardDocumentError when the text is not a document of this version.
  */
 export function parseDashboardDocument(text: string, limits: DashboardLimits = DEFAULT_DASHBOARD_LIMITS): DashboardDocument {
+  const cards = readCards(text, z.union([cardSchema(limits), retiredCardSchema(limits)]), limits)
+  return { cards: cards.filter(card => card.kind !== 'signal-radar') }
+}
+
+/**
+ * Serialize a document after validating it. Retired card kinds are rejected.
+ * @param document - card document.
+ * @param limits - size bounds. Omitted bounds use {@link DEFAULT_DASHBOARD_LIMITS}.
+ * @returns canonical JSON text suitable for a page revision.
+ * @throws DashboardDocumentError when `document` is not valid under `limits`.
+ */
+export function serializeDashboardDocument(document: DashboardDocument, limits: DashboardLimits = DEFAULT_DASHBOARD_LIMITS): string {
+  return JSON.stringify({ cards: readCards(JSON.stringify(document), cardSchema(limits), limits) })
+}
+
+function readCards<C extends { readonly id: string }>(text: string, card: z.ZodType<C>, limits: DashboardLimits): readonly C[] {
   let value: unknown
   try {
     value = JSON.parse(text)
@@ -132,23 +154,12 @@ export function parseDashboardDocument(text: string, limits: DashboardLimits = D
     if (!(invalid instanceof SyntaxError)) throw invalid
     throw new DashboardDocumentError('json')
   }
-  const parsed = documentSchema(limits).safeParse(value)
+  const parsed = z.strictObject({ cards: z.array(card).max(limits.maxCards) }).safeParse(value)
   if (!parsed.success) throw new DashboardDocumentError('schema')
   const ids = new Set<string>()
-  for (const card of parsed.data.cards) {
-    if (ids.has(card.id)) throw new DashboardDocumentError('duplicate')
-    ids.add(card.id)
+  for (const row of parsed.data.cards) {
+    if (ids.has(row.id)) throw new DashboardDocumentError('duplicate')
+    ids.add(row.id)
   }
-  return parsed.data
-}
-
-/**
- * Serialize a document after validating it with the same rules as {@link parseDashboardDocument}.
- * @param document - card document.
- * @param limits - size bounds. Omitted bounds use {@link DEFAULT_DASHBOARD_LIMITS}.
- * @returns canonical JSON text suitable for a page revision.
- * @throws DashboardDocumentError when `document` is not valid under `limits`.
- */
-export function serializeDashboardDocument(document: DashboardDocument, limits: DashboardLimits = DEFAULT_DASHBOARD_LIMITS): string {
-  return JSON.stringify(parseDashboardDocument(JSON.stringify(document), limits))
+  return parsed.data.cards
 }

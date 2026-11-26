@@ -8035,7 +8035,7 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
     },
     "refs": {
       "type": "array",
-      "description": "Tasks, pages, or signals this message cites.",
+      "description": "Tasks or pages this message cites.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -8044,8 +8044,7 @@ todo_write 是会话所有的状态；UI 将最新的 todo/write 事件渲染为
             "type": "string",
             "enum": [
               "task",
-              "page",
-              "signal"
+              "page"
             ]
           },
           "id": {

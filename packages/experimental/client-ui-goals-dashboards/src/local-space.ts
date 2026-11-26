@@ -8,7 +8,7 @@ const SCOPE_EVENTS = new Set(['local-organization-bound', 'member', 'member-role
 /**
  * Mount pages when the organization profile has attested its first Space.
  * @param ctx - Host context of the page plugin.
- * @param mount - mounts the four controllers for the durable Space.
+ * @param mount - mounts the page controllers for the durable Space.
  * @returns once the current binding has been checked and any ready pages have mounted.
  */
 export async function bindLocalSpace(ctx: Context, mount: (ctx: Context, spaceId: string) => Promise<void>): Promise<void> {

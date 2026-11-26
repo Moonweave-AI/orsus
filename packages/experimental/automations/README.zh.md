@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.automations` 保存自动化规则，并在 Space 中发生事件时运行它们。规则包含授权主体、一个触发器、可选条件和一组动作。数据动作通过 Space 修改记录，智能体动作通过职责准入请求常驻成员，外部动作只有在授权人批准后才调用 MCP 工具、HTTP 端点或 A2A 对端。`a2a-call` 把动作中的常驻成员作为 `actor` 传给 A2A 客户端。当人们希望 Space 对记录、评论、定时、信号或 webhook 事件作出反应，而不依赖模型决定是否行动时，选用本包。
+`ctx.automations` 保存自动化规则，并在 Space 中发生事件时运行它们。规则包含授权主体、一个触发器、可选条件和一组动作。数据动作通过 Space 修改记录，智能体动作通过职责准入请求常驻成员，外部动作只有在授权人批准后才调用 MCP 工具、HTTP 端点或 A2A 对端。`a2a-call` 把动作中的常驻成员作为 `actor` 传给 A2A 客户端。当人们希望 Space 对记录、评论、定时或 webhook 事件作出反应，而不依赖模型决定是否行动时，选用本包。
 
 ## 目录
 
@@ -78,7 +78,7 @@ kind: "package-reference"
 | `runs({ ruleId, limit })` / `onRun` | 按从新到旧读取运行历史，或观察已存储运行的变化。 |
 | `registerExecutor(kind, executor)` | 注册一种外部动作的提供方。插件注册 `a2a-call`、`mcp-call` 和 `http`。每种类型一个执行器，返回注销函数。 |
 
-本包自己转发 Space 的变化：`space/record-event` 变为 `record.created`、`record.status.changed`、`record.property.changed`、`comment.created` 或 `record.button`，`space/comment-mentioned` 变为 `mention`。其他事件源的拥有者用 `chat.message`、`form.submitted`、`signal` 或 `webhook` 事件调用 `ingest`。
+本包自己转发 Space 的变化：`space/record-event` 变为 `record.created`、`record.status.changed`、`record.property.changed`、`comment.created` 或 `record.button`，`space/comment-mentioned` 变为 `mention`。其他事件源的拥有者用 `chat.message`、`form.submitted` 或 `webhook` 事件调用 `ingest`。随附的包都不发送 `signal` 事件。已存储的 `signal` 触发器仍可读取，引擎仍会匹配 `ingest` 调用方提供的此类事件；Web 编辑器不会创建这类触发器。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -176,7 +176,7 @@ Space 的属性自动化和按钮触发器在 `list` 与 `get` 中显示为只�
 - Space 的属性自动化和按钮会被列出，但不能通过本服务编辑。
 - `notify` 动作发送收件箱提醒，而不是 Space 页面通知。
 - 不支持动作取值的文本模板；`set-property` 和 `notify` 按存储的文本原样使用。
-- `chat.message`、`form.submitted`、`signal` 和 `webhook` 事件需要各自的拥有者调用 `ingest`。
+- `chat.message`、`form.submitted` 和 `webhook` 事件需要各自的拥有者调用 `ingest`。
 
 ### 开发备注
 

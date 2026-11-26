@@ -425,6 +425,9 @@ export class SpaceChat implements SpaceChatService {
       if (ref.kind === 'task') {
         throw new SpaceChatError('refs-invalid', 'A task reference is written by convertToTask, not supplied by a poster.')
       }
+      if (ref.kind === 'signal') {
+        throw new SpaceChatError('refs-invalid', 'A signal reference is read from stored messages only.')
+      }
     }
     return list
   }

@@ -6,7 +6,6 @@ export const NS = 'home'
 /** Simplified Chinese dictionary and key source. */
 export const zh = {
   'today.activeAgents': '运行中的智能体',
-  'today.newSignals': '新信号',
   'today.totalAgents': '共 {count} 个智能体',
   'today.overdueNotice': '有 {count} 项任务逾期',
   'today.replan': '前往规划',
@@ -50,7 +49,6 @@ export const zh = {
   'page.refresh': '刷新',
   'today.tasks': '即将到期',
   'today.metrics': '工作指标',
-  'today.metricUnavailable': '—',
   'today.decisions': '待你处理',
   'today.empty': '没有等你的事项',
   'today.overdue': '已逾期',
@@ -104,8 +102,6 @@ export const zh = {
   'today.newNeeds': '↑ 今天新增 {count}',
   'today.duePeriod': '含已逾期任务',
   'today.dueWeek': '未来 7 天',
-  'today.signalPeriod': '今天',
-  'today.signalRecent': '最近 3 天',
   'today.planCount': '{count} 项',
   'today.now': '现在',
   'today.planEmptyBody': '在上方记录一个任务，或到“规划”里安排今天。',
@@ -124,11 +120,6 @@ export const zh = {
   'goals.empty': '还没有目标',
   'goals.emptyBody': '设定一个目标，在这里跟踪进展。',
   'goals.average': '平均进度',
-  'signals.title': '信号',
-  'signals.open': '全部信号',
-  'signals.empty': '还没有信号',
-  'signals.emptyBody': '接入信息源后，重要的内容会出现在这里。',
-  'signals.relevance': '相关度 {percent}%',
 } satisfies Record<string, string>
 
 /** Home page locale key union. */
@@ -137,7 +128,6 @@ export type HomeKey = keyof typeof zh
 /** English dictionary checked against the Chinese key set. */
 export const en = {
   'today.activeAgents': 'Running agents',
-  'today.newSignals': 'New signals',
   'today.totalAgents': 'of {count} agents',
   'today.overdueNotice': '{count} overdue tasks',
   'today.replan': 'Open planner to reschedule',
@@ -181,7 +171,6 @@ export const en = {
   'page.refresh': 'Refresh',
   'today.tasks': 'Due soon',
   'today.metrics': 'Work metrics',
-  'today.metricUnavailable': '—',
   'today.decisions': 'Needs you',
   'today.empty': 'Nothing needs you right now',
   'today.overdue': 'Overdue',
@@ -235,8 +224,6 @@ export const en = {
   'today.newNeeds': '↑ {count} added today',
   'today.duePeriod': 'Includes overdue tasks',
   'today.dueWeek': 'Next 7 days',
-  'today.signalPeriod': 'Today',
-  'today.signalRecent': 'Last 3 days',
   'today.planCount': '{count} items',
   'today.now': 'Now',
   'today.planEmptyBody': 'Capture a task above or schedule today in Planner.',
@@ -255,9 +242,4 @@ export const en = {
   'goals.empty': 'No goals yet',
   'goals.emptyBody': 'Set a goal to track its progress here.',
   'goals.average': 'Average progress',
-  'signals.title': 'Signals',
-  'signals.open': 'All signals',
-  'signals.empty': 'No signals yet',
-  'signals.emptyBody': 'Connect sources to see important stories here.',
-  'signals.relevance': '{percent}% relevant',
 } satisfies Record<HomeKey, string>

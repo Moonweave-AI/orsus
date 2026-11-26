@@ -10,7 +10,6 @@ import { bindHomeCapture } from './capture.ts'
 import { memberPanel } from '../client/member-panel.ts'
 import { HomeIcon } from './HomeIcon.tsx'
 import { en, NS, zh, type HomeKey } from './locales.ts'
-import type { HomeSignalsPort } from './port.ts'
 import type { HomeGoalsPort } from './supplements.ts'
 import type { HomeInjected } from './Home.tsx'
 import { formatLocaleSource } from '../client/format-locale.ts'
@@ -73,7 +72,6 @@ export function registerHome(ctx: ClientContext, openInboxItem?: (id: string) =>
     return {
       formatLocale, port: ctx.remote.home, memberAccess: ctx.uiSpaceMemberAccess, signInMessage: t('error.unauthenticated'),
       openInboxItem, onInboxChanged, inbox: ctx.get('remote')?.inbox, newTask: ctx.get('uiSpaceNewTask'),
-      signals: ctx.get('remote.signalsPage') as HomeSignalsPort | undefined,
       planner: ctx.remote.planner,
       goals: ctx.get('remote.goalsPage') as HomeGoalsPort | undefined,
       ask: palette === undefined || knowledge === undefined ? undefined : () => palette.open({ query: '@' }),

@@ -7,7 +7,7 @@ import type { DashboardsPort } from './port.ts'
 import type { DashboardPulse } from './types.ts'
 import css from './Dashboards.module.css'
 
-const METRICS = ['tasks', 'spend', 'goals', 'signals'] as const
+const METRICS = ['tasks', 'spend', 'goals'] as const
 
 /** An owning product panel selected from a pulse metric. */
 export type PulseMetric = typeof METRICS[number]
@@ -22,10 +22,7 @@ function metricText(pulse: DashboardPulse, metric: PulseMetric, t: DashboardTran
     ]
     case 'goals': return pulse.goals === null || pulse.goals.progress === null ? [t('pulse.unavailable'), null] : [
       t('pulse.percent', { percent: Math.round(pulse.goals.progress * 100) }),
-      t('pulse.goalDetail', { count: pulse.goals.total, missing: pulse.goals.missingMeasurements, risks: pulse.goals.signalRisks }),
-    ]
-    case 'signals': return pulse.signals === null ? [t('pulse.unavailable'), null] : [
-      `${pulse.signals.urgent} / ${pulse.signals.total}`, t('pulse.converted', { count: pulse.signals.converted }),
+      t('pulse.goalDetail', { count: pulse.goals.total, missing: pulse.goals.missingMeasurements }),
     ]
   }
 }
@@ -35,7 +32,6 @@ function drillDetail(pulse: DashboardPulse, metric: PulseMetric, t: DashboardTra
     case 'tasks': return pulse.tasks.rows.map(row => ({ ...row, value: taskStatusLabel(row.status, t) }))
     case 'spend': return pulse.spend?.rows.map(row => ({ ...row, value: `${usd.format(row.spentUsd)} / ${usd.format(row.budgetUsd)}` })) ?? []
     case 'goals': return pulse.goals?.rows.map(row => ({ ...row, value: t('pulse.percent', { percent: Math.round(row.progress * 100) }) })) ?? []
-    case 'signals': return pulse.signals?.rows.map(row => ({ ...row, value: t('pulse.percent', { percent: Math.round(row.relevance * 100) }) })) ?? []
   }
 }
 

@@ -2,11 +2,14 @@
 
 import type { AutomationsKey } from './locales.ts'
 
-/** Trigger kinds, in the engine's order. */
+/** Trigger kinds a rule can be saved with, in the engine's order. */
 export const TRIGGER_KINDS = [
   'record.created', 'record.status.changed', 'record.property.changed', 'record.due', 'record.button',
-  'comment.created', 'mention', 'chat.message', 'form.submitted', 'signal', 'webhook', 'schedule',
+  'comment.created', 'mention', 'chat.message', 'form.submitted', 'webhook', 'schedule',
 ] as const
+
+/** Engine trigger kind that nothing emits. Stored rules show it; the editor cannot save it. */
+export const RETIRED_TRIGGER_KIND = 'signal'
 
 /** Action kinds, in the engine's order. */
 export const ACTION_KINDS = [
@@ -63,7 +66,7 @@ const methodOptions = HTTP_METHODS.map(id => ({ id, label: `method.${id}` as Aut
 const recordOptions = RECORD_KINDS.map(id => ({ id, label: `record.${id}` as AutomationsKey }))
 const autonomyOptions = AUTONOMY_CAPS.map(id => ({ id, label: `autonomy.${id}` as AutomationsKey }))
 
-/** Fields a trigger kind edits. Kinds absent here edit nothing. */
+/** Fields a trigger kind shows. Kinds absent here show nothing. */
 export const TRIGGER_FIELDS: Readonly<Record<string, readonly FieldSpec[]>> = {
   'record.status.changed': [text('from', 'field.from'), text('to', 'field.to')],
   'record.property.changed': [text('propertyId', 'field.propertyId')],

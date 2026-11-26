@@ -8028,7 +8028,7 @@ Send a message on the agent bus. The bus sets the sender, hop, and cause. Do not
     },
     "refs": {
       "type": "array",
-      "description": "Tasks, pages, or signals this message cites.",
+      "description": "Tasks or pages this message cites.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -8037,8 +8037,7 @@ Send a message on the agent bus. The bus sets the sender, hop, and cause. Do not
             "type": "string",
             "enum": [
               "task",
-              "page",
-              "signal"
+              "page"
             ]
           },
           "id": {

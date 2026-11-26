@@ -223,7 +223,7 @@ channels(actor: MemberRef): readonly ChatChannel[]
  * @throws SpaceChatError `channel-not-found` when the channel is unknown.
  * @throws SpaceChatError `not-member` when the author is not in the channel.
  * @throws SpaceChatError `content-invalid` when text, files, and content references are all absent.
- * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` ref is supplied.
+ * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` or `signal` ref is supplied.
  */
 postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>
 

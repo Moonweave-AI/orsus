@@ -9,7 +9,7 @@ English | [中文](guide.zh.md)
 
 ## Change
 
-The sidebar groups Home, Inbox, Planner and Chat under Personal. Organization holds the organization chart, Members & Agents and Workforce. Work opens Projects & tasks, Automation groups Goals and Automations, and Insights groups Signals and Dashboards. Space, Files and Sessions follow in the same scrolling sidebar. The account menu opens Settings. In a narrow window the navigation opens as a drawer.
+The sidebar groups Home, Inbox, Planner and Chat under Personal. Organization holds the organization chart, Members & Agents and Workforce. Work opens Projects & tasks, Automation groups Goals and Automations, and Insights holds Dashboards. Space, Files and Sessions follow in the same scrolling sidebar. The account menu opens Settings. In a narrow window the navigation opens as a drawer.
 
 The Teams panel keeps its panel id `teams` and its projects and tasks, and is now titled Projects & tasks. Its People page, which edited human responsibilities and created, edited, and archived AI members, is removed, and so is the `saveHumanResponsibility` command on the Space panel injection. Organization data comes from the experimental `org`, `resident`, and `workforce` services. The Work group appears only when the Space plugin is mounted, because Projects & tasks is registered by Space. Existing Space team records are not changed or deleted; they are no longer shown or editable in the client. The Host `teams.*` Remote methods are unchanged; `teams.saveHuman` is API-only and has no client surface.
 
