@@ -59,3 +59,11 @@ Work packages in one batch have non-overlapping paths. Generated catalogs, share
 | 4 | Cleanup | Remove ceremony code, the trail, dead packages; catalogs, snapshots, upgrade guide, performance and browser checks. | org WP8, WP9; shell WP6 |
 
 A batch merges into `org/v6/integration` only after each branch's focused tests, type checks and an independent review pass, and `pnpm run build` passes on the merged result.
+
+## Failures observed before batch 2
+These fail without the batch-2 changes, so final gates must fix them. The list covers only the files that were run.
+
+- Web end-to-end, 28 cases: `shortcuts-desktop`, `shortcuts-panels`, `shortcuts-workspace`, `shortcuts` and `workspace-management` under `apps/web/tests`.
+- Unit, 7 files: `document-preview-license-bundle` in `ui-sidebar-documentpreview`; `project-force-graph`, `project-workbench.host`, `sidebar-assembly`, `space-page`, `team-workbench` and `verification-assembly` in `ui-space`.
+- Unit, one case each: `registration.client` in `client-ui-home-inbox` and `plugin` in `tool-resident`.
+- Session snapshots: `cordis-inspect-resident` and `resident-identity`.
