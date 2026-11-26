@@ -16,13 +16,18 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { DialogTrailContext, useModalLayer, type DialogTrail } from '@moonweaveai/dsh-client-ui-primitives'
+import {
+  DialogTrailContext, RightPanelContext, useModalLayer, type DialogTrail, type RightPanelHost,
+} from '@moonweaveai/dsh-client-ui-primitives'
 import type {
   PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@moonweaveai/dsh-client-ui-slots'
 import { CENTER_MIN, clampWidth, computeColumns, defaultRightbarWidth, MOBILE_NAVIGATION_MAX, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
 import { HostConnectionBanner, type HostConnectionBannerProps } from './HostConnectionBanner.tsx'
+import { HierarchyBar, type HierarchyBarProps } from './HierarchyBar.tsx'
+import { SidePeekHost, type SidePeekHostProps } from './SidePeekHost.tsx'
+import type { PeekTarget } from './side-peek.ts'
 import { ContextTrailBar, DialogContextTrail, type ContextTrailBarProps, type DialogContextTrailProps } from './ContextTrailBar.tsx'
 import type { createLayoutStore } from './stores.ts'
 import css from './AppFrame.module.css'
@@ -30,13 +35,18 @@ import css from './AppFrame.module.css'
 /** Full composed props: runtime share + child-slot render share + store share. */
 export type AppFrameProps =
   & PropsRuntime<'root'>
-  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.overlay' | 'shell.leading'>
+  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.notice' | 'shell.overlay' | 'shell.leading' | 'shell.peek'>
   & PropsStore<ReturnType<typeof createLayoutStore>>
   & PropsLocale<'common'>
   & ContextTrailBarProps
   & HostConnectionBannerProps
   & Pick<DialogContextTrailProps, 'useDialogTrail' | 'getPanelTrailLabel' | 'returnFromDialog'>
-  & { readonly dialogCommands: Pick<DialogTrail, 'register' | 'rename'> }
+  & HierarchyBarProps
+  & Pick<SidePeekHostProps, 'useSidePeek' | 'backPeek' | 'closePeek' | 'expandPeek' | 'guardPeek'>
+  & {
+    readonly dialogCommands: Pick<DialogTrail, 'register' | 'rename'>
+    readonly rightPanelHost: RightPanelHost
+  }
 
 /** Center column grid item (session-body building block). */
 function CenterColumn(props: { children?: ReactNode }) {
@@ -161,6 +171,13 @@ export function AppFrame({
   dialogCommands,
   useConnectionState,
   reconnectHost,
+  useBreadcrumbs,
+  useSidePeek,
+  backPeek,
+  closePeek,
+  expandPeek,
+  guardPeek,
+  rightPanelHost,
 }: AppFrameProps) {
   const layoutInfo = useStore(state => state.layoutInfo)
   const frameRef = useRef<HTMLDivElement | null>(null)
@@ -207,9 +224,10 @@ export function AppFrame({
   const mobile = drawer && viewport <= MOBILE_NAVIGATION_MAX
   const collapsedWidth = darwin || windowsTitlebar || drawer ? 0 : SIDEBAR_COLLAPSED
   const leftTrack = drawer ? 0 : sidebarCollapsed ? collapsedWidth : sidebarPreference
-  const leadingInset = drawer || (sidebarCollapsed && collapsedWidth === 0)
-  const contentInsets = mobile ? 0 : leadingInset ? 16 : 8
-  const rightbarPreference = layoutInfo.rightbar ?? defaultRightbarWidth(viewport - leftTrack - contentInsets)
+  const rightbarPreference = layoutInfo.rightbar ?? defaultRightbarWidth(viewport - leftTrack)
+  const hierarchical = useBreadcrumbs(crumbs => crumbs.length > 0)
+  const renderPeek = useCallback((target: PeekTarget) =>
+    renderSlot('shell.peek', { id: target.id }, { entryKey: target.kind }), [renderSlot])
   const sidebarColRef = useRef<HTMLDivElement>(null)
   const [navigationSeat, setNavigationSeat] = useState<HTMLDivElement | null>(null)
   const closeDrawer = useCallback(() => {
@@ -224,7 +242,7 @@ export function AppFrame({
   }, [actions])
   // Opening on a narrow frame collapses the left sidebar. Eligibility must
   // include that space before the occupant's first shown report arrives.
-  const normalSidebar = drawer || (!layoutInfo.rightbarShown && narrow) ? 0 : sidebarPreference
+  const normalSidebar = drawer ? 0 : sidebarPreference
   const normal = computeColumns(viewport, normalSidebar, rightbarPreference, collapsedWidth)
   const cols = computeColumns(viewport, drawer ? 0 : sidebarPreference, layoutInfo.rightbarTrack ? rightbarPreference : 0, collapsedWidth)
   const colsRef = useRef(cols)
@@ -360,7 +378,9 @@ export function AppFrame({
       <CenterColumn>
         <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
         {renderSlot('shell.notice', {})}
-        <ContextTrailBar useTrail={useTrail} returnTo={returnTo} trailText={trailText} useDialogTrail={useDialogTrail} />
+        {hierarchical
+          ? <HierarchyBar useBreadcrumbs={useBreadcrumbs} trailText={trailText} />
+          : <ContextTrailBar useTrail={useTrail} returnTo={returnTo} trailText={trailText} useDialogTrail={useDialogTrail} />}
         {main}
       </CenterColumn>
       <RightbarColumn>
@@ -369,6 +389,8 @@ export function AppFrame({
       <div className={css.bottomRow} data-shell-bottom>
         {renderSlot('shell.bottom', {})}
       </div>
+      <SidePeekHost useSidePeek={useSidePeek} backPeek={backPeek} closePeek={closePeek} expandPeek={expandPeek}
+        guardPeek={guardPeek} renderPeek={renderPeek} trailText={trailText} />
       <div className={css.overlayLayer} data-shell-overlay>
         {overlays}
       </div>
@@ -384,5 +406,9 @@ export function AppFrame({
       )}
     </div>
   )
-  return <DialogTrailContext.Provider value={dialogTrail}>{frame}</DialogTrailContext.Provider>
+  return (
+    <RightPanelContext.Provider value={rightPanelHost}>
+      <DialogTrailContext.Provider value={dialogTrail}>{frame}</DialogTrailContext.Provider>
+    </RightPanelContext.Provider>
+  )
 }

@@ -61,11 +61,13 @@ export class LayoutController implements ILayout {
    * @param panels - actions of the instance shared with the root entry.
    * @param hasMainPanel - checks the live main-slot registry for a panel id.
    * @param panelInfo - root store's shared central-panel selection source.
+   * @param onNavigate - runs on every accepted or pending panel navigation.
    */
   constructor(
     private readonly panels: PanelActions,
     private readonly hasMainPanel: (id: MainPanelId) => boolean,
     readonly panelInfo: HostObservable<PanelInfo>,
+    private readonly onNavigate: () => void = () => {},
   ) {}
 
   /** Select a global panel or return to the Conversation. */
@@ -74,6 +76,7 @@ export class LayoutController implements ILayout {
       throw new Error(`layout.selectPanel: main panel "${panelId}" is not registered`)
     }
     this.navigation.abort()
+    this.onNavigate()
     this.panels.selectPanel(panelId)
   }
 
@@ -81,6 +84,7 @@ export class LayoutController implements ILayout {
   beginNavigation(): AbortSignal {
     this.navigation.abort()
     this.navigation = new AbortController()
+    this.onNavigate()
     return this.navigation.signal
   }
 

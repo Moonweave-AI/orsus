@@ -11,6 +11,11 @@ import type { AppFrameProps } from '../src/client/AppFrame.tsx'
 import type { MainPanelId, RightbarOwnerProps, SidebarOwnerProps } from '../src/client/index.ts'
 import { createLayoutStore } from '../src/client/stores.ts'
 import { NavigationTrail } from '../src/client/navigation-trail.ts'
+import { BreadcrumbRegistry, type Crumb } from '../src/client/breadcrumbs.ts'
+import { createSnapshotStore } from '@moonweaveai/dsh-client-store'
+import { brandString } from '@moonweaveai/dsh-brand'
+import { RightPanelCoordinator } from '../src/client/right-panel.ts'
+import { SidePeekController, type PeekId, type PeekKind, type PeekTarget } from '../src/client/side-peek.ts'
 import type { WorkspaceSnapshot } from '@moonweaveai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@moonweaveai/dsh-session/types'
 
@@ -64,13 +69,18 @@ function resize(width: number): void {
   })
 }
 
-function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), main?: ReactNode) {
+function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), main?: ReactNode,
+  peekBody: (target: PeekTarget) => ReactNode = () => null) {
   vi.stubGlobal('innerWidth', windowWidth)
   const instance = createLayoutStore().create()
   const slotCalls: { key: string; props: object; options: RenderOpts | undefined }[] = []
   const renderSlot: AppFrameProps['renderSlot'] = (key, owner, options) => {
     slotCalls.push({ key, props: owner, options })
     if (key === 'main' && main !== undefined) return main
+    if (key === 'shell.peek') {
+      const peekOwner: object = owner
+      return peekBody({ kind: brandString<PeekKind>(String(options?.entryKey)), id: (peekOwner as { id: PeekId }).id })
+    }
     return <div data-testid={`${key}-content`} data-entry-key={options?.entryKey} />
   }
   const useSessions: AppFrameProps['useSessions'] = sel => sel({
@@ -97,6 +107,19 @@ function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), mai
   const useDialogTrail = bindSnapshotSelector(trail.dialogTrail)
   const dialogCommands = { register: trail.registerDialog.bind(trail), rename: trail.renameDialog.bind(trail) }
   const reconnectHost = vi.fn()
+  const panelInfoSource = {
+    getSnapshot: () => instance.getSnapshot().panelInfo,
+    subscribe: (listener: () => void) => instance.subscribe(listener),
+  }
+  const breadcrumbs = new BreadcrumbRegistry(panelInfoSource)
+  const rightPanel = new RightPanelCoordinator()
+  const sidePeek = new SidePeekController(rightPanel, () => true)
+  const useBreadcrumbs = bindSnapshotSelector(breadcrumbs.current)
+  const useSidePeek = bindSnapshotSelector(sidePeek.view)
+  const rightPanelHost = {
+    occupied: () => rightPanel.holder() !== undefined,
+    claim: (requestClose: () => boolean) => rightPanel.claim('sheet', requestClose),
+  }
   const element = () => (
     <AppFrame
       useStore={useStore}
@@ -116,6 +139,13 @@ function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), mai
       returnFromDialog={target => trail.returnFromDialog(target)}
       dialogCommands={dialogCommands}
       getPanelTrailLabel={() => undefined}
+      useBreadcrumbs={useBreadcrumbs}
+      useSidePeek={useSidePeek}
+      backPeek={() => sidePeek.back()}
+      closePeek={() => sidePeek.close()}
+      expandPeek={() => sidePeek.expand()}
+      guardPeek={requestClose => sidePeek.guard(requestClose)}
+      rightPanelHost={rightPanelHost}
       trailText={key => key}
       {...allowAllAccess}
       t={key => key === 'brand.localBuild' ? 'Cantilune' : key}
@@ -124,7 +154,7 @@ function mountFrame(windowWidth = frameWidth, trail = new NavigationTrail(), mai
   const utils = render(element())
   const frame = utils.container.firstElementChild as HTMLElement
   return {
-    ...utils, instance, frame, slotCalls, reconnectHost,
+    ...utils, instance, frame, slotCalls, reconnectHost, breadcrumbs, rightPanel, sidePeek,
     rerenderFrame: () => { utils.rerender(element()) },
     rightOwner: () => slotCalls.findLast(c => c.key === 'rightbar')!.props as RightbarOwnerProps,
     sidebarOwner: () => slotCalls.findLast(c => c.key === 'sidebar')!.props as SidebarOwnerProps,
@@ -214,6 +244,40 @@ it('keeps a refusing Sheet and its source page until cross-page return can dismi
   expect(restoreAncestor).toHaveBeenCalledOnce()
   expect(restoreSource).not.toHaveBeenCalled()
   expect(trail.getSnapshot().at(-1)?.id).toBe('ancestor')
+})
+
+it('replaces the history trail with the selected panel hierarchy while it has crumbs', () => {
+  const trail = new NavigationTrail()
+  trail.visit({ id: 'panel:work', label: 'History', restore: vi.fn() })
+  trail.visit({ id: 'project:review', label: 'Review', restore: vi.fn() })
+  const mounted = mountFrame(frameWidth, trail)
+  const path = createSnapshotStore<readonly Crumb[]>([])
+  act(() => { mounted.breadcrumbs.register(null, path) })
+  expect(mounted.getByRole('navigation', { name: 'trail.label' })).toBeTruthy()
+  act(() => { path.set([{ id: 'group', label: 'Work sessions' }, { id: 'session', label: 'Plan' }]) })
+  expect(mounted.queryByRole('navigation', { name: 'trail.label' })).toBeNull()
+  expect(mounted.getByRole('navigation', { name: 'breadcrumbs.label' }).textContent).toBe('Work sessionsPlan')
+})
+
+it('renders the peek body through the keyed slot and closes it for a new top-level sheet', async () => {
+  const kind = 'task' as PeekKind
+  function Opener() {
+    const [open, setOpen] = useState(false)
+    return <>
+      <button type="button" onClick={() => { setOpen(true) }}>Open sheet</button>
+      <Sheet open={open} title="Page sheet" closeLabel="Close sheet" onClose={() => { setOpen(false) }} />
+    </>
+  }
+  const mounted = mountFrame(frameWidth, undefined, <Opener />, shownTarget => <p>Peeked {shownTarget.id}</p>)
+  mounted.sidePeek.register(kind, { crumbs: () => createSnapshotStore<readonly Crumb[]>([]), expand: () => {} })
+  act(() => { mounted.sidePeek.open({ kind, id: 'one' as PeekId }) })
+  expect(mounted.getByText('Peeked one')).toBeTruthy()
+  expect(mounted.slotCalls.findLast(call => call.key === 'shell.peek'))
+    .toEqual({ key: 'shell.peek', props: { id: 'one' }, options: { entryKey: 'task' } })
+  await act(async () => { fireEvent.click(mounted.getByRole('button', { name: 'Open sheet', hidden: true })) })
+  expect(mounted.queryByText('Peeked one')).toBeNull()
+  expect(mounted.getByRole('dialog', { name: 'Page sheet' })).toBeTruthy()
+  expect(mounted.rightPanel.holder()).toBe('sheet')
 })
 
 /* The template delegates the squeeze to the grid (jsdom does no layout, so
@@ -394,13 +458,13 @@ describe('AppFrame', () => {
 })
 
 describe('AppFrame normal width concessions', () => {
-  it('sizes the unset dock from the measured inset area while the dock is open', () => {
+  it('sizes the unset dock from the measured content area while the dock is open', () => {
     frameWidth = 1440
     const { frame, instance, rightOwner } = mountFrame(1920)
     expect(instance.getSnapshot().layoutInfo.viewportWidth).toBe(1440)
-    expect(rightOwner()).toEqual({ width: 423, viewportWidth: 1440, canShow: true })
+    expect(rightOwner()).toEqual({ width: 426, viewportWidth: 1440, canShow: true })
     act(() => { instance.actions.openRightbar(true, false) })
-    expect(tracks(frame)).toEqual([256, 423])
+    expect(tracks(frame)).toEqual([256, 426])
     expect(instance.getSnapshot().layoutInfo.rightbar).toBeNull()
     resize(1000)
     expect(rightOwner().width).toBe(360)
@@ -408,12 +472,12 @@ describe('AppFrame normal width concessions', () => {
     expect(rightOwner().width).toBe(520)
   })
 
-  it('sizes the dock between both content insets when the native sidebar is closed', () => {
+  it('sizes the dock from the whole frame when the native sidebar is closed', () => {
     document.documentElement.dataset.platform = 'darwin'
     frameWidth = 1440
     const { instance, rightOwner } = mountFrame()
     act(() => { instance.actions.toggleSidebar() })
-    expect(rightOwner().width).toBe(513)
+    expect(rightOwner().width).toBe(518)
   })
 
   it('shrinks the right panel to 300px, drops its track, and only then squeezes center', () => {

@@ -1,10 +1,13 @@
-import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react'
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEventHandler, ReactNode } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import clsx from 'clsx'
-import { IconCloseOutlineRegular } from './icons/index.tsx'
+import { IconChevronLeftOutlineRegular, IconCloseOutlineRegular } from './icons/index.tsx'
 import { useModalLayer } from './useModalLayer.ts'
 import { DialogTrailContext } from './DialogTrailContext.ts'
+import { RightPanelContext } from './RightPanelContext.ts'
+import { SidePeekContext } from './SidePeekContext.ts'
+import { useRightPanelClaim } from './useRightPanelClaim.ts'
 import css from './Modal.module.css'
 
 const ParentDialog = createContext<string | undefined>(undefined)
@@ -31,6 +34,12 @@ type ModalProps = ModalBaseProps & (
 
 /**
  * Render a centered, body-portaled modal over a blurred page mask.
+ *
+ * `placement="end"` renders a trailing-edge sheet. Under a {@link RightPanelContext}
+ * a top-level sheet holds the single right panel: it asks the current holder to
+ * close first and calls its own `onClose` without rendering when the holder
+ * refuses. Inside a {@link SidePeekContext} the sheet instead renders as a
+ * region covering the peek body, with a back button named by `closeLabel`.
  * @param props.open - whether the dialog is showing.
  * @param props.onClose - application close command, Escape, or mask click; while a menu is open inside the
  * dialog, Escape belongs to that menu first.
@@ -54,25 +63,78 @@ export function Modal({
   onKeyDownCapture, headless = false, backdropBlur = true, shortcutModal, placement = 'center',
 }: ModalProps) {
   const dialog = useRef<HTMLDivElement>(null)
-  useModalLayer(dialog, open, onClose)
-  const trail = useContext(DialogTrailContext)
+  const rightPanel = useContext(RightPanelContext)
+  const peek = useContext(SidePeekContext)
+  const trailHost = useContext(DialogTrailContext)
   const parent = useContext(ParentDialog)
   const id = `dialog:${useId()}`
+  const inline = placement === 'end' && peek !== undefined
+  const trail = inline ? undefined : trailHost
   const current = useRef({ title, onClose })
   useLayoutEffect(() => { current.current = { title, onClose } }, [title, onClose])
+  const requestClose = useCallback((): boolean => {
+    flushSync(() => { current.current.onClose() })
+    return dialog.current === null || !dialog.current.isConnected
+  }, [])
+  const admitted = useRightPanelClaim(
+    placement === 'end' && !inline && parent === undefined ? rightPanel : undefined,
+    open, requestClose, () => { current.current.onClose() },
+  )
+  const target = inline ? peek.body : document.body
+  const visible = admitted && target !== null
+  useModalLayer(dialog, visible, onClose)
+  const guard = inline ? peek.guard : undefined
   useLayoutEffect(() => {
-    if (!open || trail === undefined) return
-    return trail.register(id, current.current.title, () => {
-      flushSync(() => current.current.onClose())
-      return dialog.current === null || !dialog.current.isConnected
-    }, parent)
-  }, [id, open, parent, trail])
+    if (!open || guard === undefined) return
+    return guard(requestClose)
+  }, [open, guard, requestClose])
   useLayoutEffect(() => {
-    if (open) trail?.rename(id, title)
-  }, [id, open, title, trail])
+    if (!visible || trail === undefined) return
+    return trail.register(id, current.current.title, requestClose, parent)
+  }, [id, visible, parent, trail, requestClose])
+  useLayoutEffect(() => {
+    if (visible) trail?.rename(id, title)
+  }, [id, visible, title, trail])
 
-  if (!open) return null
+  if (!visible) return null
   const heading = <h2 className={css.title}>{title}</h2>
+  const detail = description !== undefined && description !== '' && <p className={css.description}>{description}</p>
+  const bodyContent = children !== undefined && <div className={css.body}>{children}</div>
+  const actions = footer !== undefined && <div className={css.footer}>{footer}</div>
+
+  if (inline) {
+    return createPortal((
+      <div
+        ref={dialog}
+        tabIndex={-1}
+        data-shortcut-modal={shortcutModal}
+        className={clsx(css.inline, className)}
+        role="region"
+        aria-label={title}
+        onKeyDownCapture={onKeyDownCapture}
+      >
+        <ParentDialog.Provider value={id}>
+          {headless
+            ? children
+            : (
+              <>
+                <div className={clsx(css.content, contentClassName)}>
+                  <div className={css.header}>
+                    <button type="button" className={css.close} aria-label={closeLabel} onClick={onClose}>
+                      <IconChevronLeftOutlineRegular size={14} />
+                    </button>
+                    {heading}
+                  </div>
+                  {detail}
+                  {bodyContent}
+                </div>
+                {actions}
+              </>
+            )}
+        </ParentDialog.Provider>
+      </div>
+    ), target)
+  }
 
   return createPortal((
     <div className={css.root} data-placement={placement} role="presentation" onKeyDownCapture={onKeyDownCapture}>
@@ -98,16 +160,14 @@ export function Modal({
                       <IconCloseOutlineRegular size={14} />
                     </button>
                   </div>
-                  {description !== undefined && description !== '' && (
-                    <p className={css.description}>{description}</p>
-                  )}
-                  {children !== undefined && <div className={css.body}>{children}</div>}
+                  {detail}
+                  {bodyContent}
                 </div>
-                {footer !== undefined && <div className={css.footer}>{footer}</div>}
+                {actions}
               </>
             )}
         </ParentDialog.Provider>
       </div>
     </div>
-  ), document.body)
+  ), target)
 }

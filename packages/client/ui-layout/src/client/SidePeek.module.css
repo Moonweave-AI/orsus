@@ -1,0 +1,148 @@
+.root {
+  position: fixed;
+  inset: var(--dsh-frame-chrome-top, 0px) 0 0;
+  z-index: 900;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: auto;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--dsw-alias-bg-mask-2);
+}
+
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: min(760px, 100%);
+  block-size: 100%;
+  overflow: hidden;
+  border-inline-start: 1px solid var(--dsx-hairline);
+  background: var(--dsx-surface);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsx-elevation-dialog);
+  animation: peek-enter var(--dsx-dur-std) var(--dsx-ease-out);
+}
+
+.panel:focus {
+  outline: none;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding-inline: 12px;
+  border-block-end: 1px solid var(--dsx-hairline);
+}
+
+.crumbs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsx-type-meta);
+}
+
+.crumb {
+  min-inline-size: 2rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumb:not(:last-child)::after {
+  content: '›';
+  margin-inline-start: 6px;
+}
+
+.crumb[aria-current='page'] {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+}
+
+.control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-inline-size: 28px;
+  block-size: 28px;
+  padding-inline: 6px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsx-type-meta);
+  cursor: pointer;
+}
+
+.control:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.control:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.failure {
+  flex: none;
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--dsw-alias-state-error-primary);
+  font: var(--dsx-type-meta);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: hidden auto;
+}
+
+/* Sheets opened inside the peek mount here, over the scrolling body. */
+.cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.cover > * {
+  pointer-events: auto;
+}
+
+@keyframes peek-enter {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: none;
+  }
+}

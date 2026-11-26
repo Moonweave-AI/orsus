@@ -15,11 +15,20 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /moonweaveai-dsh-client-ui-layout/use-this-package:
-  en: d8e2e64d7e593cc3
-  zh: ac7e3f257fb3c02b
+  en: 6924d41eaec72991
+  zh: 4d8c5534781778c0
+/moonweaveai-dsh-client-ui-layout/use-this-package/hierarchical-breadcrumbs:
+  en: aac2ef9915793223
+  zh: 85d379b6f093cd8e
+/moonweaveai-dsh-client-ui-layout/use-this-package/side-peek:
+  en: f389efddce1985ca
+  zh: 23ccd6ac04309ca9
+/moonweaveai-dsh-client-ui-layout/use-this-package/one-right-side-panel:
+  en: 91f7ee8e85c4dd2d
+  zh: 049c5946243b6795
 /moonweaveai-dsh-client-ui-layout/use-this-package/window-chrome-seat:
-  en: b3608292bf05d8ec
-  zh: 38ed6798541168a1
+  en: fe465443dae885b4
+  zh: d33247b8c85bccb0
 /moonweaveai-dsh-client-ui-layout/use-this-package/theme-presentation:
   en: 5ac34303ad90b484
   zh: abcc4a1dcf28391e
@@ -36,8 +45,8 @@
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
 /moonweaveai-dsh-client-ui-layout/known-limitations-and-deferred-work:
-  en: f0b40cc5598591df
-  zh: f2a7f0194f174621
+  en: 205bf07121ffd1a4
+  zh: c10583aadd39cc04
 /moonweaveai-dsh-client-ui-layout/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

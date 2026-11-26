@@ -56,13 +56,16 @@
 
 .titleRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
+  min-width: 0;
 }
 
 .titles {
   min-width: 0;
+  flex: 1 1 260px;
 }
 
 .title {
@@ -87,7 +90,8 @@
 
 .actions {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding-top: 2px;
@@ -102,9 +106,6 @@
   .title {
     font-size: 20px;
     line-height: 28px;
-  }
-  .titleRow {
-    flex-wrap: wrap;
   }
   .actions {
     width: 100%;

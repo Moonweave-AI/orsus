@@ -18,7 +18,8 @@ export function closeTopModal(document: Document): void {
   const top = layers.get(document)?.at(-1)
   if (top === undefined) return
   const foreground = [...document.querySelectorAll(modalSelector)].at(-1)
-  if (foreground === top.element) top.close()
+  // A sheet inside a side peek is a region, so the peek stays the last dialog in document order.
+  if (foreground === top.element || foreground?.contains(top.element)) top.close()
 }
 /**
  * Whether an anchor belongs behind the current modal and must yield keyboard input.

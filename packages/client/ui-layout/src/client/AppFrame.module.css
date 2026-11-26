@@ -24,7 +24,7 @@
 
 /* The Windows caption row remains outside every conversation and file panel. */
 :global([data-windows-titlebar]) .frame {
-  --dsh-windows-content-radius: 16px;
+  --dsh-windows-content-radius: 0px;
   box-sizing: border-box;
   padding-top: var(--dsh-windows-titlebar-height);
   background: var(--dsw-specific-sidebar-fill);
@@ -61,10 +61,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  margin: 8px 8px 8px 0;
-  border-radius: var(--dsw-radius-panel);
+  border-inline-start: 1px solid var(--dsx-hairline);
   background: var(--dsx-surface);
-  box-shadow: 0 0 0 1px var(--dsx-hairline), var(--dsx-sh-sm), var(--dsx-sh-inset);
 }
 
 .responsiveNavigation { grid-column: 1 / -1; }
@@ -112,7 +110,8 @@
 .frame[data-drawer] .centerCol {
   --dsh-frame-top-clearance: 0px;
   grid-area: 2 / 2;
-  margin: 0 8px 8px;
+  border-inline-start: 0;
+  border-block-start: 1px solid var(--dsx-hairline);
 }
 
 .frame[data-drawer] .rightbarCol { grid-area: 2 / 3; }
@@ -120,9 +119,7 @@
 .frame[data-drawer] .handle { grid-row: 2; }
 
 .frame[data-mobile] .centerCol {
-  margin: 0;
-  border-radius: 0;
-  box-shadow: none;
+  border-block-start: 0;
 }
 
 .frame[data-mobile] .responsiveNavigation { grid-row: 4; }
@@ -221,6 +218,14 @@
   gap: 4px;
   flex: 0 1 auto;
   min-inline-size: 2rem;
+}
+
+.crumbText {
+  min-inline-size: 0;
+  padding-inline: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .trailArrow {
@@ -381,10 +386,10 @@
   background: var(--dsw-alias-bg-base);
 }
 
-/* A zero-width native sidebar still leaves an outer inset on wide windows. */
+/* A zero-width native sidebar leaves no column edge to separate. */
 :global([data-platform='darwin']) .frame[data-sidebar-collapsed]:not([data-drawer]) .centerCol,
 :global([data-windows-titlebar]) .frame[data-sidebar-collapsed]:not([data-drawer]) .centerCol {
-  margin-inline-start: 8px;
+  border-inline-start: 0;
 }
 
 /* Published while the shell.leading seat is mounted (same condition as the

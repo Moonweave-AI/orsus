@@ -29,6 +29,8 @@ kind: "package-library"
 
 在应用框架中，采用默认页头的对话框和抽屉以标题作为导航路径的最后一级。返回上层时会调用对话框的关闭操作，保留待处理编辑或确认的保护。
 
+`Sheet` 是贴右边缘的直角面板，遮罩较浅且不模糊。应用可以提供两个可选的 context。在 `RightPanelContext` 下，顶层抽屉占用唯一的右侧面板：位置空闲时立即渲染；否则先请求当前持有者关闭，持有者拒绝时该抽屉不渲染，并执行它自己的 `onClose`。嵌套在其他对话框中的抽屉不申请位置。在 `SidePeekContext` 内，抽屉渲染为覆盖预览内容的区域，以 `closeLabel` 命名的返回控件取代第二个对话框；它沿用共享的焦点陷阱与 Escape 顺序，并向预览登记，预览在替换内容前请求其关闭。抽屉在 `onClose` 返回后仍处于挂载状态即视为拒绝关闭。
+
 `Toast` 在浅色和深色模式下均使用主题的系统提示背景与文字颜色。`Menu` 数据条目与 `MenuItemButton` 组件条目接收功能 owner 提供的有效快捷键，并在末端以无背景的浅灰色文字对齐显示，子菜单也采用同一呈现。`ShortcutKeys` 默认以无方块的按键文字显示菜单和行内提示。`tooltip` 变体在深色气泡上使用稍浅的键帽，以加号连接的组合则共用一个填充色块。`Tooltip.shortcutKeys` 将键帽与可选的本地化操作文本垂直居中排列，标签为空时只显示按键。可选的 `className` 供调用方设置交互状态样式。`Modal` 使用框架共享的浮层起点，视口边距至少为 24px。其遮罩不绘制 Windows 顶栏区域，覆盖整个视口的模态层仍阻挡背景点击。`Modal` 与设置外壳通过 `useModalLayer` 共用顶层 Esc 和 Tab 处理，关闭时恢复先前焦点。`closeTopModal(document)` 请求前台弹窗当前的关闭操作；上层菜单或未注册的对话框会阻止关闭其后方弹窗。组件通过 `isBehindModal` 避免将焦点移到嵌套弹窗后方。菜单先消费自己的 Esc，再由模态层处理关闭。 `observeComposition` 为局部弹层和录键处理提供相同的 composition-end 与旧版 IME 保护；调用方随交互生命周期释放其 document 监听。
 
 弹窗自动进入及弹窗、菜单回焦，包括通过 Esc 和应用关闭快捷键触发的回焦，均使用 `focusWithoutRing(element, options?)`，在 Tab 或方向键导航恢复正常焦点样式前抑制外轮廓线。弹窗容器仍不绘制焦点外框。原有边框、阴影和错误状态保持不变。用 `data-modal-autofocus` 标记弹窗的初始控件，让模态层先保存触发控件，再移动焦点。随弹窗挂载的控件不得使用 React `autoFocus`，因为它会在保存触发控件前执行。弹窗容器获得焦点时，Tab 和 Shift+Tab 分别进入第一个和最后一个可聚焦控件。
@@ -129,7 +131,7 @@ kind: "package-library"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`PageFrame` 在响应式内容列上方显示本地化标题、操作和页签。内容与宽版预设的正文宽度上限分别为 720 和 1120 px。默认密度下，`Button` 的小、中、大三档高度分别为 28、32 和 40 px。强调按钮跟随个人强调色。菜单与卡片遵循[共享圆角规则](../../../docs/web-styling.zh.md#corner-radii-and-settings-cards)；功能样式保留控件几何。
+`PageFrame` 在响应式内容列上方显示本地化标题、操作和页签；行宽不足时操作换到标题下方。内容与宽版预设的正文宽度上限分别为 720 和 1120 px。默认密度下，`Button` 的小、中、大三档高度分别为 28、32 和 40 px。强调按钮跟随个人强调色。菜单与卡片遵循[共享圆角规则](../../../docs/web-styling.zh.md#corner-radii-and-settings-cards)；功能样式保留控件几何。
 
 `Menu.listClassName` 独立控制菜单卡片样式，不影响入口容器，也适用于 portal 模式。前置图标使用 `--dsw-alias-menu-icon` 文本色；破坏性操作图标保留错误色。
 
