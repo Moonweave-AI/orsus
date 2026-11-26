@@ -5,7 +5,6 @@ import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import type {} from '@moonweaveai/dsh-experimental-client-ui-home-inbox'
 import type {} from '@moonweaveai/dsh-experimental-space-chat'
-import type {} from '../../../packages/experimental/signals/src/index.ts'
 import { spacePeerProofHeader } from '../../../packages/experimental/space-peer-auth/src/protocol.ts'
 import { launchWebScaffold, watchConsole, webSnapshotMode } from './scaffold.ts'
 import { signInSpaceMember } from './space-sign-in.ts'
@@ -14,7 +13,7 @@ import { newEnglishPage } from './support.ts'
 const packages = [
   'resident', 'duty', 'human-inbox', 'space-peer-auth', 'client-ui-home-inbox',
   'org', 'agent-bus', 'space-chat', 'client-ui-space-chat',
-  'workforce', 'objectives', 'signals', 'automations', 'client-ui-goals-dashboards',
+  'workforce', 'objectives', 'automations', 'client-ui-goals-dashboards',
 ]
 
 it('opens organization panels and sends decisions as the signed-in Space member', async () => {
@@ -38,11 +37,10 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       if (shotFolder !== undefined) await page.screenshot({ path: join(shotFolder, `daily-${name}-product.png`) })
     }
     const space = await spaceRegistry.createSpace('Organization review')
-    const radarEntry = [...scaffold.ctx.loader.entries()].find(entry => entry.options.id === 'org-test-goals-pages')
-    if (radarEntry === undefined) throw new Error('Signal radar fixture Loader entry is absent')
-    await radarEntry.update({ config: { spaceId: space.id, signals: { spaceId: space.id } } })
+    const pagesEntry = [...scaffold.ctx.loader.entries()].find(entry => entry.options.id === 'org-test-goals-pages')
+    if (pagesEntry === undefined) throw new Error('Organization pages fixture Loader entry is absent')
+    await pagesEntry.update({ config: { spaceId: space.id } })
     await scaffold.ctx.loader.await()
-    await scaffold.ctx.signals.ingestFeed({ sourceId: 'product-updates', id: 'release', title: 'Release validation complete' })
     const title = 'Review work'
     await spaceRegistry.createPage({
       spaceId: space.id, title, kind: 'content', bodyKind: 'prose', mediaType: 'text/plain', text: 'Synthetic review.',
@@ -160,12 +158,7 @@ it('opens organization panels and sends decisions as the signed-in Space member'
       await expect.poll(() => capture.evaluate(node => document.activeElement === node)).toBe(true)
       const needsYou = page.getByRole('region', { name: 'Needs you', exact: true })
       await needsYou.getByRole('heading', { name: 'Needs you', exact: true }).click()
-      const newSignals = page.getByRole('button', { name: 'New signals', exact: true })
-      await newSignals.locator('xpath=../following-sibling::dd').getByText('1', { exact: true }).waitFor()
       await screenshot(page, 'home')
-      await newSignals.click()
-      await page.getByText('Release validation complete', { exact: true }).waitFor()
-      await home.click()
       await page.getByRole('button', { name: 'View details for Approve review', exact: true }).click()
       await page.getByRole('heading', { name: draft.title, exact: true }).waitFor()
       await home.click()

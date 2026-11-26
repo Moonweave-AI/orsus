@@ -45,17 +45,6 @@ export interface ProjectObjective {
   readonly root: boolean
 }
 
-/** One story after score fields the card is allowed to show were copied. */
-export interface ProjectStory {
-  readonly id: string
-  readonly title: string
-  readonly relevance: number
-  readonly cosine: number
-  readonly credibility: number
-  readonly novelty: number
-  readonly routedResidents: readonly string[]
-}
-
 /** Active member lane before open-task counts are added. */
 export interface ProjectLane {
   readonly id: string
@@ -73,9 +62,6 @@ export interface ProjectInput {
   readonly goalHistory?: GoalHistory
   readonly workforce: readonly { readonly state: string; readonly count: number }[]
   readonly workforceStatus: 'ok' | 'unavailable'
-  readonly stories: readonly ProjectStory[]
-  readonly storiesTruncated: boolean
-  readonly storiesStatus: 'ok' | 'unavailable'
   readonly lanes: readonly ProjectLane[]
   /**
    * Recheck one referenced page.
@@ -133,10 +119,6 @@ function projectCard(card: DashboardCard, input: ProjectInput): DashboardCardVie
     }
     case 'workload': return { id: card.id, title: card.title, kind: 'workload', truncated: input.tasksTruncated, lanes: lanes(input) }
     case 'workforce': return { id: card.id, title: card.title, kind: 'workforce', counts: input.workforce, status: input.workforceStatus }
-    case 'signal-radar': return {
-      id: card.id, title: card.title, kind: 'signal-radar', stories: input.stories,
-      status: input.storiesStatus, truncated: input.storiesTruncated,
-    }
     case 'agent-summary': {
       const authorName = input.summaryAuthorName(card.authorId)
       return {

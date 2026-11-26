@@ -1422,14 +1422,13 @@ export interface CotTranslationPreferences {
 
 ## `@moonweaveai/dsh-experimental-client-ui-goals-dashboards`
 
-- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...signalsInject, ...automationsInject, ...appCenterInject])`
+- `inject`: `...new Set([...goalsInject, ...dashboardsInject, ...automationsInject, ...appCenterInject])`
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:35`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
+- `source`: [`packages/experimental/client-ui-goals-dashboards/src/index.ts:29`](../packages/experimental/client-ui-goals-dashboards/src/index.ts)
 
 ```ts config-catalog
-/** Goals Space binding, dashboard limits, the signal radar, the editor under `automations`, and the owner-only app center. */
-export type PluginConfig = GoalsConfig & DashboardsConfig & SignalsControllerConfig & AutomationsControllerConfig
-  & AppCenterControllerConfig
+/** Goals Space binding, dashboard limits, the editor under `automations`, and the owner-only app center. */
+export type PluginConfig = GoalsConfig & DashboardsConfig & AutomationsControllerConfig & AppCenterControllerConfig
 
 /** Goals configuration after validation. Objectives have no per-record Space identity. */
 export interface GoalsConfig {
@@ -1449,14 +1448,6 @@ export interface DashboardsConfig {
   readonly maxSources: number
   /** Most readable tasks aggregated into one response. */
   readonly taskSampleLimit: number
-  /** Most stories copied into one signal-radar card. */
-  readonly storySampleLimit: number
-}
-
-/** Plugin configuration of this controller after defaults are applied. */
-export interface SignalsControllerConfig {
-  /** Signal radar tunables. */
-  readonly signals: SignalsConfig
 }
 
 /** Plugin configuration of this controller after defaults are applied. */
@@ -1469,20 +1460,6 @@ export interface AutomationsControllerConfig {
 export interface AppCenterControllerConfig {
   /** App center limits and live lists. */
   readonly appCenter: AppCenterSection
-}
-
-/** Tunables of the signal radar, set under `signals` in the plugin configuration. */
-export interface SignalsConfig {
-  /** Space whose active human members may read this Host's signal stories. */
-  spaceId: string
-  /** Length of the radar window in days, counted back from now by a story's last activity. */
-  windowDays: number
-  /** Most stories returned by one call. */
-  storyLimit: number
-  /** Most signals previewed under one story. */
-  signalPreviewLimit: number
-  /** Most inbox items scanned per call to find proposals that cite stories. */
-  inboxScanLimit: number
 }
 
 /** Counts and the Space binding of the editor. */
@@ -1774,7 +1751,7 @@ export type Config = CuaConfig
 ## `@moonweaveai/dsh-experimental-duty`
 
 - `inject`: `storageDomain` · `residents` · `residentTriage` · `sessions` · `sessionPersistence`
-- `source`: [`packages/experimental/duty/src/index.ts:58`](../packages/experimental/duty/src/index.ts)
+- `source`: [`packages/experimental/duty/src/index.ts:59`](../packages/experimental/duty/src/index.ts)
 
 ```ts config-catalog
 /** Configuration schema for the duty admission plugin. */
@@ -2348,70 +2325,6 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-rituals -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-signals -->
-<a id="moonweaveaidsh-experimental-signals"></a>
-
-## `@moonweaveai/dsh-experimental-signals`
-
-- `inject`: `storageDomain` · `duties` · `residents`
-- `source`: [`packages/experimental/signals/src/index.ts:55`](../packages/experimental/signals/src/index.ts)
-
-```ts config-catalog
-/** Deployment settings. Every field is a tunable with a validated default. */
-export interface Config {
-  /** Hours. A story's published-time span cannot grow past this. */
-  storyWindowHours: number
-  /** Days of other stories that reduce novelty. */
-  noveltyWindowDays: number
-  /** Stories at or above this relevance are delivered to matching watch duties. */
-  relevanceThreshold: number
-  /**
-   * Minimum overlap coefficient against a story's anchor entities.
-   * `1` means the smaller entity set is contained in the larger one.
-   */
-  entityOverlapMin: number
-  /** Minimum cosine of the local token embedding. */
-  embeddingSimilarityMin: number
-  /** Width of the local token-hash embedding. Changing it rebuilds centroids as signals join. */
-  embeddingDimensions: number
-  /** Flattened body cap, in code points. */
-  maxBodyChars: number
-  /** Flattened title cap, in code points. */
-  maxTitleChars: number
-  /** Raw title-plus-body cap, in code points. Larger items are rejected. */
-  maxSignalChars: number
-  /** URL cap, in code points. */
-  maxUrlChars: number
-  /** Dedupe key cap. Longer keys are stored as a sha256 digest. */
-  maxDedupeChars: number
-  /** Most entity tags stored on a signal or story. */
-  maxEntities: number
-  /** Most signal ids stored on one story. Further matches increment `overflow` and are not stored. */
-  maxSignalsPerStory: number
-  /** Maximum records from one source in a story. */
-  maxSignalsPerSource: number
-  /** Maximum retained stories; oldest stories are evicted with their signals. */
-  maxStories: number
-  /** Maximum stored signals, including unattached records. */
-  maxSignals: number
-  /** Source string cap, in code points. */
-  maxSourceChars: number
-  /** Credibility used when `sourceCredibility` has no row for a source. */
-  defaultCredibility: number
-  /** Exact source string to credibility weight, in `[0, 1]`. */
-  sourceCredibility: SourceCredibility[]
-}
-
-/** One credibility row in {@link Config.sourceCredibility}. */
-export interface SourceCredibility {
-  /** Exact source string the weight applies to. */
-  source: string
-  /** Credibility weight in `[0, 1]`. */
-  weight: number
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/dsh-experimental-signals -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/dsh-experimental-space-chat -->
 <a id="moonweaveaidsh-experimental-space-chat"></a>

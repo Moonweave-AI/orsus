@@ -1,5 +1,5 @@
 ---
-description: "实验性组合包：在 Web 或 Desktop profile 上挂载组织系统，包括常驻 agent、组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、预算、Space 聊天，以及目前能激活的 Web 页面。"
+description: "实验性组合包：在 Web 或 Desktop profile 上挂载组织系统，包括常驻 agent、组织、人力、职责、目标、任务市场、例行仪式、自动化、预算、Space 聊天，以及目前能激活的 Web 页面。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、Space 聊天、A2A，以及人力与总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板、目标、仪表盘、信号和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
+`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力、职责、目标、任务市场、例行仪式、自动化、Space 聊天、A2A，以及人力与总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板、目标、仪表盘和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
 
 ## 目录
 
@@ -63,7 +63,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 | `resident`、`autonomy`、`human-inbox`、`memory-sqlite`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行，保持不变 | 常驻 agent、记忆、人工审批和档案控制器。 |
 | `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；需求单、试用期、记分卡和离职。人力服务使用所选岗位模板在已绑定 Space 中创建获批的常驻成员。获批后，离职流程交接未完成的工作、创建由所有者审阅的私有草稿、撤销访问权限并归档成员。限制：每周 2 次雇用，每个圈子 12 名成员。 |
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
-| `objectives`、`task-market`、`signals` | [`objectives`](../objectives/README.zh.md)、[`task-market`](../task-market/README.zh.md)、[`signals`](../signals/README.zh.md) | 共享目标、投标与授予，以及带提案的故事聚类。 |
+| `objectives`、`task-market` | [`objectives`](../objectives/README.zh.md)、[`task-market`](../task-market/README.zh.md) | 共享目标，以及投标与授予。 |
 | `rituals`、`automations` | [`rituals`](../rituals/README.zh.md)、[`automations`](../automations/README.zh.md) | 站会与回顾；不允许任何 HTTP 主机的规则。 |
 | `budget`、`agent-bus`、`space-chat`、`a2a` | [`budget`](../budget/README.zh.md)、[`agent-bus`](../agent-bus/README.zh.md)、[`space-chat`](../space-chat/README.zh.md)、[`a2a`](../a2a/README.zh.md) | 花费账本与熔断、有界的常驻 agent 消息（6 跳，每对每小时 30 条）、Space 频道，以及没有服务端、调用方或对端的 A2A 客户端。 |
 | `watchdog` | [`watchdog`](../watchdog/README.zh.md) | 独立监视器的 Host 侧；没有 `DSH_WATCHDOG_TOKEN` 时关闭。 |
@@ -75,7 +75,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 
 ### Web 页面
 
-在当前树上，侧栏导航新增主页、收件箱、计划页和聊天行，以及由组织架构、常驻成员和编制组成的「组织」分组。组织绑定到 Space 后，目标、信号和仪表盘归入「洞察」分组，自动化和应用中心也会出现。项目与任务、定时任务位于「工作」分组。导航与工作区和会话列表按 7:13 划分侧栏，详见 [`ui-sidebar`](../../client/ui-sidebar/README.zh.md)。
+在当前树上，侧栏导航新增主页、收件箱、计划页和聊天行，以及由组织架构、常驻成员和编制组成的「组织」分组。组织绑定到 Space 后，目标和仪表盘归入「洞察」分组，自动化和应用中心也会出现。项目与任务、定时任务位于「工作」分组。导航与工作区和会话列表按 7:13 划分侧栏，详见 [`ui-sidebar`](../../client/ui-sidebar/README.zh.md)。
 
 -----
 

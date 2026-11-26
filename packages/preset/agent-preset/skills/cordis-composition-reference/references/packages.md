@@ -204,7 +204,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-client-ui-claude-code-mods` | no | Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge |
 | `@moonweaveai/dsh-experimental-client-ui-command-palette` | no | Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions |
 | `@moonweaveai/dsh-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
-| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page, dashboards, signal radar, an automation editor, and an owner-only app center for MCP policy and external field ownership |
+| `@moonweaveai/dsh-experimental-client-ui-goals-dashboards` | yes | Web Goals page, dashboards, an automation editor, and an owner-only app center for MCP policy and external field ownership |
 | `@moonweaveai/dsh-experimental-client-ui-home-inbox` | yes | Web Home, Inbox, and Planner: today's tasks, inbox decisions, and time blocks stored as two date properties |
 | `@moonweaveai/dsh-experimental-client-ui-knowledge` | yes | Command-palette knowledge questions with citations the asker can read |
 | `@moonweaveai/dsh-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
@@ -228,7 +228,6 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/dsh-experimental-resident-profile-controller` | no | Host controller for resident profiles, memory corrections, and charter drafts |
 | `@moonweaveai/dsh-experimental-rituals` | yes | Ritual templates and scheduling: stand-up, weekly and monthly review, sprint, war room, and retrospective |
 | `@moonweaveai/dsh-experimental-session-inspector` | no | Experimental virtualized Session log and live Chat group/node inspectors |
-| `@moonweaveai/dsh-experimental-signals` | yes | Signal pipeline: normalize feed, message, and webhook inputs into clustered, scored stories |
 | `@moonweaveai/dsh-experimental-space-chat` | yes | Chat channels, resident chat delivery, bus projection, and card actions that write back to the agent bus |
 | `@moonweaveai/dsh-experimental-space-peer-auth` | yes | Space-authenticated Connection peers for resident profile RPCs |
 | `@moonweaveai/dsh-experimental-speech-to-text` | yes | Experimental speech recognition with independently selectable providers |

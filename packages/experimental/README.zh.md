@@ -67,13 +67,13 @@ kind: "package-group"
 | [`space-peer-auth`](space-peer-auth/README.zh.md) | 为常驻成员档案 RPC 绑定 Space 登录 | — |
 | [`resident-profile-controller`](resident-profile-controller/README.zh.md) | 基于 Space 认证的常驻成员档案、记忆更正与章程草案 Host 控制器 | `ctx.residentProfile` |
 | [`org-profile`](org-profile/README.zh.md) | 常驻 agent、长期记忆、章程与记忆工具及档案控制器组合包 | — |
-| [`org-system-profile`](org-system-profile/README.zh.md) | 组织系统组合包：常驻 agent、组织、人力、职责、目标、任务市场、信号、例行仪式、自动化、预算、Space 聊天，以及目前能激活的 Web 页面 | — |
+| [`org-system-profile`](org-system-profile/README.zh.md) | 组织系统组合包：常驻 agent、组织、人力、职责、目标、任务市场、例行仪式、自动化、预算、Space 聊天，以及目前能激活的 Web 页面 | — |
 | [`watchdog`](watchdog/README.zh.md) | 针对存活、卡住的轮次、重复调用与花费的独立监视器及受限 Host 控制接口 | `ctx.watchdog` |
 | [`watchdog-profile`](watchdog-profile/README.zh.md) | 把 watchdog 监视器作为独立 `dsh` 进程运行的 profile 层 | — |
 | [`client-ui-agent-team`](client-ui-agent-team/README.zh.md) | Web Team roster、任务板与 teammate 导航 | — |
 | [`client-ui-resident`](client-ui-resident/README.zh.md) | 常驻智能体的档案与记忆页：章程、职责、自主权矩阵、线程、事实、更正和章程草稿 | — |
 | [`client-ui-home-inbox`](client-ui-home-inbox/README.zh.md) | 首页：到期任务、等待决定的事项、最新简报，以及常驻智能体状态和每日预算 | — |
-| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 仪表盘页面（每次阅读都按查看者当前权限重检卡片），以及信号雷达：本周故事、相关度构成、路由到的常驻智能体和提案状态 | `ctx.dashboardPage`、`ctx.signalsPage` |
+| [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 仪表盘页面（每次阅读都按查看者当前权限重检卡片） | `ctx.dashboardPage` |
 | [`client-ui-org`](client-ui-org/README.zh.md) | 组织图：圈子、成员、角色、心跳、自主权，以及常驻智能体档案入口 | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 目标树、按类型显示的关键结果进度、负责人身份和数值历史 | — |
 | [`client-ui-goals-dashboards`](client-ui-goals-dashboards/README.zh.md) | 自动化编辑器：触发、扁平条件和动作，对一条示例记录做干运行，以及运行记录 | `ctx.automationsPage` |
@@ -95,7 +95,6 @@ kind: "package-group"
 | [`workforce`](workforce/README.zh.md) | 常驻成员生命周期状态机、需求单与所有者审批防护 | `ctx.workforce` |
 | [`tool-workforce`](tool-workforce/README.zh.md) | 供模型起草需求单、提议离职并读取劳动力状态的工具 | 在 `ctx.tools` 上注册工具；使用 `ctx.workforce` |
 | [`rituals`](rituals/README.zh.md) | 仪式模板与调度：站会、周会、月会、迭代、作战室与复盘 | `ctx.rituals` |
-| [`signals`](signals/README.zh.md) | 信号管道：把信息流、消息、webhook、Space 与 A2A 输入归一成聚类并打分的故事 | `ctx.signals` |
 | [`objectives`](objectives/README.zh.md) | 目标树：北极星、目标与关键结果，关键结果的取值跟随绑定的记录 | `ctx.objectives` |
 | [`automations`](automations/README.zh.md) | Space 自动化引擎：触发器、条件，以及数据、智能体和外部动作，分派时重新校验授权人 | `ctx.automations` |
 | [`a2a`](a2a/README.zh.md) | 基于智能体总线的 A2A v1.0 适配器：Agent Card、SendMessage、GetTask、CancelTask、ListTasks，以及调用外部智能体的客户端 | `ctx.a2aPeers` |

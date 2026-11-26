@@ -36,7 +36,8 @@ function localInstant(date: string, time: string, previous: number): number {
  * @param fields - the date, times, and optional explicit end date.
  * @returns the local end date, or an empty value until the start date is available.
  */
-export function blockEndDate({ date, start, end, endDate }: BlockTimeFields): string {
+export function blockEndDate(fields: BlockTimeFields): string {
+  const { date, start, end, endDate } = fields
   if (endDate !== undefined) return endDate
   if (date === '' || end === '' || end >= start) return date
   const midnight = new Date(`${date}T00:00`)

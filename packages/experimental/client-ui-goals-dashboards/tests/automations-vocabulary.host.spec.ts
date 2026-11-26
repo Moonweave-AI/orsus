@@ -1,14 +1,17 @@
-/** The editor offers the same kinds the engine stores. */
+/** The editor offers the engine kinds without the retired one. */
 import { describe, expect, it } from 'vitest'
 import { ACTION_KINDS as engineActions, HTTP_METHODS as engineMethods, MEMBER_FIELDS as engineMembers, PROPERTY_OPS as engineOps, TRIGGER_KINDS as engineTriggers } from '@moonweaveai/dsh-experimental-automations/types'
 import {
-  ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, HTTP_METHODS, MEMBER_FIELDS, PROPERTY_OPS, TRIGGER_FIELDS, TRIGGER_KINDS,
+  ACTION_FIELDS, ACTION_KINDS, CONDITION_FIELDS, HTTP_METHODS, MEMBER_FIELDS, PROPERTY_OPS, RETIRED_TRIGGER_KIND,
+  TRIGGER_FIELDS, TRIGGER_KINDS,
   fieldsFor, knownKind,
 } from '../src/automations/vocabulary.ts'
 
 describe('automation editor vocabulary', () => {
-  it('matches the engine kinds and returns no fields for an unknown kind', () => {
-    expect([...TRIGGER_KINDS]).toEqual([...engineTriggers])
+  it('matches the engine kinds apart from the retired trigger and returns no fields for an unknown kind', () => {
+    expect([...TRIGGER_KINDS]).toEqual(engineTriggers.filter(kind => kind !== RETIRED_TRIGGER_KIND))
+    expect(engineTriggers).toContain(RETIRED_TRIGGER_KIND)
+    expect(knownKind(TRIGGER_KINDS, RETIRED_TRIGGER_KIND)).toBe(false)
     expect([...ACTION_KINDS]).toEqual([...engineActions])
     expect([...PROPERTY_OPS]).toEqual([...engineOps])
     expect([...MEMBER_FIELDS]).toEqual([...engineMembers])

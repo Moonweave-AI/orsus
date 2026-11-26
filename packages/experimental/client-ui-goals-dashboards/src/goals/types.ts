@@ -41,8 +41,6 @@ export interface GoalsNode {
   /** Display name of the human owner when provided by the Space registry. */
   readonly ownerName?: string
   readonly progress: number
-  /** Number of visible signal stories linked as risks. */
-  readonly signalRiskCount?: number
   readonly keyResults: readonly GoalsKeyResult[]
   readonly children: readonly GoalsNode[]
 }

@@ -482,8 +482,8 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
   }
 
   /** @inheritDoc */
-  roleTitles(id: ResidentId): readonly string[] | undefined {
-    return this.threadOps.roleTitles(id)
+  roleTitles(residentId: ResidentId): readonly string[] | undefined {
+    return this.threadOps.roleTitles(residentId)
   }
 
   /**

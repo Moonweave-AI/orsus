@@ -62,13 +62,7 @@ export class GoalsController extends TypertRemoteService {
     const canCreate = this.canWrite(member)
     const viewer = canCreate ? member.principalId : undefined
     const northStar = this.ctx.objectives.northStar()
-    const signalRisks = new Map<string, number>()
-    const preferences = this.ctx.get('signalRadarPreferences')
-    for (const [, risk] of preferences?.table('risks').entries() ?? []) {
-      signal.throwIfAborted()
-      if (risk.spaceId === member.spaceId) signalRisks.set(risk.objectiveId, (signalRisks.get(risk.objectiveId) ?? 0) + 1)
-    }
-    const roots = this.ctx.objectives.tree().map(node => project(node, signal, viewer, signalRisks, principal =>
+    const roots = this.ctx.objectives.tree().map(node => project(node, signal, viewer, principal =>
       this.ctx.spaceRegistry.getPrincipal(principal)?.displayName))
     signal.throwIfAborted()
     return {
@@ -418,17 +412,15 @@ function validValue(value: unknown): value is number {
 }
 
 
-function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | undefined, risks: ReadonlyMap<string, number>,
+function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | undefined,
   humanName: (principal: string) => string | undefined): GoalsNode {
   signal.throwIfAborted()
   const { objective, progress, keyResults, children } = node
   const owned = objective.owner.kind === 'human' && objective.owner.principal === viewer
     && (objective.state === 'active' || objective.state === 'draft')
-  const signalRiskCount = risks.get(objective.id)
   const ownerName = objective.owner.kind === 'human' ? humanName(objective.owner.principal) : undefined
   return {
     id: objective.id,
-    ...(signalRiskCount === undefined ? {} : { signalRiskCount }),
     title: objective.title, owner: objective.owner, state: objective.state, period: objective.period, progress,
     ...(ownerName === undefined ? {} : { ownerName }),
     ...(objective.confidence === undefined ? {} : { confidence: objective.confidence }),
@@ -439,6 +431,6 @@ function project(node: ObjectiveNode, signal: AbortSignal, viewer: string | unde
       ...(owned && row.setBy.kind === 'human' && row.setBy.principal === viewer ? { removable: true } : {}),
       history: row.history.map(({ at, value, state, note }) => ({ at, value, state, ...(note === undefined ? {} : { note }) })),
     })),
-    children: children.map(child => project(child, signal, viewer, risks, humanName)),
+    children: children.map(child => project(child, signal, viewer, humanName)),
   }
 }

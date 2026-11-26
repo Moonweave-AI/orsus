@@ -87,7 +87,6 @@ describe('organization system profile bundle', () => {
     before('agent-bus', 'task-market')
     before('agent-bus', 'space-chat')
     before('duty', 'rituals')
-    before('duty', 'signals')
     before('duty', 'automations')
     before('workforce', 'tool-workforce')
     before('agent-bus', 'tool-agent-bus')

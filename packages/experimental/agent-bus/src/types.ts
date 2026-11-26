@@ -64,7 +64,7 @@ export type BusPriority = (typeof BUS_PRIORITIES)[number]
 /** Every reference kind an envelope can cite. */
 export const BUS_REF_KINDS = ['task', 'page', 'signal'] as const
 
-/** A task, page revision, or signal an envelope points at. */
+/** A task, page revision, or signal an envelope points at. `signal` is kept for stored envelopes; no tool offers it. */
 export interface BusRef {
   readonly kind: (typeof BUS_REF_KINDS)[number]
   readonly id: string

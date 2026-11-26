@@ -29,10 +29,6 @@
     "src/automations/vocabulary.ts",
     "src/goals/controller.ts",
     "src/goals/types.ts",
-    "src/signals/controller.ts",
-    "src/signals/preferences.ts",
-    "src/signals/types.ts",
-    "src/signals/visibility.ts",
     "src/app-center/authority.ts",
     "src/app-center/classify.ts",
     "src/app-center/controller.ts",
@@ -54,16 +50,12 @@
     { "path": "../../util/values" },
     { "path": "../../workspace/space" },
     { "path": "../automations" },
-    { "path": "../human-inbox" },
     { "path": "../objectives" },
     { "path": "../resident" },
-    { "path": "../signals" },
     { "path": "../space-peer-auth/tsconfig.host.json" },
     { "path": "../workforce" },
     { "path": "../autonomy" },
     { "path": "../../settings/settings" },
-    { "path": "../../storage/storage-domain" },
-    { "path": "../budget" },
-    { "path": "../../api/space-controller" }
+    { "path": "../budget" }
   ]
 }

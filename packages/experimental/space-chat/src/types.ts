@@ -57,7 +57,10 @@ export interface ChannelScope {
 /** Every chat reference kind. */
 export const CHAT_REF_KINDS = ['task', 'page', 'signal', 'message'] as const
 
-/** A task, page, signal, or message a chat message points at. */
+/**
+ * A task, page, signal, or message a chat message points at. Nothing creates `signal` references; stored
+ * messages and bus threads that hold one stay readable, and the reference opens nothing.
+ */
 export interface ChatRef {
   readonly kind: (typeof CHAT_REF_KINDS)[number]
   readonly id: string
@@ -289,7 +292,7 @@ export interface SpaceChatService {
    * @throws SpaceChatError `channel-not-found` when the channel is unknown.
    * @throws SpaceChatError `not-member` when the author is not in the channel.
    * @throws SpaceChatError `content-invalid` when text, files, and content references are all absent.
-   * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` ref is supplied.
+   * @throws SpaceChatError `refs-invalid` when a reference id is blank or a `task` or `signal` ref is supplied.
    */
   postMessage(author: MemberRef, request: PostMessageRequest): Promise<PostedChat>
 

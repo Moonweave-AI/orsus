@@ -60,12 +60,6 @@ export function cards(): readonly DashboardCardView[] {
     },
     { id: 'staff-down', title: 'Staff down', kind: 'workforce', status: 'unavailable', counts: [] },
     {
-      id: 'radar', title: 'Radar', kind: 'signal-radar', status: 'ok', truncated: true,
-      stories: [{ id: 's', title: 'Story', relevance: 1, cosine: 0.5, credibility: 0.2, novelty: 0.1, routedResidents: ['resident'] }],
-    },
-    { id: 'radar-open', title: 'Radar open', kind: 'signal-radar', status: 'ok', truncated: false, stories: [] },
-    { id: 'radar-down', title: 'Radar down', kind: 'signal-radar', status: 'unavailable', truncated: false, stories: [] },
-    {
       id: 'sum', title: 'Summary', kind: 'agent-summary', body: 'Shipped the work.', authorId: 'ada', authorName: 'Ada', generatedAt: at,
       sources: [
         { id: 'shown', access: 'visible', title: 'Shown' },

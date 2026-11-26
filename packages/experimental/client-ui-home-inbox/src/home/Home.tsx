@@ -12,10 +12,10 @@ import css from './Home.module.css'
 import { useFormatLocale, type FormatLocale } from '../client/format-locale.ts'
 import type { PlannerPort } from '../planner/port.ts'
 import type { PlannerBlock } from '../planner/types.ts'
-import type { HomeGoal, HomeGoalsPort, HomeRadar } from './supplements.ts'
+import type { HomeGoal, HomeGoalsPort } from './supplements.ts'
 import type { InboxPort } from '../inbox/port.ts'
 import { budgetBar, failureMessage, formatAmount, formatDay, formatTime, formatUsd, type FailureMessage, type HomeTranslate } from './model.ts'
-import type { HomePort, HomeSignalsPort } from './port.ts'
+import type { HomePort } from './port.ts'
 import type { HomeAwaitingItem, HomeCaptureResult, HomeDueTask, HomeResident, HomeSetupProgress, HomeView, ResidentHeartbeat } from './types.ts'
 
 /** Port supplied by the registration owner. */
@@ -26,8 +26,6 @@ export interface HomeInjected {
   readonly formatLocale?: FormatLocale | undefined
   /** Optional Inbox actions available on the same member connection. */
   readonly inbox?: InboxPort | undefined
-  /** Optional signal radar on the same member connection. */
-  readonly signals?: HomeSignalsPort | undefined
   /** List the signed-in member's Planner blocks. */
   readonly planner?: Pick<PlannerPort, 'listBlocks'> | undefined
   /** Read the Space's visible objectives. */
@@ -41,7 +39,7 @@ export interface HomeInjected {
   /** Open the captured task against its owning Space through authorized navigation. */
   readonly openTask?: ((spaceId: string, pageId: string, signal?: AbortSignal) => Promise<void>) | undefined
   /** Open the corresponding registered workspace panel. */
-  readonly openPanel?: ((id: 'inbox' | 'planner' | 'signals' | 'goals' | 'workforce' | 'dashboards') => void) | undefined
+  readonly openPanel?: ((id: 'inbox' | 'planner' | 'goals' | 'workforce' | 'dashboards') => void) | undefined
   /** Start the corresponding Space setup action. */
   readonly setupActions?: Readonly<Partial<Record<Exclude<keyof HomeSetupProgress, 'task'>, () => void>>> | undefined
   /** Open the specified item in Inbox. */
@@ -74,10 +72,9 @@ const DOT: Readonly<Record<ResidentHeartbeat, StateDotState>> = { running: 'done
  * @param props - the Remote port and the translator.
  * @returns the page, a loading skeleton, or a retryable first-load error.
  */
-export function Home({ port, signals, planner, goals, t, formatLocale, accessSignal, ...actions }: HomeProps): ReactNode {
+export function Home({ port, planner, goals, t, formatLocale, accessSignal, ...actions }: HomeProps): ReactNode {
   const locale = useFormatLocale(formatLocale)
   const [load, setLoad] = useState<Load>({ status: 'loading' })
-  const [radar, setRadar] = useState<HomeRadar>()
   const [calendar, setCalendar] = useState<readonly PlannerBlock[]>()
   const [objectives, setObjectives] = useState<readonly HomeGoal[]>()
   const [attempt, setAttempt] = useState(0)
@@ -105,7 +102,6 @@ export function Home({ port, signals, planner, goals, t, formatLocale, accessSig
         checklistRequest.current?.abort()
         setSavingChecklist(false)
         setChecklistFailed(false)
-        setRadar(undefined)
         setCalendar(undefined)
         setObjectives(undefined)
         setLoad({ status: 'failed', message: key, refreshing: false })
@@ -131,13 +127,12 @@ export function Home({ port, signals, planner, goals, t, formatLocale, accessSig
     if (signal.aborted) return
     supplementalRead.current = controller
     const reads = [
-      signals?.listStories({}, signal).then((result) => { if (!signal.aborted && result.ok) setRadar(result.value) }),
       planner?.listBlocks?.(signal).then((result) => { if (!signal.aborted && result.ok) setCalendar(result.value) }),
       goals?.getTree(signal).then((result) => { if (!signal.aborted && result.ok) setObjectives(result.value.roots) }),
     ]
     void Promise.allSettled(reads)
     return () => { controller.abort(); supplementalRead.current = undefined }
-  }, [signals, planner, goals, attempt, accessSignal])
+  }, [planner, goals, attempt, accessSignal])
 
   useEffect(() => () => { checklistRequest.current?.abort() }, [])
   const submitChecklist = async (dismissed: boolean): Promise<void> => {
@@ -173,7 +168,7 @@ export function Home({ port, signals, planner, goals, t, formatLocale, accessSig
       <div className={css.page}>
         <div className={css.loading} role="status" aria-label={t('page.loading')}>
           <Skeleton height={56} radius={14} />
-          <div className={css.skeletonMetrics}>{[0, 1, 2, 3].map(index => <Skeleton key={index} height={132} radius={12} />)}</div>
+          <div className={css.skeletonMetrics}>{[0, 1, 2].map(index => <Skeleton key={index} height={132} radius={12} />)}</div>
           <div className={css.skeletonCards}>{[0, 1].map(index => <Skeleton key={index} height={260} radius={12} />)}</div>
         </div>
       </div>
@@ -192,18 +187,17 @@ export function Home({ port, signals, planner, goals, t, formatLocale, accessSig
     )
   }
   return (
-    <Loaded load={load} radar={radar} calendar={calendar} objectives={objectives} locale={locale}
+    <Loaded load={load} calendar={calendar} objectives={objectives} locale={locale}
       t={t} reload={reload} captureTask={bindHomeCapture(port, t)} accessSignal={accessSignal}
       setChecklist={setChecklist} savingChecklist={savingChecklist} checklistFailed={checklistFailed} {...actions} />
   )
 }
 
 function Loaded({
-  load, radar, calendar, objectives, locale, t, reload, accessSignal, newTask, captureTask, openPanel, openInboxItem, onInboxChanged,
+  load, calendar, objectives, locale, t, reload, accessSignal, newTask, captureTask, openPanel, openInboxItem, onInboxChanged,
   taskLink, openTask, inbox, ask, setupActions, setChecklist, savingChecklist, checklistFailed,
-}: Omit<HomeInjected, 'port' | 'signals' | 'formatLocale'> & {
+}: Omit<HomeInjected, 'port' | 'formatLocale'> & {
   readonly load: Ready
-  readonly radar: HomeRadar | undefined
   readonly calendar: readonly PlannerBlock[] | undefined
   readonly locale: string | undefined
   readonly objectives: readonly HomeGoal[] | undefined
@@ -249,7 +243,6 @@ function Loaded({
   const overdue = view.dueTasks.filter(task => task.overdue).length
   const working = view.residents.filter(resident => resident.heartbeat === 'running')
   const activeAgents = working.length
-  const newSignals = radar?.newToday
   const calendarDate = new Date(view.generatedAt)
   calendarDate.setHours(0, 0, 0, 0)
   const nextDate = new Date(calendarDate)
@@ -265,8 +258,8 @@ function Loaded({
   const remaining = Math.max(0, view.awaitingTotal - (view.awaiting.length - awaiting.length))
   const dueCount = view.dueWeek?.total ?? view.dueTasks.length
   const populated = remaining > 0 || dueCount > 0 || view.residents.length > 0 || brief !== undefined
-    || blocks.length > 0 || proposals > 0 || (objectives?.length ?? 0) > 0 || (radar?.stories?.length ?? 0) > 0
-    || (newSignals ?? 0) > 0 || (view.setup !== undefined && Object.values(view.setup).some(Boolean))
+    || blocks.length > 0 || proposals > 0 || (objectives?.length ?? 0) > 0
+    || (view.setup !== undefined && Object.values(view.setup).some(Boolean))
   const observedNeeds = view.awaitingTotal === view.awaiting.length
     ? countsOnDays(awaiting.map(item => item.createdAt), calendarDate, -6, 7) : undefined
   const hostDayStart = activity?.days.at(-1)?.dayStart ?? calendarDate.getTime()
@@ -275,12 +268,6 @@ function Loaded({
       && item.createdAt >= hostDayStart && item.createdAt <= view.generatedAt).length)
   const observedDue = view.dueWeek?.counts ?? countsOnDays(view.dueTasks.map(task => task.dueAt), calendarDate, -3, 7)
   const observedActivity = activity?.truncated ? undefined : activity?.days.map(day => day.activations)
-  const observedSignals = radar?.stories === undefined || radar.truncated === true ? undefined
-    : countsOnDays(radar.stories.map(story => story.firstSeen).filter(seenAt => seenAt <= view.generatedAt), calendarDate, -6, 7)
-  const recentSignalStart = new Date(calendarDate)
-  recentSignalStart.setDate(recentSignalStart.getDate() - 2)
-  const recentSignalCount = observedSignals === undefined || radar?.since === undefined || radar.since > recentSignalStart.getTime()
-    ? undefined : observedSignals.slice(-3).reduce((total, count) => total + count, 0)
 
   useEffect(() => () => { decision.current?.abort(); captureRequest.current?.abort(); captureNavigation.current?.abort() }, [])
   const focusCapture = useCallback(() => {
@@ -469,7 +456,6 @@ function Loaded({
             } trend={observedNeeds} onOpen={openPanel && (() => openPanel('inbox'))} />
             <Metric label={t('today.tasks')} value={dueCount} subtitle={t(view.dueWeek === undefined ? 'today.duePeriod' : 'today.dueWeek')} trend={observedDue} onOpen={openPanel && (() => openPanel('planner'))} />
             <Metric label={t('today.activeAgents')} value={activeAgents} subtitle={t('today.totalAgents', { count: view.residents.length })} trend={observedActivity} onOpen={openPanel && (() => openPanel('workforce'))} />
-            <Metric label={t('today.newSignals')} value={recentSignalCount ?? newSignals ?? t('today.metricUnavailable')} subtitle={t(recentSignalCount === undefined ? 'today.signalPeriod' : 'today.signalRecent')} trend={observedSignals} onOpen={openPanel && (() => openPanel('signals'))} />
           </dl>}
           <section className={css.block} data-span="2" aria-labelledby="home-decisions">
             <div className={css.sectionHead}>
@@ -542,17 +528,6 @@ function Loaded({
             </div>
             {objectives.length === 0 ? <EmptyState compact illustration="goals" title={t('goals.empty')} body={t('goals.emptyBody')} /> :
               <GoalSummary goals={objectives} t={t} />}
-          </section>}
-          {radar !== undefined && <section className={css.block} aria-labelledby="home-signals">
-            <div className={css.sectionHead}><div><h2 id="home-signals">{t('signals.title')}</h2></div>
-              {openPanel && <Tooltip label={t('signals.open')}><Button variant="ghost" size="sm" aria-label={t('signals.open')} onClick={() => openPanel('signals')}><IconChevronRightOutlineRegular size={14} /></Button></Tooltip>}
-            </div>
-            {!radar.stories?.length ? <EmptyState compact illustration="signals" title={t('signals.empty')} body={t('signals.emptyBody')} /> :
-              <ul className={css.signalList}>{radar.stories.slice(0, 3).map(story => <li key={story.id}>
-                <IconSparkleRegular size={14} />
-                <div>{openPanel ? <button type="button" className={css.taskTitle} onClick={() => openPanel('signals')}>{story.title}</button> : story.title}
-                  <p className={css.sub}>{story.sources[0]} {t('signals.relevance', { percent: Math.round(story.score.relevance * 100) })}</p></div>
-              </li>)}</ul>}
           </section>}
           {spend.some(day => day.value > 0) && <section className={css.cost} aria-labelledby="home-cost">
             <div className={css.sectionHead}>

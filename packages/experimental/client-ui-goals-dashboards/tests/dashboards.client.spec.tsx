@@ -43,15 +43,15 @@ describe('dashboard reading', () => {
     expect(screen.queryByText('Secret')).toBeNull()
   })
 
-  it('renders card and story titles as plain text', () => {
+  it('renders card and task titles as plain text', () => {
     const title = '<img src=x onerror=alert(1)> javascript:alert(2)'
-    const storyTitle = '<svg onload=alert(3)>Story</svg>'
+    const taskTitle = '<svg onload=alert(3)>Task</svg>'
     const rendered = render(<DashboardCard card={{
-      kind: 'signal-radar', id: 'radar', title, status: 'ok', truncated: false,
-      stories: [{ id: 'story', title: storyTitle, relevance: 1, cosine: 1, credibility: 1, novelty: 1, routedResidents: [] }],
+      kind: 'task-list', id: 'tasks', title, truncated: false,
+      tasks: [{ id: 'task', title: taskTitle, status: 'running', assignee: null }],
     }} t={makeTranslate(en)} />)
     expect(screen.getByText(title)).toBeDefined()
-    expect(screen.getByText(storyTitle)).toBeDefined()
+    expect(screen.getByText(taskTitle)).toBeDefined()
     expect(rendered.container.querySelector('img, svg, a, [onerror], [onload]')).toBeNull()
   })
 

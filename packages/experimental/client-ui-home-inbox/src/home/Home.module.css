@@ -60,7 +60,8 @@ button.iconButton { padding: 0; width: 28px; height: 28px; flex: none; }
 .capture kbd { color: var(--dsx-text-3); font: var(--dsx-type-micro); }
 
 .bento, .facts, .skeletonMetrics, .skeletonCards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.facts { grid-column: 1 / -1; margin: 0; }
+.skeletonMetrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.facts { grid-column: 1 / -1; margin: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .metric { min-width: 0; min-height: 84px; }
 .metric dt { display: flex; align-items: center; gap: 6px; color: var(--dsx-text-2); font: var(--dsx-type-meta); }
 .metric dd { margin: 4px 0 0; font: var(--dsx-type-kpi); font-variant-numeric: tabular-nums; }
@@ -87,7 +88,7 @@ button.iconButton { padding: 0; width: 28px; height: 28px; flex: none; }
 .sectionHead p, .more, .sub, .time, .briefTime { margin: 0; color: var(--dsx-text-3); font: var(--dsx-type-meta); }
 .sectionHead button { flex: none; }
 
-.list, .timeline, .goalList, .signalList { list-style: none; padding: 0; margin: 0; }
+.list, .timeline, .goalList { list-style: none; padding: 0; margin: 0; }
 .list { padding-inline: 8px; }
 .row, .person { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 8px; border-radius: 10px; }
 .rowContent { min-width: 0; flex: 1; }
@@ -170,8 +171,6 @@ button.proposals { margin: 8px; background: var(--dsx-agent-soft); color: var(--
 .goalRing span { font: var(--dsx-type-meta); color: var(--dsx-text-3); }
 .goalList { width: 100%; }
 .goalList li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; overflow-wrap: anywhere; }
-.signalList li { display: flex; align-items: start; gap: 8px; padding: 8px; }
-.signalList li > svg { flex: none; color: var(--dsx-info); margin-top: 2px; }
 
 .checklist { display: flex; flex-direction: column; }
 .checklist:not([data-standalone]) { padding: 4px 0; border-radius: 12px; background: var(--dsx-raised); box-shadow: inset 0 0 0 1px var(--dsx-hairline); }

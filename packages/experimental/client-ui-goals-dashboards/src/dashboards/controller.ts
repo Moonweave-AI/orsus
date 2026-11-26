@@ -9,7 +9,6 @@ import type { VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-pe
 import type {} from '@moonweaveai/dsh-experimental-budget'
 import type { KeyResultView } from '@moonweaveai/dsh-experimental-objectives'
 import type {} from '@moonweaveai/dsh-experimental-resident'
-import type {} from '@moonweaveai/dsh-experimental-signals'
 import type {} from '@moonweaveai/dsh-experimental-workforce'
 import type {} from '@moonweaveai/dsh-space'
 import { contentReferenceLink } from '@moonweaveai/dsh-space/references'
@@ -21,11 +20,8 @@ import {
 } from './document.ts'
 import { summaryFacts } from './summary-facts.ts'
 import type { GoalsConfig } from '../goals/controller.ts'
-import type { SignalsControllerConfig } from '../signals/controller.ts'
-import { mutedRadarSources, radarKey } from '../signals/preferences.ts'
-import { SignalVisibility } from '../signals/visibility.ts'
 import { canServeLocalSpace, type LocalPageScope } from '../local-space.ts'
-import { canInheritSpaceAccess, goalHistoryPoints, objectivePoints, projectCards, taskStatusPoints, type GoalHistory, type ProjectInput, type ProjectObjective, type ProjectStory, type ProjectTask } from './project.ts'
+import { canInheritSpaceAccess, goalHistoryPoints, objectivePoints, projectCards, taskStatusPoints, type GoalHistory, type ProjectInput, type ProjectObjective, type ProjectTask } from './project.ts'
 import type { DashboardDocument, DashboardEditRequest, DashboardPageSummary, DashboardPulse, DashboardTrashRequest, DashboardView, RewriteRequest } from './types.ts'
 
 /** Dashboard tunables after validation. */
@@ -40,8 +36,6 @@ export interface DashboardsConfig {
   readonly maxSources: number
   /** Most readable tasks aggregated into one response. */
   readonly taskSampleLimit: number
-  /** Most stories copied into one signal-radar card. */
-  readonly storySampleLimit: number
 }
 
 /** Loader config. Absent fields use these defaults. */
@@ -51,23 +45,16 @@ export const Config = z.object({
   maxSummaryLength: z.number().step(1).min(1).max(20000).default(4000),
   maxSources: z.number().step(1).min(0).max(64).default(16),
   taskSampleLimit: z.number().step(1).min(1).max(2000).default(200),
-  storySampleLimit: z.number().step(1).min(1).max(200).default(20),
 })
 
 /** Host services this controller reads. It does not replace them. */
-export const inject = ['spaceRegistry', 'verifiedSpaceMember', 'objectives', 'signals', 'workforce', 'residents']
+export const inject = ['spaceRegistry', 'verifiedSpaceMember', 'objectives', 'workforce', 'residents']
 
 const PRINCIPAL_KINDS = new Set(['local-user', 'account', 'agent'])
 
 interface WorkforceCounts {
   readonly counts: readonly { readonly state: string; readonly count: number }[]
   readonly workforceStatus: 'ok' | 'unavailable'
-}
-
-interface StoryRows {
-  readonly stories: ProjectStory[]
-  readonly storiesTruncated: boolean
-  readonly storiesStatus: 'ok' | 'unavailable'
 }
 
 interface PageAccess {
@@ -88,21 +75,19 @@ interface ObjectiveBranch {
  */
 export class DashboardsController extends TypertRemoteService {
   static readonly inject = inject
-  private readonly visibility: SignalVisibility
 
   /**
-   * @param ctx - Host context with Space, objectives, signals, workforce, and residents.
-   * @param config - validated dashboard limits, objective Space binding, and signal-store Space binding.
+   * @param ctx - Host context with Space, objectives, workforce, and residents.
+   * @param config - validated dashboard limits and objective Space binding.
    */
-  constructor(ctx: Context, private readonly config: DashboardsConfig & GoalsConfig & SignalsControllerConfig & LocalPageScope) {
+  constructor(ctx: Context, private readonly config: DashboardsConfig & GoalsConfig & LocalPageScope) {
     super(ctx, 'dashboardPage')
-    this.visibility = new SignalVisibility(ctx, config.signals.spaceId)
   }
 
   /**
    * Aggregate current Space records and a bounded sample of readable rows for each drill-down.
    * @param signal - cancels the scans.
-   * @returns four live metrics for this member, with unavailable capabilities represented as null.
+   * @returns three live metrics for this member, with unavailable capabilities represented as null.
    */
   @Remote
   async pulse(signal: AbortSignal): Promise<DashboardPulse> {
@@ -121,7 +106,7 @@ export class DashboardsController extends TypertRemoteService {
       if (rows.length < this.config.taskSampleLimit) rows.push({ id: page.id, title: page.title, status: page.status })
     }
     return { tasks: { completed, open, total, rows }, spend: this.budgetPulse(member, signal),
-      goals: this.goalPulse(member, signal), signals: this.signalPulse(member, signal) }
+      goals: this.goalPulse(member, signal) }
   }
 
   private budgetPulse(member: VerifiedSpaceMember, signal: AbortSignal): DashboardPulse['spend'] {
@@ -155,9 +140,6 @@ export class DashboardsController extends TypertRemoteService {
     let total = 0
     let sum = 0
     let missingMeasurements = 0
-    let signalRisks = 0
-    const risks = this.ctx.get('signalRadarPreferences')?.table('risks')
-    const flagged = new Set([...(risks?.entries() ?? [])].flatMap(([, row]) => row.spaceId === member.spaceId ? [row.objectiveId] : []))
     while (branches.length > 0) {
       signal.throwIfAborted()
       const node = branches.pop()
@@ -167,40 +149,10 @@ export class DashboardsController extends TypertRemoteService {
       if (objective.state !== 'active' && objective.state !== 'achieved') continue
       total += 1
       sum += progress
-      if (objective.state === 'active') {
-        if (keyResults.some(result => result.state !== 'ok')) missingMeasurements += 1
-        if (flagged.has(objective.id)) signalRisks += 1
-      }
+      if (objective.state === 'active' && keyResults.some(result => result.state !== 'ok')) missingMeasurements += 1
       if (rows.length < this.config.taskSampleLimit) rows.push({ id: objective.id, title: objective.title, progress })
     }
-    return { total, progress: total === 0 ? null : sum / total, missingMeasurements, signalRisks, rows }
-  }
-
-  private signalPulse(member: VerifiedSpaceMember, signal: AbortSignal): DashboardPulse['signals'] {
-    const preferences = this.ctx.get('signalRadarPreferences')
-    if (preferences === undefined || this.visibility.denial(member) !== undefined) return null
-    const muted = mutedRadarSources(preferences, member.spaceId)
-    const dismissals = preferences.table('dismissals')
-    const links = preferences.table('links')
-    const since = Date.now() - this.config.signals.windowDays * 86_400_000
-    const rows = []
-    let urgent = 0
-    let total = 0
-    let converted = 0
-    for (const story of this.ctx.signals.stories()) {
-      signal.throwIfAborted()
-      if (story.lastSeen < since || dismissals.get(radarKey(member.spaceId, member.principalId, story.id))?.ignored === true) continue
-      const records = this.visibility.readable(story)
-      if (records === undefined || records.length > 0 && records.every(record => muted.has(record.source))) continue
-      const task = links.get(radarKey(member.spaceId, story.id))
-      const linked = task !== undefined && this.pageAccess(member, task.taskId).access === 'visible'
-      if (linked) converted += 1
-      else if (story.score.relevance >= 0.75) urgent += 1
-      total += 1
-      rows.push({ id: story.id, title: story.title, relevance: story.score.relevance })
-    }
-    rows.sort((left, right) => right.relevance - left.relevance || left.id.localeCompare(right.id))
-    return { urgent, total, converted, rows: rows.slice(0, this.config.storySampleLimit) }
+    return { total, progress: total === 0 ? null : sum / total, missingMeasurements, rows }
   }
 
   /**
@@ -505,20 +457,11 @@ export class DashboardsController extends TypertRemoteService {
   }
 
   private documentText(document: DashboardDocument): string {
-    let text: string
     try {
-      const encoded = JSON.stringify(document)
-      if (typeof encoded !== 'string') throw invalidDocument('json')
-      text = encoded
-    } catch (invalid: unknown) {
-      if (invalid instanceof RemoteError) throw invalid
-      if (invalid instanceof TypeError) throw invalidDocument('json')
-      throw invalid
-    }
-    try {
-      return serializeDashboardDocument(parseDashboardDocument(text, this.limits()), this.limits())
+      return serializeDashboardDocument(document, this.limits())
     } catch (invalid: unknown) {
       if (invalid instanceof DashboardDocumentError) throw invalidDocument(invalid.reason)
+      if (invalid instanceof TypeError) throw invalidDocument('json')
       throw invalid
     }
   }
@@ -535,7 +478,6 @@ export class DashboardsController extends TypertRemoteService {
     const tasks = this.tasks(member, signal)
     const objectives = this.objectives(member, signal, document.cards.some(card => card.kind === 'line' && card.source === 'goal-history'))
     const workforce = this.workforce(member, signal)
-    const stories = this.stories(member, signal)
     const registry = this.ctx.spaceRegistry
     const roster = new Map<string, string | undefined>(registry.listMembers(member.spaceId)
       .filter(row => row.status === 'active')
@@ -544,7 +486,6 @@ export class DashboardsController extends TypertRemoteService {
       tasks: tasks.tasks, tasksTruncated: tasks.truncated, sampledAt: Date.now(),
       ...objectives,
       workforce: workforce.counts, workforceStatus: workforce.workforceStatus,
-      stories: stories.stories, storiesTruncated: stories.storiesTruncated, storiesStatus: stories.storiesStatus,
       lanes: [...roster].map(([id, name]) => ({ id, name: name ?? id })),
       page: pageId => this.pageAccess(member, pageId),
       memberName: id => registry.getPrincipal(id)?.displayName ?? id,
@@ -605,30 +546,6 @@ export class DashboardsController extends TypertRemoteService {
     } catch (error: unknown) {
       if (isAbort(error)) throw error
       return { counts: [], workforceStatus: 'unavailable' }
-    }
-  }
-
-  private stories(member: VerifiedSpaceMember, signal: AbortSignal): StoryRows {
-    try {
-      signal.throwIfAborted()
-      if (this.visibility.denial(member) !== undefined) return { stories: [], storiesTruncated: false, storiesStatus: 'unavailable' }
-      const all = this.ctx.signals.stories().filter((story) => {
-        signal.throwIfAborted()
-        return this.visibility.readable(story) !== undefined
-      })
-      const limited = all.slice(0, this.config.storySampleLimit)
-      return {
-        storiesStatus: 'ok',
-        storiesTruncated: all.length > limited.length,
-        stories: limited.map(story => ({
-          id: story.id, title: story.title, relevance: story.score.relevance, cosine: story.score.cosine,
-          credibility: story.score.credibility, novelty: story.score.novelty,
-          routedResidents: this.visibility.routes(story, member).map(route => route.residentId),
-        })),
-      }
-    } catch (error: unknown) {
-      if (isAbort(error)) throw error
-      return { stories: [], storiesTruncated: false, storiesStatus: 'unavailable' }
     }
   }
 

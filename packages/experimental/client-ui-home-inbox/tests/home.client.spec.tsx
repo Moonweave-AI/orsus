@@ -66,7 +66,7 @@ it('keeps the authorized Home visible and disables writes while the local owner 
 })
 
 describe('reading', () => {
-  it('shows all four metrics and their observed trends in a populated Space', async () => {
+  it('shows all three metrics and their observed trends in a populated Space', async () => {
     const active = view({
       awaiting: [], awaitingTotal: 0, dueTasks: [], dueWeek: { total: 5, counts: [0, 3, 1, 0, 0, 1, 0] }, residents: [resident({ heartbeat: 'idle' })],
       activityTrend: {
@@ -76,28 +76,14 @@ describe('reading', () => {
         truncated: false,
       },
     })
-    const signals = { listStories: async () => ok({ newToday: 0, truncated: false, since: GENERATED_AT - 86_400_000 * 7,
-      stories: [{ id: 'a', title: 'Yesterday', firstSeen: GENERATED_AT - 86_400_000, sources: [], score: { relevance: 0 } }] }) }
-    render(<Home port={port({ getToday: async () => ok(active) })} t={makeTranslate(en)} signals={signals} />)
+    render(<Home port={port({ getToday: async () => ok(active) })} t={makeTranslate(en)} />)
     const metrics = await screen.findByLabelText(en['today.metrics'])
     expect([...metrics.querySelectorAll('dt')].map(label => label.textContent)).toEqual([
-      en['today.decisions'], en['today.tasks'], en['today.activeAgents'], en['today.newSignals'],
+      en['today.decisions'], en['today.tasks'], en['today.activeAgents'],
     ])
-    await waitFor(() => expect([...metrics.querySelectorAll('dt + dd')].map(value => value.textContent)).toEqual(['0', '5', '0', '1']))
+    await waitFor(() => { expect([...metrics.querySelectorAll('dt + dd')].map(value => value.textContent)).toEqual(['0', '5', '0']) })
     expect(within(metrics).getByText(en['today.dueWeek'])).toBeTruthy()
-    expect(within(metrics).getByText(en['today.signalRecent'])).toBeTruthy()
-    expect(metrics.querySelectorAll('dd svg')).toHaveLength(4)
-  })
-
-  it('shows the authorized signal count and opens the radar', async () => {
-    const openPanel = vi.fn()
-    const signals = { listStories: vi.fn(async () => ({ ok: true as const, value: { newToday: 2 } })) }
-    render(<Home port={port()} t={makeTranslate(en)} signals={signals} openPanel={openPanel} />)
-    const entry = await screen.findByRole('button', { name: en['today.newSignals'] })
-    expect(entry.closest('dt')?.nextElementSibling?.textContent).toBe('2')
-    fireEvent.click(entry)
-    expect(openPanel).toHaveBeenCalledWith('signals')
-    expect(signals.listStories).toHaveBeenCalledWith({}, expect.any(AbortSignal))
+    expect(metrics.querySelectorAll('dd svg')).toHaveLength(3)
   })
 
   it('shows the date, separates due work and decisions, and presents the brief as prose', async () => {
@@ -164,6 +150,14 @@ describe('reading', () => {
     expect(screen.queryByText(en['today.overdue'])).toBeNull()
     expect(screen.queryByRole('region', { name: en['brief.title'] })).toBeNull()
     expect(screen.getByText(en['agents.empty'])).toBeTruthy()
+  })
+
+  it('shows the metrics when finished setup is the only activity', async () => {
+    const setup = { invite: false, folder: false, project: false, agent: false, task: true }
+    const { brief: _brief, ...rest } = view({ dueTasks: [], awaiting: [], awaitingTotal: 0, residents: [] })
+    const data = { ...rest, setup }
+    render(<Home port={port({ getToday: async () => ok(data) })} t={makeTranslate(en)} />)
+    expect(await screen.findByLabelText(en['today.metrics'])).toBeTruthy()
   })
 
   it('renders the section labels in Chinese', async () => {

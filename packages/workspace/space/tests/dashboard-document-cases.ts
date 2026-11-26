@@ -48,7 +48,6 @@ export function exerciseDashboardDocument(api: DashboardParserModule): void {
     { kind: 'burndown', id: 'u', title: 'U' },
     { kind: 'workload', id: 'w', title: 'W' },
     { kind: 'workforce', id: 'f', title: 'F' },
-    { kind: 'signal-radar', id: 'r', title: 'R' },
     summary,
     { kind: 'embedded-page', id: 'e', title: 'E', pageId: 'page' },
   ]
@@ -59,6 +58,14 @@ export function exerciseDashboardDocument(api: DashboardParserModule): void {
   const stored = api.serializeDashboardDocument({ cards })
   expect(api.parseDashboardDocument(stored)).toEqual(api.parseDashboardDocument(document(cards)))
   expect(api.serializeDashboardDocument({ cards: [] })).toBe(document([]))
+
+  // Revision text stored while the `signal-radar` kind existed: reads leave the card out, writes refuse it.
+  const radar = { kind: 'signal-radar', id: 'r', title: 'R' }
+  expect(api.parseDashboardDocument(document([radar, summary])).cards).toEqual([summary])
+  expect(api.parseDashboardDocument(document([radar])).cards).toEqual([])
+  expect(reason(catchError(() => api.serializeDashboardDocument({ cards: [radar] })))).toBe('schema')
+  expect(reason(catchError(() => api.parseDashboardDocument(document([{ ...radar, extra: true }]))))).toBe('schema')
+  expect(reason(catchError(() => api.parseDashboardDocument(document([{ ...radar, id: summary.id }, summary]))))).toBe('duplicate')
   expect(api.parseDashboardDocument(document([{ kind: 'metric', id: 'm', title: 'M', source: { kind: 'tasks' } }])).cards[0])
     .toEqual({ kind: 'metric', id: 'm', title: 'M', source: { kind: 'tasks' } })
 

@@ -38,7 +38,7 @@ export function registerDashboards(ctx: Context): void {
   const t = ctx.locale.bind(NS)
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Dashboards, () => t('error.unauthenticated'))
   const port = ctx.get('remote.dashboardPage') as NonNullable<Context['remote']['dashboardPage']>
-  const target: Record<PulseMetric, string> = { tasks: 'teams', spend: 'workforce', goals: 'goals', signals: 'signals' }
+  const target: Record<PulseMetric, string> = { tasks: 'teams', spend: 'workforce', goals: 'goals' }
   const subscribePulse: NonNullable<DashboardsInjected['subscribePulse']> = refresh =>
     ctx.remote.$on('space/changed', refresh)
   let returnDashboard: string | null = null

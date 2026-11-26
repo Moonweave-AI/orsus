@@ -56,11 +56,11 @@ All fields are optional. Home fields live under `home`. Planner fields live unde
 
 ### What Home shows
 
-Home shows the date, current activity, outstanding decisions, and today’s plan. When the capture Remote is available, submitting a title saves a task in the current Space’s reserved Inbox project without leaving Home. The project is created on the first capture. A retry of the same submission reuses its request identity. Command or Ctrl+J focuses the capture field. The first blank Session selected during startup opens Home, while a restored existing conversation or already selected panel keeps its place. When present, Planner supplies calendar blocks, Goals supplies objective progress, Signals supplies the radar summary, and the command palette opens Space questions.
+Home shows the date, current activity, outstanding decisions, and today’s plan. When the capture Remote is available, submitting a title saves a task in the current Space’s reserved Inbox project without leaving Home. The project is created on the first capture. A retry of the same submission reuses its request identity. Command or Ctrl+J focuses the capture field. The first blank Session selected during startup opens Home, while a restored existing conversation or already selected panel keeps its place. When present, Planner supplies calendar blocks, Goals supplies objective progress, and the command palette opens Space questions.
 
 The setup checklist reads active members, mounts, projects, residents, and tasks from the current Space. Its steps open the corresponding management page or focus quick capture. Dismissal is saved per Space member. Show setup checklist restores it.
 
-Populated Spaces display outstanding decisions, due tasks, active Agents, and newly discovered signals. Charts use the dates of currently visible decision, task, or signal records and the Host's recorded duty admissions. The summary can still show a count when a partial result leaves the trend unavailable.
+Populated Spaces display outstanding decisions, due tasks, and active Agents. Charts use the dates of currently visible decision or task records and the Host's recorded duty admissions. The summary can still show a count when a partial result leaves the trend unavailable.
 
 Open task in the capture confirmation takes the member directly to the new task in its Space. Navigation checks current access when the member opens the task.
 

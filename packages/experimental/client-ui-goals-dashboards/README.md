@@ -1,5 +1,5 @@
 ---
-description: "View shared objectives, read dashboard pages, see this week's signal stories, and edit owner-only MCP and field-ownership policy."
+description: "View shared objectives, read dashboard pages, and edit owner-only MCP and field-ownership policy."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This plugin serves three Web panels, an Automations page rule provider, and one owner-only settings card. Goals reads the north star, objective tree, and key results. Dashboards read cards on a Space content page. The signal radar lists stories, relevance, routed residents, and proposal state. The automation editor writes a trigger, flat conditions, and actions, dry-runs a sample, and reads run history. The app center records MCP action classes, allowed residents, and which side owns each external field. Page reads recheck Space access. The app center rechecks the local Host owner. The Host serves `goalsPage`, `dashboardPage`, `signalsPage`, `automationsPage`, and `appCenterPage`.
+This plugin serves two Web panels, an Automations page rule provider, and one owner-only settings card. Goals reads the north star, objective tree, and key results. Dashboards read cards on a Space content page. The automation editor writes a trigger, flat conditions, and actions, dry-runs a sample, and reads run history. The app center records MCP action classes, allowed residents, and which side owns each external field. Page reads recheck Space access. The app center rechecks the local Host owner. The Host serves `goalsPage`, `dashboardPage`, `automationsPage`, and `appCenterPage`.
 
 ## Table of Contents
 
@@ -25,13 +25,13 @@ This plugin serves three Web panels, an Automations page rule provider, and one 
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the Host plugin beside Space, space-peer-auth, objectives, signals, human-inbox, workforce, residents, and automations. A missing service fails at load. Settings and autonomy attach when they are mounted and are not required. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, sidebar, and the Plugins page to add the Goals, Dashboards, Signal radar, and automation editor sidebar entries and the app center card. Each browser page waits for its Remote namespace and stays idle until the Host controller is mounted.
+Mount the Host plugin beside Space, space-peer-auth, objectives, workforce, residents, and automations. A missing service fails at load. Settings and autonomy attach when they are mounted and are not required. Mount its `/client` entry in a Web composition with slots, locale, layout, renderer, sidebar, and the Plugins page to add the Goals, Dashboards, and automation editor sidebar entries and the app center card. Each browser page waits for its Remote namespace and stays idle until the Host controller is mounted.
 
 ### Dashboards
 
 A dashboard with measurable cards can save its first summary. **Draft with an agent** opens a native Session with current authorized measurements. Review and copy the answer, then use the return action to save it. The Host records the dashboard as the source of the first summary and retains existing sources on rewrite. Built-in task states in charts follow the active locale. Objective labels retain their authored text. A completed Trash keeps its Undo available across the Space access refresh. If cards have no measured data, the Host refuses creation.
 
-Dashboard pages need no Space id: every page belongs to the caller's Space. `maxCards` defaults to 24, `maxTitleLength` to 80, `maxSummaryLength` to 4000, `maxSources` to 16, `taskSampleLimit` to 200, and `storySampleLimit` to 20. Raise a limit in cordis.yml when a deployment needs a larger document or sample.
+Dashboard pages need no Space id: every page belongs to the caller's Space. `maxCards` defaults to 24, `maxTitleLength` to 80, `maxSummaryLength` to 4000, `maxSources` to 16, and `taskSampleLimit` to 200. Raise a limit in cordis.yml when a deployment needs a larger document or sample.
 
 The list shows readable dashboard titles, summaries, and card types. Each tile previews the first chart with its current values available to the caller. Open a dashboard to see its current cards, or use New dashboard to create an empty one. A failed reload keeps the previous page. Authentication or authorization failure withdraws it. Unmounting or replacing the port aborts the previous request.
 
@@ -41,58 +41,15 @@ Summary cards show the author's current Space display name when available and th
 
 Members with write access can add live card types, change their order, remove cards, edit an existing summary, or move the page to Trash. Undo restores the trashed dashboard and its revisions while access is still valid. New dashboards start private. Authorized sharers can enable Space-member reads on dashboards that inherit Space access. Turning sharing off removes inherited reads. Ownership and explicit grants follow the Space access policy.
 
-The Space pulse shows completed tasks, monthly resident spend when Budget is mounted, mean objective progress, and urgent signals awaiting triage. Open a metric to see readable source records and move to the related panel where available.
+The Space pulse shows completed tasks, monthly resident spend when Budget is mounted, and mean objective progress. Open a metric to see readable source records and move to the related panel where available.
 
-A loopback-only local profile can set both `spaceId` and `signals.spaceId` to `$local`. Leave `automations.spaceId` unset or set it to `$local`. The four organization pages wait until the local Owner is authorized for the only active Space, then save that Space ID in StorageDomain. Afterward they serve only the saved Space, even when another Space is created. If the saved Space is archived or the local Owner is no longer authorized there, the pages refuse access. Use explicit IDs for managed or shared deployments.
-
-### Signal radar
-
-The radar draws its sectors from the scores of visible signals. It needs [`signals`](../signals/README.md), [`human-inbox`](../human-inbox/README.md), [`resident`](../resident/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md) on the Host.
-
-```yaml
-- name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
-  config:
-    spaceId: space-1
-    signals:
-      spaceId: space-1
-      windowDays: 7
-      storyLimit: 100
-```
-
-Every call needs an active human member of the configured Space who signed in through `space-peer-auth`. `space-peer-auth` lists `signalsPage/listStories` on its exact unary allowlist. The page tells any other caller to sign in or that the Space cannot read the signals.
-
-#### Configuration
-
-The plugin requires the top-level Goals `spaceId` and `signals.spaceId`; the radar tunables live under `signals`.
-
-| Field | Default | Meaning |
-|---|---|---|
-| `spaceId` | required | Space whose active human members may read this Host's stories. The signal store has no per-record Space identity, so the deployment binds the whole store to one Space. |
-| `windowDays` | 7 | Days counted back from now by a story's last activity. |
-| `storyLimit` | 100 | Most stories returned by one call. |
-| `signalPreviewLimit` | 3 | Most signals listed under one story. |
-| `inboxScanLimit` | 500 | Most inbox items scanned for proposals that cite stories. |
-
-#### What the page shows
-
-| Column | Content |
-|---|---|
-| Story | Title, signal count, latest activity, an unverified-source notice for `untrusted` stories, and a disclosure with the three relevance components, matched goal ids, sources, and the latest signals. |
-| Relevance | A radial indicator for `cosine * credibility * novelty` as stored at the last scoring. |
-| Routed to | Residents whose watch duties received the story. A resident the viewer cannot read is left out. |
-| Proposal | Pending, accepted, declined, expired, or none, for the newest proposal inbox item addressed to the viewer whose basis trigger is `signal:<storyId>`. |
-
-The story feed filters by source, severity, relevance, and saved state. The minimum-relevance filter sends the floor to the Host. Stories derived from messages, or whose signals can no longer be read, are not shown; the page states how many were withheld.
-
-Open a story to convert it into a project task with a human owner, dispatch an eligible Space agent, flag an active goal and alert its human owner, save a story, or ignore a story for yourself. Opening a linked task checks its current Space and page access on the Host. The radar uses StorageDomain for source registration, mute settings, and personal triage. These settings survive Host restarts and apply to the configured Space. Added IDs identify upstream sources. A connected producer delivers the items.
-
-Each viewer can reopen their dispatch receipts from a story. The receipt distinguishes dispatch admission from the linked run's current status and failure code. Repeating an admitted dispatch to the same agent returns the retained task. Selecting a different eligible agent starts a separate dispatch.
+A loopback-only local profile can set `spaceId` to `$local`. Leave `automations.spaceId` unset or set it to `$local`. The organization pages wait until the local Owner is authorized for the only active Space, then save that Space ID in StorageDomain. Afterward they serve only the saved Space, even when another Space is created. If the saved Space is archived or the local Owner is no longer authorized there, the pages refuse access. Use explicit IDs for managed or shared deployments.
 
 ### Automation editor
 
 Sign in to Space before opening the editor. A change in member identity or permissions clears the loaded rules, draft, and run history.
 
-The editor needs [`automations`](../automations/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). Nest its settings under `automations`. A null `automations.spaceId` uses the Goals `spaceId`, so a deployment that only sets `spaceId` and `signals.spaceId` still loads.
+The editor needs [`automations`](../automations/README.md), the Space registry, and [`space-peer-auth`](../space-peer-auth/README.md). Nest its settings under `automations`. A null `automations.spaceId` uses the Goals `spaceId`, so a deployment that only sets `spaceId` still loads.
 
 ```yaml
 - name: '@moonweaveai/dsh-experimental-client-ui-goals-dashboards'
@@ -110,11 +67,11 @@ The editor needs [`automations`](../automations/README.md), the Space registry, 
 
 Every call needs an active human member of that Space, kind `local-user` or `account`, who signed in through `space-peer-auth`. Agents are refused. The allowlist entries are `automationsPage/list`, `automationsPage/save`, `automationsPage/deleteRule`, `automationsPage/test`, `automationsPage/history`, `automationsPage/listRevisions`, and `automationsPage/restoreRevision`. Create sets the authorizer to the caller. Update, delete, and a dry run require that same caller to still authorize the rule and to be able to write its scope page. A reader who is not the authorizer can list the rule and read its history. History omits runs on records the caller cannot currently read. `authorizerActive` is false when the authorizer can no longer write the scope. A missing page, a page in another Space, an inactive page, and a page the caller cannot read are the same not-found result, so a probe does not confirm that a rule exists.
 
-The page edits a flat draft. A nested condition tree stays locked and is stored unchanged until the authorizer unlocks it, which clears the rows. An update ignores a submitted scope page. `test` calls `ctx.automations.test` with one sample record and never calls `ingest`. A sample outside the rule's scope is an unmatched dry run. A rule that has not been saved cannot be tested. A legacy Space trigger is read-only. Refresh keeps an edited draft and the revision it started from, so Save reports a conflict instead of overwriting a newer revision. Discard changes and reload drops the draft and that revision. A stored numeric `eq` or `neq` value, including exponent form, stays a number when saved unless the value is retyped as non-numeric text. After a new rule fails without a verdict, the page asks the user to refresh before retrying.
+The page edits a flat draft. A nested condition tree stays locked and is stored unchanged until the authorizer unlocks it, which clears the rows. An update ignores a submitted scope page. `test` calls `ctx.automations.test` with one sample record and never calls `ingest`. A sample outside the rule's scope is an unmatched dry run. A rule that has not been saved cannot be tested. A legacy Space trigger is read-only. A stored rule with a `signal` trigger stays listed as inactive: the editor shows its fields read-only, offers no `signal` choice for another rule, and refuses to save the rule until you choose another trigger. Refresh keeps an edited draft and the revision it started from, so Save reports a conflict instead of overwriting a newer revision. Discard changes and reload drops the draft and that revision. A stored numeric `eq` or `neq` value, including exponent form, stays a number when saved unless the value is retyped as non-numeric text. After a new rule fails without a verdict, the page asks the user to refresh before retrying.
 
 The Rule creator uses a native `automation-rule` Session. A verified local member reviews the recorded proposal, selects a writable page, and enables or discards the rule from the transcript. The Host reads the exact completed reply through Session Query. Approval creates an enabled rule without granting standing approval for external actions. The first decision persists and survives reloads. Space accounts outside the local product session can use the manual rule builder when they have write access.
 
-This plugin registers no sidebar entry or main panel for the editor. It registers its rules with the `scheduleAutomationRules` registry of [`client-ui-schedule`](../../client/ui-schedule/README.md), whose Automations page lists them beside scheduled tasks under the Rules type and opens the editor in a side sheet. The sheet shows the rule name, a live trigger, condition, and action summary, and the editor fields; permission checks, read-only rules, the authorizer notice, and the dry run are unchanged. Each rule row reads Inactive when it is disabled, comes from a legacy trigger, or has a lapsed authorizer. Without `client-ui-schedule` the rule provider does not mount and the other pages still do.
+This plugin registers no sidebar entry or main panel for the editor. It registers its rules with the `scheduleAutomationRules` registry of [`client-ui-schedule`](../../client/ui-schedule/README.md), whose Automations page lists them beside scheduled tasks under the Rules type and opens the editor in a side sheet. The sheet shows the rule name, a live trigger, condition, and action summary, and the editor fields; permission checks, read-only rules, the authorizer notice, and the dry run are unchanged. Each rule row reads Inactive when it is disabled, comes from a legacy trigger, uses the `signal` trigger, or has a lapsed authorizer. Without `client-ui-schedule` the rule provider does not mount and the other pages still do.
 
 The Runs tab shows execution history. Revision history reads the engine’s durable snapshots and can restore an earlier version as a new revision when the current revision still matches. Hold to confirm deletion.
 
@@ -151,19 +108,15 @@ Dashboards, Goals, and Automations use native selects, inputs, disclosures, and 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The `dashboardPage` Remote namespace is separate from objectives, signals, and workforce. The browser uses `list`, `get`, `create`, `edit`, and `setTrashed`. Edit applies one card change against the expected head and preserves other card definitions on the Host. `save` replaces the complete document, and `rewriteSummary` is available for a routine duty. `rewriteSummary` stamps the authenticated member and the current time onto one agent-summary card. A caller who cannot read a page receives the same not-found result as a missing page. Tasks, embeds, and summary sources that the caller cannot read are omitted or marked denied without their titles. Objective cards read the shared objectives only for members of the Goals `spaceId`; other viewers see an unavailable card. Objective, signal, and workforce failures become an unavailable card. An aborted read still rejects the whole request.
+The `dashboardPage` Remote namespace is separate from objectives and workforce. The browser uses `list`, `get`, `create`, `edit`, and `setTrashed`. Edit applies one card change against the expected head and preserves other card definitions on the Host. `save` replaces the complete document, and `rewriteSummary` is available for a routine duty. `rewriteSummary` stamps the authenticated member and the current time onto one agent-summary card. A caller who cannot read a page receives the same not-found result as a missing page. Tasks, embeds, and summary sources that the caller cannot read are omitted or marked denied without their titles. Objective cards read the shared objectives only for members of the Goals `spaceId`; other viewers see an unavailable card. Objective and workforce failures become an unavailable card. An aborted read still rejects the whole request.
 
-Cards live in the revision text of a content page whose media type is `application/vnd.cantilune.dashboard+json`. This package does not add a page kind. The saved database view kind `dashboard` is unchanged and still stores no config. The Host parser is a copy of the Space parser so this package does not take a runtime dependency on the ledger. A contract test compares them. Principals of kind `local-user`, `account`, or `agent` may call. `automation` may not. A routine that rewrites a summary must present a verified member peer.
+Cards live in the revision text of a content page whose media type is `application/vnd.cantilune.dashboard+json`. This package does not add a page kind. The saved database view kind `dashboard` is unchanged and still stores no config. A stored revision can hold a `signal-radar` card, a kind nothing writes: reads validate and leave it out, the revision text and its history stay unchanged, and a write that contains one is refused. The next saved revision does not contain the card. The Host parser is a copy of the Space parser so this package does not take a runtime dependency on the ledger. A contract test compares them. Principals of kind `local-user`, `account`, or `agent` may call. `automation` may not. A routine that rewrites a summary must present a verified member peer.
 
-The sidebar entry is `dashboards`, order 14. The radar's entry is `signals`, order 12. The editor has no entry of its own. Native controls keep keyboard access. The card grid collapses to one column at 390px. The editor stacks fields and wraps history in the reading column. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
+The sidebar entry is `dashboards`, order 14. The editor has no entry of its own. Native controls keep keyboard access. The card grid collapses to one column at 390px. The editor stacks fields and wraps history in the reading column. The macOS inset adds frame clearance to the page's 28px top padding. Hover styles apply only when the device supports hover.
 
-The Client mounts this package’s generated Remote methods before registering the four pages.
+The Client mounts this package’s generated Remote methods before registering its pages.
 
-The Host entry `apply` mounts `SignalsController` on the `signalsPage` namespace and `AppCenterController` on `appCenterPage`. The app center namespace is separate from `ctx.settings` and from autonomy. `read` and `replace` are the browser methods. `replace` rechecks the local owner before `settings.mutate`. A conflict or a policy rejection writes nothing. The browser keeps the draft when a save fails. `listStories` verifies the member, reads `ctx.signals.stories()`, resolves each story's signals, and reads the viewer's proposal items from `ctx.humanInbox`. It changes no state and adds no storage. Story and signal titles come from feeds, webhooks, and external agents; the page renders them as text and never as links or markup.
-
-Message-derived stories are withheld because a story title is a copy of its first signal and a message signal is readable only by residents whose charter grants its account or conversation. Persona-page permission decides which routed residents the viewer sees, so the radar does not reveal which residents exist.
-
-The proposal link is a convention: a proposal item names its story as `signal:<storyId>` in `basis.trigger`. The re-plan proposal service that posts such items is a separate work package.
+The Host entry `apply` mounts `AppCenterController` on `appCenterPage`. The app center namespace is separate from `ctx.settings` and from autonomy. `read` and `replace` are the browser methods. `replace` rechecks the local owner before `settings.mutate`. A conflict or a policy rejection writes nothing. The browser keeps the draft when a save fails.
 
 The `goalsPage` Remote namespace is separate from `ctx.objectives`. Every read rechecks verified membership and the configured Space before accessing the north star or tree. Responses omit binding definitions, history actors, and north star authors. These shared objectives are visible to all verified members of the configured Space. Active human members with write roles can create objectives for themselves and add manual numerical key results to their own active or draft objectives. Only the objective owner can check in a manual result. Each measurement stores the verified member as its author. Failed queries show localized retry notices, and ordinary reload failures retain the previous tree. Authentication or Space denial withdraws the previous tree. Unmounting or replacing the port aborts the previous request and ignores its late result.
 
@@ -171,22 +124,15 @@ Sparklines plot persisted values against their sample times, break at missing-so
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the four controllers |
-| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the four pages and the app center card, after the generated Host Remote is mounted |
+| [`src/index.ts`](src/index.ts) | Host entry: merged configuration and the controllers |
+| [`src/client/index.ts`](src/client/index.ts) | Browser entry: the pages and the app center card, after the generated Host Remote is mounted |
 | [`src/app-center/controller.ts`](src/app-center/controller.ts) | Owner-only app center controller and its settings writes |
 | [`src/app-center/policy.ts`](src/app-center/policy.ts) | MCP and field-ownership checks, with no secret fields |
 | [`src/app-center/mount.ts`](src/app-center/mount.ts) | Plugins page registration |
 | [`src/goals/controller.ts`](src/goals/controller.ts) | Goals controller and its Space binding |
-| [`src/signals/controller.ts`](src/signals/controller.ts) | Signal radar controller and its configuration |
 | [`src/automations/controller.ts`](src/automations/controller.ts) | Automation editor controller and its configuration |
 | [`src/automations/mount.ts`](src/automations/mount.ts) | Dictionary and rule provider registration |
 | [`src/automations/Automations.tsx`](src/automations/Automations.tsx) | Editor page |
-| [`src/signals/types.ts`](src/signals/types.ts) | Wire types and the `signalsPage` error codes |
-| [`src/signals/mount.ts`](src/signals/mount.ts) | Dictionary, main panel, and sidebar registration |
-| [`src/signals/port.ts`](src/signals/port.ts) | Typed view of the `signalsPage` Remote namespace |
-| [`src/signals/Signals.tsx`](src/signals/Signals.tsx) | Page component |
-| [`src/signals/model.ts`](src/signals/model.ts) | Failure keys, filter choices, and number formatting |
-| [`src/signals/locales.ts`](src/signals/locales.ts) | English and Chinese copy |
 
 </details>
 
@@ -197,9 +143,8 @@ Sparklines plot persisted values against their sample times, break at missing-so
 
 - [Space](../../workspace/space/README.md) stores the content page and its revision text.
 - [Space peer authentication](../space-peer-auth/README.md) owns the exact unary proof allowlist and verified member identity.
-- [Objectives](../objectives/README.md), [signals](../signals/README.md), and [workforce](../workforce/README.md) own the records a dashboard card summarizes; signals also owns stories, scoring, and routing.
+- [Objectives](../objectives/README.md) and [workforce](../workforce/README.md) own the records a dashboard card summarizes.
 - [Automations](../automations/README.md) owns stored rules, dry runs, and dispatch. This page does not replace `ctx.automations`.
-- [Human inbox](../human-inbox/README.md) holds the proposal items.
 - [Experimental packages](../README.md) explains incubation status.
 
 -----
@@ -218,18 +163,9 @@ None.
 <a id="known-limitations-and-deferred-work"></a>
 
 - Burndown and workload use the tasks the caller can read now. They are not a historical series.
-- Signal cards use the radar’s configured-Space and active-human checks, withhold message-derived or missing-signal stories, and omit residents whose persona pages the viewer cannot read. Embeddings and proposal state are omitted.
-- A task sample stops at `taskSampleLimit`, and a signal card stops at `storySampleLimit`. The card says the sample is capped.
+- A task sample stops at `taskSampleLimit`. The card says the sample is capped.
 - Workforce rows count only residents whose persona page is in the caller's Space and readable now.
 - Card ids, titles, authors, and source ids share `maxTitleLength`. A deployment with longer ids raises that limit.
-
-Signal radar:
-
-- **Updates** — the page loads on open, on Refresh, and when minimum relevance changes. It follows dispatch updates.
-- **One Space** — the store has no record-level Space, so one Space owns every story of the Host.
-- **No message stories** — stories with message-derived signals are counted but never shown.
-- **Proposal link** — proposal state appears only for inbox items that carry the `signal:<storyId>` trigger.
-- **Host window** — the window follows the Host clock.
 
 Goals:
 

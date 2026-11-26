@@ -1,14 +1,16 @@
 /** Host startup and durable first-use Space selection for organization pages. */
 
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { MemoryStorageMedia, mountMemoryStorageDomain } from '@moonweaveai/dsh-agent-loop-testkit'
 import { mountLocalOrganizationSpace, resolveLocalOwner, type VerifiedSpaceMember } from '@moonweaveai/dsh-experimental-space-peer-auth'
 import Space from '@moonweaveai/dsh-space'
 import * as Pages from '../src/index.ts'
+import { DASHBOARD_MEDIA_TYPE } from '../src/dashboards/document.ts'
 
 const roots: Context[] = []
-const automatic = { spaceId: '$local', signals: { spaceId: '$local' } }
+const automatic = { spaceId: '$local' }
 const signal = () => new AbortController().signal
 function goals(ctx: Context): Pages.GoalsController {
   const controller = ctx.get('goalsPage')
@@ -38,8 +40,6 @@ async function fixture(media = new MemoryStorageMedia(), settings: { allowOwner?
   ctx.root.accessor('invocation', { get: () => ({ peer: {} }) })
   ctx.provide('verifiedSpaceMember', () => member)
   ctx.provide('objectives', { northStar: () => ({ title: 'Pinned goal', statement: 'Keep the first Space' }), tree: () => [], registerResolver: () => () => {} } as never)
-  ctx.provide('signals', { stories: () => [] } as never)
-  ctx.provide('humanInbox', { list: () => ({ items: [], total: 0 }) } as never)
   ctx.provide('workforce', { records: () => [] } as never)
   ctx.provide('residents', { get: () => undefined } as never)
   ctx.provide('automations', { list: () => [], get: () => undefined, runs: () => [] } as never)
@@ -62,6 +62,40 @@ async function fixture(media = new MemoryStorageMedia(), settings: { allowOwner?
   }
 }
 
+describe('stored dashboard revisions with a signal-radar card', () => {
+  it('reads the head, the revision history, and a restored revision without the card and refuses to add one', async () => {
+    const stored = readFileSync(new URL('./fixtures/dashboard-signal-radar.json', import.meta.url), 'utf8').trimEnd()
+    const host = await fixture()
+    await host.mount()
+    const home = await host.create('Upgraded')
+    await vi.waitFor(() => { expect(host.ctx.get('dashboardPage')).toBeDefined() })
+    host.as(home)
+    const ledger = host.ctx.spaceRegistry
+    const { page, revision } = await ledger.createPage({
+      spaceId: home, title: 'Board', kind: 'content', bodyKind: 'prose', mediaType: DASHBOARD_MEDIA_TYPE, text: stored,
+    })
+    const pages = dashboard(host.ctx)
+    await expect(pages.list(signal())).resolves.toMatchObject([{ id: page.id, cardKinds: ['task-list'] }])
+    const first = await pages.get({ pageId: page.id }, signal())
+    expect(first.cards.map(card => card.id)).toEqual(['tasks'])
+
+    const emptied = await pages.save({ pageId: page.id, expectedHeadId: first.page.headRevisionId, document: { cards: [] } }, signal())
+    // History keeps the stored bytes; only reads leave the card out.
+    expect(ledger.listRevisions(page.id).find(row => row.id === revision.id)?.text).toBe(stored)
+    const restored = await ledger.restoreRevision(page.id, revision.id, { expectedHeadId: emptied.page.headRevisionId })
+    expect(restored.text).toBe(stored)
+    const after = await pages.get({ pageId: page.id }, signal())
+    expect(after.cards.map(card => card.id)).toEqual(['tasks'])
+
+    const radar = JSON.parse(stored) as { cards: unknown[] }
+    await expect(pages.edit({ pageId: page.id, expectedHeadId: after.page.headRevisionId,
+      edit: { kind: 'add', card: radar.cards[0] as never } }, signal())).rejects
+      .toMatchObject({ code: 'dashboard/invalid-document', details: { reason: 'schema' } })
+    await expect(pages.save({ pageId: page.id, expectedHeadId: after.page.headRevisionId, document: radar as never }, signal()))
+      .rejects.toMatchObject({ code: 'dashboard/invalid-document', details: { reason: 'schema' } })
+  })
+})
+
 describe('local organization pages', () => {
   it('waits for the first Space and owner, then opens the scopes through that real Space id', async () => {
     const host = await fixture()
@@ -78,9 +112,6 @@ describe('local organization pages', () => {
     await vi.waitFor(() => { expect(ready).toHaveBeenCalledExactlyOnceWith(home, home) })
 
     await expect(goals(host.ctx).getTree(signal())).resolves.toMatchObject({ northStar: { title: 'Pinned goal' } })
-    const radar = host.ctx.get('signalsPage')
-    if (!(radar instanceof Pages.SignalsController)) throw new Error('Signals page is unavailable.')
-    await expect(radar.listSources(signal())).resolves.toEqual([])
     expect(host.ctx.get('dashboardPage')).toBeInstanceOf(Pages.DashboardsController)
     expect(host.ctx.get('automationsPage')).toBeInstanceOf(Pages.AutomationsController)
     await pages.dispose()
@@ -118,7 +149,6 @@ describe('local organization pages', () => {
     host.pinOwner(first)
     await host.mount()
     expect(host.ctx.get('goalsPage')).toBeUndefined()
-    expect(host.ctx.get('signalsPage')).toBeUndefined()
     expect(host.ctx.get('automationsPage')).toBeUndefined()
     expect(host.ctx.get('dashboardPage')).toBeUndefined()
   })
@@ -128,9 +158,8 @@ describe('local organization pages', () => {
     const home = await host.create('Only Space')
     host.as(home)
     await host.mount()
-    const radar = host.ctx.get('signalsPage')
     const automations = host.ctx.get('automationsPage')
-    if (!(radar instanceof Pages.SignalsController) || !(automations instanceof Pages.AutomationsController)) {
+    if (!(automations instanceof Pages.AutomationsController)) {
       throw new Error('The local page services did not mount.')
     }
     await expect(goals(host.ctx).getTree(signal())).resolves.toMatchObject({ northStar: { title: 'Pinned goal' } })
@@ -138,7 +167,6 @@ describe('local organization pages', () => {
     host.allowRemote()
     await expect(goals(host.ctx).getTree(signal())).rejects.toMatchObject({ code: 'goals/forbidden' })
     await expect(dashboard(host.ctx).pulse(signal())).rejects.toMatchObject({ code: 'dashboard/forbidden' })
-    await expect(radar.listStories({}, signal())).rejects.toMatchObject({ code: 'signalsPage/forbidden' })
     await expect(automations.list(signal())).rejects.toMatchObject({ code: 'automationsPage/forbidden' })
   })
 
@@ -158,9 +186,8 @@ describe('local organization pages', () => {
   })
 
   it.each([
-    { spaceId: '$local', signals: { spaceId: 'explicit' } },
-    { spaceId: 'explicit', signals: { spaceId: '$local' } },
-    { ...automatic, automations: { spaceId: 'explicit' } },
+    { spaceId: '$local', automations: { spaceId: 'explicit' } },
+    { spaceId: 'explicit', automations: { spaceId: '$local' } },
   ])('rejects ambiguous mixed binding modes (%j)', async (config) => {
     await expect(Pages.apply(new Context(), Pages.Config(config))).rejects.toThrow(/require \$local/)
   })

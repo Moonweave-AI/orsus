@@ -137,7 +137,7 @@ Session 消费方只了解当前逻辑格式。仅 header 的 `stat` 与 `list` 
 
 [实验性 Agent Teams](subsystems/agent-team.zh.md) 通过显式启用的 `ctx.agentTeams`，在可继续 subagent 之上提供持久 roster、任务状态和直接 inbox 消息协作。
 
-实验性的组织系统插件需显式启用，可组合持久[常驻 Agent](subsystems/resident.zh.md)、[职责准入](subsystems/duty.zh.md)、[Agent 消息](subsystems/agent-bus.zh.md)、[用工生命周期](subsystems/workforce.zh.md)、[信号路由](subsystems/signals.zh.md)、[组织记录](subsystems/org.zh.md)和 [Space 自动化](subsystems/space-platform.zh.md)。
+实验性的组织系统插件需显式启用，可组合持久[常驻 Agent](subsystems/resident.zh.md)、[职责准入](subsystems/duty.zh.md)、[Agent 消息](subsystems/agent-bus.zh.md)、[用工生命周期](subsystems/workforce.zh.md)、[组织记录](subsystems/org.zh.md)和 [Space 自动化](subsystems/space-platform.zh.md)。
 
 ## 新行为的归属位置
 
@@ -169,7 +169,6 @@ Session 消费方只了解当前逻辑格式。仅 header 的 `stat` 与 `list` 
 | 投递外部职责触发事件 | 使用 [`ctx.duties.registerSource`](subsystems/duty.zh.md) |
 | 提供圈组成员和协调人 | 使用 [`ctx.agentBus.registerDirectory`](subsystems/agent-bus.zh.md) |
 | 添加常驻 Agent 角色模板 | 使用 [`ctx.roleTemplates.register`](subsystems/workforce.zh.md) |
-| 为监视职责接收记录 | 使用 [`ctx.signals`](subsystems/signals.zh.md) |
 | 运行外部自动化动作 | 使用 [`ctx.automations.registerExecutor`](subsystems/space-platform.zh.md#ctxautomations--automationsservice) |
 | 计算已绑定数据的关键结果 | 使用 [`ctx.objectives.registerResolver`](../packages/experimental/objectives/README.zh.md) |
 | 添加 Space 保存视图类型 | [`ctx.spaceRegistry.registerViewKind`](../packages/workspace/space/README.zh.md#saved-view-kinds)，并注册带键的 [`space.view` 渲染器](../packages/experimental/client-ui-space-views/README.zh.md) |

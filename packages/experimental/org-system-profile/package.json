@@ -1,6 +1,6 @@
 {
   "name": "@moonweaveai/dsh-experimental-org-system-profile",
-  "description": "Organization system bundle: residents, org, workforce, duty, objectives, task market, signals, rituals, automations, budget, agent bus, Space chat, and the Web pages that are mountable today",
+  "description": "Organization system bundle: residents, org, workforce, duty, objectives, task market, rituals, automations, budget, agent bus, Space chat, and the Web pages that are mountable today",
   "version": "0.2.1-rc.2",
   "publishConfig": {
     "access": "public"
@@ -58,7 +58,6 @@
     "@moonweaveai/dsh-experimental-resident": "workspace:*",
     "@moonweaveai/dsh-experimental-resident-profile-controller": "workspace:*",
     "@moonweaveai/dsh-experimental-rituals": "workspace:*",
-    "@moonweaveai/dsh-experimental-signals": "workspace:*",
     "@moonweaveai/dsh-experimental-space-chat": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/dsh-experimental-task-market": "workspace:*",

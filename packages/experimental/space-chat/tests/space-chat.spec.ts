@@ -534,6 +534,26 @@ describe('space-chat', () => {
     })).rejects.toMatchObject({ code: 'refs-invalid' })
   })
 
+  it('reads a stored message that holds a signal reference and refuses a poster who supplies one', async () => {
+    const harness = await setup()
+    const { chat, ctx, human } = harness
+    try {
+      const channel = await chat.createChannel({ scope: { kind: 'group', ref: 'g-1' }, members: [human] })
+      await expect(chat.postMessage(human, { channelId: channel.id, content: 'x', refs: [{ kind: 'signal', id: 'sig-1' }] }))
+        .rejects.toMatchObject({ code: 'refs-invalid' })
+      expect(chat.messages(channel.id, human)).toEqual([])
+      const stored = chatMessageSchema.parse(JSON.parse(
+        `{"id":"stored","channelId":"${channel.id}","author":{"kind":"human","principal":"owner-ada"},`
+        + '"content":"See the story","refs":[{"kind":"signal","id":"sig-1"}],"createdAt":1}',
+      ))
+      await ctx.storageDomain.get(chatMessageDomainSpec.name)!.table('message').put(stored.id, stored)
+      const reopened = await harness.reopenChat()
+      expect(reopened.messages(channel.id, human)).toEqual([stored])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
   it('keeps hostile content on one framed line', async () => {
     const harness = await setup()
     const channel = await harness.chat.createChannel({

@@ -1223,25 +1223,11 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores ritual definitions and runs, schedules occurrences, and delivers phases through duty admission and the human inbox.',
   },
   {
-    key: 'signals',
-    pkg: 'experimental-signals',
-    title: 'Signal pipeline',
-    mode: 'core',
-    note: 'Normalizes feed, message, webhook, Space, and A2A inputs into stories and delivers one framed signal brief per matching watch duty.',
-  },
-  {
     key: 'automations',
     pkg: 'experimental-automations',
     title: 'Automation engine',
     mode: 'core',
     note: 'Stores automation rules and runs, rechecks the authorizer before each action, evaluates ctx.autonomy before external dispatch, and passes an a2a-call resident as the A2A client actor after approval.',
-  },
-  {
-    key: 'replans',
-    pkg: 'experimental-signals',
-    title: 'Re-plan proposals',
-    mode: 'core',
-    note: 'Stores resident proposals to change the project graph, routes them by impact to the circle coordinator or the owner inbox, and writes decided ones through a registered applier.',
   },
   {
     key: 'objectives',

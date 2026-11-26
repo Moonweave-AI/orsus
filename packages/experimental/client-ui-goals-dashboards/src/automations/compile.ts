@@ -74,8 +74,6 @@ function compileTrigger(kind: string, fields: Readonly<Record<string, string>>, 
       return optionalChannel(kind, fields.channel, max)
     case 'form.submitted':
       return optionalForm(fields.formPageId, max)
-    case 'signal':
-      return optionalEntity(fields.entity, max)
     case 'webhook': {
       const hook = requiredName(fields.hook, max)
       return hook === undefined ? undefined : { kind, hook }
@@ -110,12 +108,6 @@ function optionalForm(formPageId: string | undefined, max: number): CompiledTrig
   const value = optionalName(formPageId, max)
   if (!value.ok) return undefined
   return value.value === undefined ? { kind: 'form.submitted' } : { kind: 'form.submitted', formPageId: value.value }
-}
-
-function optionalEntity(entity: string | undefined, max: number): CompiledTrigger | undefined {
-  const value = optionalName(entity, max)
-  if (!value.ok) return undefined
-  return value.value === undefined ? { kind: 'signal' } : { kind: 'signal', entity: value.value }
 }
 
 function compileGroup(kind: 'all' | 'any', items: readonly RowDraft[], limits: EditorLimits): CompiledGroup | undefined {

@@ -6,6 +6,7 @@ import type {
 import type { ComponentType } from 'react'
 import { compileDraft } from './compile.ts'
 import { failureKey, kindLabel, outcomeKey, type AutomationsTranslate } from './model.ts'
+import { RETIRED_TRIGGER_KIND } from './vocabulary.ts'
 import type { AutomationsPort } from './port.ts'
 import type { AutomationCard, EditorLimits } from './types.ts'
 
@@ -25,8 +26,8 @@ export interface RuleSourceDeps {
 
 /**
  * Project one stored rule onto a list row.
- * A rule is inactive when it is disabled, comes from a legacy trigger that cannot be edited here, or has an
- * authorizer who can no longer write its scope page.
+ * A rule is inactive when it is disabled, comes from a legacy trigger that cannot be edited here, uses the
+ * retired signal trigger, or has an authorizer who can no longer write its scope page.
  * @param card - stored rule.
  * @param t - translator of the editor namespace.
  * @returns the row the shared list renders.
@@ -37,7 +38,8 @@ export function ruleRow(card: AutomationCard, t: AutomationsTranslate): Automati
     title: card.name,
     summary: () => [kindLabel(t, 'trigger', card.draft.triggerKind), card.scopeTitle].filter(part => part !== '').join(' · '),
     executionSubject: () => t('catalog.ruleEngine'),
-    inactive: !card.enabled || card.origin !== 'native' || !card.authorizerActive,
+    inactive: !card.enabled || card.origin !== 'native' || !card.authorizerActive
+      || card.draft.triggerKind === RETIRED_TRIGGER_KIND,
   }
 }
 

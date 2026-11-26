@@ -5,7 +5,10 @@ export type RightPanelKind = 'peek' | 'sheet' | 'dock'
 
 /** Admission of at most one right-side panel. */
 export interface IRightPanel {
-  /** @returns the occupying panel's kind, or undefined while the right side is free. */
+  /**
+   * Read what occupies the right side.
+   * @returns the occupying panel's kind, or undefined while the right side is free.
+   */
   holder(): RightPanelKind | undefined
   /**
    * Take the right side. The holder is asked to dismiss first; when it refuses,

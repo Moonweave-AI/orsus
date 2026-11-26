@@ -727,6 +727,13 @@ requisitions(filter?: RequisitionFilter): readonly Requisition[]
 record(residentId: ResidentId): WorkforceRecord | undefined
 
 /**
+ * Whether an unfinished assembly may have provisioned this resident before its record was written.
+ * @param residentId - resident without a record.
+ * @returns true when a pending assembly provisioned it, or when no assembler can tell.
+ */
+assembling(residentId: ResidentId): boolean
+
+/**
  * Read every record in hire order.
  * @returns all records.
  */
@@ -823,7 +830,7 @@ Source: [`packages/experimental/workforce/src/types.ts`](../../packages/experime
 
 ### `ctx.workforceAdmission` — `WorkforceAdmission`
 
-The workforce admission precondition. One host calls beginReconciliation and endReconciliation. A resident with no workforce record is allowed once reconciliation has finished.
+The workforce admission precondition. One host calls beginReconciliation and endReconciliation. Once reconciliation has finished, a resident with no workforce record is allowed unless a pending assembly may have provisioned it, which refuses outside work.
 
 ```ts cordis-catalog
 /** Count one startup reconciliation. Thread opens and duty delivery stay refused until the matching end. */
@@ -845,11 +852,19 @@ reconciling(): boolean
 denyAll(): string | undefined
 
 /**
- * Refuse one resident while reconciliation is in progress or the workforce record is offboarding or archived.
+ * Refuse one resident's thread or duty.
  * @param residentId - resident that would open a thread or receive a duty.
  * @returns the denial reason, or undefined when this check allows the resident.
  */
 deny(residentId: ResidentId): string | undefined
+
+/**
+ * The one eligibility decision over reconciliation, the workforce record, and pending assembly.
+ * @param residentId - resident that would be used.
+ * @param use - what the caller would give the resident.
+ * @returns the refusal reason, or undefined when Workforce allows the use.
+ */
+refusal(residentId: ResidentId, use: WorkforceAdmissionUse): string | undefined
 ```
 
 Types: [ResidentId](resident.md)

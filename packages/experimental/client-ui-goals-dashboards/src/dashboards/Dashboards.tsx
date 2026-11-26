@@ -378,7 +378,7 @@ export function DashboardCard({ card, t, actions }: {
   )
 }
 
-const CARD_KINDS = ['metric', 'line', 'bar', 'pie', 'task-list', 'burndown', 'workload', 'workforce', 'signal-radar'] as const
+const CARD_KINDS = ['metric', 'line', 'bar', 'pie', 'task-list', 'burndown', 'workload', 'workforce'] as const
 
 function CardEditor({ t, add, close, busy, error }: {
   readonly t: DashboardTranslate
@@ -457,7 +457,6 @@ function cardBody(card: DashboardCardView, t: DashboardTranslate): ReactNode {
     case 'burndown': return numbers(card, t)
     case 'workload': return workload(card, t)
     case 'workforce': return workforce(card, t)
-    case 'signal-radar': return radar(card, t)
     case 'agent-summary': return summary(card, t)
     case 'embedded-page': return embedded(card, t)
     default: return assertNever(card)
@@ -643,25 +642,6 @@ function workforce(card: Extract<DashboardCardView, { kind: 'workforce' }>, t: D
       {card.counts.map(row => (
         <li key={row.state}><span>{workforceStateLabel(row.state, t)}</span><span>{row.count}</span></li>
       ))}
-    </ul>
-  )
-}
-
-function radar(card: Extract<DashboardCardView, { kind: 'signal-radar' }>, t: DashboardTranslate): ReactNode {
-  if (card.status === 'unavailable') return <p>{t('unavailable')}</p>
-  return (
-    <ul className={css.series}>
-      {card.stories.map(story => (
-        <li key={story.id}>
-          <span>{story.title}</span>
-          <span>{story.relevance}</span>
-          <span>{story.cosine}</span>
-          <span>{story.credibility}</span>
-          <span>{story.novelty}</span>
-          <span>{story.routedResidents.join(' ')}</span>
-        </li>
-      ))}
-      {card.truncated ? <li>{t('truncated')}</li> : null}
     </ul>
   )
 }

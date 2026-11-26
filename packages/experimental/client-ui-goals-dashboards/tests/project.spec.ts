@@ -24,11 +24,6 @@ function input(patch: Partial<ProjectInput> = {}): ProjectInput {
     objectivesStatus: 'ok',
     workforce: [{ state: 'active', count: 2 }],
     workforceStatus: 'ok',
-    stories: [{
-      id: 'story', title: 'Story', relevance: 1, cosine: 2, credibility: 3, novelty: 4, routedResidents: ['resident'],
-    }],
-    storiesTruncated: true,
-    storiesStatus: 'ok',
     lanes: [{ id: 'ada', name: 'Ada' }, { id: 'idle', name: 'Idle' }],
     page: pageId => pageId === 'visible'
       ? { access: 'visible', title: 'Shown' }
@@ -100,7 +95,6 @@ describe('dashboard card projection', () => {
       { kind: 'burndown', id: 'burn', title: 'Burn' },
       { kind: 'workload', id: 'load', title: 'Load' },
       { kind: 'workforce', id: 'staff', title: 'Staff' },
-      { kind: 'signal-radar', id: 'radar', title: 'Radar' },
       {
         kind: 'agent-summary', id: 'sum', title: 'Sum', body: 'Body', authorId: 'ada', generatedAt: '2026-01-02T03:04:05.006Z',
         sources: ['visible', 'untitled', 'secret', 'absent'],
@@ -143,7 +137,6 @@ describe('dashboard card projection', () => {
       ],
     })
     expect(view.find(card => card.id === 'staff')).toMatchObject({ counts: [{ state: 'active', count: 2 }], status: 'ok' })
-    expect(view.find(card => card.id === 'radar')).toMatchObject({ status: 'ok', truncated: true, stories: [{ id: 'story' }] })
     const summary = view.find(card => card.id === 'sum')
     expect(summary).toMatchObject({ kind: 'agent-summary', authorId: 'ada', authorName: 'Ada' })
     if (summary?.kind !== 'agent-summary') throw new Error('summary card missing')
@@ -168,16 +161,14 @@ describe('dashboard card projection', () => {
       { kind: 'metric', id: 'obj', title: 'Obj', source: { kind: 'objective', objectiveId: 'root' } },
       { kind: 'line', id: 'line', title: 'Line', source: 'objectives' },
       { kind: 'workforce', id: 'staff', title: 'Staff' },
-      { kind: 'signal-radar', id: 'radar', title: 'Radar' },
       { kind: 'workload', id: 'load', title: 'Load' },
     ]), input({
       objectivesStatus: 'unavailable', workforce: [], workforceStatus: 'unavailable',
-      stories: [], storiesTruncated: false, storiesStatus: 'unavailable', tasks: [], tasksTruncated: false, lanes: [],
+      tasks: [], tasksTruncated: false, lanes: [],
     }), signal())
     expect(view.find(card => card.id === 'obj')).toMatchObject({ status: 'unavailable', value: null })
     expect(view.find(card => card.id === 'line')).toMatchObject({ status: 'unavailable', points: [], truncated: false })
     expect(view.find(card => card.id === 'staff')).toMatchObject({ status: 'unavailable', counts: [] })
-    expect(view.find(card => card.id === 'radar')).toMatchObject({ status: 'unavailable', stories: [], truncated: false })
     expect(view.find(card => card.id === 'load')).toMatchObject({ lanes: [], truncated: false })
   })
 
