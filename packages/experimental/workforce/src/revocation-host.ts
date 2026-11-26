@@ -11,7 +11,8 @@ import { ResidentRevocation } from './revocation.ts'
 
 /**
  * Provide `ctx.residentRevocation` once every owner of resident access is mounted. Before publishing it, re-exclude
- * residents whose offboarding record is unfinished. A reconciliation failure leaves the service unpublished.
+ * residents whose offboarding record is unfinished. A reconciliation failure is logged and leaves the service
+ * unpublished and Workforce admission refusing every resident; it does not reject, so the caller's gates stay mounted.
  * @param ctx - Workforce plugin scope.
  * @returns after the mount is registered; it activates when its services are present.
  */
@@ -25,7 +26,13 @@ export async function mountResidentRevocation(ctx: Context): Promise<void> {
       residents: scope.residents, space: scope.spaceRegistry, admission: scope.workforceAdmission,
       spacePrincipal: resident => resident,
     })
-    await revocation.reconcile(pendingOffboardings(scope.workforce.records()))
+    try {
+      await revocation.reconcile(pendingOffboardings(scope.workforce.records()))
+    } catch (error) {
+      scope.logger.error('workforce: unfinished removals could not be excluded again. Every resident stays refused and '
+        + `resident revocation is unavailable until the cause is repaired and Workforce restarts: ${String(error)}`)
+      return
+    }
     scope.provide('residentRevocation', revocation)
   })
 }

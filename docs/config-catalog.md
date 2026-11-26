@@ -2270,7 +2270,7 @@ export interface Config {
 ## `@moonweaveai/dsh-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:64`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:66`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -2281,6 +2281,10 @@ export interface Config {
   threadIdleCloseMinutes: number
   /** Require a mounted tool policy before bound resident calls can run. */
   requireToolPolicy: boolean
+  /** Refuse resident admission, model requests, and credential access while no budget admission is registered. */
+  requireBudgetAdmission: boolean
+  /** Refuse resident admission, model requests, and credential access while no Workforce admission is registered. */
+  requireWorkforceAdmission: boolean
   /** Enable bounded automatic episode extraction with a dedicated model route. */
   episodeExtraction?: EpisodeExtractionConfig | undefined
 }

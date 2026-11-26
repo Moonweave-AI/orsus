@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.budget` 记录常驻 Session 的提供方 token 与费用，并拒绝没有开放账户的常驻智能体。一轮同时记入该常驻账户；若已注册归属，也记入其圈子账户和该轮的项目账户。熔断只作用于花费速率超过自身阈值的那一个账户。
+`ctx.budget` 记录常驻 Session 的提供方 token 与费用，并拒绝没有开放账户的常驻智能体。一轮同时记入该常驻账户；若已注册归属，也记入其圈子账户和该轮的项目账户。花费超过自身日限额或月限额、或近期花费超过自身速率阈值的账户，不再准入新的常驻工作。
 
 ## 目录
 
@@ -27,7 +27,7 @@ kind: "package-reference"
 
 ### 何时使用
 
-用它保存常驻模型花费的微美元账本，并查询某一个账户的花费速率熔断是否已触发。日限额与月限额和熔断一起报告，但它们不会触发熔断。
+用它保存常驻模型花费的微美元账本，并在常驻账户超过日限额、月限额或花费速率熔断后停止其新工作。
 
 ### 最小配置
 
@@ -52,8 +52,8 @@ kind: "package-reference"
 |---|---|
 | `createAccount({ id, owner, daily, monthly, breakerRate })` | 保存一个账户。`owner.kind` 为 `resident`、`circle`、`project` 或 `global`。每个付款方一个账户。 |
 | `closeAccount(id)` / `reopenAccount(id)` | 幂等关闭或重新开放准入，保留账户 id、限额、分录及熔断历史。关闭期间仍接受延迟的 `recordUsage` 入账。 |
-| `assertAdmissible(id)` | 对关闭账户以 `BUDGET_ACCOUNT_CLOSED` 拒绝准入。常驻成员的步骤准入钩子和 `llm/stream` 门控执行此检查。重新开放所需审批由调用者负责。 |
-| `admissionRefusal(residentId)` | 拒绝该常驻智能体的原因：没有账户、账户已关闭或服务已停止。准入时为 `undefined`。 |
+| `assertAdmissible(id)` | 对关闭账户以 `BUDGET_ACCOUNT_CLOSED` 拒绝；对超过日限额、月限额或熔断速率的花费以 `BUDGET_LIMIT_EXCEEDED` 拒绝。常驻成员的步骤准入钩子和 `llm/stream` 门控执行这些检查。重新开放所需审批由调用者负责；重新开放不会清除限额状态。 |
+| `admissionRefusal(residentId)` | 拒绝该常驻智能体的原因：没有账户、账户已关闭、超过限额或熔断已触发，或服务已停止。准入时为 `undefined`。 |
 | `ensureResidentAccount(resident)` | 返回常驻账户；缺失时按 `residentBackfill` 创建 `budget-<id>`。没有条款时为 `undefined`。 |
 | `getAccount(id)` / `accountFor(owner)` | 按 id 或付款方读取账户。 |
 | `isTripped(id, at?)` | 熔断窗口内、最近一次人工重置之后的模型花费高于 `breakerRate` 时为 true。 |
@@ -71,18 +71,18 @@ kind: "package-reference"
 
 账户在域 `budget_account`。分录在域 `budget_entry`。一次存储事务不能跨域，所以扣费只写分录。花费超过 `breakerRate` 时不更新账户行。`isTripped` 只累加该账户在窗口内、且严格晚于查询时刻之前最近一条 `human-reset` 的 `model-usage` 行。其他账户的行不进入这个合计。
 
-**准入。** 没有开放账户的常驻智能体在以下位置被拒绝：打开线程与使用 Session（`residents.registerAdmissionPrecondition`）、职责投递（`duties.registerLifecycleAdmission`）、每个智能体步骤，以及经过 `llm/stream` 的每个模型请求（包括压缩、标题和评审）。当发起或标记的 Session 是其线程的后代时，该步骤或请求同样归属该常驻智能体；缺少账户时以 `BUDGET_ACCOUNT_REQUIRED` 失败。每次启动时，`residentBackfill` 为未归档且缺少账户的常驻智能体创建账户，并保留已有账户（包括已关闭的）。没有条款时插件保持挂载、记录被拒绝的常驻智能体且不创建任何账户。其他 Session 不受影响。
+**准入。** 没有开放账户的常驻智能体在以下位置被拒绝：打开线程与使用 Session（`residents.registerAdmissionPrecondition`）、职责投递（`duties.registerLifecycleAdmission`）、每个智能体步骤，以及经过 `llm/stream` 的每个模型请求（包括压缩、标题和评审）。当发起或标记的 Session 是其线程的后代时，该步骤或请求同样归属该常驻智能体；缺少账户时以 `BUDGET_ACCOUNT_REQUIRED` 失败。这也包括已不在线、从 Session 存储读取祖先关系的已存子 Session。限额根据已入账花费判断，花费在 `turn/end` 入账：等于限额的花费仍被准入，正在运行的轮次以及并发轮次可能在下一次检查拒绝之前越过限额。日限额或月限额在其 UTC 窗口结束后重新准入；已触发的熔断也会随窗口过期，或由 `reset` 清除。未知或为 `null` 的配置键使加载失败。无法创建账户的常驻智能体（例如章程限额不可用）保持被拒绝并被报告，其他常驻智能体照常补建。每次启动时，`residentBackfill` 为未归档且缺少账户的常驻智能体创建账户，并保留已有账户（包括已关闭的）。没有条款时插件保持挂载、记录被拒绝的常驻智能体且不创建任何账户。其他 Session 不受影响。
 
-对于常驻 Session，插件监听 `session/event`。它在 `turn/start` 开始一轮，保留 `assistant/message` 和 `assistant/attempt` 上的提供方 `costUsd`，并在 `turn/end` 读取 token meter 的 `tokenUsage` 投影。入账 token 是自 `turn/start` 以来投影的增量。提示 token 是未缓存输入加上缓存读取和缓存写入。缺少 `costUsd` 时费用按 0 微美元计。同一轮为每个付款账户写一行，键使重复报告覆盖原行。
+对于常驻 Session 及其子智能体或分叉后代，插件监听 `session/event`；后代轮次以子 Session id 记入该常驻账户。它在 `turn/start` 开始一轮，保留 `assistant/message` 和 `assistant/attempt` 上的提供方 `costUsd`，并在 `turn/end` 读取 token meter 的 `tokenUsage` 投影。入账 token 是自 `turn/start` 以来投影的增量。提示 token 是未缓存输入加上缓存读取和缓存写入。缺少 `costUsd` 时费用按 0 微美元计。同一轮为每个付款账户写一行，键使重复报告覆盖原行。
 
-Duty 准入不会调用本包。要拒绝一次激活，先用 `accountFor` 找出这次激活要记入的每个账户，再调用 `isTripped(account.id)`。返回 true 时以原因 `budget` 丢弃该激活。
+已注册的 `budget` 前置条件也会让 duty 生命周期准入拒绝被拒的常驻智能体。圈子与项目账户不参与准入门控；因它们而丢弃激活的调用方需用 `accountFor` 找出账户并调用 `isTripped(account.id)`。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
 
 - [常驻身份](../resident/README.zh.md) 把 Session 绑定到被扣费的常驻智能体。
 - [Token meter](../../llm/token-meter/README.zh.md) 发布本账本读取的 `tokenUsage` 投影。
-- [Duty 准入](../duty/README.zh.md) 是应当拒绝已熔断账户的调用方。
+- [Duty 准入](../duty/README.zh.md) 会查询已注册的准入前置条件。
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -105,15 +105,14 @@ Token 数量来自 token meter 的 `tokenUsage` 投影。记账不增加请求 t
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **后代花费不入账。** 子智能体与分叉 Session 需要常驻账户，但只有绑定 Session 的轮次会扣费。
-- **准入要求插件已加载。** 当无效配置使本插件无法加载而应用在缺少它的情况下继续运行时，不检查常驻智能体。
-- **Duty 准入**不会丢弃已熔断的激活。请调用 `ctx.budget.isTripped(accountId)`，返回 true 时以原因 `budget` 丢弃。用 `ctx.budget.accountFor` 取得 `accountId`。
+- **限额可能被超过。** 花费在 `turn/end` 入账，进行中与并发的轮次在结束前不计入。
+- **准入要求插件已加载。** `budget` 条目在启动时是必需的。卸载或重载之后，只有设置了 `requireBudgetAdmission: true` 的常驻行会在本插件缺席时拒绝常驻智能体。
+- **圈子和项目账户**不参与准入门控。没有重置已触发熔断的界面，只能使用 `ctx.budget.reset`。
 - **圈子和项目付款方**只有在 `registerAttribution` 之后才会入账。这个分支没有组织服务，也没有轮次任务上下文可供注册归属。
 - **没有 `costUsd` 的提供方报告**按 0 微美元入账，因此不能触发熔断。熔断比较的是费用微美元，不是 token。
 - **可以保存全局账户。** 模型记账不会记入 `kind: 'global'`。
 - **只有本进程看到过 `turn/start` 的轮次才会入账。** 插件启动时日志里已有的花费不会再追加。
 - **`reset` 不保存人类主体。** 分录没有行动者字段。标记的 reason 是 `human-reset`。
-- **日限额和月限额**显示在 `state` 上。它们不会使 `isTripped` 为 true。
 
 <a id="dev-note"></a>
 ### 开发备注

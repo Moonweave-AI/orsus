@@ -79,6 +79,10 @@ export async function mountOffboardingProfile(ctx: Context, config: OffboardingP
       },
       // A lifecycle approval carries no resource grants. Subsequent grants require their own approval.
       freshGrants: async () => ({ scopes: [], memberships: [], pages: [], credentials: [], bus: false }),
+    }).catch((error: unknown) => {
+      // Rejecting would unload Workforce, and with it resident admission and the credential gate.
+      scope.logger.error('workforce: the offboarding host did not start. Every resident stays refused and offboarding is '
+        + `unavailable until the cause is repaired and Workforce restarts: ${String(error)}`)
     })
   })
 }

@@ -946,7 +946,8 @@ const FIBER_DISPOSED = 4 as FiberState.DISPOSED
  *
  * The list is global rather than profile metadata. Missing or disabled ids do
  * not affect startup; an enabled listed entry must activate. The list covers
- * shared Agent execution, application endpoints, and Web bootstrap/transport.
+ * shared Agent execution, application endpoints, Web bootstrap/transport, and the
+ * organization entries that gate resident spend and credentials.
  */
 const requiredStartupEntryIds = new Set<string>([
   'agent-loop',
@@ -957,6 +958,8 @@ const requiredStartupEntryIds = new Set<string>([
   'headless-runner',
   'acp',
   'sdk-jsonrpc-server',
+  'budget',
+  'workforce',
 ])
 
 /** Render plugin stacks, nested causes, and aggregate member failures once per error. */

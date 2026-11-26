@@ -71,7 +71,7 @@ profile 必须已含 `@moonweaveai/dsh-base` 和 `@moonweaveai/dsh-web-app`，�
 | `client-ui-home-inbox` | [`client-ui-home-inbox`](../client-ui-home-inbox/README.zh.md) | 侧栏页面：主页、收件箱和计划页。 |
 | `client-ui-space-views`、`client-ui-command-palette` | [`client-ui-space-views`](../client-ui-space-views/README.zh.md)、[`client-ui-command-palette`](../client-ui-command-palette/README.zh.md) | Space 已存视图渲染器和命令面板。 |
 
-通过针对行 id 的用户补丁可覆盖任一值。超出包已验证 `Config` 的值会在该行加载时失败。
+通过针对行 id 的用户补丁可覆盖任一值。超出包已验证 `Config` 的值会在该行加载时失败。`resident` 行设置 `requireBudgetAdmission` 和 `requireWorkforceAdmission`，因此任一所有者缺席时常驻 agent 被拒绝。组合出的 `budget` 或 `workforce` 条目未能加载时，应用启动失败。
 
 ### Web 页面
 

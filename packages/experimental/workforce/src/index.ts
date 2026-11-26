@@ -377,15 +377,20 @@ async function start(ctx: Context, config: Config, options: WorkforcePluginOptio
     yield ctx.provide('scorecards', scorecards)
     yield ctx.provide('workforceAdmission', admission)
     yield ctx.provide('workforceCredentialGrants', grants.ledger)
-    yield ctx.residents.registerAdmissionPrecondition(admission)
+    yield ctx.residents.registerAdmissionPrecondition(admission, 'workforce')
     yield () => { void dutiesAdmission.dispose() }
     yield ctx.provide('experiments', experiments)
   }, 'workforce.service')
   await ctx.inject(['workforce', 'workforceOffboardingHost', 'budget', 'duties', 'residents'], async (scope) => {
-    await registerOffboarding(scope, {
-      workforce: scope.workforce, host: scope.workforceOffboardingHost,
-      budget: scope.budget, duties: scope.duties, residents: scope.residents,
-    })
+    try {
+      await registerOffboarding(scope, {
+        workforce: scope.workforce, host: scope.workforceOffboardingHost,
+        budget: scope.budget, duties: scope.duties, residents: scope.residents,
+      })
+    } catch (error) {
+      // Rejecting would unload Workforce, and with it resident admission and the credential gate.
+      scope.logger.error(`workforce: offboarding orchestration did not start; offboarding is unavailable: ${String(error)}`)
+    }
   })
   await mountResidentRevocation(ctx)
   if (config.offboarding !== undefined) await mountOffboardingProfile(ctx, config.offboarding, config.ownerPrincipal)

@@ -68,7 +68,8 @@ export interface ResidentRevocationService {
 
   /**
    * Pause duties and freeze admissions again for each unfinished removal. Workforce admission, when present, refuses
-   * every resident until this settles. The first failure stops the pass and leaves later entries untouched.
+   * every resident until the pass succeeds. The first failure stops the pass, leaves later entries untouched, and
+   * leaves that admission refusing.
    * @param pending - unfinished removals, read lazily so that reading one may itself fail.
    * @param proceed - rechecked between steps; throw to stop before the next one.
    */
@@ -138,14 +139,12 @@ export class ResidentRevocation implements ResidentRevocationService {
   /** @inheritdoc */
   async reconcile(pending: Iterable<PendingRevocation>, proceed: () => void = unchecked): Promise<void> {
     this.options.admission?.beginReconciliation()
-    try {
-      for (const item of pending) {
-        await this.options.duties.pause(item.residentId, item.reason, { kind: 'human', principal: item.principal })
-        proceed()
-        await this.freezeAndDrain(item.residentId, item.owner, proceed)
-      }
-    } finally {
-      this.options.admission?.endReconciliation()
+    for (const item of pending) {
+      await this.options.duties.pause(item.residentId, item.reason, { kind: 'human', principal: item.principal })
+      proceed()
+      await this.freezeAndDrain(item.residentId, item.owner, proceed)
     }
+    // Ending only here keeps every resident refused after a failure: some removal may not be excluded.
+    this.options.admission?.endReconciliation()
   }
 }

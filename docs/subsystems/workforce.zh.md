@@ -211,7 +211,8 @@ revoke(resident: ResidentId, scopeApproval: () => ApprovalRef, proceed?: () => v
 
 /**
  * Pause duties and freeze admissions again for each unfinished removal. Workforce admission, when present, refuses
- * every resident until this settles. The first failure stops the pass and leaves later entries untouched.
+ * every resident until the pass succeeds. The first failure stops the pass, leaves later entries untouched, and
+ * leaves that admission refusing.
  * @param pending - unfinished removals, read lazily so that reading one may itself fail.
  * @param proceed - rechecked between steps; throw to stop before the next one.
  */

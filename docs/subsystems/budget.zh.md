@@ -48,17 +48,20 @@ closeAccount(id: BudgetAccountId): Promise<BudgetAccount>
 reopenAccount(id: BudgetAccountId): Promise<BudgetAccount>
 
 /**
- * Refuse new spending on a closed or missing account. Accounting of admitted work uses `recordUsage` instead.
+ * Refuse new spending on an account that is missing, closed, over its daily or monthly limit, or has a tripped
+ * breaker, judged from recorded spend at the service clock. Accounting of admitted work uses `recordUsage` instead.
  * @param id - account admitting work.
- * @throws BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_ACCOUNT_NOT_FOUND`, or `BUDGET_CLOSED`.
+ * @throws BudgetError `BUDGET_ACCOUNT_CLOSED`, `BUDGET_LIMIT_EXCEEDED`, `BUDGET_ACCOUNT_NOT_FOUND`,
+ *   `BUDGET_STORE_INVALID`, or `BUDGET_CLOSED`.
  */
 assertAdmissible(id: BudgetAccountId): void
 
 /**
- * Why a resident may not start work or spend on a model. A resident needs its own account, open to spending.
+ * Why a resident may not start work or spend on a model. A resident needs its own account, open and within its
+ * limits.
  * Circle and project accounts are checked per turn and are not required to exist.
  * @param residentId - resident that would be admitted.
- * @returns the refusal reason, including when the service has stopped, or undefined when the account is open.
+ * @returns the refusal reason, including when the service has stopped, or undefined when the account is admissible.
  */
 admissionRefusal(residentId: ResidentId): string | undefined
 

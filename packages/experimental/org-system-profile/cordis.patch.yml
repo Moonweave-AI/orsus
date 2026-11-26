@@ -14,6 +14,9 @@
         maxResidents: 24
         threadIdleCloseMinutes: 120
         requireToolPolicy: true
+        # Refuse every resident while the budget or workforce entry is not mounted.
+        requireBudgetAdmission: true
+        requireWorkforceAdmission: true
 
     - id: autonomy
       name: '@moonweaveai/dsh-experimental-autonomy'

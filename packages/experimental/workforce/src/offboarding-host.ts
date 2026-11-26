@@ -525,7 +525,8 @@ export class ServiceOffboardingHost implements OffboardingHost {
 /**
  * Install a real Host adapter and its commitment domain as reversible Cordis effects. It uses the mounted
  * credential-grant ledger; a composition without one gets a ledger and its credential access check installed here.
- * Admissions for residents left in `offboarding` are frozen before the host is published.
+ * Admissions for residents left in `offboarding` are frozen before the host is published. A failure rejects and
+ * leaves Workforce admission refusing every resident.
  * @param ctx - plugin owner with storageDomain installed.
  * @param services - owning providers, excluding the commitment ledger and credential-grant ledger opened here.
  * @returns the installed adapter; no fake cleanup defaults are provided.
@@ -561,13 +562,13 @@ export async function registerOffboardingHost(ctx: Context,
       yield ctx.provide('workforceOffboardingHost', host)
       if (mounted === undefined) yield ctx.provide('workforceCredentialGrants', credentials)
     }, 'workforce.offboardingHost')
+    // Ending only on success keeps every resident refused when some offboarding may not be excluded.
+    admission?.endReconciliation()
     return host
   } catch (error) {
     if (owned !== undefined) await owned.close()
     await commitments.close()
     throw error
-  } finally {
-    admission?.endReconciliation()
   }
 }
 

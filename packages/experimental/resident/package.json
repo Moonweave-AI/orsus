@@ -56,7 +56,8 @@
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*"
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/dsh-agent-default-model": {
@@ -75,6 +76,9 @@
       "optional": true
     },
     "@moonweaveai/dsh-skill": {
+      "optional": true
+    },
+    "@moonweaveai/dsh-credentials": {
       "optional": true
     }
   },
@@ -103,6 +107,7 @@
     "@moonweaveai/dsh-space": "workspace:*",
     "@moonweaveai/dsh-typert-protocol": "workspace:*",
     "@moonweaveai/dsh-experimental-space-peer-auth": "workspace:*",
-    "@moonweaveai/dsh-skill": "workspace:*"
+    "@moonweaveai/dsh-skill": "workspace:*",
+    "@moonweaveai/dsh-credentials": "workspace:*"
   }
 }

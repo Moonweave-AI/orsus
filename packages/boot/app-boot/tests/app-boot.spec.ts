@@ -564,6 +564,8 @@ describe('auditStartupEntries', () => {
     'headless-runner',
     'acp',
     'sdk-jsonrpc-server',
+    'budget',
+    'workforce',
   ]
 
   interface FakeEntry {

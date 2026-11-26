@@ -71,7 +71,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 | `client-ui-home-inbox` | [`client-ui-home-inbox`](../client-ui-home-inbox/README.md) | Sidebar pages Home, Inbox, and Planner. |
 | `client-ui-space-views`, `client-ui-command-palette` | [`client-ui-space-views`](../client-ui-space-views/README.md), [`client-ui-command-palette`](../client-ui-command-palette/README.md) | Space saved-view renderers and the command palette. |
 
-Override any value through a user patch targeting the row id. A value outside a package's validated `Config` fails when the row loads.
+Override any value through a user patch targeting the row id. A value outside a package's validated `Config` fails when the row loads. The `resident` row sets `requireBudgetAdmission` and `requireWorkforceAdmission`, so residents are refused while either owner is absent. Application startup fails when the composed `budget` or `workforce` entry does not load.
 
 ### Web pages
 

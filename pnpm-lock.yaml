@@ -11275,6 +11275,9 @@ importers:
       '@moonweaveai/dsh-compaction':
         specifier: workspace:*
         version: link:../../compaction/compaction
+      '@moonweaveai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@moonweaveai/dsh-experimental-memory':
         specifier: workspace:*
         version: link:../memory

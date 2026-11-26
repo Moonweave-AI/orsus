@@ -33,9 +33,12 @@ describe('budget account closure', () => {
       expect(() => reopened.assertAdmissible(id)).toThrow(expect.objectContaining({ code: 'BUDGET_ACCOUNT_CLOSED' }))
       expect(await reopened.reopenAccount(id)).toEqual({ ...input, closed: false })
       expect(await reopened.reopenAccount(id)).toEqual({ ...input, closed: false })
-      expect(reopened.assertAdmissible(id)).toBeUndefined()
+      // Reopening keeps recorded spend, so the breaker still refuses until it is reset or its window passes.
+      expect(() => { reopened.assertAdmissible(id) }).toThrow(expect.objectContaining({ code: 'BUDGET_LIMIT_EXCEEDED' }))
       expect(reopened.entries(id)).toHaveLength(1)
       expect(reopened.isTripped(id)).toBe(true)
+      await reopened.reset(id, 'owner', SessionId('session-1'), new Date(1))
+      expect(() => { reopened.assertAdmissible(id) }).not.toThrow()
     } finally {
       await h.ctx.fiber.dispose()
     }

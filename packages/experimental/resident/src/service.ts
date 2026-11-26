@@ -58,6 +58,12 @@ export interface ResidentAdmissionPrecondition {
   deny(residentId: ResidentId): string | undefined
 }
 
+/**
+ * Owner of a precondition that a deployment can require: while a required owner has no registered precondition,
+ * every resident is refused.
+ */
+export type ResidentAdmissionOwner = 'budget' | 'workforce'
+
 /** A caller's proposed charter replacements at an observed revision. */
 export interface CharterProposalRequest {
   readonly baseRevision: number
@@ -178,10 +184,12 @@ export interface ResidentService {
    * Register a check consulted before a thread opens and before a bound Session is used.
    * The first denial wins. No registration leaves admission unchanged.
    * @param precondition - the check. An empty denial string is still a denial.
+   * @param owner - the required owner this check stands for. Registering it satisfies the deployment's requirement
+   *   until the registration is removed.
    * @returns a disposer that removes this registration.
    * @throws Error when the resident plugin has unloaded.
    */
-  registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition): () => void
+  registerAdmissionPrecondition(precondition: ResidentAdmissionPrecondition, owner?: ResidentAdmissionOwner): () => void
 
   /**
    * Register a check consulted only when a thread is opened or resumed through this service, including

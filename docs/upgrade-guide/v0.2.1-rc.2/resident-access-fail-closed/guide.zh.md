@@ -10,6 +10,10 @@ description: "没有开放预算账户的常驻智能体被拒绝，A2A 默认�
 ## 变更
 
 - 挂载预算后，没有开放账户的常驻智能体不能打开或使用线程、接收职责工作、运行步骤、发送模型请求，也不能担任离职接任者或 A2A 常驻智能体。此前版本在账户缺失时跳过检查。常驻线程的子智能体与分叉 Session 同样接受检查。
+- 当账户花费超过日限额或月限额、或速率熔断已触发时，新的常驻工作同样被拒绝（`BUDGET_LIMIT_EXCEEDED`）；重新开放账户不会清除二者。花费在轮次结束时入账，因此正在运行的轮次可能越过限额。子智能体与分叉轮次现在记入常驻账户。
+- 预算配置拒绝未知键和 `null` 键。
+- `budget` 与 `workforce` 条目在启动时是必需的。组织系统 profile 设置新的常驻键 `requireBudgetAdmission` 和 `requireWorkforceAdmission`（默认 `false`），在对应所有者缺席时拒绝常驻智能体。
+- 离职对账失败时，Workforce 保持挂载、记录错误，并继续拒绝所有常驻智能体。
 - 预算配置接受 `residentBackfill`（`dailyCostLimitUsd`、`monthlyDays`、`breakerDailyFraction`）。启动时它为未归档且缺少账户的常驻智能体创建账户；复聘使用同一条款。组织系统 profile 设为每天 5 美元、30 天和 0.5；章程的日花费上限优先。
 - A2A 新增 `requireWorkforceAdmission` 键，默认 `true`。没有 Workforce 时，暴露常驻智能体的配置加载失败。
 - 每个挂载 Workforce 的组合现在都执行凭证授权并提供 `ctx.workforceCredentialGrants`，无论是否配置 `offboarding`。对某受管凭证名称没有有效授权的常驻智能体，其后代 Session 会被拒绝。
@@ -22,4 +26,5 @@ description: "没有开放预算账户的常驻智能体被拒绝，A2A 默认�
 2. 在不含 Workforce 的 A2A 组合中设置 `requireWorkforceAdmission: false`。含 Workforce 时，为 A2A 行设置 `inject: [workforceAdmission]`。
 3. 对现在被拒绝使用某凭证的常驻智能体，通过获批的需求单或复聘授予该名称。
 4. 如果你实现了 `BudgetService`，请添加这两个方法。
-5. 启动新版本，确认日志中没有 `residents without an account are refused` 行，且每个常驻智能体都能打开线程。
+5. 在挂载预算或 Workforce 的自定义 profile 中设置两个 `require*Admission` 键。要准入熔断已触发的常驻智能体，调用 `ctx.budget.reset` 或等待窗口过期；日限额或月限额在其 UTC 窗口结束时解除。
+6. 启动新版本，确认日志中没有 `residents without an account are refused` 行，且每个常驻智能体都能打开线程。

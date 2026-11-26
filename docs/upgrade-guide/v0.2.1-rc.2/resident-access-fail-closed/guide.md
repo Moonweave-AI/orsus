@@ -10,6 +10,10 @@ English | [中文](guide.zh.md)
 ## Change
 
 - With budget mounted, a resident without an open account cannot open or use a thread, receive duty work, run a step, send a model request, or be an offboarding successor or A2A resident. Earlier releases skipped the check when the account was missing. Subagent and fork Sessions of a resident thread are checked too.
+- New resident work is also refused (`BUDGET_LIMIT_EXCEEDED`) when its account spent more than the daily or monthly limit or its rate breaker is tripped; reopening clears neither. Spend is charged at turn end, so running turns can pass a limit. Subagent and fork turns are now charged to the resident.
+- Budget config rejects unknown and `null` keys.
+- `budget` and `workforce` entries are required at startup. The organization system profile sets the new resident keys `requireBudgetAdmission` and `requireWorkforceAdmission` (default `false`), which refuse residents while that owner is absent.
+- If offboarding reconciliation fails, Workforce stays mounted, logs the error, and keeps every resident refused.
 - The budget config accepts `residentBackfill` (`dailyCostLimitUsd`, `monthlyDays`, `breakerDailyFraction`). At startup it creates missing accounts of unarchived residents; rehire uses the same terms. The organization system profile sets 5 USD a day, 30 days, and 0.5; a charter daily cost limit takes precedence.
 - A2A has a new `requireWorkforceAdmission` key, default `true`. Without Workforce, exposed residents fail to load.
 - Every composition that mounts Workforce now enforces credential grants and provides `ctx.workforceCredentialGrants`, with or without `offboarding`. A managed credential name is denied to descendant Sessions of a resident that has no active grant for it.
@@ -22,4 +26,5 @@ English | [中文](guide.zh.md)
 2. In an A2A composition without Workforce, set `requireWorkforceAdmission: false`. With Workforce, give the A2A row `inject: [workforceAdmission]`.
 3. For a resident that is now denied a credential, grant the name through an approved requisition or rehire.
 4. If you implement `BudgetService`, add the two methods.
-5. Start the release and confirm that the log has no `residents without an account are refused` line and that each resident can open a thread.
+5. Set the two `require*Admission` keys in a custom profile that mounts budget or Workforce. To admit a resident with a tripped breaker, call `ctx.budget.reset`, or wait for the window; a daily or monthly limit clears when its UTC window ends.
+6. Start the release and confirm that the log has no `residents without an account are refused` line and that each resident can open a thread.

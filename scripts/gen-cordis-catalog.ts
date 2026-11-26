@@ -1165,6 +1165,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   ResidentTriageRequest: 'resident.md',
   ResidentTriageService: 'resident.md',
   ResidentChangeListener: 'resident.md',
+  ResidentAdmissionOwner: 'resident.md',
   ResidentAdmissionPrecondition: 'resident.md',
   ResidentIdentityFields: 'resident.md',
   ResidentIdentityMessageReader: 'resident.md',

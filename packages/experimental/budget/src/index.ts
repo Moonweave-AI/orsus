@@ -116,7 +116,28 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   await start(ctx, config, { clock: systemClock })
 }
 
+/**
+ * Refuse keys the schema would silently keep, and a present but empty `residentBackfill`.
+ * @param config - schema output.
+ */
+function rejectUnusableConfig(config: Config): void {
+  rejectUnknownKeys(config, ['breakerWindowMinutes', 'residentBackfill'], '')
+  if (config.residentBackfill === undefined) return
+  // The schema passes `null` through, which the static type excludes.
+  const backfill: unknown = config.residentBackfill
+  if (backfill === null) {
+    throw new Error('budget: `residentBackfill` is empty. Give `dailyCostLimitUsd` or remove the key.')
+  }
+  rejectUnknownKeys(config.residentBackfill, ['dailyCostLimitUsd', 'monthlyDays', 'breakerDailyFraction'], 'residentBackfill.')
+}
+
+function rejectUnknownKeys(value: object, known: readonly string[], prefix: string): void {
+  const unknown = Object.keys(value).find(key => !known.includes(key))
+  if (unknown !== undefined) throw new Error(`budget: unknown config key "${prefix}${unknown}"`)
+}
+
 async function start(ctx: Context, config: Config, options: BudgetPluginOptions): Promise<void> {
+  rejectUnusableConfig(config)
   const accounts = await ctx.storageDomain.open(budgetAccountDomainSpec)
   const entries = await openEntries(ctx, accounts)
   const service = new BudgetServiceImpl(ctx, accounts, entries, ctx.residentBindings, {
@@ -131,10 +152,7 @@ async function start(ctx: Context, config: Config, options: BudgetPluginOptions)
       return next()
     })
     // Every model request passes here, including compaction, titles, and reviews that no agent step admits.
-    yield ctx.on('llm/stream', (options, next) => {
-      service.admitModelCall(options.sessionId)
-      return next()
-    }, { global: true, prepend: true })
+    yield ctx.on('llm/stream', (options, next) => service.admitModelCall(options, next), { global: true, prepend: true })
     yield ctx.provide('budget', service)
     yield async () => {
       service.close()
@@ -148,11 +166,11 @@ async function start(ctx: Context, config: Config, options: BudgetPluginOptions)
     scope.effect(() => scope.duties.registerLifecycleAdmission(admission))
   })
   await ctx.inject(['residents'], async (scope) => {
-    scope.effect(() => scope.residents.registerAdmissionPrecondition(admission))
+    scope.effect(() => scope.residents.registerAdmissionPrecondition(admission, 'budget'))
     const missing = await service.backfillResidents(scope.residents.list())
     if (missing.length > 0) {
       scope.logger.error(`budget: residents without an account are refused: ${missing.join(', ')}. `
-        + 'Configure budget `residentBackfill` or create their accounts.')
+        + 'Configure budget `residentBackfill`, repair their charter limits, or create their accounts.')
     }
   })
 }
